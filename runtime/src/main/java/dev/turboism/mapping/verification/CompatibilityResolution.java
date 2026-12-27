@@ -23,6 +23,9 @@ public final class CompatibilityResolution {
 
     public static final String WORKSPACE_CONTROL_SLICE = "workspace-control";
 
+    /** Slice identifier for headless shape copy/paste verification records. */
+    public static final String SHAPE_COPY_PASTE_SLICE = "shape-copy-paste";
+
     /** Host admission mode decided from identity plus reviewed artifacts. */
     public enum Mode {
         /** The artifact is byte-identical to a reviewed Cubism build. */

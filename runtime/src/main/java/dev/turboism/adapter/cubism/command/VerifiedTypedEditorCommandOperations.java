@@ -1,6 +1,7 @@
 package dev.turboism.adapter.cubism.command;
 
 import dev.turboism.adapter.cubism.editor.EditorRawImagePsdReimportAccess;
+import dev.turboism.adapter.cubism.editor.model.NativeModelTemplateBridge;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import dev.turboism.sdk.cubism.command.EditorCommandResult;
 import dev.turboism.sdk.cubism.command.EditorDeformerValidationResult;
@@ -525,6 +526,42 @@ final class VerifiedTypedEditorCommandOperations {
                 "cubism.editor-command.extended.multi-paste-shape.get-enabled";
         static final String EXTENDED_MULTI_PASTE_SET_ENABLED =
                 "cubism.editor-command.extended.multi-paste-shape.set-enabled";
+        static final String EXTENDED_PASTE_BLEND_V50_SETTING_CLASS =
+                "cubism.editor-command.extended.paste-blend.v50.setting-class";
+        static final String EXTENDED_PASTE_BLEND_V50_SETTING_CTOR =
+                "cubism.editor-command.extended.paste-blend.v50.setting-ctor";
+        static final String EXTENDED_PASTE_BLEND_V50_SETTING_LOAD =
+                "cubism.editor-command.extended.paste-blend.v50.setting-load";
+        static final String EXTENDED_PASTE_BLEND_V50_SETTING_SAVE =
+                "cubism.editor-command.extended.paste-blend.v50.setting-save";
+        static final String EXTENDED_PASTE_BLEND_V50_GET_BLEND_SETTING =
+                "cubism.editor-command.extended.paste-blend.v50.get-blend-setting";
+        static final String EXTENDED_PASTE_BLEND_V50_GET_WEIGHT100 =
+                "cubism.editor-command.extended.paste-blend.v50.get-weight100";
+        static final String EXTENDED_PASTE_BLEND_V50_SET_WEIGHT100 =
+                "cubism.editor-command.extended.paste-blend.v50.set-weight100";
+        static final String EXTENDED_PASTE_BLEND_V52_MANAGER_INSTANCE =
+                "cubism.editor-command.extended.paste-blend.v52.manager-instance";
+        static final String EXTENDED_PASTE_BLEND_V52_MANAGER_GET_DATA =
+                "cubism.editor-command.extended.paste-blend.v52.manager-get-data";
+        static final String EXTENDED_PASTE_BLEND_V52_DATA_GET_WEIGHT =
+                "cubism.editor-command.extended.paste-blend.v52.data-get-weight";
+        static final String EXTENDED_PASTE_BLEND_V52_DATA_SET_WEIGHT =
+                "cubism.editor-command.extended.paste-blend.v52.data-set-weight";
+        static final String EXTENDED_PASTE_BLEND_V52_DATA_GET_OVERWRITE =
+                "cubism.editor-command.extended.paste-blend.v52.data-get-overwrite";
+        static final String EXTENDED_PASTE_BLEND_V52_DATA_SET_OVERWRITE =
+                "cubism.editor-command.extended.paste-blend.v52.data-set-overwrite";
+        static final String EXTENDED_PASTE_BLEND_V52_STATE_FIELD =
+                "cubism.editor-command.extended.paste-blend.v52.state-field";
+        static final String EXTENDED_PASTE_BLEND_V52_STATE_GET_WEIGHT =
+                "cubism.editor-command.extended.paste-blend.v52.state-get-weight";
+        static final String EXTENDED_PASTE_BLEND_V52_STATE_SET_WEIGHT =
+                "cubism.editor-command.extended.paste-blend.v52.state-set-weight";
+        static final String EXTENDED_PASTE_BLEND_V52_STATE_GET_FLAG =
+                "cubism.editor-command.extended.paste-blend.v52.state-get-flag";
+        static final String EXTENDED_PASTE_BLEND_V52_STATE_SET_FLAG =
+                "cubism.editor-command.extended.paste-blend.v52.state-set-flag";
         static final String EXTENDED_CONTROLLABLE_GET_ID = "cubism.editor-command.extended.controllable.get-id";
         static final String EXTENDED_ID_CONVERTER_ENGINE_INSTANCE =
                 "cubism.editor-command.extended.id-converter.engine.instance";
@@ -606,6 +643,7 @@ final class VerifiedTypedEditorCommandOperations {
     private final Map<EditorParameterizedCommand, VerifiedParameterizedCommandExecutor> parameterizedExecutors;
     private final dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringWriter authoringWriter;
     private final java.util.function.Consumer<File> templateApplier;
+    private final java.util.function.Consumer<NativeModelTemplateBridge.ExportTarget> templateExporter;
 
     VerifiedTypedEditorCommandOperations(final VerifiedMemberResolver resolver) {
         this(resolver, resolver);
@@ -715,12 +753,75 @@ final class VerifiedTypedEditorCommandOperations {
             final VerifiedMemberResolver editorModelResolver,
             final String appInstanceAlias,
             final VerifiedMemberResolver externalAppResolver,
+            final dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringWriter authoringWriter,
+            final java.util.function.Consumer<File> templateApplier,
+            final java.util.function.Consumer<NativeModelTemplateBridge.ExportTarget> templateExporter) {
+        this(
+                resolver,
+                editorModelResolver,
+                appInstanceAlias,
+                externalAppResolver,
+                null,
+                null,
+                null,
+                null,
+                authoringWriter,
+                templateApplier,
+                templateExporter,
+                null,
+                GraphicsEnvironment::isHeadless,
+                null,
+                null);
+    }
+
+    VerifiedTypedEditorCommandOperations(
+            final VerifiedMemberResolver resolver,
+            final VerifiedMemberResolver editorModelResolver,
+            final String appInstanceAlias,
+            final VerifiedMemberResolver externalAppResolver,
             final VerifiedMemberResolver modelingCommandResolver,
             final VerifiedMemberResolver animationCommandResolver,
             final VerifiedMemberResolver exportCommandResolver,
             final VerifiedMemberResolver extendedCommandResolver,
             final dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringWriter authoringWriter,
             final java.util.function.Consumer<File> templateApplier,
+            final Supplier<CubismModel> activeModelSupplier,
+            final BooleanSupplier headlessChecker,
+            final java.util.function.Function<
+                            Map<dev.turboism.sdk.cubism.id.ArtMeshId, dev.turboism.sdk.cubism.model.AutoDeformerSlot>,
+                            dev.turboism.sdk.cubism.model.AutoCreateDeformersResult>
+                    autoDeformerCreator,
+            final java.util.function.Consumer<dev.turboism.sdk.cubism.model.AutoYure.BindingSpec> autoYureApplier) {
+        this(
+                resolver,
+                editorModelResolver,
+                appInstanceAlias,
+                externalAppResolver,
+                modelingCommandResolver,
+                animationCommandResolver,
+                exportCommandResolver,
+                extendedCommandResolver,
+                authoringWriter,
+                templateApplier,
+                null,
+                activeModelSupplier,
+                headlessChecker,
+                autoDeformerCreator,
+                autoYureApplier);
+    }
+
+    VerifiedTypedEditorCommandOperations(
+            final VerifiedMemberResolver resolver,
+            final VerifiedMemberResolver editorModelResolver,
+            final String appInstanceAlias,
+            final VerifiedMemberResolver externalAppResolver,
+            final VerifiedMemberResolver modelingCommandResolver,
+            final VerifiedMemberResolver animationCommandResolver,
+            final VerifiedMemberResolver exportCommandResolver,
+            final VerifiedMemberResolver extendedCommandResolver,
+            final dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringWriter authoringWriter,
+            final java.util.function.Consumer<File> templateApplier,
+            final java.util.function.Consumer<NativeModelTemplateBridge.ExportTarget> templateExporter,
             final Supplier<CubismModel> activeModelSupplier,
             final BooleanSupplier headlessChecker,
             final java.util.function.Function<
@@ -738,6 +839,11 @@ final class VerifiedTypedEditorCommandOperations {
                     throw new UnsupportedOperationException("Native Model Template service is unavailable");
                 }
                 : templateApplier;
+        this.templateExporter = templateExporter == null
+                ? target -> {
+                    throw new UnsupportedOperationException("Native Model Template service is unavailable");
+                }
+                : templateExporter;
         this.validationAndToolsExecutor = new VerifiedValidationAndToolsCommandExecutor(
                 support,
                 extendedCommandResolver,
@@ -808,7 +914,7 @@ final class VerifiedTypedEditorCommandOperations {
             return new EditorCommandResult(EditorCommandResult.Status.UNSUPPORTED_VERSION, command.commandId());
         }
         final VerifiedEditorFileCommandOperations fileOps = new VerifiedEditorFileCommandOperations(
-                resolver, editorModelResolver, appInstanceAlias, authoringWriter, templateApplier);
+                resolver, editorModelResolver, appInstanceAlias, authoringWriter, templateApplier, templateExporter);
         return switch (command.command()) {
             case SAVE_AS -> saveAs(command);
             case OPEN -> openModel(command);

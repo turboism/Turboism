@@ -15,12 +15,33 @@ import java.util.Optional;
  * @param animation optional verification record for {@code editor-command-animation}
  * @param export optional verification record for {@code editor-command-export}
  * @param extended optional verification record for {@code editor-command-extended}
+ * @param shapeCopyPaste optional verification record for {@code shape-copy-paste}
  */
 public record EditorCommandSliceRecords(
-        Optional<Path> modeling, Optional<Path> animation, Optional<Path> export, Optional<Path> extended) {
+        Optional<Path> modeling,
+        Optional<Path> animation,
+        Optional<Path> export,
+        Optional<Path> extended,
+        Optional<Path> shapeCopyPaste) {
 
-    private static final EditorCommandSliceRecords EMPTY =
-            new EditorCommandSliceRecords(Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty());
+    private static final EditorCommandSliceRecords EMPTY = new EditorCommandSliceRecords(
+            Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty());
+
+    /**
+     * Compatibility constructor for callers supplying only the four domain command slices.
+     *
+     * @param modeling optional verification record for {@code editor-command-modeling}
+     * @param animation optional verification record for {@code editor-command-animation}
+     * @param export optional verification record for {@code editor-command-export}
+     * @param extended optional verification record for {@code editor-command-extended}
+     */
+    public EditorCommandSliceRecords(
+            final Optional<Path> modeling,
+            final Optional<Path> animation,
+            final Optional<Path> export,
+            final Optional<Path> extended) {
+        this(modeling, animation, export, extended, Optional.empty());
+    }
 
     /**
      * Validates that none of the optional record-path holders are {@code null}.
@@ -29,16 +50,18 @@ public record EditorCommandSliceRecords(
      * @param animation optional verification record for {@code editor-command-animation}
      * @param export optional verification record for {@code editor-command-export}
      * @param extended optional verification record for {@code editor-command-extended}
+     * @param shapeCopyPaste optional verification record for {@code shape-copy-paste}
      */
     public EditorCommandSliceRecords {
         modeling = Objects.requireNonNull(modeling, "modeling");
         animation = Objects.requireNonNull(animation, "animation");
         export = Objects.requireNonNull(export, "export");
         extended = Objects.requireNonNull(extended, "extended");
+        shapeCopyPaste = Objects.requireNonNull(shapeCopyPaste, "shapeCopyPaste");
     }
 
     /**
-     * Returns an empty bundle with all four domain command slices absent.
+     * Returns an empty bundle with all optional slices absent.
      *
      * @return empty command-slice record bundle
      */
@@ -49,18 +72,38 @@ public record EditorCommandSliceRecords(
     /**
      * Creates a bundle from four nullable verification record paths.
      *
-     * @param modeling nullable verification record path for {@code editor-command-modeling}
-     * @param animation nullable verification record path for {@code editor-command-animation}
-     * @param export nullable verification record path for {@code editor-command-export}
-     * @param extended nullable verification record path for {@code editor-command-extended}
-     * @return immutable command-slice record bundle
+     * @param modeling nullable verification record for {@code editor-command-modeling}
+     * @param animation nullable verification record for {@code editor-command-animation}
+     * @param export nullable verification record for {@code editor-command-export}
+     * @param extended nullable verification record for {@code editor-command-extended}
+     * @return command-slice record bundle
      */
     public static EditorCommandSliceRecords ofNullable(
             final Path modeling, final Path animation, final Path export, final Path extended) {
+        return ofNullable(modeling, animation, export, extended, null);
+    }
+
+    /**
+     * Creates a bundle from five nullable verification record paths.
+     *
+     * @param modeling nullable verification record for {@code editor-command-modeling}
+     * @param animation nullable verification record for {@code editor-command-animation}
+     * @param export nullable verification record for {@code editor-command-export}
+     * @param extended nullable verification record for {@code editor-command-extended}
+     * @param shapeCopyPaste nullable verification record for {@code shape-copy-paste}
+     * @return command-slice record bundle
+     */
+    public static EditorCommandSliceRecords ofNullable(
+            final Path modeling,
+            final Path animation,
+            final Path export,
+            final Path extended,
+            final Path shapeCopyPaste) {
         return new EditorCommandSliceRecords(
                 Optional.ofNullable(modeling),
                 Optional.ofNullable(animation),
                 Optional.ofNullable(export),
-                Optional.ofNullable(extended));
+                Optional.ofNullable(extended),
+                Optional.ofNullable(shapeCopyPaste));
     }
 }

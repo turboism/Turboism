@@ -33,7 +33,70 @@ public record HostVerificationEvidence(
         Optional<Slice> editorCommandModeling,
         Optional<Slice> editorCommandAnimation,
         Optional<Slice> editorCommandExport,
-        Optional<Slice> editorCommandExtended) {
+        Optional<Slice> editorCommandExtended,
+        Optional<Slice> shapeCopyPaste) {
+    /**
+     * Compatibility constructor for evidence created before the shape copy/paste slice.
+     *
+     * @param projectWorkspace verified project workspace slice
+     * @param clipMask optional verified clip-mask slice
+     * @param editorModel optional verified editor-model slice
+     * @param coreRuntime optional verified core-runtime slice
+     * @param mainToolbar optional verified main-toolbar slice
+     * @param embeddedPanel optional verified embedded-panel slice
+     * @param topMenu optional verified top-menu slice
+     * @param boundingBoxOverlayButton optional verified bounding-box overlay button slice
+     * @param workspaceControl optional verified workspace-control slice
+     * @param statusBar optional verified status-bar slice
+     * @param autoBackup optional verified auto-backup slice
+     * @param editorFileCommands optional verified editor file-commands slice
+     * @param controlAppearance optional verified control-appearance slice
+     * @param externalAppIntegration optional verified external-app-integration slice
+     * @param editorCommandModeling optional verified modeling editor-command slice
+     * @param editorCommandAnimation optional verified animation editor-command slice
+     * @param editorCommandExport optional verified export editor-command slice
+     * @param editorCommandExtended optional verified extended editor-command slice
+     */
+    public HostVerificationEvidence(
+            final Slice projectWorkspace,
+            final Optional<Slice> clipMask,
+            final Optional<Slice> editorModel,
+            final Optional<Slice> coreRuntime,
+            final Optional<Slice> mainToolbar,
+            final Optional<Slice> embeddedPanel,
+            final Optional<Slice> topMenu,
+            final Optional<Slice> boundingBoxOverlayButton,
+            final Optional<Slice> workspaceControl,
+            final Optional<Slice> statusBar,
+            final Optional<Slice> autoBackup,
+            final Optional<Slice> editorFileCommands,
+            final Optional<Slice> controlAppearance,
+            final Optional<Slice> externalAppIntegration,
+            final Optional<Slice> editorCommandModeling,
+            final Optional<Slice> editorCommandAnimation,
+            final Optional<Slice> editorCommandExport,
+            final Optional<Slice> editorCommandExtended) {
+        this(
+                projectWorkspace,
+                clipMask,
+                editorModel,
+                coreRuntime,
+                mainToolbar,
+                embeddedPanel,
+                topMenu,
+                boundingBoxOverlayButton,
+                workspaceControl,
+                statusBar,
+                autoBackup,
+                editorFileCommands,
+                controlAppearance,
+                externalAppIntegration,
+                editorCommandModeling,
+                editorCommandAnimation,
+                editorCommandExport,
+                editorCommandExtended,
+                Optional.empty());
+    }
     /**
      * Compatibility constructor for evidence created before the four domain command slices.
      *
@@ -177,6 +240,7 @@ public record HostVerificationEvidence(
         editorCommandAnimation = Objects.requireNonNull(editorCommandAnimation, "editorCommandAnimation");
         editorCommandExport = Objects.requireNonNull(editorCommandExport, "editorCommandExport");
         editorCommandExtended = Objects.requireNonNull(editorCommandExtended, "editorCommandExtended");
+        shapeCopyPaste = Objects.requireNonNull(shapeCopyPaste, "shapeCopyPaste");
         if (clipMask.isPresent()) {
             requireSameHostArtifact(projectWorkspace, clipMask.orElseThrow());
         }
@@ -227,6 +291,9 @@ public record HostVerificationEvidence(
         }
         if (editorCommandExtended.isPresent()) {
             requireSameHostArtifact(projectWorkspace, editorCommandExtended.orElseThrow());
+        }
+        if (shapeCopyPaste.isPresent()) {
+            requireSameHostArtifact(projectWorkspace, shapeCopyPaste.orElseThrow());
         }
     }
 
@@ -324,7 +391,8 @@ public record HostVerificationEvidence(
                 editorCommandModeling,
                 editorCommandAnimation,
                 editorCommandExport,
-                editorCommandExtended);
+                editorCommandExtended,
+                shapeCopyPaste);
     }
 
     /**
@@ -356,7 +424,8 @@ public record HostVerificationEvidence(
                 editorCommandModeling,
                 editorCommandAnimation,
                 editorCommandExport,
-                editorCommandExtended);
+                editorCommandExtended,
+                shapeCopyPaste);
     }
 
     /**
@@ -388,7 +457,8 @@ public record HostVerificationEvidence(
                 editorCommandModeling,
                 editorCommandAnimation,
                 editorCommandExport,
-                editorCommandExtended);
+                editorCommandExtended,
+                shapeCopyPaste);
     }
 
     /**
@@ -420,7 +490,8 @@ public record HostVerificationEvidence(
                 editorCommandModeling,
                 editorCommandAnimation,
                 editorCommandExport,
-                editorCommandExtended);
+                editorCommandExtended,
+                shapeCopyPaste);
     }
 
     /**
@@ -452,7 +523,8 @@ public record HostVerificationEvidence(
                 editorCommandModeling,
                 editorCommandAnimation,
                 editorCommandExport,
-                editorCommandExtended);
+                editorCommandExtended,
+                shapeCopyPaste);
     }
 
     /**
@@ -484,7 +556,8 @@ public record HostVerificationEvidence(
                 editorCommandModeling,
                 editorCommandAnimation,
                 editorCommandExport,
-                editorCommandExtended);
+                editorCommandExtended,
+                shapeCopyPaste);
     }
 
     /**
@@ -516,7 +589,8 @@ public record HostVerificationEvidence(
                 editorCommandModeling,
                 editorCommandAnimation,
                 editorCommandExport,
-                editorCommandExtended);
+                editorCommandExtended,
+                shapeCopyPaste);
     }
 
     /**
@@ -548,7 +622,8 @@ public record HostVerificationEvidence(
                 editorCommandModeling,
                 editorCommandAnimation,
                 editorCommandExport,
-                editorCommandExtended);
+                editorCommandExtended,
+                shapeCopyPaste);
     }
 
     /**
@@ -580,7 +655,8 @@ public record HostVerificationEvidence(
                 editorCommandModeling,
                 editorCommandAnimation,
                 editorCommandExport,
-                editorCommandExtended);
+                editorCommandExtended,
+                shapeCopyPaste);
     }
 
     /**
@@ -612,7 +688,8 @@ public record HostVerificationEvidence(
                 editorCommandModeling,
                 editorCommandAnimation,
                 editorCommandExport,
-                editorCommandExtended);
+                editorCommandExtended,
+                shapeCopyPaste);
     }
 
     /**
@@ -645,7 +722,8 @@ public record HostVerificationEvidence(
                 editorCommandModeling,
                 editorCommandAnimation,
                 editorCommandExport,
-                editorCommandExtended);
+                editorCommandExtended,
+                shapeCopyPaste);
     }
 
     /**
@@ -678,7 +756,8 @@ public record HostVerificationEvidence(
                 editorCommandModeling,
                 editorCommandAnimation,
                 editorCommandExport,
-                editorCommandExtended);
+                editorCommandExtended,
+                shapeCopyPaste);
     }
 
     /**
@@ -711,7 +790,8 @@ public record HostVerificationEvidence(
                 editorCommandModeling,
                 editorCommandAnimation,
                 editorCommandExport,
-                editorCommandExtended);
+                editorCommandExtended,
+                shapeCopyPaste);
     }
 
     /**
@@ -740,7 +820,8 @@ public record HostVerificationEvidence(
                 Optional.of(Objects.requireNonNull(slice, "editorCommandModeling")),
                 editorCommandAnimation,
                 editorCommandExport,
-                editorCommandExtended);
+                editorCommandExtended,
+                shapeCopyPaste);
     }
 
     /**
@@ -769,7 +850,8 @@ public record HostVerificationEvidence(
                 editorCommandModeling,
                 Optional.of(Objects.requireNonNull(slice, "editorCommandAnimation")),
                 editorCommandExport,
-                editorCommandExtended);
+                editorCommandExtended,
+                shapeCopyPaste);
     }
 
     /**
@@ -798,7 +880,8 @@ public record HostVerificationEvidence(
                 editorCommandModeling,
                 editorCommandAnimation,
                 Optional.of(Objects.requireNonNull(slice, "editorCommandExport")),
-                editorCommandExtended);
+                editorCommandExtended,
+                shapeCopyPaste);
     }
 
     /**
@@ -827,7 +910,38 @@ public record HostVerificationEvidence(
                 editorCommandModeling,
                 editorCommandAnimation,
                 editorCommandExport,
-                Optional.of(Objects.requireNonNull(slice, "editorCommandExtended")));
+                Optional.of(Objects.requireNonNull(slice, "editorCommandExtended")),
+                shapeCopyPaste);
+    }
+
+    /**
+     * Returns a copy that also carries the verified shape copy/paste slice.
+     *
+     * @param slice the verified shape copy/paste slice
+     * @return a copy with the shape copy/paste slice present
+     * @throws NullPointerException when {@code slice} is null
+     */
+    public HostVerificationEvidence addingShapeCopyPaste(final Slice slice) {
+        return new HostVerificationEvidence(
+                projectWorkspace,
+                clipMask,
+                editorModel,
+                coreRuntime,
+                mainToolbar,
+                embeddedPanel,
+                topMenu,
+                boundingBoxOverlayButton,
+                workspaceControl,
+                statusBar,
+                autoBackup,
+                editorFileCommands,
+                controlAppearance,
+                externalAppIntegration,
+                editorCommandModeling,
+                editorCommandAnimation,
+                editorCommandExport,
+                editorCommandExtended,
+                Optional.of(Objects.requireNonNull(slice, "shapeCopyPaste")));
     }
 
     /**
