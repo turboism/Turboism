@@ -10,7 +10,6 @@ import dev.turboism.sdk.cubism.event.DrawableVisibilityEvent;
 import dev.turboism.sdk.cubism.hook.DrawableHooks;
 import dev.turboism.sdk.cubism.model.ArtMeshGeometry;
 import dev.turboism.sdk.cubism.model.Drawable;
-import dev.turboism.sdk.event.EventBus;
 import dev.turboism.sdk.plugin.PluginDescriptor;
 import dev.turboism.sdk.plugin.PluginLogger;
 import java.util.List;
@@ -25,7 +24,8 @@ public final class DrawableLifecycleCoordinator implements AutoCloseable {
     public static final String GEOMETRY_OPERATION_ID = "cubism.model.art-mesh.replace-geometry";
 
     private final LifecycleRegistrationSupport<PluginHooks> registrations;
-    private final ThreadLocal<Boolean> lifecycleActive = ThreadLocal.withInitial(() -> false);
+    private final LifecycleReentrancyGuard reentrancyGuard =
+            new LifecycleReentrancyGuard("Recursive Cubism Drawable lifecycle is not allowed: ");
 
     public DrawableLifecycleCoordinator() {
         this(LifecycleRegistrationSupport.defaultExecutors());
@@ -108,10 +108,10 @@ public final class DrawableLifecycleCoordinator implements AutoCloseable {
      */
     @SuppressWarnings("deprecation") // Dispatches legacy DrawableHooks in standalone mode
     public void setOpacity(final Drawable drawable, final float requested, final Consumer<Float> nativeOperation) {
-        runGuarded(OPACITY_OPERATION_ID, () -> {
+        reentrancyGuard.runGuarded(OPACITY_OPERATION_ID, () -> {
             float effective = requested;
             final RuntimeEventBroker broker = registrations.eventBroker();
-            if (observed(broker, DrawableOpacityEvent.Before.class)) {
+            if (LifecycleRegistrationSupport.isObserved(broker, DrawableOpacityEvent.Before.class)) {
                 final Drawable detached = DetachedDrawable.capture(drawable, drawable.getOpacity());
                 final RuntimeEventBroker.TransformResult<Float> result = broker.publishRuntimeCancellableTransform(
                         DrawableOpacityEvent.Before.class,
@@ -119,17 +119,7 @@ public final class DrawableLifecycleCoordinator implements AutoCloseable {
                         candidate -> {
                             final DrawableOpacityEvent.Before.Callback callback =
                                     DrawableOpacityEvent.Before.openCallback(detached, requested, candidate);
-                            return new RuntimeEventBroker.TransformCallback() {
-                                @Override
-                                public DrawableOpacityEvent.Before event() {
-                                    return callback.event();
-                                }
-
-                                @Override
-                                public void close() {
-                                    callback.close();
-                                }
-                            };
+                            return LifecycleRegistrationSupport.transformCallback(callback::event, callback::close);
                         },
                         event -> ((DrawableOpacityEvent.Before) event).opacity());
                 if (result.isCancelled()) {
@@ -159,8 +149,8 @@ public final class DrawableLifecycleCoordinator implements AutoCloseable {
             }
             if (!Float.isFinite(effective)) throw new IllegalArgumentException("Drawable opacity must be finite.");
             final boolean legacy = broker == null && registrations.hasRegistrations();
-            final boolean hasOn = observed(broker, DrawableOpacityEvent.On.class);
-            final boolean hasAfter = observed(broker, DrawableOpacityEvent.After.class);
+            final boolean hasOn = LifecycleRegistrationSupport.isObserved(broker, DrawableOpacityEvent.On.class);
+            final boolean hasAfter = LifecycleRegistrationSupport.isObserved(broker, DrawableOpacityEvent.After.class);
             final float oldValue = legacy || hasOn ? drawable.getOpacity() : 0.0F;
             nativeOperation.accept(effective);
             if (!legacy && !hasOn && !hasAfter) {
@@ -181,7 +171,7 @@ public final class DrawableLifecycleCoordinator implements AutoCloseable {
                 }
                 return;
             }
-            publish(OPACITY_OPERATION_ID, plugin -> hook -> {
+            publish(OPACITY_OPERATION_ID, hook -> {
                 if (Float.compare(oldValue, newValue) != 0) hook.onDrawableOpacityChanged(drawable, oldValue, newValue);
                 hook.afterSetDrawableOpacity(drawable, newValue);
             });
@@ -200,10 +190,10 @@ public final class DrawableLifecycleCoordinator implements AutoCloseable {
      */
     @SuppressWarnings("deprecation") // Dispatches legacy DrawableHooks in standalone mode
     public void setVisible(final Drawable drawable, final boolean requested, final Consumer<Boolean> nativeOperation) {
-        runGuarded(VISIBILITY_OPERATION_ID, () -> {
+        reentrancyGuard.runGuarded(VISIBILITY_OPERATION_ID, () -> {
             boolean effective = requested;
             final RuntimeEventBroker broker = registrations.eventBroker();
-            if (observed(broker, DrawableVisibilityEvent.Before.class)) {
+            if (LifecycleRegistrationSupport.isObserved(broker, DrawableVisibilityEvent.Before.class)) {
                 final Drawable detached = DetachedDrawable.capture(drawable, drawable.getOpacity());
                 final RuntimeEventBroker.TransformResult<Boolean> result = broker.publishRuntimeCancellableTransform(
                         DrawableVisibilityEvent.Before.class,
@@ -211,17 +201,7 @@ public final class DrawableLifecycleCoordinator implements AutoCloseable {
                         candidate -> {
                             final DrawableVisibilityEvent.Before.Callback callback =
                                     DrawableVisibilityEvent.Before.openCallback(detached, requested, candidate);
-                            return new RuntimeEventBroker.TransformCallback() {
-                                @Override
-                                public DrawableVisibilityEvent.Before event() {
-                                    return callback.event();
-                                }
-
-                                @Override
-                                public void close() {
-                                    callback.close();
-                                }
-                            };
+                            return LifecycleRegistrationSupport.transformCallback(callback::event, callback::close);
                         },
                         event -> ((DrawableVisibilityEvent.Before) event).visible(),
                         ignored -> true);
@@ -246,8 +226,9 @@ public final class DrawableLifecycleCoordinator implements AutoCloseable {
                 }
             }
             final boolean legacy = broker == null && registrations.hasRegistrations();
-            final boolean hasOn = observed(broker, DrawableVisibilityEvent.On.class);
-            final boolean hasAfter = observed(broker, DrawableVisibilityEvent.After.class);
+            final boolean hasOn = LifecycleRegistrationSupport.isObserved(broker, DrawableVisibilityEvent.On.class);
+            final boolean hasAfter =
+                    LifecycleRegistrationSupport.isObserved(broker, DrawableVisibilityEvent.After.class);
             final boolean oldValue = legacy || hasOn ? drawable.visible() : false;
             nativeOperation.accept(effective);
             if (!legacy && !hasOn && !hasAfter) {
@@ -268,7 +249,7 @@ public final class DrawableLifecycleCoordinator implements AutoCloseable {
                 }
                 return;
             }
-            publish(VISIBILITY_OPERATION_ID, plugin -> hook -> {
+            publish(VISIBILITY_OPERATION_ID, hook -> {
                 if (oldValue != newValue) hook.onDrawableVisibilityChanged(drawable, oldValue, newValue);
                 hook.afterSetDrawableVisible(drawable, newValue);
             });
@@ -287,10 +268,10 @@ public final class DrawableLifecycleCoordinator implements AutoCloseable {
      */
     @SuppressWarnings("deprecation") // Dispatches legacy DrawableHooks in standalone mode
     public void setLocked(final Drawable drawable, final boolean requested, final Consumer<Boolean> nativeOperation) {
-        runGuarded(LOCK_OPERATION_ID, () -> {
+        reentrancyGuard.runGuarded(LOCK_OPERATION_ID, () -> {
             boolean effective = requested;
             final RuntimeEventBroker broker = registrations.eventBroker();
-            if (observed(broker, DrawableLockEvent.Before.class)) {
+            if (LifecycleRegistrationSupport.isObserved(broker, DrawableLockEvent.Before.class)) {
                 final Drawable detached = DetachedDrawable.capture(drawable, drawable.getOpacity());
                 final RuntimeEventBroker.TransformResult<Boolean> result = broker.publishRuntimeCancellableTransform(
                         DrawableLockEvent.Before.class,
@@ -298,17 +279,7 @@ public final class DrawableLifecycleCoordinator implements AutoCloseable {
                         candidate -> {
                             final DrawableLockEvent.Before.Callback callback =
                                     DrawableLockEvent.Before.openCallback(detached, requested, candidate);
-                            return new RuntimeEventBroker.TransformCallback() {
-                                @Override
-                                public DrawableLockEvent.Before event() {
-                                    return callback.event();
-                                }
-
-                                @Override
-                                public void close() {
-                                    callback.close();
-                                }
-                            };
+                            return LifecycleRegistrationSupport.transformCallback(callback::event, callback::close);
                         },
                         event -> ((DrawableLockEvent.Before) event).locked(),
                         ignored -> true);
@@ -333,8 +304,8 @@ public final class DrawableLifecycleCoordinator implements AutoCloseable {
                 }
             }
             final boolean legacy = broker == null && registrations.hasRegistrations();
-            final boolean hasOn = observed(broker, DrawableLockEvent.On.class);
-            final boolean hasAfter = observed(broker, DrawableLockEvent.After.class);
+            final boolean hasOn = LifecycleRegistrationSupport.isObserved(broker, DrawableLockEvent.On.class);
+            final boolean hasAfter = LifecycleRegistrationSupport.isObserved(broker, DrawableLockEvent.After.class);
             final boolean oldValue = legacy || hasOn ? drawable.locked() : false;
             nativeOperation.accept(effective);
             if (!legacy && !hasOn && !hasAfter) {
@@ -355,7 +326,7 @@ public final class DrawableLifecycleCoordinator implements AutoCloseable {
                 }
                 return;
             }
-            publish(LOCK_OPERATION_ID, plugin -> hook -> {
+            publish(LOCK_OPERATION_ID, hook -> {
                 if (oldValue != newValue) hook.onDrawableLockChanged(drawable, oldValue, newValue);
                 hook.afterSetDrawableLocked(drawable, newValue);
             });
@@ -376,10 +347,10 @@ public final class DrawableLifecycleCoordinator implements AutoCloseable {
     @SuppressWarnings("deprecation") // Dispatches legacy DrawableHooks in standalone mode
     public void replaceGeometry(
             final Drawable drawable, final ArtMeshGeometry requested, final Consumer<ArtMeshGeometry> nativeOperation) {
-        runGuarded(GEOMETRY_OPERATION_ID, () -> {
+        reentrancyGuard.runGuarded(GEOMETRY_OPERATION_ID, () -> {
             ArtMeshGeometry effective = Objects.requireNonNull(requested, "geometry");
             final RuntimeEventBroker broker = registrations.eventBroker();
-            if (observed(broker, DrawableGeometryEvent.Before.class)) {
+            if (LifecycleRegistrationSupport.isObserved(broker, DrawableGeometryEvent.Before.class)) {
                 final Drawable detached = DetachedDrawable.capture(drawable, drawable.getOpacity());
                 final RuntimeEventBroker.TransformResult<ArtMeshGeometry> result =
                         broker.publishRuntimeCancellableTransform(
@@ -388,17 +359,8 @@ public final class DrawableLifecycleCoordinator implements AutoCloseable {
                                 candidate -> {
                                     final DrawableGeometryEvent.Before.Callback callback =
                                             DrawableGeometryEvent.Before.openCallback(detached, requested, candidate);
-                                    return new RuntimeEventBroker.TransformCallback() {
-                                        @Override
-                                        public DrawableGeometryEvent.Before event() {
-                                            return callback.event();
-                                        }
-
-                                        @Override
-                                        public void close() {
-                                            callback.close();
-                                        }
-                                    };
+                                    return LifecycleRegistrationSupport.transformCallback(
+                                            callback::event, callback::close);
                                 },
                                 event -> ((DrawableGeometryEvent.Before) event).geometry(),
                                 Objects::nonNull);
@@ -425,8 +387,8 @@ public final class DrawableLifecycleCoordinator implements AutoCloseable {
                 }
             }
             final boolean legacy = broker == null && registrations.hasRegistrations();
-            final boolean hasOn = observed(broker, DrawableGeometryEvent.On.class);
-            final boolean hasAfter = observed(broker, DrawableGeometryEvent.After.class);
+            final boolean hasOn = LifecycleRegistrationSupport.isObserved(broker, DrawableGeometryEvent.On.class);
+            final boolean hasAfter = LifecycleRegistrationSupport.isObserved(broker, DrawableGeometryEvent.After.class);
             final ArtMeshGeometry oldValue = legacy || hasOn ? drawable.geometry() : null;
             nativeOperation.accept(effective);
             if (!legacy && !hasOn && !hasAfter) {
@@ -447,53 +409,16 @@ public final class DrawableLifecycleCoordinator implements AutoCloseable {
                 }
                 return;
             }
-            publish(GEOMETRY_OPERATION_ID, plugin -> hook -> {
+            publish(GEOMETRY_OPERATION_ID, hook -> {
                 if (!oldValue.equals(newValue)) hook.onDrawableGeometryChanged(drawable, oldValue, newValue);
                 hook.afterReplaceDrawableGeometry(drawable, newValue);
             });
         });
     }
 
-    private void runGuarded(final String operationId, final Runnable operation) {
-        Objects.requireNonNull(operation, "operation");
-        if (lifecycleActive.get()) {
-            throw new IllegalStateException("Recursive Cubism Drawable lifecycle is not allowed: " + operationId);
-        }
-        lifecycleActive.set(true);
-        try {
-            operation.run();
-        } finally {
-            lifecycleActive.remove();
-        }
-    }
-
-    /**
-     * True when the attached broker holds at least one active subscriber for one lifecycle event.
-     * The probe reads the registry's cached dispatch plan, so a coordinator can gate snapshot
-     * capture and event publication on it without paying for either when nobody is listening.
-     */
-    private static boolean observed(
-            final RuntimeEventBroker broker, final Class<? extends EventBus.TurboismEvent> eventType) {
-        return broker != null && broker.hasObserversFor(eventType);
-    }
-
     @SuppressWarnings("deprecation") // Dispatches legacy DrawableHooks in standalone mode
-    private void publish(final String operationId, final HookInvocation invocation) {
-        for (LifecycleRegistrationSupport.Registration<PluginHooks> registration : registrations.registrations()) {
-            final PluginHooks plugin = registration.plugin();
-            if (!plugin.observeAllowed()) continue;
-            final List<? extends DrawableHooks> hooks = plugin.entrypoints();
-            registrations.submit(registration, operationId, () -> {
-                for (DrawableHooks hook : hooks) {
-                    try {
-                        invocation.forPlugin(plugin).invoke(hook);
-                    } catch (Throwable failure) {
-                        FatalErrors.rethrowIfFatal(failure);
-                        registrations.logHookFailure(plugin, operationId, failure);
-                    }
-                }
-            });
-        }
+    private void publish(final String operationId, final Consumer<DrawableHooks> call) {
+        registrations.publishAsync(operationId, PluginHooks::observeAllowed, PluginHooks::entrypoints, call);
     }
 
     @SuppressWarnings("deprecation") // Dispatches legacy DrawableHooks in standalone mode
@@ -501,17 +426,17 @@ public final class DrawableLifecycleCoordinator implements AutoCloseable {
         if (!Float.isFinite(oldValue) || !Float.isFinite(newValue)) return;
         final RuntimeEventBroker broker = registrations.eventBroker();
         if (broker != null) {
-            final boolean hasOn =
-                    Float.compare(oldValue, newValue) != 0 && observed(broker, DrawableOpacityEvent.On.class);
+            final boolean hasOn = Float.compare(oldValue, newValue) != 0
+                    && LifecycleRegistrationSupport.isObserved(broker, DrawableOpacityEvent.On.class);
             if (hasOn) {
                 broker.publishRuntime(new DrawableOpacityEvent.On(detached, oldValue, newValue));
             }
-            if (observed(broker, DrawableOpacityEvent.After.class)) {
+            if (LifecycleRegistrationSupport.isObserved(broker, DrawableOpacityEvent.After.class)) {
                 broker.publishRuntime(new DrawableOpacityEvent.After(detached, newValue));
             }
             return;
         }
-        publish(OPACITY_OPERATION_ID, plugin -> hook -> {
+        publish(OPACITY_OPERATION_ID, hook -> {
             if (Float.compare(oldValue, newValue) != 0) hook.onDrawableOpacityChanged(detached, oldValue, newValue);
             hook.afterSetDrawableOpacity(detached, newValue);
         });
@@ -521,16 +446,17 @@ public final class DrawableLifecycleCoordinator implements AutoCloseable {
     void publishObservedVisible(final Drawable detached, final boolean oldValue, final boolean newValue) {
         final RuntimeEventBroker broker = registrations.eventBroker();
         if (broker != null) {
-            final boolean hasOn = oldValue != newValue && observed(broker, DrawableVisibilityEvent.On.class);
+            final boolean hasOn = oldValue != newValue
+                    && LifecycleRegistrationSupport.isObserved(broker, DrawableVisibilityEvent.On.class);
             if (hasOn) {
                 broker.publishRuntime(new DrawableVisibilityEvent.On(detached, oldValue, newValue));
             }
-            if (observed(broker, DrawableVisibilityEvent.After.class)) {
+            if (LifecycleRegistrationSupport.isObserved(broker, DrawableVisibilityEvent.After.class)) {
                 broker.publishRuntime(new DrawableVisibilityEvent.After(detached, newValue));
             }
             return;
         }
-        publish(VISIBILITY_OPERATION_ID, plugin -> hook -> {
+        publish(VISIBILITY_OPERATION_ID, hook -> {
             if (oldValue != newValue) hook.onDrawableVisibilityChanged(detached, oldValue, newValue);
             hook.afterSetDrawableVisible(detached, newValue);
         });
@@ -540,16 +466,17 @@ public final class DrawableLifecycleCoordinator implements AutoCloseable {
     void publishObservedLocked(final Drawable detached, final boolean oldValue, final boolean newValue) {
         final RuntimeEventBroker broker = registrations.eventBroker();
         if (broker != null) {
-            final boolean hasOn = oldValue != newValue && observed(broker, DrawableLockEvent.On.class);
+            final boolean hasOn =
+                    oldValue != newValue && LifecycleRegistrationSupport.isObserved(broker, DrawableLockEvent.On.class);
             if (hasOn) {
                 broker.publishRuntime(new DrawableLockEvent.On(detached, oldValue, newValue));
             }
-            if (observed(broker, DrawableLockEvent.After.class)) {
+            if (LifecycleRegistrationSupport.isObserved(broker, DrawableLockEvent.After.class)) {
                 broker.publishRuntime(new DrawableLockEvent.After(detached, newValue));
             }
             return;
         }
-        publish(LOCK_OPERATION_ID, plugin -> hook -> {
+        publish(LOCK_OPERATION_ID, hook -> {
             if (oldValue != newValue) hook.onDrawableLockChanged(detached, oldValue, newValue);
             hook.afterSetDrawableLocked(detached, newValue);
         });
@@ -566,17 +493,6 @@ public final class DrawableLifecycleCoordinator implements AutoCloseable {
     @Override
     public void close() {
         registrations.close();
-    }
-
-    @FunctionalInterface
-    private interface HookInvocation {
-        HookCall forPlugin(PluginHooks plugin);
-    }
-
-    @FunctionalInterface
-    private interface HookCall {
-        @SuppressWarnings("deprecation") // Invokes legacy DrawableHooks callback in standalone mode
-        void invoke(DrawableHooks hook);
     }
 
     /**
