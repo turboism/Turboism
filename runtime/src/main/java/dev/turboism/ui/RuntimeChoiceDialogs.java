@@ -20,7 +20,6 @@ import javax.swing.JLabel;
 import javax.swing.JPanel;
 import javax.swing.JScrollPane;
 import javax.swing.JTextArea;
-import javax.swing.SwingUtilities;
 
 /** Runtime-owned Swing rendering for bounded SDK choice dialogs. */
 final class RuntimeChoiceDialogs {
@@ -63,11 +62,7 @@ final class RuntimeChoiceDialogs {
             final DialogResult result = show(request, new AtomicReference<>());
             listener.onResult(result.optionId(), result.actionId());
         };
-        if (SwingUtilities.isEventDispatchThread()) {
-            showTask.run();
-        } else {
-            SwingUtilities.invokeLater(showTask);
-        }
+        EdtDispatch.post("choice dialog open", showTask);
     }
 
     private static DialogResult show(final ChoiceDialogRequest request, final AtomicReference<JDialog> active) {

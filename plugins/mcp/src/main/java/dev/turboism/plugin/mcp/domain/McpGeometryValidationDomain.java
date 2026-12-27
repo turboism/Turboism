@@ -7,6 +7,7 @@ import dev.turboism.plugin.mcp.geometry.McpTexturePixelBatch;
 import dev.turboism.plugin.mcp.geometry.McpUvAlphaCoverage;
 import dev.turboism.plugin.mcp.support.McpDomainSupport;
 import dev.turboism.plugin.mcp.support.McpOperationEffect;
+import dev.turboism.plugin.mcp.support.McpToolArgParsers;
 import dev.turboism.plugin.mcp.support.McpVersionSupport;
 import dev.turboism.plugin.mcp.support.ReviewedVersions;
 import dev.turboism.plugin.mcp.transport.McpExecutionAffinity;
@@ -133,17 +134,17 @@ final class McpGeometryValidationDomain {
             if (!args.keySet().containsAll(required) || !allowed.containsAll(args.keySet())) {
                 throw new IllegalArgumentException();
             }
-            boolean includeZeroCounts = optionalBoolean(args, "includeZeroCounts", true);
-            boolean includeVertices = optionalBoolean(args, "includeVertices", false);
-            boolean includeHighlightState = optionalBoolean(args, "includeHighlightState", false);
+            boolean includeZeroCounts = McpToolArgParsers.optionalBoolean(args, "includeZeroCounts", true);
+            boolean includeVertices = McpToolArgParsers.optionalBoolean(args, "includeVertices", false);
+            boolean includeHighlightState = McpToolArgParsers.optionalBoolean(args, "includeHighlightState", false);
             List<ArtMeshId> drawableIds = optionalDrawableIds(args);
-            int maxVerticesPerDrawable = optionalBoundedInt(
+            int maxVerticesPerDrawable = McpToolArgParsers.optionalInt(
                     args,
                     "maxVerticesPerDrawable",
                     HostConflictPolygonQuery.DEFAULT_MAX_VERTICES_PER_DRAWABLE,
                     1,
                     MAX_VERTICES_PER_DRAWABLE_CAP);
-            int maxTotalVertices = optionalBoundedInt(
+            int maxTotalVertices = McpToolArgParsers.optionalInt(
                     args,
                     "maxTotalVertices",
                     HostConflictPolygonQuery.DEFAULT_MAX_TOTAL_VERTICES,
@@ -368,29 +369,11 @@ final class McpGeometryValidationDomain {
         return envelope(Map.of("ok", false, "error", Map.of("code", "UNSUPPORTED_VERSION", "message", message)));
     }
 
-    private static boolean optionalBoolean(Map<String, Object> args, String key, boolean defaultValue) {
-        if (!args.containsKey(key)) {
-            return defaultValue;
-        }
-        return requireBoolean(args.get(key));
-    }
-
     private static boolean requireBoolean(Object raw) {
         if (!(raw instanceof Boolean flag)) {
             throw new IllegalArgumentException();
         }
         return flag;
-    }
-
-    private static int optionalBoundedInt(Map<String, Object> args, String key, int defaultValue, int min, int max) {
-        if (!args.containsKey(key)) {
-            return defaultValue;
-        }
-        int value = McpDomainSupport.integer(args.get(key));
-        if (value < min || value > max) {
-            throw new IllegalArgumentException();
-        }
-        return value;
     }
 
     private static List<ArtMeshId> optionalDrawableIds(Map<String, Object> args) {
@@ -451,7 +434,7 @@ final class McpGeometryValidationDomain {
             allowed.add("textureCoverageThresholds");
             if (!args.keySet().containsAll(required) || !allowed.containsAll(args.keySet()))
                 throw new IllegalArgumentException();
-            boolean includeTextureCoverage = optionalBoolean(args, "includeTextureCoverage", false);
+            boolean includeTextureCoverage = McpToolArgParsers.optionalBoolean(args, "includeTextureCoverage", false);
             if (!includeTextureCoverage && args.containsKey("textureCoverageThresholds")) {
                 throw new IllegalArgumentException();
             }

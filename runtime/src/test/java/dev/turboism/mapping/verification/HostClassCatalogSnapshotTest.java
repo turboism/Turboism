@@ -36,7 +36,7 @@ class HostClassCatalogSnapshotTest {
      * cannot change one resolved class unnoticed.</p>
      */
     private static final String PRE_MIGRATION_SNAPSHOT_SHA256 =
-            "ef647129300bc535225d6be99a850bb038e0879d302d1ac8cfe7f1f31769a8d9";
+            "1478a0be8f2fc489a7639eaf42196a2c01f99d5ea195c8c32fb8ee72a727f16b";
 
     private static final Path TARGET_CLASSES_DIR =
             Path.of("src/main/resources/dev/turboism/adapter/cubism/target-classes");

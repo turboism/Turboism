@@ -65,6 +65,8 @@ final class EditorDocumentReadAccess implements AutoCloseable {
     private volatile dev.turboism.adapter.cubism.editor.physics.PhysicsSettingsLifecycleEvents
             physicsSettingsLifecycleEvents =
                     new dev.turboism.adapter.cubism.editor.physics.PhysicsSettingsLifecycleEvents();
+    private volatile AnimationResourceLifecycleEvents animationResourceLifecycleEvents =
+            new AnimationResourceLifecycleEvents();
 
     EditorDocumentReadAccess(final VerifiedMemberResolver resolver, final EditorModelGuard modelGuard) {
         this(resolver, modelGuard, null, null);
@@ -126,6 +128,10 @@ final class EditorDocumentReadAccess implements AutoCloseable {
     void bindPhysicsSettingsLifecycleEvents(
             final dev.turboism.adapter.cubism.editor.physics.PhysicsSettingsLifecycleEvents events) {
         this.physicsSettingsLifecycleEvents = Objects.requireNonNull(events, "events");
+    }
+
+    void bindAnimationResourceLifecycleEvents(final AnimationResourceLifecycleEvents events) {
+        this.animationResourceLifecycleEvents = Objects.requireNonNull(events, "events");
     }
 
     PhysicsSettings physicsSettings(final String identity, final Object source, final Object model) {
@@ -579,7 +585,14 @@ final class EditorDocumentReadAccess implements AutoCloseable {
                 EditorAnimationTimelineReadSelectorContract.REQUIRED_ALIASES);
         final EditorAnimationTimelineAccess timelineAccess = timelineAuthorized
                 ? new EditorAnimationTimelineAccess(
-                        resolver, modelGuard, identity, model, authoringCoordinator, this::timelineHandles)
+                        resolver,
+                        modelGuard,
+                        identity,
+                        model,
+                        authoringCoordinator,
+                        physicsAuthoringRuntime,
+                        animationResourceLifecycleEvents,
+                        this::timelineHandles)
                 : null;
         final List<AnimationDocument> documents = new ArrayList<>();
         for (Object content :

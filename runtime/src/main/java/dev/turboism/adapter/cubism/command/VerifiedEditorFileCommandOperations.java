@@ -1,5 +1,7 @@
 package dev.turboism.adapter.cubism.command;
 
+import dev.turboism.adapter.cubism.editor.AnimationResourceLifecycleEvents;
+import dev.turboism.adapter.cubism.editor.AnimationResourceVetoedException;
 import dev.turboism.adapter.cubism.editor.EditorAnimationModelReplacementService;
 import dev.turboism.adapter.cubism.editor.EditorMocExportAccess;
 import dev.turboism.adapter.cubism.editor.EditorMocExportBundleLayout;
@@ -323,6 +325,8 @@ final class VerifiedEditorFileCommandOperations {
     private final Consumer<File> templateApplier;
     private final Consumer<NativeModelTemplateBridge.ExportTarget> templateExporter;
     private final MotionImportIo motionImportIo;
+    private final java.util.function.Supplier<AnimationResourceLifecycleEvents>
+            animationResourceLifecycleEventsSupplier;
 
     VerifiedEditorFileCommandOperations(
             final VerifiedMemberResolver resolver,
@@ -394,12 +398,36 @@ final class VerifiedEditorFileCommandOperations {
             final Consumer<File> templateApplier,
             final Consumer<NativeModelTemplateBridge.ExportTarget> templateExporter,
             final MotionImportIo motionImportIo) {
+        this(
+                resolver,
+                editorModelResolver,
+                appInstanceAlias,
+                authoringWriter,
+                templateApplier,
+                templateExporter,
+                motionImportIo,
+                null);
+    }
+
+    VerifiedEditorFileCommandOperations(
+            final VerifiedMemberResolver resolver,
+            final VerifiedMemberResolver editorModelResolver,
+            final String appInstanceAlias,
+            final EditorAuthoringWriter authoringWriter,
+            final Consumer<File> templateApplier,
+            final Consumer<NativeModelTemplateBridge.ExportTarget> templateExporter,
+            final MotionImportIo motionImportIo,
+            final java.util.function.Supplier<AnimationResourceLifecycleEvents>
+                    animationResourceLifecycleEventsSupplier) {
         this.resolver = Objects.requireNonNull(resolver, "resolver");
         this.editorModelResolver = editorModelResolver;
         this.appInstanceAlias = Objects.requireNonNull(appInstanceAlias, "appInstanceAlias");
         this.sceneContext = new ActiveSceneContextResolver(this.resolver, this.appInstanceAlias);
         this.authoringWriter = authoringWriter;
         this.motionImportIo = Objects.requireNonNull(motionImportIo, "motionImportIo");
+        this.animationResourceLifecycleEventsSupplier = animationResourceLifecycleEventsSupplier == null
+                ? () -> null
+                : animationResourceLifecycleEventsSupplier;
         this.templateApplier = templateApplier == null
                 ? file -> {
                     throw new UnsupportedOperationException("Native Model Template service is unavailable");
@@ -2142,11 +2170,13 @@ final class VerifiedEditorFileCommandOperations {
                         : EditorModelTrackTarget.first();
         final Object modelTrack = resolveLive2DModelTrack(target);
         if (modelTrack == null) return invalidState(command);
-        try (EditorAnimationModelReplacementService service =
-                new EditorAnimationModelReplacementService(editorModelResolver, authoringCoordinator())) {
+        try (EditorAnimationModelReplacementService service = new EditorAnimationModelReplacementService(
+                editorModelResolver, authoringCoordinator(), animationResourceLifecycleEventsSupplier.get())) {
             service.replaceModelOnTrack(
                     sceneDoc, animation, modelTrack, command.file().toFile());
             return executed(command);
+        } catch (AnimationResourceVetoedException vetoed) {
+            return rejected(command);
         } catch (VerifiedAccessException accessFailure) {
             return accessFailure.failureKind() == VerifiedAccessException.FailureKind.RESOLUTION
                     ? unavailable(command)
@@ -2188,10 +2218,12 @@ final class VerifiedEditorFileCommandOperations {
         if (modelTrack == null) return invalidState(command);
         final Object ref = resolver.invoke(TRACK_RESOURCE_REF, modelTrack);
         if (ref == null || !resolver.isInstance(RESOURCE_FILE_BASE, ref)) return invalidState(command);
-        try (EditorAnimationModelReplacementService service =
-                new EditorAnimationModelReplacementService(editorModelResolver, authoringCoordinator())) {
+        try (EditorAnimationModelReplacementService service = new EditorAnimationModelReplacementService(
+                editorModelResolver, authoringCoordinator(), animationResourceLifecycleEventsSupplier.get())) {
             service.relinkResource(sceneDoc, animation, ref, command.file().toFile(), true);
             return executed(command);
+        } catch (AnimationResourceVetoedException vetoed) {
+            return rejected(command);
         } catch (VerifiedAccessException accessFailure) {
             return accessFailure.failureKind() == VerifiedAccessException.FailureKind.RESOLUTION
                     ? unavailable(command)

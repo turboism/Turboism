@@ -7,6 +7,7 @@ import dev.turboism.keybinding.KeyStrokeCodec;
 import dev.turboism.runtime.exec.RuntimeThreads;
 import dev.turboism.sdk.i18n.PluginLocalization;
 import dev.turboism.sdk.plugin.Registration;
+import dev.turboism.sdk.ui.window.TurboismCardPageView;
 import dev.turboism.sdk.ui.window.TurboismWindowFactory;
 import java.awt.BorderLayout;
 import java.awt.Color;
@@ -967,7 +968,7 @@ final class KeybindingsWindow implements AutoCloseable {
                     BorderFactory.createLineBorder(CONFLICT_BANNER_BORDER),
                     BorderFactory.createEmptyBorder(8, 10, 8, 10)));
             final JLabel notice = new JLabel("<html><body style='width: 480px'>"
-                    + escapeHtml(
+                    + TurboismCardPageView.escapeHtml(
                             i18n.format("keybindings.import.preview.conflicts-warning", preview.predictedConflicts()))
                     + "</body></html>");
             notice.setForeground(CONFLICT_BANNER_FG);
@@ -1105,10 +1106,6 @@ final class KeybindingsWindow implements AutoCloseable {
             cursor = cursor.getCause();
         }
         return false;
-    }
-
-    private static String escapeHtml(final String raw) {
-        return raw.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;");
     }
 
     private static final class SymlinkRejectedException extends IOException {

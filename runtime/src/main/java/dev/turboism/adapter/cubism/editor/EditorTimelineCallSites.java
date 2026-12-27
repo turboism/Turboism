@@ -339,6 +339,26 @@ final class EditorTimelineCallSites implements AutoCloseable {
     final VerifiedMethodCallSite floatColorSetGreen;
     final VerifiedMethodCallSite floatColorSetBlue;
     final VerifiedMethodCallSite floatColorSetAlpha;
+    final VerifiedClassCheck paramCtrlTrackProviderClass;
+    final VerifiedMethodCallSite paramCtrlTrackProviderAllTracks;
+    final VerifiedMethodCallSite paramCtrlTrackSourceGroupEffect;
+    final VerifiedClassCheck paramCtrlGroupEffectClass;
+    final VerifiedMethodCallSite paramCtrlGroupEffectName;
+    final VerifiedMethodCallSite effectId;
+    final VerifiedFieldHandle paramCtrlGroupEffectBlendAttrIdPrefix;
+    final VerifiedMethodCallSite paramCtrlTrackSourceGroupSet;
+    final VerifiedClassCheck paramCtrlGroupSetClass;
+    final VerifiedMethodCallSite paramCtrlGroupSetGroups;
+    final VerifiedMethodCallSite paramCtrlGroupHeadGuid;
+    final VerifiedMethodCallSite paramCtrlGroupEffectGroupList;
+    final VerifiedClassCheck mvParamCtrlGroupClass;
+    final VerifiedFieldHandle mvParamCtrlGroupHeadGuid;
+    final VerifiedFieldHandle mvParamCtrlGroupExpanded;
+    final VerifiedMethodCallSite paramCtrlGroupMarkers;
+    final VerifiedMethodCallSite paramCtrlMarkerGuid;
+    final VerifiedMethodCallSite paramCtrlGroupEffectFindBlendAttr;
+    final VerifiedMethodCallSite effectAttrs;
+    final VerifiedMethodCallSite attrId;
 
     private EditorTimelineCallSites(final VerifiedCallSiteBundle bundle) {
         this.bundle = bundle;
@@ -705,6 +725,33 @@ final class EditorTimelineCallSites implements AutoCloseable {
         this.floatColorSetGreen = bundle.bindOptional("cubism.editor-model.float-color.set-green");
         this.floatColorSetBlue = bundle.bindOptional("cubism.editor-model.float-color.set-blue");
         this.floatColorSetAlpha = bundle.bindOptional("cubism.editor-model.float-color.set-alpha");
+        this.paramCtrlTrackProviderClass =
+                bundle.bindClassOptional("cubism.editor-model.param-ctrl-track-provider.class");
+        this.paramCtrlTrackProviderAllTracks =
+                bundle.bindOptional("cubism.editor-model.param-ctrl-track-provider.all-tracks");
+        this.paramCtrlTrackSourceGroupEffect =
+                bundle.bindOptional("cubism.editor-model.param-ctrl-track-source.group-effect");
+        this.paramCtrlGroupEffectClass = bundle.bindClassOptional("cubism.editor-model.param-ctrl-group-effect.class");
+        this.paramCtrlGroupEffectName = bundle.bindOptional("cubism.editor-model.param-ctrl-group-effect.name");
+        this.effectId = bundle.bindOptional("cubism.editor-model.effect.id");
+        this.paramCtrlGroupEffectBlendAttrIdPrefix =
+                bundle.bindStaticFieldOptional("cubism.editor-model.param-ctrl-group-effect.blend-attr-id-prefix");
+        this.paramCtrlTrackSourceGroupSet =
+                bundle.bindOptional("cubism.editor-model.param-ctrl-track-source.group-set");
+        this.paramCtrlGroupSetClass = bundle.bindClassOptional("cubism.editor-model.param-ctrl-group-set.class");
+        this.paramCtrlGroupSetGroups = bundle.bindOptional("cubism.editor-model.param-ctrl-group-set.groups");
+        this.paramCtrlGroupHeadGuid = bundle.bindOptional("cubism.editor-model.param-ctrl-group.head-guid");
+        this.paramCtrlGroupEffectGroupList =
+                bundle.bindOptional("cubism.editor-model.param-ctrl-group-effect.group-list");
+        this.mvParamCtrlGroupClass = bundle.bindClassOptional("cubism.editor-model.mv-param-ctrl-group.class");
+        this.mvParamCtrlGroupHeadGuid = bundle.bindFieldOptional("cubism.editor-model.mv-param-ctrl-group.head-guid");
+        this.mvParamCtrlGroupExpanded = bundle.bindFieldOptional("cubism.editor-model.mv-param-ctrl-group.expanded");
+        this.paramCtrlGroupMarkers = bundle.bindOptional("cubism.editor-model.param-ctrl-group.markers");
+        this.paramCtrlMarkerGuid = bundle.bindOptional("cubism.editor-model.param-ctrl-marker.guid");
+        this.paramCtrlGroupEffectFindBlendAttr =
+                bundle.bindOptional("cubism.editor-model.param-ctrl-group-effect.find-blend-attr");
+        this.effectAttrs = bundle.bindOptional("cubism.editor-model.effect.attrs");
+        this.attrId = bundle.bindOptional("cubism.editor-model.attr.id");
     }
 
     static EditorTimelineCallSites bind(final VerifiedMemberResolver resolver) {
@@ -2081,6 +2128,7 @@ final class EditorTimelineCallSites implements AutoCloseable {
             case "cubism.editor-model.track-group.class" -> trackGroupClass();
             case "cubism.editor-model.track-source.class" -> trackSourceClass();
             case "cubism.editor-model.vector2.class" -> vector2Class();
+            case "cubism.editor-model.param-ctrl-group-effect.class" -> paramCtrlGroupEffectClass();
             default ->
                 throw new VerifiedAccessException(
                         alias,
@@ -2088,6 +2136,89 @@ final class EditorTimelineCallSites implements AutoCloseable {
                         "Unsupported timeline class check alias: " + alias,
                         null);
         };
+    }
+
+    VerifiedClassCheck paramCtrlTrackProviderClass() {
+        return require(paramCtrlTrackProviderClass, "cubism.editor-model.param-ctrl-track-provider.class");
+    }
+
+    VerifiedMethodCallSite paramCtrlTrackProviderAllTracks() {
+        return require(paramCtrlTrackProviderAllTracks, "cubism.editor-model.param-ctrl-track-provider.all-tracks");
+    }
+
+    VerifiedMethodCallSite paramCtrlTrackSourceGroupEffect() {
+        return require(paramCtrlTrackSourceGroupEffect, "cubism.editor-model.param-ctrl-track-source.group-effect");
+    }
+
+    VerifiedClassCheck paramCtrlGroupEffectClass() {
+        return require(paramCtrlGroupEffectClass, "cubism.editor-model.param-ctrl-group-effect.class");
+    }
+
+    VerifiedMethodCallSite paramCtrlGroupEffectName() {
+        return require(paramCtrlGroupEffectName, "cubism.editor-model.param-ctrl-group-effect.name");
+    }
+
+    VerifiedMethodCallSite effectId() {
+        return require(effectId, "cubism.editor-model.effect.id");
+    }
+
+    VerifiedFieldHandle paramCtrlGroupEffectBlendAttrIdPrefix() {
+        return require(
+                paramCtrlGroupEffectBlendAttrIdPrefix,
+                "cubism.editor-model.param-ctrl-group-effect.blend-attr-id-prefix");
+    }
+
+    VerifiedMethodCallSite paramCtrlTrackSourceGroupSet() {
+        return require(paramCtrlTrackSourceGroupSet, "cubism.editor-model.param-ctrl-track-source.group-set");
+    }
+
+    VerifiedClassCheck paramCtrlGroupSetClass() {
+        return require(paramCtrlGroupSetClass, "cubism.editor-model.param-ctrl-group-set.class");
+    }
+
+    VerifiedMethodCallSite paramCtrlGroupSetGroups() {
+        return require(paramCtrlGroupSetGroups, "cubism.editor-model.param-ctrl-group-set.groups");
+    }
+
+    VerifiedMethodCallSite paramCtrlGroupHeadGuid() {
+        return require(paramCtrlGroupHeadGuid, "cubism.editor-model.param-ctrl-group.head-guid");
+    }
+
+    VerifiedMethodCallSite paramCtrlGroupEffectGroupList() {
+        return require(paramCtrlGroupEffectGroupList, "cubism.editor-model.param-ctrl-group-effect.group-list");
+    }
+
+    VerifiedClassCheck mvParamCtrlGroupClass() {
+        return require(mvParamCtrlGroupClass, "cubism.editor-model.mv-param-ctrl-group.class");
+    }
+
+    VerifiedFieldHandle mvParamCtrlGroupHeadGuid() {
+        return require(mvParamCtrlGroupHeadGuid, "cubism.editor-model.mv-param-ctrl-group.head-guid");
+    }
+
+    VerifiedFieldHandle mvParamCtrlGroupExpanded() {
+        return require(mvParamCtrlGroupExpanded, "cubism.editor-model.mv-param-ctrl-group.expanded");
+    }
+
+    VerifiedMethodCallSite paramCtrlGroupMarkers() {
+        return require(paramCtrlGroupMarkers, "cubism.editor-model.param-ctrl-group.markers");
+    }
+
+    VerifiedMethodCallSite paramCtrlMarkerGuid() {
+        return require(paramCtrlMarkerGuid, "cubism.editor-model.param-ctrl-marker.guid");
+    }
+
+    VerifiedMethodCallSite paramCtrlGroupEffectFindBlendAttr() {
+        return require(
+                paramCtrlGroupEffectFindBlendAttr, "cubism.editor-model.param-ctrl-group-effect.find-blend-attr");
+    }
+
+    VerifiedMethodCallSite effectAttrs() {
+        return require(effectAttrs, "cubism.editor-model.effect.attrs");
+    }
+
+    VerifiedMethodCallSite attrId() {
+        return require(attrId, "cubism.editor-model.attr.id");
     }
 
     VerifiedFieldHandle fadeOptionKeyHandle(final String alias) {

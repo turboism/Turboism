@@ -10,6 +10,7 @@ import dev.turboism.sdk.cubism.model.AnimationTemplateApplyResult;
 import dev.turboism.sdk.cubism.model.AnimationTrack;
 import dev.turboism.sdk.cubism.model.AnimationTrackAssetBinding;
 import dev.turboism.sdk.cubism.model.AnimationTrackKind;
+import dev.turboism.sdk.cubism.model.ParameterControllers;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -401,5 +402,36 @@ final class PermissionCheckedAnimationScene implements AnimationScene {
                 delegate.guid(),
                 () -> delegate.applyKeyframeBatch(operations),
                 result -> result.appliedOperations() > 0);
+    }
+
+    @Override
+    public List<AnimationTrack> parameterControllerTracks() {
+        facade.requireModelRead("model.animationScene.parameterControllerTracks");
+        return delegate.parameterControllerTracks().stream()
+                .map(track -> (AnimationTrack) new PermissionCheckedAnimationTrack(facade, track))
+                .toList();
+    }
+
+    @Override
+    public List<ParameterControllers.CalculationOrderEntry> parameterControllerCalculationOrder() {
+        facade.requireModelRead("model.animationScene.parameterControllerCalculationOrder");
+        return delegate.parameterControllerCalculationOrder();
+    }
+
+    @Override
+    public void setParameterControllerCalculationOrder(final List<ParameterControllers.CalculationOrderUpdate> order) {
+        facade.requireModelWrite("model.animationScene.setParameterControllerCalculationOrder");
+        final List<ParameterControllers.CalculationOrderUpdate> checked = Objects.requireNonNull(order, "order");
+        facade.runSemanticConfirmed(
+                CubismOperation.MANAGE_PARAMETER_CONTROLLERS,
+                delegate.guid(),
+                () -> delegate.setParameterControllerCalculationOrder(checked));
+    }
+
+    @Override
+    public ParameterControllers.PreviewBakeResult previewBakeParameterControllers() {
+        facade.requireModelWrite("model.animationScene.previewBakeParameterControllers");
+        return facade.runSemanticWithOutcome(
+                CubismOperation.BAKE_PARAMETER_CONTROLLERS, delegate.guid(), delegate::previewBakeParameterControllers);
     }
 }

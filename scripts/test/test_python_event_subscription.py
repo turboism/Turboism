@@ -692,6 +692,9 @@ class PythonEventSubscriptionTest(unittest.TestCase):
             def __init__(self, fail_on_custom: bool = False) -> None:
                 self._fail_on_custom = fail_on_custom
 
+            def has_capability(self, name: str) -> bool:
+                return name == "event_bus.subscribe_descriptor"
+
             def invoke_overload(
                 self, owner: str, member: str, handle_id: int, args: tuple[Any, ...]
             ) -> Any:
@@ -901,6 +904,252 @@ class PythonEventSubscriptionTest(unittest.TestCase):
             RT._THREAD_STATE.owner_id = prev_owner
             RT._THREAD_STATE.callback_phase = prev_phase
 
+    def test_request_inline_rel_cbs_releases_sync_one_shot_callbacks_without_leak(self) -> None:
+        conn = RT.BridgeConnection.__new__(RT.BridgeConnection)
+        conn._cb_lock = threading.Lock()
+        conn._pending_lock = threading.Lock()
+        conn._shm_ack_lock = threading.Lock()
+        conn._callbacks = {}
+        conn._owner_callbacks = {}
+        conn._owner_phase_callbacks = {}
+        conn._callback_owners = {}
+        conn._pending = {}
+        conn._next_cb_id = 1
+        conn._next_req_id = 1
+        conn._last_shm_acked_req_id = 0
+        conn._closed = False
+        conn._slow_routes = set()
+
+        inline_release = True
+
+        def fake_send_frame(frame: dict[str, Any]) -> None:
+            req_id = frame["id"]
+            with conn._pending_lock:
+                evt, box, _exec_id = conn._pending.pop(req_id)
+            cb_ids = [
+                arg["$cb"]
+                for arg in frame.get("a", [])
+                if isinstance(arg, dict) and isinstance(arg.get("$cb"), int)
+            ]
+            resp: dict[str, Any] = {"t": "RES", "id": req_id, "ok": True, "v": "ok"}
+            if inline_release and cb_ids:
+                resp["relCbs"] = cb_ids
+            box.append(resp)
+            evt.set()
+
+        conn.send_frame = fake_send_frame
+
+        prev_owner = getattr(RT._THREAD_STATE, "owner_id", None)
+        prev_phase = getattr(RT._THREAD_STATE, "callback_phase", None)
+        RT._THREAD_STATE.owner_id = "plugin:sync-tx"
+        RT._THREAD_STATE.callback_phase = "enable"
+        try:
+            # 10,000 synchronous one-shot invocations across INV and OVL paths leave zero leaked callbacks.
+            for idx in range(5000):
+                self.assertEqual(conn.invoke_method(10, 1, (lambda i=idx: i,)), "ok")
+                self.assertEqual(
+                    conn.invoke_overload(
+                        "dev.turboism.sdk.cubism.transaction.AuthoringTransactionService",
+                        "execute",
+                        1,
+                        (lambda i=idx: i,),
+                    ),
+                    "ok",
+                )
+            self.assertEqual(conn._callbacks, {})
+            self.assertEqual(conn._owner_callbacks, {})
+            self.assertEqual(conn._owner_phase_callbacks, {})
+            self.assertEqual(conn._callback_owners, {})
+
+            # Async or managed-handle calls omit relCbs so the callback stays registered.
+            inline_release = False
+            self.assertEqual(conn.invoke_method(11, 1, (lambda: "keep",)), "ok")
+            self.assertEqual(len(conn._callbacks), 1)
+            self.assertEqual(len(conn._owner_callbacks["plugin:sync-tx"]), 1)
+            self.assertEqual(len(conn._owner_phase_callbacks[("plugin:sync-tx", "enable")]), 1)
+        finally:
+            RT._THREAD_STATE.owner_id = prev_owner
+            RT._THREAD_STATE.callback_phase = prev_phase
+
+    def test_cb_release_frame_phase_extension_releases_enable_phase_idempotently(self) -> None:
+        conn = RT.BridgeConnection.__new__(RT.BridgeConnection)
+        conn._cb_lock = threading.Lock()
+        conn._callbacks = {}
+        conn._owner_callbacks = {}
+        conn._owner_phase_callbacks = {}
+        conn._callback_owners = {}
+        conn._next_cb_id = 1
+        conn._slow_routes = set()
+
+        cb_init = conn.register_callback(lambda: "init", owner_id="plugin:phase", phase="init")
+        cb_en1 = conn.register_callback(lambda: "en1", owner_id="plugin:phase", phase="enable")
+        cb_en2 = conn.register_callback(lambda: "en2", owner_id="plugin:phase", phase="enable")
+        cb_other = conn.register_callback(lambda: "other", owner_id="plugin:other", phase="enable")
+
+        conn._handle_callback_release_frame(
+            {"t": "CB_RELEASE", "owner": "plugin:phase", "phase": "enable"}
+        )
+        self.assertNotIn(cb_en1, conn._callbacks)
+        self.assertNotIn(cb_en2, conn._callbacks)
+        self.assertIn(cb_init, conn._callbacks)
+        self.assertIn(cb_other, conn._callbacks)
+        self.assertNotIn(("plugin:phase", "enable"), conn._owner_phase_callbacks)
+
+        # Repeated phase CB_RELEASE is a safe no-op.
+        conn._handle_callback_release_frame(
+            {"t": "CB_RELEASE", "owner": "plugin:phase", "phase": "enable"}
+        )
+        self.assertIn(cb_init, conn._callbacks)
+        self.assertIn(cb_other, conn._callbacks)
+
+    def test_bridge_connection_parses_hello_ack_capabilities_and_defaults_empty(self) -> None:
+        import io
+
+        conn = RT.BridgeConnection(io.BufferedReader(io.BytesIO()), io.BufferedWriter(io.BytesIO()))
+        self.assertFalse(conn.has_capability("event_bus.subscribe_descriptor"))
+
+        conn._set_capabilities(None)
+        self.assertFalse(conn.has_capability("event_bus.subscribe_descriptor"))
+
+        conn._set_capabilities(["event_bus.subscribe_descriptor", "", 123])
+        self.assertTrue(conn.has_capability("event_bus.subscribe_descriptor"))
+        self.assertFalse(conn.has_capability("unknown.capability"))
+
+        # Verify dispatch_loop caches capabilities on HELLO_ACK and defaults empty when absent
+        frames_with_caps = iter(
+            [
+                {
+                    "t": "HELLO_ACK",
+                    "v": 3,
+                    "syncRequired": False,
+                    "capabilities": ["event_bus.subscribe_descriptor"],
+                },
+                None,
+            ]
+        )
+        ack_seen: list[dict[str, Any]] = []
+        conn_modern = RT.BridgeConnection(
+            io.BufferedReader(io.BytesIO()), io.BufferedWriter(io.BytesIO())
+        )
+        conn_modern.read_frame = lambda: next(frames_with_caps)  # type: ignore[method-assign]
+        conn_modern.dispatch_loop(
+            run_handler=lambda _f: None,
+            hello_ack_handler=lambda f: ack_seen.append(f),
+        )
+        self.assertEqual(len(ack_seen), 1)
+        self.assertTrue(conn_modern.has_capability("event_bus.subscribe_descriptor"))
+
+        frames_legacy = iter(
+            [
+                {"t": "HELLO_ACK", "v": 3, "syncRequired": False},
+                None,
+            ]
+        )
+        conn_legacy = RT.BridgeConnection(
+            io.BufferedReader(io.BytesIO()), io.BufferedWriter(io.BytesIO())
+        )
+        conn_legacy.read_frame = lambda: next(frames_legacy)  # type: ignore[method-assign]
+        conn_legacy.dispatch_loop(run_handler=lambda _f: None)
+        self.assertFalse(conn_legacy.has_capability("event_bus.subscribe_descriptor"))
+
+    def test_register_event_subscribers_falls_back_on_legacy_host_without_capability(self) -> None:
+        overload_calls: list[tuple[str, str, int, tuple[Any, ...]]] = []
+        fallback_calls: list[tuple[str, tuple[Any, ...]]] = []
+
+        class FakeReg:
+            def __init__(self, label: str) -> None:
+                self.label = label
+
+            def close(self) -> None:
+                pass
+
+        class LegacyConn(RT.BridgeConnection):
+            def __init__(self) -> None:
+                self._capabilities = frozenset()
+                self._warned_missing_capabilities = set()
+
+            def invoke_overload(
+                self, owner: str, member: str, handle_id: int, args: tuple[Any, ...]
+            ) -> Any:
+                overload_calls.append((owner, member, handle_id, args))
+                raise AssertionError("subscribeDescriptor must not be called on legacy host")
+
+        class FakeLegacySdkBus(RT.SdkObject):
+            __turboism_type__: ClassVar[str] = "dev.turboism.sdk.event.EventBus"
+
+            def __init__(self, conn: Any) -> None:
+                self._handle_id = 11
+                self._conn = conn
+
+            def subscribe(self, *args: Any) -> FakeReg:
+                fallback_calls.append(("subscribe", args))
+                return FakeReg("sub")
+
+            def subscribe_custom(self, *args: Any) -> FakeReg:
+                fallback_calls.append(("subscribe_custom", args))
+                return FakeReg("sub_custom")
+
+        class FakeCtx:
+            def __init__(self, bus: FakeLegacySdkBus) -> None:
+                self._bus = bus
+
+            def event_bus(self) -> FakeLegacySdkBus:
+                return self._bus
+
+        class Target:
+            @RT.subscribe_event(
+                _FakeSelectionChangedEvent,
+                priority="HIGH",
+                thread_affinity="UI",
+                failure_boundary="my.typed.boundary",
+                no_failure_interception=True,
+            )
+            def a_first(self, event: Any) -> None:
+                pass
+
+            @RT.subscribe_event(
+                provider_id="dev.example.p",
+                event_id="topic.one",
+                priority="LOW",
+                failure_boundary="my.custom.boundary",
+            )
+            def b_second(self, event: Any) -> None:
+                pass
+
+        prev_conn = getattr(RT._THREAD_STATE, "connection", None)
+        try:
+            legacy_conn = LegacyConn()
+            RT._THREAD_STATE.connection = legacy_conn
+            with warnings.catch_warnings(record=True) as caught:
+                warnings.simplefilter("always")
+                regs = RT.register_event_subscribers(
+                    FakeCtx(FakeLegacySdkBus(legacy_conn)), Target()
+                )
+            self.assertEqual(len(regs), 2)
+            self.assertEqual(overload_calls, [])
+            self.assertEqual(len(fallback_calls), 2)
+            self.assertEqual(fallback_calls[0][0], "subscribe")
+            self.assertEqual(
+                fallback_calls[0][1][0],
+                RT._WireClassRef("dev.turboism.sdk.cubism.event.SelectionChangedEvent"),
+            )
+            self.assertEqual(fallback_calls[0][1][1].name, "HIGH")
+            self.assertEqual(fallback_calls[0][1][2].name, "UI")
+            self.assertEqual(fallback_calls[1][0], "subscribe_custom")
+            self.assertEqual(fallback_calls[1][1][:2], ("dev.example.p", "topic.one"))
+            self.assertEqual(fallback_calls[1][1][2].name, "LOW")
+
+            # One-time warning emitted despite two subscribers having descriptor-only metadata
+            user_warnings = [w for w in caught if issubclass(w.category, UserWarning)]
+            self.assertEqual(len(user_warnings), 1)
+            self.assertIn("event_bus.subscribe_descriptor", str(user_warnings[0].message))
+        finally:
+            if prev_conn is None:
+                if hasattr(RT._THREAD_STATE, "connection"):
+                    delattr(RT._THREAD_STATE, "connection")
+            else:
+                RT._THREAD_STATE.connection = prev_conn
+
     def test_async_callback_mailbox_preserves_per_owner_fifo_and_bounds_worker_threads(
         self,
     ) -> None:
@@ -1076,7 +1325,7 @@ class PythonEventSubscriptionTest(unittest.TestCase):
         self.assertNotIn(104, conn._slow_routes)
         self.assertNotIn("plugin:r4", conn._async_mailboxes)
 
-        conn._handle_callback_release_frame({"t": "CB_RELEASE", "cb": cb5})
+        conn._handle_callback_release_frame({"t": "CB_RELEASE", "owner": "plugin:r5", "cb": cb5})
         self.assertNotIn(105, conn._slow_routes)
         self.assertNotIn("plugin:r5", conn._async_mailboxes)
         self.assertEqual(conn._slow_routes, set())
@@ -1391,6 +1640,194 @@ class PythonEventSubscriptionTest(unittest.TestCase):
         self.assertEqual(conn._async_mailboxes, {})
         self.assertIsNone(conn._async_callback_pool)
         self.assertIsNone(conn._sync_callback_pool)
+
+    def test_rel_cbs_and_cb_release_reject_cross_owner_callbacks(self) -> None:
+        import io
+
+        conn = RT.BridgeConnection(io.BytesIO(), io.BytesIO())  # type: ignore[arg-type]
+        cb_a1 = conn.register_callback(lambda: "a1", owner_id="script:owner-a")
+        cb_a2 = conn.register_callback(lambda: "a2", owner_id="script:owner-a")
+        cb_b = conn.register_callback(lambda: "b", owner_id="script:owner-b")
+
+        # 1. Inline relCbs on RES must only release callbacks owned by the request's owner.
+        def fake_send_frame(frame: dict[str, object]) -> None:
+            req_id = int(frame["id"])  # type: ignore[arg-type]
+            with conn._pending_lock:
+                entry = conn._pending.pop(req_id, None)
+            if entry is not None:
+                evt, box, _eid = entry
+                box.append(
+                    {"t": "RES", "id": req_id, "ok": True, "v": "ok", "relCbs": [cb_a1, cb_b]}
+                )
+                evt.set()
+
+        conn.send_frame = fake_send_frame  # type: ignore[method-assign]
+        prev_owner = getattr(RT._THREAD_STATE, "owner_id", None)
+        RT._THREAD_STATE.owner_id = "script:owner-a"
+        try:
+            self.assertEqual(conn.request("INV", {"m": 1, "h": None, "a": []}), "ok")
+        finally:
+            RT._THREAD_STATE.owner_id = prev_owner
+
+        self.assertNotIn(cb_a1, conn._callbacks)
+        self.assertIn(cb_b, conn._callbacks)
+        self.assertEqual(conn._callback_owners.get(cb_b), ("script:owner-b", None))
+
+        # 2. CB_RELEASE with cbs / cb must reject cross-owner and missing-owner releases.
+        conn._handle_callback_release_frame(
+            {"t": "CB_RELEASE", "owner": "script:owner-a", "cbs": [cb_a2, cb_b]}
+        )
+        self.assertNotIn(cb_a2, conn._callbacks)
+        self.assertIn(cb_b, conn._callbacks)
+
+        conn._handle_callback_release_frame(
+            {"t": "CB_RELEASE", "owner": "script:owner-a", "cb": cb_b}
+        )
+        self.assertIn(cb_b, conn._callbacks)
+
+        conn._handle_callback_release_frame({"t": "CB_RELEASE", "cbs": [cb_b]})
+        self.assertIn(cb_b, conn._callbacks)
+
+        # Matching owner release succeeds cleanly.
+        conn._handle_callback_release_frame(
+            {"t": "CB_RELEASE", "owner": "script:owner-b", "cb": cb_b}
+        )
+        self.assertNotIn(cb_b, conn._callbacks)
+        self.assertEqual(conn._owner_callbacks, {})
+        self.assertEqual(conn._callback_owners, {})
+
+    def test_queued_async_and_sync_callbacks_survive_phase_release_after_enqueue(self) -> None:
+        import io
+        import time
+
+        conn = RT.BridgeConnection(io.BytesIO(), io.BytesIO())  # type: ignore[arg-type]
+        conn._sync_callback_max_workers = 1
+        sent_frames: list[dict[str, object]] = []
+        sent_lock = threading.Lock()
+
+        def capture_send(frame: dict[str, object]) -> None:
+            with sent_lock:
+                sent_frames.append(dict(frame))
+
+        conn.send_frame = capture_send  # type: ignore[method-assign]
+        try:
+            # --- Async mailbox path ---
+            async_entered = threading.Event()
+            async_release = threading.Event()
+            async_target_done = threading.Event()
+            async_results: list[str] = []
+
+            def async_blocker() -> None:
+                async_entered.set()
+                async_release.wait(timeout=5.0)
+                async_results.append("blocker")
+
+            def async_target() -> None:
+                async_results.append("target")
+                async_target_done.set()
+
+            cb_async_blocker = conn.register_callback(
+                async_blocker, owner_id="plugin:queued-async", phase="enable"
+            )
+            cb_async_target = conn.register_callback(
+                async_target, owner_id="plugin:queued-async", phase="enable"
+            )
+
+            conn._dispatch_callback_frame(
+                {
+                    "t": "CB",
+                    "cb": cb_async_blocker,
+                    "owner": "plugin:queued-async",
+                    "async": True,
+                    "a": [],
+                }
+            )
+            self.assertTrue(async_entered.wait(timeout=5.0))
+            # Enqueue target behind blocker, then immediately release the enable phase before it runs.
+            conn._dispatch_callback_frame(
+                {
+                    "t": "CB",
+                    "cb": cb_async_target,
+                    "owner": "plugin:queued-async",
+                    "async": True,
+                    "a": [],
+                }
+            )
+            conn._handle_callback_release_frame(
+                {"t": "CB_RELEASE", "owner": "plugin:queued-async", "phase": "enable"}
+            )
+            self.assertNotIn(cb_async_target, conn._callbacks)
+            async_release.set()
+            self.assertTrue(async_target_done.wait(timeout=5.0))
+            self.assertEqual(async_results, ["blocker", "target"])
+
+            # --- Sync callback pool path ---
+            sync_entered = threading.Event()
+            sync_release = threading.Event()
+            sync_target_done = threading.Event()
+
+            def sync_blocker() -> str:
+                sync_entered.set()
+                sync_release.wait(timeout=5.0)
+                return "sync-blocker"
+
+            def sync_target() -> str:
+                sync_target_done.set()
+                return "sync-target-ok"
+
+            cb_sync_blocker = conn.register_callback(
+                sync_blocker, owner_id="plugin:queued-sync", phase="enable"
+            )
+            cb_sync_target = conn.register_callback(
+                sync_target, owner_id="plugin:queued-sync", phase="enable"
+            )
+
+            conn._dispatch_callback_frame(
+                {
+                    "t": "CB",
+                    "id": 9001,
+                    "cb": cb_sync_blocker,
+                    "owner": "plugin:queued-sync",
+                    "async": False,
+                    "a": [],
+                }
+            )
+            self.assertTrue(sync_entered.wait(timeout=5.0))
+            # Enqueue second sync callback on the single-worker pool, then release phase before it starts.
+            conn._dispatch_callback_frame(
+                {
+                    "t": "CB",
+                    "id": 9002,
+                    "cb": cb_sync_target,
+                    "owner": "plugin:queued-sync",
+                    "async": False,
+                    "a": [],
+                }
+            )
+            conn._handle_callback_release_frame(
+                {"t": "CB_RELEASE", "owner": "plugin:queued-sync", "phase": "enable"}
+            )
+            self.assertNotIn(cb_sync_target, conn._callbacks)
+            sync_release.set()
+            self.assertTrue(sync_target_done.wait(timeout=5.0))
+
+            deadline = time.monotonic() + 5.0
+            target_reply = None
+            while time.monotonic() < deadline:
+                with sent_lock:
+                    for frame in sent_frames:
+                        if frame.get("t") == "CBR" and frame.get("id") == 9002:
+                            target_reply = frame
+                            break
+                if target_reply is not None:
+                    break
+                time.sleep(0.01)
+            self.assertIsNotNone(target_reply)
+            assert target_reply is not None
+            self.assertTrue(target_reply.get("ok"), f"Expected ok=True CBR, got {target_reply}")
+            self.assertEqual(target_reply.get("v"), "sync-target-ok")
+        finally:
+            conn._shutdown_callback_executors()
 
 
 if __name__ == "__main__":

@@ -4,6 +4,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import dev.turboism.mapping.verification.selector.EditorHistorySemanticSelectorContract;
 import dev.turboism.runtime.json.RuntimeJson;
+import dev.turboism.runtime.json.RuntimeJsonFields;
 import dev.turboism.sdk.cubism.event.CubismOperation;
 import java.io.IOException;
 import java.io.InputStream;
@@ -217,22 +218,11 @@ public final class NativeHistoryDomainCatalog {
     }
 
     private static Optional<String> optionalText(final JsonNode node, final String field) {
-        final JsonNode value = node.path(field);
-        if (!value.isTextual() || value.asText().isBlank()) {
-            return Optional.empty();
-        }
-        return Optional.of(value.asText());
+        return RuntimeJsonFields.optionalNonBlankText(node, field);
     }
 
     private static boolean optionalBoolean(final JsonNode node, final String field) {
-        final JsonNode value = node.path(field);
-        if (value.isMissingNode() || value.isNull()) {
-            return false;
-        }
-        if (!value.isBoolean()) {
-            throw new IllegalArgumentException("Expected boolean field: " + field);
-        }
-        return value.asBoolean();
+        return RuntimeJsonFields.optionalBoolean(node, field, false, IllegalArgumentException::new);
     }
 
     /** Strategy for extracting a non-empty subject identifier from a verified domain source object. */

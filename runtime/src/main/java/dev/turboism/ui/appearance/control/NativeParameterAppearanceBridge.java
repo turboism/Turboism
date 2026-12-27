@@ -2,6 +2,7 @@ package dev.turboism.ui.appearance.control;
 
 import dev.turboism.core.reflect.ReflectAccess;
 import dev.turboism.core.runtime.work.FatalErrors;
+import dev.turboism.ui.host.EdtDispatch;
 import java.awt.Component;
 import java.util.Objects;
 import java.util.concurrent.atomic.AtomicReference;
@@ -156,8 +157,7 @@ public final class NativeParameterAppearanceBridge {
                 else if (installed.selectors().parameterRow(row)) after(row, false);
             }
         };
-        if (javax.swing.SwingUtilities.isEventDispatchThread()) replay.run();
-        else javax.swing.SwingUtilities.invokeLater(replay);
+        EdtDispatch.post("parameter appearance replay", replay);
     }
 
     private record Installed(

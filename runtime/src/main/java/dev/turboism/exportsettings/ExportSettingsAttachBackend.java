@@ -481,10 +481,6 @@ public final class ExportSettingsAttachBackend {
      * interrupt surfaces to the caller only after the task is safely queued.
      */
     private static void onEdtEventually(final Runnable operation) {
-        if (SwingUtilities.isEventDispatchThread()) {
-            operation.run();
-            return;
-        }
         EdtDispatch.runEventually("export-settings EDT removal", Duration.ofMillis(EDT_TIMEOUT_MILLIS), operation);
         if (Thread.currentThread().isInterrupted()) {
             throw new ExportSettingsAttachException(INTERRUPTED_KEY);

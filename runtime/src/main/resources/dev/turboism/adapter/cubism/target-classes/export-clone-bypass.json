@@ -1,7 +1,7 @@
 {
   "format": "turboism.host-table/v2",
   "schemaVersion": 2,
-  "default": [ "com/live2d/cubism/doc/model/deformer/k", "com/live2d/serialize/impl/D", "@serialize.impl.G", "@serialize.impl.H", "com/live2d/serialize/impl/z", "@util.a.a" ],
+  "default": [ "@cubism.doc.model.deformer.k", "@serialize.impl.D", "@serialize.impl.G", "@serialize.impl.H", "@serialize.impl.z", "@util.a.a" ],
   "values": {
     "default": {
       "floatArraySerializerOwner": "com/live2d/serialize/impl/G",

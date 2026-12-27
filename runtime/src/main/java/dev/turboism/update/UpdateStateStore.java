@@ -2,10 +2,10 @@ package dev.turboism.update;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
+import dev.turboism.runtime.json.RuntimeJsonFields;
 import java.io.IOException;
 import java.nio.file.Path;
 import java.time.Instant;
-import java.time.format.DateTimeParseException;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.function.Consumer;
@@ -129,25 +129,15 @@ public final class UpdateStateStore {
     }
 
     private static Optional<Instant> optionalInstant(final JsonNode value) throws IOException {
-        if (value == null || value.isNull()) return Optional.empty();
-        if (!value.isTextual() || value.textValue().isBlank()) throw new IOException("invalid state timestamp");
-        try {
-            return Optional.of(Instant.parse(value.textValue()));
-        } catch (DateTimeParseException invalid) {
-            throw new IOException("invalid state timestamp", invalid);
-        }
+        return RuntimeJsonFields.optionalInstant(
+                value,
+                false,
+                ignored -> new IOException("invalid state timestamp"),
+                (ignored, cause) -> new IOException("invalid state timestamp", cause));
     }
 
     private static Optional<String> optionalEtag(final JsonNode value) throws IOException {
-        if (value == null || value.isNull()) return Optional.empty();
-        if (!value.isTextual()
-                || value.textValue().isBlank()
-                || value.textValue().length() > 512
-                || value.textValue().indexOf('\r') >= 0
-                || value.textValue().indexOf('\n') >= 0) {
-            throw new IOException("invalid state etag");
-        }
-        return Optional.of(value.textValue());
+        return RuntimeJsonFields.optionalEtag(value, 512, ignored -> new IOException("invalid state etag"));
     }
 
     /** Immutable persisted automatic-check state and validated cache. */

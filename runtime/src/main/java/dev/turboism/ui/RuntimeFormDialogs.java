@@ -5,6 +5,7 @@ import dev.turboism.sdk.ui.FormDialogField;
 import dev.turboism.sdk.ui.FormDialogRequest;
 import dev.turboism.sdk.ui.FormDialogResultListener;
 import dev.turboism.sdk.ui.window.TurboismWindowFactory;
+import dev.turboism.ui.host.EdtDispatch;
 import java.awt.BorderLayout;
 import java.awt.Color;
 import java.awt.Dimension;
@@ -23,7 +24,6 @@ import javax.swing.JDialog;
 import javax.swing.JLabel;
 import javax.swing.JPanel;
 import javax.swing.JTextField;
-import javax.swing.SwingUtilities;
 
 /** Runtime-owned Swing rendering for bounded SDK form dialogs. */
 final class RuntimeFormDialogs {
@@ -39,11 +39,7 @@ final class RuntimeFormDialogs {
             return;
         }
         final Runnable showTask = () -> show(request, listener, localization);
-        if (SwingUtilities.isEventDispatchThread()) {
-            showTask.run();
-        } else {
-            SwingUtilities.invokeLater(showTask);
-        }
+        EdtDispatch.post("form dialog open", showTask);
     }
 
     private static void show(

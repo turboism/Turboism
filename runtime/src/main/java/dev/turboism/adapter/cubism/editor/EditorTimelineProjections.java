@@ -24,6 +24,7 @@ import dev.turboism.sdk.cubism.model.AnimationKeyframe;
 import dev.turboism.sdk.cubism.model.AnimationKeyframeBatchOperation;
 import dev.turboism.sdk.cubism.model.AnimationKeyframeBatchResult;
 import dev.turboism.sdk.cubism.model.AnimationLipSyncEffect;
+import dev.turboism.sdk.cubism.model.AnimationParamCtrlGroupsEffect;
 import dev.turboism.sdk.cubism.model.AnimationScene;
 import dev.turboism.sdk.cubism.model.AnimationSceneTrackSettings;
 import dev.turboism.sdk.cubism.model.AnimationTemplate;
@@ -35,6 +36,9 @@ import dev.turboism.sdk.cubism.model.AnimationTrackAssetBinding;
 import dev.turboism.sdk.cubism.model.AnimationTrackKind;
 import dev.turboism.sdk.cubism.model.ArtPathPoint;
 import dev.turboism.sdk.cubism.model.Color;
+import dev.turboism.sdk.cubism.model.ParameterControllerMarker;
+import dev.turboism.sdk.cubism.model.ParameterControllerPoint;
+import dev.turboism.sdk.cubism.model.ParameterControllers;
 import dev.turboism.sdk.cubism.model.PartId;
 import dev.turboism.sdk.cubism.model.Point2;
 import dev.turboism.sdk.cubism.model.RotationDeformerForm;
@@ -42,6 +46,7 @@ import java.awt.Font;
 import java.io.File;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -220,6 +225,87 @@ final class EditorTimelineProjections {
         @Override
         public List<AnimationTrack> tracks() {
             return tracks;
+        }
+
+        @Override
+        public List<AnimationTrack> parameterControllerTracks() {
+            return EditorHostThread.dispatch("Cubism animation scene parameter controller tracks read", () -> {
+                core.requireCurrent();
+                if (!core.parameterControllerReadAuthorized()) {
+                    return List.of();
+                }
+                final EditorTimelineCallSites handles = core.handles();
+                if (core.parameterControllerTimelineAuthorized()
+                        && handles.paramCtrlTrackProviderClass().isInstance(sceneSource)) {
+                    final Object rawTracks =
+                            handles.paramCtrlTrackProviderAllTracks().invoke(sceneSource);
+                    if (rawTracks instanceof List<?> providedTracks) {
+                        final List<AnimationTrack> result = new ArrayList<>(providedTracks.size());
+                        for (final Object nativeTrack : providedTracks) {
+                            if (nativeTrack == null) {
+                                continue;
+                            }
+                            result.add(projector.track(nativeTrack, sceneSource, fileContent, 1));
+                        }
+                        return List.copyOf(result);
+                    }
+                }
+                final List<AnimationTrack> fallback = new ArrayList<>();
+                collectProjectedParamCtrlTracks(core, tracks, fallback);
+                return List.copyOf(fallback);
+            });
+        }
+
+        @Override
+        public List<ParameterControllers.CalculationOrderEntry> parameterControllerCalculationOrder() {
+            return EditorHostThread.dispatch("Cubism animation scene calculation order read", () -> {
+                core.requireCurrent();
+                if (!core.parameterControllerReadAuthorized()) {
+                    return List.of();
+                }
+                return NativeParameterControllerBridge.calculationOrderForScene(core.resolver, sceneSource);
+            });
+        }
+
+        @Override
+        public void setParameterControllerCalculationOrder(
+                final List<ParameterControllers.CalculationOrderUpdate> order) {
+            Objects.requireNonNull(order, "order");
+            core.requireParameterControllerWriteAuthorization();
+            NativeParameterControllerBridge.setCalculationOrderForScene(
+                    core.resolver,
+                    core.modelGuard(),
+                    core.physicsAuthoringRuntime(),
+                    core.identity(),
+                    sceneSource,
+                    core.model(),
+                    order);
+        }
+
+        @Override
+        public ParameterControllers.PreviewBakeResult previewBakeParameterControllers() {
+            core.requireParameterControllerWriteAuthorization();
+            return NativeParameterControllerBridge.previewBakeForScene(
+                    core.resolver,
+                    core.modelGuard(),
+                    core.authoringCoordinator(),
+                    core.physicsAuthoringRuntime(),
+                    core.identity(),
+                    sceneSource,
+                    core.model());
+        }
+
+        private static void collectProjectedParamCtrlTracks(
+                final EditorTimelineAccessCore core,
+                final List<AnimationTrack> candidates,
+                final List<AnimationTrack> out) {
+            for (final AnimationTrack candidate : candidates) {
+                if (candidate instanceof ProjectedTrack pt
+                        && NativeParameterControllerBridge.isParamCtrlSupportedTrack(core.resolver, pt.trackSource)) {
+                    out.add(pt);
+                }
+                collectProjectedParamCtrlTracks(core, candidate.children(), out);
+            }
         }
 
         @Override
@@ -1844,6 +1930,378 @@ final class EditorTimelineProjections {
             }
             return Optional.of(
                     new ProjectedFormAnimation(core, trackSource, formAnimationSet, sceneSource, fileContent));
+        }
+
+        private static final String DEFAULT_PARAM_CTRL_GROUP_BLEND_ATTR_PREFIX = "ParamCtrlGroup_Blend_";
+
+        @Override
+        public Optional<ParameterControllers> parameterControllers() {
+            return EditorHostThread.dispatch("Cubism animation track parameter controllers read", () -> {
+                core.requireCurrent();
+                if (kind != AnimationTrackKind.LIVE2D_MODEL && kind != AnimationTrackKind.MOC3) {
+                    return Optional.empty();
+                }
+                if (!core.parameterControllerReadAuthorized()) {
+                    return Optional.empty();
+                }
+                if (!NativeParameterControllerBridge.isParamCtrlSupportedTrack(core.resolver, trackSource)) {
+                    return Optional.empty();
+                }
+                return Optional.of(new ScopedParameterControllers(core, sceneSource, trackSource));
+            });
+        }
+
+        @Override
+        public Optional<AnimationParamCtrlGroupsEffect> paramCtrlGroupsEffect() {
+            return EditorHostThread.dispatch("Cubism animation Parameter Controller groups effect read", () -> {
+                core.requireCurrent();
+                if (kind != AnimationTrackKind.LIVE2D_MODEL && kind != AnimationTrackKind.MOC3) {
+                    return Optional.empty();
+                }
+                if (!core.parameterControllerReadAuthorized() || !core.parameterControllerTimelineAuthorized()) {
+                    return Optional.empty();
+                }
+                if (!NativeParameterControllerBridge.isParamCtrlSupportedTrack(core.resolver, trackSource)) {
+                    return Optional.empty();
+                }
+                final EditorTimelineCallSites handles = core.handles();
+                final Object effect = handles.paramCtrlTrackSourceGroupEffect().invoke(trackSource);
+                if (effect == null) {
+                    return Optional.empty();
+                }
+                core.requireInstance(
+                        "cubism.editor-model.param-ctrl-group-effect.class",
+                        effect,
+                        "Editor animation Parameter Controller groups effect is invalid.");
+                final boolean active = core.flag(
+                        handles.effectActive().invoke(effect),
+                        "Editor animation Parameter Controller groups active flag");
+                final Object rawName = handles.paramCtrlGroupEffectName().invoke(effect);
+                final String effectName = rawName instanceof String s ? s : "";
+                final Object rawEffectId = handles.effectId().invoke(effect);
+                final String effectId = rawEffectId == null
+                        ? "ParamCtrlGroups"
+                        : core.text(handles.idValue().invoke(rawEffectId), "Editor animation effect id");
+                final Object rawBlendPrefix =
+                        handles.paramCtrlGroupEffectBlendAttrIdPrefix().readStatic();
+                final String blendAttrPrefix = rawBlendPrefix instanceof String s && !s.isEmpty()
+                        ? s
+                        : DEFAULT_PARAM_CTRL_GROUP_BLEND_ATTR_PREFIX;
+
+                final Map<String, Object> domainGroupsByHeadGuid = new LinkedHashMap<>();
+                final Object groupSet = handles.paramCtrlTrackSourceGroupSet().invoke(trackSource);
+                if (groupSet != null && handles.paramCtrlGroupSetClass().isInstance(groupSet)) {
+                    final Object rawDomainGroups =
+                            handles.paramCtrlGroupSetGroups().invoke(groupSet);
+                    if (rawDomainGroups instanceof List<?> domainGroups) {
+                        for (final Object domainGroup : domainGroups) {
+                            if (domainGroup == null) {
+                                continue;
+                            }
+                            final String headGuid = guidOrNull(
+                                    handles, handles.paramCtrlGroupHeadGuid().invoke(domainGroup));
+                            if (headGuid != null) {
+                                domainGroupsByHeadGuid.put(headGuid, domainGroup);
+                            }
+                        }
+                    }
+                }
+
+                final boolean canReadBlendAttr = core.parameterControllerGroupBlendAuthorized();
+                final List<AnimationParamCtrlGroupsEffect.Group> groups = new ArrayList<>();
+                final Object rawMvGroups =
+                        handles.paramCtrlGroupEffectGroupList().invoke(effect);
+                if (rawMvGroups instanceof List<?> mvGroups) {
+                    for (final Object mvGroup : mvGroups) {
+                        if (mvGroup == null || !handles.mvParamCtrlGroupClass().isInstance(mvGroup)) {
+                            continue;
+                        }
+                        final String headGuid = guidOrNull(
+                                handles, handles.mvParamCtrlGroupHeadGuid().read(mvGroup));
+                        if (headGuid == null) {
+                            continue;
+                        }
+                        final boolean expanded = Boolean.TRUE.equals(
+                                handles.mvParamCtrlGroupExpanded().read(mvGroup));
+                        final Object domainGroup = domainGroupsByHeadGuid.get(headGuid);
+                        final List<String> controllerGuids = new ArrayList<>();
+                        if (domainGroup != null) {
+                            final Object rawMarkers =
+                                    handles.paramCtrlGroupMarkers().invoke(domainGroup);
+                            if (rawMarkers instanceof List<?> markers) {
+                                for (final Object marker : markers) {
+                                    if (marker == null) {
+                                        continue;
+                                    }
+                                    final String markerGuid = guidOrNull(
+                                            handles,
+                                            handles.paramCtrlMarkerGuid().invoke(marker));
+                                    if (markerGuid != null) {
+                                        controllerGuids.add(markerGuid);
+                                    }
+                                }
+                            }
+                        }
+                        if (controllerGuids.isEmpty()) {
+                            controllerGuids.add(headGuid);
+                        }
+                        final Optional<AnimationAttribute> blendAttribute;
+                        if (canReadBlendAttr && domainGroup != null) {
+                            final Object nativeBlendAttr =
+                                    handles.paramCtrlGroupEffectFindBlendAttr().invoke(effect, domainGroup);
+                            blendAttribute = nativeBlendAttr == null
+                                    ? Optional.empty()
+                                    : Optional.of(EditorAnimationTimelineAccess.projectAttribute(
+                                            core,
+                                            nativeBlendAttr,
+                                            effectId,
+                                            false,
+                                            false,
+                                            trackSource,
+                                            sceneSource,
+                                            fileContent,
+                                            false));
+                        } else {
+                            blendAttribute = Optional.empty();
+                        }
+                        groups.add(new AnimationParamCtrlGroupsEffect.Group(
+                                headGuid, controllerGuids, expanded, blendAttribute));
+                    }
+                }
+
+                final List<AnimationAttribute> markerAttributes = new ArrayList<>();
+                final Object rawAttrs = handles.effectAttrs().invoke(effect);
+                for (final Object attr : asAttributeList(rawAttrs)) {
+                    if (attr == null) {
+                        continue;
+                    }
+                    final String attrId = core.text(
+                            handles.idValue().invoke(handles.attrId().invoke(attr)), "Editor animation attribute id");
+                    if (attrId.startsWith(blendAttrPrefix)) {
+                        continue;
+                    }
+                    markerAttributes.add(EditorAnimationTimelineAccess.projectAttribute(
+                            core, attr, effectId, false, false, trackSource, sceneSource, fileContent, false));
+                }
+                return Optional.of(new AnimationParamCtrlGroupsEffect(active, effectName, groups, markerAttributes));
+            });
+        }
+
+        private static String guidOrNull(final EditorTimelineCallSites handles, final Object rawGuid) {
+            if (rawGuid == null) {
+                return null;
+            }
+            final Object raw = handles.guidValue().invoke(rawGuid);
+            return raw instanceof String s && !s.isBlank() ? s : null;
+        }
+
+        private static List<?> asAttributeList(final Object rawAttrs) {
+            if (rawAttrs instanceof Object[] array) {
+                return Arrays.asList(array);
+            }
+            if (rawAttrs instanceof List<?> list) {
+                return list;
+            }
+            return List.of();
+        }
+
+        private static final class ScopedParameterControllers implements ParameterControllers {
+            private final EditorTimelineAccessCore core;
+            private final Object sceneSource;
+            private final Object trackSource;
+
+            ScopedParameterControllers(
+                    final EditorTimelineAccessCore core, final Object sceneSource, final Object trackSource) {
+                this.core = core;
+                this.sceneSource = sceneSource;
+                this.trackSource = trackSource;
+            }
+
+            @Override
+            public List<ParameterControllerMarker> controllers() {
+                return EditorHostThread.dispatch("Cubism animation track parameter controllers read", () -> {
+                    core.requireParameterControllerReadAuthorization();
+                    core.requireCurrent();
+                    return NativeParameterControllerBridge.listControllersForTrack(core.resolver, trackSource);
+                });
+            }
+
+            @Override
+            public List<ParameterControllerPoint> points() {
+                return EditorHostThread.dispatch("Cubism animation track parameter controller points read", () -> {
+                    core.requireParameterControllerReadAuthorization();
+                    core.requireCurrent();
+                    return NativeParameterControllerBridge.listPointsForTrack(core.resolver, trackSource);
+                });
+            }
+
+            @Override
+            public String upsertPoint(final PointSpec spec) {
+                core.requireParameterControllerWriteAuthorization();
+                return NativeParameterControllerBridge.upsertPointForTrack(
+                        core.resolver,
+                        core.modelGuard(),
+                        core.physicsAuthoringRuntime(),
+                        core.identity(),
+                        trackSource,
+                        core.model(),
+                        spec);
+            }
+
+            @Override
+            public void movePoint(final String pointGuid, final PointPosition position) {
+                core.requireParameterControllerWriteAuthorization();
+                NativeParameterControllerBridge.movePointForTrack(
+                        core.resolver,
+                        core.modelGuard(),
+                        core.physicsAuthoringRuntime(),
+                        core.identity(),
+                        trackSource,
+                        core.model(),
+                        pointGuid,
+                        position);
+            }
+
+            @Override
+            public void removePoint(final String pointGuid) {
+                core.requireParameterControllerWriteAuthorization();
+                NativeParameterControllerBridge.removePointForTrack(
+                        core.resolver,
+                        core.modelGuard(),
+                        core.physicsAuthoringRuntime(),
+                        core.identity(),
+                        trackSource,
+                        core.model(),
+                        pointGuid);
+            }
+
+            @Override
+            public void upsertController(final ControllerSpec spec) {
+                core.requireParameterControllerWriteAuthorization();
+                NativeParameterControllerBridge.upsertControllerForTrack(
+                        core.resolver,
+                        core.modelGuard(),
+                        core.physicsAuthoringRuntime(),
+                        core.identity(),
+                        sceneSource,
+                        trackSource,
+                        core.model(),
+                        spec);
+            }
+
+            @Override
+            public void removeController(final String controllerGuid) {
+                core.requireParameterControllerWriteAuthorization();
+                NativeParameterControllerBridge.removeControllerForTrack(
+                        core.resolver,
+                        core.modelGuard(),
+                        core.physicsAuthoringRuntime(),
+                        core.identity(),
+                        sceneSource,
+                        trackSource,
+                        core.model(),
+                        controllerGuid);
+            }
+
+            @Override
+            public String exportJson() {
+                return EditorHostThread.dispatch("Cubism animation track parameter controllers export", () -> {
+                    core.requireParameterControllerReadAuthorization();
+                    core.requireCurrent();
+                    return NativeParameterControllerBridge.exportJsonForTrack(core.resolver, trackSource);
+                });
+            }
+
+            @Override
+            public void importJson(final String json) {
+                core.requireParameterControllerWriteAuthorization();
+                NativeParameterControllerBridge.importJsonForTrack(
+                        core.resolver,
+                        core.modelGuard(),
+                        core.physicsAuthoringRuntime(),
+                        core.identity(),
+                        trackSource,
+                        core.model(),
+                        json);
+            }
+
+            @Override
+            public String convertToLineController(final String startControllerGuid, final String endControllerGuid) {
+                core.requireParameterControllerWriteAuthorization();
+                return NativeParameterControllerBridge.convertToLineControllerForTrack(
+                        core.resolver,
+                        core.modelGuard(),
+                        core.physicsAuthoringRuntime(),
+                        core.identity(),
+                        sceneSource,
+                        trackSource,
+                        core.model(),
+                        startControllerGuid,
+                        endControllerGuid);
+            }
+
+            @Override
+            public List<String> splitLineController(final String lineControllerGuid) {
+                core.requireParameterControllerWriteAuthorization();
+                return NativeParameterControllerBridge.splitLineControllerForTrack(
+                        core.resolver,
+                        core.modelGuard(),
+                        core.physicsAuthoringRuntime(),
+                        core.identity(),
+                        sceneSource,
+                        trackSource,
+                        core.model(),
+                        lineControllerGuid);
+            }
+
+            @Override
+            public String reverseLineControllerDirection(final String lineControllerGuid) {
+                core.requireParameterControllerWriteAuthorization();
+                return NativeParameterControllerBridge.reverseLineControllerDirectionForTrack(
+                        core.resolver,
+                        core.modelGuard(),
+                        core.physicsAuthoringRuntime(),
+                        core.identity(),
+                        sceneSource,
+                        trackSource,
+                        core.model(),
+                        lineControllerGuid);
+            }
+
+            @Override
+            public List<CalculationOrderEntry> calculationOrder() {
+                return EditorHostThread.dispatch("Cubism animation scene calculation order read", () -> {
+                    core.requireParameterControllerReadAuthorization();
+                    core.requireCurrent();
+                    return NativeParameterControllerBridge.calculationOrderForScene(core.resolver, sceneSource);
+                });
+            }
+
+            @Override
+            public void setCalculationOrder(final List<CalculationOrderUpdate> order) {
+                core.requireParameterControllerWriteAuthorization();
+                NativeParameterControllerBridge.setCalculationOrderForScene(
+                        core.resolver,
+                        core.modelGuard(),
+                        core.physicsAuthoringRuntime(),
+                        core.identity(),
+                        sceneSource,
+                        core.model(),
+                        order);
+            }
+
+            @Override
+            public PreviewBakeResult previewBake() {
+                core.requireParameterControllerWriteAuthorization();
+                return NativeParameterControllerBridge.previewBakeForScene(
+                        core.resolver,
+                        core.modelGuard(),
+                        core.authoringCoordinator(),
+                        core.physicsAuthoringRuntime(),
+                        core.identity(),
+                        sceneSource,
+                        core.model());
+            }
         }
 
         @Override

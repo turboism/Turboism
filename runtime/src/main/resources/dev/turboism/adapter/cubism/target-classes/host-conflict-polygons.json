@@ -3,7 +3,7 @@
   "schemaVersion": 2,
   "default": [ "com/live2d/cubism/doc/model/drawable/artMesh/CArtMeshSource" ],
   "overrides": {
-    "5.3.00..5.3.05": [ "com/live2d/cubism/doc/model/drawable/artMesh/CArtMeshSource", "com/live2d/cubism/doc/model/drawable/ConflictPolygon/h", "com/live2d/cubism/doc/model/drawable/ConflictPolygon/b" ]
+    "5.3.00..5.3.05": [ "com/live2d/cubism/doc/model/drawable/artMesh/CArtMeshSource", "@cubism.doc.model.drawable.ConflictPolygon.h", "@cubism.doc.model.drawable.ConflictPolygon.b" ]
   },
   "values": {
     "default": {

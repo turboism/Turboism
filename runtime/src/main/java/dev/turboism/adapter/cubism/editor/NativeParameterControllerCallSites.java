@@ -131,6 +131,8 @@ final class NativeParameterControllerCallSites implements AutoCloseable {
     final VerifiedMethodCallSite undoAdd;
     final VerifiedMethodCallSite idValue;
     final VerifiedMethodCallSite guidValue;
+    final VerifiedClassCheck paramCtrlTrackProviderClass;
+    final VerifiedMethodCallSite paramCtrlTrackProviderAllTracks;
 
     private NativeParameterControllerCallSites(final VerifiedCallSiteBundle bundle) {
         this.bundle = bundle;
@@ -309,6 +311,10 @@ final class NativeParameterControllerCallSites implements AutoCloseable {
         this.undoAdd = bundle.bindOptional("cubism.editor-model.undo.add");
         this.idValue = bundle.bindOptional("cubism.editor-model.id.value");
         this.guidValue = bundle.bindOptional("cubism.editor-model.guid.value");
+        this.paramCtrlTrackProviderClass =
+                bundle.bindClassOptional("cubism.editor-model.param-ctrl-track-provider.class");
+        this.paramCtrlTrackProviderAllTracks =
+                bundle.bindOptional("cubism.editor-model.param-ctrl-track-provider.all-tracks");
     }
 
     static NativeParameterControllerCallSites bind(final VerifiedMemberResolver resolver) {
@@ -831,6 +837,14 @@ final class NativeParameterControllerCallSites implements AutoCloseable {
 
     VerifiedMethodCallSite guidValue() {
         return require(guidValue, "cubism.editor-model.guid.value");
+    }
+
+    VerifiedClassCheck paramCtrlTrackProviderClass() {
+        return require(paramCtrlTrackProviderClass, "cubism.editor-model.param-ctrl-track-provider.class");
+    }
+
+    VerifiedMethodCallSite paramCtrlTrackProviderAllTracks() {
+        return require(paramCtrlTrackProviderAllTracks, "cubism.editor-model.param-ctrl-track-provider.all-tracks");
     }
 
     @Override

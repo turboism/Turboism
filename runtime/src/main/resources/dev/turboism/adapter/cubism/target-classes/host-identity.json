@@ -1,7 +1,7 @@
 {
   "format": "turboism.host-table/v2",
   "schemaVersion": 2,
-  "default": [ "com/live2d/cubism/CEAppCtrl", "com/live2d/cubism/h" ],
+  "default": [ "com/live2d/cubism/CEAppCtrl", "@cubism.partPackageConstants" ],
   "values": {
     "default": {
       "declarationClassResource": "com/live2d/cubism/h.class",
@@ -9,6 +9,11 @@
       "entryBinaryClass": "com.live2d.cubism.CEAppCtrl",
       "topPackagePrefix": "com/live2d/cubism/",
       "productMarker": "Cubism Editor"
+    },
+    "overrides": {
+      "5.0.00..5.0.06": {
+        "declarationClassResource": "com/live2d/cubism/g.class"
+      }
     }
   }
 }
