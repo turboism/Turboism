@@ -33,6 +33,9 @@ public final class VerifiedTextureAtlasSelectorContract {
     // The statistics view contribution is verified across all reviewed 5.0–5.3 profiles.
     public static final Set<String> STATISTICS_ALIASES = TextureAtlasSelectorContract.STATISTICS_ALIASES;
 
+    /** Verified native TAE_DataModel page-edit command, undo, and tab-rebuild aliases. */
+    public static final Set<String> PAGE_EDIT_ALIASES = TextureAtlasSelectorContract.PAGE_EDIT_ALIASES;
+
     /**
      * The complete reviewed selector scope bound to one exact Cubism version. All members are
      * immutable sets populated from the JSON-gated host-symbols table.
