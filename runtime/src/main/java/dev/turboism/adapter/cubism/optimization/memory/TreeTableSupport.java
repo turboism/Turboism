@@ -77,8 +77,13 @@ final class TreeTableSupport {
             }
 
             treeTableJTreeField = binder.field("treeTableJTree");
-            treeTableGetJTable =
-                    binder.virtual("treeTableGetJTable", MethodType.methodType(JTable.class, Object.class));
+            final MethodHandle boundGetJTable =
+                    binder.optionalVirtual("treeTableGetJTable", MethodType.methodType(JTable.class, Object.class));
+            treeTableGetJTable = boundGetJTable != null
+                    ? boundGetJTable
+                    : HostHandles.virtual(
+                            findNoArgMethod(binder.loadClass("treeTable"), "getJTable"),
+                            MethodType.methodType(JTable.class, Object.class));
 
             final Class<?> uiHandlerClass = binder.loadClass("uiEventHandler");
             widgetEventImplField = binder.field("widgetEventImpl");

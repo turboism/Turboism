@@ -3,6 +3,7 @@ package dev.turboism.adapter.cubism.optimization.clipmask;
 import dev.turboism.adapter.cubism.optimization.HashMix64;
 import dev.turboism.core.reflect.HostHandles;
 import dev.turboism.core.reflect.HostSlotRegistry;
+import dev.turboism.core.reflect.ReflectAccess;
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.mapping.verification.HostHandleBinder;
 import java.lang.invoke.MethodHandle;
@@ -11,6 +12,7 @@ import java.lang.invoke.MethodType;
 import java.lang.ref.Reference;
 import java.lang.ref.ReferenceQueue;
 import java.lang.ref.WeakReference;
+import java.lang.reflect.Method;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
@@ -227,6 +229,7 @@ public final class ClipMaskDeduplicationBridge implements AutoCloseable {
         this.loader = Objects.requireNonNull(loader, "loader");
         Objects.requireNonNull(cubismVersion, "cubismVersion");
         final HostHandleBinder binder = HostHandleBinder.forVersion("clip-mask-deduplication", cubismVersion, loader);
+        final HostHandleBinder loaderBinder = HostHandleBinder.forLoader("clip-mask-deduplication", loader);
         final MethodType objectUnary = MethodType.methodType(Object.class, Object.class);
         final MethodType booleanUnary = MethodType.methodType(boolean.class, Object.class);
         final MethodType intUnary = MethodType.methodType(int.class, Object.class);
@@ -234,26 +237,39 @@ public final class ClipMaskDeduplicationBridge implements AutoCloseable {
         renderSystemLease = binder.field("renderSystemLease");
 
         clippingType = binder.loadClass("clipping");
-        getValidMasks = binder.virtual(clippingType, "clippingValidMasks", objectUnary);
-        isRemove = binder.virtual(clippingType, "clippingIsRemove", booleanUnary);
-        getInvert = binder.virtual(clippingType, "clippingGetInvert", booleanUnary);
+        getValidMasks = bindOrReflect(binder, clippingType, "clippingValidMasks", "getClippingVaildMasks", objectUnary);
+        isRemove = bindOrReflect(binder, clippingType, "clippingIsRemove", "isRemove", booleanUnary);
+        getInvert = bindOrReflect(binder, clippingType, "clippingGetInvert", "getInvert", booleanUnary);
 
-        getEntity = binder.virtual("rendererGetEntity", objectUnary);
-        getCurMaterial = binder.virtual("rendererGetCurMaterial", objectUnary);
+        final Class<?> rendererClass = binder.loadClass("renderer");
+        getEntity = bindOrReflect(binder, rendererClass, "rendererGetEntity", "getEntity", objectUnary);
+        getCurMaterial = bindOrReflect(binder, rendererClass, "rendererGetCurMaterial", "getCurMaterial", objectUnary);
 
-        getComponents = binder.virtual("entityGetComponents", objectUnary);
-        getComponentList = resolveComponentListHandle(binder);
+        final Class<?> entityClass = binder.loadClass("entity");
+        final MethodHandle boundComponents = binder.optionalVirtual(entityClass, "entityGetComponents", objectUnary);
+        final Class<?> componentsType;
+        if (boundComponents != null) {
+            getComponents = boundComponents;
+            componentsType = binder.optionalClass("components");
+        } else {
+            final Method componentsMethod = findComponentsGetter(entityClass);
+            getComponents = HostHandles.virtual(componentsMethod, objectUnary);
+            componentsType = componentsMethod.getReturnType();
+        }
+        getComponentList = resolveComponentListHandle(binder, componentsType);
 
         setTexture = binder.virtual(
                 "materialSetTexture", MethodType.methodType(void.class, Object.class, String.class, Object.class));
         setVector2 = materialSetter(
                 binder,
+                loaderBinder,
                 "materialSetVector2WithUnit",
                 "materialSetVector2",
                 MethodType.methodType(void.class, Object.class, String.class, Object.class, Object.class),
                 MethodType.methodType(void.class, Object.class, String.class, Object.class));
         setFloat = materialSetter(
                 binder,
+                loaderBinder,
                 "materialSetFloatWithUnit",
                 "materialSetFloat",
                 MethodType.methodType(void.class, Object.class, String.class, float.class, Object.class),
@@ -264,10 +280,11 @@ public final class ClipMaskDeduplicationBridge implements AutoCloseable {
         zeroOffsetVector = open(gVector2Constructor, 0.0f, 0.0f);
 
         final Class<?> leaseClass = renderSystemLease.type();
-        getRenderTexture = binder.virtual(leaseClass, "leaseGetRenderTexture", objectUnary);
+        getRenderTexture = bindOrReflect(binder, leaseClass, "leaseGetRenderTexture", "getRenderTexture", objectUnary);
 
-        getTextureWidth = binder.virtual("textureGetWidth", intUnary);
-        getTextureHeight = binder.virtual("textureGetHeight", intUnary);
+        final Class<?> textureClass = binder.loadClass("renderTexture");
+        getTextureWidth = bindOrReflect(binder, textureClass, "textureGetWidth", "getWidth", intUnary);
+        getTextureHeight = bindOrReflect(binder, textureClass, "textureGetHeight", "getHeight", intUnary);
 
         try {
             poolInstance = binder.field("poolInstance").get(null);
@@ -275,7 +292,39 @@ public final class ClipMaskDeduplicationBridge implements AutoCloseable {
             FatalErrors.rethrowIfFatal(failure);
             throw new ReflectiveOperationException("mask lease pool unavailable", failure);
         }
-        poolRelease = binder.virtual("poolRelease", MethodType.methodType(void.class, Object.class, Object.class));
+        final Class<?> poolClass = binder.loadClass("pool");
+        final MethodHandle boundPoolRelease =
+                binder.optionalVirtual("poolRelease", MethodType.methodType(void.class, Object.class, Object.class));
+        poolRelease = boundPoolRelease != null
+                ? boundPoolRelease
+                : HostHandles.virtual(
+                        ReflectAccess.publicMethod(poolClass, "release", leaseClass),
+                        MethodType.methodType(void.class, Object.class, Object.class));
+    }
+
+    private static MethodHandle bindOrReflect(
+            final HostHandleBinder binder,
+            final Class<?> owner,
+            final String bindingId,
+            final String fallbackName,
+            final MethodType shape)
+            throws ReflectiveOperationException {
+        final MethodHandle bound = binder.optionalVirtual(owner, bindingId, shape);
+        if (bound != null) {
+            return bound;
+        }
+        return HostHandles.virtual(ReflectAccess.publicMethod(owner, fallbackName), shape);
+    }
+
+    private static Method findComponentsGetter(final Class<?> entityClass) throws NoSuchMethodException {
+        for (final Method method : entityClass.getMethods()) {
+            if (method.getName().equals("getComponents")
+                    && method.getParameterCount() == 0
+                    && !method.getReturnType().equals(List.class)) {
+                return method;
+            }
+        }
+        throw new NoSuchMethodException("getComponents returning non-List Components on GEntity");
     }
 
     /**
@@ -289,6 +338,7 @@ public final class ClipMaskDeduplicationBridge implements AutoCloseable {
      */
     private static MethodHandle materialSetter(
             final HostHandleBinder binder,
+            final HostHandleBinder loaderBinder,
             final String withUnitBindingId,
             final String plainBindingId,
             final MethodType fourArgShape,
@@ -298,7 +348,10 @@ public final class ClipMaskDeduplicationBridge implements AutoCloseable {
         if (withUnit != null) {
             return withUnit;
         }
-        final MethodHandle plain = binder.optionalVirtual(plainBindingId, threeArgShape);
+        MethodHandle plain = binder.optionalVirtual(plainBindingId, threeArgShape);
+        if (plain == null) {
+            plain = loaderBinder.optionalVirtual(plainBindingId, threeArgShape);
+        }
         if (plain == null) {
             throw new NoSuchMethodException(withUnitBindingId + " / " + plainBindingId);
         }
@@ -627,9 +680,14 @@ public final class ClipMaskDeduplicationBridge implements AutoCloseable {
         noClipThisFrame.add(renderer);
     }
 
-    private static MethodHandle resolveComponentListHandle(final HostHandleBinder binder) {
+    private static MethodHandle resolveComponentListHandle(
+            final HostHandleBinder binder, final Class<?> componentsType) {
+        if (componentsType == null) {
+            return null;
+        }
         try {
-            return binder.optionalVirtual("componentsGetList", MethodType.methodType(Object.class, Object.class));
+            return binder.optionalVirtual(
+                    componentsType, "componentsGetList", MethodType.methodType(Object.class, Object.class));
         } catch (ReflectiveOperationException ignored) {
             // Test stubs may implement Iterable directly on the components container.
             return null;

@@ -198,11 +198,15 @@ public final class HostBindingTable {
         /** Returns the resolved descriptor from the newest reviewed version in this table. */
         public String baselineDescriptor(final String id) {
             Objects.requireNonNull(id, "id");
+            String latest = null;
             for (final Map<String, String> byId : descriptorsByVersion.values()) {
                 final String value = byId.get(id);
                 if (value != null) {
-                    return value;
+                    latest = value;
                 }
+            }
+            if (latest != null) {
+                return latest;
             }
             throw new IllegalStateException("host binding table '" + name + "' declares no descriptor '" + id + "'");
         }

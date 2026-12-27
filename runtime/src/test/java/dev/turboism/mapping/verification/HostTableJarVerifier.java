@@ -1145,7 +1145,8 @@ final class HostTableJarVerifier {
             missingEntries.add(
                     new MissingEntry(key.tableName(), key.entryKey(), key.className(), List.copyOf(entry.getValue())));
         }
-        return new VerificationResult(inventoriesByVersion.size(), tablesChecked, 0, List.copyOf(missingEntries));
+        return new VerificationResult(
+                inventoriesByVersion.size(), tablesChecked, 0, List.copyOf(missingEntries), Set.of(), List.of());
     }
 
     /** Offline schema and version-resolution validation for all declarative {@code host-bindings/*.json} tables. */
@@ -1171,7 +1172,8 @@ final class HostTableJarVerifier {
             missingEntries.add(
                     new MissingEntry(key.tableName(), key.entryKey(), key.className(), List.copyOf(entry.getValue())));
         }
-        return new VerificationResult(versions.size(), tablesChecked, 0, List.copyOf(missingEntries));
+        return new VerificationResult(
+                versions.size(), tablesChecked, 0, List.copyOf(missingEntries), Set.of(), List.of());
     }
 
     /**

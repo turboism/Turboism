@@ -43,14 +43,17 @@ final class AtlasInteractiveRenderHostAccess {
         final HostHandleBinder binder =
                 HostHandleBinder.forVersion("atlas-interactive-render", target.version(), loader);
         this.editLayerClass = binder.loadClass("editLayer");
+        final Class<?> cameraClass = binder.optionalClass("camera") != null
+                ? binder.loadClass("camera")
+                : HostHandleBinder.forLoader("atlas-interactive-render", loader).loadClass("camera");
 
         this.drawDataShapesGetter =
                 binder.getter(editLayerClass, "drawDataShapes", MethodType.methodType(ArrayList.class, Object.class));
         this.eventDraggingGetter = binder.getter("eventDragging", MethodType.methodType(boolean.class, Object.class));
         this.cameraScrollPaneGetter =
-                binder.virtual("cameraScrollPane", MethodType.methodType(JScrollPane.class, Object.class));
-        this.cameraViewportCanvasGetter =
-                binder.virtual("cameraViewportCanvas", MethodType.methodType(JComponent.class, Object.class));
+                binder.virtual(cameraClass, "cameraScrollPane", MethodType.methodType(JScrollPane.class, Object.class));
+        this.cameraViewportCanvasGetter = binder.virtual(
+                cameraClass, "cameraViewportCanvas", MethodType.methodType(JComponent.class, Object.class));
         this.viewportSetZoom = binder.virtual(
                 "viewportSetZoom", MethodType.methodType(double.class, Object.class, Point.class, double.class));
 

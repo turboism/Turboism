@@ -329,8 +329,13 @@ final class PartsPaletteHelper {
                 binder.virtual("artMeshGetInvertMask", MethodType.methodType(boolean.class, Object.class));
         final Method artGuidMethod = TreeTableSupport.findNoArgMethod(artMeshClass, GET_GUID_METHOD);
         artMeshGetGuid = HostHandles.unreflect(artGuidMethod).asType(MethodType.methodType(Object.class, Object.class));
-        modelGetDrawable =
-                binder.virtual("modelGetDrawable", MethodType.methodType(Object.class, Object.class, Object.class));
+        final MethodHandle boundGetDrawable = binder.optionalVirtual(
+                "modelGetDrawable", MethodType.methodType(Object.class, Object.class, Object.class));
+        modelGetDrawable = boundGetDrawable != null
+                ? boundGetDrawable
+                : HostHandles.virtual(
+                        ReflectAccess.publicMethod(cModelClass, "getDrawable", artGuidMethod.getReturnType()),
+                        MethodType.methodType(Object.class, Object.class, Object.class));
         drawableIsClipper = binder.virtual("drawableIsClipper", MethodType.methodType(boolean.class, Object.class));
         final Method drawableDrawOrderMethod =
                 TreeTableSupport.findOptionalNoArgMethod(drawableClass, GET_DRAW_ORDER_METHOD);
