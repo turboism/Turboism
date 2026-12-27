@@ -4,11 +4,11 @@ import dev.turboism.plugin.acp.protocol.NativeAgentTransport;
 import dev.turboism.plugin.acp.support.AcpDigests;
 import dev.turboism.plugin.acp.support.AcpSessionSummary;
 import dev.turboism.plugin.acp.support.AgentLaunchSpec;
+import dev.turboism.plugin.ioutils.PluginAtomicFiles;
 import dev.turboism.sdk.json.Json;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.nio.file.StandardCopyOption;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -74,17 +74,7 @@ final class LocalSessionIndex {
         final var entries = new ArrayList<Map<String, Object>>();
         for (var entry : values.values())
             entries.add(Map.of("id", entry.sessionId(), "title", entry.title(), "updatedAt", entry.updatedAt()));
-        Files.createDirectories(file.getParent());
-        final Path temporary = Files.createTempFile(file.getParent(), "index-", ".tmp");
-        try {
-            Files.writeString(temporary, Json.stringify(Map.of("version", 1L, "sessions", entries)));
-            try {
-                Files.move(temporary, file, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
-            } catch (java.nio.file.AtomicMoveNotSupportedException unsupported) {
-                Files.move(temporary, file, StandardCopyOption.REPLACE_EXISTING);
-            }
-        } finally {
-            Files.deleteIfExists(temporary);
-        }
+        PluginAtomicFiles.writeString(
+                file, Json.stringify(Map.of("version", 1L, "sessions", entries)), PluginAtomicFiles.Durability.NONE);
     }
 }

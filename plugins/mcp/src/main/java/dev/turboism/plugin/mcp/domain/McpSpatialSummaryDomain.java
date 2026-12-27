@@ -3,6 +3,7 @@ package dev.turboism.plugin.mcp.domain;
 import static dev.turboism.plugin.mcp.support.McpSchemas.*;
 import static dev.turboism.plugin.mcp.support.McpWriteResults.envelope;
 
+import dev.turboism.plugin.ioutils.PluginSha256;
 import dev.turboism.plugin.mcp.geometry.McpBoundsUtils;
 import dev.turboism.plugin.mcp.support.McpDomainSupport;
 import dev.turboism.plugin.mcp.support.McpExpectedState;
@@ -27,13 +28,11 @@ import dev.turboism.sdk.cubism.model.WarpDeformer;
 import dev.turboism.sdk.cubism.model.WarpGrid;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
-import java.util.HexFormat;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -288,7 +287,7 @@ public final class McpSpatialSummaryDomain {
     private static String computeParameterFingerprint(final CubismModel model) {
         try {
             final List<Parameter> parameters = model.parameters().all();
-            final MessageDigest digest = MessageDigest.getInstance("SHA-256");
+            final MessageDigest digest = PluginSha256.digest();
             updateInt(digest, parameters.size());
             for (Parameter parameter : parameters) {
                 final byte[] idBytes = parameter.id().value().getBytes(StandardCharsets.UTF_8);
@@ -296,9 +295,7 @@ public final class McpSpatialSummaryDomain {
                 digest.update(idBytes);
                 updateInt(digest, Float.floatToRawIntBits(parameter.getValue()));
             }
-            return HexFormat.of().formatHex(digest.digest());
-        } catch (NoSuchAlgorithmException impossible) {
-            throw new IllegalStateException("SHA-256 unavailable", impossible);
+            return PluginSha256.hex(digest);
         } catch (RuntimeException ignored) {
             return null;
         }

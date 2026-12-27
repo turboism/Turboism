@@ -60,7 +60,12 @@
         "5.2.02": {
           "method": "g"
         }
-      }
+      },
+      "referencedCallees": [ {
+        "owner": "com/live2d/cubism/doc/model/param/CParameter",
+        "method": "getValue",
+        "descriptor": "()F"
+      } ]
     },
     "bakeMotionSync": {
       "owner": "com/live2d/cubism/appCtrlImpl/a",

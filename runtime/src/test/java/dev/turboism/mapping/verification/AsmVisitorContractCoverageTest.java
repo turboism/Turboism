@@ -68,6 +68,20 @@ final class AsmVisitorContractCoverageTest {
     private static final Set<String> CONTRACT_INFRASTRUCTURE_UNITS =
             Set.of("optimization/BufferedRandomAccessPatchScaffold.java", "optimization/DynamicLocalAllocator.java");
 
+    /**
+     * Test-side contract bindings for companion {@code ClassWriter} bridges and static emitter
+     * helpers so contract binding stays offline without adding {@code static {}} contract loading to
+     * production class initialization.
+     */
+    private static final Map<String, Set<String>> COMPANION_EMITTER_UNIT_CONTRACTS = Map.of(
+            "optimization/camera/CameraMatrixCacheBridge.java", Set.of("camera-matrix-cache"),
+            "optimization/geometry/MatrixScratchBridge.java", Set.of("matrix-scratch"),
+            "optimization/physics/PhysicsMethodEmitters.java", Set.of("physics-acceleration"),
+            "optimization/physicsviewer/PhysicsViewerEmitters.java", Set.of("physics-viewer"),
+            "optimization/renderpass/RenderPassTraversalBridge.java", Set.of("render-pass-traversal"),
+            "optimization/scenehandler/SceneHandlerCacheBridge.java", Set.of("scene-handler-cache"),
+            "optimization/warpdeform/EditSubtreeCompiledAccessors.java", Set.of("warp-deform-edit-acceleration"));
+
     @TempDir
     Path tempDir;
 
@@ -78,19 +92,41 @@ final class AsmVisitorContractCoverageTest {
         assertTrue(Files.isRegularFile(BASELINE_PATH), "Missing coverage baseline file: " + BASELINE_PATH);
         assertTrue(Files.isDirectory(CONTRACTS_DIR), "Missing bytecode contracts dir: " + CONTRACTS_DIR);
 
-        final Set<String> validContractIds = readAvailableContractIds(CONTRACTS_DIR);
-        assertFalse(validContractIds.isEmpty(), "Expected bytecode contract JSON files under " + CONTRACTS_DIR);
+        final Map<String, BytecodeContractTable.BytecodeContract> contracts =
+                AsmEmissionContractScanner.loadContracts(CONTRACTS_DIR);
+        assertFalse(contracts.isEmpty(), "Expected bytecode contract JSON files under " + CONTRACTS_DIR);
 
-        final ScanResult scan = scanCompiledAsmVisitors(classesRoot, validContractIds);
-        assertTrue(scan.totalAsmVisitors() > 0, "Expected ASM visitors under " + classesRoot);
+        final Map<String, AsmEmissionContractScanner.ContractMemberDeclarations> declarations =
+                AsmEmissionContractScanner.resolveContractDeclarations(
+                        contracts, BytecodeContractTable.DEFAULT_RESOLVER);
+        final AsmEmissionContractScanner.ScanReport report = AsmEmissionContractScanner.scan(
+                classesRoot,
+                CONTRACT_INFRASTRUCTURE_UNITS,
+                COMPANION_EMITTER_UNIT_CONTRACTS,
+                contracts.keySet(),
+                declarations,
+                BytecodeContractTable.DEFAULT_RESOLVER);
+        assertTrue(report.totalEmitterUnits() > 0, "Expected ASM emitter units under " + classesRoot);
         assertTrue(
-                scan.invalidContractReferences().isEmpty(),
-                "ASM visitors referenced non-existent bytecode contract JSON resource(s): "
-                        + scan.invalidContractReferences());
+                report.unitContracts().keySet().containsAll(COMPANION_EMITTER_UNIT_CONTRACTS.keySet()),
+                "Stale COMPANION_EMITTER_UNIT_CONTRACTS entry not matched by any scanned emitter unit: "
+                        + COMPANION_EMITTER_UNIT_CONTRACTS.keySet());
+        assertTrue(
+                report.invalidContractReferences().isEmpty(),
+                "ASM emitters referenced non-existent bytecode contract JSON resource(s): "
+                        + report.invalidContractReferences());
 
-        final Set<String> baselineUncovered = readBaselineUncoveredVisitors(BASELINE_PATH);
-        final RatchetResult ratchet = evaluateRatchet(scan.uncoveredVisitors(), baselineUncovered);
-        assertTrue(ratchet.isSuccess(), ratchet.formatFailureSummary(scan));
+        final BaselineData baseline = readBaselineData(BASELINE_PATH);
+        final RatchetResult visitorRatchet = evaluateRatchet(report.uncoveredUnits(), baseline.uncoveredAsmVisitors());
+        final ScanResult compatScan = new ScanResult(
+                report.totalEmitterUnits(),
+                report.directlyCoveredUnits(),
+                report.uncoveredUnits(),
+                report.invalidContractReferences());
+        assertTrue(visitorRatchet.isSuccess(), visitorRatchet.formatFailureSummary(compatScan));
+
+        final EmissionRatchetResult emissionRatchet = evaluateEmissionRatchet(report, baseline);
+        assertTrue(emissionRatchet.isSuccess(), emissionRatchet.formatFailureSummary(report));
     }
 
     @Test
@@ -190,6 +226,136 @@ final class AsmVisitorContractCoverageTest {
         assertFalse(ratchet.isSuccess());
         assertEquals(List.of("shape/SiblingAsmTransformer.java"), ratchet.newUncovered());
         assertEquals(List.of("valid/ValidContractVisitor.java"), ratchet.staleBaseline());
+    }
+
+    @Test
+    void detectsClassWriterBridgeAndStaticEmitterHelperAndEnforcesEmissionRatchet() throws Exception {
+        final Path bridgePkg = Files.createDirectories(tempDir.resolve("bridge"));
+        // A ClassWriter-based bridge (superclass java/lang/Object, NOT an ASM visitor subclass,
+        // and NO production static { BytecodeContractTable.load(...); } block) bound via test-side
+        // companionUnitContracts, emitting one host method call + one host field access.
+        writeClassWriterEmitter(
+                bridgePkg.resolve("SampleBridge.class"),
+                "dev/turboism/adapter/cubism/bridge/SampleBridge",
+                "SampleBridge.java",
+                null,
+                "com/live2d/graphics3d/entity/GEntity",
+                "getTransform",
+                "()Lcom/live2d/graphics3d/component/GTransform;",
+                "com/live2d/graphics3d/material/GMaterial",
+                "uniformMap",
+                "Ljava/util/HashMap;");
+
+        // A static emitter helper taking MethodVisitor as parameter that emits TWO identical
+        // dynamic/unresolvable callees in the same method plus a resolved jp/noids callee.
+        writeStaticHelperEmitter(
+                bridgePkg.resolve("SampleStaticHelper.class"),
+                "dev/turboism/adapter/cubism/bridge/SampleStaticHelper",
+                "SampleStaticHelper.java",
+                "sample-contract",
+                "jp/noids/graphics/UtImage",
+                "createSameTypeImage",
+                "(Ljava/awt/image/BufferedImage;I)Ljava/awt/image/BufferedImage;");
+
+        // A non-host-only helper (like SlotBridgeEmitter) that only emits java/lang/System calls
+        // must not require a contract binding or wholesale unit exclusion.
+        writeClassWriterEmitter(
+                bridgePkg.resolve("JdkOnlyHelper.class"),
+                "dev/turboism/adapter/cubism/bridge/JdkOnlyHelper",
+                "JdkOnlyHelper.java",
+                null,
+                "java/lang/System",
+                "getProperties",
+                "()Ljava/util/Properties;",
+                "java/lang/System",
+                "out",
+                "Ljava/io/PrintStream;");
+
+        final Map<String, Set<String>> companionBindings =
+                Map.of("bridge/SampleBridge.java", Set.of("sample-contract"));
+
+        // 1. Contract with NO referencedCallees / referencedFields -> both resolved emissions fail ratchet,
+        // and duplicate dynamic sites within emitDynamic are counted (x2) rather than collapsed.
+        final var emptyDecls = Map.of("sample-contract", AsmEmissionContractScanner.ContractMemberDeclarations.EMPTY);
+        final var scanUndeclared = AsmEmissionContractScanner.scan(
+                tempDir,
+                Set.of(),
+                companionBindings,
+                Set.of("sample-contract"),
+                emptyDecls,
+                BytecodeContractTable.DEFAULT_RESOLVER);
+        assertEquals(2, scanUndeclared.totalEmitterUnits());
+        assertEquals(2, scanUndeclared.directlyCoveredUnits());
+        assertTrue(scanUndeclared.uncoveredUnits().isEmpty());
+        assertFalse(scanUndeclared.unitContracts().containsKey("bridge/JdkOnlyHelper.java"));
+        assertEquals(
+                Set.of(
+                        "bridge/SampleBridge.java -> com/live2d/graphics3d/entity/GEntity.getTransform()Lcom/live2d/graphics3d/component/GTransform;",
+                        "bridge/SampleStaticHelper.java -> jp/noids/graphics/UtImage.createSameTypeImage(Ljava/awt/image/BufferedImage;I)Ljava/awt/image/BufferedImage;"),
+                scanUndeclared.undeclaredEmittedCallees());
+        assertEquals(
+                Set.of(
+                        "bridge/SampleBridge.java -> com/live2d/graphics3d/material/GMaterial.uniformMap:Ljava/util/HashMap;"),
+                scanUndeclared.undeclaredEmittedFields());
+        assertEquals(
+                Set.of(
+                        "bridge/SampleStaticHelper.java#SampleStaticHelper.emitDynamic [METHOD owner=? name=run desc=()V] x2"),
+                scanUndeclared.unresolvableEmittedMembers());
+
+        final EmissionRatchetResult failRatchet = evaluateEmissionRatchet(
+                scanUndeclared,
+                new BaselineData(
+                        Set.of(),
+                        Set.of(),
+                        Set.of(),
+                        Set.of(
+                                "bridge/SampleStaticHelper.java#SampleStaticHelper.emitDynamic [METHOD owner=? name=run desc=()V] x1")));
+        assertFalse(failRatchet.isSuccess());
+        assertEquals(2, failRatchet.callees().newUncovered().size());
+        assertEquals(1, failRatchet.fields().newUncovered().size());
+        assertEquals(1, failRatchet.unresolvable().newUncovered().size());
+        assertEquals(1, failRatchet.unresolvable().staleBaseline().size());
+
+        // 2. Contract WITH declared referencedCallees & referencedFields -> resolved emissions pass,
+        // and stale baseline entries are rejected.
+        final var fullDecls = Map.of(
+                "sample-contract",
+                new AsmEmissionContractScanner.ContractMemberDeclarations(
+                        Set.of(
+                                "com/live2d/graphics3d/entity/GEntity.getTransform()Lcom/live2d/graphics3d/component/GTransform;",
+                                "jp/noids/graphics/UtImage.createSameTypeImage(Ljava/awt/image/BufferedImage;I)Ljava/awt/image/BufferedImage;"),
+                        Set.of("com/live2d/graphics3d/material/GMaterial.uniformMap:Ljava/util/HashMap;")));
+        final var scanDeclared = AsmEmissionContractScanner.scan(
+                tempDir,
+                Set.of(),
+                companionBindings,
+                Set.of("sample-contract"),
+                fullDecls,
+                BytecodeContractTable.DEFAULT_RESOLVER);
+        assertTrue(scanDeclared.undeclaredEmittedCallees().isEmpty());
+        assertTrue(scanDeclared.undeclaredEmittedFields().isEmpty());
+
+        final EmissionRatchetResult passRatchet = evaluateEmissionRatchet(
+                scanDeclared,
+                new BaselineData(
+                        Set.of(),
+                        Set.of(),
+                        Set.of(),
+                        Set.of(
+                                "bridge/SampleStaticHelper.java#SampleStaticHelper.emitDynamic [METHOD owner=? name=run desc=()V] x2")));
+        assertTrue(passRatchet.isSuccess(), passRatchet.formatFailureSummary(scanDeclared));
+
+        final EmissionRatchetResult staleRatchet = evaluateEmissionRatchet(
+                scanDeclared,
+                new BaselineData(
+                        Set.of(),
+                        Set.of(
+                                "bridge/SampleBridge.java -> com/live2d/graphics3d/entity/GEntity.getTransform()Lcom/live2d/graphics3d/component/GTransform;"),
+                        Set.of(),
+                        Set.of(
+                                "bridge/SampleStaticHelper.java#SampleStaticHelper.emitDynamic [METHOD owner=? name=run desc=()V] x2")));
+        assertFalse(staleRatchet.isSuccess());
+        assertEquals(1, staleRatchet.callees().staleBaseline().size());
     }
 
     static Path resolveCompiledAdapterCubismRoot() throws URISyntaxException {
@@ -547,17 +713,162 @@ final class AsmVisitorContractCoverageTest {
         Files.write(targetFile, cw.toByteArray());
     }
 
-    private static Set<String> readBaselineUncoveredVisitors(final Path baselinePath) throws IOException {
+    private static void writeClassWriterEmitter(
+            final Path targetFile,
+            final String internalName,
+            final String sourceFile,
+            final String contractId,
+            final String calleeOwner,
+            final String calleeName,
+            final String calleeDesc,
+            final String fieldOwner,
+            final String fieldName,
+            final String fieldDesc)
+            throws IOException {
+        final ClassWriter cw = new ClassWriter(0);
+        cw.visit(Opcodes.V17, Opcodes.ACC_FINAL, internalName, null, "java/lang/Object", null);
+        cw.visitSource(sourceFile, null);
+        if (contractId != null) {
+            final MethodVisitor clinit = cw.visitMethod(Opcodes.ACC_STATIC, "<clinit>", "()V", null, null);
+            clinit.visitCode();
+            clinit.visitLdcInsn(contractId);
+            clinit.visitMethodInsn(
+                    Opcodes.INVOKESTATIC, CONTRACT_TABLE_OWNER, CONTRACT_LOAD_METHOD, CONTRACT_LOAD_DESC, false);
+            clinit.visitInsn(Opcodes.POP);
+            clinit.visitInsn(Opcodes.RETURN);
+            clinit.visitMaxs(1, 0);
+            clinit.visitEnd();
+        }
+
+        final MethodVisitor emit =
+                cw.visitMethod(Opcodes.ACC_STATIC, "emitBridge", "(Lorg/objectweb/asm/MethodVisitor;)V", null, null);
+        emit.visitCode();
+        emit.visitVarInsn(Opcodes.ALOAD, 0);
+        emit.visitIntInsn(Opcodes.SIPUSH, Opcodes.INVOKEVIRTUAL);
+        emit.visitLdcInsn(calleeOwner);
+        emit.visitLdcInsn(calleeName);
+        emit.visitLdcInsn(calleeDesc);
+        emit.visitInsn(Opcodes.ICONST_0);
+        emit.visitMethodInsn(
+                Opcodes.INVOKEVIRTUAL,
+                "org/objectweb/asm/MethodVisitor",
+                "visitMethodInsn",
+                "(ILjava/lang/String;Ljava/lang/String;Ljava/lang/String;Z)V",
+                false);
+        emit.visitVarInsn(Opcodes.ALOAD, 0);
+        emit.visitIntInsn(Opcodes.SIPUSH, Opcodes.GETFIELD);
+        emit.visitLdcInsn(fieldOwner);
+        emit.visitLdcInsn(fieldName);
+        emit.visitLdcInsn(fieldDesc);
+        emit.visitMethodInsn(
+                Opcodes.INVOKEVIRTUAL,
+                "org/objectweb/asm/MethodVisitor",
+                "visitFieldInsn",
+                "(ILjava/lang/String;Ljava/lang/String;Ljava/lang/String;)V",
+                false);
+        emit.visitInsn(Opcodes.RETURN);
+        emit.visitMaxs(6, 1);
+        emit.visitEnd();
+        cw.visitEnd();
+        Files.write(targetFile, cw.toByteArray());
+    }
+
+    private static void writeStaticHelperEmitter(
+            final Path targetFile,
+            final String internalName,
+            final String sourceFile,
+            final String contractId,
+            final String calleeOwner,
+            final String calleeName,
+            final String calleeDesc)
+            throws IOException {
+        final ClassWriter cw = new ClassWriter(0);
+        cw.visit(Opcodes.V17, Opcodes.ACC_FINAL, internalName, null, "java/lang/Object", null);
+        cw.visitSource(sourceFile, null);
+        final MethodVisitor clinit = cw.visitMethod(Opcodes.ACC_STATIC, "<clinit>", "()V", null, null);
+        clinit.visitCode();
+        clinit.visitLdcInsn(contractId);
+        clinit.visitMethodInsn(
+                Opcodes.INVOKESTATIC, CONTRACT_TABLE_OWNER, CONTRACT_LOAD_METHOD, CONTRACT_LOAD_DESC, false);
+        clinit.visitInsn(Opcodes.POP);
+        clinit.visitInsn(Opcodes.RETURN);
+        clinit.visitMaxs(1, 0);
+        clinit.visitEnd();
+
+        final MethodVisitor emitStatic =
+                cw.visitMethod(Opcodes.ACC_STATIC, "emitStatic", "(Lorg/objectweb/asm/MethodVisitor;)V", null, null);
+        emitStatic.visitCode();
+        emitStatic.visitVarInsn(Opcodes.ALOAD, 0);
+        emitStatic.visitIntInsn(Opcodes.SIPUSH, Opcodes.INVOKESTATIC);
+        emitStatic.visitLdcInsn(calleeOwner);
+        emitStatic.visitLdcInsn(calleeName);
+        emitStatic.visitLdcInsn(calleeDesc);
+        emitStatic.visitInsn(Opcodes.ICONST_0);
+        emitStatic.visitMethodInsn(
+                Opcodes.INVOKEVIRTUAL,
+                "org/objectweb/asm/MethodVisitor",
+                "visitMethodInsn",
+                "(ILjava/lang/String;Ljava/lang/String;Ljava/lang/String;Z)V",
+                false);
+        emitStatic.visitInsn(Opcodes.RETURN);
+        emitStatic.visitMaxs(6, 1);
+        emitStatic.visitEnd();
+
+        final MethodVisitor emitDynamic = cw.visitMethod(
+                Opcodes.ACC_STATIC,
+                "emitDynamic",
+                "(Lorg/objectweb/asm/MethodVisitor;Ljava/lang/String;)V",
+                null,
+                null);
+        emitDynamic.visitCode();
+        for (int i = 0; i < 2; i++) {
+            emitDynamic.visitVarInsn(Opcodes.ALOAD, 0);
+            emitDynamic.visitIntInsn(Opcodes.SIPUSH, Opcodes.INVOKEVIRTUAL);
+            emitDynamic.visitVarInsn(Opcodes.ALOAD, 1);
+            emitDynamic.visitLdcInsn("run");
+            emitDynamic.visitLdcInsn("()V");
+            emitDynamic.visitInsn(Opcodes.ICONST_0);
+            emitDynamic.visitMethodInsn(
+                    Opcodes.INVOKEVIRTUAL,
+                    "org/objectweb/asm/MethodVisitor",
+                    "visitMethodInsn",
+                    "(ILjava/lang/String;Ljava/lang/String;Ljava/lang/String;Z)V",
+                    false);
+        }
+        emitDynamic.visitInsn(Opcodes.RETURN);
+        emitDynamic.visitMaxs(6, 2);
+        emitDynamic.visitEnd();
+        cw.visitEnd();
+        Files.write(targetFile, cw.toByteArray());
+    }
+
+    private static BaselineData readBaselineData(final Path baselinePath) throws IOException {
         final JsonNode root = MAPPER.readTree(Files.readString(baselinePath, StandardCharsets.UTF_8));
-        final JsonNode array = root.get("uncoveredAsmVisitors");
+        return new BaselineData(
+                readRequiredStringSet(root, "uncoveredAsmVisitors", baselinePath),
+                readRequiredStringSet(root, "undeclaredEmittedCallees", baselinePath),
+                readRequiredStringSet(root, "undeclaredEmittedFields", baselinePath),
+                readRequiredStringSet(root, "unresolvableEmittedMembers", baselinePath));
+    }
+
+    private static Set<String> readRequiredStringSet(final JsonNode root, final String field, final Path baselinePath) {
+        final JsonNode array = root.get(field);
         if (array == null || !array.isArray()) {
-            throw new IllegalStateException("Missing uncoveredAsmVisitors array in " + baselinePath);
+            throw new IllegalStateException("Missing " + field + " array in " + baselinePath);
         }
         final Set<String> out = new TreeSet<>();
         for (final JsonNode item : array) {
             out.add(item.asText());
         }
         return Collections.unmodifiableSet(out);
+    }
+
+    static EmissionRatchetResult evaluateEmissionRatchet(
+            final AsmEmissionContractScanner.ScanReport report, final BaselineData baseline) {
+        return new EmissionRatchetResult(
+                evaluateRatchet(report.undeclaredEmittedCallees(), baseline.undeclaredEmittedCallees()),
+                evaluateRatchet(report.undeclaredEmittedFields(), baseline.undeclaredEmittedFields()),
+                evaluateRatchet(report.unresolvableEmittedMembers(), baseline.unresolvableEmittedMembers()));
     }
 
     static RatchetResult evaluateRatchet(final Set<String> observedUncovered, final Set<String> baselineUncovered) {
@@ -626,6 +937,87 @@ final class AsmVisitorContractCoverageTest {
                 }
             }
             return sb.toString().trim();
+        }
+    }
+
+    record BaselineData(
+            Set<String> uncoveredAsmVisitors,
+            Set<String> undeclaredEmittedCallees,
+            Set<String> undeclaredEmittedFields,
+            Set<String> unresolvableEmittedMembers) {}
+
+    record EmissionRatchetResult(RatchetResult callees, RatchetResult fields, RatchetResult unresolvable) {
+
+        boolean isSuccess() {
+            return callees.isSuccess() && fields.isSuccess() && unresolvable.isSuccess();
+        }
+
+        String formatFailureSummary(final AsmEmissionContractScanner.ScanReport report) {
+            final StringBuilder sb = new StringBuilder();
+            sb.append("ASM emitted host member contract ratchet failed (resolvedCallees=")
+                    .append(report.resolvedHostCallees())
+                    .append(", resolvedFields=")
+                    .append(report.resolvedHostFields())
+                    .append(", undeclaredCallees=")
+                    .append(report.undeclaredEmittedCallees().size())
+                    .append(", undeclaredFields=")
+                    .append(report.undeclaredEmittedFields().size())
+                    .append(", unresolvable=")
+                    .append(report.unresolvableEmittedMembers().size())
+                    .append("):\n");
+            appendSection(
+                    sb,
+                    "New undeclaredEmittedCallees (add to bound contract referencedCallees)",
+                    callees.newUncovered(),
+                    report.unitContracts());
+            appendSection(
+                    sb,
+                    "Stale undeclaredEmittedCallees baseline entries (remove now-declared entries)",
+                    callees.staleBaseline(),
+                    Map.of());
+            appendSection(
+                    sb,
+                    "New undeclaredEmittedFields (add to bound contract referencedFields)",
+                    fields.newUncovered(),
+                    report.unitContracts());
+            appendSection(
+                    sb,
+                    "Stale undeclaredEmittedFields baseline entries (remove now-declared entries)",
+                    fields.staleBaseline(),
+                    Map.of());
+            appendSection(
+                    sb,
+                    "New unresolvableEmittedMembers (externalize constants or audit dynamic emission)",
+                    unresolvable.newUncovered(),
+                    Map.of());
+            appendSection(
+                    sb,
+                    "Stale unresolvableEmittedMembers baseline entries (remove now-resolved entries)",
+                    unresolvable.staleBaseline(),
+                    Map.of());
+            return sb.toString().trim();
+        }
+
+        private static void appendSection(
+                final StringBuilder sb,
+                final String label,
+                final List<String> entries,
+                final Map<String, Set<String>> unitContracts) {
+            if (entries.isEmpty()) {
+                return;
+            }
+            sb.append("  ").append(label).append(" (").append(entries.size()).append("):\n");
+            for (final String entry : entries) {
+                sb.append("    - ").append(entry);
+                final int arrow = entry.indexOf(" -> ");
+                if (arrow > 0 && !unitContracts.isEmpty()) {
+                    final Set<String> contracts = unitContracts.get(entry.substring(0, arrow));
+                    if (contracts != null && !contracts.isEmpty()) {
+                        sb.append(" [contracts=").append(contracts).append(']');
+                    }
+                }
+                sb.append('\n');
+            }
         }
     }
 }

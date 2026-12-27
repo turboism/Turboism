@@ -17,7 +17,12 @@
         "budget": 1,
         "safetyMargin": 0,
         "names": [ "source" ]
-      }
+      },
+      "referencedCallees": [ {
+        "owner": "com/live2d/cubism/doc/model/CModelSource",
+        "method": "updateModelInstances",
+        "descriptor": "()V"
+      } ]
     },
     "partsAlpha": {
       "owner": "com/live2d/cubism/view/palette/inspector/editPalette/Parts_wrapperForInspector$alphaComposition$1",

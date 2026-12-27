@@ -2,11 +2,11 @@ package dev.turboism.plugin.acp.session;
 
 import dev.turboism.plugin.acp.protocol.NativeAgentTransport;
 import dev.turboism.plugin.acp.support.AcpSessionSummary;
+import dev.turboism.plugin.ioutils.PluginAtomicFiles;
 import dev.turboism.sdk.json.Json;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.nio.file.StandardCopyOption;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -30,6 +30,8 @@ public final class ConversationHistory {
     public static final String USER_ATTACHMENT = "user-attachment";
     /** Marks where the conversation continued on another harness; never sent back as context. */
     public static final String SWITCH = "switch";
+    /** Read-only summary of model changes for a turn without assistant text; never sent back as context. */
+    public static final String CHECKPOINT = "checkpoint";
 
     private static final String ROOT = "conversations";
     private static final String METADATA = "metadata.json";
@@ -50,6 +52,8 @@ public final class ConversationHistory {
     private static final String CALL = "call";
     private static final String KIND = "kind";
     private static final String STATUS = "status";
+    private static final String CHECKPOINT_STEPS = "checkpointSteps";
+    private static final String CHECKPOINT_LABELS = "checkpointLabels";
     private static final String TEMP = ".tmp";
     private static final String SEPARATOR = "\n";
     private static final String HANDOFF =
@@ -80,9 +84,62 @@ public final class ConversationHistory {
     private String scope;
     private String agent;
 
-    /** Cross-package type {@code Message}. */
+    /**
+     * Cross-package type {@code Message}.
+     *
+     * @param role message role
+     * @param agent agent display name
+     * @param time ISO-8601 timestamp
+     * @param text message body text
+     * @param call optional tool call identifier
+     * @param kind optional tool call kind
+     * @param status optional tool call status
+     * @param checkpointSteps number of native Undo steps recorded for the turn
+     * @param checkpointLabels concise summary of representative operation labels
+     */
     public record Message(
-            String role, String agent, String time, String text, String call, String kind, String status) {
+            String role,
+            String agent,
+            String time,
+            String text,
+            String call,
+            String kind,
+            String status,
+            int checkpointSteps,
+            String checkpointLabels) {
+        /**
+         * Normalizes checkpoint fields to non-negative/non-null defaults.
+         *
+         * @param role message role
+         * @param agent agent display name
+         * @param time ISO-8601 timestamp
+         * @param text message body text
+         * @param call optional tool call identifier
+         * @param kind optional tool call kind
+         * @param status optional tool call status
+         * @param checkpointSteps number of native Undo steps recorded for the turn
+         * @param checkpointLabels concise summary of representative operation labels
+         */
+        public Message {
+            checkpointSteps = Math.max(0, checkpointSteps);
+            checkpointLabels = checkpointLabels == null ? BLANK : checkpointLabels;
+        }
+
+        /**
+         * Creates a message without checkpoint metadata.
+         *
+         * @param role message role
+         * @param agent agent display name
+         * @param time ISO-8601 timestamp
+         * @param text message body text
+         * @param call optional tool call identifier
+         * @param kind optional tool call kind
+         * @param status optional tool call status
+         */
+        public Message(String role, String agent, String time, String text, String call, String kind, String status) {
+            this(role, agent, time, text, call, kind, status, 0, BLANK);
+        }
+
         /**
          * Handles text.
          *
@@ -95,12 +152,44 @@ public final class ConversationHistory {
             return new Message(role, agent, Instant.now().toString(), text, BLANK, BLANK, BLANK);
         }
 
-        Map<String, String> json() {
-            return Map.of(ROLE, role, AGENT, agent, TIME, time, TEXT, text, CALL, call, KIND, kind, STATUS, status);
+        static Message checkpoint(String agent, int steps, String labels) {
+            return new Message(CHECKPOINT, agent, Instant.now().toString(), BLANK, BLANK, BLANK, BLANK, steps, labels);
+        }
+
+        /**
+         * Returns a copy of this message with checkpoint summary metadata attached.
+         *
+         * @param steps number of native Undo steps recorded for the turn
+         * @param labels concise comma-separated representative operation labels
+         * @return a message carrying the checkpoint summary metadata
+         */
+        public Message withCheckpointSummary(int steps, String labels) {
+            return new Message(role, agent, time, text, call, kind, status, steps, labels);
+        }
+
+        Map<String, Object> json() {
+            if (checkpointSteps <= 0) {
+                return Map.of(ROLE, role, AGENT, agent, TIME, time, TEXT, text, CALL, call, KIND, kind, STATUS, status);
+            }
+            final Map<String, Object> map = new LinkedHashMap<>();
+            map.put(ROLE, role);
+            map.put(AGENT, agent);
+            map.put(TIME, time);
+            map.put(TEXT, text);
+            map.put(CALL, call);
+            map.put(KIND, kind);
+            map.put(STATUS, status);
+            map.put(CHECKPOINT_STEPS, checkpointSteps);
+            if (!checkpointLabels.isEmpty()) {
+                map.put(CHECKPOINT_LABELS, checkpointLabels);
+            }
+            return map;
         }
 
         static Message parse(String line) {
             final var row = Json.parseObject(line);
+            final int steps = parseCheckpointSteps(row.get(CHECKPOINT_STEPS));
+            final String labels = row.get(CHECKPOINT_LABELS) instanceof String stored ? stored : BLANK;
             return new Message(
                     value(row, ROLE),
                     value(row, AGENT),
@@ -108,7 +197,26 @@ public final class ConversationHistory {
                     value(row, TEXT),
                     value(row, CALL),
                     value(row, KIND),
-                    value(row, STATUS));
+                    value(row, STATUS),
+                    steps,
+                    labels);
+        }
+
+        private static int parseCheckpointSteps(final Object raw) {
+            if (!(raw instanceof Number count)) {
+                return 0;
+            }
+            if (count instanceof Double value && (!Double.isFinite(value) || value <= 0.0d)) {
+                return 0;
+            }
+            if (count instanceof Float value && (!Float.isFinite(value) || value <= 0.0f)) {
+                return 0;
+            }
+            final long value = count.longValue();
+            if (value <= 0L) {
+                return 0;
+            }
+            return value > Integer.MAX_VALUE ? Integer.MAX_VALUE : (int) value;
         }
 
         String excerpt(int limit) {
@@ -370,19 +478,7 @@ public final class ConversationHistory {
     }
 
     private static void write(Path path, String content) throws IOException {
-        Files.createDirectories(path.getParent());
-        final Path temp =
-                Files.createTempFile(path.getParent(), path.getFileName().toString(), TEMP);
-        try {
-            Files.writeString(temp, content);
-            try {
-                Files.move(temp, path, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
-            } catch (java.nio.file.AtomicMoveNotSupportedException unsupported) {
-                Files.move(temp, path, StandardCopyOption.REPLACE_EXISTING);
-            }
-        } finally {
-            Files.deleteIfExists(temp);
-        }
+        PluginAtomicFiles.writeString(path, content, PluginAtomicFiles.Durability.NONE);
     }
 
     void append(List<Message> entries, boolean complete) throws IOException {
@@ -424,7 +520,7 @@ public final class ConversationHistory {
         int index = messages.size();
         while (index > cursor) {
             final Message row = messages.get(index - 1);
-            if (SWITCH.equals(row.role())) {
+            if (SWITCH.equals(row.role()) || CHECKPOINT.equals(row.role())) {
                 index--;
                 continue;
             }
@@ -466,7 +562,11 @@ public final class ConversationHistory {
     private String previousAgent(final int cursor) {
         for (int i = messages.size() - 1; i >= cursor; i--) {
             final Message row = messages.get(i);
-            if (!SWITCH.equals(row.role()) && !row.agent().isBlank()) return row.agent();
+            if (!SWITCH.equals(row.role())
+                    && !CHECKPOINT.equals(row.role())
+                    && !row.agent().isBlank()) {
+                return row.agent();
+            }
         }
         return BLANK;
     }

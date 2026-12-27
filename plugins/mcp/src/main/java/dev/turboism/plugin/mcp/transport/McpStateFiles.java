@@ -1,11 +1,10 @@
 package dev.turboism.plugin.mcp.transport;
 
+import dev.turboism.plugin.ioutils.PluginAtomicFiles;
 import java.io.IOException;
-import java.nio.file.AtomicMoveNotSupportedException;
 import java.nio.file.Files;
 import java.nio.file.LinkOption;
 import java.nio.file.Path;
-import java.nio.file.StandardCopyOption;
 import java.nio.file.attribute.AclEntry;
 import java.nio.file.attribute.AclEntryPermission;
 import java.nio.file.attribute.AclEntryType;
@@ -55,22 +54,25 @@ final class McpStateFiles {
         final Path directory = Objects.requireNonNull(target.getParent(), "publication directory");
         requirePrivateDirectory(directory, warning);
         rejectUnsafeTarget(target);
-        final Path temporary = createSecuredTemporary(directory, temporaryPrefix, warning);
-        try {
-            Files.write(temporary, content);
-            enforceOwnerOnly(temporary, false, warning);
-            try {
-                Files.move(temporary, target, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
-            } catch (AtomicMoveNotSupportedException unsupported) {
-                Files.move(temporary, target, StandardCopyOption.REPLACE_EXISTING);
-            }
-            if (!Files.isRegularFile(target, LinkOption.NOFOLLOW_LINKS) || Files.isSymbolicLink(target)) {
-                throw new IOException("MCP state file publication was redirected");
-            }
-            enforceOwnerOnly(target, false, warning);
-        } finally {
-            Files.deleteIfExists(temporary);
-        }
+        PluginAtomicFiles.publish(
+                target,
+                content,
+                dir -> createSecuredTemporary(dir, temporaryPrefix, warning),
+                new PluginAtomicFiles.PublishHook() {
+                    @Override
+                    public void beforePublish(final Path staged, final Path destination) throws IOException {
+                        enforceOwnerOnly(staged, false, warning);
+                    }
+
+                    @Override
+                    public void afterPublish(final Path destination) throws IOException {
+                        if (!Files.isRegularFile(destination, LinkOption.NOFOLLOW_LINKS)
+                                || Files.isSymbolicLink(destination)) {
+                            throw new IOException("MCP state file publication was redirected");
+                        }
+                        enforceOwnerOnly(destination, false, warning);
+                    }
+                });
     }
 
     /**

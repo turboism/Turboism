@@ -10,6 +10,7 @@ import dev.turboism.sdk.cubism.ProjectSnapshot;
 import dev.turboism.sdk.cubism.event.CubismActivityChangedEvent;
 import dev.turboism.sdk.cubism.event.CubismOperation;
 import dev.turboism.sdk.cubism.event.CubismOperationLifecycleEvent;
+import dev.turboism.sdk.cubism.event.HistoryLifecycleEvent;
 import dev.turboism.sdk.cubism.event.ProjectDocumentLifecycleEvent;
 import dev.turboism.sdk.event.SubscribeEvent;
 import dev.turboism.sdk.i18n.PluginLocalization;
@@ -252,6 +253,7 @@ public final class TurboismAcpPlugin extends AbstractTurboismPlugin {
                 created.bindSessionDeletion(next::deleteSession);
                 created.bindProjectAccess(new AcpProjectAccess(context().paths().stateDir()), next::reloadSession);
                 created.bindTargetSdkControl(next::setTargetSdk, next::syncTargetSdkFromEditor);
+                created.bindTurnCheckpointAction(next::invokeTurnCheckpoint);
                 created.bindGuideDismissed(() -> {
                     synchronized (TurboismAcpPlugin.this) {
                         if (enabled && settings == currentSettings) {
@@ -318,6 +320,17 @@ public final class TurboismAcpPlugin extends AbstractTurboismPlugin {
     }
 
     /**
+     * Refreshes active turn checkpoints after a native Cubism Undo history change settles.
+     *
+     * @param event post-operation history lifecycle event
+     */
+    @SubscribeEvent
+    public void onHistoryLifecycle(final HistoryLifecycleEvent.After event) {
+        if (event == null) return;
+        scheduleCheckpointRefresh();
+    }
+
+    /**
      * Refreshes the Agent window Target SDK selector after confirmed model-settings updates.
      *
      * @param event post-operation lifecycle event
@@ -352,7 +365,26 @@ public final class TurboismAcpPlugin extends AbstractTurboismPlugin {
             currentWindow.showActiveProject(activeProjectName);
             if (currentController != null) {
                 currentController.syncTargetSdkFromEditor();
+                currentController.refreshTurnCheckpoints();
             }
+        });
+    }
+
+    private void scheduleCheckpointRefresh() {
+        final long activeGeneration;
+        final UiScheduler scheduler;
+        synchronized (this) {
+            if (!enabled || controller == null || uiScheduler == null) return;
+            activeGeneration = generation;
+            scheduler = uiScheduler;
+        }
+        scheduler.runOnUiThread(() -> {
+            final AcpChatController currentController;
+            synchronized (this) {
+                if (!enabled || generation != activeGeneration || controller == null) return;
+                currentController = controller;
+            }
+            currentController.refreshTurnCheckpoints();
         });
     }
 

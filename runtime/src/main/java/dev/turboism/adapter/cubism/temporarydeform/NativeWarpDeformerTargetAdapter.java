@@ -30,7 +30,6 @@ final class NativeWarpDeformerTargetAdapter
     private static final String WARP_BEZIER_EXTENSION_CLASS =
             "com.live2d.cubism.doc.model.extension.warpBezier.CWarpDeformerBezierExtension";
     private static final String BEZIER_GRID_CLASS = "com.live2d.cubism.doc.model.deformer.warp.bezier.CBezierGrid";
-    private static final String BEZIER_CACHE_KEY_CLASS = hostSymbol("bezierCacheKeyClass");
     private static final String GUID_CLASS = "com.live2d.type.Guid";
     private static final String GVECTOR2_CLASS = "com.live2d.graphics3d.type.GVector2";
     /** Host version counter that invalidates the cached Bezier controller grid after an edit. */
@@ -48,6 +47,7 @@ final class NativeWarpDeformerTargetAdapter
     private final DeformerId deformerId;
     private final int editLevel;
     private final HostClassCache classes;
+    private final String bezierCacheKeyClassName;
 
     private Object actionContext;
     private List<Point2> strokeConversionBaseline;
@@ -57,9 +57,13 @@ final class NativeWarpDeformerTargetAdapter
     private List<BezierPtBaseline> strokeBezierBaseline;
 
     NativeWarpDeformerTargetAdapter(
-            final Object deformer, final Object model, final int editLevel, final ClassLoader hostLoader)
+            final Object deformer,
+            final Object model,
+            final int editLevel,
+            final ClassLoader hostLoader,
+            final String bezierCacheKeyClassName)
             throws ReflectiveOperationException {
-        this(deformer, model, editLevel, hostLoader, new HostClassCache(hostLoader));
+        this(deformer, model, editLevel, hostLoader, new HostClassCache(hostLoader), bezierCacheKeyClassName);
     }
 
     NativeWarpDeformerTargetAdapter(
@@ -67,13 +71,15 @@ final class NativeWarpDeformerTargetAdapter
             final Object model,
             final int editLevel,
             final ClassLoader hostLoader,
-            final HostClassCache classes)
+            final HostClassCache classes,
+            final String bezierCacheKeyClassName)
             throws ReflectiveOperationException {
         this.deformer = Objects.requireNonNull(deformer, "deformer");
         this.model = Objects.requireNonNull(model, "model");
         this.editLevel = editLevel;
         Objects.requireNonNull(hostLoader, "hostLoader");
         this.classes = Objects.requireNonNull(classes, "classes");
+        this.bezierCacheKeyClassName = Objects.requireNonNull(bezierCacheKeyClassName, "bezierCacheKeyClassName");
         this.source = ReflectHandles.invoke1(ReflectHandles.method(deformer.getClass(), "getSource"), deformer);
         final Object rawId =
                 ReflectHandles.invoke1(ReflectHandles.method(this.source.getClass(), "getId"), this.source);
@@ -466,7 +472,7 @@ final class NativeWarpDeformerTargetAdapter
         final int version = ((Number)
                         ReflectHandles.invoke1(ReflectHandles.method(sourceClass, "getUpdateVersion"), source))
                 .intValue();
-        final Class<?> keyClass = classes.load(BEZIER_CACHE_KEY_CLASS);
+        final Class<?> keyClass = classes.load(bezierCacheKeyClassName);
         final MethodHandle keyCtor =
                 ReflectHandles.constructor(keyClass, int.class, int.class, int.class, int.class, int.class, int.class);
         return ReflectHandles.invoke(keyCtor, bCol, bRow, col, row, DEFAULT_FORM_HASH, version);

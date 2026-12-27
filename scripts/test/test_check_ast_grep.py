@@ -200,5 +200,195 @@ class AstGrepGateTest(unittest.TestCase):
         self.assertEqual([call[1] for call in self.path.calls()], ["--version", "test", "scan"])
 
 
+class AstGrepIgnoreRatchetTest(unittest.TestCase):
+    def setUp(self):
+        if str(SCRIPTS_DIR) not in sys.path:
+            sys.path.insert(0, str(SCRIPTS_DIR))
+        import check_ast_grep
+
+        self.mod = check_ast_grep
+        self.tempdir = Path(tempfile.mkdtemp(prefix="ast-grep-ratchet-"))
+        self.addCleanup(self._cleanup)
+
+    def _cleanup(self):
+        import shutil
+
+        shutil.rmtree(self.tempdir, ignore_errors=True)
+
+    def _write(self, rel: str, content: str) -> None:
+        target = self.tempdir / rel
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text(content, encoding="utf-8")
+
+    def _write_manifest(self, entries: list[dict]) -> None:
+        self._write(
+            self.mod.IGNORE_ALLOWLIST_PATH,
+            json.dumps({"schemaVersion": 1, "entries": entries}, indent=2) + "\n",
+        )
+
+    def test_exact_match_and_string_literal_pass(self):
+        rel = "plugins/demo/src/main/java/dev/turboism/demo/Demo.java"
+        self._write(
+            rel,
+            "package dev.turboism.demo;\n"
+            "class Demo {\n"
+            '    String literal = "// ast-grep-ignore: fake-rule";\n'
+            "    // ast-grep-ignore: no-sleep-polling-loop (bounded wait)\n"
+            "    void run() {}\n"
+            "}\n",
+        )
+        self._write_manifest(
+            [
+                {
+                    "file": rel,
+                    "rule": "no-sleep-polling-loop",
+                    "count": 1,
+                    "rationale": "bounded wait",
+                }
+            ]
+        )
+        self.assertEqual(self.mod.check_ignore_ratchet(self.tempdir), [])
+
+    def test_unregistered_ignore_fails(self):
+        rel = "runtime/src/main/java/dev/turboism/demo/NewIgnore.java"
+        self._write(
+            rel,
+            "package dev.turboism.demo;\n"
+            "// ast-grep-ignore: no-sleep-polling-loop (new bypass)\n"
+            "class NewIgnore {}\n",
+        )
+        self._write_manifest([])
+        errors = self.mod.check_ignore_ratchet(self.tempdir)
+        self.assertEqual(len(errors), 1, errors)
+        self.assertIn("unregistered ast-grep-ignore", errors[0])
+        self.assertIn(rel, errors[0])
+
+    def test_exceeding_registered_count_fails(self):
+        rel = "runtime/src/main/java/dev/turboism/demo/TwoIgnores.java"
+        self._write(
+            rel,
+            "package dev.turboism.demo;\n"
+            "// ast-grep-ignore: no-sleep-polling-loop (first)\n"
+            "// ast-grep-ignore: no-sleep-polling-loop (second)\n"
+            "class TwoIgnores {}\n",
+        )
+        self._write_manifest(
+            [{"file": rel, "rule": "no-sleep-polling-loop", "count": 1, "rationale": "first"}]
+        )
+        errors = self.mod.check_ignore_ratchet(self.tempdir)
+        self.assertEqual(len(errors), 1, errors)
+        self.assertIn("count exceeded", errors[0])
+
+    def test_dropping_below_registered_count_fails(self):
+        rel = "runtime/src/main/java/dev/turboism/demo/Cleaned.java"
+        self._write(rel, "package dev.turboism.demo;\nclass Cleaned {}\n")
+        self._write_manifest(
+            [{"file": rel, "rule": "no-sleep-polling-loop", "count": 1, "rationale": "old"}]
+        )
+        errors = self.mod.check_ignore_ratchet(self.tempdir)
+        self.assertEqual(len(errors), 1, errors)
+        self.assertIn("dropped below ratchet", errors[0])
+
+    def test_missing_or_blank_rationale_or_rule_id_fails(self):
+        rel = "sdk/src/main/java/dev/turboism/sdk/Bad.java"
+        self._write(
+            rel,
+            "package dev.turboism.sdk;\n"
+            "// ast-grep-ignore\n"
+            "// ast-grep-ignore: no-sleep-polling-loop\n"
+            "// ast-grep-ignore: no-sleep-polling-loop (   )\n"
+            "class Bad {}\n",
+        )
+        self._write_manifest([])
+        errors = self.mod.check_ignore_ratchet(self.tempdir)
+        self.assertEqual(len(errors), 3, errors)
+        self.assertTrue(any("malformed" in e for e in errors))
+        self.assertTrue(any("non-empty parenthesized rationale" in e for e in errors))
+
+    def test_multi_directive_block_comment_and_same_line_are_all_counted(self):
+        rel = "runtime/src/main/java/dev/turboism/demo/MultiDirective.java"
+        self._write(
+            rel,
+            "package dev.turboism.demo;\n"
+            "/*\n"
+            " * ast-grep-ignore: no-sleep-polling-loop (first in block)\n"
+            " * ast-grep-ignore: no-fixed-delay-polling (second in block)\n"
+            " */\n"
+            "// ast-grep-ignore: no-sleep-polling-loop (third) ast-grep-ignore: no-sleep-polling-loop (fourth)\n"
+            "class MultiDirective {}\n",
+        )
+        self._write_manifest(
+            [
+                {
+                    "file": rel,
+                    "rule": "no-sleep-polling-loop",
+                    "count": 3,
+                    "rationale": "three total",
+                },
+                {
+                    "file": rel,
+                    "rule": "no-fixed-delay-polling",
+                    "count": 1,
+                    "rationale": "one in block",
+                },
+            ]
+        )
+        self.assertEqual(self.mod.check_ignore_ratchet(self.tempdir), [])
+
+        # Lowering the allowlist must fail because all 3 directives are counted.
+        self._write_manifest(
+            [
+                {
+                    "file": rel,
+                    "rule": "no-sleep-polling-loop",
+                    "count": 2,
+                    "rationale": "undercounted",
+                },
+                {
+                    "file": rel,
+                    "rule": "no-fixed-delay-polling",
+                    "count": 1,
+                    "rationale": "one in block",
+                },
+            ]
+        )
+        errors = self.mod.check_ignore_ratchet(self.tempdir)
+        self.assertEqual(len(errors), 1, errors)
+        self.assertIn("observed=3, allowed=2", errors[0])
+
+    def test_multi_line_block_comment_reports_exact_directive_line_numbers(self):
+        rel = "runtime/src/main/java/dev/turboism/demo/BlockErrors.java"
+        self._write(
+            rel,
+            "package dev.turboism.demo;\n"
+            "/*\n"
+            " * ast-grep-ignore: no-sleep-polling-loop (valid on line 3)\n"
+            " * ast-grep-ignore: no-fixed-delay-polling\n"
+            " * ast-grep-ignore: no-repeating-swing-timer (   )\n"
+            " */\n"
+            "class BlockErrors {}\n",
+        )
+        self._write_manifest(
+            [
+                {
+                    "file": rel,
+                    "rule": "no-sleep-polling-loop",
+                    "count": 1,
+                    "rationale": "valid on line 3",
+                }
+            ]
+        )
+        errors = self.mod.check_ignore_ratchet(self.tempdir)
+        self.assertEqual(len(errors), 2, errors)
+        self.assertTrue(
+            any("malformed" in e and f"{rel}:4" in e for e in errors),
+            errors,
+        )
+        self.assertTrue(
+            any("non-empty parenthesized rationale" in e and f"{rel}:5" in e for e in errors),
+            errors,
+        )
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

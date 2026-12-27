@@ -29,7 +29,28 @@
         "5.2.00..5.2.03": {
           "owner": "com/live2d/graphics3d/shader/y"
         }
-      }
+      },
+      "referencedCallees": [ {
+        "owner": "com/live2d/graphics/CWritableImage",
+        "method": "getJBufferedImage",
+        "descriptor": "()Ljava/awt/image/BufferedImage;"
+      }, {
+        "owner": "com/live2d/graphics/CWritableImage",
+        "method": "getType",
+        "descriptor": "()Lcom/live2d/graphics/n;"
+      }, {
+        "owner": "com/live2d/graphics/n",
+        "method": "a",
+        "descriptor": "()I"
+      }, {
+        "owner": "com/live2d/graphics3d/a",
+        "method": "a",
+        "descriptor": "()Lcom/jogamp/opengl/GL3;"
+      }, {
+        "owner": "com/live2d/type/CSize",
+        "method": "<init>",
+        "descriptor": "(II)V"
+      } ]
     },
     "uploadMipmap": {
       "owner": "com/live2d/graphics3d/shader/A",
