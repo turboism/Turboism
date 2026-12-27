@@ -109,6 +109,8 @@ final class HostSessionCoordinators {
             new dev.turboism.adapter.cubism.modeling.ModelingToolCoordinator();
     private final dev.turboism.adapter.cubism.temporarydeform.TemporaryDeformCoordinator temporaryDeformCoordinator =
             new dev.turboism.adapter.cubism.temporarydeform.TemporaryDeformCoordinator();
+    private final dev.turboism.adapter.cubism.edit.EditSessionLifecycleEvents editSessionLifecycleEvents =
+            new dev.turboism.adapter.cubism.edit.EditSessionLifecycleEvents();
     private final RuntimeEditorUiHostLifecycle editorUiLifecycle = new RuntimeEditorUiHostLifecycle();
     private final EditorUiContributionAuthority editorUiContributions =
             new EditorUiContributionAuthority(editorUiLifecycle);
@@ -196,6 +198,8 @@ final class HostSessionCoordinators {
             partsTreeCustomObjects.attachEventBroker(target);
             mirrorRelations.attachEventBroker(target);
             physicsEditorCoordinator.attachEventBroker(target);
+            temporaryDeformCoordinator.attachEventBroker(target);
+            editSessionLifecycleEvents.attachEventBroker(target);
             dynamicModelAccess.attachEventBroker(target);
 
             if (editorStartupIngressRetry != null) {
@@ -261,6 +265,10 @@ final class HostSessionCoordinators {
         for (Registration previous : previousRegistrations) {
             previous.close();
         }
+    }
+
+    dev.turboism.adapter.cubism.edit.EditSessionLifecycleEvents editSessionLifecycleEvents() {
+        return editSessionLifecycleEvents;
     }
 
     private static boolean isSuccessfulModelClose(final ProjectFileLifecycleEvent.After event) {

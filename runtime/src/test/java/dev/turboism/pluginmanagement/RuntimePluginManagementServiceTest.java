@@ -548,6 +548,33 @@ class RuntimePluginManagementServiceTest {
         return zipFile;
     }
 
+    @Test
+    void resetQuarantinedEventRoutesValidatesAndDelegatesToBoundResetter() {
+        final RuntimePluginManagementService service = service(Optional::empty);
+
+        // Blank id is rejected before touching the resetter.
+        final var blank = service.resetQuarantinedEventRoutes("   ");
+        assertFalse(blank.accepted());
+        assertEquals("PLUGIN_ID_INVALID", blank.code());
+
+        // Unbound resetter reports unavailable.
+        final var unavailable = service.resetQuarantinedEventRoutes("example.plugin");
+        assertFalse(unavailable.accepted());
+        assertEquals("PLUGIN_OPERATION_UNAVAILABLE", unavailable.code());
+
+        // Bound resetter delegates and translates < 0 vs >= 0 outcomes.
+        service.bindQuarantinedEventRouteResetter(id -> id.equals("loaded.plugin") ? 2 : -1);
+
+        final var notLoaded = service.resetQuarantinedEventRoutes("missing.plugin");
+        assertFalse(notLoaded.accepted());
+        assertEquals("PLUGIN_NOT_LOADED", notLoaded.code());
+
+        final var restored = service.resetQuarantinedEventRoutes(" loaded.plugin ");
+        assertTrue(restored.accepted(), restored.message());
+        assertEquals("PLUGIN_EVENT_ROUTES_RESTORED", restored.code());
+        assertTrue(restored.message().contains("2"), restored.message());
+    }
+
     private void installNow(final String id, final String version) throws Exception {
         final Path source = home.resolve(id + ".jar");
         Files.write(source, PluginManagementPackageFixture.pluginJarBytes(id, version));
