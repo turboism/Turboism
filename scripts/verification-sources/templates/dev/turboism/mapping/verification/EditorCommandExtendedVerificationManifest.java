@@ -309,6 +309,7 @@ public final class EditorCommandExtendedVerificationManifest {
             "cubism.editor-command.extended.app-ctrl.show-viewer",
             "cubism.editor-command.extended.view-context.form-animation-view",
             "cubism.editor-command.extended.controllable.get-guid",
+            "cubism.editor-command.extended.controllable.get-id",
             "cubism.editor-command.extended.model.get-object",
             "cubism.editor-command.extended.controllable-instance.get-current-keyform",
             "cubism.editor-command.extended.controllable-instance.get-calculated-form",

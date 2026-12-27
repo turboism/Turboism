@@ -37,7 +37,7 @@ Manages built-in and user theme packages and applies reviewed semantic appearanc
 ## Requirements and compatibility
 
 - **SDK API range:** `[0.70.10,)`.
-- **Cubism:** The plugin can initialize without Cubism. Applying a theme to Cubism still requires an exact reviewed Editor artifact (`5.0.00` through `5.3.04`) and the semantic appearance service.
+- **Cubism:** The plugin can initialize without Cubism. Applying a theme to Cubism still requires an exact reviewed Editor artifact (see the compatibility block below) and the semantic appearance service.
 - **Interface mode:** `none`.
 - **Plugin dependencies:** None declared.
 
@@ -112,6 +112,7 @@ Plugin lifecycle and failure records can appear in Turboism's session log and Cu
 
 ### 0.68.7
 
+- Repair localized READMEs and align Cubism compatibility documentation with the generated compatibility matrix.
 - Explicitly declare theme selection and native deformer color keys as portable typed configuration keys for profile bundle export/import.
 
 ### 0.68.6

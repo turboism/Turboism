@@ -217,6 +217,21 @@
     "operations": [ "SET", "ADD", "REMOVE" ],
     "i18nKey": "history.target.motion-sync-temporary-setting"
   }, {
+    "type": "PARAMETER_SET",
+    "category": "DOMAIN",
+    "operations": [ "SET" ],
+    "i18nKey": "history.target.parameter-set"
+  }, {
+    "type": "PARAMETER_CONTROLLER_POINT",
+    "category": "DOMAIN",
+    "operations": [ "SET" ],
+    "i18nKey": "history.target.parameter-controller-point"
+  }, {
+    "type": "TEMPORARY_TRANSFORM_HANDLE",
+    "category": "DOMAIN",
+    "operations": [ "SET" ],
+    "i18nKey": "history.target.temporary-transform-handle"
+  }, {
     "type": "MODEL_IMAGE",
     "category": "ADD_REMOVE",
     "operations": [ "ADD", "REMOVE", "SET" ],
@@ -987,6 +1002,31 @@
     "category": "DOMAIN",
     "operations": [ "SET" ],
     "i18nKey": "history.property.viewer-settings"
+  }, {
+    "name": "parameterSet",
+    "category": "DOMAIN",
+    "operations": [ "SET" ],
+    "i18nKey": "history.property.parameter-set"
+  }, {
+    "name": "controllerPoint",
+    "category": "DOMAIN",
+    "operations": [ "SET" ],
+    "i18nKey": "history.property.controller-point"
+  }, {
+    "name": "transformHandle",
+    "category": "DOMAIN",
+    "operations": [ "SET" ],
+    "i18nKey": "history.property.transform-handle"
+  }, {
+    "name": "motionSyncSelectedIds",
+    "category": "DOMAIN",
+    "operations": [ "SET" ],
+    "i18nKey": "history.property.motion-sync-selected-ids"
+  }, {
+    "name": "motionSyncTrackIds",
+    "category": "DOMAIN",
+    "operations": [ "SET" ],
+    "i18nKey": "history.property.motion-sync-track-ids"
   }, {
     "name": "affineMatrix",
     "category": "SWING_TIER2",
@@ -2082,6 +2122,10 @@
     "arity": 1,
     "i18nKey": "history.value.domain.adjust-tracks-len"
   }, {
+    "name": "DOMAIN_AUDIO_ID",
+    "arity": 1,
+    "i18nKey": "history.value.domain.audio-id"
+  }, {
     "name": "DOMAIN_AUDIO_LEVEL_EFFECT_RATIO",
     "arity": 1,
     "i18nKey": "history.value.domain.audio-level-effect-ratio"
@@ -2226,6 +2270,10 @@
     "arity": 1,
     "i18nKey": "history.value.domain.mic-input"
   }, {
+    "name": "DOMAIN_MODEL_TRACK_ID",
+    "arity": 1,
+    "i18nKey": "history.value.domain.model-track-id"
+  }, {
     "name": "DOMAIN_MORPH_FORMS",
     "arity": 1,
     "i18nKey": "history.value.domain.morph-forms"
@@ -2246,6 +2294,14 @@
     "arity": 1,
     "i18nKey": "history.value.domain.outputs"
   }, {
+    "name": "DOMAIN_OWNER_OBJECT_ID",
+    "arity": 1,
+    "i18nKey": "history.value.domain.owner-object-id"
+  }, {
+    "name": "DOMAIN_PARAMETERS",
+    "arity": 1,
+    "i18nKey": "history.value.domain.parameters"
+  }, {
     "name": "DOMAIN_PERSPECTIVE",
     "arity": 1,
     "i18nKey": "history.value.domain.perspective"
@@ -2262,6 +2318,10 @@
     "arity": 1,
     "i18nKey": "history.value.domain.presets"
   }, {
+    "name": "DOMAIN_PRESET_ID",
+    "arity": 1,
+    "i18nKey": "history.value.domain.preset-id"
+  }, {
     "name": "DOMAIN_RANGE_X",
     "arity": 1,
     "i18nKey": "history.value.domain.range-x"
@@ -2273,6 +2333,10 @@
     "name": "DOMAIN_READY",
     "arity": 1,
     "i18nKey": "history.value.domain.ready"
+  }, {
+    "name": "DOMAIN_REF_POINTS",
+    "arity": 1,
+    "i18nKey": "history.value.domain.ref-points"
   }, {
     "name": "DOMAIN_REPEAT",
     "arity": 1,
@@ -2298,9 +2362,17 @@
     "arity": 1,
     "i18nKey": "history.value.domain.smooth-amount"
   }, {
+    "name": "DOMAIN_SOUND_TRACK_ID",
+    "arity": 1,
+    "i18nKey": "history.value.domain.sound-track-id"
+  }, {
     "name": "DOMAIN_SOURCES",
     "arity": 1,
     "i18nKey": "history.value.domain.sources"
+  }, {
+    "name": "DOMAIN_SOURCE_ID",
+    "arity": 1,
+    "i18nKey": "history.value.domain.source-id"
   }, {
     "name": "DOMAIN_STAND_ALONE",
     "arity": 1,
@@ -2342,6 +2414,14 @@
     "arity": 1,
     "i18nKey": "history.value.domain.track-cursor-settings"
   }, {
+    "name": "DOMAIN_TYPE_ID",
+    "arity": 1,
+    "i18nKey": "history.value.domain.type-id"
+  }, {
+    "name": "DOMAIN_UPDATE_VERSION",
+    "arity": 1,
+    "i18nKey": "history.value.domain.update-version"
+  }, {
     "name": "DOMAIN_VERTICES",
     "arity": 1,
     "i18nKey": "history.value.domain.vertices"
@@ -2357,6 +2437,166 @@
     "name": "DOMAIN_Z_OFFSET",
     "arity": 1,
     "i18nKey": "history.value.domain.z-offset"
+  }, {
+    "name": "MESH_POINT_COUNT",
+    "arity": 1,
+    "i18nKey": "history.value.mesh.point-count"
+  }, {
+    "name": "MESH_EDGES",
+    "arity": 1,
+    "i18nKey": "history.value.mesh.edges"
+  }, {
+    "name": "MESH_DELAUNAY",
+    "arity": 1,
+    "i18nKey": "history.value.mesh.delaunay"
+  }, {
+    "name": "MESH_TARGET_MESHES",
+    "arity": 1,
+    "i18nKey": "history.value.mesh.target-meshes"
+  }, {
+    "name": "MESH_STROKED_PATHS",
+    "arity": 1,
+    "i18nKey": "history.value.mesh.stroked-paths"
+  }, {
+    "name": "MESH_MERGED_PATH",
+    "arity": 1,
+    "i18nKey": "history.value.mesh.merged-path"
+  }, {
+    "name": "MESH_WEIGHT_INFO",
+    "arity": 1,
+    "i18nKey": "history.value.mesh.weight-info"
+  }, {
+    "name": "MESH_TOPOLOGY",
+    "arity": 2,
+    "i18nKey": "history.value.mesh.topology"
+  }, {
+    "name": "POINTS_COUNT",
+    "arity": 1,
+    "i18nKey": "history.value.points.count"
+  }, {
+    "name": "POINTS_CHANGED",
+    "arity": 2,
+    "i18nKey": "history.value.points.changed"
+  }, {
+    "name": "MOVIE_TRACK_BOUNDS",
+    "arity": 3,
+    "i18nKey": "history.value.movie-track.bounds"
+  }, {
+    "name": "PHYSICS_PRESET_SUMMARY",
+    "arity": 3,
+    "i18nKey": "history.value.physics.preset-summary"
+  }, {
+    "name": "PHYSICS_SETTINGS_SET_SUMMARY",
+    "arity": 2,
+    "i18nKey": "history.value.physics.settings-set-summary"
+  }, {
+    "name": "SCENE_BLENDING_SETTINGS_SUMMARY",
+    "arity": 2,
+    "i18nKey": "history.value.scene-blending.settings-summary"
+  }, {
+    "name": "PARAM_COUNT",
+    "arity": 1,
+    "i18nKey": "history.value.param-count"
+  }, {
+    "name": "PAINT_GRADIENT",
+    "arity": 2,
+    "i18nKey": "history.value.paint.gradient"
+  }, {
+    "name": "PAINT_NAMED",
+    "arity": 1,
+    "i18nKey": "history.value.paint.named"
+  }, {
+    "name": "PAINT_GENERIC",
+    "arity": 0,
+    "i18nKey": "history.value.paint.generic"
+  }, {
+    "name": "OPACITY_VALUE",
+    "arity": 1,
+    "i18nKey": "history.value.opacity"
+  }, {
+    "name": "STROKE_OPACITY_VALUE",
+    "arity": 1,
+    "i18nKey": "history.value.stroke-opacity"
+  }, {
+    "name": "POINT_WEIGHT",
+    "arity": 1,
+    "i18nKey": "history.value.point-weight"
+  }, {
+    "name": "NAMED_POINT_WEIGHT",
+    "arity": 2,
+    "i18nKey": "history.value.named-point-weight"
+  }, {
+    "name": "LABEL_COLOR_TYPE",
+    "arity": 1,
+    "i18nKey": "history.value.label-color.type"
+  }, {
+    "name": "LABEL_COLOR_COLOR",
+    "arity": 1,
+    "i18nKey": "history.value.label-color.color"
+  }, {
+    "name": "LABEL_COLOR_CUSTOM",
+    "arity": 1,
+    "i18nKey": "history.value.label-color.custom"
+  }, {
+    "name": "ARRAY_SUMMARY",
+    "arity": 2,
+    "i18nKey": "history.value.array-summary"
+  }, {
+    "name": "MAP_ENTRIES",
+    "arity": 1,
+    "i18nKey": "history.value.map-entries"
+  }, {
+    "name": "FRAME_LIST",
+    "arity": 1,
+    "i18nKey": "history.value.frame-list"
+  }, {
+    "name": "VALUE_HASH",
+    "arity": 1,
+    "i18nKey": "history.value.hash"
+  }, {
+    "name": "CANVAS_BACKGROUND",
+    "arity": 1,
+    "i18nKey": "history.value.canvas.background"
+  }, {
+    "name": "MOVIE_LOOP",
+    "arity": 1,
+    "i18nKey": "history.value.movie.loop"
+  }, {
+    "name": "MOVIE_WORK_SPACE",
+    "arity": 2,
+    "i18nKey": "history.value.movie.work-space"
+  }, {
+    "name": "TEXTURE_UV_RANGE",
+    "arity": 4,
+    "i18nKey": "history.value.texture-uv.range"
+  }, {
+    "name": "TEXTURE_UV_PROFILE",
+    "arity": 5,
+    "i18nKey": "history.value.texture-uv.profile"
+  }, {
+    "name": "FIX_WIDTH_RANGE",
+    "arity": 2,
+    "i18nKey": "history.value.fix-width.range"
+  }, {
+    "name": "SPRITE_DENSITY",
+    "arity": 1,
+    "i18nKey": "history.value.sprite.density"
+  }, {
+    "name": "SPRITE_MAGNIFICATION",
+    "arity": 1,
+    "i18nKey": "history.value.sprite.magnification"
+  }, {
+    "name": "SPRITE_ATLAS_SIZE",
+    "arity": 1,
+    "i18nKey": "history.value.sprite.atlas-size"
+  }, {
+    "name": "SPRITE_ATLAS_UV",
+    "arity": 1,
+    "i18nKey": "history.value.sprite.atlas-uv"
+  }, {
+    "name": "TEXTURE_INPUT_SUMMARY",
+    "arity": 3,
+    "i18nKey": "history.value.texture-input.summary"
   }, {
     "name": "SUMMARY_LIST",
     "arity": -1,

@@ -9,6 +9,7 @@ import dev.turboism.sdk.cubism.history.HistoryEditContext;
 import dev.turboism.sdk.cubism.history.HistoryEntryDetail;
 import dev.turboism.sdk.cubism.history.HistoryOrigin;
 import dev.turboism.sdk.cubism.history.HistoryTarget;
+import dev.turboism.sdk.cubism.history.HistoryVocabulary;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collection;
@@ -1494,26 +1495,24 @@ final class BasicDataUndoDecoder {
     }
 
     private static String topologySummary(final int positionFloats, final int indexCount) {
-        return "vertices=" + (positionFloats / COORDINATES_PER_VERTEX) + ";triangles="
-                + (indexCount / INDICES_PER_TRIANGLE);
+        return HistoryVocabulary.encodeValueToken(
+                "MESH_TOPOLOGY",
+                Integer.toString(positionFloats / COORDINATES_PER_VERTEX),
+                Integer.toString(indexCount / INDICES_PER_TRIANGLE));
     }
 
     private static String formAnimationSummary(final VerifiedMemberResolver resolver, final Object formAnimationSet) {
         if (formAnimationSet == null) {
-            return "globalTargets=0;globalKeyframes=0;localTargets=0;localKeyframes=0";
+            return HistoryVocabulary.encodeValueToken("FORM_ANIMATION_ALL_FRAMES", "0", "0", "0", "0");
         }
         final FormScopeSummary global = summarizeFormScope(resolver, formAnimationSet, Boolean.FALSE);
         final FormScopeSummary local = summarizeFormScope(resolver, formAnimationSet, Boolean.TRUE);
-        return "globalTargets="
-                + global.targets()
-                + ";globalKeyframes="
-                + global.keyframes()
-                + (global.truncated() ? "+" : "")
-                + ";localTargets="
-                + local.targets()
-                + ";localKeyframes="
-                + local.keyframes()
-                + (local.truncated() ? "+" : "");
+        return HistoryVocabulary.encodeValueToken(
+                "FORM_ANIMATION_ALL_FRAMES",
+                Integer.toString(global.targets()),
+                global.keyframes() + (global.truncated() ? "+" : ""),
+                Integer.toString(local.targets()),
+                local.keyframes() + (local.truncated() ? "+" : ""));
     }
 
     private static FormScopeSummary summarizeFormScope(
@@ -1662,15 +1661,17 @@ final class BasicDataUndoDecoder {
         if (typeName.isEmpty() && color.isEmpty() && custom.isEmpty()) {
             return "";
         }
-        final StringBuilder sb = new StringBuilder();
-        sb.append("type=").append(typeName);
+        final List<String> parts = new ArrayList<>(3);
+        if (!typeName.isEmpty()) {
+            parts.add(HistoryVocabulary.encodeValueToken("LABEL_COLOR_TYPE", typeName));
+        }
         if (!color.isEmpty()) {
-            sb.append(";color=").append(color);
+            parts.add(HistoryVocabulary.encodeValueToken("LABEL_COLOR_COLOR", color));
         }
         if (!custom.isEmpty()) {
-            sb.append(";custom=").append(custom);
+            parts.add(HistoryVocabulary.encodeValueToken("LABEL_COLOR_CUSTOM", custom));
         }
-        return sb.toString();
+        return encodeSummaryParts(parts);
     }
 
     private static String formatVector2(final VerifiedMemberResolver resolver, final Object vecObj) {
@@ -1723,9 +1724,12 @@ final class BasicDataUndoDecoder {
             return "";
         }
         if (values.length == 0) {
-            return "count=0";
+            return HistoryVocabulary.encodeValueToken("ITEM_COUNT", "0");
         }
-        return String.format(Locale.ROOT, "count=%d;hash=%08x", values.length, Arrays.hashCode(values));
+        return HistoryVocabulary.encodeValueToken(
+                "ARRAY_SUMMARY",
+                Integer.toString(values.length),
+                String.format(Locale.ROOT, "%08x", Arrays.hashCode(values)));
     }
 
     private static String formatFloatArraySummary(final Object raw) {
@@ -1733,13 +1737,14 @@ final class BasicDataUndoDecoder {
             return "";
         }
         if (values.length == 0) {
-            return "count=0";
+            return HistoryVocabulary.encodeValueToken("ITEM_COUNT", "0");
         }
         int hash = 1;
         for (final float v : values) {
             hash = 31 * hash + Float.floatToIntBits(normalizeZero(v));
         }
-        return String.format(Locale.ROOT, "count=%d;hash=%08x", values.length, hash);
+        return HistoryVocabulary.encodeValueToken(
+                "ARRAY_SUMMARY", Integer.toString(values.length), String.format(Locale.ROOT, "%08x", hash));
     }
 
     private static String formatIntArraySummary(final Object raw) {
@@ -1747,9 +1752,12 @@ final class BasicDataUndoDecoder {
             return "";
         }
         if (values.length == 0) {
-            return "count=0";
+            return HistoryVocabulary.encodeValueToken("ITEM_COUNT", "0");
         }
-        return String.format(Locale.ROOT, "count=%d;hash=%08x", values.length, Arrays.hashCode(values));
+        return HistoryVocabulary.encodeValueToken(
+                "ARRAY_SUMMARY",
+                Integer.toString(values.length),
+                String.format(Locale.ROOT, "%08x", Arrays.hashCode(values)));
     }
 
     private static String formatIntStringMapSummary(final Object raw) {
@@ -1763,49 +1771,72 @@ final class BasicDataUndoDecoder {
             }
         }
         Collections.sort(keys);
-        final StringBuilder sb = new StringBuilder();
-        sb.append("count=").append(map.size());
-        int included = 0;
+        final List<String> previewItems = new ArrayList<>(Math.min(keys.size(), NativeHistoryDecodeContext.MAX_NODES));
         int hash = 1;
         for (final Integer key : keys) {
             final String val = ModelTargetProjection.semanticString(map.get(key));
             hash = 31 * hash + Objects.hash(key, val);
-            if (included < NativeHistoryDecodeContext.MAX_NODES) {
-                sb.append(included == 0 ? ";entries=" : ",");
-                sb.append(key).append('=').append(val);
-                included++;
+            if (previewItems.size() < NativeHistoryDecodeContext.MAX_NODES) {
+                previewItems.add(key + "=" + val);
             }
         }
-        if (keys.size() > NativeHistoryDecodeContext.MAX_NODES) {
-            sb.append(",+").append(keys.size() - NativeHistoryDecodeContext.MAX_NODES);
-            sb.append(String.format(Locale.ROOT, ";hash=%08x", hash));
-        }
-        return sb.toString();
+        return encodeBoundedCollectionSummary(
+                "ENTRY_COUNT", map.size(), "MAP_ENTRIES", previewItems, keys.size(), hash);
     }
 
     private static String formatIntListSummary(final Object raw) {
         if (!(raw instanceof Collection<?> list) || list.isEmpty()) {
             return "";
         }
-        final StringBuilder sb = new StringBuilder();
-        sb.append("count=").append(list.size());
-        int included = 0;
+        final List<String> previewItems = new ArrayList<>(Math.min(list.size(), NativeHistoryDecodeContext.MAX_NODES));
         int hash = 1;
         for (final Object item : list) {
             if (item instanceof Integer intVal) {
                 hash = 31 * hash + intVal;
-                if (included < NativeHistoryDecodeContext.MAX_NODES) {
-                    sb.append(included == 0 ? ";frames=" : ",");
-                    sb.append(intVal);
-                    included++;
+                if (previewItems.size() < NativeHistoryDecodeContext.MAX_NODES) {
+                    previewItems.add(intVal.toString());
                 }
             }
         }
-        if (list.size() > NativeHistoryDecodeContext.MAX_NODES) {
-            sb.append(",+").append(list.size() - NativeHistoryDecodeContext.MAX_NODES);
-            sb.append(String.format(Locale.ROOT, ";hash=%08x", hash));
+        return encodeBoundedCollectionSummary("ITEM_COUNT", list.size(), "FRAME_LIST", previewItems, list.size(), hash);
+    }
+
+    private static String encodeBoundedCollectionSummary(
+            final String countToken,
+            final int totalCount,
+            final String previewToken,
+            final List<String> previewItems,
+            final int totalElements,
+            final int hash) {
+        final String countEncoded = HistoryVocabulary.encodeValueToken(countToken, Integer.toString(totalCount));
+        final String hashEncoded =
+                HistoryVocabulary.encodeValueToken("VALUE_HASH", String.format(Locale.ROOT, "%08x", hash));
+        for (int limit = previewItems.size(); limit >= 0; limit--) {
+            final boolean truncated = limit < totalElements;
+            final List<String> parts = new ArrayList<>(3);
+            parts.add(countEncoded);
+            if (limit > 0) {
+                final StringBuilder preview = new StringBuilder();
+                for (int i = 0; i < limit; i++) {
+                    if (i > 0) {
+                        preview.append(',');
+                    }
+                    preview.append(previewItems.get(i));
+                }
+                if (truncated) {
+                    preview.append(",+").append(totalElements - limit);
+                }
+                parts.add(HistoryVocabulary.encodeValueToken(previewToken, preview.toString()));
+            }
+            if (truncated) {
+                parts.add(hashEncoded);
+            }
+            final String encoded = encodeSummaryParts(parts);
+            if (encoded.length() <= MAX_CHANGE_VALUE_LENGTH) {
+                return encoded;
+            }
         }
-        return sb.toString();
+        return encodeSummaryParts(List.of(countEncoded, hashEncoded));
     }
 
     private static String formatImageCanvas(final VerifiedMemberResolver resolver, final Object canvas) {
@@ -1818,7 +1849,12 @@ final class BasicDataUndoDecoder {
         if (!(w instanceof Integer wi) || !(h instanceof Integer hi)) {
             return "";
         }
-        return "width=" + wi + ";height=" + hi + (bg.isEmpty() ? "" : ";bg=" + bg);
+        final String sizeToken = HistoryVocabulary.encodeValueToken("IMAGE_SIZE", wi.toString(), hi.toString());
+        if (bg.isEmpty()) {
+            return sizeToken;
+        }
+        return HistoryVocabulary.encodeValueToken(
+                "SUMMARY_LIST", List.of(sizeToken, HistoryVocabulary.encodeValueToken("CANVAS_BACKGROUND", bg)));
     }
 
     private static String formatMovieInfo(final VerifiedMemberResolver resolver, final Object info) {
@@ -1836,31 +1872,49 @@ final class BasicDataUndoDecoder {
         if (!(w instanceof Integer) || !(h instanceof Integer) || !(fps instanceof Number fpsNum)) {
             return "";
         }
-        return "width=" + w + ";height=" + h + ";fps=" + fpsNum.doubleValue() + ";duration=" + duration + ";start="
-                + start + ";loop=" + loop + ";ws=" + wsStart + ".." + wsEnd;
+        final String loopToken = loop instanceof Boolean b ? HistoryVocabulary.encodeBoolean(b) : String.valueOf(loop);
+        return HistoryVocabulary.encodeValueToken(
+                "SUMMARY_LIST",
+                List.of(
+                        HistoryVocabulary.encodeValueToken("IMAGE_SIZE", w.toString(), h.toString()),
+                        HistoryVocabulary.encodeValueToken("DOMAIN_FPS", Double.toString(fpsNum.doubleValue())),
+                        HistoryVocabulary.encodeValueToken("DOMAIN_DURATION", String.valueOf(duration)),
+                        HistoryVocabulary.encodeValueToken("DOMAIN_START", String.valueOf(start)),
+                        HistoryVocabulary.encodeValueToken("MOVIE_LOOP", loopToken),
+                        HistoryVocabulary.encodeValueToken(
+                                "MOVIE_WORK_SPACE", String.valueOf(wsStart), String.valueOf(wsEnd))));
     }
 
     private static String formatTextureUvData(final VerifiedMemberResolver resolver, final Object uv) {
         if (uv == null) {
             return "";
         }
-        return "in=" + formatFloatObj(resolver.invoke(TEX_UV_IN_START, uv))
-                + ";repStart=" + formatFloatObj(resolver.invoke(TEX_UV_REPEAT_START, uv))
-                + ";repEnd=" + formatFloatObj(resolver.invoke(TEX_UV_REPEAT_END, uv))
-                + ";out=" + formatFloatObj(resolver.invoke(TEX_UV_OUT_END, uv))
-                + ";up=" + formatFloatObj(resolver.invoke(TEX_UV_UP, uv))
-                + ";upInter=" + formatFloatObj(resolver.invoke(TEX_UV_UP_INTER, uv))
-                + ";center=" + formatFloatObj(resolver.invoke(TEX_UV_CENTER, uv))
-                + ";downInter=" + formatFloatObj(resolver.invoke(TEX_UV_DOWN_INTER, uv))
-                + ";down=" + formatFloatObj(resolver.invoke(TEX_UV_DOWN, uv));
+        return HistoryVocabulary.encodeValueToken(
+                "SUMMARY_LIST",
+                List.of(
+                        HistoryVocabulary.encodeValueToken(
+                                "TEXTURE_UV_RANGE",
+                                formatFloatObj(resolver.invoke(TEX_UV_IN_START, uv)),
+                                formatFloatObj(resolver.invoke(TEX_UV_REPEAT_START, uv)),
+                                formatFloatObj(resolver.invoke(TEX_UV_REPEAT_END, uv)),
+                                formatFloatObj(resolver.invoke(TEX_UV_OUT_END, uv))),
+                        HistoryVocabulary.encodeValueToken(
+                                "TEXTURE_UV_PROFILE",
+                                formatFloatObj(resolver.invoke(TEX_UV_UP, uv)),
+                                formatFloatObj(resolver.invoke(TEX_UV_UP_INTER, uv)),
+                                formatFloatObj(resolver.invoke(TEX_UV_CENTER, uv)),
+                                formatFloatObj(resolver.invoke(TEX_UV_DOWN_INTER, uv)),
+                                formatFloatObj(resolver.invoke(TEX_UV_DOWN, uv)))));
     }
 
     private static String formatFixWidthData(final VerifiedMemberResolver resolver, final Object fw) {
         if (fw == null) {
             return "";
         }
-        return "up=" + formatFloatObj(resolver.invoke(FIX_WIDTH_UP, fw)) + ";down="
-                + formatFloatObj(resolver.invoke(FIX_WIDTH_DOWN, fw));
+        return HistoryVocabulary.encodeValueToken(
+                "FIX_WIDTH_RANGE",
+                formatFloatObj(resolver.invoke(FIX_WIDTH_UP, fw)),
+                formatFloatObj(resolver.invoke(FIX_WIDTH_DOWN, fw)));
     }
 
     private static String formatSpriteData(final VerifiedMemberResolver resolver, final Object sprite) {
@@ -1871,9 +1925,16 @@ final class BasicDataUndoDecoder {
         final String mag = formatFloatObj(resolver.invoke(SPRITE_MAG, sprite));
         final String atlasSize = formatIntArraySummary(resolver.invoke(SPRITE_ATLAS_SIZE, sprite));
         final String atlasUv = formatFloatArraySummary(resolver.invoke(SPRITE_ATLAS_UV, sprite));
-        return "density=" + density + ";mag=" + mag
-                + (atlasSize.isEmpty() ? "" : ";size={" + atlasSize + "}")
-                + (atlasUv.isEmpty() ? "" : ";uv={" + atlasUv + "}");
+        final List<String> parts = new ArrayList<>(4);
+        parts.add(HistoryVocabulary.encodeValueToken("SPRITE_DENSITY", density));
+        parts.add(HistoryVocabulary.encodeValueToken("SPRITE_MAGNIFICATION", mag));
+        if (!atlasSize.isEmpty()) {
+            parts.add(HistoryVocabulary.encodeValueToken("SPRITE_ATLAS_SIZE", atlasSize));
+        }
+        if (!atlasUv.isEmpty()) {
+            parts.add(HistoryVocabulary.encodeValueToken("SPRITE_ATLAS_UV", atlasUv));
+        }
+        return encodeSummaryParts(parts);
     }
 
     private static String formatTextureInput(final VerifiedMemberResolver resolver, final Object texInput) {
@@ -1886,7 +1947,14 @@ final class BasicDataUndoDecoder {
         final String state = stateRaw instanceof Enum<?> e ? ModelTargetProjection.semanticString(e.name()) : "";
         final String color = colorRaw instanceof Enum<?> e ? ModelTargetProjection.semanticString(e.name()) : "";
         final int count = inputsRaw instanceof Collection<?> c ? c.size() : 0;
-        return "state=" + state + ";color=" + color + ";inputs=" + count;
+        return HistoryVocabulary.encodeValueToken("TEXTURE_INPUT_SUMMARY", state, color, Integer.toString(count));
+    }
+
+    private static String encodeSummaryParts(final List<String> parts) {
+        if (parts.isEmpty()) {
+            return "";
+        }
+        return parts.size() == 1 ? parts.get(0) : HistoryVocabulary.encodeValueToken("SUMMARY_LIST", parts);
     }
 
     private static String formatFloatObj(final Object raw) {

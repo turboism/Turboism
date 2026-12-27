@@ -4,9 +4,11 @@ import static dev.turboism.mapping.verification.ReviewedResourceTable.hostSymbol
 
 import dev.turboism.adapter.bytecode.AdapterBytecode;
 import dev.turboism.adapter.cubism.optimization.SlotBridgeEmitter;
+import dev.turboism.adapter.cubism.optimization.TargetClassTable;
 import dev.turboism.adapter.cubism.optimization.TransformOutcome;
 import dev.turboism.core.reflect.CodeSources;
 import dev.turboism.core.runtime.work.FatalErrors;
+import dev.turboism.mapping.verification.BytecodeContractTable;
 import java.lang.instrument.ClassFileTransformer;
 import java.nio.file.Path;
 import java.security.ProtectionDomain;
@@ -24,6 +26,9 @@ import org.objectweb.asm.Opcodes;
  * into Cubism's temporary handler manager and Tool Details panel.
  */
 public final class TemporaryDeformNativeTransformer implements ClassFileTransformer {
+    private static final String TABLE = "temporary-deform";
+    private static final BytecodeContractTable.BytecodeContract CONTRACT = BytecodeContractTable.load(TABLE);
+
     /** Host obfuscated names loaded once from the reviewed host-symbols table. */
     private static final String HOST_SWITCH_DESCRIPTOR_SUFFIX = hostSymbol("switchDescriptorSuffix");
 
@@ -31,9 +36,10 @@ public final class TemporaryDeformNativeTransformer implements ClassFileTransfor
     private static final String UNBIND_DESCRIPTOR = hostSymbol("unbindDescriptor");
     private static final String SWITCH_METHOD = hostSymbol("switchMethod");
     private static final String TOOL_DETAIL_METHOD = hostSymbol("toolDetailMethod");
-    private static final String TOOL_DETAIL_INIT_DESCRIPTOR = "(Lcom/live2d/cubism/pack/CECompletePack;)V";
+    private static final String TOOL_DETAIL_INIT_DESCRIPTOR =
+            TargetClassTable.baselineValue(TABLE, "toolDetailInitDescriptor");
     private static final String TOOL_DETAIL_REFRESH_DESCRIPTOR =
-            "(Lcom/live2d/cubism/view/context/CEViewContext_ModelingView;)V";
+            TargetClassTable.baselineValue(TABLE, "toolDetailRefreshDescriptor");
 
     private static final String BICONSUMER = "java/util/function/BiConsumer";
     private static final String THROWABLE_CLASS = "java/lang/Throwable";

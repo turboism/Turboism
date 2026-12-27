@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.frame-animation-import
-version: 0.68.7
+version: 0.68.8
 kind: feature
 status: preview
 delivery: store-candidate
@@ -20,7 +20,7 @@ interface: swing
 
 | 属性 | 内容 |
 |---|---|
-| 版本 | `0.68.7` |
+| 版本 | `0.68.8` |
 | 插件 ID | `dev.turboism.plugin.frame-animation-import` |
 | 分类 | `modeling` (建模) |
 | 标签 | animation, frame-animation, sprite-sheet, parameter |
@@ -39,7 +39,7 @@ interface: swing
 ## 要求与兼容性
 
 - **SDK API 范围:** `[0.70.19,)`.
-- **Cubism:** 支持全部经过验证的 Editor 版本 `5.0.00` 到 `5.3.04`。
+- **Cubism:** 支持下方兼容性说明中列出的全部经过验证的 Editor 版本。
 - **界面模式:** `swing`。
 - **插件依赖:** 无。
 
@@ -114,6 +114,10 @@ interface: swing
 | 导入操作失败 | 查看状态通知与运行时日志排查具体校验信息。 |
 
 ## 更新日志
+
+### 0.68.8
+
+- 修复本地化 README 并使 Cubism 兼容性文档与自动生成的兼容性矩阵保持一致。
 
 ### 0.1.0
 

@@ -3351,6 +3351,36 @@
           "id": "cubism.mapping.editor_command_extended.97"
         }
       ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-command.extended.controllable.get-id",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/doc/model/ACParameterControllableSource",
+        "memberName": "getId",
+        "descriptor": "()Lcom/live2d/cubism/doc/model/id/CParameterControllableId;",
+        "requiredAccessFlags": 1,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-",
+      "mappingId": [
+        {
+          "versions": "5.0.00-",
+          "id": "cubism.mapping.editor_command_extended.98"
+        }
+      ]
     }
   ],
   "selectorOrder": [
@@ -3435,7 +3465,8 @@
         107,
         108,
         109,
-        110
+        110,
+        111
       ]
     },
     {
@@ -3519,7 +3550,8 @@
         107,
         108,
         109,
-        110
+        110,
+        111
       ]
     },
     {
@@ -3618,7 +3650,8 @@
         107,
         108,
         109,
-        110
+        110,
+        111
       ]
     },
     {
@@ -3720,7 +3753,8 @@
         107,
         108,
         109,
-        110
+        110,
+        111
       ]
     },
     {
@@ -3822,7 +3856,8 @@
         107,
         108,
         109,
-        110
+        110,
+        111
       ]
     },
     {
@@ -3924,7 +3959,8 @@
         107,
         108,
         109,
-        110
+        110,
+        111
       ]
     },
     {
@@ -4026,7 +4062,8 @@
         107,
         108,
         109,
-        110
+        110,
+        111
       ]
     },
     {
@@ -4128,7 +4165,8 @@
         107,
         108,
         109,
-        110
+        110,
+        111
       ]
     }
   ],
