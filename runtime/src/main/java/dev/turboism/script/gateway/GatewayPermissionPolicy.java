@@ -1377,6 +1377,22 @@ final class GatewayPermissionPolicy {
         return new NarrowedEventBus(delegate, narrowedChecker);
     }
 
+    static EventBus unwrapNarrowedEventBus(final EventBus bus) {
+        return bus instanceof NarrowedEventBus narrowedBus ? narrowedBus.delegate : bus;
+    }
+
+    static EventBus mapNarrowedEventBusDelegate(
+            final EventBus bus, final java.util.function.UnaryOperator<EventBus> transform) {
+        Objects.requireNonNull(transform, "transform");
+        if (bus instanceof NarrowedEventBus narrowedBus) {
+            final EventBus updated = Objects.requireNonNull(transform.apply(narrowedBus.delegate), "transform result");
+            return updated == narrowedBus.delegate
+                    ? narrowedBus
+                    : new NarrowedEventBus(updated, narrowedBus.narrowedChecker);
+        }
+        return null;
+    }
+
     private static final class NarrowedEventBus implements EventBus {
 
         private final EventBus delegate;
@@ -1404,8 +1420,9 @@ final class GatewayPermissionPolicy {
         public <T extends TurboismEvent> Registration subscribe(
                 final Class<T> type, final EventThreadAffinity threadAffinity, final Consumer<T> listener) {
             checkEventSubscriptionPermissions(type, narrowedChecker);
-            return delegate.subscribe(
-                    type, Objects.requireNonNull(threadAffinity, "threadAffinity"), filterListener(listener));
+            final EventThreadAffinity effectiveAffinity = Objects.requireNonNull(threadAffinity, "threadAffinity");
+            dev.turboism.core.event.RuntimeEventContractCatalog.requireThreadAffinityAllowed(type, effectiveAffinity);
+            return delegate.subscribe(type, effectiveAffinity, filterListener(listener));
         }
 
         @Override
@@ -1415,11 +1432,10 @@ final class GatewayPermissionPolicy {
                 final EventThreadAffinity threadAffinity,
                 final Consumer<T> listener) {
             checkEventSubscriptionPermissions(type, narrowedChecker);
+            final EventThreadAffinity effectiveAffinity = Objects.requireNonNull(threadAffinity, "threadAffinity");
+            dev.turboism.core.event.RuntimeEventContractCatalog.requireThreadAffinityAllowed(type, effectiveAffinity);
             return delegate.subscribe(
-                    type,
-                    Objects.requireNonNull(priority, "priority"),
-                    Objects.requireNonNull(threadAffinity, "threadAffinity"),
-                    filterListener(listener));
+                    type, Objects.requireNonNull(priority, "priority"), effectiveAffinity, filterListener(listener));
         }
 
         @Override

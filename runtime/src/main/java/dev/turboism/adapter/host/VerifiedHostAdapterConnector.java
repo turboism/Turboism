@@ -1253,6 +1253,30 @@ final class VerifiedHostAdapterConnector implements HostAdapterConnector {
                                     : null;
                     final java.util.function.Supplier<dev.turboism.sdk.cubism.model.CubismModel> activeModelSupplier =
                             modelAccess == null ? null : () -> modelAccess.isAvailable() ? modelAccess.active() : null;
+                    final java.util.function.Function<
+                                    java.util.Map<
+                                            dev.turboism.sdk.cubism.id.ArtMeshId,
+                                            dev.turboism.sdk.cubism.model.AutoDeformerSlot>,
+                                    dev.turboism.sdk.cubism.model.AutoCreateDeformersResult>
+                            autoDeformerCreator = modelAccess == null
+                                    ? null
+                                    : assignments -> {
+                                        if (!modelAccess.isAvailable()) {
+                                            throw new UnsupportedOperationException(
+                                                    "No verified active Cubism Core model is available.");
+                                        }
+                                        return modelAccess.active().deformers().autoCreate(assignments);
+                                    };
+                    final java.util.function.Consumer<dev.turboism.sdk.cubism.model.AutoYure.BindingSpec>
+                            autoYureApplier = modelAccess == null
+                                    ? null
+                                    : binding -> {
+                                        if (!modelAccess.isAvailable()) {
+                                            throw new UnsupportedOperationException(
+                                                    "No verified active Cubism Core model is available.");
+                                        }
+                                        modelAccess.active().autoYure().applyBinding(binding);
+                                    };
                     return new dev.turboism.adapter.cubism.command.VerifiedEditorCommandAdapter(
                             topMenu == null ? null : topMenu.resolver(),
                             resolver,
@@ -1264,7 +1288,9 @@ final class VerifiedHostAdapterConnector implements HostAdapterConnector {
                             editorCommandResolvers.extended(),
                             writer,
                             templateApplier,
-                            activeModelSupplier);
+                            activeModelSupplier,
+                            autoDeformerCreator,
+                            autoYureApplier);
                 }
 
                 @Override

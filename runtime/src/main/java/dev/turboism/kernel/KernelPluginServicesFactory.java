@@ -169,7 +169,8 @@ final class KernelPluginServicesFactory implements AutoCloseable {
                                 null,
                                 "Event subscriber failed: event=" + failure.eventType()
                                         + " exception=" + failure.exceptionType()
-                                        + " advised=" + failure.advised(),
+                                        + " advised=" + failure.advised()
+                                        + (failure.message() != null ? " message=" + failure.message() : ""),
                                 null,
                                 1L)));
         Objects.requireNonNull(parameterLifecycle, "parameterLifecycle").attachEventBroker(eventBroker);

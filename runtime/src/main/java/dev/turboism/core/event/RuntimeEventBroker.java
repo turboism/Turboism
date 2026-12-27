@@ -204,7 +204,7 @@ public final class RuntimeEventBroker {
         final String resolvedExceptionType = exceptionType != null && !exceptionType.isBlank()
                 ? exceptionType.trim()
                 : "PythonAsyncCallbackException";
-        recordSubscriberFailure(key, operationId, eventTypeName, resolvedExceptionType, false);
+        recordSubscriberFailure(key, operationId, eventTypeName, resolvedExceptionType, false, message);
     }
 
     /**
@@ -246,8 +246,9 @@ public final class RuntimeEventBroker {
         if (routeId > 0L) {
             final EventSubscription<? extends EventBus.TurboismEvent> route = registry.findBySequence(key, routeId);
             if (route != null) {
-                final boolean criticalEvent = RuntimeEventContractCatalog.isCriticalEventTypeName(eventTypeName);
-                diagnostics.recordRemoteDeliveryDuration(key, route, eventTypeName, criticalEvent, elapsedNanos);
+                final boolean criticalEvent = RuntimeEventContractCatalog.isCritical(route.type());
+                diagnostics.recordRemoteDeliveryDuration(
+                        key, route, route.type().getName(), criticalEvent, elapsedNanos);
                 return;
             }
         }
@@ -711,85 +712,6 @@ public final class RuntimeEventBroker {
     }
 
     /**
-     * Invokes Runtime-owned synchronous transform subscribers in deterministic order.
-     *
-     * <p>Each callback receives an event created from the preceding valid candidate.
-     * Ordinary callback failures and rejected candidates restore that checkpoint and
-     * do not prevent later subscribers. Fatal VM failures still propagate. A callback
-     * that overruns the slow-delivery threshold is diagnosed once per owner and event
-     * type; it is never interrupted, so the transform result is unchanged.</p>
-     *
-     * @param eventType concrete transform event state to route
-     * @param initialValue initial candidate before subscribers
-     * @param eventFactory opens one callback-scoped event from the current candidate
-     * @param candidate extracts and validates the candidate after a successful callback
-     * @return the final valid candidate
-     */
-    public float publishRuntimeTransform(
-            final Class<? extends EventBus.TurboismEvent> eventType,
-            final float initialValue,
-            final java.util.function.Function<Float, ? extends TransformCallback> eventFactory,
-            final java.util.function.Function<EventBus.TurboismEvent, Float> candidate) {
-        Objects.requireNonNull(eventType, "eventType");
-        Objects.requireNonNull(eventFactory, "eventFactory");
-        Objects.requireNonNull(candidate, "candidate");
-        // A non-finite float is not a usable transform result, so it restores the checkpoint.
-        return publishRuntimeTransform(
-                eventType, Float.valueOf(initialValue), eventFactory, candidate, Float::isFinite);
-    }
-
-    /**
-     * Invokes Runtime-owned synchronous reference transforms with checkpoint semantics.
-     * Null or validator-rejected results restore the preceding valid candidate. A callback
-     * that overruns the slow-delivery threshold is diagnosed once per owner and event type;
-     * it is never interrupted, so the transform result is unchanged.
-     */
-    public <T> T publishRuntimeTransform(
-            final Class<? extends EventBus.TurboismEvent> eventType,
-            final T initialValue,
-            final java.util.function.Function<T, ? extends TransformCallback> eventFactory,
-            final java.util.function.Function<EventBus.TurboismEvent, T> candidate,
-            final java.util.function.Predicate<T> validator) {
-        Objects.requireNonNull(eventType, "eventType");
-        Objects.requireNonNull(initialValue, "initialValue");
-        Objects.requireNonNull(eventFactory, "eventFactory");
-        Objects.requireNonNull(candidate, "candidate");
-        Objects.requireNonNull(validator, "validator");
-        T current = initialValue;
-        for (EventSubscription<? extends EventBus.TurboismEvent> subscription : registry.dispatchPlan(eventType)) {
-            final EventOwnerGenerations.OwnerMailbox owner = generations.find(subscription.owner());
-            if (owner == null
-                    || !pipeline.mayDeliver(subscription, eventType)
-                    || !owner.beginSynchronousDeliverySnapshot(subscription)) {
-                continue;
-            }
-            final long startedNanos = System.nanoTime();
-            try {
-                try (TransformCallback callback =
-                        Objects.requireNonNull(eventFactory.apply(current), "eventFactory result")) {
-                    final EventBus.TurboismEvent event = Objects.requireNonNull(callback.event(), "transform event");
-                    requireCompatibleTransformEvent(eventType, subscription, event);
-                    try {
-                        subscription.deliverDispatched(event);
-                        final T transformed = candidate.apply(event);
-                        if (transformed != null && validator.test(transformed)) {
-                            current = transformed;
-                        }
-                    } catch (Throwable failure) {
-                        FatalErrors.rethrowIfFatal(failure);
-                        diagnostics.report(owner.key(), eventType.getName(), DeliveryDiagnostic.Code.SUBSCRIBER_FAILED);
-                        // The checkpoint in current remains authoritative for later subscribers.
-                    }
-                }
-            } finally {
-                owner.deliveryFinished();
-                diagnostics.reportSlowDeliveryIfOverrun(owner.key(), eventType, startedNanos);
-            }
-        }
-        return current;
-    }
-
-    /**
      * Invokes Runtime-owned synchronous cancellable float transforms in deterministic order.
      *
      * <p>Subscribers may either replace the candidate value or veto the write via
@@ -841,6 +763,7 @@ public final class RuntimeEventBroker {
             final java.util.function.Function<EventBus.TurboismEvent, T> candidate,
             final java.util.function.Predicate<T> validator) {
         Objects.requireNonNull(eventType, "eventType");
+        RuntimeEventContractCatalog.requireSyncInterceptDispatchAllowed(eventType);
         Objects.requireNonNull(initialValue, "initialValue");
         Objects.requireNonNull(eventFactory, "eventFactory");
         Objects.requireNonNull(candidate, "candidate");
@@ -979,6 +902,7 @@ public final class RuntimeEventBroker {
             final Class<? extends EventBus.TurboismEvent> eventType,
             final java.util.function.Supplier<? extends CancellableCallback> callbackFactory) {
         Objects.requireNonNull(eventType, "eventType");
+        RuntimeEventContractCatalog.requireSyncInterceptDispatchAllowed(eventType);
         Objects.requireNonNull(callbackFactory, "callbackFactory");
         final List<EventSubscription<? extends EventBus.TurboismEvent>> plan = registry.dispatchPlan(eventType);
         if (!hasActiveSubscription(plan)) {
@@ -1210,7 +1134,8 @@ public final class RuntimeEventBroker {
                 operationId,
                 event.getClass().getName(),
                 failure.getClass().getName(),
-                advised);
+                advised,
+                failure.getMessage());
     }
 
     private void recordSubscriberFailure(
@@ -1218,10 +1143,11 @@ public final class RuntimeEventBroker {
             final String operationId,
             final String eventTypeName,
             final String exceptionTypeName,
-            final boolean advised) {
+            final boolean advised,
+            final String message) {
         try {
             subscriberFailureSink.accept(
-                    new SubscriberFailure(owner, operationId, eventTypeName, exceptionTypeName, advised));
+                    new SubscriberFailure(owner, operationId, eventTypeName, exceptionTypeName, advised, message));
         } catch (Throwable ignored) {
             FatalErrors.rethrowIfFatal(ignored);
             // Structured failure collection cannot alter subscriber containment.
@@ -1272,6 +1198,7 @@ public final class RuntimeEventBroker {
     /** Publishes a Runtime-owned event from a reviewed Runtime integration point. */
     public <T extends EventBus.TurboismEvent> void publishRuntime(final T event) {
         final T value = Objects.requireNonNull(event, "event");
+        RuntimeEventContractCatalog.requireAsyncDispatchAllowed(value.getClass());
         pipeline.publishRouted(value, null, EventDeliveryPipeline.UNRETAINED_SEQUENCE);
     }
 
@@ -1302,7 +1229,9 @@ public final class RuntimeEventBroker {
      * @param event Runtime-owned event to deliver synchronously, never {@code null}
      */
     public <T extends EventBus.TurboismEvent> void publishRuntimeSync(final T event) {
-        pipeline.publishSynchronous(Objects.requireNonNull(event, "event"));
+        final T value = Objects.requireNonNull(event, "event");
+        RuntimeEventContractCatalog.requireSyncObservationDispatchAllowed(value.getClass());
+        pipeline.publishSynchronous(value);
     }
 
     /**
@@ -1314,6 +1243,7 @@ public final class RuntimeEventBroker {
      */
     public <T extends EventBus.TurboismEvent> void publishRuntimeSyncRetained(final T event) {
         final T value = Objects.requireNonNull(event, "event");
+        RuntimeEventContractCatalog.requireSyncObservationDispatchAllowed(value.getClass());
         retainRuntimeEvent(RetainedEventKey.singleSlot(value.getClass()), value);
         pipeline.publishSynchronous(value);
     }
@@ -1321,6 +1251,7 @@ public final class RuntimeEventBroker {
     /** Publishes and retains the latest Runtime-owned observation for late subscriber replay. */
     public <T extends EventBus.TurboismEvent> void publishRuntimeRetained(final T event) {
         final T value = Objects.requireNonNull(event, "event");
+        RuntimeEventContractCatalog.requireAsyncDispatchAllowed(value.getClass());
         final RetainedEventKey key = RetainedEventKey.singleSlot(value.getClass());
         final RetainedRuntimeEvent retained = retainRuntimeEvent(key, value);
         pipeline.publishRouted(value, key, retained.sequence());
@@ -1340,6 +1271,7 @@ public final class RuntimeEventBroker {
      */
     public <T extends EventBus.TurboismEvent> void publishRuntimeRetained(final T event, final Object retentionKey) {
         final T value = Objects.requireNonNull(event, "event");
+        RuntimeEventContractCatalog.requireAsyncDispatchAllowed(value.getClass());
         final RetainedEventKey key = RetainedEventKey.of(value.getClass(), retentionKey);
         final RetainedRuntimeEvent retained = retainRuntimeEvent(key, value);
         pipeline.publishRouted(value, key, retained.sequence());
@@ -1360,6 +1292,7 @@ public final class RuntimeEventBroker {
     public <T extends EventBus.TurboismEvent> void publishRuntimeEvictingRetained(
             final T event, final Object retentionKey) {
         final T value = Objects.requireNonNull(event, "event");
+        RuntimeEventContractCatalog.requireAsyncDispatchAllowed(value.getClass());
         final RetainedEventKey key = RetainedEventKey.of(value.getClass(), retentionKey);
         final long[] sequenceHolder = new long[1];
         retainedRuntimeEvents.compute(key, (ignored, previous) -> {
@@ -1601,15 +1534,57 @@ public final class RuntimeEventBroker {
 
     private record RetainedRuntimeEvent(RetainedEventKey key, long sequence, EventBus.TurboismEvent event) {}
 
-    /** Structured, contained failure raised while delivering one event subscriber. */
+    /**
+     * Structured, contained failure raised while delivering one event subscriber.
+     *
+     * @param owner plugin generation key that owns the failing subscriber
+     * @param operationId failure boundary or subscriber operation identifier
+     * @param eventType concrete event class name
+     * @param exceptionType exception class or remote error type name
+     * @param advised whether an entrypoint failure interceptor handled the failure
+     * @param message optional error detail message, or {@code null} when absent
+     */
     public record SubscriberFailure(
-            PluginEventOwnerKey owner, String operationId, String eventType, String exceptionType, boolean advised) {
-        /** Validates and normalizes one contained subscriber failure record. */
+            PluginEventOwnerKey owner,
+            String operationId,
+            String eventType,
+            String exceptionType,
+            boolean advised,
+            String message) {
+        /**
+         * Validates and normalizes one contained subscriber failure record.
+         *
+         * @param owner plugin generation key that owns the failing subscriber
+         * @param operationId failure boundary or subscriber operation identifier
+         * @param eventType concrete event class name
+         * @param exceptionType exception class or remote error type name
+         * @param advised whether an entrypoint failure interceptor handled the failure
+         * @param message optional error detail message, or {@code null} when absent
+         */
         public SubscriberFailure {
             owner = Objects.requireNonNull(owner, "owner");
             operationId = Requirements.text(operationId, "operationId");
             eventType = Requirements.text(eventType, "eventType");
             exceptionType = Requirements.text(exceptionType, "exceptionType");
+            message = message == null || message.isBlank() ? null : message.trim();
+        }
+
+        /**
+         * Creates a contained subscriber failure record without a detail message.
+         *
+         * @param owner plugin generation key that owns the failing subscriber
+         * @param operationId failure boundary or subscriber operation identifier
+         * @param eventType concrete event class name
+         * @param exceptionType exception class or remote error type name
+         * @param advised whether an entrypoint failure interceptor handled the failure
+         */
+        public SubscriberFailure(
+                final PluginEventOwnerKey owner,
+                final String operationId,
+                final String eventType,
+                final String exceptionType,
+                final boolean advised) {
+            this(owner, operationId, eventType, exceptionType, advised, null);
         }
     }
 

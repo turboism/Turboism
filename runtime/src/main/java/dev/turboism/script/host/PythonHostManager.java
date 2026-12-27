@@ -1,7 +1,6 @@
 package dev.turboism.script.host;
 
 import dev.turboism.core.diagnostics.PluginWorkBudgetEvent;
-import dev.turboism.core.event.PluginEventBus;
 import dev.turboism.core.runtime.DefaultWorkBudgetPolicy;
 import dev.turboism.core.runtime.RuntimeScheduler;
 import dev.turboism.core.runtime.RuntimeTimerHandle;
@@ -720,7 +719,7 @@ public final class PythonHostManager implements AutoCloseable {
         if (rawEventBus == null) {
             return;
         }
-        final EventBus eventBus = rawEventBus instanceof PluginEventBus peb ? peb.asRemoteAsync() : rawEventBus;
+        final EventBus eventBus = PythonSdkGatewaySession.asRemoteAsyncEventBus(rawEventBus);
         final List<Registration> registrations = new ArrayList<>(subscribers.size());
         try {
             for (DiscoveredEventSubscriber sub : subscribers) {
@@ -3332,6 +3331,14 @@ public final class PythonHostManager implements AutoCloseable {
         // Synchronize teardown so shutdown callers wait for process exit and IPC cleanup.
         void closeQuietly() {
             closing.set(true);
+            final IllegalStateException workerClosed =
+                    new IllegalStateException("Companion Python worker closed during synchronous callback");
+            for (Map.Entry<Long, PendingCallback> entry : pendingCallbacks.entrySet()) {
+                final PendingCallback pending = entry.getValue();
+                if (pending.worker == this && pendingCallbacks.remove(entry.getKey(), pending)) {
+                    pending.future.completeExceptionally(workerClosed);
+                }
+            }
             synchronized (closeLock) {
                 if (closeCompleted) {
                     return;

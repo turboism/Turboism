@@ -181,12 +181,12 @@ final class PythonEventAffinityAndGovernanceIntegrationTest {
 
                 OUT = Path(%s)
 
-                @subscribe_event(BackupLifecycleEvent.Before, priority="LOW")
+                @subscribe_event(BackupLifecycleEvent.On, priority="LOW")
                 def a_low_handler(event):
                     with OUT.open("a", encoding="utf-8") as fh:
                         fh.write("LOW\\n")
 
-                @subscribe_event(BackupLifecycleEvent.Before, priority="HIGH")
+                @subscribe_event(BackupLifecycleEvent.On, priority="HIGH")
                 def z_high_handler(event):
                     with OUT.open("a", encoding="utf-8") as fh:
                         fh.write("HIGH\\n")
@@ -210,7 +210,7 @@ final class PythonEventAffinityAndGovernanceIntegrationTest {
             host.enablePlugin(session);
             owner.activate();
 
-            broker.publishRuntime(new BackupLifecycleEvent.Before("order-check"));
+            broker.publishRuntime(new BackupLifecycleEvent.On(List.of()));
 
             // Wait for both lines to appear via bounded wait on file content.
             final long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
@@ -291,7 +291,8 @@ final class PythonEventAffinityAndGovernanceIntegrationTest {
                                     null,
                                     "Event subscriber failed: event=" + failure.eventType()
                                             + " exception=" + failure.exceptionType()
-                                            + " advised=" + failure.advised(),
+                                            + " advised=" + failure.advised()
+                                            + (failure.message() != null ? " message=" + failure.message() : ""),
                                     null,
                                     1L));
                     failedLatch.countDown();
@@ -330,11 +331,11 @@ final class PythonEventAffinityAndGovernanceIntegrationTest {
 
                 LOG = Path(%s)
 
-                @subscribe_event(BackupLifecycleEvent.Before)
+                @subscribe_event(BackupLifecycleEvent.On)
                 def on_backup_fail(event):
-                    raise ValueError("bad payload: " + event.trigger)
+                    raise ValueError("bad payload: fail-1")
 
-                @subscribe_event(CubismOperationLifecycleEvent.Before)
+                @subscribe_event(CubismOperationLifecycleEvent.On)
                 def on_op_non_critical(event):
                     seq = event.operation.sequence
                     # Sequences 100..199 simulate slow callbacks; 200+ are fast.
@@ -343,7 +344,7 @@ final class PythonEventAffinityAndGovernanceIntegrationTest {
                     with LOG.open("a", encoding="utf-8") as fh:
                         fh.write("op:" + str(seq) + "\\n")
 
-                @subscribe_event(PluginLifecycleEvent.Before)
+                @subscribe_event(PluginLifecycleEvent.On)
                 def on_critical_lifecycle(event):
                     if event.plugin_id.startswith("slow"):
                         time.sleep(0.65)
@@ -370,7 +371,7 @@ final class PythonEventAffinityAndGovernanceIntegrationTest {
             owner.activate();
 
             // 1. Failing async Python subscriber records EVENT_SUBSCRIBER_FAILED with Python ValueError type.
-            broker.publishRuntime(new BackupLifecycleEvent.Before("fail-1"));
+            broker.publishRuntime(new BackupLifecycleEvent.On(List.of()));
             assertTrue(failedLatch.await(10, TimeUnit.SECONDS), "Expected EVENT_SUBSCRIBER_FAILED record");
             final List<RuntimeFailure> failureSnapshot =
                     failureCollector.snapshot().eventFailures();
@@ -379,8 +380,9 @@ final class PythonEventAffinityAndGovernanceIntegrationTest {
                             .anyMatch(f -> f.code().equals("EVENT_SUBSCRIBER_FAILED")
                                     && f.pluginId().equals("test.async.governance")
                                     && f.operationId().equals("event.subscribe")
-                                    && f.message().contains("exception=ValueError")),
-                    () -> "Expected EVENT_SUBSCRIBER_FAILED with ValueError in " + failureSnapshot);
+                                    && f.message().contains("exception=ValueError")
+                                    && f.message().contains("bad payload: fail-1")),
+                    () -> "Expected EVENT_SUBSCRIBER_FAILED with ValueError and detail message in " + failureSnapshot);
 
             // 2. Two slow deliveries followed by fast deliveries must reset the slow streak (no quarantine).
             publishOp(broker, 101L);
@@ -430,14 +432,14 @@ final class PythonEventAffinityAndGovernanceIntegrationTest {
                     Files.readAllLines(logFile).contains("op:202"),
                     "Quarantined non-critical route must drop subsequent events");
 
-            // 5. Critical event (PluginLifecycleEvent.Before) is still delivered even after 3 slow deliveries.
+            // 5. Critical event (PluginLifecycleEvent.On) is still delivered even after 3 slow deliveries.
             for (int i = 1; i <= 3; i++) {
                 broker.publishRuntime(
-                        new PluginLifecycleEvent.Before("slow-crit-" + i, i, PluginLifecycleEvent.Phase.ENABLE));
+                        new PluginLifecycleEvent.On("slow-crit-" + i, i, PluginLifecycleEvent.Phase.ENABLE));
                 waitForLine(logFile, "lifecycle:slow-crit-" + i);
             }
             broker.publishRuntime(
-                    new PluginLifecycleEvent.Before("crit-still-delivered", 4L, PluginLifecycleEvent.Phase.ENABLE));
+                    new PluginLifecycleEvent.On("crit-still-delivered", 4L, PluginLifecycleEvent.Phase.ENABLE));
             waitForLine(logFile, "lifecycle:crit-still-delivered");
 
             // 6. Resetting quarantined routes returns accurate count and restores non-critical delivery.
@@ -463,7 +465,7 @@ final class PythonEventAffinityAndGovernanceIntegrationTest {
                 CubismOperationOrigin.UNDO,
                 java.util.Optional.empty(),
                 java.util.Optional.empty());
-        broker.publishRuntime(new CubismOperationLifecycleEvent.Before(op));
+        broker.publishRuntime(new CubismOperationLifecycleEvent.On(op));
     }
 
     private static void waitForLine(final Path file, final String expectedLine) throws Exception {

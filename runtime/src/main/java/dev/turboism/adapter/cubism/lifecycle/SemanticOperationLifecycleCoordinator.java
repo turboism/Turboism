@@ -466,8 +466,8 @@ public final class SemanticOperationLifecycleCoordinator implements AutoCloseabl
 
     private static void publishModelUpdateAfter(
             final RuntimeEventBroker broker, final CubismOperationEvent event, final boolean confirmed) {
-        if (confirmed && event.operation() == CubismOperation.UPDATE_MODEL) {
-            broker.publishRuntime(new ModelUpdateEvent.After(event));
+        if (event.operation() == CubismOperation.UPDATE_MODEL) {
+            broker.publishRuntime(new ModelUpdateEvent.After(event, confirmed));
         }
     }
 
@@ -475,7 +475,7 @@ public final class SemanticOperationLifecycleCoordinator implements AutoCloseabl
     private void invokeBefore(final CubismOperationEvent event) {
         for (LifecycleRegistrationSupport.Registration<PluginHooks> registration : registrations.registrations()) {
             final PluginHooks plugin = registration.plugin();
-            if (!plugin.interceptAllowed()) continue;
+            if (!plugin.observeAllowed()) continue;
             for (SemanticOperationHooks hook : plugin.entrypoints()) {
                 try {
                     hook.beforeCubismOperation(event);
@@ -489,29 +489,15 @@ public final class SemanticOperationLifecycleCoordinator implements AutoCloseabl
 
     @SuppressWarnings("deprecation") // Dispatches legacy SemanticOperationHooks in standalone mode
     private void publishCompletion(final CubismOperationEvent event, final boolean confirmed) {
-        for (LifecycleRegistrationSupport.Registration<PluginHooks> registration : registrations.registrations()) {
-            final PluginHooks plugin = registration.plugin();
-            if (!plugin.observeAllowed()) continue;
-            final List<? extends SemanticOperationHooks> hooks = plugin.entrypoints();
-            registrations.submit(registration, event.operation().id(), () -> {
-                for (SemanticOperationHooks hook : hooks) {
-                    if (confirmed) {
-                        try {
-                            hook.onCubismOperationConfirmed(event);
-                        } catch (Throwable failure) {
-                            FatalErrors.rethrowIfFatal(failure);
-                            registrations.logHookFailure(plugin, "onCubismOperationConfirmed", failure);
-                        }
-                    }
-                    try {
-                        hook.afterCubismOperation(event);
-                    } catch (Throwable failure) {
-                        FatalErrors.rethrowIfFatal(failure);
-                        registrations.logHookFailure(plugin, "afterCubismOperation", failure);
-                    }
-                }
-            });
-        }
+        registrations.publishAsync(
+                event.operation().id(),
+                PluginHooks::observeAllowed,
+                PluginHooks::entrypoints,
+                confirmed,
+                "onCubismOperationConfirmed",
+                hook -> hook.onCubismOperationConfirmed(event),
+                "afterCubismOperation",
+                hook -> hook.afterCubismOperation(event));
     }
 
     /** Waits for callbacks already accepted by bounded plugin executors. */

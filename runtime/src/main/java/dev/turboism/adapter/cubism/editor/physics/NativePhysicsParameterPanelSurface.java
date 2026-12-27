@@ -260,6 +260,35 @@ public final class NativePhysicsParameterPanelSurface implements HostPanelSurfac
         }
     }
 
+    /**
+     * Resolves the backing {@code CPhysicsSettingsSourceSet} from the simulator model owner without
+     * scanning group lists or mutating UI state.
+     *
+     * @return the native physics settings source set, or {@code null} when unavailable
+     */
+    public Object resolvePhysicsSettingsSet() {
+        try {
+            final Object model = modelGetter.invoke(attributeOwner);
+            if (model == null) {
+                return null;
+            }
+            final Object modelSource = invoke(model, GET_SOURCE);
+            return modelSource == null ? null : invoke(modelSource, PHYSICS_SETTINGS_SET_GETTER);
+        } catch (Throwable failure) {
+            FatalErrors.rethrowIfFatal(failure);
+            return null;
+        }
+    }
+
+    /**
+     * Reports whether this simulator panel ever became displayable inside a native window.
+     *
+     * @return {@code true} after the panel has been shown in a displayable window hierarchy
+     */
+    public boolean wasDisplayed() {
+        return eventBridge.wasDisplayed();
+    }
+
     @Override
     public void close() {
         if (closed) {

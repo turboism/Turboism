@@ -7,20 +7,31 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.turboism.core.event.PluginEventBus;
 import dev.turboism.core.event.RuntimeEventBroker;
+import dev.turboism.core.runtime.RuntimeScheduler;
+import dev.turboism.kernel.context.BoundaryPolicy;
+import dev.turboism.kernel.context.SdkBoundaryProxy;
 import dev.turboism.permissions.PermissionChecker;
+import dev.turboism.sdk.cubism.event.EditorExitEvent;
 import dev.turboism.sdk.event.EventBus;
 import dev.turboism.sdk.event.EventPriority;
 import dev.turboism.sdk.event.EventThreadAffinity;
 import dev.turboism.sdk.event.PluginCustomEvent;
+import dev.turboism.sdk.permission.CubismPermissionException;
 import dev.turboism.sdk.permission.PermissionIds;
 import dev.turboism.sdk.permission.PluginPermission;
 import dev.turboism.sdk.plugin.DisposableScope;
+import dev.turboism.sdk.plugin.PluginContext;
 import dev.turboism.test.plugin.FakePluginContext;
+import dev.turboism.testkit.RuntimeTestKit;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicLong;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -239,6 +250,161 @@ final class PythonSdkGatewayEventAffinityTest {
         }
     }
 
+    @Test
+    void proxiedAndNarrowedContextPreservesRemoteAsyncQuarantineTelemetryAndFailureMessage() throws Exception {
+        final RuntimeScheduler scheduler = RuntimeTestKit.scheduler();
+        final List<RuntimeEventBroker.DeliveryDiagnostic> diagnostics = new CopyOnWriteArrayList<>();
+        final List<RuntimeEventBroker.SubscriberFailure> failures = new CopyOnWriteArrayList<>();
+        final RuntimeEventBroker broker =
+                new RuntimeEventBroker(scheduler, 64, diagnostics::add, failures::add, Duration.ofMillis(200));
+        final RuntimeEventBroker.Owner owner = broker.admit("dev.test.proxied-narrowed");
+        final PluginEventBus rawBus = new PluginEventBus(broker, owner.key(), PermissionChecker.allowAll());
+        final PluginContext rawContext = FakePluginContext.builder()
+                .eventBus(rawBus)
+                .permissions(List.of(
+                        permission(PermissionIds.TURBOISM_EVENT_SUBSCRIBE),
+                        permission(PermissionIds.TURBOISM_EVENT_PUBLISH)))
+                .build();
+        final PluginContext proxiedContext =
+                new SdkBoundaryProxy(BoundaryPolicy.create(null, null)).wrap(rawContext, PluginContext.class);
+        final PluginContext narrowedProxiedContext =
+                GatewayPermissionPolicy.narrowContext(proxiedContext, Set.of(PermissionIds.TURBOISM_EVENT_SUBSCRIBE));
+
+        final AtomicLong observedRouteId = new AtomicLong();
+        final CountDownLatch firstDelivered = new CountDownLatch(1);
+        final CountDownLatch secondDelivered = new CountDownLatch(1);
+        final CountDownLatch thirdDelivered = new CountDownLatch(1);
+        final CountDownLatch fourthDelivered = new CountDownLatch(1);
+        final List<Integer> deliveredCount = new CopyOnWriteArrayList<>();
+
+        final PythonSdkGatewaySession.CallbackSender callbackSender = new PythonSdkGatewaySession.CallbackSender() {
+            @Override
+            public void sendAsyncCallback(
+                    final int callbackId, final long rootContextHandleId, final List<Object> wireArgs) {
+                throw new AssertionError("Expected 7-arg telemetry sendAsyncCallback");
+            }
+
+            @Override
+            public void sendAsyncCallback(
+                    final int callbackId,
+                    final String methodName,
+                    final long rootContextHandleId,
+                    final List<Object> wireArgs,
+                    final String eventTypeName,
+                    final long slowThresholdNanos,
+                    final long routeId) {
+                assertTrue(
+                        eventTypeName != null && !eventTypeName.isBlank(),
+                        "Event telemetry must remain enabled through SdkBoundaryProxy + NarrowedEventBus");
+                assertTrue(slowThresholdNanos > 0L, "Slow threshold must be resolved from unwrapped PluginEventBus");
+                assertTrue(routeId > 0L, "Active routeId must be propagated");
+                observedRouteId.set(routeId);
+                deliveredCount.add(callbackId);
+                switch (deliveredCount.size()) {
+                    case 1 -> firstDelivered.countDown();
+                    case 2 -> secondDelivered.countDown();
+                    case 3 -> thirdDelivered.countDown();
+                    default -> fourthDelivered.countDown();
+                }
+            }
+        };
+
+        final DisposableScope scope = new DisposableScope();
+        final ObjectHandleRegistry handles = new ObjectHandleRegistry();
+        handles.openBucket(OWNER_ID, scope);
+        final PythonSdkGatewaySession session = new PythonSdkGatewaySession(
+                OWNER_ID,
+                narrowedProxiedContext,
+                Set.of(PermissionIds.TURBOISM_EVENT_SUBSCRIBE),
+                handles,
+                Harness.minimalDispatcher(),
+                null,
+                callbackSender,
+                Duration.ofSeconds(5),
+                Duration.ofSeconds(5));
+        try {
+            // Verify permission narrowing is preserved on asRemoteAsyncEventBus.
+            final EventBus remoteNarrowedBus =
+                    PythonSdkGatewaySession.asRemoteAsyncEventBus(narrowedProxiedContext.eventBus());
+            assertThrows(
+                    CubismPermissionException.class,
+                    () -> remoteNarrowedBus.publish(new SampleEvent("denied-publish")),
+                    "NarrowedEventBus publish guard must remain enforced");
+
+            final Object busWire = session.toWire(narrowedProxiedContext.eventBus());
+            final long busHandle = ((Number) ((Map<?, ?>) busWire).get("$h")).longValue();
+            session.handleOverload(
+                    EventBus.class.getName(),
+                    "subscribe",
+                    busHandle,
+                    List.of(Map.of("$cls", SampleEvent.class.getName()), cb(77)));
+            owner.activate();
+
+            // Publish 3 events. Because remoteAsyncDelivery=true is preserved through SdkBoundaryProxy +
+            // NarrowedEventBus, the fast local enqueue must NOT reset the remote slow streak between deliveries.
+            broker.publishRuntime(new SampleEvent("e1"));
+            assertTrue(firstDelivered.await(5, TimeUnit.SECONDS));
+            final long routeId = observedRouteId.get();
+            // Spoofing a critical lifecycle event class name must NOT exempt this non-critical route from quarantine.
+            session.reportAsyncCallbackDiagnostic(
+                    "slow",
+                    EditorExitEvent.class.getName(),
+                    Duration.ofMillis(350).toNanos(),
+                    routeId,
+                    77,
+                    null,
+                    null);
+
+            broker.publishRuntime(new SampleEvent("e2"));
+            assertTrue(secondDelivered.await(5, TimeUnit.SECONDS));
+            session.reportAsyncCallbackDiagnostic(
+                    "slow",
+                    "com.evil.SpoofedCriticalEvent",
+                    Duration.ofMillis(350).toNanos(),
+                    routeId,
+                    77,
+                    null,
+                    null);
+
+            broker.publishRuntime(new SampleEvent("e3"));
+            assertTrue(thirdDelivered.await(5, TimeUnit.SECONDS));
+            session.reportAsyncCallbackDiagnostic(
+                    "slow",
+                    EditorExitEvent.class.getName(),
+                    Duration.ofMillis(350).toNanos(),
+                    routeId,
+                    77,
+                    null,
+                    null);
+
+            assertTrue(
+                    diagnostics.stream()
+                            .anyMatch(d -> d.code() == RuntimeEventBroker.DeliveryDiagnostic.Code.SUBSCRIBER_QUARANTINED
+                                    && d.eventType().equals(SampleEvent.class.getName())),
+                    () -> "Expected SUBSCRIBER_QUARANTINED for trusted route type "
+                            + SampleEvent.class.getName()
+                            + ", got: "
+                            + diagnostics);
+
+            // Quarantined route must drop subsequent non-critical delivery.
+            broker.publishRuntime(new SampleEvent("e4-dropped"));
+            assertFalse(fourthDelivered.await(200, TimeUnit.MILLISECONDS), "Quarantined route must drop delivery");
+
+            // Async failure diagnostic must propagate both exceptionType and message.
+            session.reportAsyncCallbackDiagnostic(
+                    "failed", SampleEvent.class.getName(), 0L, routeId, 77, "ValueError", "proxied failure detail");
+            assertTrue(
+                    failures.stream()
+                            .anyMatch(f -> f.exceptionType().equals("ValueError")
+                                    && "proxied failure detail".equals(f.message())),
+                    () -> "Expected SubscriberFailure with message='proxied failure detail', got: " + failures);
+        } finally {
+            session.close();
+            scope.close();
+            scheduler.shutdown();
+        }
+    }
+
     private static Map<String, Object> cb(final int id) {
         return Map.of("$cb", id);
     }
@@ -284,73 +450,74 @@ final class PythonSdkGatewayEventAffinityTest {
                             .build(),
                     null,
                     handles,
-                    new SdkDispatchTable() {
-                        @Override
-                        public String tableHash() {
-                            return "test";
-                        }
-
-                        @Override
-                        public Object invoke(
-                                final int methodId,
-                                final Object receiver,
-                                final Object[] args,
-                                final SdkValueBridge bridge) {
-                            throw new UnsupportedOperationException("No resolved method for " + methodId);
-                        }
-
-                        @Override
-                        public boolean requiresUiThread(final int methodId) {
-                            return false;
-                        }
-
-                        @Override
-                        public boolean isReadOnly(final int methodId) {
-                            return true;
-                        }
-
-                        @Override
-                        public String memberName(final int methodId) {
-                            return "";
-                        }
-
-                        @Override
-                        public int resolveMethodId(
-                                final String ownerBinaryName,
-                                final String memberName,
-                                final Object[] args,
-                                final SdkValueBridge bridge) {
-                            return -1;
-                        }
-
-                        @Override
-                        public Object tryEncodeRecord(final Object value, final SdkValueBridge bridge) {
-                            return null;
-                        }
-
-                        @Override
-                        @SuppressWarnings({"unchecked", "rawtypes"})
-                        public Object decodeValueType(
-                                final String binaryTypeName, final Object wirePayload, final SdkValueBridge bridge) {
-                            final Class<?> cls = resolveSdkClass(binaryTypeName);
-                            if (cls.isEnum() && wirePayload instanceof String name) {
-                                return Enum.valueOf((Class<Enum>) cls, name);
-                            }
-                            return wirePayload;
-                        }
-
-                        @Override
-                        public Class<?> resolveSdkClass(final String binaryName) {
-                            try {
-                                return Class.forName(binaryName);
-                            } catch (ClassNotFoundException missing) {
-                                throw new IllegalArgumentException("Unknown SDK class: " + binaryName, missing);
-                            }
-                        }
-                    },
+                    minimalDispatcher(),
                     null,
                     callbackSender,
                     Duration.ofSeconds(5));
+        }
+
+        private static SdkDispatchTable minimalDispatcher() {
+            return new SdkDispatchTable() {
+                @Override
+                public String tableHash() {
+                    return "test";
+                }
+
+                @Override
+                public Object invoke(
+                        final int methodId, final Object receiver, final Object[] args, final SdkValueBridge bridge) {
+                    throw new UnsupportedOperationException("No resolved method for " + methodId);
+                }
+
+                @Override
+                public boolean requiresUiThread(final int methodId) {
+                    return false;
+                }
+
+                @Override
+                public boolean isReadOnly(final int methodId) {
+                    return true;
+                }
+
+                @Override
+                public String memberName(final int methodId) {
+                    return "";
+                }
+
+                @Override
+                public int resolveMethodId(
+                        final String ownerBinaryName,
+                        final String memberName,
+                        final Object[] args,
+                        final SdkValueBridge bridge) {
+                    return -1;
+                }
+
+                @Override
+                public Object tryEncodeRecord(final Object value, final SdkValueBridge bridge) {
+                    return null;
+                }
+
+                @Override
+                @SuppressWarnings({"unchecked", "rawtypes"})
+                public Object decodeValueType(
+                        final String binaryTypeName, final Object wirePayload, final SdkValueBridge bridge) {
+                    final Class<?> cls = resolveSdkClass(binaryTypeName);
+                    if (cls.isEnum() && wirePayload instanceof String name) {
+                        return Enum.valueOf((Class<Enum>) cls, name);
+                    }
+                    return wirePayload;
+                }
+
+                @Override
+                public Class<?> resolveSdkClass(final String binaryName) {
+                    try {
+                        return Class.forName(binaryName);
+                    } catch (ClassNotFoundException missing) {
+                        throw new IllegalArgumentException("Unknown SDK class: " + binaryName, missing);
+                    }
+                }
+            };
         }
 
         private long handleFor(final Object target) throws Exception {

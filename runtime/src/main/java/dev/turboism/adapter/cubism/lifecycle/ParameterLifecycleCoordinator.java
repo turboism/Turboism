@@ -19,7 +19,8 @@ public final class ParameterLifecycleCoordinator implements AutoCloseable {
     private static final ThreadLocal<Integer> AMBIENT_TRANSACTION_DEPTH = ThreadLocal.withInitial(() -> 0);
 
     private final LifecycleRegistrationSupport<PluginHooks> registrations;
-    private final ThreadLocal<Boolean> parameterWriteActive = ThreadLocal.withInitial(() -> false);
+    private final LifecycleReentrancyGuard writeGuard =
+            new LifecycleReentrancyGuard("Recursive Cubism parameter set-value lifecycle is not allowed.");
     private final ThreadLocal<NativeInvocation> nativeInvocation = new ThreadLocal<>();
 
     public ParameterLifecycleCoordinator() {
@@ -91,15 +92,7 @@ public final class ParameterLifecycleCoordinator implements AutoCloseable {
     public void setValue(final Parameter parameter, final float requestedValue, final Consumer<Float> nativeOperation) {
         Objects.requireNonNull(parameter, "parameter");
         Objects.requireNonNull(nativeOperation, "nativeOperation");
-        if (parameterWriteActive.get()) {
-            throw new IllegalStateException("Recursive Cubism parameter set-value lifecycle is not allowed.");
-        }
-        parameterWriteActive.set(true);
-        try {
-            setValueGuarded(parameter, requestedValue, nativeOperation);
-        } finally {
-            parameterWriteActive.remove();
-        }
+        writeGuard.runGuarded(() -> setValueGuarded(parameter, requestedValue, nativeOperation));
     }
 
     /**
@@ -112,16 +105,16 @@ public final class ParameterLifecycleCoordinator implements AutoCloseable {
     boolean nativeWriteObservable() {
         final RuntimeEventBroker broker = registrations.eventBroker();
         if (broker != null) {
-            return broker.hasObserversFor(ParameterValueEvent.Before.class)
-                    || broker.hasObserversFor(ParameterValueEvent.On.class)
-                    || broker.hasObserversFor(ParameterValueEvent.After.class);
+            return LifecycleRegistrationSupport.isObserved(broker, ParameterValueEvent.Before.class)
+                    || LifecycleRegistrationSupport.isObserved(broker, ParameterValueEvent.On.class)
+                    || LifecycleRegistrationSupport.isObserved(broker, ParameterValueEvent.After.class);
         }
-        return !registrations.registrations().isEmpty();
+        return registrations.hasRegistrations();
     }
 
     NativeInvocation beginNative(final Parameter parameter, final float requestedValue) {
         Objects.requireNonNull(parameter, "parameter");
-        if (parameterWriteActive.get()) {
+        if (writeGuard.isActive()) {
             final NativeInvocation correlated =
                     new NativeInvocation(parameter, requestedValue, parameter.getValue(), true, false);
             nativeInvocation.set(correlated);
@@ -171,7 +164,7 @@ public final class ParameterLifecycleCoordinator implements AutoCloseable {
             final Parameter parameter, final float requestedValue) {
         final RuntimeEventBroker broker = registrations.eventBroker();
         if (broker != null) {
-            if (!broker.hasObserversFor(ParameterValueEvent.Before.class)) {
+            if (!LifecycleRegistrationSupport.isObserved(broker, ParameterValueEvent.Before.class)) {
                 return new RuntimeEventBroker.TransformResult<>(requestedValue, java.util.Optional.empty());
             }
             final Parameter detached = DetachedParameter.capture(parameter, parameter.getValue());
@@ -181,17 +174,7 @@ public final class ParameterLifecycleCoordinator implements AutoCloseable {
                     candidate -> {
                         final ParameterValueEvent.Before.Callback callback =
                                 ParameterValueEvent.Before.openCallback(detached, requestedValue, candidate);
-                        return new RuntimeEventBroker.TransformCallback() {
-                            @Override
-                            public ParameterValueEvent.Before event() {
-                                return callback.event();
-                            }
-
-                            @Override
-                            public void close() {
-                                callback.close();
-                            }
-                        };
+                        return LifecycleRegistrationSupport.transformCallback(callback::event, callback::close);
                     },
                     event -> ((ParameterValueEvent.Before) event).value());
         }
@@ -258,8 +241,9 @@ public final class ParameterLifecycleCoordinator implements AutoCloseable {
         final boolean changed = Float.compare(oldValue, finalValue) != 0;
         final RuntimeEventBroker broker = registrations.eventBroker();
         if (broker != null) {
-            final boolean hasOn = changed && broker.hasObserversFor(ParameterValueEvent.On.class);
-            final boolean hasAfter = broker.hasObserversFor(ParameterValueEvent.After.class);
+            final boolean hasOn =
+                    changed && LifecycleRegistrationSupport.isObserved(broker, ParameterValueEvent.On.class);
+            final boolean hasAfter = LifecycleRegistrationSupport.isObserved(broker, ParameterValueEvent.After.class);
             if (!hasOn && !hasAfter) {
                 return;
             }
@@ -278,31 +262,15 @@ public final class ParameterLifecycleCoordinator implements AutoCloseable {
     @SuppressWarnings("deprecation") // Dispatches legacy ParameterHooks in standalone mode
     private void publishLegacyCompletion(
             final Parameter parameter, final float oldValue, final float finalValue, final boolean changed) {
-        for (LifecycleRegistrationSupport.Registration<PluginHooks> registration : registrations.registrations()) {
-            final PluginHooks plugin = registration.plugin();
-            if (!plugin.observeAllowed()) {
-                continue;
-            }
-            final List<? extends ParameterHooks> entrypoints = plugin.entrypoints();
-            registrations.submit(registration, OPERATION_ID, () -> {
-                for (ParameterHooks hook : entrypoints) {
-                    if (changed) {
-                        try {
-                            hook.onParameterValueChanged(parameter, oldValue, finalValue);
-                        } catch (Throwable failure) {
-                            FatalErrors.rethrowIfFatal(failure);
-                            registrations.logHookFailure(plugin, "onParameterValueChanged", failure);
-                        }
-                    }
-                    try {
-                        hook.afterSetParameterValue(parameter, finalValue);
-                    } catch (Throwable failure) {
-                        FatalErrors.rethrowIfFatal(failure);
-                        registrations.logHookFailure(plugin, "afterSetParameterValue", failure);
-                    }
-                }
-            });
-        }
+        registrations.publishAsync(
+                OPERATION_ID,
+                PluginHooks::observeAllowed,
+                PluginHooks::entrypoints,
+                changed,
+                "onParameterValueChanged",
+                hook -> hook.onParameterValueChanged(parameter, oldValue, finalValue),
+                "afterSetParameterValue",
+                hook -> hook.afterSetParameterValue(parameter, finalValue));
     }
 
     /** Waits for callbacks already accepted by the bounded plugin executors. */

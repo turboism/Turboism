@@ -47,11 +47,6 @@ from sdk_api_compat_java import DEPRECATED_DESCRIPTOR, decode_encoded_string
 
 SDK_PREFIX = "dev/turboism/sdk/"
 EXCLUDED_PREFIXES = ("dev/turboism/sdk/ui/window/",)
-# GeneratedSdkDispatcher.java is one class file, so its constant pool sits just under the JVM's
-# 65_535-entry ceiling (64_161 entries at the time of writing). Types that only carry live
-# host-thread editing state are therefore kept off the Python gateway surface until the generator
-# splits the dispatcher across classes; the Java SDK surface keeps them in full.
-GATEWAY_DEFERRED_PREFIXES = ("dev/turboism/sdk/cubism/animation/",)
 FORBIDDEN_DESCRIPTOR_TOKENS = (
     "Ljavax/swing/",
     "Ljava/awt/",
@@ -868,6 +863,38 @@ class AdmittedConstant:
     deprecated_for_removal: bool = False
 
 
+_EVENT_DELIVERY_DESCRIPTOR = "Ldev/turboism/sdk/event/TurboismEvent$Delivery;"
+_EVENT_DELIVERY_MODE_DESCRIPTOR = "Ldev/turboism/sdk/event/TurboismEvent$DeliveryMode;"
+_VALID_EVENT_DELIVERY_MODES: frozenset[str] = frozenset(
+    {
+        "ASYNC",
+        "SYNCHRONOUS_OBSERVATION",
+        "SYNCHRONOUS_LIFECYCLE_BARRIER",
+        "SYNCHRONOUS_INTERCEPT",
+    }
+)
+
+
+def _extract_event_delivery_mode(attributes: Attributes) -> str | None:
+    """Return declared TurboismEvent.DeliveryMode constant name from bytecode annotations."""
+    prefix = f"enum:{len(_EVENT_DELIVERY_MODE_DESCRIPTOR)}:{_EVENT_DELIVERY_MODE_DESCRIPTOR}:"
+    for ann in attributes.visible_annotations:
+        if ann.descriptor != _EVENT_DELIVERY_DESCRIPTOR:
+            continue
+        for attr_name, enc_val in ann.pairs:
+            if attr_name == "value" and enc_val.startswith(prefix):
+                rest = enc_val[len(prefix) :]
+                const_name = (
+                    decode_encoded_string(rest)
+                    if rest.startswith("string:")
+                    else rest.partition(":")[2]
+                )
+                if const_name in _VALID_EVENT_DELIVERY_MODES:
+                    return const_name
+                raise ValueError(f"Unsupported @TurboismEvent.Delivery value: {enc_val!r}")
+    return None
+
+
 def _extract_deprecation(attributes: Attributes) -> tuple[bool, str, bool]:
     """Return ``(is_deprecated, since, for_removal)`` from JVM bytecode annotations."""
     for ann in attributes.visible_annotations:
@@ -1010,7 +1037,7 @@ def is_admitted_class(info: ClassInfo, by_name: dict[str, ClassInfo]) -> bool:
         return False
     if info.name.endswith("/package-info") or info.name.endswith("/module-info"):
         return False
-    if any(info.name.startswith(p) for p in EXCLUDED_PREFIXES + GATEWAY_DEFERRED_PREFIXES):
+    if any(info.name.startswith(p) for p in EXCLUDED_PREFIXES):
         return False
     if info.access & (ACC_SYNTHETIC | ACC_ANNOTATION):
         return False
@@ -3799,6 +3826,7 @@ def render_python_sdk_package(
     # Emit compact dispatch-table fingerprint, canonical member keys, and admitted TurboismEvent types
     table_hash = compute_dispatch_table_hash(members)
     event_types = _collect_turboism_event_types(admitted_by_name)
+    event_delivery_modes = _collect_event_delivery_modes(admitted_by_name, event_types)
     dispatch_table_lines = [
         '"""Build-time generated dispatch table fingerprint and canonical member keys."""',
         "from __future__ import annotations",
@@ -3810,6 +3838,9 @@ def render_python_sdk_package(
         "EVENT_TYPES: frozenset[str] = frozenset((",
         *[f"    {et!r}," for et in event_types],
         "))",
+        "EVENT_DELIVERY_MODES: dict[str, str] = {",
+        *[f"    {et!r}: {mode!r}," for et, mode in event_delivery_modes.items()],
+        "}",
         "",
     ]
     (pkg_root / "_dispatch_table.py").write_text("\n".join(dispatch_table_lines), encoding="utf-8")
@@ -3866,6 +3897,35 @@ def _collect_turboism_event_types(
     ]
     event_types.sort()
     return tuple(event_types)
+
+
+def _collect_event_delivery_modes(
+    admitted_by_name: dict[str, ClassInfo],
+    event_types: tuple[str, ...],
+) -> dict[str, str]:
+    """Extract declared @TurboismEvent.Delivery modes for all concrete admitted SDK event types."""
+    modes: dict[str, str] = {}
+    missing: list[str] = []
+    for binary_name in event_types:
+        internal_name = binary_name.replace(".", "/")
+        if internal_name in _TURBOISM_EVENT_ROOTS:
+            continue
+        cls = admitted_by_name.get(internal_name)
+        if cls is None:
+            continue
+        if cls.access & (ACC_INTERFACE | ACC_ABSTRACT):
+            continue
+        mode = _extract_event_delivery_mode(cls.attributes)
+        if mode is None:
+            missing.append(binary_name)
+        else:
+            modes[binary_name] = mode
+    if missing:
+        raise ValueError(
+            "Concrete SDK TurboismEvent classes missing @TurboismEvent.Delivery: "
+            + ", ".join(missing)
+        )
+    return modes
 
 
 def _resolve_base_expr(
