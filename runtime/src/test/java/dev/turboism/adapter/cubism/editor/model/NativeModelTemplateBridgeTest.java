@@ -162,6 +162,7 @@ class NativeModelTemplateBridgeTest {
 
             final Class<?> appClass = Class.forName("com.live2d.cubism.CEAppCtrl", true, loader);
             final Field modeField = appClass.getField("SAVE_MODE");
+            final Field thumbModeField = appClass.getField("THUMB_MODE");
             final Field editingField = appClass.getField("IS_EDITING");
             final Field hasViewField = appClass.getField("HAS_VIEW");
 
@@ -169,6 +170,7 @@ class NativeModelTemplateBridgeTest {
                 try {
                     // 1. Single-file export writes non-empty .cmo3 and no companion files
                     modeField.set(null, "SUCCESS");
+                    thumbModeField.set(null, "SUCCESS");
                     editingField.setBoolean(null, false);
                     hasViewField.setBoolean(null, true);
                     final Path singleFile = outDir.resolve("solo.cmo3");
@@ -177,6 +179,7 @@ class NativeModelTemplateBridgeTest {
                     assertTrue(Files.size(singleFile) > 0L);
                     assertFalse(Files.exists(outDir.resolve("thumbnail.png")));
                     assertFalse(Files.exists(outDir.resolve("solo.json")));
+                    assertNoTempExportFiles(outDir);
 
                     // 2. Bundle export writes .cmo3, thumbnail.png, and <name>.json
                     final Path bundleModel = bundleDir.resolve("hero.cmo3");
@@ -193,27 +196,80 @@ class NativeModelTemplateBridgeTest {
                     assertTrue(metaJson.contains("\"Name\":\"hero\""));
                     assertTrue(metaJson.contains("\"BaseModel\":\"hero.cmo3\""));
                     assertTrue(metaJson.contains("\"Thumbnail\":\"thumbnail.png\""));
+                    assertNoTempExportFiles(bundleDir);
 
-                    // 3. saveModel returning false throws UncheckedIOException
+                    // 2b. Bundle re-export when thumbnail rendering fails deletes stale prior thumbnail.png
+                    thumbModeField.set(null, "FAIL");
+                    bridge.exportTemplate(NativeModelTemplateBridge.ExportTarget.bundle(
+                            bundleModel, "hero", bundleThumb, bundleMeta));
+                    assertTrue(Files.isRegularFile(bundleModel));
+                    assertFalse(Files.exists(bundleThumb), "Stale thumbnail.png must be removed when render fails");
+                    final String updatedMetaJson = Files.readString(bundleMeta, StandardCharsets.UTF_8);
+                    assertTrue(updatedMetaJson.contains("\"Thumbnail\":\"\""));
+                    assertNoTempExportFiles(bundleDir);
+                    thumbModeField.set(null, "SUCCESS");
+
+                    // 3. saveModel returning false throws UncheckedIOException and leaves no partial/temp files
                     modeField.set(null, "RETURN_FALSE");
+                    final Path falseFile = outDir.resolve("false.cmo3");
                     assertThrows(
                             UncheckedIOException.class,
-                            () -> bridge.exportTemplate(
-                                    NativeModelTemplateBridge.ExportTarget.singleFile(outDir.resolve("false.cmo3"))));
+                            () -> bridge.exportTemplate(NativeModelTemplateBridge.ExportTarget.singleFile(falseFile)));
+                    assertFalse(Files.exists(falseFile));
+                    assertNoTempExportFiles(outDir);
 
-                    // 4. saveModel writing 0 bytes throws UncheckedIOException
+                    // 4. saveModel writing 0 bytes throws UncheckedIOException and preserves existing target
                     modeField.set(null, "EMPTY_FILE");
+                    final Path existingFile = outDir.resolve("existing.cmo3");
+                    Files.writeString(existingFile, "ORIGINAL-CMO3", StandardCharsets.UTF_8);
                     assertThrows(
                             UncheckedIOException.class,
                             () -> bridge.exportTemplate(
-                                    NativeModelTemplateBridge.ExportTarget.singleFile(outDir.resolve("empty.cmo3"))));
+                                    NativeModelTemplateBridge.ExportTarget.singleFile(existingFile)));
+                    assertEquals("ORIGINAL-CMO3", Files.readString(existingFile, StandardCharsets.UTF_8));
+                    assertNoTempExportFiles(outDir);
 
-                    // 5. saveModel throwing RuntimeException throws UncheckedIOException
+                    // 4b. saveModel writing partial bytes before failing preserves existing target and cleans temp
+                    modeField.set(null, "PARTIAL_THEN_IO_EXCEPTION");
+                    assertThrows(
+                            UncheckedIOException.class,
+                            () -> bridge.exportTemplate(
+                                    NativeModelTemplateBridge.ExportTarget.singleFile(existingFile)));
+                    assertEquals("ORIGINAL-CMO3", Files.readString(existingFile, StandardCharsets.UTF_8));
+                    assertNoTempExportFiles(outDir);
+
+                    // 5. saveModel throwing RuntimeException, checked IOException, or non-IO checked Exception
+                    //    all map to UncheckedIOException (FAILED), never UnsupportedOperationException (UNAVAILABLE)
                     modeField.set(null, "THROW");
                     assertThrows(
                             UncheckedIOException.class,
                             () -> bridge.exportTemplate(
                                     NativeModelTemplateBridge.ExportTarget.singleFile(outDir.resolve("throw.cmo3"))));
+                    modeField.set(null, "THROW_IO_EXCEPTION");
+                    assertThrows(
+                            UncheckedIOException.class,
+                            () -> bridge.exportTemplate(NativeModelTemplateBridge.ExportTarget.singleFile(
+                                    outDir.resolve("io-throw.cmo3"))));
+                    modeField.set(null, "THROW_CHECKED_EXCEPTION");
+                    assertThrows(
+                            UncheckedIOException.class,
+                            () -> bridge.exportTemplate(NativeModelTemplateBridge.ExportTarget.singleFile(
+                                    outDir.resolve("checked-throw.cmo3"))));
+                    assertNoTempExportFiles(outDir);
+
+                    // 5b. Failed bundle save preserves existing bundle files intact
+                    Files.writeString(bundleModel, "PREV-MODEL", StandardCharsets.UTF_8);
+                    Files.writeString(bundleThumb, "PREV-THUMB", StandardCharsets.UTF_8);
+                    Files.writeString(bundleMeta, "PREV-META", StandardCharsets.UTF_8);
+                    modeField.set(null, "PARTIAL_THEN_IO_EXCEPTION");
+                    assertThrows(
+                            UncheckedIOException.class,
+                            () -> bridge.exportTemplate(NativeModelTemplateBridge.ExportTarget.bundle(
+                                    bundleModel, "hero", bundleThumb, bundleMeta)));
+                    assertEquals("PREV-MODEL", Files.readString(bundleModel, StandardCharsets.UTF_8));
+                    assertEquals("PREV-THUMB", Files.readString(bundleThumb, StandardCharsets.UTF_8));
+                    assertEquals("PREV-META", Files.readString(bundleMeta, StandardCharsets.UTF_8));
+                    assertNoTempExportFiles(bundleDir);
 
                     // 6. Active Undo/edit mode throws IllegalStateException
                     modeField.set(null, "SUCCESS");
@@ -284,6 +340,7 @@ class NativeModelTemplateBridgeTest {
                                 + "import com.live2d.cubism.view.context.CEViewContext_ModelingView;\n"
                                 + "public final class CEAppCtrl {\n"
                                 + "    public static String SAVE_MODE = \"SUCCESS\";\n"
+                                + "    public static String THUMB_MODE = \"SUCCESS\";\n"
                                 + "    public static boolean IS_EDITING = false;\n"
                                 + "    public static boolean HAS_VIEW = true;\n"
                                 + "    public static final Companion Companion = new Companion();\n"
@@ -336,9 +393,19 @@ class NativeModelTemplateBridgeTest {
                                 + "        }\n"
                                 + "    }\n"
                                 + "    public static final class Source {\n"
-                                + "        public boolean saveModel(File target, boolean backup) throws IOException {\n"
+                                + "        public boolean saveModel(File target, boolean backup) throws Exception {\n"
                                 + "            if (\"RETURN_FALSE\".equals(CEAppCtrl.SAVE_MODE)) { return false; }\n"
                                 + "            if (\"THROW\".equals(CEAppCtrl.SAVE_MODE)) { throw new IllegalArgumentException(\"boom\"); }\n"
+                                + "            if (\"THROW_IO_EXCEPTION\".equals(CEAppCtrl.SAVE_MODE)) {\n"
+                                + "                throw new IOException(\"disk full\");\n"
+                                + "            }\n"
+                                + "            if (\"THROW_CHECKED_EXCEPTION\".equals(CEAppCtrl.SAVE_MODE)) {\n"
+                                + "                throw new Exception(\"checked host failure\");\n"
+                                + "            }\n"
+                                + "            if (\"PARTIAL_THEN_IO_EXCEPTION\".equals(CEAppCtrl.SAVE_MODE)) {\n"
+                                + "                Files.writeString(target.toPath(), \"PARTIAL\", StandardCharsets.UTF_8);\n"
+                                + "                throw new IOException(\"interrupted mid-write\");\n"
+                                + "            }\n"
                                 + "            if (\"EMPTY_FILE\".equals(CEAppCtrl.SAVE_MODE)) {\n"
                                 + "                Files.write(target.toPath(), new byte[0]);\n"
                                 + "                return true;\n"
@@ -348,6 +415,7 @@ class NativeModelTemplateBridgeTest {
                                 + "        }\n"
                                 + "        public static WritableImage getRenderedImage$default(\n"
                                 + "                Source s, int w, int h, Object a, Object b, Object c, int mask, Object d) {\n"
+                                + "            if (\"FAIL\".equals(CEAppCtrl.THUMB_MODE)) { return null; }\n"
                                 + "            return new WritableImage();\n"
                                 + "        }\n"
                                 + "    }\n"
@@ -374,6 +442,16 @@ class NativeModelTemplateBridgeTest {
         }
         assertEquals(0, compiler.run(null, null, null, args.toArray(String[]::new)));
         return new URLClassLoader(new URL[] {classesDir.toUri().toURL()}, null);
+    }
+
+    private static void assertNoTempExportFiles(final Path dir) throws Exception {
+        try (var stream = Files.list(dir)) {
+            final List<String> leftovers = stream.map(p -> p.getFileName().toString())
+                    .filter(name -> name.startsWith(".turboism-template-export-"))
+                    .toList();
+            assertTrue(
+                    leftovers.isEmpty(), "Expected no leftover temp export files in " + dir + ", found " + leftovers);
+        }
     }
 
     private static Path writeSource(final Path srcRoot, final String fqcn, final String content) throws Exception {

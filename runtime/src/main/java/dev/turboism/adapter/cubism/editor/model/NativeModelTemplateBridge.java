@@ -20,6 +20,7 @@ import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
 import java.lang.reflect.Proxy;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.AtomicMoveNotSupportedException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
@@ -77,6 +78,7 @@ public final class NativeModelTemplateBridge implements ModelTemplateService {
     private static final String OFFICIAL_PREFIX = "official:";
     private static final String CMO3_SUFFIX = ".cmo3";
     private static final String JSON_SUFFIX = ".json";
+    private static final String PNG_SUFFIX = ".png";
     private static final String THUMBNAIL_FILE = "thumbnail.png";
     private static final String TEMPLATE_MODEL_LABEL = "template model";
     private static final String OPERATION_ID = "cubism.template.apply";
@@ -85,6 +87,7 @@ public final class NativeModelTemplateBridge implements ModelTemplateService {
     private static final String EXPORT_REFUSAL_LABEL = "ModelTemplate.export";
     private static final String UNDO_LABEL = "Turboism Apply Template";
     private static final String TEMP_IMPORT_PREFIX = "turboism-template-import-";
+    private static final String TEMP_EXPORT_PREFIX = ".turboism-template-export-";
     private static final int MAX_NAME_LENGTH = 120;
     private static final int MAX_IMPORT_BYTES = 128 * 1024 * 1024;
     private static final int RENDER_DEFAULT_MASK = 31;
@@ -206,7 +209,8 @@ public final class NativeModelTemplateBridge implements ModelTemplateService {
             }
             Files.createDirectories(templateDir);
             final Path modelFile = templateDir.resolve(safeName + CMO3_SUFFIX);
-            saveModelFile(ctx.handles(), ctx.source(), modelFile);
+            final Method saveModel = ctx.handles().saveModelMethod(ctx.source().getClass());
+            saveModelFile(saveModel, ctx.source(), modelFile);
             final boolean hasThumbnail =
                     writeRenderedThumbnail(ctx.handles(), ctx.source(), templateDir.resolve(THUMBNAIL_FILE));
             writeMetadataJson(
@@ -310,48 +314,99 @@ public final class NativeModelTemplateBridge implements ModelTemplateService {
         } catch (ReflectiveOperationException | LinkageError failure) {
             throw new UnsupportedOperationException(UNAVAILABLE, failure);
         }
+        final boolean editing;
         try {
-            final boolean editing;
-            try {
-                editing = Boolean.TRUE.equals(call(ctx.mode(), IS_EDITING));
-            } catch (ReflectiveOperationException | LinkageError failure) {
-                throw new UnsupportedOperationException(UNAVAILABLE, failure);
-            }
-            if (editing) {
-                throw new IllegalStateException(BUSY);
-            }
-            saveModelFile(ctx.handles(), ctx.source(), target.modelFile());
+            editing = Boolean.TRUE.equals(call(ctx.mode(), IS_EDITING));
+        } catch (ReflectiveOperationException | LinkageError failure) {
+            throw new UnsupportedOperationException(UNAVAILABLE, failure);
+        }
+        if (editing) {
+            throw new IllegalStateException(BUSY);
+        }
+        Path stagedModel = null;
+        Path stagedThumbnail = null;
+        Path stagedMetadata = null;
+        try {
+            stagedModel = createStagedSiblingFile(target.modelFile(), CMO3_SUFFIX);
+            saveModelFile(ctx.saveModelMethod(), ctx.source(), stagedModel);
             if (target.bundleScoped()) {
-                final boolean hasThumbnail =
-                        writeRenderedThumbnail(ctx.handles(), ctx.source(), target.thumbnailFile());
+                stagedThumbnail = createStagedSiblingFile(target.thumbnailFile(), PNG_SUFFIX);
+                final boolean hasThumbnail = writeRenderedThumbnail(ctx.handles(), ctx.source(), stagedThumbnail);
                 final Path fileName = target.modelFile().getFileName();
                 final String baseModelFileName =
                         fileName == null ? target.templateName() + CMO3_SUFFIX : fileName.toString();
+                stagedMetadata = createStagedSiblingFile(target.metadataFile(), JSON_SUFFIX);
                 writeMetadataJson(
-                        target.metadataFile(),
+                        stagedMetadata,
                         target.templateName(),
                         baseModelFileName,
                         hasThumbnail ? THUMBNAIL_FILE : "",
                         "",
                         "");
-                if (!Files.isRegularFile(target.metadataFile()) || Files.size(target.metadataFile()) <= 0L) {
+                if (!Files.isRegularFile(stagedMetadata) || Files.size(stagedMetadata) <= 0L) {
                     throw new IOException("Model template metadata JSON was not written");
                 }
+                moveAtomicallyWithFallback(stagedModel, target.modelFile());
+                stagedModel = null;
+                if (hasThumbnail) {
+                    moveAtomicallyWithFallback(stagedThumbnail, target.thumbnailFile());
+                    stagedThumbnail = null;
+                } else {
+                    Files.deleteIfExists(target.thumbnailFile());
+                }
+                moveAtomicallyWithFallback(stagedMetadata, target.metadataFile());
+                stagedMetadata = null;
+            } else {
+                moveAtomicallyWithFallback(stagedModel, target.modelFile());
+                stagedModel = null;
             }
-        } catch (ReflectiveOperationException | LinkageError failure) {
-            throw new UnsupportedOperationException(UNAVAILABLE, failure);
         } catch (IOException failure) {
             throw new UncheckedIOException(HOST_FAILURE, failure);
+        } finally {
+            deleteQuietly(stagedModel);
+            deleteQuietly(stagedThumbnail);
+            deleteQuietly(stagedMetadata);
         }
     }
 
-    private static void saveModelFile(final LoaderHandles handles, final Object source, final Path modelFile)
-            throws ReflectiveOperationException, IOException {
-        final Method saveModel = handles.saveModelMethod(source.getClass());
+    private static Path createStagedSiblingFile(final Path target, final String suffix) throws IOException {
+        final Path parent = target.toAbsolutePath().normalize().getParent();
+        if (parent == null) {
+            throw new IOException("Export target has no parent directory: " + target);
+        }
+        return Files.createTempFile(parent, TEMP_EXPORT_PREFIX, suffix);
+    }
+
+    private static void moveAtomicallyWithFallback(final Path source, final Path target) throws IOException {
+        try {
+            Files.move(source, target, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
+        } catch (AtomicMoveNotSupportedException unsupported) {
+            Files.move(source, target, StandardCopyOption.REPLACE_EXISTING);
+        }
+    }
+
+    private static void deleteQuietly(final Path path) {
+        if (path != null) {
+            try {
+                Files.deleteIfExists(path);
+            } catch (IOException ignored) {
+                // Temp file cleanup is best-effort.
+            }
+        }
+    }
+
+    private static void saveModelFile(final Method saveModel, final Object source, final Path modelFile)
+            throws IOException {
         final Object saved;
         try {
             saved = invoke(saveModel, source, modelFile.toFile(), false);
-        } catch (RuntimeException failure) {
+        } catch (InvocationTargetException failure) {
+            final Throwable cause = failure.getCause();
+            if (cause instanceof IOException io) {
+                throw io;
+            }
+            throw new IOException(HOST_FAILURE, cause != null ? cause : failure);
+        } catch (ReflectiveOperationException | RuntimeException failure) {
             throw new IOException(HOST_FAILURE, failure);
         }
         if (Boolean.FALSE.equals(saved)) {
@@ -1030,7 +1085,8 @@ public final class NativeModelTemplateBridge implements ModelTemplateService {
         if (source == null) {
             throw new IllegalStateException(NO_ACTIVE_MODEL);
         }
-        return new ExportHostContext(handles, mode, source);
+        final Method saveModelMethod = handles.saveModelMethod(source.getClass());
+        return new ExportHostContext(handles, mode, source, saveModelMethod);
     }
 
     private HostContext hostContext() throws ReflectiveOperationException {
@@ -1256,7 +1312,7 @@ public final class NativeModelTemplateBridge implements ModelTemplateService {
         }
     }
 
-    private record ExportHostContext(LoaderHandles handles, Object mode, Object source) {}
+    private record ExportHostContext(LoaderHandles handles, Object mode, Object source, Method saveModelMethod) {}
 
     private record HostContext(
             ClassLoader loader,
