@@ -3471,9 +3471,49 @@ def _format_docstring_lines(text: str | None, indent: str) -> list[str]:
     return out
 
 
+_ROOT_MODULE_DOCSTRING = """Python SDK for Turboism plugins and automation scripts.
+
+The ``turboism`` package provides typed bindings organized into submodules such as
+``turboism.plugin``, ``turboism.cubism``, ``turboism.event``, ``turboism.ui``,
+``turboism.task``, and ``turboism.script``.
+
+Top-level exports expose the core runtime helpers and SDK base classes shared by
+both plugin entrypoints and standalone automation scripts:
+
+- Runtime context and script arguments: ``active_context()``, ``script_args()``
+- Atomic authoring batches: ``authoring_transaction()``, ``DeferredAuthoringTransaction``
+- Event subscriptions: ``subscribe_event()``, ``register_event_subscribers()``
+- Async futures, host streams, and shared numerical buffers: ``SdkFuture``,
+  ``SdkInputStream``, ``SharedArrayView``
+- SDK proxy and value base types: ``SdkObject``, ``SdkRecord``, ``SdkEnum``,
+  ``SdkEnumValue``, ``SdkException``"""
+
+_ROOT_PUBLIC_BASE_EXPORTS: tuple[str, ...] = (
+    "SdkEnum",
+    "SdkEnumValue",
+    "SdkException",
+    "SdkObject",
+    "SdkRecord",
+)
+
+_ROOT_PUBLIC_RUNTIME_EXPORTS: tuple[str, ...] = (
+    "DeferredAuthoringTransaction",
+    "SdkFuture",
+    "SdkInputStream",
+    "SharedArrayView",
+    "active_context",
+    "authoring_transaction",
+    "register_event_subscribers",
+    "script_args",
+    "subscribe_event",
+)
+
+
 def _format_module_docstring(mod_key: str, javadoc_catalog: dict[str, Any] | None) -> str:
+    if not mod_key:
+        return _ROOT_MODULE_DOCSTRING
     if javadoc_catalog:
-        pkg_name = f"dev.turboism.sdk.{mod_key}" if mod_key else "dev.turboism.sdk"
+        pkg_name = f"dev.turboism.sdk.{mod_key}"
         pkg_doc = (javadoc_catalog.get("packages") or {}).get(pkg_name)
         if isinstance(pkg_doc, dict):
             desc = (pkg_doc.get("description") or pkg_doc.get("summary") or "").strip()
@@ -4874,39 +4914,27 @@ def render_module_files(
         "from __future__ import annotations",
         "from dataclasses import dataclass",
         "from typing import Any, Callable, ClassVar, Final, Sequence, overload",
-        "from turboism._runtime import SdkEnum, SdkException, SdkFuture, SdkInputStream, SdkObject, SdkRecord",
     ]
 
     if not mod_key:
         py_lines.extend(
             [
                 "from turboism._runtime import (",
-                "    DeferredAuthoringTransaction,",
-                "    SdkFuture,",
-                "    SdkInputStream,",
-                "    SharedArrayView,",
-                "    active_context,",
-                "    authoring_transaction,",
-                "    register_event_subscribers,",
-                "    script_args,",
-                "    subscribe_event,",
+                *(f"    {name}," for name in _ROOT_PUBLIC_RUNTIME_EXPORTS),
                 ")",
             ]
         )
+        root_pyi_reexports = sorted({*_ROOT_PUBLIC_BASE_EXPORTS, *_ROOT_PUBLIC_RUNTIME_EXPORTS})
         pyi_lines.extend(
             [
                 "from turboism._runtime import (",
-                "    DeferredAuthoringTransaction as DeferredAuthoringTransaction,",
-                "    SdkFuture as SdkFuture,",
-                "    SdkInputStream as SdkInputStream,",
-                "    SharedArrayView as SharedArrayView,",
-                "    active_context as active_context,",
-                "    authoring_transaction as authoring_transaction,",
-                "    register_event_subscribers as register_event_subscribers,",
-                "    script_args as script_args,",
-                "    subscribe_event as subscribe_event,",
+                *(f"    {name} as {name}," for name in root_pyi_reexports),
                 ")",
             ]
+        )
+    else:
+        pyi_lines.append(
+            "from turboism._runtime import SdkEnum, SdkException, SdkFuture, SdkInputStream, SdkObject, SdkRecord"
         )
 
     # Collect explicit cross-module base imports needed by top-level or nested classes in this module
@@ -5111,6 +5139,24 @@ def render_module_files(
         py_lines.append(f"import {full_mod} as {sub}  # noqa: F401")
         pyi_lines.append(f"from {full_mod} import *")
         pyi_lines.append(f"import {full_mod} as {sub}")
+
+    if not mod_key:
+        root_all_names = sorted(
+            {
+                *_ROOT_PUBLIC_BASE_EXPORTS,
+                *_ROOT_PUBLIC_RUNTIME_EXPORTS,
+                *(_simple_py_name(c.name) for c in sorted_classes),
+                *child_submodules,
+            }
+        )
+        all_block = [
+            "",
+            "__all__ = [",
+            *(f'    "{name}",' for name in root_all_names),
+            "]",
+        ]
+        py_lines.extend(all_block)
+        pyi_lines.extend(all_block)
 
     py_lines.append("")
     pyi_lines.append("")

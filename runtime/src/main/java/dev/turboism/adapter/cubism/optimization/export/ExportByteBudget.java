@@ -32,6 +32,7 @@ final class ExportByteBudget {
     private static final long BAND_WORKING_SET_BYTES_PER_PIXEL =
             BAND_SCRATCH_BYTES_PER_PIXEL + BAND_OUTPUT_BYTES_PER_PIXEL;
     private static final long ENCODER_STRIP_SCRATCH_BYTES = 64L * 1024L;
+    private static final long EXCLUSIVE_BUDGET_DIVISOR = 2L;
 
     private final ReentrantLock lock = new ReentrantLock(true);
     private final Condition budgetChanged = lock.newCondition();
@@ -41,6 +42,7 @@ final class ExportByteBudget {
     private long inFlightBytes;
     private long peakInFlightBytes;
     private int fullExclusiveWaiters;
+    private int exclusiveInFlight;
 
     ExportByteBudget(final long fullBudgetBytes, final long speculativeBudgetBytes) {
         if (fullBudgetBytes <= 0L) {
@@ -112,12 +114,13 @@ final class ExportByteBudget {
             while (!canAdmitLocked(bytes, phase, countedFullExclusive)) {
                 budgetChanged.await();
             }
+            final boolean exclusive = claimExclusiveLocked(bytes, phase);
             inFlightBytes += bytes;
             if (inFlightBytes > peakInFlightBytes) {
                 peakInFlightBytes = inFlightBytes;
             }
             acquired = true;
-            return new Permit(this, bytes);
+            return new Permit(this, bytes, exclusive);
         } finally {
             if (countedFullExclusive) {
                 fullExclusiveWaiters--;
@@ -143,11 +146,12 @@ final class ExportByteBudget {
             while (!canAdmitLocked(bytes, phase, countedFullExclusive)) {
                 budgetChanged.awaitUninterruptibly();
             }
+            final boolean exclusive = claimExclusiveLocked(bytes, phase);
             inFlightBytes += bytes;
             if (inFlightBytes > peakInFlightBytes) {
                 peakInFlightBytes = inFlightBytes;
             }
-            return new Permit(this, bytes);
+            return new Permit(this, bytes, exclusive);
         } finally {
             if (countedFullExclusive) {
                 fullExclusiveWaiters--;
@@ -156,8 +160,22 @@ final class ExportByteBudget {
         }
     }
 
+    private boolean claimExclusiveLocked(final long bytes, final BudgetPhase phase) {
+        final long limit = activeLimitLocked(phase);
+        // Grant inner-parallel exclusivity to at most one in-flight page at a time, even across phase promotion.
+        if (exclusiveInFlight == 0 && bytes > (limit / EXCLUSIVE_BUDGET_DIVISOR)) {
+            exclusiveInFlight++;
+            return true;
+        }
+        return false;
+    }
+
+    private long activeLimitLocked(final BudgetPhase phase) {
+        return (phase != null && phase.speculative) ? speculativeBudgetBytes : fullBudgetBytes;
+    }
+
     private boolean canAdmitLocked(final long bytes, final BudgetPhase phase, final boolean isFullExclusive) {
-        final long limit = (phase != null && phase.speculative) ? speculativeBudgetBytes : fullBudgetBytes;
+        final long limit = activeLimitLocked(phase);
         if (bytes > limit) {
             // Oversized request waits until all other in-flight work finishes, then runs exclusively.
             return inFlightBytes == 0L;
@@ -169,9 +187,12 @@ final class ExportByteBudget {
         return inFlightBytes + bytes <= limit;
     }
 
-    private void release(final long bytes) {
+    private void release(final long bytes, final boolean exclusive) {
         lock.lock();
         try {
+            if (exclusive) {
+                exclusiveInFlight = Math.max(0, exclusiveInFlight - 1);
+            }
             inFlightBytes = Math.max(0L, inFlightBytes - bytes);
             budgetChanged.signalAll();
         } finally {
@@ -241,15 +262,24 @@ final class ExportByteBudget {
      * Scoped budget permit released in a {@code finally} block when page rendering exits.
      */
     static final class Permit {
-        static final Permit NOOP = new Permit(null, 0L);
+        static final Permit NOOP = new Permit(null, 0L, false);
 
         private final ExportByteBudget owner;
         private final long bytes;
+        private final boolean exclusive;
         private boolean released;
 
-        private Permit(final ExportByteBudget owner, final long bytes) {
+        private Permit(final ExportByteBudget owner, final long bytes, final boolean exclusive) {
             this.owner = owner;
             this.bytes = bytes;
+            this.exclusive = exclusive;
+        }
+
+        /**
+         * Returns {@code true} when budget admission guarantees this permit is the sole inner-parallel page.
+         */
+        boolean isExclusive() {
+            return exclusive;
         }
 
         void release() {
@@ -257,7 +287,7 @@ final class ExportByteBudget {
                 return;
             }
             released = true;
-            owner.release(bytes);
+            owner.release(bytes, exclusive);
         }
     }
 }

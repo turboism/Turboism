@@ -92,8 +92,9 @@ interface: embedded
 |---|---|---|
 | `turboism.ui.appearance.modify` | `application` | 覆盖参数与参数组面板行前置动作以显示原生锁定图标。 |
 | `turboism.cubism.model.read` | `application` | 读取活动模型参数 ID 与原生模型 GUID。 |
-| `turboism.cubism.model.observe` | `application` | 接收模型打开/创建/关闭生命周期回调以管理锁定持久化。 |
+| `turboism.cubism.model.observe` | `application` | 监听模型打开/创建/关闭生命周期事件以管理锁定持久化。 |
 | `turboism.cubism.model.intercept` | `application` | 在参数修改到达宿主前进行拦截，阻止已锁定参数被修改。 |
+| `turboism.event.subscribe` | `application` | 订阅参数值拦截事件与模型文件生命周期事件。 |
 | `turboism.file.read` | `application` | 读取沙箱存储中保存的参数锁定状态。 |
 | `turboism.file.write` | `application` | 将参数锁定状态写入沙箱存储。 |
 

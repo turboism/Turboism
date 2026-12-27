@@ -1,6 +1,7 @@
 package dev.turboism.adapter.cubism.editor;
 
 import dev.turboism.adapter.cubism.editor.host.EditorHostThread;
+import dev.turboism.adapter.cubism.editor.host.EditorModelGuard;
 import dev.turboism.adapter.cubism.editor.physics.PhysicsAuthoringRuntime;
 import dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringWrite;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
@@ -106,7 +107,7 @@ final class NativeRotate3DBridge {
 
     static void applyBinding(
             final VerifiedMemberResolver resolver,
-            final EditorParameterCombinedAccess.ModelGuard modelGuard,
+            final EditorModelGuard modelGuard,
             final PhysicsAuthoringRuntime authoringRuntime,
             final String identity,
             final Object modelSource,
@@ -215,7 +216,7 @@ final class NativeRotate3DBridge {
 
     static void removeBinding(
             final VerifiedMemberResolver resolver,
-            final EditorParameterCombinedAccess.ModelGuard modelGuard,
+            final EditorModelGuard modelGuard,
             final PhysicsAuthoringRuntime authoringRuntime,
             final String identity,
             final Object modelSource,

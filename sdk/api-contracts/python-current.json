@@ -7,6 +7,7 @@
       "exports": [
         "DeferredAuthoringTransaction",
         "SdkEnum",
+        "SdkEnumValue",
         "SdkException",
         "SdkFuture",
         "SdkInputStream",
@@ -27321,6 +27322,27 @@
                     "has_default": false,
                     "kind": "pos_or_kw",
                     "name": "snapshot"
+                  }
+                ],
+                "return_annotation": "bool"
+              }
+            ],
+            "merge_entries_since": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "HistorySnapshot",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "since"
+                  },
+                  {
+                    "annotation": "str",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "label"
                   }
                 ],
                 "return_annotation": "bool"
@@ -83222,6 +83244,39 @@
                 "return_annotation": "PanelView.Scroll"
               }
             ],
+            "search_input": [
+              {
+                "is_async": false,
+                "kind": "staticmethod",
+                "params": [
+                  {
+                    "annotation": "str",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "id"
+                  },
+                  {
+                    "annotation": "str",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "label"
+                  },
+                  {
+                    "annotation": "str",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "value"
+                  },
+                  {
+                    "annotation": "str",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "action_id"
+                  }
+                ],
+                "return_annotation": "PanelView.SearchInput"
+              }
+            ],
             "select": [
               {
                 "is_async": false,
@@ -84099,6 +84154,36 @@
               "annotation": "PanelView",
               "has_default": true,
               "order": 0
+            }
+          },
+          "is_dataclass": true,
+          "methods": {}
+        },
+        "PanelView.SearchInput": {
+          "bases": [
+            "SdkRecord",
+            "PanelView"
+          ],
+          "fields": {
+            "action_id": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 3
+            },
+            "id": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 0
+            },
+            "label": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 1
+            },
+            "value": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 2
             }
           },
           "is_dataclass": true,
@@ -87019,6 +87104,9 @@
         "Scroll": {
           "annotation": null
         },
+        "SearchInput": {
+          "annotation": null
+        },
         "Select": {
           "annotation": null
         },
@@ -87122,6 +87210,7 @@
         "SdkException",
         "SdkObject",
         "SdkRecord",
+        "SearchInput",
         "Select",
         "SelectionTableDialogRequest",
         "SelectionTableDialogResultListener",

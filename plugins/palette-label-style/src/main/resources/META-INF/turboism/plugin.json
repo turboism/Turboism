@@ -49,7 +49,11 @@
   }, {
     "id": "turboism.cubism.model.observe",
     "scope": "application",
-    "reason": "Receives model open/create lifecycle callbacks that replay persisted label colors; undeclared, the lifecycle registry filters them out."
+    "reason": "Observe model open/create lifecycle events to replay persisted label colors."
+  }, {
+    "id": "turboism.event.subscribe",
+    "scope": "application",
+    "reason": "Subscribe to model file lifecycle events to replay persisted label colors on model open and create."
   }, {
     "id": "turboism.file.read",
     "scope": "application",
