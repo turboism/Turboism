@@ -16,7 +16,7 @@ import dev.turboism.plugin.mcp.domain.McpImageRegistrationDomain;
 import dev.turboism.plugin.mcp.domain.McpImageRegistrationSchemas;
 import dev.turboism.plugin.mcp.domain.McpMocExportDomain;
 import dev.turboism.plugin.mcp.domain.McpPsdRoundTripDomain;
-import dev.turboism.plugin.mcp.domain.McpToolCatalog;
+import dev.turboism.plugin.mcp.domain.McpServerLauncher;
 import dev.turboism.plugin.mcp.support.McpOperationEffect;
 import dev.turboism.plugin.mcp.support.McpVersionSupport;
 import dev.turboism.sdk.cubism.command.EditorCommandService;
@@ -89,7 +89,7 @@ final class McpHttpServerJobAwaitPoolTest {
             final HttpClient client = newClient();
             // Trigger warmup completion via initialize
             initializeSession(client, server.endpoint());
-            final McpToolCatalog catalog = server.toolCatalog();
+            final McpToolDispatcher catalog = server.toolCatalog();
             assertNotNull(catalog);
 
             final List<String> expectedAwaitTools = List.of(
@@ -511,7 +511,7 @@ final class McpHttpServerJobAwaitPoolTest {
 
     private McpHttpServer start(final UiScheduler host, final UserFileAccessService userFiles) throws Exception {
         final FakeReadServices reads = new FakeReadServices();
-        return McpHttpServer.start(new McpHttpServer.Dependencies(
+        return McpServerLauncher.start(new McpServerLauncher.Dependencies(
                 new CapturingLogger(),
                 new MutableObjects(),
                 reads.hierarchy,
@@ -522,7 +522,7 @@ final class McpHttpServerJobAwaitPoolTest {
                 reads.cubism.history(),
                 WorkspaceService.unavailable(),
                 WorkspaceLayoutService.unavailable(),
-                McpHttpServer.Dependencies.emptyDiagnostics(),
+                McpServerLauncher.Dependencies.emptyDiagnostics(),
                 EditorCommandService.unavailable(),
                 host,
                 stateDir,

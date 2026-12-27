@@ -1,5 +1,6 @@
 package dev.turboism.plugin.mcp.domain;
 
+import dev.turboism.plugin.mcp.geometry.McpRenderGeometry;
 import dev.turboism.plugin.mcp.support.McpDigests;
 import dev.turboism.sdk.json.Json;
 import java.awt.image.BufferedImage;
@@ -18,7 +19,7 @@ final class McpRasterValidation {
             String kind,
             int frame,
             Integer reference,
-            McpRenderDomain.Crop region,
+            McpRenderGeometry.Crop region,
             BigDecimal minimum,
             BigDecimal maximum,
             int[] low,
@@ -76,7 +77,7 @@ final class McpRasterValidation {
             var frame = byIndex.get(frameIndex);
             if (frame == null) throw fail("FRAME_NOT_FOUND");
             int width = integer(frame.get("width"), 1, 1024), height = integer(frame.get("height"), 1, 1024);
-            McpRenderDomain.Crop region;
+            McpRenderGeometry.Crop region;
             try {
                 region = McpRenderDomain.crop(check.get("region"), width, height);
             } catch (RuntimeException e) {

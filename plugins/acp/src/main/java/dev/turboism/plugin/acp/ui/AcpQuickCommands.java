@@ -1,8 +1,8 @@
 package dev.turboism.plugin.acp.ui;
 
 import dev.turboism.plugin.acp.support.AcpPluginSettings;
+import dev.turboism.plugin.acp.support.AcpQuickCommand;
 import dev.turboism.sdk.i18n.PluginLocalization;
-import dev.turboism.sdk.json.Json;
 import dev.turboism.sdk.ui.window.TurboismWindowFactory;
 import java.awt.BorderLayout;
 import java.awt.Dimension;
@@ -12,7 +12,6 @@ import java.awt.Frame;
 import java.awt.event.KeyEvent;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Map;
 import java.util.function.Predicate;
 import javax.swing.BorderFactory;
 import javax.swing.BoxLayout;
@@ -54,38 +53,14 @@ public final class AcpQuickCommands {
     private static final int NO_MODIFIERS = 0;
     private static final int FLUSH = 0;
     private static final Dimension SIZE = new Dimension(560, 640);
-    private static final List<Command> DEFAULTS = List.of(
-            new Command("quick.model", null),
-            new Command("quick.texture", null),
-            new Command("quick.performance", null),
-            new Command("quick.parameters", null),
-            new Command("quick.plugin", null),
-            new Command("quick.plugin.install", null),
-            new Command("quick.plugin.submit", null));
-
-    /** A null prompt keeps a built-in command in the current interface language. */
-    public record Command(String name, String prompt) {
-        String label(final PluginLocalization language) {
-            return prompt == null ? language.text(name) : name;
-        }
-
-        String body(final PluginLocalization language) {
-            return prompt == null ? language.text(name + BODY_SUFFIX) : prompt;
-        }
-
-        Object data() {
-            return prompt == null ? name : Map.of(NAME_FIELD, name, PROMPT_FIELD, prompt);
-        }
-    }
-
     /**
      * Handles encode.
      *
      * @param commands the commands
      * @return the result
      */
-    public static String encode(final List<Command> commands) {
-        return Json.stringify(commands.stream().map(Command::data).toList());
+    public static String encode(final List<AcpQuickCommand> commands) {
+        return AcpQuickCommand.encode(commands);
     }
 
     /**
@@ -94,28 +69,8 @@ public final class AcpQuickCommands {
      * @param value the value
      * @return the result
      */
-    public static List<Command> decode(final String value) {
-        if (value == null || value.isBlank()) return DEFAULTS;
-        final List<Command> commands = new ArrayList<>();
-        try {
-            for (final Object item : Json.parseArray(value)) {
-                if (item instanceof String key) {
-                    DEFAULTS.stream()
-                            .filter(command -> command.name().equals(key))
-                            .findFirst()
-                            .ifPresent(commands::add);
-                } else if (item instanceof Map<?, ?> fields
-                        && fields.get(NAME_FIELD) instanceof String name
-                        && !name.isBlank()
-                        && fields.get(PROMPT_FIELD) instanceof String prompt
-                        && !prompt.isBlank()) {
-                    commands.add(new Command(name, prompt));
-                }
-            }
-        } catch (IllegalArgumentException malformed) {
-            return DEFAULTS;
-        }
-        return List.copyOf(commands);
+    public static List<AcpQuickCommand> decode(final String value) {
+        return AcpQuickCommand.decode(value);
     }
 
     private final PluginLocalization language;
@@ -132,7 +87,7 @@ public final class AcpQuickCommands {
     };
     private final JPanel page = new JPanel(new BorderLayout(GAP, GAP));
     private final JLabel status = new JLabel();
-    private List<Command> commands;
+    private List<AcpQuickCommand> commands;
 
     static void show(
             final Frame owner,
@@ -183,7 +138,7 @@ public final class AcpQuickCommands {
         rows.setLayout(new BoxLayout(rows, BoxLayout.Y_AXIS));
         for (int index = FIRST_COMMAND; index < commands.size(); index++) {
             final int position = index;
-            final Command command = commands.get(position);
+            final AcpQuickCommand command = commands.get(position);
             if (position > FIRST_COMMAND) rows.add(javax.swing.Box.createVerticalStrut(GAP));
             final JPanel card = AcpChatWindow.paperPanel(new BorderLayout(GAP, GAP));
             card.setBorder(BorderFactory.createEmptyBorder(GAP, PADDING, GAP, PADDING));
@@ -200,7 +155,7 @@ public final class AcpQuickCommands {
             final JButton remove = button(REMOVE, false);
             remove.addActionListener(event -> {
                 if (remove.getText().equals(language.text(CONFIRM))) {
-                    final List<Command> next = new ArrayList<>(commands);
+                    final List<AcpQuickCommand> next = new ArrayList<>(commands);
                     next.remove(position);
                     save(next);
                 } else {
@@ -255,13 +210,13 @@ public final class AcpQuickCommands {
                 status.setText(language.text(INVALID));
                 return;
             }
-            final Command updated =
-                    new Command(name.getText().strip(), body.getText().strip());
+            final AcpQuickCommand updated =
+                    new AcpQuickCommand(name.getText().strip(), body.getText().strip());
             if (updated.name().equals(originalTitle) && updated.prompt().equals(originalBody)) {
                 list();
                 return;
             }
-            final List<Command> next = new ArrayList<>(commands);
+            final List<AcpQuickCommand> next = new ArrayList<>(commands);
             if (adding) next.add(updated);
             else next.set(position, updated);
             save(next);
@@ -271,7 +226,7 @@ public final class AcpQuickCommands {
         name.requestFocusInWindow();
     }
 
-    private void save(final List<Command> next) {
+    private void save(final List<AcpQuickCommand> next) {
         if (!settings.saveQuickCommands(next)) {
             status.setText(language.text(FAILED));
             return;

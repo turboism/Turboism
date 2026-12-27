@@ -2,7 +2,6 @@ package dev.turboism.plugin.mcp.geometry;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-import dev.turboism.plugin.mcp.domain.McpBindingGridSnapshot;
 import dev.turboism.plugin.mcp.domain.McpLandmarkThreeAxisPlanTest;
 import dev.turboism.plugin.mcp.domain.McpMeshRigPlanTest;
 import dev.turboism.sdk.cubism.id.*;

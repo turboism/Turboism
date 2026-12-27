@@ -1,4 +1,4 @@
-package dev.turboism.plugin.turbomesh.domain;
+package dev.turboism.plugin.turbomesh.domain.model;
 
 import dev.turboism.sdk.cubism.model.Point2;
 import java.util.ArrayDeque;
@@ -15,7 +15,11 @@ public final class RegionSegmenter {
 
     /** One autonomous placement region, as a subset of mask cells. */
     public record Region(int id, int[] cells, int minX, int minY, int maxX, int maxY) {
-        /** Number of mask cells belonging to this region. */
+        /**
+         * Number of mask cells belonging to this region.
+         *
+         * @return mask cell count
+         */
         public int cellCount() {
             return cells.length;
         }

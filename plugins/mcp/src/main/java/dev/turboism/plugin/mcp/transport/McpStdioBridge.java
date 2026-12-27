@@ -1,6 +1,5 @@
 package dev.turboism.plugin.mcp.transport;
 
-import dev.turboism.plugin.mcp.TurboismMcpBridge;
 import dev.turboism.sdk.json.Json;
 import dev.turboism.sdk.mcp.McpStdioLaunch;
 import dev.turboism.sdk.plugin.PluginLogger;
@@ -151,10 +150,8 @@ public final class McpStdioBridge {
 
     private static Path codeSource() {
         try {
-            final URL location = TurboismMcpBridge.class
-                    .getProtectionDomain()
-                    .getCodeSource()
-                    .getLocation();
+            final URL location =
+                    McpStdioBridge.class.getProtectionDomain().getCodeSource().getLocation();
             if (location == null || !"file".equals(location.getProtocol())) {
                 return null;
             }

@@ -5,6 +5,10 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import dev.turboism.plugin.turbomesh.domain.model.DomainMask;
+import dev.turboism.plugin.turbomesh.domain.model.InteriorSampler;
+import dev.turboism.plugin.turbomesh.domain.model.PlacementSettings;
+import dev.turboism.plugin.turbomesh.domain.model.RegionSegmenter;
 import dev.turboism.sdk.cubism.model.ArtMeshGeometry;
 import dev.turboism.sdk.cubism.model.Point2;
 import dev.turboism.sdk.geometry.ConstrainedDelaunay;

@@ -204,8 +204,13 @@ public final class McpRequestRegistry {
         return token != null && token.cancel();
     }
 
-    /** Immediately clears all cached idempotency state, active tokens, and pending waiters for a closed or expired session. */
-    void dropSession(final String sessionId) {
+    /**
+     * Immediately clears all cached idempotency state, active tokens, and pending waiters for a
+     * closed or expired session.
+     *
+     * @param sessionId session identifier
+     */
+    public void dropSession(final String sessionId) {
         if (sessionId == null) return;
         final List<Token> tokensToCancel = new ArrayList<>();
         final List<CompletableFuture<McpProtocol.Outcome>> futuresToFail = new ArrayList<>();

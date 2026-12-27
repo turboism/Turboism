@@ -2,7 +2,6 @@ package dev.turboism.plugin.mcp.domain;
 
 import static dev.turboism.plugin.mcp.support.McpSchemas.*;
 
-import dev.turboism.plugin.mcp.geometry.McpHead3dLibrary;
 import java.util.*;
 
 /** Exact schemas for the bounded pose inspection workflow and its retained progress/results. */

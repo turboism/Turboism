@@ -1,6 +1,5 @@
-package dev.turboism.plugin.acp.session;
+package dev.turboism.plugin.acp.protocol;
 
-import dev.turboism.plugin.acp.protocol.AcpClient;
 import dev.turboism.plugin.acp.support.AcpConfigOption;
 import java.util.List;
 import java.util.Objects;
@@ -53,7 +52,13 @@ public record AcpSession(
         this(sessionId, configOptions, AcpClient.AcpCapabilities.NONE);
     }
 
-    AcpSession withConfigOptions(final List<AcpConfigOption> options) {
+    /**
+     * Returns a copy of this session with updated configuration options.
+     *
+     * @param options the updated configuration options
+     * @return the updated session
+     */
+    public AcpSession withConfigOptions(final List<AcpConfigOption> options) {
         return new AcpSession(sessionId, options, capabilities, mcpAttachment);
     }
 

@@ -4,12 +4,12 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import dev.turboism.plugin.turbomesh.domain.DomainMask;
-import dev.turboism.plugin.turbomesh.domain.PlacementSettings;
 import dev.turboism.plugin.turbomesh.domain.TurboMeshPlanner;
 import dev.turboism.plugin.turbomesh.domain.TurboMeshPlanner.PlacementPlan;
 import dev.turboism.plugin.turbomesh.domain.constraints.MeshConstraintBuilder;
 import dev.turboism.plugin.turbomesh.domain.constraints.MeshConstraintBuilder.MeshConstraints;
+import dev.turboism.plugin.turbomesh.domain.model.DomainMask;
+import dev.turboism.plugin.turbomesh.domain.model.PlacementSettings;
 import dev.turboism.plugin.turbomesh.domain.sampler.AdaptiveInteriorSampler;
 import dev.turboism.sdk.cubism.model.ArtMeshGeometry;
 import dev.turboism.sdk.cubism.model.Point2;
@@ -232,8 +232,8 @@ class TurboMeshFeatureTest {
                 MeshFeatureAnalyzer.analyze(mask, List.of(square().uvs()), options);
         final MeshConstraints constraints = MeshConstraintBuilder.build(List.of(square().uvs()), List.of());
         final FeatureField field = new GeometryFeatureField(analysis, constraints.hardEdges());
-        final List<dev.turboism.plugin.turbomesh.domain.RegionSegmenter.Region> regions =
-                dev.turboism.plugin.turbomesh.domain.RegionSegmenter.segment(mask, settings)
+        final List<dev.turboism.plugin.turbomesh.domain.model.RegionSegmenter.Region> regions =
+                dev.turboism.plugin.turbomesh.domain.model.RegionSegmenter.segment(mask, settings)
                         .regions();
 
         final List<Point2> few = AdaptiveInteriorSampler.sample(mask, regions, field, settings, options, 10);
@@ -258,8 +258,8 @@ class TurboMeshFeatureTest {
         final DomainMask mask = pixelMask((u, v) -> u > 0.15 && u < 0.85 && v > 0.15 && v < 0.85);
         final PlacementSettings settings = PlacementSettings.defaults();
         final FeatureOptions options = FeatureOptions.defaults();
-        final List<dev.turboism.plugin.turbomesh.domain.RegionSegmenter.Region> regions =
-                dev.turboism.plugin.turbomesh.domain.RegionSegmenter.segment(mask, settings)
+        final List<dev.turboism.plugin.turbomesh.domain.model.RegionSegmenter.Region> regions =
+                dev.turboism.plugin.turbomesh.domain.model.RegionSegmenter.segment(mask, settings)
                         .regions();
         final MeshFeatureAnalyzer.Analysis analysis =
                 MeshFeatureAnalyzer.analyze(mask, List.of(square().uvs()), options);
