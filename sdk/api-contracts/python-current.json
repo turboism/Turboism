@@ -4555,6 +4555,14 @@
                 "return_annotation": "CubismActivitySnapshot"
               }
             ],
+            "animation_parameter_bookmarks": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "_sdk_cubism_animation.AnimationParameterBookmarkService"
+              }
+            ],
             "authoring_transactions": [
               {
                 "is_async": false,
@@ -5857,6 +5865,7 @@
         "TextureAtlasSnapshot",
         "TurboismPlugin",
         "WorkspaceSnapshot",
+        "animation",
         "backup",
         "clipmask",
         "command",
@@ -5898,6 +5907,579 @@
         "transaction",
         "warp",
         "worktime"
+      ],
+      "functions": {}
+    },
+    "turboism.cubism.animation": {
+      "classes": {
+        "AnimationParameterBookmarkService": {
+          "bases": [
+            "SdkObject"
+          ],
+          "fields": {},
+          "is_dataclass": false,
+          "methods": {
+            "copy_labels": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "AnimationParameterBookmarkService.ParameterBookmarkCopyRequest",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "request"
+                  }
+                ],
+                "return_annotation": "AnimationParameterBookmarkService.ParameterBookmarkCopyResult"
+              }
+            ],
+            "create_label": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "AnimationParameterBookmarkService.ParameterBookmarkCreateRequest",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "request"
+                  }
+                ],
+                "return_annotation": "AnimationParameterBookmarkService.ParameterBookmarkSnapshot"
+              }
+            ],
+            "delete_label": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "str",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "scene_name"
+                  },
+                  {
+                    "annotation": "str",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "track_guid"
+                  },
+                  {
+                    "annotation": "int",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "label_index"
+                  }
+                ],
+                "return_annotation": "AnimationParameterBookmarkService.ParameterBookmarkSceneSnapshot"
+              }
+            ],
+            "move_carrier_track": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "str",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "scene_name"
+                  },
+                  {
+                    "annotation": "str",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "track_guid"
+                  },
+                  {
+                    "annotation": "int",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "to_index"
+                  }
+                ],
+                "return_annotation": "AnimationParameterBookmarkService.ParameterBookmarkSceneSnapshot"
+              }
+            ],
+            "move_label": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "str",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "scene_name"
+                  },
+                  {
+                    "annotation": "str",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "track_guid"
+                  },
+                  {
+                    "annotation": "int",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "from_index"
+                  },
+                  {
+                    "annotation": "int",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "to_index"
+                  }
+                ],
+                "return_annotation": "AnimationParameterBookmarkService.ParameterBookmarkSceneSnapshot"
+              }
+            ],
+            "rename_label": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "str",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "scene_name"
+                  },
+                  {
+                    "annotation": "str",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "track_guid"
+                  },
+                  {
+                    "annotation": "int",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "label_index"
+                  },
+                  {
+                    "annotation": "str",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "title"
+                  }
+                ],
+                "return_annotation": "AnimationParameterBookmarkService.ParameterBookmarkSceneSnapshot"
+              }
+            ],
+            "scene": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "AnimationParameterBookmarkService.ParameterBookmarkSceneSnapshot"
+              },
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "str",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "scene_name"
+                  }
+                ],
+                "return_annotation": "AnimationParameterBookmarkService.ParameterBookmarkSceneSnapshot"
+              }
+            ],
+            "scenes": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "list[AnimationParameterBookmarkService.ParameterBookmarkSceneSnapshot]"
+              }
+            ],
+            "unavailable": [
+              {
+                "is_async": false,
+                "kind": "staticmethod",
+                "params": [],
+                "return_annotation": "AnimationParameterBookmarkService"
+              }
+            ],
+            "update_label_parameters": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "str",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "scene_name"
+                  },
+                  {
+                    "annotation": "str",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "track_guid"
+                  },
+                  {
+                    "annotation": "int",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "label_index"
+                  },
+                  {
+                    "annotation": "list[_sdk_cubism_id.ParameterId]",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "param_ids"
+                  }
+                ],
+                "return_annotation": "AnimationParameterBookmarkService.ParameterBookmarkSceneSnapshot"
+              }
+            ],
+            "update_label_position": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "str",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "scene_name"
+                  },
+                  {
+                    "annotation": "str",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "track_guid"
+                  },
+                  {
+                    "annotation": "int",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "label_index"
+                  },
+                  {
+                    "annotation": "AnimationParameterBookmarkService.ParameterBookmarkPosition",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "position"
+                  }
+                ],
+                "return_annotation": "AnimationParameterBookmarkService.ParameterBookmarkSceneSnapshot"
+              }
+            ]
+          }
+        },
+        "AnimationParameterBookmarkService.ParameterBookmarkConflictPolicy": {
+          "bases": [
+            "SdkEnum"
+          ],
+          "fields": {
+            "APPEND_COPY": {
+              "annotation": "AnimationParameterBookmarkService.ParameterBookmarkConflictPolicy",
+              "has_default": false,
+              "order": 2
+            },
+            "OVERWRITE_SAME_TITLE": {
+              "annotation": "AnimationParameterBookmarkService.ParameterBookmarkConflictPolicy",
+              "has_default": false,
+              "order": 1
+            },
+            "SKIP_DUPLICATE_PARAMETERS": {
+              "annotation": "AnimationParameterBookmarkService.ParameterBookmarkConflictPolicy",
+              "has_default": false,
+              "order": 0
+            }
+          },
+          "is_dataclass": false,
+          "methods": {}
+        },
+        "AnimationParameterBookmarkService.ParameterBookmarkCopyRequest": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "fields": {
+            "conflict_policy": {
+              "annotation": "AnimationParameterBookmarkService.ParameterBookmarkConflictPolicy",
+              "has_default": true,
+              "order": 4
+            },
+            "label_indices": {
+              "annotation": "list[int]",
+              "has_default": true,
+              "order": 3
+            },
+            "scene_name": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 0
+            },
+            "source_track_guid": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 1
+            },
+            "target_track_guids": {
+              "annotation": "list[str]",
+              "has_default": true,
+              "order": 2
+            }
+          },
+          "is_dataclass": true,
+          "methods": {}
+        },
+        "AnimationParameterBookmarkService.ParameterBookmarkCopyResult": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "fields": {
+            "copied_count": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 0
+            },
+            "skipped_count": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 1
+            },
+            "targets": {
+              "annotation": "list[AnimationParameterBookmarkService.ParameterBookmarkCopyTarget]",
+              "has_default": true,
+              "order": 2
+            }
+          },
+          "is_dataclass": true,
+          "methods": {}
+        },
+        "AnimationParameterBookmarkService.ParameterBookmarkCopyTarget": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "fields": {
+            "copied_titles": {
+              "annotation": "list[str]",
+              "has_default": true,
+              "order": 1
+            },
+            "missing_parameters": {
+              "annotation": "list[_sdk_cubism_id.ParameterId]",
+              "has_default": true,
+              "order": 3
+            },
+            "skipped_reasons": {
+              "annotation": "list[str]",
+              "has_default": true,
+              "order": 2
+            },
+            "track_guid": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 0
+            }
+          },
+          "is_dataclass": true,
+          "methods": {}
+        },
+        "AnimationParameterBookmarkService.ParameterBookmarkCreateRequest": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "fields": {
+            "param_ids": {
+              "annotation": "list[_sdk_cubism_id.ParameterId]",
+              "has_default": true,
+              "order": 3
+            },
+            "position": {
+              "annotation": "AnimationParameterBookmarkService.ParameterBookmarkPosition",
+              "has_default": true,
+              "order": 4
+            },
+            "scene_name": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 0
+            },
+            "title": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 2
+            },
+            "track_guid": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 1
+            }
+          },
+          "is_dataclass": true,
+          "methods": {}
+        },
+        "AnimationParameterBookmarkService.ParameterBookmarkPosition": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "fields": {
+            "canvas_position": {
+              "annotation": "_sdk_cubism_model.Point2",
+              "has_default": true,
+              "order": 1
+            },
+            "track_position": {
+              "annotation": "_sdk_cubism_model.Point2",
+              "has_default": true,
+              "order": 0
+            },
+            "view_position": {
+              "annotation": "_sdk_cubism_model.Point2",
+              "has_default": true,
+              "order": 2
+            },
+            "window_x": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 3
+            },
+            "window_y": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 4
+            }
+          },
+          "is_dataclass": true,
+          "methods": {}
+        },
+        "AnimationParameterBookmarkService.ParameterBookmarkSceneSnapshot": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "fields": {
+            "carrier_track_guids": {
+              "annotation": "list[str]",
+              "has_default": true,
+              "order": 2
+            },
+            "scene_guid": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 1
+            },
+            "scene_name": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 0
+            },
+            "tracks": {
+              "annotation": "list[AnimationParameterBookmarkService.ParameterBookmarkTrackSnapshot]",
+              "has_default": true,
+              "order": 3
+            }
+          },
+          "is_dataclass": true,
+          "methods": {}
+        },
+        "AnimationParameterBookmarkService.ParameterBookmarkSnapshot": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "fields": {
+            "index": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 0
+            },
+            "param_ids": {
+              "annotation": "list[_sdk_cubism_id.ParameterId]",
+              "has_default": true,
+              "order": 2
+            },
+            "position": {
+              "annotation": "AnimationParameterBookmarkService.ParameterBookmarkPosition",
+              "has_default": true,
+              "order": 3
+            },
+            "title": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 1
+            }
+          },
+          "is_dataclass": true,
+          "methods": {}
+        },
+        "AnimationParameterBookmarkService.ParameterBookmarkTrackSnapshot": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "fields": {
+            "labels": {
+              "annotation": "list[AnimationParameterBookmarkService.ParameterBookmarkSnapshot]",
+              "has_default": true,
+              "order": 2
+            },
+            "track_guid": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 0
+            },
+            "track_name": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 1
+            }
+          },
+          "is_dataclass": true,
+          "methods": {}
+        }
+      },
+      "constants": {
+        "ParameterBookmarkConflictPolicy": {
+          "annotation": null
+        },
+        "ParameterBookmarkCopyRequest": {
+          "annotation": null
+        },
+        "ParameterBookmarkCopyResult": {
+          "annotation": null
+        },
+        "ParameterBookmarkCopyTarget": {
+          "annotation": null
+        },
+        "ParameterBookmarkCreateRequest": {
+          "annotation": null
+        },
+        "ParameterBookmarkPosition": {
+          "annotation": null
+        },
+        "ParameterBookmarkSceneSnapshot": {
+          "annotation": null
+        },
+        "ParameterBookmarkSnapshot": {
+          "annotation": null
+        },
+        "ParameterBookmarkTrackSnapshot": {
+          "annotation": null
+        }
+      },
+      "exports": [
+        "AnimationParameterBookmarkService",
+        "ParameterBookmarkConflictPolicy",
+        "ParameterBookmarkCopyRequest",
+        "ParameterBookmarkCopyResult",
+        "ParameterBookmarkCopyTarget",
+        "ParameterBookmarkCreateRequest",
+        "ParameterBookmarkPosition",
+        "ParameterBookmarkSceneSnapshot",
+        "ParameterBookmarkSnapshot",
+        "ParameterBookmarkTrackSnapshot",
+        "SdkEnum",
+        "SdkException",
+        "SdkObject",
+        "SdkRecord"
       ],
       "functions": {}
     },
