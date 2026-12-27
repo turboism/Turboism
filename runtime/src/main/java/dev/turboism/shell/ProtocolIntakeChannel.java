@@ -1,5 +1,7 @@
 package dev.turboism.shell;
 
+import dev.turboism.core.io.DurableFile;
+import dev.turboism.core.io.WriteOptions;
 import dev.turboism.sdk.plugin.PluginLogger;
 import dev.turboism.sdk.plugin.Registration;
 import java.io.BufferedReader;
@@ -13,7 +15,6 @@ import java.net.Socket;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.nio.file.StandardCopyOption;
 import java.security.MessageDigest;
 import java.security.SecureRandom;
 import java.util.HexFormat;
@@ -226,13 +227,10 @@ final class ProtocolIntakeChannel implements Registration {
     private void writeIntakeMetadata(final int boundPort) throws IOException {
         final long pid = ProcessHandle.current().pid();
         final String json = "{\"port\":" + boundPort + ",\"token\":\"" + token + "\",\"pid\":" + pid + "}\n";
-        final Path temp = runtimeStateDir.resolve(INTAKE_FILE_NAME + "." + pid + ".tmp");
-        Files.writeString(temp, json, StandardCharsets.UTF_8);
-        try {
-            Files.move(temp, intakeFile, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
-        } catch (IOException atomicUnsupported) {
-            Files.move(temp, intakeFile, StandardCopyOption.REPLACE_EXISTING);
-        }
+        Files.createDirectories(runtimeStateDir);
+        DurableFile.at(intakeFile)
+                .withOptions(WriteOptions.DEFAULT.withAtomicity(WriteOptions.Atomicity.PREFERRED))
+                .replace(json.getBytes(StandardCharsets.UTF_8));
     }
 
     @Override

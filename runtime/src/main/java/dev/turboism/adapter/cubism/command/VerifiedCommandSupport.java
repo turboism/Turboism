@@ -184,6 +184,61 @@ final class VerifiedCommandSupport {
         resolver.invoke(Aliases.CANVAS_GROUP_ADD, groupUndo, undo);
     }
 
+    /**
+     * Executes an in-place {@code ICopyable} canvas edit inside a single host Undo group, enforcing
+     * that at least one {@code SimpleUndo} snapshot is admitted before committing and marking the
+     * document dirty. Returns {@code INVALID_STATE} if a canvas edit is already active, and rolls
+     * back any partial edits on failure or when zero snapshots are admitted.
+     */
+    EditorCommandResult executeCanvasSimpleUndoEdit(
+            final ModelingContext context,
+            final String commandId,
+            final String undoLabel,
+            final CanvasSimpleUndoEditAction action) {
+        return executeCanvasSimpleUndoEdit(context, commandId, undoLabel, action, null);
+    }
+
+    /**
+     * Overload of {@link #executeCanvasSimpleUndoEdit(ModelingContext, String, String,
+     * CanvasSimpleUndoEditAction)} with an optional post-rollback readback verifier.
+     */
+    EditorCommandResult executeCanvasSimpleUndoEdit(
+            final ModelingContext context,
+            final String commandId,
+            final String undoLabel,
+            final CanvasSimpleUndoEditAction action,
+            final Runnable rollbackReadback) {
+        Objects.requireNonNull(context, "context");
+        Objects.requireNonNull(commandId, "commandId");
+        Objects.requireNonNull(undoLabel, "undoLabel");
+        Objects.requireNonNull(action, "action");
+        if (isCanvasEditing(context.editMode())) {
+            return new EditorCommandResult(EditorCommandResult.Status.INVALID_STATE, commandId);
+        }
+        final int undoPosBefore = undoPosition(context.editMode());
+        final int[] admittedSnapshots = {0};
+        try {
+            final Object groupUndo = beginCanvasEdit(context, undoLabel);
+            final SimpleUndoRegistrar registrar = copyableTarget -> {
+                admitSimpleUndo(groupUndo, undoLabel, copyableTarget);
+                admittedSnapshots[0]++;
+            };
+            action.execute(registrar);
+            if (admittedSnapshots[0] <= 0) {
+                throw new IllegalStateException(
+                        "Canvas edit '" + undoLabel + "' must admit at least one SimpleUndo snapshot before commit");
+            }
+            endCanvasEditAndMarkDirty(context);
+            return new EditorCommandResult(EditorCommandResult.Status.EXECUTED, commandId);
+        } catch (RuntimeException | Error failure) {
+            // @containment-exempt: rollback failure merged with fatal original preserved
+            if (rollbackReadback != null) {
+                throw rollbackOrThrow(context.editMode(), undoPosBefore, failure, rollbackReadback);
+            }
+            throw rollbackOrThrow(context.editMode(), undoPosBefore, failure);
+        }
+    }
+
     void requireModelingRollbackSelectors() {
         requireResolvable(
                 Aliases.CANVAS_IS_EDITING,
@@ -515,6 +570,16 @@ final class VerifiedCommandSupport {
         final Object canvas = resolver.invoke(Aliases.CANVAS_CANVAS, modelSource);
         final Object model = resolver.invoke(Aliases.CANVAS_MODEL, viewContext);
         return new ModelingContext(viewContext, document, editMode, modelSource, canvas, model);
+    }
+
+    @FunctionalInterface
+    interface SimpleUndoRegistrar {
+        void admit(Object copyableTarget);
+    }
+
+    @FunctionalInterface
+    interface CanvasSimpleUndoEditAction {
+        void execute(SimpleUndoRegistrar undoRegistrar);
     }
 
     @FunctionalInterface

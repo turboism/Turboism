@@ -260,6 +260,12 @@
         "template": 1
       }
     ],
+    "cubism.editor-command.extended.form.get-all-point-ref": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
     "cubism.editor-command.extended.form.interpolate": [
       {
         "versions": "5.0.00-5.3.05",
@@ -328,7 +334,7 @@
     ],
     "cubism.editor-command.extended.model-source.update-instances": [
       {
-        "versions": "5.1.00-5.3.05",
+        "versions": "5.0.00-5.3.05",
         "template": 1
       }
     ],
@@ -542,6 +548,12 @@
         "template": 1
       }
     ],
+    "cubism.editor-command.extended.point-ref.get-pos": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
     "cubism.editor-command.extended.texture-atlas.class": [
       {
         "versions": "5.0.00-5.3.05",
@@ -590,6 +602,24 @@
         "template": 1
       }
     ],
+    "cubism.editor-command.extended.track-cursor-setting.get-guid": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-command.extended.track-cursor-setting.get-value": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-command.extended.track-cursor-setting.get-weight": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
     "cubism.editor-command.extended.validate-deformer-dialog": [
       {
         "versions": "5.0.00-5.3.05",
@@ -602,10 +632,28 @@
         "template": 1
       }
     ],
+    "cubism.editor-command.extended.vector2.get-x": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-command.extended.vector2.get-y": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
     "cubism.editor-command.extended.view-context.form-animation-view": [
       {
         "versions": "5.0.00-5.3.05",
         "template": 0
+      }
+    ],
+    "cubism.editor-command.extended.viewer-setting.get-track-cursor-settings": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
       }
     ],
     "cubism.editor-command.extended.viewer-setting.reorganize": [

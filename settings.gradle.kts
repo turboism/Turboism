@@ -56,6 +56,7 @@ include(
     "plugins:paste-in-place",
     "plugins:modeling-guide",
     "plugins:shared:declarative-mesh",
+    "plugins:shared:io-utils",
     "plugins:shared:psd",
     "plugins:shared:settings-binding",
     "testing:test-support",

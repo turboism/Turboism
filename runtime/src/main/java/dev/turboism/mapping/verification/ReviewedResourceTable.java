@@ -1,5 +1,6 @@
 package dev.turboism.mapping.verification;
 
+import dev.turboism.sdk.json.Json;
 import java.io.BufferedReader;
 import java.io.IOException;
 import java.io.InputStream;
@@ -596,59 +597,25 @@ public final class ReviewedResourceTable {
 
     private static Map<String, Map<String, String>> parseHostClassCatalog(
             final String json, final String source, final List<String> reviewed) {
-        final int[] pos = {0};
-        skipWhitespace(json, pos);
-        expect(json, pos, '{', source);
+        final Map<String, ?> root = parseJsonObject(json, source);
+        if (root.isEmpty()) {
+            throw new IllegalStateException("empty host class catalog in " + source);
+        }
         String format = null;
         Integer schemaVersion = null;
         Map<String, Map<String, String>> symbols = null;
-        boolean sawFormat = false;
-        boolean sawSchemaVersion = false;
-        boolean sawSymbols = false;
-        skipWhitespace(json, pos);
-        if (pos[0] < json.length() && json.charAt(pos[0]) == '}') {
-            throw new IllegalStateException("empty host class catalog in " + source);
-        }
-        while (true) {
-            skipWhitespace(json, pos);
-            final String key = parseString(json, pos, source);
-            skipWhitespace(json, pos);
-            expect(json, pos, ':', source);
-            skipWhitespace(json, pos);
+        for (final Map.Entry<String, ?> entry : root.entrySet()) {
+            final String key = entry.getKey();
+            final Object value = entry.getValue();
             if (FORMAT_KEY.equals(key)) {
-                if (sawFormat) {
-                    throw new IllegalStateException("duplicate key '" + FORMAT_KEY + "' in " + source);
-                }
-                sawFormat = true;
-                format = parseString(json, pos, source);
+                format = expectString(value, FORMAT_KEY, source);
             } else if (SCHEMA_VERSION_KEY.equals(key)) {
-                if (sawSchemaVersion) {
-                    throw new IllegalStateException("duplicate key '" + SCHEMA_VERSION_KEY + "' in " + source);
-                }
-                sawSchemaVersion = true;
-                schemaVersion = parseInt(json, pos, source);
+                schemaVersion = expectInt(value, SCHEMA_VERSION_KEY, source);
             } else if (SYMBOLS_KEY.equals(key)) {
-                if (sawSymbols) {
-                    throw new IllegalStateException("duplicate key '" + SYMBOLS_KEY + "' in " + source);
-                }
-                sawSymbols = true;
-                symbols = parseCatalogSymbols(json, pos, source, reviewed);
+                symbols = parseCatalogSymbols(expectObject(value, SYMBOLS_KEY, source), source, reviewed);
             } else {
                 throw new IllegalStateException("unknown key '" + key + "' in " + source);
             }
-            skipWhitespace(json, pos);
-            if (pos[0] >= json.length()) {
-                throw new IllegalStateException("unexpected end of JSON in " + source);
-            }
-            if (json.charAt(pos[0]) == '}') {
-                pos[0]++;
-                break;
-            }
-            expect(json, pos, ',', source);
-        }
-        skipWhitespace(json, pos);
-        if (pos[0] != json.length()) {
-            throw new IllegalStateException("unexpected trailing content at position " + pos[0] + " in " + source);
         }
         if (!EXPECTED_CATALOG_FORMAT.equals(format)) {
             throw new IllegalStateException(
@@ -665,91 +632,46 @@ public final class ReviewedResourceTable {
     }
 
     private static Map<String, Map<String, String>> parseCatalogSymbols(
-            final String json, final int[] pos, final String source, final List<String> reviewed) {
-        expect(json, pos, '{', source);
-        final Map<String, Map<String, String>> symbols = new LinkedHashMap<>();
-        skipWhitespace(json, pos);
-        if (pos[0] < json.length() && json.charAt(pos[0]) == '}') {
-            pos[0]++;
+            final Map<?, ?> rawSymbols, final String source, final List<String> reviewed) {
+        if (rawSymbols.isEmpty()) {
             return Map.of();
         }
-        while (true) {
-            skipWhitespace(json, pos);
-            final String symbolId = parseString(json, pos, source);
+        final Map<String, Map<String, String>> symbols = new LinkedHashMap<>();
+        for (final Map.Entry<?, ?> entry : rawSymbols.entrySet()) {
+            final String symbolId = expectString(entry.getKey(), SYMBOLS_KEY, source);
             if (symbolId.isBlank()) {
                 throw new IllegalStateException("blank symbol id in " + source);
             }
-            if (symbols.containsKey(symbolId)) {
-                throw new IllegalStateException("duplicate symbol id '" + symbolId + "' in " + source);
-            }
-            skipWhitespace(json, pos);
-            expect(json, pos, ':', source);
-            skipWhitespace(json, pos);
-            symbols.put(symbolId, parseCatalogSymbolEntry(json, pos, source, symbolId, reviewed));
-            skipWhitespace(json, pos);
-            if (pos[0] >= json.length()) {
-                throw new IllegalStateException("unexpected end of JSON in " + source);
-            }
-            if (json.charAt(pos[0]) == '}') {
-                pos[0]++;
-                return symbols;
-            }
-            expect(json, pos, ',', source);
+            symbols.put(
+                    symbolId,
+                    parseCatalogSymbolEntry(
+                            expectObject(entry.getValue(), symbolId, source), source, symbolId, reviewed));
         }
+        return symbols;
     }
 
     private static Map<String, String> parseCatalogSymbolEntry(
-            final String json,
-            final int[] pos,
-            final String source,
-            final String symbolId,
-            final List<String> reviewed) {
-        expect(json, pos, '{', source);
-        String defaultClass = null;
-        Map<String, String> overrides = null;
-        boolean sawDefault = false;
-        boolean sawOverrides = false;
-        skipWhitespace(json, pos);
-        if (pos[0] < json.length() && json.charAt(pos[0]) == '}') {
+            final Map<?, ?> rawEntry, final String source, final String symbolId, final List<String> reviewed) {
+        if (rawEntry.isEmpty()) {
             throw new IllegalStateException("empty symbol entry '" + symbolId + "' in " + source);
         }
-        while (true) {
-            skipWhitespace(json, pos);
-            final String key = parseString(json, pos, source);
-            skipWhitespace(json, pos);
-            expect(json, pos, ':', source);
-            skipWhitespace(json, pos);
+        String defaultClass = null;
+        Map<String, String> overrides = null;
+        for (final Map.Entry<?, ?> entry : rawEntry.entrySet()) {
+            final String key = expectString(entry.getKey(), symbolId, source);
+            final Object value = entry.getValue();
             if (DEFAULT_KEY.equals(key)) {
-                if (sawDefault) {
-                    throw new IllegalStateException(
-                            "duplicate '" + DEFAULT_KEY + "' in symbol '" + symbolId + "' of " + source);
-                }
-                sawDefault = true;
-                defaultClass = parseString(json, pos, source);
+                defaultClass = expectString(value, DEFAULT_KEY, source);
                 if (defaultClass.isBlank()) {
                     throw new IllegalStateException(
                             "blank '" + DEFAULT_KEY + "' in symbol '" + symbolId + "' of " + source);
                 }
             } else if (OVERRIDES_KEY.equals(key)) {
-                if (sawOverrides) {
-                    throw new IllegalStateException(
-                            "duplicate '" + OVERRIDES_KEY + "' in symbol '" + symbolId + "' of " + source);
-                }
-                sawOverrides = true;
-                overrides = parseValueMap(json, pos, source, true);
+                overrides = parseValueMap(expectObject(value, OVERRIDES_KEY, source), source, true);
             } else {
                 throw new IllegalStateException(
                         "unknown field '" + key + "' in symbol '" + symbolId + "' of " + source);
             }
-            skipWhitespace(json, pos);
-            if (pos[0] >= json.length()) {
-                throw new IllegalStateException("unexpected end of JSON in " + source);
-            }
-            if (json.charAt(pos[0]) == '}') {
-                pos[0]++;
-                break;
-            }
-            expect(json, pos, ',', source);
         }
         if (defaultClass == null) {
             throw new IllegalStateException("symbol '" + symbolId + "' lacks '" + DEFAULT_KEY + "' in " + source);
@@ -873,9 +795,7 @@ public final class ReviewedResourceTable {
     }
 
     private static Document parseDocument(final String json, final String source) {
-        final int[] pos = {0};
-        skipWhitespace(json, pos);
-        expect(json, pos, '{', source);
+        final Map<String, ?> root = parseJsonObject(json, source);
         final Map<String, List<String>> versions = new LinkedHashMap<>();
         final Map<String, List<String>> overrides = new LinkedHashMap<>();
         String format = null;
@@ -884,80 +804,33 @@ public final class ReviewedResourceTable {
         List<String> defaultClasses = null;
         Map<String, String> defaultValues = null;
         final Map<String, Map<String, String>> valueOverrides = new LinkedHashMap<>();
-        boolean sawFormat = false;
-        boolean sawSchemaVersion = false;
-        boolean sawSupportedSince = false;
-        boolean sawDefault = false;
         boolean sawOverrides = false;
         boolean sawValues = false;
-        skipWhitespace(json, pos);
-        if (pos[0] < json.length() && json.charAt(pos[0]) == '}') {
-            pos[0]++;
+        if (root.isEmpty()) {
             return new Document(null, null, null, versions, null, null, null, null);
         }
-        while (true) {
-            skipWhitespace(json, pos);
-            final String key = parseString(json, pos, source);
-            skipWhitespace(json, pos);
-            expect(json, pos, ':', source);
-            skipWhitespace(json, pos);
+        for (final Map.Entry<String, ?> entry : root.entrySet()) {
+            final String key = entry.getKey();
+            final Object value = entry.getValue();
             if (FORMAT_KEY.equals(key)) {
-                if (sawFormat) {
-                    throw new IllegalStateException("duplicate key '" + FORMAT_KEY + "' in " + source);
-                }
-                sawFormat = true;
-                format = parseString(json, pos, source);
+                format = expectString(value, FORMAT_KEY, source);
             } else if (SCHEMA_VERSION_KEY.equals(key)) {
-                if (sawSchemaVersion) {
-                    throw new IllegalStateException("duplicate key '" + SCHEMA_VERSION_KEY + "' in " + source);
-                }
-                sawSchemaVersion = true;
-                schemaVersion = parseInt(json, pos, source);
+                schemaVersion = expectInt(value, SCHEMA_VERSION_KEY, source);
             } else if (SUPPORTED_SINCE_KEY.equals(key)) {
-                if (sawSupportedSince) {
-                    throw new IllegalStateException("duplicate key '" + SUPPORTED_SINCE_KEY + "' in " + source);
-                }
-                sawSupportedSince = true;
-                supportedSince = parseString(json, pos, source);
+                supportedSince = expectString(value, SUPPORTED_SINCE_KEY, source);
             } else if (DEFAULT_KEY.equals(key)) {
-                if (sawDefault) {
-                    throw new IllegalStateException("duplicate key '" + DEFAULT_KEY + "' in " + source);
-                }
-                sawDefault = true;
-                defaultClasses = parseClassArray(json, pos, source);
+                defaultClasses = parseClassArray(expectArray(value, DEFAULT_KEY, source), source);
             } else if (OVERRIDES_KEY.equals(key)) {
-                if (sawOverrides) {
-                    throw new IllegalStateException("duplicate key '" + OVERRIDES_KEY + "' in " + source);
-                }
                 sawOverrides = true;
-                parseOverrides(json, pos, source, overrides);
+                parseOverrides(expectObject(value, OVERRIDES_KEY, source), source, overrides);
             } else if (VALUES_KEY.equals(key)) {
-                if (sawValues) {
-                    throw new IllegalStateException("duplicate key '" + VALUES_KEY + "' in " + source);
-                }
                 sawValues = true;
-                final ValueBlock block = parseValueBlock(json, pos, source);
+                final ValueBlock block = parseValueBlock(expectObject(value, VALUES_KEY, source), source);
                 defaultValues = block.defaults();
                 valueOverrides.putAll(block.overrides());
             } else {
-                if (versions.containsKey(key)) {
-                    throw new IllegalStateException("duplicate version key '" + key + "' in " + source);
-                }
-                versions.put(key, parseClassArray(json, pos, source));
+                versions.put(key, parseClassArray(expectArray(value, key, source), source));
             }
-            skipWhitespace(json, pos);
-            if (pos[0] >= json.length()) {
-                throw new IllegalStateException("unexpected end of JSON in " + source);
-            }
-            if (json.charAt(pos[0]) == '}') {
-                pos[0]++;
-                break;
-            }
-            expect(json, pos, ',', source);
-        }
-        skipWhitespace(json, pos);
-        if (pos[0] != json.length()) {
-            throw new IllegalStateException("unexpected trailing content at position " + pos[0] + " in " + source);
         }
         return new Document(
                 format,
@@ -974,40 +847,22 @@ public final class ReviewedResourceTable {
      * Parses one {@code values} block: a {@code default} map of named strings plus
      * sparse per-version or per-range override maps that merge onto {@code default}.
      */
-    private static ValueBlock parseValueBlock(final String json, final int[] pos, final String source) {
-        expect(json, pos, '{', source);
-        Map<String, String> defaults = null;
-        final Map<String, Map<String, String>> overrides = new LinkedHashMap<>();
-        skipWhitespace(json, pos);
-        if (pos[0] < json.length() && json.charAt(pos[0]) == '}') {
-            pos[0]++;
+    private static ValueBlock parseValueBlock(final Map<?, ?> rawBlock, final String source) {
+        if (rawBlock.isEmpty()) {
             throw new IllegalStateException("'" + VALUES_KEY + "' requires a '" + DEFAULT_KEY + "' block in " + source);
         }
-        while (true) {
-            skipWhitespace(json, pos);
-            final String key = parseString(json, pos, source);
-            skipWhitespace(json, pos);
-            expect(json, pos, ':', source);
-            skipWhitespace(json, pos);
+        Map<String, String> defaults = null;
+        final Map<String, Map<String, String>> overrides = new LinkedHashMap<>();
+        for (final Map.Entry<?, ?> entry : rawBlock.entrySet()) {
+            final String key = expectString(entry.getKey(), VALUES_KEY, source);
+            final Object value = entry.getValue();
             if (DEFAULT_KEY.equals(key)) {
-                if (defaults != null) {
-                    throw new IllegalStateException("duplicate '" + VALUES_KEY + "." + DEFAULT_KEY + "' in " + source);
-                }
-                defaults = parseValueMap(json, pos, source, false);
+                defaults = parseValueMap(expectObject(value, VALUES_KEY + "." + DEFAULT_KEY, source), source, false);
             } else if (OVERRIDES_KEY.equals(key)) {
-                parseValueOverrides(json, pos, source, overrides);
+                parseValueOverrides(expectObject(value, VALUES_KEY + "." + OVERRIDES_KEY, source), source, overrides);
             } else {
                 throw new IllegalStateException("unknown field '" + key + "' in '" + VALUES_KEY + "' of " + source);
             }
-            skipWhitespace(json, pos);
-            if (pos[0] >= json.length()) {
-                throw new IllegalStateException("unexpected end of JSON in " + source);
-            }
-            if (json.charAt(pos[0]) == '}') {
-                pos[0]++;
-                break;
-            }
-            expect(json, pos, ',', source);
         }
         if (defaults == null) {
             throw new IllegalStateException("'" + VALUES_KEY + "' requires a '" + DEFAULT_KEY + "' block in " + source);
@@ -1016,57 +871,27 @@ public final class ReviewedResourceTable {
     }
 
     private static void parseValueOverrides(
-            final String json, final int[] pos, final String source, final Map<String, Map<String, String>> overrides) {
-        expect(json, pos, '{', source);
-        skipWhitespace(json, pos);
-        if (pos[0] < json.length() && json.charAt(pos[0]) == '}') {
-            pos[0]++;
-            return;
-        }
-        while (true) {
-            skipWhitespace(json, pos);
-            final String version = parseString(json, pos, source);
-            skipWhitespace(json, pos);
-            expect(json, pos, ':', source);
-            skipWhitespace(json, pos);
-            if (overrides.containsKey(version)) {
-                throw new IllegalStateException(
-                        "duplicate '" + VALUES_KEY + "' override key '" + version + "' in " + source);
-            }
-            overrides.put(version, parseValueMap(json, pos, source, true));
-            skipWhitespace(json, pos);
-            if (pos[0] >= json.length()) {
-                throw new IllegalStateException("unexpected end of JSON in " + source);
-            }
-            if (json.charAt(pos[0]) == '}') {
-                pos[0]++;
-                return;
-            }
-            expect(json, pos, ',', source);
+            final Map<?, ?> rawOverrides, final String source, final Map<String, Map<String, String>> overrides) {
+        for (final Map.Entry<?, ?> entry : rawOverrides.entrySet()) {
+            final String version = expectString(entry.getKey(), VALUES_KEY + "." + OVERRIDES_KEY, source);
+            overrides.put(version, parseValueMap(expectObject(entry.getValue(), version, source), source, true));
         }
     }
 
     private static Map<String, String> parseValueMap(
-            final String json, final int[] pos, final String source, final boolean allowNull) {
-        expect(json, pos, '{', source);
-        final Map<String, String> values = new LinkedHashMap<>();
-        skipWhitespace(json, pos);
-        if (pos[0] < json.length() && json.charAt(pos[0]) == '}') {
-            pos[0]++;
+            final Map<?, ?> rawMap, final String source, final boolean allowNull) {
+        if (rawMap.isEmpty()) {
             throw new IllegalStateException("a named-value block must not be empty in " + source);
         }
-        while (true) {
-            skipWhitespace(json, pos);
-            final String id = parseString(json, pos, source);
-            skipWhitespace(json, pos);
-            expect(json, pos, ':', source);
-            skipWhitespace(json, pos);
+        final Map<String, String> values = new LinkedHashMap<>();
+        for (final Map.Entry<?, ?> entry : rawMap.entrySet()) {
+            final String id = expectString(entry.getKey(), VALUES_KEY, source);
+            final Object rawValue = entry.getValue();
             final String value;
-            if (allowNull && pos[0] < json.length() && json.charAt(pos[0]) == 'n') {
-                parseNull(json, pos, source);
+            if (allowNull && rawValue == null) {
                 value = null;
             } else {
-                value = parseString(json, pos, source);
+                value = expectString(rawValue, id, source);
                 if (value.isBlank()) {
                     throw new IllegalStateException("blank named value in " + source);
                 }
@@ -1074,90 +899,26 @@ public final class ReviewedResourceTable {
             if (id.isBlank()) {
                 throw new IllegalStateException("blank named value in " + source);
             }
-            if (values.containsKey(id)) {
-                throw new IllegalStateException("duplicate named value '" + id + "' in " + source);
-            }
             values.put(id, value);
-            skipWhitespace(json, pos);
-            if (pos[0] >= json.length()) {
-                throw new IllegalStateException("unexpected end of JSON in " + source);
-            }
-            if (json.charAt(pos[0]) == '}') {
-                pos[0]++;
-                return Collections.unmodifiableMap(values);
-            }
-            expect(json, pos, ',', source);
         }
-    }
-
-    private static int parseInt(final String json, final int[] pos, final String source) {
-        final int start = pos[0];
-        if (pos[0] < json.length() && json.charAt(pos[0]) == '-') {
-            pos[0]++;
-        }
-        final int digitsStart = pos[0];
-        while (pos[0] < json.length() && Character.isDigit(json.charAt(pos[0]))) {
-            pos[0]++;
-        }
-        if (pos[0] == digitsStart) {
-            throw new IllegalStateException("expected integer at position " + start + " in " + source);
-        }
-        try {
-            return Integer.parseInt(json.substring(start, pos[0]));
-        } catch (NumberFormatException failure) {
-            throw new IllegalStateException("invalid integer at position " + start + " in " + source, failure);
-        }
-    }
-
-    private static void parseNull(final String json, final int[] pos, final String source) {
-        if (!json.startsWith("null", pos[0])) {
-            throw new IllegalStateException("expected 'null' at position " + pos[0] + " in " + source);
-        }
-        pos[0] += 4;
+        return Collections.unmodifiableMap(values);
     }
 
     private static void parseOverrides(
-            final String json, final int[] pos, final String source, final Map<String, List<String>> overrides) {
-        expect(json, pos, '{', source);
-        skipWhitespace(json, pos);
-        if (pos[0] < json.length() && json.charAt(pos[0]) == '}') {
-            pos[0]++;
-            return;
-        }
-        while (true) {
-            skipWhitespace(json, pos);
-            final String version = parseString(json, pos, source);
-            skipWhitespace(json, pos);
-            expect(json, pos, ':', source);
-            skipWhitespace(json, pos);
-            final List<String> classes = parseClassArray(json, pos, source);
-            if (overrides.containsKey(version)) {
-                throw new IllegalStateException("duplicate override key '" + version + "' in " + source);
-            }
-            overrides.put(version, classes);
-            skipWhitespace(json, pos);
-            if (pos[0] >= json.length()) {
-                throw new IllegalStateException("unexpected end of JSON in " + source);
-            }
-            if (json.charAt(pos[0]) == '}') {
-                pos[0]++;
-                return;
-            }
-            expect(json, pos, ',', source);
+            final Map<?, ?> rawOverrides, final String source, final Map<String, List<String>> overrides) {
+        for (final Map.Entry<?, ?> entry : rawOverrides.entrySet()) {
+            final String version = expectString(entry.getKey(), OVERRIDES_KEY, source);
+            overrides.put(version, parseClassArray(expectArray(entry.getValue(), version, source), source));
         }
     }
 
-    private static List<String> parseClassArray(final String json, final int[] pos, final String source) {
-        expect(json, pos, '[', source);
-        final List<String> classes = new ArrayList<>();
-        skipWhitespace(json, pos);
-        if (pos[0] < json.length() && json.charAt(pos[0]) == ']') {
-            pos[0]++;
-            return List.copyOf(classes);
+    private static List<String> parseClassArray(final List<?> rawArray, final String source) {
+        if (rawArray.isEmpty()) {
+            return List.of();
         }
-        while (true) {
-            skipWhitespace(json, pos);
-            final String className = parseString(json, pos, source);
+        final List<String> classes = new ArrayList<>(rawArray.size());
+        for (final Object item : rawArray) {
+            final String className = expectString(item, "class array", source);
             if (className.isBlank()) {
                 throw new IllegalStateException("blank class name in " + source);
             }
@@ -1165,73 +926,44 @@ public final class ReviewedResourceTable {
                 throw new IllegalStateException("duplicate class key '" + className + "' in " + source);
             }
             classes.add(className);
-            skipWhitespace(json, pos);
-            if (pos[0] >= json.length()) {
-                throw new IllegalStateException("unexpected end of JSON in " + source);
-            }
-            if (json.charAt(pos[0]) == ']') {
-                pos[0]++;
-                break;
-            }
-            expect(json, pos, ',', source);
         }
         return List.copyOf(classes);
     }
 
-    private static String parseString(final String json, final int[] pos, final String source) {
-        expect(json, pos, '"', source);
-        final StringBuilder value = new StringBuilder();
-        while (pos[0] < json.length()) {
-            final char ch = json.charAt(pos[0]++);
-            if (ch == '"') {
-                return value.toString();
-            }
-            if (ch == '\\') {
-                if (pos[0] >= json.length()) {
-                    throw new IllegalStateException("unterminated escape in " + source);
-                }
-                final char escaped = json.charAt(pos[0]++);
-                switch (escaped) {
-                    case '"':
-                    case '\\':
-                    case '/':
-                        value.append(escaped);
-                        break;
-                    case 'n':
-                        value.append('\n');
-                        break;
-                    case 't':
-                        value.append('\t');
-                        break;
-                    case 'r':
-                        value.append('\r');
-                        break;
-                    default:
-                        value.append('\\');
-                        value.append(escaped);
-                }
-            } else {
-                value.append(ch);
-            }
+    private static Map<String, ?> parseJsonObject(final String json, final String source) {
+        try {
+            return Json.parseObject(json);
+        } catch (final IllegalArgumentException failure) {
+            throw new IllegalStateException(failure.getMessage() + " in " + source, failure);
         }
-        throw new IllegalStateException("unterminated string in " + source);
     }
 
-    private static void expect(final String json, final int[] pos, final char expected, final String source) {
-        if (pos[0] >= json.length() || json.charAt(pos[0]) != expected) {
-            final String actual = pos[0] < json.length() ? "'" + json.charAt(pos[0]) + "'" : "end of input";
-            throw new IllegalStateException(
-                    "expected '" + expected + "' but found " + actual + " at position " + pos[0] + " in " + source);
+    private static Map<?, ?> expectObject(final Object value, final String field, final String source) {
+        if (value instanceof Map<?, ?> map) {
+            return map;
         }
-        pos[0]++;
+        throw new IllegalStateException("expected object for '" + field + "' in " + source);
     }
 
-    private static void skipWhitespace(final String json, final int[] pos) {
-        while (pos[0] < json.length()) {
-            final char ch = json.charAt(pos[0]);
-            if (ch != ' ' && ch != '\t' && ch != '\n' && ch != '\r') break;
-            pos[0]++;
+    private static List<?> expectArray(final Object value, final String field, final String source) {
+        if (value instanceof List<?> list) {
+            return list;
         }
+        throw new IllegalStateException("expected array for '" + field + "' in " + source);
+    }
+
+    private static String expectString(final Object value, final String field, final String source) {
+        if (value instanceof String text) {
+            return text;
+        }
+        throw new IllegalStateException("expected string for '" + field + "' in " + source);
+    }
+
+    private static int expectInt(final Object value, final String field, final String source) {
+        if (value instanceof Long number && number >= Integer.MIN_VALUE && number <= Integer.MAX_VALUE) {
+            return number.intValue();
+        }
+        throw new IllegalStateException("expected integer for '" + field + "' in " + source);
     }
 
     /**

@@ -48,12 +48,19 @@ VISIBILITY_RANK = {
 TYPE_KIND_FLAGS = frozenset({"interface", "enum", "annotation", "record"})
 DEPRECATED_DESCRIPTOR = "Ljava/lang/Deprecated;"
 CUBISM_EDITOR_DESCRIPTOR = "Ldev/turboism/sdk/CubismEditor;"
+TARGET_DESCRIPTOR = "Ljava/lang/annotation/Target;"
+RETENTION_DESCRIPTOR = "Ljava/lang/annotation/Retention;"
+RETENTION_POLICY_RANK = {
+    "SOURCE": 0,
+    "CLASS": 1,
+    "RUNTIME": 2,
+}
 SEMVER_RE = re.compile(r"^(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)$")
 MIN_DEPRECATION_MINOR_WINDOW = 1
 RETIREMENT_MANIFEST_SCHEMA_VERSION = 1
 RETIREMENT_KINDS = frozenset({"type", "field", "method", "constructor", "record_component"})
 COMPAT_POLICY_SCHEMA_VERSION = 1
-CUBISM_NARROWING_KINDS = frozenset({"type", "method"})
+CUBISM_NARROWING_KINDS = frozenset({"type", "field", "method", "constructor", "record_component"})
 REVIEWED_RELEASES_FORMAT = "turboism.reviewed-releases/v1"
 _SKIPPED_PLUGIN_DIRS = frozenset({"build", ".gradle", ".git"})
 
@@ -75,11 +82,19 @@ class ExtensibleSealedTypeEntry:
 
 
 @dataclass(frozen=True)
+class ClosedSealedTypeEntry:
+    """One public ``sealed`` SDK type explicitly classified as closed (exhaustive switch safe)."""
+
+    symbol: str
+    rationale: str
+
+
+@dataclass(frozen=True)
 class CubismNarrowingExceptionEntry:
     """One audited ``@CubismEditor`` support narrowing exception."""
 
     symbol: str
-    kind: str  # "type" or "method"
+    kind: str  # one of CUBISM_NARROWING_KINDS
     removed_versions: frozenset[str]
     rationale: str
     allow_bound_narrowing: bool = False
@@ -91,10 +106,14 @@ class CompatPolicy:
 
     schema_version: int = COMPAT_POLICY_SCHEMA_VERSION
     extensible_sealed_types: tuple[ExtensibleSealedTypeEntry, ...] = ()
+    closed_sealed_types: tuple[ClosedSealedTypeEntry, ...] = ()
     cubism_narrowing_exceptions: tuple[CubismNarrowingExceptionEntry, ...] = ()
 
     def is_extensible_sealed_type(self, symbol: str) -> bool:
         return any(entry.symbol == symbol for entry in self.extensible_sealed_types)
+
+    def is_closed_sealed_type(self, symbol: str) -> bool:
+        return any(entry.symbol == symbol for entry in self.closed_sealed_types)
 
     def find_cubism_narrowing_exception(
         self, symbol: str, kind: str
@@ -109,6 +128,66 @@ def _is_well_formed_cubism_version(version: str) -> bool:
     return isinstance(version, str) and GENERIC_VERSION.fullmatch(version.strip()) is not None
 
 
+def _parse_sealed_policy_entries(
+    raw_items: Any,
+    *,
+    field_name: str,
+) -> tuple[list[tuple[str, str]], set[str]]:
+    if not isinstance(raw_items, list):
+        raise CompatPolicyError(f"compat policy '{field_name}' must be a JSON array")
+
+    parsed: list[tuple[str, str]] = []
+    seen: set[str] = set()
+    allowed_keys = {"symbol", "rationale"}
+    for idx, item in enumerate(raw_items):
+        if not isinstance(item, dict):
+            raise CompatPolicyError(f"compat policy {field_name}[{idx}] must be a JSON object")
+        unknown_keys = sorted(set(item.keys()) - allowed_keys)
+        if unknown_keys:
+            raise CompatPolicyError(
+                f"compat policy {field_name}[{idx}] contains unknown key(s): {unknown_keys}"
+            )
+        symbol = item.get("symbol")
+        if not isinstance(symbol, str) or not symbol.strip() or symbol != symbol.strip():
+            raise CompatPolicyError(
+                f"compat policy {field_name}[{idx}] 'symbol' must be a non-empty trimmed string"
+            )
+        if "#" in symbol:
+            raise CompatPolicyError(
+                f"compat policy {field_name}[{idx}] 'symbol' must be a type name without '#': {symbol!r}"
+            )
+        if symbol in seen:
+            raise CompatPolicyError(f"duplicate symbol {symbol!r} in compat policy {field_name}")
+        seen.add(symbol)
+
+        rationale = item.get("rationale")
+        if not isinstance(rationale, str) or not rationale.strip():
+            raise CompatPolicyError(
+                f"compat policy {field_name}[{idx}] ({symbol!r}) 'rationale' must be a non-empty string"
+            )
+        parsed.append((symbol, rationale.strip()))
+    return parsed, seen
+
+
+def _validate_cubism_narrowing_symbol(symbol: str, kind: str, idx: int) -> None:
+    if kind == "type" and "#" in symbol:
+        raise CompatPolicyError(
+            f"compat policy cubism_narrowing_exceptions[{idx}] type symbol must not contain '#': {symbol!r}"
+        )
+    if kind == "method" and ("#" not in symbol or "#<init>" in symbol):
+        raise CompatPolicyError(
+            f"compat policy cubism_narrowing_exceptions[{idx}] method symbol must use 'Owner#name(desc)ret' format: {symbol!r}"
+        )
+    if kind == "constructor" and "#<init>" not in symbol:
+        raise CompatPolicyError(
+            f"compat policy cubism_narrowing_exceptions[{idx}] constructor symbol must contain '#<init>': {symbol!r}"
+        )
+    if kind in ("field", "record_component") and ("#" in symbol or "." not in symbol):
+        raise CompatPolicyError(
+            f"compat policy cubism_narrowing_exceptions[{idx}] {kind} symbol must use 'Owner.name' format: {symbol!r}"
+        )
+
+
 def parse_compat_policy(data: Any) -> CompatPolicy:
     """Validate and parse a decoded JSON compatibility governance policy object."""
     if not isinstance(data, dict):
@@ -117,6 +196,7 @@ def parse_compat_policy(data: Any) -> CompatPolicy:
     allowed_root_keys = {
         "schema_version",
         "extensible_sealed_types",
+        "closed_sealed_types",
         "cubism_narrowing_exceptions",
     }
     unknown_root = sorted(set(data.keys()) - allowed_root_keys)
@@ -130,44 +210,30 @@ def parse_compat_policy(data: Any) -> CompatPolicy:
             f"(expected {COMPAT_POLICY_SCHEMA_VERSION})"
         )
 
-    raw_sealed = data.get("extensible_sealed_types")
-    if not isinstance(raw_sealed, list):
-        raise CompatPolicyError("compat policy 'extensible_sealed_types' must be a JSON array")
+    raw_sealed_pairs, seen_extensible = _parse_sealed_policy_entries(
+        data.get("extensible_sealed_types"),
+        field_name="extensible_sealed_types",
+    )
+    sealed_entries = [
+        ExtensibleSealedTypeEntry(symbol=symbol, rationale=rationale)
+        for symbol, rationale in raw_sealed_pairs
+    ]
 
-    sealed_entries: list[ExtensibleSealedTypeEntry] = []
-    seen_sealed: set[str] = set()
-    allowed_sealed_keys = {"symbol", "rationale"}
-    for idx, item in enumerate(raw_sealed):
-        if not isinstance(item, dict):
-            raise CompatPolicyError(
-                f"compat policy extensible_sealed_types[{idx}] must be a JSON object"
-            )
-        unknown_keys = sorted(set(item.keys()) - allowed_sealed_keys)
-        if unknown_keys:
-            raise CompatPolicyError(
-                f"compat policy extensible_sealed_types[{idx}] contains unknown key(s): {unknown_keys}"
-            )
-        symbol = item.get("symbol")
-        if not isinstance(symbol, str) or not symbol.strip() or symbol != symbol.strip():
-            raise CompatPolicyError(
-                f"compat policy extensible_sealed_types[{idx}] 'symbol' must be a non-empty trimmed string"
-            )
-        if "#" in symbol:
-            raise CompatPolicyError(
-                f"compat policy extensible_sealed_types[{idx}] 'symbol' must be a type name without '#': {symbol!r}"
-            )
-        if symbol in seen_sealed:
-            raise CompatPolicyError(
-                f"duplicate symbol {symbol!r} in compat policy extensible_sealed_types"
-            )
-        seen_sealed.add(symbol)
+    raw_closed_pairs, seen_closed = _parse_sealed_policy_entries(
+        data.get("closed_sealed_types", []),
+        field_name="closed_sealed_types",
+    )
+    closed_entries = [
+        ClosedSealedTypeEntry(symbol=symbol, rationale=rationale)
+        for symbol, rationale in raw_closed_pairs
+    ]
 
-        rationale = item.get("rationale")
-        if not isinstance(rationale, str) or not rationale.strip():
-            raise CompatPolicyError(
-                f"compat policy extensible_sealed_types[{idx}] ({symbol!r}) 'rationale' must be a non-empty string"
-            )
-        sealed_entries.append(ExtensibleSealedTypeEntry(symbol=symbol, rationale=rationale.strip()))
+    overlap = sorted(seen_extensible & seen_closed)
+    if overlap:
+        raise CompatPolicyError(
+            "compat policy symbol(s) cannot appear in both extensible_sealed_types and "
+            f"closed_sealed_types: {overlap}"
+        )
 
     raw_narrowing = data.get("cubism_narrowing_exceptions")
     if not isinstance(raw_narrowing, list):
@@ -203,14 +269,7 @@ def parse_compat_policy(data: Any) -> CompatPolicy:
                 f"compat policy cubism_narrowing_exceptions[{idx}] ({symbol!r}) has invalid kind {kind!r}; "
                 f"expected one of {sorted(CUBISM_NARROWING_KINDS)}"
             )
-        if kind == "type" and "#" in symbol:
-            raise CompatPolicyError(
-                f"compat policy cubism_narrowing_exceptions[{idx}] type symbol must not contain '#': {symbol!r}"
-            )
-        if kind == "method" and ("#" not in symbol or "#<init>" in symbol):
-            raise CompatPolicyError(
-                f"compat policy cubism_narrowing_exceptions[{idx}] method symbol must use 'Owner#name(desc)ret' format: {symbol!r}"
-            )
+        _validate_cubism_narrowing_symbol(symbol, kind, idx)
         key = (symbol, kind)
         if key in seen_narrowing:
             raise CompatPolicyError(
@@ -272,6 +331,7 @@ def parse_compat_policy(data: Any) -> CompatPolicy:
     return CompatPolicy(
         schema_version=schema_version,
         extensible_sealed_types=tuple(sealed_entries),
+        closed_sealed_types=tuple(closed_entries),
         cubism_narrowing_exceptions=tuple(narrowing_entries),
     )
 
@@ -334,6 +394,13 @@ def load_reviewed_cubism_versions(path: Path) -> tuple[str, ...]:
     return tuple(sorted(versions, key=cubism_version_key))
 
 
+def _is_sealed_lifecycle_event_type(cls: JavaClassRecord) -> bool:
+    if "sealed" not in cls.flags:
+        return False
+    simple_name = cls.display_name.rsplit(".", 1)[-1].rsplit("$", 1)[-1]
+    return simple_name.endswith("LifecycleEvent")
+
+
 def validate_compat_policy(
     policy: CompatPolicy,
     current: JavaApiSurface,
@@ -346,37 +413,92 @@ def validate_compat_policy(
     baseline_list = list(baselines) if baselines is not None else []
     classes_by_display = {cls.display_name: cls for cls in current.classes.values()}
 
-    for entry in policy.extensible_sealed_types:
-        cls = classes_by_display.get(entry.symbol)
-        if cls is None:
-            violations.append(
-                CompatibilityViolation(
-                    surface="java",
-                    code="JAVA_COMPAT_POLICY_INVALID",
-                    symbol=entry.symbol,
-                    message=(
-                        "extensible_sealed_types entry references a symbol that does not exist in "
-                        "the current Java SDK surface"
-                    ),
-                    remediation=(
-                        f"Remove the stale '{entry.symbol}' entry or fix its symbol name in "
-                        f"{policy_path_label}."
-                    ),
+    extensible_symbols: set[str] = set()
+    closed_symbols: set[str] = set()
+
+    for field_name, entries, seen_set in (
+        ("extensible_sealed_types", policy.extensible_sealed_types, extensible_symbols),
+        ("closed_sealed_types", policy.closed_sealed_types, closed_symbols),
+    ):
+        for entry in entries:
+            if entry.symbol in seen_set:
+                violations.append(
+                    CompatibilityViolation(
+                        surface="java",
+                        code="JAVA_COMPAT_POLICY_INVALID",
+                        symbol=entry.symbol,
+                        message=f"duplicate symbol '{entry.symbol}' in {field_name}",
+                        remediation=f"Remove the duplicate '{entry.symbol}' entry from {field_name} in {policy_path_label}.",
+                    )
                 )
+                continue
+            seen_set.add(entry.symbol)
+            cls = classes_by_display.get(entry.symbol)
+            if cls is None:
+                violations.append(
+                    CompatibilityViolation(
+                        surface="java",
+                        code="JAVA_COMPAT_POLICY_INVALID",
+                        symbol=entry.symbol,
+                        message=(
+                            f"{field_name} entry references a symbol that does not exist in "
+                            "the current Java SDK surface"
+                        ),
+                        remediation=(
+                            f"Remove the stale '{entry.symbol}' entry or fix its symbol name in "
+                            f"{policy_path_label}."
+                        ),
+                    )
+                )
+                continue
+            if "sealed" not in cls.flags:
+                violations.append(
+                    CompatibilityViolation(
+                        surface="java",
+                        code="JAVA_COMPAT_POLICY_INVALID",
+                        symbol=entry.symbol,
+                        message=(
+                            f"{field_name} entry references a type that is not 'sealed' in "
+                            "the current Java SDK surface"
+                        ),
+                        remediation=(
+                            f"Remove '{entry.symbol}' from {field_name} in {policy_path_label}."
+                        ),
+                    )
+                )
+
+    for symbol in sorted(extensible_symbols & closed_symbols):
+        violations.append(
+            CompatibilityViolation(
+                surface="java",
+                code="JAVA_COMPAT_POLICY_INVALID",
+                symbol=symbol,
+                message=(
+                    "sealed type is listed in both extensible_sealed_types and closed_sealed_types"
+                ),
+                remediation=(
+                    f"Keep '{symbol}' in exactly one of extensible_sealed_types or "
+                    f"closed_sealed_types in {policy_path_label}."
+                ),
             )
-            continue
-        if "sealed" not in cls.flags:
+        )
+
+    classified_sealed = extensible_symbols | closed_symbols
+    for cls in sorted(current.classes.values(), key=lambda c: c.display_name):
+        if _is_sealed_lifecycle_event_type(cls) and cls.display_name not in classified_sealed:
             violations.append(
                 CompatibilityViolation(
                     surface="java",
                     code="JAVA_COMPAT_POLICY_INVALID",
-                    symbol=entry.symbol,
+                    symbol=cls.display_name,
                     message=(
-                        "extensible_sealed_types entry references a type that is not 'sealed' in "
-                        "the current Java SDK surface"
+                        "public sealed *LifecycleEvent type is not classified in "
+                        "extensible_sealed_types or closed_sealed_types"
                     ),
                     remediation=(
-                        f"Remove '{entry.symbol}' from extensible_sealed_types in {policy_path_label}."
+                        f"Explicitly classify '{cls.display_name}' with a rationale under either "
+                        f"'extensible_sealed_types' (if new variants may be added) or "
+                        f"'closed_sealed_types' (if exhaustive switch is guaranteed) in {policy_path_label}."
                     ),
                 )
             )
@@ -1127,6 +1249,104 @@ def parse_deprecated_annotation(raw_annotations: str) -> DeprecatedInfo | None:
     return None
 
 
+def _decode_encoded_enum_constant(raw: str) -> str | None:
+    if not raw.startswith("enum:"):
+        return None
+    rest = raw[len("enum:") :]
+    desc_len_str, sep, after_len = rest.partition(":")
+    if not sep:
+        return None
+    desc_len = int(desc_len_str)
+    value_raw = after_len[desc_len + 1 :]
+    if not value_raw.startswith("string:"):
+        return None
+    return decode_encoded_string(value_raw)
+
+
+def parse_target_annotation(raw_annotations: str) -> frozenset[str] | None:
+    """Extract ``@Target`` ElementType names from canonical ``annotations=``, or ``None`` if absent."""
+    if not raw_annotations or not raw_annotations.startswith("list:"):
+        return None
+    for entry in decode_encoded_list(raw_annotations):
+        _vis, sep, rest = entry.partition(":annotation:")
+        if not sep:
+            continue
+        desc_len_str, sep2, after_len = rest.partition(":")
+        if not sep2:
+            continue
+        desc_len = int(desc_len_str)
+        descriptor = after_len[:desc_len]
+        if descriptor != TARGET_DESCRIPTOR:
+            continue
+        pairs_raw = after_len[desc_len + 1 :]
+        targets: set[str] = set()
+        for pair in decode_encoded_list(pairs_raw):
+            enc_name, eq, enc_val = pair.partition("=")
+            if not eq:
+                continue
+            attr_name = decode_encoded_string(enc_name)
+            if attr_name == "value" and enc_val.startswith("array:"):
+                for item in decode_encoded_list(enc_val[len("array:") :]):
+                    const_name = _decode_encoded_enum_constant(item)
+                    if const_name is not None:
+                        targets.add(const_name)
+        return frozenset(targets)
+    return None
+
+
+def parse_retention_policy_annotation(raw_annotations: str) -> str:
+    """Extract ``@Retention`` policy name from canonical ``annotations=`` (defaults to ``'CLASS'``)."""
+    if not raw_annotations or not raw_annotations.startswith("list:"):
+        return "CLASS"
+    for entry in decode_encoded_list(raw_annotations):
+        _vis, sep, rest = entry.partition(":annotation:")
+        if not sep:
+            continue
+        desc_len_str, sep2, after_len = rest.partition(":")
+        if not sep2:
+            continue
+        desc_len = int(desc_len_str)
+        descriptor = after_len[:desc_len]
+        if descriptor != RETENTION_DESCRIPTOR:
+            continue
+        pairs_raw = after_len[desc_len + 1 :]
+        for pair in decode_encoded_list(pairs_raw):
+            enc_name, eq, enc_val = pair.partition("=")
+            if not eq:
+                continue
+            attr_name = decode_encoded_string(enc_name)
+            if attr_name == "value":
+                const_name = _decode_encoded_enum_constant(enc_val)
+                if const_name in RETENTION_POLICY_RANK:
+                    return const_name
+        return "CLASS"
+    return "CLASS"
+
+
+def _format_annotation_default(raw: str) -> str:
+    value = (
+        raw[len("annotation-default:value:") :]
+        if raw.startswith("annotation-default:value:")
+        else raw
+    )
+    if value.startswith("string:"):
+        try:
+            return repr(decode_encoded_string(value))
+        except ValueError:
+            return value
+    if value.startswith("enum:"):
+        const_name = _decode_encoded_enum_constant(value)
+        if const_name is not None:
+            rest = value[len("enum:") :]
+            desc_len_str, sep, after_len = rest.partition(":")
+            if sep:
+                desc = after_len[: int(desc_len_str)]
+                simple_type = desc.strip("L;").rsplit("/", 1)[-1]
+                return f"{simple_type}.{const_name}"
+            return const_name
+    return value
+
+
 def _decode_encoded_string_array(raw: str) -> tuple[str, ...]:
     if not raw.startswith("array:"):
         return ()
@@ -1184,7 +1404,7 @@ def _lexical_enclosing_types(class_name: str) -> tuple[str, ...]:
 
 
 def _collect_cubism_hierarchy_types(surface: JavaApiSurface, class_name: str) -> list[str]:
-    """Collect ``class_name``, its lexically enclosing types, and all transitive superinterfaces."""
+    """Collect ``class_name``, its lexically enclosing types, superclasses, and transitive superinterfaces."""
     visited: set[str] = set()
     ordered: list[str] = []
 
@@ -1196,6 +1416,8 @@ def _collect_cubism_hierarchy_types(surface: JavaApiSurface, class_name: str) ->
             _visit(enclosing)
         cls = surface.classes.get(name)
         if cls is not None:
+            if cls.super_name and cls.super_name != "-":
+                _visit(cls.super_name)
             for iface in cls.interfaces:
                 _visit(iface)
             ordered.append(name)
@@ -1224,6 +1446,11 @@ def _collect_method_cubism_declarations(
     method: JavaMethodRecord,
 ) -> list[CubismEditorInfo]:
     declarations = _collect_class_cubism_declarations(surface, owner_name)
+    if method.is_constructor:
+        info = parse_cubism_editor_annotation(method.annotations)
+        if info is not None and info.is_restrictive:
+            declarations.append(info)
+        return declarations
     seen_method_owners: set[str] = set()
     for type_name in _collect_cubism_hierarchy_types(surface, owner_name):
         if type_name in seen_method_owners:
@@ -1239,6 +1466,30 @@ def _collect_method_cubism_declarations(
         info = parse_cubism_editor_annotation(method.annotations)
         if info is not None and info.is_restrictive:
             declarations.append(info)
+    return declarations
+
+
+def _collect_field_cubism_declarations(
+    surface: JavaApiSurface,
+    owner_name: str,
+    field: JavaFieldRecord,
+) -> list[CubismEditorInfo]:
+    declarations = _collect_class_cubism_declarations(surface, owner_name)
+    info = parse_cubism_editor_annotation(field.annotations)
+    if info is not None and info.is_restrictive:
+        declarations.append(info)
+    return declarations
+
+
+def _collect_record_component_cubism_declarations(
+    surface: JavaApiSurface,
+    owner_name: str,
+    component: JavaRecordComponentRecord,
+) -> list[CubismEditorInfo]:
+    declarations = _collect_class_cubism_declarations(surface, owner_name)
+    info = parse_cubism_editor_annotation(component.annotations)
+    if info is not None and info.is_restrictive:
+        declarations.append(info)
     return declarations
 
 
@@ -1361,6 +1612,30 @@ def resolve_effective_method_cubism_availability(
 ) -> EffectiveCubismAvailability:
     return resolve_effective_cubism_availability(
         _collect_method_cubism_declarations(surface, owner_name, method),
+        reviewed_versions,
+    )
+
+
+def resolve_effective_field_cubism_availability(
+    surface: JavaApiSurface,
+    owner_name: str,
+    field: JavaFieldRecord,
+    reviewed_versions: Iterable[str] = (),
+) -> EffectiveCubismAvailability:
+    return resolve_effective_cubism_availability(
+        _collect_field_cubism_declarations(surface, owner_name, field),
+        reviewed_versions,
+    )
+
+
+def resolve_effective_record_component_cubism_availability(
+    surface: JavaApiSurface,
+    owner_name: str,
+    component: JavaRecordComponentRecord,
+    reviewed_versions: Iterable[str] = (),
+) -> EffectiveCubismAvailability:
+    return resolve_effective_cubism_availability(
+        _collect_record_component_cubism_declarations(surface, owner_name, component),
         reviewed_versions,
     )
 
@@ -1676,8 +1951,22 @@ def check_java_compatibility(
         compat_policy=compat_policy,
         reviewed_cubism_versions=reviewed_versions,
     )
-    _check_fields(baseline, current, violations, retirement_ctx)
-    _check_record_components(baseline, current, violations, retirement_ctx)
+    _check_fields(
+        baseline,
+        current,
+        violations,
+        retirement_ctx,
+        compat_policy=compat_policy,
+        reviewed_cubism_versions=reviewed_versions,
+    )
+    _check_record_components(
+        baseline,
+        current,
+        violations,
+        retirement_ctx,
+        compat_policy=compat_policy,
+        reviewed_cubism_versions=reviewed_versions,
+    )
     _check_methods(
         baseline,
         current,
@@ -2010,6 +2299,62 @@ def _check_classes(
                     )
                 )
 
+        if "annotation" in old.flags and "annotation" in new.flags:
+            old_targets = parse_target_annotation(old.annotations)
+            new_targets = parse_target_annotation(new.annotations)
+            if old_targets is None and new_targets is not None:
+                formatted_new = ", ".join(sorted(new_targets)) or "<none>"
+                violations.append(
+                    CompatibilityViolation(
+                        surface="java",
+                        code="JAVA_ANNOTATION_TARGET_NARROWED",
+                        symbol=old.display_name,
+                        message=(
+                            f"@Target narrowed from unrestricted (no @Target) to [{formatted_new}]"
+                        ),
+                        remediation=(
+                            "Keep all previously allowed @Target element types; "
+                            "introduce a new annotation type if stricter placement is required."
+                        ),
+                    )
+                )
+            elif old_targets is not None and new_targets is not None:
+                removed_targets = sorted(old_targets - new_targets)
+                if removed_targets:
+                    violations.append(
+                        CompatibilityViolation(
+                            surface="java",
+                            code="JAVA_ANNOTATION_TARGET_NARROWED",
+                            symbol=old.display_name,
+                            message=(
+                                "@Target narrowed by removing allowed element type(s): "
+                                f"{', '.join(removed_targets)}"
+                            ),
+                            remediation=(
+                                "Preserve all previously allowed @Target element types so existing "
+                                "plugin usages remain source-compatible."
+                            ),
+                        )
+                    )
+
+            old_retention = parse_retention_policy_annotation(old.annotations)
+            new_retention = parse_retention_policy_annotation(new.annotations)
+            if RETENTION_POLICY_RANK[new_retention] < RETENTION_POLICY_RANK[old_retention]:
+                violations.append(
+                    CompatibilityViolation(
+                        surface="java",
+                        code="JAVA_ANNOTATION_RETENTION_DOWNGRADED",
+                        symbol=old.display_name,
+                        message=(
+                            f"@Retention downgraded from '{old_retention}' to '{new_retention}'"
+                        ),
+                        remediation=(
+                            f"Keep @Retention at least '{old_retention}' so bytecode/runtime "
+                            "consumers continue to observe the annotation."
+                        ),
+                    )
+                )
+
         old_cubism = resolve_effective_class_cubism_availability(
             baseline, name, reviewed_cubism_versions
         )
@@ -2050,6 +2395,9 @@ def _check_fields(
     current: JavaApiSurface,
     violations: list[CompatibilityViolation],
     retirement_ctx: _RetirementContext,
+    *,
+    compat_policy: CompatPolicy | None = None,
+    reviewed_cubism_versions: tuple[str, ...] = (),
 ) -> None:
     for key in sorted(baseline.fields):
         old = baseline.fields[key]
@@ -2160,12 +2508,36 @@ def _check_fields(
                 )
             )
 
+        old_cubism = resolve_effective_field_cubism_availability(
+            baseline, old.owner, old, reviewed_cubism_versions
+        )
+        new_cubism = resolve_effective_field_cubism_availability(
+            current, old.owner, new, reviewed_cubism_versions
+        )
+        owner_hierarchy_symbols = [
+            current.classes[t].display_name
+            for t in _collect_cubism_hierarchy_types(current, old.owner)
+            if t in current.classes
+        ]
+        _record_cubism_narrowing_if_any(
+            symbol=old.display_name,
+            kind="field",
+            old_avail=old_cubism,
+            new_avail=new_cubism,
+            compat_policy=compat_policy,
+            violations=violations,
+            fallback_type_symbols=owner_hierarchy_symbols,
+        )
+
 
 def _check_record_components(
     baseline: JavaApiSurface,
     current: JavaApiSurface,
     violations: list[CompatibilityViolation],
     retirement_ctx: _RetirementContext,
+    *,
+    compat_policy: CompatPolicy | None = None,
+    reviewed_cubism_versions: tuple[str, ...] = (),
 ) -> None:
     for key in sorted(baseline.record_components):
         old = baseline.record_components[key]
@@ -2217,6 +2589,27 @@ def _check_record_components(
                     remediation="Keep existing record components in their original positional order and append new ones at the end.",
                 )
             )
+
+        old_cubism = resolve_effective_record_component_cubism_availability(
+            baseline, old.owner, old, reviewed_cubism_versions
+        )
+        new_cubism = resolve_effective_record_component_cubism_availability(
+            current, old.owner, new, reviewed_cubism_versions
+        )
+        owner_hierarchy_symbols = [
+            current.classes[t].display_name
+            for t in _collect_cubism_hierarchy_types(current, old.owner)
+            if t in current.classes
+        ]
+        _record_cubism_narrowing_if_any(
+            symbol=old.display_name,
+            kind="record_component",
+            old_avail=old_cubism,
+            new_avail=new_cubism,
+            compat_policy=compat_policy,
+            violations=violations,
+            fallback_type_symbols=owner_hierarchy_symbols,
+        )
 
 
 def _find_inherited_method(
@@ -2403,28 +2796,48 @@ def _check_methods(
                     remediation="Keep a default value on existing annotation members.",
                 )
             )
+        elif (
+            old.annotation_default.startswith("annotation-default:value:")
+            and new.annotation_default.startswith("annotation-default:value:")
+            and old.annotation_default != new.annotation_default
+        ):
+            violations.append(
+                CompatibilityViolation(
+                    surface="java",
+                    code="JAVA_ANNOTATION_DEFAULT_CHANGED",
+                    symbol=old.display_name,
+                    message=(
+                        "annotation member default value changed from "
+                        f"'{_format_annotation_default(old.annotation_default)}' to "
+                        f"'{_format_annotation_default(new.annotation_default)}'"
+                    ),
+                    remediation=(
+                        "Preserve the existing default value on public annotation members; "
+                        "add a new annotation element or new annotation type if different default semantics are needed."
+                    ),
+                )
+            )
 
-        if not old.is_constructor:
-            old_cubism = resolve_effective_method_cubism_availability(
-                baseline, old.owner, old, reviewed_cubism_versions
-            )
-            new_cubism = resolve_effective_method_cubism_availability(
-                current, old.owner, new, reviewed_cubism_versions
-            )
-            owner_hierarchy_symbols = [
-                current.classes[t].display_name
-                for t in _collect_cubism_hierarchy_types(current, old.owner)
-                if t in current.classes
-            ]
-            _record_cubism_narrowing_if_any(
-                symbol=old.display_name,
-                kind="method",
-                old_avail=old_cubism,
-                new_avail=new_cubism,
-                compat_policy=compat_policy,
-                violations=violations,
-                fallback_type_symbols=owner_hierarchy_symbols,
-            )
+        old_cubism = resolve_effective_method_cubism_availability(
+            baseline, old.owner, old, reviewed_cubism_versions
+        )
+        new_cubism = resolve_effective_method_cubism_availability(
+            current, old.owner, new, reviewed_cubism_versions
+        )
+        owner_hierarchy_symbols = [
+            current.classes[t].display_name
+            for t in _collect_cubism_hierarchy_types(current, old.owner)
+            if t in current.classes
+        ]
+        _record_cubism_narrowing_if_any(
+            symbol=old.display_name,
+            kind="constructor" if old.is_constructor else "method",
+            old_avail=old_cubism,
+            new_avail=new_cubism,
+            compat_policy=compat_policy,
+            violations=violations,
+            fallback_type_symbols=owner_hierarchy_symbols,
+        )
 
 
 def _has_accessible_constructor(surface: JavaApiSurface, class_name: str) -> bool:
@@ -2432,6 +2845,102 @@ def _has_accessible_constructor(surface: JavaApiSurface, class_name: str) -> boo
         m.is_constructor and m.visibility in ("public", "protected")
         for m in surface.methods_of(class_name)
     )
+
+
+def _is_abstract_instance_method(method: JavaMethodRecord) -> bool:
+    return (
+        not method.is_constructor
+        and "static" not in method.flags
+        and "abstract" in method.flags
+        and "default" not in method.flags
+    )
+
+
+def _unimplemented_abstract_methods(
+    surface: JavaApiSurface, class_name: str
+) -> dict[tuple[str, str], str]:
+    """Return ``{(name, descriptor): declaring_owner}`` for abstract methods external implementors must implement."""
+    if class_name not in surface.classes:
+        return {}
+
+    superclass_chain: list[str] = []
+    seen_superclasses: set[str] = set()
+    cursor = class_name
+    while cursor in surface.classes and cursor not in seen_superclasses:
+        seen_superclasses.add(cursor)
+        superclass_chain.append(cursor)
+        parent = surface.classes[cursor].super_name
+        if not parent or parent == "-":
+            break
+        cursor = parent
+
+    reachable_types: set[str] = set()
+    stack: list[str] = [class_name]
+    while stack:
+        current_name = stack.pop()
+        if current_name in reachable_types:
+            continue
+        cls = surface.classes.get(current_name)
+        if cls is None:
+            continue
+        reachable_types.add(current_name)
+        if cls.super_name and cls.super_name != "-" and cls.super_name not in reachable_types:
+            stack.append(cls.super_name)
+        for iface in cls.interfaces:
+            if iface not in reachable_types:
+                stack.append(iface)
+
+    signatures: set[tuple[str, str]] = set()
+    methods_by_type_sig: dict[tuple[str, str, str], JavaMethodRecord] = {}
+    for type_name in reachable_types:
+        for method in surface.methods_of(type_name):
+            if method.is_constructor or "static" in method.flags:
+                continue
+            sig = (method.name, method.descriptor)
+            signatures.add(sig)
+            methods_by_type_sig[(type_name, method.name, method.descriptor)] = method
+
+    unimplemented: dict[tuple[str, str], str] = {}
+    reachable_interfaces = [t for t in reachable_types if "interface" in surface.classes[t].flags]
+    iface_supertypes: dict[str, set[str]] = {
+        t: surface.supertypes_of(t) for t in reachable_interfaces
+    }
+
+    for name, descriptor in sorted(signatures):
+        resolved_in_class_chain = False
+        for owner in superclass_chain:
+            method = methods_by_type_sig.get((owner, name, descriptor))
+            if method is None:
+                continue
+            resolved_in_class_chain = True
+            if _is_abstract_instance_method(method):
+                unimplemented[(name, descriptor)] = owner
+            break
+        if resolved_in_class_chain:
+            continue
+
+        declaring_ifaces = [
+            t for t in reachable_interfaces if (t, name, descriptor) in methods_by_type_sig
+        ]
+        if not declaring_ifaces:
+            continue
+
+        maximal_ifaces = [
+            iface
+            for iface in declaring_ifaces
+            if not any(
+                other != iface and iface in iface_supertypes[other] for other in declaring_ifaces
+            )
+        ]
+        abstract_owners = sorted(
+            iface
+            for iface in maximal_ifaces
+            if _is_abstract_instance_method(methods_by_type_sig[(iface, name, descriptor)])
+        )
+        if abstract_owners:
+            unimplemented[(name, descriptor)] = abstract_owners[0]
+
+    return unimplemented
 
 
 def _check_added_abstract_methods(
@@ -2442,58 +2951,83 @@ def _check_added_abstract_methods(
     for key in sorted(set(current.methods) - set(baseline.methods)):
         method = current.methods[key]
         old_owner = baseline.classes.get(method.owner)
-        if old_owner is None:
-            # Brand-new type — additive.
+        if old_owner is None or "annotation" not in old_owner.flags:
             continue
-
-        if "annotation" in old_owner.flags:
-            if (
-                method.annotation_default == "annotation-default:none"
-                and "abstract" in method.flags
-            ):
-                violations.append(
-                    CompatibilityViolation(
-                        surface="java",
-                        code="JAVA_ANNOTATION_MEMBER_WITHOUT_DEFAULT",
-                        symbol=method.display_name,
-                        message="added new annotation element without a default value",
-                        remediation="Provide a 'default' value on newly added annotation elements.",
-                    )
-                )
-            continue
-
-        if "abstract" not in method.flags or "default" in method.flags or "static" in method.flags:
-            continue
-
-        if "sealed" in old_owner.flags:
-            # External plugins cannot implement or subclass a sealed SDK type.
-            continue
-
-        if "interface" in old_owner.flags:
+        if method.annotation_default == "annotation-default:none" and "abstract" in method.flags:
             violations.append(
                 CompatibilityViolation(
                     surface="java",
-                    code="JAVA_ABSTRACT_METHOD_ADDED",
+                    code="JAVA_ANNOTATION_MEMBER_WITHOUT_DEFAULT",
                     symbol=method.display_name,
-                    message="added abstract method without 'default' implementation to existing non-sealed public interface",
-                    remediation="Provide a 'default' implementation on the interface method so existing implementors remain source- and binary-compatible.",
+                    message="added new annotation element without a default value",
+                    remediation="Provide a 'default' value on newly added annotation elements.",
                 )
             )
-        elif (
-            "final" not in old_owner.flags
+
+    for class_name in sorted(baseline.classes):
+        old_owner = baseline.classes[class_name]
+        if class_name not in current.classes:
+            continue
+        if "annotation" in old_owner.flags or "sealed" in old_owner.flags:
+            continue
+
+        is_interface = "interface" in old_owner.flags
+        is_extensible_class = (
+            not is_interface
+            and "final" not in old_owner.flags
             and "enum" not in old_owner.flags
             and "record" not in old_owner.flags
             and _has_accessible_constructor(baseline, old_owner.name)
-        ):
-            violations.append(
-                CompatibilityViolation(
-                    surface="java",
-                    code="JAVA_ABSTRACT_METHOD_ADDED",
-                    symbol=method.display_name,
-                    message="added abstract method to existing extensible public/protected class",
-                    remediation="Provide a concrete default implementation instead of an abstract method so existing subclasses do not break.",
-                )
+        )
+        if not is_interface and not is_extensible_class:
+            continue
+
+        old_abstract = _unimplemented_abstract_methods(baseline, class_name)
+        new_abstract = _unimplemented_abstract_methods(current, class_name)
+        for name, descriptor in sorted(set(new_abstract) - set(old_abstract)):
+            declaring_owner = new_abstract[(name, descriptor)]
+            if declaring_owner == class_name and (class_name, name, descriptor) in baseline.methods:
+                # Direct concrete/default -> abstract transition is already reported as JAVA_METHOD_MADE_ABSTRACT.
+                continue
+            symbol = f"{old_owner.display_name}#{name}{descriptor}"
+            via_suffix = (
+                f" (inherited via supertype '{declaring_owner.replace('/', '.')}')"
+                if declaring_owner != class_name
+                else ""
             )
+            if is_interface:
+                violations.append(
+                    CompatibilityViolation(
+                        surface="java",
+                        code="JAVA_ABSTRACT_METHOD_ADDED",
+                        symbol=symbol,
+                        message=(
+                            "added abstract method without 'default' implementation to existing "
+                            f"non-sealed public interface{via_suffix}"
+                        ),
+                        remediation=(
+                            "Provide a 'default' implementation on the interface method (or on "
+                            "the introducing superinterface) so existing implementors remain "
+                            "source- and binary-compatible."
+                        ),
+                    )
+                )
+            else:
+                violations.append(
+                    CompatibilityViolation(
+                        surface="java",
+                        code="JAVA_ABSTRACT_METHOD_ADDED",
+                        symbol=symbol,
+                        message=(
+                            "added abstract method to existing extensible public/protected "
+                            f"class{via_suffix}"
+                        ),
+                        remediation=(
+                            "Provide a concrete or default implementation instead of an "
+                            "unimplemented abstract method so existing subclasses do not break."
+                        ),
+                    )
+                )
 
 
 def format_violations(violations: Iterable[CompatibilityViolation]) -> str:

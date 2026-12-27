@@ -17,6 +17,8 @@ import dev.turboism.sdk.cubism.model.YureDeformConfig;
 import dev.turboism.sdk.cubism.model.YureRootDirection;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Collections;
+import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.NoSuchElementException;
@@ -45,7 +47,12 @@ final class VerifiedWave2ModelingCommandExecutor implements VerifiedParameterize
             Aliases.EXTENDED_MODEL_GET_OBJECT,
             Aliases.EXTENDED_CONTROLLABLE_INSTANCE_GET_CURRENT_KEYFORM,
             Aliases.EXTENDED_CONTROLLABLE_INSTANCE_GET_CALCULATED_FORM,
-            Aliases.EXTENDED_FORM_INTERPOLATE);
+            Aliases.EXTENDED_FORM_GET_ALL_POINT_REF,
+            Aliases.EXTENDED_POINT_REF_GET_POS,
+            Aliases.EXTENDED_VECTOR2_GET_X,
+            Aliases.EXTENDED_VECTOR2_GET_Y,
+            Aliases.EXTENDED_FORM_INTERPOLATE,
+            Aliases.EXTENDED_MODEL_SOURCE_UPDATE_INSTANCES);
     private static final Set<String> CREATE_YURE_ALIASES = Set.of(
             Aliases.EXTENDED_MODEL_SOURCE_GET_ALL_PARAMETERS,
             Aliases.EXTENDED_PARAMETER_GET_ID,
@@ -121,9 +128,14 @@ final class VerifiedWave2ModelingCommandExecutor implements VerifiedParameterize
         }
         support.requireModelingContextSelectors();
         support.requireCanvasEditSelectors();
+        support.requireSimpleUndoSelectors();
         VerifiedCommandSupport.requireResolvable(extended, BLEND_SHAPE_ALIASES.toArray(String[]::new));
         VerifiedCommandSupport.requireResolvable(
-                modelingCommandResolver, Aliases.MODELING_SELECTOR, Aliases.MODELING_SELECTED_OBJECTS);
+                modelingCommandResolver,
+                Aliases.MODELING_SELECTOR,
+                Aliases.MODELING_SELECTED_OBJECTS,
+                Aliases.MODELING_UPDATE_MANAGER,
+                Aliases.MODELING_UPDATE_INSPECTOR);
         final Object app = support.appInstance();
         if (app == null) {
             return new EditorCommandResult(EditorCommandResult.Status.INVALID_STATE, request.commandId());
@@ -142,6 +154,7 @@ final class VerifiedWave2ModelingCommandExecutor implements VerifiedParameterize
             return new EditorCommandResult(EditorCommandResult.Status.INVALID_STATE, request.commandId());
         }
         final List<BlendTarget> targets = new ArrayList<>();
+        final Set<Object> seenKeyforms = Collections.newSetFromMap(new IdentityHashMap<>());
         for (Object obj : selected) {
             if (obj == null || !extended.isInstance(Aliases.EXTENDED_PARAMETER_CONTROLLABLE_SOURCE_CLASS, obj)) {
                 continue;
@@ -158,29 +171,86 @@ final class VerifiedWave2ModelingCommandExecutor implements VerifiedParameterize
                     extended.invoke(Aliases.EXTENDED_CONTROLLABLE_INSTANCE_GET_CURRENT_KEYFORM, instance);
             final Object calculatedForm =
                     extended.invoke(Aliases.EXTENDED_CONTROLLABLE_INSTANCE_GET_CALCULATED_FORM, instance);
-            if (currentKeyform != null && calculatedForm != null) {
-                targets.add(new BlendTarget(currentKeyform, calculatedForm));
+            if (currentKeyform != null && calculatedForm != null && seenKeyforms.add(currentKeyform)) {
+                final List<FormPoint> beforePoints = readFormPoints(extended, currentKeyform);
+                final List<FormPoint> calculatedPoints = readFormPoints(extended, calculatedForm);
+                targets.add(new BlendTarget(currentKeyform, calculatedForm, beforePoints, calculatedPoints));
             }
         }
         if (targets.isEmpty()) {
             return new EditorCommandResult(EditorCommandResult.Status.INVALID_STATE, request.commandId());
         }
-        final int undoPosBefore = support.undoPosition(context.editMode());
-        support.beginCanvasEdit(context, "Blend Shape");
-        try {
-            for (BlendTarget target : targets) {
-                extended.invoke(
-                        Aliases.EXTENDED_FORM_INTERPOLATE, target.currentKeyform(), target.calculatedForm(), 1.0f);
-            }
-            support.endCanvasEditAndMarkDirty(context);
+        final List<BlendTarget> changedTargets =
+                targets.stream().filter(target -> !target.isNoOp()).toList();
+        if (changedTargets.isEmpty()) {
             return new EditorCommandResult(EditorCommandResult.Status.EXECUTED, request.commandId());
-        } catch (RuntimeException | Error failure) {
-            // @containment-exempt: rollback failure merged with fatal original preserved
-            throw support.rollbackOrThrow(context.editMode(), undoPosBefore, failure);
         }
+        final EditorCommandResult result = support.executeCanvasSimpleUndoEdit(
+                context,
+                request.commandId(),
+                "Blend Shape",
+                undoRegistrar -> {
+                    for (BlendTarget target : changedTargets) {
+                        undoRegistrar.admit(target.currentKeyform());
+                    }
+                    for (BlendTarget target : changedTargets) {
+                        extended.invoke(
+                                Aliases.EXTENDED_FORM_INTERPOLATE,
+                                target.currentKeyform(),
+                                target.calculatedForm(),
+                                1.0f);
+                    }
+                    extended.invoke(Aliases.EXTENDED_MODEL_SOURCE_UPDATE_INSTANCES, context.modelSource());
+                },
+                () -> {
+                    extended.invoke(Aliases.EXTENDED_MODEL_SOURCE_UPDATE_INSTANCES, context.modelSource());
+                    for (BlendTarget target : changedTargets) {
+                        final List<FormPoint> afterPoints = readFormPoints(extended, target.currentKeyform());
+                        if (!target.beforePoints().equals(afterPoints)) {
+                            throw new VerifiedTypedEditorCommandOperations.RollbackFailed(
+                                    "blendShape rollback unverified: keyform values did not restore", null);
+                        }
+                    }
+                });
+        if (result.status() == EditorCommandResult.Status.EXECUTED) {
+            support.refreshModelingInspector(modelingCommandResolver);
+        }
+        return result;
     }
 
-    private record BlendTarget(Object currentKeyform, Object calculatedForm) {}
+    private static List<FormPoint> readFormPoints(final VerifiedMemberResolver extended, final Object form) {
+        final Object rawPoints = extended.invoke(Aliases.EXTENDED_FORM_GET_ALL_POINT_REF, form);
+        if (!(rawPoints instanceof List<?> points) || points.isEmpty()) {
+            return List.of();
+        }
+        final List<FormPoint> snapshot = new ArrayList<>(points.size());
+        for (Object pointRef : points) {
+            if (pointRef == null) {
+                continue;
+            }
+            final Object pos = extended.invoke(Aliases.EXTENDED_POINT_REF_GET_POS, pointRef);
+            if (pos == null) {
+                continue;
+            }
+            final float x = (Float) extended.invoke(Aliases.EXTENDED_VECTOR2_GET_X, pos);
+            final float y = (Float) extended.invoke(Aliases.EXTENDED_VECTOR2_GET_Y, pos);
+            snapshot.add(new FormPoint(Float.floatToIntBits(x), Float.floatToIntBits(y)));
+        }
+        return List.copyOf(snapshot);
+    }
+
+    private record FormPoint(int xBits, int yBits) {}
+
+    private record BlendTarget(
+            Object currentKeyform,
+            Object calculatedForm,
+            List<FormPoint> beforePoints,
+            List<FormPoint> calculatedPoints) {
+        boolean isNoOp() {
+            return currentKeyform == calculatedForm
+                    || (!beforePoints.isEmpty() && beforePoints.equals(calculatedPoints));
+        }
+    }
 
     private EditorCommandResult createYure(final EditorCreateYureRequest request) {
         final VerifiedMemberResolver extended = extendedCommandResolver;
