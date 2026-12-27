@@ -120,9 +120,9 @@ without requesting `WRITE_OWNER`. Existing user file bytes under `state` are pre
 
 ### Candidate signing and protected publication
 
-Stable and Beta can opt into the signed-package path. With no configuration, the existing full-package release
-path remains in use. Nightly continues to publish full packages: its scheduled workflow identity is not the
-configured framework publisher identity.
+Stable, Beta, and Nightly can opt into the signed-package path. With no configuration, the existing full-package
+release path remains in use. Stable and Beta publish through `release-github-only.yml`, while Nightly publishes
+through `.github/workflows/framework-nightly-publish.yml` with channel-scoped OIDC limited to `nightly`.
 
 1. `release.yml` generates the public client resources before the first Gradle build and produces the complete
    first package, allocated build receipt and `writeFrameworkPayloadInventory` output.
@@ -135,10 +135,13 @@ configured framework publisher identity.
 4. `prepare-framework-release.py verify` checks the final ZIP payload against the signature and inventory,
    allows exactly the declared config/plugin exclusions, and compares the embedded documents byte for byte.
    Final candidate evidence is refreshed before the canonical candidate artifact is uploaded.
-5. `release-github-only.yml` verifies that candidate as usual. With `framework_publish=admit` (or `initialize`
+5. `release-github-only.yml` verifies Stable/Beta candidates as usual. With `framework_publish=admit` (or `initialize`
    for an empty channel), it uploads the signed resources and performs the existing public byte/Range preflight
    after plugin publication checks and before the final GitHub Release promotion. It never rebuilds the candidate.
    `framework_reactivate=true` is required to restore a deliberately withdrawn candidate; ordinary retries do not.
+6. `framework-nightly-publish.yml` verifies Nightly candidates in `production-release`, uploads and admits the signed
+   Nightly resources to the `nightly` channel before creating the GitHub prerelease, and withdraws the feed entry if
+   GitHub publication fails.
 
 The official signing key, its public keyring and the main-only signing environment were provisioned on
 2026-11-01. After explicit activation approval, `FRAMEWORK_UPDATE_SIGNING_ENABLED=true` and the updater baseline is
@@ -147,13 +150,14 @@ Windows upgrades remain pending; see [activation-release-validation.md](../../va
 
 | Location | Name | Purpose |
 | --- | --- | --- |
-| Product repository variable | `FRAMEWORK_UPDATE_SIGNING_ENABLED` | Set to `true` to produce signed Stable/Beta candidates; unset is disabled. |
+| Product repository variable | `FRAMEWORK_UPDATE_SIGNING_ENABLED` | Set to `true` to produce signed Stable, Beta, and Nightly candidates; unset is disabled. |
 | Product repository variable | `FRAMEWORK_UPDATE_TRUSTED_KEYS` | Public client schema: `schemaVersion`, `keys` and `revoked`; generated resources stay under `build/`. |
 | Signing variable | `FRAMEWORK_UPDATE_SIGNING_KEY_ID` | An active key ID already bundled in the candidate agent. |
 | Signing variable | `FRAMEWORK_UPDATE_MINIMUM_UPDATER` | Required compatible updater baseline. B and C must retain a baseline supported by A when the protocol remains compatible; it must not automatically follow the target release version. |
 | `framework-release-signing` environment secret | `FRAMEWORK_UPDATE_SIGNING_KEY_B64` | Base64 PEM Ed25519 private key, read only by the signing step and removed from its temporary file afterwards. |
 | `production-release` environment secrets | `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID` | Upload to the existing isolated R2 bucket. |
-| Worker configuration | `FRAMEWORK_PUBLISHER_WORKFLOW`, `FRAMEWORK_PUBLISHER_ENVIRONMENT` | The publisher is `release-github-only.yml` in `production-release`. |
+| Worker configuration | `FRAMEWORK_PUBLISHER_WORKFLOW`, `FRAMEWORK_PUBLISHER_ENVIRONMENT` | Primary publisher is `release-github-only.yml` in `production-release` (all channels). |
+| Worker configuration | `FRAMEWORK_NIGHTLY_PUBLISHER_WORKFLOW`, `FRAMEWORK_NIGHTLY_PUBLISHER_ENVIRONMENT` | Nightly publisher is `release.yml` in `production-release` (scoped strictly to `nightly`). |
 | Worker configuration | `FRAMEWORK_TRUSTED_KEYS` | Bare active key-ID-to-SPKI map matching the client public keys. |
 
 Changing these production values or deploying the Worker is separate from preparing this implementation.

@@ -16,6 +16,12 @@ export const RESOURCE_RE=/^\/v1\/framework\/(documents\/[a-f0-9]{64}|objects\/[a
 export const MAX_INSTALLABLE_VERSIONS=128;
 const ADMIT_LIMIT=65536,PUBLIC_KEY_PREFIX='302a300506032b6570032100';
 const FINAL='framework/',INCOMING='framework-incoming/';
+const ALLOWED_CHANNELS_HEADER='X-Turboism-Allowed-Channels';
+function parseAllowedChannels(request){
+ const raw=request.headers.get(ALLOWED_CHANNELS_HEADER);
+ if(raw===null)return CHANNELS;
+ return raw.split(',').filter(channel=>CHANNELS.includes(channel));
+}
 const hex=bytes=>Array.from(new Uint8Array(bytes),b=>b.toString(16).padStart(2,'0')).join('');
 const demand=(ok,message)=>{if(!ok)throw new Error(message);};
 const authority=env=>env.FRAMEWORK.get(env.FRAMEWORK.idFromName('turboism'));
@@ -146,12 +152,14 @@ export class FrameworkAuthority {
  }
  async admit(request){
   let keys;try{keys=trustedKeys(this.env);}catch{return json({error:{code:'FRAMEWORK_DISABLED'}},503);}
+  const allowedChannels=parseAllowedChannels(request);
   const text=await request.text();
   try{
    demand(text.length<=ADMIT_LIMIT,'Admission request is too large');
    const body=JSON.parse(text);
    demand(body&&typeof body==='object'&&Object.keys(body).every(k=>['candidate','expected','initialize','reactivate'].includes(k)),'Admission fields');
    const channel=body.candidate?.identity?.channel;demand(CHANNELS.includes(channel),'Unknown channel');
+   if(!allowedChannels.includes(channel))return json({error:{code:'CHANNEL_FORBIDDEN',message:'Publisher is not authorized for this channel'}},403);
    const pending={authority:this,resources:new Map(),record:null},{store,objects,source}=r2Adapters(this.env.DOWNLOADS,pending);
    // The authority supplies the snapshot; the CAS inside admission is what resolves races.
    const previous=await this.readChannelAsync(channel);
@@ -174,10 +182,13 @@ export class FrameworkAuthority {
    const run=this.queue.then(()=>this.admit(request),()=>this.admit(request));this.queue=run.catch(()=>{});return run;
   }
   if(url.pathname==='/withdraw'&&request.method==='POST'){
+   const allowedChannels=parseAllowedChannels(request);
    const id=(await request.json().catch(()=>null))?.id;
    if(typeof id!=='string'||!/^[a-f0-9]{64}$/.test(id))return json({error:{code:'INVALID_REQUEST'}},400);
+   const existing=sql.exec('SELECT channel FROM framework_releases WHERE id=?',id).toArray()[0];
+   if(existing&&!allowedChannels.includes(existing.channel))return json({error:{code:'CHANNEL_FORBIDDEN',message:'Publisher is not authorized for this channel'}},403);
    sql.exec('UPDATE framework_releases SET withdrawn=1 WHERE id=?',id);
-   return json({status:'withdrawn',id,matched:sql.exec('SELECT 1 FROM framework_releases WHERE id=?',id).toArray().length===1});
+   return json({status:'withdrawn',id,matched:Boolean(existing)});
   }
   if(url.pathname==='/resource'){
    const row=sql.exec('SELECT bytes FROM framework_resources WHERE key=?',url.searchParams.get('key')??'').toArray()[0];
@@ -271,7 +282,7 @@ function olderInstallableVersions(candidates,release,channel){
  return versions.slice(0,MAX_INSTALLABLE_VERSIONS);
 }
 /** Worker-side entry for protected publisher calls (OIDC already verified). */
-export function forwardPublisher(request,env,action){
+export function forwardPublisher(request,env,action,allowedChannels=CHANNELS){
  if(!env.FRAMEWORK)return json({error:{code:'FRAMEWORK_DISABLED'}},503);
- return authority(env).fetch(new Request('https://framework.internal/'+action,{method:'POST',body:request.body,headers:{'Content-Type':'application/json'}}));
+ return authority(env).fetch(new Request('https://framework.internal/'+action,{method:'POST',body:request.body,duplex:'half',headers:{'Content-Type':'application/json',[ALLOWED_CHANNELS_HEADER]:allowedChannels.join(',')}}));
 }

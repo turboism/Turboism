@@ -64,7 +64,8 @@ public final class UpdatePreferencesStore {
      * Resolves the effective selectable update channel for an installed build channel.
      *
      * @param installedChannel installed framework channel
-     * @return {@link CoreUpdateService#CHANNEL_STABLE} or {@link CoreUpdateService#CHANNEL_BETA}
+     * @return {@link CoreUpdateService#CHANNEL_STABLE}, {@link CoreUpdateService#CHANNEL_BETA},
+     *     or {@link CoreUpdateService#CHANNEL_NIGHTLY}
      */
     public String effectiveChannel(final FrameworkBuildInfo.Channel installedChannel) {
         Objects.requireNonNull(installedChannel, "installedChannel");
@@ -77,7 +78,8 @@ public final class UpdatePreferencesStore {
      * Resolves the effective framework channel enum for plugin compatibility checks.
      *
      * @param installedChannel installed framework channel
-     * @return {@link FrameworkBuildInfo.Channel#STABLE} or {@link FrameworkBuildInfo.Channel#BETA}
+     * @return {@link FrameworkBuildInfo.Channel#STABLE}, {@link FrameworkBuildInfo.Channel#BETA},
+     *     or {@link FrameworkBuildInfo.Channel#NIGHTLY}
      */
     public FrameworkBuildInfo.Channel effectiveFrameworkChannel(final FrameworkBuildInfo.Channel installedChannel) {
         return toFrameworkChannel(effectiveChannel(installedChannel));
@@ -88,7 +90,8 @@ public final class UpdatePreferencesStore {
      *
      * @param home Turboism home directory
      * @param installedChannel installed framework channel
-     * @return {@link FrameworkBuildInfo.Channel#STABLE} or {@link FrameworkBuildInfo.Channel#BETA}
+     * @return {@link FrameworkBuildInfo.Channel#STABLE}, {@link FrameworkBuildInfo.Channel#BETA},
+     *     or {@link FrameworkBuildInfo.Channel#NIGHTLY}
      */
     public static FrameworkBuildInfo.Channel effectiveFrameworkChannel(
             final Path home, final FrameworkBuildInfo.Channel installedChannel) {
@@ -99,13 +102,16 @@ public final class UpdatePreferencesStore {
      * Maps any installed build channel wire name to a selectable update channel.
      *
      * @param installedChannel installed channel wire name
-     * @return {@link CoreUpdateService#CHANNEL_BETA} for beta/nightly builds, otherwise stable
+     * @return matching selectable channel wire name, defaulting to stable
      */
     public static String defaultSelectableChannel(final String installedChannel) {
-        return UpdateDiscovery.CHANNEL_BETA.equals(installedChannel)
-                        || UpdateDiscovery.CHANNEL_NIGHTLY.equals(installedChannel)
-                ? CoreUpdateService.CHANNEL_BETA
-                : CoreUpdateService.CHANNEL_STABLE;
+        if (UpdateDiscovery.CHANNEL_NIGHTLY.equals(installedChannel)) {
+            return CoreUpdateService.CHANNEL_NIGHTLY;
+        }
+        if (UpdateDiscovery.CHANNEL_BETA.equals(installedChannel)) {
+            return CoreUpdateService.CHANNEL_BETA;
+        }
+        return CoreUpdateService.CHANNEL_STABLE;
     }
 
     /**
@@ -115,6 +121,9 @@ public final class UpdatePreferencesStore {
      * @return matching {@link FrameworkBuildInfo.Channel}
      */
     public static FrameworkBuildInfo.Channel toFrameworkChannel(final String channel) {
+        if (CoreUpdateService.CHANNEL_NIGHTLY.equals(channel)) {
+            return FrameworkBuildInfo.Channel.NIGHTLY;
+        }
         if (CoreUpdateService.CHANNEL_BETA.equals(channel)) {
             return FrameworkBuildInfo.Channel.BETA;
         }

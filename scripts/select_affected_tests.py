@@ -119,6 +119,7 @@ ROOT_GATE_RULES: dict[str, RootGateRule] = {
             {
                 ".github/workflows/release.yml",
                 ".github/workflows/release-github-only.yml",
+                ".github/workflows/framework-nightly-publish.yml",
                 ".github/workflows/framework-release-signing.yml",
                 "scripts/test/test_release_tooling.py",
                 "bootstrap/build.gradle.kts",

@@ -11,6 +11,10 @@ const registry=env=>env.REGISTRY.get(env.REGISTRY.idFromName('turboism'));
 // Bound fallback attempts, including reads authenticated by a configured secret.
 const INITIAL_RETRY_MS=10*60*1000;
 const REGISTRY_R2_STATE_KEY='state/release-registry.json';
+const VALID_PUBLISHER_WORKFLOW_RE=/^[A-Za-z0-9._-]+\.yml$/;
+const SYNC_NOTIFIER_WORKFLOW='notify-release-api.yml';
+const NIGHTLY_CHANNELS=['nightly'];
+function isAllowedPublisherWorkflow(value){return VALID_PUBLISHER_WORKFLOW_RE.test(value??'')&&value!==SYNC_NOTIFIER_WORKFLOW;}
 function isQuotaError(error){return /rows written|Durable Objects free tier|no such table/i.test(String(error?.message??error??''));}
 async function syncCredential(request){
  if(!request.body)return null; // Existing OIDC-only notifications remain valid.
@@ -31,11 +35,23 @@ export default {
    return registry(env).fetch(new Request('https://registry.internal/_refresh',{method:'POST',...(token?{headers:{'Content-Type':'application/json'},body:JSON.stringify({githubToken:token})}:{})}));
   }
   if((path==='/v1/framework/admit'||path==='/v1/framework/withdraw')&&request.method==='POST'){
-   // A dedicated protected workflow (and optionally environment), never the sync notifier.
-   const workflow=env.FRAMEWORK_PUBLISHER_WORKFLOW;
-   if(!/^[A-Za-z0-9._-]+\.yml$/.test(workflow??'')||workflow==='notify-release-api.yml')return jsonResponse(request,{error:{code:'FRAMEWORK_DISABLED'}},503);
-   try{await verifyGitHubIdentity(request.headers.get('Authorization')?.replace(/^Bearer /,''),fetch,{workflow,environment:env.FRAMEWORK_PUBLISHER_ENVIRONMENT||null});}catch{return jsonResponse(request,{error:{code:'UNAUTHORIZED'}},401);}
-   return forwardPublisher(request,env,path.slice('/v1/framework/'.length));
+   // Dedicated protected workflows (and optional environments), never the sync notifier.
+   const primaryWorkflow=env.FRAMEWORK_PUBLISHER_WORKFLOW;
+   const nightlyWorkflow=env.FRAMEWORK_NIGHTLY_PUBLISHER_WORKFLOW;
+   const primaryConfigured=Boolean(primaryWorkflow);
+   const nightlyConfigured=Boolean(nightlyWorkflow);
+   if((!primaryConfigured&&!nightlyConfigured)||(primaryConfigured&&!isAllowedPublisherWorkflow(primaryWorkflow))||(nightlyConfigured&&!isAllowedPublisherWorkflow(nightlyWorkflow)))return jsonResponse(request,{error:{code:'FRAMEWORK_DISABLED'}},503);
+   const token=request.headers.get('Authorization')?.replace(/^Bearer /,'');
+   let allowedChannels=null;
+   if(primaryConfigured){
+    try{await verifyGitHubIdentity(token,fetch,{workflow:primaryWorkflow,environment:env.FRAMEWORK_PUBLISHER_ENVIRONMENT||null});allowedChannels=CHANNELS;}catch{}
+   }
+   if(!allowedChannels&&nightlyConfigured){
+    const nightlyEnvironment=env.FRAMEWORK_NIGHTLY_PUBLISHER_ENVIRONMENT??env.FRAMEWORK_PUBLISHER_ENVIRONMENT??null;
+    try{await verifyGitHubIdentity(token,fetch,{workflow:nightlyWorkflow,environment:nightlyEnvironment||null,allowSchedule:true});allowedChannels=NIGHTLY_CHANNELS;}catch{}
+   }
+   if(!allowedChannels)return jsonResponse(request,{error:{code:'UNAUTHORIZED'}},401);
+   return forwardPublisher(request,env,path.slice('/v1/framework/'.length),allowedChannels);
   }
   if(request.method==='OPTIONS')return new Response(null,{status:204,headers:{'Access-Control-Allow-Origin':'*','Access-Control-Allow-Methods':'GET, HEAD, OPTIONS','Access-Control-Allow-Headers':'If-None-Match, Range, If-Range','Access-Control-Max-Age':'600'}});
   if(!['GET','HEAD'].includes(request.method))return jsonResponse(request,{error:{code:'METHOD_NOT_ALLOWED'}},405);
