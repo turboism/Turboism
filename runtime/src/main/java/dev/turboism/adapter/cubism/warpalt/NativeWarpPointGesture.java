@@ -1,8 +1,5 @@
 package dev.turboism.adapter.cubism.warpalt;
 
-import static dev.turboism.mapping.verification.ReviewedResourceTable.hostSymbol;
-
-import dev.turboism.core.reflect.MethodHandleCache;
 import dev.turboism.core.reflect.ReflectAccess;
 import dev.turboism.core.reflect.ReflectCaches;
 import dev.turboism.core.runtime.work.FatalErrors;
@@ -13,25 +10,14 @@ import java.lang.invoke.MethodType;
 import java.lang.ref.WeakReference;
 import java.lang.reflect.Constructor;
 import java.lang.reflect.Method;
+import java.util.BitSet;
 import java.util.HashMap;
-import java.util.HashSet;
 import java.util.IdentityHashMap;
 import java.util.Map;
-import java.util.Set;
 
 /** Keeps the pressed side of each selected pair in charge of a native point drag. */
 final class NativeWarpPointGesture {
-    /** Host obfuscated names loaded once from the reviewed host-symbols table. */
-    private static final String HOST_MOVE_INDEX = hostSymbol("move.index");
-
-    private static final String HOST_MOVE_POSITIONS = hostSymbol("move.positions");
-    private static final String HOST_MOVE_SOURCE = hostSymbol("move.source");
     private static final String CPOINT_CLASS = "com.live2d.type.CPoint";
-    private static final String CURRENT_EDIT_MODE = "getCurrentEditMode";
-    private static final String CURRENT_MODEL = "getCurrentModel";
-    private static final String CANVAS_POSITION = "getPosOnCanvas";
-    private static final String VECTOR_X = "getX";
-    private static final String VECTOR_Y = "getY";
     private static final int VERTICAL_MOTION = 1;
     private static final int HORIZONTAL_MOTION = 2;
     private static final ThreadLocal<Gesture> CURRENT = new ThreadLocal<>();
@@ -39,18 +25,36 @@ final class NativeWarpPointGesture {
     private record Pair(int driver, float driverX, float driverY, float counterpartX, float counterpartY) {}
 
     static final class Gesture {
+        static final int CALLER_UNKNOWN = 0;
+        static final int CALLER_ALLOWED = 1;
+        static final int CALLER_DENIED = 2;
+
         final float x;
         final float y;
         final WeakReference<Object> view;
         final Map<float[], int[]> drivers = new IdentityHashMap<>();
         final Map<float[], Map<Integer, Integer>> overflowDrivers = new IdentityHashMap<>();
         final Map<float[], Map<Integer, Pair>> warpPairs = new IdentityHashMap<>();
-        final Map<float[], Set<Integer>> written = new IdentityHashMap<>();
+        final Map<float[], BitSet> written = new IdentityHashMap<>();
+        int tickCallerState;
 
         Gesture(Object view, float x, float y) {
             this.view = new WeakReference<>(view);
             this.x = x;
             this.y = y;
+        }
+
+        void resetTickCallerState() {
+            tickCallerState = CALLER_UNKNOWN;
+        }
+
+        void resetTick() {
+            tickCallerState = CALLER_UNKNOWN;
+            if (!written.isEmpty()) {
+                for (BitSet bits : written.values()) {
+                    bits.clear();
+                }
+            }
         }
 
         int driver(float[] positions, int index, int other, float px, float py, float ox, float oy) {
@@ -93,6 +97,17 @@ final class NativeWarpPointGesture {
         CURRENT.remove();
     }
 
+    static Gesture currentGesture() {
+        return CURRENT.get();
+    }
+
+    static void resetTickCallerState() {
+        Gesture gesture = CURRENT.get();
+        if (gesture != null) {
+            gesture.resetTickCallerState();
+        }
+    }
+
     static void input(Object view, Object pack, boolean enabled) {
         if (!enabled) {
             clear();
@@ -116,7 +131,7 @@ final class NativeWarpPointGesture {
                 Gesture gesture = CURRENT.get();
                 if (gesture != null) {
                     if (gesture.view.get() != view) clear();
-                    else gesture.written.clear();
+                    else gesture.resetTick();
                 }
             }
         } catch (Throwable failure) {
@@ -127,22 +142,27 @@ final class NativeWarpPointGesture {
 
     /** Returns whether the native body must skip an already mirrored or deferred counterpart. */
     static boolean move(Object ref, Object target, float weight, int axis) throws ReflectiveOperationException {
-        Gesture gesture = CURRENT.get();
+        return move(CURRENT.get(), ref, target, weight, axis);
+    }
+
+    /** Returns whether the native body must skip an already mirrored or deferred counterpart. */
+    static boolean move(Gesture gesture, Object ref, Object target, float weight, int axis)
+            throws ReflectiveOperationException {
         if (gesture == null || ref == null || target == null || axis == 0 || !Float.isFinite(weight) || weight <= 0)
             return false;
-        float[] positions = (float[]) call(ref, HOST_MOVE_POSITIONS);
-        int index = ((Number) call(ref, HOST_MOVE_INDEX)).intValue();
-        Object source = call(ref, HOST_MOVE_SOURCE);
-        int width = ((Number) call(source, "getCol")).intValue() + 1;
-        int height = ((Number) call(source, "getRow")).intValue() + 1;
+        float[] positions = NativeWarpAltReflectionOps.warpMovePositions(ref);
+        int index = NativeWarpAltReflectionOps.warpMoveIndex(ref);
+        Object source = NativeWarpAltReflectionOps.warpMoveSource(ref);
+        int width = NativeWarpAltReflectionOps.warpSourceCol(source) + 1;
+        int height = NativeWarpAltReflectionOps.warpSourceRow(source) + 1;
         if (width < 1 || height < 1 || positions.length != 2L * width * height || index < 0 || index >= width * height)
             return false;
         int other = axis == VERTICAL_MOTION
                 ? (height - 1 - index / width) * width + index % width
                 : index / width * width + width - 1 - index % width;
         if (other == index) return false;
-        Set<Integer> written = gesture.written.computeIfAbsent(positions, ignored -> new HashSet<>());
-        if (written.contains(index)) return true;
+        BitSet written = gesture.written.computeIfAbsent(positions, ignored -> new BitSet());
+        if (written.get(index)) return true;
         Map<Integer, Pair> pairs = gesture.warpPairs.computeIfAbsent(positions, ignored -> new HashMap<>());
         int key = Math.min(index, other);
         Pair pair = pairs.get(key);
@@ -150,21 +170,20 @@ final class NativeWarpPointGesture {
             Object view = gesture.view.get();
             Object counterpart = NativeWarpAltMirrorBridge.counterpartForGesture(ref, other);
             if (view == null || counterpart == null) return false;
-            Object editMode = call(view, CURRENT_EDIT_MODE);
+            Object editMode = NativeWarpAltReflectionOps.viewCurrentEditMode(view);
             if (editMode == null) return false;
-            Object model = call(editMode, CURRENT_MODEL);
+            Object model = NativeWarpAltReflectionOps.editModeCurrentModel(editMode);
             if (model == null) return false;
-            Method canvasPosition = MethodHandleCache.declaredByArity(ref.getClass(), CANVAS_POSITION, 1);
-            Object a = canvasPosition.invoke(ref, model);
-            Object b = canvasPosition.invoke(counterpart, model);
+            Object a = NativeWarpAltReflectionOps.warpPosOnCanvas(ref, model);
+            Object b = NativeWarpAltReflectionOps.warpPosOnCanvas(counterpart, model);
             int driver = gesture.chooseDriver(
                     index,
                     other,
                     key,
-                    number(a, VECTOR_X),
-                    number(a, VECTOR_Y),
-                    number(b, VECTOR_X),
-                    number(b, VECTOR_Y));
+                    NativeWarpAltReflectionOps.vectorX(a),
+                    NativeWarpAltReflectionOps.vectorY(a),
+                    NativeWarpAltReflectionOps.vectorX(b),
+                    NativeWarpAltReflectionOps.vectorY(b));
             int partner = driver == index ? other : index;
             pair = new Pair(
                     driver,
@@ -175,16 +194,16 @@ final class NativeWarpPointGesture {
             pairs.put(key, pair);
         }
         if (pair.driver() != index) return true;
-        float nextX = positions[index * 2] * (1 - weight) + number(target, VECTOR_X) * weight;
-        float nextY = positions[index * 2 + 1] * (1 - weight) + number(target, VECTOR_Y) * weight;
+        float nextX = positions[index * 2] * (1 - weight) + NativeWarpAltReflectionOps.vectorX(target) * weight;
+        float nextY = positions[index * 2 + 1] * (1 - weight) + NativeWarpAltReflectionOps.vectorY(target) * weight;
         if (!Float.isFinite(nextX) || !Float.isFinite(nextY)) return false;
         // Gesture baselines preserve the initial shape and prevent cumulative rounding drift.
         double dx = (double) nextX - pair.driverX();
         double dy = (double) nextY - pair.driverY();
         positions[other * 2] = (float) (pair.counterpartX() + (axis == HORIZONTAL_MOTION ? -dx : dx));
         positions[other * 2 + 1] = (float) (pair.counterpartY() + (axis == VERTICAL_MOTION ? -dy : dy));
-        written.add(index);
-        written.add(other);
+        written.set(index);
+        written.set(other);
         return false;
     }
 
@@ -229,13 +248,5 @@ final class NativeWarpPointGesture {
             vecX = lookup.unreflect(xMethod).asType(MethodType.methodType(float.class, Object.class));
             vecY = lookup.unreflect(yMethod).asType(MethodType.methodType(float.class, Object.class));
         }
-    }
-
-    private static Object call(Object target, String name) throws ReflectiveOperationException {
-        return MethodHandleCache.method(target.getClass(), name).invoke(target);
-    }
-
-    private static float number(Object target, String name) throws ReflectiveOperationException {
-        return ((Number) call(target, name)).floatValue();
     }
 }

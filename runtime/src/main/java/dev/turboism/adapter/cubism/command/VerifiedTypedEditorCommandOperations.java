@@ -244,6 +244,32 @@ final class VerifiedTypedEditorCommandOperations {
                 "cubism.editor-command.modeling.model.get-rotation-deformer";
         static final String MODELING_DRAWABLE_SOURCE_CLASS = "cubism.editor-command.modeling.drawable-source.class";
         static final String MODELING_ART_PATH_SOURCE_CLASS = "cubism.editor-command.modeling.art-path-source.class";
+        static final String MODELING_ART_MESH_CLASS = "cubism.editor-command.modeling.art-mesh.class";
+        static final String MODELING_ART_MESH_FORM_GET_POSITIONS =
+                "cubism.editor-command.modeling.art-mesh-form.get-positions";
+        static final String MODELING_ART_MESH_FORM_SET_POSITIONS =
+                "cubism.editor-command.modeling.art-mesh-form.set-positions";
+        static final String MODELING_MODEL_SOURCE_ALL_ART_MESHES =
+                "cubism.editor-command.modeling.model-source.all-art-meshes";
+        static final String MODELING_CONTROLLABLE_GET_EXTENSIONS =
+                "cubism.editor-command.modeling.controllable.get-extensions";
+        static final String MODELING_CONTROLLABLE_ADD_EXTENSION =
+                "cubism.editor-command.modeling.controllable.add-extension";
+        static final String MODELING_MESH_GENERATOR_CLASS = "cubism.editor-command.modeling.mesh-generator.class";
+        static final String MODELING_MESH_GENERATOR_CTOR = "cubism.editor-command.modeling.mesh-generator.ctor";
+        static final String MODELING_UI_EVENT_UPDATED_DIRECTLY =
+                "cubism.editor-command.modeling.ui-event.updated-directly";
+        static final String MODELING_EDIT_MODE_MESH_EDITOR_CLASS =
+                "cubism.editor-command.modeling.edit-mode.mesh-editor.class";
+        static final String MODELING_EDIT_MODE_MESH_EDITOR_EDIT_DATA_LIST =
+                "cubism.editor-command.modeling.edit-mode.mesh-editor.edit-data-list";
+        static final String MODELING_EDIT_MODE_MESH_EDITOR_EDIT_DATA_ART_MESH =
+                "cubism.editor-command.modeling.edit-mode.mesh-editor.edit-data-art-mesh";
+        static final String MODELING_EDIT_MODE_MESH_EDITOR_UNDO_MANAGER =
+                "cubism.editor-command.modeling.edit-mode.mesh-editor.undo-manager";
+        static final String MODELING_EDIT_MODE_BASE_BEGIN_EDIT =
+                "cubism.editor-command.modeling.edit-mode.base.begin-edit";
+        static final String MODELING_EDIT_MODE_BASE_END_EDIT = "cubism.editor-command.modeling.edit-mode.base.end-edit";
 
         static final String ANIMATION_COMPANION = "cubism.editor-command.animation.companion";
         static final String ANIMATION_CREATE = "cubism.editor-command.animation.create";

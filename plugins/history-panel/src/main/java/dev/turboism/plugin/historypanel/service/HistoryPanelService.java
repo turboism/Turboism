@@ -1030,6 +1030,19 @@ public final class HistoryPanelService {
                         propertyText.orElseThrow(),
                         localizeValue(change.after().orElseThrow())));
             }
+            if (change.before().isPresent()) {
+                return Optional.of(localization.format(
+                        "history.entry.change.set-before",
+                        targetText.orElseThrow(),
+                        contextText.orElseThrow(),
+                        propertyText.orElseThrow(),
+                        localizeValue(change.before().orElseThrow())));
+            }
+            return Optional.of(localization.format(
+                    "history.entry.change.set-property",
+                    targetText.orElseThrow(),
+                    contextText.orElseThrow(),
+                    propertyText.orElseThrow()));
         }
         if (change.operation() == HistoryChange.Operation.ADD) {
             return Optional.of(localization.format(

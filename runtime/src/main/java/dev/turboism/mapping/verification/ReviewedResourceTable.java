@@ -273,7 +273,7 @@ public final class ReviewedResourceTable {
      * {@code supportedSince} value key onward.
      *
      * <p>Use this for feature-level version gates stored in a shared table such as
-     * {@code host-symbols} or {@code optimization-host-names}.</p>
+     * {@code host-symbols} or {@code optimization-*-host-names}.</p>
      *
      * @param name the resource base name, as in {@link #load(String)}
      * @param sinceValueId the value id whose baseline value names the first supported version
