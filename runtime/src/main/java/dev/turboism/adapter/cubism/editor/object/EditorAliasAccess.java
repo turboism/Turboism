@@ -59,6 +59,14 @@ public final class EditorAliasAccess extends EditorAliasProjectionSupport {
         this.authoringWriter = null;
     }
 
+    /**
+     * Creates a new editor alias access instance.
+     *
+     * @param resolver resolver
+     * @param modelGuard model guard
+     * @param bindingReads binding reads
+     * @param authoringWriter authoring writer
+     */
     public EditorAliasAccess(
             final VerifiedMemberResolver resolver,
             final EditorModelGuard modelGuard,
@@ -70,17 +78,38 @@ public final class EditorAliasAccess extends EditorAliasProjectionSupport {
         this.authoringWriter = Objects.requireNonNull(authoringWriter, "authoringWriter");
     }
 
+    /**
+     * Performs read snapshot on the active editor adapter.
+     *
+     * @param resolver resolver
+     * @param id id
+     * @param aliasSource alias source
+     * @return read snapshot result
+     */
     public static AliasAuthoringSnapshot readSnapshot(
             final VerifiedMemberResolver resolver, final AliasId id, final Object aliasSource) {
         return new EditorAliasAccess(resolver).readSnapshot(id, aliasSource);
     }
 
+    /**
+     * Performs aliases on the active editor adapter.
+     *
+     * @param identity identity
+     * @param source source
+     * @param model model
+     * @return aliases result
+     */
     public Aliases aliases(final String identity, final Object source, final Object model) {
         requireReadAuthorized();
         modelGuard.requireCurrent(identity, model);
         return new EditorAliases(identity, source, model);
     }
 
+    /**
+     * Performs read authorized on the active editor adapter.
+     *
+     * @return read authorized result
+     */
     public boolean readAuthorized() {
         return EditorReviewedGeneration.admits(resolver)
                 && resolver.authorizesFeature(
@@ -445,6 +474,12 @@ public final class EditorAliasAccess extends EditorAliasProjectionSupport {
         throw new IllegalArgumentException("Unsupported " + label + " on this Cubism host: " + enumName);
     }
 
+    /**
+     * Performs blend mode of on the active editor adapter.
+     *
+     * @param hostColorComposition host color composition
+     * @return blend mode of result
+     */
     public static BlendMode blendModeOf(final Object hostColorComposition) {
         if (hostColorComposition == null) {
             return BlendMode.UNKNOWN;

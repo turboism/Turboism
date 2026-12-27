@@ -18,7 +18,7 @@ import javax.swing.SwingUtilities;
  * Package-private stateless helper for stored authoring grid, cell, optional color, morph target,
  * and authorization reads shared across entity-specific read-access adapters.
  */
-public final class EditorAuthoringGridReader {
+final class EditorAuthoringGridReader {
     public static final String ALIAS_FLOAT_COLOR_RED = "cubism.editor-model.float-color.red";
     public static final String ALIAS_FLOAT_COLOR_GREEN = "cubism.editor-model.float-color.green";
     public static final String ALIAS_FLOAT_COLOR_BLUE = "cubism.editor-model.float-color.blue";

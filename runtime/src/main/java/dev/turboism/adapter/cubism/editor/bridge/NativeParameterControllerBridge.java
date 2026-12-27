@@ -55,16 +55,42 @@ public final class NativeParameterControllerBridge {
 
     private NativeParameterControllerBridge() {}
 
+    /**
+     * Performs list controllers on the active editor adapter.
+     *
+     * @param resolver resolver
+     * @param modelSource model source
+     * @return list controllers result
+     */
     public static List<ParameterControllerMarker> listControllers(
             final VerifiedMemberResolver resolver, final Object modelSource) {
         return ParameterControllerReadSupport.listControllers(resolver, modelSource);
     }
 
+    /**
+     * Performs list points on the active editor adapter.
+     *
+     * @param resolver resolver
+     * @param modelSource model source
+     * @return list points result
+     */
     public static List<ParameterControllerPoint> listPoints(
             final VerifiedMemberResolver resolver, final Object modelSource) {
         return ParameterControllerReadSupport.listPoints(resolver, modelSource);
     }
 
+    /**
+     * Performs preview bake on the active editor adapter.
+     *
+     * @param resolver resolver
+     * @param modelGuard model guard
+     * @param authoringCoordinator authoring coordinator
+     * @param authoringRuntime authoring runtime
+     * @param identity identity
+     * @param modelSource model source
+     * @param model model
+     * @return preview bake result
+     */
     public static ParameterControllers.PreviewBakeResult previewBake(
             final VerifiedMemberResolver resolver,
             final EditorModelGuard modelGuard,
@@ -77,6 +103,18 @@ public final class NativeParameterControllerBridge {
                 resolver, modelGuard, authoringCoordinator, authoringRuntime, identity, modelSource, model);
     }
 
+    /**
+     * Performs upsert point on the active editor adapter.
+     *
+     * @param resolver resolver
+     * @param modelGuard model guard
+     * @param authoringRuntime authoring runtime
+     * @param identity identity
+     * @param modelSource model source
+     * @param model model
+     * @param spec spec
+     * @return upsert point result
+     */
     public static String upsertPoint(
             final VerifiedMemberResolver resolver,
             final EditorModelGuard modelGuard,
@@ -138,6 +176,18 @@ public final class NativeParameterControllerBridge {
         });
     }
 
+    /**
+     * Performs move point on the active editor adapter.
+     *
+     * @param resolver resolver
+     * @param modelGuard model guard
+     * @param authoringRuntime authoring runtime
+     * @param identity identity
+     * @param modelSource model source
+     * @param model model
+     * @param pointGuid point guid
+     * @param position position
+     */
     public static void movePoint(
             final VerifiedMemberResolver resolver,
             final EditorModelGuard modelGuard,
@@ -235,6 +285,17 @@ public final class NativeParameterControllerBridge {
         });
     }
 
+    /**
+     * Performs remove point on the active editor adapter.
+     *
+     * @param resolver resolver
+     * @param modelGuard model guard
+     * @param authoringRuntime authoring runtime
+     * @param identity identity
+     * @param modelSource model source
+     * @param model model
+     * @param pointGuid point guid
+     */
     public static void removePoint(
             final VerifiedMemberResolver resolver,
             final EditorModelGuard modelGuard,
@@ -291,6 +352,13 @@ public final class NativeParameterControllerBridge {
         });
     }
 
+    /**
+     * Performs export json on the active editor adapter.
+     *
+     * @param resolver resolver
+     * @param modelSource model source
+     * @return export json result
+     */
     public static String exportJson(final VerifiedMemberResolver resolver, final Object modelSource) {
         final Object track = requireModelTrack(resolver, modelSource);
         final Object groupSet = requireGroupSet(resolver, track);
@@ -302,6 +370,17 @@ public final class NativeParameterControllerBridge {
         return json;
     }
 
+    /**
+     * Performs upsert controller on the active editor adapter.
+     *
+     * @param resolver resolver
+     * @param modelGuard model guard
+     * @param authoringRuntime authoring runtime
+     * @param identity identity
+     * @param modelSource model source
+     * @param model model
+     * @param spec spec
+     */
     public static void upsertController(
             final VerifiedMemberResolver resolver,
             final EditorModelGuard modelGuard,
@@ -485,6 +564,17 @@ public final class NativeParameterControllerBridge {
         });
     }
 
+    /**
+     * Performs remove controller on the active editor adapter.
+     *
+     * @param resolver resolver
+     * @param modelGuard model guard
+     * @param authoringRuntime authoring runtime
+     * @param identity identity
+     * @param modelSource model source
+     * @param model model
+     * @param markerId marker id
+     */
     public static void removeController(
             final VerifiedMemberResolver resolver,
             final EditorModelGuard modelGuard,
@@ -530,6 +620,17 @@ public final class NativeParameterControllerBridge {
         });
     }
 
+    /**
+     * Performs import json on the active editor adapter.
+     *
+     * @param resolver resolver
+     * @param modelGuard model guard
+     * @param authoringRuntime authoring runtime
+     * @param identity identity
+     * @param modelSource model source
+     * @param model model
+     * @param json json
+     */
     public static void importJson(
             final VerifiedMemberResolver resolver,
             final EditorModelGuard modelGuard,
@@ -578,6 +679,19 @@ public final class NativeParameterControllerBridge {
         });
     }
 
+    /**
+     * Performs convert to line controller on the active editor adapter.
+     *
+     * @param resolver resolver
+     * @param modelGuard model guard
+     * @param authoringRuntime authoring runtime
+     * @param identity identity
+     * @param modelSource model source
+     * @param model model
+     * @param startControllerGuid start controller guid
+     * @param endControllerGuid end controller guid
+     * @return convert to line controller result
+     */
     public static String convertToLineController(
             final VerifiedMemberResolver resolver,
             final EditorModelGuard modelGuard,
@@ -674,6 +788,18 @@ public final class NativeParameterControllerBridge {
         });
     }
 
+    /**
+     * Performs split line controller on the active editor adapter.
+     *
+     * @param resolver resolver
+     * @param modelGuard model guard
+     * @param authoringRuntime authoring runtime
+     * @param identity identity
+     * @param modelSource model source
+     * @param model model
+     * @param lineControllerGuid line controller guid
+     * @return split line controller result
+     */
     public static List<String> splitLineController(
             final VerifiedMemberResolver resolver,
             final EditorModelGuard modelGuard,
@@ -761,6 +887,18 @@ public final class NativeParameterControllerBridge {
         });
     }
 
+    /**
+     * Performs reverse line controller direction on the active editor adapter.
+     *
+     * @param resolver resolver
+     * @param modelGuard model guard
+     * @param authoringRuntime authoring runtime
+     * @param identity identity
+     * @param modelSource model source
+     * @param model model
+     * @param lineControllerGuid line controller guid
+     * @return reverse line controller direction result
+     */
     public static String reverseLineControllerDirection(
             final VerifiedMemberResolver resolver,
             final EditorModelGuard modelGuard,
@@ -889,11 +1027,29 @@ public final class NativeParameterControllerBridge {
         });
     }
 
+    /**
+     * Performs calculation order on the active editor adapter.
+     *
+     * @param resolver resolver
+     * @param modelSource model source
+     * @return calculation order result
+     */
     public static List<ParameterControllers.CalculationOrderEntry> calculationOrder(
             final VerifiedMemberResolver resolver, final Object modelSource) {
         return ParameterControllerReadSupport.calculationOrder(resolver, modelSource);
     }
 
+    /**
+     * Performs set calculation order on the active editor adapter.
+     *
+     * @param resolver resolver
+     * @param modelGuard model guard
+     * @param authoringRuntime authoring runtime
+     * @param identity identity
+     * @param modelSource model source
+     * @param model model
+     * @param order order
+     */
     public static void setCalculationOrder(
             final VerifiedMemberResolver resolver,
             final EditorModelGuard modelGuard,

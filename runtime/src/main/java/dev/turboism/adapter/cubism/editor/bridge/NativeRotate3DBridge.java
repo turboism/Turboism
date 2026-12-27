@@ -94,6 +94,14 @@ public final class NativeRotate3DBridge {
 
     private NativeRotate3DBridge() {}
 
+    /**
+     * Performs read bindings on the active editor adapter.
+     *
+     * @param resolver resolver
+     * @param modelSource model source
+     * @param model model
+     * @return read bindings result
+     */
     public static List<Rotate3DBinding> readBindings(
             final VerifiedMemberResolver resolver, final Object modelSource, final Object model) {
         final Map<String, ParameterId> paramByGuid =
@@ -105,6 +113,17 @@ public final class NativeRotate3DBridge {
         return List.copyOf(bindings);
     }
 
+    /**
+     * Performs apply binding on the active editor adapter.
+     *
+     * @param resolver resolver
+     * @param modelGuard model guard
+     * @param authoringRuntime authoring runtime
+     * @param identity identity
+     * @param modelSource model source
+     * @param model model
+     * @param binding binding
+     */
     public static void applyBinding(
             final VerifiedMemberResolver resolver,
             final EditorModelGuard modelGuard,
@@ -214,6 +233,17 @@ public final class NativeRotate3DBridge {
         });
     }
 
+    /**
+     * Performs remove binding on the active editor adapter.
+     *
+     * @param resolver resolver
+     * @param modelGuard model guard
+     * @param authoringRuntime authoring runtime
+     * @param identity identity
+     * @param modelSource model source
+     * @param model model
+     * @param targetId target id
+     */
     public static void removeBinding(
             final VerifiedMemberResolver resolver,
             final EditorModelGuard modelGuard,

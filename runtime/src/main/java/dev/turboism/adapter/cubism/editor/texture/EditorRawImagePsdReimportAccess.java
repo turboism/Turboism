@@ -32,7 +32,9 @@ import java.util.Set;
  */
 public final class EditorRawImagePsdReimportAccess {
 
+    /** Internal adapter constant for max stage bytes. */
     public static final long MAX_STAGE_BYTES = 512L * 1024 * 1024;
+
     private static final int COPY_BUFFER_BYTES = 64 * 1024;
     private static final String CURRENT_DOCUMENT_ALIAS = "cubism.editor-model.app-controller.current-document";
 
@@ -82,7 +84,19 @@ public final class EditorRawImagePsdReimportAccess {
                 MAX_STAGE_BYTES);
     }
 
-    /** Package-private overload with an explicit stage-size bound for deterministic tests. */
+    /**
+     * Package-private overload with an explicit stage-size bound for deterministic tests.
+     *
+     * @param editorModelResolver editor model resolver
+     * @param appController app controller
+     * @param document document
+     * @param modelSource model source
+     * @param targetRawImageIds target raw image ids
+     * @param grantedPsdFile granted psd file
+     * @param commandId command id
+     * @param maxStageBytes max stage bytes
+     * @return replace raw images result
+     */
     public static EditorCommandResult replaceRawImages(
             final VerifiedMemberResolver editorModelResolver,
             final Object appController,

@@ -20,12 +20,25 @@ import java.util.function.Supplier;
  * protection, transactional write wrapping, and drawable keyform property write/restore helpers.
  */
 public final class EditorKeyformWriteSupport {
+    /** Internal adapter constant for multiply color alias. */
     public static final String MULTIPLY_COLOR_ALIAS = "cubism.editor-model.drawable-form.multiply-color";
+    /** Internal adapter constant for screen color alias. */
     public static final String SCREEN_COLOR_ALIAS = "cubism.editor-model.drawable-form.screen-color";
+
     private static final String DRAW_ORDER_SET_ALIAS = "cubism.editor-model.drawable-form.set-draw-order";
     private static final String OPACITY_SET_ALIAS = "cubism.editor-model.drawable-form.set-opacity";
     private static final String NULL_COLOR_MESSAGE = "stored drawable color is null";
 
+    /**
+     * Performs batch grid on the active editor adapter.
+     *
+     * @param axes axes
+     * @param cellsByTuple cells by tuple
+     * @param ordinaryCellsByForm ordinary cells by form
+     * @param references references
+     * @param morphFormGuids morph form guids
+     * @return batch grid result
+     */
     public record BatchGrid(
             List<AxisView> axes,
             Map<Map<String, Float>, CellView> cellsByTuple,
@@ -33,6 +46,14 @@ public final class EditorKeyformWriteSupport {
             Map<String, Integer> references,
             Set<String> morphFormGuids) {
 
+        /**
+         * Performs index on the active editor adapter.
+         *
+         * @param axes axes
+         * @param cells cells
+         * @param morphFormGuids morph form guids
+         * @return index result
+         */
         public static BatchGrid index(
                 final List<AxisView> axes, final List<CellView> cells, final Set<String> morphFormGuids) {
             for (final AxisView axis : axes) {
@@ -60,6 +81,14 @@ public final class EditorKeyformWriteSupport {
             return new BatchGrid(axes, cellsByTuple, ordinaryCellsByForm, references, Set.copyOf(morphFormGuids));
         }
 
+        /**
+         * Performs validate target on the active editor adapter.
+         *
+         * @param requestedCoordinates requested coordinates
+         * @param formGuid form guid
+         * @param seenTuples seen tuples
+         * @return validate target result
+         */
         public Map<String, Float> validateTarget(
                 final List<CoordinateView> requestedCoordinates,
                 final String formGuid,
@@ -82,6 +111,12 @@ public final class EditorKeyformWriteSupport {
             return coordinates;
         }
 
+        /**
+         * Performs require unique form on the active editor adapter.
+         *
+         * @param formGuid form guid
+         * @param aliasMessage alias message
+         */
         public void requireUniqueForm(final String formGuid, final String aliasMessage) {
             if (references.getOrDefault(formGuid, 0) != 1) {
                 throw new IllegalArgumentException(aliasMessage);
@@ -91,6 +126,18 @@ public final class EditorKeyformWriteSupport {
 
     private EditorKeyformWriteSupport() {}
 
+    /**
+     * Performs require matching native forms on the active editor adapter.
+     *
+     * @param resolver resolver
+     * @param currentSource current source
+     * @param source source
+     * @param keyformsAlias keyforms alias
+     * @param filterByGrid filter by grid
+     * @param expectedFormGuids expected form guids
+     * @param stale stale
+     * @return require matching native forms result
+     */
     public static Map<String, Object> requireMatchingNativeForms(
             final VerifiedMemberResolver resolver,
             final Supplier<Object> currentSource,
@@ -107,6 +154,15 @@ public final class EditorKeyformWriteSupport {
         return nativeForms;
     }
 
+    /**
+     * Performs restorable form guids on the active editor adapter.
+     *
+     * @param cells cells
+     * @param morphFormGuids morph form guids
+     * @param defaultFormGuid default form guid
+     * @param admittedTargets admitted targets
+     * @return restorable form guids result
+     */
     public static Set<String> restorableFormGuids(
             final List<CellView> cells,
             final Set<String> morphFormGuids,
@@ -129,6 +185,16 @@ public final class EditorKeyformWriteSupport {
         return Set.copyOf(restorable);
     }
 
+    /**
+     * Performs has unprotected drift on the active editor adapter.
+     *
+     * @param writer writer
+     * @param beforeForms before forms
+     * @param currentForms current forms
+     * @param formGuidExtractor form guid extractor
+     * @param restorable restorable
+     * @return has unprotected drift result
+     */
     public static <F> boolean hasUnprotectedDrift(
             final EditorKeyformWriter writer,
             final List<F> beforeForms,
@@ -147,6 +213,21 @@ public final class EditorKeyformWriteSupport {
         return false;
     }
 
+    /**
+     * Performs write single field on the active editor adapter.
+     *
+     * @param writer writer
+     * @param form form
+     * @param formGuid form guid
+     * @param property property
+     * @param label label
+     * @param before before
+     * @param expected expected
+     * @param checkCurrent check current
+     * @param mutation mutation
+     * @param readSnapshot read snapshot
+     * @param restore restore
+     */
     public static <S> void writeSingleField(
             final EditorKeyformWriter writer,
             final Object form,
@@ -173,6 +254,21 @@ public final class EditorKeyformWriteSupport {
                 () -> readSnapshot.get().equals(before));
     }
 
+    /**
+     * Performs write batch on the active editor adapter.
+     *
+     * @param writer writer
+     * @param anchorForm anchor form
+     * @param property property
+     * @param actionLabel action label
+     * @param layout layout
+     * @param expected expected
+     * @param verifyIdentities verify identities
+     * @param applyMutations apply mutations
+     * @param readSnapshot read snapshot
+     * @param stale stale
+     * @param restore restore
+     */
     public static <S> void writeBatch(
             final EditorKeyformWriter writer,
             final Object anchorForm,
@@ -207,18 +303,34 @@ public final class EditorKeyformWriteSupport {
                 () -> readSnapshot.get().equals(layout));
     }
 
+    /**
+     * Performs require draw order on the active editor adapter.
+     *
+     * @param drawOrder draw order
+     */
     public static void requireDrawOrder(final int drawOrder) {
         if (drawOrder < 0 || drawOrder > 1000) {
             throw new IllegalArgumentException("keyform draw order must be between 0 and 1000");
         }
     }
 
+    /**
+     * Performs require unit opacity on the active editor adapter.
+     *
+     * @param opacity opacity
+     */
     public static void requireUnitOpacity(final float opacity) {
         if (!Float.isFinite(opacity) || opacity < 0f || opacity > 1f) {
             throw new IllegalArgumentException("ordinary opacity outside 0..1");
         }
     }
 
+    /**
+     * Performs require stored opacity on the active editor adapter.
+     *
+     * @param storedOpacity stored opacity
+     * @return require stored opacity result
+     */
     public static float requireStoredOpacity(final Optional<Float> storedOpacity) {
         final float currentOpacity = storedOpacity.orElseThrow(
                 () -> new UnsupportedOperationException("stored ordinary opacity is unknown"));
@@ -228,33 +340,79 @@ public final class EditorKeyformWriteSupport {
         return currentOpacity;
     }
 
+    /**
+     * Performs require stored multiply color on the active editor adapter.
+     *
+     * @param storedMultiplyColor stored multiply color
+     */
     public static void requireStoredMultiplyColor(final Optional<Color> storedMultiplyColor) {
         if (storedMultiplyColor.isEmpty()) {
             throw new UnsupportedOperationException("stored ordinary multiply color is unknown");
         }
     }
 
+    /**
+     * Performs require stored screen color on the active editor adapter.
+     *
+     * @param storedScreenColor stored screen color
+     */
     public static void requireStoredScreenColor(final Optional<Color> storedScreenColor) {
         if (storedScreenColor.isEmpty()) {
             throw new UnsupportedOperationException("stored ordinary screen color is unknown");
         }
     }
 
+    /**
+     * Performs set native draw order on the active editor adapter.
+     *
+     * @param resolver resolver
+     * @param target target
+     * @param drawOrder draw order
+     */
     public static void setNativeDrawOrder(
             final VerifiedMemberResolver resolver, final Object target, final int drawOrder) {
         resolver.invoke(DRAW_ORDER_SET_ALIAS, target, drawOrder);
     }
 
+    /**
+     * Performs set native opacity on the active editor adapter.
+     *
+     * @param resolver resolver
+     * @param target target
+     * @param opacity opacity
+     */
     public static void setNativeOpacity(
             final VerifiedMemberResolver resolver, final Object target, final float opacity) {
         resolver.invoke(OPACITY_SET_ALIAS, target, opacity);
     }
 
+    /**
+     * Performs set native color on the active editor adapter.
+     *
+     * @param resolver resolver
+     * @param colorAlias color alias
+     * @param target target
+     * @param color color
+     */
     public static void setNativeColor(
             final VerifiedMemberResolver resolver, final String colorAlias, final Object target, final Color color) {
         EditorKeyformSelectionSupport.setNativeColor(resolver, colorAlias, target, color, NULL_COLOR_MESSAGE);
     }
 
+    /**
+     * Performs apply batch drawable properties on the active editor adapter.
+     *
+     * @param resolver resolver
+     * @param nativeForm native form
+     * @param oldDrawOrder old draw order
+     * @param oldOpacity old opacity
+     * @param oldMultiplyColor old multiply color
+     * @param oldScreenColor old screen color
+     * @param newDrawOrder new draw order
+     * @param newOpacity new opacity
+     * @param newMultiplyColor new multiply color
+     * @param newScreenColor new screen color
+     */
     public static void applyBatchDrawableProperties(
             final VerifiedMemberResolver resolver,
             final Object nativeForm,
@@ -280,6 +438,25 @@ public final class EditorKeyformWriteSupport {
         }
     }
 
+    /**
+     * Performs restore drawable properties on the active editor adapter.
+     *
+     * @param resolver resolver
+     * @param targetForm target form
+     * @param formGuid form guid
+     * @param restorable restorable
+     * @param oldDrawOrder old draw order
+     * @param currentDrawOrder current draw order
+     * @param oldOpacity old opacity
+     * @param currentOpacity current opacity
+     * @param oldMultiplyColor old multiply color
+     * @param currentMultiplyColor current multiply color
+     * @param oldScreenColor old screen color
+     * @param currentScreenColor current screen color
+     * @param restoreOpacity restore opacity
+     * @param restoreColor restore color
+     * @return restore drawable properties result
+     */
     public static boolean restoreDrawableProperties(
             final VerifiedMemberResolver resolver,
             final Supplier<Object> targetForm,

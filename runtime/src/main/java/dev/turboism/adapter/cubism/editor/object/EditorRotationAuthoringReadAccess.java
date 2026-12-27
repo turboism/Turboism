@@ -22,10 +22,22 @@ public final class EditorRotationAuthoringReadAccess {
 
     private final EditorAuthoringGridReader gridReader;
 
+    /**
+     * Creates a new editor rotation authoring read access instance.
+     *
+     * @param resolver resolver
+     */
     public EditorRotationAuthoringReadAccess(final VerifiedMemberResolver resolver) {
         this.gridReader = new EditorAuthoringGridReader(resolver, MESSAGES);
     }
 
+    /**
+     * Performs read on the active editor adapter.
+     *
+     * @param id id
+     * @param source source
+     * @return read result
+     */
     public RotationAuthoringSnapshot read(final DeformerId id, final Object source) {
         EditorAuthoringGridReader.requireEditorThread("stored Rotation reads require Editor thread");
         gridReader.requireAuthorized(

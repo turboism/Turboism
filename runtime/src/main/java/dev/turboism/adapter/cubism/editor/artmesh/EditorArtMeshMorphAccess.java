@@ -25,6 +25,22 @@ public final class EditorArtMeshMorphAccess implements ArtMeshMorphKeyform {
     private final String baseGuid;
     private final EditorArtMeshMorphState layout;
 
+    /**
+     * Opens or creates an ArtMesh morph keyform authoring handle on the Editor thread.
+     *
+     * @param resolver verified member resolver for the active host
+     * @param id ArtMesh identifier
+     * @param currentSource supplier resolving the current native ArtMesh source
+     * @param modelSource native model source
+     * @param model native model instance
+     * @param parameterGuid morph parameter GUID
+     * @param keyValue morph parameter key value
+     * @param create whether to create the morph keyform if it does not yet exist
+     * @param requireTransaction callback asserting an active authoring transaction
+     * @param submit consumer submitting an undo contribution to the active transaction
+     * @param refresh callback refreshing dependent editor views
+     * @return live ArtMesh morph keyform handle
+     */
     public static ArtMeshMorphKeyform open(
             final VerifiedMemberResolver resolver,
             final ArtMeshId id,
@@ -256,7 +272,8 @@ public final class EditorArtMeshMorphAccess implements ArtMeshMorphKeyform {
                 final String label,
                 final Runnable mutation,
                 final BooleanSupplier applied) {
-            final var undo = new EditorArtMeshMorphUndo(resolver, before, this::requireCurrent, refresh);
+            final var undo = new EditorArtMeshMorphUndo(
+                    resolver, before.source, before.formList, before.targetSet, this::requireCurrent, refresh);
             submit.accept(new EditorUndoContribution(
                     operation,
                     id.value(),

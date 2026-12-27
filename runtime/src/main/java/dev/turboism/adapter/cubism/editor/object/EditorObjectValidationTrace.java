@@ -12,11 +12,23 @@ import javax.swing.SwingUtilities;
 public final class EditorObjectValidationTrace {
 
     private static final AtomicLong SEQUENCE = new AtomicLong();
+    /** Internal adapter constant for max bytes. */
     public static final long MAX_BYTES = 1_048_576L;
+
     private static final Object WRITE_LOCK = new Object();
 
     private EditorObjectValidationTrace() {}
 
+    /**
+     * Performs begin on the active editor adapter.
+     *
+     * @param kind kind
+     * @param action action
+     * @param sourceId source id
+     * @param document document
+     * @param modelSource model source
+     * @return begin result
+     */
     public static long begin(
             final String kind,
             final String action,
@@ -28,6 +40,18 @@ public final class EditorObjectValidationTrace {
         return transaction;
     }
 
+    /**
+     * Performs event on the active editor adapter.
+     *
+     * @param transaction transaction
+     * @param phase phase
+     * @param kind kind
+     * @param action action
+     * @param sourceId source id
+     * @param document document
+     * @param modelSource model source
+     * @param detail detail
+     */
     public static void event(
             final long transaction,
             final String phase,
@@ -65,7 +89,13 @@ public final class EditorObjectValidationTrace {
                 true);
     }
 
-    /** Writes a separate opt-in validation evidence artifact under the shared safe trace policy. */
+    /**
+     * Writes a separate opt-in validation evidence artifact under the shared safe trace policy.
+     *
+     * @param fileName file name
+     * @param evidence evidence
+     * @param append append
+     */
     public static void writeArtifact(final String fileName, final String evidence, final boolean append) {
         if (!Boolean.getBoolean("turboism.editorObjectValidation.trace")) return;
         final String home = System.getProperty("turboism.home");

@@ -234,7 +234,7 @@ abstract class BlendShapeProjectionSupport extends BlendShapeHostSupport {
     Map<String, Color> readFormColors(String colorAlias) {
         return EditorHostThread.dispatch(LABEL, () -> {
             current.run();
-            EditorArtMeshMorphState.requireAuthorized(resolver);
+            EditorMorphGridSupport.requireArtMeshMorphAuthorized(resolver);
             if (colorAlias == null) {
                 return Map.of();
             }
@@ -319,7 +319,7 @@ abstract class BlendShapeProjectionSupport extends BlendShapeHostSupport {
 
     void admitDomain() {
         current.run();
-        EditorArtMeshMorphState.requireAuthorized(resolver);
+        EditorMorphGridSupport.requireArtMeshMorphAuthorized(resolver);
         if (!Boolean.TRUE.equals(call(MORPH, parameter))) {
             throw unavailable("Parameter is not a BlendShape morph target: " + parameterId.value());
         }

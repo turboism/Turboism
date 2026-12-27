@@ -19,10 +19,24 @@ import javax.swing.SwingUtilities;
 public final class EditorArtMeshEvaluationReadAccess {
     private final VerifiedMemberResolver resolver;
 
+    /**
+     * Creates a new editor art mesh evaluation read access instance.
+     *
+     * @param resolver resolver
+     */
     public EditorArtMeshEvaluationReadAccess(final VerifiedMemberResolver resolver) {
         this.resolver = Objects.requireNonNull(resolver, "resolver");
     }
 
+    /**
+     * Performs read on the active editor adapter.
+     *
+     * @param id id
+     * @param source source
+     * @param instance instance
+     * @param model model
+     * @return read result
+     */
     public ArtMeshEvaluationSnapshot read(
             final ArtMeshId id, final Object source, final Object instance, final Object model) {
         if (!SwingUtilities.isEventDispatchThread()) {
@@ -85,6 +99,7 @@ public final class EditorArtMeshEvaluationReadAccess {
         return new ParameterState(version, values);
     }
 
+    /** Performs require sampling configuration on the active editor adapter. */
     public static void requireSamplingConfiguration() {
         // Official 5.3.02 JOGL OffscreenBackend paints/evaluates synchronously on EDT.
         // Do not enable an alternate backend, or guess its model-access thread semantics.

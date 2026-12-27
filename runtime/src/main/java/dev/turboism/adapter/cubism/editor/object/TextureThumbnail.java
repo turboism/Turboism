@@ -5,7 +5,7 @@ import java.util.Optional;
 import java.util.function.IntBinaryOperator;
 
 /** Limits host pixel reads to one sample per output pixel, regardless of atlas size. */
-public final class TextureThumbnail {
+final class TextureThumbnail {
     private static final int EDGE = 32, STRIDE = 2, X = 0, Y = 3, OFFSET = 2;
     private static final double CENTER = 0.5;
 

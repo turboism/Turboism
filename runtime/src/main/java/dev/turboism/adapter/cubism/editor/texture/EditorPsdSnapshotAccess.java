@@ -21,11 +21,25 @@ public final class EditorPsdSnapshotAccess {
     private final VerifiedMemberResolver resolver;
     private final EditorCurrentGuard currentGuard;
 
+    /**
+     * Creates a new editor psd snapshot access instance.
+     *
+     * @param resolver resolver
+     * @param currentGuard current guard
+     */
     public EditorPsdSnapshotAccess(final VerifiedMemberResolver resolver, final EditorCurrentGuard currentGuard) {
         this.resolver = Objects.requireNonNull(resolver, "resolver");
         this.currentGuard = Objects.requireNonNull(currentGuard, "currentGuard");
     }
 
+    /**
+     * Performs snapshots on the active editor adapter.
+     *
+     * @param identity identity
+     * @param source source
+     * @param model model
+     * @return snapshots result
+     */
     public List<PsdClipMaskDocumentSnapshot> snapshots(final String identity, final Object source, final Object model) {
         requireAuthorized();
         currentGuard.requireCurrent(identity, model);

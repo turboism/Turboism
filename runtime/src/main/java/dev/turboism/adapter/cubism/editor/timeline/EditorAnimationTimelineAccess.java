@@ -56,6 +56,14 @@ public final class EditorAnimationTimelineAccess {
     private final EditorTimelineAccessCore core;
     private final EditorAnimationResourceAccess resourceAccess;
 
+    /**
+     * Creates a new editor animation timeline access instance.
+     *
+     * @param resolver resolver
+     * @param modelGuard model guard
+     * @param identity identity
+     * @param model model
+     */
     public EditorAnimationTimelineAccess(
             final VerifiedMemberResolver resolver,
             final EditorModelGuard modelGuard,
@@ -64,6 +72,15 @@ public final class EditorAnimationTimelineAccess {
         this(resolver, modelGuard, identity, model, null);
     }
 
+    /**
+     * Creates a new editor animation timeline access instance.
+     *
+     * @param resolver resolver
+     * @param modelGuard model guard
+     * @param identity identity
+     * @param model model
+     * @param authoringCoordinator authoring coordinator
+     */
     public EditorAnimationTimelineAccess(
             final VerifiedMemberResolver resolver,
             final EditorModelGuard modelGuard,
@@ -74,6 +91,16 @@ public final class EditorAnimationTimelineAccess {
         this(resolver, modelGuard, identity, model, authoringCoordinator, null);
     }
 
+    /**
+     * Creates a new editor animation timeline access instance.
+     *
+     * @param resolver resolver
+     * @param modelGuard model guard
+     * @param identity identity
+     * @param model model
+     * @param authoringCoordinator authoring coordinator
+     * @param animationResourceLifecycleEvents animation resource lifecycle events
+     */
     public EditorAnimationTimelineAccess(
             final VerifiedMemberResolver resolver,
             final EditorModelGuard modelGuard,
@@ -87,20 +114,54 @@ public final class EditorAnimationTimelineAccess {
         this.resourceAccess = new EditorAnimationResourceAccess(this.core, animationResourceLifecycleEvents);
     }
 
+    /**
+     * Performs resources on the active editor adapter.
+     *
+     * @param animation animation
+     * @return resources result
+     */
     public AnimationResourceTree resources(final Object animation) {
         return resourceAccess.resources(animation);
     }
 
+    /**
+     * Performs rename resource on the active editor adapter.
+     *
+     * @param fileContent file content
+     * @param animation animation
+     * @param resourceGuid resource guid
+     * @param newName new name
+     * @return rename resource result
+     */
     public AnimationResourceEntry renameResource(
             final Object fileContent, final Object animation, final String resourceGuid, final String newName) {
         return resourceAccess.renameResource(fileContent, animation, resourceGuid, newName);
     }
 
+    /**
+     * Performs relink resource on the active editor adapter.
+     *
+     * @param fileContent file content
+     * @param animation animation
+     * @param resourceGuid resource guid
+     * @param file file
+     * @return relink resource result
+     */
     public AnimationResourceEntry relinkResource(
             final Object fileContent, final Object animation, final String resourceGuid, final UserFileHandle file) {
         return resourceAccess.relinkResource(fileContent, animation, resourceGuid, file);
     }
 
+    /**
+     * Performs create resource group on the active editor adapter.
+     *
+     * @param fileContent file content
+     * @param animation animation
+     * @param parentGroupGuid parent group guid
+     * @param name name
+     * @param index index
+     * @return create resource group result
+     */
     public AnimationResourceGroup createResourceGroup(
             final Object fileContent,
             final Object animation,
@@ -110,11 +171,29 @@ public final class EditorAnimationTimelineAccess {
         return resourceAccess.createResourceGroup(fileContent, animation, parentGroupGuid, name, index);
     }
 
+    /**
+     * Performs rename resource group on the active editor adapter.
+     *
+     * @param fileContent file content
+     * @param animation animation
+     * @param groupGuid group guid
+     * @param newName new name
+     * @return rename resource group result
+     */
     public AnimationResourceGroup renameResourceGroup(
             final Object fileContent, final Object animation, final String groupGuid, final String newName) {
         return resourceAccess.renameResourceGroup(fileContent, animation, groupGuid, newName);
     }
 
+    /**
+     * Performs move resource entry on the active editor adapter.
+     *
+     * @param fileContent file content
+     * @param animation animation
+     * @param entryGuid entry guid
+     * @param targetGroupGuid target group guid
+     * @param index index
+     */
     public void moveResourceEntry(
             final Object fileContent,
             final Object animation,
@@ -124,10 +203,24 @@ public final class EditorAnimationTimelineAccess {
         resourceAccess.moveResourceEntry(fileContent, animation, entryGuid, targetGroupGuid, index);
     }
 
+    /**
+     * Performs remove resource group on the active editor adapter.
+     *
+     * @param fileContent file content
+     * @param animation animation
+     * @param groupGuid group guid
+     */
     public void removeResourceGroup(final Object fileContent, final Object animation, final String groupGuid) {
         resourceAccess.removeResourceGroup(fileContent, animation, groupGuid);
     }
 
+    /**
+     * Performs scenes on the active editor adapter.
+     *
+     * @param sceneSources scene sources
+     * @param fileContent file content
+     * @return scenes result
+     */
     public List<AnimationScene> scenes(final List<?> sceneSources, final Object fileContent) {
         final List<AnimationScene> scenes = new ArrayList<>(sceneSources.size());
         for (Object sceneSource : sceneSources) {
@@ -140,6 +233,14 @@ public final class EditorAnimationTimelineAccess {
     // document-level scene lifecycle mutations
     // ------------------------------------------------------------------
 
+    /**
+     * Performs create scene on the active editor adapter.
+     *
+     * @param fileContent file content
+     * @param animation animation
+     * @param name name
+     * @return create scene result
+     */
     public AnimationScene createScene(final Object fileContent, final Object animation, final String name) {
         if (name == null || name.isBlank()) {
             throw new IllegalArgumentException("scene name must be non-blank");
@@ -173,6 +274,15 @@ public final class EditorAnimationTimelineAccess {
         });
     }
 
+    /**
+     * Performs duplicate scene on the active editor adapter.
+     *
+     * @param fileContent file content
+     * @param animation animation
+     * @param sceneGuid scene guid
+     * @param newName new name
+     * @return duplicate scene result
+     */
     public AnimationScene duplicateScene(
             final Object fileContent, final Object animation, final String sceneGuid, final String newName) {
         if (sceneGuid == null || sceneGuid.isBlank()) {
@@ -210,6 +320,15 @@ public final class EditorAnimationTimelineAccess {
     }
 
     // Reflective Cubism timeline list mutation operates on erased host List<Object>.
+    /**
+     * Performs reorder scene on the active editor adapter.
+     *
+     * @return reorder scene result
+     * @param fileContent file content
+     * @param animation animation
+     * @param sceneGuid scene guid
+     * @param targetIndex target index
+     */
     @SuppressWarnings("unchecked")
     public void reorderScene(
             final Object fileContent, final Object animation, final String sceneGuid, final int targetIndex) {
@@ -287,6 +406,13 @@ public final class EditorAnimationTimelineAccess {
         });
     }
 
+    /**
+     * Performs delete scene on the active editor adapter.
+     *
+     * @param fileContent file content
+     * @param animation animation
+     * @param sceneGuid scene guid
+     */
     public void deleteScene(final Object fileContent, final Object animation, final String sceneGuid) {
         if (sceneGuid == null || sceneGuid.isBlank()) {
             throw new IllegalArgumentException("sceneGuid must be non-blank");

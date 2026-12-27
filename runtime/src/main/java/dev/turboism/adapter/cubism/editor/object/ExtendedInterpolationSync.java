@@ -40,6 +40,7 @@ public final class ExtendedInterpolationSync {
     /**
      * Rebuilds the extended-interpolation form structure and interpolated forms for one
      * controllable source after its parameter bindings or key values change.
+     * @param controllableSource controllable source
      */
     public static void rebuild(final Object controllableSource) {
         rebuild(null, controllableSource);
@@ -48,6 +49,9 @@ public final class ExtendedInterpolationSync {
     /**
      * Returns whether {@code controllableSource} carries a supported
      * {@code CExtendedInterpolationExtension} that can participate in Undo and cache rebuilds.
+     * @param resolver resolver
+     * @param controllableSource controllable source
+     * @return is supported result
      */
     public static boolean isSupported(final VerifiedMemberResolver resolver, final Object controllableSource) {
         return findExtension(resolver, controllableSource) != null;
@@ -56,6 +60,8 @@ public final class ExtendedInterpolationSync {
     /**
      * Rebuilds the extended-interpolation form structure and interpolated forms for one
      * controllable source, consulting verified selectors when available.
+     * @param resolver resolver
+     * @param controllableSource controllable source
      */
     public static void rebuild(final VerifiedMemberResolver resolver, final Object controllableSource) {
         final Object extension = findExtension(resolver, controllableSource);
@@ -79,6 +85,10 @@ public final class ExtendedInterpolationSync {
     /**
      * Records an extended-interpolation Undo entry into {@code groupUndo} when the target
      * carries {@code CExtendedInterpolationExtension}.
+     * @param resolver resolver
+     * @param controllableSource controllable source
+     * @param groupUndo group undo
+     * @param label label
      */
     public static void recordUndo(
             final VerifiedMemberResolver resolver,
@@ -107,6 +117,11 @@ public final class ExtendedInterpolationSync {
      * Transfers a Morph Target extended-interpolation setting from {@code sourceGuid} to
      * {@code targetGuid}, optionally recording its Undo entry into {@code groupUndo}, and
      * rebuilds the extension's form structure.
+     * @param controllableSource controllable source
+     * @param sourceGuid source guid
+     * @param targetGuid target guid
+     * @param groupUndo group undo
+     * @param label label
      */
     public static void transferMorphSetting(
             final Object controllableSource,

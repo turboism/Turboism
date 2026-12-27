@@ -1,5 +1,12 @@
-package dev.turboism.adapter.cubism.editor.object;
+package dev.turboism.adapter.cubism.editor.artmesh;
 
+import dev.turboism.adapter.cubism.editor.object.EditorArtMeshAuthoringReadAccess;
+import dev.turboism.adapter.cubism.editor.object.EditorArtMeshKeyformAccess;
+import dev.turboism.adapter.cubism.editor.object.EditorAuthoringCoercions;
+import dev.turboism.adapter.cubism.editor.object.EditorExtendedMorphSnapshot;
+import dev.turboism.adapter.cubism.editor.object.EditorMorphGridSupport;
+import dev.turboism.adapter.cubism.editor.object.EditorReviewedGeneration;
+import dev.turboism.adapter.cubism.editor.object.ExtendedInterpolationSync;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import dev.turboism.mapping.verification.selector.EditorArtMeshMorphSelectorContract;
 import dev.turboism.mapping.verification.selector.EditorObjectReadSelectorContract;
@@ -23,24 +30,24 @@ import java.util.Set;
 import javax.swing.SwingUtilities;
 
 /** Native references never escape this package; values include the observable protection domain. */
-public final class EditorArtMeshMorphState {
-    public final Object source;
-    public final Object parentDeformer;
-    public final Object parentPart;
-    public final ArtMeshAuthoringSnapshot snapshot;
-    public final Map<String, Attributes> attributes;
-    public final Map<String, Parameter> parameters;
-    public final Map<String, Float> values;
-    public final Map<String, Object> parameterObjects;
-    public final Map<String, Object> formObjects;
-    public final List<Object> targetObjects;
-    public final List<Object> extensions;
-    public final List<Object> constraintEntries;
-    public final Object formList;
-    public final Object targetList;
-    public final Object targetSet;
-    public final Object constraints;
-    public final EditorExtendedMorphSnapshot extendedMorphSnapshot;
+final class EditorArtMeshMorphState {
+    final Object source;
+    final Object parentDeformer;
+    final Object parentPart;
+    final ArtMeshAuthoringSnapshot snapshot;
+    final Map<String, Attributes> attributes;
+    final Map<String, Parameter> parameters;
+    final Map<String, Float> values;
+    final Map<String, Object> parameterObjects;
+    final Map<String, Object> formObjects;
+    final List<Object> targetObjects;
+    final List<Object> extensions;
+    final List<Object> constraintEntries;
+    final Object formList;
+    final Object targetList;
+    final Object targetSet;
+    final Object constraints;
+    final EditorExtendedMorphSnapshot extendedMorphSnapshot;
 
     private EditorArtMeshMorphState(
             final Object source,
@@ -79,17 +86,12 @@ public final class EditorArtMeshMorphState {
         this.extendedMorphSnapshot = extendedMorphSnapshot;
     }
 
-    public static void requireAuthorized(final VerifiedMemberResolver resolver) {
-        if (!SwingUtilities.isEventDispatchThread()) throw new IllegalStateException("morph reads require EDT");
-        if (!EditorReviewedGeneration.admits(resolver)
-                || !resolver.authorizesFeature(
-                        EditorArtMeshMorphSelectorContract.ADAPTER_SLICE_ID,
-                        EditorArtMeshMorphSelectorContract.CAPABILITY_ID,
-                        EditorArtMeshMorphSelectorContract.REQUIRED_ALIASES)) throw unsupported();
+    static void requireAuthorized(final VerifiedMemberResolver resolver) {
+        EditorMorphGridSupport.requireArtMeshMorphAuthorized(resolver);
     }
 
     /** Draw-order writes additionally require the stored-order member; other operations do not. */
-    public static void requireOrderAuthorized(final VerifiedMemberResolver resolver) {
+    static void requireOrderAuthorized(final VerifiedMemberResolver resolver) {
         if (!SwingUtilities.isEventDispatchThread()) throw new IllegalStateException("morph writes require EDT");
         if (!EditorReviewedGeneration.admits(resolver)
                 || !resolver.authorizesFeature(

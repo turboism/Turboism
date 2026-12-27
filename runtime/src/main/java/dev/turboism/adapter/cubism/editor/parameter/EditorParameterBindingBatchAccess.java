@@ -29,18 +29,55 @@ public final class EditorParameterBindingBatchAccess implements ParameterBinding
     private static final String MORPH_OPERATION_ID = "cubism.parameter-binding.mutate-morph";
     private static final String BATCH_OPERATION_ID = "cubism.parameter-binding.mutate-batch";
 
+    /**
+     * Performs current guard on the active editor adapter.
+     *
+     * @return current guard result
+     */
     @FunctionalInterface
     public interface CurrentGuard {
+        /**
+         * Performs require current on the active editor adapter.
+         *
+         * @param identity identity
+         * @param model model
+         */
         void requireCurrent(String identity, Object model);
     }
 
+    /**
+     * Performs target lookup on the active editor adapter.
+     *
+     * @return target lookup result
+     */
     @FunctionalInterface
     public interface TargetLookup {
+        /**
+         * Performs find on the active editor adapter.
+         *
+         * @param identity identity
+         * @param source source
+         * @param model model
+         * @param target target
+         * @return find result
+         */
         Object find(String identity, Object source, Object model, ParameterBindingTarget target);
     }
 
+    /**
+     * Performs parameter source lookup on the active editor adapter.
+     *
+     * @return parameter source lookup result
+     */
     @FunctionalInterface
     public interface ParameterSourceLookup {
+        /**
+         * Performs find on the active editor adapter.
+         *
+         * @param model model
+         * @param parameterId parameter id
+         * @return find result
+         */
         Object find(Object model, ParameterId parameterId);
     }
 
@@ -54,6 +91,18 @@ public final class EditorParameterBindingBatchAccess implements ParameterBinding
     private final EditorAuthoringWriter authoringWriter;
     private final EditorAuthoringTransactionCoordinator authoringCoordinator;
 
+    /**
+     * Creates a new editor parameter binding batch access instance.
+     *
+     * @param resolver resolver
+     * @param identity identity
+     * @param modelSource model source
+     * @param model model
+     * @param currentGuard current guard
+     * @param targetLookup target lookup
+     * @param parameterSourceLookup parameter source lookup
+     * @param authoringWriter authoring writer
+     */
     public EditorParameterBindingBatchAccess(
             final VerifiedMemberResolver resolver,
             final String identity,
@@ -76,6 +125,20 @@ public final class EditorParameterBindingBatchAccess implements ParameterBinding
                 null);
     }
 
+    /**
+     * Creates a new editor parameter binding batch access instance.
+     *
+     * @param resolver resolver
+     * @param identity identity
+     * @param modelSource model source
+     * @param model model
+     * @param currentGuard current guard
+     * @param targetLookup target lookup
+     * @param parameterSourceLookup parameter source lookup
+     * @param authoringWriter authoring writer
+     * @param authoringCoordinator authoring coordinator
+     * @param interpolationBinding interpolation binding
+     */
     public EditorParameterBindingBatchAccess(
             final VerifiedMemberResolver resolver,
             final String identity,
@@ -169,6 +232,12 @@ public final class EditorParameterBindingBatchAccess implements ParameterBinding
         traceInvertOrders(beforeKeyformOrders, afterKeyformOrders);
     }
 
+    /**
+     * Performs keyform orders on the active editor adapter.
+     *
+     * @param targets targets
+     * @return keyform orders result
+     */
     public Map<ParameterBindingTarget, List<String>> keyformOrders(final List<ParameterBindingTarget> targets) {
         requireAuthorized(
                 EditorParameterBindingBatchWriteSelectorContract.INVERT_CAPABILITY_ID,
@@ -221,11 +290,23 @@ public final class EditorParameterBindingBatchAccess implements ParameterBinding
         traceTransferBindings(beforeBindings, tracedTransferBindings(selected));
     }
 
+    /**
+     * Performs binding parameter ids on the active editor adapter.
+     *
+     * @param targets targets
+     * @return binding parameter ids result
+     */
     public Map<ParameterBindingTarget, List<String>> bindingParameterIds(final List<ParameterBindingTarget> targets) {
         requireAuthorized(EditorParameterBindingBatchWriteSelectorContract.TRANSFER_CAPABILITY_ID);
         return bindingParameterIdsUnchecked(targets(targets));
     }
 
+    /**
+     * Performs keyform orders for transfer on the active editor adapter.
+     *
+     * @param targets targets
+     * @return keyform orders for transfer result
+     */
     public Map<ParameterBindingTarget, List<String>> keyformOrdersForTransfer(
             final List<ParameterBindingTarget> targets) {
         requireAuthorized(
@@ -234,6 +315,12 @@ public final class EditorParameterBindingBatchAccess implements ParameterBinding
         return keyformOrdersUnchecked(targets(targets));
     }
 
+    /**
+     * Performs morph orders for transfer on the active editor adapter.
+     *
+     * @param targets targets
+     * @return morph orders for transfer result
+     */
     public Map<ParameterBindingTarget, List<String>> morphOrdersForTransfer(
             final List<ParameterBindingTarget> targets) {
         requireAuthorized(

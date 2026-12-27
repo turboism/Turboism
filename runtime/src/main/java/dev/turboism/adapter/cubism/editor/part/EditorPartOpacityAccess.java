@@ -26,6 +26,16 @@ public final class EditorPartOpacityAccess extends EditorPartOpacityReadSupport 
     static final String INSPECTOR_OPERATION_ID = "cubism.part.inspector-write";
     static final String OPACITY_OPERATION_ID = "cubism.part.set-opacity";
 
+    /**
+     * Creates a new editor part opacity access instance.
+     *
+     * @param resolver resolver
+     * @param modelGuard model guard
+     * @param structureAccess structure access
+     * @param morphTargetAccess morph target access
+     * @param hierarchyEditAccess hierarchy edit access
+     * @param authoringWriter authoring writer
+     */
     public EditorPartOpacityAccess(
             final VerifiedMemberResolver resolver,
             final EditorModelGuard modelGuard,
@@ -36,6 +46,17 @@ public final class EditorPartOpacityAccess extends EditorPartOpacityReadSupport 
         this(resolver, modelGuard, structureAccess, morphTargetAccess, hierarchyEditAccess, authoringWriter, null);
     }
 
+    /**
+     * Creates a new editor part opacity access instance.
+     *
+     * @param resolver resolver
+     * @param modelGuard model guard
+     * @param structureAccess structure access
+     * @param morphTargetAccess morph target access
+     * @param hierarchyEditAccess hierarchy edit access
+     * @param authoringWriter authoring writer
+     * @param bindingReads binding reads
+     */
     public EditorPartOpacityAccess(
             final VerifiedMemberResolver resolver,
             final EditorModelGuard modelGuard,
@@ -53,6 +74,14 @@ public final class EditorPartOpacityAccess extends EditorPartOpacityReadSupport 
         this.bindingReads = bindingReads;
     }
 
+    /**
+     * Performs parts on the active editor adapter.
+     *
+     * @param identity identity
+     * @param source source
+     * @param model model
+     * @return parts result
+     */
     public Parts parts(final String identity, final Object source, final Object model) {
         requireProjectionAuthorization();
         modelGuard.requireCurrent(identity, model);

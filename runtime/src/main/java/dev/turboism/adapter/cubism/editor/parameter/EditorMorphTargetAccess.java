@@ -28,11 +28,23 @@ public final class EditorMorphTargetAccess implements dev.turboism.adapter.cubis
     private final EditorModelGuard modelGuard;
     private final EditorAuthoringWriter authoringWriter;
 
-    /** Read-only composition: morph-target writes require the authoring writer. */
+    /**
+     * Read-only composition: morph-target writes require the authoring writer.
+     *
+     * @param resolver resolver
+     * @param modelGuard model guard
+     */
     public EditorMorphTargetAccess(final VerifiedMemberResolver resolver, final EditorModelGuard modelGuard) {
         this(resolver, modelGuard, null);
     }
 
+    /**
+     * Creates a new editor morph target access instance.
+     *
+     * @param resolver resolver
+     * @param modelGuard model guard
+     * @param authoringWriter authoring writer
+     */
     public EditorMorphTargetAccess(
             final VerifiedMemberResolver resolver,
             final EditorModelGuard modelGuard,

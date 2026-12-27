@@ -21,6 +21,13 @@ public final class EditorDefaultKeyformLockAccess {
     private final EditorModelGuard modelGuard;
     private final EditorAuthoringWriter authoringWriter;
 
+    /**
+     * Creates a new editor default keyform lock access instance.
+     *
+     * @param resolver resolver
+     * @param modelGuard model guard
+     * @param authoringWriter authoring writer
+     */
     public EditorDefaultKeyformLockAccess(
             final VerifiedMemberResolver resolver,
             final EditorModelGuard modelGuard,
@@ -30,12 +37,27 @@ public final class EditorDefaultKeyformLockAccess {
         this.authoringWriter = Objects.requireNonNull(authoringWriter, "authoringWriter");
     }
 
+    /**
+     * Performs locked on the active editor adapter.
+     *
+     * @param expectedIdentity expected identity
+     * @param source source
+     * @param expectedModel expected model
+     * @return locked result
+     */
     public boolean locked(final String expectedIdentity, final Object source, final Object expectedModel) {
         requireReadAuthorization();
         modelGuard.requireCurrent(expectedIdentity, expectedModel);
         return locked(source);
     }
 
+    /**
+     * Performs is default keyform locked fail closed on the active editor adapter.
+     *
+     * @param resolver resolver
+     * @param modelSource model source
+     * @return is default keyform locked fail closed result
+     */
     public static boolean isDefaultKeyformLockedFailClosed(
             final VerifiedMemberResolver resolver, final Object modelSource) {
         if (modelSource == null
@@ -54,12 +76,26 @@ public final class EditorDefaultKeyformLockAccess {
         }
     }
 
+    /**
+     * Performs require default keyform unlocked on the active editor adapter.
+     *
+     * @param resolver resolver
+     * @param modelSource model source
+     */
     public static void requireDefaultKeyformUnlocked(final VerifiedMemberResolver resolver, final Object modelSource) {
         if (isDefaultKeyformLockedFailClosed(resolver, modelSource)) {
             throw new IllegalStateException("Default keyform is locked");
         }
     }
 
+    /**
+     * Performs set locked on the active editor adapter.
+     *
+     * @param expectedIdentity expected identity
+     * @param source source
+     * @param expectedModel expected model
+     * @param locked locked
+     */
     public void setLocked(
             final String expectedIdentity, final Object source, final Object expectedModel, final boolean locked) {
         EditorHostThread.dispatch("Cubism default-keyform lock write", () -> {

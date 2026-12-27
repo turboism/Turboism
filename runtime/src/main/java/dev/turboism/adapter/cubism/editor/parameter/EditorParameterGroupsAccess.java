@@ -26,6 +26,13 @@ public final class EditorParameterGroupsAccess {
     private final BiConsumer<String, Object> modelGuard;
     private final EditorParameterStructureAccess structureAccess;
 
+    /**
+     * Creates a new editor parameter groups access instance.
+     *
+     * @param resolver resolver
+     * @param modelGuard model guard
+     * @param structureAccess structure access
+     */
     public EditorParameterGroupsAccess(
             final VerifiedMemberResolver resolver,
             final BiConsumer<String, Object> modelGuard,
@@ -35,6 +42,14 @@ public final class EditorParameterGroupsAccess {
         this.structureAccess = Objects.requireNonNull(structureAccess, "structureAccess");
     }
 
+    /**
+     * Performs groups on the active editor adapter.
+     *
+     * @param identity identity
+     * @param source source
+     * @param model model
+     * @return groups result
+     */
     public ParameterGroups groups(final String identity, final Object source, final Object model) {
         return new EditorParameterGroups(identity, source, model);
     }

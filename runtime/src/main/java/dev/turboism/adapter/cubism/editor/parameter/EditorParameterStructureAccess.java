@@ -43,6 +43,15 @@ public final class EditorParameterStructureAccess {
     private final EditorAuthoringWriter authoringWriter;
     private volatile ParameterStructureLifecycleEvents lifecycleEvents;
 
+    /**
+     * Creates a new editor parameter structure access instance.
+     *
+     * @param resolver resolver
+     * @param modelGuard model guard
+     * @param authoringCoordinator authoring coordinator
+     * @param authoringBinding authoring binding
+     * @param authoringWriter authoring writer
+     */
     public EditorParameterStructureAccess(
             final VerifiedMemberResolver resolver,
             final EditorModelGuard modelGuard,
@@ -59,10 +68,25 @@ public final class EditorParameterStructureAccess {
         this.authoringWriter = Objects.requireNonNull(authoringWriter, "authoringWriter");
     }
 
+    /**
+     * Performs bind lifecycle events on the active editor adapter.
+     *
+     * @param events events
+     */
     public void bindLifecycleEvents(final ParameterStructureLifecycleEvents events) {
         this.lifecycleEvents = events;
     }
 
+    /**
+     * Performs create on the active editor adapter.
+     *
+     * @param identity identity
+     * @param source source
+     * @param model model
+     * @param definition definition
+     * @param folderId folder id
+     * @return create result
+     */
     public ParameterId create(
             final String identity,
             final Object source,
@@ -151,6 +175,16 @@ public final class EditorParameterStructureAccess {
         }
     }
 
+    /**
+     * Performs create many on the active editor adapter.
+     *
+     * @param identity identity
+     * @param source source
+     * @param model model
+     * @param definitions definitions
+     * @param folderId folder id
+     * @return create many result
+     */
     public List<ParameterId> createMany(
             final String identity,
             final Object source,
@@ -268,6 +302,14 @@ public final class EditorParameterStructureAccess {
         }
     }
 
+    /**
+     * Performs remove many on the active editor adapter.
+     *
+     * @param identity identity
+     * @param source source
+     * @param model model
+     * @param ids ids
+     */
     public void removeMany(
             final String identity, final Object source, final Object model, final List<ParameterId> ids) {
         EditorHostThread.dispatch("Cubism parameter structure", () -> {
@@ -328,6 +370,15 @@ public final class EditorParameterStructureAccess {
         }
     }
 
+    /**
+     * Performs copy on the active editor adapter.
+     *
+     * @param identity identity
+     * @param source source
+     * @param model model
+     * @param id id
+     * @return copy result
+     */
     public ParameterId copy(final String identity, final Object source, final Object model, final ParameterId id) {
         return EditorHostThread.dispatch(
                 "Cubism parameter structure", () -> copyOnHostThread(identity, source, model, id));
@@ -405,6 +456,14 @@ public final class EditorParameterStructureAccess {
         }
     }
 
+    /**
+     * Performs remove on the active editor adapter.
+     *
+     * @param identity identity
+     * @param source source
+     * @param model model
+     * @param id id
+     */
     public void remove(final String identity, final Object source, final Object model, final ParameterId id) {
         EditorHostThread.dispatch("Cubism parameter structure", () -> {
             removeOnHostThread(identity, source, model, id);
@@ -454,6 +513,15 @@ public final class EditorParameterStructureAccess {
         }
     }
 
+    /**
+     * Performs add group on the active editor adapter.
+     *
+     * @param identity identity
+     * @param source source
+     * @param model model
+     * @param name name
+     * @return add group result
+     */
     public ParameterGroupId addGroup(
             final String identity, final Object source, final Object model, final String name) {
         return EditorHostThread.dispatch(
@@ -521,6 +589,14 @@ public final class EditorParameterStructureAccess {
         }
     }
 
+    /**
+     * Performs remove group on the active editor adapter.
+     *
+     * @param identity identity
+     * @param source source
+     * @param model model
+     * @param id id
+     */
     public void removeGroup(final String identity, final Object source, final Object model, final ParameterGroupId id) {
         EditorHostThread.dispatch("Cubism parameter structure", () -> {
             removeGroupOnHostThread(identity, source, model, id);
@@ -574,6 +650,15 @@ public final class EditorParameterStructureAccess {
         }
     }
 
+    /**
+     * Performs rename group on the active editor adapter.
+     *
+     * @param identity identity
+     * @param source source
+     * @param model model
+     * @param id id
+     * @param name name
+     */
     public void renameGroup(
             final String identity,
             final Object source,
@@ -638,6 +723,15 @@ public final class EditorParameterStructureAccess {
         }
     }
 
+    /**
+     * Performs move parameter on the active editor adapter.
+     *
+     * @param identity identity
+     * @param source source
+     * @param model model
+     * @param parameterId parameter id
+     * @param targetGroupId target group id
+     */
     public void moveParameter(
             final String identity,
             final Object source,
@@ -650,6 +744,16 @@ public final class EditorParameterStructureAccess {
         });
     }
 
+    /**
+     * Performs move parameter on the active editor adapter.
+     *
+     * @param identity identity
+     * @param source source
+     * @param model model
+     * @param parameterId parameter id
+     * @param targetGroupId target group id
+     * @param insertIndex insert index
+     */
     public void moveParameter(
             final String identity,
             final Object source,

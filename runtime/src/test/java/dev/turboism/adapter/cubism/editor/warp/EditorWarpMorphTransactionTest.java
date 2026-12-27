@@ -3,7 +3,7 @@ package dev.turboism.adapter.cubism.editor.warp;
 import static dev.turboism.sdk.cubism.transaction.AuthoringTransactionOutcome.*;
 import static org.junit.jupiter.api.Assertions.*;
 
-import dev.turboism.adapter.cubism.editor.parameter.NativeBlendShapeBridge;
+import dev.turboism.adapter.cubism.editor.parameter.BlendShapeBridgeTestFactory;
 import java.util.function.Consumer;
 import javax.swing.SwingUtilities;
 import org.junit.jupiter.api.Test;
@@ -18,7 +18,7 @@ class EditorWarpMorphTransactionTest {
                     .filter(p -> p.id.equals("m"))
                     .findFirst()
                     .orElseThrow();
-            var bridge = new NativeBlendShapeBridge(
+            var bridge = BlendShapeBridgeTestFactory.create(
                     f.resolver,
                     dev.turboism.sdk.cubism.model.ParameterBindingTarget.warpDeformer(
                             new dev.turboism.sdk.cubism.id.DeformerId("warp")),
@@ -71,7 +71,7 @@ class EditorWarpMorphTransactionTest {
                     .filter(p -> p.id.equals("m"))
                     .findFirst()
                     .orElseThrow();
-            var bridge = new NativeBlendShapeBridge(
+            var bridge = BlendShapeBridgeTestFactory.create(
                     f.resolver,
                     dev.turboism.sdk.cubism.model.ParameterBindingTarget.warpDeformer(
                             new dev.turboism.sdk.cubism.id.DeformerId("warp")),
@@ -109,7 +109,7 @@ class EditorWarpMorphTransactionTest {
                     .findFirst()
                     .orElseThrow();
             parameter.minimum = -1f;
-            var bridge = new NativeBlendShapeBridge(
+            var bridge = BlendShapeBridgeTestFactory.create(
                     f.resolver,
                     dev.turboism.sdk.cubism.model.ParameterBindingTarget.warpDeformer(
                             new dev.turboism.sdk.cubism.id.DeformerId("warp")),

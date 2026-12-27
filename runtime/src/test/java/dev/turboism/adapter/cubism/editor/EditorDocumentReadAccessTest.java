@@ -1883,23 +1883,38 @@ class EditorDocumentReadAccessTest {
 
     @Test
     void clampUnitIfNearBoundaryBehavior() {
-        final float eps = dev.turboism.adapter.cubism.editor.timeline.ProjectedFormAnimation.UNIT_CLAMP_EPSILON;
-        assertEquals(0.0f, dev.turboism.adapter.cubism.editor.timeline.ProjectedFormAnimation.clampUnitIfNear(0.0f));
-        assertEquals(0.5f, dev.turboism.adapter.cubism.editor.timeline.ProjectedFormAnimation.clampUnitIfNear(0.5f));
-        assertEquals(1.0f, dev.turboism.adapter.cubism.editor.timeline.ProjectedFormAnimation.clampUnitIfNear(1.0f));
+        final float eps =
+                dev.turboism.adapter.cubism.editor.timeline.ProjectedFormAnimationTestBridge.UNIT_CLAMP_EPSILON;
         assertEquals(
-                0.0f, dev.turboism.adapter.cubism.editor.timeline.ProjectedFormAnimation.clampUnitIfNear(-eps * 0.5f));
-        assertEquals(-eps, dev.turboism.adapter.cubism.editor.timeline.ProjectedFormAnimation.clampUnitIfNear(-eps));
+                0.0f,
+                dev.turboism.adapter.cubism.editor.timeline.ProjectedFormAnimationTestBridge.clampUnitIfNear(0.0f));
         assertEquals(
-                -1e-4f, dev.turboism.adapter.cubism.editor.timeline.ProjectedFormAnimation.clampUnitIfNear(-1e-4f));
+                0.5f,
+                dev.turboism.adapter.cubism.editor.timeline.ProjectedFormAnimationTestBridge.clampUnitIfNear(0.5f));
         assertEquals(
                 1.0f,
-                dev.turboism.adapter.cubism.editor.timeline.ProjectedFormAnimation.clampUnitIfNear(1.0f + eps * 0.5f));
+                dev.turboism.adapter.cubism.editor.timeline.ProjectedFormAnimationTestBridge.clampUnitIfNear(1.0f));
+        assertEquals(
+                0.0f,
+                dev.turboism.adapter.cubism.editor.timeline.ProjectedFormAnimationTestBridge.clampUnitIfNear(
+                        -eps * 0.5f));
+        assertEquals(
+                -eps,
+                dev.turboism.adapter.cubism.editor.timeline.ProjectedFormAnimationTestBridge.clampUnitIfNear(-eps));
+        assertEquals(
+                -1e-4f,
+                dev.turboism.adapter.cubism.editor.timeline.ProjectedFormAnimationTestBridge.clampUnitIfNear(-1e-4f));
+        assertEquals(
+                1.0f,
+                dev.turboism.adapter.cubism.editor.timeline.ProjectedFormAnimationTestBridge.clampUnitIfNear(
+                        1.0f + eps * 0.5f));
         assertEquals(
                 1.0f + eps,
-                dev.turboism.adapter.cubism.editor.timeline.ProjectedFormAnimation.clampUnitIfNear(1.0f + eps));
+                dev.turboism.adapter.cubism.editor.timeline.ProjectedFormAnimationTestBridge.clampUnitIfNear(
+                        1.0f + eps));
         assertEquals(
-                1.001f, dev.turboism.adapter.cubism.editor.timeline.ProjectedFormAnimation.clampUnitIfNear(1.001f));
+                1.001f,
+                dev.turboism.adapter.cubism.editor.timeline.ProjectedFormAnimationTestBridge.clampUnitIfNear(1.001f));
     }
 
     @ParameterizedTest

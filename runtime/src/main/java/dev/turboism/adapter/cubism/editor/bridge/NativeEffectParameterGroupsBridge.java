@@ -46,6 +46,16 @@ public final class NativeEffectParameterGroupsBridge {
 
     private NativeEffectParameterGroupsBridge() {}
 
+    /**
+     * Performs read on the active editor adapter.
+     *
+     * @param resolver resolver
+     * @param modelGuard model guard
+     * @param identity identity
+     * @param modelSource model source
+     * @param model model
+     * @return read result
+     */
     public static EffectParameterGroups read(
             final VerifiedMemberResolver resolver,
             final EditorModelGuard modelGuard,
@@ -58,6 +68,18 @@ public final class NativeEffectParameterGroupsBridge {
         });
     }
 
+    /**
+     * Performs replace on the active editor adapter.
+     *
+     * @param resolver resolver
+     * @param modelGuard model guard
+     * @param authoringRuntime authoring runtime
+     * @param identity identity
+     * @param modelSource model source
+     * @param model model
+     * @param spec spec
+     * @return replace result
+     */
     public static EffectParameterGroups replace(
             final VerifiedMemberResolver resolver,
             final EditorModelGuard modelGuard,

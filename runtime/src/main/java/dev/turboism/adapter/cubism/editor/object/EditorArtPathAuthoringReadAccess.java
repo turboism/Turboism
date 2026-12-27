@@ -23,11 +23,23 @@ public final class EditorArtPathAuthoringReadAccess {
     private final VerifiedMemberResolver resolver;
     private final EditorAuthoringGridReader gridReader;
 
+    /**
+     * Creates a new editor art path authoring read access instance.
+     *
+     * @param resolver resolver
+     */
     public EditorArtPathAuthoringReadAccess(final VerifiedMemberResolver resolver) {
         this.resolver = Objects.requireNonNull(resolver, "resolver");
         this.gridReader = new EditorAuthoringGridReader(this.resolver);
     }
 
+    /**
+     * Performs read on the active editor adapter.
+     *
+     * @param id id
+     * @param source source
+     * @return read result
+     */
     public ArtPathAuthoringSnapshot read(final ArtPathId id, final Object source) {
         EditorAuthoringGridReader.requireEditorThread("stored authoring reads require the Editor thread");
         gridReader.requireAuthorized(

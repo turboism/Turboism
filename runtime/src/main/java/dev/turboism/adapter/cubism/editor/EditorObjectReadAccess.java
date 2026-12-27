@@ -45,8 +45,8 @@ import java.util.function.Supplier;
  * Glue read views live in {@link EditorDeformerAndGlueReadViews} and are reached through
  * {@link #deformers}, {@link #warpDeformers}, {@link #rotationDeformers}, and {@link #glues}.</p>
  */
-public final class EditorObjectReadAccess extends EditorObjectReadAccessSupport implements EditorNativeObjectLookup {
-    public EditorObjectReadAccess(
+final class EditorObjectReadAccess extends EditorObjectReadAccessSupport implements EditorNativeObjectLookup {
+    EditorObjectReadAccess(
             final VerifiedMemberResolver resolver,
             final EditorCurrentGuard currentGuard,
             final EditorMorphTargetAccess morphTargetAccess,

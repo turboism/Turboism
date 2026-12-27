@@ -9,7 +9,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import dev.turboism.adapter.cubism.editor.host.EditorHostThread;
 import dev.turboism.adapter.cubism.editor.object.CoordinatorAuthoringWriter;
 import dev.turboism.adapter.cubism.editor.object.EditorGlueAuthoringReadAccess;
-import dev.turboism.adapter.cubism.editor.object.EditorGlueVertexBindingCodec;
+import dev.turboism.adapter.cubism.editor.object.ObjectPackageTestBridge;
 import dev.turboism.adapter.cubism.editor.parameter.EditorParameterBindingAccess;
 import dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringTransactionCoordinator;
 import dev.turboism.adapter.cubism.editor.transaction.EditorRefreshRequirement;
@@ -56,13 +56,13 @@ final class EditorGlueWeightsAndParameterBindingTest {
         final FakeArtMesh meshB = new FakeArtMesh("art-b", List.of(200L, 201L, 202L, 203L));
         final FakeGlueSource glue = new FakeGlueSource("GlueSeam", "glue-guid-1", meshA, meshB);
         final VerifiedMemberResolver resolver = glueWeightsResolver("5.3.04", null, null);
-        final EditorGlueVertexBindingCodec codec = new EditorGlueVertexBindingCodec(resolver);
 
+        final ObjectPackageTestBridge.GlueCodec codec = ObjectPackageTestBridge.glueCodec(resolver);
         assertEquals(List.of(), codec.read(glue));
 
         final List<GlueVertexBinding> requested =
                 List.of(new GlueVertexBinding(0, 2, 0.25F, 0.75F), new GlueVertexBinding(2, 1, 0.8F, 0.2F));
-        final EditorGlueVertexBindingCodec.Encoded encoded = codec.encode(meshA, meshB, requested);
+        final ObjectPackageTestBridge.EncodedGlue encoded = codec.encode(meshA, meshB, requested);
         assertArrayEquals(new long[] {100L, 202L, 102L, 201L}, encoded.bindVertexUids());
         assertArrayEquals(new float[] {0.25F, 0.75F, 0.8F, 0.2F}, encoded.weights());
 
@@ -108,14 +108,20 @@ final class EditorGlueWeightsAndParameterBindingTest {
         final FakeArtMesh meshB = new FakeArtMesh("art-b", List.of(20L));
         final FakeGlueSource glue = new FakeGlueSource("GlueSeam", "glue-guid-1", meshA, meshB);
 
-        final EditorGlueVertexBindingCodec missingCapability = new EditorGlueVertexBindingCodec(
-                glueWeightsResolver("5.3.04", EditorGlueWeightsSelectorContract.CAPABILITY_ID, null));
-        assertThrows(UnsupportedOperationException.class, () -> missingCapability.read(glue));
-        assertThrows(UnsupportedOperationException.class, missingCapability::requireWriteAuthorized);
+        final VerifiedMemberResolver missingCapability =
+                glueWeightsResolver("5.3.04", EditorGlueWeightsSelectorContract.CAPABILITY_ID, null);
+        assertThrows(
+                UnsupportedOperationException.class,
+                () -> ObjectPackageTestBridge.glueCodec(missingCapability).read(glue));
+        assertThrows(
+                UnsupportedOperationException.class,
+                () -> ObjectPackageTestBridge.glueCodec(missingCapability).requireWriteAuthorized());
 
-        final EditorGlueVertexBindingCodec missingWriteAlias = new EditorGlueVertexBindingCodec(
-                glueWeightsResolver("5.3.04", null, "cubism.editor-model.glue-source.set-weights"));
-        assertThrows(UnsupportedOperationException.class, missingWriteAlias::requireWriteAuthorized);
+        final VerifiedMemberResolver missingWriteAlias =
+                glueWeightsResolver("5.3.04", null, "cubism.editor-model.glue-source.set-weights");
+        assertThrows(
+                UnsupportedOperationException.class,
+                () -> ObjectPackageTestBridge.glueCodec(missingWriteAlias).requireWriteAuthorized());
     }
 
     @Test

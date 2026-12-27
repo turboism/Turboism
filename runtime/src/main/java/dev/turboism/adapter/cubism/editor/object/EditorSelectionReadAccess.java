@@ -50,10 +50,21 @@ public final class EditorSelectionReadAccess {
     private final java.util.function.Supplier<List<Object>> parameterPaletteSelection;
     private volatile ModelSelectionCache cache;
 
+    /**
+     * Creates a new editor selection read access instance.
+     *
+     * @param resolver resolver
+     */
     public EditorSelectionReadAccess(final VerifiedMemberResolver resolver) {
         this(resolver, dev.turboism.ui.appearance.control.NativeParameterAppearanceBridge::selectedParameterSources);
     }
 
+    /**
+     * Creates a new editor selection read access instance.
+     *
+     * @param resolver resolver
+     * @param parameterPaletteSelection parameter palette selection
+     */
     public EditorSelectionReadAccess(
             final VerifiedMemberResolver resolver,
             final java.util.function.Supplier<List<Object>> parameterPaletteSelection) {
@@ -61,6 +72,11 @@ public final class EditorSelectionReadAccess {
         this.parameterPaletteSelection = Objects.requireNonNull(parameterPaletteSelection, "parameterPaletteSelection");
     }
 
+    /**
+     * Performs authorized on the active editor adapter.
+     *
+     * @return authorized result
+     */
     public boolean authorized() {
         return resolver.authorizesFeature(
                 EditorSelectionReadSelectorContract.ADAPTER_SLICE_ID,
@@ -68,6 +84,11 @@ public final class EditorSelectionReadAccess {
                 EditorSelectionReadSelectorContract.REQUIRED_ALIASES);
     }
 
+    /**
+     * Performs current selection on the active editor adapter.
+     *
+     * @return current selection result
+     */
     public HostSelection currentSelection() {
         final Object app = resolver.invokeStatic("cubism.editor-model.app-controller.instance");
         if (app == null) {
@@ -161,6 +182,7 @@ public final class EditorSelectionReadAccess {
         }
     }
 
+    /** Performs clear cache on the active editor adapter. */
     public void clearCache() {
         cache = null;
     }

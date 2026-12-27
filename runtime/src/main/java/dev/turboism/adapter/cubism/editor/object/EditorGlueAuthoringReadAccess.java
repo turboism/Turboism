@@ -21,10 +21,20 @@ public final class EditorGlueAuthoringReadAccess {
 
     private final EditorAuthoringGridReader gridReader;
 
+    /**
+     * Creates a new editor glue authoring read access instance.
+     *
+     * @param resolver resolver
+     */
     public EditorGlueAuthoringReadAccess(final VerifiedMemberResolver resolver) {
         this.gridReader = new EditorAuthoringGridReader(resolver, MESSAGES);
     }
 
+    /**
+     * Performs is authorized on the active editor adapter.
+     *
+     * @return is authorized result
+     */
     public boolean isAuthorized() {
         return gridReader.isAuthorized(
                 EditorGlueAuthoringReadSelectorContract.ADAPTER_SLICE_ID,
@@ -32,6 +42,13 @@ public final class EditorGlueAuthoringReadAccess {
                 EditorGlueAuthoringReadSelectorContract.REQUIRED_ALIASES);
     }
 
+    /**
+     * Performs read on the active editor adapter.
+     *
+     * @param id id
+     * @param source source
+     * @return read result
+     */
     public GlueAuthoringSnapshot read(final GlueId id, final Object source) {
         Objects.requireNonNull(id, "id");
         Objects.requireNonNull(source, "source");

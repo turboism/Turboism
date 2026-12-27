@@ -29,6 +29,16 @@ public final class EditorObjectWriteAccess extends EditorObjectGeometryWriteSupp
 
     static final String OPERATION_ID = "cubism.object.write-envelope";
 
+    /**
+     * Creates a new editor object write access instance.
+     *
+     * @param resolver resolver
+     * @param core core
+     * @param hierarchyEditAccess hierarchy edit access
+     * @param authoringCoordinator authoring coordinator
+     * @param authoringBinding authoring binding
+     * @param authoringWriter authoring writer
+     */
     public EditorObjectWriteAccess(
             final VerifiedMemberResolver resolver,
             final EditorObjectReadCore core,
@@ -100,6 +110,13 @@ public final class EditorObjectWriteAccess extends EditorObjectGeometryWriteSupp
         }
     }
 
+    /**
+     * Performs replace art mesh geometry on the active editor adapter.
+     *
+     * @param modelSource model source
+     * @param value value
+     * @param geometry geometry
+     */
     public void replaceArtMeshGeometry(
             final Object modelSource, final ObjectRef value, final ArtMeshGeometry geometry) {
         if (!EditorHostThread.isCurrent()) {
@@ -256,6 +273,13 @@ public final class EditorObjectWriteAccess extends EditorObjectGeometryWriteSupp
         return generated[0];
     }
 
+    /**
+     * Performs set art mesh smoothing on the active editor adapter.
+     *
+     * @param modelSource model source
+     * @param value value
+     * @param settings settings
+     */
     public void setArtMeshSmoothing(
             final Object modelSource,
             final ObjectRef value,
@@ -280,6 +304,13 @@ public final class EditorObjectWriteAccess extends EditorObjectGeometryWriteSupp
                         resolver, value.source())));
     }
 
+    /**
+     * Performs set art mesh mesh locked on the active editor adapter.
+     *
+     * @param modelSource model source
+     * @param value value
+     * @param locked locked
+     */
     public void setArtMeshMeshLocked(final Object modelSource, final ObjectRef value, final boolean locked) {
         if (!EditorHostThread.isCurrent()) {
             EditorHostThread.dispatch("Cubism set ArtMesh mesh lock", () -> {
@@ -301,6 +332,13 @@ public final class EditorObjectWriteAccess extends EditorObjectGeometryWriteSupp
                                 resolver, value.source()));
     }
 
+    /**
+     * Performs set art mesh stored auto mesh options on the active editor adapter.
+     *
+     * @param modelSource model source
+     * @param value value
+     * @param options options
+     */
     public void setArtMeshStoredAutoMeshOptions(
             final Object modelSource,
             final ObjectRef value,
@@ -326,6 +364,15 @@ public final class EditorObjectWriteAccess extends EditorObjectGeometryWriteSupp
                                 resolver, value.source())));
     }
 
+    /**
+     * Performs resize art mesh with scale on the active editor adapter.
+     *
+     * @param modelSource model source
+     * @param value value
+     * @param scaleX scale x
+     * @param scaleY scale y
+     * @param anchor anchor
+     */
     public void resizeArtMeshWithScale(
             final Object modelSource,
             final ObjectRef value,
@@ -463,6 +510,13 @@ public final class EditorObjectWriteAccess extends EditorObjectGeometryWriteSupp
                 });
     }
 
+    /**
+     * Performs reset art mesh on the active editor adapter.
+     *
+     * @param modelSource model source
+     * @param value value
+     * @return reset art mesh result
+     */
     public boolean resetArtMesh(final Object modelSource, final ObjectRef value) {
         if (!EditorHostThread.isCurrent()) {
             return EditorHostThread.dispatch("Cubism reset ArtMesh", () -> resetArtMesh(modelSource, value));
@@ -587,6 +641,15 @@ public final class EditorObjectWriteAccess extends EditorObjectGeometryWriteSupp
         return true;
     }
 
+    /**
+     * Performs set target deformer on the active editor adapter.
+     *
+     * @param identity identity
+     * @param modelSource model source
+     * @param model model
+     * @param current current
+     * @param targetDeformer target deformer
+     */
     public void setTargetDeformer(
             final String identity,
             final Object modelSource,

@@ -93,11 +93,24 @@ public final class EditorHostConflictPolygonAccess {
     private final VerifiedMemberResolver conflictPolygonResolver;
     private final EditorCurrentGuard currentGuard;
 
+    /**
+     * Creates a new editor host conflict polygon access instance.
+     *
+     * @param resolver resolver
+     * @param currentGuard current guard
+     */
     public EditorHostConflictPolygonAccess(
             final VerifiedMemberResolver resolver, final EditorCurrentGuard currentGuard) {
         this(resolver, null, currentGuard);
     }
 
+    /**
+     * Creates a new editor host conflict polygon access instance.
+     *
+     * @param resolver resolver
+     * @param conflictPolygonResolver conflict polygon resolver
+     * @param currentGuard current guard
+     */
     public EditorHostConflictPolygonAccess(
             final VerifiedMemberResolver resolver,
             final VerifiedMemberResolver conflictPolygonResolver,
@@ -107,6 +120,13 @@ public final class EditorHostConflictPolygonAccess {
         this.currentGuard = Objects.requireNonNull(currentGuard, "currentGuard");
     }
 
+    /**
+     * Performs report on the active editor adapter.
+     *
+     * @param identity identity
+     * @param model model
+     * @return report result
+     */
     public HostConflictPolygonReport report(final String identity, final Object model) {
         final String version = requireSupportedVersion();
         requireAuthorized();
@@ -147,6 +167,14 @@ public final class EditorHostConflictPolygonAccess {
         return new HostConflictPolygonReport(total > 0, total, List.copyOf(counts));
     }
 
+    /**
+     * Performs diagnose on the active editor adapter.
+     *
+     * @param identity identity
+     * @param model model
+     * @param query query
+     * @return diagnose result
+     */
     public HostConflictPolygonDiagnosticReport diagnose(
             final String identity, final Object model, final HostConflictPolygonQuery query) {
         Objects.requireNonNull(query, "query");
@@ -238,11 +266,27 @@ public final class EditorHostConflictPolygonAccess {
         return HostConflictPolygonDiagnosticReport.fromDrawables(diagnostics);
     }
 
+    /**
+     * Performs update on the active editor adapter.
+     *
+     * @param identity identity
+     * @param model model
+     * @param drawableIds drawable ids
+     * @return update result
+     */
     public int update(final String identity, final Object model, final List<ArtMeshId> drawableIds) {
         return invokeCacheControl(
                 identity, model, drawableIds, SLICE_UPDATE_ALIASES, SLICE_UPDATE_ALIAS, UPDATE_METHOD_KEY);
     }
 
+    /**
+     * Performs clear on the active editor adapter.
+     *
+     * @param identity identity
+     * @param model model
+     * @param drawableIds drawable ids
+     * @return clear result
+     */
     public int clear(final String identity, final Object model, final List<ArtMeshId> drawableIds) {
         return invokeCacheControl(
                 identity, model, drawableIds, SLICE_CLEAR_ALIASES, SLICE_CLEAR_ALIAS, CLEAR_METHOD_KEY);
@@ -295,6 +339,11 @@ public final class EditorHostConflictPolygonAccess {
         return affected;
     }
 
+    /**
+     * Performs read highlight on the active editor adapter.
+     *
+     * @return read highlight result
+     */
     public HostConflictPolygonHighlightState readHighlight() {
         final String version = requireSupportedVersion();
         requireAuthorized();
@@ -323,6 +372,13 @@ public final class EditorHostConflictPolygonAccess {
         return new HostConflictPolygonHighlightState(enabled, toSdkColor(rawColor));
     }
 
+    /**
+     * Performs set highlight on the active editor adapter.
+     *
+     * @param enabled enabled
+     * @param color color
+     * @return set highlight result
+     */
     public HostConflictPolygonHighlightState setHighlight(final boolean enabled, final Color color) {
         final HostConflictPolygonHighlightState validated = new HostConflictPolygonHighlightState(enabled, color);
         final String version = requireSupportedVersion();
@@ -348,6 +404,12 @@ public final class EditorHostConflictPolygonAccess {
         return validated;
     }
 
+    /**
+     * Performs supports conflict polygons on the active editor adapter.
+     *
+     * @param cubismVersion cubism version
+     * @return supports conflict polygons result
+     */
     public static boolean supportsConflictPolygons(final String cubismVersion) {
         if (cubismVersion == null || cubismVersion.isBlank() || !TABLE_CLASSES.containsKey(cubismVersion)) {
             return false;

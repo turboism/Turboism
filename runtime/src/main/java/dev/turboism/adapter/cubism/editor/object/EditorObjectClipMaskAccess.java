@@ -20,6 +20,14 @@ public final class EditorObjectClipMaskAccess {
     private final EditorObjectReadCore core;
     private final EditorObjectWriteAccess writes;
 
+    /**
+     * Creates a new editor object clip mask access instance.
+     *
+     * @param resolver resolver
+     * @param currentGuard current guard
+     * @param core core
+     * @param writes writes
+     */
     public EditorObjectClipMaskAccess(
             final VerifiedMemberResolver resolver,
             final EditorCurrentGuard currentGuard,
@@ -40,6 +48,14 @@ public final class EditorObjectClipMaskAccess {
         }
     }
 
+    /**
+     * Performs replace art mesh clip masks on the active editor adapter.
+     *
+     * @param identity identity
+     * @param modelSource model source
+     * @param model model
+     * @param replacements replacements
+     */
     public void replaceArtMeshClipMasks(
             final String identity,
             final Object modelSource,

@@ -8,6 +8,13 @@ public final class EditorHostCollections {
     private EditorHostCollections() {}
 
     // VerifiedMemberResolver returns native Cubism collections as erased Object values.
+    /**
+     * Performs as mutable collection on the active editor adapter.
+     *
+     * @return as mutable collection result
+     * @param value value
+     * @param unavailableMessage unavailable message
+     */
     @SuppressWarnings("unchecked")
     public static Collection<Object> asMutableCollection(final Object value, final String unavailableMessage) {
         if (!(value instanceof Collection<?> collection)) {
@@ -16,6 +23,13 @@ public final class EditorHostCollections {
         return (Collection<Object>) collection;
     }
 
+    /**
+     * Performs append to list on the active editor adapter.
+     *
+     * @param value value
+     * @param entry entry
+     * @param unavailableMessage unavailable message
+     */
     public static void appendToList(final Object value, final Object entry, final String unavailableMessage) {
         if (!(value instanceof List<?>)) {
             throw new IllegalStateException(unavailableMessage);

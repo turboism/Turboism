@@ -30,6 +30,14 @@ public final class NativeDeformerReparentBridge {
 
     private NativeDeformerReparentBridge() {}
 
+    /**
+     * Performs is available on the active editor adapter.
+     *
+     * @param model model
+     * @param childSource child source
+     * @param parentGuid parent guid
+     * @return is available result
+     */
     public static boolean isAvailable(final Object model, final Object childSource, final Object parentGuid) {
         if (model == null || childSource == null || parentGuid == null) {
             return false;
@@ -38,6 +46,15 @@ public final class NativeDeformerReparentBridge {
         return bridge != null && bridge.accepts(model, childSource, parentGuid);
     }
 
+    /**
+     * Performs reparent preserving world space on the active editor adapter.
+     *
+     * @param model model
+     * @param childSource child source
+     * @param parentGuid parent guid
+     * @param groupUndo group undo
+     * @return reparent preserving world space result
+     */
     public static boolean reparentPreservingWorldSpace(
             final Object model, final Object childSource, final Object parentGuid, final Object groupUndo) {
         Objects.requireNonNull(model, "model");

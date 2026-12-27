@@ -1,8 +1,10 @@
-package dev.turboism.adapter.cubism.editor.warp;
+package dev.turboism.adapter.cubism.editor.artmesh;
 
-import static dev.turboism.adapter.cubism.editor.warp.EditorArtMeshMorphTransactionTest.onEdt;
+import static dev.turboism.adapter.cubism.editor.artmesh.EditorArtMeshMorphTransactionTest.onEdt;
+import static dev.turboism.adapter.cubism.editor.artmesh.EditorArtMeshMorphTransactionTest.state;
 import static org.junit.jupiter.api.Assertions.*;
 
+import dev.turboism.adapter.cubism.editor.warp.EditorArtMeshMorphFixture;
 import dev.turboism.mapping.verification.selector.EditorArtMeshMorphSelectorContract;
 import java.util.List;
 import java.util.NoSuchElementException;
@@ -108,7 +110,7 @@ class EditorArtMeshMorphAccessTest {
             f.create(1f);
             assertThrows(IllegalStateException.class, first::snapshot);
             final var fresh = f.key(.5f);
-            final int index = f.source.forms.indexOf(f.state().formObjects.get(detached.formGuid()));
+            final int index = f.source.forms.indexOf(state(f).formObjects.get(detached.formGuid()));
             f.source.forms.set(index, f.source.forms.get(index).copy());
             assertThrows(IllegalStateException.class, fresh::snapshot);
             final var freshAgain = f.key(.5f);
@@ -263,7 +265,7 @@ class EditorArtMeshMorphAccessTest {
             f.create(.25f);
             f.create(.75f);
             f.key("n", 1f, true);
-            final var before = f.state();
+            final var before = state(f);
             final var target = f.key(.25f);
             final var detached = target.snapshot();
             final var detachedOther = f.key(.75f).snapshot();
@@ -275,8 +277,8 @@ class EditorArtMeshMorphAccessTest {
             assertEquals(detachedOther, f.key(.75f).snapshot());
             assertEquals(detachedCross, f.key("n", 1f, false).snapshot());
             assertEquals(base, f.key(.25f).baseSnapshot());
-            assertTrue(before.onlyDrawOrderChanged(f.state(), detached.formGuid(), 0));
-            assertTrue(before.protectedUnchanged(f.state()));
+            assertTrue(before.onlyDrawOrderChanged(state(f), detached.formGuid(), 0));
+            assertTrue(before.protectedUnchanged(state(f)));
         });
     }
 
@@ -386,7 +388,7 @@ class EditorArtMeshMorphAccessTest {
             final var parentDeformer = new Object();
             f.source.deformer = parentDeformer;
 
-            final var before = f.state();
+            final var before = state(f);
             assertSame(nestedPart, before.parentPart);
             assertSame(parentDeformer, before.parentDeformer);
 
@@ -394,14 +396,14 @@ class EditorArtMeshMorphAccessTest {
             target.setPositions(EditorArtMeshMorphTransactionTest.U);
             assertEquals(
                     EditorArtMeshMorphTransactionTest.U, f.key(.5f).snapshot().positions());
-            assertTrue(before.protectedUnchanged(f.state()));
+            assertTrue(before.protectedUnchanged(state(f)));
 
             f.undo();
-            assertTrue(before.protectedUnchanged(f.state()));
+            assertTrue(before.protectedUnchanged(state(f)));
             f.undo();
-            assertTrue(before.sameValues(f.state()));
-            assertSame(nestedPart, f.state().parentPart);
-            assertSame(parentDeformer, f.state().parentDeformer);
+            assertTrue(before.sameValues(state(f)));
+            assertSame(nestedPart, state(f).parentPart);
+            assertSame(parentDeformer, state(f).parentDeformer);
         });
     }
 
@@ -413,13 +415,13 @@ class EditorArtMeshMorphAccessTest {
             f.source.targets.constraints.entries.add(constraintA);
             f.source.targets.constraints.entries.add(constraintB);
 
-            final var before = f.state();
+            final var before = state(f);
             final var target = f.create(.5f);
             target.setPositions(EditorArtMeshMorphTransactionTest.U);
             target.setDrawOrder(650);
 
             assertEquals(List.of(constraintA, constraintB), f.source.targets.constraints.entries);
-            assertTrue(before.protectedUnchanged(f.state()));
+            assertTrue(before.protectedUnchanged(state(f)));
             assertEquals(650, f.key(.5f).snapshot().drawOrder());
         });
     }

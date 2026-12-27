@@ -25,6 +25,13 @@ public final class EditorPartStructureAccess {
     private final EditorModelGuard modelGuard;
     private final EditorAuthoringWriter authoringWriter;
 
+    /**
+     * Creates a new editor part structure access instance.
+     *
+     * @param resolver resolver
+     * @param modelGuard model guard
+     * @param authoringWriter authoring writer
+     */
     public EditorPartStructureAccess(
             final VerifiedMemberResolver resolver,
             final EditorModelGuard modelGuard,
@@ -34,6 +41,16 @@ public final class EditorPartStructureAccess {
         this.authoringWriter = Objects.requireNonNull(authoringWriter, "authoringWriter");
     }
 
+    /**
+     * Performs add on the active editor adapter.
+     *
+     * @param identity identity
+     * @param source source
+     * @param model model
+     * @param id id
+     * @param parentId parent id
+     * @return add result
+     */
     public PartId add(
             final String identity, final Object source, final Object model, final PartId id, final PartId parentId) {
         return EditorHostThread.dispatch(
@@ -79,6 +96,15 @@ public final class EditorPartStructureAccess {
         return id;
     }
 
+    /**
+     * Performs copy on the active editor adapter.
+     *
+     * @param identity identity
+     * @param source source
+     * @param model model
+     * @param id id
+     * @return copy result
+     */
     public PartId copy(final String identity, final Object source, final Object model, final PartId id) {
         return EditorHostThread.dispatch("Cubism Part structure", () -> copyOnHostThread(identity, source, model, id));
     }
@@ -127,6 +153,14 @@ public final class EditorPartStructureAccess {
         return copiedId;
     }
 
+    /**
+     * Performs remove on the active editor adapter.
+     *
+     * @param identity identity
+     * @param source source
+     * @param model model
+     * @param id id
+     */
     public void remove(final String identity, final Object source, final Object model, final PartId id) {
         EditorHostThread.dispatch("Cubism Part structure", () -> {
             removeOnHostThread(identity, source, model, id);

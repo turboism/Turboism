@@ -32,6 +32,13 @@ public final class EditorObjectBindingReadAccess {
     private final MorphTargetOwnerLookup morphTargetAccess;
     private final EditorObjectReadCore core;
 
+    /**
+     * Creates a new editor object binding read access instance.
+     *
+     * @param resolver resolver
+     * @param morphTargetAccess morph target access
+     * @param core core
+     */
     public EditorObjectBindingReadAccess(
             final VerifiedMemberResolver resolver,
             final MorphTargetOwnerLookup morphTargetAccess,
@@ -41,10 +48,27 @@ public final class EditorObjectBindingReadAccess {
         this.core = core;
     }
 
+    /**
+     * Performs active read snapshot on the active editor adapter.
+     *
+     * @param identity identity
+     * @param source source
+     * @param model model
+     * @return active read snapshot result
+     */
     public ReadSnapshotState activeReadSnapshot(final String identity, final Object source, final Object model) {
         return core.sourceBatchActive() ? null : core.activeReadSnapshot(identity, source, model);
     }
 
+    /**
+     * Performs art mesh ids by guid object on the active editor adapter.
+     *
+     * @param identity identity
+     * @param source source
+     * @param model model
+     * @param supplier supplier
+     * @return art mesh ids by guid object result
+     */
     public java.util.IdentityHashMap<Object, ArtMeshId> artMeshIdsByGuidObject(
             final String identity,
             final Object source,
@@ -57,6 +81,15 @@ public final class EditorObjectBindingReadAccess {
         return supplier.get();
     }
 
+    /**
+     * Performs parameter bindings on the active editor adapter.
+     *
+     * @param identity identity
+     * @param source source
+     * @param model model
+     * @param parameterId parameter id
+     * @return parameter bindings result
+     */
     public List<ParameterBinding> parameterBindings(
             final String identity, final Object source, final Object model, final ParameterId parameterId) {
         Objects.requireNonNull(parameterId, "parameterId");
@@ -247,6 +280,16 @@ public final class EditorObjectBindingReadAccess {
         return List.copyOf(result);
     }
 
+    /**
+     * Performs target bindings on the active editor adapter.
+     *
+     * @param identity identity
+     * @param source source
+     * @param model model
+     * @param parameterId parameter id
+     * @param target target
+     * @return target bindings result
+     */
     public List<ParameterBinding> targetBindings(
             String identity, Object source, Object model, ParameterId parameterId, ParameterBindingTarget target) {
         requireBindingReadAuthorized();
@@ -256,6 +299,15 @@ public final class EditorObjectBindingReadAccess {
                 .toList();
     }
 
+    /**
+     * Performs binding target source on the active editor adapter.
+     *
+     * @param identity identity
+     * @param source source
+     * @param model model
+     * @param target target
+     * @return binding target source result
+     */
     public Object bindingTargetSource(
             final String identity, final Object source, final Object model, final ParameterBindingTarget target) {
         Objects.requireNonNull(target, "target");
@@ -428,6 +480,16 @@ public final class EditorObjectBindingReadAccess {
         }
     }
 
+    /**
+     * Performs parameter bindings on the active editor adapter.
+     *
+     * @param identity identity
+     * @param source source
+     * @param model model
+     * @param objectSource object source
+     * @param target target
+     * @return parameter bindings result
+     */
     public List<ParameterBinding> parameterBindings(
             final String identity,
             final Object source,
@@ -502,6 +564,9 @@ public final class EditorObjectBindingReadAccess {
     /**
      * Whether the parameter is marked Combined in the Editor. Resolution failures
      * (absent mapping, invalid host value) fail soft and report non-combined.
+     * @param model model
+     * @param parameterId parameter id
+     * @return parameter combined result
      */
     public boolean parameterCombined(final Object model, final ParameterId parameterId) {
         try {
@@ -531,6 +596,12 @@ public final class EditorObjectBindingReadAccess {
         return false;
     }
 
+    /**
+     * Performs parameter ids on the active editor adapter.
+     *
+     * @param objectSource object source
+     * @return parameter ids result
+     */
     public List<ParameterId> parameterIds(final Object objectSource) {
         final java.util.HashSet<ParameterId> unique = new java.util.HashSet<>();
         final ArrayList<ParameterId> result = new ArrayList<>();

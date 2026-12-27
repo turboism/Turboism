@@ -61,6 +61,19 @@ public final class EditorDeformerAndGlueReadViews {
     private final EditorAuthoringTransactionCoordinator authoringCoordinator;
     private final Supplier<EditorAuthoringTransactionCoordinator.Binding> authoringBinding;
 
+    /**
+     * Creates a new editor deformer and glue read views instance.
+     *
+     * @param resolver resolver
+     * @param currentGuard current guard
+     * @param core core
+     * @param writes writes
+     * @param bindingReads binding reads
+     * @param inspector inspector
+     * @param hierarchyEditAccess hierarchy edit access
+     * @param authoringCoordinator authoring coordinator
+     * @param authoringBinding authoring binding
+     */
     public EditorDeformerAndGlueReadViews(
             final VerifiedMemberResolver resolver,
             final EditorCurrentGuard currentGuard,
@@ -82,21 +95,53 @@ public final class EditorDeformerAndGlueReadViews {
         this.authoringBinding = authoringBinding;
     }
 
+    /**
+     * Performs deformers on the active editor adapter.
+     *
+     * @param identity identity
+     * @param source source
+     * @param model model
+     * @return deformers result
+     */
     public Deformers deformers(final String identity, final Object source, final Object model) {
         core.requireAuthorized();
         return new EditorDeformers(identity, source, model);
     }
 
+    /**
+     * Performs warp deformers on the active editor adapter.
+     *
+     * @param identity identity
+     * @param source source
+     * @param model model
+     * @return warp deformers result
+     */
     public WarpDeformers warpDeformers(final String identity, final Object source, final Object model) {
         core.requireAuthorized();
         return new EditorWarpDeformers(identity, source, model);
     }
 
+    /**
+     * Performs rotation deformers on the active editor adapter.
+     *
+     * @param identity identity
+     * @param source source
+     * @param model model
+     * @return rotation deformers result
+     */
     public RotationDeformers rotationDeformers(final String identity, final Object source, final Object model) {
         core.requireAuthorized();
         return new EditorRotationDeformers(identity, source, model);
     }
 
+    /**
+     * Performs glues on the active editor adapter.
+     *
+     * @param identity identity
+     * @param source source
+     * @param model model
+     * @return glues result
+     */
     public Glues glues(final String identity, final Object source, final Object model) {
         core.requireAuthorized();
         return new EditorGlues(identity, source, model);

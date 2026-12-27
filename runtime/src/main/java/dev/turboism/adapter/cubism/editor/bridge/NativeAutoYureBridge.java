@@ -57,6 +57,17 @@ public final class NativeAutoYureBridge {
 
     private NativeAutoYureBridge() {}
 
+    /**
+     * Performs apply binding on the active editor adapter.
+     *
+     * @param resolver resolver
+     * @param modelGuard model guard
+     * @param authoringRuntime authoring runtime
+     * @param identity identity
+     * @param modelSource model source
+     * @param model model
+     * @param binding binding
+     */
     public static void applyBinding(
             final VerifiedMemberResolver resolver,
             final EditorModelGuard modelGuard,
@@ -149,6 +160,18 @@ public final class NativeAutoYureBridge {
         });
     }
 
+    /**
+     * Performs remove binding on the active editor adapter.
+     *
+     * @param resolver resolver
+     * @param modelGuard model guard
+     * @param authoringRuntime authoring runtime
+     * @param identity identity
+     * @param modelSource model source
+     * @param model model
+     * @param deformerId deformer id
+     * @param parameterId parameter id
+     */
     public static void removeBinding(
             final VerifiedMemberResolver resolver,
             final EditorModelGuard modelGuard,

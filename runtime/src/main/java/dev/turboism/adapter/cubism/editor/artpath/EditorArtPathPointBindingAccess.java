@@ -53,6 +53,14 @@ public final class EditorArtPathPointBindingAccess {
     private final EditorObjectReadCore core;
     private final EditorAuthoringWriter authoringWriter;
 
+    /**
+     * Creates a new editor art path point binding access instance.
+     *
+     * @param resolver resolver
+     * @param currentGuard current guard
+     * @param core core
+     * @param authoringWriter authoring writer
+     */
     public EditorArtPathPointBindingAccess(
             final VerifiedMemberResolver resolver,
             final EditorCurrentGuard currentGuard,
@@ -64,6 +72,15 @@ public final class EditorArtPathPointBindingAccess {
         this.authoringWriter = authoringWriter;
     }
 
+    /**
+     * Performs point bindings on the active editor adapter.
+     *
+     * @param identity identity
+     * @param modelSource model source
+     * @param model model
+     * @param ref ref
+     * @return point bindings result
+     */
     public List<ArtPathPointBinding> pointBindings(
             final String identity, final Object modelSource, final Object model, final ArtPathRef ref) {
         if (!EditorHostThread.isCurrent()) {
@@ -76,6 +93,16 @@ public final class EditorArtPathPointBindingAccess {
         return readBindings(modelSource, current.source());
     }
 
+    /**
+     * Performs point binding on the active editor adapter.
+     *
+     * @param identity identity
+     * @param modelSource model source
+     * @param model model
+     * @param ref ref
+     * @param pointIndex point index
+     * @return point binding result
+     */
     public Optional<ArtPathPointBinding> pointBinding(
             final String identity,
             final Object modelSource,
@@ -96,6 +123,17 @@ public final class EditorArtPathPointBindingAccess {
                 .findFirst();
     }
 
+    /**
+     * Performs bind point to art mesh on the active editor adapter.
+     *
+     * @param identity identity
+     * @param modelSource model source
+     * @param model model
+     * @param ref ref
+     * @param pointIndex point index
+     * @param targetArtMeshId target art mesh id
+     * @param surfacePoint surface point
+     */
     public void bindPointToArtMesh(
             final String identity,
             final Object modelSource,
@@ -183,6 +221,15 @@ public final class EditorArtPathPointBindingAccess {
                 .build());
     }
 
+    /**
+     * Performs unbind point on the active editor adapter.
+     *
+     * @param identity identity
+     * @param modelSource model source
+     * @param model model
+     * @param ref ref
+     * @param pointIndex point index
+     */
     public void unbindPoint(
             final String identity,
             final Object modelSource,
@@ -227,6 +274,14 @@ public final class EditorArtPathPointBindingAccess {
                 .build());
     }
 
+    /**
+     * Performs unbind all points on the active editor adapter.
+     *
+     * @param identity identity
+     * @param modelSource model source
+     * @param model model
+     * @param ref ref
+     */
     public void unbindAllPoints(
             final String identity, final Object modelSource, final Object model, final ArtPathRef ref) {
         if (!EditorHostThread.isCurrent()) {

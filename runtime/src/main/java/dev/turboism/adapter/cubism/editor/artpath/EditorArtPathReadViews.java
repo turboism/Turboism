@@ -66,6 +66,20 @@ public final class EditorArtPathReadViews {
     private final EditorAuthoringTransactionCoordinator authoringCoordinator;
     private final Supplier<EditorAuthoringTransactionCoordinator.Binding> authoringBinding;
 
+    /**
+     * Creates a new editor art path read views instance.
+     *
+     * @param resolver resolver
+     * @param currentGuard current guard
+     * @param core core
+     * @param writes writes
+     * @param bindingReads binding reads
+     * @param inspector inspector
+     * @param hierarchyEditAccess hierarchy edit access
+     * @param pointBindings point bindings
+     * @param authoringCoordinator authoring coordinator
+     * @param authoringBinding authoring binding
+     */
     public EditorArtPathReadViews(
             final VerifiedMemberResolver resolver,
             final EditorCurrentGuard currentGuard,
@@ -89,6 +103,14 @@ public final class EditorArtPathReadViews {
         this.authoringBinding = authoringBinding;
     }
 
+    /**
+     * Performs art paths on the active editor adapter.
+     *
+     * @param identity identity
+     * @param source source
+     * @param model model
+     * @return art paths result
+     */
     public ArtPaths artPaths(final String identity, final Object source, final Object model) {
         core.requireArtPathReadAuthorized();
         return new EditorArtPaths(identity, source, model);

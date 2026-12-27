@@ -14,14 +14,15 @@ public final class EditorArtMeshMorphUndo implements EditorUndoContribution.Undo
     private final Runnable refresh;
     private Object captured;
 
-    public EditorArtMeshMorphUndo(
-            final VerifiedMemberResolver resolver,
-            final EditorArtMeshMorphState before,
-            final Runnable requireCurrent,
-            final Runnable refresh) {
-        this(resolver, before.source, before.formList, before.targetSet, requireCurrent, refresh);
-    }
-
+    /**
+     * Creates a morph undo admission without an extended-interpolation controllable source.
+     *
+     * @param resolver verified member resolver for the active host
+     * @param formList native keyform list
+     * @param targetSet native morph target set
+     * @param requireCurrent callback verifying the document and target are still current
+     * @param refresh callback refreshing dependent editor views after undo replay
+     */
     public EditorArtMeshMorphUndo(
             final VerifiedMemberResolver resolver,
             final Object formList,
@@ -31,6 +32,16 @@ public final class EditorArtMeshMorphUndo implements EditorUndoContribution.Undo
         this(resolver, null, formList, targetSet, requireCurrent, refresh);
     }
 
+    /**
+     * Creates a morph undo admission for a controllable source and its morph target set.
+     *
+     * @param resolver verified member resolver for the active host
+     * @param controllableSource native controllable source for extended interpolation sync, or {@code null}
+     * @param formList native keyform list
+     * @param targetSet native morph target set
+     * @param requireCurrent callback verifying the document and target are still current
+     * @param refresh callback refreshing dependent editor views after undo replay
+     */
     public EditorArtMeshMorphUndo(
             final VerifiedMemberResolver resolver,
             final Object controllableSource,
@@ -72,6 +83,7 @@ public final class EditorArtMeshMorphUndo implements EditorUndoContribution.Undo
         captured = group;
     }
 
+    /** Replays the captured native morph undo group and rebuilds extended interpolation state. */
     public void restore() {
         requireCurrent.run();
         // Call the captured group directly, even when native abort has already replayed it.

@@ -21,10 +21,22 @@ public final class EditorWarpAuthoringReadAccess {
 
     private final EditorAuthoringGridReader gridReader;
 
+    /**
+     * Creates a new editor warp authoring read access instance.
+     *
+     * @param resolver resolver
+     */
     public EditorWarpAuthoringReadAccess(final VerifiedMemberResolver resolver) {
         this.gridReader = new EditorAuthoringGridReader(resolver, MESSAGES);
     }
 
+    /**
+     * Performs read on the active editor adapter.
+     *
+     * @param id id
+     * @param source source
+     * @return read result
+     */
     public WarpAuthoringSnapshot read(final DeformerId id, final Object source) {
         EditorAuthoringGridReader.requireEditorThread("stored Warp reads require Editor thread");
         gridReader.requireAuthorized(

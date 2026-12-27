@@ -92,6 +92,15 @@ public final class EditorWarpMirrorAccess implements WarpMirrorRuntimeService.Po
     private final Supplier<EditorAuthoringTransactionCoordinator.Binding> transactionBinding;
     private volatile String lastResidualDetails = "";
 
+    /**
+     * Creates a new editor warp mirror access instance.
+     *
+     * @param resolver resolver
+     * @param objects objects
+     * @param current current
+     * @param coordinator coordinator
+     * @param transactionBinding transaction binding
+     */
     public EditorWarpMirrorAccess(
             final VerifiedMemberResolver resolver,
             final EditorNativeObjectLookup objects,
@@ -901,6 +910,12 @@ public final class EditorWarpMirrorAccess implements WarpMirrorRuntimeService.Po
         return canvas;
     }
 
+    /**
+     * Performs index by id on the active editor adapter.
+     *
+     * @param all all
+     * @return index by id result
+     */
     public static Map<String, EditorNativeObjectSummary> indexById(final List<EditorNativeObjectSummary> all) {
         final int capacity = Math.max(16, (int) (all.size() / 0.75f) + 1);
         final HashMap<String, EditorNativeObjectSummary> byId = new HashMap<>(capacity);
@@ -910,11 +925,25 @@ public final class EditorWarpMirrorAccess implements WarpMirrorRuntimeService.Po
         return byId;
     }
 
+    /**
+     * Performs ancestors on the active editor adapter.
+     *
+     * @param all all
+     * @param root root
+     * @return ancestors result
+     */
     public static List<EditorNativeObjectSummary> ancestors(
             final List<EditorNativeObjectSummary> all, final EditorNativeObjectSummary root) {
         return ancestors(indexById(all), root);
     }
 
+    /**
+     * Performs ancestors on the active editor adapter.
+     *
+     * @param byId by id
+     * @param root root
+     * @return ancestors result
+     */
     public static List<EditorNativeObjectSummary> ancestors(
             final Map<String, EditorNativeObjectSummary> byId, final EditorNativeObjectSummary root) {
         final ArrayList<EditorNativeObjectSummary> result = new ArrayList<>();
@@ -940,6 +969,13 @@ public final class EditorWarpMirrorAccess implements WarpMirrorRuntimeService.Po
         return List.copyOf(result);
     }
 
+    /**
+     * Performs descendants on the active editor adapter.
+     *
+     * @param all all
+     * @param rootId root id
+     * @return descendants result
+     */
     public static List<EditorNativeObjectSummary> descendants(
             final List<EditorNativeObjectSummary> all, final String rootId) {
         Objects.requireNonNull(rootId, "rootId");
@@ -1108,7 +1144,24 @@ public final class EditorWarpMirrorAccess implements WarpMirrorRuntimeService.Po
         }
     }
 
+    /**
+     * Performs native binding on the active editor adapter.
+     *
+     * @param identity identity
+     * @param generation generation
+     * @param source source
+     * @param model model
+     * @return native binding result
+     */
     public record NativeBinding(String identity, long generation, Object source, Object model) {
+        /**
+         * Creates a new native binding instance.
+         *
+         * @param identity identity
+         * @param generation generation
+         * @param source source
+         * @param model model
+         */
         public NativeBinding {
             Objects.requireNonNull(identity, "identity");
             Objects.requireNonNull(source, "source");

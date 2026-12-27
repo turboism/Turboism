@@ -53,6 +53,12 @@ public final class NativeWarpBezierBridge {
     private static final String SET_EDIT_TYPE = "setCurrentWarpEditType";
     private static final String UNAVAILABLE = "Cubism cannot access the global Warp edit type";
 
+    /**
+     * Performs edit type on the active editor adapter.
+     *
+     * @param source source
+     * @return edit type result
+     */
     public static BezierEditType editType(Object source) {
         try {
             Object settings =
@@ -65,6 +71,12 @@ public final class NativeWarpBezierBridge {
         }
     }
 
+    /**
+     * Performs set edit type on the active editor adapter.
+     *
+     * @param source source
+     * @param type type
+     */
     public static void setEditType(Object source, BezierEditType type) {
         try {
             Object settings =
@@ -84,6 +96,14 @@ public final class NativeWarpBezierBridge {
         }
     }
 
+    /**
+     * Performs extension on the active editor adapter.
+     *
+     * @param resolver resolver
+     * @param source source
+     * @param level level
+     * @return extension result
+     */
     public static Optional<Object> extension(VerifiedMemberResolver resolver, Object source, int level) {
         Object match = null;
         for (Object entry : (Iterable<?>) resolver.invoke(EXTENSIONS, source)) {
@@ -95,12 +115,27 @@ public final class NativeWarpBezierBridge {
         return Optional.ofNullable(match);
     }
 
+    /**
+     * Performs read on the active editor adapter.
+     *
+     * @param resolver resolver
+     * @param source source
+     * @param level level
+     * @return read result
+     */
     public static Optional<BezierGrid> read(VerifiedMemberResolver resolver, Object source, int level) {
         return extension(resolver, source, level)
                 .map(entry -> new BezierGrid(
                         level, (int) resolver.invoke(COLUMNS, entry), (int) resolver.invoke(ROWS, entry)));
     }
 
+    /**
+     * Performs update on the active editor adapter.
+     *
+     * @param resolver resolver
+     * @param source source
+     * @param grid grid
+     */
     public static void update(VerifiedMemberResolver resolver, Object source, BezierGrid grid) {
         Object entry = extension(resolver, source, grid.level()).orElseThrow();
         try {
@@ -113,6 +148,13 @@ public final class NativeWarpBezierBridge {
         }
     }
 
+    /**
+     * Performs attach default bezier extensions on the active editor adapter.
+     *
+     * @param warpSource warp source
+     * @param columns columns
+     * @param rows rows
+     */
     public static void attachDefaultBezierExtensions(final Object warpSource, final int columns, final int rows) {
         Objects.requireNonNull(warpSource, "warpSource");
         final ResolvedBridge bridge = resolve(warpSource.getClass().getClassLoader());

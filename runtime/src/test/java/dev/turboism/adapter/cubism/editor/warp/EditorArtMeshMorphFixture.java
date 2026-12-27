@@ -3,8 +3,8 @@ package dev.turboism.adapter.cubism.editor.warp;
 import static dev.turboism.adapter.cubism.editor.EditorArtMeshAuthoringReadAccessTest.method;
 import static org.junit.jupiter.api.Assertions.*;
 
-import dev.turboism.adapter.cubism.editor.EditorObjectReadAccess;
-import dev.turboism.adapter.cubism.editor.artmesh.*;
+import dev.turboism.adapter.cubism.editor.EditorObjectReadAccessTestBridge;
+import dev.turboism.adapter.cubism.editor.artmesh.EditorArtMeshMorphAccess;
 import dev.turboism.adapter.cubism.editor.object.*;
 import dev.turboism.adapter.cubism.editor.parameter.*;
 import dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringTransactionCoordinator;
@@ -223,10 +223,6 @@ public final class EditorArtMeshMorphFixture implements EditorAuthoringTransacti
                 this::refreshNative);
     }
 
-    public EditorArtMeshMorphState state() {
-        return EditorArtMeshMorphState.read(resolver, new ArtMeshId("mesh"), source, model, model);
-    }
-
     public AuthoringTransactionResult<Void> transaction(final Runnable callback) {
         return coordinator.execute(binding, AuthoringTransactionOptions.of("morph test"), () -> {
             callback.run();
@@ -262,16 +258,15 @@ public final class EditorArtMeshMorphFixture implements EditorAuthoringTransacti
             if (!"model".equals(id) || value != model || currentSource != source)
                 throw new IllegalStateException("stale model");
         };
-        return new EditorObjectReadAccess(
+        return EditorObjectReadAccessTestBridge.drawables(
                         r,
                         guard,
                         new EditorMorphTargetAccess(r, guard::requireCurrent),
-                        null,
-                        null,
-                        null,
                         withCoordinator ? coordinator : null,
-                        withCoordinator ? () -> binding : null)
-                .drawables("model", model, model)
+                        withCoordinator ? () -> binding : null,
+                        "model",
+                        model,
+                        model)
                 .find(new ArtMeshId("mesh"));
     }
 

@@ -1,4 +1,4 @@
-package dev.turboism.adapter.cubism.editor;
+package dev.turboism.adapter.cubism.editor.object;
 
 import static dev.turboism.adapter.cubism.editor.EditorArtMeshAuthoringReadAccessTest.method;
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -6,12 +6,12 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import dev.turboism.adapter.cubism.editor.EditorArtMeshAuthoringReadAccessTest;
 import dev.turboism.adapter.cubism.editor.EditorArtMeshAuthoringReadAccessTest.Binding;
 import dev.turboism.adapter.cubism.editor.EditorArtMeshAuthoringReadAccessTest.NativeColor;
 import dev.turboism.adapter.cubism.editor.EditorArtMeshAuthoringReadAccessTest.Source;
 import dev.turboism.adapter.cubism.editor.EditorArtMeshAuthoringReadAccessTest.StoredForm;
 import dev.turboism.adapter.cubism.editor.host.EditorHostThread;
-import dev.turboism.adapter.cubism.editor.object.EditorAuthoringGridReader;
 import dev.turboism.adapter.cubism.editor.object.EditorAuthoringGridReader.EmptyGridRowsPolicy;
 import dev.turboism.adapter.cubism.editor.object.EditorAuthoringGridReader.Messages;
 import dev.turboism.mapping.verification.StaticSelector;

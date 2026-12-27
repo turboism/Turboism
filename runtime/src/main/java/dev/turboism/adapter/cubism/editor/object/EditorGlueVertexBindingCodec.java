@@ -11,7 +11,7 @@ import java.util.List;
 import java.util.Objects;
 
 /** Validated encoder/decoder between SDK {@link GlueVertexBinding} lists and native {@code CGlueSource} arrays. */
-public final class EditorGlueVertexBindingCodec {
+final class EditorGlueVertexBindingCodec {
 
     private final VerifiedMemberResolver resolver;
 

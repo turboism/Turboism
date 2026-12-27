@@ -39,6 +39,17 @@ public final class EditorObjectInspectorAccess extends EditorObjectInspectorRead
 
     static final String OPERATION_ID = "cubism.object.inspector-write";
 
+    /**
+     * Creates a new editor object inspector access instance.
+     *
+     * @param resolver resolver
+     * @param currentGuard current guard
+     * @param core core
+     * @param hierarchyEditAccess hierarchy edit access
+     * @param authoringCoordinator authoring coordinator
+     * @param authoringBinding authoring binding
+     * @param authoringWriter authoring writer
+     */
     public EditorObjectInspectorAccess(
             final VerifiedMemberResolver resolver,
             final EditorCurrentGuard currentGuard,
@@ -58,6 +69,15 @@ public final class EditorObjectInspectorAccess extends EditorObjectInspectorRead
 
     // ===== Editor Inspector family writes: Deformer and Glue =====
 
+    /**
+     * Performs set deformer name on the active editor adapter.
+     *
+     * @param identity identity
+     * @param modelSource model source
+     * @param model model
+     * @param ref ref
+     * @param name name
+     */
     public void setDeformerName(
             final String identity,
             final Object modelSource,
@@ -84,6 +104,15 @@ public final class EditorObjectInspectorAccess extends EditorObjectInspectorRead
                 () -> requested.equals(core.objectName(value.source(), value.id())));
     }
 
+    /**
+     * Performs set deformer id on the active editor adapter.
+     *
+     * @param identity identity
+     * @param modelSource model source
+     * @param model model
+     * @param ref ref
+     * @param id id
+     */
     public void setDeformerId(
             final String identity,
             final Object modelSource,
@@ -120,6 +149,15 @@ public final class EditorObjectInspectorAccess extends EditorObjectInspectorRead
                 () -> newId.equals(core.objectId(value.source())));
     }
 
+    /**
+     * Performs set deformer target on the active editor adapter.
+     *
+     * @param identity identity
+     * @param modelSource model source
+     * @param model model
+     * @param ref ref
+     * @param target target
+     */
     public void setDeformerTarget(
             final String identity,
             final Object modelSource,
@@ -168,6 +206,15 @@ public final class EditorObjectInspectorAccess extends EditorObjectInspectorRead
         changeDeformerTarget(modelSource, model, value.source(), targetSource, targetGuid);
     }
 
+    /**
+     * Performs set deformer multiply color on the active editor adapter.
+     *
+     * @param identity identity
+     * @param modelSource model source
+     * @param model model
+     * @param ref ref
+     * @param color color
+     */
     public void setDeformerMultiplyColor(
             final String identity,
             final Object modelSource,
@@ -184,6 +231,15 @@ public final class EditorObjectInspectorAccess extends EditorObjectInspectorRead
         setDeformerColor(identity, modelSource, model, ref, color, true);
     }
 
+    /**
+     * Performs set deformer screen color on the active editor adapter.
+     *
+     * @param identity identity
+     * @param modelSource model source
+     * @param model model
+     * @param ref ref
+     * @param color color
+     */
     public void setDeformerScreenColor(
             final String identity,
             final Object modelSource,
@@ -200,6 +256,15 @@ public final class EditorObjectInspectorAccess extends EditorObjectInspectorRead
         setDeformerColor(identity, modelSource, model, ref, color, false);
     }
 
+    /**
+     * Performs set glue name on the active editor adapter.
+     *
+     * @param identity identity
+     * @param modelSource model source
+     * @param model model
+     * @param ref ref
+     * @param name name
+     */
     public void setGlueName(
             final String identity, final Object modelSource, final Object model, final GlueRef ref, final String name) {
         if (!EditorHostThread.isCurrent()) {
@@ -237,6 +302,15 @@ public final class EditorObjectInspectorAccess extends EditorObjectInspectorRead
                 () -> Objects.equals(original, rawGlueName(value.source())));
     }
 
+    /**
+     * Performs set glue id on the active editor adapter.
+     *
+     * @param identity identity
+     * @param modelSource model source
+     * @param model model
+     * @param ref ref
+     * @param id id
+     */
     public void setGlueId(
             final String identity, final Object modelSource, final Object model, final GlueRef ref, final GlueId id) {
         if (!EditorHostThread.isCurrent()) {
@@ -284,6 +358,15 @@ public final class EditorObjectInspectorAccess extends EditorObjectInspectorRead
                 () -> original.equals(core.objectId(value.source())));
     }
 
+    /**
+     * Performs set glue intensity on the active editor adapter.
+     *
+     * @param identity identity
+     * @param modelSource model source
+     * @param model model
+     * @param ref ref
+     * @param intensity intensity
+     */
     public void setGlueIntensity(
             final String identity,
             final Object modelSource,
@@ -333,6 +416,15 @@ public final class EditorObjectInspectorAccess extends EditorObjectInspectorRead
                         == 0);
     }
 
+    /**
+     * Performs set glue drawable a on the active editor adapter.
+     *
+     * @param identity identity
+     * @param modelSource model source
+     * @param model model
+     * @param ref ref
+     * @param id id
+     */
     public void setGlueDrawableA(
             final String identity,
             final Object modelSource,
@@ -349,6 +441,15 @@ public final class EditorObjectInspectorAccess extends EditorObjectInspectorRead
         setGlueDrawable(identity, modelSource, model, ref, id, true);
     }
 
+    /**
+     * Performs set glue drawable b on the active editor adapter.
+     *
+     * @param identity identity
+     * @param modelSource model source
+     * @param model model
+     * @param ref ref
+     * @param id id
+     */
     public void setGlueDrawableB(
             final String identity,
             final Object modelSource,
@@ -365,6 +466,15 @@ public final class EditorObjectInspectorAccess extends EditorObjectInspectorRead
         setGlueDrawable(identity, modelSource, model, ref, id, false);
     }
 
+    /**
+     * Performs glue intensity on the active editor adapter.
+     *
+     * @param identity identity
+     * @param modelSource model source
+     * @param model model
+     * @param ref ref
+     * @return glue intensity result
+     */
     public float glueIntensity(final String identity, final Object modelSource, final Object model, final GlueRef ref) {
         final GlueRef value = core.currentGlue(identity, modelSource, model, ref);
         return number(
@@ -373,6 +483,15 @@ public final class EditorObjectInspectorAccess extends EditorObjectInspectorRead
                 "Glue intensity");
     }
 
+    /**
+     * Performs glue vertex bindings on the active editor adapter.
+     *
+     * @param identity identity
+     * @param modelSource model source
+     * @param model model
+     * @param ref ref
+     * @return glue vertex bindings result
+     */
     public List<GlueVertexBinding> glueVertexBindings(
             final String identity, final Object modelSource, final Object model, final GlueRef ref) {
         if (!EditorHostThread.isCurrent()) {
@@ -383,6 +502,15 @@ public final class EditorObjectInspectorAccess extends EditorObjectInspectorRead
         return new EditorGlueVertexBindingCodec(resolver).read(value.source());
     }
 
+    /**
+     * Performs set glue vertex bindings on the active editor adapter.
+     *
+     * @param identity identity
+     * @param modelSource model source
+     * @param model model
+     * @param ref ref
+     * @param bindings bindings
+     */
     public void setGlueVertexBindings(
             final String identity,
             final Object modelSource,
@@ -598,6 +726,15 @@ public final class EditorObjectInspectorAccess extends EditorObjectInspectorRead
         resolver.invoke("cubism.editor-model.undo.add-listener", objectUndo, listener);
     }
 
+    /**
+     * Performs set art path name on the active editor adapter.
+     *
+     * @param identity identity
+     * @param modelSource model source
+     * @param model model
+     * @param ref ref
+     * @param name name
+     */
     public void setArtPathName(
             final String identity,
             final Object modelSource,
@@ -626,6 +763,15 @@ public final class EditorObjectInspectorAccess extends EditorObjectInspectorRead
                 () -> requested.equals(core.objectName(value.source(), value.id())));
     }
 
+    /**
+     * Performs set art path id on the active editor adapter.
+     *
+     * @param identity identity
+     * @param modelSource model source
+     * @param model model
+     * @param ref ref
+     * @param id id
+     */
     public void setArtPathId(
             final String identity,
             final Object modelSource,
@@ -664,6 +810,15 @@ public final class EditorObjectInspectorAccess extends EditorObjectInspectorRead
                 () -> newId.equals(core.objectId(value.source())));
     }
 
+    /**
+     * Performs set art path visible on the active editor adapter.
+     *
+     * @param identity identity
+     * @param modelSource model source
+     * @param model model
+     * @param ref ref
+     * @param visible visible
+     */
     public void setArtPathVisible(
             final String identity,
             final Object modelSource,
@@ -770,6 +925,15 @@ public final class EditorObjectInspectorAccess extends EditorObjectInspectorRead
                 .build());
     }
 
+    /**
+     * Performs set art path default brush setting on the active editor adapter.
+     *
+     * @param identity identity
+     * @param modelSource model source
+     * @param model model
+     * @param setting setting
+     * @return set art path default brush setting result
+     */
     public ArtPathDefaultBrushSetting setArtPathDefaultBrushSetting(
             final String identity,
             final Object modelSource,
@@ -829,6 +993,14 @@ public final class EditorObjectInspectorAccess extends EditorObjectInspectorRead
         return core.readDefaultBrushSettingNative(nativeSetting);
     }
 
+    /**
+     * Performs remove art path brush on the active editor adapter.
+     *
+     * @param identity identity
+     * @param modelSource model source
+     * @param model model
+     * @param brushGuid brush guid
+     */
     public void removeArtPathBrush(
             final String identity, final Object modelSource, final Object model, final String brushGuid) {
         if (!EditorHostThread.isCurrent()) {
@@ -865,6 +1037,16 @@ public final class EditorObjectInspectorAccess extends EditorObjectInspectorRead
                 .build());
     }
 
+    /**
+     * Performs update art path brush on the active editor adapter.
+     *
+     * @param identity identity
+     * @param modelSource model source
+     * @param model model
+     * @param brushGuid brush guid
+     * @param spec spec
+     * @return update art path brush result
+     */
     public ArtPathBrushPreset updateArtPathBrush(
             final String identity,
             final Object modelSource,
@@ -936,6 +1118,15 @@ public final class EditorObjectInspectorAccess extends EditorObjectInspectorRead
         return updatedRef.get();
     }
 
+    /**
+     * Performs create art path brush on the active editor adapter.
+     *
+     * @param identity identity
+     * @param modelSource model source
+     * @param model model
+     * @param spec spec
+     * @return create art path brush result
+     */
     public ArtPathBrushPreset createArtPathBrush(
             final String identity, final Object modelSource, final Object model, final ArtPathBrushSpec spec) {
         if (!EditorHostThread.isCurrent()) {

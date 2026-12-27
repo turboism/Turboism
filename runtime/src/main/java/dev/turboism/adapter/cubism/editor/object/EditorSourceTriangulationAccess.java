@@ -13,10 +13,21 @@ import java.util.Objects;
 public final class EditorSourceTriangulationAccess {
     private final VerifiedMemberResolver resolver;
 
+    /**
+     * Creates a new editor source triangulation access instance.
+     *
+     * @param resolver resolver
+     */
     public EditorSourceTriangulationAccess(VerifiedMemberResolver resolver) {
         this.resolver = Objects.requireNonNull(resolver);
     }
 
+    /**
+     * Performs preview on the active editor adapter.
+     *
+     * @param geometry geometry
+     * @return preview result
+     */
     public ArtMeshSourceTriangulation preview(ArtMeshGeometry geometry) {
         Objects.requireNonNull(geometry, "geometry");
         if (!EditorReviewedGeneration.admits(resolver)

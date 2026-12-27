@@ -13,7 +13,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.turboism.adapter.cubism.editor.object.EditorObjectReadCore;
-import dev.turboism.adapter.cubism.editor.object.TextureThumbnail;
+import dev.turboism.adapter.cubism.editor.object.ObjectPackageTestBridge;
 import dev.turboism.adapter.cubism.editor.parameter.EditorMorphTargetAccess;
 import dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringTransactionCoordinator;
 import dev.turboism.adapter.cubism.editor.warp.EditorWarpMirrorAccess;
@@ -2144,7 +2144,7 @@ class EditorObjectReadAccessTest {
     @Test
     void samplesOnlyTheVisibleUvRegionWithinTheThumbnailBudget() {
         var reads = new java.util.concurrent.atomic.AtomicInteger();
-        var thumbnail = TextureThumbnail.sample(
+        var thumbnail = ObjectPackageTestBridge.sampleThumbnail(
                         8192, 8192, new float[] {0.5F, 0, 1, 0.25F}, new double[] {8192, 0, 0, 0, 8192, 0}, (x, y) -> {
                             assertTrue(x >= 4096 && y < 2048);
                             return reads.incrementAndGet();

@@ -25,6 +25,14 @@ public final class EditorParameterCombinedAccess {
     private final ParameterSourceLookup sourceLookup;
     private final EditorAuthoringWriter authoringWriter;
 
+    /**
+     * Creates a new editor parameter combined access instance.
+     *
+     * @param resolver resolver
+     * @param modelGuard model guard
+     * @param sourceLookup source lookup
+     * @param authoringWriter authoring writer
+     */
     public EditorParameterCombinedAccess(
             final VerifiedMemberResolver resolver,
             final EditorModelGuard modelGuard,
@@ -36,6 +44,14 @@ public final class EditorParameterCombinedAccess {
         this.authoringWriter = Objects.requireNonNull(authoringWriter, "authoringWriter");
     }
 
+    /**
+     * Performs partner on the active editor adapter.
+     *
+     * @param expectedIdentity expected identity
+     * @param expectedModel expected model
+     * @param id id
+     * @return partner result
+     */
     public Optional<ParameterId> partner(
             final String expectedIdentity, final Object expectedModel, final ParameterId id) {
         modelGuard.requireCurrent(expectedIdentity, expectedModel);
@@ -48,6 +64,14 @@ public final class EditorParameterCombinedAccess {
         return Optional.of(sourceId(partner));
     }
 
+    /**
+     * Performs combine on the active editor adapter.
+     *
+     * @param expectedIdentity expected identity
+     * @param expectedModel expected model
+     * @param id id
+     * @param partnerId partner id
+     */
     public void combine(
             final String expectedIdentity,
             final Object expectedModel,
@@ -114,6 +138,13 @@ public final class EditorParameterCombinedAccess {
                 });
     }
 
+    /**
+     * Performs uncombine on the active editor adapter.
+     *
+     * @param expectedIdentity expected identity
+     * @param expectedModel expected model
+     * @param id id
+     */
     public void uncombine(final String expectedIdentity, final Object expectedModel, final ParameterId id) {
         EditorHostThread.dispatch("Cubism parameter uncombine", () -> {
             uncombineOnEdt(expectedIdentity, expectedModel, id);
@@ -283,8 +314,20 @@ public final class EditorParameterCombinedAccess {
         return new IllegalStateException(message);
     }
 
+    /**
+     * Performs parameter source lookup on the active editor adapter.
+     *
+     * @return parameter source lookup result
+     */
     @FunctionalInterface
     public interface ParameterSourceLookup {
+        /**
+         * Performs source on the active editor adapter.
+         *
+         * @param model model
+         * @param id id
+         * @return source result
+         */
         Object source(Object model, ParameterId id);
     }
 

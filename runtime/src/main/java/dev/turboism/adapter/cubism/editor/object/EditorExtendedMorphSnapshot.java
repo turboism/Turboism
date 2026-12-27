@@ -21,6 +21,7 @@ public record EditorExtendedMorphSnapshot(
         int cacheFormCount,
         long cacheFingerprint) {
 
+    /** Internal adapter constant for absent. */
     public static final EditorExtendedMorphSnapshot ABSENT =
             new EditorExtendedMorphSnapshot(false, false, false, Map.of(), 0, 0L);
 
@@ -40,6 +41,15 @@ public record EditorExtendedMorphSnapshot(
             "cubism.editor-model.morph-target.parameter-guid",
             "cubism.editor-model.guid.value");
 
+    /**
+     * Performs setting on the active editor adapter.
+     *
+     * @param typeName type name
+     * @param insertPointCount insert point count
+     * @param scale scale
+     * @param illegal illegal
+     * @return setting result
+     */
     public record Setting(String typeName, int insertPointCount, float scale, boolean illegal) {
         boolean configEquals(final Setting other) {
             return other != null
@@ -49,10 +59,26 @@ public record EditorExtendedMorphSnapshot(
         }
     }
 
+    /**
+     * Creates a new editor extended morph snapshot instance.
+     *
+     * @param present present
+     * @param enabled enabled
+     * @param containsIllegal contains illegal
+     * @param settings settings
+     * @param cacheFormCount cache form count
+     * @param cacheFingerprint cache fingerprint
+     */
     public EditorExtendedMorphSnapshot {
         settings = Map.copyOf(settings);
     }
 
+    /**
+     * Performs settings equal on the active editor adapter.
+     *
+     * @param other other
+     * @return settings equal result
+     */
     public boolean settingsEqual(final EditorExtendedMorphSnapshot other) {
         if (other == null || present != other.present || settings.size() != other.settings.size()) {
             return false;
@@ -65,6 +91,14 @@ public record EditorExtendedMorphSnapshot(
         return true;
     }
 
+    /**
+     * Performs capture on the active editor adapter.
+     *
+     * @param resolver resolver
+     * @param source source
+     * @param extendedMorphSet extended morph set
+     * @return capture result
+     */
     public static EditorExtendedMorphSnapshot capture(
             final VerifiedMemberResolver resolver, final Object source, final Object extendedMorphSet) {
         if (extendedMorphSet == null) {

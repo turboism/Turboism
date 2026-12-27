@@ -22,11 +22,23 @@ public final class EditorPartAuthoringReadAccess {
     private final VerifiedMemberResolver resolver;
     private final EditorAuthoringGridReader gridReader;
 
+    /**
+     * Creates a new editor part authoring read access instance.
+     *
+     * @param resolver resolver
+     */
     public EditorPartAuthoringReadAccess(final VerifiedMemberResolver resolver) {
         this.resolver = Objects.requireNonNull(resolver, "resolver");
         this.gridReader = new EditorAuthoringGridReader(this.resolver);
     }
 
+    /**
+     * Performs read on the active editor adapter.
+     *
+     * @param id id
+     * @param source source
+     * @return read result
+     */
     public PartAuthoringSnapshot read(final PartId id, final Object source) {
         EditorAuthoringGridReader.requireEditorThread("stored authoring reads require the Editor thread");
         gridReader.requireAuthorized(

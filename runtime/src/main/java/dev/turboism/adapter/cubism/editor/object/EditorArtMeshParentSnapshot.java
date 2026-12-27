@@ -10,7 +10,7 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 
 /** Before image for the native reparent handler, which eagerly transforms every stored form. */
-public final class EditorArtMeshParentSnapshot {
+final class EditorArtMeshParentSnapshot {
     private final VerifiedMemberResolver resolver;
     private final Object source;
     private final ArtMeshId id;

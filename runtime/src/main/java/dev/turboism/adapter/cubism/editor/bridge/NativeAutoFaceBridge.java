@@ -31,8 +31,11 @@ import java.util.Set;
  */
 public final class NativeAutoFaceBridge {
 
+    /** Internal adapter constant for data dir property. */
     public static final String DATA_DIR_PROPERTY = "turboism.cubism.dataDir";
+    /** Internal adapter constant for xy model relative path. */
     public static final String XY_MODEL_RELATIVE_PATH = "data/AI/face_deformer_xy.onnx";
+    /** Internal adapter constant for four corner model relative path. */
     public static final String FOUR_CORNER_MODEL_RELATIVE_PATH = "data/AI/face_deformer_4corner.onnx";
 
     private static final String DEFORMER_WRITE_LABEL = "Auto-create facial deformers";
@@ -70,6 +73,7 @@ public final class NativeAutoFaceBridge {
     /**
      * Checks local ONNX model file presence on disk without initiating any network download or
      * initializing {@code ai.onnxruntime.OrtEnvironment}.
+     * @return model status result
      */
     public static AutoFaceModelStatus modelStatus() {
         final Path baseDir = resolveBaseDir();
@@ -92,6 +96,17 @@ public final class NativeAutoFaceBridge {
         return new AutoFaceModelStatus(ready, xyPresent, fourCornerPresent, missing, message);
     }
 
+    /**
+     * Performs generate deformers on the active editor adapter.
+     *
+     * @param resolver resolver
+     * @param modelGuard model guard
+     * @param authoringRuntime authoring runtime
+     * @param identity identity
+     * @param modelSource model source
+     * @param model model
+     * @param request request
+     */
     public static void generateDeformers(
             final VerifiedMemberResolver resolver,
             final EditorModelGuard modelGuard,
@@ -154,6 +169,17 @@ public final class NativeAutoFaceBridge {
         });
     }
 
+    /**
+     * Performs generate motion on the active editor adapter.
+     *
+     * @param resolver resolver
+     * @param modelGuard model guard
+     * @param authoringRuntime authoring runtime
+     * @param identity identity
+     * @param modelSource model source
+     * @param model model
+     * @param request request
+     */
     public static void generateMotion(
             final VerifiedMemberResolver resolver,
             final EditorModelGuard modelGuard,

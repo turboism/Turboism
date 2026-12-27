@@ -12,11 +12,11 @@ import java.util.function.BooleanSupplier;
 import java.util.function.Supplier;
 
 /** Preserves ordinary geometry while native morph writes join the existing authoring transaction. */
-public final class NativeBlendShapeBridge extends BlendShapeProjectionSupport implements BlendShapeOperations {
+final class NativeBlendShapeBridge extends BlendShapeProjectionSupport implements BlendShapeOperations {
 
     static final String OPERATION = "cubism.object.blend-shapes";
 
-    public NativeBlendShapeBridge(
+    NativeBlendShapeBridge(
             VerifiedMemberResolver resolver,
             ParameterBindingTarget target,
             ParameterId parameterId,
@@ -118,7 +118,7 @@ public final class NativeBlendShapeBridge extends BlendShapeProjectionSupport im
 
     Snapshot read() {
         current.run();
-        EditorArtMeshMorphState.requireAuthorized(resolver);
+        EditorMorphGridSupport.requireArtMeshMorphAuthorized(resolver);
         Object set = call(TARGET_SET, source);
         var forms = new LinkedHashMap<String, Form>();
         var nativeGuidObjects = new LinkedHashMap<String, Object>();
@@ -163,7 +163,7 @@ public final class NativeBlendShapeBridge extends BlendShapeProjectionSupport im
     @Override
     MetadataRead readMetadata(ParameterIndex parameterIndex, boolean includeWeightLimits) {
         current.run();
-        EditorArtMeshMorphState.requireAuthorized(resolver);
+        EditorMorphGridSupport.requireArtMeshMorphAuthorized(resolver);
         Object set = call(TARGET_SET, source);
         Object rawForms = call(formsAlias(), source);
         var nativeForms = list(rawForms);
@@ -587,7 +587,7 @@ public final class NativeBlendShapeBridge extends BlendShapeProjectionSupport im
     public Map<String, Float> formOpacities() {
         return EditorHostThread.dispatch(LABEL, () -> {
             current.run();
-            EditorArtMeshMorphState.requireAuthorized(resolver);
+            EditorMorphGridSupport.requireArtMeshMorphAuthorized(resolver);
             String opacityGetter = opacityReadAlias();
             if (opacityGetter == null) {
                 return Map.of();
@@ -647,7 +647,7 @@ public final class NativeBlendShapeBridge extends BlendShapeProjectionSupport im
     public Map<String, Integer> formDrawOrders() {
         return EditorHostThread.dispatch(LABEL, () -> {
             current.run();
-            EditorArtMeshMorphState.requireAuthorized(resolver);
+            EditorMorphGridSupport.requireArtMeshMorphAuthorized(resolver);
             String drawOrderGetter = drawOrderReadAlias();
             if (drawOrderGetter == null) {
                 return Map.of();
@@ -739,7 +739,7 @@ public final class NativeBlendShapeBridge extends BlendShapeProjectionSupport im
         }
         return EditorHostThread.dispatch(LABEL, () -> {
             current.run();
-            EditorArtMeshMorphState.requireAuthorized(resolver);
+            EditorMorphGridSupport.requireArtMeshMorphAuthorized(resolver);
             var result = new LinkedHashMap<String, Float>();
             for (Object form : list(call(formsAlias(), source))) {
                 String guid = text(call(FORM_GUID, call(SEMANTIC_FORM_GUID, form)));
@@ -756,7 +756,7 @@ public final class NativeBlendShapeBridge extends BlendShapeProjectionSupport im
     public Map<ParameterId, Float> editBaseParameters(float key) {
         return EditorHostThread.dispatch(LABEL, () -> {
             current.run();
-            EditorArtMeshMorphState.requireAuthorized(resolver);
+            EditorMorphGridSupport.requireArtMeshMorphAuthorized(resolver);
             validateNonDefaultKey(key);
             MetadataRead meta = readMetadataWithoutLimits();
             String paramGuid = parameterGuid();

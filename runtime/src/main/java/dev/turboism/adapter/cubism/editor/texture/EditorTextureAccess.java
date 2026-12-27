@@ -51,6 +51,7 @@ import java.util.function.Supplier;
  */
 public final class EditorTextureAccess {
 
+    /** Internal adapter constant for append atlas required aliases. */
     public static final Set<String> APPEND_ATLAS_REQUIRED_ALIASES =
             EditorTextureAtlasAppendAccess.APPEND_ATLAS_REQUIRED_ALIASES;
 
@@ -64,10 +65,23 @@ public final class EditorTextureAccess {
     private final EditorTextureLibraryAccess libraryAccess;
     private final EditorTextureModeAndAtlasRestoreAccess modeAndRestoreAccess;
 
+    /**
+     * Creates a new editor texture access instance.
+     *
+     * @param resolver resolver
+     * @param modelGuard model guard
+     */
     public EditorTextureAccess(final VerifiedMemberResolver resolver, final EditorModelGuard modelGuard) {
         this(resolver, modelGuard, () -> 0L, null);
     }
 
+    /**
+     * Creates a new editor texture access instance.
+     *
+     * @param resolver resolver
+     * @param modelGuard model guard
+     * @param generationSupplier generation supplier
+     */
     public EditorTextureAccess(
             final VerifiedMemberResolver resolver,
             final EditorModelGuard modelGuard,
@@ -75,6 +89,13 @@ public final class EditorTextureAccess {
         this(resolver, modelGuard, generationSupplier, null);
     }
 
+    /**
+     * Creates a new editor texture access instance.
+     *
+     * @param resolver resolver
+     * @param modelGuard model guard
+     * @param authoringCoordinator authoring coordinator
+     */
     public EditorTextureAccess(
             final VerifiedMemberResolver resolver,
             final EditorModelGuard modelGuard,
@@ -82,6 +103,14 @@ public final class EditorTextureAccess {
         this(resolver, modelGuard, () -> 0L, authoringCoordinator);
     }
 
+    /**
+     * Creates a new editor texture access instance.
+     *
+     * @param resolver resolver
+     * @param modelGuard model guard
+     * @param authoringCoordinator authoring coordinator
+     * @param bindingSupplier binding supplier
+     */
     public EditorTextureAccess(
             final VerifiedMemberResolver resolver,
             final EditorModelGuard modelGuard,
@@ -90,6 +119,14 @@ public final class EditorTextureAccess {
         this(resolver, modelGuard, () -> 0L, authoringCoordinator, bindingSupplier);
     }
 
+    /**
+     * Creates a new editor texture access instance.
+     *
+     * @param resolver resolver
+     * @param modelGuard model guard
+     * @param generationSupplier generation supplier
+     * @param authoringCoordinator authoring coordinator
+     */
     public EditorTextureAccess(
             final VerifiedMemberResolver resolver,
             final EditorModelGuard modelGuard,
@@ -98,6 +135,15 @@ public final class EditorTextureAccess {
         this(resolver, modelGuard, generationSupplier, authoringCoordinator, null);
     }
 
+    /**
+     * Creates a new editor texture access instance.
+     *
+     * @param resolver resolver
+     * @param modelGuard model guard
+     * @param generationSupplier generation supplier
+     * @param authoringCoordinator authoring coordinator
+     * @param bindingSupplier binding supplier
+     */
     public EditorTextureAccess(
             final VerifiedMemberResolver resolver,
             final EditorModelGuard modelGuard,
@@ -107,6 +153,16 @@ public final class EditorTextureAccess {
         this(resolver, modelGuard, generationSupplier, authoringCoordinator, bindingSupplier, EditorImageLayers::bind);
     }
 
+    /**
+     * Creates a new editor texture access instance.
+     *
+     * @param resolver resolver
+     * @param modelGuard model guard
+     * @param generationSupplier generation supplier
+     * @param authoringCoordinator authoring coordinator
+     * @param bindingSupplier binding supplier
+     * @param imageLayersBinder image layers binder
+     */
     public EditorTextureAccess(
             final VerifiedMemberResolver resolver,
             final EditorModelGuard modelGuard,
@@ -133,14 +189,32 @@ public final class EditorTextureAccess {
         this.modeAndRestoreAccess = new EditorTextureModeAndAtlasRestoreAccess(resolver, modelGuard, authoringWriter);
     }
 
+    /**
+     * Performs bind psd texture replace lifecycle events on the active editor adapter.
+     *
+     * @param events events
+     */
     public void bindPsdTextureReplaceLifecycleEvents(final PsdTextureReplaceLifecycleEvents events) {
         this.psdCoordinator.bindLifecycleEvents(events);
     }
 
+    /**
+     * Performs bind texture atlas lifecycle events on the active editor adapter.
+     *
+     * @param events events
+     */
     public void bindTextureAtlasLifecycleEvents(final TextureAtlasLifecycleEvents events) {
         this.modeAndRestoreAccess.bindLifecycleEvents(events);
     }
 
+    /**
+     * Performs textures on the active editor adapter.
+     *
+     * @param identity identity
+     * @param source source
+     * @param model model
+     * @return textures result
+     */
     public ModelTextures textures(final String identity, final Object source, final Object model) {
         requireReadAuthorization();
         modelGuard.requireCurrent(identity, model);
@@ -161,14 +235,34 @@ public final class EditorTextureAccess {
         }
     }
 
+    /**
+     * Performs supports append texture atlas pages on the active editor adapter.
+     *
+     * @param identity identity
+     * @param model model
+     * @return supports append texture atlas pages result
+     */
     public boolean supportsAppendTextureAtlasPages(final String identity, final Object model) {
         return atlasAppendAccess.supportsAppendTextureAtlasPages(identity, model);
     }
 
+    /**
+     * Performs decode oracle snapshot on the active editor adapter.
+     *
+     * @return decode oracle snapshot result
+     */
     public Map<String, Integer> decodeOracleSnapshot() {
         return registrationBindingAccess.decodeOracleSnapshot();
     }
 
+    /**
+     * Performs observed raw image on the active editor adapter.
+     *
+     * @param after after
+     * @param affected affected
+     * @param expectedIncoming expected incoming
+     * @return observed raw image result
+     */
     public static Optional<RawImageId> observedRawImage(
             final TextureRelationsSnapshot after,
             final List<ModelImageId> affected,
@@ -176,6 +270,15 @@ public final class EditorTextureAccess {
         return EditorTexturePsdCoordinator.observedRawImage(after, affected, expectedIncoming);
     }
 
+    /**
+     * Performs replacement observation failure on the active editor adapter.
+     *
+     * @param before before
+     * @param after after
+     * @param target target
+     * @param incoming incoming
+     * @return replacement observation failure result
+     */
     public static PsdReplaceHost.Failure replacementObservationFailure(
             final TextureRelationsSnapshot before,
             final TextureRelationsSnapshot after,

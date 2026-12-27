@@ -45,6 +45,13 @@ public final class CoordinatorAuthoringWriter implements EditorAuthoringWriter {
     private final VerifiedMemberResolver resolver;
     private final Supplier<EditorAuthoringTransactionCoordinator.Binding> binding;
 
+    /**
+     * Creates a new coordinator authoring writer instance.
+     *
+     * @param coordinator coordinator
+     * @param resolver resolver
+     * @param binding binding
+     */
     public CoordinatorAuthoringWriter(
             final EditorAuthoringTransactionCoordinator coordinator,
             final VerifiedMemberResolver resolver,

@@ -21,16 +21,54 @@ import java.util.function.Supplier;
  */
 public final class EditorKeyformSelectionSupport {
 
+    /**
+     * Performs coordinate view on the active editor adapter.
+     *
+     * @param parameterGuid parameter guid
+     * @param value value
+     * @return coordinate view result
+     */
     public record CoordinateView(String parameterGuid, float value) {}
 
+    /**
+     * Performs axis view on the active editor adapter.
+     *
+     * @param parameterGuid parameter guid
+     * @param defaultValue default value
+     * @param keys keys
+     * @return axis view result
+     */
     public record AxisView(String parameterGuid, float defaultValue, List<Float> keys) {}
 
+    /**
+     * Performs cell view on the active editor adapter.
+     *
+     * @param formGuid form guid
+     * @param coordinates coordinates
+     * @return cell view result
+     */
     public record CellView(String formGuid, List<CoordinateView> coordinates) {}
 
+    /**
+     * Performs selection on the active editor adapter.
+     *
+     * @param coordinates coordinates
+     * @param formGuid form guid
+     * @param defaultFormGuid default form guid
+     * @return selection result
+     */
     public record Selection(List<CoordinateView> coordinates, String formGuid, Optional<String> defaultFormGuid) {}
 
     private EditorKeyformSelectionSupport() {}
 
+    /**
+     * Performs coordinate views on the active editor adapter.
+     *
+     * @param coordinates coordinates
+     * @param parameterGuid parameter guid
+     * @param value value
+     * @return coordinate views result
+     */
     public static <T> List<CoordinateView> coordinateViews(
             final List<T> coordinates, final Function<T, String> parameterGuid, final Function<T, Float> value) {
         return coordinates.stream()
@@ -38,6 +76,13 @@ public final class EditorKeyformSelectionSupport {
                 .toList();
     }
 
+    /**
+     * Performs to coordinates on the active editor adapter.
+     *
+     * @param coordinates coordinates
+     * @param factory factory
+     * @return to coordinates result
+     */
     public static <T> List<T> toCoordinates(
             final List<CoordinateView> coordinates, final BiFunction<String, Float, T> factory) {
         return coordinates.stream()
@@ -45,6 +90,13 @@ public final class EditorKeyformSelectionSupport {
                 .toList();
     }
 
+    /**
+     * Performs tuple on the active editor adapter.
+     *
+     * @param coordinates coordinates
+     * @param duplicateDimensionMessage duplicate dimension message
+     * @return tuple result
+     */
     public static Map<String, Float> tuple(
             final List<CoordinateView> coordinates, final String duplicateDimensionMessage) {
         final Map<String, Float> result = new HashMap<>();
@@ -56,6 +108,17 @@ public final class EditorKeyformSelectionSupport {
         return Map.copyOf(result);
     }
 
+    /**
+     * Performs select on the active editor adapter.
+     *
+     * @param axes axes
+     * @param cells cells
+     * @param morphFormGuids morph form guids
+     * @param requested requested
+     * @param objectLabel object label
+     * @param rejectEmptyAxes reject empty axes
+     * @return select result
+     */
     public static Selection select(
             final List<AxisView> axes,
             final List<CellView> cells,
@@ -107,6 +170,14 @@ public final class EditorKeyformSelectionSupport {
                 normalized, target.formGuid(), optionalDefaultFormGuid(axes, cellsByTuple, rejectEmptyAxes));
     }
 
+    /**
+     * Performs optional default form guid on the active editor adapter.
+     *
+     * @param axes axes
+     * @param cells cells
+     * @param rejectEmptyAxes reject empty axes
+     * @return optional default form guid result
+     */
     public static Optional<String> optionalDefaultFormGuid(
             final List<AxisView> axes, final List<CellView> cells, final boolean rejectEmptyAxes) {
         if (rejectEmptyAxes && axes.isEmpty()) {
@@ -121,6 +192,14 @@ public final class EditorKeyformSelectionSupport {
         return optionalDefaultFormGuid(axes, cellsByTuple, rejectEmptyAxes);
     }
 
+    /**
+     * Performs optional default form guid on the active editor adapter.
+     *
+     * @param axes axes
+     * @param cellsByTuple cells by tuple
+     * @param rejectEmptyAxes reject empty axes
+     * @return optional default form guid result
+     */
     public static Optional<String> optionalDefaultFormGuid(
             final List<AxisView> axes,
             final Map<Map<String, Float>, CellView> cellsByTuple,
@@ -139,10 +218,24 @@ public final class EditorKeyformSelectionSupport {
         return base == null ? Optional.empty() : Optional.of(base.formGuid());
     }
 
+    /**
+     * Performs is default form on the active editor adapter.
+     *
+     * @param defaultFormGuid default form guid
+     * @param formGuid form guid
+     * @return is default form result
+     */
     public static boolean isDefaultForm(final Optional<String> defaultFormGuid, final String formGuid) {
         return defaultFormGuid.map(formGuid::equals).orElse(false);
     }
 
+    /**
+     * Performs require not default form on the active editor adapter.
+     *
+     * @param defaultFormGuid default form guid
+     * @param formGuid form guid
+     * @param message message
+     */
     public static void requireNotDefaultForm(
             final Optional<String> defaultFormGuid, final String formGuid, final String message) {
         if (isDefaultForm(defaultFormGuid, formGuid)) {
@@ -150,6 +243,16 @@ public final class EditorKeyformSelectionSupport {
         }
     }
 
+    /**
+     * Performs native form on the active editor adapter.
+     *
+     * @param resolver resolver
+     * @param source source
+     * @param keyformsAlias keyforms alias
+     * @param formGuid form guid
+     * @param stale stale
+     * @return native form result
+     */
     public static Object nativeForm(
             final VerifiedMemberResolver resolver,
             final Object source,
@@ -177,6 +280,17 @@ public final class EditorKeyformSelectionSupport {
         return found;
     }
 
+    /**
+     * Performs native forms on the active editor adapter.
+     *
+     * @param resolver resolver
+     * @param currentSource current source
+     * @param source source
+     * @param keyformsAlias keyforms alias
+     * @param filterByGrid filter by grid
+     * @param stale stale
+     * @return native forms result
+     */
     public static Map<String, Object> nativeForms(
             final VerifiedMemberResolver resolver,
             final Supplier<Object> currentSource,
@@ -190,6 +304,16 @@ public final class EditorKeyformSelectionSupport {
         return nativeForms(resolver, source, keyformsAlias, filterByGrid, stale);
     }
 
+    /**
+     * Performs native forms on the active editor adapter.
+     *
+     * @param resolver resolver
+     * @param source source
+     * @param keyformsAlias keyforms alias
+     * @param filterByGrid filter by grid
+     * @param stale stale
+     * @return native forms result
+     */
     public static Map<String, Object> nativeForms(
             final VerifiedMemberResolver resolver,
             final Object source,
@@ -221,6 +345,17 @@ public final class EditorKeyformSelectionSupport {
         return result;
     }
 
+    /**
+     * Performs require form identities on the active editor adapter.
+     *
+     * @param resolver resolver
+     * @param currentSource current source
+     * @param source source
+     * @param keyformsAlias keyforms alias
+     * @param filterByGrid filter by grid
+     * @param expected expected
+     * @param stale stale
+     */
     public static void requireFormIdentities(
             final VerifiedMemberResolver resolver,
             final Supplier<Object> currentSource,
@@ -237,6 +372,15 @@ public final class EditorKeyformSelectionSupport {
         }
     }
 
+    /**
+     * Performs require write authorized on the active editor adapter.
+     *
+     * @param resolver resolver
+     * @param adapterSliceId adapter slice id
+     * @param capabilityId capability id
+     * @param requiredAliases required aliases
+     * @param unavailableMessage unavailable message
+     */
     public static void requireWriteAuthorized(
             final VerifiedMemberResolver resolver,
             final String adapterSliceId,
@@ -249,6 +393,13 @@ public final class EditorKeyformSelectionSupport {
         }
     }
 
+    /**
+     * Performs require unit color on the active editor adapter.
+     *
+     * @param color color
+     * @param name name
+     * @return require unit color result
+     */
     public static Color requireUnitColor(final Color color, final String name) {
         Objects.requireNonNull(color, name);
         if (!(color.red() >= 0.0f && color.red() <= 1.0f)
@@ -260,6 +411,15 @@ public final class EditorKeyformSelectionSupport {
         return color;
     }
 
+    /**
+     * Performs set native color on the active editor adapter.
+     *
+     * @param resolver resolver
+     * @param colorAlias color alias
+     * @param target target
+     * @param color color
+     * @param nullColorMessage null color message
+     */
     public static void setNativeColor(
             final VerifiedMemberResolver resolver,
             final String colorAlias,

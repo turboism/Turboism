@@ -24,6 +24,13 @@ import java.util.Optional;
 /** Exact-version Editor read projection for ArtMesh, Deformer, and Glue object state. */
 public final class EditorObjectReadCore extends EditorObjectReadProjectionSupport {
 
+    /**
+     * Creates a new editor object read core instance.
+     *
+     * @param resolver resolver
+     * @param currentGuard current guard
+     * @param evaluatedJoin evaluated join
+     */
     public EditorObjectReadCore(
             final VerifiedMemberResolver resolver,
             final EditorCurrentGuard currentGuard,
@@ -31,6 +38,14 @@ public final class EditorObjectReadCore extends EditorObjectReadProjectionSuppor
         this(resolver, currentGuard, evaluatedJoin, null);
     }
 
+    /**
+     * Creates a new editor object read core instance.
+     *
+     * @param resolver resolver
+     * @param currentGuard current guard
+     * @param evaluatedJoin evaluated join
+     * @param lazyPublish lazy publish
+     */
     public EditorObjectReadCore(
             final VerifiedMemberResolver resolver,
             final EditorCurrentGuard currentGuard,
@@ -39,6 +54,15 @@ public final class EditorObjectReadCore extends EditorObjectReadProjectionSuppor
         this(resolver, currentGuard, evaluatedJoin, lazyPublish, null);
     }
 
+    /**
+     * Creates a new editor object read core instance.
+     *
+     * @param resolver resolver
+     * @param currentGuard current guard
+     * @param evaluatedJoin evaluated join
+     * @param lazyPublish lazy publish
+     * @param coordinator coordinator
+     */
     public EditorObjectReadCore(
             final VerifiedMemberResolver resolver,
             final EditorCurrentGuard currentGuard,
@@ -65,6 +89,7 @@ public final class EditorObjectReadCore extends EditorObjectReadProjectionSuppor
      * Opens a thread-confined read-snapshot scope for synchronous read projections on the calling
      * thread. Nested scopes stack and close independently; any write invalidates cached snapshots
      * immediately.
+     * @return open read snapshot scope result
      */
     public ReadSnapshotScope openReadSnapshotScope() {
         final ExplicitScope parent = explicitScope.get();
@@ -109,6 +134,7 @@ public final class EditorObjectReadCore extends EditorObjectReadProjectionSuppor
         return coordinator != null && coordinator.sourceBatchActive();
     }
 
+    /** Performs require authorized on the active editor adapter. */
     public void requireAuthorized() {
         if (!resolver.authorizesFeature(
                 EditorObjectReadSelectorContract.ADAPTER_SLICE_ID,
@@ -119,6 +145,7 @@ public final class EditorObjectReadCore extends EditorObjectReadProjectionSuppor
         }
     }
 
+    /** Performs require clip mask read authorized on the active editor adapter. */
     public void requireClipMaskReadAuthorized() {
         if (!resolver.authorizesFeature(
                         EditorObjectReadSelectorContract.ADAPTER_SLICE_ID,
@@ -157,6 +184,12 @@ public final class EditorObjectReadCore extends EditorObjectReadProjectionSuppor
         return texturePixels(source, false);
     }
 
+    /**
+     * Performs texture thumbnail on the active editor adapter.
+     *
+     * @param source source
+     * @return texture thumbnail result
+     */
     public Optional<TexturePixels> textureThumbnail(final Object source) {
         return texturePixels(source, true);
     }
@@ -245,7 +278,13 @@ public final class EditorObjectReadCore extends EditorObjectReadProjectionSuppor
         return width >= 1 && height >= 1 && (long) width * (long) height <= MAX_TEXTURE_PIXELS;
     }
 
-    /** Reads ARGB pixels from a native CImageResource using verified writable-image selectors. */
+    /**
+     * Reads ARGB pixels from a native CImageResource using verified writable-image selectors.
+     *
+     * @param resolver resolver
+     * @param resource resource
+     * @return read image resource pixels result
+     */
     public static Optional<TexturePixels> readImageResourcePixels(
             final VerifiedMemberResolver resolver, final Object resource) {
         if (resource == null) {
@@ -267,13 +306,24 @@ public final class EditorObjectReadCore extends EditorObjectReadProjectionSuppor
         return Optional.of(new TexturePixels(width, height, argb));
     }
 
-    /** Resolves the host's default CachedImageParam instance for read-only cache queries. */
+    /**
+     * Resolves the host's default CachedImageParam instance for read-only cache queries.
+     *
+     * @param resolver resolver
+     * @return default cached image param result
+     */
     public static Object defaultCachedImageParam(final VerifiedMemberResolver resolver) {
         return resolver.invoke(
                 CACHED_IMAGE_PARAM_DEFAULT_ALIAS, resolver.readStaticField(CACHED_IMAGE_PARAM_COMPANION_ALIAS));
     }
 
-    /** Extracts the CImageResource from a CCachedImage using verified selectors. */
+    /**
+     * Extracts the CImageResource from a CCachedImage using verified selectors.
+     *
+     * @param resolver resolver
+     * @param cached cached
+     * @return cached image resource result
+     */
     public static Object cachedImageResource(final VerifiedMemberResolver resolver, final Object cached) {
         return cached == null ? null : resolver.invoke(CACHED_IMAGE_RESOURCE_ALIAS, cached);
     }
@@ -397,6 +447,14 @@ public final class EditorObjectReadCore extends EditorObjectReadProjectionSuppor
         return projected;
     }
 
+    /**
+     * Performs glue refs on the active editor adapter.
+     *
+     * @param identity identity
+     * @param source source
+     * @param model model
+     * @return glue refs result
+     */
     public List<GlueRef> glueRefs(final String identity, final Object source, final Object model) {
         final ReadSnapshotState scope = activeReadSnapshot(identity, source, model);
         if (scope != null && scope.glueRefs != null) {
@@ -418,6 +476,11 @@ public final class EditorObjectReadCore extends EditorObjectReadProjectionSuppor
         return projected;
     }
 
+    /**
+     * Performs read snapshot scope on the active editor adapter.
+     *
+     * @return read snapshot scope result
+     */
     public interface ReadSnapshotScope extends dev.turboism.sdk.cubism.model.CubismModel.ReadScope {
         @Override
         void close();
@@ -425,9 +488,17 @@ public final class EditorObjectReadCore extends EditorObjectReadProjectionSuppor
 
     record BatchMeshes(ArtMeshSnapshot snapshot, List<ObjectRef> objects) {}
 
+    /**
+     * Performs kind on the active editor adapter.
+     *
+     * @return kind result
+     */
     public enum Kind {
+        /** Internal adapter constant for art mesh. */
         ART_MESH("ArtMesh"),
+        /** Internal adapter constant for warp. */
         WARP("Warp Deformer"),
+        /** Internal adapter constant for rotation. */
         ROTATION("Rotation Deformer");
         final String label;
 
@@ -436,12 +507,43 @@ public final class EditorObjectReadCore extends EditorObjectReadProjectionSuppor
         }
     }
 
+    /**
+     * Performs object ref on the active editor adapter.
+     *
+     * @param id id
+     * @param source source
+     * @param instance instance
+     * @return object ref result
+     */
     public record ObjectRef(String id, Object source, Object instance) {}
 
+    /**
+     * Performs deformer ref on the active editor adapter.
+     *
+     * @param id id
+     * @param source source
+     * @param instance instance
+     * @param kind kind
+     * @return deformer ref result
+     */
     public record DeformerRef(String id, Object source, Object instance, Kind kind) {}
 
+    /**
+     * Performs glue ref on the active editor adapter.
+     *
+     * @param id id
+     * @param source source
+     * @return glue ref result
+     */
     public record GlueRef(String id, Object source) {}
 
+    /**
+     * Performs art path ref on the active editor adapter.
+     *
+     * @param id id
+     * @param source source
+     * @return art path ref result
+     */
     public record ArtPathRef(String id, Object source) {}
 
     record ArtMeshSnapshot(List<?> sources, IdentityHashMap<Object, Object> instancesBySource) {
@@ -518,8 +620,20 @@ public final class EditorObjectReadCore extends EditorObjectReadProjectionSuppor
         }
     }
 
+    /**
+     * Performs named source on the active editor adapter.
+     *
+     * @param id id
+     * @param source source
+     * @return named source result
+     */
     public record NamedSource(String id, Object source) {}
 
+    /**
+     * Performs read snapshot state on the active editor adapter.
+     *
+     * @return read snapshot state result
+     */
     public static final class ReadSnapshotState {
         String boundIdentity;
         Object boundModelSource;
@@ -718,6 +832,13 @@ public final class EditorObjectReadCore extends EditorObjectReadProjectionSuppor
             return artMeshIdsByGuidObject;
         }
 
+        /**
+         * Performs cached on the active editor adapter.
+         *
+         * @return cached result
+         * @param key key
+         * @param supplier supplier
+         */
         @SuppressWarnings("unchecked")
         public <T> T cached(final Object key, final java.util.function.Supplier<T> supplier) {
             T value = (T) customCache.get(key);
@@ -728,7 +849,7 @@ public final class EditorObjectReadCore extends EditorObjectReadProjectionSuppor
             return value;
         }
 
-        public List<EditorAliasAccess.AliasBinding> aliasBindings(
+        List<EditorAliasAccess.AliasBinding> aliasBindings(
                 final java.util.function.Supplier<List<EditorAliasAccess.AliasBinding>> supplier) {
             if (aliasBindings == null) {
                 aliasBindings = supplier.get();
@@ -736,7 +857,7 @@ public final class EditorObjectReadCore extends EditorObjectReadProjectionSuppor
             return aliasBindings;
         }
 
-        public IdentityHashMap<Object, EditorAliasAccess.AliasBinding> aliasBindingBySource(
+        IdentityHashMap<Object, EditorAliasAccess.AliasBinding> aliasBindingBySource(
                 final java.util.function.Supplier<List<EditorAliasAccess.AliasBinding>> supplier) {
             if (aliasBindingBySource == null) {
                 final List<EditorAliasAccess.AliasBinding> bindings = aliasBindings(supplier);
@@ -750,7 +871,7 @@ public final class EditorObjectReadCore extends EditorObjectReadProjectionSuppor
             return aliasBindingBySource;
         }
 
-        public Map<AliasId, EditorAliasAccess.AliasBinding> aliasBindingById(
+        Map<AliasId, EditorAliasAccess.AliasBinding> aliasBindingById(
                 final java.util.function.Supplier<List<EditorAliasAccess.AliasBinding>> supplier) {
             if (aliasBindingById == null) {
                 final List<EditorAliasAccess.AliasBinding> bindings = aliasBindings(supplier);

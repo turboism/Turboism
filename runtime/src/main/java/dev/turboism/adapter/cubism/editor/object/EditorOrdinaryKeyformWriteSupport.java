@@ -9,6 +9,14 @@ import java.util.Set;
 
 /** Metadata queries only: never resolves/invokes a host member or starts a transaction. */
 public final class EditorOrdinaryKeyformWriteSupport {
+    /**
+     * Performs read on the active editor adapter.
+     *
+     * @param resolver resolver
+     * @param kind kind
+     * @param coordinatorPresent coordinator present
+     * @return read result
+     */
     public static OrdinaryKeyformWriteSupport read(
             VerifiedMemberResolver resolver, EditorObjectReadCore.Kind kind, boolean coordinatorPresent) {
         String capability;
@@ -108,6 +116,13 @@ public final class EditorOrdinaryKeyformWriteSupport {
                 operations);
     }
 
+    /**
+     * Performs read art path on the active editor adapter.
+     *
+     * @param resolver resolver
+     * @param coordinatorPresent coordinator present
+     * @return read art path result
+     */
     public static OrdinaryKeyformWriteSupport readArtPath(VerifiedMemberResolver resolver, boolean coordinatorPresent) {
         final boolean writer = resolver.authorizesFeature(
                 EditorArtPathKeyformSelectorContract.ADAPTER_SLICE_ID,
@@ -141,6 +156,13 @@ public final class EditorOrdinaryKeyformWriteSupport {
                 operations);
     }
 
+    /**
+     * Performs read glue on the active editor adapter.
+     *
+     * @param resolver resolver
+     * @param coordinatorPresent coordinator present
+     * @return read glue result
+     */
     public static OrdinaryKeyformWriteSupport readGlue(VerifiedMemberResolver resolver, boolean coordinatorPresent) {
         final boolean writer = resolver.authorizesFeature(
                 EditorGlueKeyformSelectorContract.ADAPTER_SLICE_ID,

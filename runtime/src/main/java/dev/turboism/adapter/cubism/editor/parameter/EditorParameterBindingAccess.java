@@ -40,24 +40,76 @@ public final class EditorParameterBindingAccess implements ParameterBindingOpera
     private static final String BLEND_AUTHORING_LABEL = "Open blend authoring";
     private static final String STALE_BLEND_SOURCE = "Blend source identity changed.";
 
+    /**
+     * Performs current guard on the active editor adapter.
+     *
+     * @return current guard result
+     */
     @FunctionalInterface
     public interface CurrentGuard {
+        /**
+         * Performs require current on the active editor adapter.
+         *
+         * @param identity identity
+         * @param model model
+         */
         void requireCurrent(String identity, Object model);
     }
 
+    /**
+     * Performs binding reader on the active editor adapter.
+     *
+     * @return binding reader result
+     */
     @FunctionalInterface
     public interface BindingReader {
+        /**
+         * Performs read on the active editor adapter.
+         *
+         * @param identity identity
+         * @param source source
+         * @param model model
+         * @param parameterId parameter id
+         * @param target target
+         * @return read result
+         */
         List<ParameterBinding> read(
                 String identity, Object source, Object model, ParameterId parameterId, ParameterBindingTarget target);
     }
 
+    /**
+     * Performs target lookup on the active editor adapter.
+     *
+     * @return target lookup result
+     */
     @FunctionalInterface
     public interface TargetLookup {
+        /**
+         * Performs find on the active editor adapter.
+         *
+         * @param identity identity
+         * @param source source
+         * @param model model
+         * @param target target
+         * @return find result
+         */
         Object find(String identity, Object source, Object model, ParameterBindingTarget target);
     }
 
+    /**
+     * Performs parameter source lookup on the active editor adapter.
+     *
+     * @return parameter source lookup result
+     */
     @FunctionalInterface
     public interface ParameterSourceLookup {
+        /**
+         * Performs find on the active editor adapter.
+         *
+         * @param model model
+         * @param parameterId parameter id
+         * @return find result
+         */
         Object find(Object model, ParameterId parameterId);
     }
 
@@ -76,6 +128,22 @@ public final class EditorParameterBindingAccess implements ParameterBindingOpera
     private final Supplier<EditorAuthoringTransactionCoordinator.Binding> authoringBinding;
     private final EditorAuthoringWriter writer;
 
+    /**
+     * Creates a new editor parameter binding access instance.
+     *
+     * @param resolver resolver
+     * @param identity identity
+     * @param modelSource model source
+     * @param model model
+     * @param parameterId parameter id
+     * @param currentGuard current guard
+     * @param bindingReader binding reader
+     * @param targetLookup target lookup
+     * @param parameterSourceLookup parameter source lookup
+     * @param coordinator coordinator
+     * @param authoringBinding authoring binding
+     * @param writer writer
+     */
     public EditorParameterBindingAccess(
             final VerifiedMemberResolver resolver,
             final String identity,

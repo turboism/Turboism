@@ -12,11 +12,18 @@ import java.util.regex.Pattern;
  */
 public final class InspectorIdRules {
 
+    /** Internal adapter constant for cubism 42 target version. */
     public static final int CUBISM_42_TARGET_VERSION = 4_020_000;
 
     private static final Pattern AVAILABLE_CHARS = Pattern.compile("^[0-9a-zA-Z_@]+$");
     private static final Pattern DEPRECATED_CHARS = Pattern.compile("[ -/:-?\\[-^`{-~]");
 
+    /**
+     * Performs is valid cubism id on the active editor adapter.
+     *
+     * @param id id
+     * @return is valid cubism id result
+     */
     public static boolean isValidCubismId(final String id) {
         return id.length() < 64
                 && AVAILABLE_CHARS.matcher(id).matches()

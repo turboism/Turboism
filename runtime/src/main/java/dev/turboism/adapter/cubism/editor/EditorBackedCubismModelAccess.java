@@ -912,6 +912,11 @@ public final class EditorBackedCubismModelAccess extends EditorModelParameterSup
         nativeControlAppearanceAccess.setNativeLabelColor(target, color);
     }
 
+    /**
+     * Performs selected object ids on the active editor adapter.
+     *
+     * @return selected object ids result
+     */
     public List<String> selectedObjectIds() {
         if (!resolver.authorizesFeature(
                 EditorEditSelectionSelectorContract.ADAPTER_SLICE_ID,

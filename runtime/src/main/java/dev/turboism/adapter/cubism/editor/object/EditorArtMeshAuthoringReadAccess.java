@@ -20,10 +20,22 @@ import java.util.List;
 public final class EditorArtMeshAuthoringReadAccess {
     private final EditorAuthoringGridReader gridReader;
 
+    /**
+     * Creates a new editor art mesh authoring read access instance.
+     *
+     * @param resolver resolver
+     */
     public EditorArtMeshAuthoringReadAccess(final VerifiedMemberResolver resolver) {
         this.gridReader = new EditorAuthoringGridReader(resolver);
     }
 
+    /**
+     * Performs read on the active editor adapter.
+     *
+     * @param id id
+     * @param source source
+     * @return read result
+     */
     public ArtMeshAuthoringSnapshot read(final ArtMeshId id, final Object source) {
         EditorAuthoringGridReader.requireEditorThread("stored authoring reads require the Editor thread");
         gridReader.requireAuthorized(

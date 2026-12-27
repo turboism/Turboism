@@ -56,6 +56,17 @@ public final class EditorArtMeshKeyformAccess implements ArtMeshKeyform {
     private final Runnable requireTransaction;
     private final EditorKeyformWriter writer;
 
+    /**
+     * Performs open on the active editor adapter.
+     *
+     * @param resolver resolver
+     * @param id id
+     * @param currentSource current source
+     * @param coordinates coordinates
+     * @param requireTransaction require transaction
+     * @param writer writer
+     * @return open result
+     */
     public static ArtMeshKeyform open(
             final VerifiedMemberResolver resolver,
             final ArtMeshId id,
@@ -66,6 +77,18 @@ public final class EditorArtMeshKeyformAccess implements ArtMeshKeyform {
         return open(resolver, id, currentSource, null, coordinates, requireTransaction, writer);
     }
 
+    /**
+     * Performs open on the active editor adapter.
+     *
+     * @param resolver resolver
+     * @param id id
+     * @param currentSource current source
+     * @param modelSource model source
+     * @param coordinates coordinates
+     * @param requireTransaction require transaction
+     * @param writer writer
+     * @return open result
+     */
     public static ArtMeshKeyform open(
             final VerifiedMemberResolver resolver,
             final ArtMeshId id,
@@ -81,6 +104,17 @@ public final class EditorArtMeshKeyformAccess implements ArtMeshKeyform {
                         resolver, id, currentSource, modelSource, input, requireTransaction, writer));
     }
 
+    /**
+     * Performs write batch on the active editor adapter.
+     *
+     * @param resolver resolver
+     * @param id id
+     * @param currentSource current source
+     * @param expected expected
+     * @param edits edits
+     * @param requireTransaction require transaction
+     * @param writer writer
+     */
     public static void writeBatch(
             final VerifiedMemberResolver resolver,
             final ArtMeshId id,
@@ -92,6 +126,18 @@ public final class EditorArtMeshKeyformAccess implements ArtMeshKeyform {
         writeBatch(resolver, id, currentSource, null, expected, edits, requireTransaction, writer);
     }
 
+    /**
+     * Performs write batch on the active editor adapter.
+     *
+     * @param resolver resolver
+     * @param id id
+     * @param currentSource current source
+     * @param modelSource model source
+     * @param expected expected
+     * @param edits edits
+     * @param requireTransaction require transaction
+     * @param writer writer
+     */
     public static void writeBatch(
             final VerifiedMemberResolver resolver,
             final ArtMeshId id,
@@ -133,6 +179,18 @@ public final class EditorArtMeshKeyformAccess implements ArtMeshKeyform {
                 writer);
     }
 
+    /**
+     * Performs write combined on the active editor adapter.
+     *
+     * @param resolver resolver
+     * @param id id
+     * @param currentSource current source
+     * @param expected expected
+     * @param positions positions
+     * @param drawOrders draw orders
+     * @param requireTransaction require transaction
+     * @param writer writer
+     */
     public static void writeCombined(
             final VerifiedMemberResolver resolver,
             final ArtMeshId id,
@@ -145,6 +203,19 @@ public final class EditorArtMeshKeyformAccess implements ArtMeshKeyform {
         writeCombined(resolver, id, currentSource, null, expected, positions, drawOrders, requireTransaction, writer);
     }
 
+    /**
+     * Performs write combined on the active editor adapter.
+     *
+     * @param resolver resolver
+     * @param id id
+     * @param currentSource current source
+     * @param modelSource model source
+     * @param expected expected
+     * @param positions positions
+     * @param drawOrders draw orders
+     * @param requireTransaction require transaction
+     * @param writer writer
+     */
     public static void writeCombined(
             final VerifiedMemberResolver resolver,
             final ArtMeshId id,
@@ -213,6 +284,17 @@ public final class EditorArtMeshKeyformAccess implements ArtMeshKeyform {
                 writer);
     }
 
+    /**
+     * Performs write orders on the active editor adapter.
+     *
+     * @param resolver resolver
+     * @param id id
+     * @param currentSource current source
+     * @param expected expected
+     * @param edits edits
+     * @param requireTransaction require transaction
+     * @param writer writer
+     */
     public static void writeOrders(
             final VerifiedMemberResolver resolver,
             final ArtMeshId id,
@@ -224,6 +306,18 @@ public final class EditorArtMeshKeyformAccess implements ArtMeshKeyform {
         writeOrders(resolver, id, currentSource, null, expected, edits, requireTransaction, writer);
     }
 
+    /**
+     * Performs write orders on the active editor adapter.
+     *
+     * @param resolver resolver
+     * @param id id
+     * @param currentSource current source
+     * @param modelSource model source
+     * @param expected expected
+     * @param edits edits
+     * @param requireTransaction require transaction
+     * @param writer writer
+     */
     public static void writeOrders(
             final VerifiedMemberResolver resolver,
             final ArtMeshId id,
@@ -265,6 +359,17 @@ public final class EditorArtMeshKeyformAccess implements ArtMeshKeyform {
                 writer);
     }
 
+    /**
+     * Performs write values on the active editor adapter.
+     *
+     * @param resolver resolver
+     * @param id id
+     * @param currentSource current source
+     * @param expected expected
+     * @param edits edits
+     * @param requireTransaction require transaction
+     * @param writer writer
+     */
     public static void writeValues(
             final VerifiedMemberResolver resolver,
             final ArtMeshId id,
@@ -276,6 +381,18 @@ public final class EditorArtMeshKeyformAccess implements ArtMeshKeyform {
         writeValues(resolver, id, currentSource, null, expected, edits, requireTransaction, writer);
     }
 
+    /**
+     * Performs write values on the active editor adapter.
+     *
+     * @param resolver resolver
+     * @param id id
+     * @param currentSource current source
+     * @param modelSource model source
+     * @param expected expected
+     * @param edits edits
+     * @param requireTransaction require transaction
+     * @param writer writer
+     */
     public static void writeValues(
             final VerifiedMemberResolver resolver,
             final ArtMeshId id,
@@ -886,7 +1003,12 @@ public final class EditorArtMeshKeyformAccess implements ArtMeshKeyform {
                 .orElseThrow(EditorArtMeshKeyformAccess::stale);
     }
 
-    /** Strict exact-default base form selector reserved for morph-domain validation. */
+    /**
+     * Strict exact-default base form selector reserved for morph-domain validation.
+     *
+     * @param snapshot snapshot
+     * @return select morph domain base result
+     */
     public static String selectMorphDomainBase(final ArtMeshAuthoringSnapshot snapshot) {
         final Map<String, Float> defaults = new HashMap<>();
         for (final var axis : snapshot.axes()) {
@@ -945,6 +1067,13 @@ public final class EditorArtMeshKeyformAccess implements ArtMeshKeyform {
         return EditorKeyformSelectionSupport.toCoordinates(coordinates, Coordinate::new);
     }
 
+    /**
+     * Performs same layout on the active editor adapter.
+     *
+     * @param before before
+     * @param after after
+     * @return same layout result
+     */
     public static boolean sameLayout(final ArtMeshAuthoringSnapshot before, final ArtMeshAuthoringSnapshot after) {
         return before.artMeshId().equals(after.artMeshId())
                 && before.sourceGuid().equals(after.sourceGuid())

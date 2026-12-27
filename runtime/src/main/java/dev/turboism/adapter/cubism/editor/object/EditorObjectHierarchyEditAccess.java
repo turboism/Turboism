@@ -56,6 +56,14 @@ public final class EditorObjectHierarchyEditAccess extends EditorObjectCreationS
      * @param replacementName the name to apply
      */
     public record RenameTarget(String id, Object source, String expectedName, String replacementName) {
+        /**
+         * Creates a new rename target instance.
+         *
+         * @param id id
+         * @param source source
+         * @param expectedName expected name
+         * @param replacementName replacement name
+         */
         public RenameTarget {
             Objects.requireNonNull(id, "id");
             Objects.requireNonNull(source, "source");
@@ -64,7 +72,20 @@ public final class EditorObjectHierarchyEditAccess extends EditorObjectCreationS
         }
     }
 
+    /**
+     * Performs created source on the active editor adapter.
+     *
+     * @param id id
+     * @param source source
+     * @return created source result
+     */
     public record CreatedSource(String id, Object source) {
+        /**
+         * Creates a new created source instance.
+         *
+         * @param id id
+         * @param source source
+         */
         public CreatedSource {
             if (id == null || id.isBlank()) {
                 throw new IllegalArgumentException("id must not be blank");
@@ -73,10 +94,24 @@ public final class EditorObjectHierarchyEditAccess extends EditorObjectCreationS
         }
     }
 
+    /**
+     * Creates a new editor object hierarchy edit access instance.
+     *
+     * @param resolver resolver
+     * @param currentGuard current guard
+     */
     public EditorObjectHierarchyEditAccess(final VerifiedMemberResolver resolver, final EditorModelGuard currentGuard) {
         this(resolver, currentGuard, null, null);
     }
 
+    /**
+     * Creates a new editor object hierarchy edit access instance.
+     *
+     * @param resolver resolver
+     * @param currentGuard current guard
+     * @param authoringCoordinator authoring coordinator
+     * @param authoringBinding authoring binding
+     */
     public EditorObjectHierarchyEditAccess(
             final VerifiedMemberResolver resolver,
             final EditorModelGuard currentGuard,
@@ -112,6 +147,17 @@ public final class EditorObjectHierarchyEditAccess extends EditorObjectCreationS
     // create
     // ------------------------------------------------------------------
 
+    /**
+     * Performs create part source on the active editor adapter.
+     *
+     * @param identity identity
+     * @param modelSource model source
+     * @param model model
+     * @param requestedName requested name
+     * @param parentSource parent source
+     * @param index index
+     * @return create part source result
+     */
     public CreatedSource createPartSource(
             final String identity,
             final Object modelSource,
@@ -171,6 +217,17 @@ public final class EditorObjectHierarchyEditAccess extends EditorObjectCreationS
         return new CreatedSource(id, created);
     }
 
+    /**
+     * Performs create glue source on the active editor adapter.
+     *
+     * @param identity identity
+     * @param modelSource model source
+     * @param model model
+     * @param requestedName requested name
+     * @param drawableASource drawable a source
+     * @param drawableBSource drawable b source
+     * @return create glue source result
+     */
     public CreatedSource createGlueSource(
             final String identity,
             final Object modelSource,
@@ -182,6 +239,18 @@ public final class EditorObjectHierarchyEditAccess extends EditorObjectCreationS
                 identity, modelSource, model, requestedName, drawableASource, drawableBSource, List.of());
     }
 
+    /**
+     * Performs create glue source on the active editor adapter.
+     *
+     * @param identity identity
+     * @param modelSource model source
+     * @param model model
+     * @param requestedName requested name
+     * @param drawableASource drawable a source
+     * @param drawableBSource drawable b source
+     * @param vertexBindings vertex bindings
+     * @return create glue source result
+     */
     public CreatedSource createGlueSource(
             final String identity,
             final Object modelSource,
@@ -253,6 +322,16 @@ public final class EditorObjectHierarchyEditAccess extends EditorObjectCreationS
         return new CreatedSource(id, created);
     }
 
+    /**
+     * Performs create part sources on the active editor adapter.
+     *
+     * @param identity identity
+     * @param modelSource model source
+     * @param model model
+     * @param requestedNames requested names
+     * @param parentSource parent source
+     * @return create part sources result
+     */
     public List<CreatedSource> createPartSources(
             final String identity,
             final Object modelSource,
@@ -312,6 +391,15 @@ public final class EditorObjectHierarchyEditAccess extends EditorObjectCreationS
         return List.copyOf(created);
     }
 
+    /**
+     * Performs create art mesh sources on the active editor adapter.
+     *
+     * @param identity identity
+     * @param modelSource model source
+     * @param model model
+     * @param requested requested
+     * @return create art mesh sources result
+     */
     public List<CreatedSource> createArtMeshSources(
             final String identity,
             final Object modelSource,
@@ -374,6 +462,19 @@ public final class EditorObjectHierarchyEditAccess extends EditorObjectCreationS
         return List.copyOf(created);
     }
 
+    /**
+     * Performs create art mesh source on the active editor adapter.
+     *
+     * @param identity identity
+     * @param modelSource model source
+     * @param model model
+     * @param requestedName requested name
+     * @param parentSource parent source
+     * @param parentIsDeformer parent is deformer
+     * @param index index
+     * @param geometry geometry
+     * @return create art mesh source result
+     */
     public CreatedSource createArtMeshSource(
             final String identity,
             final Object modelSource,
@@ -395,6 +496,20 @@ public final class EditorObjectHierarchyEditAccess extends EditorObjectCreationS
                 Objects.requireNonNull(geometry, "geometry").positions());
     }
 
+    /**
+     * Performs create art mesh source on the active editor adapter.
+     *
+     * @param identity identity
+     * @param modelSource model source
+     * @param model model
+     * @param requestedName requested name
+     * @param parentSource parent source
+     * @param parentIsDeformer parent is deformer
+     * @param index index
+     * @param geometry geometry
+     * @param defaultPositions default positions
+     * @return create art mesh source result
+     */
     public CreatedSource createArtMeshSource(
             final String identity,
             final Object modelSource,
@@ -464,6 +579,11 @@ public final class EditorObjectHierarchyEditAccess extends EditorObjectCreationS
     /**
      * Headlessly creates a Hit-Test ArtMesh backed by {@code CModelImageGuid.EMPTY_MODEL_IMAGE}
      * inside a single native {@code GroupUndo} transaction without touching UI selection or dialogs.
+     * @param identity identity
+     * @param modelSource model source
+     * @param model model
+     * @param request request
+     * @return create hit test art mesh source result
      */
     public CreatedSource createHitTestArtMeshSource(
             final String identity,

@@ -1,8 +1,10 @@
-package dev.turboism.adapter.cubism.editor.warp;
+package dev.turboism.adapter.cubism.editor.artmesh;
 
 import static dev.turboism.sdk.cubism.transaction.AuthoringTransactionOutcome.*;
 import static org.junit.jupiter.api.Assertions.*;
 
+import dev.turboism.adapter.cubism.editor.warp.EditorArtMeshMorphFixture;
+import dev.turboism.sdk.cubism.id.ArtMeshId;
 import dev.turboism.sdk.cubism.model.Point2;
 import java.util.List;
 import java.util.function.Consumer;
@@ -21,7 +23,7 @@ class EditorArtMeshMorphTransactionTest {
     @Test
     void createWriteCreateWriteCommitsOneEntryAndNativeRedoRestoresMembershipAndAbsoluteValues() throws Exception {
         onEdt(f -> {
-            final var before = f.state();
+            final var before = state(f);
             final var result = f.transaction(() -> {
                 f.create(1f).setPositions(U);
                 // Interior creation must interpolate base -> existing U, not use U-B as a stored value.
@@ -36,18 +38,18 @@ class EditorArtMeshMorphTransactionTest {
             assertEquals(1, f.begins);
             assertEquals(4, f.snapshots);
             assertEquals(11, f.source.forms.size());
-            final var after = f.state();
+            final var after = state(f);
             assertEquals(U, f.key(1f).snapshot().positions());
             assertEquals(V, f.key(.5f).snapshot().positions());
             for (int i = 0; i < 3; i++) {
                 f.undo();
-                assertTrue(before.sameValues(f.state()));
+                assertTrue(before.sameValues(state(f)));
                 f.redo();
-                assertTrue(after.sameValues(f.state()));
+                assertTrue(after.sameValues(state(f)));
                 assertEquals(11, f.source.forms.size());
                 assertEquals(2, f.source.targets.targets.size());
             }
-            assertTrue(before.protectedUnchanged(f.state()));
+            assertTrue(before.protectedUnchanged(state(f)));
         });
     }
 
@@ -57,7 +59,7 @@ class EditorArtMeshMorphTransactionTest {
             throws Exception {
         onEdt(f -> {
             f.nativeAbort = nativeAbort;
-            final var before = f.state();
+            final var before = state(f);
             final var history = f.history();
             final var result = f.transaction(() -> {
                 f.create(.5f).setPositions(U);
@@ -66,7 +68,7 @@ class EditorArtMeshMorphTransactionTest {
             });
             assertEquals(ROLLED_BACK, result.outcome());
             assertEquals(4, f.mutations);
-            assertTrue(before.sameValues(f.state()));
+            assertTrue(before.sameValues(state(f)));
             assertEquals(history, f.history());
         });
     }
@@ -76,7 +78,7 @@ class EditorArtMeshMorphTransactionTest {
     void partialEagerCreateIsRecoveredEvenWithoutReturnedUndo(final boolean nativeAbort) throws Exception {
         onEdt(f -> {
             f.nativeAbort = nativeAbort;
-            final var before = f.state();
+            final var before = state(f);
             final var result = f.transaction(() -> {
                 f.create(.5f).setPositions(U);
                 f.partialAdd = true;
@@ -84,7 +86,7 @@ class EditorArtMeshMorphTransactionTest {
             });
             assertEquals(ROLLED_BACK, result.outcome());
             assertEquals(3, f.mutations);
-            assertTrue(before.sameValues(f.state()));
+            assertTrue(before.sameValues(state(f)));
             assertEquals(0, f.position);
         });
     }
@@ -94,7 +96,7 @@ class EditorArtMeshMorphTransactionTest {
     void refreshFailureAfterLastWriteRestoresRoot(final boolean nativeAbort) throws Exception {
         onEdt(f -> {
             f.nativeAbort = nativeAbort;
-            final var before = f.state();
+            final var before = state(f);
             final var result = f.transaction(() -> {
                 f.create(.5f).setPositions(U);
                 f.create(1f);
@@ -105,7 +107,7 @@ class EditorArtMeshMorphTransactionTest {
             });
             assertEquals(ROLLED_BACK, result.outcome());
             assertEquals(4, f.mutations);
-            assertTrue(before.sameValues(f.state()));
+            assertTrue(before.sameValues(state(f)));
         });
     }
 
@@ -113,7 +115,7 @@ class EditorArtMeshMorphTransactionTest {
     @ValueSource(strings = {"snapshot", "listener-false", "listener-throw", "root-false", "root-throw"})
     void failedAdmissionNeverRunsEagerMutation(final String fault) throws Exception {
         onEdt(f -> {
-            final var before = f.state();
+            final var before = state(f);
             switch (fault) {
                 case "snapshot" -> f.failSnapshot = true;
                 case "listener-false" -> f.rejectListener = true;
@@ -126,7 +128,7 @@ class EditorArtMeshMorphTransactionTest {
             assertEquals(0, f.mutations);
             assertEquals(0, f.refreshes);
             assertEquals(0, f.position);
-            assertTrue(before.sameValues(f.state()));
+            assertTrue(before.sameValues(state(f)));
         });
     }
 
@@ -161,10 +163,10 @@ class EditorArtMeshMorphTransactionTest {
     @Test
     void wrongDeltaSeedIsRejectedAndRolledBackRatherThanSelfCertified() throws Exception {
         onEdt(f -> {
-            final var before = f.state();
+            final var before = state(f);
             f.wrongSeed = true;
             assertEquals(ROLLED_BACK, f.transaction(() -> f.create(.5f)).outcome());
-            assertTrue(before.sameValues(f.state()));
+            assertTrue(before.sameValues(state(f)));
             assertEquals(0, f.position);
         });
     }
@@ -195,10 +197,10 @@ class EditorArtMeshMorphTransactionTest {
             assertEquals(new EditorArtMeshMorphFixture.Color(.25f, .5f, .75f, .5f), half.screen);
             assertEquals("Canvas", half.coordinate);
             assertEquals("base-notes", half.notes);
-            final var before = f.state();
+            final var before = state(f);
             f.key(.5f).setPositions(U);
             f.undo();
-            assertTrue(before.sameValues(f.state()));
+            assertTrue(before.sameValues(state(f)));
         });
     }
 
@@ -241,7 +243,7 @@ class EditorArtMeshMorphTransactionTest {
             assertEquals(
                     java.util.Collections.nCopies(4, new Point2(256.1500244140625f, 256.1500244140625f)),
                     half.snapshot().positions());
-            final var attrs = f.state().attributes.get(half.snapshot().formGuid());
+            final var attrs = state(f).attributes.get(half.snapshot().formGuid());
             assertEquals(.20000002f, attrs.opacity());
             assertEquals(List.of(.20000002f, .20000002f, .20000002f, .20000002f), attrs.multiply());
         });
@@ -251,7 +253,7 @@ class EditorArtMeshMorphTransactionTest {
     @ValueSource(strings = {"order", "opacity", "multiply", "screen", "coordinate"})
     void incorrectNewSeedAttributesMustNotCommit(final String fault) throws Exception {
         onEdt(f -> {
-            final var before = f.state();
+            final var before = state(f);
             f.afterMutation = () -> {
                 final var added = f.source.forms.get(f.source.forms.size() - 1);
                 switch (fault) {
@@ -264,7 +266,7 @@ class EditorArtMeshMorphTransactionTest {
                 }
             };
             assertEquals(ROLLED_BACK, f.transaction(() -> f.create(.5f)).outcome());
-            assertTrue(before.sameValues(f.state()));
+            assertTrue(before.sameValues(state(f)));
             assertEquals(0, f.position);
         });
     }
@@ -274,7 +276,7 @@ class EditorArtMeshMorphTransactionTest {
     void nativeCancellationAfterPreflightLeavesNoNewMemberOrHistory(final boolean nativeAbort) throws Exception {
         onEdt(f -> {
             f.nativeAbort = nativeAbort;
-            final var before = f.state();
+            final var before = state(f);
             final var history = f.history();
             assertEquals(
                     ROLLED_BACK,
@@ -285,7 +287,7 @@ class EditorArtMeshMorphTransactionTest {
                             })
                             .outcome());
             assertEquals(3, f.mutations);
-            assertTrue(before.sameValues(f.state()));
+            assertTrue(before.sameValues(state(f)));
             assertEquals(history, f.history());
         });
     }
@@ -294,29 +296,29 @@ class EditorArtMeshMorphTransactionTest {
     void drawOrderWriteCommitsOneEntryAndUndoRedoRestoresAbsoluteValue() throws Exception {
         onEdt(f -> {
             f.create(.5f);
-            final var before = f.state();
+            final var before = state(f);
             final var result = f.transaction(() -> f.key(.5f).setDrawOrder(750));
             assertEquals(COMMITTED, result.outcome());
             assertEquals(2, f.position);
             assertEquals(2, f.begins);
-            final var after = f.state();
+            final var after = state(f);
             assertEquals(750, f.key(.5f).snapshot().drawOrder());
             for (int i = 0; i < 3; i++) {
                 f.undo();
-                assertTrue(before.sameValues(f.state()));
+                assertTrue(before.sameValues(state(f)));
                 assertEquals(500, f.key(.5f).snapshot().drawOrder());
                 f.redo();
-                assertTrue(after.sameValues(f.state()));
+                assertTrue(after.sameValues(state(f)));
                 assertEquals(750, f.key(.5f).snapshot().drawOrder());
             }
-            assertTrue(before.protectedUnchanged(f.state()));
+            assertTrue(before.protectedUnchanged(state(f)));
         });
     }
 
     @Test
     void mixedCreateOrderCreatePositionsAndOrderCommitOneEntry() throws Exception {
         onEdt(f -> {
-            final var before = f.state();
+            final var before = state(f);
             final var result = f.transaction(() -> {
                 f.create(1f).setDrawOrder(700);
                 final var half = f.create(.5f);
@@ -330,17 +332,17 @@ class EditorArtMeshMorphTransactionTest {
             assertEquals(1, f.begins);
             assertEquals(5, f.mutations);
             assertEquals(5, f.snapshots);
-            final var after = f.state();
+            final var after = state(f);
             assertEquals(900, f.key(1f).snapshot().drawOrder());
             assertEquals(600, f.key(.5f).snapshot().drawOrder());
             assertEquals(V, f.key(.5f).snapshot().positions());
             for (int i = 0; i < 3; i++) {
                 f.undo();
-                assertTrue(before.sameValues(f.state()));
+                assertTrue(before.sameValues(state(f)));
                 f.redo();
-                assertTrue(after.sameValues(f.state()));
+                assertTrue(after.sameValues(state(f)));
             }
-            assertTrue(before.protectedUnchanged(f.state()));
+            assertTrue(before.protectedUnchanged(state(f)));
         });
     }
 
@@ -382,7 +384,7 @@ class EditorArtMeshMorphTransactionTest {
             f.nativeAbort = nativeAbort;
             f.create(.5f);
             f.key("n", 1f, true);
-            final var before = f.state();
+            final var before = state(f);
             final var history = f.history();
             final int mutations = f.mutations;
             final var target = f.key(.5f);
@@ -396,7 +398,7 @@ class EditorArtMeshMorphTransactionTest {
             });
             assertEquals(ROLLED_BACK, result.outcome());
             assertEquals(mutations + 4, f.mutations);
-            assertTrue(before.sameValues(f.state()));
+            assertTrue(before.sameValues(state(f)));
             assertEquals(history, f.history());
             assertEquals(500, f.key(.5f).snapshot().drawOrder());
             assertEquals(500, f.key("n", 1f, false).snapshot().drawOrder());
@@ -415,7 +417,7 @@ class EditorArtMeshMorphTransactionTest {
             f.nativeAbort = nativeAbort;
             f.create(.5f);
             f.key("n", 1f, true);
-            final var before = f.state();
+            final var before = state(f);
             final var history = f.history();
             final int mutations = f.mutations, snapshots = f.snapshots, begins = f.begins;
             final var a = f.key(.5f);
@@ -459,7 +461,7 @@ class EditorArtMeshMorphTransactionTest {
                 assertEquals(2, observed[0]);
                 assertEquals(orderFirst ? 40 : 300, observed[1]);
             }
-            assertTrue(before.sameValues(f.state()));
+            assertTrue(before.sameValues(state(f)));
             assertEquals(history, f.history());
             assertEquals(500, f.key(.5f).snapshot().drawOrder());
             assertEquals(
@@ -477,7 +479,7 @@ class EditorArtMeshMorphTransactionTest {
         onEdt(f -> {
             f.nativeAbort = nativeAbort;
             f.create(.5f);
-            final var before = f.state();
+            final var before = state(f);
             final int mutations = f.mutations;
             final var target = f.key(.5f);
             final var result = f.transaction(() -> {
@@ -489,7 +491,7 @@ class EditorArtMeshMorphTransactionTest {
             });
             assertEquals(ROLLED_BACK, result.outcome());
             assertEquals(mutations + 2, f.mutations);
-            assertTrue(before.sameValues(f.state()));
+            assertTrue(before.sameValues(state(f)));
             assertEquals(500, f.key(.5f).snapshot().drawOrder());
         });
     }
@@ -499,7 +501,7 @@ class EditorArtMeshMorphTransactionTest {
     void failedAdmissionNeverRunsEagerOrderMutation(final String fault) throws Exception {
         onEdt(f -> {
             final var target = f.create(.5f);
-            final var before = f.state();
+            final var before = state(f);
             final int mutations = f.mutations;
             switch (fault) {
                 case "snapshot" -> f.failSnapshot = true;
@@ -512,7 +514,7 @@ class EditorArtMeshMorphTransactionTest {
             assertEquals(
                     ROLLED_BACK, f.transaction(() -> target.setDrawOrder(700)).outcome());
             assertEquals(mutations, f.mutations);
-            assertTrue(before.sameValues(f.state()));
+            assertTrue(before.sameValues(state(f)));
         });
     }
 
@@ -532,7 +534,7 @@ class EditorArtMeshMorphTransactionTest {
         onEdt(f -> {
             f.create(.5f);
             f.key("n", 1f, true);
-            final var before = f.state();
+            final var before = state(f);
             final var target = f.key(.5f);
             f.afterMutation = () -> {
                 switch (fault) {
@@ -553,7 +555,7 @@ class EditorArtMeshMorphTransactionTest {
             };
             assertEquals(
                     ROLLED_BACK, f.transaction(() -> target.setDrawOrder(700)).outcome());
-            assertTrue(before.sameValues(f.state()));
+            assertTrue(before.sameValues(state(f)));
             assertEquals(500, f.key(.5f).snapshot().drawOrder());
             assertEquals(500, f.key("n", 1f, false).snapshot().drawOrder());
         });
@@ -587,6 +589,10 @@ class EditorArtMeshMorphTransactionTest {
             if (fault.equals("parameter-value")) assertEquals(.5f, f.model.parameters.get(2).value);
             if (fault.equals("removed-member")) assertEquals(10, f.source.forms.size());
         });
+    }
+
+    static EditorArtMeshMorphState state(final EditorArtMeshMorphFixture f) {
+        return EditorArtMeshMorphState.read(f.resolver, new ArtMeshId("mesh"), f.source, f.model, f.model);
     }
 
     static void onEdt(final Consumer<EditorArtMeshMorphFixture> action) throws Exception {
