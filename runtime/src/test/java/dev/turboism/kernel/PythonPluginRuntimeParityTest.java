@@ -53,6 +53,7 @@ final class PythonPluginRuntimeParityTest {
                   "version": "1.0.0",
                   "language": "py",
                   "entry": "main.py",
+                  "turboismApi": "[0.70.0,1.0.0)",
                   "category": "tools"
                 }
                 """, StandardCharsets.UTF_8);
@@ -68,6 +69,7 @@ final class PythonPluginRuntimeParityTest {
                   "version": "1.0.0",
                   "language": "py",
                   "entry": "main.py",
+                  "turboismApi": "[0.70.0,1.0.0)",
                   "category": "tools",
                   "eventContracts": [
                     {
@@ -92,6 +94,7 @@ final class PythonPluginRuntimeParityTest {
                   "version": "1.0.0",
                   "language": "py",
                   "entry": "main.py",
+                  "turboismApi": "[0.70.0,1.0.0)",
                   "category": "tools"
                 }
                 """, StandardCharsets.UTF_8);
@@ -140,6 +143,7 @@ final class PythonPluginRuntimeParityTest {
                   "version": "1.0.0",
                   "language": "py",
                   "entry": "main.py",
+                  "turboismApi": "[0.70.0,1.0.0)",
                   "category": "tools",
                   "i18n": {
                     "baseName": "i18n/messages",

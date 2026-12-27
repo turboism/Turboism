@@ -2,7 +2,8 @@ package dev.turboism.adapter.cubism.optimization.triangulation;
 
 import dev.turboism.adapter.bytecode.AdapterBytecode;
 import dev.turboism.adapter.cubism.optimization.HostClassWriters;
-import dev.turboism.adapter.cubism.optimization.OptimizationHostNames;
+import dev.turboism.adapter.cubism.optimization.OptimizationCommonHostNames;
+import dev.turboism.adapter.cubism.optimization.OptimizationMeshHostNames;
 import dev.turboism.adapter.cubism.optimization.TextureAtlasLoadingState;
 import dev.turboism.mapping.verification.BytecodeContractTable;
 import org.objectweb.asm.ClassReader;
@@ -19,8 +20,8 @@ final class TriangulationAngleGuardPatcher implements Opcodes {
     private static final String CONTRACT_ID = "triangulation-optimization";
     private static final BytecodeContractTable.BytecodeContract CONTRACT = BytecodeContractTable.load(CONTRACT_ID);
     private static final String P = "com/live2d/graphics3d/editableMesh/triangulation/";
-    private static final String H = P + OptimizationHostNames.TRIANGULATION_ANGLE_GUARD_H,
-            R = P + OptimizationHostNames.TRIANGULATION_ANGLE_GUARD_R;
+    private static final String H = P + OptimizationMeshHostNames.TRIANGULATION_ANGLE_GUARD_H,
+            R = P + OptimizationMeshHostNames.TRIANGULATION_ANGLE_GUARD_R;
     private static final String V = "com/live2d/graphics3d/type/GVector2";
     private static final String ANGLE = "(L" + V + ";L" + V + ";)F";
     private static final String BRIDGE =
@@ -55,7 +56,7 @@ final class TriangulationAngleGuardPatcher implements Opcodes {
                             final String descriptor,
                             final String signature,
                             final String[] exceptions) {
-                        if (!name.equals(OptimizationHostNames.TRIANGULATION_ANGLE_GUARD_METHOD_D)
+                        if (!name.equals(OptimizationCommonHostNames.TRIANGULATION_ANGLE_GUARD_METHOD_D)
                                 || !descriptor.equals("()V")) return null;
                         require(access == (ACC_PUBLIC | ACC_FINAL), "native d access");
                         return new MethodVisitor(ASM9) {
@@ -96,7 +97,7 @@ final class TriangulationAngleGuardPatcher implements Opcodes {
                             final String signature,
                             final String[] exceptions) {
                         final MethodVisitor output = super.visitMethod(access, name, descriptor, signature, exceptions);
-                        return name.equals(OptimizationHostNames.TRIANGULATION_ANGLE_GUARD_METHOD_D2)
+                        return name.equals(OptimizationCommonHostNames.TRIANGULATION_ANGLE_GUARD_METHOD_D2)
                                         && descriptor.equals("()V")
                                 ? new Guard(output, maxLocals[0], atlasOnly)
                                 : output;
@@ -147,7 +148,7 @@ final class TriangulationAngleGuardPatcher implements Opcodes {
             super.visitFieldInsn(opcode, owner, name, descriptor);
             if (opcode == GETSTATIC
                     && owner.equals(R)
-                    && name.equals(OptimizationHostNames.OWNER_MEMBER_A)
+                    && name.equals(OptimizationMeshHostNames.OWNER_MEMBER_A)
                     && descriptor.equals("L" + R + ";")) {
                 guard();
             }
@@ -194,7 +195,7 @@ final class TriangulationAngleGuardPatcher implements Opcodes {
             super.visitMethodInsn(opcode, owner, name, descriptor, itf);
             if (opcode == INVOKEVIRTUAL
                     && owner.equals(R)
-                    && name.equals(OptimizationHostNames.ANGLE_MEMBER_A)
+                    && name.equals(OptimizationMeshHostNames.ANGLE_MEMBER_A)
                     && descriptor.equals(ANGLE)) {
                 angles++;
                 findRejection = true;

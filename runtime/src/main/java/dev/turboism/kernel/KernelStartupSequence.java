@@ -3,7 +3,6 @@ package dev.turboism.kernel;
 import dev.turboism.adapter.HostVerificationEvidence;
 import dev.turboism.adapter.host.HostInstanceDescriptor;
 import dev.turboism.adapter.host.HostSession;
-import dev.turboism.bootstrap.HostRuntimeIngress;
 import dev.turboism.core.diagnostics.PluginWorkBudgetEvent;
 import dev.turboism.core.runtime.DefaultWorkBudgetPolicy;
 import dev.turboism.core.runtime.RuntimeScheduler;
@@ -13,6 +12,7 @@ import dev.turboism.home.LegacyHomeMigration;
 import dev.turboism.home.TurboismHomeLayout;
 import dev.turboism.kernel.report.KernelReportWriter;
 import dev.turboism.mapping.verification.CompatibilityResolution;
+import dev.turboism.runtime.ingress.HostRuntimeIngress;
 import java.io.IOException;
 import java.nio.file.Path;
 import java.time.Clock;
@@ -369,6 +369,8 @@ final class KernelStartupSequence {
                             new dev.turboism.exportsettings.HostDocumentExportSettingsIdentitySource(
                                     dev.turboism.adapter.host.HostSessionSnapshotSource.forSession(
                                             ingress.adapterAccess().adapters().projectWorkspace())));
+            exportSettings.exportLifecycleCoordinator(
+                    ingress.adapterAccess().editorObjectLifecycle().exportLifecycle());
             plugins.bindExportSettingsAuthority(exportSettings);
             exportSettings.locale(effectiveLocale.get());
             exportSettings.pluginSettingsBridge(plugins::hasPluginSettings, plugins::showPluginSettingsModal);

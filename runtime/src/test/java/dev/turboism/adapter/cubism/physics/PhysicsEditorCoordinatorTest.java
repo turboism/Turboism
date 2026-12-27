@@ -8,8 +8,8 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import dev.turboism.adapter.cubism.editor.NativePhysicsParameterOverview;
-import dev.turboism.adapter.cubism.editor.NativePhysicsParameterPanelSurface;
+import dev.turboism.adapter.cubism.editor.physics.NativePhysicsParameterOverview;
+import dev.turboism.adapter.cubism.editor.physics.NativePhysicsParameterPanelSurface;
 import dev.turboism.permissions.ServiceGateInstaller;
 import dev.turboism.sdk.cubism.physics.PhysicsEditorContribution;
 import dev.turboism.sdk.cubism.physics.PhysicsEditorService;
@@ -890,7 +890,8 @@ class PhysicsEditorCoordinatorTest {
         assertNoTimerFields(PhysicsEditorCoordinator.class);
         assertNoTimerFields(NativePhysicsParameterPanelSurface.class);
         assertNoTimerFields(NativePhysicsParameterOverview.class);
-        assertNoTimerFields(Class.forName("dev.turboism.adapter.cubism.editor.NativePhysicsParameterSurfaceSupport"));
+        assertNoTimerFields(
+                Class.forName("dev.turboism.adapter.cubism.editor.physics.NativePhysicsParameterSurfaceSupport"));
     }
 
     private static void assertNoTimerFields(final Class<?> type) {
