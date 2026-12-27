@@ -1,14 +1,17 @@
 package dev.turboism.adapter.cubism.textureatlas;
 
 import dev.turboism.core.reflect.HostSlotRegistry;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.concurrent.CopyOnWriteArrayList;
 
 /** Connection-owned capture of the active native texture-atlas editor data model. */
 public final class TextureAtlasDataModelCapture implements AutoCloseable {
 
     private final String key = "dev.turboism.texture-atlas.data-model." + UUID.randomUUID();
     private final TextureAtlasLifecycleEvents lifecycleEvents = new TextureAtlasLifecycleEvents();
+    private final CopyOnWriteArrayList<Runnable> invalidationListeners = new CopyOnWriteArrayList<>();
     private volatile boolean closed;
     private volatile boolean captured;
 
@@ -19,6 +22,19 @@ public final class TextureAtlasDataModelCapture implements AutoCloseable {
 
     String key() {
         return key;
+    }
+
+    void addInvalidationListener(final Runnable listener) {
+        Objects.requireNonNull(listener, "listener");
+        if (closed) {
+            listener.run();
+            return;
+        }
+        invalidationListeners.add(listener);
+    }
+
+    void removeInvalidationListener(final Runnable listener) {
+        invalidationListeners.remove(listener);
     }
 
     /**
@@ -37,6 +53,7 @@ public final class TextureAtlasDataModelCapture implements AutoCloseable {
         final boolean firstCapture = !captured;
         captured = true;
         HostSlotRegistry.put(key, dataModel);
+        notifyInvalidationListeners();
         final boolean opensEditor = firstCapture && lifecycleEvents.claimOpenEditorAnnouncement();
         final var operation = opensEditor
                 ? dev.turboism.sdk.cubism.event.TextureAtlasLifecycleEvent.Operation.OPEN_EDITOR
@@ -68,5 +85,13 @@ public final class TextureAtlasDataModelCapture implements AutoCloseable {
     public void close() {
         closed = true;
         HostSlotRegistry.remove(key);
+        notifyInvalidationListeners();
+        invalidationListeners.clear();
+    }
+
+    private void notifyInvalidationListeners() {
+        for (final Runnable listener : invalidationListeners) {
+            listener.run();
+        }
     }
 }

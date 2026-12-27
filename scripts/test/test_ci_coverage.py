@@ -1266,6 +1266,15 @@ def check_gates(
     assert "@all-module-spotless" in dev_check, (
         "spotless formatting must run in devCheck on every pull request"
     )
+    assert "@shared-plugin-javadoc" in dev_check, (
+        "shared plugin library javadoc must run in devCheck on every pull request"
+    )
+    assert "@all-plugin-javadoc" not in dev_check, (
+        "all-plugin javadoc belongs in checkCompletedCommit, not the fast devCheck gate"
+    )
+    assert "@all-plugin-javadoc" in covered, (
+        "all plugin subproject javadoc tasks must run on completed commits"
+    )
     assert "checkPythonLint" in dev_check, (
         "Python lint and formatting must run in devCheck on every pull request"
     )

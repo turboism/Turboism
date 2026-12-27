@@ -1,6 +1,6 @@
 package dev.turboism.adapter.cubism.optimization.clipmask;
 
-import dev.turboism.adapter.cubism.optimization.OptimizationHostNames;
+import dev.turboism.adapter.cubism.optimization.OptimizationRenderHostNames;
 import dev.turboism.core.reflect.HostHandles;
 import dev.turboism.core.reflect.HostSlotRegistry;
 import dev.turboism.core.reflect.ReflectAccess;
@@ -178,11 +178,13 @@ public final class ClipMaskScissorBridge implements AutoCloseable {
         Objects.requireNonNull(cubismVersion, "cubismVersion");
         final String renderSystemOwner = ClipMaskDeduplicationTarget.renderSystemOwner(cubismVersion);
         final Class<?> renderSystemType = HostHandles.load(loader, renderSystemOwner);
-        renderSystemLease = HostHandles.field(renderSystemType, OptimizationHostNames.RENDER_SYSTEM_LEASE2);
+        renderSystemLease = HostHandles.field(renderSystemType, OptimizationRenderHostNames.RENDER_SYSTEM_LEASE2);
 
-        final Class<?> contextType = HostHandles.load(loader, OptimizationHostNames.CONTEXT_TYPE);
+        final Class<?> contextType = HostHandles.load(loader, OptimizationRenderHostNames.CONTEXT_TYPE);
         contextCamera = accessor(
-                contextType, OptimizationHostNames.CONTEXT_CAMERA, MethodType.methodType(Object.class, Object.class));
+                contextType,
+                OptimizationRenderHostNames.CONTEXT_CAMERA,
+                MethodType.methodType(Object.class, Object.class));
 
         final Class<?> rendererType = HostHandles.load(loader, "com/live2d/graphics3d/component/AGRenderer");
         rendererEntity = accessor(rendererType, "getEntity", MethodType.methodType(Object.class, Object.class));
@@ -217,7 +219,7 @@ public final class ClipMaskScissorBridge implements AutoCloseable {
                 accessor(meshRendererType, "getMeshContainer", MethodType.methodType(Object.class, Object.class));
         final Class<?> meshContainerType = HostHandles.load(loader, "com/live2d/graphics3d/component/GMeshContainer");
         mesh = accessor(meshContainerType, "getMesh", MethodType.methodType(Object.class, Object.class));
-        final Class<?> meshType = HostHandles.load(loader, OptimizationHostNames.MESH_TYPE);
+        final Class<?> meshType = HostHandles.load(loader, OptimizationRenderHostNames.MESH_TYPE);
         meshPositions = accessor(meshType, "getPositions", MethodType.methodType(float[].class, Object.class));
         meshStep = accessor(meshType, "getStep", MethodType.methodType(int.class, Object.class));
 
@@ -228,13 +230,17 @@ public final class ClipMaskScissorBridge implements AutoCloseable {
                 accessor(cameraType, "getWorldToCameraMatrix", MethodType.methodType(Object.class, Object.class));
         final Class<?> matrixType = HostHandles.load(loader, "com/live2d/graphics3d/type/GMatrix44");
         matrixValues = accessor(
-                matrixType, OptimizationHostNames.MATRIX_VALUES, MethodType.methodType(float[].class, Object.class));
+                matrixType,
+                OptimizationRenderHostNames.MATRIX_VALUES,
+                MethodType.methodType(float[].class, Object.class));
 
         final Class<?> leaseType = renderSystemLease.type();
-        leaseGl =
-                accessor(leaseType, OptimizationHostNames.LEASE_GL, MethodType.methodType(Object.class, Object.class));
+        leaseGl = accessor(
+                leaseType, OptimizationRenderHostNames.LEASE_GL, MethodType.methodType(Object.class, Object.class));
         leaseTexture = accessor(
-                leaseType, OptimizationHostNames.LEASE_TEXTURE, MethodType.methodType(Object.class, Object.class));
+                leaseType,
+                OptimizationRenderHostNames.LEASE_TEXTURE,
+                MethodType.methodType(Object.class, Object.class));
         final Class<?> textureType = HostHandles.load(loader, "com/live2d/graphics3d/texture/GRenderTexture");
         textureWidth = accessor(textureType, "getWidth", MethodType.methodType(int.class, Object.class));
         textureHeight = accessor(textureType, "getHeight", MethodType.methodType(int.class, Object.class));

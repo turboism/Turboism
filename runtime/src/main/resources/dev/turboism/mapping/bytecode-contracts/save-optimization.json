@@ -6,7 +6,7 @@
   "cubismVersion": "5.0-5.3",
   "methods": {
     "floatArrayCreateElement": {
-      "owner": "@targetTable:optimization-host-names#floatSerializer",
+      "owner": "@targetTable:optimization-persistence-host-names#floatSerializer",
       "method": "createElement",
       "descriptor": "(Ljava/lang/String;Ljava/lang/Object;Lcom/live2d/serialize/XmlWriter;)Lorg/jdom/Element;",
       "scratchSlots": {
@@ -15,7 +15,7 @@
       }
     },
     "intArrayCreateElement": {
-      "owner": "@targetTable:optimization-host-names#intSerializer",
+      "owner": "@targetTable:optimization-persistence-host-names#intSerializer",
       "method": "createElement",
       "descriptor": "(Ljava/lang/String;Ljava/lang/Object;Lcom/live2d/serialize/XmlWriter;)Lorg/jdom/Element;",
       "scratchSlots": {
@@ -33,9 +33,9 @@
       }
     },
     "utImageSaveExe": {
-      "owner": "@targetTable:optimization-host-names#utImagePngTarget",
+      "owner": "@targetTable:optimization-persistence-host-names#utImagePngTarget",
       "method": "saveImage_exe",
-      "descriptor": "@targetTable:optimization-host-names#saveImageExeDesc",
+      "descriptor": "@targetTable:optimization-persistence-host-names#saveImageExeDesc",
       "scratchSlots": {
         "budget": 0,
         "safetyMargin": 0

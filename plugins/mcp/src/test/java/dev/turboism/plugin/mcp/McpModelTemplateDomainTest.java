@@ -54,6 +54,44 @@ class McpModelTemplateDomainTest {
     }
 
     @Test
+    void versionGatingExcludes50xAndIncludes51PlusForAllTools() {
+        final McpToolCatalog tools = tools(ModelTemplateService.unavailable(), UserFileAccessService.unavailable());
+        final List<String> expectedVersions =
+                ReviewedVersions.since("5.1.00").stream().sorted().toList();
+        assertFalse(expectedVersions.isEmpty());
+        assertTrue(expectedVersions.contains("5.1.00"));
+        assertTrue(expectedVersions.contains("5.3.05"));
+        for (final String legacy : List.of("5.0.00", "5.0.01", "5.0.02", "5.0.03", "5.0.04", "5.0.05", "5.0.06")) {
+            assertFalse(expectedVersions.contains(legacy), () -> "Unexpected legacy version " + legacy);
+        }
+
+        final Map<String, String> expectedCapabilities = Map.of(
+                McpModelTemplateDomain.LIST, "cubism.editor-model.template.read",
+                McpModelTemplateDomain.PREVIEW, "cubism.editor-model.template.read",
+                McpModelTemplateDomain.CREATE, "cubism.editor-model.template.write",
+                McpModelTemplateDomain.IMPORT, "cubism.editor-model.template.write",
+                McpModelTemplateDomain.DELETE, "cubism.editor-model.template.write",
+                McpModelTemplateDomain.APPLY, "cubism.editor-model.template.write");
+
+        for (final Map.Entry<String, String> entry : expectedCapabilities.entrySet()) {
+            final McpRegisteredTool tool = tools.registration(entry.getKey());
+            assertNotNull(tool, () -> "Missing tool registration for " + entry.getKey());
+            final McpVersionSupport support = tool.versionSupport();
+            assertTrue(support.scoped(), () -> "Expected scoped version support on " + entry.getKey());
+            assertEquals(entry.getValue(), support.providerCapabilityId());
+            assertEquals(expectedVersions, support.supportedVersions());
+            assertEquals(1, support.operations().size());
+            final McpVersionSupport.OperationSupport op = support.operations().get(0);
+            assertEquals(expectedVersions, op.supportedVersions());
+            assertEquals(
+                    McpModelTemplateDomain.APPLY.equals(entry.getKey())
+                            ? McpVersionSupport.UndoVerification.RUNTIME_VERIFIED
+                            : McpVersionSupport.UndoVerification.NOT_APPLICABLE,
+                    op.undoVerification());
+        }
+    }
+
+    @Test
     void crudPreviewAndApplyRouteThroughSdkContract() {
         final AtomicReference<ModelTemplateService.ImportRequest> capturedImport = new AtomicReference<>();
         final AtomicReference<ModelTemplateService.ApplyRequest> capturedApply = new AtomicReference<>();

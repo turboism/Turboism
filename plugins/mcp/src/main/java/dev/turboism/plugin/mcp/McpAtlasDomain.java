@@ -157,6 +157,16 @@ final class McpAtlasDomain implements AutoCloseable {
                         McpOperationEffect.READ,
                         McpExecutionAffinity.DIRECT,
                         true,
+                        McpVersionSupport.exact(
+                                "cubism.texture-atlas.layout",
+                                versions,
+                                List.of(McpVersionSupport.OperationSupport.available(
+                                        "result",
+                                        McpOperationEffect.READ,
+                                        true,
+                                        McpVersionSupport.UndoVerification.NOT_APPLICABLE,
+                                        versions,
+                                        "Reads status and summary for a texture atlas apply job"))),
                         execution,
                         this::result),
                 McpRegisteredTool.typed(
@@ -164,6 +174,16 @@ final class McpAtlasDomain implements AutoCloseable {
                         McpOperationEffect.EXTERNAL_SIDE_EFFECT,
                         McpExecutionAffinity.DIRECT,
                         false,
+                        McpVersionSupport.exact(
+                                "cubism.texture-atlas.layout",
+                                versions,
+                                List.of(McpVersionSupport.OperationSupport.available(
+                                        "cancel",
+                                        McpOperationEffect.EXTERNAL_SIDE_EFFECT,
+                                        false,
+                                        McpVersionSupport.UndoVerification.NOT_APPLICABLE,
+                                        versions,
+                                        "Requests cancellation of a texture atlas apply job"))),
                         execution,
                         this::cancel),
                 McpRegisteredTool.typed(
@@ -171,6 +191,16 @@ final class McpAtlasDomain implements AutoCloseable {
                         McpOperationEffect.EXTERNAL_SIDE_EFFECT,
                         McpExecutionAffinity.DIRECT,
                         false,
+                        McpVersionSupport.exact(
+                                "cubism.texture-atlas.dialog-injection",
+                                McpVersionMatrix.capability("cubism.texture-atlas.dialog-injection"),
+                                List.of(McpVersionSupport.OperationSupport.available(
+                                        "window",
+                                        McpOperationEffect.EXTERNAL_SIDE_EFFECT,
+                                        false,
+                                        McpVersionSupport.UndoVerification.NOT_APPLICABLE,
+                                        McpVersionMatrix.capability("cubism.texture-atlas.dialog-injection"),
+                                        "Controls the Cubism Texture Atlas window lifecycle"))),
                         execution,
                         this::window)));
     }

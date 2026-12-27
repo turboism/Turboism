@@ -39,6 +39,7 @@ class SdkEventStratificationContractTest {
             "dev.turboism.sdk.appearance.AppearanceChangedEvent",
             "dev.turboism.sdk.config.PluginConfigChangedEvent",
             "dev.turboism.sdk.cubism.backup.BackupLifecycleEvent",
+            "dev.turboism.sdk.cubism.export.ExportLifecycleEvent",
             "dev.turboism.sdk.cubism.event.CubismOperationLifecycleEvent",
             "dev.turboism.sdk.cubism.event.DeformerLockEvent",
             "dev.turboism.sdk.cubism.event.DeformerOpacityEvent",

@@ -46,6 +46,7 @@ final class HostConnectionBinding {
     private HostAdapterConnection active;
     private HostConnectionKey activeKey;
     private Set<String> admittedCapabilities = Set.of();
+    private volatile ConnectionSnapshot publishedSnapshot = ConnectionSnapshot.EMPTY;
     private EditorUiProviderInstaller.Installation activeProviders;
     private EditorUiProviderInstaller.Installation pendingProviderCleanup;
     private HostAdapterConnection pendingConnectionCleanup;
@@ -152,12 +153,12 @@ final class HostConnectionBinding {
     private void bindExpressionPose(final HostAdapterConnection candidate) {
         try {
             final var resolver = candidate.editorModelResolver();
-            dev.turboism.adapter.cubism.editor.NativeExpressionPoseBridge.configureHost(
+            dev.turboism.adapter.cubism.editor.ow.NativeExpressionPoseBridge.configureHost(
                     resolver.admittedCubismVersion(), resolver.hostClassLoader());
-            dev.turboism.adapter.cubism.editor.NativeMotionSyncServiceBridge.configureHost(
+            dev.turboism.adapter.cubism.editor.ow.NativeMotionSyncServiceBridge.configureHost(
                     resolver.admittedCubismVersion(), resolver.hostClassLoader());
-            dev.turboism.adapter.cubism.editor.NativeMotionSyncServiceBridge.configureResolver(resolver);
-            dev.turboism.adapter.cubism.editor.OwViewerSessionKernel.configureHost(
+            dev.turboism.adapter.cubism.editor.ow.NativeMotionSyncServiceBridge.configureResolver(resolver);
+            dev.turboism.adapter.cubism.editor.ow.OwViewerSessionKernel.configureHost(
                     resolver.admittedCubismVersion(), resolver.hostClassLoader());
         } catch (IllegalStateException unavailable) {
             // Editor model resolver is optional on minimal or synthetic host connections.
@@ -222,11 +223,11 @@ final class HostConnectionBinding {
                             dev.turboism.sdk.cubism.event.CubismOperationOrigin.TURBOISM_API,
                             subjectId,
                             label));
-            dev.turboism.adapter.cubism.editor.NativePhysicsSimulatorBridge.connectAuthoringRuntime(
+            dev.turboism.adapter.cubism.editor.physics.NativePhysicsSimulatorBridge.connectAuthoringRuntime(
                     editorAccess.physicsAuthoringRuntime());
             coordinators.mirrorRelations().bindAuthoringWriter(editorAccess.authoringWriter());
         } else {
-            dev.turboism.adapter.cubism.editor.NativePhysicsSimulatorBridge.disconnectAuthoringRuntime();
+            dev.turboism.adapter.cubism.editor.physics.NativePhysicsSimulatorBridge.disconnectAuthoringRuntime();
             coordinators.mirrorRelations().disconnectAuthoringWriter();
         }
     }
@@ -271,7 +272,9 @@ final class HostConnectionBinding {
         synchronized (monitor) {
             active = candidate;
             activeKey = key;
-            admittedCapabilities = admittedCapabilities(descriptor.verificationEvidence());
+            final Set<String> admitted = admittedCapabilities(descriptor.verificationEvidence());
+            admittedCapabilities = admitted;
+            publishedSnapshot = ConnectionSnapshot.of(candidate, admitted);
             activeProviders = providers;
             workspaceLayoutCoordinator = candidate.workspaceLayoutCoordinator();
             final dev.turboism.ui.context.NativeObjectContextMenuBridge.Handler delegateHandler =
@@ -311,7 +314,7 @@ final class HostConnectionBinding {
      * @return the first failure of the pass, or a successful outcome
      */
     HostSessionCoordinators.Outcome release() {
-        dev.turboism.adapter.cubism.editor.NativePhysicsSimulatorBridge.disconnectAuthoringRuntime();
+        dev.turboism.adapter.cubism.editor.physics.NativePhysicsSimulatorBridge.disconnectAuthoringRuntime();
         HostSessionCoordinators.Outcome swingOutcome = detachSwingUndoIngress();
         final HostSessionCoordinators.Outcome detached = swingOutcome.combine(coordinators.detachHostSurfaces());
         final HostAdapterConnection connection;
@@ -370,6 +373,7 @@ final class HostConnectionBinding {
                 synchronized (monitor) {
                     active = null;
                     admittedCapabilities = Set.of();
+                    publishedSnapshot = ConnectionSnapshot.EMPTY;
                     objectContextMenuHandler = null;
                     parameterPointMenuHandler = null;
                 }
@@ -496,14 +500,7 @@ final class HostConnectionBinding {
 
     /** @return the verified Editor model resolver, or empty when none is published or resolvable */
     Optional<VerifiedMemberResolver> optionalEditorModelResolver() {
-        synchronized (monitor) {
-            if (active == null) return Optional.empty();
-            try {
-                return Optional.of(active.editorModelResolver());
-            } catch (IllegalStateException unavailable) {
-                return Optional.empty();
-            }
-        }
+        return publishedSnapshot.editorModelResolver;
     }
 
     /**
@@ -533,17 +530,7 @@ final class HostConnectionBinding {
 
     /** @return the admitted capabilities minus the ones the live Editor model cannot serve */
     Set<String> admittedCubismCapabilities() {
-        final Set<String> disabled = optionalEditorModelResolver()
-                .map(VerifiedMemberResolver::unavailableCapabilities)
-                .orElse(Set.of());
-        final Set<String> admitted;
-        synchronized (monitor) {
-            admitted = admittedCapabilities;
-        }
-        if (disabled.isEmpty()) return admitted;
-        final Set<String> available = new java.util.HashSet<>(admitted);
-        available.removeAll(disabled);
-        return Set.copyOf(available);
+        return publishedSnapshot.effectiveCapabilities();
     }
 
     dev.turboism.ui.context.NativeObjectContextMenuBridge.Handler objectContextMenuHandler() {
@@ -571,6 +558,7 @@ final class HostConnectionBinding {
             this.historySnapshotProvider = provider;
         }
         coordinators.nativeEditIngress().setStandaloneManagerObserver(provider::observeStandaloneNative);
+        coordinators.nativeEditIngress().setPrimaryHistoryChangeObserver(provider::markPrimaryDirty);
     }
 
     Optional<VerifiedMemberResolver> optionalSwingHistoryResolver() {
@@ -733,6 +721,51 @@ final class HostConnectionBinding {
                         toolbarAdmission.verificationEvidence().orElseThrow()),
                 coordinators.paletteSurfaceCoordinator()));
         return providers;
+    }
+
+    private record CachedCapabilities(Set<String> disabled, Set<String> effective) {}
+
+    private static final class ConnectionSnapshot {
+        static final ConnectionSnapshot EMPTY = new ConnectionSnapshot(Optional.empty(), Set.of());
+
+        final Optional<VerifiedMemberResolver> editorModelResolver;
+        final Set<String> admittedCapabilities;
+        private volatile CachedCapabilities cachedCapabilities;
+
+        private ConnectionSnapshot(
+                final Optional<VerifiedMemberResolver> editorModelResolver, final Set<String> admittedCapabilities) {
+            this.editorModelResolver = editorModelResolver;
+            this.admittedCapabilities = admittedCapabilities;
+        }
+
+        static ConnectionSnapshot of(final HostAdapterConnection active, final Set<String> admittedCapabilities) {
+            Optional<VerifiedMemberResolver> resolver;
+            try {
+                resolver = Optional.of(active.editorModelResolver());
+            } catch (IllegalStateException unavailable) {
+                resolver = Optional.empty();
+            }
+            return new ConnectionSnapshot(resolver, admittedCapabilities);
+        }
+
+        Set<String> effectiveCapabilities() {
+            if (admittedCapabilities.isEmpty() || editorModelResolver.isEmpty()) {
+                return admittedCapabilities;
+            }
+            final Set<String> disabled = editorModelResolver.orElseThrow().unavailableCapabilities();
+            if (disabled.isEmpty()) {
+                return admittedCapabilities;
+            }
+            final CachedCapabilities cached = cachedCapabilities;
+            if (cached != null && cached.disabled() == disabled) {
+                return cached.effective();
+            }
+            final Set<String> available = new java.util.HashSet<>(admittedCapabilities);
+            available.removeAll(disabled);
+            final Set<String> effective = Set.copyOf(available);
+            cachedCapabilities = new CachedCapabilities(disabled, effective);
+            return effective;
+        }
     }
 
     /**

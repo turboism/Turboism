@@ -1,0 +1,322 @@
+package dev.turboism.adapter.cubism.editor;
+
+import dev.turboism.adapter.cubism.editor.EditorKeyformSelectionSupport.AxisView;
+import dev.turboism.adapter.cubism.editor.EditorKeyformSelectionSupport.CellView;
+import dev.turboism.adapter.cubism.editor.EditorKeyformSelectionSupport.CoordinateView;
+import dev.turboism.mapping.verification.VerifiedMemberResolver;
+import dev.turboism.sdk.cubism.model.Color;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
+import java.util.function.Consumer;
+import java.util.function.Function;
+import java.util.function.Supplier;
+
+/**
+ * Shared stateless batch grid validation, native form verification, restorable-domain rollback
+ * protection, transactional write wrapping, and drawable keyform property write/restore helpers.
+ */
+final class EditorKeyformWriteSupport {
+    static final String MULTIPLY_COLOR_ALIAS = "cubism.editor-model.drawable-form.multiply-color";
+    static final String SCREEN_COLOR_ALIAS = "cubism.editor-model.drawable-form.screen-color";
+    private static final String DRAW_ORDER_SET_ALIAS = "cubism.editor-model.drawable-form.set-draw-order";
+    private static final String OPACITY_SET_ALIAS = "cubism.editor-model.drawable-form.set-opacity";
+    private static final String NULL_COLOR_MESSAGE = "stored drawable color is null";
+
+    record BatchGrid(
+            List<AxisView> axes,
+            Map<Map<String, Float>, CellView> cellsByTuple,
+            Map<String, Set<Map<String, Float>>> ordinaryCellsByForm,
+            Map<String, Integer> references,
+            Set<String> morphFormGuids) {
+
+        static BatchGrid index(
+                final List<AxisView> axes, final List<CellView> cells, final Set<String> morphFormGuids) {
+            for (final AxisView axis : axes) {
+                if (new HashSet<>(axis.keys()).size() != axis.keys().size()) {
+                    throw new IllegalArgumentException("ambiguous declared keys");
+                }
+            }
+            final Map<Map<String, Float>, CellView> cellsByTuple = new HashMap<>();
+            final Map<String, Set<Map<String, Float>>> ordinaryCellsByForm = new HashMap<>();
+            final Map<String, Integer> references = new HashMap<>();
+            for (final CellView cell : cells) {
+                final Map<String, Float> coords = EditorKeyformSelectionSupport.tuple(
+                        cell.coordinates(), "duplicate ordinary coordinate dimension");
+                if (cellsByTuple.put(coords, cell) != null) {
+                    throw new IllegalArgumentException("duplicate grid tuple");
+                }
+                ordinaryCellsByForm
+                        .computeIfAbsent(cell.formGuid(), ignored -> new HashSet<>())
+                        .add(coords);
+                references.merge(cell.formGuid(), 1, Integer::sum);
+            }
+            for (final String morphGuid : morphFormGuids) {
+                references.merge(morphGuid, 1, Integer::sum);
+            }
+            return new BatchGrid(axes, cellsByTuple, ordinaryCellsByForm, references, Set.copyOf(morphFormGuids));
+        }
+
+        Map<String, Float> validateTarget(
+                final List<CoordinateView> requestedCoordinates,
+                final String formGuid,
+                final Set<Map<String, Float>> seenTuples) {
+            final Map<String, Float> coordinates = EditorKeyformSelectionSupport.tuple(
+                    requestedCoordinates, "duplicate ordinary coordinate dimension");
+            if (coordinates.size() != axes.size()
+                    || axes.stream()
+                            .anyMatch(a -> !coordinates.containsKey(a.parameterGuid())
+                                    || !a.keys().contains(coordinates.get(a.parameterGuid())))) {
+                throw new IllegalArgumentException("batch requires every declared parameter/key");
+            }
+            if (!seenTuples.add(coordinates)) {
+                throw new IllegalArgumentException("duplicate batch coordinate target");
+            }
+            final CellView cell = cellsByTuple.get(coordinates);
+            if (cell == null || !cell.formGuid().equals(formGuid)) {
+                throw new IllegalArgumentException("missing or mismatched batch target");
+            }
+            return coordinates;
+        }
+
+        void requireUniqueForm(final String formGuid, final String aliasMessage) {
+            if (references.getOrDefault(formGuid, 0) != 1) {
+                throw new IllegalArgumentException(aliasMessage);
+            }
+        }
+    }
+
+    private EditorKeyformWriteSupport() {}
+
+    static Map<String, Object> requireMatchingNativeForms(
+            final VerifiedMemberResolver resolver,
+            final Supplier<Object> currentSource,
+            final Object source,
+            final String keyformsAlias,
+            final boolean filterByGrid,
+            final Set<String> expectedFormGuids,
+            final Supplier<IllegalStateException> stale) {
+        final Map<String, Object> nativeForms = EditorKeyformSelectionSupport.nativeForms(
+                resolver, currentSource, source, keyformsAlias, filterByGrid, stale);
+        if (!nativeForms.keySet().equals(expectedFormGuids)) {
+            throw stale.get();
+        }
+        return nativeForms;
+    }
+
+    static Set<String> restorableFormGuids(
+            final List<CellView> cells,
+            final Set<String> morphFormGuids,
+            final Optional<String> defaultFormGuid,
+            final Set<String> admittedTargets) {
+        final Map<String, Integer> references = new HashMap<>();
+        cells.forEach(cell -> references.merge(cell.formGuid(), 1, Integer::sum));
+        final Set<String> restorable = new HashSet<>();
+        for (final Map.Entry<String, Integer> entry : references.entrySet()) {
+            final String guid = entry.getKey();
+            if (morphFormGuids.contains(guid)) {
+                continue;
+            }
+            final boolean independentNonDefault =
+                    entry.getValue() == 1 && !EditorKeyformSelectionSupport.isDefaultForm(defaultFormGuid, guid);
+            if (independentNonDefault || admittedTargets.contains(guid)) {
+                restorable.add(guid);
+            }
+        }
+        return Set.copyOf(restorable);
+    }
+
+    static <F> boolean hasUnprotectedDrift(
+            final EditorKeyformWriter writer,
+            final List<F> beforeForms,
+            final List<F> currentForms,
+            final Function<F, String> formGuidExtractor,
+            final Set<String> restorable) {
+        if (writer.ownsParentRecovery()) {
+            return false;
+        }
+        for (int i = 0; i < beforeForms.size(); i++) {
+            final F old = beforeForms.get(i);
+            if (!restorable.contains(formGuidExtractor.apply(old)) && !old.equals(currentForms.get(i))) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    static <S> void writeSingleField(
+            final EditorKeyformWriter writer,
+            final Object form,
+            final String formGuid,
+            final String property,
+            final String label,
+            final S before,
+            final S expected,
+            final Runnable checkCurrent,
+            final Runnable mutation,
+            final Supplier<S> readSnapshot,
+            final Consumer<Set<String>> restore) {
+        final Set<String> admittedTargets = Set.of(formGuid);
+        writer.write(
+                form,
+                property,
+                label + " [" + formGuid + "]",
+                () -> {
+                    checkCurrent.run();
+                    mutation.run();
+                },
+                () -> readSnapshot.get().equals(expected),
+                () -> restore.accept(admittedTargets),
+                () -> readSnapshot.get().equals(before));
+    }
+
+    static <S> void writeBatch(
+            final EditorKeyformWriter writer,
+            final Object anchorForm,
+            final String property,
+            final String actionLabel,
+            final S layout,
+            final S expected,
+            final Runnable verifyIdentities,
+            final Runnable applyMutations,
+            final Supplier<S> readSnapshot,
+            final Supplier<IllegalStateException> stale,
+            final Runnable restore) {
+        writer.write(
+                anchorForm,
+                property,
+                actionLabel,
+                () -> {
+                    if (!readSnapshot.get().equals(layout)) {
+                        throw stale.get();
+                    }
+                    verifyIdentities.run();
+                    applyMutations.run();
+                },
+                () -> {
+                    verifyIdentities.run();
+                    return readSnapshot.get().equals(expected);
+                },
+                () -> {
+                    verifyIdentities.run();
+                    restore.run();
+                },
+                () -> readSnapshot.get().equals(layout));
+    }
+
+    static void requireDrawOrder(final int drawOrder) {
+        if (drawOrder < 0 || drawOrder > 1000) {
+            throw new IllegalArgumentException("keyform draw order must be between 0 and 1000");
+        }
+    }
+
+    static void requireUnitOpacity(final float opacity) {
+        if (!Float.isFinite(opacity) || opacity < 0f || opacity > 1f) {
+            throw new IllegalArgumentException("ordinary opacity outside 0..1");
+        }
+    }
+
+    static float requireStoredOpacity(final Optional<Float> storedOpacity) {
+        final float currentOpacity = storedOpacity.orElseThrow(
+                () -> new UnsupportedOperationException("stored ordinary opacity is unknown"));
+        if (currentOpacity < 0f || currentOpacity > 1f) {
+            throw new UnsupportedOperationException("stored ordinary opacity is outside supported range");
+        }
+        return currentOpacity;
+    }
+
+    static void requireStoredMultiplyColor(final Optional<Color> storedMultiplyColor) {
+        if (storedMultiplyColor.isEmpty()) {
+            throw new UnsupportedOperationException("stored ordinary multiply color is unknown");
+        }
+    }
+
+    static void requireStoredScreenColor(final Optional<Color> storedScreenColor) {
+        if (storedScreenColor.isEmpty()) {
+            throw new UnsupportedOperationException("stored ordinary screen color is unknown");
+        }
+    }
+
+    static void setNativeDrawOrder(final VerifiedMemberResolver resolver, final Object target, final int drawOrder) {
+        resolver.invoke(DRAW_ORDER_SET_ALIAS, target, drawOrder);
+    }
+
+    static void setNativeOpacity(final VerifiedMemberResolver resolver, final Object target, final float opacity) {
+        resolver.invoke(OPACITY_SET_ALIAS, target, opacity);
+    }
+
+    static void setNativeColor(
+            final VerifiedMemberResolver resolver, final String colorAlias, final Object target, final Color color) {
+        EditorKeyformSelectionSupport.setNativeColor(resolver, colorAlias, target, color, NULL_COLOR_MESSAGE);
+    }
+
+    static void applyBatchDrawableProperties(
+            final VerifiedMemberResolver resolver,
+            final Object nativeForm,
+            final int oldDrawOrder,
+            final Optional<Float> oldOpacity,
+            final Optional<Color> oldMultiplyColor,
+            final Optional<Color> oldScreenColor,
+            final Integer newDrawOrder,
+            final Float newOpacity,
+            final Color newMultiplyColor,
+            final Color newScreenColor) {
+        if (newDrawOrder != null && newDrawOrder != oldDrawOrder) {
+            setNativeDrawOrder(resolver, nativeForm, newDrawOrder);
+        }
+        if (newOpacity != null && Float.compare(newOpacity, oldOpacity.orElseThrow()) != 0) {
+            setNativeOpacity(resolver, nativeForm, newOpacity);
+        }
+        if (newMultiplyColor != null && !newMultiplyColor.equals(oldMultiplyColor.orElseThrow())) {
+            setNativeColor(resolver, MULTIPLY_COLOR_ALIAS, nativeForm, newMultiplyColor);
+        }
+        if (newScreenColor != null && !newScreenColor.equals(oldScreenColor.orElseThrow())) {
+            setNativeColor(resolver, SCREEN_COLOR_ALIAS, nativeForm, newScreenColor);
+        }
+    }
+
+    static boolean restoreDrawableProperties(
+            final VerifiedMemberResolver resolver,
+            final Supplier<Object> targetForm,
+            final String formGuid,
+            final Set<String> restorable,
+            final int oldDrawOrder,
+            final int currentDrawOrder,
+            final Optional<Float> oldOpacity,
+            final Optional<Float> currentOpacity,
+            final Optional<Color> oldMultiplyColor,
+            final Optional<Color> currentMultiplyColor,
+            final Optional<Color> oldScreenColor,
+            final Optional<Color> currentScreenColor,
+            final boolean restoreOpacity,
+            final boolean restoreColor) {
+        if (oldDrawOrder != currentDrawOrder) {
+            setNativeDrawOrder(resolver, targetForm.get(), oldDrawOrder);
+        }
+        if (restoreOpacity && !oldOpacity.equals(currentOpacity)) {
+            if (!restorable.contains(formGuid)
+                    || oldOpacity.isEmpty()
+                    || oldOpacity.get() < 0f
+                    || oldOpacity.get() > 1f) {
+                return false;
+            }
+            setNativeOpacity(resolver, targetForm.get(), oldOpacity.get());
+        }
+        if (restoreColor && !oldMultiplyColor.equals(currentMultiplyColor)) {
+            if (!restorable.contains(formGuid) || oldMultiplyColor.isEmpty()) {
+                return false;
+            }
+            setNativeColor(resolver, MULTIPLY_COLOR_ALIAS, targetForm.get(), oldMultiplyColor.get());
+        }
+        if (restoreColor && !oldScreenColor.equals(currentScreenColor)) {
+            if (!restorable.contains(formGuid) || oldScreenColor.isEmpty()) {
+                return false;
+            }
+            setNativeColor(resolver, SCREEN_COLOR_ALIAS, targetForm.get(), oldScreenColor.get());
+        }
+        return true;
+    }
+}

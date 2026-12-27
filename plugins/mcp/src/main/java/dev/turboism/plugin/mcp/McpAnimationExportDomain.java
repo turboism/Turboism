@@ -232,6 +232,16 @@ final class McpAnimationExportDomain implements AutoCloseable {
                         McpOperationEffect.READ,
                         McpExecutionAffinity.DIRECT,
                         false,
+                        McpVersionSupport.exact(
+                                "cubism.editor-model.animation-timeline.read",
+                                versions,
+                                List.of(McpVersionSupport.OperationSupport.available(
+                                        "animation_export_result",
+                                        McpOperationEffect.READ,
+                                        false,
+                                        McpVersionSupport.UndoVerification.NOT_APPLICABLE,
+                                        versions,
+                                        "Reads status and summary for an animation export job"))),
                         execution,
                         this::result),
                 McpRegisteredTool.typed(
@@ -239,6 +249,16 @@ final class McpAnimationExportDomain implements AutoCloseable {
                         McpOperationEffect.EXTERNAL_SIDE_EFFECT,
                         McpExecutionAffinity.DIRECT,
                         false,
+                        McpVersionSupport.exact(
+                                "cubism.editor-model.animation-timeline.read",
+                                versions,
+                                List.of(McpVersionSupport.OperationSupport.available(
+                                        "animation_export_cancel",
+                                        McpOperationEffect.EXTERNAL_SIDE_EFFECT,
+                                        false,
+                                        McpVersionSupport.UndoVerification.NOT_APPLICABLE,
+                                        versions,
+                                        "Requests cancellation of an animation export job"))),
                         execution,
                         this::cancel),
                 McpRegisteredTool.typed(
@@ -282,6 +302,16 @@ final class McpAnimationExportDomain implements AutoCloseable {
                         McpOperationEffect.READ,
                         McpExecutionAffinity.DIRECT,
                         false,
+                        McpVersionSupport.exact(
+                                "cubism.editor-model.animation-timeline.read",
+                                versions,
+                                List.of(McpVersionSupport.OperationSupport.available(
+                                        "animation_media_export_result",
+                                        McpOperationEffect.READ,
+                                        false,
+                                        McpVersionSupport.UndoVerification.NOT_APPLICABLE,
+                                        versions,
+                                        "Reads status and summary for a native media export job"))),
                         execution,
                         this::mediaResult),
                 McpRegisteredTool.typed(
@@ -289,6 +319,16 @@ final class McpAnimationExportDomain implements AutoCloseable {
                         McpOperationEffect.EXTERNAL_SIDE_EFFECT,
                         McpExecutionAffinity.DIRECT,
                         false,
+                        McpVersionSupport.exact(
+                                "cubism.editor-ui.top-menu",
+                                versions,
+                                List.of(McpVersionSupport.OperationSupport.available(
+                                        "animation_media_export_cancel",
+                                        McpOperationEffect.EXTERNAL_SIDE_EFFECT,
+                                        false,
+                                        McpVersionSupport.UndoVerification.NOT_APPLICABLE,
+                                        versions,
+                                        "Requests cancellation of a native media export job"))),
                         execution,
                         this::mediaCancel),
                 McpRegisteredTool.typed(
@@ -332,6 +372,16 @@ final class McpAnimationExportDomain implements AutoCloseable {
                         McpOperationEffect.READ,
                         McpExecutionAffinity.DIRECT,
                         false,
+                        McpVersionSupport.exact(
+                                "cubism.editor-model.animation-resource.read",
+                                versions,
+                                List.of(McpVersionSupport.OperationSupport.available(
+                                        "collected_animation_export_result",
+                                        McpOperationEffect.READ,
+                                        false,
+                                        McpVersionSupport.UndoVerification.NOT_APPLICABLE,
+                                        versions,
+                                        "Reads status and summary for a collected animation export job"))),
                         execution,
                         this::collectedResult),
                 McpRegisteredTool.typed(
@@ -339,6 +389,16 @@ final class McpAnimationExportDomain implements AutoCloseable {
                         McpOperationEffect.EXTERNAL_SIDE_EFFECT,
                         McpExecutionAffinity.DIRECT,
                         false,
+                        McpVersionSupport.exact(
+                                "cubism.editor-ui.file-commands",
+                                versions,
+                                List.of(McpVersionSupport.OperationSupport.available(
+                                        "collected_animation_export_cancel",
+                                        McpOperationEffect.EXTERNAL_SIDE_EFFECT,
+                                        false,
+                                        McpVersionSupport.UndoVerification.NOT_APPLICABLE,
+                                        versions,
+                                        "Requests cancellation of a collected animation export job"))),
                         execution,
                         this::collectedCancel)));
     }
@@ -533,7 +593,6 @@ final class McpAnimationExportDomain implements AutoCloseable {
         final List<Map<String, Object>> entries = new ArrayList<>();
         try (ZipOutputStream zip = new ZipOutputStream(out, StandardCharsets.UTF_8)) {
             for (RuntimeAnimationAsset asset : assets) {
-                RuntimeAnimationExporter.validate(asset.kind(), asset.jsonContent());
                 final byte[] bytes = asset.jsonContent().getBytes(StandardCharsets.UTF_8);
                 writeZipEntry(zip, asset.fileName(), bytes);
                 entries.add(Map.of(

@@ -124,7 +124,7 @@ public final class InputPathElisionTransformer implements ClassFileTransformer {
                 return null;
             }
             final ClassReader reader = AdapterBytecode.newClassReader(reference);
-            final ClassWriter writer = HostClassWriters.newFrameWriter(reader, null);
+            final ClassWriter writer = HostClassWriters.newObjectFrameWriter(reader);
             final boolean[] applied = {false};
             reader.accept(
                     new ClassVisitor(Opcodes.ASM9, writer) {

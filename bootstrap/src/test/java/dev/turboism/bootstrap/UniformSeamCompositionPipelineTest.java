@@ -5,7 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import dev.turboism.adapter.cubism.optimization.OptimizationHostNames;
+import dev.turboism.adapter.cubism.optimization.OptimizationCommonHostNames;
 import dev.turboism.adapter.cubism.optimization.deferred.DeferredGlErrorCheckTarget;
 import dev.turboism.adapter.cubism.optimization.deferred.DeferredGlErrorCheckTransformer;
 import dev.turboism.adapter.cubism.optimization.uniform.UniformLocationCallSiteTransformer;
@@ -580,7 +580,7 @@ final class UniformSeamCompositionPipelineTest {
                             "public com.jogamp.opengl.GL3 "
                                     + UniformLocationTarget.GL_ACCESSOR
                                     + "() { return null; }"));
-            final String logOwnerInternal = OptimizationHostNames.LOG_CLASS.replace('.', '/');
+            final String logOwnerInternal = OptimizationCommonHostNames.LOG_CLASS.replace('.', '/');
             final String logSimple = simpleName(logOwnerInternal);
             sources.put(
                     logOwnerInternal,
@@ -589,12 +589,12 @@ final class UniformSeamCompositionPipelineTest {
                             "public static "
                                     + logSimple
                                     + " "
-                                    + OptimizationHostNames.LOG_FIELD_A2
+                                    + OptimizationCommonHostNames.LOG_FIELD_A2
                                     + " = new "
                                     + logSimple
                                     + "(); "
                                     + "public static void "
-                                    + OptimizationHostNames.LOOKUP_MEMBER_B
+                                    + OptimizationCommonHostNames.LOOKUP_MEMBER_B
                                     + "("
                                     + logSimple
                                     + " a, Object b, boolean c, String d, int e, Object f) {}"));

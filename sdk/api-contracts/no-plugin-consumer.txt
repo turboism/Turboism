@@ -18,7 +18,6 @@ dev.turboism.sdk.cubism.CubismActivitySnapshot
 dev.turboism.sdk.cubism.DeformerType
 dev.turboism.sdk.cubism.DocumentKind
 dev.turboism.sdk.cubism.EditorExitResult
-dev.turboism.sdk.cubism.ProjectFileOperationResult
 dev.turboism.sdk.cubism.ResourceKind
 dev.turboism.sdk.cubism.backup.BackupArtifact
 dev.turboism.sdk.cubism.backup.BackupDocumentStatus
@@ -85,7 +84,6 @@ dev.turboism.sdk.cubism.event.WarpDeformerGridEvent
 dev.turboism.sdk.cubism.export.ExportSettingsContribution
 dev.turboism.sdk.cubism.export.ExportSettingsDecisionCallback
 dev.turboism.sdk.cubism.filechooser.FileChooserHistoryService
-dev.turboism.sdk.cubism.history.HistoryEntryId
 dev.turboism.sdk.cubism.hook.AnimationFileHooks
 dev.turboism.sdk.cubism.hook.DeformerHooks
 dev.turboism.sdk.cubism.hook.DrawableHooks

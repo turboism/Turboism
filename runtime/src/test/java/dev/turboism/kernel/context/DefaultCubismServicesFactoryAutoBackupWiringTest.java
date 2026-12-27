@@ -45,8 +45,7 @@ class DefaultCubismServicesFactoryAutoBackupWiringTest {
             public void triggerBackupNow() {}
 
             @Override
-            public File saveDocumentFor(
-                    final File matchFile, final java.util.List<String> documentUids, final long timestampMillis) {
+            public File resolveDocumentFile(final File matchFile, final java.util.List<String> documentUids) {
                 return null;
             }
         });

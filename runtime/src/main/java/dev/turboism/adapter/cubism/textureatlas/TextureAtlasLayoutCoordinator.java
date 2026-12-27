@@ -77,9 +77,14 @@ public final class TextureAtlasLayoutCoordinator implements AutoCloseable {
      */
     public synchronized void connect(final TextureAtlasLayoutProvider provider) {
         requireOpen();
-        this.provider = Objects.requireNonNull(provider, "provider");
+        final TextureAtlasLayoutProvider incoming = Objects.requireNonNull(provider, "provider");
+        final TextureAtlasLayoutProvider outgoing = this.provider;
+        this.provider = incoming;
+        if (outgoing != null && outgoing != incoming) {
+            outgoing.onDeactivate();
+        }
         if (attachedBroker != null) {
-            provider.attachEventBroker(attachedBroker);
+            incoming.attachEventBroker(attachedBroker);
         }
         generation++;
         final boolean reinitialized = connectedOnce;
@@ -101,9 +106,13 @@ public final class TextureAtlasLayoutCoordinator implements AutoCloseable {
      */
     public synchronized void deactivate() {
         if (closed) return;
+        final TextureAtlasLayoutProvider outgoing = provider;
         provider = null;
         lastObservedState = null;
         generation++;
+        if (outgoing != null) {
+            outgoing.onDeactivate();
+        }
     }
 
     synchronized Optional<Snapshot> current() {
@@ -149,9 +158,18 @@ public final class TextureAtlasLayoutCoordinator implements AutoCloseable {
         if (generation != expectedGeneration) {
             return failed(TextureAtlasLayoutFailureCode.TARGET_STALE, "The texture atlas target is stale.");
         }
+        final VerifiedTextureAtlasLayoutProvider verifiedProvider =
+                provider instanceof VerifiedTextureAtlasLayoutProvider verified ? verified : null;
+        final Optional<VerifiedTextureAtlasLayoutProviderEngine.PreparedApply> prepared;
         final Optional<TextureAtlasAuthoringState> current;
         try {
-            current = Objects.requireNonNull(provider.current(), "provider.current()");
+            if (verifiedProvider != null) {
+                prepared = Objects.requireNonNull(verifiedProvider.prepareApply(), "provider.prepareApply()");
+                current = prepared.map(VerifiedTextureAtlasLayoutProviderEngine.PreparedApply::state);
+            } else {
+                prepared = Optional.empty();
+                current = Objects.requireNonNull(provider.current(), "provider.current()");
+            }
         } catch (Error error) {
             deactivateAfterProviderFailure();
             throw error;
@@ -170,8 +188,10 @@ public final class TextureAtlasLayoutCoordinator implements AutoCloseable {
         }
         lifecycleEvents.before(TextureAtlasLifecycleEvent.Operation.APPLY_LAYOUT, Optional.empty());
         try {
-            final TextureAtlasLayoutProvider.ApplyOutcome outcome =
-                    Objects.requireNonNull(provider.apply(current.orElseThrow(), plan), "provider.apply()");
+            final TextureAtlasLayoutProvider.ApplyOutcome outcome = verifiedProvider != null
+                    ? Objects.requireNonNull(
+                            verifiedProvider.applyPrepared(prepared.orElseThrow(), plan), "provider.applyPrepared()")
+                    : Objects.requireNonNull(provider.apply(current.orElseThrow(), plan), "provider.apply()");
             final TextureAtlasLayoutApplyResult result =
                     switch (outcome) {
                         case APPLIED -> TextureAtlasLayoutApplyResult.applied();
@@ -222,9 +242,13 @@ public final class TextureAtlasLayoutCoordinator implements AutoCloseable {
     }
 
     private void deactivateAfterProviderFailure() {
+        final TextureAtlasLayoutProvider outgoing = provider;
         provider = null;
         lastObservedState = null;
         generation++;
+        if (outgoing != null) {
+            outgoing.onDeactivate();
+        }
     }
 
     private void requireOpen() {
@@ -234,11 +258,15 @@ public final class TextureAtlasLayoutCoordinator implements AutoCloseable {
     @Override
     public synchronized void close() {
         if (closed) return;
+        final TextureAtlasLayoutProvider outgoing = provider;
         provider = null;
         lastObservedState = null;
         lastObservedAtlasId = null;
         generation++;
         closed = true;
+        if (outgoing != null) {
+            outgoing.onDeactivate();
+        }
     }
 
     private static TextureAtlasLayoutApplyResult failed(

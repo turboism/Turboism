@@ -7,7 +7,7 @@
   "methods": {
     "step001PreAnalyze": {
       "owner": "com/live2d/cubism/process/psd/algorithm/Step001_PreAnalyze",
-      "method": "@targetTable:optimization-host-names#convolveMethod",
+      "method": "@targetTable:optimization-atlas-host-names#convolveMethod",
       "descriptor": "(Lcom/live2d/cubism/process/psd/algorithm/Step001_PreAnalyze$a;Lcom/live2d/cubism/process/psd/algorithm/d;)Lcom/live2d/cubism/process/psd/algorithm/Step001_PreAnalyze$Result;",
       "scratchSlots": {
         "budget": 0,
@@ -15,8 +15,8 @@
       }
     },
     "edgeFilterConvolve": {
-      "owner": "@targetTable:optimization-host-names#edgeFilter",
-      "method": "@targetTable:optimization-host-names#convolveMethod",
+      "owner": "@targetTable:optimization-atlas-host-names#edgeFilter",
+      "method": "@targetTable:optimization-atlas-host-names#convolveMethod",
       "descriptor": "(Lcom/live2d/graphics/CWritableImage;Lcom/live2d/graphics/CWritableImage;)Lcom/live2d/graphics/CWritableImage;",
       "scratchSlots": {
         "budget": 0,
@@ -25,7 +25,7 @@
     },
     "step003EdgeBlur": {
       "owner": "com/live2d/cubism/process/psd/algorithm/Step003_EdgeBlur_A",
-      "method": "@targetTable:optimization-host-names#convolveMethod",
+      "method": "@targetTable:optimization-atlas-host-names#convolveMethod",
       "descriptor": "(Lcom/live2d/graphics/CWritableImage;Lcom/live2d/graphics/CWritableImage;)Lcom/live2d/graphics/CWritableImage;",
       "scratchSlots": {
         "budget": 0,
@@ -33,17 +33,17 @@
       }
     },
     "layerInfoReader": {
-      "owner": "@targetTable:optimization-host-names#layerInfoReader",
-      "method": "@targetTable:optimization-host-names#kAMethod",
-      "descriptor": "@targetTable:optimization-host-names#kADesc",
+      "owner": "@targetTable:optimization-atlas-host-names#layerInfoReader",
+      "method": "@targetTable:optimization-atlas-host-names#kAMethod",
+      "descriptor": "@targetTable:optimization-atlas-host-names#kADesc",
       "scratchSlots": {
         "budget": 0,
         "safetyMargin": 0
       }
     },
     "layerAssemble": {
-      "owner": "@targetTable:optimization-host-names#layerLegacy",
-      "method": "@targetTable:optimization-host-names#layerAssembleMethod",
+      "owner": "@targetTable:optimization-atlas-host-names#layerLegacy",
+      "method": "@targetTable:optimization-atlas-host-names#layerAssembleMethod",
       "descriptor": "(Z)V",
       "scratchSlots": {
         "budget": 0,
@@ -51,7 +51,7 @@
       },
       "overrides": {
         "5.3.00..5.3.05": {
-          "owner": "@targetTable:optimization-host-names#layerModern"
+          "owner": "@targetTable:optimization-atlas-host-names#layerModern"
         }
       }
     },
@@ -74,7 +74,7 @@
       }
     },
     "layerEncodeCtor": {
-      "owner": "@targetTable:optimization-host-names#targetInternalName3",
+      "owner": "@targetTable:optimization-atlas-host-names#targetInternalName3",
       "method": "<init>",
       "descriptor": "(Ljava/awt/image/BufferedImage;I)V",
       "scratchSlots": {
@@ -83,17 +83,17 @@
       }
     },
     "layerEncodeWrite": {
-      "owner": "@targetTable:optimization-host-names#targetInternalName3",
-      "method": "@targetTable:optimization-host-names#writeMethodName",
-      "descriptor": "@targetTable:optimization-host-names#writeMethodDesc",
+      "owner": "@targetTable:optimization-atlas-host-names#targetInternalName3",
+      "method": "@targetTable:optimization-common-host-names#writeMethodName",
+      "descriptor": "@targetTable:optimization-atlas-host-names#writeMethodDesc",
       "scratchSlots": {
         "budget": 0,
         "safetyMargin": 0
       }
     },
     "layerEncodeSerialize": {
-      "owner": "@targetTable:optimization-host-names#targetInternalName3",
-      "method": "@targetTable:optimization-host-names#serializeMethodName",
+      "owner": "@targetTable:optimization-atlas-host-names#targetInternalName3",
+      "method": "@targetTable:optimization-atlas-host-names#serializeMethodName",
       "descriptor": "()[B",
       "scratchSlots": {
         "budget": 0,
@@ -101,27 +101,27 @@
       }
     },
     "rleChannelDecode": {
-      "owner": "@targetTable:optimization-host-names#targetInternalName4",
-      "method": "@targetTable:optimization-host-names#decodeMethodName",
-      "descriptor": "@targetTable:optimization-host-names#channelDecodeDesc",
+      "owner": "@targetTable:optimization-atlas-host-names#targetInternalName4",
+      "method": "@targetTable:optimization-common-host-names#decodeMethodName",
+      "descriptor": "@targetTable:optimization-atlas-host-names#channelDecodeDesc",
       "scratchSlots": {
         "budget": 0,
         "safetyMargin": 0
       }
     },
     "rleMergedDecode": {
-      "owner": "@targetTable:optimization-host-names#targetInternalName4",
-      "method": "@targetTable:optimization-host-names#decodeMethodName",
-      "descriptor": "@targetTable:optimization-host-names#mergedDecodeDesc",
+      "owner": "@targetTable:optimization-atlas-host-names#targetInternalName4",
+      "method": "@targetTable:optimization-common-host-names#decodeMethodName",
+      "descriptor": "@targetTable:optimization-atlas-host-names#mergedDecodeDesc",
       "scratchSlots": {
         "budget": 0,
         "safetyMargin": 0
       }
     },
     "rleChannelEncode": {
-      "owner": "@targetTable:optimization-host-names#targetInternalName4",
-      "method": "@targetTable:optimization-host-names#encodeMethodName",
-      "descriptor": "@targetTable:optimization-host-names#channelEncodeDesc",
+      "owner": "@targetTable:optimization-atlas-host-names#targetInternalName4",
+      "method": "@targetTable:optimization-atlas-host-names#encodeMethodName",
+      "descriptor": "@targetTable:optimization-atlas-host-names#channelEncodeDesc",
       "scratchSlots": {
         "budget": 0,
         "safetyMargin": 0

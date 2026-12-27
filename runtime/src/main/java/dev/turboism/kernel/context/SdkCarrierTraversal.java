@@ -20,7 +20,6 @@ import java.util.Set;
 import java.util.concurrent.CompletionStage;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentMap;
-import java.util.function.BiFunction;
 import java.util.function.Function;
 
 /**
@@ -163,18 +162,14 @@ public final class SdkCarrierTraversal {
                 return interfaceWrapper.wrapInterface(value, declaredClass);
             }
             if (declaredClass.isArray()) {
-                return mapArray(
-                        value,
-                        declaredClass.getComponentType(),
-                        declaredClass.getComponentType(),
-                        (item, type) -> wrapValue(item, type, interfaceWrapper));
+                final Class<?> componentType = declaredClass.getComponentType();
+                return wrapArray(value, componentType, componentType, interfaceWrapper);
             }
             return value;
         }
         if (declaredType instanceof GenericArrayType arrayType) {
             final Type component = arrayType.getGenericComponentType();
-            return mapArray(
-                    value, rawClass(component), component, (item, type) -> wrapValue(item, type, interfaceWrapper));
+            return wrapArray(value, rawClass(component), component, interfaceWrapper);
         }
         if (!(declaredType instanceof ParameterizedType parameterized)) {
             return value;
@@ -182,16 +177,16 @@ public final class SdkCarrierTraversal {
         final Class<?> raw = rawClass(parameterized.getRawType());
         final Type[] types = parameterized.getActualTypeArguments();
         if (raw == Optional.class) {
-            return wrapOptional(value, item -> wrapValue(item, types[0], interfaceWrapper));
+            return wrapOptional(value, types[0], interfaceWrapper);
         }
         if (raw == List.class || raw == Collection.class) {
-            return wrapCollection(value, types[0], (item, type) -> wrapValue(item, type, interfaceWrapper));
+            return wrapCollection(value, types[0], interfaceWrapper);
         }
         if (raw == Set.class) {
-            return wrapSet(value, types[0], (item, type) -> wrapValue(item, type, interfaceWrapper));
+            return wrapSet(value, types[0], interfaceWrapper);
         }
         if (raw == Map.class) {
-            return wrapMap(value, types[0], types[1], (item, type) -> wrapValue(item, type, interfaceWrapper));
+            return wrapMap(value, types[0], types[1], interfaceWrapper);
         }
         if (CompletionStage.class.isAssignableFrom(raw)) {
             return ((CompletionStage<?>) value).thenApply(item -> wrapValue(item, types[0], interfaceWrapper));
@@ -246,42 +241,52 @@ public final class SdkCarrierTraversal {
             return unwrapped;
         }
         if (value instanceof Optional<?> optional) {
-            return wrapOptional(optional, item -> unwrapValue(item, ownedProxyUnwrapper));
+            return unwrapOptional(optional, ownedProxyUnwrapper);
         }
         if (value instanceof List<?> list) {
-            return wrapCollection(list, null, (item, ignored) -> unwrapValue(item, ownedProxyUnwrapper));
+            return unwrapCollection(list, ownedProxyUnwrapper);
         }
         if (value instanceof Set<?> set) {
-            return wrapSet(set, null, (item, ignored) -> unwrapValue(item, ownedProxyUnwrapper));
+            return unwrapSet(set, ownedProxyUnwrapper);
         }
         if (value instanceof Map<?, ?> map) {
-            return wrapMap(map, null, null, (item, ignored) -> unwrapValue(item, ownedProxyUnwrapper));
+            return unwrapMap(map, ownedProxyUnwrapper);
         }
         if (value.getClass().isArray()) {
-            final Class<?> componentClass = value.getClass().getComponentType();
-            return mapArray(value, componentClass, null, (item, ignored) -> unwrapValue(item, ownedProxyUnwrapper));
+            return unwrapArray(value, value.getClass().getComponentType(), ownedProxyUnwrapper);
         }
         return value;
     }
 
-    private static Object wrapOptional(final Object value, final Function<Object, Object> mapper) {
+    private static Object wrapOptional(
+            final Object value, final Type elementType, final InterfaceWrapper interfaceWrapper) {
         final Optional<?> optional = (Optional<?>) value;
         if (optional.isEmpty()) {
             return optional;
         }
         final Object item = optional.get();
-        final Object mapped = mapper.apply(item);
+        final Object mapped = wrapValue(item, elementType, interfaceWrapper);
+        return mapped == item ? optional : Optional.ofNullable(mapped);
+    }
+
+    private static Object unwrapOptional(
+            final Optional<?> optional, final Function<Object, Object> ownedProxyUnwrapper) {
+        if (optional.isEmpty()) {
+            return optional;
+        }
+        final Object item = optional.get();
+        final Object mapped = unwrapValue(item, ownedProxyUnwrapper);
         return mapped == item ? optional : Optional.ofNullable(mapped);
     }
 
     private static Object wrapCollection(
-            final Object value, final Type elementType, final BiFunction<Object, Type, Object> elementMapper) {
+            final Object value, final Type elementType, final InterfaceWrapper interfaceWrapper) {
         final Collection<?> source = (Collection<?>) value;
         final Iterator<?> it = source.iterator();
         int index = 0;
         while (it.hasNext()) {
             final Object item = it.next();
-            final Object mapped = elementMapper.apply(item, elementType);
+            final Object mapped = wrapValue(item, elementType, interfaceWrapper);
             if (mapped != item) {
                 final ArrayList<Object> result = new ArrayList<>(source.size());
                 final Iterator<?> prefixIt = source.iterator();
@@ -290,7 +295,7 @@ public final class SdkCarrierTraversal {
                 }
                 result.add(mapped);
                 while (it.hasNext()) {
-                    result.add(elementMapper.apply(it.next(), elementType));
+                    result.add(wrapValue(it.next(), elementType, interfaceWrapper));
                 }
                 return Collections.unmodifiableList(result);
             }
@@ -299,14 +304,37 @@ public final class SdkCarrierTraversal {
         return source;
     }
 
-    private static Object wrapSet(
-            final Object value, final Type elementType, final BiFunction<Object, Type, Object> elementMapper) {
+    private static Object unwrapCollection(
+            final Collection<?> source, final Function<Object, Object> ownedProxyUnwrapper) {
+        final Iterator<?> it = source.iterator();
+        int index = 0;
+        while (it.hasNext()) {
+            final Object item = it.next();
+            final Object mapped = unwrapValue(item, ownedProxyUnwrapper);
+            if (mapped != item) {
+                final ArrayList<Object> result = new ArrayList<>(source.size());
+                final Iterator<?> prefixIt = source.iterator();
+                for (int p = 0; p < index; p++) {
+                    result.add(prefixIt.next());
+                }
+                result.add(mapped);
+                while (it.hasNext()) {
+                    result.add(unwrapValue(it.next(), ownedProxyUnwrapper));
+                }
+                return Collections.unmodifiableList(result);
+            }
+            index++;
+        }
+        return source;
+    }
+
+    private static Object wrapSet(final Object value, final Type elementType, final InterfaceWrapper interfaceWrapper) {
         final Set<?> source = (Set<?>) value;
         final Iterator<?> it = source.iterator();
         int index = 0;
         while (it.hasNext()) {
             final Object item = it.next();
-            final Object mapped = elementMapper.apply(item, elementType);
+            final Object mapped = wrapValue(item, elementType, interfaceWrapper);
             if (mapped != item) {
                 final LinkedHashSet<Object> result =
                         new LinkedHashSet<>(Math.max((int) (source.size() / .75f) + 1, 16));
@@ -316,7 +344,31 @@ public final class SdkCarrierTraversal {
                 }
                 result.add(mapped);
                 while (it.hasNext()) {
-                    result.add(elementMapper.apply(it.next(), elementType));
+                    result.add(wrapValue(it.next(), elementType, interfaceWrapper));
+                }
+                return Collections.unmodifiableSet(result);
+            }
+            index++;
+        }
+        return source;
+    }
+
+    private static Object unwrapSet(final Set<?> source, final Function<Object, Object> ownedProxyUnwrapper) {
+        final Iterator<?> it = source.iterator();
+        int index = 0;
+        while (it.hasNext()) {
+            final Object item = it.next();
+            final Object mapped = unwrapValue(item, ownedProxyUnwrapper);
+            if (mapped != item) {
+                final LinkedHashSet<Object> result =
+                        new LinkedHashSet<>(Math.max((int) (source.size() / .75f) + 1, 16));
+                final Iterator<?> prefixIt = source.iterator();
+                for (int p = 0; p < index; p++) {
+                    result.add(prefixIt.next());
+                }
+                result.add(mapped);
+                while (it.hasNext()) {
+                    result.add(unwrapValue(it.next(), ownedProxyUnwrapper));
                 }
                 return Collections.unmodifiableSet(result);
             }
@@ -326,10 +378,7 @@ public final class SdkCarrierTraversal {
     }
 
     private static Object wrapMap(
-            final Object value,
-            final Type keyType,
-            final Type valueType,
-            final BiFunction<Object, Type, Object> elementMapper) {
+            final Object value, final Type keyType, final Type valueType, final InterfaceWrapper interfaceWrapper) {
         final Map<?, ?> source = (Map<?, ?>) value;
         final Iterator<? extends Map.Entry<?, ?>> it = source.entrySet().iterator();
         int index = 0;
@@ -337,8 +386,8 @@ public final class SdkCarrierTraversal {
             final Map.Entry<?, ?> entry = it.next();
             final Object key = entry.getKey();
             final Object val = entry.getValue();
-            final Object mappedKey = elementMapper.apply(key, keyType);
-            final Object mappedVal = elementMapper.apply(val, valueType);
+            final Object mappedKey = wrapValue(key, keyType, interfaceWrapper);
+            final Object mappedVal = wrapValue(val, valueType, interfaceWrapper);
             if (mappedKey != key || mappedVal != val) {
                 final LinkedHashMap<Object, Object> result =
                         new LinkedHashMap<>(Math.max((int) (source.size() / .75f) + 1, 16));
@@ -352,7 +401,8 @@ public final class SdkCarrierTraversal {
                 while (it.hasNext()) {
                     final Map.Entry<?, ?> rem = it.next();
                     result.put(
-                            elementMapper.apply(rem.getKey(), keyType), elementMapper.apply(rem.getValue(), valueType));
+                            wrapValue(rem.getKey(), keyType, interfaceWrapper),
+                            wrapValue(rem.getValue(), valueType, interfaceWrapper));
                 }
                 return Collections.unmodifiableMap(result);
             }
@@ -361,11 +411,43 @@ public final class SdkCarrierTraversal {
         return source;
     }
 
-    private static Object mapArray(
+    private static Object unwrapMap(final Map<?, ?> source, final Function<Object, Object> ownedProxyUnwrapper) {
+        final Iterator<? extends Map.Entry<?, ?>> it = source.entrySet().iterator();
+        int index = 0;
+        while (it.hasNext()) {
+            final Map.Entry<?, ?> entry = it.next();
+            final Object key = entry.getKey();
+            final Object val = entry.getValue();
+            final Object mappedKey = unwrapValue(key, ownedProxyUnwrapper);
+            final Object mappedVal = unwrapValue(val, ownedProxyUnwrapper);
+            if (mappedKey != key || mappedVal != val) {
+                final LinkedHashMap<Object, Object> result =
+                        new LinkedHashMap<>(Math.max((int) (source.size() / .75f) + 1, 16));
+                final Iterator<? extends Map.Entry<?, ?>> prefixIt =
+                        source.entrySet().iterator();
+                for (int p = 0; p < index; p++) {
+                    final Map.Entry<?, ?> prefixEntry = prefixIt.next();
+                    result.put(prefixEntry.getKey(), prefixEntry.getValue());
+                }
+                result.put(mappedKey, mappedVal);
+                while (it.hasNext()) {
+                    final Map.Entry<?, ?> rem = it.next();
+                    result.put(
+                            unwrapValue(rem.getKey(), ownedProxyUnwrapper),
+                            unwrapValue(rem.getValue(), ownedProxyUnwrapper));
+                }
+                return Collections.unmodifiableMap(result);
+            }
+            index++;
+        }
+        return source;
+    }
+
+    private static Object wrapArray(
             final Object value,
             final Class<?> componentClass,
             final Type componentType,
-            final BiFunction<Object, Type, Object> valueMapper) {
+            final InterfaceWrapper interfaceWrapper) {
         final int length = Array.getLength(value);
         final Object mapped = Array.newInstance(componentClass, length);
         if (componentClass.isPrimitive()) {
@@ -375,7 +457,23 @@ public final class SdkCarrierTraversal {
         final Object[] source = (Object[]) value;
         final Object[] target = (Object[]) mapped;
         for (int index = 0; index < length; index++) {
-            target[index] = valueMapper.apply(source[index], componentType);
+            target[index] = wrapValue(source[index], componentType, interfaceWrapper);
+        }
+        return target;
+    }
+
+    private static Object unwrapArray(
+            final Object value, final Class<?> componentClass, final Function<Object, Object> ownedProxyUnwrapper) {
+        final int length = Array.getLength(value);
+        final Object mapped = Array.newInstance(componentClass, length);
+        if (componentClass.isPrimitive()) {
+            System.arraycopy(value, 0, mapped, 0, length);
+            return mapped;
+        }
+        final Object[] source = (Object[]) value;
+        final Object[] target = (Object[]) mapped;
+        for (int index = 0; index < length; index++) {
+            target[index] = unwrapValue(source[index], ownedProxyUnwrapper);
         }
         return target;
     }

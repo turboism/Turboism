@@ -54,6 +54,7 @@ final class PythonEventSubscriptionPipelineIntegrationTest {
                   "version": "1.0.0",
                   "language": "python",
                   "entry": "main.py",
+                  "turboismApi": "[0.70.0,1.0.0)",
                   "category": "tools",
                   "permissions": [
                     {"id": "turboism.cubism.selection.observe", "scope": "application", "reason": "Observe selection"},
@@ -104,6 +105,7 @@ final class PythonEventSubscriptionPipelineIntegrationTest {
                   "version": "1.0.0",
                   "language": "python",
                   "entry": "main.py",
+                  "turboismApi": "[0.70.0,1.0.0)",
                   "category": "tools",
                   "permissions": [
                     {"id": "turboism.event.subscribe", "scope": "application", "reason": "Subscribe to events"},
@@ -167,6 +169,7 @@ final class PythonEventSubscriptionPipelineIntegrationTest {
                   "version": "1.0.0",
                   "language": "python",
                   "entry": "main.py",
+                  "turboismApi": "[0.70.0,1.0.0)",
                   "category": "tools",
                   "permissions": [
                     {"id": "turboism.event.publish", "scope": "application", "reason": "Publish custom events"}
@@ -201,6 +204,7 @@ final class PythonEventSubscriptionPipelineIntegrationTest {
                   "version": "1.0.0",
                   "language": "python",
                   "entry": "main.py",
+                  "turboismApi": "[0.70.0,1.0.0)",
                   "category": "tools",
                   "dependencies": [
                     {"id": "dev.example.py.provider", "type": "required", "version": "[1.0.0,2.0.0)", "ordering": "after"}
@@ -341,6 +345,7 @@ final class PythonEventSubscriptionPipelineIntegrationTest {
                   "version": "1.0.0",
                   "language": "python",
                   "entry": "main.py",
+                  "turboismApi": "[0.70.0,1.0.0)",
                   "category": "tools",
                   "permissions": [
                     {"id": "turboism.event.subscribe", "scope": "application", "reason": "Subscribe to events"},
@@ -403,6 +408,7 @@ final class PythonEventSubscriptionPipelineIntegrationTest {
                   "version": "1.0.0",
                   "language": "python",
                   "entry": "main.py",
+                  "turboismApi": "[0.70.0,1.0.0)",
                   "category": "tools",
                   "permissions": [
                     {"id": "turboism.event.subscribe", "scope": "application", "reason": "Subscribe to events"},

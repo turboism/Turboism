@@ -168,6 +168,16 @@ final class KernelPluginDiscovery {
                                 + TURBOISM_API_VERSION));
                 return null;
             }
+            for (String warning : parsed.warnings()) {
+                logs.accept(new DiscoveryLog(true, "Plugin " + descriptor.id() + ": " + warning));
+            }
+            if (descriptor.environment().requiresCubism()) {
+                noteCubismVersionDeclaration(
+                        CubismVersionSidecar.read(confinementRoot, pluginDir, descriptor.id()),
+                        CubismVersionSidecar.PYTHON_ENTRY,
+                        descriptor,
+                        logs);
+            }
             return new PreviewPluginCandidate(pluginDir.toAbsolutePath().normalize(), descriptor, parsed.spec());
         } catch (IOException | RuntimeException failure) {
             failures.add(new LocalPluginRuntime.PluginFailure(
@@ -321,7 +331,8 @@ final class KernelPluginDiscovery {
                                 + TURBOISM_API_VERSION));
                 return null;
             }
-            noteCubismVersionDeclaration(archive, descriptor, logs);
+            noteCubismVersionDeclaration(
+                    CubismVersionSidecar.read(archive, descriptor.id()), CubismVersionSidecar.ENTRY, descriptor, logs);
             return new PreviewPluginCandidate(jar.toAbsolutePath().normalize(), descriptor);
         }
     }
@@ -342,22 +353,23 @@ final class KernelPluginDiscovery {
      * malformed sidecar degrades to a warning the same way; neither case fails admission.
      */
     private void noteCubismVersionDeclaration(
-            final JarFile archive, final PluginDescriptor descriptor, final Consumer<DiscoveryLog> logs) {
+            final Read declaration,
+            final String entryName,
+            final PluginDescriptor descriptor,
+            final Consumer<DiscoveryLog> logs) {
         if (!descriptor.environment().requiresCubism()) {
             return;
         }
-        final Read declaration = CubismVersionSidecar.read(archive, descriptor.id());
         if (declaration instanceof Read.Absent) {
             logs.accept(new DiscoveryLog(
                     false,
                     "Plugin " + descriptor.id() + " declares no Cubism Editor version support ("
-                            + CubismVersionSidecar.ENTRY + " absent); treated as undeclared — see "
+                            + entryName + " absent); treated as undeclared — see "
                             + "compatibility/cubism/compatibility-matrix.json for derived support"));
         } else if (declaration instanceof Read.Malformed) {
             logs.accept(new DiscoveryLog(
                     true,
-                    "Plugin " + descriptor.id() + " ships an unreadable " + CubismVersionSidecar.ENTRY
-                            + "; treated as undeclared"));
+                    "Plugin " + descriptor.id() + " ships an unreadable " + entryName + "; treated as undeclared"));
         }
     }
 

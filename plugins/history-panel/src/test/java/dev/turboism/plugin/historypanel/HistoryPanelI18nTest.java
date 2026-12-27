@@ -385,7 +385,7 @@ class HistoryPanelI18nTest {
     @Test
     void allDeclaredValueTokensAndSubEditorDomainsRenderCleanlyInEveryLocale() throws IOException {
         final HistoryVocabulary vocabulary = HistoryVocabulary.standard();
-        final List<String> sampleTokens = List.of(
+        final List<String> sampleTokens = new java.util.ArrayList<>(List.of(
                 HistoryVocabulary.encodeBoolean(true),
                 HistoryVocabulary.encodeBoolean(false),
                 HistoryVocabulary.encodeValueToken("PRESENT"),
@@ -423,7 +423,28 @@ class HistoryPanelI18nTest {
                         HistoryVocabulary.encodeValueToken(
                                 "ORIGINAL_SHAPE_AUTO_REFRESH", HistoryVocabulary.encodeBoolean(false)),
                         HistoryVocabulary.encodeValueToken("ORIGINAL_SHAPE_METHOD", "AUTO"),
-                        HistoryVocabulary.encodeValueToken("ORIGINAL_SHAPE_POSITIONS", "8")));
+                        HistoryVocabulary.encodeValueToken("ORIGINAL_SHAPE_POSITIONS", "8"))));
+        final List<String> domainSummaryParts = new java.util.ArrayList<>();
+        for (final HistoryVocabulary.ValueTokenEntry entry :
+                vocabulary.valueTokens().values()) {
+            if (!entry.name().startsWith("DOMAIN_")) {
+                continue;
+            }
+            sampleTokens.add(HistoryVocabulary.encodeValueToken(entry.name(), "42"));
+            sampleTokens.add(HistoryVocabulary.encodeValueToken(entry.name(), HistoryVocabulary.encodeBoolean(true)));
+            sampleTokens.add(HistoryVocabulary.encodeValueToken(
+                    entry.name(), HistoryVocabulary.encodeValueToken("ITEM_COUNT", "3")));
+            sampleTokens.add(HistoryVocabulary.encodeValueToken(
+                    entry.name(), HistoryVocabulary.encodeValueToken("ENTRY_COUNT", "2")));
+            domainSummaryParts.add(
+                    HistoryVocabulary.encodeValueToken(entry.name(), HistoryVocabulary.encodeBoolean(false)));
+        }
+        assertFalse(domainSummaryParts.isEmpty(), "expected declared DOMAIN_* value tokens");
+        for (int index = 0; index < domainSummaryParts.size(); index += 3) {
+            final int end = Math.min(index + 3, domainSummaryParts.size());
+            sampleTokens.add(
+                    HistoryVocabulary.encodeValueToken("SUMMARY_LIST", domainSummaryParts.subList(index, end)));
+        }
         final List<String> bannedTokens = List.of(
                 "@hv:",
                 "reversed(",
@@ -434,7 +455,9 @@ class HistoryPanelI18nTest {
                 "frame=",
                 "globalObjects=",
                 "sync=",
-                "allFrames");
+                "allFrames",
+                "size=",
+                "len=");
 
         for (final String id : CATALOGS.keySet()) {
             final Properties catalog = readCatalog(id);
@@ -474,6 +497,109 @@ class HistoryPanelI18nTest {
                         expectedDomain.contains("history."),
                         "locale " + id + " leaked key for domain " + domainEntry.domain());
             }
+        }
+    }
+
+    @Test
+    void rendersUnnamedSetWithoutAfterInEveryLocaleWithoutFallbackOrTokenLeak() throws IOException {
+        final dev.turboism.sdk.cubism.history.HistoryEditContext objectContext =
+                new dev.turboism.sdk.cubism.history.HistoryEditContext(
+                        dev.turboism.sdk.cubism.history.HistoryEditContext.Kind.OBJECT, Optional.empty(), List.of());
+        final HistoryEntryDetail beforeOnlyPlain = new HistoryEntryDetail(
+                "Before-only plain",
+                HistoryAction.DetailLevel.PARTIAL,
+                HistoryOrigin.hostUnattributed(),
+                List.of(new HistoryTarget("ART_MESH", Optional.of("mesh-1"), Optional.empty())),
+                List.of(new HistoryChange(
+                        HistoryChange.Operation.SET,
+                        Optional.of(0),
+                        Optional.of("opacity"),
+                        Optional.of("0.5"),
+                        Optional.empty(),
+                        objectContext)),
+                Optional.empty(),
+                Optional.of("history.detail.post-state-unavailable"));
+        final HistoryEntryDetail beforeOnlyEncoded = new HistoryEntryDetail(
+                "Before-only encoded",
+                HistoryAction.DetailLevel.PARTIAL,
+                HistoryOrigin.hostUnattributed(),
+                List.of(new HistoryTarget("ART_MESH", Optional.of("mesh-1"), Optional.empty())),
+                List.of(new HistoryChange(
+                        HistoryChange.Operation.SET,
+                        Optional.of(0),
+                        Optional.of("visible"),
+                        Optional.of(HistoryVocabulary.encodeBoolean(false)),
+                        Optional.empty(),
+                        objectContext)),
+                Optional.empty(),
+                Optional.of("history.detail.post-state-unavailable"));
+        final HistoryEntryDetail bothEmpty = new HistoryEntryDetail(
+                "Both empty",
+                HistoryAction.DetailLevel.PARTIAL,
+                HistoryOrigin.hostUnattributed(),
+                List.of(new HistoryTarget("DOCUMENT", Optional.empty(), Optional.empty())),
+                List.of(new HistoryChange(
+                        HistoryChange.Operation.SET,
+                        Optional.of(0),
+                        Optional.of("selection"),
+                        Optional.empty(),
+                        Optional.empty(),
+                        objectContext)),
+                Optional.empty(),
+                Optional.of("history.detail.post-state-unavailable"));
+
+        for (final String id : CATALOGS.keySet()) {
+            final Properties catalog = readCatalog(id);
+            final Locale locale = "messages".equals(id) ? Locale.ENGLISH : Locale.forLanguageTag(id.replace('_', '-'));
+            final PluginLocalization localization = new CatalogLocalization(locale, catalog);
+            final HistoryPanelService service = new HistoryPanelService(
+                    new EmptyHistory(), new NoopUiHost(), new NoopScheduler(), new NoopLogger(), localization);
+
+            final String genericEdit = catalog.getProperty("history.entry.fallback.edit");
+            final String genericPartial = catalog.getProperty("history.entry.fallback.partial");
+            final String postStateUnavailable = catalog.getProperty("history.entry.fallback.post-state-unavailable");
+            final String artMeshLabel = catalog.getProperty("history.target.art-mesh");
+            final String documentLabel = catalog.getProperty("history.target.document");
+            final String opacityLabel = catalog.getProperty("history.property.opacity");
+            final String visibleLabel = catalog.getProperty("history.property.visible");
+            final String selectionLabel = catalog.getProperty("history.property.selection");
+            final String falseLabel = catalog.getProperty("history.value.boolean.false");
+
+            final String renderedPlain = service.entryActionLabel(entryOf(beforeOnlyPlain));
+            assertTrue(renderedPlain.contains(artMeshLabel), "locale " + id + " missing target: " + renderedPlain);
+            assertTrue(renderedPlain.contains(opacityLabel), "locale " + id + " missing property: " + renderedPlain);
+            assertTrue(renderedPlain.contains("0.5"), "locale " + id + " missing before value: " + renderedPlain);
+            assertFalse(renderedPlain.contains(genericEdit), "locale " + id + " fell back to edit: " + renderedPlain);
+            assertFalse(
+                    renderedPlain.contains(genericPartial), "locale " + id + " fell back to partial: " + renderedPlain);
+            assertFalse(
+                    renderedPlain.contains(postStateUnavailable),
+                    "locale " + id + " fell back to post-state-unavailable: " + renderedPlain);
+            assertFalse(renderedPlain.contains("history.entry."), "locale " + id + " leaked raw key: " + renderedPlain);
+
+            final String renderedEncoded = service.entryActionLabel(entryOf(beforeOnlyEncoded));
+            assertTrue(renderedEncoded.contains(artMeshLabel), "locale " + id + " missing target: " + renderedEncoded);
+            assertTrue(
+                    renderedEncoded.contains(visibleLabel), "locale " + id + " missing property: " + renderedEncoded);
+            assertTrue(
+                    renderedEncoded.contains(falseLabel),
+                    "locale " + id + " missing localized before value: " + renderedEncoded);
+            assertFalse(renderedEncoded.contains("@hv:"), "locale " + id + " leaked @hv: token: " + renderedEncoded);
+            assertFalse(
+                    renderedEncoded.contains("history.entry."), "locale " + id + " leaked raw key: " + renderedEncoded);
+            assertFalse(
+                    renderedEncoded.contains(genericEdit), "locale " + id + " fell back to edit: " + renderedEncoded);
+
+            final String renderedEmpty = service.entryActionLabel(entryOf(bothEmpty));
+            assertTrue(renderedEmpty.contains(documentLabel), "locale " + id + " missing target: " + renderedEmpty);
+            assertTrue(renderedEmpty.contains(selectionLabel), "locale " + id + " missing property: " + renderedEmpty);
+            assertFalse(renderedEmpty.contains(genericEdit), "locale " + id + " fell back to edit: " + renderedEmpty);
+            assertFalse(
+                    renderedEmpty.contains(genericPartial), "locale " + id + " fell back to partial: " + renderedEmpty);
+            assertFalse(
+                    renderedEmpty.contains(postStateUnavailable),
+                    "locale " + id + " fell back to post-state-unavailable: " + renderedEmpty);
+            assertFalse(renderedEmpty.contains("history.entry."), "locale " + id + " leaked raw key: " + renderedEmpty);
         }
     }
 

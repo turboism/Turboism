@@ -178,6 +178,86 @@ final class MirrorEditClassifierTest {
                 NativeMirrorOperations.computePoseOverrides(dstPose, dstAncestors, live));
     }
 
+    @Test
+    void treatsSubEpsilonCoordinateDeltaAsUnchangedAndDetectsAboveEpsilon() {
+        final float[] live = {10.0f, 20.0f};
+        final float[] saved = NativeMirrorSyncEngine.snapshotPositions(live, null);
+        final ObjectSnapshot pre = artMeshSnapshot(FORM_GUID_A, saved, 1.0f, 500, PARENT_ROOT);
+        final FormSnapshot prevForm = pre.forms().get(FORM_GUID_A);
+
+        // Sub-epsilon perturbation must reuse saved float[] reference and classify as unchanged
+        live[0] = 10.0f + MirrorEditClassifier.FLOAT_DIFF_EPSILON * 0.25f;
+        assertSame(saved, NativeMirrorSyncEngine.snapshotPositions(live, prevForm));
+
+        // Above-epsilon perturbation must clone and classify identically under fast-path and full-scan
+        live[0] = 10.0f + MirrorEditClassifier.FLOAT_DIFF_EPSILON * 5.0f;
+        final float[] changed = NativeMirrorSyncEngine.snapshotPositions(live, prevForm);
+        assertNotSame(saved, changed);
+        final ObjectSnapshot cur = artMeshSnapshot(FORM_GUID_A, changed, 1.0f, 500, PARENT_ROOT);
+        final FormSnapshot curForm = cur.forms().get(FORM_GUID_A);
+
+        final EndpointDiff fullDiff = MirrorEditClassifier.classifyDelta(pre, pre, cur, MirrorSyncChannels.all());
+        final EndpointDiff fastDiff = MirrorEditClassifier.classifyDelta(pre, pre, cur, MirrorSyncChannels.all(), true);
+        final EndpointDiff singleDiff = MirrorEditClassifier.classifySingleFormDelta(
+                pre, pre, cur, prevForm, curForm, MirrorSyncChannels.all());
+
+        assertTrue(fullDiff.geometryChanged());
+        assertEquals(fullDiff, fastDiff);
+        assertEquals(fullDiff, singleDiff);
+    }
+
+    @Test
+    void singleFormFastPathMatchesFullClassificationAcrossChannels() {
+        final float[] posA = {10.0f, 20.0f};
+        final float[] posMoved = {15.0f, 20.0f};
+        final ObjectSnapshot pre = artMeshSnapshot(FORM_GUID_A, posA, 1.0f, 500, PARENT_ROOT);
+        final FormSnapshot prevForm = pre.forms().get(FORM_GUID_A);
+        final MirrorSyncChannels geomOnly = new MirrorSyncChannels(true, false, false, true);
+
+        // Opacity-only change
+        final ObjectSnapshot opacityCur = artMeshSnapshot(FORM_GUID_A, posA, 0.5f, 500, PARENT_ROOT);
+        assertEquals(
+                MirrorEditClassifier.classifyDelta(pre, pre, opacityCur, MirrorSyncChannels.all()),
+                MirrorEditClassifier.classifySingleFormDelta(
+                        pre, pre, opacityCur, prevForm, opacityCur.forms().get(FORM_GUID_A), MirrorSyncChannels.all()));
+        assertEquals(
+                MirrorEditClassifier.classifyDelta(pre, pre, opacityCur, geomOnly),
+                MirrorEditClassifier.classifySingleFormDelta(
+                        pre, pre, opacityCur, prevForm, opacityCur.forms().get(FORM_GUID_A), geomOnly));
+
+        // DrawOrder-only change
+        final ObjectSnapshot drawOrderCur = artMeshSnapshot(FORM_GUID_A, posA, 1.0f, 550, PARENT_ROOT);
+        assertEquals(
+                MirrorEditClassifier.classifyDelta(pre, pre, drawOrderCur, MirrorSyncChannels.all()),
+                MirrorEditClassifier.classifySingleFormDelta(
+                        pre,
+                        pre,
+                        drawOrderCur,
+                        prevForm,
+                        drawOrderCur.forms().get(FORM_GUID_A),
+                        MirrorSyncChannels.all()));
+        assertEquals(
+                MirrorEditClassifier.classifyDelta(pre, pre, drawOrderCur, geomOnly),
+                MirrorEditClassifier.classifySingleFormDelta(
+                        pre, pre, drawOrderCur, prevForm, drawOrderCur.forms().get(FORM_GUID_A), geomOnly));
+
+        // Combined geometry + attribute change
+        final ObjectSnapshot combinedCur = artMeshSnapshot(FORM_GUID_A, posMoved, 0.7f, 520, PARENT_ROOT);
+        assertEquals(
+                MirrorEditClassifier.classifyDelta(pre, pre, combinedCur, MirrorSyncChannels.all()),
+                MirrorEditClassifier.classifySingleFormDelta(
+                        pre,
+                        pre,
+                        combinedCur,
+                        prevForm,
+                        combinedCur.forms().get(FORM_GUID_A),
+                        MirrorSyncChannels.all()));
+        assertEquals(
+                MirrorEditClassifier.classifyDelta(pre, pre, combinedCur, geomOnly),
+                MirrorEditClassifier.classifySingleFormDelta(
+                        pre, pre, combinedCur, prevForm, combinedCur.forms().get(FORM_GUID_A), geomOnly));
+    }
+
     private static ObjectSnapshot artMeshSnapshot(
             final String formGuid,
             final float[] positions,

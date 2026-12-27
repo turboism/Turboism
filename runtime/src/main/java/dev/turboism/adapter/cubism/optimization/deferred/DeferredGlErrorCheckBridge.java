@@ -2,6 +2,7 @@ package dev.turboism.adapter.cubism.optimization.deferred;
 
 import dev.turboism.adapter.cubism.optimization.DeferredGlErrorAccessors;
 import dev.turboism.adapter.cubism.optimization.DeferredGlErrorReporter;
+import dev.turboism.adapter.cubism.optimization.DeferredGlFrameState;
 import dev.turboism.adapter.cubism.optimization.GlFrameLifecycleHooks;
 import dev.turboism.adapter.cubism.optimization.OptimizationProperties;
 import dev.turboism.core.reflect.HostSlotRegistry;
@@ -9,13 +10,11 @@ import dev.turboism.core.runtime.work.FatalErrors;
 import java.lang.invoke.MethodHandle;
 import java.lang.invoke.MethodHandles;
 import java.lang.invoke.MethodType;
-import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Properties;
-import java.util.WeakHashMap;
-import java.util.concurrent.atomic.AtomicReference;
+import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.Supplier;
 
 /**
@@ -37,31 +36,18 @@ public final class DeferredGlErrorCheckBridge implements AutoCloseable {
     private final MethodHandle contextHandle;
     private final DeferredGlErrorAccessors deferredAccessors;
     private final Class<?> supportedGlType;
-    private final AtomicReference<Object[]> deferredActive = new AtomicReference<>();
-    private final Map<Thread, Throwable> deferredReports = Collections.synchronizedMap(new WeakHashMap<>());
+    private final DeferredGlFrameState frameState = new DeferredGlFrameState();
     private final Map<String, Object> callbacks = new LinkedHashMap<>();
+    private final Object lifecycleLock = new Object();
 
-    private boolean installed;
-    private boolean closed;
-    private boolean retired;
-    private boolean frameContextValid;
-    private Thread frameOwner;
-    private Object frameGl;
-    private long nextToken;
-    private long token;
-    private long frames;
-    private long completedFrames;
-    private long rejectedFrames;
-    private long glErrors;
-    private long failures;
-    private long deferredChecks;
-    private long deferredFrames;
-    private long deferredErrors;
-    private long deferredThrows;
-    private long deferredFallbacks;
-    private int deferredQueries;
-    private String deferredContext;
-    private boolean deferredThrowSite;
+    private volatile boolean installed;
+    private volatile boolean retired;
+
+    private final AtomicLong frames = new AtomicLong();
+    private final AtomicLong completedFrames = new AtomicLong();
+    private final AtomicLong rejectedFrames = new AtomicLong();
+    private final AtomicLong glErrors = new AtomicLong();
+    private final AtomicLong failures = new AtomicLong();
 
     /**
      * Resolves host JOGL and deferred-error handles on the admitted host loader.
@@ -119,7 +105,7 @@ public final class DeferredGlErrorCheckBridge implements AutoCloseable {
                     OptimizationProperties.DEFERRED_GL_ERROR_REPORT_PROPERTY,
                     lookup.findVirtual(getClass(), "consumeReport", MethodType.methodType(Object.class))
                             .bindTo(this));
-            callbacks.put(OptimizationProperties.DEFERRED_GL_ERROR_ACTIVE_PROPERTY, deferredActive);
+            callbacks.put(OptimizationProperties.DEFERRED_GL_ERROR_ACTIVE_PROPERTY, frameState.activeSlot());
             callbacks.put(OptimizationProperties.UNIFORM_LOCATION_STATS_PROPERTY, (Supplier<Map<String, Long>>)
                     this::statistics);
         } catch (ReflectiveOperationException impossible) {
@@ -139,23 +125,26 @@ public final class DeferredGlErrorCheckBridge implements AutoCloseable {
     /**
      * Publishes standalone deferred-check slots atomically, failing if any slot is already occupied.
      */
-    public synchronized void install() {
-        if (closed || retired) {
-            throw new IllegalStateException("deferred error bridge is closed or retired");
-        }
-        if (installed) {
-            return;
-        }
-        final Properties properties = HostSlotRegistry.backingProperties();
-        synchronized (properties) {
-            for (final String key : callbacks.keySet()) {
-                if (properties.containsKey(key)) {
-                    throw new IllegalStateException("deferred error callback slot occupied: " + key);
-                }
+    public void install() {
+        synchronized (lifecycleLock) {
+            if (frameState.isClosed() || retired) {
+                throw new IllegalStateException("deferred error bridge is closed or retired");
             }
-            deferredActive.set(null);
-            properties.putAll(callbacks);
-            installed = true;
+            if (installed) {
+                return;
+            }
+            DeferredGlErrorCheckTransformer.refreshEnabled();
+            final Properties properties = HostSlotRegistry.backingProperties();
+            synchronized (properties) {
+                for (final String key : callbacks.keySet()) {
+                    if (properties.containsKey(key)) {
+                        throw new IllegalStateException("deferred error callback slot occupied: " + key);
+                    }
+                }
+                frameState.clearActive();
+                properties.putAll(callbacks);
+                installed = true;
+            }
         }
     }
 
@@ -165,29 +154,35 @@ public final class DeferredGlErrorCheckBridge implements AutoCloseable {
      * @param frame Cubism frame argument passed to {@code SGFramework/g.render3d}
      * @return non-zero token matching the subsequent {@link #end(long)}, or {@code 0L}
      */
-    public synchronized long begin(final Object frame) {
-        if (!installed || closed || retired || token != 0L) {
+    public long begin(final Object frame) {
+        if (!installed || frameState.isClosed() || retired) {
+            return 0L;
+        }
+        final Thread current = Thread.currentThread();
+        if (!frameState.tryBegin(current)) {
             // Preserve the outer render scope on concurrent or re-entrant render3d calls.
             return 0L;
         }
+        if (!installed || frameState.isClosed() || retired) {
+            frameState.abortBegin(current);
+            return 0L;
+        }
         // Clear any unconsumed report from a previously aborted frame on this thread before opening a new scope.
-        deferredReports.remove(Thread.currentThread());
-        deferredActive.set(null);
+        frameState.clearCurrentThreadReport();
+        frameState.clearActive();
+        final long startEpoch = frameState.invalidationEpoch();
         try {
             final Object gl = (Object) frameToGl.invokeExact(frame);
             final Object context = gl == null ? null : (Object) glToContext.invokeExact(gl);
             final boolean contextValid = context != null
-                    && DeferredGlErrorCheckTransformer.enabledByPreference()
+                    && DeferredGlErrorCheckTransformer.isEnabledCached()
                     && (supportedGlType == null || gl.getClass() == supportedGlType)
                     && (boolean) contextCreated.invokeExact(context)
                     && context == (Object) currentContext.invokeExact();
-            long opened = ++nextToken;
-            if (opened == 0L) {
-                opened = ++nextToken;
-            }
-            frames++;
+            final long opened = frameState.nextToken();
+            frames.incrementAndGet();
             if (!contextValid) {
-                rejectedFrames++;
+                rejectedFrames.incrementAndGet();
                 GlFrameLifecycleHooks.invalidateUploads();
                 GlFrameLifecycleHooks.endShaderUniformFrame();
             } else if (contextHandle != null) {
@@ -200,17 +195,15 @@ public final class DeferredGlErrorCheckBridge implements AutoCloseable {
             } else {
                 GlFrameLifecycleHooks.endShaderUniformFrame();
             }
-            token = opened;
-            frameOwner = Thread.currentThread();
-            frameGl = gl;
-            frameContextValid = contextValid;
-            deferredQueries = 0;
-            deferredContext = null;
-            deferredThrowSite = false;
+            frameState.openScope(opened, gl, contextValid, startEpoch);
+            if (frameState.invalidationEpoch() != startEpoch || frameState.isClosed() || retired) {
+                frameState.invalidateActiveFrame();
+            }
             return opened;
         } catch (Throwable problem) {
             FatalErrors.rethrowIfFatal(problem);
             retire();
+            frameState.abortBegin(current);
             return 0L;
         }
     }
@@ -220,43 +213,33 @@ public final class DeferredGlErrorCheckBridge implements AutoCloseable {
      *
      * @param scope scope token returned by {@link #begin(Object)}
      */
-    public synchronized void end(final long scope) {
-        if (frameOwner != Thread.currentThread() || scope == 0L || scope != token) {
+    public void end(final long scope) {
+        final Thread current = Thread.currentThread();
+        if (!frameState.isOwnedScope(current, scope)) {
             return;
         }
+        final Object gl = frameState.frameGl();
         GlFrameLifecycleHooks.endShaderUniformFrame();
-        deferredActive.set(null);
-        if (deferredQueries > 0) {
+        frameState.clearActive();
+        if (!frameState.isClosed() && gl != null && frameState.hasDeferredQueries()) {
             try {
-                final int observed = (int) deferredAccessors.glGetError().invokeExact(frameGl);
-                deferredFrames++;
-                GlFrameLifecycleHooks.observeUploadError(frameGl, observed);
+                final int observed = (int) deferredAccessors.glGetError().invokeExact(gl);
+                frameState.recordDeferredFrame();
+                GlFrameLifecycleHooks.observeUploadError(gl, observed);
                 if (observed != 0) {
-                    glErrors++;
-                    deferredErrors++;
+                    glErrors.incrementAndGet();
                     GlFrameLifecycleHooks.invalidateAllShaderUniforms();
-                    final Throwable report = DeferredGlErrorReporter.buildReport(
-                            deferredAccessors, observed, deferredContext, deferredThrowSite);
-                    if (report != null) {
-                        deferredReports.put(Thread.currentThread(), report);
-                        deferredThrows++;
-                    }
+                    frameState.reportDeferredError(deferredAccessors, observed);
                 }
             } catch (Throwable queryFailure) {
                 FatalErrors.rethrowIfFatal(queryFailure);
-                deferredReports.put(Thread.currentThread(), queryFailure);
-                deferredThrows++;
+                frameState.armFailureReport(queryFailure);
                 retire();
             }
-            deferredQueries = 0;
-            deferredContext = null;
-            deferredThrowSite = false;
+            frameState.resetDeferredCheckpoints();
         }
-        completedFrames++;
-        frameOwner = null;
-        frameGl = null;
-        frameContextValid = false;
-        token = 0L;
+        completedFrames.incrementAndGet();
+        frameState.endScope(current, retired);
     }
 
     /**
@@ -267,29 +250,12 @@ public final class DeferredGlErrorCheckBridge implements AutoCloseable {
      * @param throwing whether the checkpoint requested throwing on nonzero error
      * @return {@code 0} when deferred, or {@link OptimizationProperties#DEFERRED_GL_ERROR_FALLBACK}
      */
-    public synchronized int deferQuery(final Object gl, final String context, final boolean throwing) {
-        if (!installed
-                || closed
-                || retired
-                || !frameContextValid
-                || frameOwner != Thread.currentThread()
-                || gl != frameGl
-                || token == 0L) {
-            deferredFallbacks++;
+    public int deferQuery(final Object gl, final String context, final boolean throwing) {
+        if (!installed || retired) {
+            frameState.recordFallback();
             return OptimizationProperties.DEFERRED_GL_ERROR_FALLBACK;
         }
-        deferredChecks++;
-        deferredQueries++;
-        if (deferredQueries == 1) {
-            deferredContext = context;
-            deferredThrowSite = throwing;
-        } else if (throwing && !deferredThrowSite) {
-            deferredContext = context;
-            deferredThrowSite = true;
-        }
-        // Enable inline fast-path deferral after the first checkpoint opens this frame.
-        deferredActive.set(new Object[] {frameOwner, frameGl, deferredThrowSite ? Boolean.TRUE : null});
-        return 0;
+        return frameState.deferQuery(Thread.currentThread(), gl, context, throwing);
     }
 
     /**
@@ -297,8 +263,8 @@ public final class DeferredGlErrorCheckBridge implements AutoCloseable {
      *
      * @return armed error exception or {@code null}
      */
-    public synchronized Object consumeReport() {
-        return deferredReports.remove(Thread.currentThread());
+    public Object consumeReport() {
+        return frameState.consumeReport();
     }
 
     /**
@@ -306,54 +272,48 @@ public final class DeferredGlErrorCheckBridge implements AutoCloseable {
      *
      * @return point-in-time counter snapshot
      */
-    public synchronized Map<String, Long> statistics() {
+    public Map<String, Long> statistics() {
         final Map<String, Long> result = new LinkedHashMap<>();
-        result.put("active", installed && !closed && !retired ? 1L : 0L);
+        result.put("active", installed && !frameState.isClosed() && !retired ? 1L : 0L);
         result.put("deferredReady", 1L);
-        result.put("frames", frames);
-        result.put("completedFrames", completedFrames);
-        result.put("rejectedFrames", rejectedFrames);
-        result.put("glErrors", glErrors);
-        result.put("failures", failures);
-        result.put("deferredChecks", deferredChecks);
-        result.put("deferredFrames", deferredFrames);
-        result.put("deferredErrors", deferredErrors);
-        result.put("deferredThrows", deferredThrows);
-        result.put("deferredFallbacks", deferredFallbacks);
+        result.put("frames", frames.get());
+        result.put("completedFrames", completedFrames.get());
+        result.put("rejectedFrames", rejectedFrames.get());
+        result.put("glErrors", glErrors.get());
+        result.put("failures", failures.get());
+        result.put("deferredChecks", frameState.deferredChecks());
+        result.put("deferredFrames", frameState.deferredFrames());
+        result.put("deferredErrors", frameState.deferredErrors());
+        result.put("deferredThrows", frameState.deferredThrows());
+        result.put("deferredFallbacks", frameState.deferredFallbacks());
         return Map.copyOf(result);
     }
 
     private void retire() {
-        deferredActive.set(null);
-        GlFrameLifecycleHooks.invalidateUploads();
-        GlFrameLifecycleHooks.invalidateAllShaderUniforms();
-        frameContextValid = false;
-        retired = true;
-        failures++;
+        synchronized (lifecycleLock) {
+            frameState.retire();
+            GlFrameLifecycleHooks.invalidateUploads();
+            GlFrameLifecycleHooks.invalidateAllShaderUniforms();
+            retired = true;
+            failures.incrementAndGet();
+        }
     }
 
     @Override
-    public synchronized void close() {
-        GlFrameLifecycleHooks.endShaderUniformFrame();
-        deferredActive.set(null);
-        GlFrameLifecycleHooks.invalidateUploads();
-        closed = true;
-        installed = false;
-        frameContextValid = false;
-        frameOwner = null;
-        frameGl = null;
-        token = 0L;
-        deferredQueries = 0;
-        deferredContext = null;
-        deferredThrowSite = false;
-        deferredReports.clear();
-        final Properties properties = HostSlotRegistry.backingProperties();
-        synchronized (properties) {
-            callbacks.forEach((key, value) -> {
-                if (properties.get(key) == value) {
-                    properties.remove(key);
-                }
-            });
+    public void close() {
+        synchronized (lifecycleLock) {
+            GlFrameLifecycleHooks.endShaderUniformFrame();
+            GlFrameLifecycleHooks.invalidateUploads();
+            installed = false;
+            frameState.close();
+            final Properties properties = HostSlotRegistry.backingProperties();
+            synchronized (properties) {
+                callbacks.forEach((key, value) -> {
+                    if (properties.get(key) == value) {
+                        properties.remove(key);
+                    }
+                });
+            }
         }
     }
 }

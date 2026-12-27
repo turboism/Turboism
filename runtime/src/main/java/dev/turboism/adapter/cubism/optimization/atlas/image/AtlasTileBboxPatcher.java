@@ -2,7 +2,7 @@ package dev.turboism.adapter.cubism.optimization.atlas.image;
 
 import dev.turboism.adapter.bytecode.AdapterBytecode;
 import dev.turboism.adapter.cubism.optimization.HostClassWriters;
-import dev.turboism.adapter.cubism.optimization.OptimizationHostNames;
+import dev.turboism.adapter.cubism.optimization.OptimizationAtlasHostNames;
 import dev.turboism.adapter.cubism.optimization.TargetClassTable;
 import dev.turboism.mapping.verification.BytecodeContractTable;
 import java.util.LinkedHashMap;
@@ -37,7 +37,7 @@ import org.objectweb.asm.Type;
  */
 public final class AtlasTileBboxPatcher {
 
-    static final String METHOD_NAME = OptimizationHostNames.METHOD_NAME;
+    static final String METHOD_NAME = OptimizationAtlasHostNames.METHOD_NAME;
     static final String METHOD_DESC =
             "(Ljava/awt/image/BufferedImage;Ljava/awt/Graphics2D;Ljava/awt/image/BufferedImage;II)V";
     /** Internal name of the delegate shipped in the agent jar. */

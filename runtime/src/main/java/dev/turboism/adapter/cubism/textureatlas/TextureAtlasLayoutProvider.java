@@ -34,6 +34,14 @@ public interface TextureAtlasLayoutProvider {
         // A provider without a host capture has nothing to observe.
     }
 
+    /**
+     * Notifies the provider that it has been detached from its coordinator or that the
+     * coordinator is closing, allowing any projection caches to be released immediately.
+     */
+    default void onDeactivate() {
+        // Stateless providers have no cached state to release.
+    }
+
     /** How a {@link #apply} attempt ended. */
     enum ApplyOutcome {
         /** The plan was applied to the host atlas. */

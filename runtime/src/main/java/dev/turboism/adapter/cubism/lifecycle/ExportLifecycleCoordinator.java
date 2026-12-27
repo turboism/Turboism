@@ -1,0 +1,309 @@
+package dev.turboism.adapter.cubism.lifecycle;
+
+import dev.turboism.core.event.RuntimeEventBroker;
+import dev.turboism.core.runtime.work.FatalErrors;
+import dev.turboism.sdk.cubism.export.ExportLifecycleEvent;
+import java.io.File;
+import java.nio.file.Path;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.function.Supplier;
+
+/**
+ * Unified runtime lifecycle coordinator for {@link ExportLifecycleEvent}.
+ *
+ * <p>All export entry points (native embedded-model dialog confirmation gate, protected-export
+ * orchestrator, and programmatic SDK export commands) route through this coordinator so every
+ * export honors the same four-phase contract: synchronous {@code BeforeVeto} short-circuiting,
+ * synchronous {@code Before}, and asynchronous {@code On}/{@code After} settlement.</p>
+ */
+public final class ExportLifecycleCoordinator {
+
+    private static final ThreadLocal<Integer> ACTIVE_DEPTH = ThreadLocal.withInitial(() -> 0);
+
+    private volatile RuntimeEventBroker eventBroker;
+
+    /** Creates a coordinator detached from any event broker until {@link #attachEventBroker} is called. */
+    public ExportLifecycleCoordinator() {}
+
+    /**
+     * Creates a coordinator bound directly to {@code broker}.
+     *
+     * @param broker runtime event broker
+     */
+    public ExportLifecycleCoordinator(final RuntimeEventBroker broker) {
+        this.eventBroker = Objects.requireNonNull(broker, "broker");
+    }
+
+    /**
+     * Attaches the session event broker used to publish export lifecycle events.
+     *
+     * @param broker runtime event broker
+     */
+    public void attachEventBroker(final RuntimeEventBroker broker) {
+        this.eventBroker = Objects.requireNonNull(broker, "broker");
+    }
+
+    /**
+     * Runs the synchronous {@link ExportLifecycleEvent.BeforeVeto} check and, if permitted,
+     * publishes {@link ExportLifecycleEvent.Before} synchronously on the calling thread.
+     *
+     * <p>When any authorized subscriber cancels {@code BeforeVeto}, this method returns a
+     * cancelled {@link Invocation} and publishes no {@code Before}, {@code On}, or {@code After}
+     * phase.</p>
+     *
+     * @param descriptor immutable, sanitized export descriptor
+     * @return invocation handle tracking veto and settlement state
+     */
+    public Invocation begin(final ExportLifecycleEvent.Descriptor descriptor) {
+        final ExportLifecycleEvent.Descriptor checked = Objects.requireNonNull(descriptor, "descriptor");
+        final RuntimeEventBroker broker = eventBroker;
+        if (broker == null) {
+            return new Invocation(checked, Optional.empty());
+        }
+        final Optional<String> veto =
+                broker.publishRuntimeCancellableScoped(ExportLifecycleEvent.BeforeVeto.class, () -> {
+                    final ExportLifecycleEvent.BeforeVeto.Callback callback =
+                            ExportLifecycleEvent.BeforeVeto.openCallback(checked);
+                    return new RuntimeEventBroker.CancellableCallback() {
+                        @Override
+                        public ExportLifecycleEvent.BeforeVeto event() {
+                            return callback.event();
+                        }
+
+                        @Override
+                        public void close() {
+                            callback.close();
+                        }
+                    };
+                });
+        if (veto.isPresent()) {
+            return new Invocation(checked, veto);
+        }
+        publishBeforeSafely(broker, checked);
+        return new Invocation(checked, Optional.empty());
+    }
+
+    /**
+     * Settles one permitted export invocation, publishing {@link ExportLifecycleEvent.On} (when
+     * {@code succeeded} is {@code true}) followed by {@link ExportLifecycleEvent.After}.
+     *
+     * <p>A cancelled or already-settled invocation is a strict no-op.</p>
+     *
+     * @param invocation the invocation returned by {@link #begin}
+     * @param succeeded whether the export completed successfully
+     * @param failureSummary optional bounded failure summary when {@code succeeded} is {@code false}
+     */
+    public void complete(final Invocation invocation, final boolean succeeded, final Optional<String> failureSummary) {
+        complete(invocation, succeeded, failureSummary, Optional.empty());
+    }
+
+    /**
+     * Settles one permitted export invocation, optionally filling in a sanitized target file name
+     * discovered after confirmation (for example from a protected-export chooser pick).
+     *
+     * @param invocation the invocation returned by {@link #begin}
+     * @param succeeded whether the export completed successfully
+     * @param failureSummary optional bounded failure summary when {@code succeeded} is {@code false}
+     * @param resolvedTargetName optional sanitized base file name discovered during execution
+     */
+    public void complete(
+            final Invocation invocation,
+            final boolean succeeded,
+            final Optional<String> failureSummary,
+            final Optional<String> resolvedTargetName) {
+        if (invocation == null || invocation.isCancelled() || !invocation.tryMarkSettled()) {
+            return;
+        }
+        final RuntimeEventBroker broker = eventBroker;
+        if (broker == null) {
+            return;
+        }
+        final ExportLifecycleEvent.Descriptor base = invocation.descriptor();
+        final Optional<String> effectiveTarget = base.targetName().isPresent()
+                ? base.targetName()
+                : resolvedTargetName.flatMap(ExportLifecycleCoordinator::sanitizeTargetName);
+        final ExportLifecycleEvent.Descriptor settledDescriptor = effectiveTarget.equals(base.targetName())
+                ? base
+                : new ExportLifecycleEvent.Descriptor(
+                        base.kind(),
+                        base.origin(),
+                        base.documentId(),
+                        base.modelId(),
+                        effectiveTarget,
+                        base.commandId());
+        final Optional<String> normalizedFailure = succeeded ? Optional.empty() : normalizeOptionalText(failureSummary);
+        try {
+            if (succeeded) {
+                broker.publishRuntime(new ExportLifecycleEvent.On(settledDescriptor));
+            }
+            broker.publishRuntime(new ExportLifecycleEvent.After(settledDescriptor, succeeded, normalizedFailure));
+        } catch (Throwable failure) {
+            FatalErrors.rethrowIfFatal(failure);
+            // Event publication failures must never alter the host export outcome.
+        }
+    }
+
+    /**
+     * Returns whether an export lifecycle scope is currently active on the calling thread.
+     *
+     * @return {@code true} when an outer export entry point already owns lifecycle publication
+     */
+    public boolean isActiveOnCurrentThread() {
+        final Integer depth = ACTIVE_DEPTH.get();
+        final boolean active = depth != null && depth > 0;
+        if (!active) {
+            ACTIVE_DEPTH.remove();
+        }
+        return active;
+    }
+
+    /**
+     * Runs {@code action} while marking the current thread as already owning an export lifecycle
+     * scope so nested executors (such as {@code VerifiedExportCommandExecutor}) do not
+     * double-publish.
+     *
+     * @param <T> result type
+     * @param action action to run
+     * @return result of {@code action}
+     */
+    public <T> T runWithinActiveScope(final Supplier<T> action) {
+        Objects.requireNonNull(action, "action");
+        final int next = ACTIVE_DEPTH.get() + 1;
+        ACTIVE_DEPTH.set(next);
+        try {
+            return action.get();
+        } finally {
+            final int remaining = ACTIVE_DEPTH.get() - 1;
+            if (remaining <= 0) {
+                ACTIVE_DEPTH.remove();
+            } else {
+                ACTIVE_DEPTH.set(remaining);
+            }
+        }
+    }
+
+    /**
+     * Extracts a privacy-safe base file name from a {@link Path}, stripping all directory segments.
+     *
+     * @param path candidate target path
+     * @return sanitized base file name, or empty when absent or blank
+     */
+    public static Optional<String> sanitizeTargetName(final Path path) {
+        if (path == null) {
+            return Optional.empty();
+        }
+        final Path fileName = path.getFileName();
+        return fileName == null ? Optional.empty() : sanitizeTargetName(fileName.toString());
+    }
+
+    /**
+     * Extracts a privacy-safe base file name from a {@link File}, stripping all directory segments.
+     *
+     * @param file candidate target file
+     * @return sanitized base file name, or empty when absent or blank
+     */
+    public static Optional<String> sanitizeTargetName(final File file) {
+        if (file == null) {
+            return Optional.empty();
+        }
+        return sanitizeTargetName(file.getName());
+    }
+
+    /**
+     * Extracts a privacy-safe base file name from a raw name or path string.
+     *
+     * @param rawName raw file name or path string
+     * @return sanitized base file name, or empty when null or blank
+     */
+    public static Optional<String> sanitizeTargetName(final String rawName) {
+        if (rawName == null || rawName.isBlank()) {
+            return Optional.empty();
+        }
+        final int slash = Math.max(rawName.lastIndexOf('/'), rawName.lastIndexOf('\\'));
+        final String base = (slash >= 0 ? rawName.substring(slash + 1) : rawName).trim();
+        return base.isEmpty() ? Optional.empty() : Optional.of(base);
+    }
+
+    /**
+     * Normalizes optional text to empty when null or blank.
+     *
+     * @param value optional text value
+     * @return trimmed non-blank optional text, or empty
+     */
+    public static Optional<String> normalizeOptionalText(final Optional<String> value) {
+        if (value == null || value.isEmpty()) {
+            return Optional.empty();
+        }
+        final String text = value.get().trim();
+        return text.isEmpty() ? Optional.empty() : Optional.of(text);
+    }
+
+    /**
+     * Normalizes a nullable string to a trimmed non-blank {@link Optional}.
+     *
+     * @param value nullable string value
+     * @return trimmed non-blank optional text, or empty
+     */
+    public static Optional<String> optionalText(final String value) {
+        if (value == null || value.isBlank()) {
+            return Optional.empty();
+        }
+        return Optional.of(value.trim());
+    }
+
+    private static void publishBeforeSafely(
+            final RuntimeEventBroker broker, final ExportLifecycleEvent.Descriptor descriptor) {
+        try {
+            broker.publishRuntimeSync(new ExportLifecycleEvent.Before(descriptor));
+        } catch (Throwable failure) {
+            FatalErrors.rethrowIfFatal(failure);
+            // Observational Before failures must not abort a permitted export.
+        }
+    }
+
+    /** Correlation handle for one export lifecycle invocation. */
+    public static final class Invocation {
+        private final ExportLifecycleEvent.Descriptor descriptor;
+        private final Optional<String> cancellationReason;
+        private final AtomicBoolean settled = new AtomicBoolean();
+
+        private Invocation(
+                final ExportLifecycleEvent.Descriptor descriptor, final Optional<String> cancellationReason) {
+            this.descriptor = Objects.requireNonNull(descriptor, "descriptor");
+            this.cancellationReason = Objects.requireNonNull(cancellationReason, "cancellationReason");
+        }
+
+        /**
+         * Returns the descriptor published for this invocation.
+         *
+         * @return immutable export descriptor
+         */
+        public ExportLifecycleEvent.Descriptor descriptor() {
+            return descriptor;
+        }
+
+        /**
+         * Returns whether {@code BeforeVeto} cancelled this invocation.
+         *
+         * @return {@code true} when cancelled by a {@code BeforeVeto} subscriber
+         */
+        public boolean isCancelled() {
+            return cancellationReason.isPresent();
+        }
+
+        /**
+         * Returns the first cancellation reason recorded during {@code BeforeVeto}, if any.
+         *
+         * @return optional cancellation reason
+         */
+        public Optional<String> cancellationReason() {
+            return cancellationReason;
+        }
+
+        private boolean tryMarkSettled() {
+            return settled.compareAndSet(false, true);
+        }
+    }
+}

@@ -7,8 +7,6 @@ import dev.turboism.core.event.RuntimeEventBroker;
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import dev.turboism.runtime.log.RuntimeDiagnostics;
-import dev.turboism.sdk.cubism.DocumentKind;
-import dev.turboism.sdk.cubism.ProjectContentKind;
 import dev.turboism.sdk.cubism.ProjectFileOperationResult;
 import dev.turboism.sdk.cubism.ProjectFileOperationType;
 import dev.turboism.sdk.cubism.event.CubismOperation;
@@ -131,6 +129,7 @@ public final class NativeEditIngressSession implements AutoCloseable {
     private final BooleanSupplier legacyHookDemand;
     private final NativeHistoryDecoderRegistry standaloneDecoders = new NativeHistoryDecoderRegistry();
     private volatile StandaloneManagerObserver standaloneManagerObserver = (manager, resolver, kind) -> {};
+    private volatile Runnable primaryHistoryChangeObserver = () -> {};
     private volatile RuntimeEventBroker eventBroker;
     private volatile boolean commitCaptureDemand = true;
     private volatile boolean eventPublicationDemand = true;
@@ -231,8 +230,9 @@ public final class NativeEditIngressSession implements AutoCloseable {
 
     /**
      * Attaches the session event broker so observation and {@code Before} demand are derived
-     * event-driven from active plugin subscriptions, and successful model open/create completions
-     * trigger coalesced rebinding without imperative fanout from the session composition root.
+     * event-driven from active plugin subscriptions, and successful document or project-file
+     * lifecycle completions (switch, open, create, close) trigger coalesced rebinding without
+     * imperative fanout from the session composition root.
      *
      * @param broker session event broker
      */
@@ -401,7 +401,6 @@ public final class NativeEditIngressSession implements AutoCloseable {
     private void onProjectFileAfter(final ProjectFileLifecycleEvent.After event) {
         final ProjectFileOperationResult result = event.result();
         if (result.succeeded()
-                && result.request().kind() == ProjectContentKind.MODEL
                 && (result.request().operation() == ProjectFileOperationType.OPEN
                         || result.request().operation() == ProjectFileOperationType.CREATE
                         || result.request().operation() == ProjectFileOperationType.CLOSE)) {
@@ -411,9 +410,6 @@ public final class NativeEditIngressSession implements AutoCloseable {
 
     private void onProjectDocumentAfter(final ProjectDocumentLifecycleEvent.After event) {
         if (!event.succeeded()) {
-            return;
-        }
-        if (event.kind().isPresent() && event.kind().orElseThrow() != DocumentKind.MODEL) {
             return;
         }
         final ProjectDocumentLifecycleEvent.Operation op = event.operation();
@@ -585,6 +581,7 @@ public final class NativeEditIngressSession implements AutoCloseable {
             if (previous != null) {
                 previous.close();
             }
+            notifyPrimaryHistoryChanged();
             RuntimeDiagnostics.info(
                     COMPONENT,
                     "Native edit ingress listening on " + resolved.getClass().getName() + " for editor-UI generation "
@@ -604,6 +601,7 @@ public final class NativeEditIngressSession implements AutoCloseable {
             clearPendingRebindLocked();
             closeLocked();
         }
+        notifyPrimaryHistoryChanged();
     }
 
     /** Detaches the native listener permanently; later {@link #bind} calls are refused. */
@@ -620,6 +618,7 @@ public final class NativeEditIngressSession implements AutoCloseable {
             clearPendingRebindLocked();
             closeLocked();
         }
+        notifyPrimaryHistoryChanged();
         if (fileSubscription != null) {
             fileSubscription.close();
         }
@@ -922,8 +921,27 @@ public final class NativeEditIngressSession implements AutoCloseable {
         return NativeEditBeginBridge.drainedCount();
     }
 
+    /**
+     * Registers a lightweight observer invoked whenever the primary native undo manager notifies a
+     * change or rebinds, allowing snapshot caches to invalidate without polling.
+     *
+     * @param observer non-throwing, non-blocking invalidation callback
+     */
+    public void setPrimaryHistoryChangeObserver(final Runnable observer) {
+        this.primaryHistoryChangeObserver = Objects.requireNonNull(observer, "observer");
+    }
+
+    private void notifyPrimaryHistoryChanged() {
+        try {
+            primaryHistoryChangeObserver.run();
+        } catch (Throwable failure) {
+            FatalErrors.rethrowIfFatal(failure);
+        }
+    }
+
     private void requestDrain() {
         if (closed.get()) return;
+        notifyPrimaryHistoryChanged();
         if (!drainScheduled.compareAndSet(false, true)) return;
         synchronized (bindLock) {
             drainRequestCount++;

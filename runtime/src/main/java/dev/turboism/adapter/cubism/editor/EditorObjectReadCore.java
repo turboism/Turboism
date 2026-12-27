@@ -13,6 +13,7 @@ import dev.turboism.runtime.log.RuntimeDiagnostics;
 import dev.turboism.sdk.cubism.id.ArtMeshId;
 import dev.turboism.sdk.cubism.id.DeformerId;
 import dev.turboism.sdk.cubism.id.ParameterId;
+import dev.turboism.sdk.cubism.model.AliasId;
 import dev.turboism.sdk.cubism.model.ArtMeshGeometry;
 import dev.turboism.sdk.cubism.model.ArtPathBrushPreset;
 import dev.turboism.sdk.cubism.model.ArtPathDefaultBrushSetting;
@@ -1894,6 +1895,7 @@ final class EditorObjectReadCore {
         private IdentityHashMap<Object, Integer> artMeshIndexBySource;
         private IdentityHashMap<Object, ObjectRef> artMeshRefBySource;
         private Map<String, ArtMeshId> artMeshIdsByGuid;
+        private IdentityHashMap<Object, ArtMeshId> artMeshIdsByGuidObject;
         private Map<String, Object> artMeshSourceById;
 
         private DeformerSnapshot deformerSnapshot;
@@ -1913,9 +1915,14 @@ final class EditorObjectReadCore {
 
         private List<NamedSource> partSources;
         private Map<String, Object> partSourceById;
+        private List<EditorPartOpacityAccess.PartBinding> partBindings;
+        private Map<PartId, EditorPartOpacityAccess.PartBinding> partBindingById;
 
         private List<NamedSource> aliasSources;
         private Map<String, Object> aliasSourceById;
+        private List<EditorAliasAccess.AliasBinding> aliasBindings;
+        private IdentityHashMap<Object, EditorAliasAccess.AliasBinding> aliasBindingBySource;
+        private Map<AliasId, EditorAliasAccess.AliasBinding> aliasBindingById;
 
         private Map<ParameterId, List<ParameterBinding>> parameterBindingsByParameterId;
 
@@ -2069,6 +2076,72 @@ final class EditorObjectReadCore {
             return aliasSourceById;
         }
 
+        IdentityHashMap<Object, ArtMeshId> artMeshIdsByGuidObject(
+                final java.util.function.Supplier<IdentityHashMap<Object, ArtMeshId>> supplier) {
+            if (artMeshIdsByGuidObject == null) {
+                artMeshIdsByGuidObject = supplier.get();
+            }
+            return artMeshIdsByGuidObject;
+        }
+
+        List<EditorPartOpacityAccess.PartBinding> partBindings(
+                final java.util.function.Supplier<List<EditorPartOpacityAccess.PartBinding>> supplier) {
+            if (partBindings == null) {
+                partBindings = supplier.get();
+            }
+            return partBindings;
+        }
+
+        Map<PartId, EditorPartOpacityAccess.PartBinding> partBindingById(
+                final java.util.function.Supplier<List<EditorPartOpacityAccess.PartBinding>> supplier) {
+            if (partBindingById == null) {
+                final List<EditorPartOpacityAccess.PartBinding> bindings = partBindings(supplier);
+                final HashMap<PartId, EditorPartOpacityAccess.PartBinding> map =
+                        new HashMap<>(Math.max(16, (int) (bindings.size() / 0.75F) + 1));
+                for (EditorPartOpacityAccess.PartBinding binding : bindings) {
+                    map.putIfAbsent(binding.id(), binding);
+                }
+                partBindingById = map;
+            }
+            return partBindingById;
+        }
+
+        List<EditorAliasAccess.AliasBinding> aliasBindings(
+                final java.util.function.Supplier<List<EditorAliasAccess.AliasBinding>> supplier) {
+            if (aliasBindings == null) {
+                aliasBindings = supplier.get();
+            }
+            return aliasBindings;
+        }
+
+        IdentityHashMap<Object, EditorAliasAccess.AliasBinding> aliasBindingBySource(
+                final java.util.function.Supplier<List<EditorAliasAccess.AliasBinding>> supplier) {
+            if (aliasBindingBySource == null) {
+                final List<EditorAliasAccess.AliasBinding> bindings = aliasBindings(supplier);
+                final IdentityHashMap<Object, EditorAliasAccess.AliasBinding> map =
+                        new IdentityHashMap<>(Math.max(16, bindings.size()));
+                for (EditorAliasAccess.AliasBinding binding : bindings) {
+                    map.putIfAbsent(binding.source(), binding);
+                }
+                aliasBindingBySource = map;
+            }
+            return aliasBindingBySource;
+        }
+
+        Map<AliasId, EditorAliasAccess.AliasBinding> aliasBindingById(
+                final java.util.function.Supplier<List<EditorAliasAccess.AliasBinding>> supplier) {
+            if (aliasBindingById == null) {
+                final List<EditorAliasAccess.AliasBinding> bindings = aliasBindings(supplier);
+                final HashMap<AliasId, EditorAliasAccess.AliasBinding> map =
+                        new HashMap<>(Math.max(16, (int) (bindings.size() / 0.75F) + 1));
+                for (EditorAliasAccess.AliasBinding binding : bindings) {
+                    map.putIfAbsent(binding.id(), binding);
+                }
+                aliasBindingById = map;
+            }
+            return aliasBindingById;
+        }
+
         Map<ParameterId, List<ParameterBinding>> parameterBindingsByParameterId() {
             return parameterBindingsByParameterId;
         }
@@ -2086,6 +2159,7 @@ final class EditorObjectReadCore {
             artMeshIndexBySource = null;
             artMeshRefBySource = null;
             artMeshIdsByGuid = null;
+            artMeshIdsByGuidObject = null;
             artMeshSourceById = null;
             deformerSnapshot = null;
             deformerRefs = null;
@@ -2101,8 +2175,13 @@ final class EditorObjectReadCore {
             artPathSourceById = null;
             partSources = null;
             partSourceById = null;
+            partBindings = null;
+            partBindingById = null;
             aliasSources = null;
             aliasSourceById = null;
+            aliasBindings = null;
+            aliasBindingBySource = null;
+            aliasBindingById = null;
             parameterBindingsByParameterId = null;
         }
     }

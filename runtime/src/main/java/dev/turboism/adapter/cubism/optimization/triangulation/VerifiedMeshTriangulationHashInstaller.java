@@ -1,6 +1,6 @@
 package dev.turboism.adapter.cubism.optimization.triangulation;
 
-import dev.turboism.adapter.cubism.optimization.OptimizationHostNames;
+import dev.turboism.adapter.cubism.optimization.OptimizationMeshHostNames;
 import dev.turboism.adapter.cubism.optimization.PremainTransformerInstaller;
 import java.lang.instrument.Instrumentation;
 import java.security.ProtectionDomain;
@@ -15,7 +15,7 @@ import java.util.function.Consumer;
  */
 public final class VerifiedMeshTriangulationHashInstaller {
 
-    private static final String TARGET_CLASS_NAME = OptimizationHostNames.TARGET_CLASS_NAME;
+    private static final String TARGET_CLASS_NAME = OptimizationMeshHostNames.TARGET_CLASS_NAME;
     private static final Set<String> TARGET_CLASS_NAMES = Set.of(TARGET_CLASS_NAME);
     private static final String DIAGNOSTIC_PREFIX = "MESH_TRIANGULATION_HASH";
 

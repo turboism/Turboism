@@ -111,12 +111,25 @@ final class McpModelTemplateDomain {
     }
 
     McpToolCatalog tools() {
+        final List<String> versions =
+                ReviewedVersions.since("5.1.00").stream().sorted().toList();
         return McpToolCatalog.of(List.of(
                 McpRegisteredTool.typed(
                         listDefinition(),
                         McpOperationEffect.READ,
                         McpExecutionAffinity.UI_THREAD,
                         true,
+                        McpVersionSupport.exact(
+                                "cubism.editor-model.template.read",
+                                versions,
+                                List.of(McpVersionSupport.OperationSupport.available(
+                                        "list",
+                                        McpOperationEffect.READ,
+                                        true,
+                                        McpVersionSupport.UndoVerification.NOT_APPLICABLE,
+                                        versions,
+                                        "Lists local and official Cubism Model Templates without exposing host "
+                                                + "filesystem paths."))),
                         execution,
                         arguments -> listTemplates()),
                 McpRegisteredTool.typed(
@@ -124,6 +137,16 @@ final class McpModelTemplateDomain {
                         McpOperationEffect.EXTERNAL_SIDE_EFFECT,
                         McpExecutionAffinity.UI_THREAD,
                         false,
+                        McpVersionSupport.exact(
+                                "cubism.editor-model.template.write",
+                                versions,
+                                List.of(McpVersionSupport.OperationSupport.available(
+                                        "create",
+                                        McpOperationEffect.EXTERNAL_SIDE_EFFECT,
+                                        false,
+                                        McpVersionSupport.UndoVerification.NOT_APPLICABLE,
+                                        versions,
+                                        "Saves the active modeling document as a local Cubism Model Template."))),
                         execution,
                         this::createTemplate),
                 McpRegisteredTool.typed(
@@ -131,6 +154,16 @@ final class McpModelTemplateDomain {
                         McpOperationEffect.EXTERNAL_SIDE_EFFECT,
                         McpExecutionAffinity.DIRECT,
                         false,
+                        McpVersionSupport.exact(
+                                "cubism.editor-model.template.write",
+                                versions,
+                                List.of(McpVersionSupport.OperationSupport.available(
+                                        "import",
+                                        McpOperationEffect.EXTERNAL_SIDE_EFFECT,
+                                        false,
+                                        McpVersionSupport.UndoVerification.NOT_APPLICABLE,
+                                        versions,
+                                        "Imports a user-granted .cmo3 file into Cubism's local template library."))),
                         execution,
                         this::importTemplate),
                 McpRegisteredTool.typed(
@@ -138,6 +171,17 @@ final class McpModelTemplateDomain {
                         McpOperationEffect.EXTERNAL_SIDE_EFFECT,
                         McpExecutionAffinity.UI_THREAD,
                         false,
+                        McpVersionSupport.exact(
+                                "cubism.editor-model.template.write",
+                                versions,
+                                List.of(McpVersionSupport.OperationSupport.available(
+                                        "delete",
+                                        McpOperationEffect.EXTERNAL_SIDE_EFFECT,
+                                        false,
+                                        McpVersionSupport.UndoVerification.NOT_APPLICABLE,
+                                        versions,
+                                        "Deletes a local Cubism Model Template; official templates remain "
+                                                + "read-only."))),
                         execution,
                         this::deleteTemplate),
                 McpRegisteredTool.typed(
@@ -145,6 +189,17 @@ final class McpModelTemplateDomain {
                         McpOperationEffect.READ,
                         McpExecutionAffinity.UI_THREAD,
                         true,
+                        McpVersionSupport.exact(
+                                "cubism.editor-model.template.read",
+                                versions,
+                                List.of(McpVersionSupport.OperationSupport.available(
+                                        "preview",
+                                        McpOperationEffect.READ,
+                                        true,
+                                        McpVersionSupport.UndoVerification.NOT_APPLICABLE,
+                                        versions,
+                                        "Loads a template and computes native ArtMesh auto-pairings without mutating "
+                                                + "the active model."))),
                         execution,
                         this::previewTemplate),
                 McpRegisteredTool.typed(
@@ -152,6 +207,17 @@ final class McpModelTemplateDomain {
                         McpOperationEffect.UNDOABLE_WRITE,
                         McpExecutionAffinity.UI_THREAD,
                         false,
+                        McpVersionSupport.exact(
+                                "cubism.editor-model.template.write",
+                                versions,
+                                List.of(McpVersionSupport.OperationSupport.available(
+                                        "apply",
+                                        McpOperationEffect.UNDOABLE_WRITE,
+                                        false,
+                                        McpVersionSupport.UndoVerification.RUNTIME_VERIFIED,
+                                        versions,
+                                        "Applies a Cubism Model Template to the active modeling document as a single "
+                                                + "undoable operation."))),
                         execution,
                         this::applyTemplate)));
     }

@@ -32,9 +32,8 @@ COMMAND_ENUMS = (
     "sdk/src/main/java/dev/turboism/sdk/cubism/command/EditorParameterizedCommand.java",
     "sdk/src/main/java/dev/turboism/sdk/cubism/command/EditorFileCommand.java",
 )
-INTERCEPTOR = Path(
-    "runtime/src/main/java/dev/turboism/core/plugin/context/"
-    "CubismEditorApiAvailabilityInterceptor.java"
+SDK_BOUNDARY_CAPABILITIES = Path(
+    "runtime/src/main/resources/dev/turboism/kernel/context/sdk-boundary-capabilities.json"
 )
 TARGET_CLASSES_DIR = Path("runtime/src/main/resources/dev/turboism/adapter/cubism/target-classes")
 CAMPAIGN_JOBS = Path("validation/cubism-version-matrix/campaign-jobs.json")

@@ -19,12 +19,23 @@ sys.path.insert(0, str(ROOT / "scripts"))
 from sdk_api_baseline import canonical_dump  # noqa: E402
 from sdk_api_compat_cli import main as compat_cli_main  # noqa: E402
 from sdk_api_compat_java import (  # noqa: E402
+    CompatPolicy,
+    CompatPolicyError,
+    CubismNarrowingExceptionEntry,
+    ExtensibleSealedTypeEntry,
     RetirementManifest,
     RetirementManifestError,
     check_java_compatibility,
+    load_compat_policy,
     load_retirement_manifest,
+    load_reviewed_cubism_versions,
+    parse_compat_policy,
+    parse_cubism_editor_annotation,
     parse_java_surface,
     parse_retirement_manifest,
+    resolve_effective_class_cubism_availability,
+    resolve_effective_method_cubism_availability,
+    validate_compat_policy,
     validate_retirement_manifest,
 )
 import sdk_api_compat_python  # noqa: E402
@@ -170,12 +181,6 @@ public enum Color { RED, GREEN, BLUE }
 public record Point(int x, int y, int z) {
     @Deprecated(since = "0.71.0")
     public Point(int x, int y) { this(x, y, 0); }
-}
-""",
-                "dev/turboism/sdk/Event.java": """package dev.turboism.sdk;
-public sealed interface Event permits Event.Opened, Event.Closed {
-    record Opened(String id) implements Event {}
-    record Closed(String id) implements Event {}
 }
 """,
             },
@@ -1868,6 +1873,193 @@ class Color:
             self.assertIn("PY_METHOD_REMOVED", err_fail.getvalue())
             self.assertIn("turboism.GeneratedWidget.render", err_fail.getvalue())
 
+    def test_python_deprecation_extraction_governance_and_v1_backward_compat(self) -> None:
+        with tempfile.TemporaryDirectory() as raw_tmp:
+            tmp = Path(raw_tmp)
+
+            def _build_pkg(name: str, py_src: str, pyi_src: str) -> dict:
+                pkg = tmp / name / "turboism"
+                (pkg / "demo").mkdir(parents=True)
+                (pkg / "__init__.py").write_text("", encoding="utf-8")
+                (pkg / "demo" / "__init__.py").write_text(py_src, encoding="utf-8")
+                (pkg / "demo" / "__init__.pyi").write_text(pyi_src, encoding="utf-8")
+                return extract_python_package_surface(pkg)
+
+            base_py = """from __future__ import annotations
+from enum import Enum
+from typing import Any
+
+class Color(Enum):
+    RED = "RED"
+    OLD_BLUE = "OLD_BLUE"
+
+class Service:
+    MAX_ITEMS: int = 10
+    def run(self, x: Any) -> str:
+        return ""
+"""
+            base_pyi = """from __future__ import annotations
+from enum import Enum
+from typing import overload
+
+class Color(Enum):
+    RED = ...
+    OLD_BLUE = ...
+
+class Service:
+    MAX_ITEMS: int
+    @overload
+    def run(self, x: int) -> str: ...
+    @overload
+    def run(self, x: str) -> str: ...
+"""
+            base_surface = _build_pkg("base", base_py, base_pyi)
+            self.assertEqual(base_surface["schemaVersion"], 2)
+
+            # 1. Missing since and invalid since must fail.
+            bad_since_py = """from __future__ import annotations
+from enum import Enum
+from typing import Any
+from ._runtime import _SdkDeprecatedConstant, _warn_deprecated
+
+class Color(Enum):
+    RED = "RED"
+    OLD_BLUE = "OLD_BLUE"
+Color.OLD_BLUE = _SdkDeprecatedConstant(Color.OLD_BLUE, "Color.OLD_BLUE", since="")
+
+class Service:
+    MAX_ITEMS: int = _SdkDeprecatedConstant(10, "Service.MAX_ITEMS", since="v0.70")
+    def run(self, x: Any) -> str:
+        _warn_deprecated("Service.run", since="")
+        return ""
+"""
+            bad_since_pyi = """from __future__ import annotations
+import sys
+from enum import Enum
+from typing import overload
+if sys.version_info >= (3, 13):
+    from warnings import deprecated
+else:
+    from typing_extensions import deprecated
+
+class Color(Enum):
+    RED = ...
+    OLD_BLUE = ...
+
+class Service:
+    MAX_ITEMS: int
+    @deprecated("Service.run is deprecated.")
+    @overload
+    def run(self, x: int) -> str: ...
+    @overload
+    def run(self, x: str) -> str: ...
+"""
+            bad_surface = _build_pkg("bad-since", bad_since_py, bad_since_pyi)
+            bad_violations = check_python_compatibility(
+                base_surface, bad_surface, current_version="0.70.20"
+            )
+            bad_pairs = {(v.code, v.symbol) for v in bad_violations}
+            self.assertIn(
+                ("PY_DEPRECATED_MISSING_SINCE", "turboism.demo.Color.OLD_BLUE"), bad_pairs
+            )
+            self.assertIn(
+                ("PY_DEPRECATED_INVALID_SINCE", "turboism.demo.Service.MAX_ITEMS"), bad_pairs
+            )
+            self.assertIn(
+                ("PY_DEPRECATED_MISSING_SINCE", "turboism.demo.Service.run[overload#0]"), bad_pairs
+            )
+
+            # 2. Direct active -> for_removal=True must fail with PY_PREMATURE_FOR_REMOVAL.
+            direct_rm_py = """from __future__ import annotations
+from enum import Enum
+from typing import Any
+from ._runtime import _SdkDeprecatedConstant, _warn_deprecated_overload
+
+class Color(Enum):
+    RED = "RED"
+    OLD_BLUE = "OLD_BLUE"
+Color.OLD_BLUE = _SdkDeprecatedConstant(Color.OLD_BLUE, "Color.OLD_BLUE", since="0.70.20", for_removal=True)
+
+class Service:
+    MAX_ITEMS: int = 10
+    def run(self, x: Any) -> str:
+        _warn_deprecated_overload("Service.run", (x,), (("int",),), since="0.70.20", for_removal=True)
+        return ""
+"""
+            direct_rm_pyi = """from __future__ import annotations
+import sys
+from enum import Enum
+from typing import overload
+if sys.version_info >= (3, 13):
+    from warnings import deprecated
+else:
+    from typing_extensions import deprecated
+
+class Color(Enum):
+    RED = ...
+    OLD_BLUE = ...
+
+class Service:
+    MAX_ITEMS: int
+    @deprecated("Service.run is deprecated since 0.70.20 and is scheduled for removal.")
+    @overload
+    def run(self, x: int) -> str: ...
+    @overload
+    def run(self, x: str) -> str: ...
+"""
+            direct_rm_surface = _build_pkg("direct-rm", direct_rm_py, direct_rm_pyi)
+            v_direct = check_python_compatibility(
+                base_surface, direct_rm_surface, current_version="0.70.20"
+            )
+            self.assertIn(
+                ("PY_PREMATURE_FOR_REMOVAL", "turboism.demo.Color.OLD_BLUE"),
+                {(v.code, v.symbol) for v in v_direct},
+            )
+            self.assertIn(
+                ("PY_PREMATURE_FOR_REMOVAL", "turboism.demo.Service.run[overload#0]"),
+                {(v.code, v.symbol) for v in v_direct},
+            )
+
+            # 3. Soft deprecation in 0.70.19 -> for_removal in 0.70.20 fails; in 0.71.0 passes.
+            soft_dep_py = """from __future__ import annotations
+from enum import Enum
+from typing import Any
+from ._runtime import _SdkDeprecatedConstant
+
+class Color(Enum):
+    RED = "RED"
+    OLD_BLUE = "OLD_BLUE"
+Color.OLD_BLUE = _SdkDeprecatedConstant(Color.OLD_BLUE, "Color.OLD_BLUE", since="0.70.19")
+
+class Service:
+    MAX_ITEMS: int = 10
+    def run(self, x: Any) -> str:
+        return ""
+"""
+            soft_surface = _build_pkg("soft-dep", soft_dep_py, base_pyi)
+            promoted_py = soft_dep_py.replace(
+                'since="0.70.19")', 'since="0.70.19", for_removal=True)'
+            )
+            promoted_surface = _build_pkg("promoted", promoted_py, base_pyi)
+
+            v_same_minor = check_python_compatibility(
+                soft_surface, promoted_surface, current_version="0.70.20"
+            )
+            self.assertEqual([v.code for v in v_same_minor], ["PY_PREMATURE_FOR_REMOVAL"])
+
+            v_next_minor = check_python_compatibility(
+                soft_surface, promoted_surface, current_version="0.71.0"
+            )
+            self.assertEqual(v_next_minor, [])
+
+            # 4. Backward compatibility with schemaVersion=1 baseline skips premature-for-removal transition errors.
+            v1_baseline = json.loads(serialize_python_surface(base_surface))
+            v1_baseline["schemaVersion"] = 1
+            v_v1 = check_python_compatibility(
+                v1_baseline, direct_rm_surface, current_version="0.70.20"
+            )
+            self.assertEqual(v_v1, [])
+
     def test_bounded_typevar_generalization_is_backward_compatible(self) -> None:
         old_src = (
             "from typing import Callable\n"
@@ -1903,6 +2095,585 @@ class Color:
         violations = check_python_compatibility(old_surface, incompat_surface)
         self.assertEqual(len(violations), 1)
         self.assertEqual(violations[0].code, "PY_METHOD_SIGNATURE_CHANGED")
+
+
+CUBISM_ANNOTATION_SOURCE = """package dev.turboism.sdk;
+import java.lang.annotation.ElementType;
+import java.lang.annotation.Retention;
+import java.lang.annotation.RetentionPolicy;
+import java.lang.annotation.Target;
+
+@Retention(RetentionPolicy.RUNTIME)
+@Target({ElementType.TYPE, ElementType.METHOD})
+public @interface CubismEditor {
+    String[] value() default {};
+    String from() default "";
+    String to() default "";
+    String[] exclude() default {};
+}
+"""
+
+SAMPLE_REVIEWED_VERSIONS: tuple[str, ...] = (
+    "5.0.00",
+    "5.0.01",
+    "5.1.00",
+    "5.2.00",
+    "5.2.03",
+    "5.3.00",
+    "5.3.02",
+    "5.3.05",
+)
+
+
+class CubismEditorAndSealedPolicyTest(unittest.TestCase):
+    """Verify @CubismEditor narrowing detection, sealed subclass addition guard, and compat-policy.json."""
+
+    @classmethod
+    def setUpClass(cls) -> None:
+        cls._tmp_ctx = tempfile.TemporaryDirectory()
+        cls.tmp = Path(cls._tmp_ctx.name)
+        cls.base_sources: dict[str, str] = {
+            "dev/turboism/sdk/CubismEditor.java": CUBISM_ANNOTATION_SOURCE,
+            "dev/turboism/sdk/ParentApi.java": """package dev.turboism.sdk;
+@CubismEditor(from = "5.1.00")
+public interface ParentApi {
+    @CubismEditor(to = "5.3.02")
+    void inheritedMethod();
+}
+""",
+            "dev/turboism/sdk/ChildApi.java": """package dev.turboism.sdk;
+@CubismEditor(exclude = {"5.2.00"})
+public interface ChildApi extends ParentApi {
+    @CubismEditor
+    void openMethod();
+
+    @CubismEditor(from = "5.2.00", to = "5.3.05")
+    void rangedMethod();
+
+    @CubismEditor(value = {"5.2.03", "5.3.00"})
+    void exactMethod();
+
+    @CubismEditor(from = "5.1.00", to = "5.3.99")
+    void futureUpperMethod();
+}
+""",
+            "dev/turboism/sdk/OuterApi.java": """package dev.turboism.sdk;
+@CubismEditor
+public interface OuterApi {
+    void topMethod();
+
+    @CubismEditor
+    interface InnerApi {
+        void nestedMethod();
+    }
+}
+""",
+            "dev/turboism/sdk/ClosedEvent.java": """package dev.turboism.sdk;
+public sealed interface ClosedEvent permits ClosedEvent.Started {
+    record Started() implements ClosedEvent {}
+}
+""",
+            "dev/turboism/sdk/OpenCommand.java": """package dev.turboism.sdk;
+public sealed interface OpenCommand permits OpenCommand.Alpha {
+    record Alpha() implements OpenCommand {}
+}
+""",
+        }
+        cls.baseline = _compile_java_surface(cls.tmp, "cubism-base", cls.base_sources)
+
+    @classmethod
+    def tearDownClass(cls) -> None:
+        cls._tmp_ctx.cleanup()
+
+    def _compile_variant(self, name: str, overrides: dict[str, str | None]):
+        sources = dict(self.base_sources)
+        for rel, content in overrides.items():
+            if content is None:
+                sources.pop(rel, None)
+            else:
+                sources[rel] = content
+        return _compile_java_surface(self.tmp, name, sources)
+
+    def test_parse_cubism_editor_annotation_and_intersection_semantics(self) -> None:
+        child_cls = self.baseline.classes["dev/turboism/sdk/ChildApi"]
+        child_ann = parse_cubism_editor_annotation(child_cls.annotations)
+        self.assertIsNotNone(child_ann)
+        assert child_ann is not None
+        self.assertEqual(child_ann.exclude, ("5.2.00",))
+        self.assertEqual(child_ann.from_version, "")
+        self.assertEqual(child_ann.to_version, "")
+        self.assertEqual(child_ann.value, ())
+
+        # ChildApi inherits from="5.1.00" from ParentApi and excludes "5.2.00".
+        child_avail = resolve_effective_class_cubism_availability(
+            self.baseline, "dev/turboism/sdk/ChildApi", SAMPLE_REVIEWED_VERSIONS
+        )
+        self.assertEqual(
+            child_avail.supported_reviewed,
+            frozenset({"5.1.00", "5.2.03", "5.3.00", "5.3.02", "5.3.05"}),
+        )
+
+        # ParentApi#inheritedMethod has to="5.3.02", intersected with ParentApi(from="5.1.00")
+        # and ChildApi(exclude={"5.2.00"}) when evaluated on ChildApi.
+        inherited_meth = self.baseline.methods[
+            ("dev/turboism/sdk/ParentApi", "inheritedMethod", "()V")
+        ]
+        inherited_avail = resolve_effective_method_cubism_availability(
+            self.baseline, "dev/turboism/sdk/ChildApi", inherited_meth, SAMPLE_REVIEWED_VERSIONS
+        )
+        self.assertEqual(
+            inherited_avail.supported_reviewed,
+            frozenset({"5.1.00", "5.2.03", "5.3.00", "5.3.02"}),
+        )
+
+        # exactMethod intersects ChildApi(from="5.1.00", exclude={"5.2.00"}) with value={"5.2.03", "5.3.00"}.
+        exact_meth = self.baseline.methods[("dev/turboism/sdk/ChildApi", "exactMethod", "()V")]
+        exact_avail = resolve_effective_method_cubism_availability(
+            self.baseline, "dev/turboism/sdk/ChildApi", exact_meth, SAMPLE_REVIEWED_VERSIONS
+        )
+        self.assertTrue(exact_avail.is_exact)
+        self.assertEqual(exact_avail.supported_reviewed, frozenset({"5.2.03", "5.3.00"}))
+
+    def test_cubism_narrowing_from_to_exclude_and_exact_value_blocked(self) -> None:
+        current = self._compile_variant(
+            "cubism-narrow-all",
+            {
+                "dev/turboism/sdk/ChildApi.java": """package dev.turboism.sdk;
+@CubismEditor(exclude = {"5.2.00"})
+public interface ChildApi extends ParentApi {
+    @CubismEditor(from = "5.3.00")
+    void openMethod();
+
+    @CubismEditor(from = "5.2.00", to = "5.3.00")
+    void rangedMethod();
+
+    @CubismEditor(value = {"5.3.00"})
+    void exactMethod();
+
+    @CubismEditor(from = "5.1.00", to = "5.3.99", exclude = {"5.2.03"})
+    void futureUpperMethod();
+}
+""",
+            },
+        )
+        violations = check_java_compatibility(
+            self.baseline, current, reviewed_cubism_versions=SAMPLE_REVIEWED_VERSIONS
+        )
+        by_symbol = {
+            v.symbol: v for v in violations if v.code == "JAVA_CUBISM_VERSION_SUPPORT_NARROWED"
+        }
+        self.assertIn("dev.turboism.sdk.ChildApi#openMethod()V", by_symbol)
+        self.assertIn("5.1.00", by_symbol["dev.turboism.sdk.ChildApi#openMethod()V"].message)
+        self.assertIn("5.2.03", by_symbol["dev.turboism.sdk.ChildApi#openMethod()V"].message)
+
+        self.assertIn("dev.turboism.sdk.ChildApi#rangedMethod()V", by_symbol)
+        self.assertIn("5.3.02", by_symbol["dev.turboism.sdk.ChildApi#rangedMethod()V"].message)
+        self.assertIn("5.3.05", by_symbol["dev.turboism.sdk.ChildApi#rangedMethod()V"].message)
+
+        self.assertIn("dev.turboism.sdk.ChildApi#exactMethod()V", by_symbol)
+        self.assertIn("5.2.03", by_symbol["dev.turboism.sdk.ChildApi#exactMethod()V"].message)
+
+        self.assertIn("dev.turboism.sdk.ChildApi#futureUpperMethod()V", by_symbol)
+        self.assertIn("5.2.03", by_symbol["dev.turboism.sdk.ChildApi#futureUpperMethod()V"].message)
+
+    def test_cubism_unbounded_lower_upper_and_exact_switch_narrowing_blocked(self) -> None:
+        current = self._compile_variant(
+            "cubism-unbounded-narrow",
+            {
+                "dev/turboism/sdk/OuterApi.java": """package dev.turboism.sdk;
+@CubismEditor
+public interface OuterApi {
+    @CubismEditor(to = "5.3.05")
+    void topMethod();
+
+    @CubismEditor(from = "5.0.00")
+    interface InnerApi {
+        @CubismEditor(value = {"5.0.00", "5.0.01", "5.1.00", "5.2.00", "5.2.03", "5.3.00", "5.3.02", "5.3.05"})
+        void nestedMethod();
+    }
+}
+""",
+                "dev/turboism/sdk/ChildApi.java": """package dev.turboism.sdk;
+@CubismEditor(exclude = {"5.2.00"})
+public interface ChildApi extends ParentApi {
+    @CubismEditor(exclude = {"5.4.00"})
+    void openMethod();
+
+    @CubismEditor(from = "5.2.00", to = "5.3.05")
+    void rangedMethod();
+
+    @CubismEditor(value = {"5.2.03", "5.3.00"})
+    void exactMethod();
+
+    @CubismEditor(from = "5.1.00", to = "5.3.05")
+    void futureUpperMethod();
+}
+""",
+            },
+        )
+        violations = check_java_compatibility(
+            self.baseline, current, reviewed_cubism_versions=SAMPLE_REVIEWED_VERSIONS
+        )
+        narrowed = {
+            v.symbol: v.message
+            for v in violations
+            if v.code == "JAVA_CUBISM_VERSION_SUPPORT_NARROWED"
+        }
+        # bare -> to="5.3.05" narrows upper bound from unbounded
+        self.assertIn("dev.turboism.sdk.OuterApi#topMethod()V", narrowed)
+        # bare -> from="5.0.00" narrows lower bound from unbounded
+        self.assertIn("dev.turboism.sdk.OuterApi$InnerApi", narrowed)
+        # bare -> exact value list narrows unrestricted to finite exact list
+        self.assertIn("dev.turboism.sdk.OuterApi$InnerApi#nestedMethod()V", narrowed)
+        # adding unreviewed future exclusion "5.4.00" narrows open-ended range
+        self.assertIn("dev.turboism.sdk.ChildApi#openMethod()V", narrowed)
+        self.assertIn("5.4.00", narrowed["dev.turboism.sdk.ChildApi#openMethod()V"])
+        # lowering upper bound 5.3.99 -> 5.3.05 narrows unreviewed range (5.3.05, 5.3.99]
+        self.assertIn("dev.turboism.sdk.ChildApi#futureUpperMethod()V", narrowed)
+
+    def test_cubism_inherited_enclosing_and_superinterface_narrowing_detected(self) -> None:
+        current = self._compile_variant(
+            "cubism-inherited-narrow",
+            {
+                "dev/turboism/sdk/OuterApi.java": """package dev.turboism.sdk;
+@CubismEditor(from = "5.3.00")
+public interface OuterApi {
+    void topMethod();
+
+    @CubismEditor
+    interface InnerApi {
+        void nestedMethod();
+    }
+}
+""",
+                "dev/turboism/sdk/ParentApi.java": """package dev.turboism.sdk;
+@CubismEditor(from = "5.2.03")
+public interface ParentApi {
+    @CubismEditor(to = "5.3.02")
+    void inheritedMethod();
+}
+""",
+            },
+        )
+        violations = check_java_compatibility(
+            self.baseline, current, reviewed_cubism_versions=SAMPLE_REVIEWED_VERSIONS
+        )
+        symbols = {v.symbol for v in violations if v.code == "JAVA_CUBISM_VERSION_SUPPORT_NARROWED"}
+        self.assertIn("dev.turboism.sdk.OuterApi", symbols)
+        self.assertIn("dev.turboism.sdk.OuterApi$InnerApi", symbols)
+        self.assertIn("dev.turboism.sdk.OuterApi$InnerApi#nestedMethod()V", symbols)
+        self.assertIn("dev.turboism.sdk.ParentApi", symbols)
+        self.assertIn("dev.turboism.sdk.ChildApi", symbols)
+
+    def test_cubism_widening_and_new_restricted_api_pass(self) -> None:
+        current = self._compile_variant(
+            "cubism-widening",
+            {
+                "dev/turboism/sdk/ParentApi.java": """package dev.turboism.sdk;
+@CubismEditor(from = "5.0.00")
+public interface ParentApi {
+    @CubismEditor(to = "5.3.05")
+    void inheritedMethod();
+}
+""",
+                "dev/turboism/sdk/ChildApi.java": """package dev.turboism.sdk;
+@CubismEditor
+public interface ChildApi extends ParentApi {
+    @CubismEditor
+    void openMethod();
+
+    @CubismEditor(from = "5.1.00")
+    void rangedMethod();
+
+    @CubismEditor(from = "5.2.03")
+    void exactMethod();
+
+    @CubismEditor(from = "5.0.00")
+    void futureUpperMethod();
+
+    @CubismEditor(from = "5.3.05")
+    default void brandNewMethod() {}
+}
+""",
+                "dev/turboism/sdk/BrandNewRestrictedApi.java": """package dev.turboism.sdk;
+@CubismEditor(from = "5.3.05")
+public interface BrandNewRestrictedApi {
+    void invoke();
+}
+""",
+            },
+        )
+        violations = check_java_compatibility(
+            self.baseline, current, reviewed_cubism_versions=SAMPLE_REVIEWED_VERSIONS
+        )
+        self.assertEqual(violations, [])
+
+    def test_cubism_narrowing_exception_allows_registered_versions_only(self) -> None:
+        current = self._compile_variant(
+            "cubism-narrow-exception",
+            {
+                "dev/turboism/sdk/ChildApi.java": """package dev.turboism.sdk;
+@CubismEditor(exclude = {"5.2.00"})
+public interface ChildApi extends ParentApi {
+    @CubismEditor
+    void openMethod();
+
+    @CubismEditor(from = "5.2.00", to = "5.3.00")
+    void rangedMethod();
+
+    @CubismEditor(value = {"5.2.03", "5.3.00"})
+    void exactMethod();
+
+    @CubismEditor(from = "5.1.00", to = "5.3.99")
+    void futureUpperMethod();
+}
+""",
+            },
+        )
+        # Missing "5.3.05" from exception -> still blocked.
+        partial_policy = CompatPolicy(
+            cubism_narrowing_exceptions=(
+                CubismNarrowingExceptionEntry(
+                    symbol="dev.turboism.sdk.ChildApi#rangedMethod()V",
+                    kind="method",
+                    removed_versions=frozenset({"5.3.02"}),
+                    rationale="Partial exception should not mask unlisted 5.3.05.",
+                ),
+            )
+        )
+        partial_violations = check_java_compatibility(
+            self.baseline,
+            current,
+            compat_policy=partial_policy,
+            reviewed_cubism_versions=SAMPLE_REVIEWED_VERSIONS,
+        )
+        self.assertEqual(
+            {v.code for v in partial_violations}, {"JAVA_CUBISM_VERSION_SUPPORT_NARROWED"}
+        )
+
+        # Covering both "5.3.02" and "5.3.05" -> allowed.
+        full_policy = CompatPolicy(
+            cubism_narrowing_exceptions=(
+                CubismNarrowingExceptionEntry(
+                    symbol="dev.turboism.sdk.ChildApi#rangedMethod()V",
+                    kind="method",
+                    removed_versions=frozenset({"5.3.02", "5.3.05"}),
+                    rationale="Audited baseline correction.",
+                ),
+            )
+        )
+        self.assertEqual(
+            check_java_compatibility(
+                self.baseline,
+                current,
+                compat_policy=full_policy,
+                reviewed_cubism_versions=SAMPLE_REVIEWED_VERSIONS,
+            ),
+            [],
+        )
+
+    def test_sealed_permitted_subclass_added_blocked_by_default_and_allowed_by_policy(self) -> None:
+        added_both = self._compile_variant(
+            "sealed-added-both",
+            {
+                "dev/turboism/sdk/ClosedEvent.java": """package dev.turboism.sdk;
+public sealed interface ClosedEvent permits ClosedEvent.Started, ClosedEvent.Stopped {
+    record Started() implements ClosedEvent {}
+    record Stopped() implements ClosedEvent {}
+}
+""",
+                "dev/turboism/sdk/OpenCommand.java": """package dev.turboism.sdk;
+public sealed interface OpenCommand permits OpenCommand.Alpha, OpenCommand.Beta {
+    record Alpha() implements OpenCommand {}
+    record Beta() implements OpenCommand {}
+}
+""",
+            },
+        )
+        # Without policy: both blocked.
+        default_violations = check_java_compatibility(self.baseline, added_both)
+        added_symbols = {
+            v.symbol for v in default_violations if v.code == "JAVA_PERMITTED_SUBCLASS_ADDED"
+        }
+        self.assertEqual(
+            added_symbols,
+            {"dev.turboism.sdk.ClosedEvent", "dev.turboism.sdk.OpenCommand"},
+        )
+
+        # With OpenCommand registered: OpenCommand passes, ClosedEvent still blocked.
+        policy = CompatPolicy(
+            extensible_sealed_types=(
+                ExtensibleSealedTypeEntry(
+                    symbol="dev.turboism.sdk.OpenCommand",
+                    rationale="Open command family; switch callers must include default.",
+                ),
+            )
+        )
+        policy_violations = check_java_compatibility(
+            self.baseline, added_both, compat_policy=policy
+        )
+        self.assertEqual(
+            [(v.code, v.symbol) for v in policy_violations],
+            [("JAVA_PERMITTED_SUBCLASS_ADDED", "dev.turboism.sdk.ClosedEvent")],
+        )
+
+        # Removing a permitted subclass from a registered extensible sealed type is STILL blocked.
+        removed_open = self._compile_variant(
+            "sealed-removed-open",
+            {
+                "dev/turboism/sdk/OpenCommand.java": """package dev.turboism.sdk;
+public sealed interface OpenCommand permits OpenCommand.Beta {
+    record Beta() implements OpenCommand {}
+}
+""",
+            },
+        )
+        removed_violations = check_java_compatibility(
+            self.baseline, removed_open, compat_policy=policy
+        )
+        codes = {v.code for v in removed_violations}
+        self.assertIn("JAVA_PERMITTED_SUBCLASS_REMOVED", codes)
+        self.assertNotIn("JAVA_PERMITTED_SUBCLASS_ADDED", codes)
+
+    def test_compat_policy_schema_and_staleness_validation(self) -> None:
+        # Invalid schema_version
+        with self.assertRaises(CompatPolicyError):
+            parse_compat_policy(
+                {
+                    "schema_version": 99,
+                    "extensible_sealed_types": [],
+                    "cubism_narrowing_exceptions": [],
+                }
+            )
+        # Missing rationale
+        with self.assertRaises(CompatPolicyError):
+            parse_compat_policy(
+                {
+                    "schema_version": 1,
+                    "extensible_sealed_types": [{"symbol": "dev.turboism.sdk.OpenCommand"}],
+                    "cubism_narrowing_exceptions": [],
+                }
+            )
+        # Unknown key
+        with self.assertRaises(CompatPolicyError):
+            parse_compat_policy(
+                {
+                    "schema_version": 1,
+                    "extensible_sealed_types": [],
+                    "cubism_narrowing_exceptions": [],
+                    "unexpected": True,
+                }
+            )
+        # Duplicate sealed symbol
+        with self.assertRaises(CompatPolicyError):
+            parse_compat_policy(
+                {
+                    "schema_version": 1,
+                    "extensible_sealed_types": [
+                        {"symbol": "dev.turboism.sdk.OpenCommand", "rationale": "r1"},
+                        {"symbol": "dev.turboism.sdk.OpenCommand", "rationale": "r2"},
+                    ],
+                    "cubism_narrowing_exceptions": [],
+                }
+            )
+        # Empty removed_versions without allow_bound_narrowing
+        with self.assertRaises(CompatPolicyError):
+            parse_compat_policy(
+                {
+                    "schema_version": 1,
+                    "extensible_sealed_types": [],
+                    "cubism_narrowing_exceptions": [
+                        {
+                            "symbol": "dev.turboism.sdk.ChildApi",
+                            "kind": "type",
+                            "removed_versions": [],
+                            "rationale": "missing versions",
+                        }
+                    ],
+                }
+            )
+
+        # Stale / deleted symbol and non-sealed type fail validate_compat_policy
+        stale_policy = parse_compat_policy(
+            {
+                "schema_version": 1,
+                "extensible_sealed_types": [
+                    {"symbol": "dev.turboism.sdk.DeletedType", "rationale": "stale"},
+                    {"symbol": "dev.turboism.sdk.ParentApi", "rationale": "not sealed"},
+                ],
+                "cubism_narrowing_exceptions": [
+                    {
+                        "symbol": "dev.turboism.sdk.DeletedType#gone()V",
+                        "kind": "method",
+                        "removed_versions": ["5.0.00"],
+                        "rationale": "stale method",
+                    }
+                ],
+            }
+        )
+        stale_violations = validate_compat_policy(
+            stale_policy, self.baseline, baselines=[self.baseline]
+        )
+        self.assertEqual(len(stale_violations), 3)
+        self.assertTrue(all(v.code == "JAVA_COMPAT_POLICY_INVALID" for v in stale_violations))
+
+    def test_cli_checks_compat_policy_and_reviewed_releases(self) -> None:
+        # Verify repo's real reviewed-releases.json and compat-policy.json parse cleanly.
+        repo_reviewed = load_reviewed_cubism_versions(
+            ROOT / "compatibility" / "cubism" / "reviewed-releases.json"
+        )
+        self.assertGreaterEqual(len(repo_reviewed), 21)
+        self.assertEqual(repo_reviewed[0], "5.0.00")
+        repo_policy = load_compat_policy(ROOT / "sdk" / "api-contracts" / "compat-policy.json")
+        self.assertTrue(
+            repo_policy.is_extensible_sealed_type(
+                "dev.turboism.sdk.cubism.command.EditorParameterizedRequest"
+            )
+        )
+        self.assertFalse(
+            repo_policy.is_extensible_sealed_type(
+                "dev.turboism.sdk.action.ActionInvocationEvent$Family"
+            )
+        )
+
+        # CLI end-to-end: invalid compat-policy.json fails with JAVA_COMPAT_POLICY_INVALID.
+        with tempfile.TemporaryDirectory() as tmp_str:
+            tmp_dir = Path(tmp_str)
+            current_txt = ROOT / "sdk" / "api-contracts" / "current.txt"
+            bad_policy = tmp_dir / "bad-policy.json"
+            bad_policy.write_text(
+                json.dumps(
+                    {
+                        "schema_version": 1,
+                        "extensible_sealed_types": [
+                            {"symbol": "dev.turboism.sdk.DoesNotExist", "rationale": "stale"}
+                        ],
+                        "cubism_narrowing_exceptions": [],
+                    }
+                ),
+                encoding="utf-8",
+            )
+            out = io.StringIO()
+            err = io.StringIO()
+            with redirect_stdout(out), redirect_stderr(err):
+                rc = compat_cli_main(
+                    [
+                        "check",
+                        "--no-git",
+                        "--java-current",
+                        str(current_txt),
+                        "--java-snapshot",
+                        str(current_txt),
+                        "--compat-policy",
+                        str(bad_policy),
+                        "--reviewed-releases",
+                        str(ROOT / "compatibility" / "cubism" / "reviewed-releases.json"),
+                        "--repo-root",
+                        str(ROOT),
+                    ]
+                )
+            self.assertEqual(rc, 1)
+            self.assertIn("JAVA_COMPAT_POLICY_INVALID", err.getvalue())
 
 
 if __name__ == "__main__":

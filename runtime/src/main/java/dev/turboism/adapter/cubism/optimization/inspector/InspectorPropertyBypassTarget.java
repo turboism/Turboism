@@ -1,6 +1,6 @@
 package dev.turboism.adapter.cubism.optimization.inspector;
 
-import dev.turboism.adapter.cubism.optimization.OptimizationHostNames;
+import dev.turboism.adapter.cubism.optimization.OptimizationModelHostNames;
 import dev.turboism.adapter.cubism.optimization.TargetClassTable;
 import dev.turboism.internal.Requirements;
 import dev.turboism.mapping.verification.ReviewedHostArtifacts;
@@ -52,13 +52,13 @@ public record InspectorPropertyBypassTarget(String version) {
             "com/live2d/cubism/doc/model/alias/CAlias");
 
     /** Inspector setter for an ArtMesh's alpha composition. */
-    public static final String ART_MESH_ALPHA_OWNER = OptimizationHostNames.artMeshAlphaOwnerDefault();
+    public static final String ART_MESH_ALPHA_OWNER = OptimizationModelHostNames.artMeshAlphaOwnerDefault();
 
     /** Inspector setter for a Part's alpha composition. */
-    public static final String PARTS_ALPHA_OWNER = OptimizationHostNames.partsAlphaOwnerDefault();
+    public static final String PARTS_ALPHA_OWNER = OptimizationModelHostNames.partsAlphaOwnerDefault();
 
     /** Inspector setter for an Alias's alpha composition. */
-    public static final String ALIAS_ALPHA_OWNER = OptimizationHostNames.aliasAlphaOwnerDefault();
+    public static final String ALIAS_ALPHA_OWNER = OptimizationModelHostNames.aliasAlphaOwnerDefault();
 
     /** ArtMesh inspector wrapper's colour-composition setter. */
     public static final String ART_MESH_COLOR_OWNER =

@@ -2,10 +2,12 @@ package dev.turboism.plugin.historypanel;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.turboism.plugin.historypanel.service.HistoryPanelService;
 import dev.turboism.sdk.cubism.CubismFacade;
+import dev.turboism.sdk.cubism.event.HistoryLifecycleEvent;
 import dev.turboism.sdk.cubism.history.CubismHistory;
 import dev.turboism.sdk.cubism.history.HistoryEntry;
 import dev.turboism.sdk.cubism.history.HistoryEntryId;
@@ -114,18 +116,26 @@ class HistoryPanelPluginTest {
 
         assertTrue(context.subscribedTypes.isEmpty(), "closed panel must hold zero EventBus subscriptions");
 
-        // Open panel: subscribes only to HistoryLifecycleEvent.After and SelectionChangedEvent
+        // Open panel: subscribes only to After/selection lifecycle events
         context.actions().execute(HistoryPanelPlugin.TOGGLE_ACTION_ID);
         assertEquals(
                 List.of(
                         dev.turboism.sdk.cubism.event.HistoryLifecycleEvent.After.class,
-                        dev.turboism.sdk.cubism.event.SelectionChangedEvent.class),
+                        dev.turboism.sdk.cubism.event.SelectionChangedEvent.class,
+                        dev.turboism.sdk.cubism.event.ProjectDocumentLifecycleEvent.After.class,
+                        dev.turboism.sdk.cubism.event.ProjectFileLifecycleEvent.After.class),
                 context.subscribedTypes);
         assertTrue(
                 context.subscribedTypes.stream()
                         .noneMatch(type -> type.isAssignableFrom(
-                                dev.turboism.sdk.cubism.event.HistoryLifecycleEvent.Before.class)),
-                "HistoryPanelPlugin must never subscribe to HistoryLifecycleEvent.Before or its parent interface");
+                                        dev.turboism.sdk.cubism.event.HistoryLifecycleEvent.Before.class)
+                                || type.isAssignableFrom(
+                                        dev.turboism.sdk.cubism.event.ProjectDocumentLifecycleEvent.Before.class)
+                                || type.isAssignableFrom(
+                                        dev.turboism.sdk.cubism.event.ProjectFileLifecycleEvent.Before.class)
+                                || type.isAssignableFrom(
+                                        dev.turboism.sdk.cubism.event.ProjectFileLifecycleEvent.BeforeVeto.class)),
+                "HistoryPanelPlugin must never subscribe to any Before/BeforeVeto event or parent interface");
 
         // Publishing HistoryLifecycleEvent.After through the EventBus refreshes the open panel
         final EmbeddedPanelContribution initial = context.uiHost().panels().get(0);
@@ -153,6 +163,145 @@ class HistoryPanelPluginTest {
         // Close panel: unsubscribes all dynamic refresh subscriptions
         context.actions().execute(HistoryPanelPlugin.TOGGLE_ACTION_ID);
         assertTrue(context.subscribedTypes.isEmpty(), "closing panel must release all EventBus subscriptions");
+    }
+
+    @Test
+    void nonModelDocumentAndFileLifecycleEventsRefreshOpenPanelAndIgnoreSaveFailureOrClosedPanel() {
+        final RecordingContext context = new RecordingContext();
+        final HistoryPanelPlugin plugin = new HistoryPanelPlugin();
+        plugin.init(context);
+        plugin.enable();
+        context.actions().execute(HistoryPanelPlugin.TOGGLE_ACTION_ID);
+
+        // Switch to non-model ANIMATION_SCENE document refreshes panel
+        final EmbeddedPanelContribution initial = context.uiHost().panels().get(0);
+        context.historySnapshot = new HistorySnapshot(
+                HistorySnapshot.Availability.AVAILABLE,
+                7,
+                20,
+                1,
+                List.of(new HistoryEntry(
+                        0,
+                        "AnimKey",
+                        true,
+                        Optional.empty(),
+                        Optional.of(new HistoryEntryId("anim-1")),
+                        Optional.empty())),
+                true,
+                false);
+        context.eventBus()
+                .publish(new dev.turboism.sdk.cubism.event.ProjectDocumentLifecycleEvent.After(
+                        dev.turboism.sdk.cubism.event.ProjectDocumentLifecycleEvent.Operation.SWITCH_ACTIVE,
+                        true,
+                        Optional.of("anim-doc"),
+                        Optional.of(dev.turboism.sdk.cubism.DocumentKind.ANIMATION_SCENE)));
+        final EmbeddedPanelContribution afterAnimSwitch =
+                context.uiHost().panels().get(0);
+        assertTrue(
+                afterAnimSwitch.content() != initial.content(),
+                "switching to ANIMATION_SCENE must repaint the open history panel");
+
+        // Closing document to unavailable clears stale entries
+        context.historySnapshot = HistorySnapshot.unavailable();
+        context.eventBus()
+                .publish(new dev.turboism.sdk.cubism.event.ProjectDocumentLifecycleEvent.After(
+                        dev.turboism.sdk.cubism.event.ProjectDocumentLifecycleEvent.Operation.CLOSE,
+                        true,
+                        Optional.of("anim-doc"),
+                        Optional.of(dev.turboism.sdk.cubism.DocumentKind.ANIMATION_SCENE)));
+        final EmbeddedPanelContribution afterClose = context.uiHost().panels().get(0);
+        assertTrue(
+                afterClose.content() != afterAnimSwitch.content(),
+                "closing active document must clear stale history panel entries");
+
+        // Opening non-model animation file via ProjectFileLifecycleEvent.After refreshes panel
+        context.historySnapshot = new HistorySnapshot(
+                HistorySnapshot.Availability.AVAILABLE,
+                7,
+                21,
+                1,
+                List.of(new HistoryEntry(
+                        0,
+                        "AnimOpenEdit",
+                        true,
+                        Optional.empty(),
+                        Optional.of(new HistoryEntryId("anim-open-1")),
+                        Optional.empty())),
+                true,
+                false);
+        final var openAnimRequest = new dev.turboism.sdk.cubism.ProjectFileOperation(
+                dev.turboism.sdk.cubism.ProjectContentKind.ANIMATION,
+                dev.turboism.sdk.cubism.ProjectFileOperationType.OPEN,
+                Optional.empty(),
+                "Scene.can3",
+                Optional.empty());
+        context.eventBus()
+                .publish(new dev.turboism.sdk.cubism.event.ProjectFileLifecycleEvent.After(
+                        new dev.turboism.sdk.cubism.ProjectFileOperationResult(
+                                openAnimRequest, Optional.empty(), true, Optional.empty())));
+        final EmbeddedPanelContribution afterFileOpen =
+                context.uiHost().panels().get(0);
+        assertTrue(
+                afterFileOpen.content() != afterClose.content(),
+                "opening non-model project file must refresh the open history panel");
+
+        // SAVE and failed document/file events must not trigger refresh reads
+        final int readsBeforeIgnored = context.historyReads;
+        context.eventBus()
+                .publish(new dev.turboism.sdk.cubism.event.ProjectDocumentLifecycleEvent.After(
+                        dev.turboism.sdk.cubism.event.ProjectDocumentLifecycleEvent.Operation.SAVE,
+                        true,
+                        Optional.of("img-doc"),
+                        Optional.of(dev.turboism.sdk.cubism.DocumentKind.IMAGE)));
+        context.eventBus()
+                .publish(new dev.turboism.sdk.cubism.event.ProjectDocumentLifecycleEvent.After(
+                        dev.turboism.sdk.cubism.event.ProjectDocumentLifecycleEvent.Operation.SWITCH_ACTIVE,
+                        false,
+                        Optional.of("phys-doc"),
+                        Optional.of(dev.turboism.sdk.cubism.DocumentKind.PHYSICS_SETTINGS)));
+        final var saveFileRequest = new dev.turboism.sdk.cubism.ProjectFileOperation(
+                dev.turboism.sdk.cubism.ProjectContentKind.ANIMATION,
+                dev.turboism.sdk.cubism.ProjectFileOperationType.SAVE,
+                Optional.empty(),
+                "Scene.can3",
+                Optional.empty());
+        context.eventBus()
+                .publish(new dev.turboism.sdk.cubism.event.ProjectFileLifecycleEvent.After(
+                        new dev.turboism.sdk.cubism.ProjectFileOperationResult(
+                                saveFileRequest, Optional.empty(), true, Optional.empty())));
+        final var failedFileRequest = new dev.turboism.sdk.cubism.ProjectFileOperation(
+                dev.turboism.sdk.cubism.ProjectContentKind.ANIMATION,
+                dev.turboism.sdk.cubism.ProjectFileOperationType.OPEN,
+                Optional.empty(),
+                "SceneFailed.can3",
+                Optional.empty());
+        context.eventBus()
+                .publish(new dev.turboism.sdk.cubism.event.ProjectFileLifecycleEvent.After(
+                        new dev.turboism.sdk.cubism.ProjectFileOperationResult(
+                                failedFileRequest, Optional.empty(), false, Optional.of("open failed"))));
+        assertEquals(
+                readsBeforeIgnored,
+                context.historyReads,
+                "SAVE and failed document/file events must not trigger history panel refreshes");
+
+        // Closing panel stops responding to document/file events
+        context.actions().execute(HistoryPanelPlugin.TOGGLE_ACTION_ID);
+        final int readsAfterClose = context.historyReads;
+        context.eventBus()
+                .publish(new dev.turboism.sdk.cubism.event.ProjectDocumentLifecycleEvent.After(
+                        dev.turboism.sdk.cubism.event.ProjectDocumentLifecycleEvent.Operation.SWITCH_ACTIVE,
+                        true,
+                        Optional.of("other-doc"),
+                        Optional.of(dev.turboism.sdk.cubism.DocumentKind.OTHER)));
+        context.eventBus()
+                .publish(new dev.turboism.sdk.cubism.event.ProjectFileLifecycleEvent.After(
+                        new dev.turboism.sdk.cubism.ProjectFileOperationResult(
+                                openAnimRequest, Optional.empty(), true, Optional.empty())));
+        assertEquals(
+                readsAfterClose,
+                context.historyReads,
+                "closed panel must not read history on document or file lifecycle events");
+        assertTrue(context.uiHost().panels().isEmpty());
     }
 
     @Test
@@ -185,12 +334,12 @@ class HistoryPanelPluginTest {
         plugin.enable();
         context.actions().execute(HistoryPanelPlugin.TOGGLE_ACTION_ID);
 
-        context.actions().execute(HistoryPanelService.moveActionId("entry-a"));
+        context.actions().execute(HistoryPanelService.MOVE_ACTION_ID, toggleContext("entry-a"));
         assertEquals(List.of(0), context.movePositions);
 
         context.historySnapshot = new HistorySnapshot(
                 HistorySnapshot.Availability.AVAILABLE, 7, 13, 2, context.historySnapshot.entries(), true, false);
-        context.actions().execute(HistoryPanelService.moveActionId("entry-b"));
+        context.actions().execute(HistoryPanelService.MOVE_ACTION_ID, toggleContext("entry-b"));
         assertEquals(List.of(0), context.movePositions, "stale binding must not move by old index");
     }
 
@@ -215,7 +364,7 @@ class HistoryPanelPluginTest {
         plugin.enable();
         context.actions().execute(HistoryPanelPlugin.TOGGLE_ACTION_ID);
 
-        context.actions().execute(HistoryPanelService.moveActionId("entry-0"));
+        context.actions().execute(HistoryPanelService.MOVE_ACTION_ID, toggleContext("entry-0"));
 
         assertEquals(List.of(4), context.movePositions);
     }
@@ -245,11 +394,82 @@ class HistoryPanelPluginTest {
         plugin.enable();
         context.actions().execute(HistoryPanelPlugin.TOGGLE_ACTION_ID);
 
-        final var action = context.actions()
-                .find(HistoryPanelService.moveActionId("entry-jp"))
-                .orElseThrow();
+        final var action =
+                context.actions().find(HistoryPanelService.MOVE_ACTION_ID).orElseThrow();
         assertTrue(!action.label().contains(rawJapanese), "action label leaked raw Japanese: " + action.label());
-        assertTrue(action.label().contains("history.entry.fallback.unmapped"), action.label());
+        assertEquals(
+                List.of(HistoryPanelPlugin.TOGGLE_ACTION_ID, HistoryPanelService.MOVE_ACTION_ID),
+                context.actions().ids());
+    }
+
+    @Test
+    void hundredHistoryUpdatesKeepSingleMoveActionRegistrationAndNavigateAccurately() {
+        final RecordingContext context = new RecordingContext();
+        final List<HistoryEntry> entries = new ArrayList<>();
+        entries.add(new HistoryEntry(
+                0, "Initial", true, Optional.empty(), Optional.of(new HistoryEntryId("entry-0")), Optional.empty()));
+        context.historySnapshot =
+                new HistorySnapshot(HistorySnapshot.Availability.AVAILABLE, 7, 1, 1, List.copyOf(entries), true, false);
+        final HistoryPanelPlugin plugin = new HistoryPanelPlugin();
+        plugin.init(context);
+        plugin.enable();
+        context.actions().execute(HistoryPanelPlugin.TOGGLE_ACTION_ID);
+
+        final var initialMoveAction =
+                context.actions().find(HistoryPanelService.MOVE_ACTION_ID).orElseThrow();
+        for (int step = 1; step <= 100; step++) {
+            entries.add(new HistoryEntry(
+                    step,
+                    "Step " + step,
+                    true,
+                    Optional.empty(),
+                    Optional.of(new HistoryEntryId("entry-" + step)),
+                    Optional.empty()));
+            context.historySnapshot = new HistorySnapshot(
+                    HistorySnapshot.Availability.AVAILABLE,
+                    7,
+                    step + 1L,
+                    entries.size(),
+                    List.copyOf(entries),
+                    true,
+                    false);
+            plugin.onHistoryLifecycle(new HistoryLifecycleEvent.After(
+                    HistoryLifecycleEvent.Kind.RECORD, true, entries.size(), entries.size()));
+            assertEquals(
+                    List.of(HistoryPanelPlugin.TOGGLE_ACTION_ID, HistoryPanelService.MOVE_ACTION_ID),
+                    context.actions().ids(),
+                    "refresh must never churn per-entry action registrations");
+            assertSame(
+                    initialMoveAction,
+                    context.actions().find(HistoryPanelService.MOVE_ACTION_ID).orElseThrow());
+        }
+
+        // Selection change with unchanged snapshot must not re-contribute the panel
+        final int panelsBeforeSelection = context.uiHost.panels().size();
+        plugin.onSelectionChanged(new dev.turboism.sdk.cubism.event.SelectionChangedEvent(
+                dev.turboism.sdk.cubism.service.query.SelectionSummary.empty(),
+                dev.turboism.sdk.cubism.service.query.SelectionSummary.empty()));
+        assertEquals(panelsBeforeSelection, context.uiHost.panels().size());
+
+        // Clicking an arbitrary row navigates accurately via sourceId
+        context.actions().execute(HistoryPanelService.MOVE_ACTION_ID, toggleContext("entry-100"));
+        assertEquals(List.of(100), context.movePositions);
+
+        // Dismissing the panel unregisters the single move action
+        context.actions().execute(HistoryPanelPlugin.TOGGLE_ACTION_ID);
+        assertEquals(
+                List.of(HistoryPanelPlugin.TOGGLE_ACTION_ID), context.actions().ids());
+    }
+
+    private static dev.turboism.sdk.action.ActionRegistry.ActionContext toggleContext(final String entryId) {
+        final dev.turboism.sdk.action.UiActionEvent event =
+                dev.turboism.sdk.action.UiActionEvent.toggle(HistoryPanelService.toggleControlId(entryId), true);
+        return new dev.turboism.sdk.action.ActionRegistry.ActionContext() {
+            @Override
+            public Optional<dev.turboism.sdk.action.UiActionEvent> uiEvent() {
+                return Optional.of(event);
+            }
+        };
     }
 
     private static final class RecordingContext extends FakePluginContext {

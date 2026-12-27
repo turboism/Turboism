@@ -1,6 +1,6 @@
 package dev.turboism.adapter.cubism.optimization.warpdeform;
 
-import dev.turboism.adapter.cubism.optimization.OptimizationHostNames;
+import dev.turboism.adapter.cubism.optimization.OptimizationDeformHostNames;
 import dev.turboism.core.reflect.HostHandles;
 import dev.turboism.core.runtime.work.FatalErrors;
 import java.lang.invoke.MethodHandle;
@@ -17,11 +17,11 @@ import java.util.concurrent.atomic.LongAdder;
  */
 final class ExtensionBezierSupport {
 
-    private static final String EXT_C_OWNER = OptimizationHostNames.extCOwnerDefault();
+    private static final String EXT_C_OWNER = OptimizationDeformHostNames.extCOwnerDefault();
     private static final String EXT_D_OWNER = WarpDeformEditTarget.EXTENSION_BEZIER_EVAL_OWNER;
-    private static final String EXT_I_OWNER = OptimizationHostNames.extIOwnerDefault();
-    private static final String EXT_J_OWNER = OptimizationHostNames.extJOwnerDefault();
-    private static final String EXT_K_OWNER = OptimizationHostNames.extKOwnerDefault();
+    private static final String EXT_I_OWNER = OptimizationDeformHostNames.extIOwnerDefault();
+    private static final String EXT_J_OWNER = OptimizationDeformHostNames.extJOwnerDefault();
+    private static final String EXT_K_OWNER = OptimizationDeformHostNames.extKOwnerDefault();
 
     private static final String VEC2_DESCRIPTOR = "L" + WarpDeformEditTarget.GVECTOR2_OWNER + ";";
     private static final String GET_VEC2_DESCRIPTOR = "()" + VEC2_DESCRIPTOR;
@@ -91,44 +91,44 @@ final class ExtensionBezierSupport {
 
         this.vec2CtorFloats = HostHandles.construct(
                 vec2Class, FLOAT2_INIT_DESCRIPTOR, MethodType.methodType(Object.class, float.class, float.class));
-        this.extCGetAnchor =
-                HostHandles.virtual(extCClass, OptimizationHostNames.EXT_C_GET_ANCHOR, GET_VEC2_DESCRIPTOR, objUnary);
+        this.extCGetAnchor = HostHandles.virtual(
+                extCClass, OptimizationDeformHostNames.EXT_C_GET_ANCHOR, GET_VEC2_DESCRIPTOR, objUnary);
         this.extCGetCn =
-                HostHandles.virtual(extCClass, OptimizationHostNames.EXT_C_GET_CN, GET_VEC2_DESCRIPTOR, objUnary);
+                HostHandles.virtual(extCClass, OptimizationDeformHostNames.EXT_C_GET_CN, GET_VEC2_DESCRIPTOR, objUnary);
         this.extCGetCs =
-                HostHandles.virtual(extCClass, OptimizationHostNames.EXT_C_GET_CS, GET_VEC2_DESCRIPTOR, objUnary);
+                HostHandles.virtual(extCClass, OptimizationDeformHostNames.EXT_C_GET_CS, GET_VEC2_DESCRIPTOR, objUnary);
         this.extCGetCw =
-                HostHandles.virtual(extCClass, OptimizationHostNames.EXT_C_GET_CW, GET_VEC2_DESCRIPTOR, objUnary);
+                HostHandles.virtual(extCClass, OptimizationDeformHostNames.EXT_C_GET_CW, GET_VEC2_DESCRIPTOR, objUnary);
         this.extCGetCe =
-                HostHandles.virtual(extCClass, OptimizationHostNames.EXT_C_GET_CE, GET_VEC2_DESCRIPTOR, objUnary);
+                HostHandles.virtual(extCClass, OptimizationDeformHostNames.EXT_C_GET_CE, GET_VEC2_DESCRIPTOR, objUnary);
 
         this.extDGetCol = HostHandles.getter(
                 extDClass,
-                OptimizationHostNames.EXT_D_GET_COL,
+                OptimizationDeformHostNames.EXT_D_GET_COL,
                 INT_DESCRIPTOR,
                 MethodType.methodType(int.class, Object.class));
         this.extDGetRow = HostHandles.getter(
                 extDClass,
-                OptimizationHostNames.EXT_D_GET_ROW,
+                OptimizationDeformHostNames.EXT_D_GET_ROW,
                 INT_DESCRIPTOR,
                 MethodType.methodType(int.class, Object.class));
         this.extDGetNodes =
-                HostHandles.getter(extDClass, OptimizationHostNames.EXT_D_GET_NODES, LIST_DESCRIPTOR, objUnary);
+                HostHandles.getter(extDClass, OptimizationDeformHostNames.EXT_D_GET_NODES, LIST_DESCRIPTOR, objUnary);
 
-        this.extIGetParams =
-                HostHandles.virtual(extIClass, OptimizationHostNames.EXT_I_GET_PARAMS, GET_LIST_DESCRIPTOR, objUnary);
-        this.extKGetU =
-                HostHandles.virtual(extKClass, OptimizationHostNames.EXT_K_GET_U, FLOAT_GET_DESCRIPTOR, floatUnary);
-        this.extKGetV =
-                HostHandles.virtual(extKClass, OptimizationHostNames.EXT_K_GET_V, FLOAT_GET_DESCRIPTOR, floatUnary);
+        this.extIGetParams = HostHandles.virtual(
+                extIClass, OptimizationDeformHostNames.EXT_I_GET_PARAMS, GET_LIST_DESCRIPTOR, objUnary);
+        this.extKGetU = HostHandles.virtual(
+                extKClass, OptimizationDeformHostNames.EXT_K_GET_U, FLOAT_GET_DESCRIPTOR, floatUnary);
+        this.extKGetV = HostHandles.virtual(
+                extKClass, OptimizationDeformHostNames.EXT_K_GET_V, FLOAT_GET_DESCRIPTOR, floatUnary);
         this.extKSetU = HostHandles.virtual(
                 extKClass,
-                OptimizationHostNames.EXT_K_SET_U,
+                OptimizationDeformHostNames.EXT_K_SET_U,
                 FLOAT_SET_DESCRIPTOR,
                 MethodType.methodType(void.class, Object.class, float.class));
         this.extKSetV = HostHandles.virtual(
                 extKClass,
-                OptimizationHostNames.EXT_K_SET_V,
+                OptimizationDeformHostNames.EXT_K_SET_V,
                 FLOAT_SET_DESCRIPTOR,
                 MethodType.methodType(void.class, Object.class, float.class));
         this.extKCtor = HostHandles.construct(

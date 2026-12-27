@@ -382,6 +382,164 @@ final class PythonPluginAutoUpdateParityTest {
         assertTrue(!rows.get(0).selected(), "Expected incompatible catalog requiresPython not to be selected: " + rows);
     }
 
+    @Test
+    void inspectDownloadedZipEnforcesCubismVersionSidecarParity() throws Exception {
+        final String pyPluginId = "dev.turboism.plugin.pysidecar";
+
+        // 1. Malformed sidecar -> INVALID
+        final byte[] malformedZipBytes =
+                pythonPluginZipWithCubismSidecar(pyPluginId, "2.0.0", true, "{\"format\":\"wrong\"}");
+        final Path malformedZip = Files.write(home.resolve("py-malformed.zip"), malformedZipBytes);
+        final var malformedUpdate = plannedPythonUpdate(pyPluginId, "2.0.0", true, malformedZip, malformedZipBytes);
+        assertEquals(
+                RuntimePluginAutoUpdater.JarCheckResult.INVALID,
+                RuntimePluginAutoUpdater.inspectDownloadedZip(
+                        malformedUpdate, malformedZip, Optional.of("5.3.05"), home));
+
+        // 2. Declared sidecar NOT containing active Cubism version -> CUBISM_SIDECAR_INCOMPATIBLE
+        final String narrowSidecar = """
+                {"format":"turboism.plugin-cubism-versions/v1","plugin":"%s","supportedVersions":["5.3.05"]}
+                """.formatted(pyPluginId);
+        final byte[] declaredZipBytes = pythonPluginZipWithCubismSidecar(pyPluginId, "2.0.0", true, narrowSidecar);
+        final Path declaredZip = Files.write(home.resolve("py-declared.zip"), declaredZipBytes);
+        final var declaredUpdate = plannedPythonUpdate(pyPluginId, "2.0.0", true, declaredZip, declaredZipBytes);
+        assertEquals(
+                RuntimePluginAutoUpdater.JarCheckResult.CUBISM_SIDECAR_INCOMPATIBLE,
+                RuntimePluginAutoUpdater.inspectDownloadedZip(
+                        declaredUpdate, declaredZip, Optional.of("5.2.03"), home));
+
+        // 3. Declared sidecar with empty activeCubism -> CUBISM_SIDECAR_INCOMPATIBLE
+        assertEquals(
+                RuntimePluginAutoUpdater.JarCheckResult.CUBISM_SIDECAR_INCOMPATIBLE,
+                RuntimePluginAutoUpdater.inspectDownloadedZip(declaredUpdate, declaredZip, Optional.empty(), home));
+
+        // 4. Declared sidecar containing active Cubism version -> VALID
+        assertEquals(
+                RuntimePluginAutoUpdater.JarCheckResult.VALID,
+                RuntimePluginAutoUpdater.inspectDownloadedZip(
+                        declaredUpdate, declaredZip, Optional.of("5.3.05"), home));
+
+        // 5. Absent sidecar with active Cubism version -> VALID (backward compatible)
+        final byte[] absentZipBytes = pythonPluginZipWithCubismSidecar(pyPluginId, "2.0.0", true, null);
+        final Path absentZip = Files.write(home.resolve("py-absent.zip"), absentZipBytes);
+        final var absentUpdate = plannedPythonUpdate(pyPluginId, "2.0.0", true, absentZip, absentZipBytes);
+        assertEquals(
+                RuntimePluginAutoUpdater.JarCheckResult.VALID,
+                RuntimePluginAutoUpdater.inspectDownloadedZip(absentUpdate, absentZip, Optional.of("5.2.03"), home));
+    }
+
+    private PluginAutoUpdatePlanner.PlannedUpdate plannedPythonUpdate(
+            final String pluginId,
+            final String version,
+            final boolean requiresCubism,
+            final Path zipFile,
+            final byte[] zipBytes)
+            throws Exception {
+        final var inspected = PythonPluginZipInstaller.inspectZip(zipFile);
+        assertTrue(inspected.valid(), inspected.code() + ": " + inspected.message());
+        final var validated = inspected.value();
+        final String url = "https://github.com/turboism/pysidecar/releases/download/v" + version + "/pysidecar.zip";
+        final KeyPair kp = generateEd25519KeyPair();
+        final String catalogJson = """
+                {
+                  "format": "turboism.plugin.catalog",
+                  "schemaVersion": 2,
+                  "catalogVersion": 2,
+                  "publishedAt": "2026-10-01T00:00:00Z",
+                  "plugins": [
+                    {
+                      "id": "%s",
+                      "slug": "pysidecar",
+                      "name": "Py Sidecar",
+                      "summary": "Official python plugin",
+                      "trust": "official",
+                      "author": "Turboism",
+                      "license": "MIT",
+                      "repository": "https://github.com/turboism/pysidecar",
+                      "support": "https://github.com/turboism/pysidecar/issues",
+                      "localizations": {},
+                      "releases": [
+                        {
+                          "version": "%s",
+                          "channel": "stable",
+                          "status": "active",
+                          "publishedAt": "2026-10-01T00:00:00Z",
+                          "category": "integration",
+                          "tags": ["official"],
+                          "turboismApi": "[0.67.0,2.0.0)",
+                          "requiresCubism": %s,
+                          "cubismVersions": ["5.2.03", "5.3.05"],
+                          "platforms": ["windows-x64"],
+                          "dependencies": [],
+                          "permissions": [],
+                          "releaseUrl": "https://github.com/turboism/pysidecar/releases/tag/v%s",
+                          "artifact": {
+                            "mediaType": "application/zip",
+                            "fileName": "pysidecar.zip",
+                            "url": "%s",
+                            "sha256": "%s",
+                            "descriptorSha256": "%s",
+                            "size": %d
+                          }
+                        }
+                      ]
+                    }
+                  ]
+                }
+                """.formatted(
+                        pluginId,
+                        version,
+                        requiresCubism,
+                        version,
+                        url,
+                        validated.zipSha256(),
+                        validated.descriptorSha256(),
+                        zipBytes.length);
+        final byte[] catalogBytes = catalogJson.getBytes(StandardCharsets.UTF_8);
+        final byte[] sigBytes = signEnvelope(catalogBytes, kp.getPrivate(), TEST_KEY_ID);
+        final PluginCatalog catalog = testVerifier(kp).verify(catalogBytes, sigBytes);
+        final PluginCatalog.CatalogPlugin plugin = catalog.plugins().get(0);
+        return new PluginAutoUpdatePlanner.PlannedUpdate(
+                plugin, plugin.releases().get(0), PluginVersion.parse("1.0.0"), PluginVersion.parse(version));
+    }
+
+    private static byte[] pythonPluginZipWithCubismSidecar(
+            final String pluginId, final String version, final boolean requiresCubism, final String sidecarJson)
+            throws IOException {
+        final String manifest = """
+                {
+                  "schemaVersion": 3,
+                  "id": "%s",
+                  "name": "Python Sidecar Test",
+                  "version": "%s",
+                  "category": "integration",
+                  "tags": ["official"],
+                  "language": "python",
+                  "entry": "main.py",
+                  "turboismApi": "[0.67.0,2.0.0)",
+                  "lifecycle": {"hotReload": true},
+                  "permissions": [],
+                  "environment": {"requiresCubism": %s, "ui": "none"}
+                }
+                """.formatted(pluginId, version, requiresCubism);
+        final String mainPy = "def enable():\n    pass\n";
+        final java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
+        try (java.util.zip.ZipOutputStream zos = new java.util.zip.ZipOutputStream(out, StandardCharsets.UTF_8)) {
+            zos.putNextEntry(new java.util.zip.ZipEntry("plugin.json"));
+            zos.write(manifest.getBytes(StandardCharsets.UTF_8));
+            zos.closeEntry();
+            zos.putNextEntry(new java.util.zip.ZipEntry("main.py"));
+            zos.write(mainPy.getBytes(StandardCharsets.UTF_8));
+            zos.closeEntry();
+            if (sidecarJson != null) {
+                zos.putNextEntry(new java.util.zip.ZipEntry("cubism-versions.json"));
+                zos.write(sidecarJson.getBytes(StandardCharsets.UTF_8));
+                zos.closeEntry();
+            }
+        }
+        return out.toByteArray();
+    }
+
     private static byte[] pythonPluginZipWithRequiresPython(
             final String pluginId, final String version, final String requiresPython, final String payload)
             throws IOException {

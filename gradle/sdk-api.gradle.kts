@@ -100,6 +100,9 @@ val sdkApiCompatFiles =
         include("sdk_api_compat*.py")
     }
 val sdkApiRetirementsManifest = layout.projectDirectory.file("sdk/api-contracts/retirements.json")
+val sdkApiCompatPolicy = layout.projectDirectory.file("sdk/api-contracts/compat-policy.json")
+val cubismReviewedReleases =
+    layout.projectDirectory.file("compatibility/cubism/reviewed-releases.json")
 val pythonSdkApiCurrent = layout.projectDirectory.file("sdk/api-contracts/python-current.json")
 val generatedPythonSdkDir = layout.buildDirectory.dir("python-sdk-dist/src/turboism")
 
@@ -113,8 +116,11 @@ val checkSdkApiCompatibilitySelfTest by
             sdkApiHelperFiles,
             sdkApiCompatFiles,
             "scripts/sdk_api_since.py",
+            "scripts/turboism_dev/versions.py",
             "scripts/test/test_sdk_api_compatibility.py",
             sdkApiRetirementsManifest,
+            sdkApiCompatPolicy,
+            cubismReviewedReleases,
             pythonSdkApiCurrent,
         )
         commandLine("python3", "-m", "unittest", "scripts.test.test_sdk_api_compatibility")
@@ -138,9 +144,12 @@ val checkSdkApiCompatibility by
         inputs.files(
             sdkApiCompatFiles,
             "scripts/sdk_api_since.py",
+            "scripts/turboism_dev/versions.py",
             sdkApiCurrentReport,
             sdkApiCurrent,
             sdkApiRetirementsManifest,
+            sdkApiCompatPolicy,
+            cubismReviewedReleases,
             pythonSdkApiCurrent,
             "scripts/python_sdk_template/_runtime.py",
         )
@@ -149,6 +158,8 @@ val checkSdkApiCompatibility by
         val javaCurrentPath = sdkApiCurrentReport.map { it.asFile.absolutePath }
         val javaSnapshotPath = sdkApiCurrent.asFile.absolutePath
         val retirementsManifestPath = sdkApiRetirementsManifest.asFile.absolutePath
+        val compatPolicyPath = sdkApiCompatPolicy.asFile.absolutePath
+        val reviewedReleasesPath = cubismReviewedReleases.asFile.absolutePath
         val pythonSdkPath = generatedPythonSdkDir.map { it.asFile.absolutePath }
         val pythonSnapshotPath = pythonSdkApiCurrent.asFile.absolutePath
         val repoRootPath = rootDir.absolutePath
@@ -164,6 +175,10 @@ val checkSdkApiCompatibility by
                     javaSnapshotPath,
                     "--retirements-manifest",
                     retirementsManifestPath,
+                    "--compat-policy",
+                    compatPolicyPath,
+                    "--reviewed-releases",
+                    reviewedReleasesPath,
                     "--python-sdk-dir",
                     pythonSdkPath.get(),
                     "--python-snapshot",

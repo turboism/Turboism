@@ -2,6 +2,7 @@ package dev.turboism.adapter.cubism.optimization.uniform;
 
 import dev.turboism.adapter.cubism.optimization.DeferredGlErrorAccessors;
 import dev.turboism.adapter.cubism.optimization.DeferredGlErrorReporter;
+import dev.turboism.adapter.cubism.optimization.DeferredGlFrameState;
 import dev.turboism.adapter.cubism.optimization.GlFrameLifecycleHooks;
 import dev.turboism.adapter.cubism.optimization.OptimizationProperties;
 import dev.turboism.core.reflect.HostHandles;
@@ -10,13 +11,13 @@ import dev.turboism.core.runtime.work.FatalErrors;
 import java.lang.invoke.MethodHandle;
 import java.lang.invoke.MethodHandles;
 import java.lang.invoke.MethodType;
-import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Properties;
-import java.util.WeakHashMap;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Supplier;
 
@@ -84,40 +85,40 @@ public final class UniformLocationHookBridge implements AutoCloseable {
     private final MethodHandle frameToGl, glToContext, currentContext, contextShared, contextCreated;
     private final MethodHandle contextHandle;
     private final DeferredGlErrorAccessors deferredAccessors;
-    private final AtomicReference<Object[]> deferredActive = new AtomicReference<>();
-    private final Map<Thread, Throwable> deferredReports = Collections.synchronizedMap(new WeakHashMap<>());
+    private final DeferredGlFrameState frameState = new DeferredGlFrameState();
     private final Map<String, Object> callbacks = new LinkedHashMap<>();
     private final Map<Long, Thread> mutations = new LinkedHashMap<>();
+    private final AtomicInteger mutationsInFlight = new AtomicInteger();
+    private final Object lifecycleLock = new Object();
+
     private long nextMutation;
-    private boolean mutationCoverage;
+    private volatile boolean mutationCoverage;
     private Class<?> supportedGlType;
-    private boolean installed, closed, retired, frameSupported, frameContextValid, shadow;
-    private Thread frameOwner;
-    private Object frameGl;
-    private long token;
-    private long frames,
-            completedFrames,
-            rejectedFrames,
-            sharedFrames,
-            queries,
-            hits,
-            nativeResults,
-            failures,
-            glErrors,
-            invalidations,
-            shadowQueries,
-            shadowMismatches;
-    private long deferredChecks, deferredFrames, deferredErrors, deferredThrows, deferredFallbacks;
-    private int deferredQueries;
-    private String deferredContext;
-    private boolean deferredThrowSite;
+    private volatile boolean installed, retired, frameSupported;
+    private boolean shadow;
+    private volatile Object cachedSharedContext;
+    private volatile boolean cachedContextShared;
+
+    private final AtomicLong frames = new AtomicLong();
+    private final AtomicLong completedFrames = new AtomicLong();
+    private final AtomicLong rejectedFrames = new AtomicLong();
+    private final AtomicLong sharedFrames = new AtomicLong();
+    private final AtomicLong queries = new AtomicLong();
+    private final AtomicLong hits = new AtomicLong();
+    private final AtomicLong nativeResults = new AtomicLong();
+    private final AtomicLong failures = new AtomicLong();
+    private final AtomicLong glErrors = new AtomicLong();
+    private final AtomicLong invalidations = new AtomicLong();
+    private final AtomicLong shadowQueries = new AtomicLong();
+    private final AtomicLong shadowMismatches = new AtomicLong();
+
     /**
      * Set once an owned deferred checkpoint is observed. With complete
      * program-mutation coverage, the uniform cache may keep
      * entries across frame boundaries (pending entries are confirmed only by
      * the real frame-end query, never by the checkpoint's synthetic zero).
      */
-    private boolean deferredMode;
+    private volatile boolean deferredMode;
 
     private String expectedName;
     private int expectedProgram, expectedLocation;
@@ -234,7 +235,7 @@ public final class UniformLocationHookBridge implements AutoCloseable {
                     DEFER_REPORT_PROPERTY,
                     lookup.findVirtual(getClass(), "consumeReport", MethodType.methodType(Object.class))
                             .bindTo(this));
-            callbacks.put(DEFER_ACTIVE_PROPERTY, deferredActive);
+            callbacks.put(DEFER_ACTIVE_PROPERTY, frameState.activeSlot());
             callbacks.put(STATS_PROPERTY, (Supplier<Map<String, Long>>) this::statistics);
         } catch (ReflectiveOperationException impossible) {
             throw new IllegalStateException("uniform callback signatures unavailable", impossible);
@@ -276,93 +277,156 @@ public final class UniformLocationHookBridge implements AutoCloseable {
     }
 
     private static volatile boolean configuredDefault = false;
+    private static volatile boolean resolvedEnabled = computeEnabled();
+    private static volatile boolean resolvedShadow = computeShadow();
 
-    /** Updates the persisted-config fallback used when {@link #ENABLE_PROPERTY} is unset. */
+    /** Updates the persisted-config fallback used when {@link #ENABLE_PROPERTY} is unset and refreshes cached flags. */
     public static void setConfiguredDefault(final boolean enabled) {
         configuredDefault = enabled;
+        refreshEnabled();
+    }
+
+    /**
+     * Re-evaluates {@link #ENABLE_PROPERTY} and {@link #SHADOW_PROPERTY} against
+     * {@code configuredDefault} and updates the cached flags read on the per-frame render path.
+     *
+     * @return updated activation state for {@link #ENABLE_PROPERTY}
+     */
+    public static boolean refreshEnabled() {
+        final boolean enabled = computeEnabled();
+        resolvedEnabled = enabled;
+        resolvedShadow = computeShadow();
+        return enabled;
     }
 
     /** Returns the opt-in preference; absent or malformed overrides do not enable reuse. */
     public static boolean enabledByPreference() {
+        return computeEnabled();
+    }
+
+    private static boolean computeEnabled() {
         final String explicit = System.getProperty(ENABLE_PROPERTY);
         return explicit == null ? configuredDefault : Boolean.parseBoolean(explicit);
     }
 
-    /** Confirms complete, installer-attested shared program mutation coverage. */
-    public synchronized void confirmMutationCoverage() {
-        if (installed || closed || retired)
-            throw new IllegalStateException("mutation coverage must precede publication");
-        mutationCoverage = true;
+    private static boolean computeShadow() {
+        return Boolean.getBoolean(SHADOW_PROPERTY);
     }
+
+    /** Confirms complete, installer-attested shared program mutation coverage. */
+    public void confirmMutationCoverage() {
+        synchronized (lifecycleLock) {
+            if (installed || frameState.isClosed() || retired) {
+                throw new IllegalStateException("mutation coverage must precede publication");
+            }
+            mutationCoverage = true;
+        }
+    }
+
     /** Opens a program-mutation scope; zero means caching is not installed. */
-    public synchronized long beginMutation() {
-        if (!installed || closed || retired) return 0L;
-        invalidate();
-        try {
-            if (mutations.size() >= 4096 || nextMutation == Long.MAX_VALUE) {
-                retire();
+    public long beginMutation() {
+        synchronized (lifecycleLock) {
+            if (!installed || frameState.isClosed() || retired) return 0L;
+            try {
+                if (mutations.size() >= 4096 || nextMutation == Long.MAX_VALUE) {
+                    retireLocked();
+                    return 0L;
+                }
+                long opened = ++nextMutation;
+                mutations.put(opened, Thread.currentThread());
+                mutationsInFlight.set(mutations.size());
+                invalidateLocked();
+                return opened;
+            } catch (Throwable failure) {
+                FatalErrors.rethrowIfFatal(failure);
+                retireLocked();
                 return 0L;
             }
-            long opened = ++nextMutation;
-            mutations.put(opened, Thread.currentThread());
-            return opened;
-        } catch (Throwable failure) {
-            FatalErrors.rethrowIfFatal(failure);
-            retire();
-            return 0L;
         }
     }
+
     /** Completes a matching native mutation on its owner thread. */
-    public synchronized void endMutation(long scope) {
-        if (scope == 0L || closed) return;
-        if (mutations.get(scope) != Thread.currentThread()) {
-            retire();
-            return;
+    public void endMutation(long scope) {
+        synchronized (lifecycleLock) {
+            if (scope == 0L || frameState.isClosed()) return;
+            if (mutations.get(scope) != Thread.currentThread()) {
+                retireLocked();
+                return;
+            }
+            mutations.remove(scope);
+            mutationsInFlight.set(mutations.size());
+            // Do not revive a retired frame. A new frame must establish new native results.
+            invalidateLocked();
         }
-        mutations.remove(scope);
-        // Do not revive a retired frame. A new frame must establish new native results.
-        invalidate();
     }
 
     /** Publishes all owned slots atomically, rejecting collisions without overwriting. */
-    public synchronized void install() {
-        if (closed || retired) throw new IllegalStateException("uniform bridge is closed or retired");
-        if (installed) return;
-        Properties properties = HostSlotRegistry.backingProperties();
-        synchronized (properties) {
-            for (String key : callbacks.keySet())
-                if (properties.containsKey(key)) {
-                    throw new IllegalStateException("uniform callback slot occupied: " + key);
-                }
-            deferredActive.set(null);
-            properties.putAll(callbacks);
-            installed = true;
+    public void install() {
+        synchronized (lifecycleLock) {
+            if (frameState.isClosed() || retired)
+                throw new IllegalStateException("uniform bridge is closed or retired");
+            if (installed) return;
+            refreshEnabled();
+            Properties properties = HostSlotRegistry.backingProperties();
+            synchronized (properties) {
+                for (String key : callbacks.keySet())
+                    if (properties.containsKey(key)) {
+                        throw new IllegalStateException("uniform callback slot occupied: " + key);
+                    }
+                frameState.clearActive();
+                properties.putAll(callbacks);
+                installed = true;
+            }
         }
     }
+
     /** Opens an explicitly scoped render invocation; zero means no nested ownership. */
-    public synchronized long begin(Object frame) {
-        if (!installed || closed || retired || token != 0L) {
+    public long begin(Object frame) {
+        if (!installed || frameState.isClosed() || retired) {
+            return 0L;
+        }
+        final Thread current = Thread.currentThread();
+        if (!frameState.tryBegin(current)) {
+            return 0L;
+        }
+        if (!installed || frameState.isClosed() || retired) {
+            frameState.abortBegin(current);
             return 0L;
         }
         GlFrameLifecycleHooks.invalidateUploads();
-        deferredActive.set(null);
+        frameState.clearActive();
         // A report armed by an aborted frame must not be consumed by a later
         // render3d return on the same thread; any new scope entry disarms it.
-        deferredReports.remove(Thread.currentThread());
+        frameState.clearCurrentThreadReport();
+        final long startEpoch = frameState.invalidationEpoch();
         try {
             Object gl = (Object) frameToGl.invokeExact(frame);
             Object context = (Object) glToContext.invokeExact(gl);
-            boolean shared = context != null && (boolean) contextShared.invokeExact(context);
+            boolean shared;
+            if (context == null) {
+                shared = false;
+            } else if (mutationCoverage) {
+                if (context == cachedSharedContext) {
+                    shared = cachedContextShared;
+                } else {
+                    shared = (boolean) contextShared.invokeExact(context);
+                    cachedSharedContext = context;
+                    cachedContextShared = shared;
+                }
+            } else {
+                shared = (boolean) contextShared.invokeExact(context);
+            }
             boolean contextValid = context != null
                     && (!shared || mutationCoverage)
-                    && mutations.isEmpty()
+                    && mutationsInFlight.get() == 0
                     && (supportedGlType == null || gl.getClass() == supportedGlType)
                     && (boolean) contextCreated.invokeExact(context)
                     && context == (Object) currentContext.invokeExact();
-            boolean supported = enabledByPreference() && contextValid;
+            boolean supported = resolvedEnabled && contextValid;
             long opened = cache.begin(context, supported, deferredMode && mutationCoverage);
-            frames++;
+            frames.incrementAndGet();
             if (opened == 0L) {
+                frameState.abortBegin(current);
                 return 0L;
             }
             if (contextValid && contextHandle != null) {
@@ -375,30 +439,36 @@ public final class UniformLocationHookBridge implements AutoCloseable {
             } else {
                 GlFrameLifecycleHooks.endShaderUniformFrame();
             }
-            if (!supported) rejectedFrames++;
-            if (shared) sharedFrames++;
-            token = opened;
-            frameOwner = Thread.currentThread();
-            frameGl = gl;
-            frameContextValid = contextValid;
-            frameSupported = supported;
-            shadow = Boolean.getBoolean(SHADOW_PROPERTY);
+            if (!supported) rejectedFrames.incrementAndGet();
+            if (shared) sharedFrames.incrementAndGet();
+            shadow = resolvedShadow;
             expected = false;
-            deferredQueries = 0;
-            deferredContext = null;
-            deferredThrowSite = false;
+            frameSupported = supported;
+            frameState.openScope(opened, gl, contextValid, startEpoch);
+            if (frameState.invalidationEpoch() != startEpoch
+                    || mutationsInFlight.get() > 0
+                    || frameState.isClosed()
+                    || retired) {
+                frameSupported = false;
+                frameState.invalidateActiveFrame();
+                cache.invalidate();
+            }
             return opened;
         } catch (Throwable problem) {
             FatalErrors.rethrowIfFatal(problem);
             retire();
+            frameState.abortBegin(current);
             return 0L;
         }
     }
+
     /** Releases only the matching render token and its retained host references. */
-    public synchronized void end(long scope) {
-        if (frameOwner != Thread.currentThread() || scope == 0L || scope != token) return;
+    public void end(long scope) {
+        final Thread current = Thread.currentThread();
+        if (!frameState.isOwnedScope(current, scope)) return;
+        final Object gl = frameState.frameGl();
         GlFrameLifecycleHooks.endShaderUniformFrame();
-        deferredActive.set(null);
+        frameState.clearActive();
         // Deferred error checking: the frame's checkpoints skipped their native
         // queries, so this frame boundary performs the one real glGetError the
         // host would have consumed at its first deferred checkpoint. A clean
@@ -407,48 +477,42 @@ public final class UniformLocationHookBridge implements AutoCloseable {
         // and arms the host-equivalent report, which the frame-exit emission
         // rethrows after this callback.
         boolean deferredClean = false;
-        if (deferredQueries > 0) {
+        if (!frameState.isClosed() && gl != null && frameState.hasDeferredQueries()) {
             try {
-                int observed = (int) deferredAccessors.glGetError().invokeExact(frameGl);
-                deferredFrames++;
-                GlFrameLifecycleHooks.observeUploadError(frameGl, observed);
+                int observed = (int) deferredAccessors.glGetError().invokeExact(gl);
+                frameState.recordDeferredFrame();
+                GlFrameLifecycleHooks.observeUploadError(gl, observed);
                 if (observed == 0) {
                     deferredClean = true;
                 } else {
-                    glErrors++;
+                    glErrors.incrementAndGet();
                     frameSupported = false;
                     cache.invalidate();
-                    reportDeferred(observed);
+                    frameState.reportDeferredError(deferredAccessors, observed);
                 }
             } catch (Throwable queryFailure) {
                 FatalErrors.rethrowIfFatal(queryFailure);
                 // The real frame-end query itself failed: never swallow it —
                 // retire the cache and arm the original throwable so the
                 // emitted frame-exit consult rethrows it unchanged.
-                deferredReports.put(Thread.currentThread(), queryFailure);
-                deferredThrows++;
+                frameState.armFailureReport(queryFailure);
                 retire();
             }
-            deferredQueries = 0;
-            deferredContext = null;
-            deferredThrowSite = false;
+            frameState.resetDeferredCheckpoints();
         }
         GlFrameLifecycleHooks.invalidateUploads();
-        cache.end(scope, deferredClean && canRetainDeferredResults());
-        completedFrames++;
-        frameOwner = null;
-        frameGl = null;
+        cache.end(scope, !frameState.isClosed() && deferredClean && canRetainDeferredResults(gl));
+        completedFrames.incrementAndGet();
         frameSupported = false;
-        frameContextValid = false;
-        token = 0L;
         expected = false;
         expectedName = null;
+        frameState.endScope(current, retired);
     }
 
-    private boolean canRetainDeferredResults() {
-        if (!frameSupported || !mutationCoverage) return false;
+    private boolean canRetainDeferredResults(final Object gl) {
+        if (!frameSupported || !mutationCoverage || gl == null) return false;
         try {
-            return ownedContext(frameGl) != null;
+            return ownedContext(gl) != null;
         } catch (Throwable observerFailure) {
             FatalErrors.rethrowIfFatal(observerFailure);
             retire();
@@ -457,38 +521,46 @@ public final class UniformLocationHookBridge implements AutoCloseable {
     }
 
     private Object ownedContext(Object gl) throws Throwable {
-        if (!installed || closed || retired || !frameSupported || frameOwner != Thread.currentThread()) return null;
+        if (!installed
+                || frameState.isClosed()
+                || retired
+                || !frameSupported
+                || !frameState.isActiveOwner(Thread.currentThread())
+                || !frameState.isEpochCurrent()) return null;
         Object context = (Object) glToContext.invokeExact(gl);
-        if (gl != frameGl
+        if (gl != frameState.frameGl()
                 || context == null
                 || context != (Object) currentContext.invokeExact()
                 // With complete mutation coverage both shared and unshared contexts
                 // are admitted. JOGL isShared() allocates a temporary weak key; do not
                 // repeat that irrelevant query for every shader error check.
                 || (!mutationCoverage && (boolean) contextShared.invokeExact(context))
-                || !mutations.isEmpty()
+                || mutationsInFlight.get() > 0
                 || !(boolean) contextCreated.invokeExact(context)) {
             invalidate();
             return null;
         }
         return context;
     }
+
     /** Returns a confirmed location or {@link Integer#MIN_VALUE} to retain the native query. */
-    public synchronized int lookup(Object gl, int program, String name) {
-        queries++;
-        expected = false;
+    public int lookup(Object gl, int program, String name) {
+        queries.incrementAndGet();
+        if (frameState.isActiveOwner(Thread.currentThread())) {
+            expected = false;
+        }
         try {
             Object context = ownedContext(gl);
             if (context == null) return FrameUniformLocationCache.MISS;
             int found = cache.lookup(context, program, name);
             if (found == FrameUniformLocationCache.MISS) return found;
-            hits++;
+            hits.incrementAndGet();
             if (!shadow) return found;
             expected = true;
             expectedName = name;
             expectedProgram = program;
             expectedLocation = found;
-            shadowQueries++;
+            shadowQueries.incrementAndGet();
             return FrameUniformLocationCache.MISS;
         } catch (Throwable problem) {
             FatalErrors.rethrowIfFatal(problem);
@@ -496,9 +568,10 @@ public final class UniformLocationHookBridge implements AutoCloseable {
             return FrameUniformLocationCache.MISS;
         }
     }
+
     /** Records an original native result without assuming that normal return proves GL success. */
-    public synchronized void record(Object gl, int program, String name, int result) {
-        nativeResults++;
+    public void record(Object gl, int program, String name, int result) {
+        nativeResults.incrementAndGet();
         try {
             Object context = ownedContext(gl);
             if (context == null) return;
@@ -506,7 +579,7 @@ public final class UniformLocationHookBridge implements AutoCloseable {
                     && expectedProgram == program
                     && Objects.equals(expectedName, name)
                     && expectedLocation != result) {
-                shadowMismatches++;
+                shadowMismatches.incrementAndGet();
                 retire();
                 return;
             }
@@ -518,26 +591,20 @@ public final class UniformLocationHookBridge implements AutoCloseable {
             retire();
         }
     }
+
     /** Observes an existing error result from the current frame's exact GL context. */
-    public synchronized void error(Object gl, int error) {
+    public void error(Object gl, int error) {
         if (error != 0) {
-            deferredActive.set(null);
-            frameContextValid = false;
+            frameState.invalidateActiveFrame();
             GlFrameLifecycleHooks.endShaderUniformFrame();
         }
         if (error != 0
-                || (!deferredMode
-                        && installed
-                        && !closed
-                        && !retired
-                        && frameContextValid
-                        && frameOwner == Thread.currentThread()
-                        && frameGl == gl)) {
+                || (!deferredMode && installed && !retired && frameState.isActiveContext(Thread.currentThread(), gl))) {
             GlFrameLifecycleHooks.observeUploadError(gl, error);
         }
         // A real out-of-frame error must also discard deferred carry-over.
-        if (error != 0 && frameOwner == null) {
-            glErrors++;
+        if (error != 0 && !frameState.hasActiveOwner()) {
+            glErrors.incrementAndGet();
             invalidate();
             return;
         }
@@ -551,9 +618,9 @@ public final class UniformLocationHookBridge implements AutoCloseable {
             // checkpoint's constant return. Real errors still invalidate.
             if (deferredMode && error == 0) return;
             if (error != 0) {
-                glErrors++;
+                glErrors.incrementAndGet();
                 frameSupported = false;
-                frameContextValid = false;
+                frameState.invalidateActiveFrame();
             }
             cache.checkedError(context, error);
         } catch (Throwable problem) {
@@ -561,11 +628,13 @@ public final class UniformLocationHookBridge implements AutoCloseable {
             retire();
         }
     }
+
     /** A removed validation query supplies no evidence of GPU success. */
-    public synchronized void syntheticError(Object gl, int error) {
+    public void syntheticError(Object gl, int error) {
         GlFrameLifecycleHooks.invalidateUploads();
         if (error != 0) error(gl, error);
     }
+
     /**
      * Deferred error-check checkpoint emitted by the deferred-GL-error
      * transform. Inside the owned render frame it records the checkpoint —
@@ -584,139 +653,118 @@ public final class UniformLocationHookBridge implements AutoCloseable {
      * emitted catch still re-runs the inline query if this callback itself
      * fails, because an observer failure must not reach the host.</p>
      */
-    public synchronized int deferQuery(Object gl, String context, boolean throwing) {
-        if (!installed
-                || closed
-                || retired
-                || !frameContextValid
-                || deferredAccessors == null
-                || frameOwner != Thread.currentThread()
-                || gl != frameGl
-                || token == 0L) {
-            deferredFallbacks++;
+    public int deferQuery(Object gl, String context, boolean throwing) {
+        if (!installed || retired || deferredAccessors == null) {
+            frameState.recordFallback();
             return DEFERRED_FALLBACK;
         }
-        deferredChecks++;
-        deferredQueries++;
-        deferredMode = true;
-        if (deferredQueries == 1) {
-            deferredContext = context;
-            deferredThrowSite = throwing;
-        } else if (throwing && !deferredThrowSite) {
-            deferredContext = context;
-            deferredThrowSite = true;
+        final int result = frameState.deferQuery(Thread.currentThread(), gl, context, throwing);
+        if (result == 0) {
+            deferredMode = true;
         }
-        // Enable inline fast-path deferral after the first checkpoint opens this frame.
-        deferredActive.set(new Object[] {frameOwner, frameGl, deferredThrowSite ? Boolean.TRUE : null});
-        return 0;
+        return result;
     }
+
     /**
      * Frame-exit report consult emitted at every {@code render3d} RETURN. The
      * throwable armed by the frame-end deferred check is consumed once by the
      * owning thread; a frame that aborted before its consult leaves nothing
      * behind because {@link #begin} clears the calling thread's armed state.
      */
-    public synchronized Object consumeReport() {
-        return deferredReports.remove(Thread.currentThread());
+    public Object consumeReport() {
+        return frameState.consumeReport();
     }
-    /**
-     * Reports the frame-end error through the host-equivalent path: known
-     * codes log through {@code util/log/a.b} with the recorded checkpoint
-     * message and throw {@code GLException} if any deferred checkpoint in the
-     * frame passed {@code z=true}; unmapped codes arm
-     * {@code IllegalStateException("Not impl : " + error)} without logging —
-     * exactly the host method's branches. The exact error location is lost by
-     * design; the error itself is never swallowed.
-     */
-    private void reportDeferred(final int error) {
-        if (error == 0) return;
-        deferredErrors++;
-        final Throwable report =
-                DeferredGlErrorReporter.buildReport(deferredAccessors, error, deferredContext, deferredThrowSite);
-        if (report != null) {
-            deferredReports.put(Thread.currentThread(), report);
-            deferredThrows++;
+
+    /** Conservatively retires the current frame on any covered program mutation. */
+    public void invalidate() {
+        synchronized (lifecycleLock) {
+            invalidateLocked();
         }
     }
-    /** Conservatively retires the current frame on any covered program mutation. */
-    public synchronized void invalidate() {
-        deferredActive.set(null);
+
+    private void invalidateLocked() {
+        frameState.invalidateActiveFrame();
         GlFrameLifecycleHooks.invalidateUploads();
         GlFrameLifecycleHooks.invalidateAllShaderUniforms();
         cache.invalidate();
         frameSupported = false;
-        frameContextValid = false;
         expected = false;
         expectedName = null;
-        invalidations++;
+        invalidations.incrementAndGet();
     }
+
     /** Permanently disables reuse after a failed lifecycle transform or callback. */
-    public synchronized void retire() {
-        deferredActive.set(null);
+    public void retire() {
+        synchronized (lifecycleLock) {
+            retireLocked();
+        }
+    }
+
+    private void retireLocked() {
+        frameState.retire();
         GlFrameLifecycleHooks.invalidateUploads();
         GlFrameLifecycleHooks.invalidateAllShaderUniforms();
         cache.invalidate();
         frameSupported = false;
-        frameContextValid = false;
         retired = true;
+        cachedSharedContext = null;
+        cachedContextShared = false;
         expected = false;
         expectedName = null;
-        failures++;
+        failures.incrementAndGet();
     }
+
     /** Returns scalar diagnostics only, never live host objects. */
-    public synchronized Map<String, Long> statistics() {
+    public Map<String, Long> statistics() {
         Map<String, Long> result = new LinkedHashMap<>();
-        result.put("active", installed && !closed && !retired ? 1L : 0L);
-        result.put("frames", frames);
-        result.put("completedFrames", completedFrames);
-        result.put("rejectedFrames", rejectedFrames);
-        result.put("sharedFrames", sharedFrames);
-        result.put("queries", queries);
-        result.put("hits", hits);
-        result.put("nativeResults", nativeResults);
-        result.put("glErrors", glErrors);
-        result.put("failures", failures);
-        result.put("invalidations", invalidations);
-        result.put("shadowQueries", shadowQueries);
-        result.put("shadowMismatches", shadowMismatches);
-        result.put("deferredChecks", deferredChecks);
-        result.put("deferredFrames", deferredFrames);
-        result.put("deferredErrors", deferredErrors);
-        result.put("deferredThrows", deferredThrows);
-        result.put("deferredFallbacks", deferredFallbacks);
+        result.put("active", installed && !frameState.isClosed() && !retired ? 1L : 0L);
+        result.put("frames", frames.get());
+        result.put("completedFrames", completedFrames.get());
+        result.put("rejectedFrames", rejectedFrames.get());
+        result.put("sharedFrames", sharedFrames.get());
+        result.put("queries", queries.get());
+        result.put("hits", hits.get());
+        result.put("nativeResults", nativeResults.get());
+        result.put("glErrors", glErrors.get());
+        result.put("failures", failures.get());
+        result.put("invalidations", invalidations.get());
+        result.put("shadowQueries", shadowQueries.get());
+        result.put("shadowMismatches", shadowMismatches.get());
+        result.put("deferredChecks", frameState.deferredChecks());
+        result.put("deferredFrames", frameState.deferredFrames());
+        result.put("deferredErrors", frameState.deferredErrors());
+        result.put("deferredThrows", frameState.deferredThrows());
+        result.put("deferredFallbacks", frameState.deferredFallbacks());
         result.put("deferredReady", deferredAccessors != null ? 1L : 0L);
         result.put("retained", (long) cache.retained());
         result.put("mutationCoverage", mutationCoverage ? 1L : 0L);
-        result.put("mutationsInFlight", (long) mutations.size());
+        result.put("mutationsInFlight", (long) mutationsInFlight.get());
         return Map.copyOf(result);
     }
 
     @Override
-    public synchronized void close() {
-        GlFrameLifecycleHooks.endShaderUniformFrame();
-        deferredActive.set(null);
-        GlFrameLifecycleHooks.invalidateUploads();
-        closed = true;
-        installed = false;
-        configuredDefault = false;
-        frameSupported = false;
-        frameContextValid = false;
-        cache.close();
-        mutations.clear();
-        frameOwner = null;
-        frameGl = null;
-        token = 0L;
-        expected = false;
-        expectedName = null;
-        deferredQueries = 0;
-        deferredContext = null;
-        deferredThrowSite = false;
-        deferredReports.clear();
-        Properties properties = HostSlotRegistry.backingProperties();
-        synchronized (properties) {
-            callbacks.forEach((key, value) -> {
-                if (properties.get(key) == value) properties.remove(key);
-            });
+    public void close() {
+        synchronized (lifecycleLock) {
+            GlFrameLifecycleHooks.endShaderUniformFrame();
+            GlFrameLifecycleHooks.invalidateUploads();
+            installed = false;
+            configuredDefault = false;
+            refreshEnabled();
+            frameSupported = false;
+            cachedSharedContext = null;
+            cachedContextShared = false;
+            cache.close();
+            mutations.clear();
+            mutationsInFlight.set(0);
+            expected = false;
+            expectedName = null;
+            frameState.close();
+            Properties properties = HostSlotRegistry.backingProperties();
+            synchronized (properties) {
+                callbacks.forEach((key, value) -> {
+                    if (properties.get(key) == value) properties.remove(key);
+                });
+            }
         }
     }
 }

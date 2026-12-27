@@ -128,6 +128,35 @@ final class EditorAliasAccess {
                 "Cubism Model Alias writing requires Cubism 5.3.00 or later with verified host evidence.");
     }
 
+    private EditorObjectReadCore.ReadSnapshotState activeReadSnapshot(
+            final String identity, final Object source, final Object model) {
+        return bindingReads == null ? null : bindingReads.activeReadSnapshot(identity, source, model);
+    }
+
+    private List<AliasBinding> bindings(final String identity, final Object source, final Object model) {
+        final EditorObjectReadCore.ReadSnapshotState scope = activeReadSnapshot(identity, source, model);
+        if (scope != null) {
+            return scope.aliasBindings(() -> bindings(source, model));
+        }
+        return bindings(source, model);
+    }
+
+    private AliasBinding bindingById(final String identity, final Object source, final Object model, final AliasId id) {
+        final EditorObjectReadCore.ReadSnapshotState scope = activeReadSnapshot(identity, source, model);
+        if (scope != null) {
+            final AliasBinding found =
+                    scope.aliasBindingById(() -> bindings(source, model)).get(id);
+            if (found == null) {
+                throw new NoSuchElementException("Cubism Alias is absent: " + id.value());
+            }
+            return found;
+        }
+        return bindings(source, model).stream()
+                .filter(b -> b.id().equals(id))
+                .findFirst()
+                .orElseThrow(() -> new NoSuchElementException("Cubism Alias is absent: " + id.value()));
+    }
+
     List<AliasBinding> bindings(final Object source, final Object model) {
         final List<?> rawSources =
                 list(resolver.invoke("cubism.editor-model.model-source.all-aliases", source), "Alias sources");
@@ -248,7 +277,7 @@ final class EditorAliasAccess {
         public List<Alias> all() {
             requireReadAuthorized();
             modelGuard.requireCurrent(identity, model);
-            return bindings(source, model).stream()
+            return bindings(identity, source, model).stream()
                     .map(b -> (Alias) new EditorAlias(identity, source, model, b.id(), b.source()))
                     .toList();
         }
@@ -258,10 +287,7 @@ final class EditorAliasAccess {
             Objects.requireNonNull(id, "id");
             requireReadAuthorized();
             modelGuard.requireCurrent(identity, model);
-            final AliasBinding found = bindings(source, model).stream()
-                    .filter(b -> b.id().equals(id))
-                    .findFirst()
-                    .orElseThrow(() -> new NoSuchElementException("Cubism Alias is absent: " + id.value()));
+            final AliasBinding found = bindingById(identity, source, model, id);
             return new EditorAlias(identity, source, model, found.id(), found.source());
         }
 
@@ -465,6 +491,15 @@ final class EditorAliasAccess {
         private AliasBinding current() {
             requireReadAuthorized();
             modelGuard.requireCurrent(identity, model);
+            final EditorObjectReadCore.ReadSnapshotState scope = activeReadSnapshot(identity, source, model);
+            if (scope != null) {
+                final AliasBinding found = scope.aliasBindingBySource(() -> bindings(source, model))
+                        .get(expectedSource);
+                if (found == null) {
+                    throw new IllegalStateException("Cubism Alias handle is stale: " + id.value());
+                }
+                return found;
+            }
             return bindings(source, model).stream()
                     .filter(b -> b.source() == expectedSource)
                     .findFirst()
@@ -855,11 +890,14 @@ final class EditorAliasAccess {
             final List<?> raw = list(
                     resolver.invoke("cubism.editor-model.alias-source.clip-guid-list", cur.source()),
                     "Alias clip-guid list");
-            final Map<Object, String> idsByGuid = artMeshIdsByGuid(source);
+            if (raw.isEmpty()) {
+                return List.of();
+            }
+            final Map<Object, ArtMeshId> idsByGuid = artMeshIdsByGuid(identity, source, model);
             final ArrayList<ArtMeshId> result = new ArrayList<>(raw.size());
             for (final Object g : raw) {
-                final String found = idsByGuid.get(g);
-                result.add(new ArtMeshId(found == null ? String.valueOf(g) : found));
+                final ArtMeshId found = idsByGuid.get(g);
+                result.add(found == null ? new ArtMeshId(String.valueOf(g)) : found);
             }
             return List.copyOf(result);
         }
@@ -1498,13 +1536,23 @@ final class EditorAliasAccess {
         return "Alias" + index;
     }
 
-    private Map<Object, String> artMeshIdsByGuid(final Object modelSource) {
-        final Map<Object, String> idsByGuid = new IdentityHashMap<>();
-        for (final Object artMeshSource :
-                list(resolver.invoke("cubism.editor-model.model-source.all-art-meshes", modelSource), "ArtMeshes")) {
+    private IdentityHashMap<Object, ArtMeshId> artMeshIdsByGuid(
+            final String identity, final Object modelSource, final Object model) {
+        if (bindingReads != null) {
+            return bindingReads.artMeshIdsByGuidObject(
+                    identity, modelSource, model, () -> buildArtMeshIdsByGuid(modelSource));
+        }
+        return buildArtMeshIdsByGuid(modelSource);
+    }
+
+    private IdentityHashMap<Object, ArtMeshId> buildArtMeshIdsByGuid(final Object modelSource) {
+        final List<?> artMeshSources =
+                list(resolver.invoke("cubism.editor-model.model-source.all-art-meshes", modelSource), "ArtMeshes");
+        final IdentityHashMap<Object, ArtMeshId> idsByGuid = new IdentityHashMap<>(Math.max(16, artMeshSources.size()));
+        for (final Object artMeshSource : artMeshSources) {
             final Object g = resolver.invoke("cubism.editor-model.art-mesh-source.guid", artMeshSource);
             final Object idObj = resolver.invoke("cubism.editor-model.parameter-controllable-source.id", artMeshSource);
-            idsByGuid.put(g, text(resolver.invoke("cubism.editor-model.id.value", idObj), "ArtMesh ID"));
+            idsByGuid.put(g, new ArtMeshId(text(resolver.invoke("cubism.editor-model.id.value", idObj), "ArtMesh ID")));
         }
         return idsByGuid;
     }

@@ -20,7 +20,6 @@ import static org.objectweb.asm.Opcodes.RETURN;
 import static org.objectweb.asm.Opcodes.V17;
 
 import dev.turboism.adapter.cubism.optimization.BufferedRandomAccessPatchScaffold.DelegatedMethod;
-import dev.turboism.adapter.cubism.optimization.BufferedRandomAccessPatchScaffold.FrameWriterMode;
 import dev.turboism.adapter.cubism.optimization.BufferedRandomAccessPatchScaffold.LocalLoad;
 import dev.turboism.adapter.cubism.optimization.BufferedRandomAccessPatchScaffold.PatchSpec;
 import dev.turboism.adapter.cubism.optimization.BufferedRandomAccessPatchScaffold.ReturnKind;
@@ -92,18 +91,17 @@ final class BufferedRandomAccessPatchScaffoldTest {
                         RAF_FIELD,
                         BUFFERED_FIELD,
                         Set.of("<init>(Ljava/io/File;)V"),
-                        FrameWriterMode.CLASSLOADER,
                         List.of(first, duplicate)));
     }
 
     @Test
     void enforcesExpectedSuperNameWhenProvidedAndSkipsWhenNull() {
         final byte[] hostBytes = buildSyntheticHost("java/lang/Object");
-        final PatchSpec strictSpec = buildSpec("com/example/ExpectedSuper", FrameWriterMode.RESOURCE);
+        final PatchSpec strictSpec = buildSpec("com/example/ExpectedSuper");
         assertNull(BufferedRandomAccessPatchScaffold.tryPatch(
                 strictSpec, TARGET, getClass().getClassLoader(), hostBytes));
 
-        final PatchSpec lenientSpec = buildSpec(null, FrameWriterMode.CLASSLOADER);
+        final PatchSpec lenientSpec = buildSpec(null);
         final byte[] patched = BufferedRandomAccessPatchScaffold.tryPatch(
                 lenientSpec, TARGET, getClass().getClassLoader(), hostBytes);
         assertNotNull(patched);
@@ -119,7 +117,7 @@ final class BufferedRandomAccessPatchScaffoldTest {
         Files.write(backingFile, new byte[] {1, 2, 3, 4});
 
         final byte[] hostBytes = buildSyntheticHost("java/lang/Object");
-        final PatchSpec spec = buildSpec("java/lang/Object", FrameWriterMode.RESOURCE);
+        final PatchSpec spec = buildSpec("java/lang/Object");
         final byte[] patched = BufferedRandomAccessPatchScaffold.tryPatch(
                 spec, TARGET, getClass().getClassLoader(), hostBytes);
         assertNotNull(patched);
@@ -154,13 +152,13 @@ final class BufferedRandomAccessPatchScaffoldTest {
 
     @Test
     void returnsNullForWrongTargetOrNullBuffer() {
-        final PatchSpec spec = buildSpec(null, FrameWriterMode.CLASSLOADER);
+        final PatchSpec spec = buildSpec(null);
         assertNull(BufferedRandomAccessPatchScaffold.tryPatch(spec, TARGET, null, null));
         assertNull(BufferedRandomAccessPatchScaffold.tryPatch(
                 spec, "dev/turboism/Other", null, buildSyntheticHost("java/lang/Object")));
     }
 
-    private static PatchSpec buildSpec(final String expectedSuperName, final FrameWriterMode mode) {
+    private static PatchSpec buildSpec(final String expectedSuperName) {
         return new PatchSpec(
                 TARGET,
                 expectedSuperName,
@@ -173,7 +171,6 @@ final class BufferedRandomAccessPatchScaffoldTest {
                         "seek(J)V",
                         "pos()J",
                         "mix([BII)I"),
-                mode,
                 List.of(
                         new DelegatedMethod(
                                 "getRaf", "()Ljava/io/RandomAccessFile;", "getFile", List.of(), ReturnKind.REFERENCE),

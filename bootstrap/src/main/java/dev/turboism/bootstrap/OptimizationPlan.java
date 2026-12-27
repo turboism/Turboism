@@ -32,7 +32,7 @@ import java.util.Optional;
  * {@link PolicyCheck} exactly where it always did, so the plan only carries that snapshot - read
  * once - for the installers that still consult it.</p>
  */
-final class OptimizationPlan {
+public final class OptimizationPlan {
 
     /** Source reported for a probe whose default came from the entries it serves. */
     private static final String SOURCE_DERIVED = "derived-preference";
@@ -99,7 +99,7 @@ final class OptimizationPlan {
      * @return the preference this launch resolved for it
      * @throws IllegalArgumentException when {@code entry} is not a declared optimization
      */
-    NativeOptimizationConfig.Choice choice(final Optimization entry) {
+    public NativeOptimizationConfig.Choice choice(final Optimization entry) {
         final NativeOptimizationConfig.Choice choice = choices.get(entry);
         if (choice == null) throw new IllegalArgumentException("Not a declared optimization: " + entry.protocols());
         return choice;
@@ -116,8 +116,13 @@ final class OptimizationPlan {
         return decision;
     }
 
-    /** @return whether this launch admits {@code entry} */
-    boolean admitted(final Optimization entry) {
+    /**
+     * Checks whether this launch admits the specified optimization entry.
+     *
+     * @param entry a declared optimization
+     * @return whether this launch admits {@code entry}
+     */
+    public boolean admitted(final Optimization entry) {
         return decision(entry) instanceof Decision.Install;
     }
 

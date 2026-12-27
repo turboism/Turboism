@@ -1,7 +1,7 @@
 package dev.turboism.validation.startup;
 
 import dev.turboism.adapter.host.HostSession;
-import dev.turboism.bootstrap.HostRuntimeIngress;
+import dev.turboism.runtime.ingress.HostRuntimeIngress;
 import dev.turboism.config.RuntimeConfigRepository;
 import dev.turboism.core.FrameworkBuildInfo;
 import dev.turboism.core.runtime.DefaultWorkBudgetPolicy;

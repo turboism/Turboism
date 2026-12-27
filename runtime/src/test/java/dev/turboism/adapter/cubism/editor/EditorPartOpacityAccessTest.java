@@ -9,9 +9,15 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import dev.turboism.mapping.verification.TestVerifiedResolvers;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import dev.turboism.mapping.verification.selector.EditorPartBasicSettingsSelectorContract;
+import dev.turboism.mapping.verification.selector.EditorPartInspectorSelectorContract;
 import dev.turboism.mapping.verification.selector.EditorPartOpacitySelectorContract;
 import dev.turboism.mapping.verification.selector.EditorPartTreeSelectorContract;
+import dev.turboism.sdk.cubism.id.ArtMeshId;
+import dev.turboism.sdk.cubism.model.CubismModel;
+import dev.turboism.sdk.cubism.model.Part;
 import dev.turboism.sdk.cubism.model.PartId;
+import dev.turboism.ui.host.HostReadEpoch;
+import java.util.ArrayList;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 
@@ -219,6 +225,310 @@ class EditorPartOpacityAccessTest {
         final EditorBackedCubismModelAccess access = new EditorBackedCubismModelAccess(resolver(false), "session-a");
 
         assertThrows(UnsupportedOperationException.class, () -> access.active().parts());
+    }
+
+    @Test
+    void maskIdsShortCircuitsEmptyClipGuidListWithoutScanningArtMeshes() {
+        final MaskCacheFixture fixture = new MaskCacheFixture();
+        MaskHost.document = fixture.document;
+        final EditorBackedCubismModelAccess access =
+                new EditorBackedCubismModelAccess(maskCacheResolver(), "session-a");
+        final CubismModel model = access.active();
+
+        fixture.resetCounters();
+        final Part unmasked = model.parts().find(new PartId("PartEmpty"));
+        assertEquals(List.of(), unmasked.maskIds());
+        assertEquals(0, fixture.source.allArtMeshesCalls);
+
+        fixture.resetCounters();
+        try (CubismModel.ReadScope ignored = model.openReadScope()) {
+            for (final Part part : model.parts().all()) {
+                if (part.id().equals(new PartId("PartEmpty"))) {
+                    assertEquals(List.of(), part.maskIds());
+                }
+            }
+        }
+        assertEquals(0, fixture.source.allArtMeshesCalls);
+    }
+
+    @Test
+    void maskIdsAndPartBindingsReuseReadScopeCacheAndInvalidateOnHostWrite() {
+        final MaskCacheFixture fixture = new MaskCacheFixture();
+        MaskHost.document = fixture.document;
+        final EditorBackedCubismModelAccess access =
+                new EditorBackedCubismModelAccess(maskCacheResolver(), "session-a");
+        final CubismModel model = access.active();
+
+        fixture.resetCounters();
+        try (CubismModel.ReadScope ignored = model.openReadScope()) {
+            final List<Part> parts = model.parts().all();
+            assertEquals(3, parts.size());
+            assertEquals(List.of(), parts.get(0).maskIds());
+            assertEquals(0, fixture.source.allArtMeshesCalls);
+
+            final Object unknownGuid = new Object() {
+                @Override
+                public String toString() {
+                    return "UnknownGuidFallback";
+                }
+            };
+            fixture.partMaskedB.clipGuids.add(unknownGuid);
+
+            assertEquals(List.of(new ArtMeshId("ArtMeshA")), parts.get(1).maskIds());
+            assertEquals(
+                    List.of(new ArtMeshId("ArtMeshB"), new ArtMeshId("UnknownGuidFallback")),
+                    parts.get(2).maskIds());
+            assertEquals(List.of(new ArtMeshId("ArtMeshA")), parts.get(1).maskIds());
+
+            assertEquals(1, fixture.source.allArtMeshesCalls);
+            assertEquals(1, fixture.source.partsCalls);
+            assertEquals(1, fixture.model.partsCalls);
+
+            // Host write invalidates ReadSnapshotState so subsequent reads see updated masks.
+            fixture.partMaskedA.clipGuids.clear();
+            fixture.partMaskedA.clipGuids.add(fixture.artB.guid);
+            HostReadEpoch.noteHostWrite();
+
+            assertEquals(List.of(new ArtMeshId("ArtMeshB")), parts.get(1).maskIds());
+            assertEquals(2, fixture.source.allArtMeshesCalls);
+            assertEquals(2, fixture.source.partsCalls);
+            assertEquals(2, fixture.model.partsCalls);
+        }
+    }
+
+    private static VerifiedMemberResolver maskCacheResolver() {
+        final var selectors = new ArrayList<dev.turboism.mapping.verification.StaticSelector>();
+        selectors.add(dev.turboism.mapping.verification.StaticSelector.staticMethod(
+                "cubism.editor-model.app-controller.instance",
+                internal(MaskHost.class),
+                "instance",
+                desc(MaskHost.class),
+                dev.turboism.mapping.verification.StaticSelector.ACCESS_PUBLIC
+                        | dev.turboism.mapping.verification.StaticSelector.ACCESS_STATIC));
+        selectors.add(method(
+                "cubism.editor-model.app-controller.current-document",
+                MaskHost.class,
+                "currentDocument",
+                desc(MaskDocument.class)));
+        selectors.add(dev.turboism.mapping.verification.StaticSelector.classSelector(
+                "cubism.editor-model.modeling-document.class", internal(MaskDocument.class)));
+        selectors.add(method(
+                "cubism.editor-model.modeling-document.model-source",
+                MaskDocument.class,
+                "modelSource",
+                desc(MaskModelSource.class)));
+        selectors.add(method(
+                "cubism.editor-model.model-source.current-instance",
+                MaskModelSource.class,
+                "model",
+                desc(MaskModel.class)));
+        selectors.add(
+                method("cubism.editor-model.model-source.guid", MaskModelSource.class, "guid", desc(MaskId.class)));
+        selectors.add(method("cubism.editor-model.guid.value", MaskId.class, "value", "()Ljava/lang/String;"));
+        selectors.add(dev.turboism.mapping.verification.StaticSelector.classSelector(
+                "cubism.editor-model.model.class", internal(MaskModel.class)));
+        selectors.add(
+                method("cubism.editor-model.model-source.parts", MaskModelSource.class, "parts", "()Ljava/util/List;"));
+        selectors.add(method(
+                "cubism.editor-model.model-source.all-art-meshes",
+                MaskModelSource.class,
+                "allArtMeshes",
+                "()Ljava/util/List;"));
+        selectors.add(method("cubism.editor-model.model.parts", MaskModel.class, "parts", "()Ljava/util/List;"));
+        selectors.add(dev.turboism.mapping.verification.StaticSelector.classSelector(
+                "cubism.editor-model.part.class", internal(MaskHostPart.class)));
+        selectors.add(
+                method("cubism.editor-model.part.source", MaskHostPart.class, "source", desc(MaskPartSource.class)));
+        selectors.add(dev.turboism.mapping.verification.StaticSelector.classSelector(
+                "cubism.editor-model.part-source.class", internal(MaskPartSource.class)));
+        selectors.add(method("cubism.editor-model.part-source.id", MaskPartSource.class, "id", desc(MaskId.class)));
+        selectors.add(method(
+                "cubism.editor-model.part-source.clip-guid-list",
+                MaskPartSource.class,
+                "clipGuidList",
+                "()Ljava/util/List;"));
+        selectors.add(method("cubism.editor-model.part-id.value", MaskId.class, "value", "()Ljava/lang/String;"));
+        selectors.add(method("cubism.editor-model.id.value", MaskId.class, "value", "()Ljava/lang/String;"));
+        selectors.add(dev.turboism.mapping.verification.StaticSelector.classSelector(
+                "cubism.editor-model.art-mesh-source.class", internal(MaskArtMeshSource.class)));
+        selectors.add(method(
+                "cubism.editor-model.art-mesh-source.guid", MaskArtMeshSource.class, "guid", "()Ljava/lang/Object;"));
+        selectors.add(method(
+                "cubism.editor-model.parameter-controllable-source.id",
+                MaskArtMeshSource.class,
+                "id",
+                desc(MaskId.class)));
+        final var existingAliases = selectors.stream()
+                .map(dev.turboism.mapping.verification.StaticSelector::alias)
+                .collect(java.util.stream.Collectors.toSet());
+        final var required = new java.util.HashSet<String>();
+        required.addAll(EditorPartTreeSelectorContract.REQUIRED_ALIASES);
+        required.addAll(EditorPartInspectorSelectorContract.REQUIRED_ALIASES);
+        for (final String alias : required) {
+            if (!existingAliases.contains(alias)) {
+                selectors.add(
+                        dev.turboism.mapping.verification.StaticSelector.classSelector(alias, "java/lang/Object"));
+            }
+        }
+        return TestVerifiedResolvers.create(
+                "5.3.02",
+                "adapter.editor-model.readwrite",
+                java.util.Set.of(
+                        "cubism.editor-model.read",
+                        EditorPartTreeSelectorContract.CAPABILITY_ID,
+                        EditorPartInspectorSelectorContract.CAPABILITY_ID),
+                selectors,
+                MaskHost.class.getClassLoader());
+    }
+
+    public static final class MaskHost {
+        private static final MaskHost INSTANCE = new MaskHost();
+        static MaskDocument document;
+
+        public static MaskHost instance() {
+            return INSTANCE;
+        }
+
+        public MaskDocument currentDocument() {
+            return document;
+        }
+    }
+
+    public static final class MaskDocument {
+        final MaskModelSource source;
+
+        MaskDocument(final MaskModelSource source) {
+            this.source = source;
+        }
+
+        public MaskModelSource modelSource() {
+            return source;
+        }
+    }
+
+    public static final class MaskModelSource {
+        final MaskModel model = new MaskModel();
+        final MaskId guid = new MaskId("model-guid-1");
+        final List<MaskPartSource> parts = new ArrayList<>();
+        final List<MaskArtMeshSource> artMeshes = new ArrayList<>();
+        int partsCalls;
+        int allArtMeshesCalls;
+
+        public MaskModel model() {
+            return model;
+        }
+
+        public MaskId guid() {
+            return guid;
+        }
+
+        public List<MaskPartSource> parts() {
+            partsCalls++;
+            return parts;
+        }
+
+        public List<MaskArtMeshSource> allArtMeshes() {
+            allArtMeshesCalls++;
+            return artMeshes;
+        }
+    }
+
+    public static final class MaskModel {
+        final List<MaskHostPart> parts = new ArrayList<>();
+        int partsCalls;
+
+        public List<MaskHostPart> parts() {
+            partsCalls++;
+            return parts;
+        }
+    }
+
+    public static final class MaskId {
+        final String value;
+
+        MaskId(final String value) {
+            this.value = value;
+        }
+
+        public String value() {
+            return value;
+        }
+    }
+
+    public static final class MaskPartSource {
+        final MaskId id;
+        final List<Object> clipGuids = new ArrayList<>();
+
+        MaskPartSource(final String id) {
+            this.id = new MaskId(id);
+        }
+
+        public MaskId id() {
+            return id;
+        }
+
+        public List<Object> clipGuidList() {
+            return clipGuids;
+        }
+    }
+
+    public static final class MaskHostPart {
+        final MaskPartSource source;
+
+        MaskHostPart(final MaskPartSource source) {
+            this.source = source;
+        }
+
+        public MaskPartSource source() {
+            return source;
+        }
+    }
+
+    public static final class MaskArtMeshSource {
+        final MaskId id;
+        final Object guid = new Object();
+
+        MaskArtMeshSource(final String id) {
+            this.id = new MaskId(id);
+        }
+
+        public MaskId id() {
+            return id;
+        }
+
+        public Object guid() {
+            return guid;
+        }
+    }
+
+    private static final class MaskCacheFixture {
+        final MaskModelSource source = new MaskModelSource();
+        final MaskModel model = source.model;
+        final MaskDocument document = new MaskDocument(source);
+        final MaskArtMeshSource artA = new MaskArtMeshSource("ArtMeshA");
+        final MaskArtMeshSource artB = new MaskArtMeshSource("ArtMeshB");
+        final MaskPartSource partEmpty = new MaskPartSource("PartEmpty");
+        final MaskPartSource partMaskedA = new MaskPartSource("PartMaskedA");
+        final MaskPartSource partMaskedB = new MaskPartSource("PartMaskedB");
+
+        MaskCacheFixture() {
+            source.artMeshes.add(artA);
+            source.artMeshes.add(artB);
+            partMaskedA.clipGuids.add(artA.guid);
+            partMaskedB.clipGuids.add(artB.guid);
+            source.parts.add(partEmpty);
+            source.parts.add(partMaskedA);
+            source.parts.add(partMaskedB);
+            model.parts.add(new MaskHostPart(partEmpty));
+            model.parts.add(new MaskHostPart(partMaskedA));
+            model.parts.add(new MaskHostPart(partMaskedB));
+        }
+
+        void resetCounters() {
+            source.partsCalls = 0;
+            source.allArtMeshesCalls = 0;
+            model.partsCalls = 0;
+        }
     }
 
     private static VerifiedMemberResolver extendedPartResolver(

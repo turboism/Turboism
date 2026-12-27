@@ -1,0 +1,99 @@
+{
+  "format": "turboism.sdk-boundary-capabilities/v1",
+  "schemaVersion": 1,
+  "requiredCapabilities": {
+    "dev.turboism.sdk.cubism.CubismFacade": [ "cubism.editor-model.read" ],
+    "dev.turboism.sdk.cubism.backup.EditorAutoBackupService": [ "cubism.autobackup.backup", "cubism.autobackup.settings" ],
+    "dev.turboism.sdk.cubism.command.EditorCommandService": [ "cubism.editor-ui.top-menu" ],
+    "dev.turboism.sdk.cubism.edit.EditSessionService": [ "cubism.editor-model.edit.session.edit-begin" ],
+    "dev.turboism.sdk.cubism.history.CubismHistory": [ "cubism.editor-history.read" ],
+    "dev.turboism.sdk.cubism.mirror.WarpMirrorService": [ "cubism.editor-model.warp-mirror" ],
+    "dev.turboism.sdk.cubism.model.CubismModel": [ "cubism.editor-model.read" ],
+    "dev.turboism.sdk.cubism.model.ModelObjectService": [ "cubism.editor-model.read" ],
+    "dev.turboism.sdk.cubism.model.ModelTextures": [ "cubism.editor-model.texture.read" ],
+    "dev.turboism.sdk.cubism.physics.PhysicsEditorService": [ "cubism.editor-model.physics.read" ],
+    "dev.turboism.sdk.cubism.service.clipmask.CubismClipMaskService": [ "cubism.clipmask.read" ],
+    "dev.turboism.sdk.cubism.service.query.ModelHierarchyQueryService": [ "cubism.editor-model.read" ],
+    "dev.turboism.sdk.cubism.service.query.SelectionQueryService": [ "cubism.editor-model.read" ],
+    "dev.turboism.sdk.cubism.service.read.CubismReadCapabilityService": [ "cubism.editor-model.read" ],
+    "dev.turboism.sdk.cubism.transaction.AuthoringTransactionService": [ "cubism.editor-model.write" ],
+    "dev.turboism.sdk.ui.surface.HostPanelSurfaceService": [ "cubism.editor-model.physics.read" ],
+    "dev.turboism.sdk.ui.table.HostTableSurfaceService": [ "cubism.editor-model.physics.read" ]
+  },
+  "methodCapabilities": [ {
+    "owner": "dev.turboism.sdk.cubism.command.EditorCommandService",
+    "method": "execute",
+    "parameterTypes": [ "dev.turboism.sdk.cubism.command.EditorFileCommandRequest" ],
+    "capabilities": [ "cubism.editor-ui.file-commands" ]
+  }, {
+    "owner": "dev.turboism.sdk.cubism.command.EditorCommandService",
+    "method": "isAvailable",
+    "parameterTypes": [ ],
+    "capabilities": [ ]
+  }, {
+    "owner": "dev.turboism.sdk.cubism.model.BlendShapeOperations",
+    "method": "bakeExtendedInterpolation",
+    "parameterTypes": [ ],
+    "capabilities": [ "cubism.editor-model.art-mesh.parameter-interpolation.write" ]
+  }, {
+    "owner": "dev.turboism.sdk.cubism.model.BlendShapeOperations",
+    "method": "interpolation",
+    "parameterTypes": [ ],
+    "capabilities": [ "cubism.editor-model.art-mesh.parameter-interpolation.read" ]
+  }, {
+    "owner": "dev.turboism.sdk.cubism.model.BlendShapeOperations",
+    "method": "interpolationDiagnostics",
+    "parameterTypes": [ ],
+    "capabilities": [ "cubism.editor-model.art-mesh.parameter-interpolation.read" ]
+  }, {
+    "owner": "dev.turboism.sdk.cubism.model.BlendShapeOperations",
+    "method": "removeInterpolation",
+    "parameterTypes": [ ],
+    "capabilities": [ "cubism.editor-model.art-mesh.parameter-interpolation.write" ]
+  }, {
+    "owner": "dev.turboism.sdk.cubism.model.BlendShapeOperations",
+    "method": "setInterpolation",
+    "parameterTypes": [ "dev.turboism.sdk.cubism.model.ParameterInterpolation" ],
+    "capabilities": [ "cubism.editor-model.art-mesh.parameter-interpolation.write" ]
+  }, {
+    "owner": "dev.turboism.sdk.cubism.model.CubismModel",
+    "method": "physicsSettings",
+    "parameterTypes": [ ],
+    "capabilities": [ "cubism.editor-model.physics.read", "cubism.editor-model.read" ]
+  }, {
+    "owner": "dev.turboism.sdk.cubism.model.CubismModel",
+    "method": "replacePhysicsSettings",
+    "parameterTypes": [ "dev.turboism.sdk.cubism.model.PhysicsSettings$DocumentSpec" ],
+    "capabilities": [ "cubism.editor-model.physics.write", "cubism.editor-model.read" ]
+  }, {
+    "owner": "dev.turboism.sdk.cubism.model.MorphTargets",
+    "method": "interpolationDiagnostics",
+    "parameterTypes": [ "dev.turboism.sdk.cubism.id.ParameterId" ],
+    "capabilities": [ "cubism.editor-model.art-mesh.parameter-interpolation.read" ]
+  }, {
+    "owner": "dev.turboism.sdk.cubism.model.ParameterBindingBatchOperations",
+    "method": "setInterpolations",
+    "parameterTypes": [ "dev.turboism.sdk.cubism.model.ParameterBindingTarget", "java.util.Map" ],
+    "capabilities": [ "cubism.editor-model.art-mesh.parameter-interpolation.write" ]
+  }, {
+    "owner": "dev.turboism.sdk.cubism.model.ParameterBindingOperations",
+    "method": "interpolation",
+    "parameterTypes": [ "dev.turboism.sdk.cubism.model.ParameterBindingTarget" ],
+    "capabilities": [ "cubism.editor-model.art-mesh.parameter-interpolation.read" ]
+  }, {
+    "owner": "dev.turboism.sdk.cubism.model.ParameterBindingOperations",
+    "method": "interpolationDiagnostics",
+    "parameterTypes": [ "dev.turboism.sdk.cubism.model.ParameterBindingTarget" ],
+    "capabilities": [ "cubism.editor-model.art-mesh.parameter-interpolation.read" ]
+  }, {
+    "owner": "dev.turboism.sdk.cubism.model.ParameterBindingOperations",
+    "method": "setInterpolation",
+    "parameterTypes": [ "dev.turboism.sdk.cubism.model.ParameterBindingTarget", "dev.turboism.sdk.cubism.model.ParameterInterpolation" ],
+    "capabilities": [ "cubism.editor-model.art-mesh.parameter-interpolation.write" ]
+  } ],
+  "textureWrite": {
+    "owner": "dev.turboism.sdk.cubism.model.ModelTextures",
+    "capability": "cubism.editor-model.texture.write",
+    "methods": [ "addModelImageGroup", "addTextureAtlas", "appendTextureAtlasPages", "removeModelImage", "removeRawImage", "removeTextureAtlas", "resizeTextureAtlas" ]
+  }
+}

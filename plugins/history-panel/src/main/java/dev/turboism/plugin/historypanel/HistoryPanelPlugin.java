@@ -2,9 +2,16 @@ package dev.turboism.plugin.historypanel;
 
 import dev.turboism.plugin.historypanel.service.HistoryPanelService;
 import dev.turboism.sdk.action.ActionRegistry;
+import dev.turboism.sdk.action.UiActionEvent;
+import dev.turboism.sdk.cubism.ProjectFileOperationResult;
+import dev.turboism.sdk.cubism.ProjectFileOperationType;
 import dev.turboism.sdk.cubism.event.HistoryLifecycleEvent;
+import dev.turboism.sdk.cubism.event.ProjectDocumentLifecycleEvent;
+import dev.turboism.sdk.cubism.event.ProjectFileLifecycleEvent;
 import dev.turboism.sdk.cubism.event.SelectionChangedEvent;
 import dev.turboism.sdk.cubism.history.CubismHistory;
+import dev.turboism.sdk.cubism.history.HistoryEntry;
+import dev.turboism.sdk.cubism.history.HistoryEntryId;
 import dev.turboism.sdk.cubism.history.HistoryMoveResult;
 import dev.turboism.sdk.cubism.history.HistorySnapshot;
 import dev.turboism.sdk.plugin.PluginContext;
@@ -14,7 +21,9 @@ import dev.turboism.sdk.plugin.TurboismPlugin;
 import dev.turboism.sdk.ui.UiHostCapabilityService;
 import dev.turboism.sdk.ui.VerticalToolbarContribution;
 import java.time.Duration;
+import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Consumer;
 
@@ -25,9 +34,10 @@ import java.util.function.Consumer;
  * Clicking it toggles a toolbar flyout. Entry actions use snapshot-bound Undo/Redo
  * operations and remain unavailable when the reviewed host history service is absent.</p>
  *
- * <p>The pane refreshes from {@link HistoryLifecycleEvent} and {@link SelectionChangedEvent}
- * rather than a fixed-delay poll: every host history change and document switch already produces
- * an event, so a timer would only add latency and idle host reads.</p>
+ * <p>The pane refreshes from {@link HistoryLifecycleEvent.After}, {@link SelectionChangedEvent},
+ * {@link ProjectDocumentLifecycleEvent.After}, and {@link ProjectFileLifecycleEvent.After} rather
+ * than a fixed-delay poll: every host history change and document lifecycle transition already
+ * produces an event, so a timer would only add latency and idle host reads.</p>
  */
 public final class HistoryPanelPlugin implements TurboismPlugin {
 
@@ -97,6 +107,42 @@ public final class HistoryPanelPlugin implements TurboismPlugin {
         refreshPanel();
     }
 
+    /**
+     * Refreshes the open pane after a successful document switch, open, create, or close event.
+     *
+     * @param event the settled document lifecycle event
+     */
+    public void onProjectDocumentLifecycle(final ProjectDocumentLifecycleEvent.After event) {
+        if (!event.succeeded()) {
+            return;
+        }
+        final ProjectDocumentLifecycleEvent.Operation operation = event.operation();
+        if (operation == ProjectDocumentLifecycleEvent.Operation.SWITCH_ACTIVE
+                || operation == ProjectDocumentLifecycleEvent.Operation.OPEN
+                || operation == ProjectDocumentLifecycleEvent.Operation.CREATE
+                || operation == ProjectDocumentLifecycleEvent.Operation.CLOSE) {
+            refreshPanel();
+        }
+    }
+
+    /**
+     * Refreshes the open pane after a successful project-file open, create, or close event.
+     *
+     * @param event the settled project-file lifecycle event
+     */
+    public void onProjectFileLifecycle(final ProjectFileLifecycleEvent.After event) {
+        final ProjectFileOperationResult result = event.result();
+        if (!result.succeeded()) {
+            return;
+        }
+        final ProjectFileOperationType operation = result.request().operation();
+        if (operation == ProjectFileOperationType.OPEN
+                || operation == ProjectFileOperationType.CREATE
+                || operation == ProjectFileOperationType.CLOSE) {
+            refreshPanel();
+        }
+    }
+
     private void refreshPanel() {
         refreshRequested.set(true);
         while (!navigating.get() && refreshRequested.get() && refreshing.compareAndSet(false, true)) {
@@ -125,6 +171,7 @@ public final class HistoryPanelPlugin implements TurboismPlugin {
             return;
         }
         panelVisible = true;
+        registerMoveAction();
         if (panelRegistration == null) {
             try {
                 final HistoryPanelService service = new HistoryPanelService(
@@ -132,9 +179,8 @@ public final class HistoryPanelPlugin implements TurboismPlugin {
                         context.services().require(UiHostCapabilityService.class),
                         taskScheduler(),
                         logger,
-                        localization,
-                        this::registerMoveActions);
-                // Event-driven mode: history and selection lifecycle events drive the refresh.
+                        localization);
+                // Event-driven mode: history, document, file, and selection lifecycle events drive the refresh.
                 panelRegistration = service.enable();
                 panelService = service;
             } catch (RuntimeException failure) {
@@ -144,7 +190,6 @@ public final class HistoryPanelPlugin implements TurboismPlugin {
             }
         }
         registerPanelSubscriptions();
-        registerMoveActions();
         logger.info("History panel toggled on (floating)");
     }
 
@@ -168,7 +213,7 @@ public final class HistoryPanelPlugin implements TurboismPlugin {
         panelVisible = false;
         panelService = null;
         unregisterPanelSubscriptions();
-        unregisterMoveActions();
+        unregisterMoveAction();
         final Registration current = panelRegistration;
         panelRegistration = null;
         if (current != null) {
@@ -183,41 +228,59 @@ public final class HistoryPanelPlugin implements TurboismPlugin {
         logger.info("History panel toggled off");
     }
 
-    private final java.util.List<Registration> moveActions = new java.util.ArrayList<>();
+    private Registration moveActionRegistration;
 
-    private void registerMoveActions() {
-        final HistoryPanelService sourcePanel = panelService;
-        if (sourcePanel == null) {
+    private synchronized void registerMoveAction() {
+        if (moveActionRegistration != null) {
             return;
         }
-        final CubismHistory history = context.cubism().history();
-        sourcePanel.renderedSnapshot().ifPresent(snapshot -> replaceMoveActions(sourcePanel, history, snapshot));
+        moveActionRegistration = registerAction(
+                HistoryPanelService.MOVE_ACTION_ID, localization.text("history.panel.title"), this::handleMoveAction);
     }
 
-    private synchronized void replaceMoveActions(
-            final HistoryPanelService sourcePanel, final CubismHistory history, final HistorySnapshot snapshot) {
-        if (panelService != sourcePanel) {
+    private void handleMoveAction(final ActionRegistry.ActionContext actionContext) {
+        final HistoryPanelService sourcePanel = panelService;
+        if (sourcePanel == null || actionContext == null) {
             return;
         }
-        unregisterMoveActions();
+        final Optional<String> sourceId = actionContext.uiEvent().map(UiActionEvent::sourceId);
+        if (sourceId.isEmpty()) {
+            return;
+        }
+        final Optional<String> targetEntryId = HistoryPanelService.decodeToggleEntryId(sourceId.orElseThrow());
+        if (targetEntryId.isEmpty()) {
+            return;
+        }
+        final Optional<HistorySnapshot> rendered = sourcePanel.renderedSnapshot();
+        if (rendered.isEmpty()) {
+            return;
+        }
+        final HistorySnapshot snapshot = rendered.orElseThrow();
         if (snapshot.availability() != HistorySnapshot.Availability.AVAILABLE) {
             return;
         }
-        final List<String> expectedSequence = snapshot.entries().stream()
-                .map(entry -> entry.entryId().map(id -> id.value()).orElse(null))
-                .toList();
-        if (expectedSequence.stream().anyMatch(java.util.Objects::isNull)) {
-            logger.warn("History navigation disabled: stable entry identity unavailable");
+        final List<HistoryEntry> entries = snapshot.entries();
+        final List<String> expectedSequence = new ArrayList<>(entries.size());
+        final String wantedId = targetEntryId.orElseThrow();
+        int targetIndex = -1;
+        for (int index = 0; index < entries.size(); index++) {
+            final HistoryEntry entry = entries.get(index);
+            final Optional<HistoryEntryId> id = entry.entryId();
+            if (id.isEmpty()) {
+                logger.warn("History navigation disabled: stable entry identity unavailable");
+                return;
+            }
+            final String value = id.orElseThrow().value();
+            expectedSequence.add(value);
+            if (targetIndex < 0 && wantedId.equals(value)) {
+                targetIndex = entry.index();
+            }
+        }
+        if (targetIndex < 0) {
+            logger.warn("History navigation rejected: target entry not found in rendered snapshot");
             return;
         }
-        for (final dev.turboism.sdk.cubism.history.HistoryEntry entry : snapshot.entries()) {
-            final String entryId = entry.entryId().orElseThrow().value();
-            final String actionId = HistoryPanelService.moveActionId(entryId);
-            moveActions.add(registerAction(
-                    actionId,
-                    sourcePanel.entryActionLabel(entry),
-                    ignored -> navigate(sourcePanel, history, snapshot, expectedSequence, entry.index())));
-        }
+        navigate(sourcePanel, context.cubism().history(), snapshot, expectedSequence, targetIndex);
     }
 
     /** Limits each EDT visit so Cubism can process input and repaint during a long jump. */
@@ -285,6 +348,10 @@ public final class HistoryPanelPlugin implements TurboismPlugin {
         panelSubscriptions.add(
                 context.eventBus().subscribe(HistoryLifecycleEvent.After.class, this::onHistoryLifecycle));
         panelSubscriptions.add(context.eventBus().subscribe(SelectionChangedEvent.class, this::onSelectionChanged));
+        panelSubscriptions.add(context.eventBus()
+                .subscribe(ProjectDocumentLifecycleEvent.After.class, this::onProjectDocumentLifecycle));
+        panelSubscriptions.add(
+                context.eventBus().subscribe(ProjectFileLifecycleEvent.After.class, this::onProjectFileLifecycle));
     }
 
     private synchronized void unregisterPanelSubscriptions() {
@@ -298,11 +365,12 @@ public final class HistoryPanelPlugin implements TurboismPlugin {
         panelSubscriptions.clear();
     }
 
-    private synchronized void unregisterMoveActions() {
-        for (final Registration registration : moveActions) {
+    private synchronized void unregisterMoveAction() {
+        final Registration registration = moveActionRegistration;
+        moveActionRegistration = null;
+        if (registration != null) {
             registration.close();
         }
-        moveActions.clear();
     }
 
     private void closeDisposableScopeQuietly() {

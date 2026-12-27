@@ -20,6 +20,11 @@ import re
 import sys
 from pathlib import Path
 
+_SCRIPTS_DIR = str(Path(__file__).resolve().parents[1])
+if _SCRIPTS_DIR not in sys.path:
+    sys.path.insert(0, _SCRIPTS_DIR)
+from turboism_dev.plugin_sources import iter_plugin_main_java_files
+
 
 PRODUCTION_ROOTS = (
     "sdk/src/main/java",
@@ -34,7 +39,6 @@ PRODUCTION_ROOTS = (
     "core/compatibility-policy/src/main/java",
     "scripts/verification-sources/templates",
 )
-PLUGIN_ROOT = "plugins"
 RUNTIME_BOOTSTRAP_PREFIXES = (
     "runtime/src/main/java",
     "runtime/src/tooling/java",
@@ -188,11 +192,7 @@ def sources(root: Path):
         base = root / relative
         if base.is_dir():
             yield from sorted(base.rglob("*.java"))
-    plugins = root / PLUGIN_ROOT
-    if plugins.is_dir():
-        for src in sorted(plugins.glob("*/src/main/java")):
-            if src.is_dir():
-                yield from sorted(src.rglob("*.java"))
+    yield from iter_plugin_main_java_files(root)
 
 
 def findings(root: Path):

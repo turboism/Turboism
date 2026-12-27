@@ -94,7 +94,7 @@ class CollectedAnimationExporterTest {
                         new FakeResourceData(resAudio),
                         new FakeResourceData(resGuide),
                         new FakeResourceData(resMoc3)));
-        FakeApp.current = new FakeApp(new FakeSceneDocument(new FakeSceneContent(liveAnimation)));
+        FakeApp.current = new FakeApp(new FakeSceneViewContext(new FakeSceneDocument(liveAnimation)));
 
         final CollectedAnimationExporter exporter = new CollectedAnimationExporter(buildResolver(), APP_INSTANCE_ALIAS);
         final Path outDir = tempDir.resolve("bundle-out");
@@ -142,7 +142,7 @@ class CollectedAnimationExporterTest {
                 "Deterministic",
                 workDir.resolve("Deterministic.can3").toFile(),
                 List.of(new FakeResourceData(new FakeResourceFile(cmo3.toFile()))));
-        FakeApp.current = new FakeApp(new FakeSceneDocument(new FakeSceneContent(liveAnimation)));
+        FakeApp.current = new FakeApp(new FakeSceneViewContext(new FakeSceneDocument(liveAnimation)));
 
         final CollectedAnimationExporter exporter = new CollectedAnimationExporter(buildResolver(), APP_INSTANCE_ALIAS);
         final Path zip1 = tempDir.resolve("out1.zip");
@@ -205,7 +205,7 @@ class CollectedAnimationExporterTest {
                 "Bad",
                 workDir.resolve("Bad.can3").toFile(),
                 List.of(new FakeResourceData(new FakeMoc3Resource(moc3.toFile()))));
-        FakeApp.current = new FakeApp(new FakeSceneDocument(new FakeSceneContent(liveAnimation)));
+        FakeApp.current = new FakeApp(new FakeSceneViewContext(new FakeSceneDocument(liveAnimation)));
 
         final CollectedAnimationExporter exporter = new CollectedAnimationExporter(buildResolver(), APP_INSTANCE_ALIAS);
         final Path zipOut = tempDir.resolve("bad.zip");
@@ -227,7 +227,7 @@ class CollectedAnimationExporterTest {
                 "Missing",
                 tempDir.resolve("Missing.can3").toFile(),
                 List.of(new FakeResourceData(new FakeResourceFile(missingFile.toFile()))));
-        FakeApp.current = new FakeApp(new FakeSceneDocument(new FakeSceneContent(liveAnimation)));
+        FakeApp.current = new FakeApp(new FakeSceneViewContext(new FakeSceneDocument(liveAnimation)));
 
         final CollectedAnimationExporter exporter = new CollectedAnimationExporter(buildResolver(), APP_INSTANCE_ALIAS);
         final Path failZip = tempDir.resolve("fail.zip");
@@ -266,7 +266,7 @@ class CollectedAnimationExporterTest {
                 "TwoPhase",
                 workDir.resolve("TwoPhase.can3").toFile(),
                 List.of(new FakeResourceData(resModel), new FakeResourceData(resAudio)));
-        FakeApp.current = new FakeApp(new FakeSceneDocument(new FakeSceneContent(liveAnimation)));
+        FakeApp.current = new FakeApp(new FakeSceneViewContext(new FakeSceneDocument(liveAnimation)));
 
         final CollectedAnimationExporter exporter = new CollectedAnimationExporter(buildResolver(), APP_INSTANCE_ALIAS);
 
@@ -356,7 +356,7 @@ class CollectedAnimationExporterTest {
                 "RaceCheck",
                 workDir.resolve("RaceCheck.can3").toFile(),
                 List.of(new FakeResourceData(new FakeResourceFile(cmo3.toFile()))));
-        FakeApp.current = new FakeApp(new FakeSceneDocument(new FakeSceneContent(liveAnimation)));
+        FakeApp.current = new FakeApp(new FakeSceneViewContext(new FakeSceneDocument(liveAnimation)));
 
         final CollectedAnimationExporter exporter = new CollectedAnimationExporter(buildResolver(), APP_INSTANCE_ALIAS);
         final Path targetZip = tempDir.resolve("race.zip");
@@ -376,6 +376,29 @@ class CollectedAnimationExporterTest {
         final EditorCommandResult result = exporter.executeOffEdt(cmd, staging);
         assertEquals(EditorCommandResult.Status.REJECTED, result.status());
         assertEquals("EXISTING-SENTINEL", Files.readString(targetZip, StandardCharsets.UTF_8));
+    }
+
+    @Test
+    void returnsInvalidStateWhenViewContextIsNonSceneOrRawSceneDocument() {
+        final FakeAnimation liveAnimation =
+                new FakeAnimation("DirectDoc", tempDir.resolve("direct.can3").toFile(), List.of());
+        final CollectedAnimationExporter exporter = new CollectedAnimationExporter(buildResolver(), APP_INSTANCE_ALIAS);
+        final ResolvedEditorFileCommand command = new ResolvedEditorFileCommand(
+                EditorFileCommand.EXPORT_COLLECTED_ANIMATION,
+                tempDir.resolve("out.zip"),
+                EditorOverwritePolicy.REPLACE_EXISTING,
+                false,
+                Optional.of(new EditorCollectedAnimationExportOptions(true, true, true)));
+
+        FakeApp.current = new FakeApp(new Object());
+        assertEquals(
+                EditorCommandResult.Status.INVALID_STATE,
+                exporter.export(command).status());
+
+        FakeApp.current = new FakeApp(new FakeSceneDocument(liveAnimation));
+        assertEquals(
+                EditorCommandResult.Status.INVALID_STATE,
+                exporter.export(command).status());
     }
 
     private static Map<String, byte[]> unzip(final byte[] zipBytes) throws IOException {
@@ -411,16 +434,19 @@ class CollectedAnimationExporterTest {
                         "getCurrentViewContext",
                         "()Ljava/lang/Object;"),
                 StaticSelector.classSelector(
+                        VerifiedTypedEditorCommandOperations.Aliases.CANVAS_SCENE_VIEW,
+                        internal(FakeSceneViewContext.class)),
+                StaticSelector.method(
+                        VerifiedTypedEditorCommandOperations.Aliases.CANVAS_SCENE_DOC,
+                        internal(FakeSceneViewContext.class),
+                        "getDoc",
+                        "()" + desc(FakeSceneDocument.class)),
+                StaticSelector.classSelector(
                         VerifiedTypedEditorCommandOperations.Aliases.FILE_SCENE_DOCUMENT,
                         internal(FakeSceneDocument.class)),
                 StaticSelector.method(
-                        VerifiedTypedEditorCommandOperations.Aliases.FILE_SCENE_CONTENT,
-                        internal(FakeSceneDocument.class),
-                        "getContent",
-                        "()" + desc(FakeSceneContent.class)),
-                StaticSelector.method(
                         VerifiedEditorFileCommandOperations.SCENE_ANIMATION,
-                        internal(FakeSceneContent.class),
+                        internal(FakeSceneDocument.class),
                         "getAnimation",
                         "()" + desc(FakeAnimation.class)),
                 StaticSelector.method(
@@ -511,22 +537,22 @@ class CollectedAnimationExporterTest {
         }
     }
 
-    public static final class FakeSceneDocument {
-        private final FakeSceneContent content;
+    public static final class FakeSceneViewContext {
+        private final FakeSceneDocument doc;
 
-        FakeSceneDocument(final FakeSceneContent content) {
-            this.content = content;
+        FakeSceneViewContext(final FakeSceneDocument doc) {
+            this.doc = doc;
         }
 
-        public FakeSceneContent getContent() {
-            return content;
+        public FakeSceneDocument getDoc() {
+            return doc;
         }
     }
 
-    public static final class FakeSceneContent {
+    public static final class FakeSceneDocument {
         private final FakeAnimation animation;
 
-        FakeSceneContent(final FakeAnimation animation) {
+        FakeSceneDocument(final FakeAnimation animation) {
             this.animation = animation;
         }
 

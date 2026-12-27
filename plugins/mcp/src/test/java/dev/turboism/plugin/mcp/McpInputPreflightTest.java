@@ -69,6 +69,7 @@ final class McpInputPreflightTest {
                 McpOperationEffect.UNDOABLE_WRITE,
                 McpExecutionAffinity.DIRECT,
                 true,
+                McpVersionSupport.unscoped(),
                 new McpExecutionBridge(FakeDirectUiScheduler.immediateWithUnsupportedLater()),
                 arguments -> {
                     calls.incrementAndGet();

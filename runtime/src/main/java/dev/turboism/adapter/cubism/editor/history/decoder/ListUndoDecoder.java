@@ -131,7 +131,8 @@ final class ListUndoDecoder implements NativeHistoryDecoder {
                 return decodeForms(resolver, context.boundedLabel(label), undoForms, redoForms, family);
             }
         }
-        return NativeHistoryDecodeResult.unsupported("history.semantic-operation-unmapped");
+        return DomainUndoDecoder.tryDecodeDomainList(resolver, context.boundedLabel(label), undoForms, redoForms)
+                .orElseGet(() -> NativeHistoryDecodeResult.unsupported("history.semantic-operation-unmapped"));
     }
 
     static NativeHistoryDecodeResult decodeForms(
@@ -281,7 +282,8 @@ final class ListUndoDecoder implements NativeHistoryDecoder {
                         Optional.of(POST_STATE_UNAVAILABLE)));
             }
         }
-        return NativeHistoryDecodeResult.unsupported(POST_STATE_UNAVAILABLE);
+        return DomainUndoDecoder.domainListWithoutPostState(resolver, label, undoForms)
+                .orElseGet(() -> NativeHistoryDecodeResult.unsupported(POST_STATE_UNAVAILABLE));
     }
 
     private static HistoryTarget formTarget(

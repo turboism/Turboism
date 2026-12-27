@@ -23,6 +23,7 @@ from pathlib import Path
 from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[2]
+_WINDOWS_ERROR_PRIVILEGE_NOT_HELD = 1314
 sys.path.insert(0, str(ROOT / "scripts"))
 sys.path.insert(0, str(ROOT / "scripts" / "sdk-api"))
 
@@ -432,7 +433,7 @@ class GeneratePythonSdkUnitTest(unittest.TestCase):
                 self.assertGreaterEqual(total_constants, 128)
 
                 perm_consts = [k for k in PermissionIds.__dict__ if k.isupper()]
-                self.assertEqual(len(perm_consts), 59)
+                self.assertEqual(len(perm_consts), 61)
                 self.assertEqual(
                     PermissionIds.TURBOISM_CUBISM_MODEL_READ,
                     "turboism.cubism.model.read",
@@ -3240,6 +3241,7 @@ class PluginCliAndWheelTests(unittest.TestCase):
     """Tests for the built-in ``turboism-plugin`` CLI and wheel ``entry_points.txt``."""
 
     def test_wheel_contains_plugin_cli_and_entry_points(self) -> None:
+        import json
         import zipfile
 
         with tempfile.TemporaryDirectory() as tmp:
@@ -3262,6 +3264,15 @@ class PluginCliAndWheelTests(unittest.TestCase):
                 names = set(zf.namelist())
                 self.assertIn("turboism/plugin_cli.py", names)
                 self.assertIn("turboism/_plugin_cli_data.py", names)
+                cli_data_text = zf.read("turboism/_plugin_cli_data.py").decode("utf-8")
+                self.assertIn("REVIEWED_CUBISM_VERSIONS: tuple[str, ...]", cli_data_text)
+                reviewed = json.loads(
+                    (ROOT / "compatibility" / "cubism" / "reviewed-releases.json").read_text(
+                        encoding="utf-8"
+                    )
+                )
+                for release in reviewed["releases"]:
+                    self.assertIn(repr(release["version"]), cli_data_text)
                 ep_name = "turboism_sdk-0.70.19.dist-info/entry_points.txt"
                 self.assertIn(ep_name, names)
                 ep_text = zf.read(ep_name).decode("utf-8")
@@ -3348,6 +3359,206 @@ class PluginCliAndWheelTests(unittest.TestCase):
                     zf.writestr("plugin.json", json.dumps(manifest))
                 trav_codes = {i.code for i in cli.validate_zip(trav_zip)}
                 self.assertIn("ARCHIVE_PATH_UNSAFE", trav_codes)
+
+                # Legacy schemaVersion == 2 without turboismApi: validate_directory allows it,
+                # but package_plugin rejects it with PLUGIN_META_MISSING.
+                legacy_v2 = {
+                    "schemaVersion": 2,
+                    "id": "com.example.demo-py",
+                    "name": "Legacy Py",
+                    "version": "1.0.0",
+                    "language": "py",
+                    "entry": "demo_main.py:DemoPlugin",
+                    "environment": {"requiresCubism": True},
+                }
+                (plugin_dir / "plugin.json").write_text(json.dumps(legacy_v2), encoding="utf-8")
+                self.assertEqual(cli.validate_directory(plugin_dir), [])
+                with self.assertRaises(ValueError) as pkg_ctx:
+                    cli.package_plugin(plugin_dir, output=tmp_path / "legacy.zip", skip_vendor=True)
+                self.assertIn("PLUGIN_META_MISSING", str(pkg_ctx.exception))
+                self.assertIn("turboismApi", str(pkg_ctx.exception))
+
+                # schemaVersion >= 3 without turboismApi fails validate_directory directly.
+                missing_api_v3 = dict(legacy_v2)
+                missing_api_v3["schemaVersion"] = 3
+                (plugin_dir / "plugin.json").write_text(
+                    json.dumps(missing_api_v3), encoding="utf-8"
+                )
+                v3_codes = {i.code for i in cli.validate_directory(plugin_dir)}
+                self.assertIn("PLUGIN_META_MISSING", v3_codes)
+        finally:
+            sys.modules.pop(spec.name, None)
+
+    def test_plugin_cli_cubism_versions_sidecar_init_validate_and_package(self) -> None:
+        import json
+        import zipfile
+
+        cli_path = ROOT / "scripts" / "python_sdk_template" / "plugin_cli.py"
+        spec = importlib.util.spec_from_file_location("test_plugin_cli_sidecar_mod", cli_path)
+        assert spec is not None and spec.loader is not None
+        cli = importlib.util.module_from_spec(spec)
+        sys.modules[spec.name] = cli
+        try:
+            spec.loader.exec_module(cli)
+            with tempfile.TemporaryDirectory() as tmp:
+                tmp_path = Path(tmp)
+
+                # 1. init --requires-cubism (flag without value) writes valid cubism-versions.json
+                cubism_dir = tmp_path / "cubism-plugin"
+                rc = cli.main(
+                    [
+                        "init",
+                        "--dir",
+                        str(cubism_dir),
+                        "--id",
+                        "com.example.cubism-py",
+                        "--name",
+                        "Cubism Py",
+                        "--requires-cubism",
+                        "--non-interactive",
+                    ]
+                )
+                self.assertEqual(rc, 0)
+                sidecar_path = cubism_dir / "cubism-versions.json"
+                self.assertTrue(sidecar_path.is_file())
+                sidecar_doc = json.loads(sidecar_path.read_text(encoding="utf-8"))
+                self.assertEqual(sidecar_doc["format"], "turboism.plugin-cubism-versions/v1")
+                self.assertEqual(sidecar_doc["plugin"], "com.example.cubism-py")
+                self.assertEqual(
+                    sidecar_doc["supportedVersions"], list(cli.REVIEWED_CUBISM_VERSIONS)
+                )
+                self.assertEqual(cli.validate_directory(cubism_dir), [])
+
+                # Package deterministically includes cubism-versions.json and passes post-build check
+                pkg1, sha1 = cli.package_plugin(
+                    cubism_dir, output=tmp_path / "cubism1.zip", skip_vendor=True
+                )
+                pkg2, sha2 = cli.package_plugin(
+                    cubism_dir, output=tmp_path / "cubism2.zip", skip_vendor=True
+                )
+                self.assertEqual(sha1, sha2)
+                self.assertEqual(pkg1.read_bytes(), pkg2.read_bytes())
+                with zipfile.ZipFile(pkg1, "r") as zf:
+                    self.assertIn("cubism-versions.json", zf.namelist())
+                self.assertEqual(cli.validate_zip(pkg1), [])
+
+                # 2. init with explicit --cubism-versions and --full-feature-versions
+                explicit_dir = tmp_path / "explicit-plugin"
+                rc = cli.main(
+                    [
+                        "init",
+                        "--dir",
+                        str(explicit_dir),
+                        "--id",
+                        "com.example.explicit-py",
+                        "--requires-cubism",
+                        "true",
+                        "--cubism-versions",
+                        "5.2.03,5.3.05",
+                        "--full-feature-versions",
+                        "5.3.05",
+                        "--non-interactive",
+                    ]
+                )
+                self.assertEqual(rc, 0)
+                explicit_doc = json.loads(
+                    (explicit_dir / "cubism-versions.json").read_text(encoding="utf-8")
+                )
+                self.assertEqual(explicit_doc["supportedVersions"], ["5.2.03", "5.3.05"])
+                self.assertEqual(explicit_doc["fullFeatureVersions"], ["5.3.05"])
+                self.assertEqual(cli.validate_directory(explicit_dir), [])
+
+                # 3. init with --requires-cubism false does NOT write cubism-versions.json
+                no_cubism_dir = tmp_path / "no-cubism-plugin"
+                rc = cli.main(
+                    [
+                        "init",
+                        "--dir",
+                        str(no_cubism_dir),
+                        "--id",
+                        "com.example.no-cubism-py",
+                        "--requires-cubism",
+                        "false",
+                        "--non-interactive",
+                    ]
+                )
+                self.assertEqual(rc, 0)
+                self.assertFalse((no_cubism_dir / "cubism-versions.json").exists())
+                self.assertEqual(cli.validate_directory(no_cubism_dir), [])
+
+                # 4. Negative sidecar validations in both directory and ZIP forms
+                base_manifest = (cubism_dir / "plugin.json").read_text(encoding="utf-8")
+                base_main = (cubism_dir / "main.py").read_text(encoding="utf-8")
+                too_many = [f"5.{i}.00" for i in range(257)]
+                bad_cases: list[tuple[str, bytes]] = [
+                    ("CUBISM_SIDECAR_TOO_LARGE", b" " * (cli.MAX_SIDECAR_BYTES + 1)),
+                    ("CUBISM_SIDECAR_INVALID_JSON", b"{bad json"),
+                    (
+                        "CUBISM_SIDECAR_INVALID_JSON",
+                        b'{"format":"turboism.plugin-cubism-versions/v1","format":"turboism.plugin-cubism-versions/v1","plugin":"com.example.cubism-py","supportedVersions":["5.3.05"]}',
+                    ),
+                    ("CUBISM_SIDECAR_NOT_AN_OBJECT", b"[]"),
+                    ("CUBISM_SIDECAR_NOT_AN_OBJECT", b""),
+                    (
+                        "CUBISM_SIDECAR_BAD_FORMAT",
+                        b'{"format":"turboism.plugin-cubism-versions/v2","plugin":"com.example.cubism-py","supportedVersions":["5.3.05"]}',
+                    ),
+                    (
+                        "CUBISM_SIDECAR_PLUGIN_MISMATCH",
+                        b'{"format":"turboism.plugin-cubism-versions/v1","plugin":"com.example.other","supportedVersions":["5.3.05"]}',
+                    ),
+                    (
+                        "CUBISM_SIDECAR_MISSING_VERSIONS",
+                        b'{"format":"turboism.plugin-cubism-versions/v1","plugin":"com.example.cubism-py","supportedVersions":[]}',
+                    ),
+                    (
+                        "CUBISM_SIDECAR_BAD_VERSION",
+                        b'{"format":"turboism.plugin-cubism-versions/v1","plugin":"com.example.cubism-py","supportedVersions":["5.3"]}',
+                    ),
+                    (
+                        "CUBISM_SIDECAR_DUPLICATE_VERSION",
+                        b'{"format":"turboism.plugin-cubism-versions/v1","plugin":"com.example.cubism-py","supportedVersions":["5.3.05","5.3.05"]}',
+                    ),
+                    (
+                        "CUBISM_SIDECAR_TOO_MANY_VERSIONS",
+                        json.dumps(
+                            {
+                                "format": "turboism.plugin-cubism-versions/v1",
+                                "plugin": "com.example.cubism-py",
+                                "supportedVersions": too_many,
+                            }
+                        ).encode("utf-8"),
+                    ),
+                    (
+                        "CUBISM_SIDECAR_FULL_FEATURE_NOT_SUPPORTED",
+                        b'{"format":"turboism.plugin-cubism-versions/v1","plugin":"com.example.cubism-py","supportedVersions":["5.2.03"],"fullFeatureVersions":["5.3.05"]}',
+                    ),
+                ]
+                for idx, (expected_code, payload) in enumerate(bad_cases):
+                    sidecar_path.write_bytes(payload)
+                    dir_codes = {i.code for i in cli.validate_directory(cubism_dir)}
+                    self.assertIn(expected_code, dir_codes, f"dir case {idx}: {dir_codes}")
+
+                    bad_zip = tmp_path / f"bad-{idx}.zip"
+                    with zipfile.ZipFile(bad_zip, "w") as zf:
+                        zf.writestr("plugin.json", base_manifest)
+                        zf.writestr("main.py", base_main)
+                        zf.writestr("cubism-versions.json", payload)
+                    zip_codes = {i.code for i in cli.validate_zip(bad_zip)}
+                    self.assertIn(expected_code, zip_codes, f"zip case {idx}: {zip_codes}")
+
+                # 5. Symlinked cubism-versions.json is rejected
+                external_sidecar = tmp_path / "external-sidecar.json"
+                external_sidecar.write_text(json.dumps(sidecar_doc), encoding="utf-8")
+                sidecar_path.unlink()
+                try:
+                    sidecar_path.symlink_to(external_sidecar)
+                except OSError as exc:
+                    if getattr(exc, "winerror", None) != _WINDOWS_ERROR_PRIVILEGE_NOT_HELD:
+                        raise
+                    self.skipTest("symlinks are not creatable on this platform")
+                symlink_codes = {i.code for i in cli.validate_directory(cubism_dir)}
+                self.assertIn("ARCHIVE_SYMLINK", symlink_codes)
         finally:
             sys.modules.pop(spec.name, None)
 
@@ -3598,6 +3809,237 @@ class RuntimeDeprecationWarningTest(unittest.TestCase):
                     self.assertIn("active_instance()", field_msg)
                 finally:
                     runtime_mod._current_connection = prev_conn
+            finally:
+                sys.path.remove(str(out_dir))
+                for k in list(sys.modules):
+                    if k == "turboism" or k.startswith("turboism."):
+                        sys.modules.pop(k, None)
+                sys.modules.update(saved_modules)
+
+    def test_pep702_pyi_stubs_and_expanded_runtime_deprecation_warnings(self) -> None:
+        import warnings
+
+        from sdk_api_baseline_common import encode_string
+        from sdk_api_baseline_model import Annotation
+
+        def _dep_ann(since: str, for_removal: bool = False) -> Annotation:
+            pairs: list[tuple[str, str]] = []
+            if since:
+                pairs.append(("since", encode_string(since)))
+            if for_removal:
+                pairs.append(("forRemoval", "boolean:true"))
+            return Annotation(descriptor="Ljava/lang/Deprecated;", pairs=tuple(pairs))
+
+        svc_cls = _make_class(
+            "dev/turboism/sdk/demo/OverloadService",
+            access=ACC_PUBLIC | ACC_INTERFACE,
+            methods=[
+                MethodInfo(
+                    access=ACC_PUBLIC,
+                    name="compute",
+                    descriptor="(I)Ljava/lang/String;",
+                    attributes=Attributes(visible_annotations=[_dep_ann("0.70.18")]),
+                ),
+                MethodInfo(
+                    access=ACC_PUBLIC,
+                    name="compute",
+                    descriptor="(Ljava/lang/String;)Ljava/lang/String;",
+                    attributes=Attributes(),
+                ),
+            ],
+            fields=[
+                FieldInfo(
+                    access=ACC_PUBLIC | ACC_STATIC | ACC_FINAL,
+                    name="OLD_LIMIT",
+                    descriptor="I",
+                    attributes=Attributes(visible_annotations=[_dep_ann("0.70.18")]),
+                    declaration_index=0,
+                ),
+            ],
+        )
+
+        enum_cls = _make_class(
+            "dev/turboism/sdk/demo/Mode",
+            super_name="java/lang/Enum",
+            access=ACC_PUBLIC | ACC_ENUM,
+            fields=[
+                FieldInfo(
+                    access=ACC_PUBLIC | ACC_STATIC | ACC_FINAL | ACC_ENUM,
+                    name="ACTIVE",
+                    descriptor="Ldev/turboism/sdk/demo/Mode;",
+                    attributes=Attributes(),
+                    declaration_index=0,
+                ),
+                FieldInfo(
+                    access=ACC_PUBLIC | ACC_STATIC | ACC_FINAL | ACC_ENUM,
+                    name="LEGACY",
+                    descriptor="Ldev/turboism/sdk/demo/Mode;",
+                    attributes=Attributes(
+                        visible_annotations=[_dep_ann("0.70.18", for_removal=True)]
+                    ),
+                    declaration_index=1,
+                ),
+            ],
+        )
+
+        members = [
+            gen.AdmittedMember(
+                method_id=201,
+                owner_internal=svc_cls.name,
+                owner_binary="dev.turboism.sdk.demo.OverloadService",
+                owner_java="dev.turboism.sdk.demo.OverloadService",
+                owner_is_interface=True,
+                name="compute",
+                snake_name="compute",
+                descriptor="(I)Ljava/lang/String;",
+                is_static=False,
+                is_constructor=False,
+                params=[gen.parse_type("I")[0]],
+                param_names=["code"],
+                return_type=gen.parse_type("Ljava/lang/String;")[0],
+                requires_ui_thread=False,
+                is_read_only=True,
+                deprecated=True,
+                deprecated_since="0.70.18",
+            ),
+            gen.AdmittedMember(
+                method_id=202,
+                owner_internal=svc_cls.name,
+                owner_binary="dev.turboism.sdk.demo.OverloadService",
+                owner_java="dev.turboism.sdk.demo.OverloadService",
+                owner_is_interface=True,
+                name="compute",
+                snake_name="compute",
+                descriptor="(Ljava/lang/String;)Ljava/lang/String;",
+                is_static=False,
+                is_constructor=False,
+                params=[gen.parse_type("Ljava/lang/String;")[0]],
+                param_names=["label"],
+                return_type=gen.parse_type("Ljava/lang/String;")[0],
+                requires_ui_thread=False,
+                is_read_only=True,
+            ),
+        ]
+        constants_by_owner = {
+            svc_cls.name: [
+                gen.AdmittedConstant(
+                    owner_internal=svc_cls.name,
+                    name="OLD_LIMIT",
+                    python_name="OLD_LIMIT",
+                    descriptor="I",
+                    jvm_type=gen.parse_type("I")[0],
+                    literal_expr="42",
+                    method_id=None,
+                    deprecated=True,
+                    deprecated_since="0.70.18",
+                )
+            ]
+        }
+
+        with tempfile.TemporaryDirectory() as raw_tmp:
+            out_dir = Path(raw_tmp)
+            gen.render_python_sdk_package(
+                [svc_cls, enum_cls],
+                members,
+                constants_by_owner,
+                out_dir,
+            )
+
+            py_text = (out_dir / "turboism" / "demo" / "__init__.py").read_text(encoding="utf-8")
+            pyi_text = (out_dir / "turboism" / "demo" / "__init__.pyi").read_text(encoding="utf-8")
+
+            # Runtime .py must never import typing_extensions.
+            self.assertNotIn("typing_extensions", py_text)
+
+            # Stub .pyi must use version-gated PEP 702 deprecated import and decorate only the deprecated overload.
+            self.assertIn("if sys.version_info >= (3, 13):", pyi_text)
+            self.assertIn("from warnings import deprecated", pyi_text)
+            self.assertIn("from typing_extensions import deprecated", pyi_text)
+            self.assertEqual(pyi_text.count("@deprecated("), 1)
+            self.assertIn("deprecated since 0.70.18", pyi_text)
+
+            saved_modules = {
+                k: v for k, v in sys.modules.items() if k == "turboism" or k.startswith("turboism.")
+            }
+            for k in list(saved_modules):
+                sys.modules.pop(k, None)
+            sys.path.insert(0, str(out_dir))
+            try:
+                with warnings.catch_warnings(record=True) as import_warnings:
+                    warnings.simplefilter("always")
+                    demo_mod = importlib.import_module("turboism.demo")
+                    runtime_mod = importlib.import_module("turboism._runtime")
+                dep_import = [
+                    w for w in import_warnings if issubclass(w.category, DeprecationWarning)
+                ]
+                self.assertEqual(dep_import, [])
+
+                class _StubConn:
+                    def enqueue_release(self, _handle_id: int) -> None:
+                        pass
+
+                    def invoke_method(
+                        self, *, method_id: int, handle_id: int | None, args: tuple[object, ...]
+                    ) -> object:
+                        return f"{method_id}:{args}"
+
+                    def invoke_overload(
+                        self,
+                        *,
+                        owner: str,
+                        member: str,
+                        handle_id: int | None,
+                        args: tuple[object, ...],
+                    ) -> object:
+                        return f"{owner}.{member}:{args}"
+
+                svc = demo_mod.OverloadService(11, _StubConn())
+
+                # 1. Partial overload: deprecated int overload warns; active str overload is silent.
+                with warnings.catch_warnings(record=True) as int_warnings:
+                    warnings.simplefilter("always")
+                    r_int = svc.compute(5)
+                self.assertEqual(r_int, "dev.turboism.sdk.demo.OverloadService.compute:(5,)")
+                self.assertEqual(len(int_warnings), 1)
+                self.assertTrue(issubclass(int_warnings[0].category, DeprecationWarning))
+                self.assertIn("0.70.18", str(int_warnings[0].message))
+
+                with warnings.catch_warnings(record=True) as str_warnings:
+                    warnings.simplefilter("always")
+                    r_str = svc.compute("ok")
+                self.assertEqual(r_str, "dev.turboism.sdk.demo.OverloadService.compute:('ok',)")
+                self.assertEqual(str_warnings, [])
+
+                # 2. Deprecated literal constant warns and returns the literal value.
+                with warnings.catch_warnings(record=True) as const_warnings:
+                    warnings.simplefilter("always")
+                    limit_val = demo_mod.OverloadService.OLD_LIMIT
+                self.assertEqual(limit_val, 42)
+                self.assertEqual(len(const_warnings), 1)
+                self.assertTrue(issubclass(const_warnings[0].category, DeprecationWarning))
+                self.assertIn("OLD_LIMIT", str(const_warnings[0].message))
+
+                # 3. Deprecated enum member warns on access; active member is silent.
+                with warnings.catch_warnings(record=True) as enum_warnings:
+                    warnings.simplefilter("always")
+                    legacy_member = demo_mod.Mode.LEGACY
+                    active_member = demo_mod.Mode.ACTIVE
+                self.assertEqual(legacy_member.name, "LEGACY")
+                self.assertEqual(active_member.name, "ACTIVE")
+                self.assertEqual(len(enum_warnings), 1)
+                self.assertTrue(issubclass(enum_warnings[0].category, DeprecationWarning))
+                self.assertIn("Mode.LEGACY", str(enum_warnings[0].message))
+                self.assertIn("scheduled for removal", str(enum_warnings[0].message))
+
+                # 4. Wire deserialization of deprecated enum member must NOT emit a warning.
+                with warnings.catch_warnings(record=True) as wire_warnings:
+                    warnings.simplefilter("always")
+                    decoded = runtime_mod.BridgeConnection.from_wire(
+                        _StubConn(),
+                        {"$e": "dev.turboism.sdk.demo.Mode", "v": "LEGACY"},
+                    )
+                self.assertIs(decoded, legacy_member)
+                self.assertEqual(wire_warnings, [])
             finally:
                 sys.path.remove(str(out_dir))
                 for k in list(sys.modules):

@@ -13,7 +13,7 @@ import static org.objectweb.asm.Opcodes.INVOKEVIRTUAL;
 import static org.objectweb.asm.Opcodes.POP;
 
 import dev.turboism.adapter.cubism.optimization.HostClassWriters;
-import dev.turboism.adapter.cubism.optimization.OptimizationHostNames;
+import dev.turboism.adapter.cubism.optimization.OptimizationAtlasHostNames;
 import dev.turboism.mapping.verification.BytecodeContractTable;
 import java.util.Set;
 import org.objectweb.asm.ClassReader;
@@ -32,14 +32,14 @@ final class PsdAnalysisPatcher {
     private static final BytecodeContractTable.BytecodeContract CONTRACT = BytecodeContractTable.load(CONTRACT_ID);
 
     static final String STEP001_PREANALYZE = "com/live2d/cubism/process/psd/algorithm/Step001_PreAnalyze";
-    static final String EDGE_FILTER = OptimizationHostNames.EDGE_FILTER;
+    static final String EDGE_FILTER = OptimizationAtlasHostNames.EDGE_FILTER;
     static final String STEP003_BLUR = "com/live2d/cubism/process/psd/algorithm/Step003_EdgeBlur_A";
 
     private static final String IMAGE_OPS = "dev/turboism/adapter/cubism/optimization/psd/PsdImageOps";
     private static final String WRITABLE_IMAGE = "com/live2d/graphics/CWritableImage";
     private static final String CREATE_REDUCED_METHOD = "createReduced";
     private static final String CREATE_REDUCED_DESC = "(II)Lcom/live2d/graphics/CWritableImage;";
-    private static final String CONVOLVE_METHOD = OptimizationHostNames.CONVOLVE_METHOD;
+    private static final String CONVOLVE_METHOD = OptimizationAtlasHostNames.CONVOLVE_METHOD;
     private static final String CONVOLVE_DESC =
             "(Lcom/live2d/graphics/CWritableImage;Lcom/live2d/graphics/CWritableImage;)Lcom/live2d/graphics/CWritableImage;";
 
@@ -143,13 +143,13 @@ final class PsdAnalysisPatcher {
                                 super.visitVarInsn(ALOAD, 2);
                                 super.visitVarInsn(ALOAD, 0);
                                 super.visitFieldInsn(
-                                        GETFIELD, EDGE_FILTER, OptimizationHostNames.EDGE_FILTER_FIELD_B, "[I");
+                                        GETFIELD, EDGE_FILTER, OptimizationAtlasHostNames.EDGE_FILTER_FIELD_B, "[I");
                                 super.visitVarInsn(ALOAD, 0);
                                 super.visitFieldInsn(
-                                        GETFIELD, EDGE_FILTER, OptimizationHostNames.EDGE_FILTER_FIELD_C, "I");
+                                        GETFIELD, EDGE_FILTER, OptimizationAtlasHostNames.EDGE_FILTER_FIELD_C, "I");
                                 super.visitVarInsn(ALOAD, 0);
                                 super.visitFieldInsn(
-                                        GETFIELD, EDGE_FILTER, OptimizationHostNames.EDGE_FILTER_FIELD_D, "I");
+                                        GETFIELD, EDGE_FILTER, OptimizationAtlasHostNames.EDGE_FILTER_FIELD_D, "I");
                                 super.visitMethodInsn(
                                         INVOKESTATIC,
                                         IMAGE_OPS,
@@ -199,9 +199,9 @@ final class PsdAnalysisPatcher {
                                 super.visitVarInsn(ALOAD, 1);
                                 super.visitVarInsn(ALOAD, 2);
                                 super.visitFieldInsn(
-                                        GETSTATIC, STEP003_BLUR, OptimizationHostNames.STEP003_BLUR_FIELD_C, "[I");
+                                        GETSTATIC, STEP003_BLUR, OptimizationAtlasHostNames.STEP003_BLUR_FIELD_C, "[I");
                                 super.visitFieldInsn(
-                                        GETSTATIC, STEP003_BLUR, OptimizationHostNames.STEP003_BLUR_FIELD_D, "I");
+                                        GETSTATIC, STEP003_BLUR, OptimizationAtlasHostNames.STEP003_BLUR_FIELD_D, "I");
                                 super.visitMethodInsn(
                                         INVOKESTATIC,
                                         IMAGE_OPS,

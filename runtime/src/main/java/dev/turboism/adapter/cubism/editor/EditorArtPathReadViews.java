@@ -475,8 +475,8 @@ final class EditorArtPathReadViews {
             }
         }
 
-        private EditorArtPathKeyformAccess.Writer keyformWriter() {
-            return new EditorArtPathKeyformAccess.Writer() {
+        private EditorKeyformWriter keyformWriter() {
+            return new EditorKeyformWriter() {
                 @Override
                 public void write(
                         final Object form,

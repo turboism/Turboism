@@ -1,6 +1,6 @@
 package dev.turboism.adapter.cubism.optimization.meshedit;
 
-import dev.turboism.adapter.cubism.optimization.OptimizationHostNames;
+import dev.turboism.adapter.cubism.optimization.OptimizationMeshHostNames;
 import dev.turboism.core.reflect.ReflectCaches;
 import dev.turboism.core.runtime.work.FatalErrors;
 import java.lang.invoke.MethodHandle;
@@ -37,7 +37,7 @@ public final class SubdivisionUtilsAccelerator {
     private static final long EMPTY_EDGE_KEY = -1L;
     private static final long KEY_MIX_MULT = 0x9E3779B97F4A7C15L;
 
-    private static final String SUBDIV_DEFORMER_CLASS = OptimizationHostNames.SUBDIV_DEFORMER_CLASS;
+    private static final String SUBDIV_DEFORMER_CLASS = OptimizationMeshHostNames.SUBDIV_DEFORMER_CLASS;
     private static final String GVECTOR2_CLASS = "com.live2d.graphics3d.type.GVector2";
     private static final String GET_POSITIONS = "getPositions";
     private static final String GET_INDICES = "getIndices";
@@ -48,8 +48,8 @@ public final class SubdivisionUtilsAccelerator {
     private static final String GET_POSITIONS_BUFFER = "getPositionsBuffer";
     private static final String GET_UVS_BUFFER = "getUvsBuffer";
     private static final String GET_INDICES_BUFFER = "getIndicesBuffer";
-    private static final String MARK_BUFFER_UPDATED = OptimizationHostNames.MARK_BUFFER_UPDATED;
-    private static final String DEFORMER_APPLY_FORM = OptimizationHostNames.DEFORMER_APPLY_FORM;
+    private static final String MARK_BUFFER_UPDATED = OptimizationMeshHostNames.MARK_BUFFER_UPDATED;
+    private static final String DEFORMER_APPLY_FORM = OptimizationMeshHostNames.DEFORMER_APPLY_FORM;
     private static final String DEFORMER_TRANSFORM = "transform";
     private static final String SET_X = "setX";
     private static final String SET_Y = "setY";
@@ -996,9 +996,9 @@ public final class SubdivisionUtilsAccelerator {
             final ClassLoader loader = sourceClass.getClassLoader();
             final Class<?> formClass =
                     Class.forName("com.live2d.cubism.doc.model.drawable.artMesh.CArtMeshForm", false, loader);
-            final Class<?> glMeshClass = Class.forName(OptimizationHostNames.GL_MESH_CLASS, false, loader);
-            final Class<?> floatBufClass = Class.forName(OptimizationHostNames.FLOAT_BUF_CLASS, false, loader);
-            final Class<?> intBufClass = Class.forName(OptimizationHostNames.INT_BUF_CLASS, false, loader);
+            final Class<?> glMeshClass = Class.forName(OptimizationMeshHostNames.GL_MESH_CLASS, false, loader);
+            final Class<?> floatBufClass = Class.forName(OptimizationMeshHostNames.FLOAT_BUF_CLASS, false, loader);
+            final Class<?> intBufClass = Class.forName(OptimizationMeshHostNames.INT_BUF_CLASS, false, loader);
             final Class<?> deformerClass = Class.forName(SUBDIV_DEFORMER_CLASS, false, loader);
             final Class<?> vecClass = Class.forName(GVECTOR2_CLASS, false, loader);
 

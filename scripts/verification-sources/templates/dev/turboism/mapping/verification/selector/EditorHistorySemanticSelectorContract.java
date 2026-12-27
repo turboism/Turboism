@@ -310,15 +310,21 @@ public final class EditorHistorySemanticSelectorContract {
     public static final Set<String> BASIC_DATA_REQUIRED_ALIASES = Set.of(
             "cubism.editor-history.semantic.basic-data.class",
             "cubism.editor-history.semantic.basic-data.original",
+            "cubism.editor-history.semantic.basic-data.target-deformer-guid",
             "cubism.editor-history.semantic.basic-data.local-name",
             "cubism.editor-history.semantic.basic-data.visible",
             "cubism.editor-history.semantic.basic-data.locked",
+            "cubism.editor-history.semantic.basic-data.label-color",
             "cubism.editor-history.semantic.basic-data.affecter.class",
             "cubism.editor-history.semantic.basic-data.deformer.class",
             "cubism.editor-history.semantic.basic-data.drawable.class",
+            "cubism.editor-history.semantic.basic-data.drawable.id",
+            "cubism.editor-history.semantic.basic-data.drawable.clip-guid-list",
             "cubism.editor-history.semantic.basic-data.drawable.invert-clipping-mask",
             "cubism.editor-history.semantic.basic-data.art-mesh.class",
             "cubism.editor-history.semantic.basic-data.art-mesh.culling",
+            "cubism.editor-history.semantic.basic-data.art-mesh.color-composition",
+            "cubism.editor-history.semantic.basic-data.art-mesh.user-data",
             "cubism.editor-history.semantic.basic-data.art-path.class",
             "cubism.editor-history.semantic.basic-data.art-path.div-num",
             "cubism.editor-history.semantic.basic-data.art-path.line-algorithm",
@@ -328,12 +334,31 @@ public final class EditorHistorySemanticSelectorContract {
             "cubism.editor-history.semantic.basic-data.warp.class",
             "cubism.editor-history.semantic.basic-data.warp.col",
             "cubism.editor-history.semantic.basic-data.warp.row",
+            "cubism.editor-history.semantic.basic-data.warp.quad-transform",
             "cubism.editor-history.semantic.basic-data.rotation.class",
+            "cubism.editor-history.semantic.basic-data.rotation.base-angle",
+            "cubism.editor-history.semantic.basic-data.rotation.use-bone-ui",
+            "cubism.editor-history.semantic.basic-data.rotation.handle-length-on-canvas",
+            "cubism.editor-history.semantic.basic-data.rotation.circle-radius-on-canvas",
             "cubism.editor-history.semantic.basic-data.part.class",
+            "cubism.editor-history.semantic.basic-data.part.id",
+            "cubism.editor-history.semantic.basic-data.part.enable-draw-order-group",
+            "cubism.editor-history.semantic.basic-data.part.default-order",
+            "cubism.editor-history.semantic.basic-data.part.sketch",
+            "cubism.editor-history.semantic.basic-data.part.edit-color",
             "cubism.editor-history.semantic.basic-data.glue.class",
+            "cubism.editor-history.semantic.basic-data.glue.target-art-mesh-a",
+            "cubism.editor-history.semantic.basic-data.glue.target-art-mesh-b",
+            "cubism.editor-history.semantic.basic-data.glue.bind-vertex-uids",
+            "cubism.editor-history.semantic.basic-data.glue.weights",
+            "cubism.editor-history.semantic.basic-data.glue.editing",
+            "cubism.editor-history.semantic.basic-data.glue.tab-pos-on-canvas",
             "cubism.editor-model.drawable-source.invert-clipping-mask",
             "cubism.editor-model.art-mesh-source.class",
+            "cubism.editor-model.art-mesh-source.clip-guid-list",
             "cubism.editor-model.art-mesh-source.culling",
+            "cubism.editor-model.art-mesh-source.color-composition",
+            "cubism.editor-model.art-mesh-source.user-data",
             "cubism.editor-model.art-path-source.class",
             "cubism.editor-model.art-path-source.div-num",
             "cubism.editor-model.art-path-source.line-algorithm",
@@ -343,31 +368,106 @@ public final class EditorHistorySemanticSelectorContract {
             "cubism.editor-model.warp-source.class",
             "cubism.editor-model.warp-source.col",
             "cubism.editor-model.warp-source.row",
+            "cubism.editor-model.warp-source.quad-transform",
             "cubism.editor-model.rotation-source.class",
+            "cubism.editor-model.rotation-source.base-angle",
+            "cubism.editor-model.rotation-source.use-bone-ui",
+            "cubism.editor-model.rotation-source.handle-length-on-canvas",
+            "cubism.editor-model.rotation-source.circle-radius-on-canvas",
             "cubism.editor-model.part-source.class",
             "cubism.editor-model.part-source.id",
+            "cubism.editor-model.part-source.enable-draw-order-group",
+            "cubism.editor-model.part-source.default-order",
+            "cubism.editor-model.part-source.sketch",
+            "cubism.editor-model.part-source.edit-color",
             "cubism.editor-model.part-id.value",
             "cubism.editor-model.glue-source.class",
+            "cubism.editor-model.glue-source.target-art-mesh-a",
+            "cubism.editor-model.glue-source.target-art-mesh-b",
+            "cubism.editor-model.glue-source.bind-vertex-uids",
+            "cubism.editor-model.glue-source.weights",
+            "cubism.editor-model.glue-source.editing",
+            "cubism.editor-model.glue-source.tab-pos-on-canvas",
             "cubism.editor-model.parameter-controllable-source.id",
+            "cubism.editor-model.parameter-controllable-source.target-deformer-guid",
             "cubism.editor-model.parameter-controllable-source.local-name",
             "cubism.editor-model.parameter-controllable-source.visible",
             "cubism.editor-model.parameter-controllable-source.locked",
+            "cubism.editor-model.parameter-controllable-source.locked-in-hierarchy",
+            "cubism.editor-model.parameter-controllable-source.label-color",
+            "cubism.editor-model.label-color.label-type",
+            "cubism.editor-model.label-color.customized-color",
+            "cubism.editor-model.label-color.color",
+            "cubism.editor-model.color.red",
+            "cubism.editor-model.color.green",
+            "cubism.editor-model.color.blue",
+            "cubism.editor-model.color.alpha",
+            "cubism.editor-model.vector2.x",
+            "cubism.editor-model.vector2.y",
             "cubism.editor-model.id.value",
             "cubism.editor-model.guid.value");
+
+    /**
+     * Version-scoped optional basic-data selectors introduced in Cubism 5.0.05+, 5.2.00+, or 5.3.00+.
+     * Checked dynamically per field descriptor via {@code hasAlias} so Cubism 5.0.00+ stays authorized.
+     */
+    public static final Set<String> BASIC_DATA_OPTIONAL_VERSIONED_ALIASES = Set.of(
+            "cubism.editor-history.semantic.basic-data.locked-in-hierarchy",
+            "cubism.editor-history.semantic.basic-data.art-mesh.alpha-composition",
+            "cubism.editor-model.art-mesh-source.alpha-composition",
+            "cubism.editor-history.semantic.basic-data.part.use-offscreen",
+            "cubism.editor-history.semantic.basic-data.part.clip-guid-list",
+            "cubism.editor-history.semantic.basic-data.part.invert-clipping-mask",
+            "cubism.editor-history.semantic.basic-data.part.color-composition",
+            "cubism.editor-history.semantic.basic-data.part.color-overlap",
+            "cubism.editor-model.part-source.use-offscreen",
+            "cubism.editor-model.part-source.clip-guid-list",
+            "cubism.editor-model.part-source.invert-clipping-mask",
+            "cubism.editor-model.part-source.color-composition",
+            "cubism.editor-model.part-source.alpha-composition",
+            "cubism.editor-history.semantic.scene-basic-data.loop-motion-edit-assist",
+            "cubism.editor-model.scene-source.loop-motion-edit-assist");
 
     /** Required selectors for decoding {@code ArtPathBrush_forUndo} payloads. */
     public static final Set<String> ART_PATH_BRUSH_UNDO_REQUIRED_ALIASES = Set.of(
             "cubism.editor-history.semantic.art-path-brush-undo.class",
             "cubism.editor-history.semantic.art-path-brush-undo.original",
+            "cubism.editor-history.semantic.art-path-brush-undo.id",
             "cubism.editor-history.semantic.art-path-brush-undo.name",
             "cubism.editor-history.semantic.art-path-brush-undo.drawing-curve-type",
             "cubism.editor-history.semantic.art-path-brush-undo.width-coefficient",
+            "cubism.editor-history.semantic.art-path-brush-undo.texture-uv-data",
+            "cubism.editor-history.semantic.art-path-brush-undo.fix-width-data",
+            "cubism.editor-history.semantic.art-path-brush-undo.sprite-data",
+            "cubism.editor-history.semantic.art-path-brush-undo.texture-input",
             "cubism.editor-model.art-path-brush.class",
             "cubism.editor-model.art-path-brush.id",
             "cubism.editor-model.art-path-brush.guid",
             "cubism.editor-model.art-path-brush.name",
             "cubism.editor-model.art-path-brush.drawing-curve-type",
             "cubism.editor-model.art-path-brush.width-coefficient",
+            "cubism.editor-model.art-path-brush.texture-uv-data",
+            "cubism.editor-model.art-path-brush.fix-width-data",
+            "cubism.editor-model.art-path-brush.sprite-data",
+            "cubism.editor-model.art-path-brush.texture-input",
+            "cubism.editor-model.art-path-texture-uv-data.up",
+            "cubism.editor-model.art-path-texture-uv-data.up-inter",
+            "cubism.editor-model.art-path-texture-uv-data.center",
+            "cubism.editor-model.art-path-texture-uv-data.down-inter",
+            "cubism.editor-model.art-path-texture-uv-data.down",
+            "cubism.editor-model.art-path-texture-uv-data.in-start",
+            "cubism.editor-model.art-path-texture-uv-data.repeat-start",
+            "cubism.editor-model.art-path-texture-uv-data.repeat-end",
+            "cubism.editor-model.art-path-texture-uv-data.out-end",
+            "cubism.editor-model.art-path-fix-width-data.up-fixed-width",
+            "cubism.editor-model.art-path-fix-width-data.down-fixed-width",
+            "cubism.editor-model.art-path-sprite-data.density",
+            "cubism.editor-model.art-path-sprite-data.use-texture-magnification",
+            "cubism.editor-model.art-path-sprite-data.atlas-size-info",
+            "cubism.editor-model.art-path-sprite-data.atlas-uv-info",
+            "cubism.editor-model.art-path-brush-texture-input.texture-state",
+            "cubism.editor-model.art-path-brush-texture-input.color-composition",
+            "cubism.editor-model.art-path-brush-texture-input.inputs",
             "cubism.editor-model.id.value",
             "cubism.editor-model.guid.value");
 
@@ -377,8 +477,12 @@ public final class EditorHistorySemanticSelectorContract {
             "cubism.editor-history.semantic.scene-basic-data.original",
             "cubism.editor-history.semantic.scene-basic-data.scene-name",
             "cubism.editor-history.semantic.scene-basic-data.tag",
+            "cubism.editor-history.semantic.scene-basic-data.canvas",
+            "cubism.editor-history.semantic.scene-basic-data.marker",
             "cubism.editor-history.semantic.scene-basic-data.lock-marker",
+            "cubism.editor-history.semantic.scene-basic-data.onion-skin-marker",
             "cubism.editor-history.semantic.scene-basic-data.lock-onion-skin-marker",
+            "cubism.editor-history.semantic.scene-basic-data.movie-info",
             "cubism.editor-history.semantic.scene-basic-data.default-parameter-curve-type",
             "cubism.editor-history.semantic.scene-basic-data.default-part-curve-type",
             "cubism.editor-history.semantic.scene-basic-data.fix-aspect",
@@ -388,13 +492,32 @@ public final class EditorHistorySemanticSelectorContract {
             "cubism.editor-model.scene-source.guid",
             "cubism.editor-model.scene-source.scene-name",
             "cubism.editor-model.scene-source.tag",
+            "cubism.editor-model.scene-source.canvas",
+            "cubism.editor-model.scene-source.marker",
             "cubism.editor-model.scene-source.lock-marker",
+            "cubism.editor-model.scene-source.onion-skin-marker",
             "cubism.editor-model.scene-source.lock-onion-skin-marker",
+            "cubism.editor-model.scene-source.movie-info",
             "cubism.editor-model.scene-source.default-curve-type",
             "cubism.editor-model.scene-source.default-part-curve-type",
             "cubism.editor-model.scene-source.fix-aspect",
             "cubism.editor-model.scene-source.target-version",
             "cubism.editor-model.scene-source.export-motion-file",
+            "cubism.editor-model.image-canvas.width",
+            "cubism.editor-model.image-canvas.height",
+            "cubism.editor-model.image-canvas.background",
+            "cubism.editor-model.color.red",
+            "cubism.editor-model.color.green",
+            "cubism.editor-model.color.blue",
+            "cubism.editor-model.color.alpha",
+            "cubism.editor-model.movie-info.width",
+            "cubism.editor-model.movie-info.height",
+            "cubism.editor-model.movie-info.fps",
+            "cubism.editor-model.movie-info.start-frame",
+            "cubism.editor-model.movie-info.duration",
+            "cubism.editor-model.movie-info.workspace-start",
+            "cubism.editor-model.movie-info.workspace-end",
+            "cubism.editor-model.movie-info.loop-motion",
             "cubism.editor-model.guid.value");
 
     /** Required selectors for decoding {@code SceneSourceSelectionInfo_forUndo} payloads. */
@@ -440,6 +563,8 @@ public final class EditorHistorySemanticSelectorContract {
             "cubism.editor-history.semantic.track-basic-data.visible",
             "cubism.editor-history.semantic.track-basic-data.mute",
             "cubism.editor-history.semantic.track-basic-data.guide",
+            "cubism.editor-history.semantic.track-basic-data.user-data",
+            "cubism.editor-history.semantic.track-basic-data.start-frame",
             "cubism.editor-model.track-source.class",
             "cubism.editor-model.track-source.guid",
             "cubism.editor-model.track-source.name",
@@ -450,6 +575,9 @@ public final class EditorHistorySemanticSelectorContract {
             "cubism.editor-model.track-source.visible",
             "cubism.editor-model.track-source.mute",
             "cubism.editor-model.track-source.guide",
+            "cubism.editor-model.track-source.user-data",
+            "cubism.editor-model.sound-track.class",
+            "cubism.editor-model.sound-track.start-frame",
             "cubism.editor-model.guid.value");
 
     /** Required selectors for decoding {@code TrackFormAnimationData_forundo} payloads. */
@@ -477,12 +605,15 @@ public final class EditorHistorySemanticSelectorContract {
             "cubism.editor-history.semantic.basic-data.visible",
             "cubism.editor-history.semantic.basic-data.locked",
             "cubism.editor-history.semantic.basic-data.alias.class",
+            "cubism.editor-history.semantic.basic-data.alias.id",
+            "cubism.editor-history.semantic.basic-data.alias.clip-guid-list",
             "cubism.editor-history.semantic.basic-data.alias.reference-object-guid",
             "cubism.editor-history.semantic.basic-data.alias.use-offscreen",
             "cubism.editor-history.semantic.basic-data.alias.invert-clipping-mask",
             "cubism.editor-history.semantic.basic-data.alias.color-composition",
             "cubism.editor-history.semantic.basic-data.alias.alpha-composition",
             "cubism.editor-model.alias-source.class",
+            "cubism.editor-model.alias-source.clip-guid-list",
             "cubism.editor-model.alias-source.reference-object-guid",
             "cubism.editor-model.alias-source.use-offscreen",
             "cubism.editor-model.alias-source.invert-clipping-mask",
@@ -758,9 +889,19 @@ public final class EditorHistorySemanticSelectorContract {
             "cubism.editor-history.semantic.lambda-undo.class",
             "cubism.editor-history.semantic.lambda-undo.target-data");
 
+    /** Optional read-only closure metadata aliases for {@code LambdaUndo} passive classification. */
+    public static final Set<String> LAMBDA_UNDO_CLOSURE_ALIASES = Set.of(
+            "cubism.editor-history.semantic.lambda-undo.undo-func",
+            "cubism.editor-history.semantic.lambda-undo.redo-func");
+
     /** Required selector aliases for local simple undo history decoding. */
     public static final Set<String> LOCAL_SIMPLE_UNDO_REQUIRED_ALIASES =
             Set.of("cubism.editor-history.semantic.local-simple-undo.class");
+
+    /** Optional read-only closure metadata aliases for {@code UUUndo$LocalSimpleUndoImpl} passive classification. */
+    public static final Set<String> LOCAL_SIMPLE_UNDO_CLOSURE_ALIASES = Set.of(
+            "cubism.editor-history.semantic.local-simple-undo.on-undo",
+            "cubism.editor-history.semantic.local-simple-undo.on-redo");
 
     /** Required selector aliases for custom empty undo history decoding. */
     public static final Set<String> CUSTOM_EMPTY_UNDO_REQUIRED_ALIASES = Set.of(
@@ -845,6 +986,129 @@ public final class EditorHistorySemanticSelectorContract {
             "cubism.editor-history.semantic.track-basic-data.class",
             "cubism.editor-history.semantic.track-basic-data.original");
 
+    /** Required selector aliases for decoding Mesh Editor ({@code GEditableMesh2}, {@code EditMeshMemory}, {@code StrokeData}) domain history targets. */
+    public static final Set<String> MESH_EDITOR_DOMAIN_REQUIRED_ALIASES = Set.of(
+            "cubism.editor-model.editable-mesh.class",
+            "cubism.editor-model.editable-mesh.mesh-guid",
+            "cubism.editor-model.editable-mesh.point-count",
+            "cubism.editor-model.editable-mesh.points",
+            "cubism.editor-model.editable-mesh.edges",
+            "cubism.editor-model.editable-mesh.use-delaunay",
+            "cubism.editor-model.stroke-mesh-memory.class",
+            "cubism.editor-model.stroke-mesh-memory.target-meshes",
+            "cubism.editor-model.stroke-data.class",
+            "cubism.editor-model.stroke-data.stroked-paths",
+            "cubism.editor-model.stroke-data.merged-path",
+            "cubism.editor-model.stroke-data.weight-info",
+            "cubism.editor-model.guid.value");
+
+    /** Required selector aliases for decoding Modeling Guides ({@code CGuidesSetting}, {@code CGuide_Modeling}) domain history targets. */
+    public static final Set<String> MODELING_GUIDES_DOMAIN_REQUIRED_ALIASES = Set.of(
+            "cubism.editor-model.guides-setting.class",
+            "cubism.editor-model.guides-setting.guides-modeling",
+            "cubism.editor-model.guide-modeling.class",
+            "cubism.editor-model.guide-modeling.guid",
+            "cubism.editor-model.guide-modeling.position",
+            "cubism.editor-model.guide-modeling.memo",
+            "cubism.editor-model.guid.value");
+
+    /**
+     * Independently authorized Cubism 5.2.00+ Parameter Controller domain history selectors.
+     * Deliberately excluded from {@link #REQUIRED_ALIASES} so Cubism 5.0.00 through 5.1.03 remain
+     * authorized without Parameter Controller classes.
+     */
+    public static final Set<String> PARAMETER_CONTROLLER_DOMAIN_REQUIRED_ALIASES = Set.of(
+            "cubism.editor-model.param-ctrl-marker.class",
+            "cubism.editor-model.param-ctrl-marker.guid",
+            "cubism.editor-model.param-ctrl-marker.name",
+            "cubism.editor-model.param-ctrl-marker.stand-alone",
+            "cubism.editor-model.param-ctrl-marker.control-param-ids",
+            "cubism.editor-model.param-ctrl-marker.point-guids",
+            "cubism.editor-model.param-ctrl-calc-order-set.class",
+            "cubism.editor-model.param-ctrl-calc-order-set.list",
+            "cubism.editor-model.param-ctrl-target-assessor.class",
+            "cubism.editor-model.param-ctrl-target-assessor.owner-marker-guid",
+            "cubism.editor-model.param-ctrl-target-assessor.target-marker-guid",
+            "cubism.editor-model.param-ctrl-target-assessor.target-track-guid",
+            "cubism.editor-model.guid.value");
+
+    /** Required selector aliases for decoding Extended Interpolation extension domain history targets. */
+    public static final Set<String> EXTENDED_INTERPOLATION_DOMAIN_REQUIRED_ALIASES = Set.of(
+            "cubism.editor-model.extended-interpolation.class",
+            "cubism.editor-model.extended-interpolation.enabled",
+            "cubism.editor-model.extended-interpolation.forms",
+            "cubism.editor-model.extended-interpolation.morph-forms",
+            "cubism.editor-model.editable-mesh-extension.owner",
+            "cubism.editor-model.parameter-controllable-source.id",
+            "cubism.editor-model.id.value");
+
+    /** Required selector aliases for decoding Canvas ({@code CImageCanvas}) domain history targets. */
+    public static final Set<String> CANVAS_DOMAIN_REQUIRED_ALIASES = Set.of(
+            "cubism.editor-model.image-canvas.class",
+            "cubism.editor-model.image-canvas.width",
+            "cubism.editor-model.image-canvas.height");
+
+    /** Required selector aliases for decoding BlendShape constraint ({@code MorphTargetBlendWeightConstraintSet}) domain history targets. */
+    public static final Set<String> BLEND_SHAPE_CONSTRAINT_DOMAIN_REQUIRED_ALIASES = Set.of(
+            "cubism.editor-model.morph-constraints.class",
+            "cubism.editor-model.morph-constraints.owner",
+            "cubism.editor-model.morph-constraints.entries",
+            "cubism.editor-model.parameter-controllable-source.id",
+            "cubism.editor-model.id.value");
+
+    /** Required selector aliases for decoding ArtPath point-to-ArtMesh binding extension domain history targets. */
+    public static final Set<String> ART_PATH_BINDING_DOMAIN_REQUIRED_ALIASES = Set.of(
+            "cubism.editor-model.art-path-point-to-art-mesh-extension.class",
+            "cubism.editor-model.art-path-point-to-art-mesh-extension.bindings",
+            "cubism.editor-model.editable-mesh-extension.owner",
+            "cubism.editor-model.parameter-controllable-source.id",
+            "cubism.editor-model.id.value");
+
+    /** Required selector aliases for decoding Model Viewer ({@code ModelViewerSetting}) domain history targets. */
+    public static final Set<String> MODEL_VIEWER_DOMAIN_REQUIRED_ALIASES = Set.of(
+            "cubism.editor-model.model-viewer-setting.class",
+            "cubism.editor-model.official-export.track-cursor-settings");
+
+    /** Required selector aliases for decoding extended MotionSync (presets, post-processing, bake, temporary bindings) domain history targets. */
+    public static final Set<String> MOTION_SYNC_EXTENDED_DOMAIN_REQUIRED_ALIASES = Set.of(
+            "cubism.editor-model.motion-sync-preset-manager.class",
+            "cubism.editor-model.motion-sync-preset-manager.existed-preset-names",
+            "cubism.editor-model.motion-sync-preset-manager.has-customized-presets",
+            "cubism.editor-model.motion-sync-post-proc.class",
+            "cubism.editor-model.motion-sync-post-proc.blend-percentage",
+            "cubism.editor-model.motion-sync-post-proc.smooth-amount",
+            "cubism.editor-model.motion-sync-post-proc.sample-rate",
+            "cubism.editor-model.motion-sync-bake-setting.class",
+            "cubism.editor-model.motion-sync-bake-setting.making-curve",
+            "cubism.editor-model.motion-sync-bake-setting.adjust-tracks-len",
+            "cubism.editor-model.motion-sync-bake-setting.audio-level-limit",
+            "cubism.editor-model.motion-sync-bake-setting.mic-input",
+            "cubism.editor-model.motion-sync-bake-setting.audio-level-effect-ratio",
+            "cubism.editor-model.motion-sync-temp-setting-info.class",
+            "cubism.editor-model.motion-sync-temp-setting-info.track-id",
+            "cubism.editor-model.motion-sync-temp-setting-info.setting-id",
+            "cubism.editor-model.motion-sync-temp-setting-info.temporary",
+            "cubism.editor-model.guid.value",
+            "cubism.editor-model.id.value");
+
+    /** Required selector aliases for decoding texture atlas, model image, and PSD wrapper domain targets. */
+    public static final Set<String> TEXTURE_RESOURCES_DOMAIN_REQUIRED_ALIASES = Set.of(
+            "cubism.editor-model.texture-atlas.class",
+            "cubism.editor-model.texture-atlas.guid",
+            "cubism.editor-model.texture-atlas.name",
+            "cubism.editor-model.layered-image-wrapper.class",
+            "cubism.editor-model.layered-image-wrapper.image",
+            "cubism.editor-model.layered-image.guid",
+            "cubism.editor-model.layered-image.name",
+            "cubism.editor-model.layer-selector-map.class",
+            "cubism.editor-model.texture-input-model-image.class",
+            "cubism.editor-model.texture-input-model-image.model-image-guid",
+            "cubism.editor-model.model-image-filter-env.class",
+            "cubism.editor-model.model-image-filter-env.current-image-guid",
+            "cubism.editor-model.model-image.class",
+            "cubism.editor-model.model-image.guid",
+            "cubism.editor-model.model-image.name",
+            "cubism.editor-model.guid.value");
     /** Admission union: every decoder subset this capability can project. */
     public static final Set<String> REQUIRED_ALIASES = unionAll(
             GROUP_REQUIRED_ALIASES,
@@ -910,7 +1174,9 @@ public final class EditorHistorySemanticSelectorContract {
             ART_PATH_BRUSH_ADD_REMOVE_REQUIRED_ALIASES,
             EDITOR_EXTENSION_ADD_REMOVE_REQUIRED_ALIASES,
             LAMBDA_UNDO_REQUIRED_ALIASES,
+            LAMBDA_UNDO_CLOSURE_ALIASES,
             LOCAL_SIMPLE_UNDO_REQUIRED_ALIASES,
+            LOCAL_SIMPLE_UNDO_CLOSURE_ALIASES,
             CUSTOM_EMPTY_UNDO_REQUIRED_ALIASES,
             GENERIC_UNDOABLE_REQUIRED_ALIASES);
 

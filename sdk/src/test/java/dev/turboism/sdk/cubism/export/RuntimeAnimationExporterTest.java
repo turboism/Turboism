@@ -1406,6 +1406,323 @@ class RuntimeAnimationExporterTest {
         };
     }
 
+    @Test
+    void structuredValidationMatchesJsonValidateAcrossAllFiveFormatsAndEdgeCases() {
+        final AnimationScene scene = sampleScene();
+        final var settings = new RuntimeAnimationExportSettings(
+                "Matrix",
+                Set.of(RuntimeAnimationAssetKind.values()),
+                0.25,
+                0.5,
+                List.of(new RuntimeAnimationExportSettings.ExpressionParameter("ParamAngleX", 10.0, "Add")),
+                List.of(List.of(
+                        new RuntimeAnimationExportSettings.PosePart("PartArmLA", List.of("PartArmLA2")),
+                        new RuntimeAnimationExportSettings.PosePart("PartArmLB", List.of()))),
+                List.of(new RuntimeAnimationExportSettings.UserDataEntry("ArtMesh", "ArtMesh0", "blink")),
+                true,
+                Map.of("ParamAngleX", 0.15),
+                Map.of("ParamAngleX", 0.35),
+                List.of(new RuntimeAnimationExportSettings.MotionUserDataEvent(1.0, "Footstep")));
+
+        // 1. Valid documents for all 5 asset kinds pass both validateStructured and validate(kind, json)
+        for (RuntimeAnimationAsset asset : RuntimeAnimationExporter.export(scene, settings)) {
+            final Map<String, ?> parsed = Json.parseObject(asset.jsonContent());
+            assertDoesNotThrow(() -> RuntimeAnimationExporter.validateStructured(asset.kind(), parsed));
+            assertDoesNotThrow(() -> RuntimeAnimationExporter.validate(asset.kind(), asset.jsonContent()));
+        }
+
+        // 2. Invalid documents across all 5 asset kinds: both paths must reject
+        final List<Map.Entry<RuntimeAnimationAssetKind, Map<String, Object>>> invalidCases =
+                new java.util.ArrayList<>();
+
+        // MOTION3: non-finite segment value
+        final Map<String, Object> motionNonFinite = validMotion3Map();
+        ((List<Map<String, Object>>) motionNonFinite.get("Curves")).get(0).put("Segments", List.of(0.0, Double.NaN));
+        invalidCases.add(Map.entry(RuntimeAnimationAssetKind.MOTION3, motionNonFinite));
+
+        // MOTION3: negative fade-in time
+        final Map<String, Object> motionNegFade = validMotion3Map();
+        ((Map<String, Object>) motionNegFade.get("Meta")).put("FadeInTime", -0.1);
+        invalidCases.add(Map.entry(RuntimeAnimationAssetKind.MOTION3, motionNegFade));
+
+        // MOTION3: mismatched CurveCount
+        final Map<String, Object> motionBadCount = validMotion3Map();
+        ((Map<String, Object>) motionBadCount.get("Meta")).put("CurveCount", 2);
+        invalidCases.add(Map.entry(RuntimeAnimationAssetKind.MOTION3, motionBadCount));
+
+        // MOTION3: blank curve Id
+        final Map<String, Object> motionBlankId = validMotion3Map();
+        ((List<Map<String, Object>>) motionBlankId.get("Curves")).get(0).put("Id", "   ");
+        invalidCases.add(Map.entry(RuntimeAnimationAssetKind.MOTION3, motionBlankId));
+
+        // MOTION3: lone high surrogate in UserData Value
+        final Map<String, Object> motionSurrogate = validMotion3Map();
+        motionSurrogate.put("UserData", List.of(Map.of("Time", 0.5, "Value", "bad\uD800surrogate")));
+        invalidCases.add(Map.entry(RuntimeAnimationAssetKind.MOTION3, motionSurrogate));
+
+        // EXP3: invalid Blend mode
+        final Map<String, Object> expBadBlend = validExp3Map();
+        expBadBlend.put("Parameters", List.of(Map.of("Id", "ParamAngleX", "Value", 1.0, "Blend", "Screen")));
+        invalidCases.add(Map.entry(RuntimeAnimationAssetKind.EXP3, expBadBlend));
+
+        // EXP3: non-finite Value
+        final Map<String, Object> expNonFinite = validExp3Map();
+        expNonFinite.put(
+                "Parameters", List.of(Map.of("Id", "ParamAngleX", "Value", Double.POSITIVE_INFINITY, "Blend", "Add")));
+        invalidCases.add(Map.entry(RuntimeAnimationAssetKind.EXP3, expNonFinite));
+
+        // EXP3: negative FadeOutTime
+        final Map<String, Object> expNegFade = validExp3Map();
+        expNegFade.put("FadeOutTime", -1.0);
+        invalidCases.add(Map.entry(RuntimeAnimationAssetKind.EXP3, expNegFade));
+
+        // EXP3: lone low surrogate in Id
+        final Map<String, Object> expSurrogate = validExp3Map();
+        expSurrogate.put("Parameters", List.of(Map.of("Id", "Param\uDC00", "Value", 1.0, "Blend", "Add")));
+        invalidCases.add(Map.entry(RuntimeAnimationAssetKind.EXP3, expSurrogate));
+
+        // POSE3: blank Link entry
+        final Map<String, Object> poseBlankLink = validPose3Map();
+        poseBlankLink.put("Groups", List.of(List.of(Map.of("Id", "PartA", "Link", List.of(" ")))));
+        invalidCases.add(Map.entry(RuntimeAnimationAssetKind.POSE3, poseBlankLink));
+
+        // POSE3: negative FadeInTime
+        final Map<String, Object> poseNegFade = validPose3Map();
+        poseNegFade.put("FadeInTime", -0.25);
+        invalidCases.add(Map.entry(RuntimeAnimationAssetKind.POSE3, poseNegFade));
+
+        // POSE3: unpaired surrogate in Part Id
+        final Map<String, Object> poseSurrogate = validPose3Map();
+        poseSurrogate.put("Groups", List.of(List.of(Map.of("Id", "Part\uD800", "Link", List.of()))));
+        invalidCases.add(Map.entry(RuntimeAnimationAssetKind.POSE3, poseSurrogate));
+
+        // FADE: mismatched array lengths
+        final Map<String, Object> fadeMismatch = validFadeMap();
+        fadeMismatch.put("ParameterFadeOutTimes", List.of());
+        invalidCases.add(Map.entry(RuntimeAnimationAssetKind.FADE, fadeMismatch));
+
+        // FADE: negative per-parameter fade time
+        final Map<String, Object> fadeNegParam = validFadeMap();
+        fadeNegParam.put("ParameterFadeInTimes", List.of(-0.5));
+        invalidCases.add(Map.entry(RuntimeAnimationAssetKind.FADE, fadeNegParam));
+
+        // FADE: non-finite per-parameter fade time
+        final Map<String, Object> fadeInfParam = validFadeMap();
+        fadeInfParam.put("ParameterFadeOutTimes", List.of(Double.NEGATIVE_INFINITY));
+        invalidCases.add(Map.entry(RuntimeAnimationAssetKind.FADE, fadeInfParam));
+
+        // FADE: blank parameter ID
+        final Map<String, Object> fadeBlankId = validFadeMap();
+        fadeBlankId.put("ParameterIds", List.of(""));
+        invalidCases.add(Map.entry(RuntimeAnimationAssetKind.FADE, fadeBlankId));
+
+        // USERDATA3: mismatched UserDataCount
+        final Map<String, Object> udBadCount = validUserData3Map();
+        ((Map<String, Object>) udBadCount.get("Meta")).put("UserDataCount", 3);
+        invalidCases.add(Map.entry(RuntimeAnimationAssetKind.USERDATA3, udBadCount));
+
+        // USERDATA3: blank Target
+        final Map<String, Object> udBlankTarget = validUserData3Map();
+        udBlankTarget.put("UserData", List.of(Map.of("Target", " ", "Id", "ArtMesh0", "Value", "v")));
+        invalidCases.add(Map.entry(RuntimeAnimationAssetKind.USERDATA3, udBlankTarget));
+
+        // USERDATA3: unpaired surrogate in Value
+        final Map<String, Object> udSurrogate = validUserData3Map();
+        udSurrogate.put("UserData", List.of(Map.of("Target", "ArtMesh", "Id", "ArtMesh0", "Value", "x\uD83D")));
+        invalidCases.add(Map.entry(RuntimeAnimationAssetKind.USERDATA3, udSurrogate));
+
+        // Excessive nesting depth (> 64 levels)
+        Map<String, Object> deep = new java.util.LinkedHashMap<>();
+        deep.put("leaf", 1);
+        for (int i = 0; i < 66; i++) {
+            final Map<String, Object> wrapper = new java.util.LinkedHashMap<>();
+            wrapper.put("nested", deep);
+            deep = wrapper;
+        }
+        invalidCases.add(Map.entry(RuntimeAnimationAssetKind.EXP3, deep));
+
+        for (Map.Entry<RuntimeAnimationAssetKind, Map<String, Object>> testCase : invalidCases) {
+            final RuntimeAnimationAssetKind kind = testCase.getKey();
+            final Map<String, Object> doc = testCase.getValue();
+            assertThrows(
+                    IllegalArgumentException.class,
+                    () -> RuntimeAnimationExporter.validateStructured(kind, doc),
+                    "validateStructured must reject invalid " + kind + " document: " + doc);
+            assertThrows(
+                    IllegalArgumentException.class,
+                    () -> RuntimeAnimationExporter.validate(kind, Json.stringify(doc)),
+                    "validate(kind, Json.stringify(doc)) must also reject invalid " + kind + " document: " + doc);
+        }
+    }
+
+    @Test
+    void exportMotion3JsonTraversesSceneTracksOnlyOnceWhenCollectingTrackUserData() {
+        final java.util.concurrent.atomic.AtomicInteger tracksCalls = new java.util.concurrent.atomic.AtomicInteger();
+        final java.util.concurrent.atomic.AtomicInteger childrenCalls = new java.util.concurrent.atomic.AtomicInteger();
+        final AnimationAttribute attr = attribute(
+                "ParamAngleX",
+                "Angle X",
+                "attr-once",
+                Optional.of(new ParameterId("ParamAngleX")),
+                Optional.empty(),
+                List.of(AnimationKeyframe.scalar(0, 0.0), AnimationKeyframe.scalar(30, 10.0)));
+        final AnimationTrack childTrack = trackWith("child", List.of(attr), Map.of(15, "Step"));
+        final AnimationTrack countingParent = new AnimationTrack() {
+            @Override
+            public String guid() {
+                return "parent";
+            }
+
+            @Override
+            public String name() {
+                return "Parent";
+            }
+
+            @Override
+            public AnimationTrackKind kind() {
+                return AnimationTrackKind.GROUP;
+            }
+
+            @Override
+            public int startFrame() {
+                return 0;
+            }
+
+            @Override
+            public int durationFrames() {
+                return 60;
+            }
+
+            @Override
+            public List<Integer> keyframeFrames() {
+                return List.of();
+            }
+
+            @Override
+            public boolean visible() {
+                return true;
+            }
+
+            @Override
+            public boolean editable() {
+                return true;
+            }
+
+            @Override
+            public boolean muted() {
+                return false;
+            }
+
+            @Override
+            public boolean repeat() {
+                return false;
+            }
+
+            @Override
+            public List<AnimationAttribute> attributes() {
+                return List.of();
+            }
+
+            @Override
+            public List<AnimationTrack> children() {
+                childrenCalls.incrementAndGet();
+                return List.of(childTrack);
+            }
+
+            @Override
+            public Optional<String> linkedModelGuid() {
+                return Optional.empty();
+            }
+
+            @Override
+            public Optional<String> linkedSceneGuid() {
+                return Optional.empty();
+            }
+
+            @Override
+            public Map<Integer, String> userDataEvents() {
+                return Map.of();
+            }
+        };
+        final AnimationScene base = sceneWith(List.of(countingParent), 0, Map.of());
+        final AnimationScene countingScene = (AnimationScene) Proxy.newProxyInstance(
+                AnimationScene.class.getClassLoader(), new Class<?>[] {AnimationScene.class}, (proxy, method, args) -> {
+                    if ("tracks".equals(method.getName())) {
+                        tracksCalls.incrementAndGet();
+                    }
+                    return method.invoke(base, args);
+                });
+
+        final String json = RuntimeAnimationExporter.exportMotion3Json(
+                countingScene, RuntimeAnimationExportSettings.motionOnly("SinglePass"));
+        assertEquals(1, tracksCalls.get(), "exportMotion3Json must traverse scene.tracks() only once");
+        assertEquals(1, childrenCalls.get(), "exportMotion3Json must traverse track.children() only once");
+        final Map<String, ?> parsed = Json.parseObject(json);
+        assertEquals(1, ((List<?>) parsed.get("Curves")).size());
+        assertEquals(1, ((List<?>) parsed.get("UserData")).size());
+    }
+
+    private static Map<String, Object> validMotion3Map() {
+        final Map<String, Object> meta = new java.util.LinkedHashMap<>();
+        meta.put("Duration", 1.0);
+        meta.put("Fps", 30.0);
+        meta.put("Loop", false);
+        meta.put("AreBeziersRestricted", true);
+        meta.put("FadeInTime", 0.5);
+        meta.put("FadeOutTime", 0.5);
+        meta.put("CurveCount", 1);
+        meta.put("TotalSegmentCount", 1);
+        meta.put("TotalPointCount", 2);
+        final Map<String, Object> curve = new java.util.LinkedHashMap<>();
+        curve.put("Target", "Parameter");
+        curve.put("Id", "ParamAngleX");
+        curve.put("Segments", new java.util.ArrayList<>(List.of(0.0, 0.0, 0, 1.0, 10.0)));
+        final Map<String, Object> root = new java.util.LinkedHashMap<>();
+        root.put("Version", 3);
+        root.put("Meta", meta);
+        root.put("Curves", new java.util.ArrayList<>(List.of(curve)));
+        return root;
+    }
+
+    private static Map<String, Object> validExp3Map() {
+        final Map<String, Object> root = new java.util.LinkedHashMap<>();
+        root.put("Type", "Live2D Expression");
+        root.put("FadeInTime", 0.5);
+        root.put("FadeOutTime", 0.5);
+        root.put("Parameters", List.of(Map.of("Id", "ParamAngleX", "Value", 1.0, "Blend", "Add")));
+        return root;
+    }
+
+    private static Map<String, Object> validPose3Map() {
+        final Map<String, Object> root = new java.util.LinkedHashMap<>();
+        root.put("Type", "Live2D Pose");
+        root.put("FadeInTime", 0.5);
+        root.put("Groups", List.of(List.of(Map.of("Id", "PartArmLA", "Link", List.of("PartArmLA2")))));
+        return root;
+    }
+
+    private static Map<String, Object> validFadeMap() {
+        final Map<String, Object> root = new java.util.LinkedHashMap<>();
+        root.put("Version", 0);
+        root.put("FadeInTime", 0.5);
+        root.put("FadeOutTime", 0.5);
+        root.put("ParameterIds", List.of("ParamAngleX"));
+        root.put("ParameterFadeInTimes", List.of(0.25));
+        root.put("ParameterFadeOutTimes", List.of(0.25));
+        return root;
+    }
+
+    private static Map<String, Object> validUserData3Map() {
+        final Map<String, Object> meta = new java.util.LinkedHashMap<>();
+        meta.put("UserDataCount", 1);
+        meta.put("TotalUserDataSize", 5);
+        final Map<String, Object> root = new java.util.LinkedHashMap<>();
+        root.put("Version", 3);
+        root.put("Meta", meta);
+        root.put("UserData", List.of(Map.of("Target", "ArtMesh", "Id", "ArtMesh0", "Value", "blink")));
+        return root;
+    }
+
     private static Part part(final String id, final Optional<PartId> parentId) {
         return (Part) Proxy.newProxyInstance(
                 Part.class.getClassLoader(),

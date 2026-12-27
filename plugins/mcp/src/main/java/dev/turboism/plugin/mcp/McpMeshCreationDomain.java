@@ -43,12 +43,25 @@ final class McpMeshCreationDomain {
 
     McpToolCatalog tools() {
         var versions = ReviewedVersions.since("5.0.00").stream().sorted().toList();
+        final List<String> triangulationVersions =
+                McpVersionMatrix.capability("cubism.editor-model.source-triangulation.read");
+        final List<String> readVersions = McpVersionMatrix.capability("cubism.editor-model.objects.read");
         return McpToolCatalog.of(List.of(
                 McpRegisteredTool.typed(
                         McpMeshCreationSchemas.definition(TRIANGULATE),
                         McpOperationEffect.READ,
                         McpExecutionAffinity.UI_THREAD,
                         true,
+                        McpVersionSupport.exact(
+                                "cubism.editor-model.source-triangulation.read",
+                                triangulationVersions,
+                                List.of(McpVersionSupport.OperationSupport.available(
+                                        "triangulate",
+                                        McpOperationEffect.READ,
+                                        true,
+                                        McpVersionSupport.UndoVerification.NOT_APPLICABLE,
+                                        triangulationVersions,
+                                        "Previews source triangulation for ArtMesh creation geometry"))),
                         execution,
                         this::triangulate),
                 McpRegisteredTool.typed(
@@ -56,6 +69,16 @@ final class McpMeshCreationDomain {
                         McpOperationEffect.READ,
                         McpExecutionAffinity.UI_THREAD,
                         true,
+                        McpVersionSupport.exact(
+                                "cubism.editor-model.objects.read",
+                                readVersions,
+                                List.of(McpVersionSupport.OperationSupport.available(
+                                        "plan",
+                                        McpOperationEffect.READ,
+                                        true,
+                                        McpVersionSupport.UndoVerification.NOT_APPLICABLE,
+                                        readVersions,
+                                        "Plans source ArtMesh creation against the active model snapshot"))),
                         execution,
                         this::plan),
                 McpRegisteredTool.typed(
@@ -81,6 +104,16 @@ final class McpMeshCreationDomain {
                         McpOperationEffect.READ,
                         McpExecutionAffinity.DIRECT,
                         true,
+                        McpVersionSupport.exact(
+                                "cubism.editor-model.objects.read",
+                                readVersions,
+                                List.of(McpVersionSupport.OperationSupport.available(
+                                        "result",
+                                        McpOperationEffect.READ,
+                                        true,
+                                        McpVersionSupport.UndoVerification.NOT_APPLICABLE,
+                                        readVersions,
+                                        "Reads status and summary for a mesh creation operation"))),
                         execution,
                         this::result)));
     }

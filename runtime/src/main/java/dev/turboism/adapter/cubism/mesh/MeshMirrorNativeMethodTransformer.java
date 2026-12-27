@@ -222,10 +222,21 @@ public final class MeshMirrorNativeMethodTransformer implements ClassFileTransfo
                                                 && callName.equals(legacy.callMethod())
                                                 && callDescriptor.equals(legacy.callDescriptor())) {
                                             if (legacyAxisCalls[0] == legacy.callOrdinal()) {
-                                                // The stack already carries the draw operands; the
-                                                // bridge redraws the custom axis or runs the native
-                                                // call reflectively. Any other matching call belongs
-                                                // to a different guide and is left untouched.
+                                                // The stack already carries the 8 draw operands. Gate
+                                                // with a zero-reflection bridge check so disabled or
+                                                // unrotated-without-handles frames jump directly to
+                                                // the native INVOKESTATIC instruction with zero
+                                                // reflection and zero boxing.
+                                                final org.objectweb.asm.Label nativeCall =
+                                                        new org.objectweb.asm.Label();
+                                                final org.objectweb.asm.Label afterCall = new org.objectweb.asm.Label();
+                                                visitMethodInsn(
+                                                        Opcodes.INVOKESTATIC,
+                                                        BRIDGE,
+                                                        "isLegacyAxisOverrideActive",
+                                                        "()Z",
+                                                        false);
+                                                visitJumpInsn(Opcodes.IFEQ, nativeCall);
                                                 visitMethodInsn(
                                                         Opcodes.INVOKESTATIC,
                                                         BRIDGE,
@@ -234,6 +245,11 @@ public final class MeshMirrorNativeMethodTransformer implements ClassFileTransfo
                                                                 + "Ljava/lang/Object;Ljava/lang/Object;"
                                                                 + "FFILjava/lang/Object;)V",
                                                         false);
+                                                visitJumpInsn(Opcodes.GOTO, afterCall);
+                                                visitLabel(nativeCall);
+                                                super.visitMethodInsn(
+                                                        callOpcode, callOwner, callName, callDescriptor, isInterface);
+                                                visitLabel(afterCall);
                                                 legacyAxisInjected[0] = true;
                                                 legacyAxisCalls[0]++;
                                                 return;

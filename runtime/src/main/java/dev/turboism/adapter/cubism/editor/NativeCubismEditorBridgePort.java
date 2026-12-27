@@ -1,6 +1,16 @@
 package dev.turboism.adapter.cubism.editor;
 
 import dev.turboism.adapter.cubism.CubismEditorBridgePort;
+import dev.turboism.adapter.cubism.editor.ow.NativeExpressionPoseBridge;
+import dev.turboism.adapter.cubism.editor.ow.NativeMotionSyncServiceBridge;
+import dev.turboism.adapter.cubism.editor.ow.NativeOwDiagnosticsBridge;
+import dev.turboism.adapter.cubism.editor.ow.NativeOwHitAreaBridge;
+import dev.turboism.adapter.cubism.editor.ow.NativeOwModelSettingsBridge;
+import dev.turboism.adapter.cubism.editor.ow.NativeOwMotionBridge;
+import dev.turboism.adapter.cubism.editor.ow.NativeOwPreviewBridge;
+import dev.turboism.adapter.cubism.editor.ow.NativeOwProjectBridge;
+import dev.turboism.adapter.cubism.editor.ow.NativeOwUserDataBridge;
+import dev.turboism.adapter.cubism.editor.physics.NativePhysicsSimulatorBridge;
 import dev.turboism.sdk.cubism.animation.AnimationParameterBookmarkService;
 import dev.turboism.sdk.cubism.expressionpose.NativeExpressionPoseService;
 import dev.turboism.sdk.cubism.model.CubismModel;

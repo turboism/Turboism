@@ -5,6 +5,7 @@ import dev.turboism.core.archive.ArchivePathPolicy;
 import dev.turboism.core.archive.ArchivePaths;
 import dev.turboism.core.archive.ArchiveStructureException;
 import dev.turboism.core.archive.StrictZipArchive;
+import dev.turboism.core.descriptor.CubismVersionSidecar;
 import dev.turboism.core.io.Sha256;
 import dev.turboism.core.plugin.PluginJarContract;
 import dev.turboism.core.version.VersionRange;
@@ -150,8 +151,14 @@ final class PythonPluginZipInstaller {
                         "PLUGIN_META_BAD_VERSION_RANGE",
                         "Invalid turboismApi version range: " + descriptor.turboismApi());
             }
+            final CubismVersionSidecar.Read cubismSidecar = evaluateSidecar(scanned, descriptor.id());
             return InspectionResult.valid(new ValidatedPythonZip(
-                    descriptor, manifest.requiresPython(), descriptorSha256, zipDigest.sha256, zipDigest.size));
+                    descriptor,
+                    manifest.requiresPython(),
+                    descriptorSha256,
+                    zipDigest.sha256,
+                    zipDigest.size,
+                    cubismSidecar));
         } catch (ArchiveStructureException invalid) {
             return InspectionResult.rejected("PYTHON_PLUGIN_ZIP_INVALID", archiveFailureMessage(invalid));
         } catch (IllegalArgumentException invalid) {
@@ -444,6 +451,8 @@ final class PythonPluginZipInstaller {
                 }
             }
             final Optional<String> readme = includeDetails ? readReadme(normalized, locale) : Optional.empty();
+            final Optional<CorePluginManagement.CubismCompatibility> cubismCompatibility =
+                    includeDetails ? readCubismCompatibility(parent, normalized, d.id()) : Optional.empty();
             return Optional.of(new PluginArchiveMetadata(
                     d.id(),
                     displayName,
@@ -485,7 +494,7 @@ final class PythonPluginZipInstaller {
                             .toList(),
                     readme,
                     d.hotReload(),
-                    Optional.empty()));
+                    cubismCompatibility));
         } catch (IOException | RuntimeException failure) {
             return Optional.empty();
         }
@@ -495,6 +504,7 @@ final class PythonPluginZipInstaller {
         final Set<String> filePaths = new HashSet<>();
         final Set<String> directoryPaths = new HashSet<>();
         final Map<String, StrictZipArchive.Entry> manifestCandidates = new HashMap<>();
+        final Map<String, StrictZipArchive.Entry> sidecarCandidates = new HashMap<>();
 
         for (final StrictZipArchive.Entry entry : archive.entries()) {
             final String normalizedPath = entry.directory() && entry.name().endsWith("/")
@@ -515,8 +525,10 @@ final class PythonPluginZipInstaller {
             }
             addAncestorDirectories(normalizedPath, directoryPaths, filePaths, entry.name());
             filePaths.add(normalizedPath);
-            if (isManifestCandidatePath(normalizedPath)) {
+            if (isRootOrSingleFolderCandidatePath(normalizedPath, PythonPluginManifestReader.MANIFEST_FILE)) {
                 manifestCandidates.put(normalizedPath, entry);
+            } else if (isRootOrSingleFolderCandidatePath(normalizedPath, CubismVersionSidecar.PYTHON_ENTRY)) {
+                sidecarCandidates.put(normalizedPath, entry);
             }
             archive.consume(entry, null);
         }
@@ -539,6 +551,25 @@ final class PythonPluginZipInstaller {
             throw exception;
         }
 
+        final String sidecarKey = rootPrefix + CubismVersionSidecar.PYTHON_ENTRY;
+        final StrictZipArchive.Entry sidecarEntry = sidecarCandidates.get(sidecarKey);
+        byte[] sidecarBytes = null;
+        boolean sidecarTooLarge = false;
+        boolean sidecarUnreadable = false;
+        if (sidecarEntry != null) {
+            try {
+                sidecarBytes = archive.readBytes(sidecarEntry, CubismVersionSidecar.MAX_SIDECAR_BYTES);
+            } catch (ArchiveStructureException exception) {
+                if ("ARCHIVE_ENTRY_TOO_LARGE".equals(exception.code())) {
+                    sidecarTooLarge = true;
+                } else {
+                    throw exception;
+                }
+            }
+        } else if (directoryPaths.contains(sidecarKey)) {
+            sidecarUnreadable = true;
+        }
+
         final Set<String> relativeFiles = new HashSet<>();
         for (String path : filePaths) {
             if (rootPrefix.isEmpty()) {
@@ -558,7 +589,38 @@ final class PythonPluginZipInstaller {
                 }
             }
         }
-        return new ScannedZip(rootPrefix, manifestBytes, relativeFiles, relativeDirectories);
+        return new ScannedZip(
+                rootPrefix,
+                manifestBytes,
+                relativeFiles,
+                relativeDirectories,
+                sidecarBytes,
+                sidecarTooLarge,
+                sidecarUnreadable);
+    }
+
+    private static CubismVersionSidecar.Read evaluateSidecar(final ScannedZip scanned, final String pluginId) {
+        if (scanned.sidecarTooLarge()) {
+            return new CubismVersionSidecar.Read.Malformed(
+                    "CUBISM_SIDECAR_TOO_LARGE", "sidecar exceeds " + CubismVersionSidecar.MAX_SIDECAR_BYTES + " bytes");
+        }
+        if (scanned.sidecarUnreadable()) {
+            return new CubismVersionSidecar.Read.Malformed(
+                    "CUBISM_SIDECAR_UNREADABLE", "sidecar entry is not a regular file");
+        }
+        return CubismVersionSidecar.read(scanned.sidecarBytes(), pluginId);
+    }
+
+    private static Optional<CorePluginManagement.CubismCompatibility> readCubismCompatibility(
+            final Path confinementRoot, final Path pluginDir, final String pluginId) {
+        if (CubismVersionSidecar.read(confinementRoot, pluginDir, pluginId)
+                instanceof CubismVersionSidecar.Read.Declared declared) {
+            return Optional.of(new CorePluginManagement.CubismCompatibility(
+                    declared.declaration().supportedVersions(),
+                    declared.declaration().fullFeatureVersions()));
+        }
+        // Optional display metadata must not hide an otherwise readable installed plugin.
+        return Optional.empty();
     }
 
     private static String archiveFailureMessage(final ArchiveStructureException exception) {
@@ -593,14 +655,14 @@ final class PythonPluginZipInstaller {
         }
     }
 
-    private static boolean isManifestCandidatePath(final String normalizedPath) {
-        if (PythonPluginManifestReader.MANIFEST_FILE.equals(normalizedPath)) {
+    private static boolean isRootOrSingleFolderCandidatePath(final String normalizedPath, final String fileName) {
+        if (fileName.equals(normalizedPath)) {
             return true;
         }
         final int slash = normalizedPath.indexOf('/');
         return slash > 0
                 && normalizedPath.indexOf('/', slash + 1) < 0
-                && PythonPluginManifestReader.MANIFEST_FILE.equals(normalizedPath.substring(slash + 1));
+                && fileName.equals(normalizedPath.substring(slash + 1));
     }
 
     private static String resolveRootPrefixInMemory(final Set<String> filePaths, final Set<String> directoryPaths) {
@@ -763,7 +825,13 @@ final class PythonPluginZipInstaller {
     }
 
     private record ScannedZip(
-            String rootPrefix, byte[] manifestBytes, Set<String> relativeFiles, Set<String> relativeDirectories) {}
+            String rootPrefix,
+            byte[] manifestBytes,
+            Set<String> relativeFiles,
+            Set<String> relativeDirectories,
+            byte[] sidecarBytes,
+            boolean sidecarTooLarge,
+            boolean sidecarUnreadable) {}
 
     private record Digest(String sha256, long size) {}
 
@@ -772,7 +840,12 @@ final class PythonPluginZipInstaller {
             Optional<String> requiresPython,
             String descriptorSha256,
             String zipSha256,
-            long zipSize) {}
+            long zipSize,
+            CubismVersionSidecar.Read cubismSidecar) {
+        ValidatedPythonZip {
+            Objects.requireNonNull(cubismSidecar, "cubismSidecar");
+        }
+    }
 
     record InspectionResult(boolean valid, String code, String message, ValidatedPythonZip value) {
         static InspectionResult valid(final ValidatedPythonZip value) {

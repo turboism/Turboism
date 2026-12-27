@@ -87,6 +87,8 @@ final class MirrorRelationCoordinatorTest {
         };
 
         final Registration relReg = coordinator.activateRelation("dev.turboism.plugin.mirror-relation", def, listener);
+        assertTrue(coordinator.hasAnyRelations());
+        assertTrue(coordinator.hasAnyEnabledRelations());
         assertEquals(1, coordinator.listRelations("model-1").size());
         assertEquals(1, coordinator.enabledRelations("model-1").size());
 
@@ -107,19 +109,36 @@ final class MirrorRelationCoordinatorTest {
 
         // Updating enabled=false pauses live sync without unbinding.
         coordinator.updateRelation("dev.turboism.plugin.mirror-relation", def.withEnabled(false));
+        assertTrue(coordinator.hasAnyRelations());
+        assertEquals(false, coordinator.hasAnyEnabledRelations());
         assertEquals(1, coordinator.listRelations("model-1").size());
         assertTrue(coordinator.enabledRelations("model-1").isEmpty());
 
         // Unbinding via registration removes only the relation.
         relReg.close();
+        assertEquals(false, coordinator.hasAnyRelations());
+        assertEquals(false, coordinator.hasAnyEnabledRelations());
         assertTrue(coordinator.listRelations("model-1").isEmpty());
 
         // Plugin cleanup clears all remaining plugin-owned relations.
         coordinator.activateRelation("dev.turboism.plugin.mirror-relation", def, listener);
+        assertTrue(coordinator.hasAnyRelations());
+        assertTrue(coordinator.hasAnyEnabledRelations());
         coordinator.clearPlugin("dev.turboism.plugin.mirror-relation");
+        assertEquals(false, coordinator.hasAnyRelations());
+        assertEquals(false, coordinator.hasAnyEnabledRelations());
         assertTrue(coordinator.listRelations("model-1").isEmpty());
 
+        // removeModel and close also reset fast-path flags.
+        coordinator.activateRelation("dev.turboism.plugin.mirror-relation", def, listener);
+        coordinator.removeModel("model-1");
+        assertEquals(false, coordinator.hasAnyRelations());
+        assertEquals(false, coordinator.hasAnyEnabledRelations());
+
+        coordinator.activateRelation("dev.turboism.plugin.mirror-relation", def, listener);
         coordinator.close();
+        assertEquals(false, coordinator.hasAnyRelations());
+        assertEquals(false, coordinator.hasAnyEnabledRelations());
     }
 
     @Test

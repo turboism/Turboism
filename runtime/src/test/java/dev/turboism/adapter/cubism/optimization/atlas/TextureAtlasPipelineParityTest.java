@@ -400,10 +400,9 @@ final class TextureAtlasPipelineParityTest {
 
     @Test
     void uiListDelegateBindsCleanlyAcrossHostVersions() throws Exception {
-        final Path jar5000 = hostJar("5.0.00");
-        final Path jar5304 = hostJar("5.3.04");
-        Assumptions.assumeTrue(Files.isRegularFile(jar5000) && Files.isRegularFile(jar5304));
-        for (final Path jarPath : List.of(jar5000, jar5304)) {
+        final List<Path> jars = allAvailableHostJars();
+        Assumptions.assumeFalse(jars.isEmpty(), "Host artifacts directory is absent");
+        for (final Path jarPath : jars) {
             try (IsolatedJarLoader patchedLoader =
                     new IsolatedJarLoader(jarPath, new TextureAtlasUiListTransformer())) {
                 final Class<?> listClass =
@@ -415,6 +414,408 @@ final class TextureAtlasPipelineParityTest {
             }
         }
     }
+
+    @Test
+    void uiListUpdateMatchesNativeAcrossAllModesAndShortCircuitsPartFiltering() throws Exception {
+        final Path jar5000 = hostJar("5.0.00");
+        final Path jar5304 = hostJar("5.3.04");
+        Assumptions.assumeTrue(Files.isRegularFile(jar5000) && Files.isRegularFile(jar5304));
+
+        // 5.0.00 has no filterByParts field: verify all 5 filter modes match native updateList().
+        verifyUiListParityOnJar(jar5000, false);
+
+        // 5.3.04 has filterByParts field: verify all 5 filter modes for null, empty, and non-empty part filters,
+        // and verify short-circuiting skips getAllArtMeshes() when filterParts is null or empty.
+        verifyUiListParityOnJar(jar5304, true);
+    }
+
+    private static void verifyUiListParityOnJar(final Path jarPath, final boolean hasPartFilter) throws Exception {
+        final UUID imgUsedSelectedId = UUID.fromString("00000000-0000-0000-0000-000000000001");
+        final UUID imgUsedUnselectedId = UUID.fromString("00000000-0000-0000-0000-000000000002");
+        final UUID imgUnusedVisibleId = UUID.fromString("00000000-0000-0000-0000-000000000003");
+        final UUID imgUnusedHiddenId = UUID.fromString("00000000-0000-0000-0000-000000000004");
+        final UUID partAId = UUID.fromString("00000000-0000-0000-0000-0000000000a1");
+        final UUID partBId = UUID.fromString("00000000-0000-0000-0000-0000000000b2");
+        final List<UUID> imageOrder =
+                List.of(imgUsedSelectedId, imgUsedUnselectedId, imgUnusedVisibleId, imgUnusedHiddenId);
+
+        final List<String> imageNames = List.of("img-0", "img-1", "img-2", "img-3");
+
+        try (IsolatedJarLoader nativeLoader = new IsolatedJarLoader(jarPath, stripArtMeshStaticInit(null));
+                IsolatedJarLoader patchedLoader =
+                        new IsolatedJarLoader(jarPath, stripArtMeshStaticInit(new TextureAtlasUiListTransformer()))) {
+            final UiListFixture nativeFixture = buildUiListFixture(nativeLoader, imageOrder, partAId, partBId);
+            final UiListFixture patchedFixture = buildUiListFixture(patchedLoader, imageOrder, partAId, partBId);
+
+            assertEquals(hasPartFilter, nativeFixture.filterByPartsField() != null);
+            assertEquals(hasPartFilter, patchedFixture.filterByPartsField() != null);
+
+            final List<List<UUID>> partFilterCases =
+                    hasPartFilter ? List.of(List.of(), List.of(partAId), List.of(partBId)) : List.of();
+
+            // Always test null filterByParts (or no-filterByParts on 5.0.00).
+            verifyAllModesParity(nativeFixture, patchedFixture, null);
+            for (final List<UUID> filterCase : partFilterCases) {
+                verifyAllModesParity(nativeFixture, patchedFixture, filterCase);
+            }
+
+            if (hasPartFilter) {
+                // Break CModelSource.drawableSourceSet so any call to getAllArtMeshes() throws NPE.
+                findDeclaredField(patchedFixture.modelSource().getClass(), "drawableSourceSet")
+                        .set(patchedFixture.modelSource(), null);
+
+                // Select CASE_ALL (first mode enum value whose switchMap entry is 1).
+                final Object caseAllMode = findModeEnum(patchedFixture, 1);
+                setComboMode(patchedFixture, caseAllMode);
+
+                // filterParts == null must short-circuit without calling getAllArtMeshes().
+                patchedFixture.filterByPartsField().set(patchedFixture.listWidget(), null);
+                assertTrue(
+                        TextureAtlasUiListDelegate.tryUpdateList(patchedFixture.listWidget()),
+                        "Null filterByParts must short-circuit without invoking getAllArtMeshes()");
+                assertEquals(imageNames, readDisplayedImageNames(patchedFixture));
+
+                // Empty filterParts must short-circuit to empty list without calling getAllArtMeshes().
+                patchedFixture.filterByPartsField().set(patchedFixture.listWidget(), List.of());
+                assertTrue(
+                        TextureAtlasUiListDelegate.tryUpdateList(patchedFixture.listWidget()),
+                        "Empty filterByParts must short-circuit without invoking getAllArtMeshes()");
+                assertEquals(List.of(), readDisplayedImageNames(patchedFixture));
+
+                // Non-empty filterParts requires getAllArtMeshes(), so broken drawableSourceSet must trigger fallback.
+                patchedFixture
+                        .filterByPartsField()
+                        .set(
+                                patchedFixture.listWidget(),
+                                List.of(patchedFixture.partGuids().get(partAId)));
+                assertFalse(
+                        TextureAtlasUiListDelegate.tryUpdateList(patchedFixture.listWidget()),
+                        "Non-empty filterByParts must fall back cleanly when getAllArtMeshes() fails");
+            }
+        }
+    }
+
+    private static void verifyAllModesParity(
+            final UiListFixture nativeFixture, final UiListFixture patchedFixture, final List<UUID> partFilterIds)
+            throws Exception {
+        if (nativeFixture.filterByPartsField() != null) {
+            nativeFixture
+                    .filterByPartsField()
+                    .set(nativeFixture.listWidget(), toPartGuidList(nativeFixture, partFilterIds));
+            patchedFixture
+                    .filterByPartsField()
+                    .set(patchedFixture.listWidget(), toPartGuidList(patchedFixture, partFilterIds));
+        }
+
+        final Object[] nativeModes = nativeFixture.modeEnumValues();
+        final Object[] patchedModes = patchedFixture.modeEnumValues();
+        assertEquals(5, nativeModes.length, "Expected 5 filter modes on TAE_ModelImageList$b");
+        assertEquals(nativeModes.length, patchedModes.length);
+
+        for (int i = 0; i < nativeModes.length; i++) {
+            setComboMode(nativeFixture, nativeModes[i]);
+            setComboMode(patchedFixture, patchedModes[i]);
+
+            nativeFixture.listWidget().getClass().getMethod("updateList").invoke(nativeFixture.listWidget());
+            assertTrue(
+                    TextureAtlasUiListDelegate.tryUpdateList(patchedFixture.listWidget()),
+                    "Delegate updateList failed for mode " + patchedModes[i] + " filter=" + partFilterIds);
+
+            final List<String> expected = readDisplayedImageNames(nativeFixture);
+            final List<String> actual = readDisplayedImageNames(patchedFixture);
+            assertEquals(
+                    expected,
+                    actual,
+                    "Displayed items diverged for mode " + patchedModes[i] + " filter=" + partFilterIds);
+            if (partFilterIds == null) {
+                assertFalse(expected.isEmpty(), "Fixture should produce non-empty items for mode " + patchedModes[i]);
+            } else if (partFilterIds.isEmpty()) {
+                assertTrue(expected.isEmpty(), "Empty part filter must produce empty list for mode " + patchedModes[i]);
+            }
+        }
+    }
+
+    private static List<Object> toPartGuidList(final UiListFixture fixture, final List<UUID> ids) {
+        if (ids == null) {
+            return null;
+        }
+        final List<Object> out = new ArrayList<>(ids.size());
+        for (final UUID id : ids) {
+            out.add(fixture.partGuids().get(id));
+        }
+        return out;
+    }
+
+    private static Object findModeEnum(final UiListFixture fixture, final int switchCase) throws Exception {
+        final Class<?> switchClass = fixture.loader()
+                .loadClass("com.live2d.cubism.doc.modeling.ui.atlasEditor.modelImageList.TAE_ModelImageList$e");
+        final int[] switchMap = (int[]) findDeclaredField(switchClass, "a").get(null);
+        for (final Object mode : fixture.modeEnumValues()) {
+            if (switchMap[((Enum<?>) mode).ordinal()] == switchCase) {
+                return mode;
+            }
+        }
+        throw new IllegalStateException("No mode enum for switch case " + switchCase);
+    }
+
+    private static void setComboMode(final UiListFixture fixture, final Object mode) throws Exception {
+        EventQueue.invokeAndWait(() -> {
+            try {
+                fixture.comboBox()
+                        .getClass()
+                        .getMethod("setSelectedItem", Object.class)
+                        .invoke(fixture.comboBox(), mode);
+            } catch (Exception failure) {
+                throw new RuntimeException(failure);
+            }
+        });
+    }
+
+    private static List<String> readDisplayedImageNames(final UiListFixture fixture) throws Exception {
+        final Object jList =
+                fixture.listControl().getClass().getMethod("getJList").invoke(fixture.listControl());
+        final javax.swing.ListModel<?> listModel = (javax.swing.ListModel<?>)
+                jList.getClass().getMethod("getModel").invoke(jList);
+        final int size = listModel.getSize();
+        final List<String> names = new ArrayList<>(size);
+        for (int i = 0; i < size; i++) {
+            final Object item = listModel.getElementAt(i);
+            final Object modelImage = item.getClass().getMethod("a").invoke(item);
+            names.add((String) modelImage.getClass().getMethod("getName").invoke(modelImage));
+        }
+        return names;
+    }
+
+    private static UiListFixture buildUiListFixture(
+            final ClassLoader loader, final List<UUID> imageOrder, final UUID partAId, final UUID partBId)
+            throws Exception {
+        final Class<?> listClass =
+                loader.loadClass("com.live2d.cubism.doc.modeling.ui.atlasEditor.modelImageList.TAE_ModelImageList");
+        final Class<?> modeEnumClass =
+                loader.loadClass("com.live2d.cubism.doc.modeling.ui.atlasEditor.modelImageList.TAE_ModelImageList$b");
+        final Class<?> itemClass =
+                loader.loadClass("com.live2d.cubism.doc.modeling.ui.atlasEditor.modelImageList.TAE_ModelImageList$d");
+        final Class<?> dataModelClass =
+                loader.loadClass("com.live2d.cubism.doc.modeling.ui.atlasEditor.impl.TAE_DataModel");
+        final Class<?> editLayerClass =
+                loader.loadClass("com.live2d.cubism.doc.modeling.ui.atlasEditor.impl.TAE__EditLayer_ModelImage");
+        final Class<?> containerLayerClass = loader.loadClass("jp.noids.design.layer.core.ContainerLayer");
+        final Class<?> iLayerClass = loader.loadClass("jp.noids.design.layer.core.ILayer");
+        final Class<?> selectionMgrClass = loader.loadClass("jp.noids.framework.f.f");
+        final Class<?> layerSelectionClass = loader.loadClass("jp.noids.design.layer.c.b");
+        final Class<?> selectorIdClass = loader.loadClass("jp.noids.framework.ID$Selector");
+        final Class<?> selectorBaseClass = loader.loadClass("jp.noids.framework.f.b");
+        final Class<?> modelSourceClass = loader.loadClass("com.live2d.cubism.doc.model.CModelSource");
+        final Class<?> modelImageClass = loader.loadClass("com.live2d.cubism.doc.model.texture.modelImage.CModelImage");
+        final Class<?> guidClass = loader.loadClass("com.live2d.type.CModelImageGuid");
+        final Class<?> partGuidClass = loader.loadClass("com.live2d.type.CPartGuid");
+        final Class<?> artMeshClass = loader.loadClass("com.live2d.cubism.doc.model.drawable.artMesh.CArtMeshSource");
+        final Class<?> texExtClass =
+                loader.loadClass("com.live2d.cubism.doc.model.extension.textureInput.CTextureInputExtension");
+        final Class<?> texInputModelImgClass =
+                loader.loadClass("com.live2d.cubism.doc.model.extension.textureInput.CTextureInput_ModelImage");
+        final Class<?> comboClass = loader.loadClass("com.live2d.ui.control.CComboBox");
+        final Class<?> cListClass = loader.loadClass("com.live2d.ui.control.CList");
+
+        final Object modelSource = modelSourceClass.getConstructor().newInstance();
+        final Object textureManager =
+                modelSourceClass.getMethod("getTextureManager").invoke(modelSource);
+        findDeclaredField(textureManager.getClass(), "_modelSource").set(textureManager, modelSource);
+        final Object drawableSourceSet =
+                findDeclaredField(modelSourceClass, "drawableSourceSet").get(modelSource);
+        @SuppressWarnings("unchecked")
+        final List<Object> drawableSources = (List<Object>)
+                findDeclaredField(drawableSourceSet.getClass(), "_sources").get(drawableSourceSet);
+
+        final Object partAGuid = partGuidClass.getConstructor(UUID.class).newInstance(partAId);
+        final Object partBGuid = partGuidClass.getConstructor(UUID.class).newInstance(partBId);
+        final Map<UUID, Object> partGuids = Map.of(partAId, partAGuid, partBId, partBGuid);
+
+        final List<Object> modelImages = new ArrayList<>();
+        final ArrayList<Object> listItems = new ArrayList<>();
+        final HashMap<Object, java.util.HashSet<Object>> drawableMap = new HashMap<>();
+
+        for (int i = 0; i < imageOrder.size(); i++) {
+            final UUID uuid = imageOrder.get(i);
+            final Object guid = guidClass.getConstructor(UUID.class).newInstance(uuid);
+            final Object modelImage = allocateInstance(modelImageClass);
+            findDeclaredField(modelImageClass, "guid").set(modelImage, guid);
+            findDeclaredField(modelImageClass, "name").set(modelImage, "img-" + i);
+            findDeclaredField(modelImageClass, "_modelSource").set(modelImage, modelSource);
+            modelImages.add(modelImage);
+
+            final Object item = allocateInstance(itemClass);
+            findDeclaredField(itemClass, "a").set(item, modelImage);
+            listItems.add(item);
+
+            final Object artMesh = allocateInstance(artMeshClass);
+            findDeclaredField(artMeshClass, "parentGuid").set(artMesh, (i % 2 == 0) ? partAGuid : partBGuid);
+            // Make index 3 (imgUnusedHidden) invisible so CASE_UNUSED_VISIBLE excludes it.
+            findDeclaredField(artMeshClass, "isVisible").setBoolean(artMesh, i != 3);
+            findDeclaredField(artMeshClass, "isVisibleInHierarchy").setBoolean(artMesh, i != 3);
+            final Object extensions = loader.loadClass("com.live2d.type.CArrayList")
+                    .getConstructor()
+                    .newInstance();
+            findDeclaredField(artMeshClass, "_extensions").set(artMesh, extensions);
+
+            final Object texExt = texExtClass.getConstructor().newInstance();
+            final Object texInput = texInputModelImgClass.getConstructor().newInstance();
+            findDeclaredField(texInputModelImgClass, "_modelImageGuid").set(texInput, guid);
+            texExtClass
+                    .getMethod(
+                            "addTextureInput",
+                            loader.loadClass("com.live2d.cubism.doc.model.extension.textureInput.ACTextureInput"))
+                    .invoke(texExt, texInput);
+            @SuppressWarnings("unchecked")
+            final List<Object> exts = (List<Object>) extensions;
+            exts.add(texExt);
+
+            drawableSources.add(artMesh);
+            final java.util.HashSet<Object> set = new java.util.HashSet<>();
+            set.add(artMesh);
+            drawableMap.put(guid, set);
+        }
+
+        // Build one atlas page containing edit layers for image 0 (used + selected) and image 1 (used + unselected).
+        final Object layer0 = allocateInstance(editLayerClass);
+        findDeclaredField(editLayerClass, "modelImage").set(layer0, modelImages.get(0));
+        final Object layer1 = allocateInstance(editLayerClass);
+        findDeclaredField(editLayerClass, "modelImage").set(layer1, modelImages.get(1));
+
+        final Object container = containerLayerClass.getConstructor().newInstance();
+        final Method addChild = containerLayerClass.getMethod("addChild", iLayerClass);
+        addChild.invoke(container, layer0);
+        addChild.invoke(container, layer1);
+
+        final Object selectionMgr = selectionMgrClass.getConstructor().newInstance();
+        final Object layerSelection = layerSelectionClass.getConstructor().newInstance();
+        layerSelectionClass.getMethod("a", iLayerClass).invoke(layerSelection, layer0);
+        final Object selectorKey = layerSelectionClass.getField("a").get(null);
+        selectionMgrClass
+                .getMethod("a", selectorIdClass, selectorBaseClass)
+                .invoke(selectionMgr, selectorKey, layerSelection);
+
+        // Locate page class from TAE_DataModel's ArrayList field whose generic type is in atlasEditor.impl.
+        Field pagesField = null;
+        Class<?> pageClass = null;
+        for (final Field f : dataModelClass.getDeclaredFields()) {
+            if (f.getType() == ArrayList.class) {
+                final String generic = f.getGenericType().getTypeName();
+                if (generic.contains("atlasEditor.impl.")) {
+                    f.setAccessible(true);
+                    pagesField = f;
+                    final int lt = generic.indexOf('<');
+                    final int gt = generic.lastIndexOf('>');
+                    pageClass = loader.loadClass(generic.substring(lt + 1, gt));
+                    break;
+                }
+            }
+        }
+        assertNotNull(pagesField, "Could not locate pages ArrayList field on TAE_DataModel");
+
+        final Object page = allocateInstance(pageClass);
+        findDeclaredField(pageClass, "c").set(page, container);
+        findDeclaredField(pageClass, "d").set(page, selectionMgr);
+
+        final ArrayList<Object> pages = new ArrayList<>();
+        pages.add(page);
+
+        final Object dataModel = allocateInstance(dataModelClass);
+        findDeclaredField(dataModelClass, "c").set(dataModel, modelSource);
+        findDeclaredField(dataModelClass, "d")
+                .set(dataModel, allocateInstance(loader.loadClass("com.live2d.cubism.doc.modeling.ui.atlasEditor.f")));
+        findDeclaredField(dataModelClass, "f").set(dataModel, drawableMap);
+        pagesField.set(dataModel, pages);
+
+        final Object[] modeEnumValues = modeEnumClass.getEnumConstants();
+        final Object[] uiControls = new Object[2];
+        EventQueue.invokeAndWait(() -> {
+            try {
+                uiControls[0] = comboClass.getConstructor(List.class).newInstance(List.of(modeEnumValues));
+                uiControls[1] = cListClass.getConstructor().newInstance();
+            } catch (Exception failure) {
+                throw new RuntimeException(failure);
+            }
+        });
+        final Object comboBox = uiControls[0];
+        final Object listControl = uiControls[1];
+
+        final Object listWidget = allocateInstance(listClass);
+        findDeclaredField(listClass, "taeDataModel").set(listWidget, dataModel);
+        findDeclaredField(listClass, "comboSelector").set(listWidget, comboBox);
+        findDeclaredField(listClass, "allUsingModelImages").set(listWidget, listItems);
+        findDeclaredField(listClass, "listModelImage").set(listWidget, listControl);
+
+        Field filterByPartsField = null;
+        try {
+            filterByPartsField = listClass.getDeclaredField("filterByParts");
+            filterByPartsField.setAccessible(true);
+        } catch (NoSuchFieldException absentOn5000) {
+            filterByPartsField = null;
+        }
+
+        return new UiListFixture(
+                loader, listWidget, modelSource, comboBox, listControl, modeEnumValues, filterByPartsField, partGuids);
+    }
+
+    private static java.lang.instrument.ClassFileTransformer stripArtMeshStaticInit(
+            final java.lang.instrument.ClassFileTransformer delegate) {
+        final String artMeshInternal = "com/live2d/cubism/doc/model/drawable/artMesh/CArtMeshSource";
+        return new java.lang.instrument.ClassFileTransformer() {
+            @Override
+            public byte[] transform(
+                    final ClassLoader loader,
+                    final String className,
+                    final Class<?> classBeingRedefined,
+                    final ProtectionDomain protectionDomain,
+                    final byte[] bytes)
+                    throws java.lang.instrument.IllegalClassFormatException {
+                byte[] current = delegate == null
+                        ? bytes
+                        : delegate.transform(loader, className, classBeingRedefined, protectionDomain, bytes);
+                if (current == null) {
+                    current = bytes;
+                }
+                if (!artMeshInternal.equals(className)) {
+                    return current;
+                }
+                final ClassReader cr = new ClassReader(current);
+                final ClassWriter cw = new ClassWriter(cr, 0);
+                cr.accept(
+                        new ClassVisitor(Opcodes.ASM9, cw) {
+                            @Override
+                            public MethodVisitor visitMethod(
+                                    final int access,
+                                    final String name,
+                                    final String desc,
+                                    final String sig,
+                                    final String[] ex) {
+                                final MethodVisitor mv = super.visitMethod(access, name, desc, sig, ex);
+                                if ("<clinit>".equals(name) && "()V".equals(desc)) {
+                                    mv.visitCode();
+                                    mv.visitInsn(Opcodes.RETURN);
+                                    mv.visitMaxs(0, 0);
+                                    mv.visitEnd();
+                                    return null;
+                                }
+                                return mv;
+                            }
+                        },
+                        0);
+                return cw.toByteArray();
+            }
+        };
+    }
+
+    private record UiListFixture(
+            ClassLoader loader,
+            Object listWidget,
+            Object modelSource,
+            Object comboBox,
+            Object listControl,
+            Object[] modeEnumValues,
+            Field filterByPartsField,
+            Map<UUID, Object> partGuids) {}
 
     private static void verifyPreviewParityOnJar(final Path jarPath) throws Throwable {
         final TextureAtlasLoadingTransformer transformer = new TextureAtlasLoadingTransformer(true);
@@ -639,6 +1040,14 @@ final class TextureAtlasPipelineParityTest {
             assertEquals(2, actualMap.size());
             assertSame(entryA1, actualMap.get(guidA), "First occurrence must win when duplicate guids exist");
             assertSame(entryB1, actualMap.get(guidB));
+
+            // Null entry GUID must decline cleanly and trigger native fallback.
+            final Object entryNullGuid = allocateInstance(entryClass);
+            ((List<Object>) atlasClass.getMethod("getModelImages").invoke(atlas2)).add(entryNullGuid);
+            assertFalse(
+                    TextureAtlasUiListDelegate.tryPopulateAtlasEntries(modelSource, new HashMap<>()),
+                    "Null modelImageGuid entry must return false to fall back to native");
+            ((List<Object>) atlasClass.getMethod("getModelImages").invoke(atlas2)).remove(entryNullGuid);
 
             // Execute full patched doc.model.texture.r.a(CModelSource) as well.
             final Object nativeSource = nativeLoader
@@ -1045,14 +1454,34 @@ final class TextureAtlasPipelineParityTest {
 
     private record MultiPageState(AtomicInteger calls, Map<Object, List<Object>> map, MethodHandle compute) {}
 
-    private static Path hostJar(final String version) {
+    private static Path resolveArtifactsRoot() {
         final String prop = System.getProperty(REF_PROPERTY);
-        final Path root = prop != null && !prop.isBlank()
+        return prop != null && !prop.isBlank()
                 ? Path.of(prop)
                 : System.getenv(REF_ENV) != null && !System.getenv(REF_ENV).isBlank()
                         ? Path.of(System.getenv(REF_ENV))
                         : Path.of(System.getProperty("user.home"), ARTIFACTS_DIR_NAME);
-        return root.resolve(version).resolve(JAR_NAME);
+    }
+
+    private static Path hostJar(final String version) {
+        return resolveArtifactsRoot().resolve(version).resolve(JAR_NAME);
+    }
+
+    private static List<Path> allAvailableHostJars() throws IOException {
+        final Path root = resolveArtifactsRoot();
+        if (!Files.isDirectory(root)) {
+            return List.of();
+        }
+        final List<Path> jars = new ArrayList<>();
+        try (Stream<Path> dirs = Files.list(root)) {
+            dirs.filter(Files::isDirectory).sorted().forEach(dir -> {
+                final Path jar = dir.resolve(JAR_NAME);
+                if (Files.isRegularFile(jar)) {
+                    jars.add(jar);
+                }
+            });
+        }
+        return jars;
     }
 
     private static final class IsolatedJarLoader extends URLClassLoader {

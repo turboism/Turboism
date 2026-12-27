@@ -12,10 +12,21 @@ import java.util.Objects;
  */
 final class VerifiedDispatchAutoBackupAdapter implements AutoBackupAdapter {
 
+    @FunctionalInterface
+    interface BackupFileCopier {
+        File copy(File source, long timestampMillis);
+    }
+
     private final AutoBackupAdapter.HostOperations host;
+    private final BackupFileCopier copier;
 
     VerifiedDispatchAutoBackupAdapter(final AutoBackupAdapter.HostOperations host) {
+        this(host, VerifiedAutoBackupHostOperations::copyBackupFile);
+    }
+
+    VerifiedDispatchAutoBackupAdapter(final AutoBackupAdapter.HostOperations host, final BackupFileCopier copier) {
         this.host = Objects.requireNonNull(host, "host");
+        this.copier = Objects.requireNonNull(copier, "copier");
     }
 
     @Override
@@ -46,7 +57,11 @@ final class VerifiedDispatchAutoBackupAdapter implements AutoBackupAdapter {
     public File saveDocumentFor(final File matchFile, final List<String> documentUids, final long timestampMillis) {
         Objects.requireNonNull(matchFile, "matchFile");
         Objects.requireNonNull(documentUids, "documentUids");
-        return onEdt(() -> host.saveDocumentFor(matchFile, documentUids, timestampMillis));
+        final File source = onEdt(() -> host.resolveDocumentFile(matchFile, documentUids));
+        if (source == null) {
+            return null;
+        }
+        return copier.copy(source, timestampMillis);
     }
 
     @Override

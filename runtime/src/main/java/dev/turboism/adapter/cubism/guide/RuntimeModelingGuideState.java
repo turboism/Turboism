@@ -27,6 +27,8 @@ public final class RuntimeModelingGuideState {
     private final Object lock = new Object();
     private final Map<String, Map<String, Float>> anglesByModel = new HashMap<>();
     private final CopyOnWriteArrayList<Consumer<List<ModelingGuide>>> listeners = new CopyOnWriteArrayList<>();
+    private volatile Map<String, Map<String, Float>> angleSnapshot = Map.of();
+    private volatile boolean hasAngleOverrides;
     private volatile GuideContext current = GuideContext.empty();
     private volatile List<ModelingGuide> snapshot = List.of();
     private volatile List<ModelingGuideGeometry.Point> directions = List.of();
@@ -88,6 +90,58 @@ public final class RuntimeModelingGuideState {
     }
 
     /**
+     * Reports whether any model currently has at least one angle override.
+     *
+     * @return whether any model has at least one angle override
+     */
+    public boolean hasAngleOverrides() {
+        return hasAngleOverrides;
+    }
+
+    /**
+     * Reports whether the specified model currently has at least one angle override.
+     *
+     * @param modelId native model source GUID
+     * @return whether {@code modelId} has any angle override
+     */
+    public boolean hasAngleOverridesForModel(final String modelId) {
+        if (!hasAngleOverrides || modelId == null || modelId.isEmpty()) {
+            return false;
+        }
+        final Map<String, Float> modelAngles = angleSnapshot.get(modelId);
+        return modelAngles != null && !modelAngles.isEmpty();
+    }
+
+    /**
+     * Reports whether at least one guide snapshot listener is registered.
+     *
+     * @return whether at least one guide snapshot listener is registered
+     */
+    public boolean hasListeners() {
+        return !listeners.isEmpty();
+    }
+
+    /**
+     * Returns one guide angle override for a model, or {@code defaultAngle} when unoverridden.
+     *
+     * @param modelId native model source GUID
+     * @param guideId native guide GUID
+     * @param defaultAngle fallback angle in degrees
+     * @return the override in degrees, or {@code defaultAngle}
+     */
+    public float angleOverrideOrDefault(final String modelId, final String guideId, final float defaultAngle) {
+        if (!hasAngleOverrides || modelId == null || guideId == null) {
+            return defaultAngle;
+        }
+        final Map<String, Float> modelAngles = angleSnapshot.get(modelId);
+        if (modelAngles == null) {
+            return defaultAngle;
+        }
+        final Float override = modelAngles.get(guideId);
+        return override != null ? override : defaultAngle;
+    }
+
+    /**
      * Finds one guide angle override for a model.
      *
      * @param modelId native model source GUID
@@ -95,12 +149,13 @@ public final class RuntimeModelingGuideState {
      * @return the override in degrees, or empty when the guide uses its native angle
      */
     public java.util.Optional<Float> angleOverride(final String modelId, final String guideId) {
-        synchronized (lock) {
-            final Map<String, Float> modelAngles = anglesByModel.get(modelId);
-            return modelAngles == null
-                    ? java.util.Optional.empty()
-                    : java.util.Optional.ofNullable(modelAngles.get(guideId));
+        if (!hasAngleOverrides || modelId == null || guideId == null) {
+            return java.util.Optional.empty();
         }
+        final Map<String, Float> modelAngles = angleSnapshot.get(modelId);
+        return modelAngles == null
+                ? java.util.Optional.empty()
+                : java.util.Optional.ofNullable(modelAngles.get(guideId));
     }
 
     /**
@@ -129,6 +184,7 @@ public final class RuntimeModelingGuideState {
                         .computeIfAbsent(modelId, ignored -> new HashMap<>())
                         .put(guideId, ModelingGuide.normalizeAngleDegrees(angleDegrees));
             }
+            publishAngleSnapshotLocked();
             changed = composeLocked(current);
             snapshot = changed;
             directions = composeDirectionsLocked(changed);
@@ -163,6 +219,7 @@ public final class RuntimeModelingGuideState {
         final List<ModelingGuide> changed;
         synchronized (lock) {
             anglesByModel.clear();
+            publishAngleSnapshotLocked();
             changed = composeLocked(current);
             snapshot = changed;
             directions = composeDirectionsLocked(changed);
@@ -191,12 +248,27 @@ public final class RuntimeModelingGuideState {
     public void resetSession() {
         synchronized (lock) {
             anglesByModel.clear();
+            publishAngleSnapshotLocked();
             current = GuideContext.empty();
             snapshot = List.of();
             directions = List.of();
             constraintEnabled = false;
         }
         listeners.clear();
+    }
+
+    private void publishAngleSnapshotLocked() {
+        if (anglesByModel.isEmpty()) {
+            angleSnapshot = Map.of();
+            hasAngleOverrides = false;
+            return;
+        }
+        final Map<String, Map<String, Float>> copy = new HashMap<>(anglesByModel.size());
+        for (final Map.Entry<String, Map<String, Float>> entry : anglesByModel.entrySet()) {
+            copy.put(entry.getKey(), Map.copyOf(entry.getValue()));
+        }
+        angleSnapshot = Map.copyOf(copy);
+        hasAngleOverrides = true;
     }
 
     private List<ModelingGuide> composeLocked(final GuideContext context) {

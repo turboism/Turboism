@@ -2,7 +2,7 @@ package dev.turboism.adapter.cubism.optimization.triangulation;
 
 import dev.turboism.adapter.bytecode.AdapterBytecode;
 import dev.turboism.adapter.cubism.optimization.HostClassWriters;
-import dev.turboism.adapter.cubism.optimization.OptimizationHostNames;
+import dev.turboism.adapter.cubism.optimization.OptimizationMeshHostNames;
 import dev.turboism.mapping.verification.BytecodeContractTable;
 import java.util.ArrayList;
 import java.util.IdentityHashMap;
@@ -18,11 +18,11 @@ final class LazyTriangulationEdgePatcher implements Opcodes {
     private static final String CONTRACT_ID = "triangulation-optimization";
     private static final BytecodeContractTable.BytecodeContract CONTRACT = BytecodeContractTable.load(CONTRACT_ID);
     private static final String P = "com/live2d/graphics3d/editableMesh/triangulation/";
-    private static final String H = P + OptimizationHostNames.LAZY_TRIANGULATION_EDGE_H,
-            J = P + OptimizationHostNames.LAZY_TRIANGULATION_EDGE_J,
+    private static final String H = P + OptimizationMeshHostNames.LAZY_TRIANGULATION_EDGE_H,
+            J = P + OptimizationMeshHostNames.LAZY_TRIANGULATION_EDGE_J,
             T = P + "TriPoint",
-            L = P + OptimizationHostNames.LAZY_TRIANGULATION_EDGE_L,
-            R = P + OptimizationHostNames.LAZY_TRIANGULATION_EDGE_R;
+            L = P + OptimizationMeshHostNames.LAZY_TRIANGULATION_EDGE_L,
+            R = P + OptimizationMeshHostNames.LAZY_TRIANGULATION_EDGE_R;
     private static final String V = "com/live2d/graphics3d/type/GVector2";
     private static final String POINT = "L" + T + ";", CTOR = "(" + POINT + POINT + ")V";
     private static final String PAIR = "(L" + J + ";L" + J + ";)L" + V + ";";
@@ -106,14 +106,14 @@ final class LazyTriangulationEdgePatcher implements Opcodes {
     }
 
     private static void endpointFlag(MethodVisitor output, int first, int second, int flag) {
-        output.visitFieldInsn(GETSTATIC, R, OptimizationHostNames.R_FIELD_A, "L" + R + ";");
+        output.visitFieldInsn(GETSTATIC, R, OptimizationMeshHostNames.R_FIELD_A, "L" + R + ";");
         a(output, 9);
-        get(output, J, OptimizationHostNames.POINT_ENDPOINT_FLAG_METHOD_A, "()" + POINT);
+        get(output, J, OptimizationMeshHostNames.POINT_ENDPOINT_FLAG_METHOD_A, "()" + POINT);
         a(output, 9);
-        get(output, J, OptimizationHostNames.POINT_ENDPOINT_FLAG_METHOD_B, "()" + POINT);
+        get(output, J, OptimizationMeshHostNames.POINT_ENDPOINT_FLAG_METHOD_B, "()" + POINT);
         a(output, first);
         a(output, second);
-        get(output, R, OptimizationHostNames.ENDPOINT_ENDPOINT_FLAG_METHOD_A, ENDPOINT);
+        get(output, R, OptimizationMeshHostNames.ENDPOINT_ENDPOINT_FLAG_METHOD_A, ENDPOINT);
         Label none = new Label(), done = new Label();
         output.visitJumpInsn(IFNULL, none);
         output.visitInsn(ICONST_1);
@@ -141,7 +141,7 @@ final class LazyTriangulationEdgePatcher implements Opcodes {
                     public MethodVisitor visitMethod(
                             int access, String name, String descriptor, String signature, String[] exceptions) {
                         MethodVisitor output = super.visitMethod(access, name, descriptor, signature, exceptions);
-                        if (!name.equals(OptimizationHostNames.LAZY_TRIANGULATION_EDGE_METHOD_C)
+                        if (!name.equals(OptimizationMeshHostNames.LAZY_TRIANGULATION_EDGE_METHOD_C)
                                 || !descriptor.equals("()V")) return output;
                         require(access == (ACC_PUBLIC | ACC_FINAL), "c access");
                         methods[0]++;
@@ -313,7 +313,7 @@ final class LazyTriangulationEdgePatcher implements Opcodes {
                     .filter(e -> call(e, INVOKESPECIAL, J, "<init>", CTOR))
                     .toList();
             List<Event> intersections = original.stream()
-                    .filter(e -> call(e, INVOKEVIRTUAL, R, OptimizationHostNames.INTERSECTIONS, PAIR))
+                    .filter(e -> call(e, INVOKEVIRTUAL, R, OptimizationMeshHostNames.INTERSECTIONS, PAIR))
                     .toList();
             require(constructors.size() == 4 && intersections.size() == 4, "four original native sites");
             require(
@@ -324,9 +324,9 @@ final class LazyTriangulationEdgePatcher implements Opcodes {
                     "separate fourth path");
             Event[] starts = new Event[3];
             String[][] getters = {
-                {OptimizationHostNames.GETTERS_MEMBER_A, OptimizationHostNames.GETTERS_MEMBER_B},
-                {OptimizationHostNames.GETTERS_MEMBER_B2, OptimizationHostNames.GETTERS_MEMBER_C},
-                {OptimizationHostNames.GETTERS_MEMBER_C2, OptimizationHostNames.GETTERS_MEMBER_A2}
+                {OptimizationMeshHostNames.GETTERS_MEMBER_A, OptimizationMeshHostNames.GETTERS_MEMBER_B},
+                {OptimizationMeshHostNames.GETTERS_MEMBER_B2, OptimizationMeshHostNames.GETTERS_MEMBER_C},
+                {OptimizationMeshHostNames.GETTERS_MEMBER_C2, OptimizationMeshHostNames.GETTERS_MEMBER_A2}
             };
             for (int s = 0; s < 3; s++) {
                 int pos = original.indexOf(constructors.get(s));
@@ -354,7 +354,7 @@ final class LazyTriangulationEdgePatcher implements Opcodes {
                                         original.get(pos - 3),
                                         GETSTATIC,
                                         R,
-                                        OptimizationHostNames.LAZY_TRIANGULATION_EDGE_METHOD_A,
+                                        OptimizationMeshHostNames.LAZY_TRIANGULATION_EDGE_METHOD_A,
                                         "L" + R + ";")
                                 && load(original.get(pos - 2), 9)
                                 && load(original.get(pos - 1), 12 + s)

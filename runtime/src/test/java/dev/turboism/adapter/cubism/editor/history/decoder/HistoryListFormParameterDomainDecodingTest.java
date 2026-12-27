@@ -16,6 +16,7 @@ import dev.turboism.sdk.cubism.event.CubismOperation;
 import dev.turboism.sdk.cubism.history.HistoryAction;
 import dev.turboism.sdk.cubism.history.HistoryChange;
 import dev.turboism.sdk.cubism.history.HistoryEntryDetail;
+import dev.turboism.sdk.cubism.history.HistoryVocabulary;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -317,12 +318,12 @@ class HistoryListFormParameterDomainDecodingTest {
                         new AnimScene("sc-1", "Scene2", "walk", true, 12, true, true)),
                 new DomainCase(
                         "ANIMATION_TRACK",
-                        new AnimTrack("trk-1", "Track1", 0, 120, true, false, true, false, new int[] {0, 30}),
-                        new AnimTrack("trk-1", "Track1", 10, 240, true, true, true, true, new int[] {0, 30, 60})),
+                        new ModelAnimTrack("trk-1", "Track1", 0, 120, true, false, true, false, new int[] {0, 30}),
+                        new ModelAnimTrack("trk-1", "Track1", 10, 240, true, true, true, true, new int[] {0, 30, 60})),
                 new DomainCase(
                         "ANIMATION_ATTRIBUTE",
-                        new AnimAttr("attr-1", "Opacity", true, true, new int[] {0}),
-                        new AnimAttr("attr-1", "Opacity", false, true, new int[] {0, 15})));
+                        new FloatAnimAttr("attr-1", "Opacity", true, true, new int[] {0}),
+                        new FloatAnimAttr("attr-1", "Opacity", false, true, new int[] {0, 15})));
 
         for (final DomainCase testCase : cases) {
             final SimpleEntry entry =
@@ -342,10 +343,30 @@ class HistoryListFormParameterDomainDecodingTest {
             final HistoryChange change = detail.changes().get(0);
             assertTrue(change.before().isPresent(), "Expected before summary for " + testCase.expectedType());
             assertTrue(change.after().isPresent(), "Expected after summary for " + testCase.expectedType());
+            final String beforeSummary = change.before().orElseThrow();
+            final String afterSummary = change.after().orElseThrow();
             assertNotEquals(
-                    change.before().orElseThrow(),
-                    change.after().orElseThrow(),
+                    beforeSummary,
+                    afterSummary,
                     "Expected distinct before/after summaries for " + testCase.expectedType());
+            assertTrue(
+                    beforeSummary.length() <= NativeHistoryDecodeContext.MAX_STRING_LENGTH,
+                    "Before summary exceeded MAX_STRING_LENGTH for " + testCase.expectedType());
+            assertTrue(
+                    afterSummary.length() <= NativeHistoryDecodeContext.MAX_STRING_LENGTH,
+                    "After summary exceeded MAX_STRING_LENGTH for " + testCase.expectedType());
+            assertTrue(
+                    HistoryVocabulary.standard().parseValueToken(beforeSummary).isPresent(),
+                    "Before summary is not a valid @hv: value token for "
+                            + testCase.expectedType()
+                            + ": "
+                            + beforeSummary);
+            assertTrue(
+                    HistoryVocabulary.standard().parseValueToken(afterSummary).isPresent(),
+                    "After summary is not a valid @hv: value token for "
+                            + testCase.expectedType()
+                            + ": "
+                            + afterSummary);
         }
     }
 
@@ -1344,7 +1365,7 @@ class HistoryListFormParameterDomainDecodingTest {
         }
     }
 
-    public static final class AnimTrack {
+    public abstract static class AnimTrack {
         private final GuidValue guid;
         private final String name;
         private final int start;
@@ -1355,7 +1376,7 @@ class HistoryListFormParameterDomainDecodingTest {
         private final boolean repeat;
         private final int[] keyFrames;
 
-        public AnimTrack(
+        protected AnimTrack(
                 final String guid,
                 final String name,
                 final int start,
@@ -1413,7 +1434,22 @@ class HistoryListFormParameterDomainDecodingTest {
         }
     }
 
-    public static final class AnimAttr {
+    public static final class ModelAnimTrack extends AnimTrack {
+        public ModelAnimTrack(
+                final String guid,
+                final String name,
+                final int start,
+                final int duration,
+                final boolean visible,
+                final boolean mute,
+                final boolean editable,
+                final boolean repeat,
+                final int[] keyFrames) {
+            super(guid, name, start, duration, visible, mute, editable, repeat, keyFrames);
+        }
+    }
+
+    public abstract static class AnimAttr {
         private final GuidValue guid;
         private final IdValue id;
         private final String name;
@@ -1421,7 +1457,7 @@ class HistoryListFormParameterDomainDecodingTest {
         private final boolean editable;
         private final int[] keyFrames;
 
-        public AnimAttr(
+        protected AnimAttr(
                 final String id,
                 final String name,
                 final boolean active,
@@ -1457,6 +1493,17 @@ class HistoryListFormParameterDomainDecodingTest {
 
         public int[] keyFrames() {
             return keyFrames;
+        }
+    }
+
+    public static final class FloatAnimAttr extends AnimAttr {
+        public FloatAnimAttr(
+                final String id,
+                final String name,
+                final boolean active,
+                final boolean editable,
+                final int[] keyFrames) {
+            super(id, name, active, editable, keyFrames);
         }
     }
 }

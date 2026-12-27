@@ -3,7 +3,7 @@ package dev.turboism.adapter.cubism.optimization.export;
 import static org.objectweb.asm.Opcodes.*;
 
 import dev.turboism.adapter.bytecode.AdapterBytecode;
-import dev.turboism.adapter.cubism.optimization.OptimizationHostNames;
+import dev.turboism.adapter.cubism.optimization.OptimizationPersistenceHostNames;
 import dev.turboism.mapping.verification.BytecodeContractTable;
 import org.objectweb.asm.ClassReader;
 import org.objectweb.asm.ClassVisitor;
@@ -28,13 +28,13 @@ final class PngExportPatcher {
     private static final String CONTRACT_ID = "export-optimization";
     private static final BytecodeContractTable.BytecodeContract CONTRACT = BytecodeContractTable.load(CONTRACT_ID);
 
-    static final String TARGET = OptimizationHostNames.PNG_EXPORT_TARGET;
-    static final String MODEL_EXPORTER_TARGET = OptimizationHostNames.MODEL_EXPORTER_TARGET;
+    static final String TARGET = OptimizationPersistenceHostNames.PNG_EXPORT_TARGET;
+    static final String MODEL_EXPORTER_TARGET = OptimizationPersistenceHostNames.MODEL_EXPORTER_TARGET;
 
-    private static final String METHOD_NAME = OptimizationHostNames.METHOD_NAME2;
+    private static final String METHOD_NAME = OptimizationPersistenceHostNames.METHOD_NAME2;
     private static final String RETURN_LIST_SUFFIX = ")Ljava/util/List;";
     private static final String MODEL_SOURCE_INTERNAL = "com/live2d/cubism/doc/model/CModelSource";
-    private static final String PROGRESS_INTERNAL = OptimizationHostNames.PROGRESS_INTERNAL2;
+    private static final String PROGRESS_INTERNAL = OptimizationPersistenceHostNames.PROGRESS_INTERNAL2;
     private static final String MODEL_SOURCE_EXPORT_DESC_PREFIX =
             "(L" + MODEL_SOURCE_INTERNAL + ";L" + PROGRESS_INTERNAL + ";)L";
     private static final String TO_MOC_SETTING_METHOD = "toMocSetting";

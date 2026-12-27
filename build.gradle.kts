@@ -52,6 +52,7 @@ spotless {
             "bootstrap/src/**",
             "core/*/src/**",
             "plugins/*/src/**",
+            "plugins/shared/*/src/**",
             "runtime/src/**",
             "sdk/src/**",
             "testing/*/src/**",

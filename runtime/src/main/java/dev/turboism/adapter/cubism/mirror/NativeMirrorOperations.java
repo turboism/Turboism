@@ -888,6 +888,25 @@ final class NativeMirrorOperations {
             final MirrorDirection direction,
             final RelationBasis basis,
             final SessionSyncCache sessionCache) {
+        return syncEditedFormFastReturningTarget(
+                        modelSource, definition, srcObj, dstObj, srcForm, direction, basis, sessionCache)
+                != null;
+    }
+
+    /**
+     * Mirrors a single edited keyform (grid form or BlendShape form) from {@code srcObj} onto its
+     * counterpart form on {@code dstObj} and returns the mutated destination {@code ACForm}, or
+     * {@code null} when no counterpart form could be resolved.
+     */
+    Object syncEditedFormFastReturningTarget(
+            final Object modelSource,
+            final MirrorRelationDefinition definition,
+            final Object srcObj,
+            final Object dstObj,
+            final Object srcForm,
+            final MirrorDirection direction,
+            final RelationBasis basis,
+            final SessionSyncCache sessionCache) {
         try {
             final Map<String, DirectedParamMapping> mapping =
                     resolveFastDirectedParamMap(modelSource, definition, srcObj, direction, sessionCache);
@@ -911,7 +930,7 @@ final class NativeMirrorOperations {
                                 final Float srcKey = (Float) handles.morphTargetGetKeyValue.invokeExact(target);
                                 final DirectedParamMapping pm = mapping.get(srcParamGuid);
                                 if (pm == null || pm.ignored || srcKey == null) {
-                                    return false;
+                                    return null;
                                 }
                                 final float dstKey = mapKey(srcKey, pm);
                                 final Object dstForm = handles.morphSetFindKeyform.invokeExact(
@@ -929,9 +948,9 @@ final class NativeMirrorOperations {
                                             Map.of(srcParamGuid, srcKey),
                                             Map.of(pm.dstParamGuidStr, dstKey),
                                             objectsByGuid);
-                                    return true;
+                                    return dstForm;
                                 }
-                                return false;
+                                return null;
                             }
                         }
                     }
@@ -964,9 +983,9 @@ final class NativeMirrorOperations {
                                 entry.coords(),
                                 mapped,
                                 objectsByGuid);
-                        return true;
+                        return dstForm;
                     }
-                    return false;
+                    return null;
                 }
             }
 
@@ -987,9 +1006,9 @@ final class NativeMirrorOperations {
                         Map.of(),
                         Map.of(),
                         objectsByGuid);
-                return true;
+                return dstDefault;
             }
-            return false;
+            return null;
         } catch (final Throwable failure) {
             FatalErrors.rethrowIfFatal(failure);
             throw CubismMirrorHostHandles.rethrow("Failed fast form mirror sync.", failure);

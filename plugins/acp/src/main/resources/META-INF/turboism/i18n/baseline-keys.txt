@@ -46,6 +46,10 @@ composer.suggestion.missing-display
 composer.target-sdk
 composer.target-sdk.auto
 composer.target-sdk.latest-no-sdk
+confirm.custom-command.cancel
+confirm.custom-command.confirm
+confirm.custom-command.message
+confirm.custom-command.title
 guide.nav.finish
 guide.nav.next
 guide.nav.previous
@@ -179,6 +183,7 @@ status.acp-stdout-noise
 status.acp-version-unsupported
 status.agent-custom
 status.agent-custom-missing
+status.agent-custom-unconfirmed
 status.agent-found
 status.agent-found-version
 status.agent-not-found

@@ -2,6 +2,7 @@ package dev.turboism.adapter.cubism.optimization.baking;
 
 import dev.turboism.core.reflect.HostSlotRegistry;
 import dev.turboism.core.reflect.ReflectAccess;
+import dev.turboism.core.reflect.ReflectCaches;
 import dev.turboism.core.runtime.work.FatalErrors;
 import java.lang.invoke.MethodHandle;
 import java.lang.invoke.MethodHandles;
@@ -171,7 +172,8 @@ public final class AnimationBakingBridge {
     private static volatile BakeSessionState activeSession;
 
     private static final Object MISSING_REPAINT_METHOD = new Object();
-    private static final Map<Class<?>, Object> REPAINT_METHOD_CACHE = new ConcurrentHashMap<>();
+    private static final ReflectCaches.PerClassCache<Object> REPAINT_METHOD_CACHE =
+            ReflectCaches.perClass(AnimationBakingBridge::resolveRepaintMethod);
 
     private static final MethodHandle MH_COMPUTE_DIRTY_PARAMETERS = bindStatic(
             "computeDirtyParameters",
@@ -858,18 +860,20 @@ public final class AnimationBakingBridge {
         }
     }
 
+    private static Object resolveRepaintMethod(final Class<?> cls) {
+        try {
+            return ReflectAccess.publicMethod(cls, "repaint");
+        } catch (final NoSuchMethodException ignored) {
+            return MISSING_REPAINT_METHOD;
+        }
+    }
+
     private static boolean invokeRepaintSafely(final Object component) {
         if (component == null) {
             return false;
         }
         try {
-            final Object cached = REPAINT_METHOD_CACHE.computeIfAbsent(component.getClass(), cls -> {
-                try {
-                    return ReflectAccess.publicMethod(cls, "repaint");
-                } catch (final NoSuchMethodException ignored) {
-                    return MISSING_REPAINT_METHOD;
-                }
-            });
+            final Object cached = REPAINT_METHOD_CACHE.get(component.getClass());
             if (!(cached instanceof Method repaint)) {
                 BRIDGE_FAILURES.increment();
                 return false;

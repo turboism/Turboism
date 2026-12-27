@@ -22,7 +22,8 @@ final class TextureAtlasSettingsBinding {
             CONFIG_ID,
             "layout-mode",
             TextureAtlasLayoutMode.PART_BUCKET,
-            ConfigCodecs.enumValue(TextureAtlasLayoutMode.class));
+            ConfigCodecs.enumValue(TextureAtlasLayoutMode.class),
+            true);
     // Migrations: every intermediate document is validated against the final v4 schema,
     // so each step emits only the surviving layout-mode key. The legacy algorithm and
     // parallel values are captured into pendingLegacySelection at whichever step first
