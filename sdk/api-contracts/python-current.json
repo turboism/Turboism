@@ -25046,6 +25046,380 @@
           "is_dataclass": true,
           "methods": {}
         },
+        "EditSessionLifecycleEvent": {
+          "bases": [
+            "TurboismEvent"
+          ],
+          "fields": {},
+          "is_dataclass": false,
+          "methods": {
+            "document": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "_sdk_cubism_id.DocumentId"
+              }
+            ],
+            "kind": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "EditSessionLifecycleEvent.Kind"
+              }
+            ],
+            "plugin_id": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "str"
+              }
+            ]
+          }
+        },
+        "EditSessionLifecycleEvent.After": {
+          "bases": [
+            "SdkRecord",
+            "EditSessionLifecycleEvent"
+          ],
+          "dataclass_options": {
+            "eq": true,
+            "frozen": true,
+            "init": true,
+            "kw_only": false,
+            "order": false,
+            "slots": false
+          },
+          "fields": {
+            "cancel_source": {
+              "annotation": "_sdk_cubism_edit.CancelSource | None",
+              "has_default": true,
+              "order": 4,
+              "value": null
+            },
+            "document": {
+              "annotation": "_sdk_cubism_id.DocumentId",
+              "has_default": true,
+              "order": 1,
+              "value": null
+            },
+            "kind": {
+              "annotation": "EditSessionLifecycleEvent.Kind",
+              "has_default": true,
+              "order": 0,
+              "value": null
+            },
+            "plugin_id": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 2,
+              "value": null
+            },
+            "succeeded": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 3,
+              "value": null
+            }
+          },
+          "is_dataclass": true,
+          "methods": {}
+        },
+        "EditSessionLifecycleEvent.Before": {
+          "bases": [
+            "SdkRecord",
+            "EditSessionLifecycleEvent"
+          ],
+          "dataclass_options": {
+            "eq": true,
+            "frozen": true,
+            "init": true,
+            "kw_only": false,
+            "order": false,
+            "slots": false
+          },
+          "fields": {
+            "cancel_source": {
+              "annotation": "_sdk_cubism_edit.CancelSource | None",
+              "has_default": true,
+              "order": 3,
+              "value": null
+            },
+            "document": {
+              "annotation": "_sdk_cubism_id.DocumentId",
+              "has_default": true,
+              "order": 1,
+              "value": null
+            },
+            "kind": {
+              "annotation": "EditSessionLifecycleEvent.Kind",
+              "has_default": true,
+              "order": 0,
+              "value": null
+            },
+            "plugin_id": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 2,
+              "value": null
+            }
+          },
+          "is_dataclass": true,
+          "methods": {}
+        },
+        "EditSessionLifecycleEvent.BeforeVeto": {
+          "bases": [
+            "EditSessionLifecycleEvent",
+            "CancellableEvent"
+          ],
+          "fields": {},
+          "is_dataclass": false,
+          "methods": {
+            "__init__": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "EditSessionLifecycleEvent.Kind",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "kind"
+                  },
+                  {
+                    "annotation": "_sdk_cubism_id.DocumentId",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "document"
+                  },
+                  {
+                    "annotation": "str",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "plugin_id"
+                  },
+                  {
+                    "annotation": "_sdk_cubism_edit.CancelSource | None",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "cancel_source"
+                  }
+                ],
+                "return_annotation": "None"
+              }
+            ],
+            "cancel": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "str",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "reason"
+                  }
+                ],
+                "return_annotation": "None"
+              }
+            ],
+            "cancel_source": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "_sdk_cubism_edit.CancelSource | None"
+              }
+            ],
+            "cancellation_reason": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "str | None"
+              }
+            ],
+            "document": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "_sdk_cubism_id.DocumentId"
+              }
+            ],
+            "is_cancelled": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "bool"
+              }
+            ],
+            "kind": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "EditSessionLifecycleEvent.Kind"
+              }
+            ],
+            "open_callback": [
+              {
+                "is_async": false,
+                "kind": "staticmethod",
+                "params": [
+                  {
+                    "annotation": "EditSessionLifecycleEvent.Kind",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "kind"
+                  },
+                  {
+                    "annotation": "_sdk_cubism_id.DocumentId",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "document"
+                  },
+                  {
+                    "annotation": "str",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "plugin_id"
+                  },
+                  {
+                    "annotation": "_sdk_cubism_edit.CancelSource | None",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "cancel_source"
+                  }
+                ],
+                "return_annotation": "EditSessionLifecycleEvent.BeforeVeto.Callback"
+              }
+            ],
+            "plugin_id": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "str"
+              }
+            ]
+          }
+        },
+        "EditSessionLifecycleEvent.BeforeVeto.Callback": {
+          "bases": [
+            "SdkObject"
+          ],
+          "fields": {},
+          "is_dataclass": false,
+          "methods": {
+            "close": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "None"
+              }
+            ],
+            "event": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "EditSessionLifecycleEvent.BeforeVeto"
+              }
+            ]
+          }
+        },
+        "EditSessionLifecycleEvent.Kind": {
+          "bases": [
+            "SdkEnum"
+          ],
+          "fields": {
+            "CANCEL": {
+              "annotation": "EditSessionLifecycleEvent.Kind",
+              "has_default": false,
+              "order": 2,
+              "value": [
+                "dev.turboism.sdk.cubism.event.EditSessionLifecycleEvent$Kind",
+                "CANCEL"
+              ]
+            },
+            "COMMIT": {
+              "annotation": "EditSessionLifecycleEvent.Kind",
+              "has_default": false,
+              "order": 1,
+              "value": [
+                "dev.turboism.sdk.cubism.event.EditSessionLifecycleEvent$Kind",
+                "COMMIT"
+              ]
+            },
+            "FORCE_CANCEL": {
+              "annotation": "EditSessionLifecycleEvent.Kind",
+              "has_default": false,
+              "order": 3,
+              "value": [
+                "dev.turboism.sdk.cubism.event.EditSessionLifecycleEvent$Kind",
+                "FORCE_CANCEL"
+              ]
+            },
+            "OPEN": {
+              "annotation": "EditSessionLifecycleEvent.Kind",
+              "has_default": false,
+              "order": 0,
+              "value": [
+                "dev.turboism.sdk.cubism.event.EditSessionLifecycleEvent$Kind",
+                "OPEN"
+              ]
+            }
+          },
+          "is_dataclass": false,
+          "methods": {}
+        },
+        "EditSessionLifecycleEvent.On": {
+          "bases": [
+            "SdkRecord",
+            "EditSessionLifecycleEvent"
+          ],
+          "dataclass_options": {
+            "eq": true,
+            "frozen": true,
+            "init": true,
+            "kw_only": false,
+            "order": false,
+            "slots": false
+          },
+          "fields": {
+            "cancel_source": {
+              "annotation": "_sdk_cubism_edit.CancelSource | None",
+              "has_default": true,
+              "order": 3,
+              "value": null
+            },
+            "document": {
+              "annotation": "_sdk_cubism_id.DocumentId",
+              "has_default": true,
+              "order": 1,
+              "value": null
+            },
+            "kind": {
+              "annotation": "EditSessionLifecycleEvent.Kind",
+              "has_default": true,
+              "order": 0,
+              "value": null
+            },
+            "plugin_id": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 2,
+              "value": null
+            }
+          },
+          "is_dataclass": true,
+          "methods": {}
+        },
         "EditorClipboardLifecycleEvent": {
           "bases": [
             "TurboismEvent"
@@ -27639,6 +28013,406 @@
           "is_dataclass": true,
           "methods": {}
         },
+        "TemporaryDeformLifecycleEvent": {
+          "bases": [
+            "TurboismEvent"
+          ],
+          "fields": {},
+          "is_dataclass": false,
+          "methods": {
+            "kind": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "TemporaryDeformLifecycleEvent.Kind"
+              }
+            ],
+            "plugin_id": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "str"
+              }
+            ],
+            "qualified_id": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "str"
+              }
+            ],
+            "tool_id": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "str"
+              }
+            ]
+          }
+        },
+        "TemporaryDeformLifecycleEvent.After": {
+          "bases": [
+            "SdkRecord",
+            "TemporaryDeformLifecycleEvent"
+          ],
+          "dataclass_options": {
+            "eq": true,
+            "frozen": true,
+            "init": true,
+            "kw_only": false,
+            "order": false,
+            "slots": false
+          },
+          "fields": {
+            "kind": {
+              "annotation": "TemporaryDeformLifecycleEvent.Kind",
+              "has_default": true,
+              "order": 0,
+              "value": null
+            },
+            "plugin_id": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 1,
+              "value": null
+            },
+            "qualified_id": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 3,
+              "value": null
+            },
+            "succeeded": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 4,
+              "value": null
+            },
+            "tool_id": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 2,
+              "value": null
+            }
+          },
+          "is_dataclass": true,
+          "methods": {}
+        },
+        "TemporaryDeformLifecycleEvent.Before": {
+          "bases": [
+            "SdkRecord",
+            "TemporaryDeformLifecycleEvent"
+          ],
+          "dataclass_options": {
+            "eq": true,
+            "frozen": true,
+            "init": true,
+            "kw_only": false,
+            "order": false,
+            "slots": false
+          },
+          "fields": {
+            "kind": {
+              "annotation": "TemporaryDeformLifecycleEvent.Kind",
+              "has_default": true,
+              "order": 0,
+              "value": null
+            },
+            "plugin_id": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 1,
+              "value": null
+            },
+            "qualified_id": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 3,
+              "value": null
+            },
+            "tool_id": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 2,
+              "value": null
+            }
+          },
+          "is_dataclass": true,
+          "methods": {}
+        },
+        "TemporaryDeformLifecycleEvent.BeforeVeto": {
+          "bases": [
+            "TemporaryDeformLifecycleEvent",
+            "CancellableEvent"
+          ],
+          "fields": {},
+          "is_dataclass": false,
+          "methods": {
+            "__init__": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "TemporaryDeformLifecycleEvent.Kind",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "kind"
+                  },
+                  {
+                    "annotation": "str",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "plugin_id"
+                  },
+                  {
+                    "annotation": "str",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "tool_id"
+                  },
+                  {
+                    "annotation": "str",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "qualified_id"
+                  }
+                ],
+                "return_annotation": "None"
+              }
+            ],
+            "cancel": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "str",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "reason"
+                  }
+                ],
+                "return_annotation": "None"
+              }
+            ],
+            "cancellation_reason": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "str | None"
+              }
+            ],
+            "is_cancelled": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "bool"
+              }
+            ],
+            "kind": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "TemporaryDeformLifecycleEvent.Kind"
+              }
+            ],
+            "open_callback": [
+              {
+                "is_async": false,
+                "kind": "staticmethod",
+                "params": [
+                  {
+                    "annotation": "TemporaryDeformLifecycleEvent.Kind",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "kind"
+                  },
+                  {
+                    "annotation": "str",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "plugin_id"
+                  },
+                  {
+                    "annotation": "str",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "tool_id"
+                  },
+                  {
+                    "annotation": "str",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "qualified_id"
+                  }
+                ],
+                "return_annotation": "TemporaryDeformLifecycleEvent.BeforeVeto.Callback"
+              }
+            ],
+            "plugin_id": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "str"
+              }
+            ],
+            "qualified_id": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "str"
+              }
+            ],
+            "tool_id": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "str"
+              }
+            ]
+          }
+        },
+        "TemporaryDeformLifecycleEvent.BeforeVeto.Callback": {
+          "bases": [
+            "SdkObject"
+          ],
+          "fields": {},
+          "is_dataclass": false,
+          "methods": {
+            "close": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "None"
+              }
+            ],
+            "event": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "TemporaryDeformLifecycleEvent.BeforeVeto"
+              }
+            ]
+          }
+        },
+        "TemporaryDeformLifecycleEvent.Kind": {
+          "bases": [
+            "SdkEnum"
+          ],
+          "fields": {
+            "ACTIVATE": {
+              "annotation": "TemporaryDeformLifecycleEvent.Kind",
+              "has_default": false,
+              "order": 2,
+              "value": [
+                "dev.turboism.sdk.cubism.event.TemporaryDeformLifecycleEvent$Kind",
+                "ACTIVATE"
+              ]
+            },
+            "DEACTIVATE": {
+              "annotation": "TemporaryDeformLifecycleEvent.Kind",
+              "has_default": false,
+              "order": 3,
+              "value": [
+                "dev.turboism.sdk.cubism.event.TemporaryDeformLifecycleEvent$Kind",
+                "DEACTIVATE"
+              ]
+            },
+            "HOST_SWITCH_TO_NATIVE": {
+              "annotation": "TemporaryDeformLifecycleEvent.Kind",
+              "has_default": false,
+              "order": 5,
+              "value": [
+                "dev.turboism.sdk.cubism.event.TemporaryDeformLifecycleEvent$Kind",
+                "HOST_SWITCH_TO_NATIVE"
+              ]
+            },
+            "HOST_UNBIND": {
+              "annotation": "TemporaryDeformLifecycleEvent.Kind",
+              "has_default": false,
+              "order": 4,
+              "value": [
+                "dev.turboism.sdk.cubism.event.TemporaryDeformLifecycleEvent$Kind",
+                "HOST_UNBIND"
+              ]
+            },
+            "REGISTER": {
+              "annotation": "TemporaryDeformLifecycleEvent.Kind",
+              "has_default": false,
+              "order": 0,
+              "value": [
+                "dev.turboism.sdk.cubism.event.TemporaryDeformLifecycleEvent$Kind",
+                "REGISTER"
+              ]
+            },
+            "UNREGISTER": {
+              "annotation": "TemporaryDeformLifecycleEvent.Kind",
+              "has_default": false,
+              "order": 1,
+              "value": [
+                "dev.turboism.sdk.cubism.event.TemporaryDeformLifecycleEvent$Kind",
+                "UNREGISTER"
+              ]
+            }
+          },
+          "is_dataclass": false,
+          "methods": {}
+        },
+        "TemporaryDeformLifecycleEvent.On": {
+          "bases": [
+            "SdkRecord",
+            "TemporaryDeformLifecycleEvent"
+          ],
+          "dataclass_options": {
+            "eq": true,
+            "frozen": true,
+            "init": true,
+            "kw_only": false,
+            "order": false,
+            "slots": false
+          },
+          "fields": {
+            "kind": {
+              "annotation": "TemporaryDeformLifecycleEvent.Kind",
+              "has_default": true,
+              "order": 0,
+              "value": null
+            },
+            "plugin_id": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 1,
+              "value": null
+            },
+            "qualified_id": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 3,
+              "value": null
+            },
+            "tool_id": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 2,
+              "value": null
+            }
+          },
+          "is_dataclass": true,
+          "methods": {}
+        },
         "TextureAtlasLifecycleEvent": {
           "bases": [
             "TurboismEvent"
@@ -28177,6 +28951,7 @@
         "DrawableLockEvent",
         "DrawableOpacityEvent",
         "DrawableVisibilityEvent",
+        "EditSessionLifecycleEvent",
         "EditorClipboardLifecycleEvent",
         "EditorExitEvent",
         "EditorStartupEvent",
@@ -28196,6 +28971,7 @@
         "SdkObject",
         "SdkRecord",
         "SelectionChangedEvent",
+        "TemporaryDeformLifecycleEvent",
         "TextureAtlasLifecycleEvent",
         "TurboismEvent",
         "WarpDeformerGridEvent"
@@ -90427,18 +91203,18 @@
             "KNOWN_IDS": {
               "annotation": "Final[set[str] | list[str]]",
               "has_default": false,
-              "order": 60
+              "order": 62
             },
             "TURBOISM_ACTION_INVOCATION_INTERCEPT": {
               "annotation": "Final[str]",
               "has_default": false,
-              "order": 45,
+              "order": 47,
               "value": "turboism.action.invocation.intercept"
             },
             "TURBOISM_ACTION_INVOCATION_OBSERVE": {
               "annotation": "Final[str]",
               "has_default": false,
-              "order": 44,
+              "order": 46,
               "value": "turboism.action.invocation.observe"
             },
             "TURBOISM_ACTION_INVOKE": {
@@ -90468,13 +91244,13 @@
             "TURBOISM_CUBISM_BACKUP_INTERCEPT": {
               "annotation": "Final[str]",
               "has_default": false,
-              "order": 37,
+              "order": 39,
               "value": "turboism.cubism.backup.intercept"
             },
             "TURBOISM_CUBISM_BACKUP_OBSERVE": {
               "annotation": "Final[str]",
               "has_default": false,
-              "order": 36,
+              "order": 38,
               "value": "turboism.cubism.backup.observe"
             },
             "TURBOISM_CUBISM_CLIPBOARD_INTERCEPT": {
@@ -90495,16 +91271,22 @@
               "order": 24,
               "value": "turboism.cubism.editor.intercept"
             },
+            "TURBOISM_CUBISM_EDIT_SESSION_INTERCEPT": {
+              "annotation": "Final[str]",
+              "has_default": false,
+              "order": 36,
+              "value": "turboism.cubism.edit-session.intercept"
+            },
             "TURBOISM_CUBISM_EXPORT_INTERCEPT": {
               "annotation": "Final[str]",
               "has_default": false,
-              "order": 39,
+              "order": 41,
               "value": "turboism.cubism.export.intercept"
             },
             "TURBOISM_CUBISM_EXPORT_OBSERVE": {
               "annotation": "Final[str]",
               "has_default": false,
-              "order": 38,
+              "order": 40,
               "value": "turboism.cubism.export.observe"
             },
             "TURBOISM_CUBISM_HISTORY_INTERCEPT": {
@@ -90516,7 +91298,7 @@
             "TURBOISM_CUBISM_LOG_OBSERVE": {
               "annotation": "Final[str]",
               "has_default": false,
-              "order": 42,
+              "order": 44,
               "value": "turboism.cubism.log.observe"
             },
             "TURBOISM_CUBISM_MESH_AUTOMESH_CONTRIBUTE": {
@@ -90576,14 +91358,20 @@
             "TURBOISM_CUBISM_RECENT_FILE_READ": {
               "annotation": "Final[str]",
               "has_default": false,
-              "order": 47,
+              "order": 49,
               "value": "turboism.cubism.recent-file.read"
             },
             "TURBOISM_CUBISM_SELECTION_OBSERVE": {
               "annotation": "Final[str]",
               "has_default": false,
-              "order": 40,
+              "order": 42,
               "value": "turboism.cubism.selection.observe"
+            },
+            "TURBOISM_CUBISM_TEMPORARY_DEFORM_INTERCEPT": {
+              "annotation": "Final[str]",
+              "has_default": false,
+              "order": 37,
+              "value": "turboism.cubism.temporary-deform.intercept"
             },
             "TURBOISM_CUBISM_TEXTURE_ATLAS_INTERCEPT": {
               "annotation": "Final[str]",
@@ -90594,73 +91382,73 @@
             "TURBOISM_EVENT_PUBLISH": {
               "annotation": "Final[str]",
               "has_default": false,
-              "order": 50,
+              "order": 52,
               "value": "turboism.event.publish"
             },
             "TURBOISM_EVENT_SUBSCRIBE": {
               "annotation": "Final[str]",
               "has_default": false,
-              "order": 51,
+              "order": 53,
               "value": "turboism.event.subscribe"
             },
             "TURBOISM_FILE_READ": {
               "annotation": "Final[str]",
               "has_default": false,
-              "order": 52,
+              "order": 54,
               "value": "turboism.file.read"
             },
             "TURBOISM_FILE_WRITE": {
               "annotation": "Final[str]",
               "has_default": false,
-              "order": 53,
+              "order": 55,
               "value": "turboism.file.write"
             },
             "TURBOISM_HOST_UNSAFE": {
               "annotation": "Final[str]",
               "has_default": false,
-              "order": 55,
+              "order": 57,
               "value": "turboism.host.unsafe"
             },
             "TURBOISM_MCP_CONNECTION_PUBLISH": {
               "annotation": "Final[str]",
               "has_default": false,
-              "order": 59,
+              "order": 61,
               "value": "turboism.mcp.connection.publish"
             },
             "TURBOISM_MCP_CONNECTION_READ": {
               "annotation": "Final[str]",
               "has_default": false,
-              "order": 58,
+              "order": 60,
               "value": "turboism.mcp.connection.read"
             },
             "TURBOISM_NETWORK": {
               "annotation": "Final[str]",
               "has_default": false,
-              "order": 56,
+              "order": 58,
               "value": "turboism.network.fetch"
             },
             "TURBOISM_PERFORMANCE_SAMPLE_OBSERVE": {
               "annotation": "Final[str]",
               "has_default": false,
-              "order": 43,
+              "order": 45,
               "value": "turboism.performance.sample.observe"
             },
             "TURBOISM_PERFORMANCE_STATS_READ": {
               "annotation": "Final[str]",
               "has_default": false,
-              "order": 54,
+              "order": 56,
               "value": "turboism.performance.stats.read"
             },
             "TURBOISM_PLUGIN_LIFECYCLE_OBSERVE": {
               "annotation": "Final[str]",
               "has_default": false,
-              "order": 46,
+              "order": 48,
               "value": "turboism.plugin.lifecycle.observe"
             },
             "TURBOISM_PROCESS": {
               "annotation": "Final[str]",
               "has_default": false,
-              "order": 57,
+              "order": 59,
               "value": "turboism.process.run"
             },
             "TURBOISM_UI_APPEARANCE_MODIFY": {
@@ -90732,19 +91520,19 @@
             "TURBOISM_UI_RECENT_PREVIEW_CONTRIBUTE": {
               "annotation": "Final[str]",
               "has_default": false,
-              "order": 48,
+              "order": 50,
               "value": "turboism.ui.recent-preview.contribute"
             },
             "TURBOISM_UI_RECENT_PREVIEW_MANAGE": {
               "annotation": "Final[str]",
               "has_default": false,
-              "order": 49,
+              "order": 51,
               "value": "turboism.ui.recent-preview.manage"
             },
             "TURBOISM_UI_SCENE_TABLE_OBSERVE": {
               "annotation": "Final[str]",
               "has_default": false,
-              "order": 41,
+              "order": 43,
               "value": "turboism.ui.scene-table.observe"
             },
             "TURBOISM_UI_SETTINGS_CONTRIBUTE": {

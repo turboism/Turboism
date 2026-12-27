@@ -3653,7 +3653,7 @@ public sealed interface SampleLifecycleEvent permits SampleLifecycleEvent.Before
             [("JAVA_COMPAT_POLICY_INVALID", "dev.turboism.sdk.SampleLifecycleEvent")],
         )
 
-        # Real repo compat-policy.json covers all 8 public sealed *LifecycleEvent types,
+        # Real repo compat-policy.json covers all public sealed *LifecycleEvent types,
         # and removing any single one triggers JAVA_COMPAT_POLICY_INVALID.
         repo_surface = parse_java_surface(
             (ROOT / "sdk" / "api-contracts" / "current.txt").read_text(encoding="utf-8")
@@ -3663,6 +3663,16 @@ public sealed interface SampleLifecycleEvent permits SampleLifecycleEvent.Before
         self.assertTrue(
             repo_policy.is_extensible_sealed_type(
                 "dev.turboism.sdk.cubism.export.ExportLifecycleEvent"
+            )
+        )
+        self.assertTrue(
+            repo_policy.is_extensible_sealed_type(
+                "dev.turboism.sdk.cubism.event.EditSessionLifecycleEvent"
+            )
+        )
+        self.assertTrue(
+            repo_policy.is_extensible_sealed_type(
+                "dev.turboism.sdk.cubism.event.TemporaryDeformLifecycleEvent"
             )
         )
         self.assertTrue(
@@ -3681,7 +3691,15 @@ public sealed interface SampleLifecycleEvent permits SampleLifecycleEvent.Before
             for cls in repo_surface.classes.values()
             if "sealed" in cls.flags and cls.display_name.endswith("LifecycleEvent")
         )
-        self.assertEqual(len(lifecycle_symbols), 8)
+        self.assertGreaterEqual(len(lifecycle_symbols), 10)
+        self.assertIn(
+            "dev.turboism.sdk.cubism.event.EditSessionLifecycleEvent",
+            lifecycle_symbols,
+        )
+        self.assertIn(
+            "dev.turboism.sdk.cubism.event.TemporaryDeformLifecycleEvent",
+            lifecycle_symbols,
+        )
         for omitted in lifecycle_symbols:
             trimmed = CompatPolicy(
                 schema_version=repo_policy.schema_version,
