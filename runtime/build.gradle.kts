@@ -300,7 +300,8 @@ sourceSets.named("main") {
 // Transitional doclint relaxation for :runtime while historical Javadoc depth backlogs
 // (constructors, members, tags) burn down per subdomain in scripts/test/check_code_quality.py.
 // Exit mechanism: once every JAVADOC_RUNTIME_*_BACKLOG_BY_SUBDOMAIN ceiling reaches 0,
-// delete this `turboismJavadoc` block so :runtime inherits `-Xdoclint:all -Xwerror`.
+// delete this `turboismJavadoc` block and the temporary `checkStrictSubdomainJavadoc` task
+// so :runtime inherits `-Xdoclint:all -Xwerror` across all hand-authored sources.
 turboismJavadoc {
     doclintGroups.set("syntax,reference,html")
     transitionalRelaxationReason.set(
@@ -314,6 +315,39 @@ tasks.named<Javadoc>("javadoc") {
     // manifests do not inject synthetic doclint noise.
     source = fileTree("src/main/java") { include("**/*.java") }
 }
+
+val runtimeJavadocSubdomainsFile = rootProject.file("scripts/test/check_code_quality.py")
+val runtimeJavadocSubdomains =
+    dev.turboism.gradle.internal.RuntimeJavadocSubdomains.load(
+        runtimeJavadocSubdomainsFile.toPath()
+    )
+
+val checkStrictSubdomainJavadoc by
+    tasks.registering(Javadoc::class) {
+        group = "verification"
+        description =
+            "Enforces -Xdoclint:all -Xwerror on every :runtime subdomain whose Javadoc depth " +
+                "ceilings in scripts/test/check_code_quality.py have reached 0."
+        inputs.file(runtimeJavadocSubdomainsFile)
+        classpath = sourceSets.main.get().compileClasspath + sourceSets.main.get().output
+        setDestinationDir(layout.buildDirectory.dir("docs/strict-subdomain-javadoc").get().asFile)
+        // Scan only hand-authored src/main/java files in zero-backlog subdomains so generated
+        // sources are never scanned and newly cleared subdomains automatically join this gate.
+        source =
+            fileTree("src/main/java") {
+                if (runtimeJavadocSubdomains.otherSubdomainZeroBacklog()) {
+                    include("**/*.java")
+                    for (nonZero in runtimeJavadocSubdomains.nonZeroNamedSubdomains()) {
+                        exclude("dev/turboism/$nonZero/**")
+                    }
+                } else {
+                    for (zeroNamed in runtimeJavadocSubdomains.zeroBacklogNamedSubdomains()) {
+                        include("dev/turboism/$zeroNamed/**/*.java")
+                    }
+                }
+            }
+        onlyIf { runtimeJavadocSubdomains.hasZeroBacklogSubdomains() }
+    }
 
 // Test fixtures are a second published-shape JAR, so it carries the same worktree classifier
 // as the main JAR: build output must stay attributable to one worktree
@@ -535,6 +569,9 @@ val hostTableArtifactTest by
             rootProject.file(
                 "scripts/verification-sources/bytecode-contract-coverage-baseline.json"
             ),
+            rootProject.file(
+                "scripts/verification-sources/bytecode-contract-expected-shape-baseline.json"
+            ),
             rootProject.fileTree(
                 "runtime/src/main/resources/dev/turboism/adapter/cubism/target-classes"
             ) {
@@ -559,6 +596,298 @@ val hostTableArtifactTest by
         }
         filter {
             includeTestsMatching("dev.turboism.mapping.verification.HostTableReviewedArtifactsTest")
+            isFailOnNoMatchingTests = true
+        }
+    }
+
+tasks.register<JavaExec>("extractReviewedContracts") {
+    group = "verification"
+    description =
+        "Deterministically extract expectedShape, ClassIdentityContract, and JVM descriptors across all 21 reviewed Cubism JARs."
+    dependsOn("testClasses")
+    classpath = sourceSets.named("test").get().runtimeClasspath
+    mainClass.set("dev.turboism.mapping.verification.ReviewedContractExtractorCli")
+    val refRoot =
+        providers
+            .gradleProperty("turboismCubismRefRoot")
+            .orElse(providers.environmentVariable("TURBOISM_CUBISM_REF_ROOT"))
+            .orElse("")
+    systemProperty("turboism.cubismRefRoot", refRoot.get())
+    val cliArgs = providers.gradleProperty("extractArgs").orElse("")
+    doFirst {
+        if (cliArgs.get().isNotBlank()) {
+            args(cliArgs.get().split(Regex("\\s+")).filter { it.isNotBlank() })
+        }
+    }
+}
+
+val reviewedCubismArtifactTest by
+    tasks.registering(Test::class) {
+        group = "verification"
+        description =
+            "Runs all pure 21-JAR static bytecode verification tests in :runtime against reviewed Cubism Editor JARs."
+        val refRoot =
+            providers
+                .environmentVariable("TURBOISM_CUBISM_REF_ROOT")
+                .orElse(providers.environmentVariable("TURBOISM_CUBISM_REF"))
+                .orElse(providers.systemProperty("turboism.cubismRefRoot"))
+                .orElse("")
+        val resolvedRefRoot = refRoot.get().trim()
+        testClassesDirs = sourceSets.test.get().output.classesDirs
+        classpath = sourceSets.test.get().runtimeClasspath
+        useJUnitPlatform()
+        maxParallelForks = Runtime.getRuntime().availableProcessors().coerceIn(2, 4)
+        maxHeapSize = "2g"
+        dependsOn(rootProject.tasks.named("materializeVerificationRecords"))
+        inputs.property("cubismRefRoot", refRoot)
+        inputs.files(
+            rootProject.fileTree("build/generated/verification") { include("*.json") },
+            rootProject.file(
+                "runtime/src/main/resources/dev/turboism/mapping/host-class-catalog.json"
+            ),
+            rootProject.file("runtime/src/main/resources/dev/turboism/mapping/host-symbols.json"),
+            rootProject.fileTree(
+                "runtime/src/main/resources/dev/turboism/adapter/cubism/target-classes"
+            ) {
+                include("*.json")
+            },
+            rootProject.fileTree(
+                "runtime/src/main/resources/dev/turboism/mapping/bytecode-contracts"
+            ) {
+                include("*.json")
+            },
+            rootProject.fileTree("runtime/src/main/resources/dev/turboism/mapping/host-bindings") {
+                include("*.json")
+            },
+        )
+        if (resolvedRefRoot.isNotEmpty()) {
+            val refDir = file(resolvedRefRoot)
+            val jar5305 = refDir.resolve("5.3.05/Live2D_Cubism.jar")
+            val jar5302 = refDir.resolve("5.3.02/Live2D_Cubism.jar")
+            environment("TURBOISM_CUBISM_REF_ROOT", resolvedRefRoot)
+            environment("TURBOISM_CUBISM_REF", resolvedRefRoot)
+            systemProperty("turboism.cubismRefRoot", resolvedRefRoot)
+            systemProperty("turboism.test.cubismRefDir", resolvedRefRoot)
+            if (jar5305.isFile) {
+                systemProperty("turboism.test.cubismEditorJar", jar5305.absolutePath)
+                systemProperty("turboism.test.cubism5305Jar", jar5305.absolutePath)
+                systemProperty("turboism.cubismHostJar", jar5305.absolutePath)
+            }
+            if (jar5302.isFile) {
+                systemProperty("turboism.test.cubism5302Jar", jar5302.absolutePath)
+            }
+            inputs.files(fileTree(refDir) { include("*/Live2D_Cubism.jar") })
+        }
+        doFirst {
+            require(resolvedRefRoot.isNotEmpty()) {
+                "Set TURBOISM_CUBISM_REF_ROOT or TURBOISM_CUBISM_REF to a directory containing <version>/Live2D_Cubism.jar"
+            }
+        }
+        filter {
+            includeTestsMatching(
+                "dev.turboism.adapter.cubism.warpalt.WarpAltMirrorActionContextTest.configuredHostHasPinnedReadOnlyActionView"
+            )
+            includeTestsMatching(
+                "dev.turboism.adapter.cubism.optimization.meshsetup.SkippedFrameMeshSetupElisionArtifactTest"
+            )
+            includeTestsMatching(
+                "dev.turboism.adapter.cubism.optimization.sorting.SortingInfoCacheArtifactTest"
+            )
+            includeTestsMatching(
+                "dev.turboism.adapter.cubism.optimization.scenehandler.InputAndRenderWeavesArtifactTest"
+            )
+            // WarpGridInterpolationArtifactTest.everyConfiguredReviewedArtifactRewritesWarpGridInterpolation
+            // has a pre-existing Condy AtomicReference assertion mismatch on main (#1491); exclude
+            // that method while keeping the rest of the class.
+            includeTestsMatching(
+                "dev.turboism.adapter.cubism.optimization.warpgrid.WarpGridInterpolationArtifactTest"
+            )
+            excludeTestsMatching(
+                "dev.turboism.adapter.cubism.optimization.warpgrid.WarpGridInterpolationArtifactTest.everyConfiguredReviewedArtifactRewritesWarpGridInterpolation"
+            )
+            includeTestsMatching(
+                "dev.turboism.adapter.cubism.optimization.drag.EditDragResponsivenessArtifactTest"
+            )
+            // PhysicsAccelerationArtifactTest and AnimationAccelerationArtifactTest link against
+            // Cubism app/lib third-party JARs (jdom, kotlin-stdlib) during class loading /
+            // -Xverify:all
+            // and are excluded from this pure 21-JAR static suite.
+            includeTestsMatching(
+                "dev.turboism.adapter.cubism.optimization.physicsopen.PhysicsOpenArtifactTest"
+            )
+            includeTestsMatching(
+                "dev.turboism.adapter.cubism.optimization.physicsviewer.PhysicsViewerArtifactTest"
+            )
+            includeTestsMatching(
+                "dev.turboism.adapter.cubism.editor.NativePhysicsParameterOverviewContractTest.everyReviewedHostExposesTheNativeOverviewContract"
+            )
+            includeTestsMatching(
+                "dev.turboism.adapter.cubism.optimization.lineupload.LineRendererUploadSplitArtifactTest"
+            )
+            // ParameterRowRepaintArtifactTest has a pre-existing reference-method mismatch on main;
+            // tracked separately rather than relaxing assertions.
+            includeTestsMatching(
+                "dev.turboism.adapter.cubism.optimization.hittest.MeshHitTestArtifactTest"
+            )
+            // RenderPassTraversalArtifactTest.entityMaterialTransformerRewritesAllVersionsOptimizesClearValuesAndVerifiesStrict
+            // has a pre-existing Condy AtomicReference descriptor assertion mismatch on main
+            // (#1491).
+            includeTestsMatching(
+                "dev.turboism.adapter.cubism.optimization.renderpass.RenderPassTraversalArtifactTest"
+            )
+            excludeTestsMatching(
+                "dev.turboism.adapter.cubism.optimization.renderpass.RenderPassTraversalArtifactTest.entityMaterialTransformerRewritesAllVersionsOptimizesClearValuesAndVerifiesStrict"
+            )
+            includeTestsMatching(
+                "dev.turboism.adapter.cubism.optimization.extendedinterpolation.ExtendedInterpolationSetupArtifactTest"
+            )
+            includeTestsMatching(
+                "dev.turboism.adapter.cubism.optimization.extinterpsibling.ExtendedInterpolationSiblingArtifactTest"
+            )
+            includeTestsMatching(
+                "dev.turboism.adapter.cubism.optimization.deferred.DeferredGlErrorCheckArtifactTest"
+            )
+            includeTestsMatching(
+                "dev.turboism.adapter.cubism.optimization.psd.PsdPassThroughBlendTransformerTest.transformsRealReviewedCubismArtifactsCleanly"
+            )
+            includeTestsMatching(
+                "dev.turboism.adapter.cubism.editor.history.NativeUndoManagerTransformerTest.realHostJarsWeaveCUndoManagerAndSwingMultiTargetsAcrossAllVersions"
+            )
+            includeTestsMatching(
+                "dev.turboism.adapter.cubism.bytecode.ui.SlidableIntDragTransformerTest.transformsEveryReviewedCubismArtifactCleanly"
+            )
+            includeTestsMatching(
+                "dev.turboism.adapter.cubism.bytecode.ui.HostDefaultsReadyMethodTransformerTest.confirmsStaticSetupSignatureAndWeavingAcrossAllReviewedCubismJars"
+            )
+            includeTestsMatching(
+                "dev.turboism.adapter.cubism.mirror.MirrorRelationCoordinatorTest.hostHandlesResolveAndRestoreCParameterSetUpdateVersionAcrossReviewedCubismJars"
+            )
+            includeTestsMatching(
+                "dev.turboism.adapter.cubism.optimization.clipmaskpicker.ClipMaskPickerArtifactTest.weavesAllReviewedCubismReleasesCleanly"
+            )
+            // Pure static 21-JAR method only (actualArtMeshRefsMirrorWeightedMotion... requires
+            // app/lib kotlin-stdlib).
+            includeTestsMatching(
+                "dev.turboism.adapter.cubism.warpalt.WarpAltMirrorReviewedArtifactsTest.everyReviewedVersionHasAllHookTargetsAndButtonSurfaces"
+            )
+            includeTestsMatching(
+                "dev.turboism.mapping.verification.ParameterLockReviewedArtifactsTest"
+            )
+            includeTestsMatching("dev.turboism.mapping.verification.HostTableReviewedArtifactsTest")
+            includeTestsMatching(
+                "dev.turboism.mapping.verification.MediaExportBytecodeSemanticVerificationTest.allReviewedCubismJarsSatisfyMediaExportBytecodeSemantics"
+            )
+            includeTestsMatching("dev.turboism.automesh.host.AutoMeshFunnelReviewedArtifactsTest")
+            // AutoMeshPanelAttachReviewedArtifactsTest.everyReviewedArtifactCarriesTheAttachLookupInTheConstructor
+            // has a pre-existing Condy Properties.get assertion mismatch on main (#1491).
+            includeTestsMatching(
+                "dev.turboism.automesh.host.AutoMeshPanelAttachReviewedArtifactsTest.everyReviewedArtifactDecoratesAllThreeContainers"
+            )
+            includeTestsMatching("dev.turboism.automesh.host.AutoMeshFunnelElementTypeTest")
+            includeTestsMatching(
+                "dev.turboism.automesh.host.AutoMeshSelectorRowReviewedArtifactsTest"
+            )
+            includeTestsMatching(
+                "dev.turboism.adapter.cubism.mesh.NativeArtMeshModelingContractTest.externalizedModelingSelectorsExistAcrossAllReviewedCubismJars"
+            )
+            includeTestsMatching(
+                "dev.turboism.adapter.cubism.mesh.NativeAutoMeshWriteTest.eachReviewedArtifactCarriesOneSourceUpdateActionTheModelingWriteNames"
+            )
+            includeTestsMatching(
+                "dev.turboism.adapter.cubism.mesh.NativeAutoMeshWriteTest.everyHostClassNameTheWriteLoadsExistsInEachReviewedArtifact"
+            )
+            includeTestsMatching(
+                "dev.turboism.automesh.host.AutoMeshLiveRouteTest.theMeshEditorPopupPlacesThroughTheGuardedFunnel"
+            )
+            // Excluded app/lib-dependent tests: AutoMeshWriteContractTest (GEditableMesh2),
+            // TextureAtlasPipelineParityTest (log4j), ImageCacheListOptimizationTest (jdom),
+            // CondySlotRetransformRollbackTest (app/lib), CameraMatrixCacheBridgeTest
+            // (kotlin-stdlib),
+            // WarpDeformEditAccelerationTest (JOGL).
+            includeTestsMatching(
+                "dev.turboism.adapter.cubism.optimization.atlas.TextureAtlasRealHostPatchVerificationTest"
+            )
+            includeTestsMatching(
+                "dev.turboism.adapter.cubism.optimization.modelopen.ModelOpenRealHostPatchVerificationTest.dropCompletePatcherSignalsDropCompleteImmediatelyAndIsIdempotent"
+            )
+            includeTestsMatching(
+                "dev.turboism.adapter.cubism.optimization.modelopen.ArchivePrefetchParityTest.patchesArchiveReaderPrefetchAndCloseHooksAcrossAllTwentyOneJars"
+            )
+            includeTestsMatching(
+                "dev.turboism.adapter.cubism.optimization.modelopen.ArchiveReadFastZipParityTest.patchesArchiveReaderWithOpenZipEntryStreamAndIsIdempotentAcrossAllTwentyOneJars"
+            )
+            includeTestsMatching(
+                "dev.turboism.adapter.cubism.optimization.modelopen.BufferedRandomAccessReadParityTest.patcherFailsClosedOnUnexpectedShapeAndPatchesAllRealHostJars"
+            )
+            includeTestsMatching(
+                "dev.turboism.adapter.cubism.optimization.modelopen.DeserializeFastOptimizationTest.patchesRealHostJarsAndIsIdempotent"
+            )
+            includeTestsMatching(
+                "dev.turboism.adapter.cubism.optimization.modelopen.StreamingXmlDeserializeTest.patchesAllCubismJarsAndCoexistsInBothOrdersWithGcElision"
+            )
+            includeTestsMatching(
+                "dev.turboism.adapter.cubism.optimization.meshedit.MeshEditRealHostPatchVerificationTest"
+            )
+            excludeTestsMatching(
+                "dev.turboism.adapter.cubism.optimization.meshedit.MeshEditRealHostPatchVerificationTest.patchedHostClassesMatchUnpatchedOutputsAcrossEarliestAndLatestHosts"
+            )
+            includeTestsMatching(
+                "dev.turboism.adapter.cubism.optimization.atlas.interactive.AtlasInteractiveRenderArtifactTest"
+            )
+            includeTestsMatching(
+                "dev.turboism.adapter.cubism.optimization.memory.MemoryLeakMitigationTest"
+            )
+            includeTestsMatching(
+                "dev.turboism.adapter.cubism.optimization.warpdeform.GlueLocalEpochGatingTest.warpDeformEditTransformerMatchesAllGlueAndCoreHooksAcrossAllReviewedJars"
+            )
+            includeTestsMatching(
+                "dev.turboism.adapter.cubism.optimization.export.RuntimeExportRealHostPatchVerificationTest"
+            )
+            includeTestsMatching(
+                "dev.turboism.adapter.cubism.optimization.EdgeAndDownscaleParityTest"
+            )
+            includeTestsMatching(
+                "dev.turboism.adapter.cubism.optimization.export.ExportCloneAndDeformerOptimizationTest.patchesAll21HostReleasesForNewTargetsWithStrictVerifyAll"
+            )
+            includeTestsMatching(
+                "dev.turboism.adapter.cubism.optimization.export.MotionExportAccelerationTest.patchesAll21HostReleasesWithStrictVerifyAllAndIdempotency"
+            )
+            includeTestsMatching(
+                "dev.turboism.adapter.cubism.optimization.export.ExportDiskWritePatcherTest.patchesAll21HostReleasesWithStrictVerifyAllAndIdempotency"
+            )
+            includeTestsMatching(
+                "dev.turboism.adapter.cubism.optimization.export.ExportPipelineOverlapAndZeroCopyTest.pageLoopPatchReplacesBothHandoffCallSitesOnAll21Releases"
+            )
+            includeTestsMatching(
+                "dev.turboism.adapter.cubism.optimization.export.ExportPipelineOverlapAndZeroCopyTest.modelExporterPatchStartsSpeculativePageWorkOnAll21Releases"
+            )
+            includeTestsMatching(
+                "dev.turboism.adapter.cubism.optimization.export.ExportPipelineOverlapAndZeroCopyTest.imageResourceGetImageUsesInstanceSynchronizationOnAll21Releases"
+            )
+            includeTestsMatching(
+                "dev.turboism.adapter.cubism.temporarydeform.TemporaryDeformNativeTransformerTest.transformsRealCubismHostJarsAcrossSupportedVersionsWithZeroTurboismReferences"
+            )
+            includeTestsMatching(
+                "dev.turboism.adapter.cubism.temporarydeform.TemporaryDeformCoordinatorTest.toolDetailDropdownReconciliationSuppressesSpuriousNativeSelectionEvents"
+            )
+            includeTestsMatching(
+                "dev.turboism.adapter.cubism.temporarydeform.TemporaryDeformCoordinatorTest.warpTargetAdapterWritesEditableKeyformAndSkipsMissingModelUpdate"
+            )
+            includeTestsMatching(
+                "dev.turboism.adapter.cubism.optimization.save.SaveOptimizationRealHostVerificationTest.patchesSaveTargetsVerifyBytecodeAndEnforcesIdempotencyAcrossTwentyOneJars"
+            )
+            includeTestsMatching(
+                "dev.turboism.adapter.cubism.optimization.save.SaveOptimizationRealHostVerificationTest.chainsWithModelOpenAndSimulatedIntArrayLoadPatchInBothOrders"
+            )
+            includeTestsMatching(
+                "dev.turboism.adapter.cubism.optimization.atlas.AtlasDirectCompositingHostVerificationTest"
+            )
+            includeTestsMatching(
+                "dev.turboism.adapter.cubism.editor.deformer.NativeSkinningBridgeTest.reviewedArtifactsLinkTheNonInteractiveEntryWithoutHostInitialization"
+            )
+            includeTestsMatching(
+                "dev.turboism.adapter.cubism.editor.model.NativeModelTemplateBridgeTest.reviewedArtifactsBuildMergeConfigWithAllOptionsAcross6ArgAnd7ArgVersions"
+            )
             isFailOnNoMatchingTests = true
         }
     }

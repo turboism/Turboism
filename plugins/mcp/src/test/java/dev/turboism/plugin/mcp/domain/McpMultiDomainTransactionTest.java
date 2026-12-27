@@ -76,7 +76,7 @@ final class McpMultiDomainTransactionTest {
     @Test
     void everySynchronousReadAndUndoableWriteToolIsTransactionEligibleWithExactOutputSchema() throws Exception {
         final FakeReadServices reads = new FakeReadServices();
-        final McpHttpServer.Dependencies deps = new McpHttpServer.Dependencies(
+        final McpServerLauncher.Dependencies deps = new McpServerLauncher.Dependencies(
                 new CapturingLogger(),
                 new MutableObjects(),
                 reads.hierarchy,
@@ -88,7 +88,7 @@ final class McpMultiDomainTransactionTest {
                 0,
                 1000);
 
-        try (McpHttpServer server = McpHttpServer.start(deps)) {
+        try (McpHttpServer server = McpServerLauncher.start(deps)) {
             final String token = Files.readString(
                             temporaryDirectory.resolve(McpAccessToken.FILE_NAME), StandardCharsets.UTF_8)
                     .strip();
@@ -256,7 +256,7 @@ final class McpMultiDomainTransactionTest {
     @Test
     void transactionExecuteRejectsAtlasApplyAndLeavesUndoHistoryUntouched() throws Exception {
         final FakeReadServices reads = new FakeReadServices();
-        final McpHttpServer.Dependencies deps = new McpHttpServer.Dependencies(
+        final McpServerLauncher.Dependencies deps = new McpServerLauncher.Dependencies(
                 new CapturingLogger(),
                 new MutableObjects(),
                 reads.hierarchy,
@@ -268,7 +268,7 @@ final class McpMultiDomainTransactionTest {
                 0,
                 1000);
 
-        try (McpHttpServer server = McpHttpServer.start(deps)) {
+        try (McpHttpServer server = McpServerLauncher.start(deps)) {
             final String token = Files.readString(
                             temporaryDirectory.resolve(McpAccessToken.FILE_NAME), StandardCharsets.UTF_8)
                     .strip();

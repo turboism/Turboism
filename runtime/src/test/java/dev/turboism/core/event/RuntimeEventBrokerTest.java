@@ -2215,6 +2215,128 @@ class RuntimeEventBrokerTest {
         }
     }
 
+    @Test
+    void subscribeInterleavedWithConcurrentBeginClosingAndCloseNeverLeaksSubscription() throws Exception {
+        final RuntimeScheduler scheduler = scheduler();
+        try {
+            final RuntimeEventBroker broker = new RuntimeEventBroker(scheduler);
+            broker.publishRuntimeRetained(new TestEvent("retained-bootstrap"));
+
+            for (int iteration = 0; iteration < 200; iteration++) {
+                final RuntimeEventBroker.Owner owner = broker.admit("dev.test.concurrent.close." + iteration);
+                owner.activate();
+                final CountDownLatch ready = new CountDownLatch(2);
+                final CountDownLatch go = new CountDownLatch(1);
+                final AtomicReference<Throwable> unexpectedFailure = new AtomicReference<>();
+
+                final Thread subscriberThread = new Thread(
+                        () -> {
+                            ready.countDown();
+                            await(go);
+                            try {
+                                broker.subscribe(owner.key(), TestEvent.class, ignored -> {});
+                            } catch (IllegalStateException expectedWhenClosingOrClosed) {
+                                // Expected when close wins the race before registration.
+                            } catch (Throwable other) {
+                                unexpectedFailure.compareAndSet(null, other);
+                            }
+                        },
+                        "subscribe-race-" + iteration);
+
+                final Thread closerThread = new Thread(
+                        () -> {
+                            ready.countDown();
+                            await(go);
+                            try {
+                                owner.beginClosing();
+                                assertTrue(owner.awaitQuiescence(Duration.ofSeconds(5)));
+                                owner.close();
+                            } catch (Throwable other) {
+                                unexpectedFailure.compareAndSet(null, other);
+                            }
+                        },
+                        "close-race-" + iteration);
+
+                subscriberThread.start();
+                closerThread.start();
+                assertTrue(ready.await(5, TimeUnit.SECONDS));
+                go.countDown();
+                subscriberThread.join(5_000L);
+                closerThread.join(5_000L);
+
+                assertFalse(subscriberThread.isAlive(), "subscriber thread must finish");
+                assertFalse(closerThread.isAlive(), "closer thread must finish");
+                if (unexpectedFailure.get() != null) {
+                    throw new AssertionError("Unexpected failure in iteration " + iteration, unexpectedFailure.get());
+                }
+                assertFalse(
+                        broker.hasObserversFor(TestEvent.class),
+                        "Closed owner must not leave a leaked EventSubscription in iteration " + iteration);
+            }
+        } finally {
+            scheduler.shutdown();
+        }
+    }
+
+    @Test
+    void quiesceListenerRuntimeExceptionIsIsolatedAndReportedWithoutInterruptingRemainingListeners() {
+        final RuntimeScheduler scheduler = scheduler();
+        try {
+            final List<RuntimeEventBroker.DeliveryDiagnostic> reported = new CopyOnWriteArrayList<>();
+            final EventDeliveryDiagnostics diagnostics =
+                    new EventDeliveryDiagnostics(reported::add, Duration.ofSeconds(5));
+            final EventOwnerGenerations generations = new EventOwnerGenerations(scheduler, 64, diagnostics);
+            final PluginEventOwnerKey key = generations.nextGeneration("dev.test.quiesce.isolation");
+            generations.register(key);
+            generations.activate(key, () -> {});
+
+            final List<String> executed = new ArrayList<>();
+            generations.whenQuiesced(key, () -> executed.add("first"));
+            generations.whenQuiesced(key, () -> {
+                executed.add("throwing");
+                throw new IllegalStateException("quiesce listener boom");
+            });
+            generations.whenQuiesced(key, () -> executed.add("third"));
+
+            assertTrue(generations.beginClosing(key));
+            assertEquals(List.of("first", "throwing", "third"), executed);
+            assertEquals(1, reported.size());
+            assertEquals(key, reported.get(0).owner());
+            assertEquals(
+                    EventOwnerGenerations.QUIESCE_LISTENER_EVENT_TYPE,
+                    reported.get(0).eventType());
+            assertEquals(
+                    RuntimeEventBroker.DeliveryDiagnostic.Code.SUBSCRIBER_FAILED,
+                    reported.get(0).code());
+        } finally {
+            scheduler.shutdown();
+        }
+    }
+
+    @Test
+    void quiesceListenerFatalErrorPropagatesImmediately() {
+        final RuntimeScheduler scheduler = scheduler();
+        try {
+            final EventDeliveryDiagnostics diagnostics =
+                    new EventDeliveryDiagnostics(ignored -> {}, Duration.ofSeconds(5));
+            final EventOwnerGenerations generations = new EventOwnerGenerations(scheduler, 64, diagnostics);
+            final PluginEventOwnerKey key = generations.nextGeneration("dev.test.quiesce.fatal");
+            generations.register(key);
+            generations.activate(key, () -> {});
+
+            final AtomicBoolean afterFatalRan = new AtomicBoolean();
+            generations.whenQuiesced(key, () -> {
+                throw new OutOfMemoryError("fatal quiesce test");
+            });
+            generations.whenQuiesced(key, () -> afterFatalRan.set(true));
+
+            assertThrows(OutOfMemoryError.class, () -> generations.beginClosing(key));
+            assertFalse(afterFatalRan.get(), "fatal Error must propagate immediately without running later listeners");
+        } finally {
+            scheduler.shutdown();
+        }
+    }
+
     public record TestEvent(String value) implements TurboismEvent {}
 
     private static final class TestTransformEvent implements TurboismEvent {

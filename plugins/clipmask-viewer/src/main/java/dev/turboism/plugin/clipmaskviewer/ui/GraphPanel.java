@@ -5,6 +5,7 @@ import dev.turboism.plugin.clipmaskviewer.domain.ClipMaskViewerState;
 import dev.turboism.sdk.cubism.service.clipmask.CubismClipMaskService.ClipMaskRecord;
 import dev.turboism.sdk.i18n.PluginLocalization;
 import dev.turboism.sdk.ui.UiHostColorMode;
+import dev.turboism.sdk.ui.window.TurboismCardPageView;
 import dev.turboism.sdk.ui.window.TurboismThemeTokens;
 import java.awt.BasicStroke;
 import java.awt.Color;
@@ -860,10 +861,10 @@ final class GraphPanel extends JComponent {
         String tooltip() {
             final StringBuilder sb = new StringBuilder("<html>");
             sb.append("<b>")
-                    .append(ClipMaskRecordAdapter.escapeHtml(record.displayName()))
+                    .append(TurboismCardPageView.escapeHtml(record.displayName()))
                     .append("</b>");
             if (record.id() != null && !record.id().isEmpty() && !record.id().equals(record.displayName())) {
-                sb.append("<br/>").append(ClipMaskRecordAdapter.escapeHtml(record.id()));
+                sb.append("<br/>").append(TurboismCardPageView.escapeHtml(record.id()));
             }
             sb.append("<br/>")
                     .append(localization.format("tooltip.guid", ClipMaskRecordAdapter.shortGuid(record.guid())));

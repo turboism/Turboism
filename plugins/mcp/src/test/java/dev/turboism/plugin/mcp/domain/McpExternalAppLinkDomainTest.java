@@ -6,7 +6,6 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.turboism.plugin.mcp.transport.McpEventBroker;
-import dev.turboism.plugin.mcp.transport.McpEventBusBridge;
 import dev.turboism.plugin.mcp.transport.McpExecutionBridge;
 import dev.turboism.sdk.cubism.CubismFacade;
 import dev.turboism.sdk.cubism.event.ExternalAppLinkStateChangedEvent;

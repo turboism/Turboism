@@ -719,6 +719,175 @@
       ]
     }
   },
+  "plugins": {
+    ":plugins:acp": {
+      "packageCycles": [],
+      "packages": [
+        "dev.turboism.plugin.acp",
+        "dev.turboism.plugin.acp.protocol",
+        "dev.turboism.plugin.acp.session",
+        "dev.turboism.plugin.acp.support",
+        "dev.turboism.plugin.acp.ui"
+      ]
+    },
+    ":plugins:atlas-bitmask-nesting": {
+      "packageCycles": [],
+      "packages": [
+        "dev.turboism.plugin.atlasnesting",
+        "dev.turboism.plugin.atlasnesting.layout"
+      ]
+    },
+    ":plugins:atlas-dalsoo-polygon": {
+      "packageCycles": [],
+      "packages": [
+        "dev.turboism.plugin.atlasdalsoo",
+        "dev.turboism.plugin.atlasdalsoo.dalsoo",
+        "dev.turboism.plugin.atlasdalsoo.layout"
+      ]
+    },
+    ":plugins:atlas-folder-layout": {
+      "packageCycles": [],
+      "packages": [
+        "dev.turboism.plugin.atlasfolders",
+        "dev.turboism.plugin.atlasfolders.layout"
+      ]
+    },
+    ":plugins:atlas-maxrects-bssf": {
+      "packageCycles": [],
+      "packages": [
+        "dev.turboism.plugin.atlasmaxrectsbssf",
+        "dev.turboism.plugin.atlasmaxrectsbssf.layout"
+      ]
+    },
+    ":plugins:boundingbox-warp-mirror": {
+      "packageCycles": [],
+      "packages": [
+        "dev.turboism.plugin.boundingboxwarpmirror",
+        "dev.turboism.plugin.boundingboxwarpmirror.mirror",
+        "dev.turboism.plugin.boundingboxwarpmirror.ui"
+      ]
+    },
+    ":plugins:clipmask-viewer": {
+      "packageCycles": [],
+      "packages": [
+        "dev.turboism.plugin.clipmaskviewer",
+        "dev.turboism.plugin.clipmaskviewer.domain",
+        "dev.turboism.plugin.clipmaskviewer.ui"
+      ]
+    },
+    ":plugins:frame-animation-import": {
+      "packageCycles": [],
+      "packages": [
+        "dev.turboism.plugin.frameanimation",
+        "dev.turboism.plugin.frameanimation.domain",
+        "dev.turboism.plugin.frameanimation.service",
+        "dev.turboism.plugin.frameanimation.slice",
+        "dev.turboism.plugin.frameanimation.ui"
+      ]
+    },
+    ":plugins:history-panel": {
+      "packageCycles": [],
+      "packages": [
+        "dev.turboism.plugin.historypanel",
+        "dev.turboism.plugin.historypanel.service"
+      ]
+    },
+    ":plugins:mcp": {
+      "packageCycles": [],
+      "packages": [
+        "dev.turboism.plugin.mcp",
+        "dev.turboism.plugin.mcp.domain",
+        "dev.turboism.plugin.mcp.geometry",
+        "dev.turboism.plugin.mcp.support",
+        "dev.turboism.plugin.mcp.transport",
+        "dev.turboism.plugin.mcp.ui"
+      ]
+    },
+    ":plugins:mesh-edit-mirror-axis-enhance": {
+      "packageCycles": [],
+      "packages": [
+        "dev.turboism.plugin.mesheditmirroraxisenhance",
+        "dev.turboism.plugin.mesheditmirroraxisenhance.service"
+      ]
+    },
+    ":plugins:model-import-3d": {
+      "packageCycles": [],
+      "packages": [
+        "dev.turboism.plugin.modelimport3d",
+        "dev.turboism.plugin.modelimport3d.viewer"
+      ]
+    },
+    ":plugins:parameter": {
+      "packageCycles": [],
+      "packages": [
+        "dev.turboism.plugin.parameter",
+        "dev.turboism.plugin.parameter.service"
+      ]
+    },
+    ":plugins:parameter-batch-transfer": {
+      "packageCycles": [],
+      "packages": [
+        "dev.turboism.plugin.parameterbatchtransfer",
+        "dev.turboism.plugin.parameterbatchtransfer.domain",
+        "dev.turboism.plugin.parameterbatchtransfer.service",
+        "dev.turboism.plugin.parameterbatchtransfer.ui"
+      ]
+    },
+    ":plugins:parameter-sync": {
+      "packageCycles": [],
+      "packages": [
+        "dev.turboism.plugin.parametersync",
+        "dev.turboism.plugin.parametersync.domain",
+        "dev.turboism.plugin.parametersync.service",
+        "dev.turboism.plugin.parametersync.ui"
+      ]
+    },
+    ":plugins:recent-preview": {
+      "packageCycles": [],
+      "packages": [
+        "dev.turboism.plugin.recentpreview",
+        "dev.turboism.plugin.recentpreview.cache"
+      ]
+    },
+    ":plugins:turbo-mesh": {
+      "packageCycles": [],
+      "packages": [
+        "dev.turboism.plugin.turbomesh",
+        "dev.turboism.plugin.turbomesh.algorithm",
+        "dev.turboism.plugin.turbomesh.domain",
+        "dev.turboism.plugin.turbomesh.domain.constraints",
+        "dev.turboism.plugin.turbomesh.domain.features",
+        "dev.turboism.plugin.turbomesh.domain.model",
+        "dev.turboism.plugin.turbomesh.domain.regions",
+        "dev.turboism.plugin.turbomesh.domain.sampler"
+      ]
+    },
+    ":plugins:ui-theme": {
+      "packageCycles": [],
+      "packages": [
+        "dev.turboism.plugin.uitheme",
+        "dev.turboism.plugin.uitheme.domain",
+        "dev.turboism.plugin.uitheme.service",
+        "dev.turboism.plugin.uitheme.ui"
+      ]
+    },
+    ":plugins:warp-deformer-alt-symmetry": {
+      "packageCycles": [],
+      "packages": [
+        "dev.turboism.plugin.warpdeformeraltsymmetry",
+        "dev.turboism.plugin.warpdeformeraltsymmetry.service"
+      ]
+    },
+    ":plugins:webdav-backup": {
+      "packageCycles": [],
+      "packages": [
+        "dev.turboism.plugin.webdavbackup",
+        "dev.turboism.plugin.webdavbackup.application",
+        "dev.turboism.plugin.webdavbackup.ui",
+        "dev.turboism.plugin.webdavbackup.webdav"
+      ]
+    }
+  },
   "runtime": {
     "packageCycles": [],
     "topPackageCycles": [],

@@ -133,7 +133,7 @@ public final class AcpProcessTransport implements AcpTransport {
      * @return the result
      */
     public static List<String> windowsCommandShim(final List<String> argv) {
-        return windowsCommandShim(argv, System.getProperty("os.name", ""));
+        return dev.turboism.plugin.acp.support.WindowsCommandShim.wrap(argv);
     }
 
     /**
@@ -144,16 +144,7 @@ public final class AcpProcessTransport implements AcpTransport {
      * @return the result
      */
     public static List<String> windowsCommandShim(final List<String> argv, final String operatingSystem) {
-        if (!tracksWindowsShim(operatingSystem) || argv.isEmpty()) {
-            return argv;
-        }
-        final String executable = argv.get(0).toLowerCase(Locale.ROOT);
-        if (!executable.endsWith(".cmd") && !executable.endsWith(".bat")) return argv;
-        final StringBuilder inner = new StringBuilder();
-        for (String argument : argv) {
-            inner.append(cmdQuoted(argument)).append(' ');
-        }
-        return List.of("cmd.exe", "/d", "/s", "/c", "\"" + inner.toString().strip() + "\"");
+        return dev.turboism.plugin.acp.support.WindowsCommandShim.wrap(argv, operatingSystem);
     }
 
     private static boolean tracksWindowsShim(final String operatingSystem) {

@@ -1,7 +1,9 @@
 package dev.turboism.plugin.mcp.ui;
 
+import dev.turboism.plugin.mcp.transport.McpConnectionHistory;
 import dev.turboism.sdk.i18n.PluginLocalization;
 import dev.turboism.sdk.plugin.PluginLogger;
+import dev.turboism.sdk.ui.window.TurboismCardPageView;
 import dev.turboism.sdk.ui.window.TurboismThemeTokens;
 import dev.turboism.sdk.ui.window.TurboismWindowFactory;
 import java.awt.BorderLayout;
@@ -475,25 +477,8 @@ public final class McpConnectionWindow {
 
     private static String wrapCentered(final String text) {
         return "<html><div style='text-align:center;width:" + EMPTY_MESSAGE_WRAP_WIDTH_PX + "px;'>"
-                + escapeHtml(text)
+                + TurboismCardPageView.escapeHtml(text)
                 + "</div></html>";
-    }
-
-    private static String escapeHtml(final String value) {
-        if (value == null || value.isEmpty()) return "";
-        final StringBuilder escaped = new StringBuilder(value.length());
-        for (int index = 0; index < value.length(); index++) {
-            final char ch = value.charAt(index);
-            switch (ch) {
-                case '&' -> escaped.append("&amp;");
-                case '<' -> escaped.append("&lt;");
-                case '>' -> escaped.append("&gt;");
-                case '"' -> escaped.append("&quot;");
-                case '\'' -> escaped.append("&#39;");
-                default -> escaped.append(ch);
-            }
-        }
-        return escaped.toString();
     }
 
     /** Cross-package type {@code McpConnectionSnapshot}. */

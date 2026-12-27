@@ -5,6 +5,8 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import dev.turboism.plugin.atlasdalsoo.layout.PolygonLayoutLockPreset;
+import dev.turboism.plugin.atlasdalsoo.layout.PolygonLayoutSettings;
 import dev.turboism.sdk.cubism.CubismFacade;
 import dev.turboism.sdk.cubism.textureatlas.TextureAtlasItemLayoutPolicy;
 import dev.turboism.sdk.cubism.textureatlas.TextureAtlasLayoutAlgorithm;

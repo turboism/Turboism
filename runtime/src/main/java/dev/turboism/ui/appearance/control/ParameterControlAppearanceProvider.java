@@ -1,6 +1,7 @@
 package dev.turboism.ui.appearance.control;
 
 import dev.turboism.sdk.plugin.Registration;
+import dev.turboism.ui.host.EdtDispatch;
 import java.awt.Component;
 import java.lang.ref.WeakReference;
 import java.util.Map;
@@ -142,8 +143,7 @@ public final class ParameterControlAppearanceProvider implements AutoCloseable {
             }
             bindings.clear();
         };
-        if (javax.swing.SwingUtilities.isEventDispatchThread()) action.run();
-        else javax.swing.SwingUtilities.invokeLater(action);
+        EdtDispatch.post("parameter control appearance unbind", action);
     }
 
     private record Binding(Kind kind, String id, WeakControls controls) {}

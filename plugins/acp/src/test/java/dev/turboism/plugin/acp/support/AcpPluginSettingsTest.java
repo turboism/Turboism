@@ -33,7 +33,7 @@ final class AcpPluginSettingsTest {
     @Test
     void quickCommandsKeepCustomTextAndExplicitDeletionsAcrossSessions() {
         final MemoryConfig config = new MemoryConfig();
-        final var custom = new AcpQuickCommands.Command("Review", "Check angles\nCheck \"physics\"");
+        final var custom = new AcpQuickCommand("Review", "Check angles\nCheck \"physics\"");
         try (var settings = new AcpPluginSettings(config, logger())) {
             assertEquals(7, settings.quickCommands().size());
             assertTrue(settings.saveQuickCommands(List.of(custom)));

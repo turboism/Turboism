@@ -3,12 +3,12 @@ package dev.turboism.plugin.mcp.domain;
 import static dev.turboism.plugin.mcp.support.McpWriteResults.envelope;
 
 import dev.turboism.plugin.mcp.geometry.McpGeometryTransforms;
-import dev.turboism.plugin.mcp.geometry.McpHead3dLibrary;
 import dev.turboism.plugin.mcp.geometry.McpHead3dMesh;
 import dev.turboism.plugin.mcp.geometry.McpHead3dProjector;
 import dev.turboism.plugin.mcp.support.McpDigests;
 import dev.turboism.plugin.mcp.support.McpDomainSupport;
 import dev.turboism.plugin.mcp.support.McpOperationEffect;
+import dev.turboism.plugin.mcp.support.McpToolArgParsers;
 import dev.turboism.plugin.mcp.support.McpVersionSupport;
 import dev.turboism.plugin.mcp.support.ReviewedVersions;
 import dev.turboism.plugin.mcp.transport.McpExecutionAffinity;
@@ -2223,13 +2223,13 @@ public final class McpKeyformWriteDomain {
         }
         final double yawDeg = rawHeadRef == null
                 ? McpHead3dProjector.DEFAULT_YAW_DEG
-                : optionalDouble(rawHeadRef, "yawDeg", McpHead3dProjector.DEFAULT_YAW_DEG);
+                : McpToolArgParsers.optionalDouble(rawHeadRef, "yawDeg", McpHead3dProjector.DEFAULT_YAW_DEG);
         final double pitchDeg = rawHeadRef == null
                 ? McpHead3dProjector.DEFAULT_PITCH_DEG
-                : optionalDouble(rawHeadRef, "pitchDeg", McpHead3dProjector.DEFAULT_PITCH_DEG);
+                : McpToolArgParsers.optionalDouble(rawHeadRef, "pitchDeg", McpHead3dProjector.DEFAULT_PITCH_DEG);
         final double rollDeg = rawHeadRef == null
                 ? McpHead3dProjector.DEFAULT_ROLL_DEG
-                : optionalDouble(rawHeadRef, "rollDeg", McpHead3dProjector.DEFAULT_ROLL_DEG);
+                : McpToolArgParsers.optionalDouble(rawHeadRef, "rollDeg", McpHead3dProjector.DEFAULT_ROLL_DEG);
         for (WarpAuthoringSnapshot.Axis axis : snap.axes()) {
             final String id = axis.parameterId().value();
             final double span = Math.max(
@@ -2279,13 +2279,13 @@ public final class McpKeyformWriteDomain {
         }
         final double yawDeg = rawHeadRef == null
                 ? McpHead3dProjector.DEFAULT_YAW_DEG
-                : optionalDouble(rawHeadRef, "yawDeg", McpHead3dProjector.DEFAULT_YAW_DEG);
+                : McpToolArgParsers.optionalDouble(rawHeadRef, "yawDeg", McpHead3dProjector.DEFAULT_YAW_DEG);
         final double pitchDeg = rawHeadRef == null
                 ? McpHead3dProjector.DEFAULT_PITCH_DEG
-                : optionalDouble(rawHeadRef, "pitchDeg", McpHead3dProjector.DEFAULT_PITCH_DEG);
+                : McpToolArgParsers.optionalDouble(rawHeadRef, "pitchDeg", McpHead3dProjector.DEFAULT_PITCH_DEG);
         final double rollDeg = rawHeadRef == null
                 ? McpHead3dProjector.DEFAULT_ROLL_DEG
-                : optionalDouble(rawHeadRef, "rollDeg", McpHead3dProjector.DEFAULT_ROLL_DEG);
+                : McpToolArgParsers.optionalDouble(rawHeadRef, "rollDeg", McpHead3dProjector.DEFAULT_ROLL_DEG);
         for (RotationAuthoringSnapshot.Axis axis : snap.axes()) {
             final String id = axis.parameterId().value();
             final double span = Math.max(
@@ -2647,13 +2647,14 @@ public final class McpKeyformWriteDomain {
         if (!(rawProfile instanceof Map<?, ?> m)) {
             return new McpWarpHeadVolumePlan.Profile(defCx, defCy, defRx, defRy, defDepth, defCam);
         }
-        final double cx = optionalDouble(m, "centerX", defCx);
-        final double cy = optionalDouble(m, "centerY", defCy);
-        final double rx = optionalDouble(m, "radiusX", defRx);
-        final double ry = optionalDouble(m, "radiusY", defRy);
-        final double depth =
-                optionalDouble(m, "depth", (rx / DEFAULT_VOLUME_RADIUS_MARGIN) * DEFAULT_VOLUME_DEPTH_RATIO);
-        final double cam = optionalDouble(m, "cameraDistance", Math.max(rx, ry) * DEFAULT_CAMERA_DISTANCE_RATIO);
+        final double cx = McpToolArgParsers.optionalDouble(m, "centerX", defCx);
+        final double cy = McpToolArgParsers.optionalDouble(m, "centerY", defCy);
+        final double rx = McpToolArgParsers.optionalDouble(m, "radiusX", defRx);
+        final double ry = McpToolArgParsers.optionalDouble(m, "radiusY", defRy);
+        final double depth = McpToolArgParsers.optionalDouble(
+                m, "depth", (rx / DEFAULT_VOLUME_RADIUS_MARGIN) * DEFAULT_VOLUME_DEPTH_RATIO);
+        final double cam =
+                McpToolArgParsers.optionalDouble(m, "cameraDistance", Math.max(rx, ry) * DEFAULT_CAMERA_DISTANCE_RATIO);
         return new McpWarpHeadVolumePlan.Profile(cx, cy, rx, ry, depth, cam);
     }
 
@@ -2661,20 +2662,12 @@ public final class McpKeyformWriteDomain {
         if (!(rawProfile instanceof Map<?, ?> m)) {
             return MIN_ANCHOR_BOTTOM;
         }
-        final double val = optionalDouble(m, "anchorBottom", MIN_ANCHOR_BOTTOM);
+        final double val = McpToolArgParsers.optionalDouble(m, "anchorBottom", MIN_ANCHOR_BOTTOM);
         if (val < MIN_ANCHOR_BOTTOM || val > MAX_ANCHOR_BOTTOM) {
             throw new IllegalArgumentException(
                     "profile.anchorBottom must be in [" + MIN_ANCHOR_BOTTOM + ", " + MAX_ANCHOR_BOTTOM + "]");
         }
         return val;
-    }
-
-    private static double optionalDouble(final Map<?, ?> map, final String key, final double fallback) {
-        if (!map.containsKey(key) || map.get(key) == null) return fallback;
-        if (!(map.get(key) instanceof Number n) || !Double.isFinite(n.doubleValue())) {
-            throw new IllegalArgumentException(key + " must be a finite number");
-        }
-        return n.doubleValue();
     }
 
     private static String resolveWarpAxisGuid(

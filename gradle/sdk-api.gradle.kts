@@ -104,6 +104,8 @@ val sdkApiCompatPolicy = layout.projectDirectory.file("sdk/api-contracts/compat-
 val cubismReviewedReleases =
     layout.projectDirectory.file("compatibility/cubism/reviewed-releases.json")
 val pythonSdkApiCurrent = layout.projectDirectory.file("sdk/api-contracts/python-current.json")
+val pythonBridgeWireContract =
+    layout.projectDirectory.file("sdk/api-contracts/python-bridge-wire-contract.json")
 val generatedPythonSdkDir = layout.buildDirectory.dir("python-sdk-dist/src/turboism")
 
 val checkSdkApiCompatibilitySelfTest by
@@ -122,6 +124,10 @@ val checkSdkApiCompatibilitySelfTest by
             sdkApiCompatPolicy,
             cubismReviewedReleases,
             pythonSdkApiCurrent,
+            pythonBridgeWireContract,
+            "scripts/python_sdk_template/_runtime.py",
+            "runtime/src/main/java/dev/turboism/script/host/PythonHostManager.java",
+            "runtime/src/main/java/dev/turboism/script/gateway/PythonSdkGatewaySession.java",
         )
         commandLine("python3", "-m", "unittest", "scripts.test.test_sdk_api_compatibility")
         environment("JAVA_HOME", System.getProperty("java.home"))
@@ -151,8 +157,11 @@ val checkSdkApiCompatibility by
             sdkApiCompatPolicy,
             cubismReviewedReleases,
             pythonSdkApiCurrent,
+            pythonBridgeWireContract,
             "scripts/python_sdk_template/_runtime.py",
             "scripts/python_sdk_template/plugin_cli.py",
+            "runtime/src/main/java/dev/turboism/script/host/PythonHostManager.java",
+            "runtime/src/main/java/dev/turboism/script/gateway/PythonSdkGatewaySession.java",
         )
         inputs.dir(generatedPythonSdkDir)
         val compatToolPath = sdkApiCompatTool.asFile.absolutePath
@@ -163,6 +172,7 @@ val checkSdkApiCompatibility by
         val reviewedReleasesPath = cubismReviewedReleases.asFile.absolutePath
         val pythonSdkPath = generatedPythonSdkDir.map { it.asFile.absolutePath }
         val pythonSnapshotPath = pythonSdkApiCurrent.asFile.absolutePath
+        val bridgeContractPath = pythonBridgeWireContract.asFile.absolutePath
         val repoRootPath = rootDir.absolutePath
         doFirst {
             val args =
@@ -184,6 +194,8 @@ val checkSdkApiCompatibility by
                     pythonSdkPath.get(),
                     "--python-snapshot",
                     pythonSnapshotPath,
+                    "--bridge-contract",
+                    bridgeContractPath,
                     "--repo-root",
                     repoRootPath,
                 )

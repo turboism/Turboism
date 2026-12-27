@@ -96,12 +96,7 @@ public final class AcpSlashCommands {
      * @return the result
      */
     public static List<String> normalize(final List<String> names) {
-        return names.stream()
-                .filter(name -> NAME.matcher(name).matches())
-                .map(name -> name.startsWith(PREFIX) ? name : PREFIX + name)
-                .distinct()
-                .limit(MAX_COMMANDS)
-                .toList();
+        return dev.turboism.plugin.acp.support.AcpSlashCommandSupport.normalize(names);
     }
 
     /**
@@ -112,9 +107,7 @@ public final class AcpSlashCommands {
      * @return the result
      */
     public static boolean matches(final String text, final List<String> commands) {
-        if (!text.startsWith(PREFIX)) return false;
-        final var boundary = ARGUMENT.matcher(text);
-        return commands.contains(boundary.find() ? text.substring(FIRST, boundary.start()) : text);
+        return dev.turboism.plugin.acp.support.AcpSlashCommandSupport.matches(text, commands);
     }
 
     void bind(

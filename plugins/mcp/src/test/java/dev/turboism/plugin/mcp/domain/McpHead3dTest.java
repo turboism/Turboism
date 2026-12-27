@@ -2,10 +2,10 @@ package dev.turboism.plugin.mcp.domain;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-import dev.turboism.plugin.mcp.geometry.McpHead3dLibrary;
 import dev.turboism.plugin.mcp.geometry.McpHead3dMesh;
 import dev.turboism.plugin.mcp.geometry.McpHead3dProjector;
 import dev.turboism.plugin.mcp.geometry.McpHead3dRenderer;
+import dev.turboism.plugin.mcp.geometry.McpRenderGeometry;
 import dev.turboism.sdk.cubism.model.Point2;
 import java.awt.Color;
 import java.awt.image.BufferedImage;
@@ -211,7 +211,7 @@ final class McpHead3dTest {
                 "eyeY", 1650.0,
                 "chinY", 2180.0,
                 "neckBaseY", 2500.0);
-        final McpRenderDomain.Crop crop = new McpRenderDomain.Crop(0, 0, 128, 128);
+        final McpRenderGeometry.Crop crop = new McpRenderGeometry.Crop(0, 0, 128, 128);
         final Map<String, Float> pose = Map.of("ParamAngleX", 30.0F, "ParamAngleY", -30.0F);
 
         for (String mode : List.of(
@@ -243,10 +243,10 @@ final class McpHead3dTest {
                 "chinY", 2180.0,
                 "neckBaseY", 2500.0);
         final Map<String, Float> pose = Map.of("ParamAngleX", 24.0F, "ParamAngleY", -18.0F, "ParamAngleZ", 8.0F);
-        final List<McpRenderDomain.Crop> crops =
-                List.of(new McpRenderDomain.Crop(0, 0, 128, 128), new McpRenderDomain.Crop(16, 12, 96, 80));
+        final List<McpRenderGeometry.Crop> crops =
+                List.of(new McpRenderGeometry.Crop(0, 0, 128, 128), new McpRenderGeometry.Crop(16, 12, 96, 80));
 
-        for (McpRenderDomain.Crop crop : crops) {
+        for (McpRenderGeometry.Crop crop : crops) {
             final BufferedImage template = new BufferedImage(crop.width(), crop.height(), BufferedImage.TYPE_INT_ARGB);
             for (int y = 0; y < crop.height(); y++) {
                 for (int x = 0; x < crop.width(); x++) {

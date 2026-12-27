@@ -1,6 +1,7 @@
 package dev.turboism.shell;
 
 import dev.turboism.core.net.HttpLinks;
+import dev.turboism.core.runtime.work.FatalErrors;
 import java.awt.Component;
 import java.awt.Desktop;
 import java.awt.GridBagConstraints;
@@ -28,6 +29,7 @@ import javax.swing.UIManager;
  */
 final class ShellWindowHost implements AutoCloseable {
 
+    private static final System.Logger LOG = System.getLogger(ShellWindowHost.class.getName());
     private static final int FORM_OUTER_PADDING = 16;
     private static final int FORM_CELL_INSET = 6;
     private static final int FORM_COLUMN_COUNT = 2;
@@ -69,7 +71,7 @@ final class ShellWindowHost implements AutoCloseable {
             }
         }
         if (runNow) {
-            hook.run();
+            runCleanupHookSafely("sync", hook);
         }
     }
 
@@ -84,7 +86,7 @@ final class ShellWindowHost implements AutoCloseable {
             }
         }
         if (runNow) {
-            CoreDialogs.onEdt(hook);
+            CoreDialogs.onEdt(() -> runCleanupHookSafely("edt", hook));
         }
     }
 
@@ -116,15 +118,62 @@ final class ShellWindowHost implements AutoCloseable {
             syncCloseHooks.clear();
             edtCloseHooks.clear();
         }
+        Throwable fatalFailure = null;
         for (Runnable hook : syncHooks) {
-            hook.run();
+            fatalFailure = runCleanupHookMergingFatal("sync", hook, fatalFailure);
         }
         if (!edtHooks.isEmpty()) {
-            CoreDialogs.onEdt(() -> {
-                for (Runnable hook : edtHooks) {
-                    hook.run();
+            try {
+                CoreDialogs.onEdt(() -> {
+                    Throwable edtFatal = null;
+                    for (Runnable hook : edtHooks) {
+                        edtFatal = runCleanupHookMergingFatal("edt", hook, edtFatal);
+                    }
+                    if (edtFatal != null) {
+                        throw FatalErrors.propagate(edtFatal);
+                    }
+                });
+            } catch (final Throwable failure) {
+                // @containment-exempt: merge fatal EDT scheduling failure with any sync hook fatal failure
+                if (FatalErrors.isFatal(failure)) {
+                    fatalFailure = FatalErrors.mergeForCleanup(fatalFailure, failure);
+                } else {
+                    if (failure instanceof InterruptedException) {
+                        Thread.currentThread().interrupt();
+                    }
+                    LOG.log(System.Logger.Level.WARNING, "ShellWindowHost failed to schedule EDT close hooks", failure);
                 }
-            });
+            }
+        }
+        if (fatalFailure != null) {
+            throw FatalErrors.propagate(fatalFailure);
+        }
+    }
+
+    private static void runCleanupHookSafely(final String kind, final Runnable hook) {
+        try {
+            hook.run();
+        } catch (final Throwable failure) {
+            FatalErrors.rethrowIfFatal(failure);
+            LOG.log(System.Logger.Level.WARNING, "ShellWindowHost " + kind + " close hook failed", failure);
+        }
+    }
+
+    private static Throwable runCleanupHookMergingFatal(
+            final String kind, final Runnable hook, final Throwable accumulatedFatal) {
+        try {
+            hook.run();
+            return accumulatedFatal;
+        } catch (final Throwable failure) {
+            // @containment-exempt: defer fatal error via FatalErrors.mergeForCleanup until all cleanup hooks run
+            if (FatalErrors.isFatal(failure)) {
+                return FatalErrors.mergeForCleanup(accumulatedFatal, failure);
+            }
+            if (failure instanceof InterruptedException) {
+                Thread.currentThread().interrupt();
+            }
+            LOG.log(System.Logger.Level.WARNING, "ShellWindowHost " + kind + " close hook failed", failure);
+            return accumulatedFatal;
         }
     }
 

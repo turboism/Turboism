@@ -8,7 +8,6 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.turboism.plugin.mcp.transport.McpAccessToken;
 import dev.turboism.plugin.mcp.transport.McpEventBroker;
-import dev.turboism.plugin.mcp.transport.McpEventBusBridge;
 import dev.turboism.plugin.mcp.transport.McpHttpServer;
 import dev.turboism.plugin.mcp.transport.McpJobAwait;
 import dev.turboism.plugin.mcp.transport.McpJobEvent;
@@ -77,9 +76,9 @@ final class McpSseAndJobAwaitTest {
                 .strip();
     }
 
-    private McpHttpServer.Dependencies dependencies(final EventBus eventBus, final boolean requireAuthForRead) {
+    private McpServerLauncher.Dependencies dependencies(final EventBus eventBus, final boolean requireAuthForRead) {
         final FakeReadServices reads = new FakeReadServices();
-        return new McpHttpServer.Dependencies(
+        return new McpServerLauncher.Dependencies(
                         new CapturingLogger(),
                         new MutableObjects(),
                         reads.hierarchy,
@@ -90,7 +89,7 @@ final class McpSseAndJobAwaitTest {
                         reads.cubism.history(),
                         WorkspaceService.unavailable(),
                         WorkspaceLayoutService.unavailable(),
-                        McpHttpServer.Dependencies.emptyDiagnostics(),
+                        McpServerLauncher.Dependencies.emptyDiagnostics(),
                         EditorCommandService.unavailable(),
                         new FakeDirectUiScheduler(),
                         stateDir,
@@ -197,7 +196,7 @@ final class McpSseAndJobAwaitTest {
     void validatesSseGetHeadersAuthAndDoesNotStarvePostPool() throws Exception {
         final RecordingEventBus eventBus = new RecordingEventBus();
         final HttpClient client = HttpClient.newHttpClient();
-        try (final McpHttpServer server = McpHttpServer.start(dependencies(eventBus, true))) {
+        try (final McpHttpServer server = McpServerLauncher.start(dependencies(eventBus, true))) {
             final String token = bearer();
             final String sessionId = openInitializedSession(client, server.endpoint(), token);
 
@@ -287,7 +286,7 @@ final class McpSseAndJobAwaitTest {
     void subscribesAndPushesSdkEventBusNotificationsOverSseWithoutPolling() throws Exception {
         final RecordingEventBus eventBus = new RecordingEventBus();
         final HttpClient client = HttpClient.newHttpClient();
-        try (final McpHttpServer server = McpHttpServer.start(dependencies(eventBus, false))) {
+        try (final McpHttpServer server = McpServerLauncher.start(dependencies(eventBus, false))) {
             final String token = bearer();
             final String sessionId = openInitializedSession(client, server.endpoint(), token);
 
@@ -433,7 +432,7 @@ final class McpSseAndJobAwaitTest {
     void replaysMissedEventsWithLastEventIdAndReturnsEventGapWhenEvicted() throws Exception {
         final RecordingEventBus eventBus = new RecordingEventBus();
         final HttpClient client = HttpClient.newHttpClient();
-        try (final McpHttpServer server = McpHttpServer.start(dependencies(eventBus, false))) {
+        try (final McpHttpServer server = McpServerLauncher.start(dependencies(eventBus, false))) {
             final String token = bearer();
             final String sessionId = openInitializedSession(client, server.endpoint(), token);
 
@@ -596,7 +595,7 @@ final class McpSseAndJobAwaitTest {
     @Test
     void stdioBridgeForwardsServerPushedSseNotificationsToStdout() throws Exception {
         final RecordingEventBus eventBus = new RecordingEventBus();
-        try (final McpHttpServer server = McpHttpServer.start(dependencies(eventBus, false))) {
+        try (final McpHttpServer server = McpServerLauncher.start(dependencies(eventBus, false))) {
             final dev.turboism.sdk.mcp.McpStdioLaunch launch =
                     McpStdioBridge.launch(stateDir, new CapturingLogger()).orElseThrow();
             final List<String> command = new ArrayList<>();

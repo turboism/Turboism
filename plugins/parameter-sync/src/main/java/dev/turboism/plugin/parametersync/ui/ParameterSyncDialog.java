@@ -1,6 +1,5 @@
 package dev.turboism.plugin.parametersync.ui;
 
-import dev.turboism.plugin.parametersync.ParameterSyncPlugin;
 import dev.turboism.plugin.parametersync.domain.SyncRuleSet;
 import dev.turboism.sdk.cubism.event.ParameterValueEvent;
 import dev.turboism.sdk.cubism.model.CubismModel;
@@ -47,7 +46,7 @@ public class ParameterSyncDialog extends JDialog {
 
     private final CubismModel model;
     private final SyncRuleSet ruleSet;
-    private final ParameterSyncPlugin plugin;
+    private final RuleSaveCallback onSaveRules;
     private final PluginLocalization i18n;
 
     private final JCheckBox globalEnabledCheck;
@@ -64,9 +63,9 @@ public class ParameterSyncDialog extends JDialog {
             final CubismModel model,
             final String focusedParamId,
             final SyncRuleSet ruleSet,
-            final ParameterSyncPlugin plugin,
+            final RuleSaveCallback onSaveRules,
             final PluginLocalization i18n) {
-        this(model, focusedParamId, ruleSet, plugin, i18n, null);
+        this(model, focusedParamId, ruleSet, onSaveRules, i18n, null);
     }
 
     /**
@@ -75,7 +74,7 @@ public class ParameterSyncDialog extends JDialog {
      * @param model active Cubism model whose parameters are displayed
      * @param focusedParamId optional parameter ID to pre-select in the table
      * @param ruleSet synchronization rule set edited by this dialog
-     * @param plugin owning parameter-sync plugin instance
+     * @param onSaveRules optional callback invoked when rules are modified
      * @param i18n localization bundle for dialog labels
      * @param eventBus optional event bus for live {@link ParameterValueEvent.On} updates
      */
@@ -83,7 +82,7 @@ public class ParameterSyncDialog extends JDialog {
             final CubismModel model,
             final String focusedParamId,
             final SyncRuleSet ruleSet,
-            final ParameterSyncPlugin plugin,
+            final RuleSaveCallback onSaveRules,
             final PluginLocalization i18n,
             final EventBus eventBus) {
         super((Frame) null, Objects.requireNonNull(i18n, "i18n").text("dialog.sync.title"), false);
@@ -91,7 +90,7 @@ public class ParameterSyncDialog extends JDialog {
         setAlwaysOnTop(true);
         this.model = model;
         this.ruleSet = ruleSet;
-        this.plugin = plugin;
+        this.onSaveRules = onSaveRules;
         this.i18n = i18n;
 
         final JPanel content = new JPanel(new BorderLayout(0, 10));
@@ -299,8 +298,8 @@ public class ParameterSyncDialog extends JDialog {
                 }
             }
         }
-        if (plugin != null && model != null) {
-            plugin.saveRules(model.id().value());
+        if (onSaveRules != null && model != null) {
+            onSaveRules.saveRules(model.id().value());
         }
     }
 

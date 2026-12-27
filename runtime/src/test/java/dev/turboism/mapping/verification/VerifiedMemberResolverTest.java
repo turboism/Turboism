@@ -1329,4 +1329,47 @@ class VerifiedMemberResolverTest {
                 cachedMethod.canAccess(callback),
                 "Cached functionalMethod in CallbackProxyMetadata must not have its accessibility mutated in place");
     }
+
+    @Test
+    void bindAndInvokeRejectParentNonBootstrapClassLoaderShadowing() {
+        final ClassLoader childLoader = new ClassLoader(SyntheticHost.class.getClassLoader()) {};
+        final VerifiedMemberResolver resolver = new VerifiedMemberResolver(
+                plan(StaticSelector.method(
+                        "fixture.shadowed.value",
+                        internalName(SyntheticHost.class),
+                        "instanceValue",
+                        "()Ljava/lang/String;",
+                        StaticSelector.ACCESS_PUBLIC)),
+                childLoader);
+
+        final VerifiedAccessException bindFailure =
+                assertThrows(VerifiedAccessException.class, () -> resolver.bind("fixture.shadowed.value"));
+        assertEquals(VerifiedAccessException.FailureKind.RESOLUTION, bindFailure.failureKind());
+
+        final SyntheticHost host = new SyntheticHost();
+        final VerifiedAccessException invokeFailure =
+                assertThrows(VerifiedAccessException.class, () -> resolver.invoke("fixture.shadowed.value", host));
+        assertEquals(VerifiedAccessException.FailureKind.RESOLUTION, invokeFailure.failureKind());
+    }
+
+    @Test
+    void bindAndInvokeAllowBootstrapJdkOwners() {
+        final ClassLoader childLoader = new ClassLoader(SyntheticHost.class.getClassLoader()) {};
+        final VerifiedMemberResolver resolver = new VerifiedMemberResolver(
+                plan(StaticSelector.method(
+                        "fixture.jdk.array-list.size",
+                        "java/util/ArrayList",
+                        "size",
+                        "()I",
+                        StaticSelector.ACCESS_PUBLIC)),
+                childLoader);
+
+        final java.util.ArrayList<String> list = new java.util.ArrayList<>();
+        list.add("a");
+        list.add("b");
+        assertEquals(2, resolver.invoke("fixture.jdk.array-list.size", list));
+        try (VerifiedMethodCallSite callSite = resolver.bind("fixture.jdk.array-list.size")) {
+            assertEquals(2, callSite.invoke(list));
+        }
+    }
 }

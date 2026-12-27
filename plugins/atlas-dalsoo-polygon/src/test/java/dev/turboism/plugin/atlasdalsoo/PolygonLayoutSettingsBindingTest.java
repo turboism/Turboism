@@ -3,6 +3,8 @@ package dev.turboism.plugin.atlasdalsoo;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import dev.turboism.plugin.atlasdalsoo.layout.PolygonLayoutLockPreset;
+import dev.turboism.plugin.atlasdalsoo.layout.PolygonLayoutSettings;
 import dev.turboism.sdk.cubism.textureatlas.TextureAtlasItemLayoutPolicy;
 import dev.turboism.sdk.cubism.textureatlas.TextureAtlasLayoutBackend;
 import dev.turboism.sdk.cubism.textureatlas.TextureAtlasLayoutQuality;

@@ -3,6 +3,7 @@ package dev.turboism.script;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import dev.turboism.runtime.json.RuntimeJson;
+import dev.turboism.runtime.json.RuntimeJsonFields;
 import dev.turboism.sdk.permission.PermissionIds;
 import dev.turboism.sdk.script.ScriptDescriptor;
 import dev.turboism.sdk.script.ScriptId;
@@ -316,15 +317,7 @@ class ScriptRegistry {
     }
 
     private static String requiredText(final JsonNode node, final String field, final int max) {
-        final JsonNode value = node.get(field);
-        if (value == null || !value.isTextual()) {
-            throw new IllegalArgumentException("Missing string field: " + field);
-        }
-        final String text = value.textValue().trim();
-        if (text.isEmpty() || text.length() > max) {
-            throw new IllegalArgumentException(field + " must contain 1-" + max + " characters");
-        }
-        return text;
+        return RuntimeJsonFields.requireTrimmedText(node, field, max, IllegalArgumentException::new);
     }
 
     private static String safeMessage(final Throwable failure) {

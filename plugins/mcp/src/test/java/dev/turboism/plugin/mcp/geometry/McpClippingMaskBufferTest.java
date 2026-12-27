@@ -7,7 +7,6 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import dev.turboism.plugin.mcp.domain.McpRenderDomain;
 import dev.turboism.sdk.cubism.model.ArtPathPoint;
 import dev.turboism.sdk.cubism.model.BlendMode;
 import dev.turboism.sdk.cubism.model.Color;
@@ -795,7 +794,7 @@ final class McpClippingMaskBufferTest {
     @Test
     void invertedAndNonInvertedMasksRenderCorrectlyForLocalAndOffscreenMasks() {
         final int size = 32;
-        final McpRenderDomain.Crop crop = new McpRenderDomain.Crop(0, 0, size, size);
+        final McpRenderGeometry.Crop crop = new McpRenderGeometry.Crop(0, 0, size, size);
         final TexturePixels opaqueRed = solidColorTexture(4, 0xFFFF0000);
 
         final McpMeshRasterizer.RenderMesh localMask = renderMaskQuad("mask-local", 8.0, 8.0, 24.0, 24.0, null);

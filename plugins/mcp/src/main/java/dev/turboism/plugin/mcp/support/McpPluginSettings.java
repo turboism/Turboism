@@ -1,6 +1,5 @@
 package dev.turboism.plugin.mcp.support;
 
-import dev.turboism.plugin.mcp.transport.McpHttpServer;
 import dev.turboism.plugin.settingsbinding.SettingsContributionSupport;
 import dev.turboism.sdk.config.PluginConfigException;
 import dev.turboism.sdk.config.PluginConfigRegistry;
@@ -95,9 +94,9 @@ public final class McpPluginSettings {
     public int requestsPerMinute() {
         return readBoundedInt(
                 KEY_REQUESTS_PER_MINUTE,
-                McpHttpServer.DEFAULT_REQUESTS_PER_MINUTE,
-                McpHttpServer.MIN_REQUESTS_PER_MINUTE,
-                McpHttpServer.MAX_REQUESTS_PER_MINUTE);
+                McpServerDefaults.DEFAULT_REQUESTS_PER_MINUTE,
+                McpServerDefaults.MIN_REQUESTS_PER_MINUTE,
+                McpServerDefaults.MAX_REQUESTS_PER_MINUTE);
     }
 
     /**
@@ -108,9 +107,9 @@ public final class McpPluginSettings {
     public int sessionIdleTimeoutMinutes() {
         return readBoundedInt(
                 KEY_SESSION_IDLE_TIMEOUT_MINUTES,
-                McpHttpServer.DEFAULT_SESSION_IDLE_TIMEOUT_MINUTES,
-                McpHttpServer.MIN_SESSION_IDLE_TIMEOUT_MINUTES,
-                McpHttpServer.MAX_SESSION_IDLE_TIMEOUT_MINUTES);
+                McpServerDefaults.DEFAULT_SESSION_IDLE_TIMEOUT_MINUTES,
+                McpServerDefaults.MIN_SESSION_IDLE_TIMEOUT_MINUTES,
+                McpServerDefaults.MAX_SESSION_IDLE_TIMEOUT_MINUTES);
     }
 
     /**
@@ -120,19 +119,19 @@ public final class McpPluginSettings {
      */
     public boolean requireAuthForRead() {
         if (!configReady) {
-            return McpHttpServer.DEFAULT_REQUIRE_AUTH_FOR_READ;
+            return McpServerDefaults.DEFAULT_REQUIRE_AUTH_FOR_READ;
         }
         try {
             final PluginConfigRegistry config = context.config();
             if (config == null) {
-                return McpHttpServer.DEFAULT_REQUIRE_AUTH_FOR_READ;
+                return McpServerDefaults.DEFAULT_REQUIRE_AUTH_FOR_READ;
             }
             return config.readString(CONFIG_FILE, KEY_REQUIRE_AUTH_FOR_READ)
                     .map(String::strip)
                     .map(McpPluginSettings::parseBoolean)
-                    .orElse(McpHttpServer.DEFAULT_REQUIRE_AUTH_FOR_READ);
+                    .orElse(McpServerDefaults.DEFAULT_REQUIRE_AUTH_FOR_READ);
         } catch (RuntimeException failure) {
-            return McpHttpServer.DEFAULT_REQUIRE_AUTH_FOR_READ;
+            return McpServerDefaults.DEFAULT_REQUIRE_AUTH_FOR_READ;
         }
     }
 
@@ -142,7 +141,8 @@ public final class McpPluginSettings {
      * @return the result
      */
     public int port() {
-        return readBoundedInt(KEY_PORT, McpHttpServer.DEFAULT_PORT, McpHttpServer.MIN_PORT, McpHttpServer.MAX_PORT);
+        return readBoundedInt(
+                KEY_PORT, McpServerDefaults.DEFAULT_PORT, McpServerDefaults.MIN_PORT, McpServerDefaults.MAX_PORT);
     }
 
     /** Builds the Plugin Settings contributions for this plugin. */
@@ -163,8 +163,8 @@ public final class McpPluginSettings {
                         CONTROL_REQUESTS_PER_MINUTE_ID,
                         localization.text(I18N_REQUESTS_PER_MINUTE, "Requests per minute (10-12000)"),
                         NUMERIC_FIELD_COLUMNS,
-                        McpHttpServer.MIN_REQUESTS_PER_MINUTE,
-                        McpHttpServer.MAX_REQUESTS_PER_MINUTE,
+                        McpServerDefaults.MIN_REQUESTS_PER_MINUTE,
+                        McpServerDefaults.MAX_REQUESTS_PER_MINUTE,
                         invalidTitle,
                         localization.text(I18N_INVALID_REQUESTS_PER_MINUTE, "Enter an integer between 10 and 12000."),
                         this::requestsPerMinute,
@@ -174,8 +174,8 @@ public final class McpPluginSettings {
                         CONTROL_SESSION_IDLE_TIMEOUT_ID,
                         localization.text(I18N_SESSION_IDLE_TIMEOUT, "Session idle timeout in minutes (1-240)"),
                         NUMERIC_FIELD_COLUMNS,
-                        McpHttpServer.MIN_SESSION_IDLE_TIMEOUT_MINUTES,
-                        McpHttpServer.MAX_SESSION_IDLE_TIMEOUT_MINUTES,
+                        McpServerDefaults.MIN_SESSION_IDLE_TIMEOUT_MINUTES,
+                        McpServerDefaults.MAX_SESSION_IDLE_TIMEOUT_MINUTES,
                         invalidTitle,
                         localization.text(I18N_INVALID_SESSION_IDLE_TIMEOUT, "Enter an integer between 1 and 240."),
                         this::sessionIdleTimeoutMinutes,
@@ -192,8 +192,8 @@ public final class McpPluginSettings {
                         CONTROL_PORT_ID,
                         localization.text(I18N_PORT, "Loopback HTTP port (0 for ephemeral, 1-65535; restart required)"),
                         NUMERIC_FIELD_COLUMNS,
-                        McpHttpServer.MIN_PORT,
-                        McpHttpServer.MAX_PORT,
+                        McpServerDefaults.MIN_PORT,
+                        McpServerDefaults.MAX_PORT,
                         invalidTitle,
                         localization.text(I18N_INVALID_PORT, "Enter an integer between 0 and 65535."),
                         this::port,
@@ -241,7 +241,7 @@ public final class McpPluginSettings {
     }
 
     private void saveRequireAuthForRead(final Boolean value) {
-        final boolean enabled = value != null ? value : McpHttpServer.DEFAULT_REQUIRE_AUTH_FOR_READ;
+        final boolean enabled = value != null ? value : McpServerDefaults.DEFAULT_REQUIRE_AUTH_FOR_READ;
         writeString(KEY_REQUIRE_AUTH_FOR_READ, Boolean.toString(enabled));
         onRuntimeSettingsChanged.run();
     }
@@ -289,7 +289,7 @@ public final class McpPluginSettings {
         if ("false".equalsIgnoreCase(raw)) {
             return false;
         }
-        return McpHttpServer.DEFAULT_REQUIRE_AUTH_FOR_READ;
+        return McpServerDefaults.DEFAULT_REQUIRE_AUTH_FOR_READ;
     }
 
     private static void register(final List<Registration> bucket, final Registration registration) {

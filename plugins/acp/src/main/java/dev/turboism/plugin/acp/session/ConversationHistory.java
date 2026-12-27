@@ -1,5 +1,6 @@
 package dev.turboism.plugin.acp.session;
 
+import dev.turboism.plugin.acp.protocol.AcpSession;
 import dev.turboism.plugin.acp.protocol.NativeAgentTransport;
 import dev.turboism.plugin.acp.support.AcpSessionSummary;
 import dev.turboism.plugin.ioutils.PluginAtomicFiles;

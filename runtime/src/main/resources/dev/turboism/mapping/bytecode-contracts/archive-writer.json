@@ -7,8 +7,8 @@
   "methods": {
     "addRawBytesEntry": {
       "owner": "com/live2d/serialize/archiver/ArchiveWriter",
-      "method": "*",
-      "descriptor": "*",
+      "method": "addFileEntry",
+      "descriptor": "(Ljava/lang/String;Ljava/lang/String;Lcom/live2d/serialize/CompressOption;Lkotlin/jvm/functions/Function2;)Ljava/lang/String;",
       "hostSlots": {
         "this": 0,
         "path": 1,

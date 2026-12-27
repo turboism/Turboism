@@ -7,19 +7,20 @@ import dev.turboism.plugin.acp.protocol.AgentAvailability;
 import dev.turboism.plugin.acp.protocol.AgentCatalog;
 import dev.turboism.plugin.acp.protocol.NativeCodexProvider;
 import dev.turboism.plugin.acp.session.AcpChatController;
-import dev.turboism.plugin.acp.session.AcpPlanTracker;
 import dev.turboism.plugin.acp.session.ConversationHistory;
 import dev.turboism.plugin.acp.session.TurnCheckpointState;
 import dev.turboism.plugin.acp.support.AcpAttachment;
 import dev.turboism.plugin.acp.support.AcpAuthMethod;
 import dev.turboism.plugin.acp.support.AcpConfigOption;
 import dev.turboism.plugin.acp.support.AcpJsonTextSupport;
+import dev.turboism.plugin.acp.support.AcpPlanTracker;
 import dev.turboism.plugin.acp.support.AcpPluginSettings;
 import dev.turboism.plugin.acp.support.AcpProjectAccess;
 import dev.turboism.plugin.acp.support.AcpQuestion;
 import dev.turboism.plugin.acp.support.AcpSessionSummary;
 import dev.turboism.plugin.acp.support.AcpTargetSdk;
 import dev.turboism.plugin.acp.support.AcpToolImageLabel;
+import dev.turboism.plugin.acp.support.AcpToolLabels;
 import dev.turboism.plugin.acp.support.AgentProfile;
 import dev.turboism.sdk.i18n.PluginLocalization;
 import dev.turboism.sdk.ui.window.TurboismProgressDialog;
@@ -4980,7 +4981,9 @@ public final class AcpChatWindow implements AcpChatController.View {
                     // Every tool call becomes a card; the outline marks read versus write access.
                     final int headerStart = cursor;
                     entry.detailHeaderOffset = headerStart;
-                    final String title = entry.title.isBlank() ? boundedToolMetadata(entry.id) : entry.title;
+                    final String reportedTitle = entry.title.isBlank() ? boundedToolMetadata(entry.id) : entry.title;
+                    final AcpToolLabels.Label toolLabel = AcpToolLabels.resolve(localization, reportedTitle);
+                    final String title = toolLabel == null ? reportedTitle : toolLabel.name();
                     final boolean hasDetails = !entry.input.isBlank()
                             || !entry.content.isEmpty()
                             || !entry.previews.isEmpty()
@@ -4989,11 +4992,12 @@ public final class AcpChatWindow implements AcpChatController.View {
                     final String preview = entry.detailExpanded ? "" : toolContentPreview(entry);
                     final boolean hasSubtitle = !preview.isEmpty();
 
-                    // Card line 1: monospace tool name. The status glyph and the right-aligned
-                    // status label are painted by the paragraph view, not inserted as text.
+                    // Card line 1: the localized tool name. The status glyph, the raw MCP tool id and
+                    // the right-aligned status label are painted by the paragraph view, not inserted
+                    // as text.
                     final SimpleAttributeSet titleStyle = new SimpleAttributeSet(style);
                     StyleConstants.setForeground(titleStyle, AcpChatTheme.toolCardName());
-                    StyleConstants.setFontFamily(titleStyle, Font.MONOSPACED);
+                    if (toolLabel == null) StyleConstants.setFontFamily(titleStyle, Font.MONOSPACED);
                     StyleConstants.setFontSize(titleStyle, TOOL_NAME_FONT_SIZE);
                     StyleConstants.setBold(titleStyle, entry.detailExpanded);
                     if (hasDetails) {
@@ -5077,6 +5081,11 @@ public final class AcpChatWindow implements AcpChatController.View {
                     }
                     final SimpleAttributeSet headerParagraph =
                             toolCardParagraph(entry, true, !cardHasMultipleLines, first, first.expanded);
+                    if (toolLabel != null) {
+                        // A localized name replaces the tool id as the card title, so the id the agent
+                        // reported stays readable on the right of the same line.
+                        headerParagraph.addAttribute(AcpTranscriptEditorKit.TOOL_CARD_RAW_NAME, toolLabel.id());
+                    }
                     StyleConstants.setSpaceAbove(headerParagraph, TOOL_CARD_GAP);
                     StyleConstants.setSpaceBelow(headerParagraph, cardHasMultipleLines ? 0F : TOOL_CARD_GAP);
                     document.setParagraphAttributes(headerStart, headerLength, headerParagraph, true);

@@ -11,10 +11,10 @@ import dev.turboism.plugin.acp.protocol.AcpListener;
 import dev.turboism.plugin.acp.protocol.AgentAvailability;
 import dev.turboism.plugin.acp.protocol.AgentCatalog;
 import dev.turboism.plugin.acp.session.AcpChatController;
-import dev.turboism.plugin.acp.session.AcpPlanTracker;
 import dev.turboism.plugin.acp.session.ConversationHistory;
 import dev.turboism.plugin.acp.support.AcpAttachment;
 import dev.turboism.plugin.acp.support.AcpConfigOption;
+import dev.turboism.plugin.acp.support.AcpPlanTracker;
 import dev.turboism.plugin.acp.support.AcpQuestion;
 import dev.turboism.plugin.acp.support.AcpSessionSummary;
 import dev.turboism.plugin.acp.support.AcpTargetSdk;
@@ -581,6 +581,34 @@ final class AcpChatWindowRenderingTest {
                 final String text = transcriptText(component(window, "transcript", JTextPane.class));
                 assertTrue(text.contains("First question"));
                 assertTrue(text.contains("Second question"));
+            } finally {
+                window.dispose();
+            }
+        });
+    }
+
+    @Test
+    void toolCardsTitleMcpCallsWithTheLocalizedNameAndKeepTheRawIdForPainting() throws Exception {
+        assumeFalse(GraphicsEnvironment.isHeadless());
+        SwingUtilities.invokeAndWait(() -> {
+            final AcpChatWindow window = new AcpChatWindow(localization(), "", "", "");
+            try {
+                window.clearTranscript();
+                window.appendTool("call-1", "turboism.model_objects.read", "read", "completed");
+                final JTextPane transcript = component(window, "transcript", JTextPane.class);
+                toggleSummaryWithKeyboard(transcript);
+                final String text = transcriptText(transcript);
+                assertTrue(text.contains("Read model objects"), text);
+                assertFalse(
+                        text.contains("turboism.model_objects.read"),
+                        "the raw tool id is painted beside the status label, never inserted as text");
+                assertEquals(
+                        "turboism.model_objects.read",
+                        transcript
+                                .getStyledDocument()
+                                .getParagraphElement(text.indexOf("Read model objects"))
+                                .getAttributes()
+                                .getAttribute(AcpTranscriptEditorKit.TOOL_CARD_RAW_NAME));
             } finally {
                 window.dispose();
             }

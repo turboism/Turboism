@@ -47,6 +47,14 @@ public final class TestExecutionGuard {
 
     /** Attaches the guard to {@code task}, reading both allowlists from the root project. */
     public static void apply(Test task, File skipAllowlist, File zeroExecutedAllowlist) {
+        apply(task, skipAllowlist, zeroExecutedAllowlist, false);
+    }
+
+    /**
+     * Attaches the guard to {@code task}. When {@code disallowSkips} is {@code true}, any skipped
+     * test fails the build even if it matches {@code skipAllowlist}.
+     */
+    public static void apply(Test task, File skipAllowlist, File zeroExecutedAllowlist, boolean disallowSkips) {
         task.getInputs()
                 .file(skipAllowlist)
                 .withPropertyName("testSkipAllowlist")
@@ -55,6 +63,7 @@ public final class TestExecutionGuard {
                 .file(zeroExecutedAllowlist)
                 .withPropertyName("testZeroExecutedAllowlist")
                 .optional(true);
+        task.getInputs().property("testExecutionGuardDisallowSkips", disallowSkips);
         task.doLast(ignored -> {
             Summary summary = inspect(
                     task.getPath(),
@@ -65,7 +74,8 @@ public final class TestExecutionGuard {
                             .get()
                             .toPath(),
                     skipAllowlist.toPath(),
-                    zeroExecutedAllowlist.toPath());
+                    zeroExecutedAllowlist.toPath(),
+                    disallowSkips);
             if (summary.sanctionedZeroExecution()) {
                 task.getLogger()
                         .warn(
@@ -92,6 +102,19 @@ public final class TestExecutionGuard {
      */
     public static Summary inspect(
             String taskPath, Path resultsDir, Path skipAllowlistPath, Path zeroExecutedAllowlistPath) {
+        return inspect(taskPath, resultsDir, skipAllowlistPath, zeroExecutedAllowlistPath, false);
+    }
+
+    /**
+     * Verifies one task's JUnit XML results, optionally prohibiting all skips regardless of the
+     * skip allowlist (used in strict 21-JAR verification mode).
+     */
+    public static Summary inspect(
+            String taskPath,
+            Path resultsDir,
+            Path skipAllowlistPath,
+            Path zeroExecutedAllowlistPath,
+            boolean disallowSkips) {
         if (!Files.isDirectory(resultsDir)) {
             throw new GradleException("Test task " + taskPath + " produced no result directory at " + resultsDir
                     + "; the execution-count guard cannot verify what ran.");
@@ -104,6 +127,12 @@ public final class TestExecutionGuard {
         long executed = results.stream().filter(result -> !result.skipped()).count();
         List<String> skippedIds =
                 results.stream().filter(Result::skipped).map(Result::id).collect(Collectors.toList());
+        if (disallowSkips && !skippedIds.isEmpty()) {
+            throw new GradleException("Test task " + taskPath + " skipped " + skippedIds.size()
+                    + " test(s) while strict zero-skip mode (-PturboismRequireCubismJars=true) is active:\n  "
+                    + String.join("\n  ", skippedIds)
+                    + "\nReviewed Cubism JAR verification tasks must execute every selected test with 0 skips.");
+        }
         TestAllowlist skipAllowlist = TestAllowlist.load(skipAllowlistPath);
         List<String> unregistered =
                 skippedIds.stream().filter(id -> !skipAllowlist.matches(id)).collect(Collectors.toList());

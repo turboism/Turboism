@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.turboism.plugin.clipmaskviewer.domain.ClipMaskViewerState;
+import dev.turboism.plugin.clipmaskviewer.ui.WindowView;
 import dev.turboism.sdk.action.ActionRegistry;
 import dev.turboism.sdk.cubism.service.clipmask.CubismClipMaskService;
 import dev.turboism.sdk.i18n.PluginLocalization;
@@ -335,7 +336,7 @@ class ClipMaskViewerPluginTest {
         }
 
         @Override
-        public ClipMaskViewerPlugin.WindowView create(
+        public WindowView create(
                 final PluginLocalization localization,
                 final PluginContext context,
                 final Runnable refreshAction,
@@ -362,7 +363,7 @@ class ClipMaskViewerPluginTest {
         }
     }
 
-    private static final class FakeWindowView implements ClipMaskViewerPlugin.WindowView {
+    private static final class FakeWindowView implements WindowView {
         private Runnable refreshAction;
         private Runnable onClosed;
         private boolean disposed;

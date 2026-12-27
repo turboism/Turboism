@@ -1,5 +1,6 @@
 package dev.turboism.adapter.cubism.command;
 
+import dev.turboism.adapter.cubism.editor.PsdTextureReplaceLifecycleEvents;
 import dev.turboism.adapter.cubism.editor.model.NativeModelTemplateBridge;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import dev.turboism.sdk.cubism.command.EditorCommand;
@@ -12,6 +13,7 @@ import dev.turboism.sdk.cubism.command.EditorParameterMappingValidationResult;
 import dev.turboism.sdk.cubism.command.EditorParameterizedRequest;
 import dev.turboism.sdk.cubism.command.EditorValidateDeformerDialogRequest;
 import dev.turboism.sdk.cubism.command.EditorValidateParameterMappingDialogRequest;
+import dev.turboism.sdk.cubism.event.MeshEditLifecycleEvent;
 import dev.turboism.sdk.cubism.model.CubismModel;
 import dev.turboism.ui.host.EdtDispatch;
 import java.awt.Component;
@@ -434,7 +436,69 @@ public final class VerifiedEditorCommandAdapter implements EditorCommandAdapter 
                 activeModelSupplier,
                 GraphicsEnvironment::isHeadless,
                 autoDeformerCreator,
-                autoYureApplier);
+                autoYureApplier,
+                null);
+    }
+
+    /**
+     * Constructs a command adapter with all verified resolvers, authoring callbacks, and the
+     * session animation-resource lifecycle event supplier.
+     *
+     * @param resolver verified command resolver
+     * @param editorModelResolver verified editor model resolver
+     * @param fileCommandResolver verified file command resolver
+     * @param externalAppResolver verified external app resolver
+     * @param modelingCommandResolver verified modeling command resolver
+     * @param animationCommandResolver verified animation command resolver
+     * @param exportCommandResolver verified export command resolver
+     * @param extendedCommandResolver verified extended command resolver
+     * @param authoringWriter shared authoring writer
+     * @param templateApplier native model template applier
+     * @param templateExporter native model template exporter
+     * @param activeModelSupplier supplier for the active Cubism model
+     * @param autoDeformerCreator callback for auto-deformer creation
+     * @param autoYureApplier callback for AutoYure binding application
+     * @param animationResourceLifecycleEventsSupplier supplier for the session animation-resource lifecycle publisher
+     */
+    public VerifiedEditorCommandAdapter(
+            final VerifiedMemberResolver resolver,
+            final VerifiedMemberResolver editorModelResolver,
+            final VerifiedMemberResolver fileCommandResolver,
+            final VerifiedMemberResolver externalAppResolver,
+            final VerifiedMemberResolver modelingCommandResolver,
+            final VerifiedMemberResolver animationCommandResolver,
+            final VerifiedMemberResolver exportCommandResolver,
+            final VerifiedMemberResolver extendedCommandResolver,
+            final dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringWriter authoringWriter,
+            final java.util.function.Consumer<java.io.File> templateApplier,
+            final java.util.function.Consumer<NativeModelTemplateBridge.ExportTarget> templateExporter,
+            final Supplier<CubismModel> activeModelSupplier,
+            final java.util.function.Function<
+                            java.util.Map<
+                                    dev.turboism.sdk.cubism.id.ArtMeshId,
+                                    dev.turboism.sdk.cubism.model.AutoDeformerSlot>,
+                            dev.turboism.sdk.cubism.model.AutoCreateDeformersResult>
+                    autoDeformerCreator,
+            final java.util.function.Consumer<dev.turboism.sdk.cubism.model.AutoYure.BindingSpec> autoYureApplier,
+            final Supplier<dev.turboism.adapter.cubism.editor.AnimationResourceLifecycleEvents>
+                    animationResourceLifecycleEventsSupplier) {
+        this(
+                resolver,
+                editorModelResolver,
+                fileCommandResolver,
+                externalAppResolver,
+                modelingCommandResolver,
+                animationCommandResolver,
+                exportCommandResolver,
+                extendedCommandResolver,
+                authoringWriter,
+                templateApplier,
+                templateExporter,
+                activeModelSupplier,
+                GraphicsEnvironment::isHeadless,
+                autoDeformerCreator,
+                autoYureApplier,
+                animationResourceLifecycleEventsSupplier);
     }
 
     VerifiedEditorCommandAdapter(
@@ -527,6 +591,48 @@ public final class VerifiedEditorCommandAdapter implements EditorCommandAdapter 
                             dev.turboism.sdk.cubism.model.AutoCreateDeformersResult>
                     autoDeformerCreator,
             final java.util.function.Consumer<dev.turboism.sdk.cubism.model.AutoYure.BindingSpec> autoYureApplier) {
+        this(
+                resolver,
+                editorModelResolver,
+                fileCommandResolver,
+                externalAppResolver,
+                modelingCommandResolver,
+                animationCommandResolver,
+                exportCommandResolver,
+                extendedCommandResolver,
+                authoringWriter,
+                templateApplier,
+                templateExporter,
+                activeModelSupplier,
+                headlessChecker,
+                autoDeformerCreator,
+                autoYureApplier,
+                null);
+    }
+
+    VerifiedEditorCommandAdapter(
+            final VerifiedMemberResolver resolver,
+            final VerifiedMemberResolver editorModelResolver,
+            final VerifiedMemberResolver fileCommandResolver,
+            final VerifiedMemberResolver externalAppResolver,
+            final VerifiedMemberResolver modelingCommandResolver,
+            final VerifiedMemberResolver animationCommandResolver,
+            final VerifiedMemberResolver exportCommandResolver,
+            final VerifiedMemberResolver extendedCommandResolver,
+            final dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringWriter authoringWriter,
+            final java.util.function.Consumer<java.io.File> templateApplier,
+            final java.util.function.Consumer<NativeModelTemplateBridge.ExportTarget> templateExporter,
+            final Supplier<CubismModel> activeModelSupplier,
+            final BooleanSupplier headlessChecker,
+            final java.util.function.Function<
+                            java.util.Map<
+                                    dev.turboism.sdk.cubism.id.ArtMeshId,
+                                    dev.turboism.sdk.cubism.model.AutoDeformerSlot>,
+                            dev.turboism.sdk.cubism.model.AutoCreateDeformersResult>
+                    autoDeformerCreator,
+            final java.util.function.Consumer<dev.turboism.sdk.cubism.model.AutoYure.BindingSpec> autoYureApplier,
+            final Supplier<dev.turboism.adapter.cubism.editor.AnimationResourceLifecycleEvents>
+                    animationResourceLifecycleEventsSupplier) {
         this.resolver = resolver;
         this.fileCommandResolver = fileCommandResolver;
         this.typed = resolver == null
@@ -546,7 +652,8 @@ public final class VerifiedEditorCommandAdapter implements EditorCommandAdapter 
                         activeModelSupplier,
                         headlessChecker,
                         autoDeformerCreator,
-                        autoYureApplier);
+                        autoYureApplier,
+                        animationResourceLifecycleEventsSupplier);
         this.typedFileCommands = fileCommandResolver == null
                 ? null
                 : new VerifiedTypedEditorCommandOperations(
@@ -564,7 +671,8 @@ public final class VerifiedEditorCommandAdapter implements EditorCommandAdapter 
                         activeModelSupplier,
                         headlessChecker,
                         autoDeformerCreator,
-                        autoYureApplier);
+                        autoYureApplier,
+                        animationResourceLifecycleEventsSupplier);
         final EnumSet<EditorCommand> commands = EnumSet.noneOf(EditorCommand.class);
         if (resolver != null) {
             for (EditorCommand command : EditorCommand.values()) {
@@ -572,6 +680,67 @@ public final class VerifiedEditorCommandAdapter implements EditorCommandAdapter 
             }
         }
         this.supported = Set.copyOf(commands);
+    }
+
+    /**
+     * Binds the session-owned {@link PsdTextureReplaceLifecycleEvents} publisher for PSD re-import.
+     *
+     * @param events the session PSD texture replace lifecycle publisher
+     */
+    public void bindPsdTextureReplaceLifecycleEvents(final PsdTextureReplaceLifecycleEvents events) {
+        bindPsdTextureReplaceLifecycleEvents(events, null);
+    }
+
+    /**
+     * Binds the session-owned {@link PsdTextureReplaceLifecycleEvents} publisher and canonical
+     * model-identity supplier for PSD re-import.
+     *
+     * @param events the session PSD texture replace lifecycle publisher
+     * @param modelIdentitySupplier optional supplier returning the canonical {@code EditorModelGeneration} identity
+     */
+    public void bindPsdTextureReplaceLifecycleEvents(
+            final PsdTextureReplaceLifecycleEvents events, final Supplier<String> modelIdentitySupplier) {
+        Objects.requireNonNull(events, "events");
+        if (typed != null) {
+            typed.bindPsdTextureReplaceLifecycleEvents(events, modelIdentitySupplier);
+        }
+        if (typedFileCommands != null) {
+            typedFileCommands.bindPsdTextureReplaceLifecycleEvents(events, modelIdentitySupplier);
+        }
+    }
+
+    /**
+     * Lifecycle interceptor for parameterized mesh-editing commands, decoupling
+     * {@code adapter.cubism.command} from {@code adapter.cubism.mesh}.
+     */
+    @FunctionalInterface
+    public interface MeshEditCommandLifecycle {
+
+        /**
+         * Executes {@code action} within the mesh-edit lifecycle for {@code operation}.
+         *
+         * @param operation the mesh-edit lifecycle operation
+         * @param commandId the command identifier used when returning a rejected result
+         * @param action the underlying command execution
+         * @return the command result, or {@link EditorCommandResult.Status#REJECTED} when vetoed
+         */
+        EditorCommandResult execute(
+                MeshEditLifecycleEvent.Operation operation, String commandId, Supplier<EditorCommandResult> action);
+    }
+
+    /**
+     * Binds the session-owned {@link MeshEditCommandLifecycle} interceptor for parameterized mesh commands.
+     *
+     * @param lifecycle the session mesh-edit command lifecycle interceptor
+     */
+    public void bindMeshEditCommandLifecycle(final MeshEditCommandLifecycle lifecycle) {
+        Objects.requireNonNull(lifecycle, "lifecycle");
+        if (typed != null) {
+            typed.bindMeshEditCommandLifecycle(lifecycle);
+        }
+        if (typedFileCommands != null) {
+            typedFileCommands.bindMeshEditCommandLifecycle(lifecycle);
+        }
     }
 
     @Override

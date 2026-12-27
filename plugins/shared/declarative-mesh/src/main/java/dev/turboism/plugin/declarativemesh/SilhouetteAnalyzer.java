@@ -51,6 +51,29 @@ public final class SilhouetteAnalyzer {
 
     /**
      * Intrinsic geometry statistics computed from one cropped ArtMesh alpha silhouette.
+     *
+     * @param rasterWidth full source texture width in pixels
+     * @param rasterHeight full source texture height in pixels
+     * @param cropRect padded crop rectangle in source raster pixel coordinates
+     * @param tightAlphaRect tight bounding rectangle of opaque pixels in source raster coordinates
+     * @param opaquePixelCount total count of pixels meeting the alpha threshold
+     * @param opaqueAreaRatioInTightBox fraction of pixels inside {@code tightAlphaRect} that are opaque
+     * @param opaqueAreaRatioInCrop fraction of pixels inside {@code cropRect} that are opaque
+     * @param centroidCropUv opaque area centroid in normalized Crop UV coordinates
+     * @param poleOfInaccessibilityCropUv deepest interior point in normalized Crop UV coordinates
+     * @param solidity ratio of opaque area to its convex hull area
+     * @param elongationRatio ratio of major to minor principal axis spread
+     * @param principalAngleDeg orientation of the major principal axis in degrees
+     * @param estimatedPeakCount count of prominent radial contour peaks around the interior center
+     * @param estimatedValleyCount count of radial contour valleys between peaks
+     * @param radialModulationRatio relative amplitude of radial distance variation around the contour
+     * @param skeletonLengthPx estimated medial-axis length in crop-local pixels
+     * @param meanHalfWidthPx mean half-width along the medial axis in pixels
+     * @param maxHalfWidthPx maximum half-width (inscribed radius) in pixels
+     * @param lengthToWidthRatio ratio of skeleton length to full mean width
+     * @param shapeHint human-readable silhouette classification label
+     * @param suggestedTopology recommended declarative topology primitive
+     * @param recommendedRecipe starter declarative recipe tuned to the analyzed silhouette
      */
     public record SilhouetteSummary(
             int rasterWidth,
@@ -76,7 +99,11 @@ public final class SilhouetteAnalyzer {
             TopologyPrimitive suggestedTopology,
             DeclarativeMeshRecipe recommendedRecipe) {
 
-        /** Serializes these intrinsic statistics into a JSON-encodable map. */
+        /**
+         * Serializes these intrinsic statistics into a JSON-encodable map.
+         *
+         * @return unmodifiable map representation of this silhouette summary
+         */
         public Map<String, Object> toMap() {
             final Map<String, Object> map = new LinkedHashMap<>();
             map.put("rasterWidth", rasterWidth);

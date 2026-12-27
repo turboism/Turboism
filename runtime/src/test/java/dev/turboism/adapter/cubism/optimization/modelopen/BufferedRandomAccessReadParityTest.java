@@ -279,7 +279,8 @@ final class BufferedRandomAccessReadParityTest {
 
     private static List<Path> discoverHostJars() throws IOException {
         final Path userHome = Path.of(System.getProperty("user.home"));
-        final Path root = userHome.resolve(ARTIFACTS_DIR_NAME);
+        final Path root = dev.turboism.mapping.verification.ReviewedCubismArtifactRoots.resolveOrDefault(
+                userHome.resolve(ARTIFACTS_DIR_NAME));
         final List<Path> jars = new ArrayList<>();
         if (Files.isDirectory(root)) {
             try (Stream<Path> dirs = Files.list(root)) {

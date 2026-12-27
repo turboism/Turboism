@@ -6,12 +6,15 @@ import dev.turboism.adapter.cubism.editor.EditorObjectReadCore.*;
 import dev.turboism.adapter.cubism.editor.host.EditorHostThread;
 import dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringTransactionCoordinator;
 import dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringWriter;
+import dev.turboism.adapter.cubism.mesh.MeshEditLifecycleEvents;
+import dev.turboism.adapter.cubism.model.ModelObjectLifecycleEvents;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import dev.turboism.mapping.verification.selector.EditorHistoryReadSelectorContract;
 import dev.turboism.mapping.verification.selector.EditorObjectReadSelectorContract;
 import dev.turboism.mapping.verification.selector.EditorParameterStructureSelectorContract;
 import dev.turboism.mapping.verification.selector.EditorPartNameSelectorContract;
 import dev.turboism.sdk.cubism.clipmask.ClipMaskReplacement;
+import dev.turboism.sdk.cubism.event.MeshEditLifecycleEvent;
 import dev.turboism.sdk.cubism.id.ArtMeshId;
 import dev.turboism.sdk.cubism.id.DeformerId;
 import dev.turboism.sdk.cubism.id.ParameterId;
@@ -30,6 +33,8 @@ import dev.turboism.sdk.cubism.model.FloatSequence;
 import dev.turboism.sdk.cubism.model.Glues;
 import dev.turboism.sdk.cubism.model.IntSequence;
 import dev.turboism.sdk.cubism.model.ModelNamingIndex;
+import dev.turboism.sdk.cubism.model.ModelObjectKind;
+import dev.turboism.sdk.cubism.model.ModelObjectReference;
 import dev.turboism.sdk.cubism.model.MorphTargets;
 import dev.turboism.sdk.cubism.model.ParameterBinding;
 import dev.turboism.sdk.cubism.model.ParameterBindingFamily;
@@ -54,7 +59,29 @@ import java.util.function.Supplier;
  * Glue read views live in {@link EditorDeformerAndGlueReadViews} and are reached through
  * {@link #deformers}, {@link #warpDeformers}, {@link #rotationDeformers}, and {@link #glues}.</p>
  */
-final class EditorObjectReadAccess {
+final class EditorObjectReadAccess implements AutoCloseable {
+    @Override
+    public void close() {
+        RuntimeException first = null;
+        try {
+            writes.close();
+        } catch (RuntimeException failure) {
+            first = failure;
+        }
+        try {
+            core.close();
+        } catch (RuntimeException failure) {
+            if (first == null) {
+                first = failure;
+            } else {
+                first.addSuppressed(failure);
+            }
+        }
+        if (first != null) {
+            throw first;
+        }
+    }
+
     static final String COLOR_COMPOSITION = "cubism.editor-model.art-mesh-source.color-composition";
 
     @FunctionalInterface
@@ -76,6 +103,19 @@ final class EditorObjectReadAccess {
     private final EditorObjectHierarchyEditAccess hierarchyEditAccess;
     private final EditorAuthoringTransactionCoordinator authoringCoordinator;
     private final Supplier<EditorAuthoringTransactionCoordinator.Binding> authoringBinding;
+    private volatile ModelObjectLifecycleEvents modelObjectLifecycleEvents = new ModelObjectLifecycleEvents();
+    private volatile MeshEditLifecycleEvents meshEditLifecycleEvents = new MeshEditLifecycleEvents();
+
+    void bindModelObjectLifecycleEvents(final ModelObjectLifecycleEvents events) {
+        final ModelObjectLifecycleEvents checked = Objects.requireNonNull(events, "events");
+        this.modelObjectLifecycleEvents = checked;
+        this.views.bindModelObjectLifecycleEvents(checked);
+        this.artPathViews.bindModelObjectLifecycleEvents(checked);
+    }
+
+    void bindMeshEditLifecycleEvents(final MeshEditLifecycleEvents events) {
+        this.meshEditLifecycleEvents = Objects.requireNonNull(events, "events");
+    }
 
     EditorObjectReadAccess(
             final VerifiedMemberResolver resolver,
@@ -468,9 +508,15 @@ final class EditorObjectReadAccess {
         }
     }
 
-    private final class EditorDrawable extends ObjectView implements Drawable, EditorNativeObjectRef {
+    private final class EditorDrawable extends ObjectView
+            implements Drawable, EditorNativeObjectRef, EditorModelObjectLifecycleSupport.EditorLifecycleHandle {
         EditorDrawable(final String identity, final Object modelSource, final Object model, final ObjectRef ref) {
             super(identity, modelSource, model, ref);
+        }
+
+        @Override
+        public ModelObjectReference rawLifecycleReference() {
+            return new ModelObjectReference(ModelObjectKind.ART_MESH, ref.id());
         }
 
         private dev.turboism.adapter.cubism.core.CoreDrawableDefinition evaluated() {
@@ -747,14 +793,28 @@ final class EditorObjectReadAccess {
 
         @Override
         public boolean autoGenerateMesh(final String preset) {
-            final ObjectRef value = current();
-            return writes.autoGenerateArtMesh(modelSource, value, preset);
+            return EditorModelObjectLifecycleSupport.runMeshEdit(
+                    meshEditLifecycleEvents,
+                    MeshEditLifecycleEvent.Operation.GENERATE_MESH,
+                    1,
+                    () -> {
+                        final ObjectRef value = current();
+                        return writes.autoGenerateArtMesh(modelSource, value, preset);
+                    },
+                    Boolean::booleanValue);
         }
 
         @Override
         public boolean autoGenerateMesh(final dev.turboism.sdk.cubism.model.NativeAutoMeshOptions options) {
-            final ObjectRef value = current();
-            return writes.autoGenerateArtMesh(modelSource, value, options);
+            return EditorModelObjectLifecycleSupport.runMeshEdit(
+                    meshEditLifecycleEvents,
+                    MeshEditLifecycleEvent.Operation.GENERATE_MESH,
+                    1,
+                    () -> {
+                        final ObjectRef value = current();
+                        return writes.autoGenerateArtMesh(modelSource, value, options);
+                    },
+                    Boolean::booleanValue);
         }
 
         @Override
@@ -804,26 +864,55 @@ final class EditorObjectReadAccess {
         @Override
         public void resizeWithScale(
                 final float scaleX, final float scaleY, final dev.turboism.sdk.cubism.model.Point2 anchor) {
-            final ObjectRef value = current();
-            writes.resizeArtMeshWithScale(modelSource, value, scaleX, scaleY, anchor);
+            EditorModelObjectLifecycleSupport.runMeshEdit(
+                    meshEditLifecycleEvents,
+                    MeshEditLifecycleEvent.Operation.RESIZE_WITH_SCALE,
+                    1,
+                    () -> {
+                        final ObjectRef value = current();
+                        writes.resizeArtMeshWithScale(modelSource, value, scaleX, scaleY, anchor);
+                        return Boolean.TRUE;
+                    },
+                    Boolean::booleanValue);
         }
 
         @Override
         public boolean fitMeshContour() {
-            final ObjectRef value = current();
-            return writes.fitArtMeshContour(modelSource, value);
+            return EditorModelObjectLifecycleSupport.runMeshEdit(
+                    meshEditLifecycleEvents,
+                    MeshEditLifecycleEvent.Operation.FIT_CONTOUR,
+                    1,
+                    () -> {
+                        final ObjectRef value = current();
+                        return writes.fitArtMeshContour(modelSource, value);
+                    },
+                    Boolean::booleanValue);
         }
 
         @Override
         public boolean autoConnectMesh() {
-            final ObjectRef value = current();
-            return writes.autoConnectArtMesh(modelSource, value);
+            return EditorModelObjectLifecycleSupport.runMeshEdit(
+                    meshEditLifecycleEvents,
+                    MeshEditLifecycleEvent.Operation.AUTO_CONNECT,
+                    1,
+                    () -> {
+                        final ObjectRef value = current();
+                        return writes.autoConnectArtMesh(modelSource, value);
+                    },
+                    Boolean::booleanValue);
         }
 
         @Override
         public boolean resetMesh() {
-            final ObjectRef value = current();
-            return writes.resetArtMesh(modelSource, value);
+            return EditorModelObjectLifecycleSupport.runMeshEdit(
+                    meshEditLifecycleEvents,
+                    MeshEditLifecycleEvent.Operation.RESET_MESH,
+                    1,
+                    () -> {
+                        final ObjectRef value = current();
+                        return writes.resetArtMesh(modelSource, value);
+                    },
+                    Boolean::booleanValue);
         }
 
         @Override
@@ -962,7 +1051,12 @@ final class EditorObjectReadAccess {
         public void setName(final String name) {
             final ObjectRef value = current();
             requireHierarchyEditAccess();
-            hierarchyEditAccess.setName(identity, modelSource, model, value.source(), name, "Drawable");
+            EditorModelObjectLifecycleSupport.runRename(
+                    modelObjectLifecycleEvents,
+                    ModelObjectKind.ART_MESH,
+                    new ModelObjectReference(ModelObjectKind.ART_MESH, value.id()),
+                    name,
+                    () -> hierarchyEditAccess.setName(identity, modelSource, model, value.source(), name, "Drawable"));
         }
 
         @Override
@@ -971,9 +1065,16 @@ final class EditorObjectReadAccess {
             final Object parentSource = EditorNativeSources.nativeSourceOf(parent, "Part parent");
             core.requireCurrentPartSource(modelSource, parentSource);
             requireHierarchyEditAccess();
-            hierarchyEditAccess.setParent(
-                    identity, modelSource, model, value.source(), parentSource, false, index, "Drawable");
-            current();
+            EditorModelObjectLifecycleSupport.runReparent(
+                    modelObjectLifecycleEvents,
+                    ModelObjectKind.ART_MESH,
+                    new ModelObjectReference(ModelObjectKind.ART_MESH, value.id()),
+                    EditorModelObjectLifecycleSupport.parentRef(parent),
+                    () -> {
+                        hierarchyEditAccess.setParent(
+                                identity, modelSource, model, value.source(), parentSource, false, index, "Drawable");
+                        current();
+                    });
         }
 
         @Override
@@ -982,9 +1083,16 @@ final class EditorObjectReadAccess {
             final Object parentSource = EditorNativeSources.nativeSourceOf(parent, "Deformer parent");
             core.requireCurrentDeformerSource(identity, modelSource, model, parentSource);
             requireHierarchyEditAccess();
-            hierarchyEditAccess.setParent(
-                    identity, modelSource, model, value.source(), parentSource, true, index, "Drawable");
-            current();
+            EditorModelObjectLifecycleSupport.runReparent(
+                    modelObjectLifecycleEvents,
+                    ModelObjectKind.ART_MESH,
+                    new ModelObjectReference(ModelObjectKind.ART_MESH, value.id()),
+                    EditorModelObjectLifecycleSupport.parentRef(parent),
+                    () -> {
+                        hierarchyEditAccess.setParent(
+                                identity, modelSource, model, value.source(), parentSource, true, index, "Drawable");
+                        current();
+                    });
         }
 
         @Override
@@ -1317,47 +1425,92 @@ final class EditorObjectReadAccess {
                 final List<dev.turboism.sdk.cubism.model.Point2> defaultPositions) {
             final Object parentSource = EditorNativeSources.nativeSourceOf(parent, "Part parent");
             core.requireCurrentPartSource(source, parentSource);
-            final EditorObjectHierarchyEditAccess.CreatedSource created = hierarchyEditAccess.createArtMeshSource(
-                    identity, source, model, name, parentSource, false, index, geometry, defaultPositions);
-            return core.artMeshes(identity, source, model).stream()
-                    .filter(ref -> ref.source() == created.source())
-                    .findFirst()
-                    .map(ref -> (Drawable) new EditorDrawable(identity, source, model, ref))
-                    .orElseThrow(() -> unavailable("Created ArtMesh is absent after the Editor instance update."));
+            return EditorModelObjectLifecycleSupport.runCreate(
+                    modelObjectLifecycleEvents,
+                    ModelObjectKind.ART_MESH,
+                    EditorModelObjectLifecycleSupport.parentRef(parent),
+                    EditorModelObjectLifecycleSupport.nonBlankName(name),
+                    () -> {
+                        final EditorObjectHierarchyEditAccess.CreatedSource created =
+                                hierarchyEditAccess.createArtMeshSource(
+                                        identity,
+                                        source,
+                                        model,
+                                        name,
+                                        parentSource,
+                                        false,
+                                        index,
+                                        geometry,
+                                        defaultPositions);
+                        return core.artMeshes(identity, source, model).stream()
+                                .filter(ref -> ref.source() == created.source())
+                                .findFirst()
+                                .map(ref -> (Drawable) new EditorDrawable(identity, source, model, ref))
+                                .orElseThrow(() ->
+                                        unavailable("Created ArtMesh is absent after the Editor instance update."));
+                    },
+                    created -> new ModelObjectReference(
+                            ModelObjectKind.ART_MESH, created.id().value()),
+                    Drawable::name);
         }
 
         @Override
         public List<Drawable> createManyWithSourceGeometry(final List<Drawables.SourceGeometryRequest> requests) {
             final var checked = List.copyOf(requests);
-            return EditorHostThread.dispatch("Create ArtMesh batch", () -> {
-                final var created = hierarchyEditAccess.createArtMeshSources(identity, source, model, checked);
-                final var current = new java.util.IdentityHashMap<Object, ObjectRef>();
-                for (var ref : core.artMeshes(identity, source, model)) current.put(ref.source(), ref);
-                return created.stream()
-                        .map(item -> {
-                            final var ref = current.get(item.source());
-                            if (ref == null)
-                                throw unavailable("Created ArtMesh is absent after the batch instance update.");
-                            return (Drawable) new EditorDrawable(identity, source, model, ref);
-                        })
-                        .toList();
-            });
+            final List<Optional<ModelObjectReference>> parents = checked.stream()
+                    .map(req -> req.parentPartId()
+                            .map(partId -> new ModelObjectReference(ModelObjectKind.PART, partId.value())))
+                    .toList();
+            final List<Optional<String>> names = checked.stream()
+                    .map(req -> EditorModelObjectLifecycleSupport.nonBlankName(req.name()))
+                    .toList();
+            return EditorModelObjectLifecycleSupport.runCreateMany(
+                    modelObjectLifecycleEvents,
+                    ModelObjectKind.ART_MESH,
+                    parents,
+                    names,
+                    () -> EditorHostThread.dispatch("Create ArtMesh batch", () -> {
+                        final var created = hierarchyEditAccess.createArtMeshSources(identity, source, model, checked);
+                        final var current = new java.util.IdentityHashMap<Object, ObjectRef>();
+                        for (var ref : core.artMeshes(identity, source, model)) current.put(ref.source(), ref);
+                        return created.stream()
+                                .map(item -> {
+                                    final var ref = current.get(item.source());
+                                    if (ref == null)
+                                        throw unavailable("Created ArtMesh is absent after the batch instance update.");
+                                    return (Drawable) new EditorDrawable(identity, source, model, ref);
+                                })
+                                .toList();
+                    }),
+                    created -> new ModelObjectReference(
+                            ModelObjectKind.ART_MESH, created.id().value()),
+                    Drawable::name);
         }
 
         @Override
         public Drawable createHitTest(final Drawables.HitTestArtMeshRequest request) {
             final Drawables.HitTestArtMeshRequest checked = Objects.requireNonNull(request, "request");
             requireHierarchyEditAccess();
-            return EditorHostThread.dispatch("Create Hit-Test ArtMesh", () -> {
-                final EditorObjectHierarchyEditAccess.CreatedSource created =
-                        hierarchyEditAccess.createHitTestArtMeshSource(identity, source, model, checked);
-                return core.artMeshes(identity, source, model).stream()
-                        .filter(ref -> ref.source() == created.source())
-                        .findFirst()
-                        .map(ref -> (Drawable) new EditorDrawable(identity, source, model, ref))
-                        .orElseThrow(() ->
-                                unavailable("Created Hit-Test ArtMesh is absent after the Editor instance update."));
-            });
+            final Optional<ModelObjectReference> parentRef = checked.parentPartId()
+                    .map(partId -> new ModelObjectReference(ModelObjectKind.PART, partId.value()));
+            return EditorModelObjectLifecycleSupport.runCreate(
+                    modelObjectLifecycleEvents,
+                    ModelObjectKind.ART_MESH,
+                    parentRef,
+                    EditorModelObjectLifecycleSupport.nonBlankName(checked.name()),
+                    () -> EditorHostThread.dispatch("Create Hit-Test ArtMesh", () -> {
+                        final EditorObjectHierarchyEditAccess.CreatedSource created =
+                                hierarchyEditAccess.createHitTestArtMeshSource(identity, source, model, checked);
+                        return core.artMeshes(identity, source, model).stream()
+                                .filter(ref -> ref.source() == created.source())
+                                .findFirst()
+                                .map(ref -> (Drawable) new EditorDrawable(identity, source, model, ref))
+                                .orElseThrow(() -> unavailable(
+                                        "Created Hit-Test ArtMesh is absent after the Editor instance update."));
+                    }),
+                    created -> new ModelObjectReference(
+                            ModelObjectKind.ART_MESH, created.id().value()),
+                    Drawable::name);
         }
 
         @Override
@@ -1365,7 +1518,14 @@ final class EditorObjectReadAccess {
             Objects.requireNonNull(drawable, "drawable");
             final Object nodeSource = EditorNativeSources.nativeSourceOf(drawable, "Drawable");
             core.requireCurrentArtMeshSource(identity, source, model, nodeSource);
-            hierarchyEditAccess.remove(identity, source, model, nodeSource, "Drawable");
+            EditorModelObjectLifecycleSupport.runDelete(
+                    modelObjectLifecycleEvents,
+                    ModelObjectKind.ART_MESH,
+                    EditorModelObjectLifecycleSupport.objectRef(
+                            drawable,
+                            ModelObjectKind.ART_MESH,
+                            () -> drawable.id().value()),
+                    () -> hierarchyEditAccess.remove(identity, source, model, nodeSource, "Drawable"));
         }
     }
 

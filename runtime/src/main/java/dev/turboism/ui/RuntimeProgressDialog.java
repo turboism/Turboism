@@ -3,10 +3,10 @@ package dev.turboism.ui;
 import dev.turboism.sdk.ui.ProgressDialogHandle;
 import dev.turboism.sdk.ui.ProgressDialogRequest;
 import dev.turboism.sdk.ui.window.TurboismProgressDialog;
+import dev.turboism.ui.host.EdtDispatch;
 import java.awt.GraphicsEnvironment;
 import java.util.Objects;
 import java.util.concurrent.atomic.AtomicBoolean;
-import javax.swing.SwingUtilities;
 
 /**
  * Runtime bridge backing {@link ProgressDialogHandle} with {@link TurboismProgressDialog} on the Swing EDT.
@@ -101,10 +101,6 @@ final class RuntimeProgressDialog implements ProgressDialogHandle {
     }
 
     private static void onEdt(final Runnable action) {
-        if (SwingUtilities.isEventDispatchThread()) {
-            action.run();
-        } else {
-            SwingUtilities.invokeLater(action);
-        }
+        EdtDispatch.post("progress dialog action", action);
     }
 }
