@@ -1353,12 +1353,17 @@ final class EditSubtreeHandles {
             MethodHandle evaluator) {}
 
     private static MorphTargetBinding resolveMorphTarget(final ClassLoader loader, final String version) {
+        final java.util.Map<String, String> values =
+                TargetClassTable.values(WarpDeformEditTarget.TARGET_TABLE, version);
         final String[] owners = {
-            WarpDeformEditTarget.hostValue(version, WarpDeformEditTarget.MORPH_C_OWNER_VALUE),
-            WarpDeformEditTarget.hostValue(version, WarpDeformEditTarget.MORPH_Y_OWNER_VALUE),
-            WarpDeformEditTarget.hostValue(version, WarpDeformEditTarget.MORPH_X_OWNER_VALUE),
+            values.get(WarpDeformEditTarget.MORPH_C_OWNER_VALUE),
+            values.get(WarpDeformEditTarget.MORPH_Y_OWNER_VALUE),
+            values.get(WarpDeformEditTarget.MORPH_X_OWNER_VALUE),
         };
         for (final String owner : owners) {
+            if (owner == null || owner.isBlank()) {
+                continue;
+            }
             try {
                 final Class<?> cls = HostHandles.load(loader, owner);
                 final HostHandles.HostField instanceField = HostHandles.field(cls, SINGLETON_FIELD);

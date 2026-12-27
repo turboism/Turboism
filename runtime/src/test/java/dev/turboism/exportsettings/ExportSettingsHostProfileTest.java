@@ -138,6 +138,21 @@ class ExportSettingsHostProfileTest {
     }
 
     @Test
+    void exact5000To5002SelectorsUseWindowBaseZ() {
+        for (final String version : List.of("5.0.00", "5.0.01", "5.0.02")) {
+            final ExportSettingsHostProfile profile =
+                    ExportSettingsHostProfile.forReviewedVersion(version).orElseThrow();
+            assertEquals("com/live2d/ui/window/z", profile.windowClass().ownerInternalName(), version);
+            assertEquals("Lcom/live2d/ui/window/z;", profile.dialogWindowField().descriptor(), version);
+            assertEquals("com/live2d/ui/window/z", profile.windowJDialog().ownerInternalName(), version);
+        }
+        final ExportSettingsHostProfile v5003 =
+                ExportSettingsHostProfile.forReviewedVersion("5.0.03").orElseThrow();
+        assertEquals(WINDOW_BASE, v5003.windowClass().ownerInternalName());
+        assertEquals("L" + WINDOW_BASE + ";", v5003.dialogWindowField().descriptor());
+    }
+
+    @Test
     void everyProfileMemberSelectorForbidsStaticBinding() {
         for (ExportSettingsHostProfile profile : List.of(
                 ExportSettingsHostProfile.forArtifact(ReviewedHostArtifacts.CUBISM_5_2_03)
@@ -217,8 +232,10 @@ class ExportSettingsHostProfileTest {
             final String expected = expectedWindowPanel(version);
             assertEquals(expected, TargetClassTable.value("export-settings", version, "windowPanel"), version);
             assertEquals(expected, TargetClassTable.value("protected-export", version, "windowPanel"), version);
+            final String expectedWindowBase =
+                    version.compareTo("5.0.03") < 0 ? "com/live2d/ui/window/z" : "com/live2d/ui/window/y";
             assertEquals(
-                    List.of("com/live2d/cubism/doc/model/exporter/e", expected, "com/live2d/ui/window/y"),
+                    List.of("com/live2d/cubism/doc/model/exporter/e", expected, expectedWindowBase),
                     TargetClassTable.classes("export-settings", version),
                     version);
             assertEquals(

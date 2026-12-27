@@ -1513,6 +1513,284 @@ final class HostTableJarVerifierTest {
                 summary);
     }
 
+    @Test
+    void classSemanticIdentityContractsRejectCrossVersionCollisions() throws Exception {
+        final Path catalog = writeFile("catalog-semantic.json", """
+                {
+                  "format": "turboism.host-class-catalog/v1",
+                  "schemaVersion": 1,
+                  "symbols": {
+                    "ui.window.y": {
+                      "default": "com/live2d/ui/window/y"
+                    }
+                  }
+                }
+                """);
+        final Path table = writeFile("semantic-table.json", """
+                {
+                  "format": "turboism.host-table/v2",
+                  "schemaVersion": 2,
+                  "default": ["@ui.window.y"],
+                  "values": {
+                    "default": {
+                      "dialogClass": "com/live2d/cubism/doc/modeling/ui/viewer/physics/cU",
+                      "appControllerClass": "com/live2d/cubism/appCtrlImpl/ar",
+                      "appControllerSingletonField": "a",
+                      "bezierKeyClass": "com/live2d/cubism/doc/model/extension/warpBezier/d",
+                      "tableModelClass": "com/live2d/cubism/view/palette/parts/CPartsTreeTable/a",
+                      "interfaceBearingClass": "com/live2d/util/B"
+                    }
+                  }
+                }
+                """);
+        final Path sidecar = writeFile("semantic-sidecar.json", """
+                {
+                  "format": "turboism.host-table-member-bindings/v1",
+                  "schemaVersion": 1,
+                  "catalog": {
+                    "ui.window.y": {
+                      "expectedSuperName": "com/live2d/ui/window/V",
+                      "requiredMembers": [
+                        {
+                          "memberKind": "method",
+                          "name": "e",
+                          "descriptor": "()Ljavax/swing/JDialog;"
+                        }
+                      ]
+                    }
+                  },
+                  "tables": {
+                    "semantic-table.json": {
+                      "dialogClass": {
+                        "kind": "class",
+                        "allowedSuperNames": ["com/live2d/cubism/doc/modeling/ui/viewer/physics/bG"],
+                        "requiredMembers": [
+                          {
+                            "memberKind": "method",
+                            "name": "l",
+                            "descriptor": "()Lcom/live2d/ui/control/CCheckBox;"
+                          }
+                        ]
+                      },
+                      "appControllerClass": {
+                        "kind": "class",
+                        "expectedSuperName": "java/lang/Object",
+                        "requiredConstructors": ["()V"],
+                        "requiredMembers": [
+                          {
+                            "memberKind": "method",
+                            "name": "aA",
+                            "descriptor": "(Lcom/live2d/cubism/CEAppCtrl;)V"
+                          }
+                        ]
+                      },
+                      "appControllerSingletonField": {
+                        "owner": "@value:appControllerClass",
+                        "memberKind": "field",
+                        "descriptor": "Lcom/live2d/cubism/appCtrlImpl/ar;"
+                      },
+                      "bezierKeyClass": {
+                        "kind": "class",
+                        "expectedSuperName": "java/lang/Object",
+                        "requiredConstructors": ["(IIIIII)V"]
+                      },
+                      "tableModelClass": {
+                        "kind": "class",
+                        "expectedSuperName": "com/live2d/ui/treeTable/b"
+                      },
+                      "interfaceBearingClass": {
+                        "kind": "class",
+                        "expectedSuperName": "java/lang/Object",
+                        "requiredInterfaces": ["java/io/Serializable"]
+                      }
+                    }
+                  }
+                }
+                """);
+
+        // 1. Colliding synthetic bytecode: every class name exists, but every class is a wrong role.
+        final Map<String, byte[]> collidingBytecode = Map.of(
+                "com/live2d/ui/window/y",
+                generateClassBytesWithStructure("com/live2d/ui/window/y", "java/lang/Enum", null, Map.of(), Map.of()),
+                "com/live2d/cubism/doc/modeling/ui/viewer/physics/cU",
+                generateClassBytesWithStructure(
+                        "com/live2d/cubism/doc/modeling/ui/viewer/physics/cU",
+                        "javax/swing/table/DefaultTableCellRenderer",
+                        null,
+                        Map.of(),
+                        Map.of()),
+                "com/live2d/cubism/appCtrlImpl/ar",
+                generateClassBytesWithStructure(
+                        "com/live2d/cubism/appCtrlImpl/ar",
+                        "kotlin/jvm/internal/Lambda",
+                        null,
+                        Map.of("a", "Ljava/lang/Object;"),
+                        Map.of("<init>", "(Ljava/lang/Object;)V")),
+                "com/live2d/cubism/doc/model/extension/warpBezier/d",
+                generateClassBytesWithStructure(
+                        "com/live2d/cubism/doc/model/extension/warpBezier/d",
+                        "java/lang/Object",
+                        null,
+                        Map.of(),
+                        Map.of("<init>", "()V")),
+                "com/live2d/cubism/view/palette/parts/CPartsTreeTable/a",
+                generateClassBytesWithStructure(
+                        "com/live2d/cubism/view/palette/parts/CPartsTreeTable/a",
+                        "com/live2d/ui/treeTable/c",
+                        null,
+                        Map.of(),
+                        Map.of()),
+                "com/live2d/util/B",
+                generateClassBytesWithStructure("com/live2d/util/B", "java/lang/Object", null, Map.of(), Map.of()));
+
+        final var failed = HostTableJarVerifier.verifyInventories(
+                Map.of(
+                        "5.0.00",
+                        HostTableJarVerifier.JarInventory.fromClassesAndBytecode(
+                                collidingBytecode.keySet(), collidingBytecode)),
+                catalog,
+                null,
+                List.of(table),
+                sidecar);
+        assertFalse(failed.isSuccess(), "Expected all 6 colliding classes to fail semantic identity contracts");
+        final String summary = failed.formatFailureSummary();
+        assertTrue(summary.contains("forbidden superName 'java/lang/Enum'"), summary);
+        assertTrue(summary.contains("forbidden superName 'kotlin/jvm/internal/Lambda'"), summary);
+        assertTrue(summary.contains("not in allowedSuperNames"), summary);
+        assertTrue(summary.contains("missing required constructor <init>(IIIIII)V"), summary);
+        assertTrue(summary.contains("expected superName 'com/live2d/ui/treeTable/b'"), summary);
+        assertTrue(summary.contains("missing required interface 'java/io/Serializable'"), summary);
+        assertTrue(summary.contains("missing required method e()Ljavax/swing/JDialog;"), summary);
+        assertTrue(summary.contains("com/live2d/cubism/appCtrlImpl/ar#a:Lcom/live2d/cubism/appCtrlImpl/ar;"), summary);
+
+        // 2. Valid synthetic bytecode: every class satisfies its semantic identity contract.
+        final Map<String, byte[]> validBytecode = Map.of(
+                "com/live2d/ui/window/y",
+                generateClassBytesWithStructure(
+                        "com/live2d/ui/window/y",
+                        "com/live2d/ui/window/V",
+                        null,
+                        Map.of(),
+                        Map.of("e", "()Ljavax/swing/JDialog;")),
+                "com/live2d/cubism/doc/modeling/ui/viewer/physics/cU",
+                generateClassBytesWithStructure(
+                        "com/live2d/cubism/doc/modeling/ui/viewer/physics/cU",
+                        "com/live2d/cubism/doc/modeling/ui/viewer/physics/bG",
+                        null,
+                        Map.of(),
+                        Map.of("l", "()Lcom/live2d/ui/control/CCheckBox;")),
+                "com/live2d/cubism/appCtrlImpl/ar",
+                generateClassBytesWithStructure(
+                        "com/live2d/cubism/appCtrlImpl/ar",
+                        "java/lang/Object",
+                        null,
+                        Map.of("a", "Lcom/live2d/cubism/appCtrlImpl/ar;"),
+                        Map.of("<init>", "()V", "aA", "(Lcom/live2d/cubism/CEAppCtrl;)V")),
+                "com/live2d/cubism/doc/model/extension/warpBezier/d",
+                generateClassBytesWithStructure(
+                        "com/live2d/cubism/doc/model/extension/warpBezier/d",
+                        "java/lang/Object",
+                        null,
+                        Map.of(),
+                        Map.of("<init>", "(IIIIII)V")),
+                "com/live2d/cubism/view/palette/parts/CPartsTreeTable/a",
+                generateClassBytesWithStructure(
+                        "com/live2d/cubism/view/palette/parts/CPartsTreeTable/a",
+                        "com/live2d/ui/treeTable/b",
+                        null,
+                        Map.of(),
+                        Map.of()),
+                "com/live2d/util/B",
+                generateClassBytesWithStructure(
+                        "com/live2d/util/B",
+                        "java/lang/Object",
+                        new String[] {"java/io/Serializable"},
+                        Map.of(),
+                        Map.of()));
+
+        final var passed = HostTableJarVerifier.verifyInventories(
+                Map.of(
+                        "5.3.05",
+                        HostTableJarVerifier.JarInventory.fromClassesAndBytecode(
+                                validBytecode.keySet(), validBytecode)),
+                catalog,
+                null,
+                List.of(table),
+                sidecar);
+        assertTrue(passed.isSuccess(), passed.formatFailureSummary());
+    }
+
+    @Test
+    void classIdentityContractFailsClosedWhenInspectionOrBytecodeIsUnavailable() throws Exception {
+        final Path catalog = writeFile("fail-closed-catalog.json", """
+                {
+                  "format": "turboism.host-class-catalog/v1",
+                  "schemaVersion": 1,
+                  "symbols": {
+                    "ui.window.y": { "default": "com/live2d/ui/window/y" }
+                  }
+                }
+                """);
+        final Path table = writeFile("fail-closed-table.json", """
+                {
+                  "format": "turboism.host-table/v2",
+                  "schemaVersion": 2,
+                  "supportedSince": "5.0.00",
+                  "default": ["@ui.window.y"],
+                  "values": {
+                    "default": {
+                      "appControllerClass": "com/live2d/cubism/appCtrlImpl/ar"
+                    }
+                  }
+                }
+                """);
+        final Path sidecar = writeFile("fail-closed-sidecar.json", """
+                {
+                  "format": "turboism.host-table-member-bindings/v1",
+                  "schemaVersion": 1,
+                  "catalog": {
+                    "ui.window.y": {
+                      "expectedSuperName": "com/live2d/ui/window/V"
+                    }
+                  },
+                  "tables": {
+                    "fail-closed-table.json": {
+                      "appControllerClass": {
+                        "kind": "class",
+                        "expectedSuperName": "java/lang/Object"
+                      }
+                    }
+                  }
+                }
+                """);
+
+        final Set<String> classNames = Set.of("com/live2d/ui/window/y", "com/live2d/cubism/appCtrlImpl/ar");
+
+        final var withoutInspection = HostTableJarVerifier.verifyInventories(
+                Map.of("5.3.05", HostTableJarVerifier.JarInventory.fromClasses(classNames)),
+                catalog,
+                null,
+                List.of(table),
+                sidecar);
+        assertFalse(
+                withoutInspection.isSuccess(),
+                "Expected semantic contract verification to fail closed when member inspection is unavailable");
+        final String noInspectionSummary = withoutInspection.formatFailureSummary();
+        assertTrue(noInspectionSummary.contains("class structure inspection unavailable"), noInspectionSummary);
+
+        final var withoutBytecode = HostTableJarVerifier.verifyInventories(
+                Map.of("5.3.05", HostTableJarVerifier.JarInventory.fromClassesAndBytecode(classNames, Map.of())),
+                catalog,
+                null,
+                List.of(table),
+                sidecar);
+        assertFalse(
+                withoutBytecode.isSuccess(),
+                "Expected semantic contract verification to fail closed when class bytecode is unavailable");
+        final String noBytecodeSummary = withoutBytecode.formatFailureSummary();
+        assertTrue(noBytecodeSummary.contains("class bytecode unavailable"), noBytecodeSummary);
+    }
+
     private Path writeJar(final String fileName, final Map<String, byte[]> classes) throws Exception {
         final Path jarPath = tempDir.resolve(fileName);
         try (JarOutputStream out = new JarOutputStream(Files.newOutputStream(jarPath))) {
@@ -1527,8 +1805,17 @@ final class HostTableJarVerifierTest {
 
     private static byte[] generateClassBytes(
             final String internalName, final Map<String, String> fields, final Map<String, String> methods) {
+        return generateClassBytesWithStructure(internalName, "java/lang/Object", null, fields, methods);
+    }
+
+    private static byte[] generateClassBytesWithStructure(
+            final String internalName,
+            final String superName,
+            final String[] interfaces,
+            final Map<String, String> fields,
+            final Map<String, String> methods) {
         final ClassWriter writer = new ClassWriter(0);
-        writer.visit(Opcodes.V17, Opcodes.ACC_PUBLIC, internalName, null, "java/lang/Object", null);
+        writer.visit(Opcodes.V17, Opcodes.ACC_PUBLIC, internalName, null, superName, interfaces);
         for (Map.Entry<String, String> field : fields.entrySet()) {
             writer.visitField(Opcodes.ACC_PUBLIC, field.getKey(), field.getValue(), null, null)
                     .visitEnd();
@@ -1537,7 +1824,7 @@ final class HostTableJarVerifierTest {
             final var mv = writer.visitMethod(Opcodes.ACC_PUBLIC, method.getKey(), method.getValue(), null, null);
             mv.visitCode();
             mv.visitInsn(Opcodes.RETURN);
-            mv.visitMaxs(0, 2);
+            mv.visitMaxs(0, 8);
             mv.visitEnd();
         }
         writer.visitEnd();
