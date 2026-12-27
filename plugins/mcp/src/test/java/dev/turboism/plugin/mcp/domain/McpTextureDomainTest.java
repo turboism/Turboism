@@ -391,11 +391,12 @@ final class McpTextureDomainTest {
                         List.of("MissingMesh")));
         assertEquals("UNKNOWN_TARGET", codeOf(unknown));
 
-        // Runtime IllegalStateException -> PRECONDITION_FAILED
+        // Post-admission Runtime/IllegalStateException -> NATIVE_WRITE_FAILED / OUTCOME_UNKNOWN (never NOT_APPLIED)
         stub.failGeneratePrecondition = true;
-        final Map<String, Object> precond = invokeWriteExpectingFailure(
+        final Map<String, Object> nativeFailure = invokeWriteExpectingFailure(
                 harness, Map.of("operation", "generate_raw_images_from_atlas", "expectedState", harness.state()));
-        assertEquals("PRECONDITION_FAILED", codeOf(precond));
+        assertEquals("NATIVE_WRITE_FAILED", codeOf(nativeFailure));
+        assertEquals("OUTCOME_UNKNOWN", nativeFailure.get("outcome"));
     }
 
     @Test

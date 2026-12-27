@@ -61,6 +61,10 @@ class EditorTextureModeAndAtlasRestoreTest {
         assertEquals(2, atlases.size());
         assertTrue(atlases.get(0).lockedCachedAtlas());
         assertFalse(atlases.get(1).lockedCachedAtlas());
+
+        // Atlas with lock flag true but null cached image must report lockedCachedAtlas == false
+        fixture.lockedAtlas.cachedAtlasImage = null;
+        assertFalse(textures.textureAtlases().get(0).lockedCachedAtlas());
     }
 
     @ParameterizedTest
@@ -75,6 +79,23 @@ class EditorTextureModeAndAtlasRestoreTest {
                 IllegalArgumentException.class,
                 () -> textures.setTextureInputMode(ModelTextures.TextureInputMode.UNSET));
         assertTrue(fixture.editMode.edits.isEmpty());
+
+        // Switching out of UNSET is rejected explicitly to preserve Undo symmetry
+        fixture.manager.modelImageMode = null;
+        assertThrows(
+                IllegalStateException.class,
+                () -> textures.setTextureInputMode(ModelTextures.TextureInputMode.MODEL_IMAGE));
+        assertTrue(fixture.editMode.edits.isEmpty());
+        assertFalse(fixture.document.dirty);
+
+        // No-op write when already at target mode emits no Undo entry or dirty state
+        fixture.manager.modelImageMode = Boolean.TRUE;
+        textures.setTextureInputMode(ModelTextures.TextureInputMode.MODEL_IMAGE);
+        assertTrue(fixture.editMode.edits.isEmpty());
+        assertEquals(0, fixture.manager.changeToModelImageCalls);
+        assertFalse(fixture.document.dirty);
+        assertFalse(fixture.source.instancesUpdated);
+        assertFalse(fixture.pack.repainted);
 
         fixture.manager.modelImageMode = Boolean.TRUE;
         textures.setTextureInputMode(ModelTextures.TextureInputMode.TEXTURE_ATLAS);
@@ -113,6 +134,13 @@ class EditorTextureModeAndAtlasRestoreTest {
         assertTrue(fixture.editMode.edits.isEmpty());
 
         fixture.manager.previewReductionRatio = 1;
+        // No-op write when already at target ratio emits no Undo entry or dirty state
+        textures.setPreviewReductionRatio(1);
+        assertTrue(fixture.editMode.edits.isEmpty());
+        assertFalse(fixture.document.dirty);
+        assertFalse(fixture.source.instancesUpdated);
+        assertFalse(fixture.pack.repainted);
+
         for (int ratio : new int[] {2, 4, 8, 1}) {
             fixture.source.instancesUpdated = false;
             fixture.pack.repainted = false;
@@ -197,18 +225,38 @@ class EditorTextureModeAndAtlasRestoreTest {
                 IllegalStateException.class,
                 () -> textures.generateRawImagesFromTextureAtlas(List.of(new ArtMeshId("ArtMeshUnlockedAtlas"))));
 
-        // 4. Target bound to locked atlas with null cached image -> IllegalStateException
+        // 4. Target whose current input is MODEL_IMAGE (even with stored atlas input) -> IllegalStateException
+        assertThrows(
+                IllegalStateException.class,
+                () -> textures.generateRawImagesFromTextureAtlas(List.of(new ArtMeshId("ArtMeshModelImageActive"))));
+
+        // 5. Target bound to locked atlas with null cached image -> IllegalStateException
         fixture.lockedAtlas.cachedAtlasImage = null;
         assertThrows(
                 IllegalStateException.class,
                 () -> textures.generateRawImagesFromTextureAtlas(List.of(new ArtMeshId("ArtMeshA"))));
 
-        // 5. Empty targets when no eligible mesh exists -> IllegalStateException
+        // 6. Empty targets when no eligible mesh exists -> IllegalStateException
         assertThrows(IllegalStateException.class, () -> textures.generateRawImagesFromTextureAtlas(List.of()));
 
         // Critically: none of the failed pre-validations opened an Undo envelope or invoked the host handler.
         assertTrue(fixture.editMode.edits.isEmpty());
         assertEquals(0, fixture.manager.handler.generateCalls);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"5.0.00", "5.1.03", "5.2.03", "5.3.05"})
+    void generateRawImagesFailsVerificationWhenHandlerProducesNoNewRawImages(final String version) {
+        final Fixture fixture = new Fixture();
+        Host.document = fixture.document;
+        fixture.manager.handler.suppressCreation = true;
+        final ModelTextures textures = access(version).textures("session-a", fixture.source, fixture.model);
+
+        assertThrows(
+                IllegalStateException.class,
+                () -> textures.generateRawImagesFromTextureAtlas(List.of(new ArtMeshId("ArtMeshA"))));
+        assertEquals(1, fixture.manager.handler.generateCalls);
+        assertTrue(fixture.editMode.edits.isEmpty());
     }
 
     private static EditorTextureAccess access(final String version) {
@@ -419,10 +467,12 @@ class EditorTextureModeAndAtlasRestoreTest {
                 "textureInputExtension",
                 desc(HostTextureInputExtension.class)));
         values.add(method(
-                "cubism.editor-model.texture-input-extension.texture-atlas-input",
+                "cubism.editor-model.texture-input-extension.current-input",
                 HostTextureInputExtension.class,
-                "textureAtlasInput",
-                desc(HostTextureAtlasInput.class)));
+                "currentTextureInputData",
+                "()Ljava/lang/Object;"));
+        values.add(StaticSelector.classSelector(
+                "cubism.editor-model.texture-input-texture-atlas-region.class", internal(HostTextureAtlasInput.class)));
         values.add(method(
                 "cubism.editor-model.texture-atlas-guid",
                 HostTextureAtlasInput.class,
@@ -579,8 +629,13 @@ class EditorTextureModeAndAtlasRestoreTest {
                 new HostArtMeshSource("ArtMeshLocked", true, new Id("atlas-locked"));
         final HostArtMeshSource meshUnlockedAtlas =
                 new HostArtMeshSource("ArtMeshUnlockedAtlas", false, new Id("atlas-unlocked"));
+        final HostArtMeshSource meshModelImageActive = new HostArtMeshSource(
+                "ArtMeshModelImageActive",
+                false,
+                new HostModelImageInput(),
+                new HostTextureAtlasInput(new Id("atlas-locked")));
         final List<HostArtMeshSource> artMeshes =
-                List.of(meshLockedAtlasUnlocked, meshLockedAtlasLocked, meshUnlockedAtlas);
+                List.of(meshLockedAtlasUnlocked, meshLockedAtlasLocked, meshUnlockedAtlas, meshModelImageActive);
         boolean instancesUpdated;
 
         public TextureManager textureManager() {
@@ -677,6 +732,8 @@ class EditorTextureModeAndAtlasRestoreTest {
         int generateCalls;
         List<?> lastTargets;
 
+        boolean suppressCreation;
+
         HostTextureManagerHandler(final TextureManager manager) {
             this.manager = manager;
         }
@@ -685,6 +742,9 @@ class EditorTextureModeAndAtlasRestoreTest {
                 final Host app, final Document doc, final List<?> targets, final GroupUndo groupUndo) {
             generateCalls++;
             lastTargets = List.copyOf(targets);
+            if (suppressCreation) {
+                return;
+            }
             final int seq = generateCalls;
             final HostLayeredImageWrapper newRaw = new HostLayeredImageWrapper(
                     new HostLayeredImage("raw-restored-" + seq, "Restored " + seq, 2048, 2048));
@@ -708,9 +768,17 @@ class EditorTextureModeAndAtlasRestoreTest {
         private final HostTextureInputExtension extension;
 
         HostArtMeshSource(final String id, final boolean locked, final Id atlasGuid) {
+            this(id, locked, new HostTextureAtlasInput(atlasGuid), new HostTextureAtlasInput(atlasGuid));
+        }
+
+        HostArtMeshSource(
+                final String id,
+                final boolean locked,
+                final Object currentInput,
+                final HostTextureAtlasInput storedAtlasInput) {
             this.id = new Id(id);
             this.locked = locked;
-            this.extension = new HostTextureInputExtension(new HostTextureAtlasInput(atlasGuid));
+            this.extension = new HostTextureInputExtension(currentInput, storedAtlasInput);
         }
 
         public Id id() {
@@ -727,16 +795,24 @@ class EditorTextureModeAndAtlasRestoreTest {
     }
 
     public static final class HostTextureInputExtension {
+        private final Object currentInput;
         private final HostTextureAtlasInput atlasInput;
 
-        HostTextureInputExtension(final HostTextureAtlasInput atlasInput) {
+        HostTextureInputExtension(final Object currentInput, final HostTextureAtlasInput atlasInput) {
+            this.currentInput = currentInput;
             this.atlasInput = atlasInput;
+        }
+
+        public Object currentTextureInputData() {
+            return currentInput;
         }
 
         public HostTextureAtlasInput textureAtlasInput() {
             return atlasInput;
         }
     }
+
+    public static final class HostModelImageInput {}
 
     public static final class HostTextureAtlasInput {
         private final Id atlasGuid;

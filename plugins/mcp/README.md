@@ -177,8 +177,8 @@ url = "http://127.0.0.1:43123/mcp"
 | `turboism.textures.psd.release` | Releases retained PSD round-trip job state. |
 | `turboism.glues.read` | Lists or reads exact-version Glue authoring state and vertex weights. |
 | `turboism.glues.write` | Applies one Undo-aware Glue mutation, including `set_vertex_bindings`. |
-| `turboism.textures.read` | Reads bounded texture-library metadata and a fresh state token. |
-| `turboism.textures.write` | Applies one guarded texture-library operation (including `resize_texture_atlas`) with native Undo (`transactionEligible: true`). |
+| `turboism.textures.read` | Reads bounded texture-library metadata (`rawImages`, `modelImageGroups`, `textureAtlases` with `lockedCachedAtlas`, `textureInputMode`, `previewReductionRatio`, and capabilities) and a fresh state token. |
+| `turboism.textures.write` | Applies one guarded texture-library operation (including `resize_texture_atlas`, `set_texture_input_mode`, `set_preview_reduction_ratio`, and `generate_raw_images_from_atlas`) with native Undo (`transactionEligible: true`). |
 | `turboism.assets.binding.read` | Read an ArtMesh authored image/atlas input and bounded registered image candidates against an authoring snapshot. |
 | `turboism.assets.binding.bind` | Bind one discovered existing model image with full CAS, exact native readback and an owned SDK transaction. |
 | `turboism.assets.binding.result` | Read retained historical binding results without querying the host. |

@@ -67,6 +67,7 @@ public final class McpTextureDomain {
     private static final int MAX_NAME_LENGTH = 256;
     private static final int MAX_ID_LENGTH = 256;
     private static final int MAX_DIMENSION = 16384;
+    private static final List<Integer> ALLOWED_PREVIEW_REDUCTION_RATIOS = List.of(1, 2, 4, 8);
 
     private static final String OP_ADD_MODEL_IMAGE_GROUP = "add_model_image_group";
     private static final String OP_REMOVE_MODEL_IMAGE = "remove_model_image";
@@ -852,7 +853,7 @@ public final class McpTextureDomain {
             final Map<String, Object> arguments, final CurrentSnapshot current) {
         only(arguments, "expectedState", "operation", "ratio");
         final long ratio = exactNonNegativeLong(arguments.get("ratio"), "ratio");
-        if (ratio != 1L && ratio != 2L && ratio != 4L && ratio != 8L) {
+        if (ratio > Integer.MAX_VALUE || !ALLOWED_PREVIEW_REDUCTION_RATIOS.contains((int) ratio)) {
             throw new TextureWriteException("INVALID_ARGUMENT", "ratio must be one of 1, 2, 4, or 8");
         }
         if (!current.textures().supportsPreviewReductionRatioControl()) {
@@ -902,8 +903,6 @@ public final class McpTextureDomain {
             throw new TextureWriteException("UNKNOWN_TARGET", missing.getMessage());
         } catch (IllegalArgumentException invalid) {
             throw new TextureWriteException("INVALID_ARGUMENT", invalid.getMessage());
-        } catch (IllegalStateException precondition) {
-            throw new TextureWriteException("PRECONDITION_FAILED", precondition.getMessage());
         } catch (RuntimeException failure) {
             throw new TextureWriteException(
                     nativeFailureCode(failure),
@@ -1155,10 +1154,11 @@ public final class McpTextureDomain {
                 entry("title", "Read texture library"),
                 entry(
                         "description",
-                        "Returns path-free rawImages, modelImageGroups, and textureAtlases "
-                                + "metadata for the active model. Pass the returned state object "
-                                + "(documentId/modelId/historyGeneration/historyRevision) as "
-                                + "expectedState on turboism.textures.write. stateToken is only a "
+                        "Returns path-free rawImages, modelImageGroups, textureAtlases (including "
+                                + "lockedCachedAtlas), textureInputMode, previewReductionRatio, and "
+                                + "texture capability flags for the active model. Pass the returned "
+                                + "state object (documentId/modelId/historyGeneration/historyRevision) "
+                                + "as expectedState on turboism.textures.write. stateToken is only a "
                                 + "read-correlation ID, not a write authorization token."),
                 entry(
                         "inputSchema",
@@ -1201,11 +1201,13 @@ public final class McpTextureDomain {
                 entry(
                         "description",
                         "Applies exactly one typed texture-library operation to the active "
-                                + "model under the native Undo envelope. Requires an expectedState "
-                                + "matching the latest turboism.textures.read. Deletions require "
-                                + "explicit confirmDelete=true. Model image groups are addressed "
-                                + "by groupName (no stable GUID exists), so duplicate names are "
-                                + "rejected before creation."),
+                                + "model under the native Undo envelope (including model image groups, "
+                                + "texture atlases, ArtMesh texture rebinding, set_texture_input_mode, "
+                                + "set_preview_reduction_ratio, and generate_raw_images_from_atlas). "
+                                + "Requires an expectedState matching the latest turboism.textures.read. "
+                                + "Deletions require explicit confirmDelete=true. Model image groups are "
+                                + "addressed by groupName (no stable GUID exists), so duplicate names "
+                                + "are rejected before creation."),
                 entry("inputSchema", writeInputSchema()),
                 entry("outputSchema", writeOutputSchema()),
                 entry(
@@ -1348,7 +1350,9 @@ public final class McpTextureDomain {
                 linked(
                         entry("operation", enumSchema(List.of(OP_SET_PREVIEW_REDUCTION_RATIO))),
                         entry("expectedState", state),
-                        entry("ratio", linked(entry("type", "integer"), entry("enum", List.of(1, 2, 4, 8))))),
+                        entry(
+                                "ratio",
+                                linked(entry("type", "integer"), entry("enum", ALLOWED_PREVIEW_REDUCTION_RATIOS)))),
                 List.of("operation", "expectedState", "ratio"));
         final Map<String, Object> generateRawImagesFromAtlas = object(
                 linked(

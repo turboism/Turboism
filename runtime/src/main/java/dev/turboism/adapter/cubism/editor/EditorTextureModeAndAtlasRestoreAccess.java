@@ -34,6 +34,11 @@ import java.util.Set;
 final class EditorTextureModeAndAtlasRestoreAccess {
 
     private static final String OPERATION_ID = "cubism.texture.write";
+    private static final String UNDO_LABEL_SET_TEXTURE_INPUT_MODE = "Turboism: Set Texture Input Mode";
+    private static final String UNDO_LABEL_SET_PREVIEW_REDUCTION_RATIO = "Turboism: Set Preview Reduction Ratio";
+    private static final String UNDO_LABEL_GENERATE_RAW_IMAGES_FROM_ATLAS =
+            "Turboism: Generate Raw Images From Texture Atlas";
+    private static final Set<Integer> ALLOWED_PREVIEW_REDUCTION_RATIOS = Set.of(1, 2, 4, 8);
 
     private static final String APP_INSTANCE = "cubism.editor-model.app-controller.instance";
     private static final String CURRENT_DOCUMENT = "cubism.editor-model.app-controller.current-document";
@@ -72,8 +77,9 @@ final class EditorTextureModeAndAtlasRestoreAccess {
             "cubism.editor-model.parameter-controllable-source.locked-in-hierarchy";
     private static final String ID_VALUE = "cubism.editor-model.id.value";
     private static final String MESH_TEXTURE_INPUT = "cubism.editor-model.art-mesh-source.texture-input-extension";
-    private static final String EXTENSION_TEXTURE_ATLAS_INPUT =
-            "cubism.editor-model.texture-input-extension.texture-atlas-input";
+    private static final String EXTENSION_CURRENT_INPUT = "cubism.editor-model.texture-input-extension.current-input";
+    private static final String ATLAS_REGION_INPUT_CLASS =
+            "cubism.editor-model.texture-input-texture-atlas-region.class";
     private static final String ATLAS_REGION_GUID = "cubism.editor-model.texture-atlas-guid";
 
     private static final String GENERATE_RAW_IMAGES_FROM_ATLAS =
@@ -142,9 +148,16 @@ final class EditorTextureModeAndAtlasRestoreAccess {
             modelGuard.requireCurrent(identity, model);
             final Object manager = textureManager(source);
             final ModelTextures.TextureInputMode previousMode = readTextureInputMode(manager);
+            if (previousMode == mode) {
+                return null;
+            }
+            if (previousMode == ModelTextures.TextureInputMode.UNSET) {
+                throw new IllegalStateException(
+                        "Cannot switch texture input mode while current mode is UNSET because Undo cannot restore an uninitialized mode.");
+            }
             final Object app = resolver.invokeStatic(APP_INSTANCE);
             final Object uuUndo = resolver.readStaticField(UU_UNDO_INSTANCE);
-            authoringWriter.apply(EditorAuthoringWrite.of(OPERATION_ID, "Turboism: Set Texture Input Mode")
+            authoringWriter.apply(EditorAuthoringWrite.of(OPERATION_ID, UNDO_LABEL_SET_TEXTURE_INPUT_MODE)
                     .subject("texture:mode:" + mode.name())
                     .refusalLabel("Set Texture Input Mode")
                     .admit((edit, transactionLabel) -> {
@@ -200,9 +213,12 @@ final class EditorTextureModeAndAtlasRestoreAccess {
             modelGuard.requireCurrent(identity, model);
             final Object manager = textureManager(source);
             final int previousRatio = readPreviewReductionRatio(manager);
+            if (previousRatio == ratio) {
+                return null;
+            }
             final Object app = resolver.invokeStatic(APP_INSTANCE);
             final Object uuUndo = resolver.readStaticField(UU_UNDO_INSTANCE);
-            authoringWriter.apply(EditorAuthoringWrite.of(OPERATION_ID, "Turboism: Set Preview Reduction Ratio")
+            authoringWriter.apply(EditorAuthoringWrite.of(OPERATION_ID, UNDO_LABEL_SET_PREVIEW_REDUCTION_RATIO)
                     .subject("texture:preview-ratio:" + ratio)
                     .refusalLabel("Set Preview Reduction Ratio")
                     .admit((edit, transactionLabel) -> {
@@ -300,41 +316,31 @@ final class EditorTextureModeAndAtlasRestoreAccess {
             final Set<String> beforeRawIds = snapshotRawImageIds(manager);
             final Set<Object> beforeGroups = snapshotModelImageGroups(manager);
 
-            authoringWriter.apply(
-                    EditorAuthoringWrite.of(OPERATION_ID, "Turboism: Generate Raw Images From Texture Atlas")
-                            .subject("texture:generate-raw-images-from-atlas")
-                            .refusalLabel("Generate Raw Images From Texture Atlas")
-                            .admit((edit, transactionLabel) -> {
-                                resolver.invoke(
-                                        GENERATE_RAW_IMAGES_FROM_ATLAS,
-                                        handler(source),
-                                        app,
-                                        document,
-                                        resolvedMeshSources,
-                                        edit);
-                                attachFullRefreshListener(edit, source, app);
-                            })
-                            .mutate(() -> {})
-                            .verifyApplied(() -> true)
-                            .refresh(EnumSet.of(
-                                    EditorRefreshRequirement.MODEL_INSTANCES,
-                                    EditorRefreshRequirement.PART_PALETTE,
-                                    EditorRefreshRequirement.PROJECT_PALETTE,
-                                    EditorRefreshRequirement.CANVAS,
-                                    EditorRefreshRequirement.MARK_DIRTY))
-                            .build());
+            authoringWriter.apply(EditorAuthoringWrite.of(OPERATION_ID, UNDO_LABEL_GENERATE_RAW_IMAGES_FROM_ATLAS)
+                    .subject("texture:generate-raw-images-from-atlas")
+                    .refusalLabel("Generate Raw Images From Texture Atlas")
+                    .admit((edit, transactionLabel) -> {
+                        resolver.invoke(
+                                GENERATE_RAW_IMAGES_FROM_ATLAS,
+                                handler(source),
+                                app,
+                                document,
+                                resolvedMeshSources,
+                                edit);
+                        attachFullRefreshListener(edit, source, app);
+                    })
+                    .mutate(() -> {})
+                    .verifyApplied(() ->
+                            !collectCreatedRawImageIds(manager, beforeRawIds).isEmpty())
+                    .refresh(EnumSet.of(
+                            EditorRefreshRequirement.MODEL_INSTANCES,
+                            EditorRefreshRequirement.PART_PALETTE,
+                            EditorRefreshRequirement.PROJECT_PALETTE,
+                            EditorRefreshRequirement.CANVAS,
+                            EditorRefreshRequirement.MARK_DIRTY))
+                    .build());
 
-            final List<RawImageId> createdRawImageIds = new ArrayList<>();
-            for (Object wrapper : list(RAW_IMAGES, manager, "raw image")) {
-                final Object image = resolver.invoke(WRAPPER_IMAGE, wrapper);
-                if (!resolver.isInstance(LAYERED_IMAGE_CLASS, image)) {
-                    continue;
-                }
-                final String rawId = guidValue(resolver.invoke(LAYERED_IMAGE_GUID, image), "raw image");
-                if (!beforeRawIds.contains(rawId)) {
-                    createdRawImageIds.add(new RawImageId(rawId));
-                }
-            }
+            final List<RawImageId> createdRawImageIds = collectCreatedRawImageIds(manager, beforeRawIds);
 
             String createdGroupName = "";
             for (Object group : list(MODEL_IMAGE_GROUPS, manager, "model image group")) {
@@ -356,7 +362,7 @@ final class EditorTextureModeAndAtlasRestoreAccess {
     }
 
     private static void validatePreviewReductionRatio(final int ratio) {
-        if (ratio != 1 && ratio != 2 && ratio != 4 && ratio != 8) {
+        if (!ALLOWED_PREVIEW_REDUCTION_RATIOS.contains(ratio)) {
             throw new IllegalArgumentException("Preview reduction ratio must be 1, 2, 4, or 8, got: " + ratio);
         }
     }
@@ -383,10 +389,10 @@ final class EditorTextureModeAndAtlasRestoreAccess {
     }
 
     private void restoreTextureInputMode(final Object manager, final ModelTextures.TextureInputMode previousMode) {
-        if (previousMode == ModelTextures.TextureInputMode.TEXTURE_ATLAS) {
-            resolver.invoke(CHANGE_INPUT_TO_ATLAS, manager);
-        } else {
-            resolver.invoke(CHANGE_INPUT_TO_MODEL_IMAGE, manager);
+        switch (previousMode) {
+            case TEXTURE_ATLAS -> resolver.invoke(CHANGE_INPUT_TO_ATLAS, manager);
+            case MODEL_IMAGE -> resolver.invoke(CHANGE_INPUT_TO_MODEL_IMAGE, manager);
+            case UNSET -> throw new IllegalStateException("Cannot undo texture input mode transition back to UNSET.");
         }
     }
 
@@ -497,16 +503,31 @@ final class EditorTextureModeAndAtlasRestoreAccess {
         if (extension == null) {
             return null;
         }
-        final Object atlasInput = resolver.invoke(EXTENSION_TEXTURE_ATLAS_INPUT, extension);
-        if (atlasInput == null) {
+        final Object currentInput = resolver.invoke(EXTENSION_CURRENT_INPUT, extension);
+        if (currentInput == null || !resolver.isInstance(ATLAS_REGION_INPUT_CLASS, currentInput)) {
             return null;
         }
-        final Object atlasGuid = resolver.invoke(ATLAS_REGION_GUID, atlasInput);
+        final Object atlasGuid = resolver.invoke(ATLAS_REGION_GUID, currentInput);
         if (atlasGuid == null) {
             return null;
         }
         final String guid = guidValue(atlasGuid, "texture atlas");
         return atlasesByGuid.get(guid);
+    }
+
+    private List<RawImageId> collectCreatedRawImageIds(final Object manager, final Set<String> beforeRawIds) {
+        final List<RawImageId> createdRawImageIds = new ArrayList<>();
+        for (Object wrapper : list(RAW_IMAGES, manager, "raw image")) {
+            final Object image = resolver.invoke(WRAPPER_IMAGE, wrapper);
+            if (!resolver.isInstance(LAYERED_IMAGE_CLASS, image)) {
+                continue;
+            }
+            final String rawId = guidValue(resolver.invoke(LAYERED_IMAGE_GUID, image), "raw image");
+            if (!beforeRawIds.contains(rawId)) {
+                createdRawImageIds.add(new RawImageId(rawId));
+            }
+        }
+        return createdRawImageIds;
     }
 
     private boolean isLockedCachedAtlasReady(final Object atlas) {
