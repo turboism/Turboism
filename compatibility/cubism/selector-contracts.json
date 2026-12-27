@@ -1,0 +1,100 @@
+{
+  "format": "turboism.cubism-selector-contracts/v1",
+  "contracts": {
+    "cubism.editor-command.file.animation.resource-manager": {
+      "genericParamElementTypes": {},
+      "nonNullParamIndices": [],
+      "nonModal": true
+    },
+    "cubism.editor-command.file.resource-manager.get-resource-for": {
+      "genericParamElementTypes": {},
+      "nonNullParamIndices": [],
+      "nonModal": true
+    },
+    "cubism.editor-command.file.resource-manager.root-group": {
+      "genericParamElementTypes": {},
+      "nonNullParamIndices": [],
+      "nonModal": true
+    },
+    "cubism.editor-command.file.resource.linked-sound-create": {
+      "genericParamElementTypes": {},
+      "nonNullParamIndices": [0],
+      "nonModal": true
+    },
+    "cubism.editor-command.file.resource-group.add": {
+      "genericParamElementTypes": {},
+      "nonNullParamIndices": [0],
+      "nonModal": true
+    },
+    "cubism.editor-command.file.create-scene-from-sounds.execute": {
+      "genericParamElementTypes": {
+        "3": "com/live2d/cubism/doc/animation/movie/track/resource/CResource_Linked_Sound"
+      },
+      "nonNullParamIndices": [],
+      "nonModal": true,
+      "nonModalDirectOnly": true
+    },
+    "cubism.editor-command.file.serialize.get-xml-from-file": {
+      "genericParamElementTypes": {},
+      "nonNullParamIndices": [0],
+      "nonModal": true
+    },
+    "cubism.editor-command.file.serialize.read-xml": {
+      "genericParamElementTypes": {
+        "1": "java/lang/String"
+      },
+      "nonNullParamIndices": [0, 1],
+      "nonModal": true
+    },
+    "cubism.editor-command.file.animation.scenes": {
+      "genericParamElementTypes": {},
+      "nonNullParamIndices": [],
+      "nonModal": true
+    },
+    "cubism.editor-command.file.import-scene.rebind-resources": {
+      "genericParamElementTypes": {},
+      "nonNullParamIndices": [],
+      "nonModal": true
+    },
+    "cubism.editor-command.file.copy-param.create": {
+      "genericParamElementTypes": {},
+      "nonNullParamIndices": [0],
+      "nonModal": true
+    },
+    "cubism.editor-command.file.copy-param.drive": {
+      "genericParamElementTypes": {},
+      "nonNullParamIndices": [0],
+      "nonModal": true
+    },
+    "cubism.editor-command.file.scene-source.deep-copy": {
+      "genericParamElementTypes": {},
+      "nonNullParamIndices": [0],
+      "nonModal": true
+    },
+    "cubism.editor-command.file.animation-content.add-scene": {
+      "genericParamElementTypes": {},
+      "nonNullParamIndices": [],
+      "nonModal": true
+    },
+    "cubism.editor-command.file.animation-content.complete-pack": {
+      "genericParamElementTypes": {},
+      "nonNullParamIndices": [],
+      "nonModal": true
+    },
+    "cubism.editor-command.file.complete-pack.update-manager": {
+      "genericParamElementTypes": {},
+      "nonNullParamIndices": [],
+      "nonModal": true
+    },
+    "cubism.editor-command.file.update-manager.update-scene": {
+      "genericParamElementTypes": {},
+      "nonNullParamIndices": [0],
+      "nonModal": true
+    },
+    "cubism.editor-command.file.animation-content.update-last-modified": {
+      "genericParamElementTypes": {},
+      "nonNullParamIndices": [],
+      "nonModal": true
+    }
+  }
+}

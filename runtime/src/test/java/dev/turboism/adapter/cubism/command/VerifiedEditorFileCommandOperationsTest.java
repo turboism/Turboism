@@ -3,6 +3,7 @@ package dev.turboism.adapter.cubism.command;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.turboism.adapter.cubism.editor.EditorTestFixtures;
@@ -42,6 +43,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -261,7 +263,10 @@ class VerifiedEditorFileCommandOperationsTest {
                 EditorCommandResult.Status.EXECUTED,
                 ops.execute(resolved(EditorFileCommand.IMPORT_SCENE_FROM_ANIMATION, can3File))
                         .status());
-        assertEquals(List.of(can3File.toFile()), FakeHost.SceneImporter.INSTANCE.lastFiles);
+        assertEquals(can3File.toFile(), FakeHost.FakeSerializer.INSTANCE.lastFile);
+        assertEquals(1, host.sceneDoc.content.addedScenes.size());
+        assertEquals(1, host.sceneDoc.content.completePack.updateManager.updatedContents.size());
+        assertEquals(1, host.sceneDoc.content.lastModifiedUpdates);
 
         Path newModel = tempDir.resolve("replacement.cmo3");
         Files.writeString(newModel, "cmo3");
@@ -278,6 +283,65 @@ class VerifiedEditorFileCommandOperationsTest {
                         .status());
         assertEquals(newRes.toFile(), host.fileResource.srcFile);
         assertEquals(1, host.fileResource.reloadCount);
+    }
+
+    @Test
+    void createSceneFromSoundsRegistersAndReusesLinkedSoundResources() throws Exception {
+        FakeHost host = new FakeHost();
+        host.app.viewContext = host.sceneView;
+        var ops = host.ops("5.3.05");
+        Path existingWav = tempDir.resolve("existing.wav");
+        Path newWav = tempDir.resolve("new.wav");
+        Files.writeString(existingWav, "RIFF");
+        Files.writeString(newWav, "RIFF");
+
+        FakeHost.FakeLinkedSound preRegistered = new FakeHost.FakeLinkedSound(existingWav.toFile());
+        host.sceneDoc.animation.resourceManager.rootGroup.add(preRegistered, -1);
+
+        var result = ops.executeCreateSceneFromSounds(List.of(existingWav.toFile(), newWav.toFile()), Optional.empty());
+        assertEquals(EditorCommandResult.Status.EXECUTED, result.status());
+        assertEquals(2, FakeHost.FakeTimelineHelper.INSTANCE.lastSounds.size());
+        assertSame(preRegistered, FakeHost.FakeTimelineHelper.INSTANCE.lastSounds.get(0));
+        assertEquals(newWav.toFile(), FakeHost.FakeTimelineHelper.INSTANCE.lastSounds.get(1).srcFile);
+        assertEquals(2, host.sceneDoc.animation.resourceManager.rootGroup.entries.size());
+        assertEquals(-1, host.sceneDoc.animation.resourceManager.rootGroup.lastInsertIndex);
+    }
+
+    @Test
+    void importSceneFromAnimationHandlesDeserializationFailureEmptyScenesAndLegacyVersion() throws Exception {
+        FakeHost host = new FakeHost();
+        host.app.viewContext = host.sceneView;
+        var ops5305 = host.ops("5.3.05");
+        var ops5002 = host.ops("5.0.02");
+
+        // 5.0.02 must remain UNSUPPORTED_VERSION (5.0.03- version gate)
+        Path validCan3 = tempDir.resolve("valid.can3");
+        Files.writeString(validCan3, "can3");
+        assertEquals(
+                EditorCommandResult.Status.UNSUPPORTED_VERSION,
+                ops5002.execute(resolved(EditorFileCommand.IMPORT_SCENE_FROM_ANIMATION, validCan3))
+                        .status());
+        assertTrue(host.sceneDoc.content.addedScenes.isEmpty());
+
+        // Corrupted .can3 -> FAILED without mutating target content
+        Path corruptCan3 = tempDir.resolve("corrupt.can3");
+        Files.writeString(corruptCan3, "CORRUPT");
+        assertEquals(
+                EditorCommandResult.Status.FAILED,
+                ops5305.execute(resolved(EditorFileCommand.IMPORT_SCENE_FROM_ANIMATION, corruptCan3))
+                        .status());
+        assertTrue(host.sceneDoc.content.addedScenes.isEmpty());
+        assertEquals(0, host.sceneDoc.content.lastModifiedUpdates);
+
+        // Empty scene list -> INVALID_STATE without mutating target content
+        Path emptyCan3 = tempDir.resolve("empty.can3");
+        Files.writeString(emptyCan3, "EMPTY");
+        assertEquals(
+                EditorCommandResult.Status.INVALID_STATE,
+                ops5305.execute(resolved(EditorFileCommand.IMPORT_SCENE_FROM_ANIMATION, emptyCan3))
+                        .status());
+        assertTrue(host.sceneDoc.content.addedScenes.isEmpty());
+        assertEquals(0, host.sceneDoc.content.lastModifiedUpdates);
     }
 
     @Test
@@ -1973,6 +2037,45 @@ class VerifiedEditorFileCommandOperationsTest {
                     FakeModelTrack.class,
                     "resourceRef",
                     "()Ljava/lang/Object;"));
+            s.add(EditorTestFixtures.method(
+                    VerifiedEditorFileCommandOperations.ANIMATION_RESOURCE_MANAGER,
+                    FakeAnimation.class,
+                    "resourceManager",
+                    "()" + EditorTestFixtures.type(FakeResourceManager.class)));
+            s.add(EditorTestFixtures.method(
+                    VerifiedEditorFileCommandOperations.RESOURCE_MANAGER_GET_RESOURCE_FOR,
+                    FakeResourceManager.class,
+                    "getResourceFor",
+                    "(Ljava/lang/Object;)Ljava/lang/Object;"));
+            s.add(EditorTestFixtures.method(
+                    VerifiedEditorFileCommandOperations.RESOURCE_MANAGER_ROOT_GROUP,
+                    FakeResourceManager.class,
+                    "rootGroup",
+                    "()" + EditorTestFixtures.type(FakeResourceGroup.class)));
+            s.add(StaticSelector.classSelector(
+                    VerifiedEditorFileCommandOperations.RESOURCE_LINKED_SOUND,
+                    EditorTestFixtures.internal(FakeLinkedSound.class)));
+            s.add(StaticSelector.constructor(
+                    VerifiedEditorFileCommandOperations.RESOURCE_LINKED_SOUND_CREATE,
+                    EditorTestFixtures.internal(FakeLinkedSound.class),
+                    "(Ljava/io/File;)V",
+                    1));
+            s.add(EditorTestFixtures.method(
+                    VerifiedEditorFileCommandOperations.RESOURCE_GROUP_ADD,
+                    FakeResourceGroup.class,
+                    "add",
+                    "(Ljava/lang/Object;I)V"));
+            s.add(StaticSelector.field(
+                    VerifiedEditorFileCommandOperations.SERIALIZE_INSTANCE,
+                    EditorTestFixtures.internal(FakeSerializer.class),
+                    "INSTANCE",
+                    EditorTestFixtures.type(FakeSerializer.class),
+                    25));
+            s.add(EditorTestFixtures.method(
+                    VerifiedEditorFileCommandOperations.SERIALIZE_READ_XML,
+                    FakeSerializer.class,
+                    "readXml",
+                    "(" + EditorTestFixtures.type(FakeXmlDoc.class) + "Ljava/util/HashMap;)Ljava/lang/Object;"));
             s.add(StaticSelector.field(
                     VerifiedEditorFileCommandOperations.CREATE_SCENE_FROM_SOUNDS_INSTANCE,
                     EditorTestFixtures.internal(FakeTimelineHelper.class),
@@ -2005,17 +2108,79 @@ class VerifiedEditorFileCommandOperationsTest {
                     "fireReloadEvent",
                     "()V"));
             if (version.compareTo("5.0.03") >= 0) {
+                s.add(EditorTestFixtures.method(
+                        VerifiedEditorFileCommandOperations.SERIALIZE_GET_XML_FROM_FILE,
+                        FakeSerializer.class,
+                        "getXmlFromSerializedFile",
+                        "(Ljava/io/File;)" + EditorTestFixtures.type(FakeXmlDoc.class)));
+                s.add(StaticSelector.classSelector(
+                        VerifiedEditorFileCommandOperations.ANIMATION_CLASS,
+                        EditorTestFixtures.internal(FakeAnimation.class)));
+                s.add(EditorTestFixtures.method(
+                        VerifiedEditorFileCommandOperations.ANIMATION_SCENES,
+                        FakeAnimation.class,
+                        "scenes",
+                        "()Ljava/util/List;"));
                 s.add(StaticSelector.field(
                         VerifiedEditorFileCommandOperations.IMPORT_SCENE_INSTANCE,
-                        EditorTestFixtures.internal(SceneImporter.class),
+                        EditorTestFixtures.internal(FakeTimelineHelper.class),
                         "INSTANCE",
-                        EditorTestFixtures.type(SceneImporter.class),
-                        9));
+                        EditorTestFixtures.type(FakeTimelineHelper.class),
+                        25));
+                s.add(StaticSelector.method(
+                        VerifiedEditorFileCommandOperations.IMPORT_SCENE_REBIND_RESOURCES,
+                        EditorTestFixtures.internal(FakeTimelineHelper.class),
+                        "rebindResources",
+                        "(" + EditorTestFixtures.type(FakeSceneSource.class)
+                                + EditorTestFixtures.type(FakeAnimationContent.class) + ")V",
+                        2));
+                s.add(StaticSelector.field(
+                        VerifiedEditorFileCommandOperations.COPY_PARAM_MODE_NEW_GUID,
+                        EditorTestFixtures.internal(FakeCopyMode.class),
+                        "NEW_GUID",
+                        EditorTestFixtures.type(FakeCopyMode.class),
+                        25));
+                s.add(StaticSelector.constructor(
+                        VerifiedEditorFileCommandOperations.COPY_PARAM_CREATE,
+                        EditorTestFixtures.internal(FakeCopyParam.class),
+                        "(" + EditorTestFixtures.type(FakeCopyMode.class) + "Z)V",
+                        1));
                 s.add(EditorTestFixtures.method(
-                        VerifiedEditorFileCommandOperations.IMPORT_SCENE_EXECUTE,
-                        SceneImporter.class,
-                        "importScenes",
-                        "(Ljava/util/List;Ljava/util/List;Ljava/lang/Object;)V"));
+                        VerifiedEditorFileCommandOperations.COPY_PARAM_DRIVE,
+                        FakeCopyParam.class,
+                        "drive",
+                        "(" + EditorTestFixtures.type(FakeFunction0.class) + ")Ljava/lang/Object;"));
+                s.add(EditorTestFixtures.method(
+                        VerifiedEditorFileCommandOperations.SCENE_SOURCE_DEEP_COPY,
+                        FakeSceneSource.class,
+                        "deepCopy",
+                        "(" + EditorTestFixtures.type(FakeCopyParam.class) + ")"
+                                + EditorTestFixtures.type(FakeSceneSource.class)));
+                s.add(EditorTestFixtures.method(
+                        VerifiedEditorFileCommandOperations.ANIMATION_CONTENT_ADD_SCENE,
+                        FakeAnimationContent.class,
+                        "addScene",
+                        "(" + EditorTestFixtures.type(FakeSceneSource.class) + "Z)V"));
+                s.add(EditorTestFixtures.method(
+                        VerifiedEditorFileCommandOperations.ANIMATION_CONTENT_COMPLETE_PACK,
+                        FakeAnimationContent.class,
+                        "completePack",
+                        "()" + EditorTestFixtures.type(FakeCompletePack.class)));
+                s.add(EditorTestFixtures.method(
+                        VerifiedEditorFileCommandOperations.COMPLETE_PACK_UPDATE_MANAGER,
+                        FakeCompletePack.class,
+                        "updateManager",
+                        "()" + EditorTestFixtures.type(FakeUpdateManager.class)));
+                s.add(EditorTestFixtures.method(
+                        VerifiedEditorFileCommandOperations.UPDATE_MANAGER_UPDATE_SCENE,
+                        FakeUpdateManager.class,
+                        "updateScene",
+                        "(" + EditorTestFixtures.type(FakeAnimationContent.class) + ")V"));
+                s.add(EditorTestFixtures.method(
+                        VerifiedEditorFileCommandOperations.ANIMATION_CONTENT_UPDATE_LAST_MODIFIED,
+                        FakeAnimationContent.class,
+                        "updateLastModifiedTimeOfAllDocs",
+                        "()V"));
             }
             if (version.compareTo("5.1.00") >= 0) {
                 s.add(StaticSelector.field(
@@ -2534,7 +2699,7 @@ class VerifiedEditorFileCommandOperationsTest {
         }
 
         public static final class FakeSceneDoc {
-            final Object content = new Object();
+            final FakeAnimationContent content = new FakeAnimationContent();
             final FakeAnimation animation;
 
             FakeSceneDoc(List<?> tracks) {
@@ -2552,19 +2717,169 @@ class VerifiedEditorFileCommandOperationsTest {
 
         public static final class FakeAnimation {
             final FakeSceneSource scene;
+            final List<FakeSceneSource> scenes;
+            final FakeResourceManager resourceManager = new FakeResourceManager();
 
             FakeAnimation(FakeSceneSource scene) {
                 this.scene = scene;
+                this.scenes = scene == null ? List.of() : List.of(scene);
+            }
+
+            FakeAnimation(List<FakeSceneSource> scenes) {
+                this.scene = scenes.isEmpty() ? null : scenes.get(0);
+                this.scenes = List.copyOf(scenes);
             }
 
             public FakeSceneSource currentScene() {
                 return scene;
+            }
+
+            public List<FakeSceneSource> scenes() {
+                return scenes;
+            }
+
+            public FakeResourceManager resourceManager() {
+                return resourceManager;
+            }
+        }
+
+        public static final class FakeResourceManager {
+            final FakeResourceGroup rootGroup = new FakeResourceGroup();
+
+            public Object getResourceFor(Object key) {
+                if (key instanceof File file) {
+                    for (Object entry : rootGroup.entries) {
+                        if (entry instanceof FakeLinkedSound sound && file.equals(sound.srcFile)) {
+                            return sound;
+                        }
+                    }
+                }
+                return null;
+            }
+
+            public FakeResourceGroup rootGroup() {
+                return rootGroup;
+            }
+        }
+
+        public static final class FakeResourceGroup {
+            final List<Object> entries = new ArrayList<>();
+            int lastInsertIndex;
+
+            public void add(Object resource, int index) {
+                Objects.requireNonNull(resource, "resource");
+                entries.add(resource);
+                lastInsertIndex = index;
+            }
+        }
+
+        public static final class FakeLinkedSound {
+            final File srcFile;
+
+            public FakeLinkedSound(File srcFile) {
+                this.srcFile = Objects.requireNonNull(srcFile, "srcFile");
+            }
+        }
+
+        public static final class FakeAnimationContent {
+            final List<FakeSceneSource> addedScenes = new ArrayList<>();
+            final FakeCompletePack completePack = new FakeCompletePack();
+            int lastModifiedUpdates;
+
+            public void addScene(FakeSceneSource scene, boolean select) {
+                Objects.requireNonNull(scene, "scene");
+                addedScenes.add(scene);
+            }
+
+            public FakeCompletePack completePack() {
+                return completePack;
+            }
+
+            public void updateLastModifiedTimeOfAllDocs() {
+                lastModifiedUpdates++;
+            }
+        }
+
+        public static final class FakeCompletePack {
+            final FakeUpdateManager updateManager = new FakeUpdateManager();
+
+            public FakeUpdateManager updateManager() {
+                return updateManager;
+            }
+        }
+
+        public static final class FakeUpdateManager {
+            final List<FakeAnimationContent> updatedContents = new ArrayList<>();
+
+            public void updateScene(FakeAnimationContent content) {
+                Objects.requireNonNull(content, "content");
+                updatedContents.add(content);
+            }
+        }
+
+        public enum FakeCopyMode {
+            NEW_GUID
+        }
+
+        public interface FakeFunction0 {
+            Object invoke();
+        }
+
+        public static final class FakeCopyParam {
+            final FakeCopyMode mode;
+            final boolean keepIds;
+
+            public FakeCopyParam(FakeCopyMode mode, boolean keepIds) {
+                this.mode = Objects.requireNonNull(mode, "mode");
+                this.keepIds = keepIds;
+            }
+
+            public Object drive(FakeFunction0 callback) {
+                Objects.requireNonNull(callback, "callback");
+                return callback.invoke();
+            }
+        }
+
+        public static final class FakeXmlDoc {
+            final String payload;
+
+            FakeXmlDoc(String payload) {
+                this.payload = payload;
+            }
+        }
+
+        public static final class FakeSerializer {
+            public static final FakeSerializer INSTANCE = new FakeSerializer();
+            File lastFile;
+
+            public FakeXmlDoc getXmlFromSerializedFile(File file) {
+                Objects.requireNonNull(file, "file");
+                lastFile = file;
+                try {
+                    String content = Files.readString(file.toPath());
+                    if ("CORRUPT".equals(content)) {
+                        throw new IllegalStateException("corrupt can3");
+                    }
+                    return new FakeXmlDoc(content);
+                } catch (IOException failure) {
+                    throw new IllegalStateException(failure);
+                }
+            }
+
+            public Object readXml(FakeXmlDoc doc, java.util.HashMap<?, ?> options) {
+                Objects.requireNonNull(doc, "doc");
+                Objects.requireNonNull(options, "options");
+                if ("EMPTY".equals(doc.payload)) {
+                    return new FakeAnimation(List.of());
+                }
+                return new FakeAnimation(List.of(new FakeSceneSource(List.of())));
             }
         }
 
         public static final class FakeSceneSource {
             final List<Object> tracks;
             final FakeMovieInfo movieInfo = new FakeMovieInfo();
+            boolean rebound;
 
             FakeSceneSource(List<?> tracks) {
                 this.tracks = List.copyOf(tracks);
@@ -2576,6 +2891,13 @@ class VerifiedEditorFileCommandOperationsTest {
 
             public FakeMovieInfo movieInfo() {
                 return movieInfo;
+            }
+
+            public FakeSceneSource deepCopy(FakeCopyParam copyParam) {
+                Objects.requireNonNull(copyParam, "copyParam");
+                FakeSceneSource copy = new FakeSceneSource(tracks);
+                copy.rebound = this.rebound;
+                return copy;
             }
         }
 
@@ -2674,15 +2996,6 @@ class VerifiedEditorFileCommandOperationsTest {
 
             public void fireReloadEvent() {
                 reloadCount++;
-            }
-        }
-
-        public static final class SceneImporter {
-            public static final SceneImporter INSTANCE = new SceneImporter();
-            List<?> lastFiles;
-
-            public void importScenes(List<?> files, List<?> contents, Object progress) {
-                this.lastFiles = files;
             }
         }
 
@@ -2976,10 +3289,31 @@ class VerifiedEditorFileCommandOperationsTest {
 
         public static final class FakeTimelineHelper {
             public static final FakeTimelineHelper INSTANCE = new FakeTimelineHelper();
+            List<FakeLinkedSound> lastSounds = List.of();
+            int rebindCount;
+
+            private void rebindResources(FakeSceneSource scene, FakeAnimationContent content) {
+                Objects.requireNonNull(scene, "scene");
+                Objects.requireNonNull(content, "content");
+                scene.rebound = true;
+                rebindCount++;
+            }
 
             public static void createSceneFromSounds(
-                    FakeTimelineHelper helper, Object app, Object linkedModel, List<?> soundFiles) {
-                // no-op fake
+                    FakeTimelineHelper helper, Object app, Object linkedModel, List<?> soundResources) {
+                Objects.requireNonNull(helper, "helper");
+                Objects.requireNonNull(app, "app");
+                Objects.requireNonNull(linkedModel, "linkedModel");
+                Objects.requireNonNull(soundResources, "soundResources");
+                List<FakeLinkedSound> typed = new ArrayList<>(soundResources.size());
+                for (Object item : soundResources) {
+                    if (!(item instanceof FakeLinkedSound sound)) {
+                        throw new ClassCastException(
+                                "Expected FakeLinkedSound element, got " + (item == null ? "null" : item.getClass()));
+                    }
+                    typed.add(sound);
+                }
+                helper.lastSounds = List.copyOf(typed);
             }
         }
     }

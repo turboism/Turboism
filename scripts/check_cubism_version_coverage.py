@@ -62,6 +62,7 @@ from turboism_dev.versions import cubism_version_key
 
 RELEASES_RELATIVE = Path(SOURCE_RELATIVE)
 VERIFICATION_SRC_RELATIVE = Path("compatibility/cubism/verification-src")
+SELECTOR_CONTRACTS_RELATIVE = Path("compatibility/cubism/selector-contracts.json")
 VERSION_BOUNDARIES_RELATIVE = Path("compatibility/cubism/version-boundaries.json")
 COVERAGE_BOUNDARIES_RELATIVE = Path("scripts/cubism-version-coverage-boundaries.json")
 FAMILIES_RELATIVE = Path("scripts/verification-sources/families")
@@ -84,6 +85,22 @@ def _load_bytecode_verifier():
     spec = importlib.util.spec_from_file_location("_turboism_cubism_bytecode", bytecode_path)
     if spec is None or spec.loader is None:
         raise RuntimeError(f"unable to load bytecode verifier from {bytecode_path}")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def _load_selector_contracts_verifier():
+    """Load scripts/dev/cubism_matrix/selector_contracts.py without triggering cubism_matrix.__init__."""
+    matrix_dir = Path(__file__).resolve().parent / "dev" / "cubism_matrix"
+    if str(matrix_dir) not in sys.path:
+        sys.path.insert(0, str(matrix_dir))
+    contracts_path = matrix_dir / "selector_contracts.py"
+    spec = importlib.util.spec_from_file_location(
+        "_turboism_cubism_selector_contracts", contracts_path
+    )
+    if spec is None or spec.loader is None:
+        raise RuntimeError(f"unable to load selector contracts verifier from {contracts_path}")
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     return module
@@ -370,10 +387,13 @@ def verify_jars_against_records(
     cubism_ref: Path,
     releases: dict[str, dict],
     materialized_records: dict[str, bytes],
+    *,
+    selector_contracts: dict[str, dict] | None = None,
 ) -> tuple[list[str], int, int]:
     """Verify every reviewed JAR identity and every materialized record's selectors."""
     failures: list[str] = []
     bytecode = _load_bytecode_verifier()
+    contracts_mod = _load_selector_contracts_verifier() if selector_contracts else None
     jar_indices: dict[Path, object] = {}
     verified_jars: dict[Path, tuple[str, int]] = {}
     records_checked = 0
@@ -453,6 +473,15 @@ def verify_jars_against_records(
                         f"{filename}: selector {selector.get('alias')!r} failed static JAR "
                         f"verification on {version}/{jar_name}: {status}"
                     )
+            if contracts_mod is not None and selector_contracts:
+                failures.extend(
+                    contracts_mod.verify_record_selector_contracts(
+                        jar_index,
+                        document.get("selectors") or [],
+                        selector_contracts,
+                        context_label=f"{filename} ({version}/{jar_name})",
+                    )
+                )
     finally:
         for jar_index in jar_indices.values():
             jar_index.zf.close()
@@ -684,10 +713,20 @@ def check_cubism_version_coverage(
 
     failures.extend(_check_mcp_four_way_consistency(root, ordered_versions))
 
+    selector_contracts: dict[str, dict] = {}
+    contracts_path = root / SELECTOR_CONTRACTS_RELATIVE
+    if contracts_path.is_file():
+        contracts_mod = _load_selector_contracts_verifier()
+        selector_contracts, sc_errors = contracts_mod.load_selector_contracts(contracts_path)
+        failures.extend(sc_errors)
+
     jar_summary = {"jarsVerified": False, "recordsChecked": 0, "selectorsChecked": 0}
     if cubism_ref is not None:
         jar_failures, rec_count, sel_count = verify_jars_against_records(
-            cubism_ref, releases_by_version, materialized_records
+            cubism_ref,
+            releases_by_version,
+            materialized_records,
+            selector_contracts=selector_contracts,
         )
         failures.extend(jar_failures)
         jar_summary = {
