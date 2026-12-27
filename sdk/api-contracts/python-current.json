@@ -19907,6 +19907,11 @@
             "ModelUpdateEvent"
           ],
           "fields": {
+            "confirmed": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 1
+            },
             "operation": {
               "annotation": "CubismOperationEvent",
               "has_default": true,

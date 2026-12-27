@@ -81,8 +81,12 @@ final class McpEventBusBridge implements AutoCloseable {
         });
         final Registration historyReg = eventBus.subscribe(
                 HistoryLifecycleEvent.After.class, event -> broker.publishResourceUpdated(HISTORY_RESOURCES));
-        final Registration modelUpdateReg = eventBus.subscribe(
-                ModelUpdateEvent.After.class, event -> broker.publishResourceUpdated(MODEL_UPDATE_RESOURCES));
+        final Registration modelUpdateReg = eventBus.subscribe(ModelUpdateEvent.After.class, event -> {
+            if (!event.confirmed()) {
+                return;
+            }
+            broker.publishResourceUpdated(MODEL_UPDATE_RESOURCES);
+        });
         final Registration selectionReg = eventBus.subscribe(
                 SelectionChangedEvent.class, event -> broker.publishResourceUpdated(SELECTION_RESOURCES));
         final Registration atlasReg = eventBus.subscribe(TextureAtlasLifecycleEvent.class, event -> {

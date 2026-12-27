@@ -466,8 +466,8 @@ public final class SemanticOperationLifecycleCoordinator implements AutoCloseabl
 
     private static void publishModelUpdateAfter(
             final RuntimeEventBroker broker, final CubismOperationEvent event, final boolean confirmed) {
-        if (confirmed && event.operation() == CubismOperation.UPDATE_MODEL) {
-            broker.publishRuntime(new ModelUpdateEvent.After(event));
+        if (event.operation() == CubismOperation.UPDATE_MODEL) {
+            broker.publishRuntime(new ModelUpdateEvent.After(event, confirmed));
         }
     }
 
@@ -475,7 +475,7 @@ public final class SemanticOperationLifecycleCoordinator implements AutoCloseabl
     private void invokeBefore(final CubismOperationEvent event) {
         for (LifecycleRegistrationSupport.Registration<PluginHooks> registration : registrations.registrations()) {
             final PluginHooks plugin = registration.plugin();
-            if (!plugin.interceptAllowed()) continue;
+            if (!plugin.observeAllowed()) continue;
             for (SemanticOperationHooks hook : plugin.entrypoints()) {
                 try {
                     hook.beforeCubismOperation(event);

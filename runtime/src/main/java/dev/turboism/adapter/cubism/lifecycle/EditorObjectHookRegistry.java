@@ -271,7 +271,7 @@ public final class EditorObjectHookRegistry {
                 }
             }
             if (entrypoint instanceof SemanticOperationHooks hooks) {
-                if (hasPermission(plugin, INTERCEPT_PERMISSION)) {
+                if (hasPermission(plugin, OBSERVE_PERMISSION)) {
                     adapt(
                             runtimeBroker,
                             eventOwner,
@@ -283,8 +283,6 @@ public final class EditorObjectHookRegistry {
                             event -> hooks.beforeCubismOperation(event.operation()),
                             sink,
                             adapters);
-                }
-                if (hasPermission(plugin, OBSERVE_PERMISSION)) {
                     adapt(
                             runtimeBroker,
                             eventOwner,

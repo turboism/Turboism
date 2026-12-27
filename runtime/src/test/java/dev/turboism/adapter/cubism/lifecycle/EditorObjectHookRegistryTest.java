@@ -76,7 +76,7 @@ class EditorObjectHookRegistryTest {
     }
 
     @Test
-    void registersSemanticHooksWithTheSamePermissionsAndUnloadBoundary() {
+    void registersSemanticHooksWithObservePermissionAndUnloadBoundary() {
         final List<String> events = new ArrayList<>();
         final EditorObjectLifecycleCoordinator lifecycle = new EditorObjectLifecycleCoordinator();
         final EditorObjectHookRegistry registry = new EditorObjectHookRegistry(lifecycle);
@@ -96,7 +96,13 @@ class EditorObjectHookRegistryTest {
                         Optional.of("document"),
                         () -> {});
         lifecycle.semantic().awaitIdle();
-        assertEquals(List.of("first-semantic-after:OPEN_DOCUMENT", "second-semantic-after:OPEN_DOCUMENT"), events);
+        assertEquals(
+                List.of(
+                        "first-semantic-before:OPEN_DOCUMENT",
+                        "second-semantic-before:OPEN_DOCUMENT",
+                        "first-semantic-after:OPEN_DOCUMENT",
+                        "second-semantic-after:OPEN_DOCUMENT"),
+                events);
 
         events.clear();
         registry.unregister("plugin");
@@ -113,7 +119,7 @@ class EditorObjectHookRegistryTest {
                         Optional.of("document"),
                         () -> {});
         lifecycle.semantic().awaitIdle();
-        assertEquals(List.of("first-semantic-before:SAVE_DOCUMENT", "second-semantic-before:SAVE_DOCUMENT"), events);
+        assertEquals(List.of(), events);
 
         events.clear();
         registry.unregister("plugin");
@@ -126,6 +132,74 @@ class EditorObjectHookRegistryTest {
                         () -> {});
         lifecycle.semantic().awaitIdle();
         assertEquals(List.of(), events);
+    }
+
+    @Test
+    void adaptsSemanticHooksOnEventBusWithObservePermissionOnly() throws Exception {
+        final RuntimeScheduler scheduler = RuntimeTestKit.scheduler();
+        try {
+            final EditorObjectLifecycleCoordinator lifecycle = new EditorObjectLifecycleCoordinator();
+            final RuntimeEventBroker broker = new RuntimeEventBroker(scheduler);
+            lifecycle.attachEventBroker(broker);
+            final EditorObjectHookRegistry registry = new EditorObjectHookRegistry(lifecycle);
+
+            final List<String> observeEvents = new java.util.concurrent.CopyOnWriteArrayList<>();
+            final CountDownLatch observeDone = new CountDownLatch(2);
+            final OrderedPlugin observePlugin = new OrderedPlugin("observe", observeEvents) {
+                @Override
+                public void beforeCubismOperation(final CubismOperationEvent event) {
+                    super.beforeCubismOperation(event);
+                    observeDone.countDown();
+                }
+
+                @Override
+                public void afterCubismOperation(final CubismOperationEvent event) {
+                    super.afterCubismOperation(event);
+                    observeDone.countDown();
+                }
+            };
+            final RuntimeEventBroker.Owner observeOwner = broker.admit("semantic-observe");
+            final DisposableScope observeScope = new DisposableScope();
+            registry.register(
+                    descriptor("semantic-observe", List.of(EditorObjectHookRegistry.OBSERVE_PERMISSION)),
+                    List.of(observePlugin),
+                    logger(),
+                    observeScope,
+                    broker,
+                    observeOwner.key());
+            observeOwner.activate();
+
+            final List<String> interceptEvents = new java.util.concurrent.CopyOnWriteArrayList<>();
+            final OrderedPlugin interceptPlugin = new OrderedPlugin("intercept", interceptEvents);
+            final RuntimeEventBroker.Owner interceptOwner = broker.admit("semantic-intercept");
+            final DisposableScope interceptScope = new DisposableScope();
+            registry.register(
+                    descriptor("semantic-intercept", List.of(EditorObjectHookRegistry.INTERCEPT_PERMISSION)),
+                    List.of(interceptPlugin),
+                    logger(),
+                    interceptScope,
+                    broker,
+                    interceptOwner.key());
+            interceptOwner.activate();
+
+            lifecycle
+                    .semantic()
+                    .runConfirmed(
+                            CubismOperation.OPEN_DOCUMENT,
+                            CubismOperationOrigin.HOST_UI,
+                            Optional.of("document"),
+                            () -> {});
+
+            org.junit.jupiter.api.Assertions.assertTrue(observeDone.await(1, TimeUnit.SECONDS));
+            assertEquals(
+                    List.of("observe-semantic-before:OPEN_DOCUMENT", "observe-semantic-after:OPEN_DOCUMENT"),
+                    observeEvents);
+            assertEquals(List.of(), interceptEvents);
+            observeScope.close();
+            interceptScope.close();
+        } finally {
+            scheduler.shutdown();
+        }
     }
 
     @Test
@@ -301,8 +375,7 @@ class EditorObjectHookRegistryTest {
         }
     }
 
-    private static final class OrderedPlugin
-            implements TurboismPlugin, DrawableHooks, DeformerHooks, SemanticOperationHooks {
+    private static class OrderedPlugin implements TurboismPlugin, DrawableHooks, DeformerHooks, SemanticOperationHooks {
         private final String name;
         private final List<String> events;
 

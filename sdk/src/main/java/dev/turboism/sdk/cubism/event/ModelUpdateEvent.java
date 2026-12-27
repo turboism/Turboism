@@ -59,18 +59,29 @@ public sealed interface ModelUpdateEvent extends TurboismEvent
     }
 
     /**
-     * State published after the update pass finished.
+     * State published after the update pass finished; {@code confirmed} reports Runtime confirmation.
      *
      * @param operation the operation
+     * @param confirmed whether Runtime confirmed the update pass
      */
-    record After(CubismOperationEvent operation) implements ModelUpdateEvent {
+    record After(CubismOperationEvent operation, boolean confirmed) implements ModelUpdateEvent {
         /**
          * Creates a new {@code After} instance.
          *
          * @param operation the operation
+         * @param confirmed whether Runtime confirmed the update pass
          */
         public After {
             operation = requireUpdate(operation);
+        }
+
+        /**
+         * Creates a new confirmed {@code After} instance.
+         *
+         * @param operation the operation
+         */
+        public After(final CubismOperationEvent operation) {
+            this(operation, true);
         }
     }
 
