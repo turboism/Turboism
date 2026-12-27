@@ -43,32 +43,28 @@ final class PrimitiveArrayDeserializerPatcher {
     private static final String PARSE_INT_DESC = "(Ljava/lang/String;)I";
     private static final String KOTLIN_ASSERTIONS_OWNER = "kotlin/_Assertions";
 
-    static final PrimitiveArrayDeserializerPatcher FLOAT = new PrimitiveArrayDeserializerPatcher(
-            OptimizationCommonHostNames.TARGET_INTERNAL_NAME,
-            "dev/turboism/adapter/cubism/optimization/modelopen/FloatArrayDeserializerBridge",
-            "parseFloatArray",
-            "(ILjava/lang/String;Z)[F");
+    private static final String FLOAT_BRIDGE_OWNER =
+            "dev/turboism/adapter/cubism/optimization/modelopen/FloatArrayDeserializerBridge";
+    private static final String FLOAT_BRIDGE_METHOD = "parseFloatArray";
+    private static final String FLOAT_BRIDGE_DESC = "(ILjava/lang/String;Z)[F";
 
-    static final PrimitiveArrayDeserializerPatcher INT = new PrimitiveArrayDeserializerPatcher(
-            OptimizationModelHostNames.TARGET_INTERNAL_NAME2,
-            "dev/turboism/adapter/cubism/optimization/modelopen/IntArrayDeserializerBridge",
-            "parseIntArray",
-            "(ILjava/lang/String;Z)[I");
+    private static final String INT_BRIDGE_OWNER =
+            "dev/turboism/adapter/cubism/optimization/modelopen/IntArrayDeserializerBridge";
+    private static final String INT_BRIDGE_METHOD = "parseIntArray";
+    private static final String INT_BRIDGE_DESC = "(ILjava/lang/String;Z)[I";
+
+    static final PrimitiveArrayDeserializerPatcher FLOAT =
+            new PrimitiveArrayDeserializerPatcher(OptimizationCommonHostNames.TARGET_INTERNAL_NAME, true);
+
+    static final PrimitiveArrayDeserializerPatcher INT =
+            new PrimitiveArrayDeserializerPatcher(OptimizationModelHostNames.TARGET_INTERNAL_NAME2, false);
 
     private final String targetInternalName;
-    private final String bridgeOwner;
-    private final String bridgeMethodName;
-    private final String bridgeMethodDescriptor;
+    private final boolean floatArray;
 
-    private PrimitiveArrayDeserializerPatcher(
-            final String targetInternalName,
-            final String bridgeOwner,
-            final String bridgeMethodName,
-            final String bridgeMethodDescriptor) {
+    private PrimitiveArrayDeserializerPatcher(final String targetInternalName, final boolean floatArray) {
         this.targetInternalName = targetInternalName;
-        this.bridgeOwner = bridgeOwner;
-        this.bridgeMethodName = bridgeMethodName;
-        this.bridgeMethodDescriptor = bridgeMethodDescriptor;
+        this.floatArray = floatArray;
     }
 
     String targetInternalName() {
@@ -113,7 +109,11 @@ final class PrimitiveArrayDeserializerPatcher {
         mv.visitVarInsn(ALOAD, 1);
         mv.visitMethodInsn(INVOKEVIRTUAL, ELEMENT_OWNER, "getText", GET_TEXT_DESC, false);
         mv.visitFieldInsn(GETSTATIC, KOTLIN_ASSERTIONS_OWNER, "ENABLED", "Z");
-        mv.visitMethodInsn(INVOKESTATIC, bridgeOwner, bridgeMethodName, bridgeMethodDescriptor, false);
+        if (floatArray) {
+            mv.visitMethodInsn(INVOKESTATIC, FLOAT_BRIDGE_OWNER, FLOAT_BRIDGE_METHOD, FLOAT_BRIDGE_DESC, false);
+        } else {
+            mv.visitMethodInsn(INVOKESTATIC, INT_BRIDGE_OWNER, INT_BRIDGE_METHOD, INT_BRIDGE_DESC, false);
+        }
         mv.visitInsn(ARETURN);
         mv.visitMaxs(0, 0);
         mv.visitEnd();
