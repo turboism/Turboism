@@ -58,4 +58,19 @@ class TurboismMcpBridgeTest {
         final long elapsedMs = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - startNanos);
         assertTrue(elapsedMs >= 100L && elapsedMs < 2_000L, "expected bounded timeout, elapsed=" + elapsedMs + "ms");
     }
+
+    @Test
+    void transportInterruptedErrorProvidesStructuredSameIdRecoveryGuidance() {
+        final String payload = TurboismMcpBridge.transportInterruptedError("\"req-9\"", "sess-abc");
+        final var parsed = dev.turboism.sdk.json.Json.parseObject(payload.getBytes(StandardCharsets.UTF_8));
+        assertEquals("2.0", parsed.get("jsonrpc"));
+        assertEquals("req-9", parsed.get("id"));
+        final var error = (java.util.Map<?, ?>) parsed.get("error");
+        assertEquals(-32000, ((Number) error.get("code")).intValue());
+        final var data = (java.util.Map<?, ?>) error.get("data");
+        assertEquals("OUTCOME_UNKNOWN", data.get("code"));
+        assertEquals(Boolean.TRUE, data.get("retryWithSameId"));
+        assertEquals("sess-abc", data.get("sessionId"));
+        assertTrue(data.get("recovery") instanceof String recovery && recovery.contains("same id"));
+    }
 }
