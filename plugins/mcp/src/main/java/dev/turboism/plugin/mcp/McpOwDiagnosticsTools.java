@@ -40,6 +40,7 @@ final class McpOwDiagnosticsTools {
     }
 
     McpToolCatalog tools() {
+        final List<String> versions = McpVersionMatrix.capability("cubism.ow.preview-diagnostics");
         return McpToolCatalog.of(List.of(McpRegisteredTool.typed(
                 McpPhysicsDomain.toolDefinition(
                         TOOL,
@@ -53,6 +54,38 @@ final class McpOwDiagnosticsTools {
                 McpOperationEffect.READ,
                 McpExecutionAffinity.DIRECT,
                 false,
+                McpVersionSupport.exact(
+                        "cubism.ow.preview-diagnostics",
+                        versions,
+                        List.of(
+                                McpVersionSupport.OperationSupport.available(
+                                        ACTION_CAPABILITIES,
+                                        McpOperationEffect.READ,
+                                        false,
+                                        McpVersionSupport.UndoVerification.NOT_APPLICABLE,
+                                        versions,
+                                        "Queries Original Workflow diagnostics capability flags."),
+                                McpVersionSupport.OperationSupport.available(
+                                        ACTION_READ_STATISTICS,
+                                        McpOperationEffect.READ,
+                                        false,
+                                        McpVersionSupport.UndoVerification.NOT_APPLICABLE,
+                                        McpVersionMatrix.operationStep("ow.diagnostics.statistics"),
+                                        "Reads on-demand model statistics across all reviewed releases."),
+                                McpVersionSupport.OperationSupport.available(
+                                        "read_statistics_offscreen_depth",
+                                        McpOperationEffect.READ,
+                                        false,
+                                        McpVersionSupport.UndoVerification.NOT_APPLICABLE,
+                                        McpVersionMatrix.operationStep("ow.diagnostics.offscreen_depth"),
+                                        "Offscreen rendering depth diagnostics are available on Cubism 5.3.00+."),
+                                McpVersionSupport.OperationSupport.available(
+                                        ACTION_READ_RENDER_ORDER,
+                                        McpOperationEffect.READ,
+                                        false,
+                                        McpVersionSupport.UndoVerification.NOT_APPLICABLE,
+                                        McpVersionMatrix.operationStep("ow.diagnostics.render_order"),
+                                        "Render order widget diagnostics are available on Cubism 5.3.00+."))),
                 execution,
                 this::dispatch)));
     }

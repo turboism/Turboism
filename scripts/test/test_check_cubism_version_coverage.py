@@ -616,6 +616,76 @@ class CubismVersionCoverageTests(unittest.TestCase):
                 f"expected static selector failure, got: {failures}",
             )
 
+    def test_static_jar_verification_verifies_companion_artifacts_and_fails_closed(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            jar_dir = _create_synthetic_repo(root, with_jars=True)
+            assert jar_dir is not None
+
+            comp_source = (
+                "package com.live2d.sdk.cubism.core;\n"
+                "public class CompanionSample {\n"
+                '    public String getId() { return "id"; }\n'
+                "}\n"
+            )
+            comp_50_sha, comp_50_size = _build_synthetic_jar(
+                jar_dir / "5.0.00" / "Live2DCubismCore.jar",
+                comp_source,
+                "com/live2d/sdk/cubism/core/CompanionSample.class",
+            )
+            comp_51_sha, comp_51_size = _build_synthetic_jar(
+                jar_dir / "5.1.00" / "Live2DCubismCore.jar",
+                comp_source,
+                "com/live2d/sdk/cubism/core/CompanionSample.class",
+            )
+
+            releases_path = root / "compatibility/cubism/reviewed-releases.json"
+            releases_doc = json.loads(releases_path.read_text(encoding="utf-8"))
+            releases_doc["releases"][0]["companionArtifacts"] = [
+                {
+                    "name": "Live2DCubismCore.jar",
+                    "size": comp_50_size,
+                    "sha256": comp_50_sha,
+                }
+            ]
+            releases_doc["releases"][1]["companionArtifacts"] = [
+                {
+                    "name": "Live2DCubismCore.jar",
+                    "size": comp_51_size,
+                    "sha256": comp_51_sha,
+                }
+            ]
+            _write_json(releases_path, releases_doc)
+
+            # Matching companion JARs pass
+            failures, summary = check_cubism_version_coverage(
+                root, cubism_ref=jar_dir, require_jars=True
+            )
+            self.assertEqual(failures, [], f"unexpected failures with valid companions: {failures}")
+            self.assertTrue(summary["jarsVerified"])
+
+            # Corrupt 5.0.00 companion JAR and delete 5.1.00 companion JAR -> both fail closed
+            comp_50_path = jar_dir / "5.0.00" / "Live2DCubismCore.jar"
+            comp_50_path.write_bytes(comp_50_path.read_bytes() + b"\x01")
+            (jar_dir / "5.1.00" / "Live2DCubismCore.jar").unlink()
+
+            failures, _ = check_cubism_version_coverage(root, cubism_ref=jar_dir, require_jars=True)
+            self.assertTrue(
+                any(
+                    "companion host artifact identity mismatch for 5.0.00/Live2DCubismCore.jar" in f
+                    for f in failures
+                ),
+                f"expected companion identity mismatch failure, got: {failures}",
+            )
+            self.assertTrue(
+                any(
+                    "missing companion host artifact JAR for reviewed release 5.1.00" in f
+                    and "Live2DCubismCore.jar" in f
+                    for f in failures
+                ),
+                f"expected missing companion JAR failure, got: {failures}",
+            )
+
 
 if __name__ == "__main__":
     unittest.main()

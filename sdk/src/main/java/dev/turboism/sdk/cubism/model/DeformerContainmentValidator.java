@@ -21,9 +21,157 @@ public final class DeformerContainmentValidator {
     /** Default maximum number of retained violation details per parent Warp Deformer. */
     public static final int DEFAULT_MAX_VIOLATIONS = 200;
 
+    /** Default maximum recommended deformer parent nesting depth before flagging an issue. */
+    public static final int DEFAULT_MAX_HIERARCHY_DEPTH = 16;
+
     private static final double BOUNDARY_EPSILON = 1e-4;
 
     private DeformerContainmentValidator() {}
+
+    /**
+     * Runs full headless deformer validation across {@code model}, combining Warp Deformer
+     * parent-child containment checks with deformer hierarchy and warp-grid integrity checks.
+     *
+     * @param model the active Cubism model
+     * @return immutable deformer validation report
+     */
+    public static DeformerValidationReport validateDeformers(final CubismModel model) {
+        return validateDeformers(model, DEFAULT_MAX_VIOLATIONS);
+    }
+
+    /**
+     * Runs full headless deformer validation across {@code model} with a per-deformer containment
+     * violation cap.
+     *
+     * @param model the active Cubism model
+     * @param maxViolationsPerDeformer maximum retained containment violation entries per parent Warp Deformer
+     * @return immutable deformer validation report
+     */
+    public static DeformerValidationReport validateDeformers(
+            final CubismModel model, final int maxViolationsPerDeformer) {
+        Objects.requireNonNull(model, "model");
+        requirePositiveMaxViolations(maxViolationsPerDeformer);
+
+        final List<Deformer> allDeformers = model.deformers().all();
+        final java.util.Map<DeformerId, Deformer> byId = new java.util.LinkedHashMap<>(allDeformers.size());
+        for (final Deformer deformer : allDeformers) {
+            byId.put(deformer.id(), deformer);
+        }
+
+        final List<DeformerHierarchyIssue> hierarchyIssues = new ArrayList<>();
+        for (final Deformer deformer : allDeformers) {
+            final DeformerId id = deformer.id();
+            checkHierarchy(id, byId, hierarchyIssues);
+            if (deformer instanceof WarpDeformer warp) {
+                checkWarpGrid(warp, hierarchyIssues);
+            }
+        }
+
+        final List<WarpDeformer> warps = model.warpDeformers().all();
+        final List<DeformerContainmentReport> containmentReports = new ArrayList<>(warps.size());
+        for (final WarpDeformer warp : warps) {
+            final WarpEvaluationSnapshot snap = readWarpSnapshot(warp);
+            if (snap == null || !hasValidWarpGrid(snap)) {
+                continue;
+            }
+            containmentReports.add(validateWarp(model, warp, maxViolationsPerDeformer));
+        }
+
+        return new DeformerValidationReport(
+                allDeformers.size(), List.copyOf(containmentReports), List.copyOf(hierarchyIssues));
+    }
+
+    private static void checkHierarchy(
+            final DeformerId startId,
+            final java.util.Map<DeformerId, Deformer> byId,
+            final List<DeformerHierarchyIssue> issues) {
+        final java.util.Set<DeformerId> visited = new java.util.HashSet<>();
+        visited.add(startId);
+        Deformer current = byId.get(startId);
+        int depth = 0;
+        while (current != null) {
+            final Optional<DeformerId> parentOpt = readParentDeformerId(current);
+            if (parentOpt.isEmpty()) {
+                return;
+            }
+            final DeformerId parentId = parentOpt.get();
+            if (!visited.add(parentId)) {
+                issues.add(new DeformerHierarchyIssue(
+                        DeformerHierarchyIssue.IssueKind.PARENT_CYCLE,
+                        startId,
+                        Optional.of(parentId),
+                        "Deformer parent chain contains a cycle involving " + parentId.value()));
+                return;
+            }
+            final Deformer parent = byId.get(parentId);
+            if (parent == null) {
+                issues.add(new DeformerHierarchyIssue(
+                        DeformerHierarchyIssue.IssueKind.MISSING_PARENT,
+                        startId,
+                        Optional.of(parentId),
+                        "Deformer references missing parent deformer " + parentId.value()));
+                return;
+            }
+            depth++;
+            if (depth > DEFAULT_MAX_HIERARCHY_DEPTH) {
+                issues.add(new DeformerHierarchyIssue(
+                        DeformerHierarchyIssue.IssueKind.EXCESSIVE_DEPTH,
+                        startId,
+                        Optional.of(parentId),
+                        "Deformer hierarchy depth exceeds " + DEFAULT_MAX_HIERARCHY_DEPTH));
+                return;
+            }
+            current = parent;
+        }
+    }
+
+    private static void checkWarpGrid(final WarpDeformer warp, final List<DeformerHierarchyIssue> issues) {
+        final WarpEvaluationSnapshot snap = readWarpSnapshot(warp);
+        if (snap == null) {
+            return;
+        }
+        if (!hasValidWarpGrid(snap)) {
+            issues.add(new DeformerHierarchyIssue(
+                    DeformerHierarchyIssue.IssueKind.INVALID_WARP_GRID,
+                    warp.id(),
+                    Optional.empty(),
+                    "Warp Deformer has invalid grid dimensions or non-finite control points"));
+        }
+    }
+
+    private static boolean hasValidWarpGrid(final WarpEvaluationSnapshot snap) {
+        if (snap.rows() < 1 || snap.columns() < 1) {
+            return false;
+        }
+        final int expected = (snap.rows() + 1) * (snap.columns() + 1);
+        final List<Point2> points = snap.canvasControlPoints();
+        if (points.size() < expected) {
+            return false;
+        }
+        for (final Point2 p : points) {
+            if (!Double.isFinite(p.x()) || !Double.isFinite(p.y())) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private static WarpEvaluationSnapshot readWarpSnapshot(final WarpDeformer warp) {
+        try {
+            return warp.evaluationSnapshot();
+        } catch (final UnsupportedOperationException unsupported) {
+            return null;
+        }
+    }
+
+    private static Optional<DeformerId> readParentDeformerId(final Deformer deformer) {
+        try {
+            final Optional<DeformerId> parent = deformer.parentDeformerId();
+            return parent == null ? Optional.empty() : parent;
+        } catch (final UnsupportedOperationException unsupported) {
+            return Optional.empty();
+        }
+    }
 
     /**
      * Evaluates containment for every Warp Deformer in {@code model}.

@@ -17,6 +17,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.OptionalInt;
 import java.util.TreeSet;
 import java.util.concurrent.atomic.AtomicBoolean;
 import javax.swing.SwingUtilities;
@@ -32,17 +33,47 @@ final class PaletteFlyoutSettings {
     static final String CONFIG_FILE = "palette-flyout.properties";
     static final String GROUP_KEY_PREFIX = "group.";
     static final String LEGACY_VISIBLE_KEY_PREFIX = "visible.";
+    static final String SYNC_SCROLL_KEY = "syncScrollPosition";
+    static final String SYNC_SELECTION_KEY = "syncSelection";
+    static final String SYNC_FILTER_KEY = "syncFilter";
+    static final String SYNC_EXPAND_KEY = "syncExpandState";
     static final String HIDDEN_VALUE = "hidden";
     static final int DEFAULT_GROUP = 1;
     static final int MAX_GROUPS = 3;
+    static final boolean DEFAULT_SYNC_SCROLL = false;
+    static final boolean DEFAULT_SYNC_SELECTION = false;
+    static final boolean DEFAULT_SYNC_FILTER = false;
+    static final boolean DEFAULT_SYNC_EXPAND = false;
 
     private static final String SETTINGS_TAB_ID = "palette-flyout";
+    private static final String SECTION_SYNC_CONTROL_ID = "palette-flyout.section.sync";
+    private static final String SYNC_SCROLL_CONTROL_ID = "palette-flyout.sync-scroll-position";
+    private static final String SYNC_SELECTION_CONTROL_ID = "palette-flyout.sync-selection";
+    private static final String SYNC_FILTER_CONTROL_ID = "palette-flyout.sync-filter";
+    private static final String SYNC_EXPAND_CONTROL_ID = "palette-flyout.sync-expand-state";
+    private static final String SECTION_GROUPS_CONTROL_ID = "palette-flyout.section.groups";
     private static final String NOTE_CONTROL_ID = "palette-flyout.note";
     private static final String DELETE_GROUP_CONTROL_ID = "palette-flyout.delete-group";
+    private static final int SECTION_SYNC_INDEX = 10;
+    private static final int SYNC_SCROLL_INDEX = 20;
+    private static final int SYNC_SELECTION_INDEX = 30;
+    private static final int SYNC_FILTER_INDEX = 40;
+    private static final int SYNC_EXPAND_INDEX = 50;
+    private static final int SECTION_GROUPS_INDEX = 100;
+    private static final int NOTE_INDEX = 110;
+    private static final int DELETE_GROUP_INDEX = 120;
+    private static final int PANEL_CHOICE_START_INDEX = 200;
     private static final String DELETE_GROUP_NONE_VALUE = "none";
     private static final String CHOICE_ID_PREFIX = "palette-flyout.group.";
     private static final String KEY_SETTINGS_TITLE = "palette.flyout.settings.title";
+    private static final String KEY_SETTINGS_SECTION_SYNC = "palette.flyout.settings.section.sync";
+    private static final String KEY_SETTINGS_SECTION_GROUPS = "palette.flyout.settings.section.groups";
     private static final String KEY_SETTINGS_NOTE = "palette.flyout.settings.note";
+    private static final String KEY_SETTINGS_SYNC_SCROLL = "palette.flyout.settings.syncScroll";
+    private static final String KEY_SETTINGS_SYNC_SELECTION = "palette.flyout.settings.syncSelection";
+    private static final String KEY_SETTINGS_SYNC_FILTER = "palette.flyout.settings.syncFilter";
+    private static final String KEY_SETTINGS_SYNC_EXPAND = "palette.flyout.settings.syncExpand";
+    private static final String SAVE_VIEW_OPTION_ERROR = "Could not save sidebar view preference: ";
     private static final String KEY_SETTINGS_HIDDEN = "palette.flyout.settings.hidden";
     private static final String KEY_SETTINGS_GROUP_FORMAT = "palette.flyout.settings.group.format";
     private static final String KEY_SETTINGS_DELETE_GROUP = "palette.flyout.settings.deleteGroup";
@@ -53,6 +84,7 @@ final class PaletteFlyoutSettings {
     private final PluginContext context;
     private final PluginLogger logger;
     private final Runnable onLayoutChanged;
+    private final Runnable onViewOptionsChanged;
     private final AtomicBoolean layoutRefreshPending = new AtomicBoolean();
     private final List<Registration> scopeRegistrations = new ArrayList<>();
     private final List<Registration> controlRegistrations = new ArrayList<>();
@@ -63,9 +95,15 @@ final class PaletteFlyoutSettings {
     private boolean configReady;
 
     PaletteFlyoutSettings(final PluginContext context, final Runnable onLayoutChanged) {
+        this(context, onLayoutChanged, () -> {});
+    }
+
+    PaletteFlyoutSettings(
+            final PluginContext context, final Runnable onLayoutChanged, final Runnable onViewOptionsChanged) {
         this.context = Objects.requireNonNull(context, "context");
         this.logger = context.logger();
         this.onLayoutChanged = Objects.requireNonNull(onLayoutChanged, "onLayoutChanged");
+        this.onViewOptionsChanged = Objects.requireNonNull(onViewOptionsChanged, "onViewOptionsChanged");
     }
 
     /** Opens plugin config scopes for reading and writing sidebar panel group preferences. */
@@ -146,6 +184,58 @@ final class PaletteFlyoutSettings {
         return groupOf(paletteId) >= DEFAULT_GROUP;
     }
 
+    /** Returns whether dock and flyout views keep one shared scroll position. */
+    boolean isScrollSyncEnabled() {
+        return readBooleanPreference(SYNC_SCROLL_KEY, DEFAULT_SYNC_SCROLL);
+    }
+
+    /** Returns whether dock and flyout views share live selection state. */
+    boolean isSelectionSyncEnabled() {
+        return readBooleanPreference(SYNC_SELECTION_KEY, DEFAULT_SYNC_SELECTION);
+    }
+
+    /** Returns whether dock and flyout views share one filter box. */
+    boolean isFilterSyncEnabled() {
+        return readBooleanPreference(SYNC_FILTER_KEY, DEFAULT_SYNC_FILTER);
+    }
+
+    /** Returns whether dock and flyout views share tree and folder expansion state. */
+    boolean isExpandSyncEnabled() {
+        return readBooleanPreference(SYNC_EXPAND_KEY, DEFAULT_SYNC_EXPAND);
+    }
+
+    private boolean readBooleanPreference(final String key, final boolean defaultValue) {
+        final PluginConfigRegistry config = context.config();
+        if (!configReady || config == null) {
+            return defaultValue;
+        }
+        try {
+            final String raw =
+                    config.readString(CONFIG_FILE, key).map(String::strip).orElse(null);
+            if (raw == null || raw.isEmpty()) {
+                return defaultValue;
+            }
+            return Boolean.parseBoolean(raw);
+        } catch (RuntimeException failure) {
+            return defaultValue;
+        }
+    }
+
+    private void saveBooleanPreference(final String key, final boolean defaultValue, final boolean enabled) {
+        final boolean previous = readBooleanPreference(key, defaultValue);
+        final PluginConfigRegistry config = context.config();
+        if (configReady && config != null) {
+            try {
+                config.writeString(CONFIG_FILE, key, Boolean.toString(enabled));
+            } catch (PluginConfigException failure) {
+                throw new IllegalStateException(SAVE_VIEW_OPTION_ERROR + key, failure);
+            }
+        }
+        if (previous != enabled) {
+            onViewOptionsChanged.run();
+        }
+    }
+
     /** Partitions visible discovered tabs into ordered non-empty groups keyed by 1-based group index. */
     Map<Integer, List<PaletteTabInfo>> groupVisibleTabs(final List<PaletteTabInfo> discoveredTabs) {
         final Map<Integer, List<PaletteTabInfo>> grouped = new LinkedHashMap<>();
@@ -205,14 +295,68 @@ final class PaletteFlyoutSettings {
         }
         final SettingsTab tab = new SettingsTab(SETTINGS_TAB_ID, lastLocalization.text(KEY_SETTINGS_TITLE));
         registerControl(lastUiHost.contributeSettings(new SettingsContribution(
+                SECTION_SYNC_CONTROL_ID,
+                tab,
+                OptionalInt.of(SECTION_SYNC_INDEX),
+                new SettingsControl.Note(SECTION_SYNC_CONTROL_ID, lastLocalization.text(KEY_SETTINGS_SECTION_SYNC)))));
+        registerControl(lastUiHost.contributeSettings(new SettingsContribution(
+                SYNC_SCROLL_CONTROL_ID,
+                tab,
+                OptionalInt.of(SYNC_SCROLL_INDEX),
+                new SettingsControl.Toggle(
+                        SYNC_SCROLL_CONTROL_ID,
+                        lastLocalization.text(KEY_SETTINGS_SYNC_SCROLL),
+                        SettingsBinding.of(
+                                this::isScrollSyncEnabled,
+                                value -> saveBooleanPreference(SYNC_SCROLL_KEY, DEFAULT_SYNC_SCROLL, value))))));
+        registerControl(lastUiHost.contributeSettings(new SettingsContribution(
+                SYNC_SELECTION_CONTROL_ID,
+                tab,
+                OptionalInt.of(SYNC_SELECTION_INDEX),
+                new SettingsControl.Toggle(
+                        SYNC_SELECTION_CONTROL_ID,
+                        lastLocalization.text(KEY_SETTINGS_SYNC_SELECTION),
+                        SettingsBinding.of(
+                                this::isSelectionSyncEnabled,
+                                value -> saveBooleanPreference(SYNC_SELECTION_KEY, DEFAULT_SYNC_SELECTION, value))))));
+        registerControl(lastUiHost.contributeSettings(new SettingsContribution(
+                SYNC_FILTER_CONTROL_ID,
+                tab,
+                OptionalInt.of(SYNC_FILTER_INDEX),
+                new SettingsControl.Toggle(
+                        SYNC_FILTER_CONTROL_ID,
+                        lastLocalization.text(KEY_SETTINGS_SYNC_FILTER),
+                        SettingsBinding.of(
+                                this::isFilterSyncEnabled,
+                                value -> saveBooleanPreference(SYNC_FILTER_KEY, DEFAULT_SYNC_FILTER, value))))));
+        registerControl(lastUiHost.contributeSettings(new SettingsContribution(
+                SYNC_EXPAND_CONTROL_ID,
+                tab,
+                OptionalInt.of(SYNC_EXPAND_INDEX),
+                new SettingsControl.Toggle(
+                        SYNC_EXPAND_CONTROL_ID,
+                        lastLocalization.text(KEY_SETTINGS_SYNC_EXPAND),
+                        SettingsBinding.of(
+                                this::isExpandSyncEnabled,
+                                value -> saveBooleanPreference(SYNC_EXPAND_KEY, DEFAULT_SYNC_EXPAND, value))))));
+
+        registerControl(lastUiHost.contributeSettings(new SettingsContribution(
+                SECTION_GROUPS_CONTROL_ID,
+                tab,
+                OptionalInt.of(SECTION_GROUPS_INDEX),
+                new SettingsControl.Note(
+                        SECTION_GROUPS_CONTROL_ID, lastLocalization.text(KEY_SETTINGS_SECTION_GROUPS)))));
+        registerControl(lastUiHost.contributeSettings(new SettingsContribution(
                 NOTE_CONTROL_ID,
                 tab,
+                OptionalInt.of(NOTE_INDEX),
                 new SettingsControl.Note(NOTE_CONTROL_ID, lastLocalization.text(KEY_SETTINGS_NOTE)))));
 
         if (activeGroups.size() >= 2) {
             registerControl(lastUiHost.contributeSettings(new SettingsContribution(
                     DELETE_GROUP_CONTROL_ID,
                     tab,
+                    OptionalInt.of(DELETE_GROUP_INDEX),
                     new SettingsControl.Choice(
                             DELETE_GROUP_CONTROL_ID,
                             lastLocalization.text(KEY_SETTINGS_DELETE_GROUP),
@@ -221,11 +365,13 @@ final class PaletteFlyoutSettings {
         }
 
         final List<SettingsControl.Option> options = groupOptions(activeGroups, lastLocalization);
+        int panelIndex = PANEL_CHOICE_START_INDEX;
         for (final PaletteTabInfo info : trackedTabs) {
             final String controlId = controlIdFor(info.paletteId());
             registerControl(lastUiHost.contributeSettings(new SettingsContribution(
                     controlId,
                     tab,
+                    OptionalInt.of(panelIndex++),
                     new SettingsControl.Choice(
                             controlId,
                             info.title(),

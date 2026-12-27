@@ -11,6 +11,8 @@ public final class EditorFileCommandsVerificationManifest {
             "cubism.editor-command.canvas.current-view-context",
             "cubism.editor-command.canvas.modeling-view",
             "cubism.editor-command.canvas.modeling-doc",
+            "cubism.editor-command.canvas.scene-view",
+            "cubism.editor-command.canvas.scene-doc",
             "cubism.editor-command.file.scene-document",
             "cubism.editor-command.file.scene-content",
             "cubism.editor-command.file.save-scene",

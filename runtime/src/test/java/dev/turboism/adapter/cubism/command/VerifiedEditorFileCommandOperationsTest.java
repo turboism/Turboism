@@ -195,8 +195,8 @@ class VerifiedEditorFileCommandOperationsTest {
         assertEquals(List.of(tplFile.toFile()), host.appliedTemplates);
         assertNull(host.app.lastOpenedFile, "MODELING_TEMPLATE must not open a new document via FILE_OPEN_MODEL");
 
-        // Switch to scene document for animation commands
-        host.app.viewContext = host.sceneDoc;
+        // Switch to scene view context for animation commands
+        host.app.viewContext = host.sceneView;
 
         Path motionFile = tempDir.resolve("scene.motion3.json");
         assertEquals(
@@ -283,7 +283,7 @@ class VerifiedEditorFileCommandOperationsTest {
     @Test
     void importMotionHandlesCallbackProxyVersionMismatchErrorsMtnNormalizationAndPreflight() throws Exception {
         FakeHost host = new FakeHost();
-        host.app.viewContext = host.sceneDoc;
+        host.app.viewContext = host.sceneView;
         VerifiedTypedEditorCommandOperations v5305Ops = host.ops("5.3.05");
         VerifiedTypedEditorCommandOperations v5302Ops = host.ops("5.3.02");
 
@@ -380,7 +380,7 @@ class VerifiedEditorFileCommandOperationsTest {
     @Test
     void importMotionStagesTheSourceOffTheEdtSoOneParseFeedsTheNativeImport() throws Exception {
         FakeHost host = new FakeHost();
-        host.app.viewContext = host.sceneDoc;
+        host.app.viewContext = host.sceneView;
         RecordingMotionImportIo motionIo = new RecordingMotionImportIo();
         VerifiedEditorFileCommandOperations ops = host.fileOps("5.3.05", motionIo);
 
@@ -422,7 +422,7 @@ class VerifiedEditorFileCommandOperationsTest {
     @Test
     void importMotionDiscardsPreparedMotionWhenTheSceneChangesWhileStaging() throws Exception {
         FakeHost host = new FakeHost();
-        host.app.viewContext = host.sceneDoc;
+        host.app.viewContext = host.sceneView;
         RecordingMotionImportIo motionIo = new RecordingMotionImportIo();
         // The user closes the scene document while the worker is reading and normalizing the source.
         motionIo.onOpen = () -> host.app.viewContext = null;
@@ -494,8 +494,8 @@ class VerifiedEditorFileCommandOperationsTest {
         assertFalse(Files.exists(customMocDir.resolve("hero.physics3.json")));
         assertFalse(Files.exists(customMocDir.resolve("hero.cdi3.json")));
 
-        // Switch to scene document with two Live2D model tracks
-        host.app.viewContext = host.sceneDoc;
+        // Switch to scene view context with two Live2D model tracks
+        host.app.viewContext = host.sceneView;
 
         // Export motion targeting second track by index with custom 9 parameters
         Path customMotion = tempDir.resolve("track2.motion3.json");
@@ -572,6 +572,37 @@ class VerifiedEditorFileCommandOperationsTest {
                                 false,
                                 java.util.Optional.of(
                                         new EditorModelTrackSelectionOptions(EditorModelTrackTarget.byId("missing")))))
+                        .status());
+    }
+
+    @Test
+    void sceneFileCommandsRequireSceneViewContextAndRejectModelingOrRawSceneDoc() throws Exception {
+        FakeHost host = new FakeHost();
+        VerifiedTypedEditorCommandOperations ops = host.ops("5.3.05");
+        Path can3File = tempDir.resolve("scene-reject.can3");
+        Files.writeString(can3File, "can3");
+        Path motionFile = tempDir.resolve("scene-reject.motion3.json");
+
+        // Modeling view is active: scene commands must return INVALID_STATE
+        host.app.viewContext = host.modelingView;
+        assertEquals(
+                EditorCommandResult.Status.INVALID_STATE,
+                ops.execute(resolved(EditorFileCommand.IMPORT_SCENE_FROM_ANIMATION, can3File))
+                        .status());
+        assertEquals(
+                EditorCommandResult.Status.INVALID_STATE,
+                ops.execute(resolved(EditorFileCommand.EXPORT_MOTION, motionFile))
+                        .status());
+
+        // Raw CSceneDocument returned directly without CEViewContext_SceneView wrapper must also fail
+        host.app.viewContext = host.sceneDoc;
+        assertEquals(
+                EditorCommandResult.Status.INVALID_STATE,
+                ops.execute(resolved(EditorFileCommand.IMPORT_SCENE_FROM_ANIMATION, can3File))
+                        .status());
+        assertEquals(
+                EditorCommandResult.Status.INVALID_STATE,
+                ops.execute(resolved(EditorFileCommand.EXPORT_MOTION, motionFile))
                         .status());
     }
 
@@ -963,11 +994,13 @@ class VerifiedEditorFileCommandOperationsTest {
 
     private static final class VideoExportFakeHost {
         final FakeVideoSceneDoc sceneDoc;
+        final FakeVideoSceneViewContext sceneView;
         final FakeVideoApp app;
 
         VideoExportFakeHost(final double fps, final int duration, final List<Object> tracks) {
             this.sceneDoc = new FakeVideoSceneDoc(fps, duration, tracks);
-            this.app = new FakeVideoApp(sceneDoc);
+            this.sceneView = new FakeVideoSceneViewContext(sceneDoc);
+            this.app = new FakeVideoApp(sceneView);
             FakeVideoApp.INSTANCE = app;
         }
 
@@ -984,6 +1017,14 @@ class VerifiedEditorFileCommandOperationsTest {
                     FakeVideoApp.class,
                     "currentViewContext",
                     "()Ljava/lang/Object;"));
+            s.add(StaticSelector.classSelector(
+                    VerifiedTypedEditorCommandOperations.Aliases.CANVAS_SCENE_VIEW,
+                    EditorTestFixtures.internal(FakeVideoSceneViewContext.class)));
+            s.add(EditorTestFixtures.method(
+                    VerifiedTypedEditorCommandOperations.Aliases.CANVAS_SCENE_DOC,
+                    FakeVideoSceneViewContext.class,
+                    "getDoc",
+                    "()" + EditorTestFixtures.type(FakeVideoSceneDoc.class)));
             s.add(StaticSelector.classSelector(
                     VerifiedTypedEditorCommandOperations.Aliases.FILE_SCENE_DOCUMENT,
                     EditorTestFixtures.internal(FakeVideoSceneDoc.class)));
@@ -1152,6 +1193,18 @@ class VerifiedEditorFileCommandOperationsTest {
 
             public Object currentViewContext() {
                 return viewContext;
+            }
+        }
+
+        public static final class FakeVideoSceneViewContext {
+            final FakeVideoSceneDoc doc;
+
+            FakeVideoSceneViewContext(final FakeVideoSceneDoc doc) {
+                this.doc = doc;
+            }
+
+            public FakeVideoSceneDoc getDoc() {
+                return doc;
             }
         }
 
@@ -1563,6 +1616,7 @@ class VerifiedEditorFileCommandOperationsTest {
         final FakeModelTrack track = new FakeModelTrack(fileResource, "guid-1", "FirstModel");
         final FakeModelTrack track2 = new FakeModelTrack(fileResource2, "guid-2", "SecondModel");
         final FakeSceneDoc sceneDoc = new FakeSceneDoc(List.of(track, track2));
+        final FakeSceneViewContext sceneView = new FakeSceneViewContext(sceneDoc);
         final FakeApp app = new FakeApp(modelingView);
         final TestAuthoringWriter authoringWriter = new TestAuthoringWriter();
         final List<File> appliedTemplates = new ArrayList<>();
@@ -1641,6 +1695,14 @@ class VerifiedEditorFileCommandOperationsTest {
                     FakeApp.class,
                     "openModel",
                     "(Ljava/io/File;Z)V"));
+            s.add(StaticSelector.classSelector(
+                    VerifiedTypedEditorCommandOperations.Aliases.CANVAS_SCENE_VIEW,
+                    EditorTestFixtures.internal(FakeSceneViewContext.class)));
+            s.add(EditorTestFixtures.method(
+                    VerifiedTypedEditorCommandOperations.Aliases.CANVAS_SCENE_DOC,
+                    FakeSceneViewContext.class,
+                    "getDoc",
+                    "()" + EditorTestFixtures.type(FakeSceneDoc.class)));
             s.add(StaticSelector.classSelector(
                     VerifiedTypedEditorCommandOperations.Aliases.FILE_SCENE_DOCUMENT,
                     EditorTestFixtures.internal(FakeSceneDoc.class)));
@@ -2300,6 +2362,18 @@ class VerifiedEditorFileCommandOperationsTest {
         public static final class FakePhysicsExporter {
             public String export(FakeModelSource s, Object verified) {
                 return "{\"Version\":3,\"Meta\":{\"PhysicsSettingCount\":1}}";
+            }
+        }
+
+        public static final class FakeSceneViewContext {
+            final FakeSceneDoc doc;
+
+            FakeSceneViewContext(final FakeSceneDoc doc) {
+                this.doc = doc;
+            }
+
+            public FakeSceneDoc getDoc() {
+                return doc;
             }
         }
 

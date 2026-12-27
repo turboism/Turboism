@@ -330,9 +330,18 @@ public final class VerifiedEditorAuthoringTransactionHost implements EditorAutho
         if (committed.isEmpty() || retained < 0 || retained > prior.size()) return false;
         final int last = committed.size() - 1;
         final var appendedId = committed.get(last).entryId();
-        if (appendedId.isEmpty()
-                || prior.stream().anyMatch(entry -> entry.entryId().equals(appendedId))) return false;
-        if (last == retained) return prior.subList(0, retained).equals(committed.subList(0, last));
+        if (appendedId.isEmpty()) return false;
+        for (int index = 0; index < prior.size(); index++) {
+            if (prior.get(index).entryId().equals(appendedId)) return false;
+        }
+        if (last == retained) {
+            for (int index = 0; index < retained; index++) {
+                if (!Objects.equals(prior.get(index), committed.get(index))) {
+                    return false;
+                }
+            }
+            return true;
+        }
         if (retained != prior.size() || committed.size() != retained) return false;
         for (int index = 0; index < last; index++) {
             final HistoryEntry old = prior.get(index + 1);
@@ -343,7 +352,7 @@ public final class VerifiedEditorAuthoringTransactionHost implements EditorAutho
                     || old.significant() != current.significant()
                     || !old.action().equals(current.action())
                     || !old.transactionId().equals(current.transactionId())
-                    || !old.detail().equals(current.detail())) return false;
+                    || !Objects.equals(old.detail(), current.detail())) return false;
         }
         return true;
     }

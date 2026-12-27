@@ -709,12 +709,14 @@ class EditorHistorySnapshotProviderTest {
         assertEquals(1, settled.decodeReads(), "the first projection decodes the entry");
         assertEquals(1, provider.memoizedDetailCount(), "only the entry below the tip is memoized");
 
+        final long projectsBeforeSecond = provider.nativeProjectCount();
         final HistorySnapshot same = provider.snapshot();
 
         assertSame(first, same, "unchanged history reuses its immutable projection");
+        assertEquals(projectsBeforeSecond, provider.nativeProjectCount(), "clean fast path skips full projection");
         assertEquals(1, settled.decodeReads(), "an unchanged entry below the tip is not decoded again");
-        assertEquals(2, settled.labelReads(), "mutable host labels are still re-read on every projection");
-        assertEquals(2, tip.decodeReads(), "the undo tip is projected from the host on every poll");
+        assertEquals(1, settled.labelReads(), "clean fast path does not re-read settled labels");
+        assertEquals(1, tip.decodeReads(), "clean fast path does not re-decode an unchanged tip");
         assertEquals(3, same.generation());
         assertEquals(1, same.revision());
     }
@@ -722,46 +724,46 @@ class EditorHistorySnapshotProviderTest {
     @Test
     void aGroupThatIsStillReceivingChildrenIsDecodedAgain() {
         final Manager manager = new Manager();
-        final GroupEntry settled = groupedEntry("Settled edit");
-        manager.entries.add(settled);
-        manager.entries.add(groupedEntry("Open edit"));
+        final GroupEntry openTip = groupedEntry("Open edit");
+        manager.entries.add(groupedEntry("Settled edit"));
+        manager.entries.add(openTip);
         manager.position = 2;
         Host.document = new Document(manager);
         final VerifiedMemberResolver resolver = groupDecodingResolver();
         final EditorHistorySnapshotProvider provider =
                 new EditorHistorySnapshotProvider(() -> Optional.of(resolver), () -> 3);
         final HistorySnapshot first = provider.snapshot();
-        assertEquals(1, settled.decodeReads());
+        assertEquals(1, openTip.decodeReads());
 
-        settled.children.add(new Entry("Later child", true));
+        openTip.children.add(new Entry("Later child", true));
         final HistorySnapshot grown = provider.snapshot();
 
-        assertEquals(2, settled.decodeReads(), "a group that grew after the projection is decoded again");
+        assertEquals(2, openTip.decodeReads(), "an open tip group that grew after the projection is decoded again");
         assertEquals(
                 2,
-                grown.entries().get(0).detail().group().orElseThrow().children().size());
+                grown.entries().get(1).detail().group().orElseThrow().children().size());
         assertEquals(first.revision() + 1, grown.revision());
     }
 
     @Test
     void aRenamedEntryDropsItsMemoizedDetail() {
         final Manager manager = new Manager();
-        final GroupEntry settled = groupedEntry("Before");
-        manager.entries.add(settled);
-        manager.entries.add(groupedEntry("Open edit"));
+        final GroupEntry tip = groupedEntry("Before");
+        manager.entries.add(groupedEntry("Settled edit"));
+        manager.entries.add(tip);
         manager.position = 2;
         Host.document = new Document(manager);
         final VerifiedMemberResolver resolver = groupDecodingResolver();
         final EditorHistorySnapshotProvider provider =
                 new EditorHistorySnapshotProvider(() -> Optional.of(resolver), () -> 3);
         final HistorySnapshot before = provider.snapshot();
-        assertEquals("Before", before.entries().get(0).detail().summary());
+        assertEquals("Before", before.entries().get(1).detail().summary());
 
-        ((Entry) settled).label = "After";
+        ((Entry) tip).label = "After";
         final HistorySnapshot renamed = provider.snapshot();
-        assertEquals("After", renamed.entries().get(0).label());
-        assertEquals("After", renamed.entries().get(0).detail().summary(), "the detail follows the renamed entry");
-        assertEquals(2, settled.decodeReads(), "a renamed entry is decoded again");
+        assertEquals("After", renamed.entries().get(1).label());
+        assertEquals("After", renamed.entries().get(1).detail().summary(), "the detail follows the renamed entry");
+        assertEquals(2, tip.decodeReads(), "a renamed entry is decoded again");
         assertEquals(before.revision() + 1, renamed.revision());
     }
 
@@ -1188,7 +1190,8 @@ class EditorHistorySnapshotProviderTest {
                 memoGroup.decodeReads(),
                 "settled GroupUndo with NO_CHANGE children must hit DecodedDetailMemo instead of re-decoding");
 
-        // Appending another native child must invalidate the memo and trigger re-decode
+        // When cursor moves back so memoGroup becomes the undo tip again, growing children re-decodes
+        memoManager.position = 1;
         memoGroup.children.add(new Entry("Later child", true));
         final HistorySnapshot memoGrown = provider.snapshot();
         assertEquals(
@@ -1655,6 +1658,89 @@ class EditorHistorySnapshotProviderTest {
         public String customId() {
             return "noop";
         }
+    }
+
+    @Test
+    void unchangedLongHistoryHitsConstantTimeFastPathWithoutIncrementingNativeProjectCount() {
+        final Manager manager = new Manager();
+        final List<Entry> nativeEntries = new ArrayList<>(500);
+        for (int index = 0; index < 500; index++) {
+            final Entry entry = new Entry("Edit " + index, true);
+            nativeEntries.add(entry);
+            manager.entries.add(entry);
+        }
+        manager.position = 500;
+        Host.document = new Document(manager);
+        final VerifiedMemberResolver resolver = resolver();
+        final EditorHistorySnapshotProvider provider =
+                new EditorHistorySnapshotProvider(() -> Optional.of(resolver), () -> 21L);
+
+        final HistorySnapshot initial = provider.snapshot();
+        assertEquals(500, initial.entries().size());
+        assertEquals(1L, provider.nativeProjectCount());
+        assertEquals(1, nativeEntries.get(0).labelReads());
+        assertEquals(1, nativeEntries.get(250).labelReads());
+
+        for (int call = 0; call < 50; call++) {
+            final HistorySnapshot repeated = provider.snapshot();
+            assertSame(initial, repeated, "unchanged history must hit O(1) fast path");
+        }
+        assertEquals(1L, provider.nativeProjectCount(), "unchanged snapshots must not increment nativeProjectCount");
+        assertEquals(1, nativeEntries.get(0).labelReads(), "settled entries must not be re-read on fast-path hits");
+        assertEquals(1, nativeEntries.get(250).labelReads(), "settled entries must not be re-read on fast-path hits");
+    }
+
+    @Test
+    void appendingAndCursorMovesReuseSettledPrefixWithoutReflectionOrGroupCountReads() {
+        final Manager manager = new Manager();
+        final List<GroupEntry> settledGroups = new ArrayList<>();
+        for (int index = 0; index < 200; index++) {
+            final GroupEntry group = groupedEntry("Group " + index);
+            settledGroups.add(group);
+            manager.entries.add(group);
+        }
+        manager.position = 200;
+        Host.document = new Document(manager);
+        final VerifiedMemberResolver resolver = groupDecodingResolver();
+        final EditorHistorySnapshotProvider provider =
+                new EditorHistorySnapshotProvider(() -> Optional.of(resolver), () -> 22L);
+
+        final HistorySnapshot first = provider.snapshot();
+        assertEquals(200, first.entries().size());
+        assertEquals(1L, provider.nativeProjectCount());
+
+        // Append 1 new entry -> settled prefix [0..198] must be reused by reference with zero reflection
+        final GroupEntry appended = groupedEntry("Appended tip");
+        manager.entries.add(appended);
+        manager.position = 201;
+        provider.markPrimaryDirty();
+        final HistorySnapshot second = provider.snapshot();
+        assertEquals(201, second.entries().size());
+        assertEquals(2L, provider.nativeProjectCount());
+        for (int index = 0; index < 199; index++) {
+            assertSame(
+                    first.entries().get(index),
+                    second.entries().get(index),
+                    "settled prefix entry " + index + " must be reused by reference");
+            assertEquals(1, settledGroups.get(index).labelReads(), "no label reflection on settled prefix");
+            assertEquals(1, settledGroups.get(index).decodeReads(), "no decode/group.count on settled prefix");
+        }
+
+        // Undo 1 step -> settled prefix [0..198] still reused
+        manager.position = 200;
+        provider.markPrimaryDirty();
+        final HistorySnapshot undone = provider.snapshot();
+        assertEquals(200, undone.position());
+        for (int index = 0; index < 199; index++) {
+            assertSame(second.entries().get(index), undone.entries().get(index));
+            assertEquals(1, settledGroups.get(index).labelReads());
+            assertEquals(1, settledGroups.get(index).decodeReads());
+        }
+
+        // Metadata registration invalidates fast path immediately
+        EditorHistoryMetadataRegistry.registerTransaction(appended, "tx-22");
+        final HistorySnapshot afterMetadata = provider.snapshot();
+        assertEquals("tx-22", afterMetadata.entries().get(200).transactionId().orElseThrow());
     }
 
     /** Exact-class CompoundEdit stand-in with mutable child edits list. */

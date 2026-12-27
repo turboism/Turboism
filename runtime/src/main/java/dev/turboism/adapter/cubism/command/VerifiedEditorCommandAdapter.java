@@ -3,14 +3,25 @@ package dev.turboism.adapter.cubism.command;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import dev.turboism.sdk.cubism.command.EditorCommand;
 import dev.turboism.sdk.cubism.command.EditorCommandResult;
+import dev.turboism.sdk.cubism.command.EditorDeformerValidationResult;
 import dev.turboism.sdk.cubism.command.EditorFileCommand;
+import dev.turboism.sdk.cubism.command.EditorModelingStatisticsRequest;
+import dev.turboism.sdk.cubism.command.EditorModelingStatisticsResult;
+import dev.turboism.sdk.cubism.command.EditorParameterMappingValidationResult;
 import dev.turboism.sdk.cubism.command.EditorParameterizedRequest;
+import dev.turboism.sdk.cubism.command.EditorValidateDeformerDialogRequest;
+import dev.turboism.sdk.cubism.command.EditorValidateParameterMappingDialogRequest;
+import dev.turboism.sdk.cubism.model.CubismModel;
 import dev.turboism.ui.host.EdtDispatch;
 import java.awt.Component;
+import java.awt.GraphicsEnvironment;
 import java.nio.file.Path;
 import java.util.EnumSet;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
+import java.util.function.BooleanSupplier;
+import java.util.function.Supplier;
 import javax.swing.JMenu;
 import javax.swing.JMenuBar;
 import javax.swing.JMenuItem;
@@ -210,6 +221,53 @@ public final class VerifiedEditorCommandAdapter implements EditorCommandAdapter 
                 authoringWriter,
                 templateApplier,
                 null,
+                GraphicsEnvironment::isHeadless,
+                null,
+                null);
+    }
+
+    /**
+     * Builds an adapter with independent domain-scoped verification slice resolvers and an active
+     * model supplier for headless diagnostics and statistics commands.
+     *
+     * @param resolver the editor-command resolver; {@code null} leaves editor commands unavailable
+     * @param editorModelResolver the editor-model resolver; {@code null} leaves model-backed commands unavailable
+     * @param fileCommandResolver the file-command resolver; {@code null} leaves file commands unavailable
+     * @param externalAppResolver the external-application resolver; {@code null} leaves external-app commands unavailable
+     * @param modelingCommandResolver the modeling command slice resolver; {@code null} leaves modeling commands unavailable
+     * @param animationCommandResolver the animation command slice resolver; {@code null} leaves animation commands unavailable
+     * @param exportCommandResolver the export command slice resolver; {@code null} leaves model PNG/PSD export unavailable
+     * @param extendedCommandResolver the extended Wave 2/3 command slice resolver; {@code null} leaves extended commands unavailable
+     * @param authoringWriter the authoring transaction writer for transactional CSV imports; may be {@code null}
+     * @param templateApplier the session-bound template file applier for modeling template commands; may be {@code null}
+     * @param activeModelSupplier supplier of the active {@link CubismModel} for headless diagnostics/statistics; may be {@code null}
+     */
+    public VerifiedEditorCommandAdapter(
+            final VerifiedMemberResolver resolver,
+            final VerifiedMemberResolver editorModelResolver,
+            final VerifiedMemberResolver fileCommandResolver,
+            final VerifiedMemberResolver externalAppResolver,
+            final VerifiedMemberResolver modelingCommandResolver,
+            final VerifiedMemberResolver animationCommandResolver,
+            final VerifiedMemberResolver exportCommandResolver,
+            final VerifiedMemberResolver extendedCommandResolver,
+            final dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringWriter authoringWriter,
+            final java.util.function.Consumer<java.io.File> templateApplier,
+            final Supplier<CubismModel> activeModelSupplier) {
+        this(
+                resolver,
+                editorModelResolver,
+                fileCommandResolver,
+                externalAppResolver,
+                modelingCommandResolver,
+                animationCommandResolver,
+                exportCommandResolver,
+                extendedCommandResolver,
+                authoringWriter,
+                templateApplier,
+                activeModelSupplier,
+                GraphicsEnvironment::isHeadless,
+                null,
                 null);
     }
 
@@ -221,8 +279,8 @@ public final class VerifiedEditorCommandAdapter implements EditorCommandAdapter 
      * @param editorModelResolver the editor-model resolver; {@code null} leaves model-backed commands unavailable
      * @param fileCommandResolver the file-command resolver; {@code null} leaves file commands unavailable
      * @param externalAppResolver the external-application resolver; {@code null} leaves external-app commands unavailable
-     * @param modelingCommandResolver the modeling command slice resolver; {@code null} leaves modeling reflection unavailable
-     * @param animationCommandResolver the animation command slice resolver; {@code null} leaves animation creation unavailable
+     * @param modelingCommandResolver the modeling command slice resolver; {@code null} leaves modeling commands unavailable
+     * @param animationCommandResolver the animation command slice resolver; {@code null} leaves animation commands unavailable
      * @param exportCommandResolver the export command slice resolver; {@code null} leaves model PNG/PSD export unavailable
      * @param extendedCommandResolver the extended Wave 2/3 command slice resolver; {@code null} leaves extended commands unavailable
      * @param authoringWriter the authoring transaction writer for transactional CSV imports; may be {@code null}
@@ -248,6 +306,127 @@ public final class VerifiedEditorCommandAdapter implements EditorCommandAdapter 
                             dev.turboism.sdk.cubism.model.AutoCreateDeformersResult>
                     autoDeformerCreator,
             final java.util.function.Consumer<dev.turboism.sdk.cubism.model.AutoYure.BindingSpec> autoYureApplier) {
+        this(
+                resolver,
+                editorModelResolver,
+                fileCommandResolver,
+                externalAppResolver,
+                modelingCommandResolver,
+                animationCommandResolver,
+                exportCommandResolver,
+                extendedCommandResolver,
+                authoringWriter,
+                templateApplier,
+                null,
+                GraphicsEnvironment::isHeadless,
+                autoDeformerCreator,
+                autoYureApplier);
+    }
+
+    /**
+     * Builds an adapter with independent domain-scoped verification slice resolvers, an active model
+     * supplier for headless diagnostics/statistics, and native deformer/Auto Sway bridge delegates.
+     *
+     * @param resolver the editor-command resolver; {@code null} leaves editor commands unavailable
+     * @param editorModelResolver the editor-model resolver; {@code null} leaves model-backed commands unavailable
+     * @param fileCommandResolver the file-command resolver; {@code null} leaves file commands unavailable
+     * @param externalAppResolver the external-application resolver; {@code null} leaves external-app commands unavailable
+     * @param modelingCommandResolver the modeling command slice resolver; {@code null} leaves modeling commands unavailable
+     * @param animationCommandResolver the animation command slice resolver; {@code null} leaves animation commands unavailable
+     * @param exportCommandResolver the export command slice resolver; {@code null} leaves model PNG/PSD export unavailable
+     * @param extendedCommandResolver the extended Wave 2/3 command slice resolver; {@code null} leaves extended commands unavailable
+     * @param authoringWriter the authoring transaction writer for transactional CSV imports; may be {@code null}
+     * @param templateApplier the session-bound template file applier for modeling template commands; may be {@code null}
+     * @param activeModelSupplier supplier of the active {@link CubismModel} for headless diagnostics/statistics; may be {@code null}
+     * @param autoDeformerCreator the native auto-create deformers bridge delegate; may be {@code null}
+     * @param autoYureApplier the native Auto Sway bridge delegate; may be {@code null}
+     */
+    public VerifiedEditorCommandAdapter(
+            final VerifiedMemberResolver resolver,
+            final VerifiedMemberResolver editorModelResolver,
+            final VerifiedMemberResolver fileCommandResolver,
+            final VerifiedMemberResolver externalAppResolver,
+            final VerifiedMemberResolver modelingCommandResolver,
+            final VerifiedMemberResolver animationCommandResolver,
+            final VerifiedMemberResolver exportCommandResolver,
+            final VerifiedMemberResolver extendedCommandResolver,
+            final dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringWriter authoringWriter,
+            final java.util.function.Consumer<java.io.File> templateApplier,
+            final Supplier<CubismModel> activeModelSupplier,
+            final java.util.function.Function<
+                            java.util.Map<
+                                    dev.turboism.sdk.cubism.id.ArtMeshId,
+                                    dev.turboism.sdk.cubism.model.AutoDeformerSlot>,
+                            dev.turboism.sdk.cubism.model.AutoCreateDeformersResult>
+                    autoDeformerCreator,
+            final java.util.function.Consumer<dev.turboism.sdk.cubism.model.AutoYure.BindingSpec> autoYureApplier) {
+        this(
+                resolver,
+                editorModelResolver,
+                fileCommandResolver,
+                externalAppResolver,
+                modelingCommandResolver,
+                animationCommandResolver,
+                exportCommandResolver,
+                extendedCommandResolver,
+                authoringWriter,
+                templateApplier,
+                activeModelSupplier,
+                GraphicsEnvironment::isHeadless,
+                autoDeformerCreator,
+                autoYureApplier);
+    }
+
+    VerifiedEditorCommandAdapter(
+            final VerifiedMemberResolver resolver,
+            final VerifiedMemberResolver editorModelResolver,
+            final VerifiedMemberResolver fileCommandResolver,
+            final VerifiedMemberResolver externalAppResolver,
+            final VerifiedMemberResolver modelingCommandResolver,
+            final VerifiedMemberResolver animationCommandResolver,
+            final VerifiedMemberResolver exportCommandResolver,
+            final VerifiedMemberResolver extendedCommandResolver,
+            final dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringWriter authoringWriter,
+            final java.util.function.Consumer<java.io.File> templateApplier,
+            final Supplier<CubismModel> activeModelSupplier,
+            final BooleanSupplier headlessChecker) {
+        this(
+                resolver,
+                editorModelResolver,
+                fileCommandResolver,
+                externalAppResolver,
+                modelingCommandResolver,
+                animationCommandResolver,
+                exportCommandResolver,
+                extendedCommandResolver,
+                authoringWriter,
+                templateApplier,
+                activeModelSupplier,
+                headlessChecker,
+                null,
+                null);
+    }
+
+    VerifiedEditorCommandAdapter(
+            final VerifiedMemberResolver resolver,
+            final VerifiedMemberResolver editorModelResolver,
+            final VerifiedMemberResolver fileCommandResolver,
+            final VerifiedMemberResolver externalAppResolver,
+            final VerifiedMemberResolver modelingCommandResolver,
+            final VerifiedMemberResolver animationCommandResolver,
+            final VerifiedMemberResolver exportCommandResolver,
+            final VerifiedMemberResolver extendedCommandResolver,
+            final dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringWriter authoringWriter,
+            final java.util.function.Consumer<java.io.File> templateApplier,
+            final Supplier<CubismModel> activeModelSupplier,
+            final BooleanSupplier headlessChecker,
+            final java.util.function.Function<
+                            java.util.Map<
+                                    dev.turboism.sdk.cubism.id.ArtMeshId,
+                                    dev.turboism.sdk.cubism.model.AutoDeformerSlot>,
+                            dev.turboism.sdk.cubism.model.AutoCreateDeformersResult>
+                    autoDeformerCreator,
+            final java.util.function.Consumer<dev.turboism.sdk.cubism.model.AutoYure.BindingSpec> autoYureApplier) {
         this.resolver = resolver;
         this.fileCommandResolver = fileCommandResolver;
         this.typed = resolver == null
@@ -263,6 +442,8 @@ public final class VerifiedEditorCommandAdapter implements EditorCommandAdapter 
                         extendedCommandResolver,
                         authoringWriter,
                         templateApplier,
+                        activeModelSupplier,
+                        headlessChecker,
                         autoDeformerCreator,
                         autoYureApplier);
         this.typedFileCommands = fileCommandResolver == null
@@ -277,7 +458,11 @@ public final class VerifiedEditorCommandAdapter implements EditorCommandAdapter 
                         null,
                         null,
                         authoringWriter,
-                        templateApplier);
+                        templateApplier,
+                        activeModelSupplier,
+                        headlessChecker,
+                        autoDeformerCreator,
+                        autoYureApplier);
         final EnumSet<EditorCommand> commands = EnumSet.noneOf(EditorCommand.class);
         if (resolver != null) {
             for (EditorCommand command : EditorCommand.values()) {
@@ -371,6 +556,85 @@ public final class VerifiedEditorCommandAdapter implements EditorCommandAdapter 
         } catch (RuntimeException exception) {
             reportFailure(command.commandId(), exception);
             return new EditorCommandResult(EditorCommandResult.Status.FAILED, command.commandId());
+        }
+    }
+
+    @Override
+    public EditorModelingStatisticsResult executeModelingStatistics(final EditorModelingStatisticsRequest request) {
+        Objects.requireNonNull(request, "request");
+        if (typed == null) {
+            return new EditorModelingStatisticsResult(
+                    new EditorCommandResult(EditorCommandResult.Status.UNAVAILABLE, request.commandId()),
+                    Optional.empty());
+        }
+        if (!request.command().supports(resolver.cubismVersion())) {
+            return new EditorModelingStatisticsResult(
+                    new EditorCommandResult(EditorCommandResult.Status.UNSUPPORTED_VERSION, request.commandId()),
+                    Optional.empty());
+        }
+        try {
+            return onEdt(() -> typed.executeModelingStatistics(request));
+        } catch (VerifiedTypedEditorCommandOperations.InvalidState invalidState) {
+            return new EditorModelingStatisticsResult(
+                    new EditorCommandResult(EditorCommandResult.Status.INVALID_STATE, request.commandId()),
+                    Optional.empty());
+        } catch (RuntimeException exception) {
+            reportFailure(request.commandId(), exception);
+            return new EditorModelingStatisticsResult(
+                    new EditorCommandResult(EditorCommandResult.Status.FAILED, request.commandId()), Optional.empty());
+        }
+    }
+
+    @Override
+    public EditorDeformerValidationResult executeDeformerValidation(final EditorValidateDeformerDialogRequest request) {
+        Objects.requireNonNull(request, "request");
+        if (typed == null) {
+            return new EditorDeformerValidationResult(
+                    new EditorCommandResult(EditorCommandResult.Status.UNAVAILABLE, request.commandId()),
+                    Optional.empty());
+        }
+        if (!request.command().supports(resolver.cubismVersion())) {
+            return new EditorDeformerValidationResult(
+                    new EditorCommandResult(EditorCommandResult.Status.UNSUPPORTED_VERSION, request.commandId()),
+                    Optional.empty());
+        }
+        try {
+            return onEdt(() -> typed.executeDeformerValidation(request));
+        } catch (VerifiedTypedEditorCommandOperations.InvalidState invalidState) {
+            return new EditorDeformerValidationResult(
+                    new EditorCommandResult(EditorCommandResult.Status.INVALID_STATE, request.commandId()),
+                    Optional.empty());
+        } catch (RuntimeException exception) {
+            reportFailure(request.commandId(), exception);
+            return new EditorDeformerValidationResult(
+                    new EditorCommandResult(EditorCommandResult.Status.FAILED, request.commandId()), Optional.empty());
+        }
+    }
+
+    @Override
+    public EditorParameterMappingValidationResult executeParameterMappingValidation(
+            final EditorValidateParameterMappingDialogRequest request) {
+        Objects.requireNonNull(request, "request");
+        if (typed == null) {
+            return new EditorParameterMappingValidationResult(
+                    new EditorCommandResult(EditorCommandResult.Status.UNAVAILABLE, request.commandId()),
+                    Optional.empty());
+        }
+        if (!request.command().supports(resolver.cubismVersion())) {
+            return new EditorParameterMappingValidationResult(
+                    new EditorCommandResult(EditorCommandResult.Status.UNSUPPORTED_VERSION, request.commandId()),
+                    Optional.empty());
+        }
+        try {
+            return onEdt(() -> typed.executeParameterMappingValidation(request));
+        } catch (VerifiedTypedEditorCommandOperations.InvalidState invalidState) {
+            return new EditorParameterMappingValidationResult(
+                    new EditorCommandResult(EditorCommandResult.Status.INVALID_STATE, request.commandId()),
+                    Optional.empty());
+        } catch (RuntimeException exception) {
+            reportFailure(request.commandId(), exception);
+            return new EditorParameterMappingValidationResult(
+                    new EditorCommandResult(EditorCommandResult.Status.FAILED, request.commandId()), Optional.empty());
         }
     }
 

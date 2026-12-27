@@ -18,10 +18,12 @@ final class VerifiedCommandSupport {
 
     private final VerifiedMemberResolver resolver;
     private final String appInstanceAlias;
+    private final ActiveSceneContextResolver sceneContext;
 
     VerifiedCommandSupport(final VerifiedMemberResolver resolver, final String appInstanceAlias) {
         this.resolver = Objects.requireNonNull(resolver, "resolver");
         this.appInstanceAlias = Objects.requireNonNull(appInstanceAlias, "appInstanceAlias");
+        this.sceneContext = new ActiveSceneContextResolver(this.resolver, this.appInstanceAlias);
     }
 
     VerifiedMemberResolver resolver() {
@@ -30,6 +32,10 @@ final class VerifiedCommandSupport {
 
     String appInstanceAlias() {
         return appInstanceAlias;
+    }
+
+    ActiveSceneContextResolver sceneContext() {
+        return sceneContext;
     }
 
     Object appInstance() {

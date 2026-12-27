@@ -25,8 +25,10 @@ import dev.turboism.sdk.ui.resource.UiIconRef;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Base64;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -46,6 +48,12 @@ public final class HistoryPanelService {
     public static final String TOOLBAR_ID = "history.toolstrip";
     public static final String TOOLBAR_BUTTON_ID = "history";
     public static final String PANEL_PLACEMENT = "vertical-toolbar:" + TOOLBAR_ID + ":" + TOOLBAR_BUTTON_ID;
+    /** Action identifier shared by all navigable history entry toggle controls. */
+    public static final String MOVE_ACTION_ID = "history.panel.move";
+
+    /** Prefix used to construct stable toggle control identifiers for history entries. */
+    public static final String TOGGLE_ID_PREFIX = "history.entry.toggle.";
+
     private static final String PANEL_TITLE_KEY = "history.panel.title";
     private static final String PANEL_COUNT_KEY = "history.panel.count";
     public static final int PANEL_PRIORITY = 50;
@@ -77,6 +85,8 @@ public final class HistoryPanelService {
     private final Runnable onRefresh;
 
     private final AtomicBoolean closed = new AtomicBoolean();
+    private final Object presentationCacheLock = new Object();
+    private Map<RowPresentationKey, RowPresentation> rowPresentationCache = new HashMap<>();
     private volatile Registration panel;
     private volatile String fingerprint = "";
     private volatile HistorySnapshot renderedSnapshot;
@@ -169,7 +179,7 @@ public final class HistoryPanelService {
             final List<HistorySnapshot> subSnapshots = safeSubEditorSnapshots();
             // The verified provider hands back the identical immutable snapshot while the host
             // history is unchanged; that identity check skips re-hashing every entry and detail.
-            if (snapshot == renderedSnapshot && subSnapshots.equals(renderedSubEditorSnapshots)) {
+            if (snapshot == renderedSnapshot && sameSnapshotReferences(subSnapshots, renderedSubEditorSnapshots)) {
                 return;
             }
             final String nextFingerprint = fingerprint(snapshot, subSnapshots);
@@ -190,6 +200,26 @@ public final class HistoryPanelService {
         } catch (RuntimeException failure) {
             logger.warn("History panel refresh failed safely: " + failure.getMessage());
         }
+    }
+
+    private static boolean sameSnapshotReferences(final List<HistorySnapshot> left, final List<HistorySnapshot> right) {
+        if (sameReference(left, right)) {
+            return true;
+        }
+        final int size = left.size();
+        if (size != right.size()) {
+            return false;
+        }
+        for (int index = 0; index < size; index++) {
+            if (!sameReference(left.get(index), right.get(index))) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private static boolean sameReference(final Object left, final Object right) {
+        return left == right;
     }
 
     private List<HistorySnapshot> safeSubEditorSnapshots() {
@@ -216,22 +246,30 @@ public final class HistoryPanelService {
                     .append(':')
                     .append(snapshot.revision())
                     .append(':')
-                    .append(snapshot.entries().hashCode());
+                    .append(snapshot.documentBindingId())
+                    .append(':')
+                    .append(snapshot.managerBindingId())
+                    .append(':')
+                    .append(snapshot.position())
+                    .append(':')
+                    .append(snapshot.entries().size());
         }
         for (final HistorySnapshot sub : subSnapshots) {
             if (sub == null || sub.availability() != HistorySnapshot.Availability.AVAILABLE) {
                 continue;
             }
             fp.append("|sub:")
-                    .append(sub.managerBindingId())
-                    .append(':')
                     .append(sub.generation())
                     .append(':')
                     .append(sub.revision())
                     .append(':')
+                    .append(sub.documentBindingId())
+                    .append(':')
+                    .append(sub.managerBindingId())
+                    .append(':')
                     .append(sub.position())
                     .append(':')
-                    .append(sub.entries().hashCode());
+                    .append(sub.entries().size());
         }
         return fp.toString();
     }
@@ -249,10 +287,23 @@ public final class HistoryPanelService {
         final PanelView status = PanelView.spaceBetween(
                 PanelView.text(localization.text(PANEL_TITLE_KEY)),
                 PanelView.text(localization.format(PANEL_COUNT_KEY, totalEntries)));
-        return PanelView.column(status, PanelView.separator(), PanelView.scroll(renderRows(snapshot, subSnapshots)));
+        final Map<RowPresentationKey, RowPresentation> previousCache;
+        synchronized (presentationCacheLock) {
+            previousCache = rowPresentationCache;
+        }
+        final Map<RowPresentationKey, RowPresentation> nextCache = new HashMap<>(Math.max(16, totalEntries * 2));
+        final PanelView rows = renderRows(snapshot, subSnapshots, previousCache, nextCache);
+        synchronized (presentationCacheLock) {
+            rowPresentationCache = nextCache;
+        }
+        return PanelView.column(status, PanelView.separator(), PanelView.scroll(rows));
     }
 
-    private PanelView renderRows(final HistorySnapshot snapshot, final List<HistorySnapshot> subSnapshots) {
+    private PanelView renderRows(
+            final HistorySnapshot snapshot,
+            final List<HistorySnapshot> subSnapshots,
+            final Map<RowPresentationKey, RowPresentation> previousCache,
+            final Map<RowPresentationKey, RowPresentation> nextCache) {
         final List<HistorySnapshot> activeSubs = subSnapshots.stream()
                 .filter(s -> s != null
                         && s.availability() == HistorySnapshot.Availability.AVAILABLE
@@ -279,7 +330,7 @@ public final class HistoryPanelService {
                 // Forked entries (neither undoable nor redoable) never appear in
                 // the snapshot's reachable set (SDK contract: contiguous from zero),
                 // so they are removed from the list by construction.
-                children.add(renderEntry(snapshot.position(), entry));
+                children.add(renderEntry(snapshot.position(), entry, previousCache, nextCache));
             }
         }
         for (final HistorySnapshot sub : activeSubs) {
@@ -289,7 +340,7 @@ public final class HistoryPanelService {
             children.add(PanelView.text(subEditorHeader(sub)));
             for (final HistoryEntry entry : sub.entries()) {
                 children.add(PanelView.separator());
-                children.add(renderSubEditorEntry(sub.position(), entry));
+                children.add(renderSubEditorEntry(sub.position(), entry, previousCache, nextCache));
             }
         }
         // The whole undo/redo list lives inside a scroll view; rows are
@@ -349,8 +400,14 @@ public final class HistoryPanelService {
         return Optional.ofNullable(inferred);
     }
 
-    private PanelView renderSubEditorEntry(final int cursor, final HistoryEntry entry) {
-        final RowPresentation presentation = rowPresentation(entry.detail(), "");
+    private PanelView renderSubEditorEntry(
+            final int cursor,
+            final HistoryEntry entry,
+            final Map<RowPresentationKey, RowPresentation> previousCache,
+            final Map<RowPresentationKey, RowPresentation> nextCache) {
+        final String entryId = entry.entryId().map(id -> id.value()).orElse(null);
+        final RowPresentation presentation =
+                cachedRowPresentation(entryId, entry.detail(), "", previousCache, nextCache);
         final boolean applied = entry.index() < cursor;
         if (presentation.inlineLabel().isPresent()) {
             return PanelView.text(presentation.inlineLabel().orElseThrow(), !applied);
@@ -361,11 +418,26 @@ public final class HistoryPanelService {
     /** Returns the localized action label for a navigable history entry. */
     public String entryActionLabel(final HistoryEntry entry) {
         Objects.requireNonNull(entry, "entry");
-        final RowPresentation presentation = rowPresentation(entry.detail(), "");
+        final Optional<String> stableId = entry.entryId().map(id -> id.value());
+        final RowPresentation presentation;
+        if (stableId.isPresent()) {
+            final RowPresentationKey key = new RowPresentationKey(stableId.orElseThrow(), entry.detail(), false);
+            RowPresentation cached;
+            synchronized (presentationCacheLock) {
+                cached = rowPresentationCache.get(key);
+            }
+            presentation = cached != null ? cached : rowPresentation(entry.detail(), "");
+        } else {
+            presentation = rowPresentation(entry.detail(), "");
+        }
         return presentation.inlineLabel().map(UiInlineLabel::fallbackText).orElse(presentation.plainLabel());
     }
 
-    private PanelView renderEntry(final int cursor, final HistoryEntry entry) {
+    private PanelView renderEntry(
+            final int cursor,
+            final HistoryEntry entry,
+            final Map<RowPresentationKey, RowPresentation> previousCache,
+            final Map<RowPresentationKey, RowPresentation> nextCache) {
         final HistoryEntryDetail semantic = entry.detail();
         final Optional<String> stableId = entry.entryId().map(id -> id.value());
         final String identity =
@@ -374,20 +446,38 @@ public final class HistoryPanelService {
                 stableId.isEmpty() ? " · " + localization.text("history.entry.navigation.unavailable") : "";
         final boolean applied = entry.index() < cursor;
         final boolean grayed = !applied || stableId.isEmpty();
-        final String actionId =
-                stableId.map(HistoryPanelService::moveActionId).orElse("history.entry.unavailable." + entry.index());
-        final RowPresentation presentation = rowPresentation(semantic, unavailable);
+        final String actionId = stableId.isPresent() ? MOVE_ACTION_ID : "history.entry.unavailable." + entry.index();
+        final RowPresentation presentation =
+                cachedRowPresentation(stableId.orElse(null), semantic, unavailable, previousCache, nextCache);
         if (presentation.inlineLabel().isPresent()) {
             return PanelView.toggle(
-                    "history.entry.toggle." + identity,
-                    presentation.inlineLabel().orElseThrow(),
-                    applied,
-                    grayed,
-                    actionId);
+                    TOGGLE_ID_PREFIX + identity, presentation.inlineLabel().orElseThrow(), applied, grayed, actionId);
         }
-        return PanelView.toggle(
-                "history.entry.toggle." + identity, presentation.plainLabel(), applied, grayed, actionId);
+        return PanelView.toggle(TOGGLE_ID_PREFIX + identity, presentation.plainLabel(), applied, grayed, actionId);
     }
+
+    private RowPresentation cachedRowPresentation(
+            final String entryId,
+            final HistoryEntryDetail semantic,
+            final String unavailable,
+            final Map<RowPresentationKey, RowPresentation> previousCache,
+            final Map<RowPresentationKey, RowPresentation> nextCache) {
+        if (entryId == null) {
+            return rowPresentation(semantic, unavailable);
+        }
+        final RowPresentationKey key = new RowPresentationKey(entryId, semantic, !unavailable.isEmpty());
+        RowPresentation presentation = nextCache.get(key);
+        if (presentation == null) {
+            presentation = previousCache.get(key);
+            if (presentation == null) {
+                presentation = rowPresentation(semantic, unavailable);
+            }
+            nextCache.put(key, presentation);
+        }
+        return presentation;
+    }
+
+    private record RowPresentationKey(String entryId, HistoryEntryDetail detail, boolean unavailable) {}
 
     private RowPresentation rowPresentation(final HistoryEntryDetail semantic, final String unavailable) {
         final Optional<UiInlineLabel> richLabel = richInlineLabel(semantic, unavailable)
@@ -1030,6 +1120,19 @@ public final class HistoryPanelService {
                         propertyText.orElseThrow(),
                         localizeValue(change.after().orElseThrow())));
             }
+            if (change.before().isPresent()) {
+                return Optional.of(localization.format(
+                        "history.entry.change.set-before",
+                        targetText.orElseThrow(),
+                        contextText.orElseThrow(),
+                        propertyText.orElseThrow(),
+                        localizeValue(change.before().orElseThrow())));
+            }
+            return Optional.of(localization.format(
+                    "history.entry.change.set-property",
+                    targetText.orElseThrow(),
+                    contextText.orElseThrow(),
+                    propertyText.orElseThrow()));
         }
         if (change.operation() == HistoryChange.Operation.ADD) {
             return Optional.of(localization.format(
@@ -1100,6 +1203,37 @@ public final class HistoryPanelService {
     /** Returns the URL-safe action identifier bound to a stable history entry ID. */
     public static String moveActionId(final String entryId) {
         return "history.entry.move." + encodedEntryId(entryId);
+    }
+
+    /**
+     * Returns the stable toggle control identifier for a history entry ID.
+     *
+     * @param entryId stable history entry identifier
+     * @return toggle control identifier encoding {@code entryId}
+     */
+    public static String toggleControlId(final String entryId) {
+        return TOGGLE_ID_PREFIX + encodedEntryId(entryId);
+    }
+
+    /**
+     * Decodes the stable history entry ID from a toggle control's {@code sourceId}.
+     *
+     * @param sourceId toggle control source identifier
+     * @return decoded stable history entry identifier, or empty if {@code sourceId} is not a valid entry toggle ID
+     */
+    public static Optional<String> decodeToggleEntryId(final String sourceId) {
+        if (sourceId == null || !sourceId.startsWith(TOGGLE_ID_PREFIX)) {
+            return Optional.empty();
+        }
+        final String encoded = sourceId.substring(TOGGLE_ID_PREFIX.length());
+        if (encoded.isEmpty() || encoded.startsWith("unavailable.")) {
+            return Optional.empty();
+        }
+        try {
+            return Optional.of(new String(Base64.getUrlDecoder().decode(encoded), StandardCharsets.UTF_8));
+        } catch (IllegalArgumentException invalid) {
+            return Optional.empty();
+        }
     }
 
     private static String encodedEntryId(final String entryId) {
