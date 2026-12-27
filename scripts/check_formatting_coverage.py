@@ -308,13 +308,41 @@ def detect_posix_shebang_paths(root: Path, tracked_paths: list[str]) -> set[str]
     return found
 
 
-def main(root: Path = ROOT) -> int:
+def list_tracked_formatting_inputs(
+    tracked_paths: list[str],
+    shebang_shell_paths: set[str],
+) -> list[str]:
+    """Return sorted Gradle input tokens for all tracked files evaluated by this guard.
+
+    Encodes POSIX-shebang presence so adding or removing a shebang on an existing
+    extensionless or shell-extension file invalidates cached task outputs.
+    """
+    tokens: list[str] = []
+    for path in tracked_paths:
+        has_shebang = path in shebang_shell_paths
+        if (
+            path.endswith((".py", ".java", ".gradle.kts", ".json"))
+            or path.endswith(SHELL_LINT_ACTIVE_EXTENSIONS)
+            or path.endswith(SHELL_UNCOVERED_EXTENSIONS)
+            or has_shebang
+        ):
+            tokens.append(f"shebang:{path}" if has_shebang else path)
+    return sorted(set(tokens))
+
+
+def main(root: Path = ROOT, argv: list[str] | None = None) -> int:
+    args = sys.argv[1:] if argv is None else argv
+    tracked = git_tracked_files(root)
+    shebang_shells = detect_posix_shebang_paths(root, tracked)
+    if args == ["--list-inputs"]:
+        for token in list_tracked_formatting_inputs(tracked, shebang_shells):
+            sys.stdout.write(token + "\0")
+        return 0
+
     settings_path = root / "settings.gradle.kts"
     build_gradle_path = root / "build.gradle.kts"
     subproject_dirs = parse_subproject_dirs(settings_path.read_text(encoding="utf-8"))
     root_json_excludes = parse_root_json_excludes(build_gradle_path.read_text(encoding="utf-8"))
-    tracked = git_tracked_files(root)
-    shebang_shells = detect_posix_shebang_paths(root, tracked)
     uncovered = find_all_uncovered_paths(
         tracked,
         subproject_dirs,

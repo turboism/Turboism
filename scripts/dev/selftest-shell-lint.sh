@@ -113,5 +113,27 @@ else
   pass "warning ratchet rejects new warnings above baseline ceiling"
 fi
 
+# ---------- 5. missing python3 fails closed with explicit error message ----------
+TOTAL=$((TOTAL + 1))
+if ( cd "${REPO_ROOT}" && PYTHON_BIN="${WORK_ROOT}/definitely-absent-python3" SHELLCHECK_BIN="${WORK_ROOT}/passing-shellcheck" bash "${LINT_SCRIPT}" ) >"${WORK_ROOT}/missing-python.log" 2>&1; then
+  fail "missing python3: expected non-zero exit"
+elif ! grep -q "python3 .* is required by checkShellLint" "${WORK_ROOT}/missing-python.log"; then
+  fail "missing python3: expected explicit python3 error, got: $(cat "${WORK_ROOT}/missing-python.log")"
+else
+  pass "missing python3 fails closed with explicit error message"
+fi
+
+# ---------- 6. --list-files emits tracked scripts including hooks + uninstall.command ----------
+TOTAL=$((TOTAL + 1))
+if ! ( cd "${REPO_ROOT}" && bash "${LINT_SCRIPT}" --list-files | tr '\0' '\n' >"${WORK_ROOT}/listed-files.log" ); then
+  fail "--list-files: expected zero exit"
+elif ! grep -Fqx -- ".githooks/pre-commit" "${WORK_ROOT}/listed-files.log" \
+  || ! grep -Fqx -- "packaging/java-installer/uninstall.command" "${WORK_ROOT}/listed-files.log" \
+  || ! grep -Fqx -- "gradlew" "${WORK_ROOT}/listed-files.log"; then
+  fail "--list-files: missing expected tracked scripts"
+else
+  pass "--list-files emits tracked shell scripts for Gradle input alignment"
+fi
+
 echo "shell lint self-test: $((TOTAL - FAILED))/${TOTAL} cases passed"
 [ "${FAILED}" -eq 0 ]

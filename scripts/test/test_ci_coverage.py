@@ -2446,6 +2446,25 @@ def self_test_affected_selector() -> None:
         "shell": ["tools/stray.bash"],
     }, all_uncovered
 
+    formatting_inputs = check_formatting_coverage.list_tracked_formatting_inputs(
+        [
+            "scripts/ok.py",
+            "tools/stray.dash",
+            "tools/stray.ash",
+            "tools/custom-bin",
+            "tools/script.bash",
+            "README.md",
+        ],
+        shebang_shell_paths={"tools/custom-bin", "tools/script.bash"},
+    )
+    assert formatting_inputs == [
+        "scripts/ok.py",
+        "shebang:tools/custom-bin",
+        "shebang:tools/script.bash",
+        "tools/stray.ash",
+        "tools/stray.dash",
+    ], formatting_inputs
+
     # Audit rule check: scripts/check-workflows.py must reject non-literal require_token in release workflows.
     import importlib.util
 

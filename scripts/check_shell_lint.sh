@@ -18,20 +18,17 @@ ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$ROOT"
 
 SHELLCHECK_BIN="${SHELLCHECK_BIN:-shellcheck}"
+PYTHON_BIN="${PYTHON_BIN:-python3}"
 WARNING_BASELINE="${SHELLCHECK_WARNING_BASELINE:-scripts/shellcheck-warning-baseline.json}"
-if ! command -v "$SHELLCHECK_BIN" >/dev/null 2>&1; then
-  echo "error: shellcheck ('${SHELLCHECK_BIN}') is required by checkShellLint but was not found on PATH." >&2
-  echo "error: install it (apt-get install shellcheck / brew install shellcheck) or set SHELLCHECK_BIN to its path." >&2
+
+if ! command -v "$PYTHON_BIN" >/dev/null 2>&1; then
+  echo "error: python3 ('${PYTHON_BIN}') is required by checkShellLint for script discovery and warning ratchet checks, but was not found on PATH." >&2
+  echo "error: install python3 or set PYTHON_BIN to its path." >&2
   exit 1
 fi
 
-if [ ! -f "$WARNING_BASELINE" ]; then
-  echo "error: shellcheck warning baseline not found: ${WARNING_BASELINE}" >&2
-  exit 1
-fi
-
-mapfile -d '' -t files < <(
-  python3 - <<'PY'
+discover_shell_scripts() {
+  "$PYTHON_BIN" - <<'PY'
 import re
 import subprocess
 import sys
@@ -65,7 +62,25 @@ for rel in raw.split("\0"):
 for rel in sorted(set(found)):
     sys.stdout.write(rel + "\0")
 PY
-)
+}
+
+if [ "${1:-}" = "--list-files" ]; then
+  discover_shell_scripts
+  exit 0
+fi
+
+if ! command -v "$SHELLCHECK_BIN" >/dev/null 2>&1; then
+  echo "error: shellcheck ('${SHELLCHECK_BIN}') is required by checkShellLint but was not found on PATH." >&2
+  echo "error: install it (apt-get install shellcheck / brew install shellcheck) or set SHELLCHECK_BIN to its path." >&2
+  exit 1
+fi
+
+if [ ! -f "$WARNING_BASELINE" ]; then
+  echo "error: shellcheck warning baseline not found: ${WARNING_BASELINE}" >&2
+  exit 1
+fi
+
+mapfile -d '' -t files < <(discover_shell_scripts)
 
 if [ "${#files[@]}" -eq 0 ]; then
   echo "error: no tracked shell scripts found; run this gate from the repository root." >&2
@@ -80,7 +95,7 @@ trap 'rm -f "$warning_json"' EXIT
 warning_rc=0
 "$SHELLCHECK_BIN" -S warning -f json1 -- "${files[@]}" >"$warning_json" || warning_rc=$?
 
-python3 - "$WARNING_BASELINE" "$warning_json" "$warning_rc" "${#files[@]}" <<'PY'
+"$PYTHON_BIN" - "$WARNING_BASELINE" "$warning_json" "$warning_rc" "${#files[@]}" <<'PY'
 import json
 import sys
 from pathlib import Path
