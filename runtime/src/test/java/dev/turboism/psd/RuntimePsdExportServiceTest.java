@@ -485,6 +485,56 @@ class RuntimePsdExportServiceTest {
         vetoOwner.activate();
         obsOwner.activate();
 
+        final PsdExportLifecyclePort lifecyclePort = new PsdExportLifecyclePort() {
+            private final java.util.Map<
+                            Invocation, dev.turboism.adapter.cubism.lifecycle.ExportLifecycleCoordinator.Invocation>
+                    delegates = new java.util.concurrent.ConcurrentHashMap<>();
+
+            @Override
+            public boolean isActiveOnCurrentThread() {
+                return exportCoordinator.isActiveOnCurrentThread();
+            }
+
+            @Override
+            public Identity activeIdentity() {
+                return new Identity(java.util.Optional.of("doc-1"), java.util.Optional.of("model-1"));
+            }
+
+            @Override
+            public Invocation begin(final dev.turboism.sdk.cubism.export.ExportLifecycleEvent.Descriptor descriptor) {
+                final var delegate = exportCoordinator.begin(descriptor);
+                final Invocation handle = delegate::isCancelled;
+                delegates.put(handle, delegate);
+                return handle;
+            }
+
+            @Override
+            public <T> T runWithinActiveScope(final java.util.function.Supplier<T> action) {
+                return exportCoordinator.runWithinActiveScope(action);
+            }
+
+            @Override
+            public void complete(
+                    final Invocation invocation,
+                    final boolean succeeded,
+                    final java.util.Optional<String> failureSummary,
+                    final java.util.Optional<String> resolvedTargetName) {
+                final var delegate = delegates.remove(invocation);
+                if (delegate != null) {
+                    exportCoordinator.complete(delegate, succeeded, failureSummary, resolvedTargetName);
+                }
+            }
+
+            @Override
+            public java.util.Optional<String> sanitizeTargetName(final Path path) {
+                return dev.turboism.adapter.cubism.lifecycle.ExportLifecycleCoordinator.sanitizeTargetName(path);
+            }
+
+            @Override
+            public java.util.Optional<String> sanitizeTargetName(final String rawName) {
+                return dev.turboism.adapter.cubism.lifecycle.ExportLifecycleCoordinator.sanitizeTargetName(rawName);
+            }
+        };
         final AtomicBoolean active = new AtomicBoolean(true);
         final RuntimePsdExportService service = new RuntimePsdExportService(
                 "test.plugin",
@@ -494,9 +544,7 @@ class RuntimePsdExportServiceTest {
                 () -> PsdTemporaryFile.createIn(temporaryRoot),
                 file -> {},
                 new PsdWatchHub("test.plugin"),
-                exportCoordinator,
-                () -> new dev.turboism.adapter.cubism.command.RuntimeEditorCommandService.ExportIdentity(
-                        java.util.Optional.of("doc-1"), java.util.Optional.of("model-1")));
+                lifecyclePort);
         try {
             // 1. Failure (unbound host) -> BeforeVeto, Before, After(false, FAILED), no On.
             final PsdExportResult failed = awaitCompletion(service.exportRawImagePsd(

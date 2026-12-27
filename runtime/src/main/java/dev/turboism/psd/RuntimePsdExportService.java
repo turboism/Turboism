@@ -1,7 +1,5 @@
 package dev.turboism.psd;
 
-import dev.turboism.adapter.cubism.command.RuntimeEditorCommandService;
-import dev.turboism.adapter.cubism.lifecycle.ExportLifecycleCoordinator;
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.internal.Requirements;
 import dev.turboism.permissions.PermissionChecker;
@@ -28,7 +26,6 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
-import java.util.function.Supplier;
 import java.util.regex.Pattern;
 
 /**
@@ -54,8 +51,7 @@ public final class RuntimePsdExportService implements AutoCloseable {
     private final PsdEditRegistry registry = new PsdEditRegistry();
     private final PsdDefaultApplicationLauncher launcher;
     private final PsdWatchHub watchHub;
-    private final ExportLifecycleCoordinator exportLifecycle;
-    private final Supplier<RuntimeEditorCommandService.ExportIdentity> activeIdentitySupplier;
+    private final PsdExportLifecyclePort exportLifecycle;
     private final AtomicBoolean active = new AtomicBoolean(true);
     private final ExecutorService executor;
     private final List<RuntimePsdEditFile> handles = new ArrayList<>();
@@ -66,23 +62,24 @@ public final class RuntimePsdExportService implements AutoCloseable {
             final PermissionChecker permissionChecker,
             final BooleanSupplier activeScope,
             final RuntimePluginTaskScheduler pluginTasks) {
-        this(
-                pluginId,
-                permissionChecker,
-                activeScope,
-                pluginTasks,
-                null,
-                () -> RuntimeEditorCommandService.ExportIdentity.EMPTY);
+        this(pluginId, permissionChecker, activeScope, pluginTasks, null);
     }
 
-    /** Creates the service with the owning plugin task completion lane and export lifecycle coordinator. */
+    /**
+     * Creates the service with the owning plugin task completion lane and export lifecycle port.
+     *
+     * @param pluginId owning plugin identifier
+     * @param permissionChecker permission gate for model-read and file operations
+     * @param activeScope supplier reporting whether the owning plugin scope is still active
+     * @param pluginTasks owning plugin task completion scheduler
+     * @param exportLifecycle optional export lifecycle port for four-phase publication
+     */
     public RuntimePsdExportService(
             final String pluginId,
             final PermissionChecker permissionChecker,
             final BooleanSupplier activeScope,
             final RuntimePluginTaskScheduler pluginTasks,
-            final ExportLifecycleCoordinator exportLifecycle,
-            final Supplier<RuntimeEditorCommandService.ExportIdentity> activeIdentitySupplier) {
+            final PsdExportLifecyclePort exportLifecycle) {
         this(
                 pluginId,
                 permissionChecker,
@@ -91,8 +88,7 @@ public final class RuntimePsdExportService implements AutoCloseable {
                 PsdTemporaryFile::create,
                 PsdDefaultApplicationLauncher.system(),
                 new PsdWatchHub(pluginId),
-                exportLifecycle,
-                activeIdentitySupplier);
+                exportLifecycle);
     }
 
     /** Test-only composition seam; it does not change the production queue or lifecycle policy. */
@@ -111,8 +107,7 @@ public final class RuntimePsdExportService implements AutoCloseable {
                 temporaryFileFactory,
                 launcher,
                 new PsdWatchHub(pluginId),
-                null,
-                () -> RuntimeEditorCommandService.ExportIdentity.EMPTY);
+                null);
     }
 
     /** Test-only composition seam allowing deterministic WatchHub injection. */
@@ -132,11 +127,10 @@ public final class RuntimePsdExportService implements AutoCloseable {
                 temporaryFileFactory,
                 launcher,
                 watchHub,
-                null,
-                () -> RuntimeEditorCommandService.ExportIdentity.EMPTY);
+                null);
     }
 
-    /** Test-only composition seam allowing deterministic WatchHub and ExportLifecycleCoordinator injection. */
+    /** Test-only composition seam allowing deterministic WatchHub and export lifecycle port injection. */
     RuntimePsdExportService(
             final String pluginId,
             final PermissionChecker permissionChecker,
@@ -145,8 +139,7 @@ public final class RuntimePsdExportService implements AutoCloseable {
             final TemporaryFileFactory temporaryFileFactory,
             final PsdDefaultApplicationLauncher launcher,
             final PsdWatchHub watchHub,
-            final ExportLifecycleCoordinator exportLifecycle,
-            final Supplier<RuntimeEditorCommandService.ExportIdentity> activeIdentitySupplier) {
+            final PsdExportLifecyclePort exportLifecycle) {
         this.pluginId = Requirements.text(pluginId, "pluginId");
         this.permissionChecker = Objects.requireNonNull(permissionChecker, "permissionChecker");
         this.activeScope = Objects.requireNonNull(activeScope, "activeScope");
@@ -155,7 +148,6 @@ public final class RuntimePsdExportService implements AutoCloseable {
         this.launcher = Objects.requireNonNull(launcher, "launcher");
         this.watchHub = Objects.requireNonNull(watchHub, "watchHub");
         this.exportLifecycle = exportLifecycle;
-        this.activeIdentitySupplier = Objects.requireNonNull(activeIdentitySupplier, "activeIdentitySupplier");
         this.executor =
                 RuntimeThreads.fixedLane(WORKER_COUNT, QUEUE_CAPACITY, new PsdExportThreadFactory(this.pluginId));
     }
@@ -247,7 +239,7 @@ public final class RuntimePsdExportService implements AutoCloseable {
         if (exportLifecycle == null || exportLifecycle.isActiveOnCurrentThread()) {
             return executeNativeExport(host, source, new AtomicReference<>(Optional.empty()));
         }
-        final RuntimeEditorCommandService.ExportIdentity identity = resolveActiveIdentity();
+        final PsdExportLifecyclePort.Identity identity = resolveActiveIdentity();
         final ExportLifecycleEvent.Descriptor descriptor = new ExportLifecycleEvent.Descriptor(
                 ExportLifecycleEvent.Kind.TEXTURE_PSD,
                 ExportLifecycleEvent.Origin.SDK_PSD_EXPORT,
@@ -255,7 +247,7 @@ public final class RuntimePsdExportService implements AutoCloseable {
                 identity.modelId(),
                 Optional.empty(),
                 Optional.of(OPERATION));
-        final ExportLifecycleCoordinator.Invocation invocation = exportLifecycle.begin(descriptor);
+        final PsdExportLifecyclePort.Invocation invocation = exportLifecycle.begin(descriptor);
         if (invocation.isCancelled()) {
             return rejected(source, "EXPORT_VETOED", "UNAVAILABLE");
         }
@@ -288,15 +280,19 @@ public final class RuntimePsdExportService implements AutoCloseable {
             final PsdTemporaryFile temporary =
                     Objects.requireNonNull(temporaryFileFactory.create(), "temporaryFileFactory result");
             final Path destination = temporary.validatedPath();
-            resolvedTargetName.set(ExportLifecycleCoordinator.sanitizeTargetName(destination));
+            if (exportLifecycle != null) {
+                resolvedTargetName.set(exportLifecycle.sanitizeTargetName(destination));
+            }
             final PsdExportHost.Observation observation = host.exportPsdTo(source, destination, this::admitNative);
             requireOperational();
             checkPermissions();
             if (observation != null) {
-                final Optional<String> sanitizedSourceName =
-                        ExportLifecycleCoordinator.sanitizeTargetName(observation.sourceName());
-                if (sanitizedSourceName.isPresent()) {
-                    resolvedTargetName.set(sanitizedSourceName);
+                if (exportLifecycle != null) {
+                    final Optional<String> sanitizedSourceName =
+                            exportLifecycle.sanitizeTargetName(observation.sourceName());
+                    if (sanitizedSourceName.isPresent()) {
+                        resolvedTargetName.set(sanitizedSourceName);
+                    }
                 }
                 if (observation.readable()) {
                     temporary.useSourceName(observation.sourceName());
@@ -316,12 +312,15 @@ public final class RuntimePsdExportService implements AutoCloseable {
         }
     }
 
-    private RuntimeEditorCommandService.ExportIdentity resolveActiveIdentity() {
+    private PsdExportLifecyclePort.Identity resolveActiveIdentity() {
+        if (exportLifecycle == null) {
+            return PsdExportLifecyclePort.Identity.EMPTY;
+        }
         try {
-            final RuntimeEditorCommandService.ExportIdentity resolved = activeIdentitySupplier.get();
-            return resolved == null ? RuntimeEditorCommandService.ExportIdentity.EMPTY : resolved;
+            final PsdExportLifecyclePort.Identity resolved = exportLifecycle.activeIdentity();
+            return resolved == null ? PsdExportLifecyclePort.Identity.EMPTY : resolved;
         } catch (RuntimeException ignored) {
-            return RuntimeEditorCommandService.ExportIdentity.EMPTY;
+            return PsdExportLifecyclePort.Identity.EMPTY;
         }
     }
 

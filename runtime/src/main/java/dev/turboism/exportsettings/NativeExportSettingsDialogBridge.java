@@ -200,7 +200,13 @@ public final class NativeExportSettingsDialogBridge {
             return picked;
         }
 
-        /** Settles a permitted native embedded-model export after host execution finishes or aborts. */
+        /**
+         * Settles a permitted native embedded-model export after host execution finishes or aborts.
+         *
+         * @param succeeded native continuation outcome ({@code true} for success, {@code false} for failure/cancel,
+         *     or {@code null} when the entry method returned before reaching a continuation)
+         * @param failure uncaught host exception when the exporter threw, or {@code null} otherwise
+         */
         default void settleNativeExport(final Boolean succeeded, final Throwable failure) {}
     }
 }
