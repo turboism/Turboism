@@ -67108,7 +67108,7 @@
       "base": {
         "alias": "cubism.editor-model.track-model.eye-blink",
         "kind": "method",
-        "ownerInternalName": "com/live2d/cubism/doc/animation/movie/track/CMvTrack_Live2DModel_Source",
+        "ownerInternalName": "com/live2d/cubism/doc/animation/io/IMotion3Exportable",
         "memberName": "getEyeBlink",
         "descriptor": "()Lcom/live2d/cubism/doc/animation/movie/effect/CMvEffect_EyeBlink;",
         "requiredAccessFlags": 1,
@@ -67146,7 +67146,7 @@
       "base": {
         "alias": "cubism.editor-model.track-model.lip-sync",
         "kind": "method",
-        "ownerInternalName": "com/live2d/cubism/doc/animation/movie/track/CMvTrack_Live2DModel_Source",
+        "ownerInternalName": "com/live2d/cubism/doc/animation/io/IMotion3Exportable",
         "memberName": "getLipSync",
         "descriptor": "()Lcom/live2d/cubism/doc/animation/movie/effect/CMvEffect_LipSync;",
         "requiredAccessFlags": 1,
@@ -93472,6 +93472,36 @@
     },
     {
       "base": {
+        "alias": "cubism.editor-model.track-motion-exportable.class",
+        "kind": "class",
+        "ownerInternalName": "com/live2d/cubism/doc/animation/io/IMotion3Exportable",
+        "memberName": null,
+        "descriptor": null,
+        "requiredAccessFlags": 1,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-",
+      "mappingId": [
+        {
+          "versions": "5.0.00-",
+          "id": "cubism.mapping.editor_model.class.track_motion_exportable"
+        }
+      ]
+    },
+    {
+      "base": {
         "alias": "cubism.editor-model.param-ctrl-point.class",
         "kind": "class",
         "ownerInternalName": "com/live2d/cubism/doc/animation/paramCtrl/paramCtrlPoint/AObjectParamCtrlPoint",
@@ -95860,7 +95890,7 @@
         2505,
         2506,
         2507,
-        2511,
+        2508,
         2512,
         2513,
         2514,
@@ -95869,7 +95899,8 @@
         2517,
         2518,
         2519,
-        2520
+        2520,
+        2521
       ]
     },
     {
@@ -97872,7 +97903,7 @@
         2505,
         2506,
         2507,
-        2511,
+        2508,
         2512,
         2513,
         2514,
@@ -97881,7 +97912,8 @@
         2517,
         2518,
         2519,
-        2520
+        2520,
+        2521
       ]
     },
     {
@@ -99885,7 +99917,7 @@
         2505,
         2506,
         2507,
-        2511,
+        2508,
         2512,
         2513,
         2514,
@@ -99894,7 +99926,8 @@
         2517,
         2518,
         2519,
-        2520
+        2520,
+        2521
       ]
     },
     {
@@ -101899,7 +101932,7 @@
         2505,
         2506,
         2507,
-        2511,
+        2508,
         2512,
         2513,
         2514,
@@ -101908,7 +101941,8 @@
         2517,
         2518,
         2519,
-        2520
+        2520,
+        2521
       ]
     },
     {
@@ -104009,7 +104043,7 @@
         2505,
         2506,
         2507,
-        2511,
+        2508,
         2512,
         2513,
         2514,
@@ -104018,7 +104052,8 @@
         2517,
         2518,
         2519,
-        2520
+        2520,
+        2521
       ]
     },
     {
@@ -106124,7 +106159,7 @@
         2505,
         2506,
         2507,
-        2511,
+        2508,
         2512,
         2513,
         2514,
@@ -106133,7 +106168,8 @@
         2517,
         2518,
         2519,
-        2520
+        2520,
+        2521
       ]
     },
     {
@@ -108239,7 +108275,7 @@
         2505,
         2506,
         2507,
-        2511,
+        2508,
         2512,
         2513,
         2514,
@@ -108248,7 +108284,8 @@
         2517,
         2518,
         2519,
-        2520
+        2520,
+        2521
       ]
     },
     {
@@ -110493,7 +110530,8 @@
         2517,
         2518,
         2519,
-        2520
+        2520,
+        2521
       ]
     },
     {
@@ -112738,7 +112776,8 @@
         2517,
         2518,
         2519,
-        2520
+        2520,
+        2521
       ]
     },
     {
@@ -115074,7 +115113,8 @@
         2517,
         2518,
         2519,
-        2520
+        2520,
+        2521
       ]
     },
     {
@@ -117418,7 +117458,8 @@
         2517,
         2518,
         2519,
-        2520
+        2520,
+        2521
       ]
     },
     {
@@ -119762,7 +119803,8 @@
         2517,
         2518,
         2519,
-        2520
+        2520,
+        2521
       ]
     },
     {
@@ -122106,7 +122148,8 @@
         2517,
         2518,
         2519,
-        2520
+        2520,
+        2521
       ]
     },
     {
@@ -124450,7 +124493,8 @@
         2517,
         2518,
         2519,
-        2520
+        2520,
+        2521
       ]
     }
   ],

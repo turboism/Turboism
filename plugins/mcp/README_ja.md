@@ -22,7 +22,7 @@ interface: swing
 |---|---|
 | バージョン | `0.68.39` |
 | プラグイン ID | `dev.turboism.plugin.mcp` |
-| 公開カタログ | 136 ツール · 23 リソース · 2 テンプレート · 11 プロンプト |
+| 公開カタログ | 207 ツール · 24 リソース · 2 テンプレート · 11 プロンプト |
 | Cubism が必要 | はい |
 | インターフェース | `swing` |
 
@@ -207,6 +207,23 @@ url = "http://127.0.0.1:43123/mcp"
 | `turboism.files.inspect_result` | I/O を待たずに保持されたファイル観測を照会。 |
 | `turboism.capabilities.read` | 操作効果、バージョン対応、トランザクション適格性、SDK カバレッジを読み取ります。 |
 | `turboism.editor_commands.execute` | 検出可能な直接 Editor コマンドと型付き非ファイル Editor コマンドを実行します。 |
+| `turboism.templates.list` | ホストライブラリ内のローカルおよび公式 Cubism モデルテンプレートを一覧表示します（Cubism `5.1.00+`）。 |
+| `turboism.templates.create` | アクティブなモデリング文書をダイアログなしでローカルモデルテンプレートとして保存します（Cubism `5.1.00+`）。 |
+| `turboism.templates.import` | ユーザー承認済み `.cmo3` ファイルグラントをローカルモデルテンプレートライブラリへインポートします（Cubism `5.1.00+`）。 |
+| `turboism.templates.delete` | `templateId` 指定でローカルユーザーテンプレートを削除します（公式テンプレートは読み取り専用、Cubism `5.1.00+`）。 |
+| `turboism.templates.preview` | テンプレートの ArtMesh・デフォーマ・パラメーターを確認し、モデルを変更せず自動対応付けをプレビューします（Cubism `5.1.00+`）。 |
+| `turboism.templates.apply` | 独立したネイティブ Undo グループで Cubism モデルテンプレートをアクティブ文書へ適用します（Cubism `5.1.00+`）。 |
+| `turboism.export.preflight` | 副作用なしで `moc3`・テクスチャ・`motion3`・`exp3`・`pose3`・`userdata3`・`fade`・`cdi3`・`model3`・`physics3` の多段階エクスポート事前検査を実行します。 |
+| `turboism.external_app.read` | Cubism `5.1.00+` 外部アプリケーション WebSocket サーバーの状態、アクティブセッション、認可済みクライアント情報を読み取ります（トークンはマスク済み）。 |
+| `turboism.external_app.write` | Cubism `5.1.00+` 外部アプリケーション WebSocket サーバーの起動・停止・再起動およびクライアント認可エントリの管理を行います。 |
+| `turboism.ow.hit_areas` | OWViewer のネイティブ HitArea エントリを一覧・検査・作成・名前変更・再バインド・削除します。 |
+| `turboism.ow.motions` | OWViewer で `.motion3.json` モーションおよび UserData イベントの一覧・インポート（グラント経由）・グループ化・設定・プレビューを行います。 |
+| `turboism.ow.user_data` | OWViewer で読み込み済み `.userdata3.json` の一覧表示、承認済みインポート、アンロードを行います。 |
+| `turboism.ow.model_settings` | OWViewer でモデル/パーツ・テクスチャ設定の読み書きとライブ物理ステップ評価を行います。 |
+| `turboism.ow.preview` | OWViewer のカメラ倍率・フレーミング・中央揃え・背景色・半透明モード・目標 FPS を制御します。 |
+| `turboism.ow.project` | `OWData_Project` 状態の照会・更新およびヘッドレス保存／グラント経由の別名保存を実行します。 |
+| `turboism.ow.diagnostics` | OWViewer からモデル統計および Cubism `5.3.00+` 描画順スナップショットを取得します。 |
+| `turboism.animation.keyframe.batch_write` | 1 つのネイティブ Undo ステップでアニメーションキーフレーム・カーブ・属性を一括書き込みします。 |
 
 最初の書き込み前にバッチ全体の入力 Schema を検証します。後続要素の形式が不正な場合、先行要素も実行しません。形式が正しいバッチでも実行時エラーによって部分成功することはありますが、完了済みの結果は保持し、`stopOnError` に従って後続処理を止めます。単一のネイティブ操作がアトミックでも、MCP バッチ全体がトランザクションになるわけではありません。
 
@@ -261,6 +278,7 @@ url = "http://127.0.0.1:43123/mcp"
 | `turboism://environment/diagnostics` | 範囲が限定され、パスが伏せられた Turboism 起動診断問題。 |
 | `turboism://environment/runtime-diagnostics` | 最近の、範囲が限定されサニタイズ済みの MCP ランタイム結果。 |
 | `turboism://host/editor-commands` | 現在利用できる対応 Editor コマンドと型付きリクエストスキーマ。 |
+| `turboism://external-app/status` | Cubism 5.1.00+ 外部アプリケーション WebSocket サーバーのライブ状態、アクティブセッション、認可済みクライアント概要（トークンはマスク済み）。 |
 
 リソースはある時点のスナップショットです。サーバーは現在、サブスクリプションまたはリソース更新通知を宣言していません。
 
@@ -291,7 +309,7 @@ url = "http://127.0.0.1:43123/mcp"
 | 機能 | ユーザーへの効果 |
 |---|---|
 | `mcp.streamable-http` | 数値ループバック上でトークン保護された MCP Streamable HTTP を提供します（変更系操作は Bearer 必須）。 |
-| `mcp.tools` | 136 個の型付きツールワークフローを公開します。 |
+| `mcp.tools` | 207 個の型付きツールワークフローを公開します。 |
 | `mcp.resources` | 静的およびテンプレート化された JSON リソースを公開します。 |
 | `mcp.prompts` | ユーザー制御のワークフロープロンプトを公開します。 |
 | `cubism.workspace.read` | 型付きワークスペース状態とドックレイアウトのスナップショットを読み取ります。 |
