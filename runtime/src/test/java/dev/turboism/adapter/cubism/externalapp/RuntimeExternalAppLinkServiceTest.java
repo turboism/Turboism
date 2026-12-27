@@ -3,13 +3,18 @@ package dev.turboism.adapter.cubism.externalapp;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import dev.turboism.core.event.RuntimeEventBroker;
+import dev.turboism.core.runtime.RuntimeScheduler;
 import dev.turboism.mapping.verification.ExternalAppIntegrationVerificationManifest;
 import dev.turboism.mapping.verification.IntegrationExternalAppAliases;
 import dev.turboism.mapping.verification.StaticSelector;
 import dev.turboism.mapping.verification.TestVerifiedResolvers;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
+import dev.turboism.sdk.cubism.event.ExternalAppLinkLifecycleEvent;
+import dev.turboism.sdk.cubism.event.ExternalAppLinkLifecycleEvent.Operation;
 import dev.turboism.sdk.cubism.event.ExternalAppLinkStateChangedEvent;
 import dev.turboism.sdk.cubism.externalapp.ExternalAppAuthState;
 import dev.turboism.sdk.cubism.externalapp.ExternalAppAuthorizedClient;
@@ -17,15 +22,20 @@ import dev.turboism.sdk.cubism.externalapp.ExternalAppLinkConfig;
 import dev.turboism.sdk.cubism.externalapp.ExternalAppOperationResult;
 import dev.turboism.sdk.cubism.externalapp.ExternalAppOperationResult.Status;
 import dev.turboism.sdk.cubism.externalapp.ExternalAppSessionSummary;
+import dev.turboism.testkit.RuntimeTestKit;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
@@ -166,6 +176,65 @@ final class RuntimeExternalAppLinkServiceTest {
     }
 
     @Test
+    void callbackBridgeSurvivesHostSetCallbackOverwritesNullsAndRestoresLatestHostCallbackOnClose() {
+        final AtomicInteger cb0Calls = new AtomicInteger();
+        final AtomicInteger cb1Calls = new AtomicInteger();
+        final AtomicInteger cb2Calls = new AtomicInteger();
+        final SyntheticFunction0 cb0 = () -> {
+            cb0Calls.incrementAndGet();
+            return null;
+        };
+        final SyntheticFunction0 cb1 = () -> {
+            cb1Calls.incrementAndGet();
+            return null;
+        };
+        final SyntheticFunction0 cb2 = () -> {
+            cb2Calls.incrementAndGet();
+            return null;
+        };
+        SyntheticHost.SERVER.callback = cb0;
+
+        final List<ExternalAppLinkStateChangedEvent> events = new ArrayList<>();
+        final VerifiedMemberResolver resolver = createResolver("5.3.05", true);
+        final RuntimeExternalAppLinkService service =
+                new RuntimeExternalAppLinkService(resolver, null, events::add, FIXED_CLOCK);
+
+        assertTrue(service.installCallbackBridge());
+        final SyntheticFunction0 proxy = SyntheticHost.SERVER.callback;
+        assertTrue(proxy != cb0);
+
+        // Host overwrites callback with cb1 through woven SET_CALLBACK bridge.
+        SyntheticHost.SERVER.setCallback(cb1);
+        assertSame(proxy, SyntheticHost.SERVER.callback, "must preserve single proxy without double-wrapping");
+        SyntheticHost.SERVER.callback.invoke();
+        assertEquals(0, cb0Calls.get());
+        assertEquals(1, cb1Calls.get());
+        assertEquals(1, events.size());
+
+        // Host clears callback with null.
+        SyntheticHost.SERVER.setCallback(null);
+        assertSame(proxy, SyntheticHost.SERVER.callback, "null overwrite must preserve proxy");
+        SyntheticHost.SERVER.callback.invoke();
+        assertEquals(1, cb1Calls.get());
+        assertEquals(2, events.size());
+
+        // Host sets cb2, then re-passes proxy itself (idempotent).
+        SyntheticHost.SERVER.setCallback(cb2);
+        SyntheticHost.SERVER.setCallback(proxy);
+        assertSame(proxy, SyntheticHost.SERVER.callback);
+        SyntheticHost.SERVER.callback.invoke();
+        assertEquals(1, cb2Calls.get());
+        assertEquals(3, events.size());
+
+        // Closing restores cb2 cleanly.
+        service.close();
+        assertSame(cb2, SyntheticHost.SERVER.callback);
+        SyntheticHost.SERVER.callback.invoke();
+        assertEquals(2, cb2Calls.get());
+        assertEquals(3, events.size());
+    }
+
+    @Test
     void v2AuthSupportsOriginScopedCrudSaveClearOldAndReset() {
         final VerifiedMemberResolver resolver = createResolver("5.3.05", true);
         final RuntimeExternalAppLinkService service =
@@ -233,6 +302,285 @@ final class RuntimeExternalAppLinkServiceTest {
         assertEquals(0, SyntheticAuthManager.INSTANCE.resetCalls);
         assertEquals(0, SyntheticAuthManager.INSTANCE.clearCalls);
         assertEquals(1, service.listAuthorizedClients().size(), "v1 resetAuth must not wipe auth table");
+    }
+
+    @Test
+    void allEightWriteOperationsPublishOrderedLifecycleEventsWithRedactedTokens() throws Exception {
+        final RuntimeScheduler scheduler = RuntimeTestKit.scheduler();
+        try {
+            final RuntimeEventBroker broker = new RuntimeEventBroker(scheduler);
+            final RuntimeEventBroker.Owner observer = broker.admit("extapp.lifecycle.observer");
+            observer.activate();
+
+            final List<ExternalAppLinkLifecycleEvent> received = Collections.synchronizedList(new ArrayList<>());
+            final AtomicReference<java.util.concurrent.CountDownLatch> afterLatch =
+                    new AtomicReference<>(new java.util.concurrent.CountDownLatch(1));
+            broker.subscribe(observer.key(), ExternalAppLinkLifecycleEvent.BeforeVeto.class, received::add);
+            broker.subscribe(observer.key(), ExternalAppLinkLifecycleEvent.Before.class, received::add);
+            broker.subscribe(observer.key(), ExternalAppLinkLifecycleEvent.On.class, received::add);
+            broker.subscribe(observer.key(), ExternalAppLinkLifecycleEvent.After.class, event -> {
+                received.add(event);
+                afterLatch.get().countDown();
+            });
+
+            final VerifiedMemberResolver resolver = createResolver("5.3.05", true);
+            final RuntimeExternalAppLinkService service =
+                    new RuntimeExternalAppLinkService(resolver, null, null, () -> broker, FIXED_CLOCK);
+
+            final String rawToken = "super-secret-client-token-9999";
+            final String expectedMasked = ExternalAppAuthorizedClient.maskToken(rawToken);
+            final String origin = "https://app.example";
+
+            // 1. START
+            received.clear();
+            afterLatch.set(new java.util.concurrent.CountDownLatch(1));
+            assertEquals(
+                    Status.OK,
+                    service.start(new ExternalAppLinkConfig(23001, true)).status());
+            assertTrue(afterLatch.get().await(5, TimeUnit.SECONDS), "timed out waiting for START After");
+            assertOrderedSuccessPhases(received, Operation.START);
+            assertEquals(23001, received.get(0).descriptor().targetPort().orElseThrow());
+            assertEquals(
+                    Boolean.TRUE,
+                    received.get(0).descriptor().allowRemoteConnections().orElseThrow());
+
+            // 2. RESTART
+            received.clear();
+            afterLatch.set(new java.util.concurrent.CountDownLatch(1));
+            assertEquals(
+                    Status.OK,
+                    service.restart(new ExternalAppLinkConfig(23002, false)).status());
+            assertTrue(afterLatch.get().await(5, TimeUnit.SECONDS), "timed out waiting for RESTART After");
+            assertOrderedSuccessPhases(received, Operation.RESTART);
+            assertEquals(23002, received.get(0).descriptor().targetPort().orElseThrow());
+            assertEquals(
+                    Boolean.FALSE,
+                    received.get(0).descriptor().allowRemoteConnections().orElseThrow());
+
+            // 3. STOP
+            received.clear();
+            afterLatch.set(new java.util.concurrent.CountDownLatch(1));
+            assertEquals(Status.OK, service.stop().status());
+            assertTrue(afterLatch.get().await(5, TimeUnit.SECONDS), "timed out waiting for STOP After");
+            assertOrderedSuccessPhases(received, Operation.STOP);
+
+            // 4. SET_AUTH
+            received.clear();
+            afterLatch.set(new java.util.concurrent.CountDownLatch(1));
+            assertEquals(Status.OK, service.setAuth(rawToken, origin, true).status());
+            assertTrue(afterLatch.get().await(5, TimeUnit.SECONDS), "timed out waiting for SET_AUTH After");
+            assertOrderedSuccessPhases(received, Operation.SET_AUTH);
+            assertEquals(
+                    expectedMasked,
+                    received.get(0).descriptor().maskedClientToken().orElseThrow());
+            assertEquals(origin, received.get(0).descriptor().origin().orElseThrow());
+            assertEquals(Boolean.TRUE, received.get(0).descriptor().authorized().orElseThrow());
+            for (final ExternalAppLinkLifecycleEvent event : received) {
+                assertFalse(
+                        event.toString().contains(rawToken), "plaintext token must never appear in lifecycle event");
+            }
+
+            // 5. REVOKE_AUTH (must emit single REVOKE_AUTH lifecycle, never nested SET_AUTH/SAVE_AUTH)
+            received.clear();
+            afterLatch.set(new java.util.concurrent.CountDownLatch(1));
+            assertEquals(Status.OK, service.revokeAuth(rawToken, origin).status());
+            assertTrue(afterLatch.get().await(5, TimeUnit.SECONDS), "timed out waiting for REVOKE_AUTH After");
+            assertOrderedSuccessPhases(received, Operation.REVOKE_AUTH);
+            assertEquals(
+                    expectedMasked,
+                    received.get(0).descriptor().maskedClientToken().orElseThrow());
+            assertEquals(
+                    Boolean.FALSE, received.get(0).descriptor().authorized().orElseThrow());
+            for (final ExternalAppLinkLifecycleEvent event : received) {
+                assertFalse(event.toString().contains(rawToken), "plaintext token must never appear in revoke event");
+            }
+
+            // 6. SAVE_AUTH
+            received.clear();
+            afterLatch.set(new java.util.concurrent.CountDownLatch(1));
+            assertEquals(Status.OK, service.saveAuth().status());
+            assertTrue(afterLatch.get().await(5, TimeUnit.SECONDS), "timed out waiting for SAVE_AUTH After");
+            assertOrderedSuccessPhases(received, Operation.SAVE_AUTH);
+
+            // 7. CLEAR_OLD_AUTH
+            received.clear();
+            afterLatch.set(new java.util.concurrent.CountDownLatch(1));
+            assertEquals(Status.OK, service.clearOldAuth().status());
+            assertTrue(afterLatch.get().await(5, TimeUnit.SECONDS), "timed out waiting for CLEAR_OLD_AUTH After");
+            assertOrderedSuccessPhases(received, Operation.CLEAR_OLD_AUTH);
+
+            // 8. RESET_AUTH
+            received.clear();
+            afterLatch.set(new java.util.concurrent.CountDownLatch(1));
+            assertEquals(Status.OK, service.resetAuth().status());
+            assertTrue(afterLatch.get().await(5, TimeUnit.SECONDS), "timed out waiting for RESET_AUTH After");
+            assertOrderedSuccessPhases(received, Operation.RESET_AUTH);
+        } finally {
+            scheduler.shutdown();
+        }
+    }
+
+    @Test
+    void beforeVetoShortCircuitsHostExecutionAndSuppressesBeforeOnAfterForAllEightOperations() {
+        final RuntimeScheduler scheduler = RuntimeTestKit.scheduler();
+        try {
+            final RuntimeEventBroker broker = new RuntimeEventBroker(scheduler);
+            final RuntimeEventBroker.Owner observer = broker.admit("extapp.veto.observer");
+            observer.activate();
+
+            final List<ExternalAppLinkLifecycleEvent> received = Collections.synchronizedList(new ArrayList<>());
+            broker.subscribe(observer.key(), ExternalAppLinkLifecycleEvent.BeforeVeto.class, event -> {
+                received.add(event);
+                event.cancel("Blocked by policy: " + event.descriptor().operation());
+            });
+            broker.subscribe(observer.key(), ExternalAppLinkLifecycleEvent.Before.class, received::add);
+            broker.subscribe(observer.key(), ExternalAppLinkLifecycleEvent.On.class, received::add);
+            broker.subscribe(observer.key(), ExternalAppLinkLifecycleEvent.After.class, received::add);
+
+            final VerifiedMemberResolver resolver = createResolver("5.3.05", true);
+            final RuntimeExternalAppLinkService service =
+                    new RuntimeExternalAppLinkService(resolver, null, null, () -> broker, FIXED_CLOCK);
+
+            // Seed connected=false and known auth entry so we can verify host state is untouched.
+            final String token = "veto-secret-token-12345";
+            SyntheticAuthManager.INSTANCE.setAuth(token, "https://app.example", true);
+
+            // 1. START vetoed
+            received.clear();
+            final ExternalAppOperationResult startRes = service.start(new ExternalAppLinkConfig(23100, true));
+            assertVetoed(startRes, Operation.START, received);
+            assertFalse(SyntheticHost.SERVER.connected);
+            assertEquals(22033, SyntheticHost.SERVER.port);
+
+            // 2. STOP vetoed
+            SyntheticHost.SERVER.connected = true;
+            received.clear();
+            final ExternalAppOperationResult stopRes = service.stop();
+            assertVetoed(stopRes, Operation.STOP, received);
+            assertTrue(SyntheticHost.SERVER.connected);
+
+            // 3. RESTART vetoed
+            received.clear();
+            final ExternalAppOperationResult restartRes = service.restart(new ExternalAppLinkConfig(23200, true));
+            assertVetoed(restartRes, Operation.RESTART, received);
+            assertEquals(22033, SyntheticHost.SERVER.port);
+
+            // 4. SET_AUTH vetoed
+            received.clear();
+            final ExternalAppOperationResult setAuthRes = service.setAuth(token, "https://app.example", false);
+            assertVetoed(setAuthRes, Operation.SET_AUTH, received);
+            assertTrue(SyntheticAuthManager.INSTANCE.getAuth(token, "https://app.example"));
+
+            // 5. REVOKE_AUTH vetoed
+            received.clear();
+            final ExternalAppOperationResult revokeRes = service.revokeAuth(token, "https://app.example");
+            assertVetoed(revokeRes, Operation.REVOKE_AUTH, received);
+            assertTrue(SyntheticAuthManager.INSTANCE.getAuth(token, "https://app.example"));
+            assertEquals(0, SyntheticAuthManager.INSTANCE.saveCalls);
+
+            // 6. SAVE_AUTH vetoed
+            received.clear();
+            final ExternalAppOperationResult saveRes = service.saveAuth();
+            assertVetoed(saveRes, Operation.SAVE_AUTH, received);
+            assertEquals(0, SyntheticAuthManager.INSTANCE.saveCalls);
+
+            // 7. CLEAR_OLD_AUTH vetoed
+            received.clear();
+            final ExternalAppOperationResult clearOldRes = service.clearOldAuth();
+            assertVetoed(clearOldRes, Operation.CLEAR_OLD_AUTH, received);
+            assertEquals(0, SyntheticAuthManager.INSTANCE.clearOldCalls);
+
+            // 8. RESET_AUTH vetoed
+            received.clear();
+            final ExternalAppOperationResult resetRes = service.resetAuth();
+            assertVetoed(resetRes, Operation.RESET_AUTH, received);
+            assertEquals(0, SyntheticAuthManager.INSTANCE.resetCalls);
+            assertFalse(SyntheticAuthManager.INSTANCE.data.apps.isEmpty());
+        } finally {
+            scheduler.shutdown();
+        }
+    }
+
+    @Test
+    void failedOrNonOkOperationsSkipOnAndStillEmitAfterAndEnforceBeforeVetoCallbackScope() throws Exception {
+        final RuntimeScheduler scheduler = RuntimeTestKit.scheduler();
+        try {
+            final RuntimeEventBroker broker = new RuntimeEventBroker(scheduler);
+            final RuntimeEventBroker.Owner observer = broker.admit("extapp.failure.observer");
+            observer.activate();
+
+            final List<ExternalAppLinkLifecycleEvent> received = Collections.synchronizedList(new ArrayList<>());
+            final java.util.concurrent.CountDownLatch afterLatch = new java.util.concurrent.CountDownLatch(1);
+            final AtomicReference<ExternalAppLinkLifecycleEvent.BeforeVeto> capturedVeto = new AtomicReference<>();
+            broker.subscribe(observer.key(), ExternalAppLinkLifecycleEvent.BeforeVeto.class, event -> {
+                received.add(event);
+                capturedVeto.set(event);
+                // Off-thread cancel while scope is open must throw IllegalStateException.
+                final Throwable offThread = CompletableFuture.supplyAsync(() -> {
+                            try {
+                                event.cancel("off-thread");
+                                return null;
+                            } catch (Throwable failure) {
+                                return failure;
+                            }
+                        })
+                        .join();
+                assertTrue(offThread instanceof IllegalStateException, "off-thread cancel must fail closed");
+            });
+            broker.subscribe(observer.key(), ExternalAppLinkLifecycleEvent.Before.class, received::add);
+            broker.subscribe(observer.key(), ExternalAppLinkLifecycleEvent.On.class, received::add);
+            broker.subscribe(observer.key(), ExternalAppLinkLifecycleEvent.After.class, event -> {
+                received.add(event);
+                afterLatch.countDown();
+            });
+
+            final VerifiedMemberResolver resolver = createResolver("5.3.05", true);
+            final RuntimeExternalAppLinkService service =
+                    new RuntimeExternalAppLinkService(resolver, null, null, () -> broker, FIXED_CLOCK);
+
+            // Calling stop() when not connected returns NOT_CONNECTED -> BeforeVeto, Before, After (no On).
+            final ExternalAppOperationResult notConnected = service.stop();
+            assertEquals(Status.NOT_CONNECTED, notConnected.status());
+            assertTrue(afterLatch.await(5, TimeUnit.SECONDS), "timed out waiting for NOT_CONNECTED After");
+            assertEquals(3, received.size());
+            assertTrue(received.get(0) instanceof ExternalAppLinkLifecycleEvent.BeforeVeto);
+            assertTrue(received.get(1) instanceof ExternalAppLinkLifecycleEvent.Before);
+            assertTrue(received.get(2) instanceof ExternalAppLinkLifecycleEvent.After);
+            final ExternalAppLinkLifecycleEvent.After after = (ExternalAppLinkLifecycleEvent.After) received.get(2);
+            assertFalse(after.succeeded());
+            assertEquals(Status.NOT_CONNECTED, after.result().status());
+
+            // Post-close cancel on captured BeforeVeto must throw IllegalStateException.
+            assertThrows(IllegalStateException.class, () -> capturedVeto.get().cancel("too-late"));
+        } finally {
+            scheduler.shutdown();
+        }
+    }
+
+    private static void assertOrderedSuccessPhases(
+            final List<ExternalAppLinkLifecycleEvent> events, final Operation expectedOp) {
+        assertEquals(4, events.size(), "expected BeforeVeto, Before, On, After for " + expectedOp);
+        assertTrue(events.get(0) instanceof ExternalAppLinkLifecycleEvent.BeforeVeto);
+        assertTrue(events.get(1) instanceof ExternalAppLinkLifecycleEvent.Before);
+        assertTrue(events.get(2) instanceof ExternalAppLinkLifecycleEvent.On);
+        assertTrue(events.get(3) instanceof ExternalAppLinkLifecycleEvent.After);
+        for (final ExternalAppLinkLifecycleEvent event : events) {
+            assertEquals(expectedOp, event.descriptor().operation());
+        }
+        final ExternalAppLinkLifecycleEvent.After after = (ExternalAppLinkLifecycleEvent.After) events.get(3);
+        assertTrue(after.succeeded());
+        assertEquals(Status.OK, after.result().status());
+    }
+
+    private static void assertVetoed(
+            final ExternalAppOperationResult result,
+            final Operation expectedOp,
+            final List<ExternalAppLinkLifecycleEvent> events) {
+        assertEquals(Status.CANCELLED, result.status());
+        assertTrue(result.message().contains("Blocked by policy: " + expectedOp), result.message());
+        assertEquals(1, events.size(), "vetoed operation must not publish Before, On, or After");
+        assertTrue(events.get(0) instanceof ExternalAppLinkLifecycleEvent.BeforeVeto);
+        assertEquals(expectedOp, events.get(0).descriptor().operation());
     }
 
     private static VerifiedMemberResolver createResolver(final String version, final boolean v2Auth) {
@@ -550,7 +898,7 @@ final class RuntimeExternalAppLinkServiceTest {
         }
 
         public void setCallback(final SyntheticFunction0 callback) {
-            this.callback = callback;
+            this.callback = (SyntheticFunction0) ExternalAppCallbackBridge.interceptSetCallback(this, callback);
         }
 
         public static boolean isRemoteConnect() {

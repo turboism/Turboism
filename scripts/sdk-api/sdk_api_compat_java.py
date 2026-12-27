@@ -2228,7 +2228,11 @@ def _check_classes(
             )
 
         old_kind = old.flags & TYPE_KIND_FLAGS
+        if not old_kind and old.super_name == "java/lang/Record":
+            old_kind = frozenset({"record"})
         new_kind = new.flags & TYPE_KIND_FLAGS
+        if not new_kind and new.super_name == "java/lang/Record":
+            new_kind = frozenset({"record"})
         if old_kind != new_kind:
             violations.append(
                 CompatibilityViolation(

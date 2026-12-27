@@ -382,18 +382,6 @@
     "method": "command",
     "readOnly": true
   }, {
-    "owner": "dev/turboism/sdk/cubism/command/EditorConvertIdModelRequest",
-    "method": "equals",
-    "readOnly": true
-  }, {
-    "owner": "dev/turboism/sdk/cubism/command/EditorConvertIdModelRequest",
-    "method": "hashCode",
-    "readOnly": true
-  }, {
-    "owner": "dev/turboism/sdk/cubism/command/EditorConvertIdModelRequest",
-    "method": "toString",
-    "readOnly": true
-  }, {
     "owner": "dev/turboism/sdk/cubism/command/EditorFileCommandOptions",
     "method": "supports",
     "readOnly": true
@@ -1072,6 +1060,38 @@
   }, {
     "owner": "dev/turboism/sdk/cubism/event/EditorStartupEvent",
     "method": "editor",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/event/ExternalAppLinkLifecycleEvent",
+    "method": "descriptor",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/event/ExternalAppLinkLifecycleEvent",
+    "method": "operation",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/event/ExternalAppLinkLifecycleEvent$BeforeVeto",
+    "method": "beforeStatus",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/event/ExternalAppLinkLifecycleEvent$BeforeVeto",
+    "method": "cancellationReason",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/event/ExternalAppLinkLifecycleEvent$BeforeVeto",
+    "method": "descriptor",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/event/ExternalAppLinkLifecycleEvent$BeforeVeto",
+    "method": "isCancelled",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/event/ExternalAppLinkLifecycleEvent$BeforeVeto",
+    "method": "openCallback",
+    "readOnly": false
+  }, {
+    "owner": "dev/turboism/sdk/cubism/event/ExternalAppLinkLifecycleEvent$BeforeVeto$Callback",
+    "method": "event",
     "readOnly": true
   }, {
     "owner": "dev/turboism/sdk/cubism/event/HistoryLifecycleEvent",

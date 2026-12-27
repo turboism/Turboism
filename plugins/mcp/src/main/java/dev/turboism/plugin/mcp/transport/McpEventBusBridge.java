@@ -5,6 +5,7 @@ import dev.turboism.plugin.mcp.domain.McpExternalAppLinkDomain;
 import dev.turboism.plugin.mcp.domain.McpHistoryCommandDomain;
 import dev.turboism.plugin.mcp.domain.McpParameterDomain;
 import dev.turboism.plugin.mcp.domain.McpProductionDomainCatalog;
+import dev.turboism.sdk.cubism.event.ExternalAppLinkLifecycleEvent;
 import dev.turboism.sdk.cubism.event.ExternalAppLinkStateChangedEvent;
 import dev.turboism.sdk.cubism.event.HistoryLifecycleEvent;
 import dev.turboism.sdk.cubism.event.ModelUpdateEvent;
@@ -109,8 +110,20 @@ public final class McpEventBusBridge implements AutoCloseable {
         });
         final Registration externalAppReg = eventBus.subscribe(
                 ExternalAppLinkStateChangedEvent.class, event -> broker.publishResourceUpdated(EXTERNAL_APP_RESOURCES));
-        return new McpEventBusBridge(
-                List.of(documentReg, historyReg, modelUpdateReg, selectionReg, atlasReg, externalAppReg));
+        final Registration externalAppLifecycleReg =
+                eventBus.subscribe(ExternalAppLinkLifecycleEvent.After.class, event -> {
+                    if (event.succeeded()) {
+                        broker.publishResourceUpdated(EXTERNAL_APP_RESOURCES);
+                    }
+                });
+        return new McpEventBusBridge(List.of(
+                documentReg,
+                historyReg,
+                modelUpdateReg,
+                selectionReg,
+                atlasReg,
+                externalAppReg,
+                externalAppLifecycleReg));
     }
 
     @Override

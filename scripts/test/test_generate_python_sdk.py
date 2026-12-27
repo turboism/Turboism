@@ -433,7 +433,7 @@ class GeneratePythonSdkUnitTest(unittest.TestCase):
                 self.assertGreaterEqual(total_constants, 128)
 
                 perm_consts = [k for k in PermissionIds.__dict__ if k.isupper()]
-                self.assertEqual(len(perm_consts), 63)
+                self.assertEqual(len(perm_consts), 64)
                 self.assertEqual(
                     PermissionIds.TURBOISM_CUBISM_MODEL_READ,
                     "turboism.cubism.model.read",
@@ -3758,6 +3758,7 @@ class PluginCliAndWheelTests(unittest.TestCase):
                 "turboism.cubism.temporary-deform.intercept",
                 "turboism.cubism.backup.intercept",
                 "turboism.cubism.export.intercept",
+                "turboism.cubism.external-app-link.intercept",
                 "turboism.action.invocation.intercept",
             ):
                 self.assertIn(intercept_perm, cli.KNOWN_PERMISSION_IDS)
@@ -5442,6 +5443,64 @@ class RuntimeDeprecationWarningTest(unittest.TestCase):
                         )
                 finally:
                     rt._KNOWN_EVENT_TYPES_CACHE = old_cache
+            finally:
+                sys.path.remove(str(out_dir))
+                for k in list(sys.modules):
+                    if k == "turboism" or k.startswith("turboism."):
+                        sys.modules.pop(k, None)
+                sys.modules.update(saved_modules)
+
+    def test_editor_convert_id_model_request_hash_code_handles_unhashable_scopes(
+        self,
+    ) -> None:
+        sdk_dir = _find_compiled_sdk_dir()
+        if sdk_dir is None:
+            self.skipTest("Compiled :sdk classes not found; run :sdk:classes first")
+
+        admitted, members, constants_by_owner, _by_name = gen.collect_sdk_model(sdk_dir)
+        with tempfile.TemporaryDirectory() as tmp:
+            out_dir = Path(tmp)
+            gen.render_python_sdk_package(admitted, members, constants_by_owner, out_dir)
+            saved_modules = {
+                k: v for k, v in sys.modules.items() if k == "turboism" or k.startswith("turboism.")
+            }
+            for k in list(saved_modules):
+                sys.modules.pop(k, None)
+            sys.path.insert(0, str(out_dir))
+            try:
+                from turboism.cubism.command import EditorConvertIdModelRequest
+
+                default_req = EditorConvertIdModelRequest()
+                self.assertIsInstance(default_req.hash_code(), int)
+                self.assertTrue(default_req.equals(EditorConvertIdModelRequest()))
+
+                set_req_a = EditorConvertIdModelRequest(
+                    direction=EditorConvertIdModelRequest.Direction.TO_21,
+                    scopes={
+                        EditorConvertIdModelRequest.TargetScope.PARAMETER,
+                        EditorConvertIdModelRequest.TargetScope.PART,
+                    },
+                )
+                set_req_b = EditorConvertIdModelRequest(
+                    direction=EditorConvertIdModelRequest.Direction.TO_21,
+                    scopes={
+                        EditorConvertIdModelRequest.TargetScope.PART,
+                        EditorConvertIdModelRequest.TargetScope.PARAMETER,
+                    },
+                )
+                self.assertIsInstance(set_req_a.hash_code(), int)
+                self.assertTrue(set_req_a.equals(set_req_b))
+                self.assertEqual(set_req_a.hash_code(), set_req_b.hash_code())
+
+                list_req = EditorConvertIdModelRequest(
+                    direction=EditorConvertIdModelRequest.Direction.TO_30,
+                    scopes=[
+                        EditorConvertIdModelRequest.TargetScope.DEFORMER,
+                        EditorConvertIdModelRequest.TargetScope.ART_MESH,
+                    ],
+                )
+                self.assertIsInstance(list_req.hash_code(), int)
+                self.assertIn("EditorConvertIdModelRequest", list_req.to_string())
             finally:
                 sys.path.remove(str(out_dir))
                 for k in list(sys.modules):

@@ -1869,6 +1869,108 @@ class Color:
         self.assertIn(("PY_DATACLASS_REQUIRED_FIELD_ADDED", "turboism.geom.Vec2.z"), default_codes)
         self.assertTrue(all(v.remediation for v in default_violations))
 
+    def test_non_dataclass_to_dataclass_init_synthesis_scope(self) -> None:
+        base_zero_arg = extract_python_module_from_source(
+            "turboism.cmd",
+            """from __future__ import annotations
+
+class Req:
+    def __init__(self) -> None: ...
+""",
+        )
+
+        # Compatible: plain @dataclass with all-defaulted fields + field(init=False) excluded from __init__.
+        compat_dc = extract_python_module_from_source(
+            "turboism.cmd",
+            """from __future__ import annotations
+from dataclasses import dataclass, field
+
+@dataclass(frozen=True)
+class Req:
+    mode: str = "a"
+    derived: int = field(init=False, default=0)
+""",
+        )
+        self.assertEqual(check_python_compatibility(base_zero_arg, compat_dc), [])
+
+        # Breaking: @dataclass(init=False) does not synthesize __init__.
+        init_false_dc = extract_python_module_from_source(
+            "turboism.cmd",
+            """from __future__ import annotations
+from dataclasses import dataclass
+
+@dataclass(frozen=True, init=False)
+class Req:
+    mode: str = "a"
+""",
+        )
+        init_false_codes = {
+            (v.code, v.symbol) for v in check_python_compatibility(base_zero_arg, init_false_dc)
+        }
+        self.assertIn(("PY_METHOD_REMOVED", "turboism.cmd.Req.__init__"), init_false_codes)
+
+        # Breaking: InitVar skips synthesis (fail-closed).
+        initvar_dc = extract_python_module_from_source(
+            "turboism.cmd",
+            """from __future__ import annotations
+from dataclasses import InitVar, dataclass
+
+@dataclass(frozen=True)
+class Req:
+    token: InitVar[str]
+""",
+        )
+        initvar_codes = {
+            (v.code, v.symbol) for v in check_python_compatibility(base_zero_arg, initvar_dc)
+        }
+        self.assertIn(("PY_METHOD_REMOVED", "turboism.cmd.Req.__init__"), initvar_codes)
+
+        # Breaking: positional param in old __init__ becomes kw_only via @dataclass(kw_only=True) or KW_ONLY.
+        base_one_arg = extract_python_module_from_source(
+            "turboism.cmd",
+            """from __future__ import annotations
+
+class Req:
+    def __init__(self, mode: str = "a") -> None: ...
+""",
+        )
+        kw_only_dc = extract_python_module_from_source(
+            "turboism.cmd",
+            """from __future__ import annotations
+from dataclasses import dataclass
+
+@dataclass(frozen=True, kw_only=True)
+class Req:
+    mode: str = "a"
+""",
+        )
+        kw_only_codes = {
+            (v.code, v.symbol) for v in check_python_compatibility(base_one_arg, kw_only_dc)
+        }
+        self.assertIn(
+            ("PY_METHOD_SIGNATURE_CHANGED", "turboism.cmd.Req.__init__"),
+            kw_only_codes,
+        )
+
+        kw_sentinel_dc = extract_python_module_from_source(
+            "turboism.cmd",
+            """from __future__ import annotations
+from dataclasses import KW_ONLY, dataclass
+
+@dataclass(frozen=True)
+class Req:
+    _: KW_ONLY
+    mode: str = "a"
+""",
+        )
+        kw_sentinel_codes = {
+            (v.code, v.symbol) for v in check_python_compatibility(base_one_arg, kw_sentinel_dc)
+        }
+        self.assertIn(
+            ("PY_METHOD_SIGNATURE_CHANGED", "turboism.cmd.Req.__init__"),
+            kw_sentinel_codes,
+        )
+
     def test_verify_python_current_cli_passes_and_detects_drift(self) -> None:
         with tempfile.TemporaryDirectory() as raw_tmp:
             tmp = Path(raw_tmp)
@@ -3691,9 +3793,13 @@ public sealed interface SampleLifecycleEvent permits SampleLifecycleEvent.Before
             for cls in repo_surface.classes.values()
             if "sealed" in cls.flags and cls.display_name.endswith("LifecycleEvent")
         )
-        self.assertGreaterEqual(len(lifecycle_symbols), 10)
+        self.assertGreaterEqual(len(lifecycle_symbols), 11)
         self.assertIn(
             "dev.turboism.sdk.cubism.event.EditSessionLifecycleEvent",
+            lifecycle_symbols,
+        )
+        self.assertIn(
+            "dev.turboism.sdk.cubism.event.ExternalAppLinkLifecycleEvent",
             lifecycle_symbols,
         )
         self.assertIn(
