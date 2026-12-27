@@ -1506,6 +1506,7 @@ _MUTATING_OVERRIDES = frozenset(
 # emitted as top-level module aliases. Pinning preserves backward compatibility
 # when a later SDK addition introduces another nested class with the same leaf name.
 _LEGACY_NESTED_ALIAS_PINS: dict[tuple[str, str], str] = {
+    ("cubism.event", "Kind"): "HistoryLifecycleEvent.Kind",
     ("cubism.model", "BindingSpec"): "AutoYure.BindingSpec",
     ("cubism.model", "MorphKey"): "ArtMeshAuthoringSnapshot.MorphKey",
 }

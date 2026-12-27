@@ -978,6 +978,50 @@
     "method": "event",
     "readOnly": true
   }, {
+    "owner": "dev/turboism/sdk/cubism/event/EditSessionLifecycleEvent",
+    "method": "document",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/event/EditSessionLifecycleEvent",
+    "method": "kind",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/event/EditSessionLifecycleEvent",
+    "method": "pluginId",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/event/EditSessionLifecycleEvent$BeforeVeto",
+    "method": "cancelSource",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/event/EditSessionLifecycleEvent$BeforeVeto",
+    "method": "cancellationReason",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/event/EditSessionLifecycleEvent$BeforeVeto",
+    "method": "document",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/event/EditSessionLifecycleEvent$BeforeVeto",
+    "method": "isCancelled",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/event/EditSessionLifecycleEvent$BeforeVeto",
+    "method": "kind",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/event/EditSessionLifecycleEvent$BeforeVeto",
+    "method": "openCallback",
+    "readOnly": false
+  }, {
+    "owner": "dev/turboism/sdk/cubism/event/EditSessionLifecycleEvent$BeforeVeto",
+    "method": "pluginId",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/event/EditSessionLifecycleEvent$BeforeVeto$Callback",
+    "method": "event",
+    "readOnly": true
+  }, {
     "owner": "dev/turboism/sdk/cubism/event/EditorClipboardLifecycleEvent",
     "method": "operation",
     "readOnly": true
@@ -1247,6 +1291,54 @@
     "readOnly": true
   }, {
     "owner": "dev/turboism/sdk/cubism/event/RotationDeformerFormEvent$Before$Callback",
+    "method": "event",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/event/TemporaryDeformLifecycleEvent",
+    "method": "kind",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/event/TemporaryDeformLifecycleEvent",
+    "method": "pluginId",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/event/TemporaryDeformLifecycleEvent",
+    "method": "qualifiedId",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/event/TemporaryDeformLifecycleEvent",
+    "method": "toolId",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/event/TemporaryDeformLifecycleEvent$BeforeVeto",
+    "method": "cancellationReason",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/event/TemporaryDeformLifecycleEvent$BeforeVeto",
+    "method": "isCancelled",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/event/TemporaryDeformLifecycleEvent$BeforeVeto",
+    "method": "kind",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/event/TemporaryDeformLifecycleEvent$BeforeVeto",
+    "method": "openCallback",
+    "readOnly": false
+  }, {
+    "owner": "dev/turboism/sdk/cubism/event/TemporaryDeformLifecycleEvent$BeforeVeto",
+    "method": "pluginId",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/event/TemporaryDeformLifecycleEvent$BeforeVeto",
+    "method": "qualifiedId",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/event/TemporaryDeformLifecycleEvent$BeforeVeto",
+    "method": "toolId",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/event/TemporaryDeformLifecycleEvent$BeforeVeto$Callback",
     "method": "event",
     "readOnly": true
   }, {
