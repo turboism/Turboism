@@ -1,29 +1,19 @@
 package dev.turboism.plugin.mcp;
 
+import dev.turboism.plugin.ioutils.PluginSha256;
 import dev.turboism.sdk.json.Json;
 import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
-import java.util.HexFormat;
 import java.util.List;
 import java.util.Map;
-import java.util.Objects;
 import java.util.TreeMap;
 
 /** Computes deterministic canonical JSON representations and lowercase SHA-256 hex digests for MCP. */
 final class McpDigests {
 
-    private static final String ALGORITHM = "SHA-256";
-
     private McpDigests() {}
 
     static String sha256Hex(final byte[] bytes) {
-        Objects.requireNonNull(bytes, "bytes");
-        try {
-            return HexFormat.of().formatHex(MessageDigest.getInstance(ALGORITHM).digest(bytes));
-        } catch (NoSuchAlgorithmException impossible) {
-            throw new IllegalStateException("SHA-256 unavailable", impossible);
-        }
+        return PluginSha256.hex(bytes);
     }
 
     static Object canonical(final Object value) {

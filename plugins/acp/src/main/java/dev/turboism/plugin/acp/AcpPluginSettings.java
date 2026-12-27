@@ -1,5 +1,7 @@
 package dev.turboism.plugin.acp;
 
+import dev.turboism.plugin.ioutils.PluginAtomicFiles;
+import dev.turboism.plugin.ioutils.PluginSha256;
 import dev.turboism.sdk.config.PluginConfigException;
 import dev.turboism.sdk.config.PluginConfigRegistry;
 import dev.turboism.sdk.plugin.DisposableScope;
@@ -9,11 +11,7 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.nio.file.StandardCopyOption;
-import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
 import java.util.ArrayList;
-import java.util.HexFormat;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
@@ -400,19 +398,9 @@ final class AcpPluginSettings implements AutoCloseable {
             return;
         }
         try {
-            final Path parent = approvalHashFile.getParent();
-            if (parent != null) {
-                Files.createDirectories(parent);
-            }
-            final Path temp = approvalHashFile.resolveSibling(APPROVED_CUSTOM_COMMAND_FILE + ".tmp");
-            Files.writeString(temp, hash + "\n", StandardCharsets.UTF_8);
-            Files.move(temp, approvalHashFile, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
-        } catch (IOException atomicFailure) {
-            try {
-                Files.writeString(approvalHashFile, hash + "\n", StandardCharsets.UTF_8);
-            } catch (IOException failure) {
-                logger.warn("Turboism ACP custom command approval state could not be persisted");
-            }
+            PluginAtomicFiles.writeString(approvalHashFile, hash + "\n");
+        } catch (IOException failure) {
+            logger.warn("Turboism ACP custom command approval state could not be persisted");
         }
     }
 
@@ -428,12 +416,7 @@ final class AcpPluginSettings implements AutoCloseable {
     }
 
     private static String sha256Hex(final String value) {
-        try {
-            final MessageDigest digest = MessageDigest.getInstance("SHA-256");
-            return HexFormat.of().formatHex(digest.digest(value.getBytes(StandardCharsets.UTF_8)));
-        } catch (NoSuchAlgorithmException impossible) {
-            throw new IllegalStateException("SHA-256 is unavailable", impossible);
-        }
+        return PluginSha256.hex(value);
     }
 
     private static String normalizeStored(final String value) {

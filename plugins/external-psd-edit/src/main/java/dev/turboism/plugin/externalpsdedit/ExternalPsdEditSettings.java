@@ -1,13 +1,12 @@
 package dev.turboism.plugin.externalpsdedit;
 
+import dev.turboism.plugin.settingsbinding.SettingsContributionSupport;
 import dev.turboism.sdk.config.PluginConfigException;
 import dev.turboism.sdk.i18n.PluginLocalization;
 import dev.turboism.sdk.plugin.PluginContext;
 import dev.turboism.sdk.ui.FileChooserRequest;
 import dev.turboism.sdk.ui.UiHostCapabilityService;
 import dev.turboism.sdk.ui.settings.SettingsBinding;
-import dev.turboism.sdk.ui.settings.SettingsContribution;
-import dev.turboism.sdk.ui.settings.SettingsControl;
 import dev.turboism.sdk.ui.settings.SettingsTab;
 import java.util.List;
 
@@ -30,27 +29,21 @@ final class ExternalPsdEditSettings {
         final UiHostCapabilityService ui = context.services().require(UiHostCapabilityService.class);
         final SettingsTab tab =
                 new SettingsTab("external-psd-edit", localization.text("external-psd-edit.settings.title"));
+        final SettingsContributionSupport support = new SettingsContributionSupport(tab, "external-psd-edit.");
         context.disposableScope()
-                .register(ui.contributeSettings(new SettingsContribution(
+                .register(ui.contributeSettings(support.filePath(
                         "external-psd-edit.application",
-                        tab,
-                        new SettingsControl.FilePath(
+                        localization.text("external-psd-edit.settings.application"),
+                        36,
+                        SettingsBinding.of(this::applicationPath, this::saveApplicationPath),
+                        localization.text("external-psd-edit.settings.browse"),
+                        () -> ui.requestFile(new FileChooserRequest(
                                 "external-psd-edit.application",
-                                localization.text("external-psd-edit.settings.application"),
-                                36,
-                                SettingsBinding.of(this::applicationPath, this::saveApplicationPath),
-                                localization.text("external-psd-edit.settings.browse"),
-                                () -> ui.requestFile(new FileChooserRequest(
-                                        "external-psd-edit.application",
-                                        localization.text("external-psd-edit.settings.choose"),
-                                        List.of("exe")))))));
+                                localization.text("external-psd-edit.settings.choose"),
+                                List.of("exe"))))));
         context.disposableScope()
-                .register(ui.contributeSettings(new SettingsContribution(
-                        "external-psd-edit.application-note",
-                        tab,
-                        new SettingsControl.Note(
-                                "external-psd-edit.application-note",
-                                localization.text("external-psd-edit.settings.note")))));
+                .register(ui.contributeSettings(support.note(
+                        "external-psd-edit.application-note", localization.text("external-psd-edit.settings.note"))));
     }
 
     String applicationPath() {

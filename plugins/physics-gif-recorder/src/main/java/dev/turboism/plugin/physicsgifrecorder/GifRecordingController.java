@@ -1,5 +1,6 @@
 package dev.turboism.plugin.physicsgifrecorder;
 
+import dev.turboism.plugin.ioutils.PluginAtomicFiles;
 import dev.turboism.sdk.action.UiActionEvent;
 import dev.turboism.sdk.cubism.preview.PreviewFrame;
 import dev.turboism.sdk.cubism.preview.PreviewFrameSource;
@@ -13,7 +14,6 @@ import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.nio.file.StandardCopyOption;
 import java.util.Optional;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutionException;
@@ -438,11 +438,7 @@ final class GifRecordingController implements AutoCloseable {
 
     /** Replaces the destination with the finished recording, preferring a single atomic rename. */
     private static void publish(final Path optimized, final Path destination) throws IOException {
-        try {
-            Files.move(optimized, destination, StandardCopyOption.ATOMIC_MOVE);
-        } catch (java.nio.file.AtomicMoveNotSupportedException | java.nio.file.FileAlreadyExistsException fallback) {
-            Files.move(optimized, destination, StandardCopyOption.REPLACE_EXISTING);
-        }
+        PluginAtomicFiles.moveReplacing(optimized, destination);
     }
 
     /**

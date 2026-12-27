@@ -1,10 +1,10 @@
 package dev.turboism.plugin.acp;
 
+import dev.turboism.plugin.ioutils.PluginAtomicFiles;
 import dev.turboism.sdk.json.Json;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.nio.file.StandardCopyOption;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -352,19 +352,7 @@ final class ConversationHistory {
     }
 
     private static void write(Path path, String content) throws IOException {
-        Files.createDirectories(path.getParent());
-        final Path temp =
-                Files.createTempFile(path.getParent(), path.getFileName().toString(), TEMP);
-        try {
-            Files.writeString(temp, content);
-            try {
-                Files.move(temp, path, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
-            } catch (java.nio.file.AtomicMoveNotSupportedException unsupported) {
-                Files.move(temp, path, StandardCopyOption.REPLACE_EXISTING);
-            }
-        } finally {
-            Files.deleteIfExists(temp);
-        }
+        PluginAtomicFiles.writeString(path, content);
     }
 
     void append(List<Message> entries, boolean complete) throws IOException {

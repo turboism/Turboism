@@ -1,12 +1,11 @@
 package dev.turboism.ui.toolbar;
 
+import dev.turboism.core.io.DurableFile;
+import dev.turboism.core.io.WriteOptions;
 import java.io.IOException;
 import java.io.InputStream;
-import java.io.OutputStream;
-import java.nio.file.AtomicMoveNotSupportedException;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.nio.file.StandardCopyOption;
 import java.util.Locale;
 import java.util.Objects;
 import java.util.Optional;
@@ -30,7 +29,6 @@ final class RightDockLayoutStore {
     private static final String PALETTE_FLYOUT_CONFIG_FILE = "palette-flyout.properties";
     private static final String PALETTE_FLYOUT_GROUP_KEY_PREFIX = "group.";
     private static final String PALETTE_FLYOUT_GROUP_ID_PREFIX = "palette.flyout.group.";
-    private static final String TEMP_SUFFIX = ".tmp";
     private static final String FILE_HEADER = "Turboism right-dock layout state";
     private static final String EXPANDED_WIDTH_KEY = "dock.expandedWidth";
     private static final String SPLIT_RATIO_PREFIX = "dock.split.";
@@ -218,15 +216,9 @@ final class RightDockLayoutStore {
             if (parent != null) {
                 Files.createDirectories(parent);
             }
-            final Path temp = target.resolveSibling(target.getFileName() + TEMP_SUFFIX);
-            try (OutputStream out = Files.newOutputStream(temp)) {
-                properties.store(out, FILE_HEADER);
-            }
-            try {
-                Files.move(temp, target, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
-            } catch (AtomicMoveNotSupportedException fallback) {
-                Files.move(temp, target, StandardCopyOption.REPLACE_EXISTING);
-            }
+            DurableFile.at(target)
+                    .withOptions(WriteOptions.DEFAULT.withAtomicity(WriteOptions.Atomicity.PREFERRED))
+                    .replaceStreaming(out -> properties.store(out, FILE_HEADER));
         } catch (IOException ignored) {
             // Best-effort persistence: never block UI interaction on filesystem errors.
         }
