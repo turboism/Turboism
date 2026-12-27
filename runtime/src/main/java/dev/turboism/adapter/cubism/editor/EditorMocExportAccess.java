@@ -2,6 +2,8 @@ package dev.turboism.adapter.cubism.editor;
 
 import dev.turboism.adapter.cubism.editor.host.EditorHostThread;
 import dev.turboism.adapter.cubism.editor.ow.NativeMotionSyncJsonAccess;
+import dev.turboism.adapter.cubism.optimization.FastPngEncoder;
+import dev.turboism.adapter.cubism.optimization.export.MocBinaryWriterSupport;
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import dev.turboism.mapping.verification.selector.EditorMocExportSelectorContract;
@@ -13,6 +15,7 @@ import dev.turboism.sdk.cubism.model.CubismMocFormat;
 import dev.turboism.sdk.json.Json;
 import java.awt.image.BufferedImage;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -620,15 +623,7 @@ public final class EditorMocExportAccess {
             throw new IllegalStateException("Official exporter returned invalid or oversized MOC data: length="
                     + byteCount + ", maximum=" + CubismMocExport.MAX_MOC_BYTES + ".");
         }
-        final byte[] moc = new byte[byteCount];
-        int index = 0;
-        for (Object value : bytes) {
-            if (!(value instanceof Byte b) || index >= moc.length) {
-                throw new IllegalStateException("Official MOC byte list is malformed.");
-            }
-            moc[index++] = b;
-        }
-        if (index != moc.length) throw new IllegalStateException("Official MOC byte count changed.");
+        final byte[] moc = copyMocBytes(bytes, byteCount);
         final Object rawTextures = resolver.invoke("cubism.editor-model.official-export.texture-images", result);
         if (!(rawTextures instanceof List<?> images) || images.size() > CubismMocExport.MAX_TEXTURES) {
             throw new IllegalStateException("Official exporter returned invalid or oversized texture data.");
@@ -658,9 +653,7 @@ public final class EditorMocExportAccess {
                 // Cached export textures are borrowed from CImageResource, unlike an owned
                 // offscreen render. Copy pixels; never flush or modify that native cache.
                 textures.add(new CubismExportTexture(
-                        sourceWidth,
-                        sourceHeight,
-                        raster.getRGB(0, 0, sourceWidth, sourceHeight, null, 0, sourceWidth)));
+                        sourceWidth, sourceHeight, copyArgbPixels(raster, sourceWidth, sourceHeight)));
             } else {
                 if (sourceWidth < textureScale || sourceHeight < textureScale) {
                     throw new IllegalStateException("Official texture scale exceeds texture dimensions.");
@@ -687,8 +680,7 @@ public final class EditorMocExportAccess {
                     if (pixels > CubismMocExport.MAX_TOTAL_TEXTURE_PIXELS) {
                         throw new IllegalStateException("Official texture pixel budget exceeded.");
                     }
-                    textures.add(
-                            new CubismExportTexture(width, height, raster.getRGB(0, 0, width, height, null, 0, width)));
+                    textures.add(new CubismExportTexture(width, height, copyArgbPixels(raster, width, height)));
                 } finally {
                     if (reduced != nativeImage) {
                         resolver.invoke(WRITABLE_IMAGE_FLUSH, reduced);
@@ -723,6 +715,40 @@ public final class EditorMocExportAccess {
                 motionSyncJson,
                 userDataJson,
                 trackCursorJson);
+    }
+
+    private static byte[] copyMocBytes(final List<?> bytes, final int byteCount) {
+        final byte[] copied = MocBinaryWriterSupport.tryCopyByteArray(bytes);
+        if (copied != null) {
+            if (copied.length != byteCount) {
+                throw new IllegalStateException("Official MOC byte count changed.");
+            }
+            return copied;
+        }
+        final byte[] moc = new byte[byteCount];
+        int index = 0;
+        for (Object value : bytes) {
+            if (!(value instanceof Byte b) || index >= moc.length) {
+                throw new IllegalStateException("Official MOC byte list is malformed.");
+            }
+            moc[index++] = b;
+        }
+        if (index != moc.length) {
+            throw new IllegalStateException("Official MOC byte count changed.");
+        }
+        return moc;
+    }
+
+    /**
+     * Copies packed ARGB pixels defensively without per-pixel color-model dispatch when the raster
+     * exposes a zero-origin tightly packed {@code TYPE_INT_ARGB} {@code DataBufferInt}.
+     */
+    private static int[] copyArgbPixels(final BufferedImage raster, final int width, final int height) {
+        final int[] backing = FastPngEncoder.extractIntArgbData(raster);
+        if (backing != null && raster.getWidth() == width && raster.getHeight() == height) {
+            return Arrays.copyOf(backing, Math.multiplyExact(width, height));
+        }
+        return raster.getRGB(0, 0, width, height, null, 0, width);
     }
 
     private static int dimension(final Object value) {
