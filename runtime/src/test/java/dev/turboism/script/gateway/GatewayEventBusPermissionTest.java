@@ -3,6 +3,7 @@ package dev.turboism.script.gateway;
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNotSame;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -42,6 +43,15 @@ import dev.turboism.sdk.permission.PluginPermission;
 import dev.turboism.sdk.plugin.DisposableScope;
 import dev.turboism.sdk.plugin.PluginContext;
 import dev.turboism.sdk.plugin.Registration;
+import dev.turboism.sdk.ui.surface.HostPanelSection;
+import dev.turboism.sdk.ui.surface.HostPanelSurface;
+import dev.turboism.sdk.ui.surface.HostPanelSurfaceEvent;
+import dev.turboism.sdk.ui.surface.PhysicsSimulatorParameterState;
+import dev.turboism.sdk.ui.surface.SlotPosition;
+import dev.turboism.sdk.ui.table.HeaderCheckState;
+import dev.turboism.sdk.ui.table.HostTableEvent;
+import dev.turboism.sdk.ui.table.HostTableRow;
+import dev.turboism.sdk.ui.table.HostTableSurface;
 import dev.turboism.test.plugin.FakePluginContext;
 import java.time.Clock;
 import java.time.Duration;
@@ -55,6 +65,8 @@ import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.Consumer;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 
@@ -73,6 +85,7 @@ final class GatewayEventBusPermissionTest {
             PermissionIds.TURBOISM_ACTION_INVOCATION_INTERCEPT,
             PermissionIds.TURBOISM_CONFIG_PLUGIN_WRITE,
             PermissionIds.TURBOISM_CUBISM_MODEL_INTERCEPT,
+            PermissionIds.TURBOISM_CUBISM_MODEL_OBSERVE,
             PermissionIds.TURBOISM_CUBISM_MODEL_WRITE,
             PermissionIds.TURBOISM_CUBISM_BACKUP_OBSERVE,
             PermissionIds.TURBOISM_CUBISM_SELECTION_OBSERVE);
@@ -521,6 +534,418 @@ final class GatewayEventBusPermissionTest {
         } finally {
             scope.close();
         }
+    }
+
+    @Test
+    void narrowedEventBusSurfaceDeliveryEnforcesSessionModelWriteNotHostPluginGrant() throws Exception {
+        final DisposableScope scope = new DisposableScope();
+        try {
+            final RuntimeEventBroker broker = new RuntimeEventBroker(scheduler());
+            final PluginEventBus hostBus = createHostEventBus(broker);
+            final PluginContext hostContext = hostContext(hostBus, scope);
+
+            final AtomicInteger tableWrites = new AtomicInteger();
+            final AtomicInteger panelWrites = new AtomicInteger();
+            final HostTableSurface rawTable = recordingTableSurface("physics-groups", tableWrites);
+            final HostPanelSurface rawPanel = recordingPanelSurface("physics-sim-params", panelWrites);
+
+            // (a) Narrowed EVENT_SUBSCRIBE + MODEL_OBSERVE session must allow reads and deny writes
+            // even though the hosting plugin holds TURBOISM_CUBISM_MODEL_WRITE.
+            final String observeOwner = "exec:surface-observe-only";
+            final ObjectHandleRegistry observeHandles = new ObjectHandleRegistry();
+            observeHandles.openBucket(observeOwner, scope);
+            final AtomicReference<Map<?, ?>> observeTableEventWire = new AtomicReference<>();
+            final AtomicReference<Map<?, ?>> observePanelEventWire = new AtomicReference<>();
+            final CountDownLatch observeDelivered = new CountDownLatch(2);
+            final PythonSdkGatewaySession observeSession = new PythonSdkGatewaySession(
+                    observeOwner,
+                    hostContext,
+                    Set.of(PermissionIds.TURBOISM_EVENT_SUBSCRIBE, PermissionIds.TURBOISM_CUBISM_MODEL_OBSERVE),
+                    observeHandles,
+                    GeneratedSdkDispatcher.INSTANCE,
+                    null,
+                    (cb, ctx, args) -> {
+                        if (cb == 101) {
+                            observeTableEventWire.set((Map<?, ?>) args.get(0));
+                            observeDelivered.countDown();
+                        } else if (cb == 102) {
+                            observePanelEventWire.set((Map<?, ?>) args.get(0));
+                            observeDelivered.countDown();
+                        }
+                    },
+                    Duration.ofSeconds(3));
+
+            final PluginContext observeContext =
+                    (PluginContext) observeHandles.resolve(observeOwner, observeSession.rootContextHandleId());
+            final long observeBusHandle =
+                    observeHandles.register(observeOwner, observeContext.eventBus(), EventBus.class.getName());
+            observeSession.handleOverload(
+                    EventBus.class.getName(),
+                    "subscribe",
+                    observeBusHandle,
+                    List.of(Map.of("$cls", HostTableEvent.class.getName()), Map.of("$cb", 101)));
+            observeSession.handleOverload(
+                    EventBus.class.getName(),
+                    "subscribe",
+                    observeBusHandle,
+                    List.of(Map.of("$cls", HostPanelSurfaceEvent.class.getName()), Map.of("$cb", 102)));
+
+            // (b) Narrowed session with MODEL_WRITE is allowed to read and mutate surfaces.
+            final String writeOwner = "exec:surface-observe-and-write";
+            final ObjectHandleRegistry writeHandles = new ObjectHandleRegistry();
+            writeHandles.openBucket(writeOwner, scope);
+            final AtomicReference<Map<?, ?>> writeTableEventWire = new AtomicReference<>();
+            final AtomicReference<Map<?, ?>> writePanelEventWire = new AtomicReference<>();
+            final CountDownLatch writeDelivered = new CountDownLatch(2);
+            final PythonSdkGatewaySession writeSession = new PythonSdkGatewaySession(
+                    writeOwner,
+                    hostContext,
+                    Set.of(
+                            PermissionIds.TURBOISM_EVENT_SUBSCRIBE,
+                            PermissionIds.TURBOISM_CUBISM_MODEL_OBSERVE,
+                            PermissionIds.TURBOISM_CUBISM_MODEL_WRITE),
+                    writeHandles,
+                    GeneratedSdkDispatcher.INSTANCE,
+                    null,
+                    (cb, ctx, args) -> {
+                        if (cb == 201) {
+                            writeTableEventWire.set((Map<?, ?>) args.get(0));
+                            writeDelivered.countDown();
+                        } else if (cb == 202) {
+                            writePanelEventWire.set((Map<?, ?>) args.get(0));
+                            writeDelivered.countDown();
+                        }
+                    },
+                    Duration.ofSeconds(3));
+
+            final PluginContext writeContext =
+                    (PluginContext) writeHandles.resolve(writeOwner, writeSession.rootContextHandleId());
+            final long writeBusHandle =
+                    writeHandles.register(writeOwner, writeContext.eventBus(), EventBus.class.getName());
+            writeSession.handleOverload(
+                    EventBus.class.getName(),
+                    "subscribe",
+                    writeBusHandle,
+                    List.of(Map.of("$cls", HostTableEvent.class.getName()), Map.of("$cb", 201)));
+            writeSession.handleOverload(
+                    EventBus.class.getName(),
+                    "subscribe",
+                    writeBusHandle,
+                    List.of(Map.of("$cls", HostPanelSurfaceEvent.class.getName()), Map.of("$cb", 202)));
+
+            broker.publishRuntime(new HostTableEvent(HostTableEvent.Kind.OPENED, rawTable));
+            broker.publishRuntime(new HostPanelSurfaceEvent(HostPanelSurfaceEvent.Kind.OPENED, rawPanel));
+
+            assertTrue(observeDelivered.await(5, TimeUnit.SECONDS), "observe session must receive surface events");
+            assertTrue(writeDelivered.await(5, TimeUnit.SECONDS), "write session must receive surface events");
+
+            final long observeTableHandle = extractSurfaceHandleId(observeTableEventWire.get());
+            final long observePanelHandle = extractSurfaceHandleId(observePanelEventWire.get());
+            assertNotSame(rawTable, observeHandles.resolve(observeOwner, observeTableHandle));
+            assertNotSame(rawPanel, observeHandles.resolve(observeOwner, observePanelHandle));
+
+            // Observe-only session reads succeed.
+            assertEquals(
+                    "physics-groups",
+                    observeSession.handleOverload(
+                            HostTableSurface.class.getName(), "tableId", observeTableHandle, List.of()));
+            assertEquals(
+                    "scope-1",
+                    observeSession.handleOverload(
+                            HostTableSurface.class.getName(), "scopeId", observeTableHandle, List.of()));
+            assertEquals(
+                    List.of(),
+                    observeSession.handleOverload(
+                            HostTableSurface.class.getName(), "rows", observeTableHandle, List.of()));
+            assertEquals(
+                    "physics-sim-params",
+                    observeSession.handleOverload(
+                            HostPanelSurface.class.getName(), "surfaceId", observePanelHandle, List.of()));
+            assertEquals(
+                    null,
+                    observeSession.handleOverload(
+                            HostPanelSurface.class.getName(), "physicsParameterState", observePanelHandle, List.of()));
+
+            // Observe-only session writes are denied against session permissions (no host-grant bypass).
+            assertThrows(
+                    CubismPermissionException.class,
+                    () -> observeSession.handleOverload(
+                            HostTableSurface.class.getName(),
+                            "applyRowEnabledStates",
+                            observeTableHandle,
+                            List.of(Map.of("row-1", Boolean.TRUE))));
+            assertThrows(
+                    CubismPermissionException.class,
+                    () -> observeSession.handleOverload(
+                            HostTableSurface.class.getName(),
+                            "setColumnHeaderCheckBox",
+                            observeTableHandle,
+                            List.of(
+                                    0,
+                                    Map.of("$e", HeaderCheckState.class.getName(), "v", "SELECTED"),
+                                    Map.of("$cb", 301))));
+            assertThrows(
+                    CubismPermissionException.class,
+                    () -> observeSession.handleOverload(
+                            HostTableSurface.class.getName(),
+                            "updateColumnHeaderCheckBox",
+                            observeTableHandle,
+                            List.of(0, Map.of("$e", HeaderCheckState.class.getName(), "v", "UNSELECTED"))));
+            assertThrows(
+                    CubismPermissionException.class,
+                    () -> observeSession.handleOverload(
+                            HostPanelSurface.class.getName(),
+                            "attachSectionedContent",
+                            observePanelHandle,
+                            List.of(
+                                    Map.of("$e", SlotPosition.class.getName(), "v", "TOP"),
+                                    List.of(),
+                                    Map.of("$cb", 302))));
+            final long dummyRegHandle =
+                    observeHandles.register(observeOwner, (Registration) () -> {}, Registration.class.getName());
+            assertThrows(
+                    CubismPermissionException.class,
+                    () -> observeSession.handleOverload(
+                            HostPanelSurface.class.getName(),
+                            "updateSectionedContent",
+                            observePanelHandle,
+                            List.of(Map.of("$h", dummyRegHandle), List.of())));
+            assertEquals(0, tableWrites.get(), "denied observe-only writes must not reach HostTableSurface");
+            assertEquals(0, panelWrites.get(), "denied observe-only writes must not reach HostPanelSurface");
+
+            // Session with MODEL_WRITE may read and execute mutating surface methods.
+            final long writeTableHandle = extractSurfaceHandleId(writeTableEventWire.get());
+            final long writePanelHandle = extractSurfaceHandleId(writePanelEventWire.get());
+            assertEquals(
+                    "physics-groups",
+                    writeSession.handleOverload(
+                            HostTableSurface.class.getName(), "tableId", writeTableHandle, List.of()));
+            writeSession.handleOverload(
+                    HostTableSurface.class.getName(),
+                    "applyRowEnabledStates",
+                    writeTableHandle,
+                    List.of(Map.of("row-1", Boolean.TRUE)));
+            writeSession.handleOverload(
+                    HostTableSurface.class.getName(),
+                    "updateColumnHeaderCheckBox",
+                    writeTableHandle,
+                    List.of(0, Map.of("$e", HeaderCheckState.class.getName(), "v", "SELECTED")));
+            final Map<?, ?> attachedRegWire = (Map<?, ?>) writeSession.handleOverload(
+                    HostPanelSurface.class.getName(),
+                    "attachSectionedContent",
+                    writePanelHandle,
+                    List.of(Map.of("$e", SlotPosition.class.getName(), "v", "TOP"), List.of(), Map.of("$cb", 303)));
+            writeSession.handleOverload(
+                    HostPanelSurface.class.getName(),
+                    "updateSectionedContent",
+                    writePanelHandle,
+                    List.of(attachedRegWire, List.of()));
+            assertEquals(2, tableWrites.get());
+            assertEquals(2, panelWrites.get());
+        } finally {
+            scope.close();
+        }
+    }
+
+    @Test
+    void standaloneEventSubscriberPropagatesScopeAndSessionGatesHostSurfaceWrites() throws Exception {
+        final DisposableScope scope = new DisposableScope();
+        try {
+            final RuntimeEventBroker broker = new RuntimeEventBroker(scheduler());
+            final PluginEventBus hostBus = createHostEventBus(broker);
+            final PluginContext hostContext = hostContext(hostBus, scope);
+
+            final AtomicInteger tableWrites = new AtomicInteger();
+            final HostTableSurface rawTable = recordingTableSurface("physics-groups", tableWrites);
+
+            // Observe-only standalone @subscribe_event session (host plugin holds MODEL_WRITE).
+            final String observeOwner = "plugin:standalone-observe";
+            final ObjectHandleRegistry observeHandles = new ObjectHandleRegistry();
+            observeHandles.openBucket(observeOwner, scope);
+            final AtomicReference<Map<?, ?>> observeEventWire = new AtomicReference<>();
+            final CountDownLatch observeDelivered = new CountDownLatch(1);
+            final PythonSdkGatewaySession observeSession = new PythonSdkGatewaySession(
+                    observeOwner,
+                    hostContext,
+                    Set.of(PermissionIds.TURBOISM_EVENT_SUBSCRIBE, PermissionIds.TURBOISM_CUBISM_MODEL_OBSERVE),
+                    observeHandles,
+                    GeneratedSdkDispatcher.INSTANCE,
+                    null,
+                    (cb, ctx, args) -> {
+                        observeEventWire.set((Map<?, ?>) args.get(0));
+                        observeDelivered.countDown();
+                    },
+                    Duration.ofSeconds(3));
+
+            // Observe + write standalone @subscribe_event session.
+            final String writeOwner = "plugin:standalone-write";
+            final ObjectHandleRegistry writeHandles = new ObjectHandleRegistry();
+            writeHandles.openBucket(writeOwner, scope);
+            final AtomicReference<Map<?, ?>> writeEventWire = new AtomicReference<>();
+            final CountDownLatch writeDelivered = new CountDownLatch(1);
+            final PythonSdkGatewaySession writeSession = new PythonSdkGatewaySession(
+                    writeOwner,
+                    hostContext,
+                    Set.of(
+                            PermissionIds.TURBOISM_EVENT_SUBSCRIBE,
+                            PermissionIds.TURBOISM_CUBISM_MODEL_OBSERVE,
+                            PermissionIds.TURBOISM_CUBISM_MODEL_WRITE),
+                    writeHandles,
+                    GeneratedSdkDispatcher.INSTANCE,
+                    null,
+                    (cb, ctx, args) -> {
+                        writeEventWire.set((Map<?, ?>) args.get(0));
+                        writeDelivered.countDown();
+                    },
+                    Duration.ofSeconds(3));
+
+            // Mirror PythonHostManager.registerStandaloneEventSubscribers delivering via hostBus.
+            final Registration observeReg = hostBus.subscribe(HostTableEvent.class, event -> {
+                try {
+                    observeSession.invokeEventSubscriberCallback(1, "standalone.on_table_observe", event);
+                } catch (Exception failure) {
+                    throw new IllegalStateException(failure);
+                }
+            });
+            final Registration writeReg = hostBus.subscribe(HostTableEvent.class, event -> {
+                try {
+                    writeSession.invokeEventSubscriberCallback(2, "standalone.on_table_write", event);
+                } catch (Exception failure) {
+                    throw new IllegalStateException(failure);
+                }
+            });
+            try {
+                broker.publishRuntime(new HostTableEvent(HostTableEvent.Kind.OPENED, rawTable));
+
+                assertTrue(observeDelivered.await(5, TimeUnit.SECONDS), "standalone observe subscriber must fire");
+                assertTrue(writeDelivered.await(5, TimeUnit.SECONDS), "standalone write subscriber must fire");
+
+                final long observeSurfaceHandle = extractSurfaceHandleId(observeEventWire.get());
+                assertNotNull(
+                        observeHandles.capabilityScopeOf(observeOwner, observeSurfaceHandle),
+                        "standalone @subscribe_event must propagate capability scope to surface handles");
+                assertEquals(
+                        "physics-groups",
+                        observeSession.handleOverload(
+                                HostTableSurface.class.getName(), "tableId", observeSurfaceHandle, List.of()));
+                assertEquals(
+                        List.of(),
+                        observeSession.handleOverload(
+                                HostTableSurface.class.getName(), "rows", observeSurfaceHandle, List.of()));
+                assertThrows(
+                        CubismPermissionException.class,
+                        () -> observeSession.handleOverload(
+                                HostTableSurface.class.getName(),
+                                "applyRowEnabledStates",
+                                observeSurfaceHandle,
+                                List.of(Map.of("row-1", Boolean.TRUE))));
+                assertEquals(0, tableWrites.get(), "standalone observe-only session must not mutate HostTableSurface");
+
+                final long writeSurfaceHandle = extractSurfaceHandleId(writeEventWire.get());
+                assertNotNull(
+                        writeHandles.capabilityScopeOf(writeOwner, writeSurfaceHandle),
+                        "standalone @subscribe_event must propagate capability scope to surface handles");
+                assertEquals(
+                        "physics-groups",
+                        writeSession.handleOverload(
+                                HostTableSurface.class.getName(), "tableId", writeSurfaceHandle, List.of()));
+                writeSession.handleOverload(
+                        HostTableSurface.class.getName(),
+                        "applyRowEnabledStates",
+                        writeSurfaceHandle,
+                        List.of(Map.of("row-1", Boolean.TRUE)));
+                assertEquals(1, tableWrites.get(), "standalone session with MODEL_WRITE may mutate HostTableSurface");
+            } finally {
+                writeReg.close();
+                observeReg.close();
+            }
+        } finally {
+            scope.close();
+        }
+    }
+
+    private static long extractSurfaceHandleId(final Map<?, ?> encodedEventRecord) {
+        assertNotNull(encodedEventRecord, "encoded event record must not be null");
+        final Map<?, ?> fields = (Map<?, ?>) encodedEventRecord.get("f");
+        assertNotNull(fields, "encoded event record must contain fields map");
+        final Map<?, ?> surfaceWire = (Map<?, ?>) fields.get("surface");
+        assertNotNull(surfaceWire, "encoded event record must contain surface handle");
+        return ((Number) surfaceWire.get("$h")).longValue();
+    }
+
+    private static HostTableSurface recordingTableSurface(final String tableId, final AtomicInteger writeCount) {
+        return new HostTableSurface() {
+            @Override
+            public String tableId() {
+                return tableId;
+            }
+
+            @Override
+            public String scopeId() {
+                return "scope-1";
+            }
+
+            @Override
+            public List<HostTableRow> rows() {
+                return List.of();
+            }
+
+            @Override
+            public Registration setColumnHeaderCheckBox(
+                    final int columnIndex, final HeaderCheckState state, final Runnable onClick) {
+                writeCount.incrementAndGet();
+                return () -> {};
+            }
+
+            @Override
+            public void updateColumnHeaderCheckBox(final int columnIndex, final HeaderCheckState state) {
+                writeCount.incrementAndGet();
+            }
+
+            @Override
+            public Registration subscribeRowChanges(final Consumer<List<HostTableRow>> listener) {
+                return () -> {};
+            }
+
+            @Override
+            public void applyRowEnabledStates(final Map<String, Boolean> desiredStates) {
+                writeCount.incrementAndGet();
+            }
+        };
+    }
+
+    private static HostPanelSurface recordingPanelSurface(final String surfaceId, final AtomicInteger writeCount) {
+        return new HostPanelSurface() {
+            @Override
+            public String surfaceId() {
+                return surfaceId;
+            }
+
+            @Override
+            public Registration attachSectionedContent(
+                    final SlotPosition position,
+                    final List<HostPanelSection> sections,
+                    final Consumer<String> onSectionHeaderClick) {
+                writeCount.incrementAndGet();
+                return () -> {};
+            }
+
+            @Override
+            public void updateSectionedContent(final Registration handle, final List<HostPanelSection> sections) {
+                writeCount.incrementAndGet();
+            }
+
+            @Override
+            public Optional<PhysicsSimulatorParameterState> physicsParameterState() {
+                return Optional.empty();
+            }
+
+            @Override
+            public Registration subscribePhysicsParameterState(
+                    final Consumer<PhysicsSimulatorParameterState> listener) {
+                return () -> {};
+            }
+        };
     }
 
     private PluginEventBus createHostEventBus(final RuntimeEventBroker broker) {

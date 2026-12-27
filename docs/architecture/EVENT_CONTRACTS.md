@@ -48,11 +48,11 @@ This boundary is an exception, not a gap. Every event family that brackets a con
 
 | Event Family | Package | `Before` Dispatch Mode |
 | --- | --- | --- |
-| `ActionInvocationEvent` | `dev.turboism.sdk.action` | Synchronous observation (`publishRuntimeSync`) |
+| `ActionInvocationEvent` | `dev.turboism.sdk.action` | `SYNCHRONOUS_OBSERVATION` (`publishRuntimeSync`; `BeforeVeto` is `SYNCHRONOUS_INTERCEPT`) |
 | `AppearanceChangedEvent` | `dev.turboism.sdk.appearance` | Synchronous observation (`publishRuntimeSync`) |
 | `PluginConfigChangedEvent` | `dev.turboism.sdk.config` | Synchronous cancellable (`publishRuntimeCancelable`) |
-| `BackupLifecycleEvent` | `dev.turboism.sdk.cubism.backup` | Synchronous observation (`publishRuntimeSync`) |
-| `ExportLifecycleEvent` | `dev.turboism.sdk.cubism.export` | Synchronous observation (`publishRuntimeSync`) |
+| `BackupLifecycleEvent` | `dev.turboism.sdk.cubism.backup` | `SYNCHRONOUS_OBSERVATION` (`publishRuntimeSync`; `BeforeVeto` is `SYNCHRONOUS_INTERCEPT`) |
+| `ExportLifecycleEvent` | `dev.turboism.sdk.cubism.export` | `SYNCHRONOUS_OBSERVATION` (`publishRuntimeSync`; `BeforeVeto` is `SYNCHRONOUS_INTERCEPT`) |
 | `CubismOperationLifecycleEvent` | `dev.turboism.sdk.cubism.event` | Synchronous observation (`publishRuntimeSync`) |
 | `DeformerLockEvent` | `dev.turboism.sdk.cubism.event` | Synchronous transform (`publishRuntimeCancellableTransform`) |
 | `DeformerOpacityEvent` | `dev.turboism.sdk.cubism.event` | Synchronous transform (`publishRuntimeCancellableTransform`) |
@@ -76,7 +76,7 @@ This boundary is an exception, not a gap. Every event family that brackets a con
 | `RotationDeformerBaseAngleEvent` | `dev.turboism.sdk.cubism.event` | `SYNCHRONOUS_INTERCEPT` (`publishRuntimeCancellableTransform`) |
 | `RotationDeformerFormEvent` | `dev.turboism.sdk.cubism.event` | `SYNCHRONOUS_INTERCEPT` (`publishRuntimeCancellableTransform`) |
 | `TemporaryDeformLifecycleEvent` | `dev.turboism.sdk.cubism.event` | `SYNCHRONOUS_OBSERVATION` (`publishRuntimeSync`; `BeforeVeto` is `SYNCHRONOUS_INTERCEPT`) |
-| `TextureAtlasLifecycleEvent` | `dev.turboism.sdk.cubism.event` | Synchronous observation (`publishRuntimeSync`) |
+| `TextureAtlasLifecycleEvent` | `dev.turboism.sdk.cubism.event` | `SYNCHRONOUS_OBSERVATION` (`publishRuntimeSync`; `BeforeVeto` is `SYNCHRONOUS_INTERCEPT`) |
 | `WarpDeformerGridEvent` | `dev.turboism.sdk.cubism.event` | Synchronous transform (`publishRuntimeCancellableTransform`) |
 | `PluginLifecycleEvent` | `dev.turboism.sdk.runtime` | Synchronous observation (`publishRuntimeSync`) |
 
@@ -84,7 +84,7 @@ This boundary is an exception, not a gap. Every event family that brackets a con
 
 Single-point events report immutable facts, telemetry samples, state snapshots, or value/input payloads. They intentionally do **not** declare artificial `Before` / `On` / `After` wrappers.
 
-#### EventBus-Deliverable Single-Point Events (`implements TurboismEvent`, 17 types)
+#### EventBus-Deliverable Single-Point Events (`implements TurboismEvent`, 18 types)
 
 - **State / Snapshot / Domain Facts**:
   - `BackupCompletedEvent` (`dev.turboism.sdk.cubism.backup`)
