@@ -3291,8 +3291,14 @@ public final class EditorModelVerificationManifest {
                                                                 union(
                                                                         EditorArtPathDefaultBrushSelectorContract
                                                                                 .WRITE_REQUIRED_ALIASES,
-                                                                        EditorArtPathLineInfoPickSelectorContract
-                                                                                .REQUIRED_ALIASES))))))));
+                                                                        union(
+                                                                                EditorArtPathLineInfoPickSelectorContract
+                                                                                        .REQUIRED_ALIASES,
+                                                                                union(
+                                                                                        EditorObjectHierarchyEditSelectorContract
+                                                                                                .HIT_TEST_ART_MESH_CREATE_REQUIRED_ALIASES,
+                                                                                        EditorObjectReadSelectorContract
+                                                                                                .HIT_TEST_READ_ALIASES))))))))));
     }
 
     private static Set<String> cubism5_0_01Aliases() {
