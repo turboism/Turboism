@@ -3,10 +3,10 @@ package dev.turboism.adapter.cubism.optimization.camera;
 import dev.turboism.adapter.cubism.optimization.HostClassWriters;
 import dev.turboism.adapter.cubism.optimization.OptimizationRuntimeSignals;
 import dev.turboism.core.reflect.HostAccessorFactory;
-import dev.turboism.core.reflect.HostHandles;
 import dev.turboism.core.reflect.HostSlotRegistry;
 import dev.turboism.core.reflect.MethodHandleCache;
 import dev.turboism.core.runtime.work.FatalErrors;
+import dev.turboism.mapping.verification.HostHandleBinder;
 import java.lang.invoke.MethodHandle;
 import java.lang.invoke.MethodHandles;
 import java.lang.invoke.MethodType;
@@ -124,68 +124,25 @@ public final class CameraMatrixCacheBridge implements AutoCloseable {
      * @throws ReflectiveOperationException when any reviewed member is unavailable
      */
     public CameraMatrixCacheBridge(final ClassLoader loader) throws ReflectiveOperationException {
-        final Class<?> cameraType = HostHandles.load(loader, CameraMatrixCacheTarget.CAMERA_OWNER);
-        final Class<?> transformType = HostHandles.load(loader, CameraMatrixCacheTarget.TRANSFORM_OWNER);
-        final Class<?> entityType = HostHandles.load(loader, CameraMatrixCacheTarget.ENTITY_OWNER);
-        final Class<?> vectorType = HostHandles.load(loader, CameraMatrixCacheTarget.VECTOR3_OWNER);
+        final HostHandleBinder binder = HostHandleBinder.forLoader("camera-matrix-cache", loader);
+        final Class<?> cameraType = binder.loadClass("camera");
+        final Class<?> transformType = binder.loadClass("transform");
+        final Class<?> entityType = binder.loadClass("entity");
+        final Class<?> vectorType = binder.loadClass("vector3");
         final MethodType objectUnary = MethodType.methodType(Object.class, Object.class);
         final MethodType floatUnary = MethodType.methodType(float.class, Object.class);
 
-        cameraTransformHandle = HostHandles.virtual(
-                cameraType,
-                CameraMatrixCacheTarget.GET_TRANSFORM_METHOD,
-                CameraMatrixCacheTarget.GET_TRANSFORM_DESCRIPTOR,
-                objectUnary);
-        transformEntityHandle = HostHandles.virtual(
-                transformType,
-                CameraMatrixCacheTarget.GET_ENTITY_METHOD,
-                CameraMatrixCacheTarget.GET_ENTITY_DESCRIPTOR,
-                objectUnary);
-        entityParentHandle = HostHandles.virtual(
-                entityType,
-                CameraMatrixCacheTarget.GET_PARENT_ENTITY_METHOD,
-                CameraMatrixCacheTarget.GET_PARENT_ENTITY_DESCRIPTOR,
-                objectUnary);
-        entityTransformHandle = HostHandles.virtual(
-                entityType,
-                CameraMatrixCacheTarget.GET_TRANSFORM_METHOD,
-                CameraMatrixCacheTarget.GET_TRANSFORM_DESCRIPTOR,
-                objectUnary);
-        staticMatrixHandle = HostHandles.getter(
-                transformType,
-                CameraMatrixCacheTarget.STATIC_MATRIX_FIELD,
-                CameraMatrixCacheTarget.MATRIX_FIELD_DESCRIPTOR,
-                objectUnary);
-        positionHandle = HostHandles.virtual(
-                transformType,
-                CameraMatrixCacheTarget.GET_POSITION_METHOD,
-                CameraMatrixCacheTarget.VECTOR3_GETTER_DESCRIPTOR,
-                objectUnary);
-        eulerAnglesHandle = HostHandles.virtual(
-                transformType,
-                CameraMatrixCacheTarget.GET_EULER_ANGLES_METHOD,
-                CameraMatrixCacheTarget.VECTOR3_GETTER_DESCRIPTOR,
-                objectUnary);
-        scaleHandle = HostHandles.virtual(
-                transformType,
-                CameraMatrixCacheTarget.GET_SCALE_METHOD,
-                CameraMatrixCacheTarget.VECTOR3_GETTER_DESCRIPTOR,
-                objectUnary);
-        vecXHandle = HostHandles.virtual(
-                vectorType,
-                CameraMatrixCacheTarget.GET_X_METHOD,
-                CameraMatrixCacheTarget.FLOAT_GETTER_DESCRIPTOR,
-                floatUnary);
-        vecYHandle = HostHandles.virtual(
-                vectorType,
-                CameraMatrixCacheTarget.GET_Y_METHOD,
-                CameraMatrixCacheTarget.FLOAT_GETTER_DESCRIPTOR,
-                floatUnary);
-        vecZHandle = HostHandles.virtual(
-                vectorType,
-                CameraMatrixCacheTarget.GET_Z_METHOD,
-                CameraMatrixCacheTarget.FLOAT_GETTER_DESCRIPTOR,
-                floatUnary);
+        cameraTransformHandle = binder.virtual(cameraType, "cameraGetTransform", objectUnary);
+        transformEntityHandle = binder.virtual(transformType, "transformGetEntity", objectUnary);
+        entityParentHandle = binder.virtual(entityType, "entityGetParentEntity", objectUnary);
+        entityTransformHandle = binder.virtual(entityType, "entityGetTransform", objectUnary);
+        staticMatrixHandle = binder.getter(transformType, "transformStaticMatrix", objectUnary);
+        positionHandle = binder.virtual(transformType, "transformGetPosition", objectUnary);
+        eulerAnglesHandle = binder.virtual(transformType, "transformGetEulerAngles", objectUnary);
+        scaleHandle = binder.virtual(transformType, "transformGetScale", objectUnary);
+        vecXHandle = binder.virtual(vectorType, "vector3GetX", floatUnary);
+        vecYHandle = binder.virtual(vectorType, "vector3GetY", floatUnary);
+        vecZHandle = binder.virtual(vectorType, "vector3GetZ", floatUnary);
         compiledHierarchyReader = compileHierarchyReader(loader, cameraType, transformType, entityType, vectorType);
     }
 

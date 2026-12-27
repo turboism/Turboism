@@ -1,9 +1,9 @@
 package dev.turboism.adapter.cubism.optimization.modelinstances;
 
 import dev.turboism.adapter.cubism.optimization.OptimizationRuntimeSignals;
-import dev.turboism.core.reflect.HostHandles;
 import dev.turboism.core.reflect.HostSlotRegistry;
 import dev.turboism.core.runtime.work.FatalErrors;
+import dev.turboism.mapping.verification.HostHandleBinder;
 import java.lang.invoke.MethodHandle;
 import java.lang.invoke.MethodType;
 import java.lang.ref.WeakReference;
@@ -412,22 +412,14 @@ public final class ModelInstanceCoalesceBridge implements AutoCloseable {
         private static final MethodType COUNT = MethodType.methodType(int.class, Object.class);
 
         static ReflectiveHost resolve(final ClassLoader loader) throws ReflectiveOperationException {
-            final Class<?> source = HostHandles.load(loader, ModelInstanceCoalesceTarget.SOURCE_OWNER);
-            final Class<?> document = HostHandles.load(loader, "com/live2d/cubism/doc/modeling/CModelingDocument");
-            final Class<?> editMode = HostHandles.load(loader, ModelInstanceCoalesceTarget.EDIT_MODE_OWNER);
-            final Class<?> undo = HostHandles.load(loader, "com/live2d/undo/GroupUndo");
+            final HostHandleBinder binder = HostHandleBinder.forLoader("model-instance-coalesce", loader);
             return new ReflectiveHost(
-                    HostHandles.virtual(
-                            source, "getDocument", "()Lcom/live2d/cubism/doc/modeling/CModelingDocument;", REFERENCE),
-                    HostHandles.virtual(
-                            document,
-                            "getCurrentEditMode",
-                            "()Lcom/live2d/cubism/doc/modeling/CModelingEditMode_Base;",
-                            REFERENCE),
-                    HostHandles.virtual(editMode, "isEditing", "()Z", FLAG),
-                    HostHandles.virtual(editMode, "getCurrentUndo", "()Lcom/live2d/undo/GroupUndo;", REFERENCE),
-                    HostHandles.virtual(undo, "getEditCount", "()I", COUNT),
-                    HostHandles.virtual(editMode, "getDoc", "()Lcom/live2d/cubism/doc/IDocument;", REFERENCE));
+                    binder.virtual("getDocument", REFERENCE),
+                    binder.virtual("getCurrentEditMode", REFERENCE),
+                    binder.virtual("isEditing", FLAG),
+                    binder.virtual("getCurrentUndo", REFERENCE),
+                    binder.virtual("getEditCount", COUNT),
+                    binder.virtual("getDoc", REFERENCE));
         }
 
         @Override

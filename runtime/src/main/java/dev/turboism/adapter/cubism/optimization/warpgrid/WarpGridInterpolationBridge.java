@@ -1,10 +1,9 @@
 package dev.turboism.adapter.cubism.optimization.warpgrid;
 
-import dev.turboism.adapter.cubism.optimization.OptimizationDeformHostNames;
-import dev.turboism.core.reflect.HostHandles;
 import dev.turboism.core.reflect.HostHandles.HostField;
 import dev.turboism.core.reflect.HostSlotRegistry;
 import dev.turboism.core.runtime.work.FatalErrors;
+import dev.turboism.mapping.verification.HostHandleBinder;
 import java.lang.invoke.MethodHandle;
 import java.lang.invoke.MethodHandles;
 import java.lang.invoke.MethodType;
@@ -119,6 +118,7 @@ public final class WarpGridInterpolationBridge implements AutoCloseable {
     private static final String FAILED_BIND_HOST_ERROR = "failed to bind warp grid interpolation host handles";
     private static final String FAILED_BIND_OOB_ERROR = "failed to bind warp grid OOB method handle";
     private static final String OOB_HANDLER_FAILED_ERROR = "warp grid out-of-bounds handler failed";
+    private static final String BINDING_TABLE = "warp-grid-interpolation";
 
     private final Class<?> utilsClass;
     private final HostField singletonField;
@@ -167,12 +167,11 @@ public final class WarpGridInterpolationBridge implements AutoCloseable {
      */
     public static WarpGridInterpolationBridge open(final ClassLoader hostLoader) {
         try {
-            final Class<?> utilsClass = HostHandles.load(hostLoader, WarpGridInterpolationTarget.OWNER);
-            final HostField singletonField = HostHandles.field(utilsClass, WarpGridInterpolationTarget.SINGLETON_FIELD);
-            final MethodHandle transformHandle = HostHandles.virtual(
-                    utilsClass,
-                    WarpGridInterpolationTarget.METHOD,
-                    WarpGridInterpolationTarget.DESCRIPTOR,
+            final HostHandleBinder binder = HostHandleBinder.forLoader(BINDING_TABLE, hostLoader);
+            final Class<?> utilsClass = binder.loadClass("utils");
+            final HostField singletonField = binder.field("utilsSingletonField");
+            final MethodHandle transformHandle = binder.virtual(
+                    "utilsTransform",
                     MethodType.methodType(
                             void.class,
                             Object.class,
@@ -185,8 +184,8 @@ public final class WarpGridInterpolationBridge implements AutoCloseable {
                             int.class,
                             int.class,
                             boolean.class));
-            verifyDeformerContracts(hostLoader);
-            final BorderGridHandles borderHandles = BorderGridHandles.bind(hostLoader);
+            verifyDeformerContracts(binder);
+            final BorderGridHandles borderHandles = BorderGridHandles.bind(binder);
             return new WarpGridInterpolationBridge(utilsClass, singletonField, transformHandle, borderHandles);
         } catch (final Throwable t) {
             FatalErrors.rethrowIfFatal(t);
@@ -194,42 +193,13 @@ public final class WarpGridInterpolationBridge implements AutoCloseable {
         }
     }
 
-    private static void verifyDeformerContracts(final ClassLoader hostLoader) throws ReflectiveOperationException {
-        final Class<?> deformerClass = HostHandles.load(hostLoader, WarpGridInterpolationTarget.WARP_DEFORMER_OWNER);
-        HostHandles.virtual(
-                deformerClass,
-                WarpGridInterpolationTarget.GET_CALCULATED_FORM_METHOD,
-                WarpGridInterpolationTarget.GET_CALCULATED_FORM_DESCRIPTOR,
-                MethodType.methodType(Object.class, Object.class));
-        HostHandles.virtual(
-                deformerClass,
-                WarpGridInterpolationTarget.GET_SOURCE_METHOD,
-                WarpGridInterpolationTarget.GET_SOURCE_DESCRIPTOR,
-                MethodType.methodType(Object.class, Object.class));
-
-        final Class<?> formClass = HostHandles.load(hostLoader, WarpGridInterpolationTarget.WARP_FORM_OWNER);
-        HostHandles.virtual(
-                formClass,
-                WarpGridInterpolationTarget.GET_POSITIONS_METHOD,
-                WarpGridInterpolationTarget.GET_POSITIONS_DESCRIPTOR,
-                MethodType.methodType(float[].class, Object.class));
-
-        final Class<?> sourceClass = HostHandles.load(hostLoader, WarpGridInterpolationTarget.WARP_SOURCE_OWNER);
-        HostHandles.virtual(
-                sourceClass,
-                WarpGridInterpolationTarget.GET_COL_METHOD,
-                WarpGridInterpolationTarget.GET_COL_DESCRIPTOR,
-                MethodType.methodType(int.class, Object.class));
-        HostHandles.virtual(
-                sourceClass,
-                WarpGridInterpolationTarget.GET_ROW_METHOD,
-                WarpGridInterpolationTarget.GET_ROW_DESCRIPTOR,
-                MethodType.methodType(int.class, Object.class));
-        HostHandles.virtual(
-                sourceClass,
-                WarpGridInterpolationTarget.IS_QUAD_TRANSFORM_METHOD,
-                WarpGridInterpolationTarget.IS_QUAD_TRANSFORM_DESCRIPTOR,
-                MethodType.methodType(boolean.class, Object.class));
+    private static void verifyDeformerContracts(final HostHandleBinder binder) throws ReflectiveOperationException {
+        binder.virtual("warpDeformerGetCalculatedForm", MethodType.methodType(Object.class, Object.class));
+        binder.virtual("warpDeformerGetSource", MethodType.methodType(Object.class, Object.class));
+        binder.virtual("warpFormGetPositions", MethodType.methodType(float[].class, Object.class));
+        binder.virtual("warpSourceGetCol", MethodType.methodType(int.class, Object.class));
+        binder.virtual("warpSourceGetRow", MethodType.methodType(int.class, Object.class));
+        binder.virtual("warpSourceIsQuadTransform", MethodType.methodType(boolean.class, Object.class));
     }
 
     /** Returns the resolved host helper class bound by this bridge. */
@@ -1175,34 +1145,29 @@ public final class WarpGridInterpolationBridge implements AutoCloseable {
             MethodHandle itemHGetter,
             MethodHandle itemIGetter) {
 
-        private static final String GVEC_DESC = "L" + WarpGridInterpolationTarget.GVECTOR2_OWNER + ";";
         private static final MethodType OBJ_TO_OBJ = MethodType.methodType(Object.class, Object.class);
         private static final MethodType OBJ_TO_FLOAT = MethodType.methodType(float.class, Object.class);
         private static final MethodType OBJ_TO_INT = MethodType.methodType(int.class, Object.class);
         private static final MethodType OBJ_TO_LONG = MethodType.methodType(long.class, Object.class);
 
-        private static BorderGridHandles bind(final ClassLoader loader) throws ReflectiveOperationException {
-            final Class<?> vecCls = HostHandles.load(loader, WarpGridInterpolationTarget.GVECTOR2_OWNER);
-            final Class<?> borderCls = HostHandles.load(loader, WarpGridInterpolationTarget.BORDER_GRID_OWNER);
-            final Class<?> itemCls = HostHandles.load(loader, WarpGridInterpolationTarget.BORDER_GRID_ITEM_OWNER);
+        private static BorderGridHandles bind(final HostHandleBinder binder) throws ReflectiveOperationException {
             return new BorderGridHandles(
-                    HostHandles.virtual(vecCls, "getX", "()F", OBJ_TO_FLOAT),
-                    HostHandles.virtual(vecCls, "getY", "()F", OBJ_TO_FLOAT),
-                    HostHandles.getter(
-                            borderCls, OptimizationDeformHostNames.BORDER_FIELD_I, "Ljava/util/ArrayList;", OBJ_TO_OBJ),
-                    HostHandles.getter(borderCls, OptimizationDeformHostNames.BORDER_FIELD_G, "J", OBJ_TO_LONG),
-                    HostHandles.getter(borderCls, OptimizationDeformHostNames.BORDER_FIELD_C, "I", OBJ_TO_INT),
-                    HostHandles.getter(borderCls, OptimizationDeformHostNames.BORDER_FIELD_D, GVEC_DESC, OBJ_TO_OBJ),
-                    HostHandles.getter(borderCls, OptimizationDeformHostNames.BORDER_FIELD_E, GVEC_DESC, OBJ_TO_OBJ),
-                    HostHandles.getter(borderCls, OptimizationDeformHostNames.BORDER_FIELD_F, GVEC_DESC, OBJ_TO_OBJ),
-                    HostHandles.getter(itemCls, OptimizationDeformHostNames.ITEM_FIELD_B, GVEC_DESC, OBJ_TO_OBJ),
-                    HostHandles.getter(itemCls, OptimizationDeformHostNames.ITEM_FIELD_C, GVEC_DESC, OBJ_TO_OBJ),
-                    HostHandles.getter(itemCls, OptimizationDeformHostNames.ITEM_FIELD_D, GVEC_DESC, OBJ_TO_OBJ),
-                    HostHandles.getter(itemCls, OptimizationDeformHostNames.ITEM_FIELD_E, GVEC_DESC, OBJ_TO_OBJ),
-                    HostHandles.getter(itemCls, OptimizationDeformHostNames.ITEM_FIELD_F, "F", OBJ_TO_FLOAT),
-                    HostHandles.getter(itemCls, OptimizationDeformHostNames.ITEM_FIELD_G, "F", OBJ_TO_FLOAT),
-                    HostHandles.getter(itemCls, OptimizationDeformHostNames.ITEM_FIELD_H, "F", OBJ_TO_FLOAT),
-                    HostHandles.getter(itemCls, OptimizationDeformHostNames.ITEM_FIELD_I, "F", OBJ_TO_FLOAT));
+                    binder.virtual("vecGetX", OBJ_TO_FLOAT),
+                    binder.virtual("vecGetY", OBJ_TO_FLOAT),
+                    binder.getter("borderListGetter", OBJ_TO_OBJ),
+                    binder.getter("borderTimestampGetter", OBJ_TO_LONG),
+                    binder.getter("borderStepsGetter", OBJ_TO_INT),
+                    binder.getter("borderDGetter", OBJ_TO_OBJ),
+                    binder.getter("borderEGetter", OBJ_TO_OBJ),
+                    binder.getter("borderFGetter", OBJ_TO_OBJ),
+                    binder.getter("itemBGetter", OBJ_TO_OBJ),
+                    binder.getter("itemCGetter", OBJ_TO_OBJ),
+                    binder.getter("itemDGetter", OBJ_TO_OBJ),
+                    binder.getter("itemEGetter", OBJ_TO_OBJ),
+                    binder.getter("itemFGetter", OBJ_TO_FLOAT),
+                    binder.getter("itemGGetter", OBJ_TO_FLOAT),
+                    binder.getter("itemHGetter", OBJ_TO_FLOAT),
+                    binder.getter("itemIGetter", OBJ_TO_FLOAT));
         }
     }
 

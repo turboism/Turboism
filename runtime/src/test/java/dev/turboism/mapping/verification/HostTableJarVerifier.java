@@ -4,10 +4,16 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.io.IOException;
 import java.io.InputStream;
+import java.lang.invoke.MethodType;
+import java.lang.reflect.Field;
+import java.lang.reflect.Method;
+import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
+import java.util.Deque;
 import java.util.HashMap;
 import java.util.Iterator;
 import java.util.LinkedHashMap;
@@ -114,6 +120,7 @@ final class HostTableJarVerifier {
         private final boolean memberInspectionEnabled;
         private final Map<String, ClassMembers> memberCache;
         private final Map<String, Set<String>> interfacesCache;
+        private final Map<String, String> superNameCache;
         private final Map<String, byte[]> syntheticBytecode;
         private final Map<String, Map<MethodKey, MethodLocalLayout>> methodLayoutCache;
 
@@ -130,6 +137,7 @@ final class HostTableJarVerifier {
             this.memberInspectionEnabled = memberInspectionEnabled;
             this.memberCache = new HashMap<>(initialMembers);
             this.interfacesCache = new HashMap<>();
+            this.superNameCache = new HashMap<>();
             this.syntheticBytecode = new HashMap<>(syntheticBytecode);
             this.methodLayoutCache = new HashMap<>();
         }
@@ -224,12 +232,154 @@ final class HostTableJarVerifier {
             if (bytes == null) {
                 memberCache.put(internalClassName, null);
                 interfacesCache.putIfAbsent(internalClassName, null);
+                superNameCache.putIfAbsent(internalClassName, null);
                 return null;
             }
             final ClassMembers parsed = parseClassMembers(bytes);
             memberCache.put(internalClassName, parsed);
             interfacesCache.putIfAbsent(internalClassName, parseClassInterfaces(bytes));
+            superNameCache.putIfAbsent(internalClassName, new ClassReader(bytes).getSuperName());
             return parsed;
+        }
+
+        /**
+         * Reads and caches the internal name of the direct superclass of a class in this inventory
+         * via ASM9, or {@code null} when absent.
+         */
+        String readSuperName(final String internalClassName) throws IOException {
+            if (superNameCache.containsKey(internalClassName)) {
+                return superNameCache.get(internalClassName);
+            }
+            final byte[] bytes = readClassBytes(internalClassName);
+            if (bytes == null) {
+                superNameCache.put(internalClassName, null);
+                return null;
+            }
+            final String superName = new ClassReader(bytes).getSuperName();
+            superNameCache.put(internalClassName, superName);
+            return superName;
+        }
+
+        /**
+         * Checks whether {@code owner} or any superclass or implemented/extended interface declares
+         * a method with the exact {@code name} and {@code descriptor}.
+         */
+        boolean hasMethodInHierarchy(final String owner, final String name, final String descriptor)
+                throws IOException {
+            final Deque<String> queue = new ArrayDeque<>();
+            final Set<String> visited = new LinkedHashSet<>();
+            queue.add(owner);
+            while (!queue.isEmpty()) {
+                final String current = queue.removeFirst();
+                if (current == null || !visited.add(current)) {
+                    continue;
+                }
+                final ClassMembers members = readMembers(current);
+                if (members != null) {
+                    if (members.hasMethod(name, descriptor)) {
+                        return true;
+                    }
+                    final String superName = readSuperName(current);
+                    if (superName != null) {
+                        queue.addLast(superName);
+                    }
+                    final Set<String> ifaces = readInterfaces(current);
+                    if (ifaces != null) {
+                        queue.addAll(ifaces);
+                    }
+                } else if (hasJdkMethodInHierarchy(current, name, descriptor)) {
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        /**
+         * Checks whether {@code owner} or any superclass or implemented/extended interface declares
+         * a field with the exact {@code name} and optional {@code descriptor}.
+         */
+        boolean hasFieldInHierarchy(final String owner, final String name, final String descriptor) throws IOException {
+            final Deque<String> queue = new ArrayDeque<>();
+            final Set<String> visited = new LinkedHashSet<>();
+            queue.add(owner);
+            while (!queue.isEmpty()) {
+                final String current = queue.removeFirst();
+                if (current == null || !visited.add(current)) {
+                    continue;
+                }
+                final ClassMembers members = readMembers(current);
+                if (members != null) {
+                    if (members.hasField(name, descriptor)) {
+                        return true;
+                    }
+                    final String superName = readSuperName(current);
+                    if (superName != null) {
+                        queue.addLast(superName);
+                    }
+                    final Set<String> ifaces = readInterfaces(current);
+                    if (ifaces != null) {
+                        queue.addAll(ifaces);
+                    }
+                } else if (hasJdkFieldInHierarchy(current, name, descriptor)) {
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        private static boolean hasJdkMethodInHierarchy(
+                final String internalName, final String name, final String descriptor) {
+            if (!internalName.startsWith("java/") && !internalName.startsWith("javax/")) {
+                return false;
+            }
+            try {
+                final Class<?> cls = Class.forName(internalName.replace('/', '.'), false, null);
+                for (Class<?> cur = cls; cur != null; cur = cur.getSuperclass()) {
+                    for (final Method m : cur.getDeclaredMethods()) {
+                        if (m.getName().equals(name)
+                                && (descriptor == null
+                                        || MethodType.methodType(m.getReturnType(), m.getParameterTypes())
+                                                .descriptorString()
+                                                .equals(descriptor))) {
+                            return true;
+                        }
+                    }
+                }
+                for (final Method m : cls.getMethods()) {
+                    if (m.getName().equals(name)
+                            && (descriptor == null
+                                    || MethodType.methodType(m.getReturnType(), m.getParameterTypes())
+                                            .descriptorString()
+                                            .equals(descriptor))) {
+                        return true;
+                    }
+                }
+            } catch (final ClassNotFoundException | LinkageError ignored) {
+                return false;
+            }
+            return false;
+        }
+
+        private static boolean hasJdkFieldInHierarchy(
+                final String internalName, final String name, final String descriptor) {
+            if (!internalName.startsWith("java/") && !internalName.startsWith("javax/")) {
+                return false;
+            }
+            try {
+                final Class<?> cls = Class.forName(internalName.replace('/', '.'), false, null);
+                for (Class<?> cur = cls; cur != null; cur = cur.getSuperclass()) {
+                    for (final Field f : cur.getDeclaredFields()) {
+                        if (f.getName().equals(name)
+                                && (descriptor == null
+                                        || f.getType().descriptorString().equals(descriptor))) {
+                            return true;
+                        }
+                    }
+                }
+            } catch (final ClassNotFoundException | LinkageError ignored) {
+                return false;
+            }
+            return false;
         }
 
         /**
@@ -562,6 +712,131 @@ final class HostTableJarVerifier {
         }
         return new VerificationResult(
                 allVersions.size(), tablesChecked, catalogSymbolCount, List.copyOf(missingEntries));
+    }
+
+    /**
+     * Verifies all declarative {@code host-bindings/*.json} tables (classes, descriptors, and
+     * exact-descriptor members along superclass and interface hierarchies) against all provided
+     * reviewed Cubism JAR inventories.
+     */
+    static VerificationResult verifyHostBindingTables(
+            final Map<String, JarInventory> inventoriesByVersion, final List<Path> hostBindingTablePaths)
+            throws IOException {
+        final Map<MissingKey, List<String>> missingByKey = new LinkedHashMap<>();
+        int tablesChecked = 0;
+        for (final Path tablePath : hostBindingTablePaths) {
+            final String tableName = tablePath.getFileName().toString();
+            final String baseName = tableName.endsWith(".json")
+                    ? tableName.substring(0, tableName.length() - ".json".length())
+                    : tableName;
+            final HostBindingTable.Table table = HostBindingTable.parseForTest(baseName, Files.readString(tablePath));
+            tablesChecked++;
+
+            for (final String version : table.supportedVersions()) {
+                final JarInventory inventory = inventoriesByVersion.get(version);
+                if (inventory == null) {
+                    continue;
+                }
+                final Set<String> jarClasses = inventory.classes();
+
+                for (final Map.Entry<String, HostBindingTable.ClassSpec> entry :
+                        table.classesForVersion(version).entrySet()) {
+                    final HostBindingTable.ClassSpec spec = entry.getValue();
+                    if (spec.external()) {
+                        continue;
+                    }
+                    if (!jarClasses.contains(spec.internalName())) {
+                        recordMissing(
+                                missingByKey, tableName, "classes." + entry.getKey(), spec.internalName(), version);
+                    }
+                }
+
+                for (final Map.Entry<String, String> entry :
+                        table.descriptorsForVersion(version).entrySet()) {
+                    for (final String referenced : extractReferencedHostClasses(entry.getValue())) {
+                        if (!jarClasses.contains(referenced)) {
+                            recordMissing(
+                                    missingByKey, tableName, "descriptors." + entry.getKey(), referenced, version);
+                        }
+                    }
+                }
+
+                for (final Map.Entry<String, HostBindingTable.BindingSpec> entry :
+                        table.bindingsForVersion(version).entrySet()) {
+                    final String id = entry.getKey();
+                    final HostBindingTable.BindingSpec spec = entry.getValue();
+                    if (spec.external()) {
+                        continue;
+                    }
+                    if (spec.descriptor() != null) {
+                        for (final String referenced : extractReferencedHostClasses(spec.descriptor())) {
+                            if (!jarClasses.contains(referenced)) {
+                                recordMissing(missingByKey, tableName, "bindings." + id, referenced, version);
+                            }
+                        }
+                    }
+                    if (!jarClasses.contains(spec.owner())) {
+                        recordMissing(missingByKey, tableName, "bindings." + id, spec.owner(), version);
+                        continue;
+                    }
+                    if (!inventory.hasMemberInspection()) {
+                        continue;
+                    }
+                    final boolean found =
+                            switch (spec.kind()) {
+                                case CONSTRUCT -> {
+                                    final ClassMembers members = inventory.readMembers(spec.owner());
+                                    yield members != null && members.hasMethod("<init>", spec.descriptor());
+                                }
+                                case VIRTUAL, STATIC_CALL ->
+                                    inventory.hasMethodInHierarchy(spec.owner(), spec.member(), spec.descriptor());
+                                case GETTER, SETTER, FIELD ->
+                                    inventory.hasFieldInHierarchy(spec.owner(), spec.member(), spec.descriptor());
+                            };
+                    if (!found) {
+                        final String detail = spec.owner()
+                                + "."
+                                + spec.member()
+                                + (spec.descriptor() != null ? spec.descriptor() : "");
+                        recordMissing(missingByKey, tableName, "bindings." + id, detail, version);
+                    }
+                }
+            }
+        }
+
+        final List<MissingEntry> missingEntries = new ArrayList<>(missingByKey.size());
+        for (final Map.Entry<MissingKey, List<String>> entry : missingByKey.entrySet()) {
+            final MissingKey key = entry.getKey();
+            missingEntries.add(
+                    new MissingEntry(key.tableName(), key.entryKey(), key.className(), List.copyOf(entry.getValue())));
+        }
+        return new VerificationResult(inventoriesByVersion.size(), tablesChecked, 0, List.copyOf(missingEntries));
+    }
+
+    /** Offline schema and version-resolution validation for all declarative {@code host-bindings/*.json} tables. */
+    static VerificationResult verifyHostBindingTablesOffline(
+            final Collection<String> versions, final List<Path> hostBindingTablePaths) throws IOException {
+        final Map<MissingKey, List<String>> missingByKey = new LinkedHashMap<>();
+        int tablesChecked = 0;
+        for (final Path tablePath : hostBindingTablePaths) {
+            final String tableName = tablePath.getFileName().toString();
+            final String baseName = tableName.endsWith(".json")
+                    ? tableName.substring(0, tableName.length() - ".json".length())
+                    : tableName;
+            try {
+                HostBindingTable.parseForTest(baseName, Files.readString(tablePath));
+            } catch (final RuntimeException failure) {
+                recordMissing(missingByKey, tableName, "schema", failure.getMessage(), "<schema>");
+            }
+            tablesChecked++;
+        }
+        final List<MissingEntry> missingEntries = new ArrayList<>(missingByKey.size());
+        for (final Map.Entry<MissingKey, List<String>> entry : missingByKey.entrySet()) {
+            final MissingKey key = entry.getKey();
+            missingEntries.add(
+                    new MissingEntry(key.tableName(), key.entryKey(), key.className(), List.copyOf(entry.getValue())));
+        }
+        return new VerificationResult(versions.size(), tablesChecked, 0, List.copyOf(missingEntries));
     }
 
     /**

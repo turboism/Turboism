@@ -25,12 +25,12 @@ record EditorImageLayers(MethodHandle root, MethodHandle add) {
         if (!resolver.hasAlias(CHILDREN) || !resolver.hasAlias(GROUP) || !resolver.hasAlias(ENTRY)) return null;
         try {
             final var loader = resolver.hostClassLoader();
-            final var image =
-                    HostHandles.load(loader, resolver.verifiedSelector(IMAGE).ownerInternalName());
-            final var group =
-                    HostHandles.load(loader, resolver.verifiedSelector(GROUP).ownerInternalName());
-            final var entry =
-                    HostHandles.load(loader, resolver.verifiedSelector(ENTRY).ownerInternalName());
+            final var image = Class.forName(
+                    HostHandles.toBinaryName(resolver.verifiedSelector(IMAGE).ownerInternalName()), false, loader);
+            final var group = Class.forName(
+                    HostHandles.toBinaryName(resolver.verifiedSelector(GROUP).ownerInternalName()), false, loader);
+            final var entry = Class.forName(
+                    HostHandles.toBinaryName(resolver.verifiedSelector(ENTRY).ownerInternalName()), false, loader);
             final var root = ReflectAccess.publicMethod(image, ROOT);
             final var add = ReflectAccess.publicMethod(root.getReturnType(), ADD, entry, int.class);
             if (!group.isAssignableFrom(root.getReturnType()) || add.getReturnType() != void.class) return null;

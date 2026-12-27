@@ -1,0 +1,54 @@
+{
+  "format": "turboism.host-bindings/v1",
+  "schemaVersion": 1,
+  "supportedSince": "5.3.00",
+  "classes": {
+    "artMeshAlpha": {
+      "default": "com/live2d/cubism/view/palette/inspector/editPalette/ArtMesh_wrapperForInspector$alphaComposition$1"
+    },
+    "partsAlpha": {
+      "default": "com/live2d/cubism/view/palette/inspector/editPalette/Parts_wrapperForInspector$alphaComposition$1"
+    },
+    "aliasAlpha": {
+      "default": "com/live2d/cubism/view/palette/inspector/editPalette/Alias_wrapperForInspector$DrawingSetting$alphaComposition$1"
+    },
+    "artMeshColor": {
+      "default": "com/live2d/cubism/view/palette/inspector/editPalette/ArtMesh_wrapperForInspector"
+    },
+    "partsColor": {
+      "default": "com/live2d/cubism/view/palette/inspector/editPalette/Parts_wrapperForInspector"
+    },
+    "aliasColor": {
+      "default": "com/live2d/cubism/view/palette/inspector/editPalette/Alias_wrapperForInspector$DrawingSetting"
+    },
+    "artMesh": {
+      "default": "com/live2d/cubism/doc/model/drawable/artMesh/CArtMesh"
+    },
+    "part": {
+      "default": "com/live2d/cubism/doc/model/parts/CPart"
+    },
+    "alias": {
+      "default": "com/live2d/cubism/doc/model/alias/CAlias"
+    }
+  },
+  "bindings": {
+    "artMeshSetupShader": {
+      "owner": "@class:artMesh",
+      "kind": "virtual",
+      "member": "setupShader",
+      "descriptor": "(Ljava/util/Map;)V"
+    },
+    "partSetupShader": {
+      "owner": "@class:part",
+      "kind": "virtual",
+      "member": "setupShader",
+      "descriptor": "(Ljava/util/Map;)V"
+    },
+    "aliasSetupShader": {
+      "owner": "@class:alias",
+      "kind": "virtual",
+      "member": "setupShader",
+      "descriptor": "(Ljava/util/Map;)V"
+    }
+  }
+}

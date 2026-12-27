@@ -2,10 +2,8 @@ package dev.turboism.adapter.cubism.optimization.drag;
 
 import dev.turboism.adapter.cubism.optimization.ExternalMutationVersion;
 import dev.turboism.adapter.cubism.optimization.HashMix64;
-import dev.turboism.adapter.cubism.optimization.OptimizationCommonHostNames;
-import dev.turboism.adapter.cubism.optimization.OptimizationMeshHostNames;
-import dev.turboism.core.reflect.HostHandles;
 import dev.turboism.core.runtime.work.FatalErrors;
+import dev.turboism.mapping.verification.HostHandleBinder;
 import java.lang.invoke.MethodHandle;
 import java.lang.invoke.MethodType;
 import java.lang.ref.WeakReference;
@@ -37,35 +35,7 @@ final class DeformerSelectorAccelerator implements AutoCloseable {
 
     private static final String FACTORY_OWNER =
             "com/live2d/cubism/view/palette/inspector/editPalette/ParameterControllable_wrapperForInspector$DeformerSelectorUiFactory";
-    private static final String COMBO_ITEM_OWNER = FACTORY_OWNER + "$DeformerComboBoxItem";
-    private static final String SELECTABLE_OWNER =
-            "com/live2d/cubism/view/palette/inspector/editPalette/ParameterControllable_wrapperForInspector$DeformerSelectable";
-    private static final String WRAP_OWNER =
-            "com/live2d/cubism/view/palette/inspector/editPalette/ParameterControllable_wrapperForInspector";
-    private static final String DOC_OWNER = "com/live2d/cubism/doc/modeling/CModelingDocument";
-    private static final String EDIT_MODE_BASE_OWNER = "com/live2d/cubism/doc/modeling/CModelingEditMode_Base";
-    private static final String EDIT_MODE_OWNER = "com/live2d/cubism/doc/ACEditMode";
-    private static final String UNDO_MANAGER_OWNER = "com/live2d/undo/CUndoManager";
-    private static final String GROUP_UNDO_OWNER = "com/live2d/undo/GroupUndo";
-    private static final String MODEL_OWNER = "com/live2d/cubism/doc/model/CModel";
-    private static final String MODEL_SOURCE_OWNER = "com/live2d/cubism/doc/model/CModelSource";
-    private static final String DEFORMER_OWNER = "com/live2d/cubism/doc/model/deformer/ACDeformer";
-    private static final String DEFORMER_SOURCE_OWNER = "com/live2d/cubism/doc/model/deformer/ACDeformerSource";
-    private static final String CONTROLLABLE_OWNER = "com/live2d/cubism/doc/model/ACParameterControllable";
-    private static final String CONTROLLABLE_SOURCE_OWNER = "com/live2d/cubism/doc/model/ACParameterControllableSource";
-    private static final String PART_SOURCE_OWNER = "com/live2d/cubism/doc/model/parts/CPartSource";
-    private static final String ID_OWNER = OptimizationMeshHostNames.ID_OWNER;
-    private static final String DEFORMER_GUID_OWNER = "com/live2d/type/CDeformerGuid";
-    private static final String DEFORMER_GUID_COMPANION_OWNER =
-            OptimizationCommonHostNames.DEFORMER_GUID_COMPANION_OWNER;
-    private static final String COMBO_OWNER = "com/live2d/ui/control/CComboBox";
-    private static final String COMBO_MODEL_OWNER = OptimizationMeshHostNames.COMBO_MODEL_OWNER;
-    private static final String SWING_COMBO_OWNER = OptimizationMeshHostNames.SWING_COMBO_OWNER;
-    private static final String INSPECTOR_OWNER = "com/live2d/inspector/simpleInspectors/CInspector_CInspectableObject";
-    private static final String INSPECTOR_LOCK_OWNER = OptimizationMeshHostNames.INSPECTOR_LOCK_OWNER;
-    private static final String APP_SETTING_OWNER = "com/live2d/cubism/setting/AppSetting";
-    private static final String DEFORMER_SETTING_OWNER = "com/live2d/cubism/setting/AppSetting$Deformer";
-
+    private static final String BINDING_TABLE = "deformer-selector-accelerator";
     private static final String ROOT_DISPLAY_INDENT = "";
     private static final String INITIAL_TREE_INDENT = " ";
     private static final String TREE_INDENT_STEP = " ";
@@ -130,13 +100,7 @@ final class DeformerSelectorAccelerator implements AutoCloseable {
         if (loader == null) {
             return false;
         }
-        try {
-            final Class<?> docCls = HostHandles.load(loader, DOC_OWNER);
-            return EditStateHandles.resolve(loader, docCls) != null;
-        } catch (final ReflectiveOperationException | LinkageError failure) {
-            FatalErrors.rethrowIfFatal(failure);
-            return false;
-        }
+        return EditStateHandles.resolve(HostHandleBinder.forLoader(BINDING_TABLE, loader)) != null;
     }
 
     /**
@@ -488,8 +452,9 @@ final class DeformerSelectorAccelerator implements AutoCloseable {
         if (inspector == null) {
             return;
         }
-        final boolean baseEditable = (boolean) handles.inspectorIsEnabled.invokeExact(inspector)
-                && (boolean) handles.inspectorIsEditable.invokeExact(inspector);
+        final boolean inspectorEnabled =
+                handles.inspectorIsEnabled == null || (boolean) handles.inspectorIsEnabled.invokeExact(inspector);
+        final boolean baseEditable = inspectorEnabled && (boolean) handles.inspectorIsEditable.invokeExact(inspector);
         final boolean formAnimLocked;
         if ((boolean) handles.inspectorGetFormAnimationLock.invokeExact(inspector)) {
             final Object lockSingleton = (Object) handles.inspectorLockInstanceGetter.invokeExact();
@@ -714,27 +679,21 @@ final class DeformerSelectorAccelerator implements AutoCloseable {
             MethodHandle undoManagerGetCurrentPos,
             MethodHandle undoManagerGetUndoList) {
 
-        private static EditStateHandles resolve(final ClassLoader loader, final Class<?> docCls) {
+        private static EditStateHandles resolve(final HostHandleBinder binder) {
             try {
-                final Class<?> editModeCls = HostHandles.load(loader, EDIT_MODE_OWNER);
-                final Class<?> undoManagerCls = HostHandles.load(loader, UNDO_MANAGER_OWNER);
-                HostHandles.load(loader, GROUP_UNDO_OWNER);
-                final MethodHandle docGetCurrentEditMode = HostHandles.virtual(
-                        docCls, "getCurrentEditMode", "()L" + EDIT_MODE_BASE_OWNER + ";", OBJ_TO_OBJ);
-                final MethodHandle editModeIsEditing =
-                        HostHandles.virtual(editModeCls, "isEditing", "()Z", OBJ_TO_BOOL);
-                final MethodHandle editModeGetCurrentUndo =
-                        HostHandles.virtual(editModeCls, "getCurrentUndo", "()L" + GROUP_UNDO_OWNER + ";", OBJ_TO_OBJ);
+                final Class<?> editModeCls = binder.loadClass("editMode");
+                binder.loadClass("undoManager");
+                binder.loadClass("groupUndo");
+                final MethodHandle docGetCurrentEditMode = binder.virtual("docGetCurrentEditMode", OBJ_TO_OBJ);
+                final MethodHandle editModeIsEditing = binder.virtual("editModeIsEditing", OBJ_TO_BOOL);
+                final MethodHandle editModeGetCurrentUndo = binder.virtual("editModeGetCurrentUndo", OBJ_TO_OBJ);
                 final MethodHandle editModeGetLastModifiedTimeMs =
-                        HostHandles.virtual(editModeCls, "getLastModifiedTimeMs", "()J", OBJ_TO_LONG);
-                final MethodHandle editModeGetUndoManager = HostHandles.virtual(
-                        editModeCls, "getUndoManager", "()L" + UNDO_MANAGER_OWNER + ";", OBJ_TO_OBJ);
-                final MethodHandle editModeGetLinkedUndoManager = HostHandles.virtual(
-                        editModeCls, "getLinkedUndoManager", "()L" + UNDO_MANAGER_OWNER + ";", OBJ_TO_OBJ);
-                final MethodHandle undoManagerGetCurrentPos =
-                        HostHandles.virtual(undoManagerCls, "getCurrentPos", "()I", OBJ_TO_INT);
-                final MethodHandle undoManagerGetUndoList =
-                        HostHandles.virtual(undoManagerCls, "getUndoList", "()Ljava/util/List;", OBJ_TO_OBJ);
+                        binder.virtual("editModeGetLastModifiedTimeMs", OBJ_TO_LONG);
+                final MethodHandle editModeGetUndoManager = binder.virtual("editModeGetUndoManager", OBJ_TO_OBJ);
+                final MethodHandle editModeGetLinkedUndoManager =
+                        binder.virtual("editModeGetLinkedUndoManager", OBJ_TO_OBJ);
+                final MethodHandle undoManagerGetCurrentPos = binder.virtual("undoManagerGetCurrentPos", OBJ_TO_INT);
+                final MethodHandle undoManagerGetUndoList = binder.virtual("undoManagerGetUndoList", OBJ_TO_OBJ);
                 return new EditStateHandles(
                         editModeCls,
                         docGetCurrentEditMode,
@@ -792,93 +751,47 @@ final class DeformerSelectorAccelerator implements AutoCloseable {
             EditStateHandles editState) {
 
         private static Handles resolve(final ClassLoader loader) throws ReflectiveOperationException {
-            final Class<?> factoryCls = HostHandles.load(loader, FACTORY_OWNER);
-            final Class<?> comboItemCls = HostHandles.load(loader, COMBO_ITEM_OWNER);
-            final Class<?> selectableCls = HostHandles.load(loader, SELECTABLE_OWNER);
-            final Class<?> wrapCls = HostHandles.load(loader, WRAP_OWNER);
-            final Class<?> docCls = HostHandles.load(loader, DOC_OWNER);
-            final Class<?> modelCls = HostHandles.load(loader, MODEL_OWNER);
-            final Class<?> deformerCls = HostHandles.load(loader, DEFORMER_OWNER);
-            final Class<?> controllableCls = HostHandles.load(loader, CONTROLLABLE_OWNER);
-            final Class<?> controllableSrcCls = HostHandles.load(loader, CONTROLLABLE_SOURCE_OWNER);
-            final Class<?> idCls = HostHandles.load(loader, ID_OWNER);
-            final Class<?> guidCls = HostHandles.load(loader, DEFORMER_GUID_OWNER);
-            final Class<?> guidCompCls = HostHandles.load(loader, DEFORMER_GUID_COMPANION_OWNER);
-            final Class<?> comboCls = HostHandles.load(loader, COMBO_OWNER);
-            final Class<?> comboModelCls = HostHandles.load(loader, COMBO_MODEL_OWNER);
-            final Class<?> inspectorCls = HostHandles.load(loader, INSPECTOR_OWNER);
+            final HostHandleBinder binder = HostHandleBinder.forLoader(BINDING_TABLE, loader);
+            final Class<?> factoryCls = binder.loadClass("factory");
+            final Class<?> comboModelCls = binder.loadClass("comboModel");
 
-            final MethodHandle factoryGetValues =
-                    HostHandles.virtual(factoryCls, "getValues", "()Ljava/util/List;", OBJ_TO_OBJ);
-            final MethodHandle factoryGetInspector =
-                    HostHandles.virtual(factoryCls, "getInspector", "()L" + INSPECTOR_OWNER + ";", OBJ_TO_OBJ);
-            final MethodHandle factoryGetCombo =
-                    HostHandles.virtual(factoryCls, "getCombo", "()L" + COMBO_OWNER + ";", OBJ_TO_OBJ);
-            final MethodHandle selectableGetWrap =
-                    HostHandles.virtual(selectableCls, "getWrap", "()L" + WRAP_OWNER + ";", OBJ_TO_OBJ);
-            final MethodHandle wrapGetDoc = HostHandles.virtual(wrapCls, "getDoc", "()L" + DOC_OWNER + ";", OBJ_TO_OBJ);
-            final MethodHandle wrapGetModel =
-                    HostHandles.virtual(wrapCls, "getModel", "()L" + MODEL_OWNER + ";", OBJ_TO_OBJ);
-            final MethodHandle wrapGetObj =
-                    HostHandles.virtual(wrapCls, "getObj", "()L" + CONTROLLABLE_OWNER + ";", OBJ_TO_OBJ);
-            final MethodHandle docGetModelSource =
-                    HostHandles.virtual(docCls, "getModelSource", "()L" + MODEL_SOURCE_OWNER + ";", OBJ_TO_OBJ);
-            final MethodHandle modelGetAllDeformers =
-                    HostHandles.virtual(modelCls, "getAllDeformers", "()Ljava/util/List;", OBJ_TO_OBJ);
-            final MethodHandle objGetSource = HostHandles.virtual(
-                    controllableCls, "getSource", "()L" + CONTROLLABLE_SOURCE_OWNER + ";", OBJ_TO_OBJ);
-            final MethodHandle sourceGetTargetDeformerGuid = HostHandles.virtual(
-                    controllableSrcCls, "getTargetDeformerGuid", "()L" + DEFORMER_GUID_OWNER + ";", OBJ_TO_OBJ);
-            final MethodHandle sourceGetLocalName =
-                    HostHandles.virtual(controllableSrcCls, "getLocalName", "()Ljava/lang/String;", OBJ_TO_OBJ);
-            final MethodHandle sourceGetId = HostHandles.virtual(
-                    controllableSrcCls,
-                    "getId",
-                    "()Lcom/live2d/cubism/doc/model/id/CParameterControllableId;",
-                    OBJ_TO_OBJ);
-            final MethodHandle sourceGetParent =
-                    HostHandles.virtual(controllableSrcCls, "getParent", "()L" + PART_SOURCE_OWNER + ";", OBJ_TO_OBJ);
-            final MethodHandle idGetIdString =
-                    HostHandles.virtual(idCls, "getIdString", "()Ljava/lang/String;", OBJ_TO_OBJ);
-            final MethodHandle deformerGetGuid =
-                    HostHandles.virtual(deformerCls, "getGuid", "()L" + DEFORMER_GUID_OWNER + ";", OBJ_TO_OBJ);
-            final MethodHandle deformerGetTargetDeformerGuid = HostHandles.virtual(
-                    deformerCls, "getTargetDeformerGuid", "()L" + DEFORMER_GUID_OWNER + ";", OBJ_TO_OBJ);
-            final MethodHandle deformerGetSource =
-                    HostHandles.virtual(deformerCls, "getSource", "()L" + DEFORMER_SOURCE_OWNER + ";", OBJ_TO_OBJ);
-            final MethodHandle comboGetJComboBox =
-                    HostHandles.virtual(comboCls, "getJComboBox", "()L" + SWING_COMBO_OWNER + ";", OBJ_TO_OBJ);
-            final MethodHandle comboSetModel =
-                    HostHandles.virtual(comboCls, "setModel", "(L" + COMBO_MODEL_OWNER + ";)V", OBJ_OBJ_TO_VOID);
-            final MethodHandle comboSetSelectedItem =
-                    HostHandles.virtual(comboCls, "setSelectedItem", "(Ljava/lang/Object;)V", OBJ_OBJ_TO_VOID);
-            final MethodHandle comboSetEnabled = HostHandles.virtual(comboCls, "setEnabled", "(Z)V", OBJ_BOOL_TO_VOID);
-            final MethodHandle comboModelCtor = HostHandles.construct(comboModelCls, "(Ljava/util/List;)V", OBJ_TO_OBJ);
-            final MethodHandle comboItemCtor = HostHandles.construct(
-                    comboItemCls, "(L" + DEFORMER_SOURCE_OWNER + ";Ljava/lang/String;)V", OBJ_STR_TO_OBJ);
-            final MethodHandle guidCompanionField =
-                    HostHandles.getter(guidCls, "Companion", "L" + DEFORMER_GUID_COMPANION_OWNER + ";", STATIC_TO_OBJ);
-            final MethodHandle guidRootAccessor = HostHandles.virtual(
-                    guidCompCls,
-                    OptimizationCommonHostNames.GUID_ROOT_ACCESSOR,
-                    "()L" + DEFORMER_GUID_OWNER + ";",
-                    OBJ_TO_OBJ);
-            final MethodHandle inspectorIsEnabled = HostHandles.virtual(inspectorCls, "isEnabled", "()Z", OBJ_TO_BOOL);
-            final MethodHandle inspectorIsEditable =
-                    HostHandles.virtual(inspectorCls, "isEditable", "()Z", OBJ_TO_BOOL);
+            final MethodHandle factoryGetValues = binder.virtual("factoryGetValues", OBJ_TO_OBJ);
+            final MethodHandle factoryGetInspector = binder.virtual("factoryGetInspector", OBJ_TO_OBJ);
+            final MethodHandle factoryGetCombo = binder.virtual("factoryGetCombo", OBJ_TO_OBJ);
+            final MethodHandle selectableGetWrap = binder.virtual("selectableGetWrap", OBJ_TO_OBJ);
+            final MethodHandle wrapGetDoc = binder.virtual("wrapGetDoc", OBJ_TO_OBJ);
+            final MethodHandle wrapGetModel = binder.virtual("wrapGetModel", OBJ_TO_OBJ);
+            final MethodHandle wrapGetObj = binder.virtual("wrapGetObj", OBJ_TO_OBJ);
+            final MethodHandle docGetModelSource = binder.virtual("docGetModelSource", OBJ_TO_OBJ);
+            final MethodHandle modelGetAllDeformers = binder.virtual("modelGetAllDeformers", OBJ_TO_OBJ);
+            final MethodHandle objGetSource = binder.virtual("objGetSource", OBJ_TO_OBJ);
+            final MethodHandle sourceGetTargetDeformerGuid = binder.virtual("sourceGetTargetDeformerGuid", OBJ_TO_OBJ);
+            final MethodHandle sourceGetLocalName = binder.virtual("sourceGetLocalName", OBJ_TO_OBJ);
+            final MethodHandle sourceGetId = binder.virtual("sourceGetId", OBJ_TO_OBJ);
+            final MethodHandle sourceGetParent = binder.virtual("sourceGetParent", OBJ_TO_OBJ);
+            final MethodHandle idGetIdString = binder.virtual("idGetIdString", OBJ_TO_OBJ);
+            final MethodHandle deformerGetGuid = binder.virtual("deformerGetGuid", OBJ_TO_OBJ);
+            final MethodHandle deformerGetTargetDeformerGuid =
+                    binder.virtual("deformerGetTargetDeformerGuid", OBJ_TO_OBJ);
+            final MethodHandle deformerGetSource = binder.virtual("deformerGetSource", OBJ_TO_OBJ);
+            final MethodHandle comboGetJComboBox = binder.virtual("comboGetJComboBox", OBJ_TO_OBJ);
+            final MethodHandle comboSetModel = binder.virtual("comboSetModel", OBJ_OBJ_TO_VOID);
+            final MethodHandle comboSetSelectedItem = binder.virtual("comboSetSelectedItem", OBJ_OBJ_TO_VOID);
+            final MethodHandle comboSetEnabled = binder.virtual("comboSetEnabled", OBJ_BOOL_TO_VOID);
+            final MethodHandle comboModelCtor = binder.construct("comboModelCtor", OBJ_TO_OBJ);
+            final MethodHandle comboItemCtor = binder.construct("comboItemCtor", OBJ_STR_TO_OBJ);
+            final MethodHandle guidCompanionField = binder.getter("guidCompanionField", STATIC_TO_OBJ);
+            final MethodHandle guidRootAccessor = binder.virtual("guidRootAccessor", OBJ_TO_OBJ);
+            final MethodHandle inspectorIsEnabled = binder.optionalVirtual("inspectorIsEnabled", OBJ_TO_BOOL);
+            final MethodHandle inspectorIsEditable = binder.virtual("inspectorIsEditable", OBJ_TO_BOOL);
 
             MethodHandle appSettingInstanceGetter = null;
             MethodHandle appSettingGetDeformer = null;
             MethodHandle deformerSettingShowPartName = null;
             try {
-                final Class<?> appSettingCls = HostHandles.load(loader, APP_SETTING_OWNER);
-                final Class<?> deformerSettingCls = HostHandles.load(loader, DEFORMER_SETTING_OWNER);
-                appSettingInstanceGetter =
-                        HostHandles.getter(appSettingCls, "INSTANCE", "L" + APP_SETTING_OWNER + ";", STATIC_TO_OBJ);
-                appSettingGetDeformer = HostHandles.virtual(
-                        appSettingCls, "getDeformer", "()L" + DEFORMER_SETTING_OWNER + ";", OBJ_TO_OBJ);
-                deformerSettingShowPartName =
-                        HostHandles.virtual(deformerSettingCls, "getShowPartNameOfDeformer", "()Z", OBJ_TO_BOOL);
+                appSettingInstanceGetter = binder.optionalGetter("appSettingInstanceGetter", STATIC_TO_OBJ);
+                appSettingGetDeformer = binder.optionalVirtual("appSettingGetDeformer", OBJ_TO_OBJ);
+                deformerSettingShowPartName = binder.optionalVirtual("deformerSettingShowPartName", OBJ_TO_BOOL);
             } catch (final ReflectiveOperationException | LinkageError failure) {
                 FatalErrors.rethrowIfFatal(failure);
                 appSettingInstanceGetter = null;
@@ -890,16 +803,9 @@ final class DeformerSelectorAccelerator implements AutoCloseable {
             MethodHandle inspectorLockInstanceGetter = null;
             MethodHandle inspectorLockActiveAccessor = null;
             try {
-                final Class<?> lockCls = HostHandles.load(loader, INSPECTOR_LOCK_OWNER);
-                inspectorGetFormAnimationLock =
-                        HostHandles.virtual(inspectorCls, "getFormAnimationLock", "()Z", OBJ_TO_BOOL);
-                inspectorLockInstanceGetter = HostHandles.getter(
-                        lockCls,
-                        OptimizationCommonHostNames.INSPECTOR_LOCK_INSTANCE_GETTER,
-                        "L" + INSPECTOR_LOCK_OWNER + ";",
-                        STATIC_TO_OBJ);
-                inspectorLockActiveAccessor = HostHandles.virtual(
-                        lockCls, OptimizationCommonHostNames.INSPECTOR_LOCK_ACTIVE_ACCESSOR, "()Z", OBJ_TO_BOOL);
+                inspectorGetFormAnimationLock = binder.optionalVirtual("inspectorGetFormAnimationLock", OBJ_TO_BOOL);
+                inspectorLockInstanceGetter = binder.optionalGetter("inspectorLockInstanceGetter", STATIC_TO_OBJ);
+                inspectorLockActiveAccessor = binder.optionalVirtual("inspectorLockActiveAccessor", OBJ_TO_BOOL);
             } catch (final ReflectiveOperationException | LinkageError failure) {
                 FatalErrors.rethrowIfFatal(failure);
                 inspectorGetFormAnimationLock = null;
@@ -907,7 +813,7 @@ final class DeformerSelectorAccelerator implements AutoCloseable {
                 inspectorLockActiveAccessor = null;
             }
 
-            final EditStateHandles editState = EditStateHandles.resolve(loader, docCls);
+            final EditStateHandles editState = EditStateHandles.resolve(binder);
 
             return new Handles(
                     factoryCls,

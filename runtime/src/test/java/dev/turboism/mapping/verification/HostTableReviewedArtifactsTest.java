@@ -61,6 +61,33 @@ final class HostTableReviewedArtifactsTest {
     }
 
     @Test
+    void everyDeclarativeHostBindingTableMatchesEveryReviewedCubismJar() throws Exception {
+        final Map<String, HostTableJarVerifier.JarInventory> inventoriesByVersion = loadReviewedInventories();
+        try {
+            final Path projectRoot = EditorSelectorContractTestPaths.projectRoot();
+            final Path hostBindingsDir =
+                    projectRoot.resolve("runtime/src/main/resources/dev/turboism/mapping/host-bindings");
+            assertTrue(Files.isDirectory(hostBindingsDir), "Missing host-bindings directory: " + hostBindingsDir);
+
+            final List<Path> bindingTables;
+            try (Stream<Path> stream = Files.list(hostBindingsDir)) {
+                bindingTables = stream.filter(p -> p.getFileName().toString().endsWith(".json"))
+                        .sorted()
+                        .toList();
+            }
+            assertTrue(!bindingTables.isEmpty(), "Expected host-bindings JSON tables under " + hostBindingsDir);
+
+            final HostTableJarVerifier.VerificationResult result =
+                    HostTableJarVerifier.verifyHostBindingTables(inventoriesByVersion, bindingTables);
+            assertTrue(result.isSuccess(), result.formatFailureSummary());
+            assertEquals(ReviewedHostArtifacts.all().size(), result.versionsChecked());
+            assertEquals(bindingTables.size(), result.tablesChecked());
+        } finally {
+            closeAll(inventoriesByVersion);
+        }
+    }
+
+    @Test
     void everyBytecodeContractMatchesReviewedCubismJarsAndCoverageBaseline() throws Exception {
         final Map<String, HostTableJarVerifier.JarInventory> inventoriesByVersion = loadReviewedInventories();
         try {

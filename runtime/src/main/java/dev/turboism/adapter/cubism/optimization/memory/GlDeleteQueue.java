@@ -6,6 +6,7 @@ import dev.turboism.core.reflect.HostHandles;
 import dev.turboism.core.reflect.ReflectAccess;
 import dev.turboism.core.reflect.ReflectCaches;
 import dev.turboism.core.runtime.work.FatalErrors;
+import dev.turboism.mapping.verification.HostHandleBinder;
 import java.lang.invoke.MethodHandle;
 import java.lang.invoke.MethodType;
 import java.lang.ref.Cleaner;
@@ -40,25 +41,8 @@ final class GlDeleteQueue {
     private static final int SCRATCH_RETAIN_CAP = 8192;
     private static final int MAX_SUBTREE_DEPTH = 8;
     private static final int MAX_OBJECT_GRAPH_DEPTH = 6;
-    private static final String INT_DESCRIPTOR = "I";
+    private static final String HOST_BINDINGS = "gl-delete-queue";
     private static final MethodType OBJECT_INT_GETTER = MethodType.methodType(int.class, Object.class);
-
-    private static final String GL_INTERFACE = "com/jogamp/opengl/GL";
-    private static final String GL2ES2_INTERFACE = "com/jogamp/opengl/GL2ES2";
-    private static final String GL3_INTERFACE = "com/jogamp/opengl/GL3";
-    private static final String GL_CONTEXT_CLASS = "com/jogamp/opengl/GLContext";
-    private static final String GL_AUTO_DRAWABLE_INTERFACE = "com/jogamp/opengl/GLAutoDrawable";
-    private static final String G_ENTITY_CLASS = MemoryLeakMitigationTarget.G_ENTITY_OWNER;
-    private static final String ENTITIES_CLASS = MemoryLeakMitigationTarget.ENTITIES_OWNER;
-    private static final String COMPONENTS_CLASS = "com/live2d/graphics3d/entity/Components";
-    private static final String G_TEXTURE_CLASS = MemoryLeakMitigationTarget.G_TEXTURE_OWNER;
-    private static final String G_TEXTURE_2D_CLASS = MemoryLeakMitigationTarget.G_TEXTURE_2D_OWNER;
-    private static final String G_MESH_RENDERER_CLASS = MemoryLeakMitigationTarget.G_MESH_RENDERER_OWNER;
-    private static final String MESH_CONTAINER_CLASS = "com/live2d/graphics3d/component/GMeshContainer";
-    private static final String RENDER_TEXTURE_CLASS = OptimizationPersistenceHostNames.RENDER_TEXTURE_CLASS;
-    private static final String LINE_RENDERER_CLASS = MemoryLeakMitigationTarget.G_LINE_RENDERER_OWNER;
-    private static final String POINT_RENDERER_CLASS = MemoryLeakMitigationTarget.G_POINT_RENDERER_OWNER;
-    private static final String GROUP_RENDERER_CLASS = MemoryLeakMitigationTarget.G_GROUP_RENDERER_OWNER;
 
     private final AtomicBoolean closed = new AtomicBoolean(false);
     private final AtomicInteger pendingQueueCount = new AtomicInteger(0);
@@ -152,83 +136,43 @@ final class GlDeleteQueue {
         Objects.requireNonNull(target, "target");
         stats.set(Objects.requireNonNull(recorder, "recorder"));
 
-        bufferBaseClass = HostHandles.load(loader, MemoryLeakMitigationTarget.GL_BUFFER_BASE_OWNER);
-        bufGetGl = HostHandles.virtual(
-                bufferBaseClass,
-                OptimizationPersistenceHostNames.BUF_GET_GL,
-                "()L" + GL2ES2_INTERFACE + ";",
-                MethodType.methodType(Object.class, Object.class));
-        bufSetGl = HostHandles.virtual(
-                bufferBaseClass,
-                OptimizationPersistenceHostNames.BUF_SET_GL,
-                "(L" + GL2ES2_INTERFACE + ";)V",
-                MethodType.methodType(void.class, Object.class, Object.class));
-        bufGetIntBuffer = HostHandles.virtual(
-                bufferBaseClass,
-                OptimizationPersistenceHostNames.BUF_GET_INT_BUFFER,
-                "()Ljava/nio/IntBuffer;",
-                MethodType.methodType(IntBuffer.class, Object.class));
-        bufSetReinit = HostHandles.virtual(
-                bufferBaseClass,
-                OptimizationPersistenceHostNames.BUF_SET_REINIT,
-                "(Z)V",
-                MethodType.methodType(void.class, Object.class, boolean.class));
-        bufSetDirty = HostHandles.virtual(
-                bufferBaseClass,
-                OptimizationPersistenceHostNames.BUF_SET_DIRTY,
-                "(Z)V",
-                MethodType.methodType(void.class, Object.class, boolean.class));
+        final HostHandleBinder binder = HostHandleBinder.forVersion(HOST_BINDINGS, target.version(), loader);
 
-        entityClass = HostHandles.load(loader, G_ENTITY_CLASS);
-        entitiesClass = HostHandles.load(loader, ENTITIES_CLASS);
-        componentsClass = HostHandles.load(loader, COMPONENTS_CLASS);
-        entityGetChildren = HostHandles.virtual(
-                entityClass,
-                "getChildren",
-                "()Lcom/live2d/graphics3d/entity/Entities;",
-                MethodType.methodType(Object.class, Object.class));
-        entityGetComponents = HostHandles.virtual(
-                entityClass,
-                "getComponents",
-                "()Lcom/live2d/graphics3d/entity/Components;",
-                MethodType.methodType(Object.class, Object.class));
-        entitiesGetList = resolveOptionalListGetter(entitiesClass, "getList");
+        bufferBaseClass = binder.loadClass("bufferBase");
+        bufGetGl = binder.virtual("bufGetGl", MethodType.methodType(Object.class, Object.class));
+        bufSetGl = binder.virtual("bufSetGl", MethodType.methodType(void.class, Object.class, Object.class));
+        bufGetIntBuffer = binder.virtual("bufGetIntBuffer", MethodType.methodType(IntBuffer.class, Object.class));
+        bufSetReinit = binder.virtual("bufSetReinit", MethodType.methodType(void.class, Object.class, boolean.class));
+        bufSetDirty = binder.virtual("bufSetDirty", MethodType.methodType(void.class, Object.class, boolean.class));
+
+        entityClass = binder.loadClass("entity");
+        entitiesClass = binder.loadClass("entities");
+        componentsClass = binder.loadClass("components");
+        entityGetChildren = binder.virtual("entityGetChildren", MethodType.methodType(Object.class, Object.class));
+        entityGetComponents = binder.virtual("entityGetComponents", MethodType.methodType(Object.class, Object.class));
+        entitiesGetList = binder.optionalVirtual("entitiesGetList", MethodType.methodType(List.class, Object.class));
         componentsGetList =
-                resolveOptionalListGetter(componentsClass, OptimizationPersistenceHostNames.COMPONENTS_GET_LIST);
-        final Class<?> meshRendererClass = HostHandles.load(loader, G_MESH_RENDERER_CLASS);
-        meshRendererGetContainer = HostHandles.virtual(
-                meshRendererClass,
-                "getMeshContainer",
-                "()L" + MESH_CONTAINER_CLASS + ";",
-                MethodType.methodType(Object.class, Object.class));
-        final Class<?> containerClass = HostHandles.load(loader, MESH_CONTAINER_CLASS);
-        containerGetMesh = HostHandles.virtual(
-                containerClass,
-                "getMesh",
-                "()L" + RENDER_TEXTURE_CLASS + ";",
-                MethodType.methodType(Object.class, Object.class));
+                binder.optionalVirtual("componentsGetList", MethodType.methodType(List.class, Object.class));
+        meshRendererGetContainer =
+                binder.virtual("meshRendererGetContainer", MethodType.methodType(Object.class, Object.class));
+        containerGetMesh = binder.virtual("containerGetMesh", MethodType.methodType(Object.class, Object.class));
 
-        final Class<?> gTexClass = HostHandles.load(loader, G_TEXTURE_CLASS);
-        texNameField = HostHandles.field(gTexClass, "glTextureName");
-        samplerNameField = HostHandles.field(gTexClass, "glSamplerName");
-        texNameIntGetter = HostHandles.getter(gTexClass, "glTextureName", INT_DESCRIPTOR, OBJECT_INT_GETTER);
-        samplerNameIntGetter = HostHandles.getter(gTexClass, "glSamplerName", INT_DESCRIPTOR, OBJECT_INT_GETTER);
-        reinitTexField = HostHandles.field(gTexClass, "reinitTextureLater");
-        reinitSamplerField = HostHandles.field(gTexClass, "reinitSamplerLater");
-        final Class<?> gTex2dClass = HostHandles.load(loader, G_TEXTURE_2D_CLASS);
-        texture2dClass = gTex2dClass;
-        initializedGlField = HostHandles.field(gTex2dClass, "initializedGl");
-        preBufferField = HostHandles.field(gTex2dClass, "_preBuffer");
-        srcImageResourceField = HostHandles.field(gTex2dClass, "srcImageResource");
+        texNameField = binder.field("texNameField");
+        samplerNameField = binder.field("samplerNameField");
+        texNameIntGetter = binder.getter("texNameIntGetter", OBJECT_INT_GETTER);
+        samplerNameIntGetter = binder.getter("samplerNameIntGetter", OBJECT_INT_GETTER);
+        reinitTexField = binder.field("reinitTexField");
+        reinitSamplerField = binder.field("reinitSamplerField");
+        texture2dClass = binder.loadClass("gTexture2D");
+        initializedGlField = binder.field("initializedGlField");
+        preBufferField = binder.field("preBufferField");
+        srcImageResourceField = binder.field("srcImageResourceField");
 
-        final Class<?> renderingClass = HostHandles.load(loader, target.renderingCacheOwner());
         Object lockObj;
         Map<?, ?> mapObj;
         try {
-            lockObj = HostHandles.field(renderingClass, MemoryLeakMitigationTarget.RENDERING_CACHE_LOCK_FIELD)
-                    .get(null);
-            mapObj = (Map<?, ?>) HostHandles.field(renderingClass, MemoryLeakMitigationTarget.RENDERING_CACHE_MAP_FIELD)
-                    .get(null);
+            lockObj = binder.field("renderingCacheLock").get(null);
+            mapObj = (Map<?, ?>) binder.field("renderingCacheMap").get(null);
         } catch (final Throwable failure) {
             FatalErrors.rethrowIfFatal(failure);
             throw new ReflectiveOperationException("Cannot open rendering cache lock/map", failure);
@@ -236,58 +180,31 @@ final class GlDeleteQueue {
         renderingLock = lockObj;
         renderingMap = mapObj;
 
-        final Class<?> wrapperClass = HostHandles.load(loader, MemoryLeakMitigationTarget.GL_WRAPPER_OWNER);
-        wrapperCallbacksField =
-                HostHandles.field(wrapperClass, OptimizationPersistenceHostNames.WRAPPER_CALLBACKS_FIELD);
-        wrapperImageField = HostHandles.field(wrapperClass, OptimizationPersistenceHostNames.WRAPPER_IMAGE_FIELD);
+        wrapperCallbacksField = binder.field("wrapperCallbacksField");
+        wrapperImageField = binder.field("wrapperImageField");
 
-        final Class<?> drawableIf = HostHandles.load(loader, GL_AUTO_DRAWABLE_INTERFACE);
-        final Class<?> glIf = HostHandles.load(loader, GL_INTERFACE);
-        final Class<?> gl2es2If = HostHandles.load(loader, GL2ES2_INTERFACE);
-        final Class<?> gl3If = HostHandles.load(loader, GL3_INTERFACE);
-        final Class<?> glCtxClass = HostHandles.load(loader, GL_CONTEXT_CLASS);
-
-        drawableGetGl = HostHandles.virtual(
-                drawableIf, "getGL", "()L" + GL_INTERFACE + ";", MethodType.methodType(Object.class, Object.class));
-        glGetContext = HostHandles.virtual(
-                glIf, "getContext", "()L" + GL_CONTEXT_CLASS + ";", MethodType.methodType(Object.class, Object.class));
-        glGetRootGl = HostHandles.virtual(
-                glIf, "getRootGL", "()L" + GL_INTERFACE + ";", MethodType.methodType(Object.class, Object.class));
-        glIsGl3 = HostHandles.virtual(glIf, "isGL3", "()Z", MethodType.methodType(boolean.class, Object.class));
-        glGetGl3 = HostHandles.virtual(
-                glIf, "getGL3", "()L" + GL3_INTERFACE + ";", MethodType.methodType(Object.class, Object.class));
-        contextGetCurrent = HostHandles.staticCall(
-                glCtxClass, "getCurrent", "()L" + GL_CONTEXT_CLASS + ";", MethodType.methodType(Object.class));
-        contextIsCreated =
-                HostHandles.virtual(glCtxClass, "isCreated", "()Z", MethodType.methodType(boolean.class, Object.class));
-        contextIsShared =
-                findOptionalVirtual(glCtxClass, "isShared", MethodType.methodType(boolean.class), boolean.class);
+        drawableGetGl = binder.virtual("drawableGetGl", MethodType.methodType(Object.class, Object.class));
+        glGetContext = binder.virtual("glGetContext", MethodType.methodType(Object.class, Object.class));
+        glGetRootGl = binder.virtual("glGetRootGl", MethodType.methodType(Object.class, Object.class));
+        glIsGl3 = binder.virtual("glIsGl3", MethodType.methodType(boolean.class, Object.class));
+        glGetGl3 = binder.virtual("glGetGl3", MethodType.methodType(Object.class, Object.class));
+        contextGetCurrent = binder.staticCall("contextGetCurrent", MethodType.methodType(Object.class));
+        contextIsCreated = binder.virtual("contextIsCreated", MethodType.methodType(boolean.class, Object.class));
+        contextIsShared = binder.optionalVirtual("contextIsShared", MethodType.methodType(boolean.class, Object.class));
         contextSharedMaster =
-                findOptionalVirtual(glCtxClass, "getSharedMaster", MethodType.methodType(glCtxClass), Object.class);
+                binder.optionalVirtual("contextSharedMaster", MethodType.methodType(Object.class, Object.class));
         contextCreatedShares =
-                findOptionalVirtual(glCtxClass, "getCreatedShares", MethodType.methodType(List.class), Object.class);
+                binder.optionalVirtual("contextCreatedShares", MethodType.methodType(Object.class, Object.class));
         contextDestroyedShares =
-                findOptionalVirtual(glCtxClass, "getDestroyedShares", MethodType.methodType(List.class), Object.class);
-        glDeleteBuffersArray = HostHandles.virtual(
-                gl2es2If,
-                "glDeleteBuffers",
-                "(I[II)V",
-                MethodType.methodType(void.class, Object.class, int.class, int[].class, int.class));
-        glGenBuffersArray = HostHandles.virtual(
-                gl2es2If,
-                "glGenBuffers",
-                "(I[II)V",
-                MethodType.methodType(void.class, Object.class, int.class, int[].class, int.class));
-        glDeleteTexturesArray = HostHandles.virtual(
-                glIf,
-                "glDeleteTextures",
-                "(I[II)V",
-                MethodType.methodType(void.class, Object.class, int.class, int[].class, int.class));
-        glDeleteSamplersArray = HostHandles.virtual(
-                gl3If,
-                "glDeleteSamplers",
-                "(I[II)V",
-                MethodType.methodType(void.class, Object.class, int.class, int[].class, int.class));
+                binder.optionalVirtual("contextDestroyedShares", MethodType.methodType(Object.class, Object.class));
+        glDeleteBuffersArray = binder.virtual(
+                "glDeleteBuffers", MethodType.methodType(void.class, Object.class, int.class, int[].class, int.class));
+        glGenBuffersArray = binder.virtual(
+                "glGenBuffers", MethodType.methodType(void.class, Object.class, int.class, int[].class, int.class));
+        glDeleteTexturesArray = binder.virtual(
+                "glDeleteTextures", MethodType.methodType(void.class, Object.class, int.class, int[].class, int.class));
+        glDeleteSamplersArray = binder.virtual(
+                "glDeleteSamplers", MethodType.methodType(void.class, Object.class, int.class, int[].class, int.class));
     }
 
     /** Drains pending VBO, texture, and sampler deletes for {@code gl}'s context and share group if current. */
@@ -778,11 +695,7 @@ final class GlDeleteQueue {
             }
             final Class<?> ft = f.getType();
             if (isInterestingResourceType(ft)) {
-                try {
-                    result.add(HostHandles.field(f.getDeclaringClass(), f.getName()));
-                } catch (final ReflectiveOperationException ignored) {
-                    // Skip inaccessible field cleanly.
-                }
+                result.add(HostHandles.field(f));
             }
         }
         return result.toArray(HostHandles.HostField[]::new);
@@ -1043,20 +956,6 @@ final class GlDeleteQueue {
         }
     }
 
-    private static MethodHandle findOptionalVirtual(
-            final Class<?> receiverType,
-            final String name,
-            final MethodType originalType,
-            final Class<?> adaptedReturnType) {
-        try {
-            return java.lang.invoke.MethodHandles.publicLookup()
-                    .findVirtual(receiverType, name, originalType)
-                    .asType(MethodType.methodType(adaptedReturnType, Object.class));
-        } catch (final NoSuchMethodException | IllegalAccessException unavailable) {
-            return null;
-        }
-    }
-
     private boolean isContextCreatedSafe(final Object ctx) {
         if (ctx == null) {
             return false;
@@ -1284,15 +1183,6 @@ final class GlDeleteQueue {
                 queue.samplers.add(samplerId);
                 recordTextureQueued();
             }
-        }
-    }
-
-    private static MethodHandle resolveOptionalListGetter(final Class<?> owner, final String methodName) {
-        try {
-            return HostHandles.virtual(
-                    owner, methodName, "()Ljava/util/List;", MethodType.methodType(List.class, Object.class));
-        } catch (final ReflectiveOperationException ignored) {
-            return null;
         }
     }
 

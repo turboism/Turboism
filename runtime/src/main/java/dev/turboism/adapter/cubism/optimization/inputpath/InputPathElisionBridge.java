@@ -1,8 +1,8 @@
 package dev.turboism.adapter.cubism.optimization.inputpath;
 
-import dev.turboism.core.reflect.HostHandles;
 import dev.turboism.core.reflect.HostSlotRegistry;
 import dev.turboism.core.runtime.work.FatalErrors;
+import dev.turboism.mapping.verification.HostHandleBinder;
 import java.awt.Component;
 import java.awt.Cursor;
 import java.awt.KeyboardFocusManager;
@@ -78,18 +78,9 @@ public final class InputPathElisionBridge implements AutoCloseable {
      * @throws ReflectiveOperationException when any reviewed member is absent
      */
     public InputPathElisionBridge(final ClassLoader loader) throws ReflectiveOperationException {
-        final Class<?> widget = HostHandles.load(loader, InputPathElisionTarget.OWNER);
-        componentHandle = HostHandles.virtual(
-                widget,
-                InputPathElisionTarget.COMPONENT_METHOD,
-                InputPathElisionTarget.COMPONENT_DESCRIPTOR,
-                MethodType.methodType(JComponent.class, Object.class));
-        final Class<?> cursorType = HostHandles.load(loader, InputPathElisionTarget.CURSOR_OWNER);
-        cursorHandle = HostHandles.virtual(
-                cursorType,
-                InputPathElisionTarget.CURSOR_ACCESSOR,
-                InputPathElisionTarget.CURSOR_ACCESSOR_DESCRIPTOR,
-                MethodType.methodType(Cursor.class, Object.class));
+        final HostHandleBinder binder = HostHandleBinder.forLoader("input-path-elision", loader);
+        componentHandle = binder.virtual("getJComponent", MethodType.methodType(JComponent.class, Object.class));
+        cursorHandle = binder.virtual("getJCursor", MethodType.methodType(Cursor.class, Object.class));
     }
 
     /**

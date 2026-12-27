@@ -1,9 +1,9 @@
 package dev.turboism.adapter.cubism.mirror;
 
 import dev.turboism.adapter.cubism.CubismModelIdentity;
-import dev.turboism.core.reflect.HostHandles;
 import dev.turboism.core.reflect.ReflectAccess;
 import dev.turboism.core.runtime.work.FatalErrors;
+import dev.turboism.mapping.verification.HostHandleBinder;
 import java.lang.invoke.MethodHandle;
 import java.lang.invoke.MethodType;
 import java.lang.reflect.Constructor;
@@ -19,57 +19,7 @@ import java.util.function.Function;
  */
 final class CubismMirrorHostHandles {
 
-    static final String APP_CTRL_CLASS = "com/live2d/cubism/CEAppCtrl";
-    static final String UPDATE_MANAGER_CLASS = "com/live2d/cubism/CEUpdateManager";
-    static final String COMPLETE_PACK_CLASS = "com/live2d/cubism/pack/CECompletePack";
-    static final String EDIT_MODE_CLASS = "com/live2d/cubism/doc/ACEditMode";
-    static final String MODELING_DOCUMENT_CLASS = "com/live2d/cubism/doc/modeling/CModelingDocument";
-    static final String MODEL_SOURCE_CLASS = "com/live2d/cubism/doc/model/CModelSource";
-    static final String IMAGE_CANVAS_CLASS = "com/live2d/graphics/CImageCanvas";
-    static final String MODEL_CLASS = "com/live2d/cubism/doc/model/CModel";
-    static final String MODEL_HANDLER_CLASS = "com/live2d/cubism/doc/model/ModelHandler";
-    static final String CONTROLLABLE_SOURCE_CLASS = "com/live2d/cubism/doc/model/ACParameterControllableSource";
-    static final String CONTROLLABLE_CLASS = "com/live2d/cubism/doc/model/ACParameterControllable";
-    static final String CONTROLLABLE_HANDLER_CLASS = "com/live2d/cubism/doc/model/ACParameterControllableHandler";
-    static final String ART_MESH_SOURCE_CLASS = "com/live2d/cubism/doc/model/drawable/artMesh/CArtMeshSource";
-    static final String ART_MESH_FORM_CLASS = "com/live2d/cubism/doc/model/drawable/artMesh/CArtMeshForm";
-    static final String DRAWABLE_SOURCE_CLASS = "com/live2d/cubism/doc/model/drawable/ACDrawableSource";
-    static final String DRAWABLE_FORM_CLASS = "com/live2d/cubism/doc/model/drawable/ACDrawableForm";
-    static final String DEFORMER_SOURCE_CLASS = "com/live2d/cubism/doc/model/deformer/ACDeformerSource";
-    static final String DEFORMER_FORM_CLASS = "com/live2d/cubism/doc/model/deformer/ACDeformerForm";
-    static final String WARP_SOURCE_CLASS = "com/live2d/cubism/doc/model/deformer/warp/CWarpDeformerSource";
-    static final String WARP_FORM_CLASS = "com/live2d/cubism/doc/model/deformer/warp/CWarpDeformerForm";
-    static final String ROTATION_SOURCE_CLASS = "com/live2d/cubism/doc/model/deformer/rotation/CRotationDeformerSource";
-    static final String ROTATION_FORM_CLASS = "com/live2d/cubism/doc/model/deformer/rotation/CRotationDeformerForm";
-    static final String FORM_BASE_CLASS = "com/live2d/cubism/doc/model/ACForm";
-    static final String PART_SOURCE_CLASS = "com/live2d/cubism/doc/model/parts/CPartSource";
-    static final String PART_HANDLER_CLASS = "com/live2d/cubism/doc/model/parts/PartHandler";
-    static final String PARAM_SOURCE_CLASS = "com/live2d/cubism/doc/model/param/CParameterSource";
-    static final String PARAM_SOURCE_SET_CLASS = "com/live2d/cubism/doc/model/param/CParameterSourceSet";
-    static final String PARAM_SET_CLASS = "com/live2d/cubism/doc/model/param/CParameterSet";
-    static final String PARAM_CLASS = "com/live2d/cubism/doc/model/param/CParameter";
-    static final String GRID_SOURCE_CLASS = "com/live2d/cubism/doc/model/interpolator/KeyformGridSource";
-    static final String KEYFORM_ON_GRID_CLASS = "com/live2d/cubism/doc/model/interpolator/KeyformOnGrid";
-    static final String GRID_ACCESS_KEY_CLASS = "com/live2d/cubism/doc/model/interpolator/KeyformGridAccessKey";
-    static final String KEY_ON_PARAM_CLASS = "com/live2d/cubism/doc/model/interpolator/KeyOnParameter";
-    static final String BINDING_SOURCE_CLASS = "com/live2d/cubism/doc/model/interpolator/KeyformBindingSource";
-    static final String MORPH_SET_CLASS = "com/live2d/cubism/doc/model/morphTarget/KeyFormMorphTargetSet";
-    static final String MORPH_TARGET_CLASS = "com/live2d/cubism/doc/model/morphTarget/KeyFormMorphTarget";
-    static final String TRANSFORM_CLASS = "com/live2d/doc/selection/ITransformBetweenLocalAndCanvas";
-    static final String GVECTOR2_CLASS = "com/live2d/graphics3d/type/GVector2";
-    static final String GROUP_UNDO_CLASS = "com/live2d/undo/GroupUndo";
-    static final String COPY_PARAM_CLASS = MirrorHostNames.COPY_PARAM_CLASS;
-    static final String COPY_MODE_CLASS = MirrorHostNames.COPY_MODE_CLASS;
-    static final String GUID_CLASS = "com/live2d/type/Guid";
-    static final String PARAM_GUID_CLASS = "com/live2d/type/CParameterGuid";
-    static final String ID_BASE_CLASS = "com/live2d/core/id/Id";
-    static final String DRAWABLE_ID_CLASS = "com/live2d/cubism/doc/model/id/CDrawableId";
-    static final String DEFORMER_ID_CLASS = "com/live2d/cubism/doc/model/id/CDeformerId";
-    static final String PARAM_ID_CLASS = "com/live2d/cubism/doc/model/id/CParameterId";
-    static final String FUNCTION0_CLASS = "kotlin/jvm/functions/Function0";
-
-    private static final String INT_DESCRIPTOR = "I";
-    private static final String GET_INT_DESCRIPTOR = "()I";
+    private static final String BINDING_TABLE = "cubism-mirror";
 
     private static final MethodType REF_0 = MethodType.methodType(Object.class);
     private static final MethodType REF_1 = MethodType.methodType(Object.class, Object.class);
@@ -266,6 +216,7 @@ final class CubismMirrorHostHandles {
     final MethodHandle morphTargetGetKeyValue;
     final MethodHandle morphTargetGetKeyform;
     final MethodHandle morphTargetSetParamAndKey;
+    final MethodHandle morphTargetBind5000;
 
     final MethodHandle canvasGetPixelWidth;
     final MethodHandle canvasGetPixelHeight;
@@ -290,503 +241,270 @@ final class CubismMirrorHostHandles {
 
     CubismMirrorHostHandles(final ClassLoader loader) throws ReflectiveOperationException {
         this.hostLoader = Objects.requireNonNull(loader, "loader");
+        final HostHandleBinder binder = HostHandleBinder.forLoader(BINDING_TABLE, loader);
 
-        final Class<?> appCtrl = HostHandles.load(loader, APP_CTRL_CLASS);
-        final Class<?> updateManager = HostHandles.load(loader, UPDATE_MANAGER_CLASS);
-        final Class<?> completePack = HostHandles.load(loader, COMPLETE_PACK_CLASS);
-        final Class<?> editMode = HostHandles.load(loader, EDIT_MODE_CLASS);
-        this.modelingDocumentClass = HostHandles.load(loader, MODELING_DOCUMENT_CLASS);
-        final Class<?> modelSource = HostHandles.load(loader, MODEL_SOURCE_CLASS);
-        final Class<?> imageCanvas = HostHandles.load(loader, IMAGE_CANVAS_CLASS);
-        final Class<?> model = HostHandles.load(loader, MODEL_CLASS);
-        final Class<?> modelHandler = HostHandles.load(loader, MODEL_HANDLER_CLASS);
-        final Class<?> controllableSource = HostHandles.load(loader, CONTROLLABLE_SOURCE_CLASS);
-        final Class<?> controllable = HostHandles.load(loader, CONTROLLABLE_CLASS);
-        final Class<?> controllableHandler = HostHandles.load(loader, CONTROLLABLE_HANDLER_CLASS);
-        this.artMeshSourceClass = HostHandles.load(loader, ART_MESH_SOURCE_CLASS);
-        final Class<?> artMeshForm = HostHandles.load(loader, ART_MESH_FORM_CLASS);
-        final Class<?> drawableSource = HostHandles.load(loader, DRAWABLE_SOURCE_CLASS);
-        final Class<?> drawableForm = HostHandles.load(loader, DRAWABLE_FORM_CLASS);
-        final Class<?> deformerSource = HostHandles.load(loader, DEFORMER_SOURCE_CLASS);
-        final Class<?> deformerForm = HostHandles.load(loader, DEFORMER_FORM_CLASS);
-        this.warpSourceClass = HostHandles.load(loader, WARP_SOURCE_CLASS);
-        final Class<?> warpForm = HostHandles.load(loader, WARP_FORM_CLASS);
-        this.rotationSourceClass = HostHandles.load(loader, ROTATION_SOURCE_CLASS);
-        final Class<?> rotationForm = HostHandles.load(loader, ROTATION_FORM_CLASS);
-        final Class<?> formBase = HostHandles.load(loader, FORM_BASE_CLASS);
-        final Class<?> partSource = HostHandles.load(loader, PART_SOURCE_CLASS);
-        final Class<?> partHandler = HostHandles.load(loader, PART_HANDLER_CLASS);
-        final Class<?> paramSource = HostHandles.load(loader, PARAM_SOURCE_CLASS);
-        final Class<?> paramSourceSet = HostHandles.load(loader, PARAM_SOURCE_SET_CLASS);
-        final Class<?> paramSet = HostHandles.load(loader, PARAM_SET_CLASS);
-        final Class<?> param = HostHandles.load(loader, PARAM_CLASS);
-        final Class<?> gridSource = HostHandles.load(loader, GRID_SOURCE_CLASS);
-        final Class<?> keyformOnGrid = HostHandles.load(loader, KEYFORM_ON_GRID_CLASS);
-        final Class<?> gridAccessKey = HostHandles.load(loader, GRID_ACCESS_KEY_CLASS);
-        final Class<?> keyOnParam = HostHandles.load(loader, KEY_ON_PARAM_CLASS);
-        final Class<?> bindingSource = HostHandles.load(loader, BINDING_SOURCE_CLASS);
-        final Class<?> morphSet = HostHandles.load(loader, MORPH_SET_CLASS);
-        final Class<?> morphTarget = HostHandles.load(loader, MORPH_TARGET_CLASS);
-        final Class<?> transform = HostHandles.load(loader, TRANSFORM_CLASS);
-        final Class<?> gVector2 = HostHandles.load(loader, GVECTOR2_CLASS);
-        final Class<?> groupUndo = HostHandles.load(loader, GROUP_UNDO_CLASS);
-        final Class<?> copyParam = HostHandles.load(loader, COPY_PARAM_CLASS);
-        final Class<?> copyMode = HostHandles.load(loader, COPY_MODE_CLASS);
-        final Class<?> guid = HostHandles.load(loader, GUID_CLASS);
-        final Class<?> paramGuid = HostHandles.load(loader, PARAM_GUID_CLASS);
-        final Class<?> idBase = HostHandles.load(loader, ID_BASE_CLASS);
-        final Class<?> drawableId = HostHandles.load(loader, DRAWABLE_ID_CLASS);
-        final Class<?> deformerId = HostHandles.load(loader, DEFORMER_ID_CLASS);
-        final Class<?> paramId = HostHandles.load(loader, PARAM_ID_CLASS);
-        this.function0Class = HostHandles.load(loader, FUNCTION0_CLASS);
+        this.modelingDocumentClass = binder.loadClass("modelingDocument");
+        this.artMeshSourceClass = binder.loadClass("artMeshSource");
+        this.warpSourceClass = binder.loadClass("warpSource");
+        this.rotationSourceClass = binder.loadClass("rotationSource");
+        final Class<?> formBase = binder.loadClass("formBase");
+        final Class<?> paramSource = binder.loadClass("paramSource");
+        final Class<?> morphTarget = binder.loadClass("morphTarget");
+        final Class<?> gVector2 = binder.loadClass("gVector2");
+        final Class<?> copyParam = binder.loadClass("copyParam");
+        final Class<?> copyMode = binder.loadClass("copyMode");
+        final Class<?> paramGuid = binder.loadClass("paramGuid");
+        final Class<?> drawableId = binder.loadClass("drawableId");
+        final Class<?> deformerId = binder.loadClass("deformerId");
+        final Class<?> paramId = binder.loadClass("paramId");
+        this.function0Class = binder.loadClass("function0");
 
-        appCtrlInstance = HostHandles.unreflect(ReflectAccess.publicMethod(appCtrl, "access$get_instance$cp"))
-                .asType(REF_0);
-        appCtrlGetAllModelDocs = HostHandles.virtual(
-                appCtrl, "getAllModelDocs", "()Ljava/util/List;", MethodType.methodType(List.class, Object.class));
-        appCtrlGetCurrentDoc =
-                HostHandles.virtual(appCtrl, "getCurrentDoc", "()Lcom/live2d/cubism/doc/IDocument;", REF_1);
-        appCtrlGetCompletePack =
-                HostHandles.virtual(appCtrl, "getCompletePack", "()Lcom/live2d/cubism/pack/CECompletePack;", REF_1);
-        appCtrlGetUpdateManager =
-                HostHandles.virtual(appCtrl, "getUpdateManager", "()Lcom/live2d/cubism/CEUpdateManager;", REF_1);
+        appCtrlInstance = binder.staticCall("appCtrlInstance", REF_0);
+        appCtrlGetAllModelDocs =
+                binder.virtual("appCtrlGetAllModelDocs", MethodType.methodType(List.class, Object.class));
+        appCtrlGetCurrentDoc = binder.virtual("appCtrlGetCurrentDoc", REF_1);
+        appCtrlGetCompletePack = binder.virtual("appCtrlGetCompletePack", REF_1);
+        appCtrlGetUpdateManager = binder.virtual("appCtrlGetUpdateManager", REF_1);
 
-        updateManagerGetSelectionGuids = HostHandles.virtual(
-                updateManager,
-                "getSelectionGuidList",
-                "()Ljava/util/List;",
-                MethodType.methodType(List.class, Object.class));
-        updateManagerSetSelection = HostHandles.virtual(
-                updateManager,
-                "setSelection",
-                "(Ljava/lang/Object;Ljava/util/List;ZZ)V",
+        updateManagerGetSelectionGuids =
+                binder.virtual("updateManagerGetSelectionGuids", MethodType.methodType(List.class, Object.class));
+        updateManagerSetSelection = binder.virtual(
+                "updateManagerSetSelection",
                 MethodType.methodType(
                         void.class, Object.class, Object.class, List.class, boolean.class, boolean.class));
-        packUpdatePartPalette = HostHandles.virtual(
-                completePack,
-                "updatePartPalette",
-                "(Z)V",
-                MethodType.methodType(void.class, Object.class, boolean.class));
-        packUpdateDeformerPalette = HostHandles.virtual(
-                completePack,
-                "updateDeformerPalette",
-                "(Z)V",
-                MethodType.methodType(void.class, Object.class, boolean.class));
-        packUpdateParameter = HostHandles.virtual(
-                completePack,
-                "updateParameter",
-                "(Z)V",
-                MethodType.methodType(void.class, Object.class, boolean.class));
-        packRepaintCanvas = HostHandles.virtual(
-                completePack, "repaintCanvas", "(Z)V", MethodType.methodType(void.class, Object.class, boolean.class));
+        packUpdatePartPalette =
+                binder.virtual("packUpdatePartPalette", MethodType.methodType(void.class, Object.class, boolean.class));
+        packUpdateDeformerPalette = binder.virtual(
+                "packUpdateDeformerPalette", MethodType.methodType(void.class, Object.class, boolean.class));
+        packUpdateParameter =
+                binder.virtual("packUpdateParameter", MethodType.methodType(void.class, Object.class, boolean.class));
+        packRepaintCanvas =
+                binder.virtual("packRepaintCanvas", MethodType.methodType(void.class, Object.class, boolean.class));
 
-        docGetModelSource = HostHandles.virtual(
-                modelingDocumentClass, "getModelSource", "()Lcom/live2d/cubism/doc/model/CModelSource;", REF_1);
-        docGetCurrentEditMode = HostHandles.virtual(
-                modelingDocumentClass,
-                "getCurrentEditMode",
-                "()Lcom/live2d/cubism/doc/modeling/CModelingEditMode_Base;",
-                REF_1);
+        docGetModelSource = binder.virtual("docGetModelSource", REF_1);
+        docGetCurrentEditMode = binder.virtual("docGetCurrentEditMode", REF_1);
 
-        editModeGetDoc = HostHandles.virtual(editMode, "getDoc", "()Lcom/live2d/cubism/doc/IDocument;", REF_1);
-        editModeIsEditing = HostHandles.virtual(editMode, "isEditing", "()Z", BOOL_1);
-        editModeGetCurrentUndo =
-                HostHandles.virtual(editMode, "getCurrentUndo", "()Lcom/live2d/undo/GroupUndo;", REF_1);
-        editModeBeginEdit = HostHandles.virtual(
-                editMode,
-                "beginEdit",
-                "(Ljava/lang/String;)Lcom/live2d/undo/GroupUndo;",
-                MethodType.methodType(Object.class, Object.class, String.class));
-        editModeEndEdit = HostHandles.virtual(
-                editMode,
-                "endEdit",
-                "(ZLkotlin/jvm/functions/Function1;)Z",
-                MethodType.methodType(boolean.class, Object.class, boolean.class, Object.class));
+        editModeGetDoc = binder.virtual("editModeGetDoc", REF_1);
+        editModeIsEditing = binder.virtual("editModeIsEditing", BOOL_1);
+        editModeGetCurrentUndo = binder.virtual("editModeGetCurrentUndo", REF_1);
+        editModeBeginEdit =
+                binder.virtual("editModeBeginEdit", MethodType.methodType(Object.class, Object.class, String.class));
+        editModeEndEdit = binder.virtual(
+                "editModeEndEdit", MethodType.methodType(boolean.class, Object.class, boolean.class, Object.class));
 
-        groupUndoPlusAssign = HostHandles.virtual(groupUndo, "plusAssign", "(Lcom/live2d/undo/ACUndoable;)V", VOID_2);
-        groupUndoGetEditCount = HostHandles.virtual(groupUndo, "getEditCount", "()I", INT_1);
-        groupUndoUndo = HostHandles.virtual(groupUndo, "undo", "()V", VOID_1);
+        groupUndoPlusAssign = binder.virtual("groupUndoPlusAssign", VOID_2);
+        groupUndoGetEditCount = binder.virtual("groupUndoGetEditCount", INT_1);
+        groupUndoUndo = binder.virtual("groupUndoUndo", VOID_1);
 
-        modelSourceGetGuid = HostHandles.virtual(modelSource, "getGuid", "()Lcom/live2d/type/CModelGuid;", REF_1);
-        modelSourceGetCanvas =
-                HostHandles.virtual(modelSource, "getCanvas", "()Lcom/live2d/graphics/CImageCanvas;", REF_1);
-        canvasGetPixelWidth = HostHandles.virtual(imageCanvas, "getPixelWidth", "()I", INT_1);
-        canvasGetPixelHeight = HostHandles.virtual(imageCanvas, "getPixelHeight", "()I", INT_1);
-        modelSourceGetDocument = HostHandles.virtual(
-                modelSource, "getDocument", "()Lcom/live2d/cubism/doc/modeling/CModelingDocument;", REF_1);
-        modelSourceGetCurrentInstance =
-                HostHandles.virtual(modelSource, "getCurrentInstance", "()Lcom/live2d/cubism/doc/model/CModel;", REF_1);
-        modelSourceGetAllObjects = HostHandles.virtual(
-                modelSource, "getAllObjects", "()Ljava/util/List;", MethodType.methodType(List.class, Object.class));
-        modelSourceGetAllParts = HostHandles.virtual(
-                modelSource, "getAllParts", "()Ljava/util/List;", MethodType.methodType(List.class, Object.class));
-        modelSourceGetRootPart = HostHandles.virtual(
-                modelSource, "getRootPart", "()Lcom/live2d/cubism/doc/model/parts/CPartSource;", REF_1);
-        modelSourceGetRootParameterGroup = HostHandles.virtual(
-                modelSource,
-                "getRootParameterGroup",
-                "()Lcom/live2d/cubism/doc/model/param/group/CParameterGroup;",
-                REF_1);
-        modelSourceGetParameterSourceSet = HostHandles.virtual(
-                modelSource,
-                "getParameterSourceSet",
-                "()Lcom/live2d/cubism/doc/model/param/CParameterSourceSet;",
-                REF_1);
-        modelSourceGetHandler =
-                HostHandles.virtual(modelSource, "getHandler", "()Lcom/live2d/cubism/doc/model/ModelHandler;", REF_1);
-        modelSourceUpdateModelInstances = HostHandles.virtual(modelSource, "updateModelInstances", "()V", VOID_1);
-        modelSourceUpdateParamInstanceKeepValue =
-                HostHandles.virtual(modelSource, "updateParamInstanceKeepValue", "()V", VOID_1);
+        modelSourceGetGuid = binder.virtual("modelSourceGetGuid", REF_1);
+        modelSourceGetCanvas = binder.virtual("modelSourceGetCanvas", REF_1);
+        canvasGetPixelWidth = binder.virtual("canvasGetPixelWidth", INT_1);
+        canvasGetPixelHeight = binder.virtual("canvasGetPixelHeight", INT_1);
+        modelSourceGetDocument = binder.virtual("modelSourceGetDocument", REF_1);
+        modelSourceGetCurrentInstance = binder.virtual("modelSourceGetCurrentInstance", REF_1);
+        modelSourceGetAllObjects =
+                binder.virtual("modelSourceGetAllObjects", MethodType.methodType(List.class, Object.class));
+        modelSourceGetAllParts =
+                binder.virtual("modelSourceGetAllParts", MethodType.methodType(List.class, Object.class));
+        modelSourceGetRootPart = binder.virtual("modelSourceGetRootPart", REF_1);
+        modelSourceGetRootParameterGroup = binder.virtual("modelSourceGetRootParameterGroup", REF_1);
+        modelSourceGetParameterSourceSet = binder.virtual("modelSourceGetParameterSourceSet", REF_1);
+        modelSourceGetHandler = binder.virtual("modelSourceGetHandler", REF_1);
+        modelSourceUpdateModelInstances = binder.virtual("modelSourceUpdateModelInstances", VOID_1);
+        modelSourceUpdateParamInstanceKeepValue = binder.virtual("modelSourceUpdateParamInstanceKeepValue", VOID_1);
 
-        modelHandlerAddControllable = HostHandles.virtual(
-                modelHandler,
-                MirrorHostNames.MODEL_HANDLER_ADD_CONTROLLABLE_METHOD,
-                "(Lcom/live2d/cubism/doc/model/ACParameterControllableSource;I)Lcom/live2d/undo/ACUndoable;",
+        modelHandlerAddControllable = binder.virtual(
+                "modelHandlerAddControllable",
                 MethodType.methodType(Object.class, Object.class, Object.class, int.class));
-        modelHandlerAddParameter = HostHandles.virtual(
-                modelHandler,
-                MirrorHostNames.MODEL_HANDLER_ADD_PARAMETER_METHOD,
-                "(Lcom/live2d/cubism/doc/model/param/group/CParameterGroup;Lcom/live2d/cubism/doc/model/param/CParameterSource;I)Lcom/live2d/undo/ACUndoable;",
+        modelHandlerAddParameter = binder.virtual(
+                "modelHandlerAddParameter",
                 MethodType.methodType(Object.class, Object.class, Object.class, Object.class, int.class));
 
-        modelGetObjectByGuid = HostHandles.virtual(
-                model,
-                "getObject",
-                "(Lcom/live2d/type/Guid;)Lcom/live2d/cubism/doc/model/ACParameterControllable;",
-                REF_2);
-        modelGetDeformerTransform = HostHandles.virtual(
-                model,
-                "getDeformerTransform",
-                "(Lcom/live2d/type/CDeformerGuid;)Lcom/live2d/doc/selection/ITransformBetweenLocalAndCanvas;",
-                REF_2);
-        modelGetParameterSet = HostHandles.virtual(
-                model, "getParameterSet", "()Lcom/live2d/cubism/doc/model/param/CParameterSet;", REF_1);
+        modelGetObjectByGuid = binder.virtual("modelGetObjectByGuid", REF_2);
+        modelGetDeformerTransform = binder.virtual("modelGetDeformerTransform", REF_2);
+        modelGetParameterSet = binder.virtual("modelGetParameterSet", REF_1);
 
-        controllableGetGuid = HostHandles.virtual(
-                controllableSource, "getGuid", "()Lcom/live2d/type/CParameterControllableGuid;", REF_1);
-        controllableGetId = HostHandles.virtual(
-                controllableSource, "getId", "()Lcom/live2d/cubism/doc/model/id/CParameterControllableId;", REF_1);
-        controllableGetLocalName =
-                HostHandles.virtual(controllableSource, "getLocalName", "()Ljava/lang/String;", STRING_1);
-        controllableSetLocalName = HostHandles.virtual(
-                controllableSource,
-                "setLocalName",
-                "(Ljava/lang/String;)V",
-                MethodType.methodType(void.class, Object.class, String.class));
-        controllableGetParent = HostHandles.virtual(
-                controllableSource, "getParent", "()Lcom/live2d/cubism/doc/model/parts/CPartSource;", REF_1);
-        controllableGetTargetDeformerGuid = HostHandles.virtual(
-                controllableSource, "getTargetDeformerGuid", "()Lcom/live2d/type/CDeformerGuid;", REF_1);
-        controllableGetKeyforms = HostHandles.virtual(
-                controllableSource,
-                "getKeyforms",
-                "()Lcom/live2d/type/CArrayList;",
-                MethodType.methodType(List.class, Object.class));
-        controllableGetDefaultKeyForm = HostHandles.virtual(
-                controllableSource, "getDefaultKeyForm", "()Lcom/live2d/cubism/doc/model/ACForm;", REF_1);
-        controllableGetKeyFormByGuid = HostHandles.virtual(
-                controllableSource,
-                "getKeyForm",
-                "(Lcom/live2d/type/CFormGuid;)Lcom/live2d/cubism/doc/model/ACForm;",
-                REF_2);
-        controllableGetKeyformGridSource = HostHandles.virtual(
-                controllableSource,
-                "getKeyformGridSource",
-                "()Lcom/live2d/cubism/doc/model/interpolator/KeyformGridSource;",
-                REF_1);
-        controllableGetKeyformMorphTargetSet = HostHandles.virtual(
-                controllableSource,
-                "getKeyformMorphTargetSet",
-                "()Lcom/live2d/cubism/doc/model/morphTarget/KeyFormMorphTargetSet;",
-                REF_1);
-        controllableGetHandler = HostHandles.virtual(
-                controllableSource,
-                "getHandler",
-                "()Lcom/live2d/cubism/doc/model/ACParameterControllableHandler;",
-                REF_1);
-        controllableDeepCopy = HostHandles.virtual(
-                controllableSource,
-                "deepCopy",
-                "(" + MirrorHostNames.COPY_PARAMETER_DESCRIPTOR
-                        + ")Lcom/live2d/cubism/doc/model/ACParameterControllableSource;",
-                REF_2);
-        formDeepCopy = HostHandles.virtual(
-                formBase,
-                "deepCopy",
-                "(" + MirrorHostNames.COPY_PARAMETER_DESCRIPTOR + ")L" + FORM_BASE_CLASS + ";",
-                REF_2);
-        morphTargetSetup = HostHandles.virtual(morphTarget, "setup", "(L" + CONTROLLABLE_SOURCE_CLASS + ";)V", VOID_2);
-        controllableSetChildrensDirtyFlags =
-                HostHandles.virtual(controllableSource, "setChildrensDirtyFlags", "()V", VOID_1);
+        controllableGetGuid = binder.virtual("controllableGetGuid", REF_1);
+        controllableGetId = binder.virtual("controllableGetId", REF_1);
+        controllableGetLocalName = binder.virtual("controllableGetLocalName", STRING_1);
+        controllableSetLocalName = binder.virtual(
+                "controllableSetLocalName", MethodType.methodType(void.class, Object.class, String.class));
+        controllableGetParent = binder.virtual("controllableGetParent", REF_1);
+        controllableGetTargetDeformerGuid = binder.virtual("controllableGetTargetDeformerGuid", REF_1);
+        controllableGetKeyforms =
+                binder.virtual("controllableGetKeyforms", MethodType.methodType(List.class, Object.class));
+        controllableGetDefaultKeyForm = binder.virtual("controllableGetDefaultKeyForm", REF_1);
+        controllableGetKeyFormByGuid = binder.virtual("controllableGetKeyFormByGuid", REF_2);
+        controllableGetKeyformGridSource = binder.virtual("controllableGetKeyformGridSource", REF_1);
+        controllableGetKeyformMorphTargetSet = binder.virtual("controllableGetKeyformMorphTargetSet", REF_1);
+        controllableGetHandler = binder.virtual("controllableGetHandler", REF_1);
+        controllableDeepCopy = binder.virtual("controllableDeepCopy", REF_2);
+        formDeepCopy = binder.virtual("formDeepCopy", REF_2);
+        morphTargetSetup = binder.virtual("morphTargetSetup", VOID_2);
+        controllableSetChildrensDirtyFlags = binder.virtual("controllableSetChildrensDirtyFlags", VOID_1);
 
-        drawableSetId =
-                HostHandles.virtual(drawableSource, "setId", "(Lcom/live2d/cubism/doc/model/id/CDrawableId;)V", VOID_2);
-        deformerSetId =
-                HostHandles.virtual(deformerSource, "setId", "(Lcom/live2d/cubism/doc/model/id/CDeformerId;)V", VOID_2);
-        deformerSetUpdatedFlag = HostHandles.virtual(deformerSource, "setUpdatedFlag", "()V", VOID_1);
+        drawableSetId = binder.virtual("drawableSetId", VOID_2);
+        deformerSetId = binder.virtual("deformerSetId", VOID_2);
+        deformerSetUpdatedFlag = binder.virtual("deformerSetUpdatedFlag", VOID_1);
 
-        instanceGetCurrentKeyform =
-                HostHandles.virtual(controllable, "getCurrentKeyform", "()Lcom/live2d/cubism/doc/model/ACForm;", REF_1);
-        instanceGetCurrentGridKeyform = HostHandles.virtual(
-                controllable, "getCurrentGridKeyform", "()Lcom/live2d/cubism/doc/model/ACForm;", REF_1);
+        instanceGetCurrentKeyform = binder.virtual("instanceGetCurrentKeyform", REF_1);
+        instanceGetCurrentGridKeyform = binder.virtual("instanceGetCurrentGridKeyform", REF_1);
 
-        handlerCreateUndoAll = HostHandles.virtual(
-                controllableHandler,
-                "createUndo_forAllEdit",
-                "(Ljava/lang/String;)Lcom/live2d/undo/ACUndoable;",
-                MethodType.methodType(Object.class, Object.class, String.class));
-        handlerCreateUndoKeyform = HostHandles.virtual(
-                controllableHandler,
-                "createUndo_forKeyformEdit",
-                "(Ljava/lang/String;)Lcom/live2d/undo/ACUndoable;",
-                MethodType.methodType(Object.class, Object.class, String.class));
-        handlerCreateUndoGrid = HostHandles.virtual(
-                controllableHandler,
-                "createUndo_forKeyformGridSourceEdit",
-                "(Ljava/lang/String;)Lcom/live2d/undo/ACUndoable;",
-                MethodType.methodType(Object.class, Object.class, String.class));
-        handlerCreateUndoMorph = HostHandles.virtual(
-                controllableHandler,
-                "createUndo_forKeyformMorphTargetSetEdit",
-                "(Ljava/lang/String;)Lcom/live2d/undo/ACUndoable;",
-                MethodType.methodType(Object.class, Object.class, String.class));
+        handlerCreateUndoAll =
+                binder.virtual("handlerCreateUndoAll", MethodType.methodType(Object.class, Object.class, String.class));
+        handlerCreateUndoKeyform = binder.virtual(
+                "handlerCreateUndoKeyform", MethodType.methodType(Object.class, Object.class, String.class));
+        handlerCreateUndoGrid = binder.virtual(
+                "handlerCreateUndoGrid", MethodType.methodType(Object.class, Object.class, String.class));
+        handlerCreateUndoMorph = binder.virtual(
+                "handlerCreateUndoMorph", MethodType.methodType(Object.class, Object.class, String.class));
 
-        artMeshGetPositions = HostHandles.virtual(
-                artMeshSourceClass, "getPositions", "()[F", MethodType.methodType(float[].class, Object.class));
-        artMeshGetIndices = HostHandles.virtual(
-                artMeshSourceClass, "getIndices", "()[I", MethodType.methodType(int[].class, Object.class));
-        artMeshSetIndices = HostHandles.virtual(
-                artMeshSourceClass,
-                "setIndices",
-                "([I)V",
-                MethodType.methodType(void.class, Object.class, int[].class));
-        artMeshFormGetPositions = HostHandles.virtual(
-                artMeshForm, "getPositions", "()[F", MethodType.methodType(float[].class, Object.class));
-        artMeshFormSetPositions = HostHandles.virtual(
-                artMeshForm, "setPositions", "([F)V", MethodType.methodType(void.class, Object.class, float[].class));
+        artMeshGetPositions = binder.virtual("artMeshGetPositions", MethodType.methodType(float[].class, Object.class));
+        artMeshGetIndices = binder.virtual("artMeshGetIndices", MethodType.methodType(int[].class, Object.class));
+        artMeshSetIndices =
+                binder.virtual("artMeshSetIndices", MethodType.methodType(void.class, Object.class, int[].class));
+        artMeshFormGetPositions =
+                binder.virtual("artMeshFormGetPositions", MethodType.methodType(float[].class, Object.class));
+        artMeshFormSetPositions = binder.virtual(
+                "artMeshFormSetPositions", MethodType.methodType(void.class, Object.class, float[].class));
 
-        warpGetRow = HostHandles.virtual(warpSourceClass, "getRow", "()I", INT_1);
-        warpGetCol = HostHandles.virtual(warpSourceClass, "getCol", "()I", INT_1);
-        warpIsQuadTransform = HostHandles.virtual(warpSourceClass, "isQuadTransform", "()Z", BOOL_1);
-        warpFormGetPositions = HostHandles.virtual(
-                warpForm, "getPositions", "()[F", MethodType.methodType(float[].class, Object.class));
-        warpFormSetPositions = HostHandles.virtual(
-                warpForm, "setPositions", "([F)V", MethodType.methodType(void.class, Object.class, float[].class));
+        warpGetRow = binder.virtual("warpGetRow", INT_1);
+        warpGetCol = binder.virtual("warpGetCol", INT_1);
+        warpIsQuadTransform = binder.virtual("warpIsQuadTransform", BOOL_1);
+        warpFormGetPositions =
+                binder.virtual("warpFormGetPositions", MethodType.methodType(float[].class, Object.class));
+        warpFormSetPositions =
+                binder.virtual("warpFormSetPositions", MethodType.methodType(void.class, Object.class, float[].class));
 
-        rotationGetBaseAngle = HostHandles.virtual(rotationSourceClass, "getBaseAngle", "()F", FLOAT_1);
-        rotationSetBaseAngle = HostHandles.virtual(
-                rotationSourceClass,
-                "setBaseAngle",
-                "(F)V",
-                MethodType.methodType(void.class, Object.class, float.class));
-        rotationFormGetOriginX = HostHandles.virtual(rotationForm, "getOriginX", "()F", FLOAT_1);
-        rotationFormSetOriginX = HostHandles.virtual(
-                rotationForm, "setOriginX", "(F)V", MethodType.methodType(void.class, Object.class, float.class));
-        rotationFormGetOriginY = HostHandles.virtual(rotationForm, "getOriginY", "()F", FLOAT_1);
-        rotationFormSetOriginY = HostHandles.virtual(
-                rotationForm, "setOriginY", "(F)V", MethodType.methodType(void.class, Object.class, float.class));
-        rotationFormGetAngle = HostHandles.virtual(rotationForm, "getAngle", "()F", FLOAT_1);
-        rotationFormSetAngle = HostHandles.virtual(
-                rotationForm, "setAngle", "(F)V", MethodType.methodType(void.class, Object.class, float.class));
-        rotationFormGetScale = HostHandles.virtual(rotationForm, "getScale", "()F", FLOAT_1);
-        rotationFormSetScale = HostHandles.virtual(
-                rotationForm, "setScale", "(F)V", MethodType.methodType(void.class, Object.class, float.class));
-        rotationFormIsReflectX = HostHandles.virtual(rotationForm, "isReflectX", "()Z", BOOL_1);
-        rotationFormSetReflectX = HostHandles.virtual(
-                rotationForm, "setReflectX", "(Z)V", MethodType.methodType(void.class, Object.class, boolean.class));
-        rotationFormIsReflectY = HostHandles.virtual(rotationForm, "isReflectY", "()Z", BOOL_1);
-        rotationFormSetReflectY = HostHandles.virtual(
-                rotationForm, "setReflectY", "(Z)V", MethodType.methodType(void.class, Object.class, boolean.class));
+        rotationGetBaseAngle = binder.virtual("rotationGetBaseAngle", FLOAT_1);
+        rotationSetBaseAngle =
+                binder.virtual("rotationSetBaseAngle", MethodType.methodType(void.class, Object.class, float.class));
+        rotationFormGetOriginX = binder.virtual("rotationFormGetOriginX", FLOAT_1);
+        rotationFormSetOriginX =
+                binder.virtual("rotationFormSetOriginX", MethodType.methodType(void.class, Object.class, float.class));
+        rotationFormGetOriginY = binder.virtual("rotationFormGetOriginY", FLOAT_1);
+        rotationFormSetOriginY =
+                binder.virtual("rotationFormSetOriginY", MethodType.methodType(void.class, Object.class, float.class));
+        rotationFormGetAngle = binder.virtual("rotationFormGetAngle", FLOAT_1);
+        rotationFormSetAngle =
+                binder.virtual("rotationFormSetAngle", MethodType.methodType(void.class, Object.class, float.class));
+        rotationFormGetScale = binder.virtual("rotationFormGetScale", FLOAT_1);
+        rotationFormSetScale =
+                binder.virtual("rotationFormSetScale", MethodType.methodType(void.class, Object.class, float.class));
+        rotationFormIsReflectX = binder.virtual("rotationFormIsReflectX", BOOL_1);
+        rotationFormSetReflectX = binder.virtual(
+                "rotationFormSetReflectX", MethodType.methodType(void.class, Object.class, boolean.class));
+        rotationFormIsReflectY = binder.virtual("rotationFormIsReflectY", BOOL_1);
+        rotationFormSetReflectY = binder.virtual(
+                "rotationFormSetReflectY", MethodType.methodType(void.class, Object.class, boolean.class));
 
-        formGetGuid = HostHandles.virtual(formBase, "getGuid", "()Lcom/live2d/type/CFormGuid;", REF_1);
-        formGetEditVersion = HostHandles.virtual(formBase, "getEditVersion", "()I", INT_1);
-        formSetUpdated = HostHandles.virtual(formBase, "setUpdated", "()V", VOID_1);
-        drawableFormGetOpacity = HostHandles.virtual(drawableForm, "getOpacity", "()F", FLOAT_1);
-        drawableFormSetOpacity = HostHandles.virtual(
-                drawableForm, "setOpacity", "(F)V", MethodType.methodType(void.class, Object.class, float.class));
-        drawableFormGetDrawOrder = HostHandles.virtual(drawableForm, "getDrawOrder", "()I", INT_1);
-        drawableFormSetDrawOrder = HostHandles.virtual(
-                drawableForm, "setDrawOrder", "(I)V", MethodType.methodType(void.class, Object.class, int.class));
-        deformerFormGetOpacity = HostHandles.virtual(deformerForm, "getOpacity", "()F", FLOAT_1);
-        deformerFormSetOpacity = HostHandles.virtual(
-                deformerForm, "setOpacity", "(F)V", MethodType.methodType(void.class, Object.class, float.class));
+        formGetGuid = binder.virtual("formGetGuid", REF_1);
+        formGetEditVersion = binder.virtual("formGetEditVersion", INT_1);
+        formSetUpdated = binder.virtual("formSetUpdated", VOID_1);
+        drawableFormGetOpacity = binder.virtual("drawableFormGetOpacity", FLOAT_1);
+        drawableFormSetOpacity =
+                binder.virtual("drawableFormSetOpacity", MethodType.methodType(void.class, Object.class, float.class));
+        drawableFormGetDrawOrder = binder.virtual("drawableFormGetDrawOrder", INT_1);
+        drawableFormSetDrawOrder =
+                binder.virtual("drawableFormSetDrawOrder", MethodType.methodType(void.class, Object.class, int.class));
+        deformerFormGetOpacity = binder.virtual("deformerFormGetOpacity", FLOAT_1);
+        deformerFormSetOpacity =
+                binder.virtual("deformerFormSetOpacity", MethodType.methodType(void.class, Object.class, float.class));
 
-        partGetId = HostHandles.virtual(partSource, "getId", "()Lcom/live2d/cubism/doc/model/id/CPartId;", REF_1);
-        partGetGuid = HostHandles.virtual(partSource, "getGuid", "()Lcom/live2d/type/CPartGuid;", REF_1);
-        partGetHandler = HostHandles.virtual(
-                partSource, "getHandler", "()Lcom/live2d/cubism/doc/model/parts/PartHandler;", REF_1);
-        partHandlerAddChild = HostHandles.virtual(
-                partHandler,
-                "addPartChild",
-                "(Lcom/live2d/cubism/doc/model/ACParameterControllableSource;I)Lcom/live2d/undo/ACUndoable;",
-                MethodType.methodType(Object.class, Object.class, Object.class, int.class));
+        partGetId = binder.virtual("partGetId", REF_1);
+        partGetGuid = binder.virtual("partGetGuid", REF_1);
+        partGetHandler = binder.virtual("partGetHandler", REF_1);
+        partHandlerAddChild = binder.virtual(
+                "partHandlerAddChild", MethodType.methodType(Object.class, Object.class, Object.class, int.class));
 
-        paramSetGetSources = HostHandles.virtual(
-                paramSourceSet, "getSources", "()Ljava/util/List;", MethodType.methodType(List.class, Object.class));
-        paramSetGetByGuid = HostHandles.virtual(
-                paramSourceSet,
-                "get",
-                "(Lcom/live2d/type/CParameterGuid;)Lcom/live2d/cubism/doc/model/param/CParameterSource;",
-                REF_2);
-        paramSourceGetId =
-                HostHandles.virtual(paramSource, "getId", "()Lcom/live2d/cubism/doc/model/id/CParameterId;", REF_1);
-        paramSourceSetId =
-                HostHandles.virtual(paramSource, "setId", "(Lcom/live2d/cubism/doc/model/id/CParameterId;)V", VOID_2);
-        paramSourceGetGuid = HostHandles.virtual(paramSource, "getGuid", "()Lcom/live2d/type/CParameterGuid;", REF_1);
-        paramSourceSetGuid = HostHandles.virtual(paramSource, "setGuid", "(Lcom/live2d/type/CParameterGuid;)V", VOID_2);
-        paramSourceGetName = HostHandles.virtual(paramSource, "getName", "()Ljava/lang/String;", STRING_1);
-        paramSourceSetName = HostHandles.virtual(
-                paramSource,
-                "setName",
-                "(Ljava/lang/String;)V",
-                MethodType.methodType(void.class, Object.class, String.class));
-        paramSourceGetMin = HostHandles.virtual(paramSource, "getMinValue", "()F", FLOAT_1);
-        paramSourceSetMin = HostHandles.virtual(
-                paramSource, "setMinValue", "(F)V", MethodType.methodType(void.class, Object.class, float.class));
-        paramSourceGetMax = HostHandles.virtual(paramSource, "getMaxValue", "()F", FLOAT_1);
-        paramSourceSetMax = HostHandles.virtual(
-                paramSource, "setMaxValue", "(F)V", MethodType.methodType(void.class, Object.class, float.class));
-        paramSourceGetDefault = HostHandles.virtual(paramSource, "getDefaultValue", "()F", FLOAT_1);
-        paramSourceSetDefault = HostHandles.virtual(
-                paramSource, "setDefaultValue", "(F)V", MethodType.methodType(void.class, Object.class, float.class));
-        paramSourceIsRepeat = HostHandles.virtual(paramSource, "isRepeat", "()Z", BOOL_1);
-        paramSourceSetRepeat = HostHandles.virtual(
-                paramSource, "setRepeat", "(Z)V", MethodType.methodType(void.class, Object.class, boolean.class));
-        paramSourceIsMorphTarget = HostHandles.virtual(paramSource, "isMorphTarget", "()Z", BOOL_1);
-        paramSourceGetParamType = HostHandles.virtual(
-                paramSource, "getParamType", "()Lcom/live2d/cubism/doc/model/param/CParameterSource$Type;", REF_1);
-        paramSourceSetParamType = HostHandles.virtual(
-                paramSource, "setParamType", "(Lcom/live2d/cubism/doc/model/param/CParameterSource$Type;)V", VOID_2);
-        paramSourceGetParentGroup = HostHandles.virtual(
-                paramSource, "getParentGroup", "()Lcom/live2d/cubism/doc/model/param/group/CParameterGroup;", REF_1);
+        paramSetGetSources = binder.virtual("paramSetGetSources", MethodType.methodType(List.class, Object.class));
+        paramSetGetByGuid = binder.virtual("paramSetGetByGuid", REF_2);
+        paramSourceGetId = binder.virtual("paramSourceGetId", REF_1);
+        paramSourceSetId = binder.virtual("paramSourceSetId", VOID_2);
+        paramSourceGetGuid = binder.virtual("paramSourceGetGuid", REF_1);
+        paramSourceSetGuid = binder.virtual("paramSourceSetGuid", VOID_2);
+        paramSourceGetName = binder.virtual("paramSourceGetName", STRING_1);
+        paramSourceSetName =
+                binder.virtual("paramSourceSetName", MethodType.methodType(void.class, Object.class, String.class));
+        paramSourceGetMin = binder.virtual("paramSourceGetMin", FLOAT_1);
+        paramSourceSetMin =
+                binder.virtual("paramSourceSetMin", MethodType.methodType(void.class, Object.class, float.class));
+        paramSourceGetMax = binder.virtual("paramSourceGetMax", FLOAT_1);
+        paramSourceSetMax =
+                binder.virtual("paramSourceSetMax", MethodType.methodType(void.class, Object.class, float.class));
+        paramSourceGetDefault = binder.virtual("paramSourceGetDefault", FLOAT_1);
+        paramSourceSetDefault =
+                binder.virtual("paramSourceSetDefault", MethodType.methodType(void.class, Object.class, float.class));
+        paramSourceIsRepeat = binder.virtual("paramSourceIsRepeat", BOOL_1);
+        paramSourceSetRepeat =
+                binder.virtual("paramSourceSetRepeat", MethodType.methodType(void.class, Object.class, boolean.class));
+        paramSourceIsMorphTarget = binder.virtual("paramSourceIsMorphTarget", BOOL_1);
+        paramSourceGetParamType = binder.virtual("paramSourceGetParamType", REF_1);
+        paramSourceSetParamType = binder.virtual("paramSourceSetParamType", VOID_2);
+        paramSourceGetParentGroup = binder.virtual("paramSourceGetParentGroup", REF_1);
 
-        runtimeParamSetGetByGuid = HostHandles.virtual(
-                paramSet,
-                "get",
-                "(Lcom/live2d/type/CParameterGuid;)Lcom/live2d/cubism/doc/model/param/CParameter;",
-                REF_2);
-        runtimeParamSetGetUpdateVersion = HostHandles.virtual(
-                paramSet, MirrorHostNames.PARAM_SET_GET_UPDATE_VERSION_METHOD, GET_INT_DESCRIPTOR, INT_1);
-        runtimeParamSetSetUpdateVersion = HostHandles.setter(
-                paramSet, MirrorHostNames.PARAM_SET_UPDATE_VERSION_FIELD, INT_DESCRIPTOR, VOID_OBJ_INT);
-        runtimeParamGetValue = HostHandles.virtual(param, "getValue", "()F", FLOAT_1);
-        runtimeParamSetValue = HostHandles.virtual(
-                param, "setValue", "(F)V", MethodType.methodType(void.class, Object.class, float.class));
+        runtimeParamSetGetByGuid = binder.virtual("runtimeParamSetGetByGuid", REF_2);
+        runtimeParamSetGetUpdateVersion = binder.virtual("runtimeParamSetGetUpdateVersion", INT_1);
+        runtimeParamSetSetUpdateVersion = binder.setter("runtimeParamSetSetUpdateVersion", VOID_OBJ_INT);
+        runtimeParamGetValue = binder.virtual("runtimeParamGetValue", FLOAT_1);
+        runtimeParamSetValue =
+                binder.virtual("runtimeParamSetValue", MethodType.methodType(void.class, Object.class, float.class));
 
-        gridGetBindings = HostHandles.virtual(
-                gridSource,
-                "getKeyformBindings",
-                "()Ljava/util/List;",
-                MethodType.methodType(List.class, Object.class));
-        gridGetKeyformsOnGrid = HostHandles.virtual(
-                gridSource, "getKeyformsOnGrid", "()Ljava/util/List;", MethodType.methodType(List.class, Object.class));
-        gridFindBinding = HostHandles.virtual(
-                gridSource,
-                "findKeyformBinding",
-                "(Lcom/live2d/type/CParameterGuid;)Lcom/live2d/cubism/doc/model/interpolator/KeyformBindingSource;",
-                REF_2);
-        gridFindKeyformByAccessKey = HostHandles.virtual(
-                gridSource,
-                "findKeyform",
-                "(Lcom/live2d/cubism/doc/model/interpolator/KeyformGridAccessKey;)Lcom/live2d/cubism/doc/model/interpolator/KeyformOnGrid;",
-                REF_2);
-        gridAddKey = HostHandles.virtual(
-                gridSource,
-                "addKey",
-                "(FLcom/live2d/type/CParameterGuid;)V",
-                MethodType.methodType(void.class, Object.class, float.class, Object.class));
-        gridRemoveKey = HostHandles.virtual(
-                gridSource,
-                "removeKey",
-                "(FLcom/live2d/type/CParameterGuid;)V",
-                MethodType.methodType(void.class, Object.class, float.class, Object.class));
-        gridRemoveAllKey = HostHandles.virtual(
-                gridSource,
-                "removeAllKey",
-                "(Lcom/live2d/cubism/doc/model/param/CParameterSet;Lcom/live2d/type/CParameterGuid;)V",
-                VOID_3);
-        gridChangeParameter = HostHandles.virtual(
-                gridSource,
-                "changeKeyformsOnParameter",
-                "(Lcom/live2d/type/CParameterGuid;Lcom/live2d/type/CParameterGuid;)V",
-                VOID_3);
-        gridRearrangeKeys = HostHandles.virtual(
-                gridSource,
-                "rearrangeKeyformsOnParameter",
-                "(Lcom/live2d/type/CParameterGuid;Ljava/util/List;Ljava/util/List;)V",
+        gridGetBindings = binder.virtual("gridGetBindings", MethodType.methodType(List.class, Object.class));
+        gridGetKeyformsOnGrid =
+                binder.virtual("gridGetKeyformsOnGrid", MethodType.methodType(List.class, Object.class));
+        gridFindBinding = binder.virtual("gridFindBinding", REF_2);
+        gridFindKeyformByAccessKey = binder.virtual("gridFindKeyformByAccessKey", REF_2);
+        gridAddKey = binder.virtual(
+                "gridAddKey", MethodType.methodType(void.class, Object.class, float.class, Object.class));
+        gridRemoveKey = binder.virtual(
+                "gridRemoveKey", MethodType.methodType(void.class, Object.class, float.class, Object.class));
+        gridRemoveAllKey = binder.virtual("gridRemoveAllKey", VOID_3);
+        gridChangeParameter = binder.virtual("gridChangeParameter", VOID_3);
+        gridRearrangeKeys = binder.virtual(
+                "gridRearrangeKeys",
                 MethodType.methodType(void.class, Object.class, Object.class, List.class, List.class));
-        gridReverseKeys = HostHandles.virtual(
-                gridSource, "reverseKeyformsOnParameter", "(Lcom/live2d/type/CParameterGuid;)V", VOID_2);
-        gridSetDirtyFlag = HostHandles.virtual(
-                gridSource, "setDirtyFlag", "(Z)V", MethodType.methodType(void.class, Object.class, boolean.class));
+        gridReverseKeys = binder.virtual("gridReverseKeys", VOID_2);
+        gridSetDirtyFlag =
+                binder.virtual("gridSetDirtyFlag", MethodType.methodType(void.class, Object.class, boolean.class));
 
-        keyformOnGridGetAccessKey = HostHandles.virtual(
-                keyformOnGrid,
-                MirrorHostNames.KEYFORM_ON_GRID_ACCESS_KEY_METHOD,
-                "()Lcom/live2d/cubism/doc/model/interpolator/KeyformGridAccessKey;",
-                REF_1);
-        keyformOnGridGetFormGuid = HostHandles.virtual(
-                keyformOnGrid,
-                MirrorHostNames.KEYFORM_ON_GRID_FORM_GUID_METHOD,
-                "()Lcom/live2d/type/CFormGuid;",
-                REF_1);
-        accessKeyGetList = HostHandles.virtual(
-                gridAccessKey,
-                MirrorHostNames.GRID_ACCESS_KEY_LIST_METHOD,
-                "()Ljava/util/List;",
-                MethodType.methodType(List.class, Object.class));
-        keyOnParamGetParamGuid =
-                HostHandles.virtual(keyOnParam, "getParameterGuid", "()Lcom/live2d/type/CParameterGuid;", REF_1);
-        keyOnParamGetValue = HostHandles.virtual(keyOnParam, "getValue", "()F", FLOAT_1);
-        bindingGetParamGuid =
-                HostHandles.virtual(bindingSource, "getParameterGuid", "()Lcom/live2d/type/CParameterGuid;", REF_1);
-        bindingGetKeys = HostHandles.virtual(
-                bindingSource, "getKeys", "()Ljava/util/List;", MethodType.methodType(List.class, Object.class));
+        keyformOnGridGetAccessKey = binder.virtual("keyformOnGridGetAccessKey", REF_1);
+        keyformOnGridGetFormGuid = binder.virtual("keyformOnGridGetFormGuid", REF_1);
+        accessKeyGetList = binder.virtual("accessKeyGetList", MethodType.methodType(List.class, Object.class));
+        keyOnParamGetParamGuid = binder.virtual("keyOnParamGetParamGuid", REF_1);
+        keyOnParamGetValue = binder.virtual("keyOnParamGetValue", FLOAT_1);
+        bindingGetParamGuid = binder.virtual("bindingGetParamGuid", REF_1);
+        bindingGetKeys = binder.virtual("bindingGetKeys", MethodType.methodType(List.class, Object.class));
 
-        morphSetGetTargets = HostHandles.virtual(
-                morphSet, "getMorphTargets", "()Ljava/util/List;", MethodType.methodType(List.class, Object.class));
-        morphSetReplaceParameter = HostHandles.virtual(
-                morphSet,
-                "replaceParameter",
-                "(Lcom/live2d/type/CParameterGuid;Lcom/live2d/type/CParameterGuid;)V",
-                VOID_3);
-        morphSetFindKeyform = HostHandles.virtual(
-                morphSet,
-                "findKeyform",
-                "(Lcom/live2d/type/CParameterGuid;F)Lcom/live2d/cubism/doc/model/ACForm;",
-                MethodType.methodType(Object.class, Object.class, Object.class, float.class));
-        morphSetAdd = HostHandles.virtual(
-                morphSet, "add", "(Lcom/live2d/cubism/doc/model/morphTarget/KeyFormMorphTarget;)V", VOID_2);
-        morphSetRemove = HostHandles.virtual(
-                morphSet, "remove", "(Lcom/live2d/cubism/doc/model/morphTarget/KeyFormMorphTarget;)V", VOID_2);
-        morphTargetGetParamGuid =
-                HostHandles.virtual(morphTarget, "getParameterGuid", "()Lcom/live2d/type/CParameterGuid;", REF_1);
-        morphTargetGetKeyValue = HostHandles.virtual(
-                morphTarget, "getKeyValue", "()Ljava/lang/Float;", MethodType.methodType(Float.class, Object.class));
-        morphTargetGetKeyform =
-                HostHandles.virtual(morphTarget, "getKeyform", "()Lcom/live2d/cubism/doc/model/ACForm;", REF_1);
-        morphTargetSetParamAndKey = HostHandles.virtual(
-                morphTarget,
-                "setParameterAndKeyValue",
-                "(Lcom/live2d/type/CParameterGuid;Ljava/lang/Float;)V",
+        morphSetGetTargets = binder.virtual("morphSetGetTargets", MethodType.methodType(List.class, Object.class));
+        morphSetReplaceParameter = binder.virtual("morphSetReplaceParameter", VOID_3);
+        morphSetFindKeyform = binder.virtual(
+                "morphSetFindKeyform", MethodType.methodType(Object.class, Object.class, Object.class, float.class));
+        morphSetAdd = binder.virtual("morphSetAdd", VOID_2);
+        morphSetRemove = binder.virtual("morphSetRemove", VOID_2);
+        morphTargetGetParamGuid = binder.virtual("morphTargetGetParamGuid", REF_1);
+        morphTargetGetKeyValue =
+                binder.virtual("morphTargetGetKeyValue", MethodType.methodType(Float.class, Object.class));
+        morphTargetGetKeyform = binder.virtual("morphTargetGetKeyform", REF_1);
+        morphTargetSetParamAndKey = binder.optionalVirtual(
+                "morphTargetSetParamAndKey",
                 MethodType.methodType(void.class, Object.class, Object.class, Float.class));
+        morphTargetBind5000 = binder.optionalVirtual(
+                "morphTargetBind5000",
+                MethodType.methodType(void.class, Object.class, Object.class, Float.class, Object.class));
 
-        transformLocalToCanvas = HostHandles.virtual(
-                transform,
+        transformLocalToCanvas = binder.virtual(
                 "transformLocalToCanvas",
-                "(Lcom/live2d/graphics3d/type/GVector2;Lcom/live2d/graphics3d/type/GVector2;I)Lcom/live2d/graphics3d/type/GVector2;",
                 MethodType.methodType(Object.class, Object.class, Object.class, Object.class, int.class));
-        transformCanvasToLocal = HostHandles.virtual(
-                transform,
+        transformCanvasToLocal = binder.virtual(
                 "transformCanvasToLocal",
-                "(Lcom/live2d/graphics3d/type/GVector2;Lcom/live2d/graphics3d/type/GVector2;I)Lcom/live2d/graphics3d/type/GVector2;",
                 MethodType.methodType(Object.class, Object.class, Object.class, Object.class, int.class));
-        vectorGetX = HostHandles.virtual(gVector2, "getX", "()F", FLOAT_1);
-        vectorGetY = HostHandles.virtual(gVector2, "getY", "()F", FLOAT_1);
+        vectorGetX = binder.virtual("vectorGetX", FLOAT_1);
+        vectorGetY = binder.virtual("vectorGetY", FLOAT_1);
         vectorCtor = ReflectAccess.publicConstructor(gVector2, float.class, float.class);
 
-        guidGetUuidString = HostHandles.virtual(guid, "getUuidString", "()Ljava/lang/String;", STRING_1);
-        idGetIdString = HostHandles.virtual(idBase, "getIdString", "()Ljava/lang/String;", STRING_1);
+        guidGetUuidString = binder.virtual("guidGetUuidString", STRING_1);
+        idGetIdString = binder.virtual("idGetIdString", STRING_1);
         drawableIdCtor = ReflectAccess.publicConstructor(drawableId, String.class);
         deformerIdCtor = ReflectAccess.publicConstructor(deformerId, String.class);
         paramIdCtor = ReflectAccess.publicConstructor(paramId, String.class);
@@ -796,11 +514,7 @@ final class CubismMirrorHostHandles {
         copyParamCtor = ReflectAccess.publicConstructor(copyParam, copyMode, boolean.class);
         duplicateCopyMode = ReflectAccess.publicField(copyMode, MirrorHostNames.COPY_MODE_DEFAULT_FIELD)
                 .get(null);
-        copyParamDoCopy = HostHandles.virtual(
-                copyParam,
-                MirrorHostNames.COPY_PARAM_DO_COPY_METHOD,
-                "(Lkotlin/jvm/functions/Function0;)Ljava/lang/Object;",
-                REF_2);
+        copyParamDoCopy = binder.virtual("copyParamDoCopy", REF_2);
     }
 
     /** Creates a handle table backed by explicit class and method-handle resolvers (for unit tests). */
@@ -985,6 +699,7 @@ final class CubismMirrorHostHandles {
         this.morphTargetGetKeyValue = handles.apply("morphTargetGetKeyValue");
         this.morphTargetGetKeyform = handles.apply("morphTargetGetKeyform");
         this.morphTargetSetParamAndKey = handles.apply("morphTargetSetParamAndKey");
+        this.morphTargetBind5000 = handles.apply("morphTargetBind5000");
 
         this.canvasGetPixelWidth = handles.apply("canvasGetPixelWidth");
         this.canvasGetPixelHeight = handles.apply("canvasGetPixelHeight");

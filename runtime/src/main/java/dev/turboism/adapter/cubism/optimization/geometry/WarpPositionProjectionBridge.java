@@ -50,13 +50,15 @@ public final class WarpPositionProjectionBridge implements AutoCloseable {
     public WarpPositionProjectionBridge(Class<?> formType, Class<?> vectorType) throws ReflectiveOperationException {
         this.formType = formType;
         positions = HostHandles.virtual(
-                formType, "getPositions", "()[F", MethodType.methodType(float[].class, Object.class));
+                ReflectAccess.publicMethod(formType, "getPositions"),
+                MethodType.methodType(float[].class, Object.class));
         // The declared source type is whatever that form exposes, so the member is discovered by name
         // and opened on its discovered descriptor.
         source = HostHandles.virtual(
                 ReflectAccess.publicMethod(formType, "getSource"), MethodType.methodType(Object.class, Object.class));
         vector = HostHandles.construct(
-                vectorType, "(FF)V", MethodType.methodType(Object.class, float.class, float.class));
+                ReflectAccess.declaredConstructor(vectorType, float.class, float.class),
+                MethodType.methodType(Object.class, float.class, float.class));
     }
 
     /** Rejects occupied slots rather than replacing another installation. */

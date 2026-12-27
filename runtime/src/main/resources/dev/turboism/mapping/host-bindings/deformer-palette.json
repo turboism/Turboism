@@ -1,0 +1,167 @@
+{
+  "format": "turboism.host-bindings/v1",
+  "schemaVersion": 1,
+  "supportedSince": "5.0.00",
+  "classes": {
+    "deformerPanel": {
+      "default": "com/live2d/cubism/view/palette/deformer/t",
+      "overrides": {
+        "5.0.00..5.0.02": {
+          "default": "com/live2d/cubism/view/palette/deformer/j"
+        },
+        "5.0.03..5.0.04": {
+          "default": "com/live2d/cubism/view/palette/deformer/k"
+        },
+        "5.0.05..5.0.06": {
+          "default": "com/live2d/cubism/view/palette/deformer/o"
+        },
+        "5.1.00..5.2.03": {
+          "default": "com/live2d/cubism/view/palette/deformer/p"
+        },
+        "5.3.00..5.3.02": {
+          "default": "com/live2d/cubism/view/palette/deformer/s"
+        }
+      }
+    },
+    "deformerHandler": {
+      "default": "com/live2d/cubism/view/palette/deformer/b"
+    },
+    "completePack": {
+      "default": "com/live2d/cubism/pack/CECompletePack"
+    },
+    "modelingDoc": {
+      "default": "com/live2d/cubism/doc/modeling/CModelingDocument"
+    },
+    "model": {
+      "default": "com/live2d/cubism/doc/model/CModel"
+    },
+    "modelSource": {
+      "default": "com/live2d/cubism/doc/model/CModelSource"
+    },
+    "viewContext": {
+      "default": "com/live2d/cubism/view/context/CEViewContext"
+    },
+    "modelingViewContext": {
+      "default": "com/live2d/cubism/view/context/CEViewContext_ModelingView"
+    },
+    "deformerNode": {
+      "default": "com/live2d/cubism/view/palette/deformer/CDeformerTreeTable/a",
+      "optional": true
+    },
+    "updateManager": {
+      "default": "com/live2d/cubism/CEUpdateManager"
+    },
+    "repaintType": {
+      "default": "com/live2d/cubism/CEUpdateManager$b"
+    },
+    "controllable": {
+      "default": "com/live2d/cubism/doc/model/ACParameterControllable"
+    },
+    "controllableSource": {
+      "default": "com/live2d/cubism/doc/model/ACParameterControllableSource"
+    },
+    "partSource": {
+      "default": "com/live2d/cubism/doc/model/parts/CPartSource"
+    }
+  },
+  "bindings": {
+    "panelTreeTable": {
+      "owner": "@class:deformerPanel",
+      "kind": "field",
+      "member": "b"
+    },
+    "panelHandler": {
+      "owner": "@class:deformerPanel",
+      "kind": "field",
+      "member": "c"
+    },
+    "panelInitFlag": {
+      "owner": "@class:deformerPanel",
+      "kind": "field",
+      "member": "q",
+      "optional": true,
+      "overrides": {
+        "5.0.00..5.1.03": {
+          "member": "s"
+        }
+      }
+    },
+    "packGetUpdateManager": {
+      "owner": "@class:completePack",
+      "kind": "virtual",
+      "member": "getUpdateManager",
+      "descriptor": "()Lcom/live2d/cubism/CEUpdateManager;"
+    },
+    "packRepaintCanvas": {
+      "owner": "@class:completePack",
+      "kind": "virtual",
+      "member": "repaintCanvas",
+      "descriptor": "(Lcom/live2d/cubism/CEUpdateManager$b;)V"
+    },
+    "repaintCanvasDefaultFlag": {
+      "owner": "@class:repaintType",
+      "kind": "field",
+      "member": "a"
+    },
+    "updateMgrSelectionGuids": {
+      "owner": "@class:updateManager",
+      "kind": "virtual",
+      "member": "getSelectionGuidList",
+      "descriptor": "()Ljava/util/List;"
+    },
+    "modelGetAllDeformers": {
+      "owner": "@class:model",
+      "kind": "virtual",
+      "member": "getAllDeformers",
+      "descriptor": "()Ljava/util/List;"
+    },
+    "modelGetAllArtMeshes": {
+      "owner": "@class:model",
+      "kind": "virtual",
+      "member": "getAllArtMeshes",
+      "descriptor": "()Ljava/util/List;"
+    },
+    "modelGetAllArtPaths": {
+      "owner": "@class:model",
+      "kind": "virtual",
+      "member": "getAllArtPaths",
+      "descriptor": "()Ljava/util/List;"
+    },
+    "modelSourceGetAllParts": {
+      "owner": "@class:modelSource",
+      "kind": "virtual",
+      "member": "getAllParts",
+      "descriptor": "()Ljava/util/List;"
+    },
+    "sourceGetLocalName": {
+      "owner": "@class:controllableSource",
+      "kind": "virtual",
+      "member": "getLocalName",
+      "descriptor": "()Ljava/lang/String;"
+    },
+    "sourceIsVisible": {
+      "owner": "@class:controllableSource",
+      "kind": "virtual",
+      "member": "isVisible",
+      "descriptor": "()Z"
+    },
+    "sourceIsLocked": {
+      "owner": "@class:controllableSource",
+      "kind": "virtual",
+      "member": "isLocked",
+      "descriptor": "()Z"
+    },
+    "sourceIsLockedInHierarchy": {
+      "owner": "@class:controllableSource",
+      "kind": "virtual",
+      "member": "isLockedInHierarchy",
+      "descriptor": "()Z"
+    },
+    "partGetChildGuids": {
+      "owner": "@class:partSource",
+      "kind": "virtual",
+      "member": "getChildGuids",
+      "descriptor": "()Ljava/util/List;"
+    }
+  }
+}

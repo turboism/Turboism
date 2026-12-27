@@ -1,16 +1,14 @@
 package dev.turboism.adapter.cubism.optimization.extendedinterpolation;
 
-import dev.turboism.adapter.cubism.optimization.OptimizationCommonHostNames;
 import dev.turboism.core.reflect.HostHandles;
 import dev.turboism.core.reflect.HostSlotRegistry;
-import dev.turboism.core.reflect.ReflectAccess;
 import dev.turboism.core.runtime.work.FatalErrors;
+import dev.turboism.mapping.verification.HostHandleBinder;
 import java.lang.invoke.MethodHandle;
 import java.lang.invoke.MethodType;
 import java.lang.ref.Reference;
 import java.lang.ref.ReferenceQueue;
 import java.lang.ref.WeakReference;
-import java.lang.reflect.Method;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
@@ -85,21 +83,7 @@ public final class ExtendedInterpolationSetupBridge implements AutoCloseable {
      */
     static final long INTENT_WINDOW_NANOS = TimeUnit.SECONDS.toNanos(30);
 
-    private static final String CONTROLLABLE_SOURCE_OWNER = "com/live2d/cubism/doc/model/ACParameterControllableSource";
-    private static final String MODEL_SOURCE_OWNER = "com/live2d/cubism/doc/model/CModelSource";
-    private static final String GUID_OWNER = "com/live2d/type/Guid";
-    private static final String DEFORMER_GUID_OWNER = "com/live2d/type/CDeformerGuid";
-    private static final String DEFORMER_GUID_COMPANION_OWNER =
-            OptimizationCommonHostNames.DEFORMER_GUID_COMPANION_OWNER;
-    private static final String COMPANION_FIELD = "Companion";
-    private static final String FORM_OWNER = "com/live2d/cubism/doc/model/ACForm";
-    private static final String KEYFORM_GRID_OWNER = "com/live2d/cubism/doc/model/interpolator/KeyformGridSource";
-    private static final String KEYFORM_BINDING_OWNER = "com/live2d/cubism/doc/model/interpolator/KeyformBindingSource";
-    private static final String EXT_INTERP_TYPE_OWNER =
-            "com/live2d/cubism/doc/model/interpolator/extendedInterpolation/ExtendedInterpolationType";
-    private static final String MORPH_TARGET_SET_OWNER =
-            "com/live2d/cubism/doc/model/morphTarget/extendedInterpolation/ExtendedKeyFormMorphTargetSet";
-    private static final String LINEAR_ENUM_NAME = "LINEAR";
+    private static final String BINDING_TABLE = "extended-interpolation-setup";
     private static final int MIN_KEYS_FOR_INSERTION = 2;
     private static final int MAX_BITMASK_BINDINGS = Long.SIZE;
     private static final int MAX_ANCESTOR_DEPTH = 64;
@@ -164,96 +148,51 @@ public final class ExtendedInterpolationSetupBridge implements AutoCloseable {
 
     public ExtendedInterpolationSetupBridge(final ClassLoader loader) throws ReflectiveOperationException {
         Objects.requireNonNull(loader, "loader");
-        extensionType = HostHandles.load(loader, ExtendedInterpolationSetupTarget.EXTENSION);
-        controllableSourceType = HostHandles.load(loader, CONTROLLABLE_SOURCE_OWNER);
-        final Class<?> modelSourceType = HostHandles.load(loader, MODEL_SOURCE_OWNER);
-        final Class<?> guidType = HostHandles.load(loader, GUID_OWNER);
-        formType = HostHandles.load(loader, FORM_OWNER);
-        final Class<?> gridType = HostHandles.load(loader, KEYFORM_GRID_OWNER);
-        final Class<?> bindingType = HostHandles.load(loader, KEYFORM_BINDING_OWNER);
-        final Class<?> extTypeClass = HostHandles.load(loader, EXT_INTERP_TYPE_OWNER);
-        final Class<?> morphSetType = HostHandles.load(loader, MORPH_TARGET_SET_OWNER);
+        final HostHandleBinder binder = HostHandleBinder.forLoader(BINDING_TABLE, loader);
+        extensionType = binder.loadClass("extension");
+        controllableSourceType = binder.loadClass("controllableSource");
+        formType = binder.loadClass("form");
 
         // Defer static host reads: Cubism caches translated labels during host class initialization,
         // which runs before Environment Settings applies the UI language during bootstrap binding.
-        linearTypeField = HostHandles.field(extTypeClass, LINEAR_ENUM_NAME);
-        final Class<?> deformerGuidType = HostHandles.load(loader, DEFORMER_GUID_OWNER);
-        final Class<?> deformerGuidCompanionType = HostHandles.load(loader, DEFORMER_GUID_COMPANION_OWNER);
-        deformerGuidCompanionGetter = HostHandles.getter(
-                deformerGuidType,
-                COMPANION_FIELD,
-                "L" + DEFORMER_GUID_COMPANION_OWNER + ";",
-                MethodType.methodType(Object.class));
-        deformerGuidRootAccessor = HostHandles.virtual(
-                deformerGuidCompanionType,
-                OptimizationCommonHostNames.GUID_ROOT_ACCESSOR,
-                "()L" + DEFORMER_GUID_OWNER + ";",
-                MethodType.methodType(Object.class, Object.class));
+        linearTypeField = binder.field("linearTypeField");
+        deformerGuidCompanionGetter = binder.getter("deformerGuidCompanionGetter", MethodType.methodType(Object.class));
+        deformerGuidRootAccessor =
+                binder.virtual("deformerGuidRootAccessor", MethodType.methodType(Object.class, Object.class));
 
-        final Method update = ReflectAccess.publicMethod(extensionType, "updateInterpolatedForms", boolean.class);
-        updateInterpolatedForms =
-                HostHandles.virtual(update, MethodType.methodType(boolean.class, Object.class, boolean.class));
-        isExtendedInterpolationEnabled = HostHandles.virtual(
-                ReflectAccess.publicMethod(extensionType, "isExtendedInterpolationEnabled"),
-                MethodType.methodType(boolean.class, Object.class));
-        getOwner = HostHandles.virtual(
-                ReflectAccess.publicMethod(extensionType, "getOwner"),
-                MethodType.methodType(Object.class, Object.class));
-        getExtendedKeyformGridSource = HostHandles.virtual(
-                ReflectAccess.publicMethod(extensionType, "getExtendedKeyformGridSource"),
-                MethodType.methodType(Object.class, Object.class));
-        getNormalExtendedKeyforms = HostHandles.virtual(
-                ReflectAccess.publicMethod(extensionType, "getNormalExtendedKeyforms"),
-                MethodType.methodType(List.class, Object.class));
-        getMorphTargetExtendedKeyforms = HostHandles.virtual(
-                ReflectAccess.publicMethod(extensionType, "getMorphTargetExtendedKeyforms"),
-                MethodType.methodType(List.class, Object.class));
-        getExtendedKeyformMorphTargetSet = HostHandles.virtual(
-                ReflectAccess.publicMethod(extensionType, "getExtendedKeyformMorphTargetSet"),
-                MethodType.methodType(Object.class, Object.class));
-        getOwnerKeyformGridSource = HostHandles.virtual(
-                ReflectAccess.publicMethod(controllableSourceType, "getKeyformGridSource"),
-                MethodType.methodType(Object.class, Object.class));
-        getOwnerParentGuid = HostHandles.virtual(
-                ReflectAccess.publicMethod(controllableSourceType, "getParentGuid"),
-                MethodType.methodType(Object.class, Object.class));
-        getTargetDeformerGuid = HostHandles.virtual(
-                ReflectAccess.publicMethod(controllableSourceType, "getTargetDeformerGuid"),
-                MethodType.methodType(Object.class, Object.class));
-        getModelSource = HostHandles.virtual(
-                ReflectAccess.publicMethod(controllableSourceType, "getModelSource"),
-                MethodType.methodType(Object.class, Object.class));
-        getKeyforms = HostHandles.virtual(
-                ReflectAccess.publicMethod(controllableSourceType, "getKeyforms"),
-                MethodType.methodType(List.class, Object.class));
-        getModelObject = HostHandles.virtual(
-                ReflectAccess.publicMethod(modelSourceType, "getObject", guidType, boolean.class),
-                MethodType.methodType(Object.class, Object.class, Object.class, boolean.class));
-        getFormEditVersion = HostHandles.virtual(
-                ReflectAccess.publicMethod(formType, "getEditVersion"), MethodType.methodType(int.class, Object.class));
-        getKeyformBindings = HostHandles.virtual(
-                ReflectAccess.publicMethod(gridType, "getKeyformBindings"),
-                MethodType.methodType(List.class, Object.class));
-        getParameterGuid = HostHandles.virtual(
-                ReflectAccess.publicMethod(bindingType, "getParameterGuid"),
-                MethodType.methodType(Object.class, Object.class));
-        getExtendedInterpolationType = HostHandles.virtual(
-                ReflectAccess.publicMethod(bindingType, "getExtendedInterpolationType"),
-                MethodType.methodType(Object.class, Object.class));
-        getExtendedInterpolationScale = HostHandles.virtual(
-                ReflectAccess.publicMethod(bindingType, "getExtendedInterpolationScale"),
-                MethodType.methodType(float.class, Object.class));
-        getInsertPointCount = HostHandles.virtual(
-                ReflectAccess.publicMethod(bindingType, "getInsertPointCount"),
-                MethodType.methodType(int.class, Object.class));
-        getBindingKeys = HostHandles.virtual(
-                ReflectAccess.publicMethod(bindingType, "getKeys"), MethodType.methodType(List.class, Object.class));
-        morphIsEnabled = HostHandles.virtual(
-                ReflectAccess.publicMethod(morphSetType, "isExtendedInterpolationEnabled"),
-                MethodType.methodType(boolean.class, Object.class));
-        morphNeedsSetup = HostHandles.virtual(
-                ReflectAccess.publicMethod(morphSetType, "isNeedSetupFormStructure"),
-                MethodType.methodType(boolean.class, Object.class));
+        updateInterpolatedForms = binder.virtual(
+                "updateInterpolatedForms", MethodType.methodType(boolean.class, Object.class, boolean.class));
+        isExtendedInterpolationEnabled =
+                binder.virtual("isExtendedInterpolationEnabled", MethodType.methodType(boolean.class, Object.class));
+        getOwner = binder.virtual("getOwner", MethodType.methodType(Object.class, Object.class));
+        getExtendedKeyformGridSource =
+                binder.virtual("getExtendedKeyformGridSource", MethodType.methodType(Object.class, Object.class));
+        getNormalExtendedKeyforms =
+                binder.virtual("getNormalExtendedKeyforms", MethodType.methodType(List.class, Object.class));
+        getMorphTargetExtendedKeyforms =
+                binder.virtual("getMorphTargetExtendedKeyforms", MethodType.methodType(List.class, Object.class));
+        getExtendedKeyformMorphTargetSet =
+                binder.virtual("getExtendedKeyformMorphTargetSet", MethodType.methodType(Object.class, Object.class));
+        getOwnerKeyformGridSource =
+                binder.virtual("getOwnerKeyformGridSource", MethodType.methodType(Object.class, Object.class));
+        getOwnerParentGuid = binder.virtual("getOwnerParentGuid", MethodType.methodType(Object.class, Object.class));
+        getTargetDeformerGuid =
+                binder.virtual("getTargetDeformerGuid", MethodType.methodType(Object.class, Object.class));
+        getModelSource = binder.virtual("getModelSource", MethodType.methodType(Object.class, Object.class));
+        getKeyforms = binder.virtual("getKeyforms", MethodType.methodType(List.class, Object.class));
+        getModelObject = binder.virtual(
+                "getModelObject", MethodType.methodType(Object.class, Object.class, Object.class, boolean.class));
+        getFormEditVersion = binder.virtual("getFormEditVersion", MethodType.methodType(int.class, Object.class));
+        getKeyformBindings = binder.virtual("getKeyformBindings", MethodType.methodType(List.class, Object.class));
+        getParameterGuid = binder.virtual("getParameterGuid", MethodType.methodType(Object.class, Object.class));
+        getExtendedInterpolationType =
+                binder.virtual("getExtendedInterpolationType", MethodType.methodType(Object.class, Object.class));
+        getExtendedInterpolationScale =
+                binder.virtual("getExtendedInterpolationScale", MethodType.methodType(float.class, Object.class));
+        getInsertPointCount = binder.virtual("getInsertPointCount", MethodType.methodType(int.class, Object.class));
+        getBindingKeys = binder.virtual("getBindingKeys", MethodType.methodType(List.class, Object.class));
+        morphIsEnabled = binder.virtual("morphIsEnabled", MethodType.methodType(boolean.class, Object.class));
+        morphNeedsSetup = binder.virtual("morphNeedsSetup", MethodType.methodType(boolean.class, Object.class));
     }
 
     /** {@return whether the feature is requested for this launch; enabled by default} */

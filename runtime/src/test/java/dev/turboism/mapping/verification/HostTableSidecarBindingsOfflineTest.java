@@ -61,6 +61,19 @@ final class HostTableSidecarBindingsOfflineTest {
         assertTrue(result.isSuccess(), result.formatFailureSummary());
         assertEquals(reviewedVersions.size(), result.versionsChecked());
         assertEquals(targetClassTables.size() + 1, result.tablesChecked());
+
+        final Path hostBindingsDir = resourcesRoot.resolve("mapping/host-bindings");
+        assertTrue(Files.isDirectory(hostBindingsDir), "Missing host-bindings directory: " + hostBindingsDir);
+        final List<Path> bindingTables;
+        try (Stream<Path> stream = Files.list(hostBindingsDir)) {
+            bindingTables = stream.filter(p -> p.getFileName().toString().endsWith(".json"))
+                    .sorted()
+                    .toList();
+        }
+        assertFalse(bindingTables.isEmpty(), "Expected host-bindings JSON tables under " + hostBindingsDir);
+        final HostTableJarVerifier.VerificationResult bindingsResult =
+                HostTableJarVerifier.verifyHostBindingTablesOffline(reviewedVersions, bindingTables);
+        assertTrue(bindingsResult.isSuccess(), bindingsResult.formatFailureSummary());
     }
 
     @Test

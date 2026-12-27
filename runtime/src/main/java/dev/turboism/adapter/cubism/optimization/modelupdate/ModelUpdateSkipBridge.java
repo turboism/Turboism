@@ -10,12 +10,15 @@ import dev.turboism.adapter.cubism.optimization.modelupdate.UnchangedFramePredic
 import dev.turboism.adapter.cubism.optimization.modelupdate.UnchangedFramePredicate.ParamSet;
 import dev.turboism.core.reflect.HostHandles;
 import dev.turboism.core.reflect.HostSlotRegistry;
+import dev.turboism.core.reflect.MethodHandleCache;
 import dev.turboism.core.runtime.work.FatalErrors;
+import dev.turboism.mapping.verification.HostHandleBinder;
 import dev.turboism.sdk.cubism.ProjectFileOperationResult;
 import dev.turboism.sdk.cubism.ProjectFileOperationType;
 import java.lang.invoke.MethodHandle;
 import java.lang.invoke.MethodHandles;
 import java.lang.invoke.MethodType;
+import java.lang.reflect.Method;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -84,6 +87,7 @@ public final class ModelUpdateSkipBridge implements AutoCloseable {
 
     private static final Decision[] DECISIONS = Decision.values();
 
+    private static final String SINGLETONS_TABLE = "model-update-skip-singletons";
     private static final String MV = "com.live2d.cubism.view.context.CEViewContext_ModelingView";
     private static final String DOC = "com.live2d.cubism.doc.modeling.CModelingDocument";
     private static final String EM = "com.live2d.cubism.doc.ACEditMode";
@@ -91,8 +95,6 @@ public final class ModelUpdateSkipBridge implements AutoCloseable {
     private static final String PF = "com.live2d.cubism.doc.model.drawable.artPath.CArtPathForm";
     private static final String AS = "com.live2d.cubism.setting.AppSetting";
     private static final String FT = OptimizationModelHostNames.MODEL_UPDATE_SKIP_FT;
-    private static final String APP_SETTING_SINGLETON = "INSTANCE";
-    private static final String FORM_ANIMATION_SINGLETON = OptimizationModelHostNames.FORM_ANIMATION_SINGLETON;
     private static final MethodType SINGLETON_GETTER = MethodType.methodType(Object.class);
 
     private static volatile boolean configuredDefault = false;
@@ -325,12 +327,9 @@ public final class ModelUpdateSkipBridge implements AutoCloseable {
         updaterA = handles.get(dep(target.owner().replace('/', '.'), OptimizationModelHostNames.UPDATER_A));
         updaterB = handles.get(dep(target.owner().replace('/', '.'), OptimizationModelHostNames.UPDATER_B));
         // Defer singleton initialization until a native frame so Cubism can select its user data directory first.
-        final Class<?> appSettingType = Class.forName(AS, false, loader);
-        getAppSetting = HostHandles.getter(
-                appSettingType, APP_SETTING_SINGLETON, appSettingType.descriptorString(), SINGLETON_GETTER);
-        final Class<?> formAnimationType = Class.forName(FT, false, loader);
-        getFormAnimation = HostHandles.getter(
-                formAnimationType, FORM_ANIMATION_SINGLETON, formAnimationType.descriptorString(), SINGLETON_GETTER);
+        final HostHandleBinder singletons = HostHandleBinder.forLoader(SINGLETONS_TABLE, loader);
+        getAppSetting = singletons.getter("appSettingInstance", SINGLETON_GETTER);
+        getFormAnimation = singletons.getter("formAnimationInstance", SINGLETON_GETTER);
     }
 
     private static final String CM = "com.live2d.cubism.doc.model.CModel";
@@ -359,15 +358,32 @@ public final class ModelUpdateSkipBridge implements AutoCloseable {
             throws ReflectiveOperationException {
         final Map<Dep, MethodHandle> handles = new java.util.HashMap<>();
         for (final Dep dep : target.dependencies()) {
-            handles.put(
-                    dep,
-                    HostHandles.virtual(
-                            HostHandles.load(loader, dep.owner()),
-                            dep.name(),
-                            dep.descriptor(),
-                            invokedType(dep.descriptor(), loader)));
+            final Class<?> owner = Class.forName(HostHandles.toBinaryName(dep.owner()), false, loader);
+            final Method method = findVerifiedMethod(owner, dep.name(), dep.descriptor());
+            handles.put(dep, HostHandles.virtual(method, invokedType(dep.descriptor(), loader)));
         }
         return Map.copyOf(handles);
+    }
+
+    private static Method findVerifiedMethod(final Class<?> owner, final String name, final String descriptor)
+            throws NoSuchMethodException {
+        final int arity = MethodType.fromMethodDescriptorString(descriptor, owner.getClassLoader())
+                .parameterCount();
+        for (final Method candidate : MethodHandleCache.declaredOverloads(owner, name, arity)) {
+            if (MethodType.methodType(candidate.getReturnType(), candidate.getParameterTypes())
+                    .descriptorString()
+                    .equals(descriptor)) {
+                return candidate;
+            }
+        }
+        for (final Method candidate : MethodHandleCache.overloads(owner, name, arity)) {
+            if (MethodType.methodType(candidate.getReturnType(), candidate.getParameterTypes())
+                    .descriptorString()
+                    .equals(descriptor)) {
+                return candidate;
+            }
+        }
+        throw new NoSuchMethodException(owner.getName() + "." + name + descriptor);
     }
 
     /**

@@ -1,0 +1,57 @@
+{
+  "format": "turboism.host-bindings/v1",
+  "schemaVersion": 1,
+  "supportedSince": "5.0.00",
+  "classes": {
+    "source": {
+      "default": "com/live2d/cubism/doc/model/CModelSource"
+    },
+    "document": {
+      "default": "com/live2d/cubism/doc/modeling/CModelingDocument"
+    },
+    "editMode": {
+      "default": "com/live2d/cubism/doc/ACEditMode"
+    },
+    "undo": {
+      "default": "com/live2d/undo/GroupUndo"
+    }
+  },
+  "bindings": {
+    "getDocument": {
+      "owner": "@class:source",
+      "kind": "virtual",
+      "member": "getDocument",
+      "descriptor": "()Lcom/live2d/cubism/doc/modeling/CModelingDocument;"
+    },
+    "getCurrentEditMode": {
+      "owner": "@class:document",
+      "kind": "virtual",
+      "member": "getCurrentEditMode",
+      "descriptor": "()Lcom/live2d/cubism/doc/modeling/CModelingEditMode_Base;"
+    },
+    "isEditing": {
+      "owner": "@class:editMode",
+      "kind": "virtual",
+      "member": "isEditing",
+      "descriptor": "()Z"
+    },
+    "getCurrentUndo": {
+      "owner": "@class:editMode",
+      "kind": "virtual",
+      "member": "getCurrentUndo",
+      "descriptor": "()Lcom/live2d/undo/GroupUndo;"
+    },
+    "getEditCount": {
+      "owner": "@class:undo",
+      "kind": "virtual",
+      "member": "getEditCount",
+      "descriptor": "()I"
+    },
+    "getDoc": {
+      "owner": "@class:editMode",
+      "kind": "virtual",
+      "member": "getDoc",
+      "descriptor": "()Lcom/live2d/cubism/doc/IDocument;"
+    }
+  }
+}

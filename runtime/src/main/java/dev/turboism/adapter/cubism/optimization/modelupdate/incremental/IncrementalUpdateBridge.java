@@ -7,11 +7,13 @@ import dev.turboism.adapter.cubism.optimization.modelupdate.incremental.Incremen
 import dev.turboism.core.io.Sha256;
 import dev.turboism.core.reflect.HostHandles;
 import dev.turboism.core.reflect.HostSlotRegistry;
+import dev.turboism.core.reflect.MethodHandleCache;
 import dev.turboism.core.reflect.ReflectAccess;
 import dev.turboism.core.runtime.work.FatalErrors;
 import java.lang.invoke.MethodHandle;
 import java.lang.invoke.MethodType;
 import java.lang.ref.WeakReference;
+import java.lang.reflect.Method;
 import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -311,15 +313,32 @@ public final class IncrementalUpdateBridge implements AutoCloseable {
             throws ReflectiveOperationException {
         final Map<Dep, MethodHandle> handles = new HashMap<>();
         for (final Dep dep : target.dependencies()) {
-            handles.put(
-                    dep,
-                    HostHandles.virtual(
-                            HostHandles.load(loader, dep.owner()),
-                            dep.name(),
-                            dep.descriptor(),
-                            invokedType(dep.descriptor(), loader)));
+            final Class<?> owner = Class.forName(HostHandles.toBinaryName(dep.owner()), false, loader);
+            final Method method = findVerifiedMethod(owner, dep.name(), dep.descriptor());
+            handles.put(dep, HostHandles.virtual(method, invokedType(dep.descriptor(), loader)));
         }
         return Map.copyOf(handles);
+    }
+
+    private static Method findVerifiedMethod(final Class<?> owner, final String name, final String descriptor)
+            throws NoSuchMethodException {
+        final int arity = MethodType.fromMethodDescriptorString(descriptor, owner.getClassLoader())
+                .parameterCount();
+        for (final Method candidate : MethodHandleCache.declaredOverloads(owner, name, arity)) {
+            if (MethodType.methodType(candidate.getReturnType(), candidate.getParameterTypes())
+                    .descriptorString()
+                    .equals(descriptor)) {
+                return candidate;
+            }
+        }
+        for (final Method candidate : MethodHandleCache.overloads(owner, name, arity)) {
+            if (MethodType.methodType(candidate.getReturnType(), candidate.getParameterTypes())
+                    .descriptorString()
+                    .equals(descriptor)) {
+                return candidate;
+            }
+        }
+        throw new NoSuchMethodException(owner.getName() + "." + name + descriptor);
     }
 
     /**

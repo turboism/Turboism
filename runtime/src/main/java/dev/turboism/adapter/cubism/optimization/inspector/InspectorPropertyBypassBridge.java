@@ -6,6 +6,7 @@ import dev.turboism.core.reflect.HostSlotRegistry;
 import dev.turboism.core.reflect.MethodHandleCache;
 import dev.turboism.core.reflect.ReflectAccess;
 import dev.turboism.core.runtime.work.FatalErrors;
+import dev.turboism.mapping.verification.HostHandleBinder;
 import java.lang.invoke.MethodHandle;
 import java.lang.invoke.MethodType;
 import java.lang.reflect.Field;
@@ -199,6 +200,10 @@ public final class InspectorPropertyBypassBridge implements AutoCloseable {
      * outer-instance field used by the alpha-composition inner classes.
      */
     static final class ReflectiveHost implements Host {
+        private static final String TABLE = "inspector-property-bypass";
+        private static final List<String> SEAM_CLASSES =
+                List.of("artMeshAlpha", "partsAlpha", "aliasAlpha", "artMeshColor", "partsColor", "aliasColor");
+        private static final List<String> DRAWABLE_CLASSES = List.of("artMesh", "part", "alias");
         private static final List<String> DRAWABLE_GETTERS = List.of("getObj", "getArtMesh", "getPart");
 
         /** Exact descriptor of the reviewed shader entry, {@code setupShader(Map)}. */
@@ -215,12 +220,13 @@ public final class InspectorPropertyBypassBridge implements AutoCloseable {
 
         static ReflectiveHost resolve(final ClassLoader loader) throws ReflectiveOperationException {
             final ReflectiveHost host = new ReflectiveHost();
+            final HostHandleBinder binder = HostHandleBinder.forLoader(TABLE, loader);
             // Fail the install before weaving when the reviewed seams or shader entry are absent.
-            for (final InspectorPropertyBypassTarget.Seam seam : InspectorPropertyBypassTarget.SEAMS) {
-                host.target(HostHandles.load(loader, seam.owner()));
+            for (final String alias : SEAM_CLASSES) {
+                host.target(binder.loadClass(alias));
             }
-            for (final String owner : InspectorPropertyBypassTarget.DRAWABLE_OWNERS) {
-                host.shader(HostHandles.load(loader, owner));
+            for (final String alias : DRAWABLE_CLASSES) {
+                host.shader(binder.loadClass(alias));
             }
             return host;
         }
@@ -250,11 +256,7 @@ public final class InspectorPropertyBypassBridge implements AutoCloseable {
                 if (Modifier.isStatic(field.getModifiers())) continue;
                 final MethodHandle inner = drawableGetter(field.getType());
                 if (inner == null) continue;
-                final MethodHandle outer = HostHandles.getter(
-                        field.getDeclaringClass(),
-                        field.getName(),
-                        field.getType().descriptorString(),
-                        REFERENCE);
+                final MethodHandle outer = HostHandles.getter(field, REFERENCE);
                 return new Target(List.of(outer, inner));
             }
             throw new NoSuchFieldException(setterType.getName() + " has no drawable wrapper");
@@ -262,8 +264,7 @@ public final class InspectorPropertyBypassBridge implements AutoCloseable {
 
         /**
          * Discovers the reviewed drawable getter by name (its return type is whatever that wrapper
-         * exposes), then opens the discovered member through {@link HostHandles} so the exact
-         * descriptor decides which overload is bound.
+         * exposes), then opens the discovered member through {@link HostHandles}.
          */
         private static MethodHandle drawableGetter(final Class<?> type) throws ReflectiveOperationException {
             for (final String name : DRAWABLE_GETTERS) {
@@ -271,7 +272,7 @@ public final class InspectorPropertyBypassBridge implements AutoCloseable {
                     if (Modifier.isStatic(method.getModifiers()) || method.getReturnType() == void.class) {
                         continue;
                     }
-                    return HostHandles.virtual(type, name, descriptor(method), REFERENCE);
+                    return HostHandles.virtual(method, REFERENCE);
                 }
             }
             return null;
@@ -280,9 +281,24 @@ public final class InspectorPropertyBypassBridge implements AutoCloseable {
         private MethodHandle shader(final Class<?> drawableType) throws ReflectiveOperationException {
             MethodHandle shader = shaders.get(drawableType);
             if (shader != null) return shader;
-            shader = HostHandles.virtual(drawableType, "setupShader", SHADER_DESCRIPTOR, SHADER);
+            final Method method = findShaderMethod(drawableType);
+            shader = HostHandles.virtual(method, SHADER);
             shaders.putIfAbsent(drawableType, shader);
             return shader;
+        }
+
+        private static Method findShaderMethod(final Class<?> drawableType) throws NoSuchMethodException {
+            for (final Method candidate : MethodHandleCache.declaredOverloads(drawableType, "setupShader", 1)) {
+                if (descriptor(candidate).equals(SHADER_DESCRIPTOR)) {
+                    return candidate;
+                }
+            }
+            for (final Method candidate : MethodHandleCache.overloads(drawableType, "setupShader", 1)) {
+                if (descriptor(candidate).equals(SHADER_DESCRIPTOR)) {
+                    return candidate;
+                }
+            }
+            throw new NoSuchMethodException(drawableType.getName() + ".setupShader" + SHADER_DESCRIPTOR);
         }
 
         private static String descriptor(final Method method) {

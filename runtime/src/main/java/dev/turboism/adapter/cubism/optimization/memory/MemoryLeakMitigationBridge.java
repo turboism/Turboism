@@ -1,10 +1,9 @@
 package dev.turboism.adapter.cubism.optimization.memory;
 
-import dev.turboism.adapter.cubism.optimization.OptimizationPersistenceHostNames;
 import dev.turboism.adapter.cubism.optimization.OptimizationRuntimeSignals;
-import dev.turboism.core.reflect.HostHandles;
 import dev.turboism.core.reflect.HostSlotRegistry;
 import dev.turboism.core.runtime.work.FatalErrors;
+import dev.turboism.mapping.verification.HostHandleBinder;
 import java.lang.invoke.MethodHandle;
 import java.lang.invoke.MethodType;
 import java.util.List;
@@ -130,7 +129,7 @@ public final class MemoryLeakMitigationBridge implements AutoCloseable {
     private static final int ARG_SKIP_SEL = 1;
     private static final int ARG_EXPAND_SEL = 2;
 
-    private static final String GRAPHICS_CTX_CLASS = OptimizationPersistenceHostNames.GRAPHICS_CTX_CLASS;
+    private static final String HOST_BINDINGS = "memory-leak-mitigation";
     private static final String INSTALLED_TWICE_MESSAGE = "memory leak mitigation bridge already installed";
     private static final String SLOTS_OCCUPIED_MESSAGE = "memory leak mitigation bridge slots occupied";
 
@@ -318,37 +317,17 @@ public final class MemoryLeakMitigationBridge implements AutoCloseable {
             }
         });
 
-        final Class<?> graphicsCtxClass = HostHandles.load(loader, GRAPHICS_CTX_CLASS);
-        graphicsCtxGetGl3 = HostHandles.virtual(
-                graphicsCtxClass,
-                OptimizationPersistenceHostNames.GRAPHICS_CTX_GET_GL3,
-                "()Lcom/jogamp/opengl/GL3;",
-                MethodType.methodType(Object.class, Object.class));
-        final Class<?> modelDocClass = HostHandles.load(loader, MemoryLeakMitigationTarget.MODELING_DOC_OWNER);
-        modelDocGetViewContexts = HostHandles.virtual(
-                modelDocClass,
-                "getViewContexts",
-                "()Lcom/live2d/type/CArrayList;",
-                MethodType.methodType(Object.class, Object.class));
-        final Class<?> meshEditModeClass = HostHandles.load(loader, MemoryLeakMitigationTarget.MESH_EDITOR_EM_OWNER);
-        editModeGetDoc = HostHandles.virtual(
-                meshEditModeClass,
-                "getDoc",
-                "()L" + MemoryLeakMitigationTarget.MODELING_DOC_OWNER + ";",
-                MethodType.methodType(Object.class, Object.class));
-        meshEditorViewClass = HostHandles.load(loader, MemoryLeakMitigationTarget.MESH_EDITOR_VC_OWNER);
-        drawableFormClass = HostHandles.load(loader, MemoryLeakMitigationTarget.DRAWABLE_FORM_OWNER);
-        drawableFormGetDrawOrder = HostHandles.virtual(
-                drawableFormClass,
-                MemoryLeakMitigationTarget.GET_DRAW_ORDER_METHOD,
-                MemoryLeakMitigationTarget.INT_GETTER_DESCRIPTOR,
-                MethodType.methodType(int.class, Object.class));
-        partFormClass = HostHandles.load(loader, MemoryLeakMitigationTarget.PART_FORM_OWNER);
-        partFormGetDrawOrder = HostHandles.virtual(
-                partFormClass,
-                MemoryLeakMitigationTarget.GET_DRAW_ORDER_METHOD,
-                MemoryLeakMitigationTarget.INT_GETTER_DESCRIPTOR,
-                MethodType.methodType(int.class, Object.class));
+        final HostHandleBinder binder = HostHandleBinder.forVersion(HOST_BINDINGS, target.version(), loader);
+        graphicsCtxGetGl3 = binder.virtual("graphicsCtxGetGl3", MethodType.methodType(Object.class, Object.class));
+        modelDocGetViewContexts =
+                binder.virtual("modelDocGetViewContexts", MethodType.methodType(Object.class, Object.class));
+        editModeGetDoc = binder.virtual("editModeGetDoc", MethodType.methodType(Object.class, Object.class));
+        meshEditorViewClass = binder.loadClass("meshEditorView");
+        drawableFormClass = binder.loadClass("drawableForm");
+        drawableFormGetDrawOrder =
+                binder.virtual("drawableFormGetDrawOrder", MethodType.methodType(int.class, Object.class));
+        partFormClass = binder.loadClass("partForm");
+        partFormGetDrawOrder = binder.virtual("partFormGetDrawOrder", MethodType.methodType(int.class, Object.class));
     }
 
     /** Publishes all mitigation callback slots into {@link System#getProperties()}. */

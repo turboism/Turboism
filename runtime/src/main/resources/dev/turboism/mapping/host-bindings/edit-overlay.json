@@ -1,0 +1,349 @@
+{
+  "format": "turboism.host-bindings/v1",
+  "schemaVersion": 1,
+  "classes": {
+    "warpDraw": "com/live2d/cubism/doc/model/deformer/warp/WarpDeformer_Draw",
+    "warpSelection": "com/live2d/cubism/doc/model/deformer/warp/WarpDeformerSelection",
+    "warpPointRef": "com/live2d/cubism/doc/model/deformer/warp/WarpPointRef",
+    "pointSelector": "com/live2d/doc/selection/PointSelector",
+    "vec3": "com/live2d/graphics3d/type/GVector3",
+    "entity": "com/live2d/graphics3d/entity/GEntity",
+    "simpleMeshEntity": "com/live2d/graphics3d/geometry/GSimpleMeshEntity",
+    "simpleLinesEntity": "com/live2d/graphics3d/geometry/GSimpleLinesEntity",
+    "transform": "com/live2d/graphics3d/component/GTransform",
+    "meshContainer": "com/live2d/graphics3d/component/GMeshContainer",
+    "meshRenderer": "com/live2d/graphics3d/component/GMeshRenderer",
+    "lineRenderer": "com/live2d/graphics3d/component/GLineRenderer",
+    "pointRenderer": "com/live2d/graphics3d/component/GPointRenderer",
+    "sortingLayerValue": "com/live2d/graphics3d/component/a/c$c",
+    "meshBase": "com/live2d/graphics3d/mesh/a",
+    "gmesh2": "com/live2d/graphics3d/mesh/GMesh2",
+    "floatBuffer": "com/live2d/graphics3d/mesh/a/b",
+    "intBuffer": "com/live2d/graphics3d/mesh/a/c",
+    "material": "com/live2d/graphics3d/material/GMaterial",
+    "color": "com/live2d/type/CColor",
+    "colorCompanion": "com/live2d/type/CColor$a"
+  },
+  "bindings": {
+    "vec3SetZ": {
+      "owner": "@class:vec3",
+      "member": "setZ",
+      "descriptor": "(F)V",
+      "kind": "virtual"
+    },
+    "entitySetEnabled": {
+      "owner": "@class:entity",
+      "member": "setEnabled",
+      "descriptor": "(Z)V",
+      "kind": "virtual"
+    },
+    "entityGetTransform": {
+      "owner": "@class:entity",
+      "member": "getTransform",
+      "descriptor": "()Lcom/live2d/graphics3d/component/GTransform;",
+      "kind": "virtual"
+    },
+    "transformGetPosition": {
+      "owner": "@class:transform",
+      "member": "getPosition",
+      "descriptor": "()Lcom/live2d/graphics3d/type/GVector3;",
+      "kind": "virtual"
+    },
+    "simpleMeshEntityGetContainer": {
+      "owner": "@class:simpleMeshEntity",
+      "member": "getMeshContainer",
+      "descriptor": "()Lcom/live2d/graphics3d/component/GMeshContainer;",
+      "kind": "virtual"
+    },
+    "simpleMeshEntityGetRenderer": {
+      "owner": "@class:simpleMeshEntity",
+      "member": "getMeshRenderer",
+      "descriptor": "()Lcom/live2d/graphics3d/component/GMeshRenderer;",
+      "kind": "virtual"
+    },
+    "meshContainerGetMesh": {
+      "owner": "@class:meshContainer",
+      "member": "getMesh",
+      "descriptor": "()Lcom/live2d/graphics3d/mesh/a;",
+      "kind": "virtual"
+    },
+    "meshRendererGetMaterial": {
+      "owner": "@class:meshRenderer",
+      "member": "getMaterial",
+      "descriptor": "()Lcom/live2d/graphics3d/material/GMaterial;",
+      "kind": "virtual"
+    },
+    "meshRendererSetSortingLayer": {
+      "owner": "@class:meshRenderer",
+      "member": "setSortingLayer",
+      "descriptor": "(Lcom/live2d/graphics3d/component/a/c;)V",
+      "kind": "virtual"
+    },
+    "meshRendererSetOrderInLayer": {
+      "owner": "@class:meshRenderer",
+      "member": "setOrderInLayer",
+      "descriptor": "(I)V",
+      "kind": "virtual"
+    },
+    "simpleLinesEntityGetRenderer": {
+      "owner": "@class:simpleLinesEntity",
+      "member": "getLineRenderer",
+      "descriptor": "()Lcom/live2d/graphics3d/component/GLineRenderer;",
+      "kind": "virtual"
+    },
+    "lineRendererSetSortingLayer": {
+      "owner": "@class:lineRenderer",
+      "member": "setSortingLayer",
+      "descriptor": "(Lcom/live2d/graphics3d/component/a/c;)V",
+      "kind": "virtual"
+    },
+    "lineRendererGetStep": {
+      "owner": "@class:lineRenderer",
+      "member": "getStep",
+      "descriptor": "()I",
+      "kind": "virtual"
+    },
+    "lineRendererSetStep": {
+      "owner": "@class:lineRenderer",
+      "member": "setStep",
+      "descriptor": "(I)V",
+      "kind": "virtual"
+    },
+    "lineRendererGetPositions": {
+      "owner": "@class:lineRenderer",
+      "member": "getPositions",
+      "descriptor": "()[F",
+      "kind": "virtual"
+    },
+    "lineRendererSetPositions": {
+      "owner": "@class:lineRenderer",
+      "member": "setPositions",
+      "descriptor": "([F)V",
+      "kind": "virtual"
+    },
+    "lineRendererGetIndices": {
+      "owner": "@class:lineRenderer",
+      "member": "getIndices",
+      "descriptor": "()[I",
+      "kind": "virtual"
+    },
+    "lineRendererSetIndices": {
+      "owner": "@class:lineRenderer",
+      "member": "setIndices",
+      "descriptor": "([I)V",
+      "kind": "virtual"
+    },
+    "lineRendererUpdateMeshData": {
+      "owner": "@class:lineRenderer",
+      "member": "updateMeshData",
+      "descriptor": "()V",
+      "kind": "virtual"
+    },
+    "lineRendererGetPositionsBuffer": {
+      "owner": "@class:lineRenderer",
+      "member": "getPositionsBuffer",
+      "descriptor": "()Lcom/live2d/graphics3d/mesh/a/b;",
+      "kind": "virtual"
+    },
+    "pointRendererGetPositions": {
+      "owner": "@class:pointRenderer",
+      "member": "getPositions",
+      "descriptor": "()[F",
+      "kind": "virtual"
+    },
+    "pointRendererGetColors": {
+      "owner": "@class:pointRenderer",
+      "member": "getColors",
+      "descriptor": "()[F",
+      "kind": "virtual"
+    },
+    "meshGetPositions": {
+      "owner": "@class:meshBase",
+      "member": "getPositions",
+      "descriptor": "()[F",
+      "kind": "virtual"
+    },
+    "meshSetPositions": {
+      "owner": "@class:meshBase",
+      "member": "setPositions",
+      "descriptor": "([F)V",
+      "kind": "virtual"
+    },
+    "meshGetIndices": {
+      "owner": "@class:meshBase",
+      "member": "getIndices",
+      "descriptor": "()[I",
+      "kind": "virtual"
+    },
+    "meshSetIndices": {
+      "owner": "@class:meshBase",
+      "member": "setIndices",
+      "descriptor": "([I)V",
+      "kind": "virtual"
+    },
+    "meshGetColors": {
+      "owner": "@class:meshBase",
+      "member": "getColors",
+      "descriptor": "()[F",
+      "kind": "virtual"
+    },
+    "meshSetColors": {
+      "owner": "@class:meshBase",
+      "member": "setColors",
+      "descriptor": "([F)V",
+      "kind": "virtual"
+    },
+    "meshGetPositionsBuffer": {
+      "owner": "@class:meshBase",
+      "member": "getPositionsBuffer",
+      "descriptor": "()Lcom/live2d/graphics3d/mesh/a/b;",
+      "kind": "virtual"
+    },
+    "meshGetIndicesBuffer": {
+      "owner": "@class:meshBase",
+      "member": "getIndicesBuffer",
+      "descriptor": "()Lcom/live2d/graphics3d/mesh/a/c;",
+      "kind": "virtual"
+    },
+    "meshGetUvsBuffer": {
+      "owner": "@class:meshBase",
+      "member": "getUvsBuffer",
+      "descriptor": "()Lcom/live2d/graphics3d/mesh/a/b;",
+      "kind": "virtual"
+    },
+    "meshGetColorsBuffer": {
+      "owner": "@class:meshBase",
+      "member": "getColorsBuffer",
+      "descriptor": "()Lcom/live2d/graphics3d/mesh/a/b;",
+      "kind": "virtual"
+    },
+    "floatBufferUpload": {
+      "owner": "@class:floatBuffer",
+      "member": "l",
+      "descriptor": "()V",
+      "kind": "virtual"
+    },
+    "intBufferUpload": {
+      "owner": "@class:intBuffer",
+      "member": "l",
+      "descriptor": "()V",
+      "kind": "virtual"
+    },
+    "materialSetColor3": {
+      "owner": "@class:material",
+      "member": "setColor",
+      "descriptor": "(Ljava/lang/String;Lcom/live2d/type/CColor;Ljava/lang/Integer;)V",
+      "kind": "virtual",
+      "optional": true,
+      "supportedSince": "5.3.00"
+    },
+    "materialSetColor2": {
+      "owner": "@class:material",
+      "member": "setColor",
+      "descriptor": "(Ljava/lang/String;Lcom/live2d/type/CColor;)V",
+      "kind": "virtual",
+      "optional": true,
+      "supportedUntil": "5.2.03"
+    },
+    "colorCtorFloats": {
+      "owner": "@class:color",
+      "descriptor": "(FFFF)V",
+      "kind": "construct"
+    },
+    "colorToPremultiplied": {
+      "owner": "@class:color",
+      "member": "toPremultiplied",
+      "descriptor": "(FFFF)Lcom/live2d/type/CColor;",
+      "kind": "virtual"
+    },
+    "colorGetRed": {
+      "owner": "@class:color",
+      "member": "getRed",
+      "descriptor": "()F",
+      "kind": "virtual"
+    },
+    "colorGetGreen": {
+      "owner": "@class:color",
+      "member": "getGreen",
+      "descriptor": "()F",
+      "kind": "virtual"
+    },
+    "colorGetBlue": {
+      "owner": "@class:color",
+      "member": "getBlue",
+      "descriptor": "()F",
+      "kind": "virtual"
+    },
+    "colorGetAlpha": {
+      "owner": "@class:color",
+      "member": "getAlpha",
+      "descriptor": "()F",
+      "kind": "virtual"
+    },
+    "selectionGetPointSelector": {
+      "owner": "@class:warpSelection",
+      "member": "getPointSelector",
+      "descriptor": "()Lcom/live2d/doc/selection/PointSelector;",
+      "kind": "virtual"
+    },
+    "pointSelectorGetSelectedPoints": {
+      "owner": "@class:pointSelector",
+      "member": "getSelectedPoints",
+      "descriptor": "()Ljava/util/List;",
+      "kind": "virtual"
+    },
+    "pointSelectorGetWeightMap": {
+      "owner": "@class:pointSelector",
+      "member": "getWeightMap",
+      "descriptor": "()Ljava/util/HashMap;",
+      "kind": "virtual"
+    },
+    "warpPointRefIndex": {
+      "owner": "@class:warpPointRef",
+      "member": "a",
+      "descriptor": "()I",
+      "kind": "virtual"
+    },
+    "drawWhiteCornerField": {
+      "owner": "@class:warpDraw",
+      "member": "eTriangleOnCornerWhite",
+      "kind": "field"
+    },
+    "drawBlackCornerField": {
+      "owner": "@class:warpDraw",
+      "member": "eTriangleOnCornerBlack",
+      "kind": "field"
+    },
+    "drawLineNormalField": {
+      "owner": "@class:warpDraw",
+      "member": "eWarpGridLineNormal",
+      "kind": "field"
+    },
+    "drawLineSelectedField": {
+      "owner": "@class:warpDraw",
+      "member": "eWarpGridLineSelected",
+      "kind": "field"
+    },
+    "drawWeightMapField": {
+      "owner": "@class:warpDraw",
+      "member": "eWarpDeformerWeightMap",
+      "kind": "field"
+    },
+    "companionWhiteHandle": {
+      "owner": "@class:colorCompanion",
+      "member": "a",
+      "descriptor": "()Lcom/live2d/type/CColor;",
+      "kind": "virtual"
+    },
+    "sortingLayerAField": {
+      "owner": "@class:sortingLayerValue",
+      "member": "a",
+      "kind": "field"
+    },
+    "colorCompanionField": {
+      "owner": "@class:color",
+      "member": "Companion",
+      "kind": "field"
+    }
+  }
+}

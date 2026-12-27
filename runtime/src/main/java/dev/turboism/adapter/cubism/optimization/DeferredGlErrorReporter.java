@@ -1,7 +1,7 @@
 package dev.turboism.adapter.cubism.optimization;
 
-import dev.turboism.core.reflect.HostHandles;
 import dev.turboism.core.runtime.work.FatalErrors;
+import dev.turboism.mapping.verification.HostHandleBinder;
 import java.lang.invoke.MethodHandle;
 import java.lang.invoke.MethodType;
 import java.util.Objects;
@@ -11,12 +11,7 @@ import java.util.Objects;
  */
 public final class DeferredGlErrorReporter {
 
-    private static final String FRAME_OWNER = OptimizationCommonHostNames.FRAME_OWNER3;
-    private static final String GL_OWNER = "com/jogamp/opengl/GL";
-    private static final String GL_CONTEXT_OWNER = "com/jogamp/opengl/GLContext";
-    private static final String GL_CONTEXT_DESCRIPTOR = "()Lcom/jogamp/opengl/GLContext;";
-    private static final String GL3_RETURN_DESCRIPTOR = "()Lcom/jogamp/opengl/GL3;";
-    private static final String BOOLEAN_DESCRIPTOR = "()Z";
+    private static final String TABLE = "deferred-gl-error-reporter";
 
     private static final int GL_INVALID_ENUM = 1280;
     private static final int GL_INVALID_VALUE = 1281;
@@ -79,23 +74,13 @@ public final class DeferredGlErrorReporter {
     public static FrameContextAccessors resolveFrameContext(final ClassLoader loader)
             throws ReflectiveOperationException {
         Objects.requireNonNull(loader, "loader");
-        final Class<?> frame = HostHandles.load(loader, FRAME_OWNER);
-        final Class<?> gl = HostHandles.load(loader, GL_OWNER);
-        final Class<?> context = HostHandles.load(loader, GL_CONTEXT_OWNER);
+        final HostHandleBinder binder = HostHandleBinder.forLoader(TABLE, loader);
         return new FrameContextAccessors(
-                HostHandles.virtual(
-                        frame,
-                        OptimizationCommonHostNames.FRAME_METHOD_A,
-                        GL3_RETURN_DESCRIPTOR,
-                        MethodType.methodType(Object.class, Object.class)),
-                HostHandles.virtual(
-                        gl, "getContext", GL_CONTEXT_DESCRIPTOR, MethodType.methodType(Object.class, Object.class)),
-                HostHandles.staticCall(
-                        context, "getCurrent", GL_CONTEXT_DESCRIPTOR, MethodType.methodType(Object.class)),
-                HostHandles.virtual(
-                        context, "isShared", BOOLEAN_DESCRIPTOR, MethodType.methodType(boolean.class, Object.class)),
-                HostHandles.virtual(
-                        context, "isCreated", BOOLEAN_DESCRIPTOR, MethodType.methodType(boolean.class, Object.class)));
+                binder.virtual("frameToGl", MethodType.methodType(Object.class, Object.class)),
+                binder.virtual("glToContext", MethodType.methodType(Object.class, Object.class)),
+                binder.staticCall("currentContext", MethodType.methodType(Object.class)),
+                binder.virtual("contextShared", MethodType.methodType(boolean.class, Object.class)),
+                binder.virtual("contextCreated", MethodType.methodType(boolean.class, Object.class)));
     }
 
     /**
@@ -107,8 +92,8 @@ public final class DeferredGlErrorReporter {
      */
     public static MethodHandle resolveContextHandle(final ClassLoader loader) throws ReflectiveOperationException {
         Objects.requireNonNull(loader, "loader");
-        final Class<?> context = HostHandles.load(loader, GL_CONTEXT_OWNER);
-        return HostHandles.virtual(context, "getHandle", "()J", MethodType.methodType(long.class, Object.class));
+        final HostHandleBinder binder = HostHandleBinder.forLoader(TABLE, loader);
+        return binder.virtual("contextHandle", MethodType.methodType(long.class, Object.class));
     }
 
     /**
