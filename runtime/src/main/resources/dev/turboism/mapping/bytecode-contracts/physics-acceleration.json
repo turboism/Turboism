@@ -255,7 +255,28 @@
       "scratchSlots": {
         "budget": 25,
         "safetyMargin": 2
-      }
+      },
+      "referencedCallees": [ {
+        "owner": "com/live2d/cubism/doc/gameData/physics/CPhysicsSettingsSource",
+        "method": "getNormalizedAngleDefaultValue",
+        "descriptor": "()F"
+      }, {
+        "owner": "com/live2d/cubism/doc/gameData/physics/CPhysicsSettingsSource",
+        "method": "getNormalizedAngleValueMax",
+        "descriptor": "()F"
+      }, {
+        "owner": "com/live2d/cubism/doc/gameData/physics/CPhysicsSettingsSource",
+        "method": "getNormalizedAngleValueMin",
+        "descriptor": "()F"
+      }, {
+        "owner": "com/live2d/cubism/doc/gameData/physics/CPhysicsSettingsSource",
+        "method": "getNormalizedPositionDefaultValue",
+        "descriptor": "()F"
+      }, {
+        "owner": "com/live2d/cubism/doc/gameData/physics/CPhysicsSettingsSource",
+        "method": "getNormalizedPositionValueMin",
+        "descriptor": "()F"
+      } ]
     }
   },
   "metadata": {

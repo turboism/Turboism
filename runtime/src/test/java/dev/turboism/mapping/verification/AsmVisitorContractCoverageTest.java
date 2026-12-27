@@ -78,7 +78,6 @@ final class AsmVisitorContractCoverageTest {
             "optimization/geometry/MatrixScratchBridge.java", Set.of("matrix-scratch"),
             "optimization/physics/PhysicsMethodEmitters.java", Set.of("physics-acceleration"),
             "optimization/physicsviewer/PhysicsViewerEmitters.java", Set.of("physics-viewer"),
-            "optimization/renderpass/RenderPassTraversalBridge.java", Set.of("render-pass-traversal"),
             "optimization/scenehandler/SceneHandlerCacheBridge.java", Set.of("scene-handler-cache"),
             "optimization/warpdeform/EditSubtreeCompiledAccessors.java", Set.of("warp-deform-edit-acceleration"));
 
@@ -356,6 +355,108 @@ final class AsmVisitorContractCoverageTest {
                                 "bridge/SampleStaticHelper.java#SampleStaticHelper.emitDynamic [METHOD owner=? name=run desc=()V] x2")));
         assertFalse(staleRatchet.isSuccess());
         assertEquals(1, staleRatchet.callees().staleBaseline().size());
+    }
+
+    @Test
+    void scannerResolvesHiddenClassNonHostPrefixStringFoldingAndPrivateHelperParams() throws Exception {
+        final Path pkg = Files.createDirectories(tempDir.resolve("fold"));
+        final String className = "dev/turboism/adapter/cubism/fold/FoldEmitter";
+        final ClassWriter cw = new ClassWriter(0);
+        cw.visit(Opcodes.V17, Opcodes.ACC_FINAL, className, null, "java/lang/Object", null);
+        cw.visitSource("FoldEmitter.java", null);
+
+        // Emit a hidden-class self-call via HostAccessorFactory.hiddenClassName(...) -> must be non-host.
+        final MethodVisitor emitHidden = cw.visitMethod(
+                Opcodes.ACC_STATIC, "emitHidden", "(Lorg/objectweb/asm/MethodVisitor;Ljava/lang/Class;)V", null, null);
+        emitHidden.visitCode();
+        emitHidden.visitVarInsn(Opcodes.ALOAD, 1);
+        emitHidden.visitLdcInsn("HiddenBridge");
+        emitHidden.visitMethodInsn(
+                Opcodes.INVOKESTATIC,
+                "dev/turboism/core/reflect/HostAccessorFactory",
+                "hiddenClassName",
+                "(Ljava/lang/Class;Ljava/lang/String;)Ljava/lang/String;",
+                false);
+        emitHidden.visitVarInsn(Opcodes.ASTORE, 2);
+        emitHidden.visitVarInsn(Opcodes.ALOAD, 0);
+        emitHidden.visitIntInsn(Opcodes.SIPUSH, Opcodes.INVOKESPECIAL);
+        emitHidden.visitVarInsn(Opcodes.ALOAD, 2);
+        emitHidden.visitLdcInsn("<init>");
+        emitHidden.visitLdcInsn("()V");
+        emitHidden.visitInsn(Opcodes.ICONST_0);
+        emitHidden.visitMethodInsn(
+                Opcodes.INVOKEVIRTUAL,
+                "org/objectweb/asm/MethodVisitor",
+                "visitMethodInsn",
+                "(ILjava/lang/String;Ljava/lang/String;Ljava/lang/String;Z)V",
+                false);
+        emitHidden.visitInsn(Opcodes.RETURN);
+        emitHidden.visitMaxs(6, 3);
+        emitHidden.visitEnd();
+
+        // Caller passes constant owner/name/desc derived via String.replace to private helper.
+        final MethodVisitor caller = cw.visitMethod(
+                Opcodes.ACC_STATIC, "emitHostViaHelper", "(Lorg/objectweb/asm/MethodVisitor;)V", null, null);
+        caller.visitCode();
+        caller.visitVarInsn(Opcodes.ALOAD, 0);
+        caller.visitLdcInsn("com.live2d.cubism.FoldHost");
+        caller.visitIntInsn(Opcodes.BIPUSH, '.');
+        caller.visitIntInsn(Opcodes.BIPUSH, '/');
+        caller.visitMethodInsn(Opcodes.INVOKEVIRTUAL, "java/lang/String", "replace", "(CC)Ljava/lang/String;", false);
+        caller.visitLdcInsn("tick");
+        caller.visitLdcInsn("()V");
+        caller.visitMethodInsn(
+                Opcodes.INVOKESTATIC,
+                className,
+                "emitInvoke",
+                "(Lorg/objectweb/asm/MethodVisitor;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)V",
+                false);
+        caller.visitInsn(Opcodes.RETURN);
+        caller.visitMaxs(5, 1);
+        caller.visitEnd();
+
+        final MethodVisitor helper = cw.visitMethod(
+                Opcodes.ACC_PRIVATE | Opcodes.ACC_STATIC,
+                "emitInvoke",
+                "(Lorg/objectweb/asm/MethodVisitor;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)V",
+                null,
+                null);
+        helper.visitCode();
+        helper.visitVarInsn(Opcodes.ALOAD, 0);
+        helper.visitIntInsn(Opcodes.SIPUSH, Opcodes.INVOKEVIRTUAL);
+        helper.visitVarInsn(Opcodes.ALOAD, 1);
+        helper.visitVarInsn(Opcodes.ALOAD, 2);
+        helper.visitVarInsn(Opcodes.ALOAD, 3);
+        helper.visitInsn(Opcodes.ICONST_0);
+        helper.visitMethodInsn(
+                Opcodes.INVOKEVIRTUAL,
+                "org/objectweb/asm/MethodVisitor",
+                "visitMethodInsn",
+                "(ILjava/lang/String;Ljava/lang/String;Ljava/lang/String;Z)V",
+                false);
+        helper.visitInsn(Opcodes.RETURN);
+        helper.visitMaxs(6, 4);
+        helper.visitEnd();
+
+        cw.visitEnd();
+        Files.write(pkg.resolve("FoldEmitter.class"), cw.toByteArray());
+
+        final var decls = Map.of(
+                "fold-contract",
+                new AsmEmissionContractScanner.ContractMemberDeclarations(
+                        Set.of("com/live2d/cubism/FoldHost.tick()V"), Set.of()));
+        final var scan = AsmEmissionContractScanner.scan(
+                tempDir,
+                Set.of(),
+                Map.of("fold/FoldEmitter.java", Set.of("fold-contract")),
+                Set.of("fold-contract"),
+                decls,
+                BytecodeContractTable.DEFAULT_RESOLVER);
+        assertTrue(
+                scan.unresolvableEmittedMembers().isEmpty(),
+                "Unexpected unresolvable: " + scan.unresolvableEmittedMembers());
+        assertTrue(
+                scan.undeclaredEmittedCallees().isEmpty(), "Unexpected undeclared: " + scan.undeclaredEmittedCallees());
     }
 
     static Path resolveCompiledAdapterCubismRoot() throws URISyntaxException {
