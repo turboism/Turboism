@@ -542,6 +542,36 @@
         "template": 1
       }
     ],
+    "cubism.editor-command.file.part-package.archive-format-instance": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-command.file.part-package.archive-format-tag-main-xml": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-command.file.part-package.archive-reader-close": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-command.file.part-package.archive-reader-create": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-command.file.part-package.archive-reader-first-by-tag": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
     "cubism.editor-command.file.part-package.clipboard-context-create": [
       {
         "versions": "5.0.00-5.3.05",
@@ -705,12 +735,6 @@
       }
     ],
     "cubism.editor-command.file.part-package.serializer-read-file": [
-      {
-        "versions": "5.0.00-5.3.05",
-        "template": 1
-      }
-    ],
-    "cubism.editor-command.file.part-package.serializer-read-xml": [
       {
         "versions": "5.0.00-5.3.05",
         "template": 1

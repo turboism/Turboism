@@ -4524,12 +4524,12 @@
     },
     {
       "base": {
-        "alias": "cubism.editor-command.file.part-package.serializer-read-xml",
-        "kind": "method",
-        "ownerInternalName": "com/live2d/serialize/UUSerialize",
-        "memberName": "getXmlFromSerializedFile",
-        "descriptor": "(Ljava/io/File;)Lorg/jdom/Document;",
-        "requiredAccessFlags": 17,
+        "alias": "cubism.editor-command.file.part-package.archive-reader-create",
+        "kind": "constructor",
+        "ownerInternalName": "com/live2d/serialize/archiver/ArchiveReader",
+        "memberName": "<init>",
+        "descriptor": "(Ljava/io/File;)V",
+        "requiredAccessFlags": 1,
         "forbiddenAccessFlags": 8,
         "status": "VERIFIED_STATIC"
       },
@@ -4549,6 +4549,126 @@
         {
           "versions": "5.0.00-",
           "id": "cubism.mapping.editor_file_commands.137"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-command.file.part-package.archive-reader-first-by-tag",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/serialize/archiver/ArchiveReader",
+        "memberName": "getFirstFileByTag",
+        "descriptor": "(Ljava/lang/String;)[B",
+        "requiredAccessFlags": 17,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-",
+      "mappingId": [
+        {
+          "versions": "5.0.00-",
+          "id": "cubism.mapping.editor_file_commands.140"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-command.file.part-package.archive-reader-close",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/serialize/archiver/ArchiveReader",
+        "memberName": "close",
+        "descriptor": "()V",
+        "requiredAccessFlags": 17,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-",
+      "mappingId": [
+        {
+          "versions": "5.0.00-",
+          "id": "cubism.mapping.editor_file_commands.141"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-command.file.part-package.archive-format-instance",
+        "kind": "field",
+        "ownerInternalName": "com/live2d/serialize/archiver/ArchiveFormat",
+        "memberName": "INSTANCE",
+        "descriptor": "Lcom/live2d/serialize/archiver/ArchiveFormat;",
+        "requiredAccessFlags": 25,
+        "forbiddenAccessFlags": 0,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-",
+      "mappingId": [
+        {
+          "versions": "5.0.00-",
+          "id": "cubism.mapping.editor_file_commands.142"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-command.file.part-package.archive-format-tag-main-xml",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/serialize/archiver/ArchiveFormat",
+        "memberName": "getTAG_MAIN_XML",
+        "descriptor": "()Ljava/lang/String;",
+        "requiredAccessFlags": 17,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-",
+      "mappingId": [
+        {
+          "versions": "5.0.00-",
+          "id": "cubism.mapping.editor_file_commands.143"
         }
       ]
     },
@@ -4745,7 +4865,11 @@
         149,
         150,
         151,
-        152
+        152,
+        153,
+        154,
+        155,
+        156
       ]
     },
     {
@@ -4881,7 +5005,11 @@
         149,
         150,
         151,
-        152
+        152,
+        153,
+        154,
+        155,
+        156
       ]
     },
     {
@@ -5020,7 +5148,11 @@
         149,
         150,
         151,
-        152
+        152,
+        153,
+        154,
+        155,
+        156
       ]
     },
     {
@@ -5159,7 +5291,11 @@
         149,
         150,
         151,
-        152
+        152,
+        153,
+        154,
+        155,
+        156
       ]
     },
     {
@@ -5300,7 +5436,11 @@
         149,
         150,
         151,
-        152
+        152,
+        153,
+        154,
+        155,
+        156
       ]
     },
     {
@@ -5444,7 +5584,11 @@
         149,
         150,
         151,
-        152
+        152,
+        153,
+        154,
+        155,
+        156
       ]
     }
   ],

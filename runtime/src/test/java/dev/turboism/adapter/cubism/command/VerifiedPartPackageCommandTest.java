@@ -15,13 +15,16 @@ import dev.turboism.sdk.cubism.command.EditorOverwritePolicy;
 import dev.turboism.sdk.cubism.model.PartId;
 import dev.turboism.sdk.cubism.model.PartPackageSummary;
 import java.io.File;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import javax.swing.SwingUtilities;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -45,6 +48,8 @@ class VerifiedPartPackageCommandTest {
                 Optional.of(new EditorModelPartPackageExportOptions(List.of(new PartId("PartHead")), true))));
         assertEquals(EditorCommandResult.Status.EXECUTED, withDesc.status());
         assertEquals(List.of("PartHead", "PartHair"), host.lastExportedPartIds);
+        assertTrue(host.lastCreateRanOnEdt, "PartExportData snapshot creation must run on the EDT");
+        assertFalse(host.lastSerializeRanOnEdt, "File serialization/compression/IO must run off the EDT");
         assertTrue(Files.exists(out));
 
         Path outShallow = tempDir.resolve("head_only.cmp3");
@@ -207,6 +212,197 @@ class VerifiedPartPackageCommandTest {
         assertEquals(0, host.deserializeCalls);
     }
 
+    @Test
+    void failsClosedOnMissingOrCorruptFormatVersionHeaders() throws Exception {
+        FakePartPackageHost host = new FakePartPackageHost(50305);
+        VerifiedTypedEditorCommandOperations ops = host.ops("5.3.05");
+
+        Path cmp3 = tempDir.resolve("corrupt.cmp3");
+        Files.writeString(cmp3, "cmp3-payload");
+        host.nextDeserialized = new FakePartExportData(
+                List.of(new FakePart("PartNew", List.of())),
+                List.of(),
+                List.of(),
+                List.of(),
+                Map.of(),
+                Map.of(),
+                Map.of(),
+                List.of());
+
+        List<byte[]> invalidXmlPayloads = new ArrayList<>();
+        invalidXmlPayloads.add("<PartExportData/>".getBytes(StandardCharsets.UTF_8));
+        invalidXmlPayloads.add(
+                "<PartExportData file_format_version=\"not-a-number\"/>".getBytes(StandardCharsets.UTF_8));
+        invalidXmlPayloads.add("<PartExportData file_format_version=\"-5\"/>".getBytes(StandardCharsets.UTF_8));
+        invalidXmlPayloads.add("<<<malformed-xml".getBytes(StandardCharsets.UTF_8));
+        invalidXmlPayloads.add(new byte[0]);
+        invalidXmlPayloads.add(null);
+
+        for (byte[] xmlBytes : invalidXmlPayloads) {
+            host.nextXmlBytesOverride = xmlBytes;
+            host.useRawXmlBytesOverride = true;
+            host.deserializeCalls = 0;
+            host.importCalls = 0;
+            int closesBefore = host.archiveReaderCloseCalls;
+
+            EditorCommandResult importResult = ops.execute(new ResolvedEditorFileCommand(
+                    EditorFileCommand.IMPORT_MODEL_PART_PACKAGE,
+                    cmp3,
+                    EditorOverwritePolicy.REJECT_EXISTING,
+                    false,
+                    Optional.of(EditorModelPartPackageImportOptions.defaults())));
+            assertEquals(EditorCommandResult.Status.REJECTED, importResult.status());
+            assertEquals(0, host.deserializeCalls);
+            assertEquals(0, host.importCalls);
+            assertEquals(closesBefore + 1, host.archiveReaderCloseCalls);
+
+            PartPackageSummary summary = ops.inspectModelPartPackage(cmp3);
+            assertFalse(summary.compatibleWithHost());
+            assertEquals(-1L, summary.formatBuildVersion());
+            assertEquals(50305, summary.hostFormatBuildVersion());
+            assertEquals(0, host.deserializeCalls);
+            assertEquals(closesBefore + 2, host.archiveReaderCloseCalls);
+        }
+
+        // Archive reader construction failure also fails closed
+        host.throwOnArchiveOpen = true;
+        host.deserializeCalls = 0;
+        EditorCommandResult openFailed = ops.execute(new ResolvedEditorFileCommand(
+                EditorFileCommand.IMPORT_MODEL_PART_PACKAGE,
+                cmp3,
+                EditorOverwritePolicy.REJECT_EXISTING,
+                false,
+                Optional.of(EditorModelPartPackageImportOptions.defaults())));
+        assertEquals(EditorCommandResult.Status.REJECTED, openFailed.status());
+        assertEquals(0, host.deserializeCalls);
+        PartPackageSummary openFailedSummary = ops.inspectModelPartPackage(cmp3);
+        assertFalse(openFailedSummary.compatibleWithHost());
+        assertEquals(-1L, openFailedSummary.formatBuildVersion());
+        assertEquals(0, host.deserializeCalls);
+    }
+
+    @Test
+    void failsClosedWhenTargetParentSpecifiedWithoutSelectionSelectorsOrSelector() throws Exception {
+        FakePartPackageHost host = new FakePartPackageHost(50305);
+        VerifiedTypedEditorCommandOperations opsWithoutSelection = host.ops("5.3.05", false);
+
+        Path cmp3 = tempDir.resolve("target.cmp3");
+        Files.writeString(cmp3, "cmp3-payload");
+        host.nextXmlVersion = "50300";
+        host.nextDeserialized = new FakePartExportData(
+                List.of(new FakePart("PartNew", List.of())),
+                List.of(),
+                List.of(),
+                List.of(),
+                Map.of(),
+                Map.of(),
+                Map.of(),
+                List.of());
+
+        // With targetParentPartId and missing selection selectors -> UNAVAILABLE before deserialization
+        EditorCommandResult unavailable = opsWithoutSelection.execute(new ResolvedEditorFileCommand(
+                EditorFileCommand.IMPORT_MODEL_PART_PACKAGE,
+                cmp3,
+                EditorOverwritePolicy.REJECT_EXISTING,
+                false,
+                Optional.of(new EditorModelPartPackageImportOptions(
+                        Optional.of(new PartId("PartHair")),
+                        EditorModelPartPackageImportOptions.ConflictPolicy.MERGE_COMPATIBLE))));
+        assertEquals(EditorCommandResult.Status.UNAVAILABLE, unavailable.status());
+        assertEquals(0, host.deserializeCalls);
+        assertEquals(0, host.importCalls);
+
+        // Without targetParentPartId, missing selection selectors still allow import
+        EditorCommandResult withoutTarget = opsWithoutSelection.execute(new ResolvedEditorFileCommand(
+                EditorFileCommand.IMPORT_MODEL_PART_PACKAGE,
+                cmp3,
+                EditorOverwritePolicy.REJECT_EXISTING,
+                false,
+                Optional.of(EditorModelPartPackageImportOptions.defaults())));
+        assertEquals(EditorCommandResult.Status.EXECUTED, withoutTarget.status());
+        assertEquals(1, host.importCalls);
+
+        // With selection selectors present but editMode.getSelector() returning null -> FAILED
+        VerifiedTypedEditorCommandOperations opsWithSelection = host.ops("5.3.05", true);
+        host.returnNullSelector = true;
+        EditorCommandResult nullSelector = opsWithSelection.execute(new ResolvedEditorFileCommand(
+                EditorFileCommand.IMPORT_MODEL_PART_PACKAGE,
+                cmp3,
+                EditorOverwritePolicy.REJECT_EXISTING,
+                false,
+                Optional.of(new EditorModelPartPackageImportOptions(
+                        Optional.of(new PartId("PartHair")),
+                        EditorModelPartPackageImportOptions.ConflictPolicy.MERGE_COMPATIBLE))));
+        assertEquals(EditorCommandResult.Status.FAILED, nullSelector.status());
+        assertEquals(1, host.importCalls);
+    }
+
+    @Test
+    void restoresSelectionSafelyForNonListReturnsAndFailsClosedOnUnrecognizedSelection() throws Exception {
+        FakePartPackageHost host = new FakePartPackageHost(50305);
+        VerifiedTypedEditorCommandOperations ops = host.ops("5.3.05", true, true);
+
+        Path cmp3 = tempDir.resolve("selection.cmp3");
+        Files.writeString(cmp3, "cmp3-payload");
+        host.nextXmlVersion = "50300";
+        host.nextDeserialized = new FakePartExportData(
+                List.of(new FakePart("PartNew", List.of())),
+                List.of(),
+                List.of(),
+                List.of(),
+                Map.of(),
+                Map.of(),
+                Map.of(),
+                List.of());
+
+        FakePart initialSelected = host.parts.get(0);
+        host.selector.selected.add(initialSelected);
+
+        // Non-List Collection (LinkedHashSet) is safely snapshotted and restored
+        host.selector.customSelectedReturn = new LinkedHashSet<>(List.of(initialSelected));
+        host.selector.useCustomSelectedReturn = true;
+        EditorCommandResult setResult = ops.execute(new ResolvedEditorFileCommand(
+                EditorFileCommand.IMPORT_MODEL_PART_PACKAGE,
+                cmp3,
+                EditorOverwritePolicy.REJECT_EXISTING,
+                false,
+                Optional.of(new EditorModelPartPackageImportOptions(
+                        Optional.of(new PartId("PartHair")),
+                        EditorModelPartPackageImportOptions.ConflictPolicy.MERGE_COMPATIBLE))));
+        assertEquals(EditorCommandResult.Status.EXECUTED, setResult.status());
+        assertEquals(List.of("PartHair"), host.selectionDuringImport);
+        assertEquals(List.of(initialSelected), host.selector.selected);
+
+        // Null return is safely treated as empty prior selection (cleared after import)
+        host.selector.customSelectedReturn = null;
+        EditorCommandResult nullResult = ops.execute(new ResolvedEditorFileCommand(
+                EditorFileCommand.IMPORT_MODEL_PART_PACKAGE,
+                cmp3,
+                EditorOverwritePolicy.REJECT_EXISTING,
+                false,
+                Optional.of(new EditorModelPartPackageImportOptions(
+                        Optional.of(new PartId("PartHair")),
+                        EditorModelPartPackageImportOptions.ConflictPolicy.MERGE_COMPATIBLE))));
+        assertEquals(EditorCommandResult.Status.EXECUTED, nullResult.status());
+        assertTrue(host.selector.selected.isEmpty());
+
+        // Unrecognized non-iterable return fails closed without mutating selection or importing
+        host.selector.selected.add(initialSelected);
+        host.selector.customSelectedReturn = new Object();
+        int importsBefore = host.importCalls;
+        EditorCommandResult badSelection = ops.execute(new ResolvedEditorFileCommand(
+                EditorFileCommand.IMPORT_MODEL_PART_PACKAGE,
+                cmp3,
+                EditorOverwritePolicy.REJECT_EXISTING,
+                false,
+                Optional.of(new EditorModelPartPackageImportOptions(
+                        Optional.of(new PartId("PartHair")),
+                        EditorModelPartPackageImportOptions.ConflictPolicy.MERGE_COMPATIBLE))));
+        assertEquals(EditorCommandResult.Status.FAILED, badSelection.status());
+        assertEquals(importsBefore, host.importCalls);
+        assertEquals(List.of(initialSelected), host.selector.selected);
+    }
+
     // ---- Synthetic Cubism Host Fixture ----
 
     public static final class FakePartPackageHost {
@@ -223,10 +419,17 @@ class VerifiedPartPackageCommandTest {
         List<String> lastExportedPartIds = List.of();
         List<String> selectionDuringImport = List.of();
         String nextXmlVersion = "50300";
+        byte[] nextXmlBytesOverride;
+        boolean useRawXmlBytesOverride;
+        boolean throwOnArchiveOpen;
+        boolean returnNullSelector;
+        boolean lastCreateRanOnEdt;
+        boolean lastSerializeRanOnEdt;
         FakePartExportData nextDeserialized;
         int deserializeCalls;
         int importCalls;
         int resetTextureInputCalls;
+        int archiveReaderCloseCalls;
 
         FakePartPackageHost(final int hostBuildVersion) {
             this.hostBuildVersion = hostBuildVersion;
@@ -238,6 +441,15 @@ class VerifiedPartPackageCommandTest {
         }
 
         VerifiedTypedEditorCommandOperations ops(final String version) {
+            return ops(version, true, false);
+        }
+
+        VerifiedTypedEditorCommandOperations ops(final String version, final boolean includeSelectionSelectors) {
+            return ops(version, includeSelectionSelectors, false);
+        }
+
+        VerifiedTypedEditorCommandOperations ops(
+                final String version, final boolean includeSelectionSelectors, final boolean objectSelectedReturn) {
             final List<StaticSelector> s = new ArrayList<>();
             s.add(sm(
                     VerifiedTypedEditorCommandOperations.Aliases.FILE_APP_INSTANCE,
@@ -308,26 +520,28 @@ class VerifiedPartPackageCommandTest {
                     "command_resetTextureInput",
                     "()V"));
             s.add(c(VerifiedEditorFileCommandOperations.PART_PACKAGE_EDIT_MODE_MAIN, FakeEditMode.class));
-            s.add(m(
-                    VerifiedEditorFileCommandOperations.PART_PACKAGE_EDIT_MODE_SELECTOR,
-                    FakeEditMode.class,
-                    "getSelector",
-                    "()" + desc(FakeSelector.class)));
-            s.add(m(
-                    VerifiedEditorFileCommandOperations.PART_PACKAGE_SELECTOR_SELECTED_OBJECTS,
-                    FakeSelector.class,
-                    "getSelectedObjects",
-                    "()Ljava/util/List;"));
-            s.add(m(
-                    VerifiedEditorFileCommandOperations.PART_PACKAGE_SELECTOR_CLEAR,
-                    FakeSelector.class,
-                    "clear",
-                    "()V"));
-            s.add(m(
-                    VerifiedEditorFileCommandOperations.PART_PACKAGE_SELECTOR_ADD,
-                    FakeSelector.class,
-                    "add",
-                    "(Ljava/lang/Object;I)V"));
+            if (includeSelectionSelectors) {
+                s.add(m(
+                        VerifiedEditorFileCommandOperations.PART_PACKAGE_EDIT_MODE_SELECTOR,
+                        FakeEditMode.class,
+                        "getSelector",
+                        "()" + desc(FakeSelector.class)));
+                s.add(m(
+                        VerifiedEditorFileCommandOperations.PART_PACKAGE_SELECTOR_SELECTED_OBJECTS,
+                        FakeSelector.class,
+                        objectSelectedReturn ? "getSelectedObjectsRaw" : "getSelectedObjects",
+                        objectSelectedReturn ? "()Ljava/lang/Object;" : "()Ljava/util/List;"));
+                s.add(m(
+                        VerifiedEditorFileCommandOperations.PART_PACKAGE_SELECTOR_CLEAR,
+                        FakeSelector.class,
+                        "clear",
+                        "()V"));
+                s.add(m(
+                        VerifiedEditorFileCommandOperations.PART_PACKAGE_SELECTOR_ADD,
+                        FakeSelector.class,
+                        "add",
+                        "(Ljava/lang/Object;I)V"));
+            }
             s.add(c(VerifiedEditorFileCommandOperations.PART_PACKAGE_PART_SOURCE, FakePart.class));
             s.add(m(
                     VerifiedEditorFileCommandOperations.PART_PACKAGE_PART_ALL_DESCENDANTS,
@@ -416,11 +630,30 @@ class VerifiedPartPackageCommandTest {
                     FakeSerializer.class,
                     "deserializeFromFile",
                     "(Ljava/io/File;Ljava/util/Map;IZ)Ljava/lang/Object;"));
+            s.add(ctor(
+                    VerifiedEditorFileCommandOperations.PART_PACKAGE_ARCHIVE_READER_CREATE,
+                    FakeArchiveReader.class,
+                    "(Ljava/io/File;)V"));
             s.add(m(
-                    VerifiedEditorFileCommandOperations.PART_PACKAGE_SERIALIZER_READ_XML,
-                    FakeSerializer.class,
-                    "getXmlFromSerializedFile",
-                    "(Ljava/io/File;)" + desc(FakeXmlDoc.class)));
+                    VerifiedEditorFileCommandOperations.PART_PACKAGE_ARCHIVE_READER_FIRST_BY_TAG,
+                    FakeArchiveReader.class,
+                    "getFirstFileByTag",
+                    "(Ljava/lang/String;)[B"));
+            s.add(m(
+                    VerifiedEditorFileCommandOperations.PART_PACKAGE_ARCHIVE_READER_CLOSE,
+                    FakeArchiveReader.class,
+                    "close",
+                    "()V"));
+            s.add(f(
+                    VerifiedEditorFileCommandOperations.PART_PACKAGE_ARCHIVE_FORMAT_INSTANCE,
+                    FakeArchiveFormat.class,
+                    "INSTANCE",
+                    desc(FakeArchiveFormat.class)));
+            s.add(m(
+                    VerifiedEditorFileCommandOperations.PART_PACKAGE_ARCHIVE_FORMAT_TAG_MAIN_XML,
+                    FakeArchiveFormat.class,
+                    "getTAG_MAIN_XML",
+                    "()Ljava/lang/String;"));
             s.add(f(
                     VerifiedEditorFileCommandOperations.PART_PACKAGE_SERIALIZE_DEF_INSTANCE,
                     FakeSerializeDef.class,
@@ -476,8 +709,12 @@ class VerifiedPartPackageCommandTest {
         }
 
         private static StaticSelector ctor(final String alias, final Class<?> owner) {
+            return ctor(alias, owner, "()V");
+        }
+
+        private static StaticSelector ctor(final String alias, final Class<?> owner, final String descriptor) {
             return StaticSelector.constructor(
-                    alias, owner.getName().replace('.', '/'), "()V", java.lang.reflect.Modifier.PUBLIC);
+                    alias, owner.getName().replace('.', '/'), descriptor, java.lang.reflect.Modifier.PUBLIC);
         }
     }
 
@@ -557,15 +794,21 @@ class VerifiedPartPackageCommandTest {
         }
 
         public FakeSelector getSelector() {
-            return selector;
+            return FakePartPackageHost.ACTIVE.returnNullSelector ? null : selector;
         }
     }
 
     public static final class FakeSelector {
         final List<Object> selected = new ArrayList<>();
+        Object customSelectedReturn;
+        boolean useCustomSelectedReturn;
 
         public List<Object> getSelectedObjects() {
             return new ArrayList<>(selected);
+        }
+
+        public Object getSelectedObjectsRaw() {
+            return useCustomSelectedReturn ? customSelectedReturn : new ArrayList<>(selected);
         }
 
         public void clear() {
@@ -682,6 +925,7 @@ class VerifiedPartPackageCommandTest {
         public FakePartExportData create(
                 final FakeEditMode editMode, final FakeModelSource modelSource, final List<?> targets) {
             FakePartPackageHost host = FakePartPackageHost.ACTIVE;
+            host.lastCreateRanOnEdt = SwingUtilities.isEventDispatchThread();
             host.lastExportedPartIds = targets.stream()
                     .filter(FakePart.class::isInstance)
                     .map(p -> ((FakePart) p).id)
@@ -732,6 +976,7 @@ class VerifiedPartPackageCommandTest {
                 final Map<String, Object> opts,
                 final boolean encrypt,
                 final int buildVersion) {
+            FakePartPackageHost.ACTIVE.lastSerializeRanOnEdt = SwingUtilities.isEventDispatchThread();
             try {
                 Files.writeString(file.toPath(), "cmp3:" + buildVersion);
                 return true;
@@ -746,33 +991,37 @@ class VerifiedPartPackageCommandTest {
             FakePartPackageHost.ACTIVE.deserializeCalls++;
             return FakePartPackageHost.ACTIVE.nextDeserialized;
         }
+    }
 
-        public FakeXmlDoc getXmlFromSerializedFile(final File file) {
-            return new FakeXmlDoc(FakePartPackageHost.ACTIVE.nextXmlVersion);
+    public static final class FakeArchiveFormat {
+        public static final FakeArchiveFormat INSTANCE = new FakeArchiveFormat();
+
+        public String getTAG_MAIN_XML() {
+            return "main_xml";
         }
     }
 
-    public static final class FakeXmlDoc {
-        final String version;
-
-        FakeXmlDoc(final String version) {
-            this.version = version;
+    public static final class FakeArchiveReader {
+        public FakeArchiveReader(final File file) {
+            if (FakePartPackageHost.ACTIVE.throwOnArchiveOpen) {
+                throw new IllegalStateException("Simulated corrupt archive");
+            }
         }
 
-        public FakeXmlElement getRootElement() {
-            return new FakeXmlElement(version);
+        public byte[] getFirstFileByTag(final String tag) {
+            if (!"main_xml".equals(tag)) {
+                return null;
+            }
+            FakePartPackageHost host = FakePartPackageHost.ACTIVE;
+            if (host.useRawXmlBytesOverride) {
+                return host.nextXmlBytesOverride;
+            }
+            String xml = "<PartExportData file_format_version=\"" + host.nextXmlVersion + "\"/>";
+            return xml.getBytes(StandardCharsets.UTF_8);
         }
-    }
 
-    public static final class FakeXmlElement {
-        final String version;
-
-        FakeXmlElement(final String version) {
-            this.version = version;
-        }
-
-        public String getAttributeValue(final String key) {
-            return "file_format_version".equals(key) ? version : null;
+        public void close() {
+            FakePartPackageHost.ACTIVE.archiveReaderCloseCalls++;
         }
     }
 

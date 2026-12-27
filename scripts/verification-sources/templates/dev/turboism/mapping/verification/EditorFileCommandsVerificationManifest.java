@@ -354,7 +354,11 @@ public final class EditorFileCommandsVerificationManifest {
             "cubism.editor-command.file.part-package.serializer-compress-fast",
             "cubism.editor-command.file.part-package.serializer-write-file",
             "cubism.editor-command.file.part-package.serializer-read-file",
-            "cubism.editor-command.file.part-package.serializer-read-xml",
+            "cubism.editor-command.file.part-package.archive-reader-create",
+            "cubism.editor-command.file.part-package.archive-reader-first-by-tag",
+            "cubism.editor-command.file.part-package.archive-reader-close",
+            "cubism.editor-command.file.part-package.archive-format-instance",
+            "cubism.editor-command.file.part-package.archive-format-tag-main-xml",
             "cubism.editor-command.file.part-package.serialize-def-instance",
             "cubism.editor-command.file.part-package.serialize-def-version-key");
 

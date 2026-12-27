@@ -27,6 +27,7 @@ import dev.turboism.sdk.cubism.model.PartId;
 import dev.turboism.sdk.cubism.model.PartPackageSummary;
 import dev.turboism.ui.host.EdtDispatch;
 import java.awt.image.BufferedImage;
+import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.IOException;
@@ -36,6 +37,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.EnumSet;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
@@ -47,6 +49,10 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.function.Consumer;
 import javax.imageio.ImageIO;
+import javax.xml.stream.XMLInputFactory;
+import javax.xml.stream.XMLStreamConstants;
+import javax.xml.stream.XMLStreamException;
+import javax.xml.stream.XMLStreamReader;
 
 /**
  * Headless runtime operations for the typed {@link dev.turboism.sdk.cubism.command.EditorFileCommand}
@@ -200,8 +206,16 @@ final class VerifiedEditorFileCommandOperations {
             "cubism.editor-command.file.part-package.serializer-write-file";
     static final String PART_PACKAGE_SERIALIZER_READ_FILE =
             "cubism.editor-command.file.part-package.serializer-read-file";
-    static final String PART_PACKAGE_SERIALIZER_READ_XML =
-            "cubism.editor-command.file.part-package.serializer-read-xml";
+    static final String PART_PACKAGE_ARCHIVE_READER_CREATE =
+            "cubism.editor-command.file.part-package.archive-reader-create";
+    static final String PART_PACKAGE_ARCHIVE_READER_FIRST_BY_TAG =
+            "cubism.editor-command.file.part-package.archive-reader-first-by-tag";
+    static final String PART_PACKAGE_ARCHIVE_READER_CLOSE =
+            "cubism.editor-command.file.part-package.archive-reader-close";
+    static final String PART_PACKAGE_ARCHIVE_FORMAT_INSTANCE =
+            "cubism.editor-command.file.part-package.archive-format-instance";
+    static final String PART_PACKAGE_ARCHIVE_FORMAT_TAG_MAIN_XML =
+            "cubism.editor-command.file.part-package.archive-format-tag-main-xml";
     static final String PART_PACKAGE_SERIALIZE_DEF_INSTANCE =
             "cubism.editor-command.file.part-package.serialize-def-instance";
     static final String PART_PACKAGE_SERIALIZE_DEF_VERSION_KEY =
@@ -328,17 +342,18 @@ final class VerifiedEditorFileCommandOperations {
         if (serializer == null || compressFast == null || companion == null) {
             return unavailable(command);
         }
-        return EdtDispatch.call(PART_PACKAGE_EXPORT_LABEL, () -> {
+        final record PartPackageExportStage(EditorCommandResult earlyResult, Object exportData) {}
+        final PartPackageExportStage staged = EdtDispatch.call(PART_PACKAGE_EXPORT_LABEL, () -> {
             final Object app = resolver.invokeStatic(appInstanceAlias);
-            if (app == null) return unavailable(command);
+            if (app == null) return new PartPackageExportStage(unavailable(command), null);
             final Object editMode = resolver.invoke(PART_PACKAGE_APP_CURRENT_EDIT_MODE, app);
             if (!resolver.isInstance(PART_PACKAGE_EDIT_MODE_MAIN, editMode)) {
-                return invalidState(command);
+                return new PartPackageExportStage(invalidState(command), null);
             }
             final Object modelSource = activeModelSource();
-            if (modelSource == null) return invalidState(command);
+            if (modelSource == null) return new PartPackageExportStage(invalidState(command), null);
             final Object rawParts = resolver.invoke(MODEL_ALL_PARTS, modelSource);
-            if (!(rawParts instanceof List<?> allParts)) return failed(command);
+            if (!(rawParts instanceof List<?> allParts)) return new PartPackageExportStage(failed(command), null);
             final Map<String, Object> partsById = new LinkedHashMap<>();
             for (Object part : allParts) {
                 final Object id = resolver.invoke(OBJECT_GET_ID, part);
@@ -350,7 +365,7 @@ final class VerifiedEditorFileCommandOperations {
             for (PartId requestedId : options.partIds()) {
                 final Object part = partsById.get(requestedId.value());
                 if (part == null) {
-                    return rejected(command);
+                    return new PartPackageExportStage(rejected(command), null);
                 }
                 if (options.includeDescendants() && resolver.isInstance(PART_PACKAGE_PART_SOURCE, part)) {
                     final Object rawDesc = resolver.invoke(PART_PACKAGE_PART_ALL_DESCENDANTS, part, Boolean.TRUE);
@@ -364,18 +379,25 @@ final class VerifiedEditorFileCommandOperations {
                 }
             }
             if (targets.isEmpty()) {
-                return rejected(command);
+                return new PartPackageExportStage(rejected(command), null);
             }
             final Object exportData = resolver.invoke(
                     PART_PACKAGE_COMPANION_EXPORT, companion, editMode, modelSource, new ArrayList<>(targets));
             if (exportData == null) {
-                return failed(command);
+                return new PartPackageExportStage(failed(command), null);
             }
+            return new PartPackageExportStage(null, exportData);
+        });
+        if (staged.earlyResult() != null) {
+            return staged.earlyResult();
+        }
+        // Serialize, compress, and write the isolated PartExportData snapshot off the Swing EDT.
+        try {
             final Object written = resolver.invoke(
                     PART_PACKAGE_SERIALIZER_WRITE_FILE,
                     serializer,
                     command.file().toFile(),
-                    exportData,
+                    staged.exportData(),
                     Boolean.FALSE,
                     compressFast,
                     null,
@@ -383,7 +405,9 @@ final class VerifiedEditorFileCommandOperations {
                     Boolean.FALSE,
                     hostBuildVersion);
             return Boolean.TRUE.equals(written) ? executed(command) : failed(command);
-        });
+        } catch (RuntimeException failure) {
+            return failed(command);
+        }
     }
 
     EditorCommandResult importModelPartPackage(final ResolvedEditorFileCommand command) {
@@ -398,6 +422,9 @@ final class VerifiedEditorFileCommandOperations {
             options = EditorModelPartPackageImportOptions.defaults();
         }
         if (!hasPartPackageImportSelectors()) {
+            return unavailable(command);
+        }
+        if (options.targetParentPartId().isPresent() && !hasPartPackageSelectionSelectors()) {
             return unavailable(command);
         }
         final String expectedExtension = resolvePartPackageExtension();
@@ -420,9 +447,9 @@ final class VerifiedEditorFileCommandOperations {
             return unavailable(command);
         }
         // Preflight XML format build version off the EDT before deserialization.
-        // Live2D .cmp3 packages are backward-compatible only; strictly newer builds are rejected.
-        final long fileBuildVersion = readPartPackageFormatBuildVersion(serializer, command.file());
-        if (fileBuildVersion > hostBuildVersion.longValue()) {
+        // Fail closed when the header version is missing/unparseable or strictly newer than the host.
+        final long fileBuildVersion = readPartPackageFormatBuildVersion(command.file());
+        if (fileBuildVersion < 0L || fileBuildVersion > hostBuildVersion.longValue()) {
             return rejected(command);
         }
         final Object deserialized;
@@ -468,21 +495,21 @@ final class VerifiedEditorFileCommandOperations {
             }
             Object selector = null;
             List<Object> priorSelection = null;
-            if (targetParentPart != null
-                    && hasAll(
-                            PART_PACKAGE_EDIT_MODE_SELECTOR,
-                            PART_PACKAGE_SELECTOR_SELECTED_OBJECTS,
-                            PART_PACKAGE_SELECTOR_CLEAR,
-                            PART_PACKAGE_SELECTOR_ADD)) {
-                selector = resolver.invoke(PART_PACKAGE_EDIT_MODE_SELECTOR, editMode);
-                if (selector != null) {
-                    final Object selected = resolver.invoke(PART_PACKAGE_SELECTOR_SELECTED_OBJECTS, selector);
-                    if (selected instanceof List<?> list) {
-                        priorSelection = new ArrayList<>(list);
-                    }
-                    resolver.invoke(PART_PACKAGE_SELECTOR_CLEAR, selector);
-                    resolver.invoke(PART_PACKAGE_SELECTOR_ADD, selector, targetParentPart, 0);
+            if (targetParentPart != null) {
+                if (!hasPartPackageSelectionSelectors()) {
+                    return unavailable(command);
                 }
+                selector = resolver.invoke(PART_PACKAGE_EDIT_MODE_SELECTOR, editMode);
+                if (selector == null) {
+                    return failed(command);
+                }
+                final Object selected = resolver.invoke(PART_PACKAGE_SELECTOR_SELECTED_OBJECTS, selector);
+                priorSelection = snapshotSelection(selected);
+                if (priorSelection == null) {
+                    return failed(command);
+                }
+                resolver.invoke(PART_PACKAGE_SELECTOR_CLEAR, selector);
+                resolver.invoke(PART_PACKAGE_SELECTOR_ADD, selector, targetParentPart, 0);
             }
             try {
                 // PartExportData$a.a(...) natively wraps all merged parts, deformers, parameters,
@@ -541,8 +568,8 @@ final class VerifiedEditorFileCommandOperations {
         if (serializer == null) {
             throw new UnsupportedOperationException("Part package serializer instance is unavailable.");
         }
-        final long fileBuildVersion = readPartPackageFormatBuildVersion(serializer, file);
-        final boolean compatible = fileBuildVersion < 0 || fileBuildVersion <= hostBuildVersion.longValue();
+        final long fileBuildVersion = readPartPackageFormatBuildVersion(file);
+        final boolean compatible = fileBuildVersion >= 0L && fileBuildVersion <= hostBuildVersion.longValue();
         if (!compatible) {
             return new PartPackageSummary(
                     fileBuildVersion, hostBuildVersion, false, 0, 0, 0, 0, 0, 0, 0, 0, List.of(), List.of());
@@ -675,29 +702,109 @@ final class VerifiedEditorFileCommandOperations {
         return ver instanceof Number number ? number.intValue() : null;
     }
 
-    private long readPartPackageFormatBuildVersion(final Object serializer, final Path file) {
+    private long readPartPackageFormatBuildVersion(final Path file) {
         if (!hasAll(
-                PART_PACKAGE_SERIALIZER_READ_XML,
+                PART_PACKAGE_ARCHIVE_READER_CREATE,
+                PART_PACKAGE_ARCHIVE_READER_FIRST_BY_TAG,
+                PART_PACKAGE_ARCHIVE_READER_CLOSE,
+                PART_PACKAGE_ARCHIVE_FORMAT_INSTANCE,
+                PART_PACKAGE_ARCHIVE_FORMAT_TAG_MAIN_XML,
                 PART_PACKAGE_SERIALIZE_DEF_INSTANCE,
                 PART_PACKAGE_SERIALIZE_DEF_VERSION_KEY)) {
             return -1L;
         }
+        Object archiveReader = null;
         try {
-            final Object doc = resolver.invoke(PART_PACKAGE_SERIALIZER_READ_XML, serializer, file.toFile());
-            if (doc == null) return -1L;
-            final Object root = doc.getClass().getMethod("getRootElement").invoke(doc);
-            if (root == null) return -1L;
+            final Object archiveFormat = resolver.readStaticField(PART_PACKAGE_ARCHIVE_FORMAT_INSTANCE);
+            if (archiveFormat == null) return -1L;
+            final Object rawTag = resolver.invoke(PART_PACKAGE_ARCHIVE_FORMAT_TAG_MAIN_XML, archiveFormat);
+            if (!(rawTag instanceof String mainXmlTag) || mainXmlTag.isBlank()) return -1L;
+
             final Object serializeDef = resolver.readStaticField(PART_PACKAGE_SERIALIZE_DEF_INSTANCE);
             if (serializeDef == null) return -1L;
-            final Object attrKey = resolver.invoke(PART_PACKAGE_SERIALIZE_DEF_VERSION_KEY, serializeDef);
-            if (!(attrKey instanceof String key) || key.isBlank()) return -1L;
-            final Object rawValue =
-                    root.getClass().getMethod("getAttributeValue", String.class).invoke(root, key);
-            if (rawValue == null) return -1L;
-            return Long.parseLong(rawValue.toString().trim());
-        } catch (ReflectiveOperationException | RuntimeException ignored) {
+            final Object rawKey = resolver.invoke(PART_PACKAGE_SERIALIZE_DEF_VERSION_KEY, serializeDef);
+            if (!(rawKey instanceof String attrKey) || attrKey.isBlank()) return -1L;
+
+            archiveReader = resolver.construct(PART_PACKAGE_ARCHIVE_READER_CREATE, file.toFile());
+            if (archiveReader == null) return -1L;
+            final Object rawXml = resolver.invoke(PART_PACKAGE_ARCHIVE_READER_FIRST_BY_TAG, archiveReader, mainXmlTag);
+            if (!(rawXml instanceof byte[] xmlBytes) || xmlBytes.length == 0) return -1L;
+            return parseXmlRootBuildVersion(xmlBytes, attrKey);
+        } catch (RuntimeException ignored) {
             return -1L;
+        } finally {
+            if (archiveReader != null) {
+                try {
+                    resolver.invoke(PART_PACKAGE_ARCHIVE_READER_CLOSE, archiveReader);
+                } catch (RuntimeException ignored) {
+                    // Best-effort archive reader close.
+                }
+            }
         }
+    }
+
+    private static long parseXmlRootBuildVersion(final byte[] xmlBytes, final String versionAttrKey) {
+        final XMLInputFactory factory = XMLInputFactory.newDefaultFactory();
+        factory.setProperty(XMLInputFactory.SUPPORT_DTD, Boolean.FALSE);
+        factory.setProperty(XMLInputFactory.IS_SUPPORTING_EXTERNAL_ENTITIES, Boolean.FALSE);
+        factory.setProperty(XMLInputFactory.IS_REPLACING_ENTITY_REFERENCES, Boolean.FALSE);
+        XMLStreamReader xmlReader = null;
+        try {
+            xmlReader = factory.createXMLStreamReader(new ByteArrayInputStream(xmlBytes));
+            while (xmlReader.hasNext()) {
+                if (xmlReader.next() == XMLStreamConstants.START_ELEMENT) {
+                    final String rawValue = xmlReader.getAttributeValue(null, versionAttrKey);
+                    if (rawValue == null || rawValue.isBlank()) {
+                        return -1L;
+                    }
+                    final long parsed = Long.parseLong(rawValue.trim());
+                    return parsed >= 0L ? parsed : -1L;
+                }
+            }
+            return -1L;
+        } catch (XMLStreamException | NumberFormatException ignored) {
+            return -1L;
+        } finally {
+            if (xmlReader != null) {
+                try {
+                    xmlReader.close();
+                } catch (XMLStreamException ignored) {
+                    // Best-effort StAX reader close.
+                }
+            }
+        }
+    }
+
+    private static List<Object> snapshotSelection(final Object selected) {
+        if (selected == null) {
+            return List.of();
+        }
+        if (selected instanceof Collection<?> collection) {
+            return new ArrayList<>(collection);
+        }
+        if (selected instanceof Iterable<?> iterable) {
+            final List<Object> copy = new ArrayList<>();
+            for (Object item : iterable) {
+                copy.add(item);
+            }
+            return copy;
+        }
+        if (selected instanceof Object[] array) {
+            final List<Object> copy = new ArrayList<>(array.length);
+            for (Object item : array) {
+                copy.add(item);
+            }
+            return copy;
+        }
+        return null;
+    }
+
+    private boolean hasPartPackageSelectionSelectors() {
+        return hasAll(
+                PART_PACKAGE_EDIT_MODE_SELECTOR,
+                PART_PACKAGE_SELECTOR_SELECTED_OBJECTS,
+                PART_PACKAGE_SELECTOR_CLEAR,
+                PART_PACKAGE_SELECTOR_ADD);
     }
 
     private boolean hasPartPackageExportSelectors() {
@@ -750,7 +857,11 @@ final class VerifiedEditorFileCommandOperations {
                 PART_PACKAGE_CLIPBOARD_CONTEXT_CREATE,
                 PART_PACKAGE_SERIALIZER_INSTANCE,
                 PART_PACKAGE_SERIALIZER_READ_FILE,
-                PART_PACKAGE_SERIALIZER_READ_XML,
+                PART_PACKAGE_ARCHIVE_READER_CREATE,
+                PART_PACKAGE_ARCHIVE_READER_FIRST_BY_TAG,
+                PART_PACKAGE_ARCHIVE_READER_CLOSE,
+                PART_PACKAGE_ARCHIVE_FORMAT_INSTANCE,
+                PART_PACKAGE_ARCHIVE_FORMAT_TAG_MAIN_XML,
                 PART_PACKAGE_SERIALIZE_DEF_INSTANCE,
                 PART_PACKAGE_SERIALIZE_DEF_VERSION_KEY);
     }
@@ -774,7 +885,11 @@ final class VerifiedEditorFileCommandOperations {
                 PART_PACKAGE_DATA_BRUSHES,
                 PART_PACKAGE_SERIALIZER_INSTANCE,
                 PART_PACKAGE_SERIALIZER_READ_FILE,
-                PART_PACKAGE_SERIALIZER_READ_XML,
+                PART_PACKAGE_ARCHIVE_READER_CREATE,
+                PART_PACKAGE_ARCHIVE_READER_FIRST_BY_TAG,
+                PART_PACKAGE_ARCHIVE_READER_CLOSE,
+                PART_PACKAGE_ARCHIVE_FORMAT_INSTANCE,
+                PART_PACKAGE_ARCHIVE_FORMAT_TAG_MAIN_XML,
                 PART_PACKAGE_SERIALIZE_DEF_INSTANCE,
                 PART_PACKAGE_SERIALIZE_DEF_VERSION_KEY);
     }

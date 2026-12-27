@@ -10,8 +10,8 @@ import java.util.Objects;
  * @param formatBuildVersion file format build number recorded in the {@code .cmp3} archive header
  *     ({@code -1} if absent)
  * @param hostFormatBuildVersion format build number of the running Cubism Editor host
- * @param compatibleWithHost whether {@code formatBuildVersion} is backward-compatible with the
- *     running Cubism host ({@code formatBuildVersion <= hostFormatBuildVersion})
+ * @param compatibleWithHost whether {@code formatBuildVersion} is known and backward-compatible
+ *     with the running Cubism host ({@code formatBuildVersion >= 0 && formatBuildVersion <= hostFormatBuildVersion})
  * @param objectCount total number of parameter-controllable objects packaged in the archive
  * @param partCount number of Parts packaged in the archive
  * @param deformerCount number of target deformers referenced in the archive

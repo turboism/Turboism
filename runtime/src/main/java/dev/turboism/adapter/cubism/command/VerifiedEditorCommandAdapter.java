@@ -520,8 +520,9 @@ public final class VerifiedEditorCommandAdapter implements EditorCommandAdapter 
             if (command.command() == EditorFileCommand.EXPORT_MODEL_PART_PACKAGE
                     || command.command() == EditorFileCommand.IMPORT_MODEL_PART_PACKAGE) {
                 // Part package export/import preflights file bounds, extension, and format build
-                // version off the EDT and brackets only host model reads, native serialization,
-                // GroupUndo mutation, and texture-input reset on the EDT.
+                // version off the EDT, brackets only host model reads/snapshot creation (export) or
+                // GroupUndo mutation and texture-input reset (import) on the EDT, and runs .cmp3
+                // serialization/deserialization, compression, and disk I/O off the EDT.
                 return operations.execute(command);
             }
             if (command.command() == EditorFileCommand.EXPORT_VIDEO) {
