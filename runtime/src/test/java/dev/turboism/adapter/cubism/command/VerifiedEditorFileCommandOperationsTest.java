@@ -10,6 +10,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.turboism.adapter.cubism.editor.EditorTestFixtures;
+import dev.turboism.adapter.cubism.editor.model.NativeModelTemplateBridge;
 import dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringWrite;
 import dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringWriter;
 import dev.turboism.adapter.cubism.editor.transaction.EditorRefreshRequirement;
@@ -41,6 +42,7 @@ import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.IOException;
 import java.io.Reader;
+import java.io.UncheckedIOException;
 import java.lang.reflect.InvocationTargetException;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
@@ -193,9 +195,14 @@ class VerifiedEditorFileCommandOperationsTest {
                 EditorCommandResult.Status.EXECUTED,
                 ops.execute(resolved(EditorFileCommand.EXPORT_AS_TEMPLATE, tplFile))
                         .status());
-        assertEquals(tplFile.toFile(), FakeHost.TemplateExporter.INSTANCE.lastTarget);
+        assertEquals(1, host.exportedTemplates.size());
+        assertEquals(tplFile, host.exportedTemplates.get(0).modelFile());
+        assertFalse(host.exportedTemplates.get(0).bundleScoped());
+        assertTrue(Files.isRegularFile(tplFile));
+        assertTrue(Files.size(tplFile) > 0L);
+        assertFalse(Files.exists(tempDir.resolve("thumbnail.png")));
+        assertFalse(Files.exists(tempDir.resolve("template.json")));
 
-        Files.writeString(tplFile, "tpl");
         assertEquals(
                 EditorCommandResult.Status.EXECUTED,
                 ops.execute(resolved(EditorFileCommand.MODELING_TEMPLATE, tplFile))
@@ -2103,6 +2110,137 @@ class VerifiedEditorFileCommandOperationsTest {
         }
     }
 
+    @Test
+    void exportAsTemplateSupportsBundleModeAndEnforcesOverwriteAndSymlinkGuards() throws Exception {
+        FakeHost host = new FakeHost();
+        VerifiedTypedEditorCommandOperations ops = host.ops("5.3.05");
+
+        Path bundleDir = Files.createDirectories(tempDir.resolve("tpl-bundle"));
+        Path bundleModel = bundleDir.resolve("head_rig.cmo3");
+        EditorCommandResult bundleResult =
+                ops.execute(resolvedBundle(EditorFileCommand.EXPORT_AS_TEMPLATE, bundleModel));
+        assertEquals(EditorCommandResult.Status.EXECUTED, bundleResult.status());
+        assertTrue(Files.isRegularFile(bundleModel));
+        assertTrue(Files.size(bundleModel) > 0L);
+        assertTrue(Files.isRegularFile(bundleDir.resolve("thumbnail.png")));
+        assertTrue(Files.isRegularFile(bundleDir.resolve("head_rig.json")));
+        assertEquals(1, host.exportedTemplates.size());
+        assertTrue(host.exportedTemplates.get(0).bundleScoped());
+        assertEquals("head_rig", host.exportedTemplates.get(0).templateName());
+
+        // Single-file REJECT_EXISTING refuses existing .cmo3
+        Path existingSingle = tempDir.resolve("existing.cmo3");
+        Files.writeString(existingSingle, "existing");
+        EditorCommandResult singleRejected = ops.execute(new ResolvedEditorFileCommand(
+                EditorFileCommand.EXPORT_AS_TEMPLATE, existingSingle, EditorOverwritePolicy.REJECT_EXISTING, false));
+        assertEquals(EditorCommandResult.Status.REJECTED, singleRejected.status());
+
+        // Bundle REJECT_EXISTING refuses when companion thumbnail.png already exists
+        Path collisionDir = Files.createDirectories(tempDir.resolve("tpl-collision"));
+        Files.writeString(collisionDir.resolve("thumbnail.png"), "existing-thumb");
+        EditorCommandResult thumbRejected = ops.execute(new ResolvedEditorFileCommand(
+                EditorFileCommand.EXPORT_AS_TEMPLATE,
+                collisionDir.resolve("fresh.cmo3"),
+                EditorOverwritePolicy.REJECT_EXISTING,
+                true));
+        assertEquals(EditorCommandResult.Status.REJECTED, thumbRejected.status());
+        assertFalse(Files.exists(collisionDir.resolve("fresh.cmo3")));
+
+        // Bundle REJECT_EXISTING refuses when companion <name>.json already exists
+        Path jsonCollisionDir = Files.createDirectories(tempDir.resolve("tpl-json-collision"));
+        Files.writeString(jsonCollisionDir.resolve("fresh.json"), "{}");
+        EditorCommandResult jsonRejected = ops.execute(new ResolvedEditorFileCommand(
+                EditorFileCommand.EXPORT_AS_TEMPLATE,
+                jsonCollisionDir.resolve("fresh.cmo3"),
+                EditorOverwritePolicy.REJECT_EXISTING,
+                true));
+        assertEquals(EditorCommandResult.Status.REJECTED, jsonRejected.status());
+        assertFalse(Files.exists(jsonCollisionDir.resolve("fresh.cmo3")));
+
+        // Bundle rejects symlinked companion file
+        Path symlinkDir = Files.createDirectories(tempDir.resolve("tpl-symlink"));
+        Path outside = tempDir.resolve("outside.png");
+        Files.writeString(outside, "outside");
+        try {
+            Files.createSymbolicLink(symlinkDir.resolve("thumbnail.png"), outside);
+        } catch (UnsupportedOperationException | IOException ignored) {
+            return;
+        }
+        EditorCommandResult symlinkRejected =
+                ops.execute(resolvedBundle(EditorFileCommand.EXPORT_AS_TEMPLATE, symlinkDir.resolve("linked.cmo3")));
+        assertEquals(EditorCommandResult.Status.REJECTED, symlinkRejected.status());
+        assertFalse(Files.exists(symlinkDir.resolve("linked.cmo3")));
+    }
+
+    @Test
+    void exportAsTemplateMapsBridgeFailuresInvalidStateUnavailableAndVersionGating() throws Exception {
+        FakeHost host = new FakeHost();
+
+        // 5.0.06 is below ReviewedVersions.since("5.1.00")
+        Path v50Target = tempDir.resolve("v50.cmo3");
+        EditorCommandResult unsupported =
+                host.ops("5.0.06").execute(resolved(EditorFileCommand.EXPORT_AS_TEMPLATE, v50Target));
+        assertEquals(EditorCommandResult.Status.UNSUPPORTED_VERSION, unsupported.status());
+        assertFalse(Files.exists(v50Target));
+
+        // 5.1.00 is supported
+        Path v51Target = tempDir.resolve("v51.cmo3");
+        assertEquals(
+                EditorCommandResult.Status.EXECUTED,
+                host.ops("5.1.00")
+                        .execute(resolved(EditorFileCommand.EXPORT_AS_TEMPLATE, v51Target))
+                        .status());
+        assertTrue(Files.isRegularFile(v51Target));
+
+        // UncheckedIOException (e.g., saveModel false / I/O failure) -> FAILED
+        host.templateExporter = target -> {
+            throw new UncheckedIOException(new IOException("CModelSource.saveModel returned false"));
+        };
+        assertEquals(
+                EditorCommandResult.Status.FAILED,
+                host.ops("5.3.05")
+                        .execute(resolved(EditorFileCommand.EXPORT_AS_TEMPLATE, tempDir.resolve("io-fail.cmo3")))
+                        .status());
+
+        // Missing or zero-byte output file -> FAILED
+        host.templateExporter = target -> {};
+        assertEquals(
+                EditorCommandResult.Status.FAILED,
+                host.ops("5.3.05")
+                        .execute(resolved(EditorFileCommand.EXPORT_AS_TEMPLATE, tempDir.resolve("missing.cmo3")))
+                        .status());
+        host.templateExporter = target -> {
+            try {
+                Files.write(target.modelFile(), new byte[0]);
+            } catch (IOException ex) {
+                throw new UncheckedIOException(ex);
+            }
+        };
+        assertEquals(
+                EditorCommandResult.Status.FAILED,
+                host.ops("5.3.05")
+                        .execute(resolved(EditorFileCommand.EXPORT_AS_TEMPLATE, tempDir.resolve("empty.cmo3")))
+                        .status());
+
+        // IllegalStateException (no active modeling doc / busy Undo) -> INVALID_STATE
+        host.templateExporter = target -> {
+            throw new IllegalStateException("No active modeling document is available");
+        };
+        assertEquals(
+                EditorCommandResult.Status.INVALID_STATE,
+                host.ops("5.3.05")
+                        .execute(resolved(EditorFileCommand.EXPORT_AS_TEMPLATE, tempDir.resolve("no-doc.cmo3")))
+                        .status());
+
+        // Unavailable / null templateExporter -> UNAVAILABLE
+        host.templateExporter = null;
+        assertEquals(
+                EditorCommandResult.Status.UNAVAILABLE,
+                host.ops("5.3.05")
+                        .execute(resolved(EditorFileCommand.EXPORT_AS_TEMPLATE, tempDir.resolve("unavail.cmo3")))
+                        .status());
+    }
+
     private static ResolvedEditorFileCommand resolved(final EditorFileCommand cmd, final Path file) {
         return new ResolvedEditorFileCommand(cmd, file, EditorOverwritePolicy.REPLACE_EXISTING);
     }
@@ -2270,6 +2408,22 @@ class VerifiedEditorFileCommandOperationsTest {
         final TestAuthoringWriter authoringWriter = new TestAuthoringWriter();
         final List<File> appliedTemplates = new ArrayList<>();
         Consumer<File> templateApplier = appliedTemplates::add;
+        final List<NativeModelTemplateBridge.ExportTarget> exportedTemplates = new ArrayList<>();
+        Consumer<NativeModelTemplateBridge.ExportTarget> templateExporter = target -> {
+            exportedTemplates.add(target);
+            try {
+                Files.writeString(target.modelFile(), "cmo3-template-payload");
+                if (target.bundleScoped()) {
+                    Files.writeString(target.thumbnailFile(), "png-thumbnail");
+                    Files.writeString(
+                            target.metadataFile(),
+                            "{\"Name\":\"" + target.templateName() + "\",\"BaseModel\":\""
+                                    + target.modelFile().getFileName() + "\"}");
+                }
+            } catch (IOException ex) {
+                throw new UncheckedIOException(ex);
+            }
+        };
 
         VerifiedTypedEditorCommandOperations ops(final String version) {
             return new VerifiedTypedEditorCommandOperations(
@@ -2278,7 +2432,8 @@ class VerifiedEditorFileCommandOperationsTest {
                     VerifiedTypedEditorCommandOperations.Aliases.FILE_APP_INSTANCE,
                     null,
                     authoringWriter,
-                    templateApplier);
+                    templateApplier,
+                    templateExporter);
         }
 
         VerifiedMemberResolver fileResolver(final String version) {
@@ -2310,6 +2465,7 @@ class VerifiedEditorFileCommandOperationsTest {
                     VerifiedTypedEditorCommandOperations.Aliases.FILE_APP_INSTANCE,
                     authoringWriter,
                     templateApplier,
+                    templateExporter,
                     motionImportIo);
         }
 
@@ -2636,27 +2792,6 @@ class VerifiedEditorFileCommandOperationsTest {
                         FakeAnimationContent.class,
                         "updateLastModifiedTimeOfAllDocs",
                         "()V"));
-            }
-            if (version.compareTo("5.1.00") >= 0) {
-                s.add(StaticSelector.field(
-                        VerifiedEditorFileCommandOperations.EXPORT_TEMPLATE_INSTANCE,
-                        EditorTestFixtures.internal(TemplateExporter.class),
-                        "INSTANCE",
-                        EditorTestFixtures.type(TemplateExporter.class),
-                        9));
-                s.add(StaticSelector.constructor(
-                        VerifiedEditorFileCommandOperations.EXPORT_TEMPLATE_META_CREATE,
-                        EditorTestFixtures.internal(TemplateMeta.class),
-                        "(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/util/List;)V",
-                        1));
-                s.add(EditorTestFixtures.method(
-                        VerifiedEditorFileCommandOperations.EXPORT_TEMPLATE_EXECUTE,
-                        TemplateExporter.class,
-                        "export",
-                        "(Ljava/io/File;"
-                                + EditorTestFixtures.type(TemplateMeta.class)
-                                + EditorTestFixtures.type(FakeModelSource.class)
-                                + ")Ljava/lang/Object;"));
             }
             if (version.compareTo("5.3.00") >= 0) {
                 s.add(StaticSelector.constructor(
@@ -3488,20 +3623,6 @@ class VerifiedEditorFileCommandOperationsTest {
 
             public void fireReloadEvent() {
                 reloadCount++;
-            }
-        }
-
-        public static final class TemplateMeta {
-            public TemplateMeta(String a, String b, String c, String d, List<?> e) {}
-        }
-
-        public static final class TemplateExporter {
-            public static final TemplateExporter INSTANCE = new TemplateExporter();
-            File lastTarget;
-
-            public Object export(File target, TemplateMeta meta, FakeModelSource source) {
-                this.lastTarget = target;
-                return new Object();
             }
         }
 
