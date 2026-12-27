@@ -549,6 +549,85 @@
     "fallbackId": "model-image-input",
     "defaultProperty": "textureInputBinding",
     "summaryFields": [ ]
+  }, {
+    "targetType": "PARAMETER_SET",
+    "classAlias": "cubism.editor-model.parameter-set.class",
+    "featureGroup": "PARAMETER_SET",
+    "idStrategy": "SINGLETON",
+    "fallbackId": "parameter-set",
+    "defaultProperty": "parameterSet",
+    "summaryFields": [ {
+      "valueToken": "DOMAIN_PARAMETERS",
+      "alias": "cubism.editor-model.parameter-set.parameters"
+    }, {
+      "valueToken": "DOMAIN_UPDATE_VERSION",
+      "alias": "cubism.editor-model.parameter-set.update-version"
+    } ]
+  }, {
+    "targetType": "PARAMETER_CONTROLLER_POINT",
+    "classAlias": "cubism.editor-model.param-ctrl-point.class",
+    "matchSubtypes": true,
+    "featureGroup": "PARAMETER_CONTROLLER",
+    "idStrategy": "GUID_VALUE",
+    "idAlias": "cubism.editor-model.param-ctrl-point.guid",
+    "idValueAlias": "cubism.editor-model.guid.value",
+    "nameAlias": "cubism.editor-model.param-ctrl-point.name",
+    "fallbackId": "parameter-controller-point",
+    "defaultProperty": "controllerPoint",
+    "summaryFields": [ {
+      "valueToken": "DOMAIN_NAME",
+      "alias": "cubism.editor-model.param-ctrl-point.name"
+    }, {
+      "valueToken": "DOMAIN_OWNER_OBJECT_ID",
+      "alias": "cubism.editor-model.param-ctrl-point.owner-object-id",
+      "valueAlias": "cubism.editor-model.id.value"
+    } ]
+  }, {
+    "targetType": "TEMPORARY_TRANSFORM_HANDLE",
+    "classAlias": "cubism.editor-model.temporary-handler-binder.class",
+    "matchSubtypes": true,
+    "featureGroup": "TEMPORARY_HANDLER",
+    "idStrategy": "SINGLETON",
+    "fallbackId": "temporary-transform-handle",
+    "defaultProperty": "transformHandle",
+    "summaryFields": [ {
+      "valueToken": "DOMAIN_REF_POINTS",
+      "alias": "cubism.editor-model.temporary-handler-binder.ref-points"
+    } ]
+  }, {
+    "targetType": "MOTION_SYNC",
+    "classAlias": "cubism.editor-model.motion-sync-selected-ids.class",
+    "featureGroup": "MOTION_SYNC_EXTENDED",
+    "idStrategy": "SINGLETON",
+    "fallbackId": "motion-sync-selected-ids",
+    "defaultProperty": "motionSyncSelectedIds",
+    "summaryFields": [ {
+      "valueToken": "DOMAIN_SOURCE_ID",
+      "alias": "cubism.editor-model.motion-sync-selected-ids.source-id"
+    }, {
+      "valueToken": "DOMAIN_TYPE_ID",
+      "alias": "cubism.editor-model.motion-sync-selected-ids.type-id"
+    }, {
+      "valueToken": "DOMAIN_PRESET_ID",
+      "alias": "cubism.editor-model.motion-sync-selected-ids.preset-id"
+    }, {
+      "valueToken": "DOMAIN_AUDIO_ID",
+      "alias": "cubism.editor-model.motion-sync-selected-ids.audio-id"
+    } ]
+  }, {
+    "targetType": "MOTION_SYNC",
+    "classAlias": "cubism.editor-model.motion-sync-track-ids.class",
+    "featureGroup": "MOTION_SYNC_EXTENDED",
+    "idStrategy": "SINGLETON",
+    "fallbackId": "motion-sync-track-ids",
+    "defaultProperty": "motionSyncTrackIds",
+    "summaryFields": [ {
+      "valueToken": "DOMAIN_MODEL_TRACK_ID",
+      "alias": "cubism.editor-model.motion-sync-track-ids.model-track-id"
+    }, {
+      "valueToken": "DOMAIN_SOUND_TRACK_ID",
+      "alias": "cubism.editor-model.motion-sync-track-ids.sound-track-id"
+    } ]
   } ],
   "listTargets": [ {
     "targetType": "MODELING_GUIDE",
@@ -757,6 +836,31 @@
     "property": "labelColor",
     "valueKind": "COLOR",
     "operation": "UPDATE_DRAWABLE_PROPERTIES"
+  }, {
+    "targetType": "PARAMETER_SET",
+    "property": "parameterSet",
+    "valueKind": "TEXT",
+    "operation": "MANAGE_PARAMETERS"
+  }, {
+    "targetType": "PARAMETER_CONTROLLER_POINT",
+    "property": "controllerPoint",
+    "valueKind": "TEXT",
+    "operation": "MANAGE_PARAMETER_CONTROLLERS"
+  }, {
+    "targetType": "TEMPORARY_TRANSFORM_HANDLE",
+    "property": "transformHandle",
+    "valueKind": "TEXT",
+    "operation": "UPDATE_EDITOR_UI_STATE"
+  }, {
+    "targetType": "MOTION_SYNC",
+    "property": "motionSyncSelectedIds",
+    "valueKind": "TEXT",
+    "operation": "REPLACE_MOTION_SYNC_SETTINGS"
+  }, {
+    "targetType": "MOTION_SYNC",
+    "property": "motionSyncTrackIds",
+    "valueKind": "TEXT",
+    "operation": "REPLACE_MOTION_SYNC_SETTINGS"
   } ],
   "propertyAliases": {
     "settings": "settings",
