@@ -30,7 +30,8 @@
         "owner": "com/live2d/cubism/doc/model/texture/textureAtlas/CTextureAtlas",
         "name": "cachedImageManager",
         "descriptor": "Lcom/live2d/graphics/cachedImage/CCachedImageManager;"
-      } ]
+      } ],
+      "expectedShape": [ "access:17", "var:21:1", "jump:153:6", "var:25:0", "var:21:2", "var:25:3", "call:182:Y29tL2xpdmUyZC9jdWJpc20vZG9jL21vZGVsL3RleHR1cmUvdGV4dHVyZUF0bGFzL0NUZXh0dXJlQXRsYXM=:c2V0dXBDYWNoZUltYWdlJGN1YmlzbQ==:KFpMY29tL2xpdmUyZC91dGlsL2EvYTspVg==:false", "var:25:0", "field:180:Y29tL2xpdmUyZC9jdWJpc20vZG9jL21vZGVsL3RleHR1cmUvdGV4dHVyZUF0bGFzL0NUZXh0dXJlQXRsYXM=:Y2FjaGVkSW1hZ2VNYW5hZ2Vy:TGNvbS9saXZlMmQvZ3JhcGhpY3MvY2FjaGVkSW1hZ2UvQ0NhY2hlZEltYWdlTWFuYWdlcjs=", "var:25:0", "field:180:Y29tL2xpdmUyZC9jdWJpc20vZG9jL21vZGVsL3RleHR1cmUvdGV4dHVyZUF0bGFzL0NUZXh0dXJlQXRsYXM=:Y2FjaGVkQXRsYXNJbWFnZQ==:TGNvbS9saXZlMmQvZ3JhcGhpY3MvQ0ltYWdlUmVzb3VyY2U7", "call:182:Y29tL2xpdmUyZC9ncmFwaGljcy9jYWNoZWRJbWFnZS9DQ2FjaGVkSW1hZ2VNYW5hZ2Vy:YQ==:KExjb20vbGl2ZTJkL2dyYXBoaWNzL0NJbWFnZVJlc291cmNlOylW:false", "op:177" ]
     }
   },
   "metadata": {

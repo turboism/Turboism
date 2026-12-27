@@ -14,52 +14,14 @@
         "safetyMargin": 0
       },
       "overrides": {
-        "5.0.00": {
+        "5.0.00..5.1.03": {
           "owner": "com/live2d/graphics3d/shader/w"
         },
-        "5.0.01": {
-          "owner": "com/live2d/graphics3d/shader/w"
-        },
-        "5.0.02": {
-          "owner": "com/live2d/graphics3d/shader/w"
-        },
-        "5.0.03": {
-          "owner": "com/live2d/graphics3d/shader/w"
-        },
-        "5.0.04": {
-          "owner": "com/live2d/graphics3d/shader/w"
-        },
-        "5.0.05": {
-          "owner": "com/live2d/graphics3d/shader/w"
-        },
-        "5.0.06": {
-          "owner": "com/live2d/graphics3d/shader/w"
-        },
-        "5.1.00": {
-          "owner": "com/live2d/graphics3d/shader/w"
-        },
-        "5.1.01": {
-          "owner": "com/live2d/graphics3d/shader/w"
-        },
-        "5.1.02": {
-          "owner": "com/live2d/graphics3d/shader/w"
-        },
-        "5.1.03": {
-          "owner": "com/live2d/graphics3d/shader/w"
-        },
-        "5.2.00": {
-          "owner": "com/live2d/graphics3d/shader/y"
-        },
-        "5.2.01": {
-          "owner": "com/live2d/graphics3d/shader/y"
-        },
-        "5.2.02": {
-          "owner": "com/live2d/graphics3d/shader/y"
-        },
-        "5.2.03": {
+        "5.2.00..5.2.03": {
           "owner": "com/live2d/graphics3d/shader/y"
         }
-      }
+      },
+      "expectedShape": [ "access:17", "var:25:1", "ldc:c3RyaW5nOg==", "call:184:a290bGluL2p2bS9pbnRlcm5hbC9JbnRyaW5zaWNz:Y2hlY2tOb3ROdWxsUGFyYW1ldGVy:KExqYXZhL2xhbmcvT2JqZWN0O0xqYXZhL2xhbmcvU3RyaW5nOylW:false", "var:25:2", "ldc:c3RyaW5nOg==", "call:184:a290bGluL2p2bS9pbnRlcm5hbC9JbnRyaW5zaWNz:Y2hlY2tOb3ROdWxsUGFyYW1ldGVy:KExqYXZhL2xhbmcvT2JqZWN0O0xqYXZhL2xhbmcvU3RyaW5nOylW:false", "op:3", "var:54:4", "var:25:1", "call:185:Y29tL2pvZ2FtcC9vcGVuZ2wvR0w=:Z2xHZXRFcnJvcg==:KClJ:true", "var:54:5", "var:21:5", "var:54:6", "op:3", "var:54:7", "var:21:6", "var:54:4", "var:21:5", "jump:153:68", "var:21:4", "switch:table:1280:1286:[1280, 1281, 1282, 1283, 1284, 1285, 1286]:41:21,25,29,41,41,33,37", "field:178:Yi9j:YQ==:TGIvYzs=", "ldc:c3RyaW5nOlIweGZTVTVXUVV4SlJGOUZUbFZOSUNneE1qZ3c0NENBNTRTaDVZcTU0NEdxNVlpWDVveVo0NENBUjB4bGJuVnQ1WjZMNDRHdTVieVY1cFd3NDRHTTU2K0U1WnV5NDRLUzZMYUY0NEdJNDRHbTQ0R0U0NEtMS1E9PQ==", "call:182:Yi9j:YQ==:KExqYXZhL2xhbmcvU3RyaW5nOylMamF2YS9sYW5nL1N0cmluZzs=:false", "jump:167:47", "field:178:Yi9j:YQ==:TGIvYzs=", "ldc:c3RyaW5nOlIweGZTVTVXUVV4SlJGOVdRVXhWUlNBb0lERXlPREVKNTRTaDVZcTU0NEdxNVlDazQ0Q0E1YnlWNXBXdzQ0R001NitFNVp1eTQ0S1M2TGFGNDRHSTQ0R200NEdFNDRLTEtRPT0=", "call:182:Yi9j:YQ==:KExqYXZhL2xhbmcvU3RyaW5nOylMamF2YS9sYW5nL1N0cmluZzs=:false", "jump:167:47", "field:178:Yi9j:YQ==:TGIvYzs=", "ldc:c3RyaW5nOlIweGZTVTVXUVV4SlJGOVBVRVZTUVZSSlQwNGdLQ0F4TWpneUNlT0FnT2VFb2VXS3VlT0JxdWE4bE9ldWx5az0=", "call:182:Yi9j:YQ==:KExqYXZhL2xhbmcvU3RyaW5nOylMamF2YS9sYW5nL1N0cmluZzs=:false", "jump:167:47", "field:178:Yi9j:YQ==:TGIvYzs=", "ldc:c3RyaW5nOlIweGZUMVZVWDA5R1gwMUZUVTlTV1NBb01USTROU0RscnAvb29ZempnWm5qZ292amdhN2pnYXZqZzZIamc2TGpnNnJqZ1l6b3RyUGpnb3JqZ2FyamdZUXA=", "call:182:Yi9j:YQ==:KExqYXZhL2xhbmcvU3RyaW5nOylMamF2YS9sYW5nL1N0cmluZzs=:false", "jump:167:47", "field:178:Yi9j:YQ==:TGIvYzs=", "ldc:c3RyaW5nOlIweGZTVTVXUVV4SlJGOUdVa0ZOUlVKVlJrWkZVbDlQVUVWU1FWUkpUMDRnS0NBeE1qZzJJT1d1ak9XRnFPT0JtT09DZytPQnF1T0JoT09EbGVPRHJPT0R2T09Eb09PRGtPT0RnK09EbGVPQ29lT0NrdWFidU9PQmhPT0JuK09DaXVpcXJlT0NrK09Cb09PQ2l1T0JsK09DaU9PQmh1T0JxT09CbCtPQnB1T0JoT09DaXlrPQ==", "call:182:Yi9j:YQ==:KExqYXZhL2xhbmcvU3RyaW5nOylMamF2YS9sYW5nL1N0cmluZzs=:false", "jump:167:47", "type:187:amF2YS9sYW5nL0lsbGVnYWxTdGF0ZUV4Y2VwdGlvbg==", "op:89", "var:21:4", "dynamic:bWFrZUNvbmNhdFdpdGhDb25zdGFudHM=:KEkpTGphdmEvbGFuZy9TdHJpbmc7:aGFuZGxlOjY6YW1GMllTOXNZVzVuTDJsdWRtOXJaUzlUZEhKcGJtZERiMjVqWVhSR1lXTjBiM0o1OmJXRnJaVU52Ym1OaGRGZHBkR2hEYjI1emRHRnVkSE09OktFeHFZWFpoTDJ4aGJtY3ZhVzUyYjJ0bEwwMWxkR2h2WkVoaGJtUnNaWE1rVEc5dmEzVndPMHhxWVhaaEwyeGhibWN2VTNSeWFXNW5PMHhxWVhaaEwyeGhibWN2YVc1MmIydGxMMDFsZEdodlpGUjVjR1U3VEdwaGRtRXZiR0Z1Wnk5VGRISnBibWM3VzB4cVlYWmhMMnhoYm1jdlQySnFaV04wT3lsTWFtRjJZUzlzWVc1bkwybHVkbTlyWlM5RFlXeHNVMmwwWlRzPTpmYWxzZQ==:c3RyaW5nOlRtOTBJR2x0Y0d3Z09pQUI=", "call:183:amF2YS9sYW5nL0lsbGVnYWxTdGF0ZUV4Y2VwdGlvbg==:PGluaXQ+:KExqYXZhL2xhbmcvU3RyaW5nOylW:false", "op:191", "var:58:5", "field:178:Y29tL2xpdmUyZC91dGlsL2xvZy9h:YQ==:TGNvbS9saXZlMmQvdXRpbC9sb2cvYTs=", "var:25:2", "var:25:5", "dynamic:bWFrZUNvbmNhdFdpdGhDb25zdGFudHM=:KExqYXZhL2xhbmcvU3RyaW5nO0xqYXZhL2xhbmcvU3RyaW5nOylMamF2YS9sYW5nL1N0cmluZzs=:aGFuZGxlOjY6YW1GMllTOXNZVzVuTDJsdWRtOXJaUzlUZEhKcGJtZERiMjVqWVhSR1lXTjBiM0o1OmJXRnJaVU52Ym1OaGRGZHBkR2hEYjI1emRHRnVkSE09OktFeHFZWFpoTDJ4aGJtY3ZhVzUyYjJ0bEwwMWxkR2h2WkVoaGJtUnNaWE1rVEc5dmEzVndPMHhxWVhaaEwyeGhibWN2VTNSeWFXNW5PMHhxWVhaaEwyeGhibWN2YVc1MmIydGxMMDFsZEdodlpGUjVjR1U3VEdwaGRtRXZiR0Z1Wnk5VGRISnBibWM3VzB4cVlYWmhMMnhoYm1jdlQySnFaV04wT3lsTWFtRjJZUzlzWVc1bkwybHVkbTlyWlM5RFlXeHNVMmwwWlRzPTpmYWxzZQ==:c3RyaW5nOkFUb2daMnhGY25KdmNpQUI=", "op:3", "op:1", "int:16:6", "op:1", "call:184:Y29tL2xpdmUyZC91dGlsL2xvZy9h:Yg==:KExjb20vbGl2ZTJkL3V0aWwvbG9nL2E7TGphdmEvbGFuZy9PYmplY3Q7WkxqYXZhL2xhbmcvU3RyaW5nO0lMamF2YS9sYW5nL09iamVjdDspVg==:false", "var:21:3", "jump:153:66", "type:187:Y29tL2pvZ2FtcC9vcGVuZ2wvR0xFeGNlcHRpb24=", "op:89", "var:25:2", "var:25:5", "dynamic:bWFrZUNvbmNhdFdpdGhDb25zdGFudHM=:KExqYXZhL2xhbmcvU3RyaW5nO0xqYXZhL2xhbmcvU3RyaW5nOylMamF2YS9sYW5nL1N0cmluZzs=:aGFuZGxlOjY6YW1GMllTOXNZVzVuTDJsdWRtOXJaUzlUZEhKcGJtZERiMjVqWVhSR1lXTjBiM0o1OmJXRnJaVU52Ym1OaGRGZHBkR2hEYjI1emRHRnVkSE09OktFeHFZWFpoTDJ4aGJtY3ZhVzUyYjJ0bEwwMWxkR2h2WkVoaGJtUnNaWE1rVEc5dmEzVndPMHhxWVhaaEwyeGhibWN2VTNSeWFXNW5PMHhxWVhaaEwyeGhibWN2YVc1MmIydGxMMDFsZEdodlpGUjVjR1U3VEdwaGRtRXZiR0Z1Wnk5VGRISnBibWM3VzB4cVlYWmhMMnhoYm1jdlQySnFaV04wT3lsTWFtRjJZUzlzWVc1bkwybHVkbTlyWlM5RFlXeHNVMmwwWlRzPTpmYWxzZQ==:c3RyaW5nOkFUb2daMnhGY25KdmNpQUI=", "call:183:Y29tL2pvZ2FtcC9vcGVuZ2wvR0xFeGNlcHRpb24=:PGluaXQ+:KExqYXZhL2xhbmcvU3RyaW5nOylW:false", "op:191", "var:21:4", "op:172", "op:3", "op:172" ]
     }
   },
   "metadata": {

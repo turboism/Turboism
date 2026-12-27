@@ -12,7 +12,8 @@
       "scratchSlots": {
         "budget": 0,
         "safetyMargin": 0
-      }
+      },
+      "expectedShape": [ "access:17", "var:25:0", "field:180:Y29tL2xpdmUyZC9jdWJpc20vZG9jL21vZGVsL2V4dGVuc2lvbi9jb250cm9sbGVyL0NDb250cm9sbGVyRXh0ZW5zaW9u:Y29udHJvbFBvaW50cw==:TGNvbS9saXZlMmQvdHlwZS9DQXJyYXlMaXN0Ow==", "op:176" ]
     },
     "artMeshGetDefaultKeyForm": {
       "owner": "com/live2d/cubism/doc/model/drawable/artMesh/CArtMeshSource",
@@ -21,7 +22,8 @@
       "scratchSlots": {
         "budget": 0,
         "safetyMargin": 0
-      }
+      },
+      "expectedShape": [ "access:1", "var:25:0", "call:182:Y29tL2xpdmUyZC9jdWJpc20vZG9jL21vZGVsL2RyYXdhYmxlL2FydE1lc2gvQ0FydE1lc2hTb3VyY2U=:Z2V0S2V5Zm9ybXM=:KClMY29tL2xpdmUyZC90eXBlL0NBcnJheUxpc3Q7:false", "call:182:Y29tL2xpdmUyZC90eXBlL0NBcnJheUxpc3Q=:c2l6ZQ==:KClJ:false", "jump:154:9", "type:187:amF2YS9sYW5nL0lsbGVnYWxTdGF0ZUV4Y2VwdGlvbg==", "op:89", "ldc:c3RyaW5nOmJtOGdTMlY1Um05eWJYTT0=", "call:183:amF2YS9sYW5nL0lsbGVnYWxTdGF0ZUV4Y2VwdGlvbg==:PGluaXQ+:KExqYXZhL2xhbmcvU3RyaW5nOylW:false", "op:191", "var:25:0", "call:182:Y29tL2xpdmUyZC9jdWJpc20vZG9jL21vZGVsL2RyYXdhYmxlL2FydE1lc2gvQ0FydE1lc2hTb3VyY2U=:Z2V0S2V5Zm9ybXM=:KClMY29tL2xpdmUyZC90eXBlL0NBcnJheUxpc3Q7:false", "var:25:0", "call:182:Y29tL2xpdmUyZC9jdWJpc20vZG9jL21vZGVsL2RyYXdhYmxlL2FydE1lc2gvQ0FydE1lc2hTb3VyY2U=:Z2V0S2V5Zm9ybXM=:KClMY29tL2xpdmUyZC90eXBlL0NBcnJheUxpc3Q7:false", "call:182:Y29tL2xpdmUyZC90eXBlL0NBcnJheUxpc3Q=:c2l6ZQ==:KClJ:false", "op:5", "op:108", "call:182:Y29tL2xpdmUyZC90eXBlL0NBcnJheUxpc3Q=:Z2V0:KEkpTGphdmEvbGFuZy9PYmplY3Q7:false", "type:192:Y29tL2xpdmUyZC9jdWJpc20vZG9jL21vZGVsL2RyYXdhYmxlL2FydE1lc2gvQ0FydE1lc2hGb3Jt", "op:176" ]
     }
   },
   "metadata": {

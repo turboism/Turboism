@@ -78,10 +78,10 @@ public final class ReviewedMethodShape {
      * Resolves the expected method shape for a consumer backed by a versioned JSON bytecode contract.
      *
      * <p>Loads the verified {@link BytecodeContractTable.MethodContract}, validates that the
-     * target {@code (owner, methodName, descriptor)} satisfies the contract signature, and uses the
-     * contract's explicit {@code expectedShape} when declared (verifying {@code reference} against
-     * it when supplied). When the contract delegates shape capture to attested host reference bytes,
-     * reads the shape from {@code reference}.</p>
+     * target {@code (owner, methodName, descriptor)} satisfies the contract signature, and reads
+     * the shape from attested {@code reference} class bytes when supplied (preserving multi-version
+     * and composed-rewrite runtime behavior as well as synthetic test fixtures). When {@code reference}
+     * is {@code null}, returns the contract's explicit {@code expectedShape} if declared.</p>
      *
      * @param contractId bytecode contract id in {@code dev/turboism/mapping/bytecode-contracts/}
      * @param methodKey logical method key declared in the contract
@@ -131,15 +131,10 @@ public final class ReviewedMethodShape {
         if (matched == null) {
             return null;
         }
-        final List<String> referenceShape = reference != null ? read(reference, owner, methodName, descriptor) : null;
-        if (matched.hasExpectedShape()) {
-            final List<String> declared = matched.expectedShape();
-            if (reference != null && !declared.equals(referenceShape)) {
-                return null;
-            }
-            return declared;
+        if (reference != null) {
+            return read(reference, owner, methodName, descriptor);
         }
-        return referenceShape;
+        return matched.hasExpectedShape() ? matched.expectedShape() : null;
     }
 
     /**

@@ -727,6 +727,211 @@ final class BytecodeContractJarVerifierTest {
         assertTrue(summary.contains("expectedSize=2, observedSize=3"), summary);
     }
 
+    @Test
+    void enforcesBidirectionalMissingExpectedShapeEntriesRatchetAndExemptsAbstractMethods() throws Exception {
+        final ClassWriter cw = new ClassWriter(0);
+        cw.visit(
+                Opcodes.V17,
+                Opcodes.ACC_PUBLIC | Opcodes.ACC_ABSTRACT,
+                "com/live2d/cubism/RatchetHost",
+                null,
+                "java/lang/Object",
+                null);
+        final var concrete = cw.visitMethod(Opcodes.ACC_PUBLIC, "shaped", "()V", null, null);
+        concrete.visitCode();
+        concrete.visitInsn(Opcodes.RETURN);
+        concrete.visitMaxs(0, 1);
+        concrete.visitEnd();
+        final var unshaped = cw.visitMethod(Opcodes.ACC_PUBLIC, "unshaped", "()V", null, null);
+        unshaped.visitCode();
+        unshaped.visitInsn(Opcodes.RETURN);
+        unshaped.visitMaxs(0, 1);
+        unshaped.visitEnd();
+        cw.visitMethod(Opcodes.ACC_PUBLIC | Opcodes.ACC_ABSTRACT, "abstractOp", "()V", null, null)
+                .visitEnd();
+        cw.visitEnd();
+
+        final Map<String, HostTableJarVerifier.JarInventory> jars = Map.of(
+                "5.3.05",
+                HostTableJarVerifier.JarInventory.fromClassesAndBytecode(
+                        Set.of("com/live2d/cubism/RatchetHost"),
+                        Map.of("com/live2d/cubism/RatchetHost", cw.toByteArray())));
+
+        final Path contract = writeFile("ratchet-contract.json", """
+                {
+                  "format": "turboism.bytecode.contract",
+                  "schemaVersion": 1,
+                  "contractId": "ratchet-contract",
+                  "status": "VERIFIED",
+                  "cubismVersion": "5.3.05",
+                  "methods": {
+                    "shaped": {
+                      "owner": "com/live2d/cubism/RatchetHost",
+                      "method": "shaped",
+                      "descriptor": "()V",
+                      "expectedShape": ["access:1", "op:177"]
+                    },
+                    "unshaped": {
+                      "owner": "com/live2d/cubism/RatchetHost",
+                      "method": "unshaped",
+                      "descriptor": "()V"
+                    },
+                    "abstractOp": {
+                      "owner": "com/live2d/cubism/RatchetHost",
+                      "method": "abstractOp",
+                      "descriptor": "()V"
+                    }
+                  }
+                }
+                """);
+
+        final var result = BytecodeContractJarVerifier.verifyInventories(jars, List.of(contract));
+        assertTrue(result.isSuccess(), result.formatFailureSummary());
+        // Only the concrete unshaped method is reported; abstractOp and shaped are NOT in missingExpectedShapeEntries.
+        assertEquals(Set.of("ratchet-contract#unshaped"), result.missingExpectedShapeEntries());
+
+        // 1. Empty baseline rejects unexpected missing expectedShape
+        final Path emptyBaseline = writeFile("ratchet-empty.json", """
+                {
+                  "format": "turboism.bytecode-contract-coverage-baseline/v1",
+                  "schemaVersion": 1,
+                  "wildcardOwnerEntries": [],
+                  "wildcardMemberEntries": [],
+                  "wildcardDescriptorEntries": [],
+                  "missingExpectedShapeEntries": [],
+                  "uncoveredAsmVisitors": []
+                }
+                """);
+        final var emptyCheck = BytecodeContractJarVerifier.verifyBaseline(result, emptyBaseline);
+        assertFalse(emptyCheck.isSuccess());
+        assertTrue(
+                emptyCheck.formatFailureSummary().contains("ratchet-contract#unshaped"),
+                emptyCheck.formatFailureSummary());
+
+        // 2. Exact matching baseline passes
+        final Path matchingBaseline = writeFile("ratchet-match.json", """
+                {
+                  "format": "turboism.bytecode-contract-coverage-baseline/v1",
+                  "schemaVersion": 1,
+                  "wildcardOwnerEntries": [],
+                  "wildcardMemberEntries": [],
+                  "wildcardDescriptorEntries": [],
+                  "missingExpectedShapeEntries": ["ratchet-contract#unshaped"],
+                  "uncoveredAsmVisitors": []
+                }
+                """);
+        final var matchCheck = BytecodeContractJarVerifier.verifyBaseline(result, matchingBaseline);
+        assertTrue(matchCheck.isSuccess(), matchCheck.formatFailureSummary());
+
+        // 3. Stale baseline entry (for already-shaped method) fails bidirectionally
+        final Path staleBaseline = writeFile("ratchet-stale.json", """
+                {
+                  "format": "turboism.bytecode-contract-coverage-baseline/v1",
+                  "schemaVersion": 1,
+                  "wildcardOwnerEntries": [],
+                  "wildcardMemberEntries": [],
+                  "wildcardDescriptorEntries": [],
+                  "missingExpectedShapeEntries": ["ratchet-contract#unshaped", "ratchet-contract#shaped"],
+                  "uncoveredAsmVisitors": []
+                }
+                """);
+        final var staleCheck = BytecodeContractJarVerifier.verifyBaseline(result, staleBaseline);
+        assertFalse(staleCheck.isSuccess());
+        assertTrue(
+                staleCheck.formatFailureSummary().contains("ratchet-contract#shaped"),
+                staleCheck.formatFailureSummary());
+    }
+
+    @Test
+    void detectsTamperedInstructionBodyWithIdenticalSignatureAfterMaterialization() throws Exception {
+        final String owner = "com/live2d/cubism/TamperTarget";
+        final ClassWriter originalCw = new ClassWriter(0);
+        originalCw.visit(Opcodes.V17, Opcodes.ACC_PUBLIC, owner, null, "java/lang/Object", null);
+        final var origMv = originalCw.visitMethod(Opcodes.ACC_PUBLIC, "calc", "(II)I", null, null);
+        origMv.visitCode();
+        origMv.visitVarInsn(Opcodes.ILOAD, 1);
+        origMv.visitVarInsn(Opcodes.ILOAD, 2);
+        origMv.visitInsn(Opcodes.IADD);
+        origMv.visitInsn(Opcodes.IRETURN);
+        origMv.visitMaxs(2, 3);
+        origMv.visitEnd();
+        originalCw.visitEnd();
+
+        final ClassWriter tamperedCw = new ClassWriter(0);
+        tamperedCw.visit(Opcodes.V17, Opcodes.ACC_PUBLIC, owner, null, "java/lang/Object", null);
+        final var tampMv = tamperedCw.visitMethod(Opcodes.ACC_PUBLIC, "calc", "(II)I", null, null);
+        tampMv.visitCode();
+        tampMv.visitVarInsn(Opcodes.ILOAD, 1);
+        tampMv.visitVarInsn(Opcodes.ILOAD, 2);
+        tampMv.visitInsn(Opcodes.ISUB);
+        tampMv.visitInsn(Opcodes.IRETURN);
+        tampMv.visitMaxs(2, 3);
+        tampMv.visitEnd();
+        tamperedCw.visitEnd();
+
+        final Path contractsDir = tempDir.resolve("tamper-contracts");
+        Files.createDirectories(contractsDir);
+        final Path contractFile = contractsDir.resolve("tamper-sample.json");
+        Files.writeString(contractFile, """
+                {
+                  "format": "turboism.bytecode.contract",
+                  "schemaVersion": 1,
+                  "contractId": "tamper-sample",
+                  "status": "VERIFIED",
+                  "cubismVersion": "5.3.05",
+                  "methods": {
+                    "calc": {
+                      "owner": "com/live2d/cubism/TamperTarget",
+                      "method": "calc",
+                      "descriptor": "(II)I"
+                    }
+                  }
+                }
+                """);
+
+        final Map<String, HostTableJarVerifier.JarInventory> originalJars = Map.of(
+                "5.3.05",
+                HostTableJarVerifier.JarInventory.fromClassesAndBytecode(
+                        Set.of(owner), Map.of(owner, originalCw.toByteArray())));
+        final BytecodeContractTable.ReferenceResolver resolver = new BytecodeContractTable.ReferenceResolver() {
+            @Override
+            public Optional<String> resolveCatalogClass(final String alias, final String cubismVersion) {
+                return Optional.empty();
+            }
+
+            @Override
+            public Optional<String> resolveTargetTableValue(
+                    final String tableId, final String cubismVersion, final String key) {
+                return Optional.empty();
+            }
+
+            @Override
+            public List<String> reviewedVersions() {
+                return List.of("5.3.05");
+            }
+        };
+
+        // Materialize expectedShape from the original JAR
+        BytecodeContractShapeMaterializer.materializeDirectory(contractsDir, originalJars, resolver);
+        final var passResult =
+                BytecodeContractJarVerifier.verifyInventories(originalJars, List.of(contractFile), Set.of(), resolver);
+        assertTrue(passResult.isSuccess(), passResult.formatFailureSummary());
+
+        // Verify tampered JAR (identical signature, IADD -> ISUB at instruction index 3) fails with exact token diff
+        final Map<String, HostTableJarVerifier.JarInventory> tamperedJars = Map.of(
+                "5.3.05",
+                HostTableJarVerifier.JarInventory.fromClassesAndBytecode(
+                        Set.of(owner), Map.of(owner, tamperedCw.toByteArray())));
+        final var failResult =
+                BytecodeContractJarVerifier.verifyInventories(tamperedJars, List.of(contractFile), Set.of(), resolver);
+        assertFalse(failResult.isSuccess());
+        final String summary = failResult.formatFailureSummary();
+        assertTrue(
+                summary.contains("com/live2d/cubism/TamperTarget.calc(II)I expectedShape mismatch at index 3"),
+                summary);
+        assertTrue(summary.contains("expected=op:96, observed=op:100"), summary);
+    }
+
     private static byte[] generateClassBytes(final String internalName, final Map<String, String> methods) {
         final ClassWriter writer = new ClassWriter(0);
         writer.visit(Opcodes.V17, Opcodes.ACC_PUBLIC, internalName, null, "java/lang/Object", null);

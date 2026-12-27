@@ -12,7 +12,8 @@
       "scratchSlots": {
         "budget": 0,
         "safetyMargin": 0
-      }
+      },
+      "expectedShape": [ "access:1", "var:25:2", "ldc:c3RyaW5nOg==", "call:184:a290bGluL2p2bS9pbnRlcm5hbC9JbnRyaW5zaWNz:Y2hlY2tOb3ROdWxsUGFyYW1ldGVy:KExqYXZhL2xhbmcvT2JqZWN0O0xqYXZhL2xhbmcvU3RyaW5nOylW:false", "var:21:1", "int:188:6", "var:58:3", "var:25:3", "var:58:4", "op:3", "var:54:5", "op:3", "var:54:6", "var:21:1", "op:4", "op:100", "var:54:7", "var:21:6", "var:21:7", "jump:163:32", "var:25:4", "var:21:6", "var:25:2", "var:21:6", "call:185:amF2YS91dGlsL0xpc3Q=:Z2V0:KEkpTGphdmEvbGFuZy9PYmplY3Q7:true", "type:192:amF2YS9sYW5nL1N0cmluZw==", "call:184:amF2YS9sYW5nL0Zsb2F0:cGFyc2VGbG9hdA==:KExqYXZhL2xhbmcvU3RyaW5nOylG:false", "op:81", "var:21:6", "var:21:7", "jump:159:32", "inc:6:1", "jump:167:19", "op:0", "var:25:3", "op:176" ]
     }
   },
   "metadata": {

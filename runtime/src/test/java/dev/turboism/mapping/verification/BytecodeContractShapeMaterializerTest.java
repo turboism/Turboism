@@ -1,0 +1,162 @@
+package dev.turboism.mapping.verification;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+import org.objectweb.asm.ClassWriter;
+import org.objectweb.asm.Opcodes;
+
+/**
+ * Offline unit tests for {@link BytecodeContractShapeMaterializer} covering multi-version shape
+ * extraction, minimal contiguous range merging, override preservation, and idempotency.
+ */
+final class BytecodeContractShapeMaterializerTest {
+
+    @TempDir
+    Path tempDir;
+
+    @Test
+    void materializesMinimalContiguousOverridesPreservesExistingFieldsAndIsIdempotent() throws Exception {
+        final String owner = "com/live2d/cubism/ShapeSample";
+        final byte[] v1Bytes = buildClass(owner, Opcodes.ICONST_1);
+        final byte[] v2Bytes = buildClass(owner, Opcodes.ICONST_2);
+
+        final Map<String, HostTableJarVerifier.JarInventory> inventories = new LinkedHashMap<>();
+        inventories.put(
+                "5.0.00",
+                HostTableJarVerifier.JarInventory.fromClassesAndBytecode(Set.of(owner), Map.of(owner, v1Bytes)));
+        inventories.put(
+                "5.0.01",
+                HostTableJarVerifier.JarInventory.fromClassesAndBytecode(Set.of(owner), Map.of(owner, v1Bytes)));
+        inventories.put(
+                "5.1.00",
+                HostTableJarVerifier.JarInventory.fromClassesAndBytecode(Set.of(owner), Map.of(owner, v2Bytes)));
+        inventories.put(
+                "5.2.00",
+                HostTableJarVerifier.JarInventory.fromClassesAndBytecode(Set.of(owner), Map.of(owner, v2Bytes)));
+        inventories.put(
+                "5.3.00",
+                HostTableJarVerifier.JarInventory.fromClassesAndBytecode(Set.of(owner), Map.of(owner, v2Bytes)));
+
+        final Path contractsDir = tempDir.resolve("contracts");
+        Files.createDirectories(contractsDir);
+        final Path contractFile = contractsDir.resolve("shape-sample.json");
+        Files.writeString(contractFile, """
+                {
+                  "format": "turboism.bytecode.contract",
+                  "schemaVersion": 1,
+                  "contractId": "shape-sample",
+                  "status": "VERIFIED",
+                  "cubismVersion": "5.0-5.3",
+                  "methods": {
+                    "compute": {
+                      "owner": "com/live2d/cubism/ShapeSample",
+                      "method": "compute",
+                      "descriptor": "()I",
+                      "overrides": {
+                        "5.0.00..5.0.01": {
+                          "referencedFields": [ {
+                            "owner": "com/live2d/cubism/ShapeSample",
+                            "name": "legacy",
+                            "descriptor": "I"
+                          } ]
+                        }
+                      }
+                    },
+                    "wildcardSkipped": {
+                      "owner": "com/live2d/cubism/ShapeSample",
+                      "method": "compute",
+                      "descriptor": "*"
+                    }
+                  }
+                }
+                """, StandardCharsets.UTF_8);
+
+        final BytecodeContractTable.ReferenceResolver resolver = new BytecodeContractTable.ReferenceResolver() {
+            @Override
+            public Optional<String> resolveCatalogClass(final String alias, final String cubismVersion) {
+                return Optional.empty();
+            }
+
+            @Override
+            public Optional<String> resolveTargetTableValue(
+                    final String tableId, final String cubismVersion, final String key) {
+                return Optional.empty();
+            }
+
+            @Override
+            public List<String> reviewedVersions() {
+                return List.of("5.0.00", "5.0.01", "5.1.00", "5.2.00", "5.3.00");
+            }
+        };
+
+        // First run materializes expectedShape and merges 5.0.00..5.0.01 into a single range override
+        final var firstReport =
+                BytecodeContractShapeMaterializer.materializeDirectory(contractsDir, inventories, resolver);
+        assertEquals(1, firstReport.contractsProcessed());
+        assertEquals(1, firstReport.contractsUpdated());
+        assertEquals(1, firstReport.methodsMaterialized());
+        assertEquals(1, firstReport.shapeOverridesEmitted());
+        assertEquals(1, firstReport.methodsSkipped());
+
+        final String materializedJson = Files.readString(contractFile, StandardCharsets.UTF_8);
+        final BytecodeContractTable.BytecodeContract parsed =
+                BytecodeContractTable.parse(materializedJson, "shape-sample.json");
+        final var compute = parsed.method("compute");
+        assertTrue(compute.hasExpectedShape());
+        assertEquals(List.of("access:1", "op:5", "op:172"), compute.expectedShape());
+        assertEquals(
+                List.of("access:1", "op:4", "op:172"),
+                compute.forVersion("5.0.00", resolver).expectedShape());
+        assertEquals(
+                List.of("access:1", "op:4", "op:172"),
+                compute.forVersion("5.0.01", resolver).expectedShape());
+        assertEquals(
+                List.of("access:1", "op:5", "op:172"),
+                compute.forVersion("5.1.00", resolver).expectedShape());
+        // Existing referencedFields override on 5.0.00..5.0.01 must be preserved!
+        assertEquals(
+                1, compute.forVersion("5.0.00", resolver).referencedFields().size());
+        assertEquals(
+                "legacy",
+                compute.forVersion("5.0.00", resolver).referencedFields().get(0).name());
+
+        // Verifier must pass on all 5 synthetic versions with zero missingExpectedShapeEntries
+        final var verifyResult = BytecodeContractJarVerifier.verifyInventories(
+                inventories, List.of(contractFile), Set.of("shape-sample#wildcardSkipped"), resolver);
+        assertTrue(verifyResult.isSuccess(), verifyResult.formatFailureSummary());
+        assertTrue(verifyResult.missingExpectedShapeEntries().isEmpty());
+
+        // Second run must be completely idempotent (0 contracts updated)
+        final var secondReport =
+                BytecodeContractShapeMaterializer.materializeDirectory(contractsDir, inventories, resolver);
+        assertEquals(0, secondReport.contractsUpdated());
+        assertEquals(materializedJson, Files.readString(contractFile, StandardCharsets.UTF_8));
+        assertFalse(materializedJson.isBlank());
+    }
+
+    private static byte[] buildClass(final String owner, final int constOpcode) {
+        final ClassWriter cw = new ClassWriter(0);
+        cw.visit(Opcodes.V17, Opcodes.ACC_PUBLIC, owner, null, "java/lang/Object", null);
+        cw.visitField(Opcodes.ACC_PRIVATE, "legacy", "I", null, null).visitEnd();
+        final var mv = cw.visitMethod(Opcodes.ACC_PUBLIC, "compute", "()I", null, null);
+        mv.visitCode();
+        mv.visitInsn(constOpcode);
+        mv.visitInsn(Opcodes.IRETURN);
+        mv.visitMaxs(1, 1);
+        mv.visitEnd();
+        cw.visitEnd();
+        return cw.toByteArray();
+    }
+}
