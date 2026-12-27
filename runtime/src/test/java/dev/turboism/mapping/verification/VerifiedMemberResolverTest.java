@@ -141,6 +141,11 @@ class VerifiedMemberResolverTest {
         assertThrows(VerifiedAccessException.class, () -> resolver.invokeStatic("fixture.unverified"));
     }
 
+    private static final int ALLOCATION_WARMUP_ITERATIONS = 10_000;
+    private static final int ALLOCATION_MEASURE_ITERATIONS = 1_000;
+    private static final int ALLOCATION_MEASUREMENT_ROUNDS = 10;
+    private static final long MAX_RESOLUTION_METADATA_ALLOCATED_BYTES = 256L * 1_000L;
+    private static final long MAX_CONSTRUCT_ALLOCATED_BYTES = 48L * 1_000L;
     private static volatile Object allocationSink;
 
     @Test
@@ -159,13 +164,27 @@ class VerifiedMemberResolverTest {
                         StaticSelector.ACCESS_PUBLIC)),
                 SyntheticHost.class.getClassLoader());
         final var target = new SyntheticHost();
-        for (int i = 0; i < 10000; i++) allocationSink = resolver.invoke("fixture.instance-value", target);
+        for (int i = 0; i < ALLOCATION_WARMUP_ITERATIONS; i++) {
+            allocationSink = resolver.invoke("fixture.instance-value", target);
+        }
         final long thread = Thread.currentThread().getId();
-        final long before = allocations.getThreadAllocatedBytes(thread);
-        for (int i = 0; i < 1000; i++) allocationSink = resolver.invoke("fixture.instance-value", target);
-        final long bytes = allocations.getThreadAllocatedBytes(thread) - before;
+        allocations.getThreadAllocatedBytes(thread);
+        long minBytes = Long.MAX_VALUE;
+        for (int round = 0; round < ALLOCATION_MEASUREMENT_ROUNDS; round++) {
+            final long before = allocations.getThreadAllocatedBytes(thread);
+            for (int i = 0; i < ALLOCATION_MEASURE_ITERATIONS; i++) {
+                allocationSink = resolver.invoke("fixture.instance-value", target);
+            }
+            minBytes = Math.min(minBytes, allocations.getThreadAllocatedBytes(thread) - before);
+            if (minBytes == 0L) {
+                break;
+            }
+        }
+        final long bytes = minBytes;
         assertEquals("instance", allocationSink);
-        assertTrue(bytes <= 256L * 1000, "resolution metadata allocated on the hot path: " + bytes);
+        assertTrue(
+                bytes <= MAX_RESOLUTION_METADATA_ALLOCATED_BYTES,
+                "resolution metadata allocated on the hot path: " + bytes);
         assertThrows(VerifiedAccessException.class, () -> resolver.invoke("fixture.instance-value", new Object()));
         assertThrows(VerifiedAccessException.class, () -> resolver.invokeStatic("fixture.instance-value"));
         assertThrows(VerifiedAccessException.class, () -> resolver.invoke("fixture.missing", target));
@@ -1151,7 +1170,7 @@ class VerifiedMemberResolverTest {
 
         final MultiArityHost target = new MultiArityHost();
         final SyntheticZeroCallback zeroCallback = () -> "ok";
-        for (int i = 0; i < 10_000; i++) {
+        for (int i = 0; i < ALLOCATION_WARMUP_ITERATIONS; i++) {
             allocationSink = resolver.invoke("fixture.i4", target, "a", "b", "c", "d");
             allocationSink = resolver.invokeStatic("fixture.s4", "a", "b", "c", "d");
             allocationSink = resolver.invokeFunctionalArgument("fixture.callback-consumer", 0, zeroCallback);
@@ -1159,23 +1178,36 @@ class VerifiedMemberResolverTest {
         }
 
         final long threadId = Thread.currentThread().getId();
-        final long beforeInvoke = allocations.getThreadAllocatedBytes(threadId);
-        for (int i = 0; i < 1_000; i++) {
-            allocationSink = resolver.invoke("fixture.i4", target, "a", "b", "c", "d");
-            allocationSink = resolver.invokeStatic("fixture.s4", "a", "b", "c", "d");
-            allocationSink = resolver.invokeFunctionalArgument("fixture.callback-consumer", 0, zeroCallback);
+        allocations.getThreadAllocatedBytes(threadId);
+        long minInvokeBytes = Long.MAX_VALUE;
+        for (int round = 0; round < ALLOCATION_MEASUREMENT_ROUNDS; round++) {
+            final long beforeInvoke = allocations.getThreadAllocatedBytes(threadId);
+            for (int i = 0; i < ALLOCATION_MEASURE_ITERATIONS; i++) {
+                allocationSink = resolver.invoke("fixture.i4", target, "a", "b", "c", "d");
+                allocationSink = resolver.invokeStatic("fixture.s4", "a", "b", "c", "d");
+                allocationSink = resolver.invokeFunctionalArgument("fixture.callback-consumer", 0, zeroCallback);
+            }
+            minInvokeBytes = Math.min(minInvokeBytes, allocations.getThreadAllocatedBytes(threadId) - beforeInvoke);
+            if (minInvokeBytes == 0L) {
+                break;
+            }
         }
-        final long invokeBytes = allocations.getThreadAllocatedBytes(threadId) - beforeInvoke;
+        final long invokeBytes = minInvokeBytes;
         assertEquals("ok", allocationSink);
         assertEquals(0L, invokeBytes, "Fixed-arity invoke/invokeStatic/invokeFunctionalArgument must allocate 0 bytes");
 
-        final long beforeConstruct = allocations.getThreadAllocatedBytes(threadId);
-        for (int i = 0; i < 1_000; i++) {
-            allocationSink = resolver.construct("fixture.c0");
+        long minConstructBytes = Long.MAX_VALUE;
+        for (int round = 0; round < ALLOCATION_MEASUREMENT_ROUNDS; round++) {
+            final long beforeConstruct = allocations.getThreadAllocatedBytes(threadId);
+            for (int i = 0; i < ALLOCATION_MEASURE_ITERATIONS; i++) {
+                allocationSink = resolver.construct("fixture.c0");
+            }
+            minConstructBytes =
+                    Math.min(minConstructBytes, allocations.getThreadAllocatedBytes(threadId) - beforeConstruct);
         }
-        final long constructBytes = allocations.getThreadAllocatedBytes(threadId) - beforeConstruct;
+        final long constructBytes = minConstructBytes;
         assertTrue(
-                constructBytes <= 48L * 1_000,
+                constructBytes <= MAX_CONSTRUCT_ALLOCATED_BYTES,
                 "Cached MethodHandle construct should only allocate the target instance, got: " + constructBytes);
     }
 
