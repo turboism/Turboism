@@ -12,6 +12,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 
 /**
  * Default offline integrity gate that verifies every real host mapping table
@@ -71,6 +72,50 @@ final class HostTableSidecarBindingsOfflineTest {
         assertTrue(baselineResult.isSuccess(), baselineResult.formatFailureSummary());
     }
 
+    @Test
+    void offlineGateRejectsNonBooleanLiteralMemberBinding(@TempDir final Path tempDir) throws Exception {
+        final Path catalog = tempDir.resolve("host-class-catalog.json");
+        final Path table = tempDir.resolve("sample.json");
+        final Path sidecar = tempDir.resolve("sidecar.json");
+        Files.writeString(catalog, """
+                {
+                  "format": "turboism.host-class-catalog/v1",
+                  "schemaVersion": 1,
+                  "symbols": {}
+                }
+                """);
+        Files.writeString(table, """
+                {
+                  "format": "turboism.host-table/v2",
+                  "schemaVersion": 2,
+                  "default": [],
+                  "values": {
+                    "default": {
+                      "leakedHostMethod": "getDrawableViews"
+                    }
+                  }
+                }
+                """);
+        Files.writeString(sidecar, """
+                {
+                  "format": "turboism.host-table-member-bindings/v1",
+                  "schemaVersion": 1,
+                  "tables": {
+                    "sample.json": {
+                      "leakedHostMethod": {
+                        "kind": "literal"
+                      }
+                    }
+                  }
+                }
+                """);
+
+        final HostTableJarVerifier.VerificationResult result = HostTableJarVerifier.verifySidecarBindingsOffline(
+                List.of("5.3.05"), catalog, null, List.of(table), sidecar);
+        assertFalse(result.isSuccess(), "Expected non-boolean *Method literal binding to be rejected");
+        assertTrue(result.formatFailureSummary().contains("forbidden literal binding"), result.formatFailureSummary());
+    }
+
     private static List<String> readReviewedVersions(final Path reviewedReleasesPath) throws Exception {
         final JsonNode root = MAPPER.readTree(reviewedReleasesPath.toFile());
         final JsonNode releases = root.path("releases");
@@ -83,6 +128,11 @@ final class HostTableSidecarBindingsOfflineTest {
                             && versionNode.isTextual()
                             && !versionNode.asText().isBlank(),
                     "Expected non-blank 'version' in " + reviewedReleasesPath);
+            final JsonNode companions = entry.get("companionArtifacts");
+            assertTrue(
+                    companions != null && companions.isArray() && !companions.isEmpty(),
+                    "Expected non-empty 'companionArtifacts' for " + versionNode.asText() + " in "
+                            + reviewedReleasesPath);
             versions.add(versionNode.asText());
         }
         return List.copyOf(versions);

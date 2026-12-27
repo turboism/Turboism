@@ -10,9 +10,11 @@ import dev.turboism.sdk.cubism.model.AnimationScene;
 import dev.turboism.sdk.cubism.model.AnimationTrack;
 import dev.turboism.sdk.cubism.model.CubismModel;
 import dev.turboism.sdk.cubism.model.Drawable;
+import dev.turboism.sdk.cubism.model.Parameter;
 import dev.turboism.sdk.cubism.model.Part;
 import dev.turboism.sdk.cubism.model.PartId;
 import dev.turboism.sdk.json.Json;
+import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
@@ -39,6 +41,7 @@ public final class RuntimeAnimationExporter {
     private static final int MOTION3_INVERSE_STEP = 3;
     private static final String EXP3_DEFAULT_BLEND = "Overwrite";
     private static final Set<String> EXP3_BLENDS = Set.of("Add", "Multiply", EXP3_DEFAULT_BLEND);
+    private static final int MAX_JSON_NESTING_DEPTH = 64;
 
     private RuntimeAnimationExporter() {}
 
@@ -81,7 +84,6 @@ public final class RuntimeAnimationExporter {
                         case FADE -> exportFadeJson(scene, settings);
                         case USERDATA3 -> exportUserData3Json(scene, model, settings);
                     };
-            validate(kind, json);
             assets.add(new RuntimeAnimationAsset(settings.baseName() + kind.suffix(), kind, json));
         }
         return List.copyOf(assets);
@@ -97,6 +99,32 @@ public final class RuntimeAnimationExporter {
     public static String exportMotion3Json(final AnimationScene scene, final RuntimeAnimationExportSettings settings) {
         Objects.requireNonNull(scene, "scene");
         Objects.requireNonNull(settings, "settings");
+        final SceneTrackData trackData =
+                collectSceneTrackData(scene.tracks(), settings.motionUserData().isEmpty());
+        final Map<String, Object> root =
+                buildMotion3Document(scene, trackData.attributes(), trackData.userDataEvents(), settings);
+        validateStructured(RuntimeAnimationAssetKind.MOTION3, root);
+        return Json.stringify(root);
+    }
+
+    static void validateMotion3Preflight(
+            final AnimationScene scene,
+            final List<ExportableAttribute> attributes,
+            final List<Map.Entry<Integer, String>> trackUserDataEvents,
+            final RuntimeAnimationExportSettings settings) {
+        Objects.requireNonNull(scene, "scene");
+        Objects.requireNonNull(attributes, "attributes");
+        Objects.requireNonNull(trackUserDataEvents, "trackUserDataEvents");
+        Objects.requireNonNull(settings, "settings");
+        final Map<String, Object> root = buildMotion3Document(scene, attributes, trackUserDataEvents, settings);
+        validateStructured(RuntimeAnimationAssetKind.MOTION3, root);
+    }
+
+    private static Map<String, Object> buildMotion3Document(
+            final AnimationScene scene,
+            final List<ExportableAttribute> attributes,
+            final List<Map.Entry<Integer, String>> trackUserDataEvents,
+            final RuntimeAnimationExportSettings settings) {
         final double fps = scene.framesPerSecond();
         if (!Double.isFinite(fps) || fps <= 0.0) {
             throw new IllegalArgumentException("scene framesPerSecond must be finite and positive");
@@ -104,7 +132,6 @@ public final class RuntimeAnimationExporter {
         final int startFrame = scene.startFrame();
         final double duration = Math.max(0.0, scene.durationFrames() / fps);
         final boolean restrictBeziers = settings.areBeziersRestricted();
-        final List<ExportableAttribute> attributes = collectAttributes(scene.tracks());
         final List<Map<String, Object>> curves = new ArrayList<>();
         int totalSegments = 0;
         int totalPoints = 0;
@@ -115,10 +142,7 @@ public final class RuntimeAnimationExporter {
                     && attribute.kind() != AnimationAttributeKind.INTEGER) {
                 continue;
             }
-            final List<AnimationKeyframe> keys = attribute.keyframes().stream()
-                    .filter(key -> key.value().isPresent())
-                    .sorted(Comparator.comparingInt(AnimationKeyframe::frame))
-                    .toList();
+            final List<AnimationKeyframe> keys = sortedScalarKeyframes(entry);
             if (keys.isEmpty()) {
                 continue;
             }
@@ -227,8 +251,7 @@ public final class RuntimeAnimationExporter {
                 totalUserDataSize += event.value().length();
             }
         } else {
-            final List<Map.Entry<Integer, String>> trackEvents = collectTrackUserDataEvents(scene.tracks());
-            for (Map.Entry<Integer, String> entry : trackEvents) {
+            for (Map.Entry<Integer, String> entry : trackUserDataEvents) {
                 final Map<String, Object> item = new LinkedHashMap<>();
                 item.put("Time", frameToTime(entry.getKey(), startFrame, fps));
                 item.put("Value", entry.getValue());
@@ -257,9 +280,7 @@ public final class RuntimeAnimationExporter {
         if (!userData.isEmpty()) {
             root.put("UserData", userData);
         }
-        final String json = Json.stringify(root);
-        validate(RuntimeAnimationAssetKind.MOTION3, json);
-        return json;
+        return root;
     }
 
     /**
@@ -272,6 +293,30 @@ public final class RuntimeAnimationExporter {
     public static String exportExp3Json(final AnimationScene scene, final RuntimeAnimationExportSettings settings) {
         Objects.requireNonNull(scene, "scene");
         Objects.requireNonNull(settings, "settings");
+        final List<ExportableAttribute> attributes =
+                settings.expressionParameters().isEmpty()
+                        ? collectSceneTrackData(scene.tracks(), false).attributes()
+                        : List.of();
+        final Map<String, Object> root = buildExp3Document(scene, attributes, settings);
+        validateStructured(RuntimeAnimationAssetKind.EXP3, root);
+        return Json.stringify(root);
+    }
+
+    static void validateExp3Preflight(
+            final AnimationScene scene,
+            final List<ExportableAttribute> attributes,
+            final RuntimeAnimationExportSettings settings) {
+        Objects.requireNonNull(scene, "scene");
+        Objects.requireNonNull(attributes, "attributes");
+        Objects.requireNonNull(settings, "settings");
+        final Map<String, Object> root = buildExp3Document(scene, attributes, settings);
+        validateStructured(RuntimeAnimationAssetKind.EXP3, root);
+    }
+
+    private static Map<String, Object> buildExp3Document(
+            final AnimationScene scene,
+            final List<ExportableAttribute> attributes,
+            final RuntimeAnimationExportSettings settings) {
         final List<Map<String, Object>> parameters = new ArrayList<>();
         if (!settings.expressionParameters().isEmpty()) {
             appendExplicitExpressionParameters(settings.expressionParameters(), parameters);
@@ -280,7 +325,7 @@ public final class RuntimeAnimationExporter {
             final AnimationCurveType defaultCurveType = scene.defaultCurveType();
             final boolean restrictBeziers = settings.areBeziersRestricted();
             final Set<String> seen = new LinkedHashSet<>();
-            for (ExportableAttribute entry : collectAttributes(scene.tracks())) {
+            for (ExportableAttribute entry : attributes) {
                 final AnimationAttribute attribute = entry.attribute();
                 if (attribute.parameterId().isEmpty()) {
                     continue;
@@ -289,10 +334,7 @@ public final class RuntimeAnimationExporter {
                 if (!seen.add(paramId)) {
                     continue;
                 }
-                final List<AnimationKeyframe> keys = attribute.keyframes().stream()
-                        .filter(key -> key.value().isPresent())
-                        .sorted(Comparator.comparingInt(AnimationKeyframe::frame))
-                        .toList();
+                final List<AnimationKeyframe> keys = sortedScalarKeyframes(entry);
                 if (keys.isEmpty()) {
                     continue;
                 }
@@ -305,7 +347,7 @@ public final class RuntimeAnimationExporter {
                 parameters.add(item);
             }
         }
-        return formatExp3Json(parameters, settings.fadeInTime(), settings.fadeOutTime());
+        return buildExp3Root(parameters, settings.fadeInTime(), settings.fadeOutTime());
     }
 
     /**
@@ -321,13 +363,30 @@ public final class RuntimeAnimationExporter {
      */
     public static String exportExp3Json(final CubismModel model, final RuntimeAnimationExportSettings settings) {
         Objects.requireNonNull(settings, "settings");
+        final List<Parameter> modelParameters = settings.expressionParameters().isEmpty() && model != null
+                ? model.parameters().all()
+                : List.of();
+        final Map<String, Object> root = buildExp3Document(modelParameters, settings);
+        validateStructured(RuntimeAnimationAssetKind.EXP3, root);
+        return Json.stringify(root);
+    }
+
+    static void validateExp3Preflight(
+            final List<Parameter> modelParameters, final RuntimeAnimationExportSettings settings) {
+        Objects.requireNonNull(settings, "settings");
+        final Map<String, Object> root =
+                buildExp3Document(modelParameters == null ? List.of() : modelParameters, settings);
+        validateStructured(RuntimeAnimationAssetKind.EXP3, root);
+    }
+
+    private static Map<String, Object> buildExp3Document(
+            final List<Parameter> modelParameters, final RuntimeAnimationExportSettings settings) {
         final List<Map<String, Object>> parameters = new ArrayList<>();
         if (!settings.expressionParameters().isEmpty()) {
             appendExplicitExpressionParameters(settings.expressionParameters(), parameters);
-        } else if (model != null) {
+        } else if (!modelParameters.isEmpty()) {
             final Set<String> seen = new LinkedHashSet<>();
-            for (dev.turboism.sdk.cubism.model.Parameter parameter :
-                    model.parameters().all()) {
+            for (Parameter parameter : modelParameters) {
                 final String paramId = parameter.id().value();
                 if (!seen.add(paramId)) {
                     continue;
@@ -343,7 +402,7 @@ public final class RuntimeAnimationExporter {
                 parameters.add(item);
             }
         }
-        return formatExp3Json(parameters, settings.fadeInTime(), settings.fadeOutTime());
+        return buildExp3Root(parameters, settings.fadeInTime(), settings.fadeOutTime());
     }
 
     private static void appendExplicitExpressionParameters(
@@ -358,16 +417,14 @@ public final class RuntimeAnimationExporter {
         }
     }
 
-    private static String formatExp3Json(
+    private static Map<String, Object> buildExp3Root(
             final List<Map<String, Object>> parameters, final double fadeInTime, final double fadeOutTime) {
         final Map<String, Object> root = new LinkedHashMap<>();
         root.put("Type", "Live2D Expression");
         root.put("FadeInTime", fadeInTime);
         root.put("FadeOutTime", fadeOutTime);
         root.put("Parameters", parameters);
-        final String json = Json.stringify(root);
-        validate(RuntimeAnimationAssetKind.EXP3, json);
-        return json;
+        return root;
     }
 
     /**
@@ -390,8 +447,23 @@ public final class RuntimeAnimationExporter {
      */
     public static String exportPose3Json(final CubismModel model, final RuntimeAnimationExportSettings settings) {
         Objects.requireNonNull(settings, "settings");
+        final List<Part> modelParts =
+                settings.poseGroups().isEmpty() && model != null ? model.parts().all() : List.of();
+        final Map<String, Object> root = buildPose3Document(modelParts, settings);
+        validateStructured(RuntimeAnimationAssetKind.POSE3, root);
+        return Json.stringify(root);
+    }
+
+    static void validatePose3Preflight(final List<Part> modelParts, final RuntimeAnimationExportSettings settings) {
+        Objects.requireNonNull(settings, "settings");
+        final Map<String, Object> root = buildPose3Document(modelParts == null ? List.of() : modelParts, settings);
+        validateStructured(RuntimeAnimationAssetKind.POSE3, root);
+    }
+
+    private static Map<String, Object> buildPose3Document(
+            final List<Part> modelParts, final RuntimeAnimationExportSettings settings) {
         final List<List<RuntimeAnimationExportSettings.PosePart>> resolvedGroups =
-                !settings.poseGroups().isEmpty() ? settings.poseGroups() : derivePoseGroups(model);
+                !settings.poseGroups().isEmpty() ? settings.poseGroups() : derivePoseGroups(modelParts);
         final List<List<Map<String, Object>>> groups = new ArrayList<>();
         for (List<RuntimeAnimationExportSettings.PosePart> group : resolvedGroups) {
             final List<Map<String, Object>> serializedGroup = new ArrayList<>();
@@ -407,9 +479,7 @@ public final class RuntimeAnimationExporter {
         root.put("Type", "Live2D Pose");
         root.put("FadeInTime", settings.fadeInTime());
         root.put("Groups", groups);
-        final String json = Json.stringify(root);
-        validate(RuntimeAnimationAssetKind.POSE3, json);
-        return json;
+        return root;
     }
 
     /**
@@ -422,8 +492,25 @@ public final class RuntimeAnimationExporter {
     public static String exportFadeJson(final AnimationScene scene, final RuntimeAnimationExportSettings settings) {
         Objects.requireNonNull(scene, "scene");
         Objects.requireNonNull(settings, "settings");
+        final List<ExportableAttribute> attributes =
+                collectSceneTrackData(scene.tracks(), false).attributes();
+        final Map<String, Object> root = buildFadeDocument(attributes, settings);
+        validateStructured(RuntimeAnimationAssetKind.FADE, root);
+        return Json.stringify(root);
+    }
+
+    static void validateFadePreflight(
+            final List<ExportableAttribute> attributes, final RuntimeAnimationExportSettings settings) {
+        Objects.requireNonNull(attributes, "attributes");
+        Objects.requireNonNull(settings, "settings");
+        final Map<String, Object> root = buildFadeDocument(attributes, settings);
+        validateStructured(RuntimeAnimationAssetKind.FADE, root);
+    }
+
+    private static Map<String, Object> buildFadeDocument(
+            final List<ExportableAttribute> attributes, final RuntimeAnimationExportSettings settings) {
         final Map<String, AnimationAttribute> parameterAttributes = new LinkedHashMap<>();
-        for (ExportableAttribute entry : collectAttributes(scene.tracks())) {
+        for (ExportableAttribute entry : attributes) {
             entry.attribute()
                     .parameterId()
                     .ifPresent(id -> parameterAttributes.putIfAbsent(id.value(), entry.attribute()));
@@ -447,9 +534,7 @@ public final class RuntimeAnimationExporter {
         root.put("ParameterIds", ids);
         root.put("ParameterFadeInTimes", fadeIns);
         root.put("ParameterFadeOutTimes", fadeOuts);
-        final String json = Json.stringify(root);
-        validate(RuntimeAnimationAssetKind.FADE, json);
-        return json;
+        return root;
     }
 
     private static OptionalDouble resolveParameterFadeTime(
@@ -493,6 +578,24 @@ public final class RuntimeAnimationExporter {
             final AnimationScene scene, final CubismModel model, final RuntimeAnimationExportSettings settings) {
         Objects.requireNonNull(scene, "scene");
         Objects.requireNonNull(settings, "settings");
+        final List<Drawable> drawables = settings.userData().isEmpty() && model != null
+                ? model.drawables().all()
+                : List.of();
+        final Map<String, Object> root = buildUserData3Document(drawables, settings);
+        validateStructured(RuntimeAnimationAssetKind.USERDATA3, root);
+        return Json.stringify(root);
+    }
+
+    static void validateUserData3Preflight(
+            final AnimationScene scene, final List<Drawable> drawables, final RuntimeAnimationExportSettings settings) {
+        Objects.requireNonNull(scene, "scene");
+        Objects.requireNonNull(settings, "settings");
+        final Map<String, Object> root = buildUserData3Document(drawables == null ? List.of() : drawables, settings);
+        validateStructured(RuntimeAnimationAssetKind.USERDATA3, root);
+    }
+
+    private static Map<String, Object> buildUserData3Document(
+            final List<Drawable> drawables, final RuntimeAnimationExportSettings settings) {
         final List<Map<String, Object>> entries = new ArrayList<>();
         int totalSize = 0;
         if (!settings.userData().isEmpty()) {
@@ -504,8 +607,8 @@ public final class RuntimeAnimationExporter {
                 entries.add(item);
                 totalSize += entry.value().length();
             }
-        } else if (model != null) {
-            for (Drawable drawable : model.drawables().all()) {
+        } else if (!drawables.isEmpty()) {
+            for (Drawable drawable : drawables) {
                 final String text;
                 try {
                     text = drawable.userData();
@@ -531,9 +634,7 @@ public final class RuntimeAnimationExporter {
         root.put("Version", 3);
         root.put("Meta", meta);
         root.put("UserData", entries);
-        final String json = Json.stringify(root);
-        validate(RuntimeAnimationAssetKind.USERDATA3, json);
-        return json;
+        return root;
     }
 
     /**
@@ -547,12 +648,94 @@ public final class RuntimeAnimationExporter {
         Objects.requireNonNull(kind, "kind");
         Objects.requireNonNull(jsonContent, "jsonContent");
         final Map<String, ?> root = Json.parseObject(jsonContent);
+        validateDocument(kind, root);
+    }
+
+    static void validateStructured(final RuntimeAnimationAssetKind kind, final Map<String, ?> root) {
+        Objects.requireNonNull(kind, "kind");
+        Objects.requireNonNull(root, "root");
+        validateJsonEncodable(root, 1);
+        validateDocument(kind, root);
+    }
+
+    private static void validateDocument(final RuntimeAnimationAssetKind kind, final Map<String, ?> root) {
         switch (kind) {
             case MOTION3 -> validateMotion3(root);
             case EXP3 -> validateExp3(root);
             case POSE3 -> validatePose3(root);
             case FADE -> validateFade(root);
             case USERDATA3 -> validateUserData3(root);
+        }
+    }
+
+    private static void validateJsonEncodable(final Object value, final int depth) {
+        if (depth > MAX_JSON_NESTING_DEPTH) {
+            throw new IllegalArgumentException("JSON nesting exceeds " + MAX_JSON_NESTING_DEPTH + " levels");
+        }
+        if (value == null || value instanceof Boolean) {
+            return;
+        }
+        if (value instanceof String text) {
+            validateJsonString(text);
+            return;
+        }
+        if (value instanceof Byte
+                || value instanceof Short
+                || value instanceof Integer
+                || value instanceof Long
+                || value instanceof BigDecimal) {
+            return;
+        }
+        if (value instanceof Float number) {
+            if (!Float.isFinite(number)) {
+                throw new IllegalArgumentException("JSON number must be finite");
+            }
+            return;
+        }
+        if (value instanceof Double number) {
+            if (!Double.isFinite(number)) {
+                throw new IllegalArgumentException("JSON number must be finite");
+            }
+            return;
+        }
+        if (value instanceof Map<?, ?> map) {
+            for (Map.Entry<?, ?> entry : map.entrySet()) {
+                if (!(entry.getKey() instanceof String key)) {
+                    throw new IllegalArgumentException("JSON object keys must be strings");
+                }
+                validateJsonString(key);
+                validateJsonEncodable(entry.getValue(), depth + 1);
+            }
+            return;
+        }
+        if (value instanceof Iterable<?> values) {
+            for (Object item : values) {
+                validateJsonEncodable(item, depth + 1);
+            }
+            return;
+        }
+        if (value instanceof Object[] values) {
+            for (Object item : values) {
+                validateJsonEncodable(item, depth + 1);
+            }
+            return;
+        }
+        throw new IllegalArgumentException(
+                "Unsupported JSON value type: " + value.getClass().getName());
+    }
+
+    private static void validateJsonString(final String value) {
+        final int length = value.length();
+        for (int offset = 0; offset < length; offset++) {
+            final char unit = value.charAt(offset);
+            if (Character.isHighSurrogate(unit)) {
+                if (offset + 1 >= length || !Character.isLowSurrogate(value.charAt(offset + 1))) {
+                    throw new IllegalArgumentException("unpaired high surrogate in JSON string");
+                }
+                offset++;
+            } else if (Character.isLowSurrogate(unit)) {
+                throw new IllegalArgumentException("unpaired low surrogate in JSON string");
+            }
         }
     }
 
@@ -710,60 +893,82 @@ public final class RuntimeAnimationExporter {
         }
     }
 
-    private record ExportableAttribute(AnimationAttribute attribute, int trackStartFrame) {}
-
-    private static List<ExportableAttribute> collectAttributes(final List<AnimationTrack> tracks) {
-        final List<ExportableAttribute> out = new ArrayList<>();
-        for (AnimationTrack track : tracks) {
-            collectTrackAttributes(track, out);
+    record ExportableAttribute(AnimationAttribute attribute, int trackStartFrame, List<AnimationKeyframe> keyframes) {
+        ExportableAttribute(final AnimationAttribute attribute, final int trackStartFrame) {
+            this(attribute, trackStartFrame, null);
         }
-        return out;
     }
 
-    private static void collectTrackAttributes(final AnimationTrack track, final List<ExportableAttribute> out) {
+    private record SceneTrackData(
+            List<ExportableAttribute> attributes, List<Map.Entry<Integer, String>> userDataEvents) {}
+
+    private static List<AnimationKeyframe> sortedScalarKeyframes(final ExportableAttribute entry) {
+        final List<AnimationKeyframe> raw = entry.keyframes() != null
+                ? entry.keyframes()
+                : entry.attribute().keyframes();
+        if (raw.isEmpty()) {
+            return List.of();
+        }
+        final List<AnimationKeyframe> keys = new ArrayList<>(raw.size());
+        boolean sorted = true;
+        int prevFrame = Integer.MIN_VALUE;
+        boolean hasPrev = false;
+        for (AnimationKeyframe key : raw) {
+            if (key.value().isEmpty()) {
+                continue;
+            }
+            final int frame = key.frame();
+            if (hasPrev && frame < prevFrame) {
+                sorted = false;
+            }
+            prevFrame = frame;
+            hasPrev = true;
+            keys.add(key);
+        }
+        if (!sorted && keys.size() > 1) {
+            keys.sort(Comparator.comparingInt(AnimationKeyframe::frame));
+        }
+        return keys;
+    }
+
+    private static SceneTrackData collectSceneTrackData(
+            final List<AnimationTrack> tracks, final boolean collectUserData) {
+        final List<ExportableAttribute> attributes = new ArrayList<>();
+        final List<Map.Entry<Integer, String>> userDataEvents = collectUserData ? new ArrayList<>() : List.of();
+        for (AnimationTrack track : tracks) {
+            collectTrackDataRecursive(track, attributes, collectUserData ? userDataEvents : null);
+        }
+        if (collectUserData && userDataEvents.size() > 1) {
+            userDataEvents.sort(Map.Entry.comparingByKey());
+        }
+        return new SceneTrackData(attributes, userDataEvents);
+    }
+
+    private static void collectTrackDataRecursive(
+            final AnimationTrack track,
+            final List<ExportableAttribute> attributes,
+            final List<Map.Entry<Integer, String>> userDataEvents) {
         if (!track.visible() || track.muted()) {
             return;
         }
         final int trackStartFrame = track.startFrame();
         for (AnimationAttribute attribute : track.attributes()) {
             if (attribute.active()) {
-                out.add(new ExportableAttribute(attribute, trackStartFrame));
+                attributes.add(new ExportableAttribute(attribute, trackStartFrame));
+            }
+        }
+        if (userDataEvents != null) {
+            for (Map.Entry<Integer, String> entry : track.userDataEvents().entrySet()) {
+                userDataEvents.add(Map.entry(entry.getKey() + trackStartFrame, entry.getValue()));
             }
         }
         for (AnimationTrack child : track.children()) {
-            collectTrackAttributes(child, out);
+            collectTrackDataRecursive(child, attributes, userDataEvents);
         }
     }
 
-    private static List<Map.Entry<Integer, String>> collectTrackUserDataEvents(final List<AnimationTrack> tracks) {
-        final List<Map.Entry<Integer, String>> out = new ArrayList<>();
-        for (AnimationTrack track : tracks) {
-            collectTrackUserDataEvents(track, out);
-        }
-        out.sort(Map.Entry.comparingByKey());
-        return out;
-    }
-
-    private static void collectTrackUserDataEvents(
-            final AnimationTrack track, final List<Map.Entry<Integer, String>> out) {
-        if (!track.visible() || track.muted()) {
-            return;
-        }
-        final int trackStartFrame = track.startFrame();
-        for (Map.Entry<Integer, String> entry : track.userDataEvents().entrySet()) {
-            out.add(Map.entry(entry.getKey() + trackStartFrame, entry.getValue()));
-        }
-        for (AnimationTrack child : track.children()) {
-            collectTrackUserDataEvents(child, out);
-        }
-    }
-
-    private static List<List<RuntimeAnimationExportSettings.PosePart>> derivePoseGroups(final CubismModel model) {
-        if (model == null) {
-            return List.of();
-        }
-        final List<Part> parts = model.parts().all();
-        if (parts.isEmpty()) {
+    private static List<List<RuntimeAnimationExportSettings.PosePart>> derivePoseGroups(final List<Part> parts) {
+        if (parts == null || parts.isEmpty()) {
             return List.of();
         }
         final Map<String, List<Part>> byParent = new LinkedHashMap<>();

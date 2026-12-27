@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.external-psd-edit
-version: 0.68.6
+version: 0.68.7
 kind: feature
 status: preview
 delivery: store-candidate
@@ -19,7 +19,7 @@ ArtMesh を右クリックして完全な原画 PSD を設定したエディタ�
 
 | 세부 정보 | 값 |
 |---|---|
-| 버전 | `0.68.6` |
+| 버전 | `0.68.7` |
 | 플러그인 ID | `dev.turboism.plugin.external-psd-edit` |
 | 카테고리 | `modeling` |
 | 태그 | psd, texture, external-edit |

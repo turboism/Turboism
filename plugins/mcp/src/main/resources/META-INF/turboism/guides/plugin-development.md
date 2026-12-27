@@ -116,6 +116,7 @@ The directory must contain a regular `plugin.json` at its root.
 ```text
 my-python-plugin/
   plugin.json
+  cubism-versions.json   # required by Plugin Directory preflight when requiresCubism is true
   main.py
   README.md
   helpers.py
@@ -144,7 +145,7 @@ Use only supported schema fields; `PluginDescriptorParser` validates strictly ag
 | `dependencies` | 2–5 | No | Canonical `{"id", "version", "type", "ordering", "reason"}` objects in schema `2`–`5`. Legacy `{"id", "versionRange", "optional"}` shorthand is accepted **only** in schema `2`. |
 | `permissions` | 2–5 | No | Up to 64 canonical `{"id", "scope", "reason"}` objects in schema `2`–`5`. Bare string permission IDs are accepted **only** in schema `2`. |
 | `capabilities` | 2–5 | No | Optional declared capability identifiers. |
-| `environment` | 2–5 | No | `{"requiresCubism", "ui"}` object. Local runtime defaults to `{"requiresCubism": true, "ui": "swing"}`, whereas Plugin Directory preflight defaults `requiresCubism` to `false` when omitted. Declare `requiresCubism` explicitly when targeting Cubism. |
+| `environment` | 2–5 | No | `{"requiresCubism", "ui"}` object. Omitting `environment` or setting it to `null` defaults `requiresCubism` to `true` across all schema versions (`2`–`5`) in both the local runtime and Plugin Directory preflight; only an explicit `environment` object that omits `requiresCubism` defaults it to `false` in schema `3`–`5`. Local runtime defaults `ui` to `"swing"`. Whenever `requiresCubism` is `true`, Plugin Directory preflight requires a root `cubism-versions.json` sidecar file. Declare `requiresCubism` explicitly in `plugin.json`. |
 | `lifecycle` | 2–5 | No | `{"hotReload": boolean}` (default `false`). Required form for hot reload in schema `3`–`5`; top-level `hotReload` is accepted **only** in schema `2` and cannot be combined with `lifecycle`. |
 | `python` | 2–5 | No | Optional `{"requiresPython", "vendorDir"}` object. `requiresPython` is a PEP 440 version specifier string (1–128 characters); `vendorDir` is a relative directory inside the plugin root (1–512 characters; defaults to `vendor/` if present). Unknown keys, symlinks, reparse points, absolute paths, and `..` traversal are rejected. |
 | `category` | 3–5 | Yes (v3+) | Lowercase kebab-case token (2–32 characters), e.g. `"modeling"`, `"workflow"`, `"integration"`, `"development"`. Required when `schemaVersion` is `3`, `4`, or `5`. |
@@ -168,6 +169,26 @@ Use only supported schema fields; `PluginDescriptorParser` validates strictly ag
 - Put `id` values in `dependencies` in the standard dotted plugin-ID form.
 - Set `lifecycle.hotReload: true` (or legacy `hotReload: true` in schema `2`) only when repeated `init`/`enable`/`disable`/`shutdown` cycles release every registration.
 - Keep the manifest at or below `64 KiB`.
+
+#### Root `cubism-versions.json` sidecar and `plugin_cli.py`
+
+When a Python plugin has `requiresCubism: true` (the default when `environment` is omitted or `null`), include a UTF-8 JSON sidecar file named `cubism-versions.json` at the plugin root (next to `plugin.json`). Both `PythonPluginZipInstaller` and Plugin Directory preflight validate this sidecar against `CubismVersionSidecar` rules:
+
+```json
+{
+  "format": "turboism.plugin-cubism-versions/v1",
+  "plugin": "dev.example.angle-tools",
+  "supportedVersions": ["5.0.00", "5.1.00", "5.2.00", "5.3.05"],
+  "fullFeatureVersions": ["5.3.05"]
+}
+```
+
+- `format` must be `"turboism.plugin-cubism-versions/v1"` and `plugin` must match `plugin.json`'s `id`.
+- `supportedVersions` is a required non-empty list of exact Cubism Editor versions (up to `256` entries); `fullFeatureVersions` is optional and must be a subset of `supportedVersions`. Keep `cubism-versions.json` at or below `64 KiB`.
+- Use `scripts/python_sdk_template/plugin_cli.py` to scaffold, validate, and package Python plugins locally:
+  - `python3 plugin_cli.py init --id dev.example.angle-tools --cubism-versions 5.2.00,5.3.05 --full-feature-versions 5.3.05` generates `plugin.json` and the root `cubism-versions.json` sidecar.
+  - `python3 plugin_cli.py validate <dir-or-zip>` runs offline preflight checks on `plugin.json`, `cubism-versions.json`, entrypoints, and ZIP safety rules before upload.
+  - `python3 plugin_cli.py package <dir>` validates first and builds a deterministic `.zip` archive with a `.sha256` checksum sidecar.
 
 ### 3.2 Entrypoints and hooks
 
@@ -314,18 +335,22 @@ class AngleToolsPlugin:
 
 ### 4.1 Build the ZIP package
 
-Include `plugin.json`, the entry file, helper modules, and optional `README.md`.
+Include `plugin.json`, `cubism-versions.json` (required by Plugin Directory preflight whenever `requiresCubism` is `true`), the entry file, helper modules, and optional `README.md`.
 
 ```bash
-# Linux or macOS
+# Recommended: validate and build a deterministic ZIP with plugin_cli.py
+python3 plugin_cli.py validate ./my-python-plugin
+python3 plugin_cli.py package ./my-python-plugin
+
+# Linux or macOS (manual ZIP)
 zip -r angle-tools.zip my-python-plugin
 
-# Windows PowerShell
+# Windows PowerShell (manual ZIP)
 Compress-Archive -Path .\my-python-plugin -DestinationPath .\angle-tools.zip
 ```
 
-- Put `plugin.json` at the ZIP root or inside one top-level folder. The installer unwraps one top-level folder.
-- Keep the ZIP at or below `32 MiB` compressed (`128 MiB` uncompressed, `2048` entries, `64 KiB` `plugin.json`) for local Python ZIP installs and Plugin Directory packages. Note that Plugin Directory raw chunked uploads allow up to `128 MiB` before normalization, while the desktop catalog verifier (`PluginCatalogVerifier`) enforces a recommended cap of `16 MiB` (`16777216` bytes) — keep catalog-distributed ZIPs at or below `16 MiB`.
+- Put `plugin.json` (and `cubism-versions.json`, when present) at the ZIP root or inside one top-level folder. The installer unwraps one top-level folder.
+- Python plugins are supported on the **Beta channel (`0.70.17+`) only**. Keep the compressed ZIP at or below `32 MiB` (`33554432` bytes; `128 MiB` uncompressed, `2048` entries, `64 KiB` `plugin.json`, `64 KiB` `cubism-versions.json`): local Python ZIP installs, the desktop catalog verifier (`PluginCatalogVerifier.MAX_ARTIFACT_BYTES = 32 MiB`), and Beta-channel Plugin Directory distribution all enforce the `32 MiB` (`33554432` bytes) cap. The `16 MiB` (`16777216` bytes) cap applies only to Stable-channel (`<= 0.70.16`) Java plugins. Plugin Directory raw chunked uploads accept up to `128 MiB` before normalization, but the final normalized Beta package must remain at or below `32 MiB`.
 - Exclude `.git`, `.venv`, `__pycache__`, editor state, and build caches.
 - The ZIP must contain UTF-8 safe relative paths only. Reject traversal, absolute paths, duplicate names, and symlinks.
 - The ZIP installer validates `language`, `plugin.json`, `turboismApi`, and the entry file before install.

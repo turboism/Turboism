@@ -44,7 +44,7 @@ final class InlineLabelCheckBox extends JCheckBox {
             new BasicStroke(1f, BasicStroke.CAP_BUTT, BasicStroke.JOIN_MITER, 10f, new float[] {2f, 2f}, 0f);
     private static final Font FALLBACK_FONT = new Font(Font.DIALOG, Font.PLAIN, FALLBACK_FONT_SIZE);
 
-    private final UiInlineLabel label;
+    private UiInlineLabel label;
     private final BiFunction<UiIconRef, Boolean, Optional<Icon>> iconResolver;
     private boolean grayed;
     private List<InlineLabelLayout.ResolvedRun> runs;
@@ -92,6 +92,15 @@ final class InlineLabelCheckBox extends JCheckBox {
         emphasizeObjectNames = true;
         revalidate();
         repaint();
+    }
+
+    /** Updates the rendered inline label in place while keeping the checkbox component instance. */
+    void setInlineLabel(final UiInlineLabel label) {
+        this.label = Objects.requireNonNull(label, "label");
+        final var accessible = getAccessibleContext();
+        accessible.setAccessibleName(label.accessibleText());
+        accessible.setAccessibleDescription(label.accessibleText());
+        refreshPresentation();
     }
 
     /** Keeps the redo row selectable while updating its text and icon presentation. */

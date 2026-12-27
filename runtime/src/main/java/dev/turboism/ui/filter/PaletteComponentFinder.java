@@ -170,47 +170,79 @@ final class PaletteComponentFinder {
 
     static final String PARAM_DELETE_COMMAND = "CMD_PARAMETER_PALETTE_DELETE_OBJECT";
 
+    private static final List<String> PARAM_ADD_ACTION_HINTS =
+            List.of("add_new_parameter", "newparameter", "createparameter");
+    private static final List<String> PARAM_ADD_TOOLTIP_HINTS = List.of(
+            "create new parameter",
+            "create parameter",
+            "\u521b\u5efa\u65b0\u53c2\u6570",
+            "\u65b0\u898f\u30d1\u30e9\u30e1\u30fc\u30bf",
+            "\u30d1\u30e9\u30e1\u30fc\u30bf\u4f5c\u6210",
+            "\uc0c8 \ud30c\ub77c\ubbf8\ud130");
+    private static final List<String> PARAM_FOLDER_ACTION_HINTS = List.of("new_folder", "newfolder", "createfolder");
+    private static final List<String> PARAM_FOLDER_TOOLTIP_HINTS = List.of(
+            "create new folder",
+            "create folder",
+            "\u521b\u5efa\u65b0\u6587\u4ef6\u5939",
+            "\u65b0\u898f\u30d5\u30a9\u30eb\u30c0",
+            "\u30d5\u30a9\u30eb\u30c0\u4f5c\u6210",
+            "\uc0c8 \ud3f4\ub354");
+    private static final List<String> PARAM_DELETE_ACTION_HINTS = List.of("delete", "remove");
+    private static final List<String> PARAM_DELETE_TOOLTIP_HINTS = List.of(
+            "delete selected",
+            "\u5220\u9664\u9009\u5b9a\u7684\u5143\u7d20",
+            "\u524a\u9664",
+            "\uc120\ud0dd\ud55c \uc694\uc18c \uc0ad\uc81c",
+            "\uc0ad\uc81c");
+    private static final List<String> PARAM_ADD_TEXT_HINTS = List.of("\u521b\u5efa\u65b0\u53c2\u6570");
+    private static final List<String> PARAM_FOLDER_TEXT_HINTS = List.of("\u521b\u5efa\u65b0\u6587\u4ef6\u5939");
+    private static final List<String> PARAM_DELETE_TEXT_HINTS = List.of("\u5220\u9664");
+    private static final int MIN_PARAMETER_TOOLBAR_BUTTONS = 3;
+
     static boolean isParameterToolbar(final Component component) {
         if (!(component instanceof Container container)) {
             return false;
         }
         final List<AbstractButton> buttons = collectButtons(container, 2);
-        if (buttons.size() != 3) {
+        if (buttons.size() < MIN_PARAMETER_TOOLBAR_BUTTONS) {
             return false;
         }
         boolean hasAdd = false;
         boolean hasFolder = false;
         boolean hasDelete = false;
+        final String normalizedAddCommand = PaletteFilterHostOperations.normalize(PARAM_ADD_COMMAND);
+        final String normalizedFolderCommand = PaletteFilterHostOperations.normalize(PARAM_FOLDER_COMMAND);
+        final String normalizedDeleteCommand = PaletteFilterHostOperations.normalize(PARAM_DELETE_COMMAND);
         for (AbstractButton button : buttons) {
             final String action = PaletteFilterHostOperations.normalize(button.getActionCommand());
             final String tooltip = PaletteFilterHostOperations.normalize(button.getToolTipText());
             final String text = PaletteFilterHostOperations.normalize(button.getText());
-            // Exact legacy command first; fall back to multi-language labels.
-            hasAdd |= action.equals(PaletteFilterHostOperations.normalize(PARAM_ADD_COMMAND))
-                    || action.contains("add_new_parameter")
-                    || action.contains("newparameter")
-                    || action.contains("createparameter")
-                    || tooltip.contains("创建新参数")
-                    || tooltip.contains("create parameter")
-                    || tooltip.contains("パラメータ作成")
-                    || text.contains("创建新参数");
-            hasFolder |= action.equals(PaletteFilterHostOperations.normalize(PARAM_FOLDER_COMMAND))
-                    || action.contains("new_folder")
-                    || action.contains("newfolder")
-                    || action.contains("createfolder")
-                    || tooltip.contains("创建新文件夹")
-                    || tooltip.contains("create folder")
-                    || tooltip.contains("フォルダ作成")
-                    || text.contains("创建新文件夹");
-            hasDelete |= action.equals(PaletteFilterHostOperations.normalize(PARAM_DELETE_COMMAND))
-                    || action.contains("delete")
-                    || action.contains("remove")
-                    || tooltip.contains("删除选定的元素")
-                    || tooltip.contains("delete selected")
-                    || tooltip.contains("削除")
-                    || text.contains("删除");
+            hasAdd |= action.equals(normalizedAddCommand)
+                    || containsAny(action, PARAM_ADD_ACTION_HINTS)
+                    || containsAny(tooltip, PARAM_ADD_TOOLTIP_HINTS)
+                    || containsAny(text, PARAM_ADD_TEXT_HINTS);
+            hasFolder |= action.equals(normalizedFolderCommand)
+                    || containsAny(action, PARAM_FOLDER_ACTION_HINTS)
+                    || containsAny(tooltip, PARAM_FOLDER_TOOLTIP_HINTS)
+                    || containsAny(text, PARAM_FOLDER_TEXT_HINTS);
+            hasDelete |= action.equals(normalizedDeleteCommand)
+                    || containsAny(action, PARAM_DELETE_ACTION_HINTS)
+                    || containsAny(tooltip, PARAM_DELETE_TOOLTIP_HINTS)
+                    || containsAny(text, PARAM_DELETE_TEXT_HINTS);
         }
         return hasAdd && hasFolder && hasDelete;
+    }
+
+    private static boolean containsAny(final String haystack, final List<String> needles) {
+        if (haystack == null || haystack.isEmpty()) {
+            return false;
+        }
+        for (final String needle : needles) {
+            if (haystack.contains(needle)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     static List<AbstractButton> collectButtons(final Container root, final int depth) {
@@ -363,6 +395,71 @@ final class PaletteComponentFinder {
         return null;
     }
 
+    private static final int PARAMETER_TOP_TOOLBAR_MAX_HOPS = 4;
+
+    /**
+     * Resolves the top toolbar anchor for the Parameter palette filter box so the search field sits
+     * above the top keyform toolbar (matching Deformer) instead of above the bottom add/delete bar.
+     */
+    static Container findParameterFilterAnchor(final Component rowsRoot, final Container bottomToolbar) {
+        if (bottomToolbar == null || rowsRoot == null) {
+            return bottomToolbar;
+        }
+        Container container = bottomToolbar.getParent();
+        int hops = 0;
+        while (container != null && hops < PARAMETER_TOP_TOOLBAR_MAX_HOPS) {
+            if (SwingUtilities.isDescendingFrom(rowsRoot, container)) {
+                final Component topCandidate = resolveTopToolbarCandidate(container, rowsRoot, bottomToolbar);
+                if (topCandidate instanceof Container topToolbar) {
+                    return topToolbar;
+                }
+                return bottomToolbar;
+            }
+            container = container.getParent();
+            hops++;
+        }
+        return bottomToolbar;
+    }
+
+    private static Component resolveTopToolbarCandidate(
+            final Container paletteBox, final Component rowsRoot, final Container bottomToolbar) {
+        if (paletteBox.getLayout() instanceof java.awt.BorderLayout borderLayout) {
+            final Component north = unwrapToolbarWrapper(borderLayout.getLayoutComponent(java.awt.BorderLayout.NORTH));
+            if (isDistinctTopToolbar(north, rowsRoot, bottomToolbar)) {
+                return north;
+            }
+        }
+        if (paletteBox.getComponentCount() > 0) {
+            final Component first = unwrapToolbarWrapper(paletteBox.getComponent(0));
+            if (isDistinctTopToolbar(first, rowsRoot, bottomToolbar)) {
+                return first;
+            }
+        }
+        return null;
+    }
+
+    private static Component unwrapToolbarWrapper(final Component candidate) {
+        if (candidate instanceof JComponent swing
+                && Boolean.TRUE.equals(swing.getClientProperty(PaletteToolbarSupport.TOOLBAR_ROW_MARKER_KEY))
+                && swing.getLayout() instanceof java.awt.BorderLayout borderLayout) {
+            final Component center = borderLayout.getLayoutComponent(java.awt.BorderLayout.CENTER);
+            if (center != null) {
+                return center;
+            }
+        }
+        return candidate;
+    }
+
+    private static boolean isDistinctTopToolbar(
+            final Component candidate, final Component rowsRoot, final Container bottomToolbar) {
+        return candidate instanceof Container container
+                && candidate != bottomToolbar
+                && candidate != rowsRoot
+                && !SwingUtilities.isDescendingFrom(rowsRoot, candidate)
+                && !SwingUtilities.isDescendingFrom(bottomToolbar, candidate)
+                && containsToolbarButton(container);
+    }
+
     static Container findParameterToolbarInSubtree(final Component component, final int depth) {
         if (component == null || depth < 0) {
             return null;
@@ -409,5 +506,50 @@ final class PaletteComponentFinder {
             }
         }
         return null;
+    }
+
+    private static final int NATIVE_SEARCH_ROW_MAX_HOPS = 3;
+    private static final int NATIVE_SEARCH_ROW_BUTTON_DEPTH = 3;
+
+    /** Finds a native palette search field outside tables and injected Turboism filter boxes. */
+    static javax.swing.JTextField findNativeFilterField(final Component root) {
+        if (root == null || root instanceof JTable || root instanceof JViewport) {
+            return null;
+        }
+        if (root instanceof javax.swing.JTextField field
+                && !PaletteToolbarSupport.FILTER_FIELD_NAME.equals(field.getName())) {
+            return field;
+        }
+        if (root instanceof Container container) {
+            for (Component child : container.getComponents()) {
+                final javax.swing.JTextField found = findNativeFilterField(child);
+                if (found != null) {
+                    return found;
+                }
+            }
+        }
+        return null;
+    }
+
+    /**
+     * Locates toggle buttons sharing the native search toolbar row with {@code field} (such as the
+     * Parts search-mode toggle and object-type filter buttons).
+     */
+    static List<AbstractButton> findNativeSearchToggleButtons(
+            final javax.swing.JTextField field, final Component paletteRoot) {
+        if (field == null) {
+            return List.of();
+        }
+        Container current = field.getParent();
+        int hops = 0;
+        while (current != null && current != paletteRoot && hops < NATIVE_SEARCH_ROW_MAX_HOPS) {
+            final List<AbstractButton> buttons = collectButtons(current, NATIVE_SEARCH_ROW_BUTTON_DEPTH);
+            if (!buttons.isEmpty()) {
+                return List.copyOf(buttons);
+            }
+            current = current.getParent();
+            hops++;
+        }
+        return List.of();
     }
 }

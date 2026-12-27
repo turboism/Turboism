@@ -77,8 +77,8 @@ public final class TurboismAcpPlugin extends AbstractTurboismPlugin {
         if (enabled) return;
         AcpPluginSettings enabledSettings = null;
         try {
-            enabledSettings =
-                    new AcpPluginSettings(context().config(), context().logger());
+            enabledSettings = new AcpPluginSettings(
+                    context().config(), context().logger(), context().paths().stateDir());
             final Registration agentAction = action(OPEN_ACTION_ID, "action.open-agent", this::openAgentWindow);
             disposalScope().register(agentAction);
             final Registration settingsAction =
