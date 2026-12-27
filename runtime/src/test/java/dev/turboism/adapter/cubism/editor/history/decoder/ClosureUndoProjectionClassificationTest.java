@@ -726,6 +726,148 @@ class ClosureUndoProjectionClassificationTest {
         assertEquals(0, invocations.get(), "No callback may ever be invoked when selection states are present");
     }
 
+    @Test
+    void indexedClosureLookupPreservesDeclarationOrderAcrossRulesAndVariants() {
+        final String sharedClass = SceneHandlerLambdaClosure.class.getName();
+        final NativeHistoryClosureRuleCatalog catalog = new NativeHistoryClosureRuleCatalog(
+                true,
+                List.of(
+                        new NativeHistoryClosureRuleCatalog.ClosureRule(
+                                "first-rule",
+                                NativeHistoryClosureRuleCatalog.EntryKind.LAMBDA_UNDO,
+                                "ANIMATION_SCENE",
+                                "first-scene",
+                                "scene",
+                                CubismOperation.UPDATE_ANIMATION_SCENE,
+                                Optional.empty(),
+                                List.of(
+                                        new NativeHistoryClosureRuleCatalog.VersionVariant(
+                                                NativeHistoryClosureRuleCatalog.VersionRange.parse("5.0.00-5.1.03"),
+                                                Set.of(sharedClass)),
+                                        new NativeHistoryClosureRuleCatalog.VersionVariant(
+                                                NativeHistoryClosureRuleCatalog.VersionRange.parse("5.2.00-5.2.03"),
+                                                Set.of(sharedClass)))),
+                        new NativeHistoryClosureRuleCatalog.ClosureRule(
+                                "second-overlapping-rule",
+                                NativeHistoryClosureRuleCatalog.EntryKind.LAMBDA_UNDO,
+                                "ANIMATION_SCENE",
+                                "second-scene",
+                                "scene",
+                                CubismOperation.UPDATE_ANIMATION_SCENE,
+                                Optional.empty(),
+                                List.of(new NativeHistoryClosureRuleCatalog.VersionVariant(
+                                        NativeHistoryClosureRuleCatalog.VersionRange.parse("5.0.00-5.3.05"),
+                                        Set.of(sharedClass))))));
+
+        assertEquals(
+                "first-rule",
+                matchRule(catalog, NativeHistoryClosureRuleCatalog.EntryKind.LAMBDA_UNDO, "5.1.00", sharedClass)
+                        .orElseThrow()
+                        .id());
+        assertEquals(
+                "first-rule",
+                matchRule(catalog, NativeHistoryClosureRuleCatalog.EntryKind.LAMBDA_UNDO, "5.2.03", sharedClass)
+                        .orElseThrow()
+                        .id());
+        assertEquals(
+                "second-overlapping-rule",
+                matchRule(catalog, NativeHistoryClosureRuleCatalog.EntryKind.LAMBDA_UNDO, "5.3.00", sharedClass)
+                        .orElseThrow()
+                        .id());
+        assertTrue(
+                matchRule(catalog, NativeHistoryClosureRuleCatalog.EntryKind.LOCAL_SIMPLE_UNDO, "5.3.00", sharedClass)
+                        .isEmpty());
+        assertTrue(catalog.matchRule(null, NativeHistoryClosureRuleCatalog.VersionTuple.parse("5.3.00"), sharedClass)
+                .isEmpty());
+        assertTrue(catalog.matchRule(NativeHistoryClosureRuleCatalog.EntryKind.LAMBDA_UNDO, null, sharedClass)
+                .isEmpty());
+        assertTrue(catalog.matchRule(
+                        NativeHistoryClosureRuleCatalog.EntryKind.LAMBDA_UNDO,
+                        NativeHistoryClosureRuleCatalog.VersionTuple.parse("5.3.00"),
+                        null)
+                .isEmpty());
+    }
+
+    @Test
+    void versionTupleTryParseAndVersionCacheHandleEdgeCasesCrossVersionSwitchAndSecondaryClosure() {
+        // Valid versions (including surrounding whitespace and leading zeros)
+        assertEquals(
+                Optional.of(new NativeHistoryClosureRuleCatalog.VersionTuple(5, 3, 5)),
+                NativeHistoryClosureRuleCatalog.VersionTuple.tryParse("5.3.05"));
+        assertEquals(
+                Optional.of(new NativeHistoryClosureRuleCatalog.VersionTuple(5, 0, 0)),
+                NativeHistoryClosureRuleCatalog.VersionTuple.tryParse("  5.0.00 \t"));
+
+        // Invalid versions: null, blank, missing/extra segments, trailing dot, non-numeric
+        for (final String invalid : List.of(
+                "", "   ", "5", "5.3", "5.3.", "5.3.05.", "5.3.05.1", ".3.05", "5..05", "5.3.x", "5. 3.05", "abc")) {
+            assertTrue(
+                    NativeHistoryClosureRuleCatalog.VersionTuple.tryParse(invalid)
+                            .isEmpty(),
+                    "Expected invalid version to be rejected: '" + invalid + "'");
+        }
+        assertTrue(NativeHistoryClosureRuleCatalog.VersionTuple.tryParse(null).isEmpty());
+
+        // Cross-version switching on the same catalog instance + secondaryClosure fallback
+        final NativeHistoryClosureRuleCatalog catalog = new NativeHistoryClosureRuleCatalog(
+                true,
+                List.of(
+                        new NativeHistoryClosureRuleCatalog.ClosureRule(
+                                "v50-rule",
+                                NativeHistoryClosureRuleCatalog.EntryKind.LAMBDA_UNDO,
+                                "ANIMATION_SCENE",
+                                "v50-scene",
+                                "scene",
+                                CubismOperation.UPDATE_ANIMATION_SCENE,
+                                Optional.empty(),
+                                List.of(new NativeHistoryClosureRuleCatalog.VersionVariant(
+                                        NativeHistoryClosureRuleCatalog.VersionRange.parse("5.0.00-5.0.06"),
+                                        Set.of(SceneHandlerLambdaClosure.class.getName())))),
+                        new NativeHistoryClosureRuleCatalog.ClosureRule(
+                                "v53-rule",
+                                NativeHistoryClosureRuleCatalog.EntryKind.LAMBDA_UNDO,
+                                "ANIMATION_SCENE",
+                                "v53-scene",
+                                "scene",
+                                CubismOperation.UPDATE_ANIMATION_SCENE,
+                                Optional.empty(),
+                                List.of(new NativeHistoryClosureRuleCatalog.VersionVariant(
+                                        NativeHistoryClosureRuleCatalog.VersionRange.parse("5.3.00-5.3.05"),
+                                        Set.of(SceneHandlerLambdaClosure.class.getName()))))));
+
+        final AtomicInteger invocations = new AtomicInteger();
+        final SceneHandlerLambdaClosure matching = new SceneHandlerLambdaClosure(invocations);
+        final SafeClosureDouble unmatched = new SafeClosureDouble(invocations);
+
+        final VerifiedMemberResolver resolver50 = resolver(fullSelectors(), "5.0.04");
+        final VerifiedMemberResolver resolver53 = resolver(fullSelectors(), "5.3.05");
+        final VerifiedMemberResolver resolverInvalid = resolver(fullSelectors(), "5.3.05.");
+
+        // 5.0.04 matches v50-rule via primaryClosure
+        assertEquals(
+                "v50-rule",
+                catalog.classify(NativeHistoryClosureRuleCatalog.EntryKind.LAMBDA_UNDO, resolver50, matching, unmatched)
+                        .orElseThrow()
+                        .ruleId());
+        // Switch to 5.3.05 and match via secondaryClosure when primaryClosure is unmatched
+        assertEquals(
+                "v53-rule",
+                catalog.classify(NativeHistoryClosureRuleCatalog.EntryKind.LAMBDA_UNDO, resolver53, unmatched, matching)
+                        .orElseThrow()
+                        .ruleId());
+        // Switch to invalid version (trailing dot) -> must fail closed
+        assertTrue(
+                catalog.classify(NativeHistoryClosureRuleCatalog.EntryKind.LAMBDA_UNDO, resolverInvalid, matching, null)
+                        .isEmpty());
+        // Switch back to 5.0.04 with null primaryClosure -> matches v50-rule via secondaryClosure
+        assertEquals(
+                "v50-rule",
+                catalog.classify(NativeHistoryClosureRuleCatalog.EntryKind.LAMBDA_UNDO, resolver50, null, matching)
+                        .orElseThrow()
+                        .ruleId());
+        assertEquals(0, invocations.get(), "No closure callback may ever be invoked");
+    }
+
     private static Optional<NativeHistoryClosureRuleCatalog.ClosureRule> matchRule(
             final NativeHistoryClosureRuleCatalog catalog,
             final NativeHistoryClosureRuleCatalog.EntryKind kind,

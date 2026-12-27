@@ -1019,6 +1019,7 @@ class StaticVerificationRecordRepositoryTest {
                 "cubism.editor-command.canvas.pixel-height",
                 "cubism.editor-command.canvas.pixel-width",
                 "cubism.editor-command.canvas.scale-with-anchor",
+                "cubism.editor-command.canvas.scene-doc",
                 "cubism.editor-command.canvas.set-pixel-height",
                 "cubism.editor-command.canvas.set-pixel-width",
                 "cubism.editor-command.canvas.simple-undo",

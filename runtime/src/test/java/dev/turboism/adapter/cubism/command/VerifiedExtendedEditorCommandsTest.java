@@ -24,11 +24,14 @@ import dev.turboism.sdk.cubism.command.EditorCommand;
 import dev.turboism.sdk.cubism.command.EditorCommandResult;
 import dev.turboism.sdk.cubism.command.EditorConvertIdModelRequest;
 import dev.turboism.sdk.cubism.command.EditorCreateYureRequest;
+import dev.turboism.sdk.cubism.command.EditorDeformerValidationResult;
 import dev.turboism.sdk.cubism.command.EditorDisplayMultiPasteShapeDialogRequest;
 import dev.turboism.sdk.cubism.command.EditorModelingStatisticsRequest;
+import dev.turboism.sdk.cubism.command.EditorModelingStatisticsResult;
 import dev.turboism.sdk.cubism.command.EditorMorphTargetConstraintEditRequest;
 import dev.turboism.sdk.cubism.command.EditorParameterBookmarkSettingRequest;
 import dev.turboism.sdk.cubism.command.EditorParameterGroupSettingRequest;
+import dev.turboism.sdk.cubism.command.EditorParameterMappingValidationResult;
 import dev.turboism.sdk.cubism.command.EditorParameterSettingRequest;
 import dev.turboism.sdk.cubism.command.EditorParameterizedRequest;
 import dev.turboism.sdk.cubism.command.EditorPasteBlendSettingRequest;
@@ -39,6 +42,10 @@ import dev.turboism.sdk.cubism.command.EditorValidateParameterMappingDialogReque
 import dev.turboism.sdk.cubism.event.CubismOperationEvent;
 import dev.turboism.sdk.cubism.event.CubismOperationLifecycleEvent;
 import dev.turboism.sdk.cubism.event.CubismOperationOrigin;
+import dev.turboism.sdk.cubism.model.CubismModel;
+import dev.turboism.sdk.cubism.model.DeformerValidationReport;
+import dev.turboism.sdk.cubism.model.ModelStatistics;
+import dev.turboism.sdk.cubism.model.ParameterMappingReport;
 import dev.turboism.test.Stubs;
 import dev.turboism.testkit.RuntimeTestKit;
 import java.nio.file.Files;
@@ -481,36 +488,179 @@ final class VerifiedExtendedEditorCommandsTest {
     }
 
     @Test
-    void convertIdModelReadsTheSingletonFieldAndInvokesTheInstanceMethod() {
+    void convertIdModelConvertsParameterAndPartIdsHeadlesslyInSingleUndoAndRollsBackOnFailure() {
         final FakeHost host = new FakeHost();
         final VerifiedValidationAndToolsCommandExecutor executor = host.validationAndToolsExecutor();
 
         assertEquals(
                 EditorCommandResult.Status.EXECUTED,
                 execute(executor, new EditorConvertIdModelRequest()).status());
-        assertEquals(1, host.conversions, "the converter instance method must be invoked once");
+        assertEquals("ParamAngleZ_v3", host.parameters.get(0).getId().getIdString());
+        assertEquals("PartBody_v3", host.parts.get(0).getId().getIdString());
+        assertEquals(1, host.undoPosition);
+        assertEquals(1, host.lastModified);
+        assertFalse(host.editing);
 
-        FakeIdConverter.a = null;
+        // Mid-edit failure restores original IDs and rolls back the Undo group.
+        host.parameters.get(0).setId(new FakeParameterId("ParamAngleZ"));
+        host.parts.get(0).setId(new FakePartId("PartBody"));
+        host.failOnPartIdWrite = true;
+        assertThrows(VerifiedAccessException.class, () -> executor.execute(new EditorConvertIdModelRequest(), null));
+        host.failOnPartIdWrite = false;
+        assertEquals("ParamAngleZ", host.parameters.get(0).getId().getIdString());
+        assertEquals("PartBody", host.parts.get(0).getId().getIdString());
+        assertEquals(1, host.undoPosition);
+        assertFalse(host.editing);
+
+        FakeIdConverterEngine.INSTANCE = null;
         try {
             assertEquals(
                     EditorCommandResult.Status.INVALID_STATE,
                     execute(executor, new EditorConvertIdModelRequest()).status(),
-                    "a missing host singleton must fail closed instead of invoking a static method");
+                    "a missing host ID converter singleton must fail closed");
         } finally {
-            FakeIdConverter.a = new FakeIdConverter();
+            FakeIdConverterEngine.INSTANCE = new FakeIdConverterEngine();
         }
     }
 
     @Test
-    void modelingStatisticsFailsClosedWithoutAVerifiedHolderChain() {
+    void modelingStatisticsComputesStructuredStatisticsHeadlesslyWithoutOpeningPalette() {
         final FakeHost host = new FakeHost();
         final VerifiedValidationAndToolsCommandExecutor executor = host.validationAndToolsExecutor();
 
+        final EditorModelingStatisticsResult result =
+                executor.executeModelingStatistics(new EditorModelingStatisticsRequest(true));
+        assertEquals(EditorCommandResult.Status.EXECUTED, result.commandResult().status());
+        assertTrue(result.statistics().isPresent());
+        assertEquals(3, result.statistics().get().parameterCount());
+        assertEquals(1, result.statistics().get().partCount());
+        assertEquals(0, host.statisticsWrites, "must compute statistics headlessly without mutating palette UI");
+
+        host.activeModel = null;
+        final EditorModelingStatisticsResult noModel =
+                executor.executeModelingStatistics(new EditorModelingStatisticsRequest(true));
+        assertEquals(
+                EditorCommandResult.Status.INVALID_STATE,
+                noModel.commandResult().status());
+        assertTrue(noModel.statistics().isEmpty());
+    }
+
+    @Test
+    void validateDeformerAndParameterMappingDialogsReturnStructuredReportsHeadlessly() {
+        final FakeHost host = new FakeHost();
+        final VerifiedValidationAndToolsCommandExecutor executor = host.validationAndToolsExecutor();
+
+        final EditorDeformerValidationResult deformerResult =
+                executor.executeDeformerValidation(new EditorValidateDeformerDialogRequest());
+        assertEquals(
+                EditorCommandResult.Status.EXECUTED,
+                deformerResult.commandResult().status());
+        assertTrue(deformerResult.report().isPresent());
+        assertTrue(deformerResult.report().get().isValid());
+
+        final EditorParameterMappingValidationResult mappingResult =
+                executor.executeParameterMappingValidation(new EditorValidateParameterMappingDialogRequest());
+        assertEquals(
+                EditorCommandResult.Status.EXECUTED,
+                mappingResult.commandResult().status());
+        assertTrue(mappingResult.report().isPresent());
+        assertTrue(mappingResult.report().get().isValid());
+
+        host.activeModel = null;
+        assertEquals(
+                EditorCommandResult.Status.INVALID_STATE,
+                executor.executeDeformerValidation(new EditorValidateDeformerDialogRequest())
+                        .commandResult()
+                        .status());
+        assertEquals(
+                EditorCommandResult.Status.INVALID_STATE,
+                executor.executeParameterMappingValidation(new EditorValidateParameterMappingDialogRequest())
+                        .commandResult()
+                        .status());
+    }
+
+    @Test
+    void showViewerReorganizesTrackCursorSettingsHeadlesslyAndGuardsViewerLaunch() {
+        final FakeHost host = new FakeHost();
+        host.headless = true;
+        final VerifiedValidationAndToolsCommandExecutor executor = host.validationAndToolsExecutor();
+
+        // Explicit reorganizeTrackCursorSettings=true works headlessly via CViewerSetting.
+        assertEquals(
+                EditorCommandResult.Status.EXECUTED,
+                execute(executor, new EditorShowViewerRequest(true)).status());
+        assertEquals(1, host.reorganizeCalls);
+        assertEquals(0, host.showViewerLaunches);
+
+        // Explicit reorganizeTrackCursorSettings=false fails closed in headless mode.
         assertEquals(
                 EditorCommandResult.Status.UNAVAILABLE,
-                execute(executor, new EditorModelingStatisticsRequest(true)).status(),
-                "no reviewed non-modal holder chain exists for the statistics palette controller");
-        assertEquals(0, host.statisticsWrites, "the modeling document must never reach the palette setter");
+                execute(executor, new EditorShowViewerRequest(false)).status());
+        assertEquals(0, host.showViewerLaunches);
+
+        // In non-headless mode, reorganizeTrackCursorSettings=false invokes CEAppCtrl.command_showViewer().
+        host.headless = false;
+        assertEquals(
+                EditorCommandResult.Status.EXECUTED,
+                execute(executor, new EditorShowViewerRequest(false)).status());
+        assertEquals(1, host.showViewerLaunches);
+    }
+
+    @Test
+    void blendShapeInterpolatesSelectedFormsRejectsFormAnimationViewAndRollsBackOnFailure() {
+        final FakeHost host = new FakeHost();
+        final VerifiedWave2ModelingCommandExecutor executor = host.wave2ModelingExecutor();
+
+        // Valid controllable selection interpolates current keyform toward calculated form.
+        assertEquals(
+                EditorCommandResult.Status.EXECUTED,
+                execute(executor, new EditorBlendShapeRequest()).status());
+        assertEquals(1, host.blendInterpolations);
+        assertEquals(1.0f, host.lastBlendWeight);
+        assertEquals(1, host.undoPosition);
+        assertEquals(1, host.lastModified);
+        assertFalse(host.editing);
+
+        // FormAnimationView view context is rejected with INVALID_STATE before opening Undo.
+        host.formAnimationViewActive = true;
+        assertEquals(
+                EditorCommandResult.Status.INVALID_STATE,
+                execute(executor, new EditorBlendShapeRequest()).status());
+        host.formAnimationViewActive = false;
+        assertEquals(1, host.undoPosition);
+
+        // Empty selection is rejected with INVALID_STATE.
+        host.selected.clear();
+        assertEquals(
+                EditorCommandResult.Status.INVALID_STATE,
+                execute(executor, new EditorBlendShapeRequest()).status());
+
+        // Mid-edit failure inside ACForm.interpolate rolls back the Undo group.
+        host.selected.add(new FakeParameterControllableSource());
+        host.failOnBlendInterpolate = true;
+        assertThrows(VerifiedAccessException.class, () -> executor.execute(new EditorBlendShapeRequest(), null));
+        host.failOnBlendInterpolate = false;
+        assertEquals(1, host.undoPosition);
+        assertFalse(host.editing);
+    }
+
+    @Test
+    void executorsContainZeroTimersPollingOrHardcodedObfuscatedHostNames() throws Exception {
+        final List<Path> sources = List.of(
+                Path.of(
+                        "src/main/java/dev/turboism/adapter/cubism/command/VerifiedValidationAndToolsCommandExecutor.java"),
+                Path.of("src/main/java/dev/turboism/adapter/cubism/command/VerifiedWave2ModelingCommandExecutor.java"),
+                Path.of("src/main/java/dev/turboism/adapter/cubism/command/VerifiedTypedEditorCommandOperations.java"));
+        for (final Path source : sources) {
+            final String content = Files.readString(source);
+            assertFalse(content.contains("javax.swing.Timer"), "forbidden Swing Timer in " + source);
+            assertFalse(content.contains("java.util.Timer"), "forbidden java.util.Timer in " + source);
+            assertFalse(
+                    content.contains("ScheduledExecutorService"), "forbidden ScheduledExecutorService in " + source);
+            assertFalse(content.contains("Thread.sleep"), "forbidden Thread.sleep in " + source);
+            assertFalse(content.contains("\"com.live2d."), "forbidden hardcoded com.live2d string in " + source);
+            assertFalse(content.contains("\"com/live2d/"), "forbidden hardcoded com/live2d string in " + source);
+        }
     }
 
     /**
@@ -629,6 +779,7 @@ final class VerifiedExtendedEditorCommandsTest {
 
         private final List<FakeParameterGroup> groups = new ArrayList<>();
         private final List<FakeParameter> parameters = new ArrayList<>();
+        private final List<FakePart> parts = new ArrayList<>();
         private final List<FakeConstraint> constraints = new ArrayList<>();
         private final List<Object> selected = new ArrayList<>();
         private final List<Object> textureAtlases = new ArrayList<>();
@@ -644,13 +795,22 @@ final class VerifiedExtendedEditorCommandsTest {
         int conversions;
         int statisticsWrites;
         int modelInstancesUpdated;
+        int reorganizeCalls;
+        int showViewerLaunches;
+        int blendInterpolations;
+        float lastBlendWeight;
         boolean editing;
+        boolean headless = true;
+        boolean formAnimationViewActive;
         boolean failOnParameterNameWrite;
         boolean failOnGroupDescriptionWrite;
         boolean failOnConstraintRemove;
         boolean failOnTextureAtlasHeightWrite;
         boolean failOnAutoYureAddConfig;
+        boolean failOnPartIdWrite;
+        boolean failOnBlendInterpolate;
         boolean suppressUndo;
+        CubismModel activeModel = fakeCubismModel();
 
         FakeHost() {
             groups.add(new FakeParameterGroup(new FakeParameterGroupId("ParamGroup1"), "Eyes", "Eye parameters"));
@@ -679,10 +839,28 @@ final class VerifiedExtendedEditorCommandsTest {
                     1.0f,
                     0.0f,
                     false));
+            parts.add(new FakePart(new FakePartId("PartBody")));
             selected.add(new FakeParameterControllableSource());
             textureAtlases.add(defaultAtlas);
             FakeIdConverter.a = new FakeIdConverter();
+            FakeIdConverterEngine.INSTANCE = new FakeIdConverterEngine();
             current = this;
+        }
+
+        private static CubismModel fakeCubismModel() {
+            final ModelStatistics stats = new ModelStatistics(
+                    3, 1, 2, 2, 1, 8, 4, 1, 0, 0, java.util.OptionalInt.empty(), java.util.OptionalInt.empty());
+            final DeformerValidationReport deformerReport = new DeformerValidationReport(1, List.of(), List.of());
+            final ParameterMappingReport mappingReport = new ParameterMappingReport(3, 2, List.of());
+            return (CubismModel) java.lang.reflect.Proxy.newProxyInstance(
+                    CubismModel.class.getClassLoader(),
+                    new Class<?>[] {CubismModel.class},
+                    (proxy, method, args) -> switch (method.getName()) {
+                        case "statistics" -> stats;
+                        case "validateDeformers" -> deformerReport;
+                        case "validateParameterMappings" -> mappingReport;
+                        default -> throw new UnsupportedOperationException(method.getName());
+                    });
         }
 
         static FakeHost current;
@@ -696,7 +874,10 @@ final class VerifiedExtendedEditorCommandsTest {
 
         VerifiedValidationAndToolsCommandExecutor validationAndToolsExecutor() {
             return new VerifiedValidationAndToolsCommandExecutor(
-                    new VerifiedCommandSupport(baseResolver(), APP_INSTANCE_ALIAS), extendedResolver());
+                    new VerifiedCommandSupport(baseResolver(), APP_INSTANCE_ALIAS),
+                    extendedResolver(),
+                    () -> activeModel,
+                    () -> headless);
         }
 
         VerifiedWave2ModelingCommandExecutor wave2ModelingExecutor() {
@@ -849,6 +1030,16 @@ final class VerifiedExtendedEditorCommandsTest {
             final String yureRootDirection = internal(FakeYureRootDirection.class);
             final String autoYureConfig = internal(FakeAutoYureConfig.class);
             final String autoYureExtension = internal(FakeAutoYureConfigExtension.class);
+            final String app = internal(FakeApp.class);
+            final String mainFrameViewCtrl = internal(FakeMainFrameViewCtrl.class);
+            final String idConverterEngine = internal(FakeIdConverterEngine.class);
+            final String part = internal(FakePart.class);
+            final String partId = internal(FakePartId.class);
+            final String viewerSetting = internal(FakeViewerSetting.class);
+            final String formAnimView = internal(FakeFormAnimationViewContext.class);
+            final String model = internal(FakeModel.class);
+            final String controllableInstance = internal(FakeControllableInstance.class);
+            final String form = internal(FakeForm.class);
             final List<StaticSelector> selectors = new ArrayList<>(List.of(
                     StaticSelector.method(
                             Aliases.EXTENDED_MODEL_SOURCE_GET_PARAMETER_GROUP_SET,
@@ -990,7 +1181,97 @@ final class VerifiedExtendedEditorCommandsTest {
                     StaticSelector.method(
                             Aliases.EXTENDED_TEXTURE_ATLAS_GET_HEIGHT, textureAtlas, "getHeight", "()I", PUBLIC),
                     StaticSelector.method(
-                            Aliases.EXTENDED_TEXTURE_ATLAS_SET_HEIGHT, textureAtlas, "setHeight", "(I)V", PUBLIC)));
+                            Aliases.EXTENDED_TEXTURE_ATLAS_SET_HEIGHT, textureAtlas, "setHeight", "(I)V", PUBLIC),
+                    StaticSelector.method(
+                            Aliases.EXTENDED_MAIN_FRAME_VIEW_CTRL,
+                            app,
+                            "mainFrameViewCtrl",
+                            "()L" + mainFrameViewCtrl + ";",
+                            PUBLIC),
+                    StaticSelector.method(
+                            Aliases.EXTENDED_VALIDATE_DEFORMER_DIALOG,
+                            mainFrameViewCtrl,
+                            "validateDeformerDialog",
+                            "()V",
+                            PUBLIC),
+                    StaticSelector.method(
+                            Aliases.EXTENDED_VALIDATE_PARAMETER_MAPPING_DIALOG,
+                            mainFrameViewCtrl,
+                            "validateParameterMappingDialog",
+                            "()V",
+                            PUBLIC),
+                    StaticSelector.field(
+                            Aliases.EXTENDED_ID_CONVERTER_ENGINE_INSTANCE,
+                            idConverterEngine,
+                            "INSTANCE",
+                            "L" + idConverterEngine + ";",
+                            PUBLIC | STATIC),
+                    StaticSelector.method(
+                            Aliases.EXTENDED_ID_CONVERTER_ENGINE_CONVERT_PARAMETER_ID,
+                            idConverterEngine,
+                            "convertParameterId",
+                            "(Ljava/lang/String;Z)Ljava/lang/String;",
+                            PUBLIC),
+                    StaticSelector.method(
+                            Aliases.EXTENDED_ID_CONVERTER_ENGINE_CONVERT_PART_ID,
+                            idConverterEngine,
+                            "convertPartId",
+                            "(Ljava/lang/String;Z)Ljava/lang/String;",
+                            PUBLIC),
+                    StaticSelector.method(
+                            Aliases.EXTENDED_MODEL_SOURCE_GET_ALL_PARTS,
+                            source,
+                            "getAllParts",
+                            "()Ljava/util/List;",
+                            PUBLIC),
+                    StaticSelector.method(
+                            Aliases.EXTENDED_PARAMETER_SET_ID, parameter, "setId", "(L" + parameterId + ";)V", PUBLIC),
+                    StaticSelector.constructor(
+                            Aliases.EXTENDED_PARAMETER_ID_CTOR, parameterId, "(Ljava/lang/String;)V", PUBLIC),
+                    StaticSelector.method(Aliases.EXTENDED_PART_GET_ID, part, "getId", "()L" + partId + ";", PUBLIC),
+                    StaticSelector.method(Aliases.EXTENDED_PART_SET_ID, part, "setId", "(L" + partId + ";)V", PUBLIC),
+                    StaticSelector.constructor(Aliases.EXTENDED_PART_ID_CTOR, partId, "(Ljava/lang/String;)V", PUBLIC),
+                    StaticSelector.method(
+                            Aliases.EXTENDED_MODEL_SOURCE_GET_VIEWER_SETTING,
+                            source,
+                            "getViewerSetting",
+                            "()L" + viewerSetting + ";",
+                            PUBLIC),
+                    StaticSelector.method(
+                            Aliases.EXTENDED_VIEWER_SETTING_REORGANIZE,
+                            viewerSetting,
+                            "reorganizeTrackCursorSettings",
+                            "(Ljava/util/List;)V",
+                            PUBLIC),
+                    StaticSelector.method(
+                            Aliases.EXTENDED_APP_CTRL_SHOW_VIEWER, app, "command_showViewer", "()V", PUBLIC),
+                    StaticSelector.classSelector(Aliases.EXTENDED_VIEW_CONTEXT_FORM_ANIMATION_VIEW, formAnimView),
+                    StaticSelector.method(
+                            Aliases.EXTENDED_CONTROLLABLE_GET_GUID,
+                            controllable,
+                            "getGuid",
+                            "()L" + guid + ";",
+                            PUBLIC),
+                    StaticSelector.method(
+                            Aliases.EXTENDED_MODEL_GET_OBJECT,
+                            model,
+                            "getObject",
+                            "(L" + guid + ";)L" + controllableInstance + ";",
+                            PUBLIC),
+                    StaticSelector.method(
+                            Aliases.EXTENDED_CONTROLLABLE_INSTANCE_GET_CURRENT_KEYFORM,
+                            controllableInstance,
+                            "getCurrentKeyform",
+                            "()L" + form + ";",
+                            PUBLIC),
+                    StaticSelector.method(
+                            Aliases.EXTENDED_CONTROLLABLE_INSTANCE_GET_CALCULATED_FORM,
+                            controllableInstance,
+                            "getCalculatedForm",
+                            "()L" + form + ";",
+                            PUBLIC),
+                    StaticSelector.method(
+                            Aliases.EXTENDED_FORM_INTERPOLATE, form, "interpolate", "(L" + form + ";F)V", PUBLIC)));
             if (version.compareTo("5.1.00") >= 0) {
                 selectors.addAll(List.of(
                         StaticSelector.classSelector(Aliases.EXTENDED_AUTO_YURE_CONFIG, autoYureConfig),
@@ -1085,18 +1366,67 @@ final class VerifiedExtendedEditorCommandsTest {
         }
 
         public FakeViewContext currentViewContext() {
-            return new FakeViewContext();
+            return FakeHost.current.formAnimationViewActive
+                    ? new FakeFormAnimationViewContext()
+                    : new FakeViewContext();
+        }
+
+        public FakeMainFrameViewCtrl mainFrameViewCtrl() {
+            return new FakeMainFrameViewCtrl();
+        }
+
+        public void command_showViewer() {
+            FakeHost.current.showViewerLaunches++;
         }
     }
 
+    /** Fake main frame view controller. */
+    static final class FakeMainFrameViewCtrl {
+        public void validateDeformerDialog() {}
+
+        public void validateParameterMappingDialog() {}
+    }
+
     /** Fake modeling view context. */
-    static final class FakeViewContext {
+    static class FakeViewContext {
         public FakeDocument modelingDoc() {
             return new FakeDocument();
         }
 
         public Object model() {
-            return this;
+            return new FakeModel();
+        }
+    }
+
+    /** Fake FormAnimationView view context rejected by BLEND_SHAPE. */
+    static final class FakeFormAnimationViewContext extends FakeViewContext {}
+
+    /** Fake runtime CModel exposing getObject(guid). */
+    static final class FakeModel {
+        public FakeControllableInstance getObject(final FakeParameterGuid guid) {
+            return new FakeControllableInstance();
+        }
+    }
+
+    /** Fake ACParameterControllable runtime instance exposing current and calculated forms. */
+    static final class FakeControllableInstance {
+        public FakeForm getCurrentKeyform() {
+            return new FakeForm();
+        }
+
+        public FakeForm getCalculatedForm() {
+            return new FakeForm();
+        }
+    }
+
+    /** Fake ACForm exposing interpolate(ACForm, float). */
+    static final class FakeForm {
+        public void interpolate(final FakeForm other, final float weight) {
+            if (FakeHost.current.failOnBlendInterpolate) {
+                throw new IllegalStateException("fake host refused blend interpolate");
+            }
+            FakeHost.current.blendInterpolations++;
+            FakeHost.current.lastBlendWeight = weight;
         }
     }
 
@@ -1185,6 +1515,14 @@ final class VerifiedExtendedEditorCommandsTest {
 
         public List<FakeParameter> getAllParameters() {
             return FakeHost.current.parameters;
+        }
+
+        public List<FakePart> getAllParts() {
+            return FakeHost.current.parts;
+        }
+
+        public FakeViewerSetting getViewerSetting() {
+            return new FakeViewerSetting();
         }
 
         public Object canvas() {
@@ -1328,9 +1666,56 @@ final class VerifiedExtendedEditorCommandsTest {
     }
 
     /** Fake parameter identifier. */
-    static final class FakeParameterId extends FakeId {
-        FakeParameterId(final String idString) {
+    public static final class FakeParameterId extends FakeId {
+        public FakeParameterId(final String idString) {
             super(idString);
+        }
+    }
+
+    /** Fake part identifier. */
+    public static final class FakePartId extends FakeId {
+        public FakePartId(final String idString) {
+            super(idString);
+        }
+    }
+
+    /** Fake part carrying a mutable part ID. */
+    static final class FakePart {
+        private FakePartId id;
+
+        FakePart(final FakePartId id) {
+            this.id = id;
+        }
+
+        public FakePartId getId() {
+            return id;
+        }
+
+        public void setId(final FakePartId id) {
+            if (FakeHost.current.failOnPartIdWrite) {
+                throw new IllegalStateException("fake host refused part ID write");
+            }
+            this.id = id;
+        }
+    }
+
+    /** Fake viewer setting exposing reorganizeTrackCursorSettings. */
+    static final class FakeViewerSetting {
+        public void reorganizeTrackCursorSettings(final List<?> parameters) {
+            FakeHost.current.reorganizeCalls++;
+        }
+    }
+
+    /** Fake headless ID converter engine mirroring com.live2d.cubism.appCtrlImpl.id.d. */
+    static final class FakeIdConverterEngine {
+        public static FakeIdConverterEngine INSTANCE = new FakeIdConverterEngine();
+
+        public String convertParameterId(final String source, final boolean toLegacy) {
+            return source.endsWith("_v3") ? source : source + "_v3";
+        }
+
+        public String convertPartId(final String source, final boolean toLegacy) {
+            return source.endsWith("_v3") ? source : source + "_v3";
         }
     }
 
@@ -1349,7 +1734,7 @@ final class VerifiedExtendedEditorCommandsTest {
 
     /** Fake modeling parameter exposing the editable metadata. */
     static final class FakeParameter {
-        private final FakeParameterId id;
+        private FakeParameterId id;
         private final FakeParameterGuid guid;
         private String name;
         private float minValue;
@@ -1376,6 +1761,10 @@ final class VerifiedExtendedEditorCommandsTest {
 
         public FakeParameterId getId() {
             return id;
+        }
+
+        public void setId(final FakeParameterId id) {
+            this.id = id;
         }
 
         public FakeParameterGuid getGuid() {
@@ -1462,6 +1851,10 @@ final class VerifiedExtendedEditorCommandsTest {
     /** Fake selected modeling object exposing the morph-target set and extensions. */
     static class FakeParameterControllableSource {
         final List<Object> extensions = new ArrayList<>();
+
+        public FakeParameterGuid getGuid() {
+            return new FakeParameterGuid("guid-controllable-1");
+        }
 
         public FakeMorphTargetSet getKeyformMorphTargetSet() {
             return new FakeMorphTargetSet();

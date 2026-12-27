@@ -151,6 +151,7 @@ val checkCommandTables by
             "compatibility/cubism/reviewed-releases.json",
             "compatibility/cubism/version-boundaries.json",
             "compatibility/cubism/verification-src/editor-file-commands.json",
+            "compatibility/cubism/verification-src/editor-model-template.json",
             "sdk/src/main/java/dev/turboism/sdk/cubism/command/EditorCommand.java",
             "sdk/src/main/java/dev/turboism/sdk/cubism/command/EditorParameterizedCommand.java",
             "sdk/src/main/java/dev/turboism/sdk/cubism/command/EditorFileCommand.java",

@@ -16885,6 +16885,216 @@
           "id": "cubism.mapping.v5_0_00.editor_swing_history.method.summary_source_region_psd_layer_layer_image"
         }
       ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-swing-history.table-checkbox-editor.class",
+        "kind": "class",
+        "ownerInternalName": "com/live2d/ui/swingImpl/E$a",
+        "memberName": null,
+        "descriptor": null,
+        "requiredAccessFlags": 1,
+        "forbiddenAccessFlags": 1024,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-",
+      "mappingId": [
+        {
+          "versions": "5.0.00-",
+          "id": "cubism.mapping.v5_0_00.editor_swing_history.class.table_checkbox_editor_class"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-swing-history.table-checkbox-editor.commit-edit",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/ui/swingImpl/E$a",
+        "memberName": "stopCellEditing",
+        "descriptor": "()Z",
+        "requiredAccessFlags": 1,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-5.2.03",
+      "mappingId": [
+        {
+          "versions": "5.0.00-5.2.03",
+          "id": "cubism.mapping.v5_0_00.editor_swing_history.method.table_checkbox_editor_commit_edit"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-swing-history.table-checkbox-editor.commit-edit",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/ui/swingImpl/E$a",
+        "memberName": "a",
+        "descriptor": "(Z)Z",
+        "requiredAccessFlags": 1,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.3.00-",
+      "mappingId": [
+        {
+          "versions": "5.3.00-",
+          "id": "cubism.mapping.v5_3_00.editor_swing_history.method.table_checkbox_editor_commit_edit"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-swing-history.table-param-dialog-batch-check.class",
+        "kind": "class",
+        "ownerInternalName": "com/live2d/cubism/view/palette/parameter/dialog/ak",
+        "memberName": null,
+        "descriptor": null,
+        "requiredAccessFlags": 0,
+        "forbiddenAccessFlags": 1024,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.3.00-",
+      "mappingId": [
+        {
+          "versions": "5.3.00-",
+          "id": "cubism.mapping.v5_3_00.editor_swing_history.class.table_param_dialog_batch_check_class"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-swing-history.table-param-dialog-batch-check.invoke",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/view/palette/parameter/dialog/ak",
+        "memberName": "a",
+        "descriptor": "(Lcom/live2d/ui/event/l;)V",
+        "requiredAccessFlags": 1,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.3.00-",
+      "mappingId": [
+        {
+          "versions": "5.3.00-",
+          "id": "cubism.mapping.v5_3_00.editor_swing_history.method.table_param_dialog_batch_check_invoke"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-swing-history.table-param-dialog-batch-uncheck.class",
+        "kind": "class",
+        "ownerInternalName": "com/live2d/cubism/view/palette/parameter/dialog/am",
+        "memberName": null,
+        "descriptor": null,
+        "requiredAccessFlags": 0,
+        "forbiddenAccessFlags": 1024,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.3.00-",
+      "mappingId": [
+        {
+          "versions": "5.3.00-",
+          "id": "cubism.mapping.v5_3_00.editor_swing_history.class.table_param_dialog_batch_uncheck_class"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-swing-history.table-param-dialog-batch-uncheck.invoke",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/view/palette/parameter/dialog/am",
+        "memberName": "a",
+        "descriptor": "(Lcom/live2d/ui/event/l;)V",
+        "requiredAccessFlags": 1,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.3.00-",
+      "mappingId": [
+        {
+          "versions": "5.3.00-",
+          "id": "cubism.mapping.v5_3_00.editor_swing_history.method.table_param_dialog_batch_uncheck_invoke"
+        }
+      ]
     }
   ],
   "selectorOrder": [
@@ -17396,7 +17606,9 @@
         558,
         559,
         560,
-        561
+        561,
+        562,
+        563
       ]
     },
     {
@@ -17907,7 +18119,9 @@
         558,
         559,
         560,
-        561
+        561,
+        562,
+        563
       ]
     },
     {
@@ -18419,7 +18633,9 @@
         558,
         559,
         560,
-        561
+        561,
+        562,
+        563
       ]
     },
     {
@@ -18931,7 +19147,9 @@
         558,
         559,
         560,
-        561
+        561,
+        562,
+        563
       ]
     },
     {
@@ -19443,7 +19661,9 @@
         558,
         559,
         560,
-        561
+        561,
+        562,
+        563
       ]
     },
     {
@@ -19955,7 +20175,9 @@
         558,
         559,
         560,
-        561
+        561,
+        562,
+        563
       ]
     },
     {
@@ -20467,7 +20689,13 @@
         558,
         559,
         560,
-        561
+        561,
+        562,
+        564,
+        565,
+        566,
+        567,
+        568
       ]
     }
   ],

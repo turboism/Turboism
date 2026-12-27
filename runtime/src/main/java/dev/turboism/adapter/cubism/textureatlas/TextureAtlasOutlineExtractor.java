@@ -8,6 +8,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Comparator;
 import java.util.List;
+import java.util.concurrent.atomic.AtomicLong;
 
 /**
  * Converts host {@code drawDataShapes} (material-local {@link Shape}s) into
@@ -24,8 +25,13 @@ final class TextureAtlasOutlineExtractor {
 
     private static final double FLATNESS = 0.5;
     private static final double MIN_AREA = 1e-6;
+    private static final AtomicLong UNION_CALL_COUNT = new AtomicLong();
 
     private TextureAtlasOutlineExtractor() {}
+
+    static long unionCallCount() {
+        return UNION_CALL_COUNT.get();
+    }
 
     /** Outcome of converting one item's host shapes. */
     record Extraction(TextureAtlasOutline outline, boolean holesFilled, int ringCount) {}
@@ -84,6 +90,7 @@ final class TextureAtlasOutlineExtractor {
         if (shapes == null || shapes.isEmpty()) {
             return null;
         }
+        UNION_CALL_COUNT.incrementAndGet();
         final List<Area> current = new ArrayList<>(shapes.size());
         for (final Shape shape : shapes) {
             if (shape == null) {

@@ -585,8 +585,10 @@ final class NativeUndoManagerTransformerTest {
                     swingResolver.verifiedSelector(EditorSwingHistorySliceLoader.TABLE_PROCESS_KEY_EVENT_ALIAS);
             final StaticSelector cellStopEditing = swingResolver.verifiedSelector(
                     EditorSwingHistorySliceLoader.TABLE_CELL_EDITOR_STOP_CELL_EDITING_ALIAS);
+            final StaticSelector checkboxCommitEdit = swingResolver.verifiedSelector(
+                    EditorSwingHistorySliceLoader.TABLE_CHECKBOX_EDITOR_COMMIT_EDIT_ALIAS);
 
-            final List<SwingUndoTransformer.ClassTarget> swingTargets = List.of(
+            final List<SwingUndoTransformer.ClassTarget> swingTargets = new ArrayList<>(List.of(
                     new SwingUndoTransformer.ClassTarget(
                             swingAdd.ownerInternalName(),
                             List.of(
@@ -649,7 +651,53 @@ final class NativeUndoManagerTransformerTest {
                                     "addEdit",
                                     "(Ljavax/swing/undo/UndoableEdit;)Z",
                                     SwingUndoBridge.OP_ADD_EDIT,
-                                    true))));
+                                    true))),
+                    new SwingUndoTransformer.ClassTarget(
+                            checkboxCommitEdit.ownerInternalName(),
+                            List.of(),
+                            List.of(new SwingUndoTransformer.CallSiteTarget(
+                                    checkboxCommitEdit.memberName(),
+                                    checkboxCommitEdit.descriptor(),
+                                    "javax/swing/undo/UndoManager",
+                                    "addEdit",
+                                    "(Ljavax/swing/undo/UndoableEdit;)Z",
+                                    SwingUndoBridge.OP_ADD_EDIT,
+                                    true)))));
+
+            final boolean hasBatchDialogHooks = swingResolver.authorizesFeature(
+                    EditorSwingHistorySliceLoader.ADAPTER_SLICE_ID,
+                    EditorSwingHistorySliceLoader.CAPABILITY_SWING_INGRESS,
+                    EditorSwingHistorySliceLoader.TABLE_PARAM_DIALOG_BATCH_HOOK_ALIASES);
+            final boolean expectedBatchDialogHooks = version.compareTo("5.3.00") >= 0;
+            assertEquals(expectedBatchDialogHooks, hasBatchDialogHooks, "Cubism " + version);
+            if (hasBatchDialogHooks) {
+                final StaticSelector batchCheck = swingResolver.verifiedSelector(
+                        EditorSwingHistorySliceLoader.TABLE_PARAM_DIALOG_BATCH_CHECK_INVOKE_ALIAS);
+                final StaticSelector batchUncheck = swingResolver.verifiedSelector(
+                        EditorSwingHistorySliceLoader.TABLE_PARAM_DIALOG_BATCH_UNCHECK_INVOKE_ALIAS);
+                swingTargets.add(new SwingUndoTransformer.ClassTarget(
+                        batchCheck.ownerInternalName(),
+                        List.of(),
+                        List.of(new SwingUndoTransformer.CallSiteTarget(
+                                batchCheck.memberName(),
+                                batchCheck.descriptor(),
+                                "javax/swing/undo/UndoManager",
+                                "addEdit",
+                                "(Ljavax/swing/undo/UndoableEdit;)Z",
+                                SwingUndoBridge.OP_ADD_EDIT,
+                                true))));
+                swingTargets.add(new SwingUndoTransformer.ClassTarget(
+                        batchUncheck.ownerInternalName(),
+                        List.of(),
+                        List.of(new SwingUndoTransformer.CallSiteTarget(
+                                batchUncheck.memberName(),
+                                batchUncheck.descriptor(),
+                                "javax/swing/undo/UndoManager",
+                                "addEdit",
+                                "(Ljavax/swing/undo/UndoableEdit;)Z",
+                                SwingUndoBridge.OP_ADD_EDIT,
+                                true))));
+            }
 
             final SwingUndoTransformer swingTransformer =
                     new SwingUndoTransformer(swingTargets, loader, TEST_CALLBACK_KEY);
@@ -676,7 +724,10 @@ final class NativeUndoManagerTransformerTest {
                 }
             }
             assertEquals(1L, nativeTransformer.successfulTransformationCount(), "Cubism " + version);
-            assertEquals(4L, swingTransformer.successfulTransformationCount(), "Cubism " + version);
+            assertEquals(
+                    expectedBatchDialogHooks ? 7L : 5L,
+                    swingTransformer.successfulTransformationCount(),
+                    "Cubism " + version);
         }
         assertEquals(21, verifiedVersions, "all 21 reviewed Cubism JARs should be verified");
     }
