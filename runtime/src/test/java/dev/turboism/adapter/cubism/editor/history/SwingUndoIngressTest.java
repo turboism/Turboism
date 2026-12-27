@@ -1070,6 +1070,353 @@ final class SwingUndoIngressTest {
         }
     }
 
+    @Test
+    void legacyHostManagerBatchedUndoOrRedoDoesNotSuppressPublication() throws Exception {
+        final DynamicLoader loader = new DynamicLoader();
+        final VerifiedMemberResolver swingResolver =
+                EditorSwingHistorySliceLoader.loadForVersion("5.3.05", loader).orElseThrow();
+        final String managerInternal = swingResolver
+                .verifiedSelector(EditorSwingHistorySliceLoader.MANAGER_CLASS_ALIAS)
+                .ownerInternalName();
+        final Class<?> managerClass = loader.define(
+                managerInternal.replace('/', '.'),
+                SwingUndoTransformerTest.generateSwingUndoManagerClass(managerInternal));
+        final UndoManager legacyManager =
+                (UndoManager) managerClass.getDeclaredConstructor().newInstance();
+
+        final dev.turboism.core.runtime.RuntimeScheduler scheduler = dev.turboism.testkit.RuntimeTestKit.scheduler();
+        try {
+            final dev.turboism.core.event.RuntimeEventBroker broker =
+                    new dev.turboism.core.event.RuntimeEventBroker(scheduler);
+            final dev.turboism.core.event.RuntimeEventBroker.Owner observer = broker.admit("legacy-batched-uor");
+            final List<String> lifecycle = new java.util.concurrent.CopyOnWriteArrayList<>();
+            broker.subscribe(
+                    observer.key(),
+                    dev.turboism.sdk.cubism.event.HistoryLifecycleEvent.On.class,
+                    event -> lifecycle.add("on:" + event.kind() + ":" + event.position() + "/" + event.entryCount()));
+            observer.activate();
+
+            final EditorHistorySnapshotProvider provider =
+                    new EditorHistorySnapshotProvider(Optional::empty, () -> 95L, () -> Optional.of(swingResolver));
+            provider.attachEventBroker(broker);
+
+            final List<PublishedCall> published = new ArrayList<>();
+            final List<Runnable> drains = new ArrayList<>();
+            try (SwingUndoIngress ingress = new SwingUndoIngress(
+                    swingResolver,
+                    provider,
+                    (op, origin, subject, label) -> published.add(new PublishedCall(op, origin, subject, label)),
+                    drains::add)) {
+                ingress.attach();
+
+                // Establish baseline position 1 in lastObservedPositions
+                final UndoableEdit e1 = namedEdit("Legacy 1", true);
+                legacyManager.addEdit(e1);
+                SwingUndoBridge.ingress().accept(legacyManager, e1);
+                drains.remove(0).run();
+                assertEquals(1, published.size());
+                assertEquals(0L, provider.swingProjectCount());
+
+                // Batched addEdit(e2); addEdit(e3); undoOrRedo(); -> final live position is 2 (delta +1 from baseline
+                // 1)
+                final UndoableEdit e2 = namedEdit("Legacy 2", true);
+                final UndoableEdit e3 = namedEdit("Legacy 3", true);
+                legacyManager.addEdit(e2);
+                SwingUndoBridge.ingress().accept(legacyManager, e2);
+                legacyManager.addEdit(e3);
+                SwingUndoBridge.ingress().accept(legacyManager, e3);
+                legacyManager.undoOrRedo();
+                SwingUndoBridge.ingress().accept(legacyManager, SwingUndoBridge.OP_UNDO_OR_REDO);
+
+                assertEquals(1, drains.size());
+                drains.remove(0).run();
+                assertEquals(0L, provider.swingProjectCount());
+
+                // Must NOT suppress the UOR publication (1 baseline + 2 addEdit + 1 UOR = 4)
+                assertEquals(4, published.size());
+                assertEquals(CubismOperation.REDO, published.get(3).operation());
+                assertEquals(CubismOperationOrigin.REDO, published.get(3).origin());
+
+                final long deadline = System.nanoTime() + java.util.concurrent.TimeUnit.SECONDS.toNanos(2);
+                while (lifecycle.size() < 2 && System.nanoTime() < deadline) {
+                    Thread.sleep(10L);
+                }
+                assertEquals(List.of("on:RECORD:1/1", "on:MOVE_TO:2/3"), lifecycle);
+            }
+        } finally {
+            scheduler.shutdown();
+        }
+    }
+
+    @Test
+    void cursorAwarePeerTrackingIsolatesEventTimeLivenessAfterUndoInSameBatch() throws Exception {
+        final DynamicLoader loader = new DynamicLoader();
+        final VerifiedMemberResolver swingResolver =
+                EditorSwingHistorySliceLoader.loadForVersion("5.3.05", loader).orElseThrow();
+
+        // 1. Verify EventState.peer() tracks the post-trim tail across UNDO, REDO, and UNDO_OR_REDO
+        final UndoManager bridgeManager = new UndoManager();
+        SwingUndoBridge.bind(() -> {});
+        final UndoableEdit b1 = namedEdit("B1", true);
+        final UndoableEdit b2 = namedEdit("B2", true);
+        final UndoableEdit b3 = namedEdit("B3", true);
+        bridgeManager.addEdit(b1);
+        SwingUndoBridge.ingress().accept(bridgeManager, b1);
+        bridgeManager.addEdit(b2);
+        SwingUndoBridge.ingress().accept(bridgeManager, b2);
+        bridgeManager.undo();
+        SwingUndoBridge.ingress().accept(bridgeManager, SwingUndoBridge.OP_UNDO);
+        bridgeManager.redo();
+        SwingUndoBridge.ingress().accept(bridgeManager, SwingUndoBridge.OP_REDO);
+        bridgeManager.undoOrRedo();
+        SwingUndoBridge.ingress().accept(bridgeManager, SwingUndoBridge.OP_UNDO_OR_REDO);
+        bridgeManager.addEdit(b3);
+        SwingUndoBridge.ingress().accept(bridgeManager, b3);
+
+        final List<SwingUndoBridge.EventState> states = new ArrayList<>();
+        SwingUndoBridge.drainWithState((event, state) -> states.add(state));
+        assertEquals(6, states.size());
+        org.junit.jupiter.api.Assertions.assertSame(
+                b1,
+                states.get(5).peer(),
+                "checkedPeer for addEdit(b3) after undo/redo/undoOrRedo must point to b1, not discarded b2");
+        assertEquals(Boolean.TRUE, states.get(5).peerAlive());
+        SwingUndoBridge.reset();
+
+        // 2. End-to-end batched drain: e1 throws after addEdit(e3), yet ShadowUndoStack uses event-time peerAlive
+        final UndoManager manager = new UndoManager();
+        final EditorHistorySnapshotProvider provider =
+                new EditorHistorySnapshotProvider(Optional::empty, () -> 96L, () -> Optional.of(swingResolver));
+        final List<Runnable> drains = new ArrayList<>();
+        try (SwingUndoIngress ingress =
+                new SwingUndoIngress(swingResolver, provider, (op, origin, subject, label) -> {}, drains::add)) {
+            ingress.attach();
+
+            final boolean[] throwAfterAdd3 = {false};
+            final UndoableEdit e1 = new AbstractUndoableEdit() {
+                @Override
+                public String getPresentationName() {
+                    return "Peer 1";
+                }
+
+                @Override
+                public boolean canUndo() {
+                    if (throwAfterAdd3[0]) {
+                        throw new IllegalStateException("post-event liveness failure");
+                    }
+                    return super.canUndo();
+                }
+
+                @Override
+                public boolean canRedo() {
+                    if (throwAfterAdd3[0]) {
+                        throw new IllegalStateException("post-event liveness failure");
+                    }
+                    return super.canRedo();
+                }
+            };
+            final UndoableEdit e2 = namedEdit("Peer 2", true);
+            final UndoableEdit e3 = namedEdit("Peer 3", true);
+            EditorHistoryMetadataRegistry.registerTransaction(e1, "tx-p1");
+            EditorHistoryMetadataRegistry.registerTransaction(e2, "tx-p2");
+            EditorHistoryMetadataRegistry.registerTransaction(e3, "tx-p3");
+
+            manager.addEdit(e1);
+            SwingUndoBridge.ingress().accept(manager, e1);
+            manager.addEdit(e2);
+            SwingUndoBridge.ingress().accept(manager, e2);
+            manager.undo();
+            SwingUndoBridge.ingress().accept(manager, SwingUndoBridge.OP_UNDO);
+            manager.addEdit(e3);
+            SwingUndoBridge.ingress().accept(manager, e3);
+
+            throwAfterAdd3[0] = true;
+            assertEquals(1, drains.size());
+            drains.remove(0).run();
+
+            throwAfterAdd3[0] = false;
+            final HistorySnapshot snapshot = provider.swingSnapshot(manager, swingResolver);
+            assertEquals(2, snapshot.entries().size());
+            assertEquals(2, snapshot.position());
+            assertEquals(Optional.of("tx-p1"), snapshot.entries().get(0).transactionId());
+            assertEquals(Optional.of("tx-p3"), snapshot.entries().get(1).transactionId());
+        }
+    }
+
+    @Test
+    void preEndQueuedUndoOrRedoFailsClosedWhenDrainedAfterEnd() throws Exception {
+        final DynamicLoader loader = new DynamicLoader();
+        final VerifiedMemberResolver swingResolver =
+                EditorSwingHistorySliceLoader.loadForVersion("5.3.05", loader).orElseThrow();
+        final UndoManager manager = new UndoManager();
+
+        final dev.turboism.core.runtime.RuntimeScheduler scheduler = dev.turboism.testkit.RuntimeTestKit.scheduler();
+        try {
+            final dev.turboism.core.event.RuntimeEventBroker broker =
+                    new dev.turboism.core.event.RuntimeEventBroker(scheduler);
+            final dev.turboism.core.event.RuntimeEventBroker.Owner observer = broker.admit("pre-end-uor-observer");
+            final List<String> lifecycle = new java.util.concurrent.CopyOnWriteArrayList<>();
+            broker.subscribe(
+                    observer.key(),
+                    dev.turboism.sdk.cubism.event.HistoryLifecycleEvent.On.class,
+                    event -> lifecycle.add("on:" + event.kind() + ":" + event.position() + "/" + event.entryCount()));
+            observer.activate();
+
+            final EditorHistorySnapshotProvider provider =
+                    new EditorHistorySnapshotProvider(Optional::empty, () -> 97L, () -> Optional.of(swingResolver));
+            provider.attachEventBroker(broker);
+
+            final List<PublishedCall> published = new ArrayList<>();
+            final List<Runnable> drains = new ArrayList<>();
+            try (SwingUndoIngress ingress = new SwingUndoIngress(
+                    swingResolver,
+                    provider,
+                    (op, origin, subject, label) -> published.add(new PublishedCall(op, origin, subject, label)),
+                    drains::add)) {
+                ingress.attach();
+
+                final UndoableEdit e1 = namedEdit("PreEnd 1", true);
+                final UndoableEdit e2 = namedEdit("PreEnd 2", true);
+                manager.addEdit(e1);
+                SwingUndoBridge.ingress().accept(manager, e1);
+                manager.addEdit(e2);
+                SwingUndoBridge.ingress().accept(manager, e2);
+                drains.remove(0).run();
+
+                final long deadline = System.nanoTime() + java.util.concurrent.TimeUnit.SECONDS.toNanos(2);
+                while (lifecycle.size() < 1 && System.nanoTime() < deadline) {
+                    Thread.sleep(10L);
+                }
+                assertEquals(List.of("on:RECORD:2/2"), lifecycle);
+                final int publishedBeforeEnd = published.size();
+
+                // Queue undoOrRedo BEFORE end() so eventState.inProgress() == true, then call end() before drain
+                manager.undoOrRedo();
+                SwingUndoBridge.ingress().accept(manager, SwingUndoBridge.OP_UNDO_OR_REDO);
+                manager.end();
+                assertFalse(manager.isInProgress());
+
+                assertEquals(1, drains.size());
+                drains.remove(0).run();
+
+                assertEquals(
+                        publishedBeforeEnd,
+                        published.size(),
+                        "pre-end queued undoOrRedo drained after end() must not publish");
+                assertEquals(
+                        HistorySnapshot.Availability.UNAVAILABLE,
+                        provider.swingSnapshot(manager, swingResolver).availability());
+                assertEquals(List.of("on:RECORD:2/2"), lifecycle);
+            }
+        } finally {
+            scheduler.shutdown();
+        }
+    }
+
+    @Test
+    void transientSetLimitShrinkThenGrowBeforeUndoOrRedoPrunesThrowingAndNormalEvictedEdits() throws Exception {
+        final DynamicLoader loader = new DynamicLoader();
+        final VerifiedMemberResolver swingResolver =
+                EditorSwingHistorySliceLoader.loadForVersion("5.3.05", loader).orElseThrow();
+        final UndoManager manager = new UndoManager();
+
+        final dev.turboism.core.runtime.RuntimeScheduler scheduler = dev.turboism.testkit.RuntimeTestKit.scheduler();
+        try {
+            final dev.turboism.core.event.RuntimeEventBroker broker =
+                    new dev.turboism.core.event.RuntimeEventBroker(scheduler);
+            final dev.turboism.core.event.RuntimeEventBroker.Owner observer = broker.admit("transient-limit-uor");
+            final List<String> lifecycle = new java.util.concurrent.CopyOnWriteArrayList<>();
+            broker.subscribe(
+                    observer.key(),
+                    dev.turboism.sdk.cubism.event.HistoryLifecycleEvent.On.class,
+                    event -> lifecycle.add("on:" + event.kind() + ":" + event.position() + "/" + event.entryCount()));
+            observer.activate();
+
+            final EditorHistorySnapshotProvider provider =
+                    new EditorHistorySnapshotProvider(Optional::empty, () -> 98L, () -> Optional.of(swingResolver));
+            provider.attachEventBroker(broker);
+
+            final List<PublishedCall> published = new ArrayList<>();
+            final List<Runnable> drains = new ArrayList<>();
+            try (SwingUndoIngress ingress = new SwingUndoIngress(
+                    swingResolver,
+                    provider,
+                    (op, origin, subject, label) -> published.add(new PublishedCall(op, origin, subject, label)),
+                    drains::add)) {
+                ingress.attach();
+
+                final boolean[] throwOnAdd = {true};
+                final UndoableEdit e1 = new AbstractUndoableEdit() {
+                    @Override
+                    public String getPresentationName() {
+                        return "Throwing 1";
+                    }
+
+                    @Override
+                    public boolean canUndo() {
+                        if (throwOnAdd[0]) {
+                            throw new IllegalStateException("transient liveness failure");
+                        }
+                        return super.canUndo();
+                    }
+
+                    @Override
+                    public boolean canRedo() {
+                        if (throwOnAdd[0]) {
+                            throw new IllegalStateException("transient liveness failure");
+                        }
+                        return super.canRedo();
+                    }
+                };
+                final UndoableEdit e2 = namedEdit("Normal 2", true);
+                final UndoableEdit e3 = namedEdit("Normal 3", true);
+                EditorHistoryMetadataRegistry.registerTransaction(e1, "tx-tl1");
+                EditorHistoryMetadataRegistry.registerTransaction(e2, "tx-tl2");
+                EditorHistoryMetadataRegistry.registerTransaction(e3, "tx-tl3");
+
+                manager.addEdit(e1);
+                SwingUndoBridge.ingress().accept(manager, e1);
+                throwOnAdd[0] = false;
+                manager.addEdit(e2);
+                SwingUndoBridge.ingress().accept(manager, e2);
+                manager.addEdit(e3);
+                SwingUndoBridge.ingress().accept(manager, e3);
+                drains.remove(0).run();
+
+                // Evict e1 and e2 via setLimit(1), grow limit back to 10, then undoOrRedo()
+                manager.setLimit(1);
+                manager.setLimit(10);
+                manager.undoOrRedo();
+                SwingUndoBridge.ingress().accept(manager, SwingUndoBridge.OP_UNDO_OR_REDO);
+                assertEquals(1, drains.size());
+                drains.remove(0).run();
+
+                assertEquals(0L, provider.swingProjectCount());
+                assertEquals(
+                        CubismOperation.UNDO,
+                        published.get(published.size() - 1).operation());
+                assertEquals(
+                        CubismOperationOrigin.UNDO,
+                        published.get(published.size() - 1).origin());
+
+                final long deadline = System.nanoTime() + java.util.concurrent.TimeUnit.SECONDS.toNanos(2);
+                while (lifecycle.size() < 2 && System.nanoTime() < deadline) {
+                    Thread.sleep(10L);
+                }
+                assertEquals(List.of("on:RECORD:3/3", "on:MOVE_TO:0/1"), lifecycle);
+
+                final HistorySnapshot snapshot = provider.swingSnapshot(manager, swingResolver);
+                assertEquals(1, snapshot.entries().size());
+                assertEquals(0, snapshot.position());
+                assertEquals(Optional.of("tx-tl3"), snapshot.entries().get(0).transactionId());
+                assertEquals(manager.canUndo(), snapshot.canUndo());
+                assertEquals(manager.canRedo(), snapshot.canRedo());
+            }
+        } finally {
+            scheduler.shutdown();
+        }
+    }
+
     private static UndoableEdit namedEdit(final String name, final boolean significant) {
         return new AbstractUndoableEdit() {
             @Override

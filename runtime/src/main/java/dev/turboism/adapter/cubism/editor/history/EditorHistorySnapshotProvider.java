@@ -278,6 +278,15 @@ public final class EditorHistorySnapshotProvider implements CubismHistory {
             final VerifiedMemberResolver swingResolver,
             final HistoryLifecycleEvent.Kind kind,
             final SwingUndoBridge.EventState eventState) {
+        return observeSwing(swingUndoManager, swingResolver, kind, eventState, eventState == null);
+    }
+
+    Optional<SwingObservationSummary> observeSwing(
+            final Object swingUndoManager,
+            final VerifiedMemberResolver swingResolver,
+            final HistoryLifecycleEvent.Kind kind,
+            final SwingUndoBridge.EventState eventState,
+            final boolean pruneDead) {
         Objects.requireNonNull(swingUndoManager, "swingUndoManager");
         Objects.requireNonNull(swingResolver, "swingResolver");
         Objects.requireNonNull(kind, "kind");
@@ -324,7 +333,7 @@ public final class EditorHistorySnapshotProvider implements CubismHistory {
                             EditorSwingHistorySliceLoader.CAPABILITY_SWING_INGRESS,
                             Set.of(EditorSwingHistorySliceLoader.MANAGER_CLASS_ALIAS))) {
                 final boolean inProgress =
-                        eventState != null ? eventState.inProgress() : standardManager.isInProgress();
+                        standardManager.isInProgress() && (eventState == null || eventState.inProgress());
                 if (!inProgress) {
                     swingManagers.clearShadow(standardManager);
                     return Optional.empty();
@@ -333,7 +342,7 @@ public final class EditorHistorySnapshotProvider implements CubismHistory {
                 canRedo = eventState != null ? eventState.canRedo() : standardManager.canRedo();
                 final int limit = eventState != null ? eventState.limit() : standardManager.getLimit();
                 final ShadowSummary shadow =
-                        swingManagers.shadowSummary(standardManager, canUndo, canRedo, limit, eventState == null);
+                        swingManagers.shadowSummary(standardManager, canUndo, canRedo, limit, pruneDead);
                 entryCount = shadow.entryCount();
                 position = shadow.position();
             } else {
@@ -600,7 +609,8 @@ public final class EditorHistorySnapshotProvider implements CubismHistory {
             return;
         }
         if (swingUndoManager instanceof UndoManager standardManager) {
-            final boolean inProgress = eventState != null ? eventState.inProgress() : standardManager.isInProgress();
+            final boolean inProgress =
+                    standardManager.isInProgress() && (eventState == null || eventState.inProgress());
             if (!inProgress) {
                 swingManagers.clearShadow(standardManager);
                 return;
@@ -614,46 +624,58 @@ public final class EditorHistorySnapshotProvider implements CubismHistory {
 
     /** Records an {@code undo} event on a standard {@link UndoManager}'s weak shadow stack. */
     void recordShadowSwingUndo(final Object swingUndoManager) {
-        recordShadowSwingUndo(swingUndoManager, null);
+        recordShadowSwingUndo(swingUndoManager, null, true);
     }
 
     void recordShadowSwingUndo(final Object swingUndoManager, final SwingUndoBridge.EventState eventState) {
+        recordShadowSwingUndo(swingUndoManager, eventState, eventState == null);
+    }
+
+    void recordShadowSwingUndo(
+            final Object swingUndoManager, final SwingUndoBridge.EventState eventState, final boolean pruneDead) {
         if (swingUndoManager == null) {
             return;
         }
         if (swingUndoManager instanceof UndoManager standardManager) {
-            final boolean inProgress = eventState != null ? eventState.inProgress() : standardManager.isInProgress();
+            final boolean inProgress =
+                    standardManager.isInProgress() && (eventState == null || eventState.inProgress());
             if (!inProgress) {
                 swingManagers.clearShadow(standardManager);
                 return;
             }
             final int limit = eventState != null ? eventState.limit() : standardManager.getLimit();
-            swingManagers.shadowUndo(standardManager, limit);
+            swingManagers.shadowUndo(standardManager, limit, pruneDead);
             return;
         }
-        swingManagers.shadowUndo(swingUndoManager, ShadowUndoStack.MAX_UNBOUNDED_SHADOW_EDITS);
+        swingManagers.shadowUndo(swingUndoManager, ShadowUndoStack.MAX_UNBOUNDED_SHADOW_EDITS, pruneDead);
     }
 
     /** Records a {@code redo} event on a standard {@link UndoManager}'s weak shadow stack. */
     void recordShadowSwingRedo(final Object swingUndoManager) {
-        recordShadowSwingRedo(swingUndoManager, null);
+        recordShadowSwingRedo(swingUndoManager, null, true);
     }
 
     void recordShadowSwingRedo(final Object swingUndoManager, final SwingUndoBridge.EventState eventState) {
+        recordShadowSwingRedo(swingUndoManager, eventState, eventState == null);
+    }
+
+    void recordShadowSwingRedo(
+            final Object swingUndoManager, final SwingUndoBridge.EventState eventState, final boolean pruneDead) {
         if (swingUndoManager == null) {
             return;
         }
         if (swingUndoManager instanceof UndoManager standardManager) {
-            final boolean inProgress = eventState != null ? eventState.inProgress() : standardManager.isInProgress();
+            final boolean inProgress =
+                    standardManager.isInProgress() && (eventState == null || eventState.inProgress());
             if (!inProgress) {
                 swingManagers.clearShadow(standardManager);
                 return;
             }
             final int limit = eventState != null ? eventState.limit() : standardManager.getLimit();
-            swingManagers.shadowRedo(standardManager, limit);
+            swingManagers.shadowRedo(standardManager, limit, pruneDead);
             return;
         }
-        swingManagers.shadowRedo(swingUndoManager, ShadowUndoStack.MAX_UNBOUNDED_SHADOW_EDITS);
+        swingManagers.shadowRedo(swingUndoManager, ShadowUndoStack.MAX_UNBOUNDED_SHADOW_EDITS, pruneDead);
     }
 
     /**
@@ -664,17 +686,23 @@ public final class EditorHistorySnapshotProvider implements CubismHistory {
      * @return cursor delta ({@code < 0} for undo, {@code > 0} for redo, {@code 0} if unchanged)
      */
     int recordShadowSwingUndoOrRedo(final Object swingUndoManager) {
-        return recordShadowSwingUndoOrRedo(swingUndoManager, null);
+        return recordShadowSwingUndoOrRedo(swingUndoManager, null, true);
     }
 
     int recordShadowSwingUndoOrRedo(final Object swingUndoManager, final SwingUndoBridge.EventState eventState) {
+        return recordShadowSwingUndoOrRedo(swingUndoManager, eventState, eventState == null);
+    }
+
+    int recordShadowSwingUndoOrRedo(
+            final Object swingUndoManager, final SwingUndoBridge.EventState eventState, final boolean pruneDead) {
         if (swingUndoManager instanceof UndoManager standardManager) {
-            final boolean inProgress = eventState != null ? eventState.inProgress() : standardManager.isInProgress();
+            final boolean inProgress =
+                    standardManager.isInProgress() && (eventState == null || eventState.inProgress());
             if (!inProgress) {
                 swingManagers.clearShadow(standardManager);
                 return 0;
             }
-            return swingManagers.shadowUndoOrRedo(standardManager, eventState);
+            return swingManagers.shadowUndoOrRedo(standardManager, eventState, pruneDead);
         }
         return 0;
     }
@@ -2346,25 +2374,26 @@ public final class EditorHistorySnapshotProvider implements CubismHistory {
             }
         }
 
-        void shadowUndo(final Object manager, final int limit) {
+        void shadowUndo(final Object manager, final int limit, final boolean pruneDead) {
             synchronized (lock) {
                 pruneCollectedLocked();
                 final TrackedSwingManager tracked = findOrAddLocked(manager);
                 tracked.dirty = true;
-                tracked.shadowStack().onUndo(limit);
+                tracked.shadowStack().onUndo(limit, pruneDead);
             }
         }
 
-        void shadowRedo(final Object manager, final int limit) {
+        void shadowRedo(final Object manager, final int limit, final boolean pruneDead) {
             synchronized (lock) {
                 pruneCollectedLocked();
                 final TrackedSwingManager tracked = findOrAddLocked(manager);
                 tracked.dirty = true;
-                tracked.shadowStack().onRedo(limit);
+                tracked.shadowStack().onRedo(limit, pruneDead);
             }
         }
 
-        int shadowUndoOrRedo(final UndoManager manager, final SwingUndoBridge.EventState eventState) {
+        int shadowUndoOrRedo(
+                final UndoManager manager, final SwingUndoBridge.EventState eventState, final boolean pruneDead) {
             final int limit = eventState != null ? eventState.limit() : manager.getLimit();
             final boolean canUndo = eventState != null ? eventState.canUndo() : manager.canUndo();
             final boolean canRedo = eventState != null ? eventState.canRedo() : manager.canRedo();
@@ -2379,7 +2408,7 @@ public final class EditorHistorySnapshotProvider implements CubismHistory {
                 final TrackedSwingManager tracked = findOrAddLocked(manager);
                 tracked.dirty = true;
                 return tracked.shadowStack()
-                        .onUndoOrRedo(limit, canUndo, canRedo, undoPresentationName, redoPresentationName);
+                        .onUndoOrRedo(limit, canUndo, canRedo, undoPresentationName, redoPresentationName, pruneDead);
             }
         }
 
@@ -2525,12 +2554,11 @@ public final class EditorHistorySnapshotProvider implements CubismHistory {
         private static final int MAX_UNBOUNDED_SHADOW_EDITS = 256;
 
         private static final class ShadowEntry extends WeakReference<Object> {
-            private final boolean aliveWhenAdded;
+            private final boolean pruneIfDead;
 
-            private ShadowEntry(
-                    final Object referent, final ReferenceQueue<Object> queue, final boolean aliveWhenAdded) {
+            private ShadowEntry(final Object referent, final ReferenceQueue<Object> queue, final boolean pruneIfDead) {
                 super(referent, queue);
-                this.aliveWhenAdded = aliveWhenAdded;
+                this.pruneIfDead = pruneIfDead;
             }
         }
 
@@ -2661,19 +2689,25 @@ public final class EditorHistorySnapshotProvider implements CubismHistory {
                     return;
                 }
             }
-            edits.add(new ShadowEntry(edit, collected, Boolean.TRUE.equals(incomingAlive)));
+            edits.add(new ShadowEntry(edit, collected, !Boolean.FALSE.equals(incomingAlive)));
             cursor = edits.size();
             trimForLimit(limit);
         }
 
-        void onUndo(final int limit) {
+        void onUndo(final int limit, final boolean pruneDead) {
             pruneExpiredIfNeeded();
+            if (pruneDead) {
+                pruneDeadPreviouslyAliveEntries();
+            }
             trimForLimit(limit);
             cursor = computeStepUndo(cursor);
         }
 
-        void onRedo(final int limit) {
+        void onRedo(final int limit, final boolean pruneDead) {
             pruneExpiredIfNeeded();
+            if (pruneDead) {
+                pruneDeadPreviouslyAliveEntries();
+            }
             trimForLimit(limit);
             cursor = computeStepRedo(cursor);
         }
@@ -2683,8 +2717,12 @@ public final class EditorHistorySnapshotProvider implements CubismHistory {
                 final boolean canUndo,
                 final boolean canRedo,
                 final String undoPresentationName,
-                final String redoPresentationName) {
+                final String redoPresentationName,
+                final boolean pruneDead) {
             pruneExpiredIfNeeded();
+            if (pruneDead) {
+                pruneDeadPreviouslyAliveEntries();
+            }
             trimForLimit(limit);
             final int previousCursor = cursor;
             final int candidateCursor = cursor >= edits.size() ? computeStepUndo(cursor) : computeStepRedo(cursor);
@@ -2954,14 +2992,14 @@ public final class EditorHistorySnapshotProvider implements CubismHistory {
         }
 
         private static Boolean resolveIncomingAlive(final Object edit, final SwingUndoBridge.EventState eventState) {
-            if (eventState != null && eventState.editAlive() != null) {
+            if (eventState != null) {
                 return eventState.editAlive();
             }
             return edit instanceof UndoableEdit incoming ? safeIsAlive(incoming) : null;
         }
 
         private static Boolean resolveTailAlive(final UndoableEdit tail, final SwingUndoBridge.EventState eventState) {
-            if (eventState != null && eventState.peer() == tail && eventState.peerAlive() != null) {
+            if (eventState != null && eventState.peer() == tail) {
                 return eventState.peerAlive();
             }
             return safeIsAlive(tail);
@@ -3014,7 +3052,7 @@ public final class EditorHistorySnapshotProvider implements CubismHistory {
                 final ShadowEntry entry = iterator.next();
                 final Object edit = entry.get();
                 if (edit == null
-                        || (entry.aliveWhenAdded
+                        || (entry.pruneIfDead
                                 && edit instanceof UndoableEdit undoableEdit
                                 && Boolean.FALSE.equals(safeIsAlive(undoableEdit)))) {
                     iterator.remove();

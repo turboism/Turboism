@@ -46,6 +46,8 @@ public final class SwingUndoIngress implements AutoCloseable {
 
     private record PendingObservation(HistoryLifecycleEvent.Kind kind, SwingUndoBridge.EventState eventState) {}
 
+    private record DrainedWithState(SwingUndoBridge.DrainedEvent event, SwingUndoBridge.EventState eventState) {}
+
     private final VerifiedMemberResolver swingResolver;
     private final EditorHistorySnapshotProvider snapshotProvider;
     private final NativeEditIngress.Publisher publisher;
@@ -123,10 +125,29 @@ public final class SwingUndoIngress implements AutoCloseable {
         if (closed.get()) {
             return 0;
         }
+        final List<DrainedWithState> batch = new ArrayList<>();
+        final int count = SwingUndoBridge.drainWithState(
+                (event, eventState) -> batch.add(new DrainedWithState(event, eventState)));
+        if (batch.isEmpty()) {
+            return count;
+        }
+        final IdentityHashMap<Object, Integer> lastDestructiveIndex = new IdentityHashMap<>();
+        for (int i = 0; i < batch.size(); i++) {
+            final SwingUndoBridge.DrainedEvent event = batch.get(i).event();
+            final SwingUndoBridge.Operation op = event.operation();
+            if (op == SwingUndoBridge.Operation.ADD_EDIT || op == SwingUndoBridge.Operation.DISCARD_ALL_EDITS) {
+                lastDestructiveIndex.put(event.manager(), i);
+            }
+        }
         final IdentityHashMap<Object, PendingObservation> pendingObservations = new IdentityHashMap<>();
         final List<Object> observationOrder = new ArrayList<>();
-        final int count = SwingUndoBridge.drainWithState(
-                (event, eventState) -> accept(event, eventState, pendingObservations, observationOrder));
+        for (int i = 0; i < batch.size(); i++) {
+            final DrainedWithState item = batch.get(i);
+            final Integer lastDestructive =
+                    lastDestructiveIndex.get(item.event().manager());
+            final boolean safeToPruneDead = lastDestructive == null || lastDestructive <= i;
+            accept(item.event(), item.eventState(), safeToPruneDead, pendingObservations, observationOrder);
+        }
         flushObservations(pendingObservations, observationOrder);
         return count;
     }
@@ -134,13 +155,14 @@ public final class SwingUndoIngress implements AutoCloseable {
     void accept(final SwingUndoBridge.DrainedEvent event) {
         final IdentityHashMap<Object, PendingObservation> pendingObservations = new IdentityHashMap<>(1);
         final List<Object> observationOrder = new ArrayList<>(1);
-        accept(event, null, pendingObservations, observationOrder);
+        accept(event, null, true, pendingObservations, observationOrder);
         flushObservations(pendingObservations, observationOrder);
     }
 
     private void accept(
             final SwingUndoBridge.DrainedEvent event,
             final SwingUndoBridge.EventState eventState,
+            final boolean safeToPruneDead,
             final IdentityHashMap<Object, PendingObservation> pendingObservations,
             final List<Object> observationOrder) {
         drained.increment();
@@ -157,7 +179,7 @@ public final class SwingUndoIngress implements AutoCloseable {
                     acceptAddEdit(manager, event.edit(), eventState, pendingObservations, observationOrder);
                 case UNDO -> {
                     if (standardManager) {
-                        snapshotProvider.recordShadowSwingUndo(manager, eventState);
+                        snapshotProvider.recordShadowSwingUndo(manager, eventState, safeToPruneDead);
                     }
                     queueObservation(
                             manager,
@@ -169,7 +191,7 @@ public final class SwingUndoIngress implements AutoCloseable {
                 }
                 case REDO -> {
                     if (standardManager) {
-                        snapshotProvider.recordShadowSwingRedo(manager, eventState);
+                        snapshotProvider.recordShadowSwingRedo(manager, eventState, safeToPruneDead);
                     }
                     queueObservation(
                             manager,
@@ -179,7 +201,8 @@ public final class SwingUndoIngress implements AutoCloseable {
                             observationOrder);
                     publish(CubismOperation.REDO, CubismOperationOrigin.REDO, Optional.empty(), Optional.empty());
                 }
-                case UNDO_OR_REDO -> acceptUndoOrRedo(manager, standardManager, eventState, pendingObservations);
+                case UNDO_OR_REDO ->
+                    acceptUndoOrRedo(manager, standardManager, eventState, safeToPruneDead, pendingObservations);
                 case DISCARD_ALL_EDITS -> {
                     if (standardManager) {
                         snapshotProvider.recordShadowSwingDiscardAll(manager);
@@ -209,14 +232,18 @@ public final class SwingUndoIngress implements AutoCloseable {
             final Object manager,
             final boolean standardManager,
             final SwingUndoBridge.EventState eventState,
+            final boolean safeToPruneDead,
             final IdentityHashMap<Object, PendingObservation> pendingObservations) {
         final PendingObservation pending = pendingObservations.remove(manager);
-        if (pending != null) {
-            recordPosition(snapshotProvider.observeSwing(manager, swingResolver, pending.kind(), pending.eventState()));
+        if (standardManager && pending != null) {
+            recordPosition(
+                    snapshotProvider.observeSwing(manager, swingResolver, pending.kind(), pending.eventState(), false));
         }
-        final int shadowDelta = standardManager ? snapshotProvider.recordShadowSwingUndoOrRedo(manager, eventState) : 0;
-        final Optional<EditorHistorySnapshotProvider.SwingObservationSummary> observed =
-                snapshotProvider.observeSwing(manager, swingResolver, HistoryLifecycleEvent.Kind.MOVE_TO, eventState);
+        final int shadowDelta = standardManager
+                ? snapshotProvider.recordShadowSwingUndoOrRedo(manager, eventState, safeToPruneDead)
+                : 0;
+        final Optional<EditorHistorySnapshotProvider.SwingObservationSummary> observed = snapshotProvider.observeSwing(
+                manager, swingResolver, HistoryLifecycleEvent.Kind.MOVE_TO, eventState, safeToPruneDead);
         if (observed.isEmpty()) {
             return;
         }
@@ -554,8 +581,8 @@ public final class SwingUndoIngress implements AutoCloseable {
 
     private static boolean isStandardManagerInProgress(
             final Object manager, final SwingUndoBridge.EventState eventState) {
-        if (eventState != null) {
-            return eventState.inProgress();
+        if (eventState != null && !eventState.inProgress()) {
+            return false;
         }
         return !(manager instanceof javax.swing.undo.UndoManager standardManager) || standardManager.isInProgress();
     }
