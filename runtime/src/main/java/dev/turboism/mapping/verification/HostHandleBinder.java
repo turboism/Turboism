@@ -84,6 +84,7 @@ public final class HostHandleBinder {
      * @param alias class alias in the table's {@code classes} block
      * @return the loaded host class
      * @throws HostHandles.HostMemberRefused when the class cannot be loaded
+     * @throws IllegalStateException when the table declares no class entry or candidates for {@code alias}
      */
     public Class<?> loadClass(final String alias) throws HostHandles.HostMemberRefused {
         if (cubismVersion != null) {

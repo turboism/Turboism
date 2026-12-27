@@ -18,9 +18,10 @@ import javax.swing.JComponent;
  * perform the reviewed {@code CHECKCAST} on the receiver and arguments.</p>
  *
  * <p>Resolution is the whole admission test: the constructor either resolves every member the
- * bridge calls or throws {@link HostHandles.HostMemberRefused}, so a constructed access object
- * cannot fail later on a missing member. The reviewed {@code CModelingEditMode_Base} superclass
- * relation is the one structural contract a member lookup cannot see, so it is checked here.</p>
+ * bridge calls or throws {@link dev.turboism.core.reflect.HostHandles.HostMemberRefused}, so a
+ * constructed access object cannot fail later on a missing member. The reviewed
+ * {@code CModelingEditMode_Base} superclass relation is the one structural contract a member
+ * lookup cannot see, so it is checked here.</p>
  */
 final class ParameterRowHostAccess {
 

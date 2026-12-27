@@ -12,7 +12,7 @@ import javax.swing.JComponent;
 import javax.swing.JScrollPane;
 
 /**
- * Resolves reviewed atlas-editor host members once via {@link HostHandles} so runtime callbacks
+ * Resolves reviewed atlas-editor host members once via {@link HostHandleBinder} so runtime callbacks
  * read overlay geometry, drag state, and camera viewports with exact contract verification.
  */
 final class AtlasInteractiveRenderHostAccess {

@@ -2,6 +2,8 @@ package dev.turboism.mapping.verification;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import dev.turboism.adapter.cubism.optimization.modelupdate.ModelUpdateSkipTarget;
+import dev.turboism.adapter.cubism.optimization.modelupdate.incremental.IncrementalUpdateTarget;
 import java.io.IOException;
 import java.io.InputStream;
 import java.lang.invoke.MethodType;
@@ -22,6 +24,7 @@ import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.TreeSet;
 import java.util.jar.JarEntry;
@@ -53,6 +56,30 @@ final class HostTableJarVerifier {
     private static final String PREFIX_KEY_SUFFIX = "Prefix";
     private static final String SIDECAR_KIND_MEMBER = "member";
     private static final String SIDECAR_KIND_EXTERNAL_MEMBER = "external_member";
+
+    /**
+     * Sidecar member entries on shared {@code target-classes} / {@code host-bindings} tables that
+     * are exclusively ASM bytecode-instrumentation targets and have no runtime
+     * {@link HostHandleBinder} counterpart. Any other unmatched sidecar member entry on a shared
+     * table fails closed.
+     */
+    private static final Map<String, Set<String>> TRANSFORMER_ONLY_SHARED_SIDECAR_KEYS = Map.of(
+            "atlas-interactive-render.json",
+            Set.of(
+                    "cameraCanvasField",
+                    "cameraScrollField",
+                    "editLayerShapeRebuildMethod",
+                    "editLayerShapeSetterMethod",
+                    "inspectorIconTimerMethod",
+                    "inspectorSyncMethod",
+                    "inspectorTableSyncMethod",
+                    "robotMoveMethod",
+                    "wheelZoomMethod"),
+            "memory-leak-mitigation.json",
+            Set.of("artMeshAlphaCompMethod", "deformerCloseMethod", "deformerInitFlagField", "partsCloseMethod"),
+            "parts-tree-custom-object.json",
+            Set.of("attachTableMethod", "buildTreeMethod", "inspectorSetSelectionMethod", "tableValueMethod"));
+
     private static final String SIDECAR_KIND_CLASS = "class";
     private static final String SIDECAR_KIND_CLASS_SUFFIX = "class_suffix";
     private static final String SIDECAR_KIND_DESCRIPTOR_FRAGMENT = "descriptor_fragment";
@@ -1233,6 +1260,7 @@ final class HostTableJarVerifier {
                             catalogSymbols,
                             missingByKey);
                 }
+                crossCheckModelUpdateDependencies(tableName, table, version, missingByKey);
             }
         }
 
@@ -1320,6 +1348,7 @@ final class HostTableJarVerifier {
                             catalogSymbols,
                             missingByKey);
                 }
+                crossCheckModelUpdateDependencies(tableName, table, version, missingByKey);
             }
         }
         final List<MissingEntry> missingEntries = new ArrayList<>(missingByKey.size());
@@ -1377,28 +1406,53 @@ final class HostTableJarVerifier {
             final JsonNode catalogSymbols,
             final Map<MissingKey, List<String>> missingByKey) {
         final Map<String, String> resolvedValues = resolveValues(targetTableRoot.get("values"), version);
-        if (resolvedValues.isEmpty()) {
-            return;
-        }
         final Map<String, String> resolvedHostSymbols =
                 hostSymbolsRoot != null ? resolveValues(hostSymbolsRoot.get("values"), version) : Map.of();
+        final Map<String, HostBindingTable.BindingSpec> bindings = bindingTable.bindingsForVersion(version);
+        final Set<String> transformerOnlyKeys = TRANSFORMER_ONLY_SHARED_SIDECAR_KEYS.getOrDefault(tableName, Set.of());
 
-        for (final Map.Entry<String, HostBindingTable.BindingSpec> entry :
-                bindingTable.bindingsForVersion(version).entrySet()) {
-            final String bindingId = entry.getKey();
-            final HostBindingTable.BindingSpec spec = entry.getValue();
-            final String matchedKey = findMatchingSidecarKey(bindingId, sidecarTable);
-            if (matchedKey == null) {
-                continue;
-            }
-            final String sidecarMember = resolvedValues.get(matchedKey);
-            if (sidecarMember == null) {
-                continue;
-            }
-            final ResolvedSidecarBinding sidecarBinding = resolveSidecarBinding(sidecarTable.get(matchedKey), version);
+        // Direction 1 (fail-closed): every canonical sidecar member entry on a shared table must
+        // either match a declarative host-binding (with identical owner, member, and descriptor)
+        // or be explicitly listed as bytecode-transformer-only.
+        final Iterator<Map.Entry<String, JsonNode>> sidecarIt = sidecarTable.fields();
+        while (sidecarIt.hasNext()) {
+            final Map.Entry<String, JsonNode> sidecarEntry = sidecarIt.next();
+            final String sidecarKey = sidecarEntry.getKey();
+            final ResolvedSidecarBinding sidecarBinding = resolveSidecarBinding(sidecarEntry.getValue(), version);
             if (sidecarBinding == null || !SIDECAR_KIND_MEMBER.equals(sidecarBinding.kind())) {
                 continue;
             }
+            final String sidecarMember = resolvedValues.get(sidecarKey);
+            if (sidecarMember == null) {
+                continue;
+            }
+            final String matchedBindingId = findMatchingBindingId(sidecarKey, bindings);
+            if (matchedBindingId == null) {
+                if (!transformerOnlyKeys.contains(sidecarKey)) {
+                    recordMissing(
+                            missingByKey,
+                            tableName,
+                            "sidecar." + sidecarKey,
+                            "<unmatched shared sidecar member: no corresponding binding in host-bindings/"
+                                    + tableName
+                                    + ">",
+                            version);
+                }
+                continue;
+            }
+            if (transformerOnlyKeys.contains(sidecarKey)) {
+                recordMissing(
+                        missingByKey,
+                        tableName,
+                        "sidecar." + sidecarKey,
+                        "<stale transformer-only allowlist entry: matched host-bindings/"
+                                + tableName
+                                + " binding '"
+                                + matchedBindingId
+                                + "'>",
+                        version);
+            }
+            final HostBindingTable.BindingSpec spec = bindings.get(matchedBindingId);
             final Set<String> sidecarOwners = new LinkedHashSet<>();
             for (final String rawOwner : sidecarBinding.owners()) {
                 final String owner =
@@ -1410,10 +1464,44 @@ final class HostTableJarVerifier {
             final String sidecarDescriptor = resolveSidecarDescriptor(sidecarBinding.descriptor(), resolvedValues);
             final boolean ownerMatch = sidecarOwners.contains(spec.owner());
             final boolean memberMatch = sidecarMember.equals(spec.member());
-            final boolean descriptorMatch = sidecarDescriptor == null
-                    || spec.descriptor() == null
-                    || sidecarDescriptor.equals(spec.descriptor());
+            final boolean descriptorMatch = Objects.equals(sidecarDescriptor, spec.descriptor());
             if (!ownerMatch || !memberMatch || !descriptorMatch) {
+                recordMissing(
+                        missingByKey,
+                        tableName,
+                        "bindings." + matchedBindingId,
+                        "<drift vs target-classes/"
+                                + tableName
+                                + " sidecar '"
+                                + sidecarKey
+                                + "': host-binding="
+                                + spec.owner()
+                                + "."
+                                + spec.member()
+                                + (spec.descriptor() != null ? spec.descriptor() : "<null>")
+                                + " vs sidecar="
+                                + sidecarOwners
+                                + "."
+                                + sidecarMember
+                                + (sidecarDescriptor != null ? sidecarDescriptor : "<null>")
+                                + ">",
+                        version);
+            }
+        }
+
+        // Direction 2: if a declarative host-binding corresponds to a sidecar member key that is
+        // absent from target-classes values for this version, fail closed on version-gate drift.
+        for (final Map.Entry<String, HostBindingTable.BindingSpec> entry : bindings.entrySet()) {
+            final String bindingId = entry.getKey();
+            final String matchedKey = findMatchingSidecarKey(bindingId, sidecarTable);
+            if (matchedKey == null) {
+                continue;
+            }
+            final ResolvedSidecarBinding sidecarBinding = resolveSidecarBinding(sidecarTable.get(matchedKey), version);
+            if (sidecarBinding == null || !SIDECAR_KIND_MEMBER.equals(sidecarBinding.kind())) {
+                continue;
+            }
+            if (!resolvedValues.containsKey(matchedKey)) {
                 recordMissing(
                         missingByKey,
                         tableName,
@@ -1422,20 +1510,88 @@ final class HostTableJarVerifier {
                                 + tableName
                                 + " sidecar '"
                                 + matchedKey
-                                + "': host-binding="
-                                + spec.owner()
-                                + "."
-                                + spec.member()
-                                + (spec.descriptor() != null ? spec.descriptor() : "")
-                                + " vs sidecar="
-                                + sidecarOwners
-                                + "."
-                                + sidecarMember
-                                + (sidecarDescriptor != null ? sidecarDescriptor : "")
-                                + ">",
+                                + "': active in host-bindings but absent in target-classes>",
                         version);
             }
         }
+    }
+
+    private static void crossCheckModelUpdateDependencies(
+            final String tableName,
+            final HostBindingTable.Table bindingTable,
+            final String version,
+            final Map<MissingKey, List<String>> missingByKey) {
+        if ("model-update-skip.json".equals(tableName)) {
+            final var targetOpt = ModelUpdateSkipTarget.forReviewedVersion(version);
+            if (targetOpt.isEmpty()) {
+                return;
+            }
+            final Collection<HostBindingTable.BindingSpec> bindings =
+                    bindingTable.bindingsForVersion(version).values();
+            for (final ModelUpdateSkipTarget.Dep dep : targetOpt.get().dependencies()) {
+                final String owner = dep.owner().replace('.', '/');
+                final boolean found = bindings.stream()
+                        .anyMatch(spec -> owner.equals(spec.owner())
+                                && dep.name().equals(spec.member())
+                                && dep.descriptor().equals(spec.descriptor()));
+                if (!found) {
+                    recordMissing(
+                            missingByKey,
+                            tableName,
+                            "modelUpdateSkip.dep",
+                            "<missing ModelUpdateSkipTarget dependency in host-bindings/model-update-skip.json: "
+                                    + owner
+                                    + "."
+                                    + dep.name()
+                                    + dep.descriptor()
+                                    + ">",
+                            version);
+                }
+            }
+        } else if ("incremental-update.json".equals(tableName)) {
+            final var targetOpt = IncrementalUpdateTarget.forReviewedVersion(version);
+            if (targetOpt.isEmpty()) {
+                return;
+            }
+            final Collection<HostBindingTable.BindingSpec> bindings =
+                    bindingTable.bindingsForVersion(version).values();
+            for (final IncrementalUpdateTarget.Dep dep : targetOpt.get().dependencies()) {
+                final String owner = dep.owner().replace('.', '/');
+                final boolean found = bindings.stream()
+                        .anyMatch(spec -> owner.equals(spec.owner())
+                                && dep.name().equals(spec.member())
+                                && dep.descriptor().equals(spec.descriptor()));
+                if (!found) {
+                    recordMissing(
+                            missingByKey,
+                            tableName,
+                            "incrementalUpdate.dep",
+                            "<missing IncrementalUpdateTarget dependency in host-bindings/incremental-update.json: "
+                                    + owner
+                                    + "."
+                                    + dep.name()
+                                    + dep.descriptor()
+                                    + ">",
+                            version);
+                }
+            }
+        }
+    }
+
+    private static String findMatchingBindingId(
+            final String sidecarKey, final Map<String, HostBindingTable.BindingSpec> bindings) {
+        if (bindings.containsKey(sidecarKey)) {
+            return sidecarKey;
+        }
+        for (final String suffix : List.of("Method", "Member", "Field")) {
+            if (sidecarKey.endsWith(suffix) && sidecarKey.length() > suffix.length()) {
+                final String candidate = sidecarKey.substring(0, sidecarKey.length() - suffix.length());
+                if (bindings.containsKey(candidate)) {
+                    return candidate;
+                }
+            }
+        }
+        return null;
     }
 
     private static String findMatchingSidecarKey(final String bindingId, final JsonNode sidecarTable) {

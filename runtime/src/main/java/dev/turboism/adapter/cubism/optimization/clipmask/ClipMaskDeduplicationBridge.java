@@ -3,7 +3,6 @@ package dev.turboism.adapter.cubism.optimization.clipmask;
 import dev.turboism.adapter.cubism.optimization.HashMix64;
 import dev.turboism.core.reflect.HostHandles;
 import dev.turboism.core.reflect.HostSlotRegistry;
-import dev.turboism.core.reflect.ReflectAccess;
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.mapping.verification.HostHandleBinder;
 import java.lang.invoke.MethodHandle;
@@ -223,13 +222,13 @@ public final class ClipMaskDeduplicationBridge implements AutoCloseable {
         renderSystemLease = binder.field("renderSystemLease");
 
         clippingType = binder.loadClass("clipping");
-        getValidMasks = bindOrReflect(binder, clippingType, "clippingValidMasks", "getClippingVaildMasks", objectUnary);
-        isRemove = bindOrReflect(binder, clippingType, "clippingIsRemove", "isRemove", booleanUnary);
-        getInvert = bindOrReflect(binder, clippingType, "clippingGetInvert", "getInvert", booleanUnary);
+        getValidMasks = binder.virtual(clippingType, "clippingValidMasks", objectUnary);
+        isRemove = binder.virtual(clippingType, "clippingIsRemove", booleanUnary);
+        getInvert = binder.virtual(clippingType, "clippingGetInvert", booleanUnary);
 
         final Class<?> rendererClass = binder.loadClass("renderer");
-        getEntity = bindOrReflect(binder, rendererClass, "rendererGetEntity", "getEntity", objectUnary);
-        getCurMaterial = bindOrReflect(binder, rendererClass, "rendererGetCurMaterial", "getCurMaterial", objectUnary);
+        getEntity = binder.virtual(rendererClass, "rendererGetEntity", objectUnary);
+        getCurMaterial = binder.virtual(rendererClass, "rendererGetCurMaterial", objectUnary);
 
         final Class<?> entityClass = binder.loadClass("entity");
         final MethodHandle boundComponents = binder.optionalVirtual(entityClass, "entityGetComponents", objectUnary);
@@ -266,11 +265,11 @@ public final class ClipMaskDeduplicationBridge implements AutoCloseable {
         zeroOffsetVector = open(gVector2Constructor, 0.0f, 0.0f);
 
         final Class<?> leaseClass = renderSystemLease.type();
-        getRenderTexture = bindOrReflect(binder, leaseClass, "leaseGetRenderTexture", "getRenderTexture", objectUnary);
+        getRenderTexture = binder.virtual(leaseClass, "leaseGetRenderTexture", objectUnary);
 
         final Class<?> textureClass = binder.loadClass("renderTexture");
-        getTextureWidth = bindOrReflect(binder, textureClass, "textureGetWidth", "getWidth", intUnary);
-        getTextureHeight = bindOrReflect(binder, textureClass, "textureGetHeight", "getHeight", intUnary);
+        getTextureWidth = binder.virtual(textureClass, "textureGetWidth", intUnary);
+        getTextureHeight = binder.virtual(textureClass, "textureGetHeight", intUnary);
 
         try {
             poolInstance = binder.field("poolInstance").get(null);
@@ -278,28 +277,7 @@ public final class ClipMaskDeduplicationBridge implements AutoCloseable {
             FatalErrors.rethrowIfFatal(failure);
             throw new ReflectiveOperationException("mask lease pool unavailable", failure);
         }
-        final Class<?> poolClass = binder.loadClass("pool");
-        final MethodHandle boundPoolRelease =
-                binder.optionalVirtual("poolRelease", MethodType.methodType(void.class, Object.class, Object.class));
-        poolRelease = boundPoolRelease != null
-                ? boundPoolRelease
-                : HostHandles.virtual(
-                        ReflectAccess.publicMethod(poolClass, "release", leaseClass),
-                        MethodType.methodType(void.class, Object.class, Object.class));
-    }
-
-    private static MethodHandle bindOrReflect(
-            final HostHandleBinder binder,
-            final Class<?> owner,
-            final String bindingId,
-            final String fallbackName,
-            final MethodType shape)
-            throws ReflectiveOperationException {
-        final MethodHandle bound = binder.optionalVirtual(owner, bindingId, shape);
-        if (bound != null) {
-            return bound;
-        }
-        return HostHandles.virtual(ReflectAccess.publicMethod(owner, fallbackName), shape);
+        poolRelease = binder.virtual("poolRelease", MethodType.methodType(void.class, Object.class, Object.class));
     }
 
     /**

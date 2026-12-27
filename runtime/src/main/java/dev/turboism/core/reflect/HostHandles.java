@@ -39,13 +39,15 @@ import java.util.Objects;
  * wrapper type the host may narrow, a helper declared with two overloads across the reviewed
  * families). The member is bound exactly as discovered; only the unreflection is shared.</p>
  *
- * <p>{@link #field(Class, String)} is the field half of the policy and, on purpose, the one tolerant
- * corner: a field is not a method. Its getter and setter resolve independently because the JVM
- * refuses a setter for a {@code final} field while its getter stays usable, the field type is only
- * known after the field is found, and a field whose module does not open it keeps the reflective
- * read/write path through {@link ReflectAccess#open(java.lang.reflect.AccessibleObject)} — that is
- * the behaviour both clipping-mask bridges already ship. Its only refusals are
- * {@link Refusal#MEMBER_ABSENT} and {@link Refusal#OWNER_UNLOADABLE}.</p>
+ * <p>{@link #field(Class, String)} and {@link #field(Class, String, String)} are the field half of
+ * the policy and, on purpose, the one tolerant corner: a field is not a method. Its getter and
+ * setter resolve independently because the JVM refuses a setter for a {@code final} field while its
+ * getter stays usable, an untyped lookup discovers the field type after lookup, and a field whose
+ * module does not open it keeps the reflective read/write path through
+ * {@link ReflectAccess#open(java.lang.reflect.AccessibleObject)} — that is the behaviour both
+ * clipping-mask bridges already ship. Its refusals are {@link Refusal#MEMBER_ABSENT},
+ * {@link Refusal#SHAPE_MISMATCH} (when a typed lookup finds a same-named field with a different
+ * descriptor), and {@link Refusal#OWNER_UNLOADABLE}.</p>
  */
 public final class HostHandles {
 
@@ -423,20 +425,21 @@ public final class HostHandles {
         if (descriptor == null) {
             return field(owner, name);
         }
-        final HostField found = field(owner, name);
-        if (found.type().descriptorString().equals(descriptor)) {
-            return found;
-        }
         try {
             return field(findField(owner, name, descriptor));
         } catch (final HostMemberRefused absent) {
-            throw new HostMemberRefused(
-                    Refusal.SHAPE_MISMATCH,
-                    declaration(owner, name, descriptor)
-                            + " (actual "
-                            + found.type().descriptorString()
-                            + ")",
-                    absent);
+            try {
+                final Field declared = MethodHandleCache.declaredFieldUp(owner, name);
+                throw new HostMemberRefused(
+                        Refusal.SHAPE_MISMATCH,
+                        declaration(owner, name, descriptor)
+                                + " (actual "
+                                + declared.getType().descriptorString()
+                                + ")",
+                        absent);
+            } catch (final NoSuchFieldException reallyAbsent) {
+                throw absent;
+            }
         }
     }
 

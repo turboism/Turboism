@@ -210,36 +210,44 @@ final class HostBindingTableTest {
 
     @Test
     void rejectsZeroVersionNonOptionalEntries() {
-        assertThrows(IllegalStateException.class, () -> HostBindingTable.parseForTest("empty-class", """
+        final IllegalStateException emptyClass =
+                assertThrows(IllegalStateException.class, () -> HostBindingTable.parseForTest("empty-class", """
                         {
                           "format": "turboism.host-bindings/v1",
                           "schemaVersion": 1,
+                          "supportedSince": "5.3.00",
                           "classes": {
                             "a": {
                               "default": "com/example/A",
-                              "supportedSince": "5.3.00",
-                              "supportedUntil": "5.1.00"
+                              "supportedUntil": "5.2.03"
                             }
                           }
                         }
                         """));
-        assertThrows(IllegalStateException.class, () -> HostBindingTable.parseForTest("empty-descriptor", """
+        assertTrue(emptyClass.getMessage().contains("resolved to zero versions"), emptyClass.getMessage());
+
+        final IllegalStateException emptyDescriptor =
+                assertThrows(IllegalStateException.class, () -> HostBindingTable.parseForTest("empty-descriptor", """
                         {
                           "format": "turboism.host-bindings/v1",
                           "schemaVersion": 1,
+                          "supportedSince": "5.3.00",
                           "descriptors": {
                             "d": {
                               "default": "()V",
-                              "supportedSince": "5.3.00",
-                              "supportedUntil": "5.1.00"
+                              "supportedUntil": "5.2.03"
                             }
                           }
                         }
                         """));
-        assertThrows(IllegalStateException.class, () -> HostBindingTable.parseForTest("empty-binding", """
+        assertTrue(emptyDescriptor.getMessage().contains("resolved to zero versions"), emptyDescriptor.getMessage());
+
+        final IllegalStateException emptyBinding =
+                assertThrows(IllegalStateException.class, () -> HostBindingTable.parseForTest("empty-binding", """
                         {
                           "format": "turboism.host-bindings/v1",
                           "schemaVersion": 1,
+                          "supportedSince": "5.3.00",
                           "classes": { "a": "com/example/A" },
                           "bindings": {
                             "b": {
@@ -247,12 +255,12 @@ final class HostBindingTableTest {
                               "kind": "virtual",
                               "member": "m",
                               "descriptor": "()V",
-                              "supportedSince": "5.3.00",
-                              "supportedUntil": "5.1.00"
+                              "supportedUntil": "5.2.03"
                             }
                           }
                         }
                         """));
+        assertTrue(emptyBinding.getMessage().contains("resolved to zero versions"), emptyBinding.getMessage());
     }
 
     @Test
