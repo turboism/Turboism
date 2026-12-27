@@ -1,8 +1,12 @@
 package dev.turboism.exportsettings;
 
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
@@ -176,6 +180,19 @@ final class Moc3Binary {
 
     /** Parses and validates a MOC3 byte payload; throws {@link IllegalArgumentException} when malformed. */
     static Moc3Binary parse(final byte[] raw) {
+        return parseInternal(raw, true);
+    }
+
+    /**
+     * Parses and validates a caller-owned MOC3 byte payload without cloning.
+     *
+     * <p>Callers must relinquish all references to {@code owned} after invocation.</p>
+     */
+    static Moc3Binary wrapOwned(final byte[] owned) {
+        return parseInternal(owned, false);
+    }
+
+    private static Moc3Binary parseInternal(final byte[] raw, final boolean copy) {
         Objects.requireNonNull(raw, "raw");
         if (raw.length < HEADER_SIZE_BYTES + INT_BYTES) {
             throw new IllegalArgumentException("moc3 payload shorter than header");
@@ -233,7 +250,7 @@ final class Moc3Binary {
         if (sectionSize(offsets, raw.length, SEC_CANVAS_INFO) < CANVAS_MIN_BYTES) {
             throw new IllegalArgumentException("moc3 canvas section truncated");
         }
-        return new Moc3Binary(raw.clone(), version, order, offsets, counts);
+        return new Moc3Binary(copy ? raw.clone() : raw, version, order, offsets, counts);
     }
 
     /** Returns true when {@code raw} begins with the 4-byte {@code MOC3} magic header. */
@@ -249,6 +266,21 @@ final class Moc3Binary {
     /** Returns an immutable copy of the current binary bytes. */
     byte[] toBytes() {
         return bytes.clone();
+    }
+
+    /** Returns the binary byte length without cloning the backing array. */
+    int byteLength() {
+        return bytes.length;
+    }
+
+    /** Writes the leading {@code length} header bytes into {@code out} without cloning the whole file. */
+    void writeHeaderTableTo(final ByteArrayOutputStream out, final int length) {
+        out.write(bytes, 0, length);
+    }
+
+    /** Writes the current binary directly to {@code path} without allocating an intermediate clone. */
+    void writeTo(final Path path) throws IOException {
+        Files.write(path, bytes);
     }
 
     int version() {

@@ -1,0 +1,61 @@
+{
+  "format": "turboism.media-export-contracts/v1",
+  "schemaVersion": 1,
+  "profiles": [ {
+    "versions": "5.0.00..5.1.03",
+    "renderContext": {
+      "hasExtraBooleanArg": false
+    },
+    "gifExport": {
+      "parameterCount": 19,
+      "hasExtraBooleanArg": false,
+      "appCtrlArgIndex": 0,
+      "sceneDocArgIndex": 1,
+      "startFrameArgIndex": 2,
+      "endFrameArgIndex": 3,
+      "canvasArgIndex": 4,
+      "widthArgIndex": 5,
+      "heightArgIndex": 6,
+      "roundedFpsArgIndex": 7,
+      "outputFileArgIndex": 8,
+      "loopCountArgIndex": 9,
+      "qualityArgIndex": 11,
+      "falseFlagArgIndices": [ 10, 12, 13 ],
+      "transparentBackgroundArgIndex": 14,
+      "transparentBackgroundLocalSlot": 14,
+      "fpsArgIndex": 15,
+      "progressMonitorArgIndex": 16,
+      "progressMonitorLocalSlot": 17,
+      "firstListArgIndex": 17,
+      "secondListArgIndex": 18
+    }
+  }, {
+    "versions": "5.2.00..5.3.05",
+    "renderContext": {
+      "hasExtraBooleanArg": true
+    },
+    "gifExport": {
+      "parameterCount": 20,
+      "hasExtraBooleanArg": true,
+      "appCtrlArgIndex": 0,
+      "sceneDocArgIndex": 1,
+      "startFrameArgIndex": 2,
+      "endFrameArgIndex": 3,
+      "canvasArgIndex": 4,
+      "widthArgIndex": 5,
+      "heightArgIndex": 6,
+      "roundedFpsArgIndex": 7,
+      "outputFileArgIndex": 8,
+      "loopCountArgIndex": 9,
+      "qualityArgIndex": 11,
+      "falseFlagArgIndices": [ 10, 12, 13, 14 ],
+      "transparentBackgroundArgIndex": 15,
+      "transparentBackgroundLocalSlot": 15,
+      "fpsArgIndex": 16,
+      "progressMonitorArgIndex": 17,
+      "progressMonitorLocalSlot": 18,
+      "firstListArgIndex": 18,
+      "secondListArgIndex": 19
+    }
+  } ]
+}

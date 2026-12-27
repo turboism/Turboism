@@ -25,6 +25,8 @@ import java.awt.BorderLayout;
 import java.awt.Component;
 import java.awt.Container;
 import java.io.File;
+import java.lang.ref.ReferenceQueue;
+import java.lang.ref.WeakReference;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -812,6 +814,31 @@ class RuntimeExportSettingsAuthorityTest {
         } finally {
             scheduler.shutdown();
         }
+    }
+
+    @Test
+    void tombstonedDialogOwnerRemainsCollectibleWhileLiveTombstoneStillVetoes() throws Exception {
+        final TestContext context =
+                new TestContext((selected, documentId, modelId) -> ExportSettingsDecision.reject("export.blocked"));
+        final RuntimeExportSettingsAuthority authority = context.authority();
+        authority.hostGeneration(7L);
+
+        final ReferenceQueue<Object> queue = new ReferenceQueue<>();
+        Object owner = new Object();
+        final WeakReference<Object> ownerRef = new WeakReference<>(owner, queue);
+        final JPanel container = dialogContent();
+        assertNullResult(authority.attach(owner, container));
+        checkbox(container, "Localized protect").setSelected(true);
+        assertSame(Boolean.FALSE, authority.decide(owner));
+        flushEdt();
+        assertSame(Boolean.FALSE, authority.decide(owner), "live tombstoned dialog must remain vetoed");
+
+        owner = null;
+        for (int attempt = 0; attempt < 20 && ownerRef.get() != null; attempt++) {
+            System.gc();
+            queue.remove(50L);
+        }
+        assertNull(ownerRef.get(), "tombstoned dialog owner must not be strongly pinned by invalidDialogs");
     }
 
     private static JButton findButtonByName(final Container container, final String name) {

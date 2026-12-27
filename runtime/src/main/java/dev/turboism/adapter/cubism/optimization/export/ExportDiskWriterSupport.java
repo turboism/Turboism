@@ -8,6 +8,7 @@ import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.lang.reflect.Method;
 import java.nio.file.Files;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -59,6 +60,8 @@ public final class ExportDiskWriterSupport {
 
     /** Thread-name prefix of the writer lane. */
     private static final String WORKER_PREFIX = "export-disk-writer";
+
+    private static final Duration WORKER_IDLE_KEEP_ALIVE = Duration.ofSeconds(30L);
 
     private static final int SINGLE_THREAD = 1;
 
@@ -276,9 +279,10 @@ public final class ExportDiskWriterSupport {
         final int workers = Math.min(
                 MAX_PARALLEL_WORKERS,
                 Math.max(SINGLE_THREAD, Runtime.getRuntime().availableProcessors()));
-        return RuntimeThreads.fixedLane(
+        return RuntimeThreads.boundedElasticLane(
                 workers,
                 WORKER_QUEUE_CAPACITY,
+                WORKER_IDLE_KEEP_ALIVE,
                 RuntimeThreads.daemonThreads(
                         WORKER_PREFIX, RuntimeThreads.contextClassLoader(ExportDiskWriterSupport.class)));
     }

@@ -1,10 +1,9 @@
 package dev.turboism.adapter.cubism.optimization.export;
 
+import dev.turboism.adapter.cubism.optimization.FastPngEncoder;
 import dev.turboism.core.reflect.ReflectAccess;
 import dev.turboism.core.runtime.work.FatalErrors;
 import java.awt.image.BufferedImage;
-import java.awt.image.DataBuffer;
-import java.awt.image.DataBufferInt;
 import java.lang.reflect.Method;
 import java.util.Arrays;
 import java.util.stream.IntStream;
@@ -21,6 +20,7 @@ public final class EdgeExtendFastOp {
     private static final int TRANSPARENT_GREY_RGB = 0x00808080;
     private static final short SHORT_MAX_DIST = Short.MAX_VALUE;
     private static final int ALPHA_OPAQUE = 255;
+    private static final int REQUIRED_ARGB_BANDS = 4;
     private static final int MIN_DIMENSION = 2;
     private static final int INITIAL_SEED_ALPHA = 1;
     private static final int STEP_ALPHA_OFFSET = 2;
@@ -95,10 +95,8 @@ public final class EdgeExtendFastOp {
         if (interruptTarget != null && interruptTarget.isInterrupted()) {
             return false;
         }
-        if (image == null) {
-            return false;
-        }
-        if (image.getType() != BufferedImage.TYPE_INT_ARGB || image.getRaster().getNumBands() != 4) {
+        final int[] pixels = FastPngEncoder.extractIntArgbData(image);
+        if (pixels == null || image.getRaster().getNumBands() != REQUIRED_ARGB_BANDS) {
             return false;
         }
         if (alphaThreshold >= ALPHA_OPAQUE) {
@@ -112,63 +110,106 @@ public final class EdgeExtendFastOp {
         if (Math.max(width, height) >= SHORT_MAX_DIST) {
             return false;
         }
-        final DataBuffer buffer = image.getRaster().getDataBuffer();
-        if (!(buffer instanceof DataBufferInt intBuf) || intBuf.getNumBanks() != 1 || intBuf.getOffset() != 0) {
+        if (!extendEdgeColorPixels(pixels, width, height, alphaThreshold, progress, allowParallel, checkInterrupt)) {
             return false;
         }
-        final int[] pixels = intBuf.getData();
-        final int pixelCount = width * height;
-        if (pixels.length < pixelCount) {
+        image.flush();
+        return true;
+    }
+
+    /**
+     * Extends opaque edge RGB colors directly on a packed {@code 0xAARRGGBB} pixel buffer.
+     *
+     * @param pixels target ARGB pixel buffer modified in place
+     * @param width image width in pixels
+     * @param height image height in pixels
+     * @param alphaThreshold minimum alpha threshold exclusive to act as a seed pixel
+     * @param progress optional Kotlin {@code Function2<Integer, String, Unit>} callback
+     * @param allowParallel {@code true} to allow parallel row/column sweeps on the common pool
+     * @param checkInterrupt {@code true} to abort early when the calling thread is interrupted
+     * @return {@code true} if handled directly, {@code false} if fallback is needed or interrupted
+     */
+    public static boolean extendEdgeColorPixels(
+            final int[] pixels,
+            final int width,
+            final int height,
+            final int alphaThreshold,
+            final Object progress,
+            final boolean allowParallel,
+            final boolean checkInterrupt) {
+        final Thread interruptTarget = checkInterrupt ? Thread.currentThread() : null;
+        if (interruptTarget != null && interruptTarget.isInterrupted()) {
             return false;
         }
+        if (pixels == null) {
+            return false;
+        }
+        if (alphaThreshold >= ALPHA_OPAQUE) {
+            return true;
+        }
+        if (width < MIN_DIMENSION || height < MIN_DIMENSION) {
+            return true;
+        }
+        if (Math.max(width, height) >= SHORT_MAX_DIST) {
+            return false;
+        }
+        final long expectedPixels = (long) width * height;
+        if (expectedPixels > Integer.MAX_VALUE || pixels.length < (int) expectedPixels) {
+            return false;
+        }
+        final int pixelCount = (int) expectedPixels;
 
         reportProgress(progress, 0, MSG_READ_PIXELS);
         reportProgress(progress, 0, MSG_FILL_TRANSPARENT);
         reportProgress(progress, 0, MSG_BACKUP_ALPHA);
 
         final byte[] origAlpha = new byte[pixelCount];
-        final short[] dist = new short[pixelCount];
         final boolean[] rowIncomplete = new boolean[height];
-        final int strips = (width + COL_STRIP_WIDTH - 1) / COL_STRIP_WIDTH;
-        final boolean[] colStripIncomplete = new boolean[strips];
-        Arrays.fill(colStripIncomplete, true);
         prepareWorkingPixels(
                 pixels, origAlpha, rowIncomplete, width, height, alphaThreshold, allowParallel, interruptTarget);
         if (interruptTarget != null && interruptTarget.isInterrupted()) {
             return false;
         }
 
-        final int steps = (int) (Math.log(Math.max(width, height)) / Math.log(STEP_GROWTH_BASE));
-        double stepFloat = 1.0d;
-        for (int step = 0; step < steps; step++) {
-            if (interruptTarget != null && interruptTarget.isInterrupted()) {
-                return false;
-            }
-            final int maxDist = (int) stepFloat;
-            if (progress != null) {
-                reportProgress(progress, (step * PERCENT_SCALE) / steps, MSG_SPREAD_PREFIX + maxDist);
-            }
-            final int writeAlpha = step + STEP_ALPHA_OFFSET;
-            if (!runPropagationPass(
-                    pixels,
-                    dist,
-                    rowIncomplete,
-                    colStripIncomplete,
-                    width,
-                    height,
-                    maxDist,
-                    writeAlpha,
-                    allowParallel,
-                    interruptTarget)) {
+        // Defer the distance grid allocation until at least one row requires edge propagation.
+        if (hasIncompleteRow(rowIncomplete)) {
+            final short[] dist = new short[pixelCount];
+            final int strips = (width + COL_STRIP_WIDTH - 1) / COL_STRIP_WIDTH;
+            final boolean[] colStripIncomplete = new boolean[strips];
+            Arrays.fill(colStripIncomplete, true);
+
+            final int steps = (int) (Math.log(Math.max(width, height)) / Math.log(STEP_GROWTH_BASE));
+            double stepFloat = 1.0d;
+            for (int step = 0; step < steps; step++) {
                 if (interruptTarget != null && interruptTarget.isInterrupted()) {
                     return false;
                 }
-                break;
+                final int maxDist = (int) stepFloat;
+                if (progress != null) {
+                    reportProgress(progress, (step * PERCENT_SCALE) / steps, MSG_SPREAD_PREFIX + maxDist);
+                }
+                final int writeAlpha = step + STEP_ALPHA_OFFSET;
+                if (!runPropagationPass(
+                        pixels,
+                        dist,
+                        rowIncomplete,
+                        colStripIncomplete,
+                        width,
+                        height,
+                        maxDist,
+                        writeAlpha,
+                        allowParallel,
+                        interruptTarget)) {
+                    if (interruptTarget != null && interruptTarget.isInterrupted()) {
+                        return false;
+                    }
+                    break;
+                }
+                stepFloat *= STEP_GROWTH_BASE;
             }
-            stepFloat *= STEP_GROWTH_BASE;
-        }
-        if (interruptTarget != null && interruptTarget.isInterrupted()) {
-            return false;
+            if (interruptTarget != null && interruptTarget.isInterrupted()) {
+                return false;
+            }
         }
 
         reportProgress(progress, PERCENT_SCALE, MSG_RESTORE_ALPHA);
@@ -177,9 +218,17 @@ public final class EdgeExtendFastOp {
             return false;
         }
         reportProgress(progress, PERCENT_SCALE, MSG_WRITE_PIXELS);
-        image.flush();
         reportProgress(progress, PERCENT_SCALE, MSG_COMPLETE);
         return true;
+    }
+
+    private static boolean hasIncompleteRow(final boolean[] rowIncomplete) {
+        for (final boolean incomplete : rowIncomplete) {
+            if (incomplete) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private static void prepareWorkingPixels(

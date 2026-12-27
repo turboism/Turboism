@@ -4,8 +4,8 @@ import dev.turboism.sdk.cubism.textureatlas.TextureAtlasLayoutConstraints;
 import dev.turboism.sdk.cubism.textureatlas.TextureAtlasLayoutItem;
 import dev.turboism.sdk.cubism.textureatlas.TextureAtlasLayoutPlan;
 import dev.turboism.sdk.cubism.textureatlas.TextureAtlasPlacement;
-import java.math.BigInteger;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -15,8 +15,27 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 
-/** Deterministic single-page MaxRects planner using Best Short Side Fit. */
+/**
+ * Deterministic MaxRects planner using Best Short Side Fit (BSSF).
+ *
+ * <p>Multi-page planning searches across a fixed set of deterministic candidate item orderings
+ * using branch-and-bound with an area lower bound, cross-depth memoization, and a deterministic
+ * post-feasible node expansion cutoff ({@code 64} expanded nodes).
+ *
+ * <p><strong>Feasibility vs. page-count optimality:</strong> The node expansion cutoff is inactive
+ * until at least one feasible layout within {@link TextureAtlasLayoutConstraints#maxPages()} has
+ * been found, so exact page-budget feasibility is preserved (the planner will not report a false
+ * {@link TextureAtlasPackingException.Reason#PAGE_BUDGET_EXHAUSTED} failure when a feasible layout
+ * exists in the candidate search space). Once a feasible layout is found, reaching the
+ * post-feasible cutoff stops further exploration deterministically (without memoizing truncated
+ * subproblems). Consequently, searches that stay within the cutoff (or match the area lower bound)
+ * achieve the minimum page count over the candidate orderings, whereas larger multi-page searches
+ * that reach the post-feasible cutoff trade strict global page-count optimality for bounded runtime
+ * while remaining deterministic and respecting the configured page budget.
+ */
 public final class MaxRectsBssfTextureAtlasPlanner {
+
+    private static final int MAX_EXPANDED_NODES_AFTER_FEASIBLE = 64;
 
     private static final Comparator<TextureAtlasLayoutItem> ID_ORDER =
             Comparator.comparing(TextureAtlasLayoutItem::textureId);
@@ -51,8 +70,9 @@ public final class MaxRectsBssfTextureAtlasPlanner {
 
     /**
      * Plans a layout with Best Short Side Fit over several candidate item orderings, keeping the
-     * best result. The outcome is deterministic and independent of {@code parallel}: placements are
-     * ordered by page, then y, then x, then texture ID.
+     * best feasible layout found (subject to the post-feasible multi-page search cutoff documented
+     * on this class). The outcome is deterministic and independent of {@code parallel}: placements
+     * are ordered by page, then y, then x, then texture ID.
      *
      * @param items textures to place; the list is copied, so the caller's list is not mutated
      * @param constraints page size, page budget, and item padding to respect
@@ -79,14 +99,14 @@ public final class MaxRectsBssfTextureAtlasPlanner {
 
         final List<TextureAtlasLayoutItem> inputs = new ArrayList<>(List.copyOf(items));
         rejectDuplicateIds(inputs);
-        final List<PreparedItem> prepared = new ArrayList<>(prepare(inputs, constraints.itemPadding()));
-        if (prepared.isEmpty()) {
+        if (inputs.isEmpty()) {
             return new PlanWithMetrics(
                     new TextureAtlasLayoutPlan(constraints.pageWidth(), constraints.pageHeight(), 1, List.of()),
                     SearchMetrics.EMPTY);
         }
 
-        prepared.sort(Comparator.comparing(PreparedItem::item, ID_ORDER));
+        inputs.sort(ID_ORDER);
+        final List<PreparedItem> prepared = prepare(inputs, constraints.itemPadding());
         final long usableWidth = (long) constraints.pageWidth() - 2L * constraints.edgeMargin();
         final long usableHeight = (long) constraints.pageHeight() - 2L * constraints.edgeMargin();
         for (PreparedItem item : prepared) {
@@ -99,9 +119,13 @@ public final class MaxRectsBssfTextureAtlasPlanner {
             }
         }
         final long usableArea = usableWidth * usableHeight;
+        final int wordCount = ItemMask.wordCount(prepared.size());
+        final ItemMask rootMask = ItemMask.all(prepared.size());
         final SearchMetricsCounter metrics = new SearchMetricsCounter();
         final SearchResult result = search(
-                List.copyOf(prepared),
+                prepared,
+                rootMask,
+                wordCount,
                 constraints,
                 usableArea,
                 0,
@@ -123,21 +147,24 @@ public final class MaxRectsBssfTextureAtlasPlanner {
 
     private static SearchResult search(
             final List<PreparedItem> remaining,
+            final ItemMask remainingMask,
+            final int wordCount,
             final TextureAtlasLayoutConstraints constraints,
             final long usableArea,
             final int pageIndex,
             final int pageBudget,
-            final Map<SearchKey, MemoEntry> memo,
+            final Map<ItemMask, MemoEntry> memo,
             final boolean parallel,
             final SearchMetricsCounter metrics) {
-        if (remaining.isEmpty()) return new SearchResult(0, List.of());
-        if (pageBudget < 1 || minPagesByArea(remaining, usableArea) > pageBudget) {
+        if (remaining.isEmpty()) {
+            return new SearchResult(0, List.of());
+        }
+        final int minPages = minPagesByArea(remaining, usableArea);
+        if (pageBudget < 1 || minPages > pageBudget) {
             metrics.prunedBranches++;
             return null;
         }
-        final SearchKey key = new SearchKey(
-                remaining.stream().map(item -> item.item().textureId()).toList());
-        final MemoEntry cached = memo.get(key);
+        final MemoEntry cached = memo.get(remainingMask);
         if (cached != null) {
             if (cached.exact() != null) {
                 metrics.memoExactHits++;
@@ -154,50 +181,94 @@ public final class MaxRectsBssfTextureAtlasPlanner {
                 return null;
             }
         }
+        if (metrics.isNodeCapReached()) {
+            metrics.nodeCapTruncated = true;
+            metrics.prunedBranches++;
+            return null;
+        }
 
         metrics.expandedNodes++;
         int localBudget = pageBudget;
         SearchResult best = null;
-        for (CandidatePlan page : pageCandidates(remaining, constraints, parallel)) {
-            final Set<String> placedIds = page.plan().placements().stream()
-                    .map(TextureAtlasPlacement::textureId)
-                    .collect(java.util.stream.Collectors.toSet());
-            final List<PreparedItem> next = remaining.stream()
-                    .filter(item -> !placedIds.contains(item.item().textureId()))
-                    .toList();
-            if (next.isEmpty()) {
+        final List<CandidatePlan> candidates = pageCandidates(remaining, wordCount, constraints, parallel);
+        for (int candidateIndex = 0; candidateIndex < candidates.size(); candidateIndex++) {
+            if (metrics.nodeCapTruncated) {
+                metrics.prunedBranches += candidates.size() - candidateIndex;
+                break;
+            }
+            final CandidatePlan page = candidates.get(candidateIndex);
+            final ItemMask placedMask = page.placedMask();
+            final int nextCount = remaining.size() - page.plan().placements().size();
+            if (nextCount == 0) {
                 final SearchResult candidate = new SearchResult(1, page.plan().placements());
-                if (best == null || SearchResult.ORDER.compare(candidate, best) < 0) {
+                if (best == null || candidate.pageCount() < best.pageCount()) {
                     best = candidate;
-                    localBudget = Math.min(localBudget, best.pageCount());
+                    metrics.feasibleFound = true;
+                    localBudget = Math.min(localBudget, best.pageCount() - 1);
+                    if (best.pageCount() <= minPages || localBudget < minPages) {
+                        metrics.prunedBranches += candidates.size() - candidateIndex - 1;
+                        break;
+                    }
                 }
                 continue;
             }
             final int tailBudget = localBudget - 1;
-            if (tailBudget < 1 || minPagesByArea(next, usableArea) > tailBudget) {
+            if (tailBudget < 1) {
                 metrics.prunedBranches++;
                 continue;
             }
-            final SearchResult tail =
-                    search(next, constraints, usableArea, pageIndex + 1, tailBudget, memo, parallel, metrics);
-            if (tail == null) continue;
-            final List<TextureAtlasPlacement> combined = new ArrayList<>(
-                    page.plan().placements().size() + tail.placements().size());
-            combined.addAll(page.plan().placements());
-            for (TextureAtlasPlacement placement : tail.placements()) {
-                combined.add(shiftPage(placement, 1));
+            final List<PreparedItem> next = new ArrayList<>(nextCount);
+            for (int index = 0; index < remaining.size(); index++) {
+                final PreparedItem item = remaining.get(index);
+                if (!placedMask.get(item.index())) {
+                    next.add(item);
+                }
+            }
+            if (minPagesByArea(next, usableArea) > tailBudget) {
+                metrics.prunedBranches++;
+                continue;
+            }
+            final ItemMask nextMask = remainingMask.andNot(placedMask);
+            final SearchResult tail = search(
+                    next,
+                    nextMask,
+                    wordCount,
+                    constraints,
+                    usableArea,
+                    pageIndex + 1,
+                    tailBudget,
+                    memo,
+                    parallel,
+                    metrics);
+            if (tail == null) {
+                continue;
+            }
+            final List<TextureAtlasPlacement> pagePlacements = page.plan().placements();
+            final List<TextureAtlasPlacement> tailPlacements = tail.placements();
+            final List<TextureAtlasPlacement> combined = new ArrayList<>(pagePlacements.size() + tailPlacements.size());
+            combined.addAll(pagePlacements);
+            for (int index = 0; index < tailPlacements.size(); index++) {
+                combined.add(shiftPage(tailPlacements.get(index), 1));
             }
             final SearchResult candidate = new SearchResult(1 + tail.pageCount(), List.copyOf(combined));
-            if (best == null || SearchResult.ORDER.compare(candidate, best) < 0) {
+            if (best == null || candidate.pageCount() < best.pageCount()) {
                 best = candidate;
-                localBudget = Math.min(localBudget, best.pageCount());
+                metrics.feasibleFound = true;
+                localBudget = Math.min(localBudget, best.pageCount() - 1);
+                if (best.pageCount() <= minPages || localBudget < minPages) {
+                    metrics.prunedBranches += candidates.size() - candidateIndex - 1;
+                    break;
+                }
             }
         }
-        if (best != null) {
-            memo.put(key, MemoEntry.exact(best, pageIndex));
-        } else {
-            final int failedBudget = cached == null ? pageBudget : Math.max(cached.maxFailedPagesLeft(), pageBudget);
-            memo.put(key, MemoEntry.failed(failedBudget, pageIndex));
+        if (!metrics.nodeCapTruncated) {
+            if (best != null) {
+                memo.put(remainingMask, MemoEntry.exact(best, pageIndex));
+            } else {
+                final int failedBudget =
+                        cached == null ? pageBudget : Math.max(cached.maxFailedPagesLeft(), pageBudget);
+                memo.put(remainingMask, MemoEntry.failed(failedBudget, pageIndex));
+            }
         }
         return best;
     }
@@ -205,8 +276,8 @@ public final class MaxRectsBssfTextureAtlasPlanner {
     private static int minPagesByArea(final List<PreparedItem> items, final long usableArea) {
         long fullPages = 0;
         long remainder = 0;
-        for (PreparedItem item : items) {
-            final long itemArea = (long) item.reservedWidth() * item.reservedHeight();
+        for (int index = 0; index < items.size(); index++) {
+            final long itemArea = items.get(index).reservedArea();
             fullPages += itemArea / usableArea;
             remainder += itemArea % usableArea;
             if (remainder >= usableArea) {
@@ -233,21 +304,22 @@ public final class MaxRectsBssfTextureAtlasPlanner {
 
     private static List<CandidatePlan> pageCandidates(
             final List<PreparedItem> prepared,
+            final int wordCount,
             final TextureAtlasLayoutConstraints constraints,
             final boolean parallel) {
         final java.util.stream.IntStream orders = java.util.stream.IntStream.range(0, CANDIDATE_ORDERS.size());
         final List<CandidatePlan> computed = (parallel ? orders.parallel() : orders)
-                .mapToObj(orderIndex -> candidateForOrder(prepared, constraints, orderIndex))
+                .mapToObj(orderIndex -> candidateForOrder(prepared, wordCount, constraints, orderIndex))
                 .filter(candidate ->
                         candidate != null && !candidate.plan().placements().isEmpty())
                 .toList();
-        final Map<List<String>, CandidatePlan> unique = new LinkedHashMap<>();
-        for (CandidatePlan candidate : computed) {
-            final List<String> ids = candidate.plan().placements().stream()
-                    .map(TextureAtlasPlacement::textureId)
-                    .sorted()
-                    .toList();
-            unique.merge(ids, candidate, (left, right) -> CandidatePlan.ORDER.compare(left, right) <= 0 ? left : right);
+        final Map<ItemMask, CandidatePlan> unique = new LinkedHashMap<>();
+        for (int index = 0; index < computed.size(); index++) {
+            final CandidatePlan candidate = computed.get(index);
+            unique.merge(
+                    candidate.placedMask(),
+                    candidate,
+                    (left, right) -> CandidatePlan.ORDER.compare(left, right) <= 0 ? left : right);
         }
         final List<CandidatePlan> candidates = new ArrayList<>(unique.values());
         candidates.sort(CandidatePlan.ORDER);
@@ -255,63 +327,110 @@ public final class MaxRectsBssfTextureAtlasPlanner {
     }
 
     private static CandidatePlan candidateForOrder(
-            final List<PreparedItem> prepared, final TextureAtlasLayoutConstraints constraints, final int orderIndex) {
+            final List<PreparedItem> prepared,
+            final int wordCount,
+            final TextureAtlasLayoutConstraints constraints,
+            final int orderIndex) {
         final Comparator<TextureAtlasLayoutItem> order =
                 CANDIDATE_ORDERS.get(orderIndex).thenComparing(ID_ORDER);
         final List<PreparedItem> ordered = new ArrayList<>(prepared);
         ordered.sort(Comparator.comparing(PreparedItem::item, order));
-        return tryCandidate(ordered, constraints, orderIndex);
+        return tryCandidate(ordered, wordCount, constraints, orderIndex);
     }
 
     private static List<PreparedItem> prepare(final List<TextureAtlasLayoutItem> items, final int padding) {
-        final List<PreparedItem> prepared = new ArrayList<>();
-        for (TextureAtlasLayoutItem item : items) {
+        final List<PreparedItem> prepared = new ArrayList<>(items.size());
+        for (int index = 0; index < items.size(); index++) {
+            final TextureAtlasLayoutItem item = items.get(index);
             final long reservedWidth = (long) item.width() + padding;
             final long reservedHeight = (long) item.height() + padding;
             if (reservedWidth > Integer.MAX_VALUE || reservedHeight > Integer.MAX_VALUE) {
                 throw new TextureAtlasPackingException(
                         item.textureId(), TextureAtlasPackingException.Reason.INVALID_RESERVED_SIZE);
             }
-            prepared.add(new PreparedItem(item, (int) reservedWidth, (int) reservedHeight));
+            prepared.add(new PreparedItem(
+                    index, item, (int) reservedWidth, (int) reservedHeight, reservedWidth * reservedHeight));
         }
         return List.copyOf(prepared);
     }
 
     private static CandidatePlan tryCandidate(
-            final List<PreparedItem> ordered, final TextureAtlasLayoutConstraints constraints, final int orderIndex) {
+            final List<PreparedItem> ordered,
+            final int wordCount,
+            final TextureAtlasLayoutConstraints constraints,
+            final int orderIndex) {
         final int usableX = constraints.edgeMargin();
         final int usableY = constraints.edgeMargin();
         final int usableWidth = constraints.pageWidth() - 2 * constraints.edgeMargin();
         final int usableHeight = constraints.pageHeight() - 2 * constraints.edgeMargin();
         final List<Rect> freeRects = new ArrayList<>();
-        freeRects.add(new Rect(usableX, usableY, usableWidth, usableHeight));
+        freeRects.add(
+                new Rect(usableX, usableY, usableWidth, usableHeight, usableX + usableWidth, usableY + usableHeight));
         final List<TextureAtlasPlacement> placements = new ArrayList<>();
+        final long[] placedWords = new long[wordCount];
+        final SplitScratch scratch = new SplitScratch();
 
-        for (PreparedItem prepared : ordered) {
-            final Candidate candidate = bestCandidate(freeRects, prepared.reservedWidth(), prepared.reservedHeight());
-            if (candidate == null) {
+        for (int index = 0; index < ordered.size(); index++) {
+            final PreparedItem prepared = ordered.get(index);
+            final int reservedWidth = prepared.reservedWidth();
+            final int reservedHeight = prepared.reservedHeight();
+            int bestX = -1;
+            int bestY = -1;
+            int bestShort = Integer.MAX_VALUE;
+            int bestLong = Integer.MAX_VALUE;
+            for (int freeIndex = 0, freeSize = freeRects.size(); freeIndex < freeSize; freeIndex++) {
+                final Rect free = freeRects.get(freeIndex);
+                if (reservedWidth > free.width || reservedHeight > free.height) {
+                    continue;
+                }
+                final int widthWaste = free.width - reservedWidth;
+                final int heightWaste = free.height - reservedHeight;
+                final int shortWaste;
+                final int longWaste;
+                if (widthWaste <= heightWaste) {
+                    shortWaste = widthWaste;
+                    longWaste = heightWaste;
+                } else {
+                    shortWaste = heightWaste;
+                    longWaste = widthWaste;
+                }
+                if (shortWaste < bestShort
+                        || (shortWaste == bestShort
+                                && (longWaste < bestLong
+                                        || (longWaste == bestLong
+                                                && (free.y < bestY || (free.y == bestY && free.x < bestX)))))) {
+                    bestX = free.x;
+                    bestY = free.y;
+                    bestShort = shortWaste;
+                    bestLong = longWaste;
+                }
+            }
+            if (bestX < 0) {
                 continue;
             }
-            final Rect used =
-                    new Rect(candidate.x(), candidate.y(), prepared.reservedWidth(), prepared.reservedHeight());
-            splitAndPrune(freeRects, used);
+            splitAndPrune(freeRects, bestX, bestY, bestX + reservedWidth, bestY + reservedHeight, scratch);
             final TextureAtlasLayoutItem item = prepared.item();
-            placements.add(new TextureAtlasPlacement(
-                    item.textureId(), 0, candidate.x(), candidate.y(), item.width(), item.height(), false));
+            placements.add(
+                    new TextureAtlasPlacement(item.textureId(), 0, bestX, bestY, item.width(), item.height(), false));
+            final int itemIndex = prepared.index();
+            placedWords[itemIndex >>> 6] |= 1L << itemIndex;
         }
 
         placements.sort(Comparator.comparing(TextureAtlasPlacement::textureId));
         final TextureAtlasLayoutPlan plan =
                 new TextureAtlasLayoutPlan(constraints.pageWidth(), constraints.pageHeight(), 1, placements);
-        return new CandidatePlan(plan, freeArea(freeRects), orderIndex);
-    }
-
-    private static BigInteger freeArea(final List<Rect> freeRects) {
-        BigInteger area = BigInteger.ZERO;
-        for (Rect freeRect : freeRects) {
-            area = area.add(BigInteger.valueOf(freeRect.width()).multiply(BigInteger.valueOf(freeRect.height())));
+        long freeAreaHi = 0L;
+        long freeAreaLo = 0L;
+        for (int index = 0, size = freeRects.size(); index < size; index++) {
+            final Rect freeRect = freeRects.get(index);
+            final long rectArea = (long) freeRect.width * freeRect.height;
+            final long nextLo = freeAreaLo + rectArea;
+            if (Long.compareUnsigned(nextLo, freeAreaLo) < 0) {
+                freeAreaHi++;
+            }
+            freeAreaLo = nextLo;
         }
-        return area;
+        return new CandidatePlan(plan, new ItemMask(placedWords), freeAreaHi, freeAreaLo, orderIndex);
     }
 
     private static void rejectDuplicateIds(final List<TextureAtlasLayoutItem> items) {
@@ -324,101 +443,108 @@ public final class MaxRectsBssfTextureAtlasPlanner {
         }
     }
 
-    private static Candidate bestCandidate(final List<Rect> freeRects, final int width, final int height) {
-        Candidate best = null;
-        for (Rect free : freeRects) {
-            if (width > free.width() || height > free.height()) {
-                continue;
-            }
-            final int widthWaste = free.width() - width;
-            final int heightWaste = free.height() - height;
-            final Candidate candidate = new Candidate(
-                    free.x(), free.y(), Math.min(widthWaste, heightWaste), Math.max(widthWaste, heightWaste));
-            if (best == null || Candidate.ORDER.compare(candidate, best) < 0) {
-                best = candidate;
-            }
-        }
-        return best;
-    }
-
-    private static void splitAndPrune(final List<Rect> freeRects, final Rect used) {
-        final List<Rect> newSplits = new ArrayList<>();
+    private static void splitAndPrune(
+            final List<Rect> freeRects,
+            final int usedX,
+            final int usedY,
+            final int usedRight,
+            final int usedBottom,
+            final SplitScratch scratch) {
+        scratch.clear();
         int unchangedCount = 0;
-        for (int index = 0; index < freeRects.size(); index++) {
+        for (int index = 0, size = freeRects.size(); index < size; index++) {
             final Rect free = freeRects.get(index);
-            if (!free.intersects(used)) {
-                if (free.hasArea()) {
-                    freeRects.set(unchangedCount++, free);
+            if (free.x >= usedRight || free.right <= usedX || free.y >= usedBottom || free.bottom <= usedY) {
+                freeRects.set(unchangedCount++, free);
+                if (free.y < usedBottom && free.bottom > usedY) {
+                    if (free.right == usedX) {
+                        scratch.leftCover.add(free);
+                    } else if (free.x == usedRight) {
+                        scratch.rightCover.add(free);
+                    }
+                } else if (free.x < usedRight && free.right > usedX) {
+                    if (free.bottom == usedY) {
+                        scratch.topCover.add(free);
+                    } else if (free.y == usedBottom) {
+                        scratch.bottomCover.add(free);
+                    }
                 }
                 continue;
             }
-            if (used.x() > free.x()) {
-                addIfHasArea(newSplits, free.x(), free.y(), used.x() - free.x(), free.height());
+            if (usedX > free.x) {
+                scratch.leftSplits.add(new Rect(free.x, free.y, usedX - free.x, free.height, usedX, free.bottom));
             }
-            if (used.right() < free.right()) {
-                addIfHasArea(newSplits, used.right(), free.y(), free.right() - used.right(), free.height());
+            if (usedRight < free.right) {
+                scratch.rightSplits.add(
+                        new Rect(usedRight, free.y, free.right - usedRight, free.height, free.right, free.bottom));
             }
-            if (used.y() > free.y()) {
-                addIfHasArea(newSplits, free.x(), free.y(), free.width(), used.y() - free.y());
+            if (usedY > free.y) {
+                scratch.topSplits.add(new Rect(free.x, free.y, free.width, usedY - free.y, free.right, usedY));
             }
-            if (used.bottom() < free.bottom()) {
-                addIfHasArea(newSplits, free.x(), used.bottom(), free.width(), free.bottom() - used.bottom());
+            if (usedBottom < free.bottom) {
+                scratch.bottomSplits.add(
+                        new Rect(free.x, usedBottom, free.width, free.bottom - usedBottom, free.right, free.bottom));
             }
         }
         freeRects.subList(unchangedCount, freeRects.size()).clear();
 
-        // The unchanged prefix is already containment-free, and no newly split sub-rectangle
-        // can contain an unchanged rectangle (otherwise its parent intersecting rectangle would
-        // have contained it already). Filter new splits against the unchanged prefix first,
-        // then prune containment among the surviving new splits and append them.
-        int survivingCount = 0;
-        for (int index = 0; index < newSplits.size(); index++) {
-            final Rect candidate = newSplits.get(index);
-            if (!isContainedByAny(freeRects, unchangedCount, candidate)) {
-                newSplits.set(survivingCount++, candidate);
-            }
-        }
+        // Each directional split group strictly crosses the opposite boundary of `used`, so groups
+        // are pairwise mutually non-containing. An unchanged rectangle can only contain a split if
+        // its corresponding edge coincides with `used`. Prune each group independently.
+        appendPrunedGroup(freeRects, scratch.leftSplits, scratch.leftCover);
+        appendPrunedGroup(freeRects, scratch.rightSplits, scratch.rightCover);
+        appendPrunedGroup(freeRects, scratch.topSplits, scratch.topCover);
+        appendPrunedGroup(freeRects, scratch.bottomSplits, scratch.bottomCover);
+    }
+
+    private static void appendPrunedGroup(final List<Rect> freeRects, final List<Rect> splits, final List<Rect> cover) {
+        int survivingCount = splits.size();
         if (survivingCount == 0) {
             return;
         }
+        if (!cover.isEmpty()) {
+            int kept = 0;
+            for (int index = 0; index < survivingCount; index++) {
+                final Rect candidate = splits.get(index);
+                if (!isContainedByAny(cover, candidate)) {
+                    splits.set(kept++, candidate);
+                }
+            }
+            survivingCount = kept;
+            if (survivingCount == 0) {
+                return;
+            }
+        }
         if (survivingCount == 1) {
-            freeRects.add(newSplits.get(0));
+            freeRects.add(splits.get(0));
             return;
         }
-        final boolean[] discarded = new boolean[survivingCount];
         for (int left = 0; left < survivingCount; left++) {
-            if (discarded[left]) {
+            final Rect first = splits.get(left);
+            if (first == null) {
                 continue;
             }
-            final Rect first = newSplits.get(left);
+            boolean discarded = false;
             for (int right = left + 1; right < survivingCount; right++) {
-                if (discarded[right]) {
+                final Rect second = splits.get(right);
+                if (second == null) {
                     continue;
                 }
-                final Rect second = newSplits.get(right);
                 if (first.contains(second)) {
-                    discarded[right] = true;
+                    splits.set(right, null);
                 } else if (second.contains(first)) {
-                    discarded[left] = true;
+                    discarded = true;
                     break;
                 }
             }
-            if (!discarded[left]) {
+            if (!discarded) {
                 freeRects.add(first);
             }
         }
     }
 
-    private static void addIfHasArea(
-            final List<Rect> target, final int x, final int y, final int width, final int height) {
-        final Rect rect = new Rect(x, y, width, height);
-        if (rect.hasArea()) {
-            target.add(rect);
-        }
-    }
-
-    private static boolean isContainedByAny(final List<Rect> rects, final int count, final Rect candidate) {
-        for (int index = 0; index < count; index++) {
+    private static boolean isContainedByAny(final List<Rect> rects, final Rect candidate) {
+        for (int index = 0, size = rects.size(); index < size; index++) {
             if (rects.get(index).contains(candidate)) {
                 return true;
             }
@@ -431,22 +557,22 @@ public final class MaxRectsBssfTextureAtlasPlanner {
         return Comparator.comparingLong(metric).reversed();
     }
 
-    private record PreparedItem(TextureAtlasLayoutItem item, int reservedWidth, int reservedHeight) {}
+    private record PreparedItem(
+            int index, TextureAtlasLayoutItem item, int reservedWidth, int reservedHeight, long reservedArea) {}
 
-    private record Candidate(int x, int y, int shortSideWaste, int longSideWaste) {
-        private static final Comparator<Candidate> ORDER = Comparator.comparingInt(Candidate::shortSideWaste)
-                .thenComparingInt(Candidate::longSideWaste)
-                .thenComparingInt(Candidate::y)
-                .thenComparingInt(Candidate::x);
-    }
-
-    private record CandidatePlan(TextureAtlasLayoutPlan plan, BigInteger freeArea, int orderIndex) {
+    private record CandidatePlan(
+            TextureAtlasLayoutPlan plan, ItemMask placedMask, long freeAreaHi, long freeAreaLo, int orderIndex) {
         private static final Comparator<CandidatePlan> ORDER = Comparator.comparingInt((CandidatePlan candidate) ->
                         candidate.plan().placements().size())
                 .reversed()
-                .thenComparing(CandidatePlan::freeArea)
+                .thenComparing(CandidatePlan::compareFreeArea)
                 .thenComparing(CandidatePlan::plan, CandidatePlan::comparePlans)
                 .thenComparingInt(CandidatePlan::orderIndex);
+
+        private static int compareFreeArea(final CandidatePlan left, final CandidatePlan right) {
+            final int highCompare = Long.compareUnsigned(left.freeAreaHi, right.freeAreaHi);
+            return highCompare != 0 ? highCompare : Long.compareUnsigned(left.freeAreaLo, right.freeAreaLo);
+        }
 
         private static int comparePlans(final TextureAtlasLayoutPlan left, final TextureAtlasLayoutPlan right) {
             final List<TextureAtlasPlacement> leftPlacements = new ArrayList<>(left.placements());
@@ -476,13 +602,71 @@ public final class MaxRectsBssfTextureAtlasPlanner {
         private int memoFailureHits;
         private int crossDepthMemoHits;
         private int prunedBranches;
+        private boolean feasibleFound;
+        private boolean nodeCapTruncated;
+
+        private boolean isNodeCapReached() {
+            return feasibleFound && expandedNodes >= MAX_EXPANDED_NODES_AFTER_FEASIBLE;
+        }
 
         private SearchMetrics snapshot() {
             return new SearchMetrics(expandedNodes, memoExactHits, memoFailureHits, crossDepthMemoHits, prunedBranches);
         }
     }
 
-    private record SearchKey(List<String> textureIds) {}
+    private static final class ItemMask {
+        private final long[] words;
+        private final int hash;
+
+        private ItemMask(final long[] words) {
+            this.words = words;
+            this.hash = Arrays.hashCode(words);
+        }
+
+        private static int wordCount(final int itemCount) {
+            return (itemCount + 63) >>> 6;
+        }
+
+        private static ItemMask all(final int itemCount) {
+            final int wordCount = wordCount(itemCount);
+            final long[] words = new long[wordCount];
+            final int fullWords = itemCount >>> 6;
+            Arrays.fill(words, 0, fullWords, -1L);
+            final int remainder = itemCount & 63;
+            if (remainder != 0) {
+                words[fullWords] = (1L << remainder) - 1L;
+            }
+            return new ItemMask(words);
+        }
+
+        private boolean get(final int index) {
+            return (words[index >>> 6] & (1L << index)) != 0L;
+        }
+
+        private ItemMask andNot(final ItemMask placed) {
+            final long[] next = new long[words.length];
+            for (int index = 0; index < words.length; index++) {
+                next[index] = words[index] & ~placed.words[index];
+            }
+            return new ItemMask(next);
+        }
+
+        @Override
+        public boolean equals(final Object obj) {
+            if (this == obj) {
+                return true;
+            }
+            if (!(obj instanceof ItemMask other)) {
+                return false;
+            }
+            return this.hash == other.hash && Arrays.equals(this.words, other.words);
+        }
+
+        @Override
+        public int hashCode() {
+            return hash;
+        }
+    }
 
     private record MemoEntry(SearchResult exact, int maxFailedPagesLeft, int computedDepth) {
         private static MemoEntry exact(final SearchResult result, final int computedDepth) {
@@ -494,43 +678,49 @@ public final class MaxRectsBssfTextureAtlasPlanner {
         }
     }
 
-    private record SearchResult(int pageCount, List<TextureAtlasPlacement> placements) {
-        private static final Comparator<SearchResult> ORDER = Comparator.comparingInt(SearchResult::pageCount)
-                .thenComparing(SearchResult::placements, SearchResult::comparePlacements);
+    private record SearchResult(int pageCount, List<TextureAtlasPlacement> placements) {}
 
-        private static int comparePlacements(
-                final List<TextureAtlasPlacement> left, final List<TextureAtlasPlacement> right) {
-            final List<TextureAtlasPlacement> sortedLeft = new ArrayList<>(left);
-            final List<TextureAtlasPlacement> sortedRight = new ArrayList<>(right);
-            sortedLeft.sort(PLACEMENT_ORDER);
-            sortedRight.sort(PLACEMENT_ORDER);
-            for (int index = 0; index < Math.min(sortedLeft.size(), sortedRight.size()); index++) {
-                final int compared = PLACEMENT_ORDER.compare(sortedLeft.get(index), sortedRight.get(index));
-                if (compared != 0) return compared;
-            }
-            return Integer.compare(sortedLeft.size(), sortedRight.size());
+    private static final class SplitScratch {
+        private final List<Rect> leftSplits = new ArrayList<>();
+        private final List<Rect> rightSplits = new ArrayList<>();
+        private final List<Rect> topSplits = new ArrayList<>();
+        private final List<Rect> bottomSplits = new ArrayList<>();
+        private final List<Rect> leftCover = new ArrayList<>();
+        private final List<Rect> rightCover = new ArrayList<>();
+        private final List<Rect> topCover = new ArrayList<>();
+        private final List<Rect> bottomCover = new ArrayList<>();
+
+        private void clear() {
+            leftSplits.clear();
+            rightSplits.clear();
+            topSplits.clear();
+            bottomSplits.clear();
+            leftCover.clear();
+            rightCover.clear();
+            topCover.clear();
+            bottomCover.clear();
         }
     }
 
-    private record Rect(int x, int y, int width, int height) {
-        private int right() {
-            return x + width;
-        }
+    private static final class Rect {
+        private final int x;
+        private final int y;
+        private final int width;
+        private final int height;
+        private final int right;
+        private final int bottom;
 
-        private int bottom() {
-            return y + height;
-        }
-
-        private boolean hasArea() {
-            return width > 0 && height > 0;
-        }
-
-        private boolean intersects(final Rect other) {
-            return x < other.right() && right() > other.x() && y < other.bottom() && bottom() > other.y();
+        private Rect(final int x, final int y, final int width, final int height, final int right, final int bottom) {
+            this.x = x;
+            this.y = y;
+            this.width = width;
+            this.height = height;
+            this.right = right;
+            this.bottom = bottom;
         }
 
         private boolean contains(final Rect other) {
-            return other.x() >= x && other.y() >= y && other.right() <= right() && other.bottom() <= bottom();
+            return other.x >= x && other.y >= y && other.right <= right && other.bottom <= bottom;
         }
     }
 }
