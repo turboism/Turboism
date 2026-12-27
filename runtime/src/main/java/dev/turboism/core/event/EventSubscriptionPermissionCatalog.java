@@ -19,6 +19,7 @@ import dev.turboism.sdk.cubism.event.DrawableVisibilityEvent;
 import dev.turboism.sdk.cubism.event.EditorClipboardLifecycleEvent;
 import dev.turboism.sdk.cubism.event.EditorExitEvent;
 import dev.turboism.sdk.cubism.event.EditorStartupEvent;
+import dev.turboism.sdk.cubism.event.ExternalAppLinkStateChangedEvent;
 import dev.turboism.sdk.cubism.event.HistoryLifecycleEvent;
 import dev.turboism.sdk.cubism.event.ModelUpdateEvent;
 import dev.turboism.sdk.cubism.event.ParameterValueEvent;
@@ -247,6 +248,9 @@ public final class EventSubscriptionPermissionCatalog {
         }
         if (subscriptionType.isAssignableFrom(PreviewFocusEvent.class)) {
             permissions.add(PermissionIds.TURBOISM_UI_VIEWPORT_READ);
+        }
+        if (subscriptionType.isAssignableFrom(ExternalAppLinkStateChangedEvent.class)) {
+            permissions.add(PermissionIds.TURBOISM_NETWORK);
         }
         if (subscriptionType.isAssignableFrom(HostTableEvent.class)
                 || subscriptionType.isAssignableFrom(HostPanelSurfaceEvent.class)) {

@@ -93,18 +93,18 @@ public final class CanvasCompositeElisionBridge implements AutoCloseable {
                 throw new IllegalStateException("canvas composite elision slots occupied");
             }
             try {
-                properties.put(PAINT_PROPERTY, paint);
-                properties.put(FILL_PROPERTY, fill);
-                properties.put(GATE_PROPERTY, gate);
-                properties.put(STATS_PROPERTY, statistics);
+                HostSlotRegistry.put(properties, PAINT_PROPERTY, paint);
+                HostSlotRegistry.put(properties, FILL_PROPERTY, fill);
+                HostSlotRegistry.put(properties, GATE_PROPERTY, gate);
+                HostSlotRegistry.put(properties, STATS_PROPERTY, statistics);
                 installedProperties = properties;
                 active.set(true);
                 armed = production;
             } catch (RuntimeException | Error failure) {
-                properties.remove(PAINT_PROPERTY, paint);
-                properties.remove(FILL_PROPERTY, fill);
-                properties.remove(GATE_PROPERTY, gate);
-                properties.remove(STATS_PROPERTY, statistics);
+                HostSlotRegistry.remove(properties, PAINT_PROPERTY, paint);
+                HostSlotRegistry.remove(properties, FILL_PROPERTY, fill);
+                HostSlotRegistry.remove(properties, GATE_PROPERTY, gate);
+                HostSlotRegistry.remove(properties, STATS_PROPERTY, statistics);
                 throw failure;
             }
         }
@@ -217,10 +217,10 @@ public final class CanvasCompositeElisionBridge implements AutoCloseable {
         installedProperties = null;
         if (properties != null)
             synchronized (properties) {
-                properties.remove(PAINT_PROPERTY, paint);
-                properties.remove(FILL_PROPERTY, fill);
-                properties.remove(GATE_PROPERTY, gate);
-                properties.remove(STATS_PROPERTY, statistics);
+                HostSlotRegistry.remove(properties, PAINT_PROPERTY, paint);
+                HostSlotRegistry.remove(properties, FILL_PROPERTY, fill);
+                HostSlotRegistry.remove(properties, GATE_PROPERTY, gate);
+                HostSlotRegistry.remove(properties, STATS_PROPERTY, statistics);
             }
     }
 

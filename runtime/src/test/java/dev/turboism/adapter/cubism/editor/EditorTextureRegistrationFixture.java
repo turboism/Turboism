@@ -4,6 +4,7 @@ import static dev.turboism.adapter.cubism.editor.EditorTestFixtures.internal;
 import static dev.turboism.adapter.cubism.editor.EditorTestFixtures.type;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import dev.turboism.adapter.cubism.editor.host.EditorModelGuard;
 import dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringTransactionCoordinator;
 import dev.turboism.adapter.cubism.editor.transaction.EditorRefreshRequirement;
 import dev.turboism.mapping.verification.StaticSelector;
@@ -82,7 +83,7 @@ final class EditorTextureRegistrationFixture implements EditorAuthoringTransacti
 
     private EditorTextureAccess access;
 
-    ModelTextures textures(final EditorParameterCombinedAccess.ModelGuard guard) {
+    ModelTextures textures(final EditorModelGuard guard) {
         access = new EditorTextureAccess(resolver, guard, coordinator, () -> binding);
         return access.textures("model:1", source, model);
     }

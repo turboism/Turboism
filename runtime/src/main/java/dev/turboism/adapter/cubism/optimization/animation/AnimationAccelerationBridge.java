@@ -219,13 +219,13 @@ public final class AnimationAccelerationBridge implements AutoCloseable {
         active.set(true);
         LIVE_BRIDGES.add(this);
         updateOperational();
-        properties.put(ACTIVE_PROPERTY, activeGate);
-        properties.put(DECIMAL_FORMAT_PROPERTY, decimalFormatHandle);
-        properties.put(SUBFRAME_FORMAT_PROPERTY, subframeFormatHandle);
-        properties.put(TIMECODE_PREFIX_PROPERTY, timecodePrefixHandle);
-        properties.put(FRAME_PAD_PROPERTY, framePadHandle);
-        properties.put(RULER_TIMECODE_PROPERTY, rulerTimecodeHandle);
-        properties.put(RULER_FRAME_PROPERTY, rulerFrameHandle);
+        HostSlotRegistry.put(properties, ACTIVE_PROPERTY, activeGate);
+        HostSlotRegistry.put(properties, DECIMAL_FORMAT_PROPERTY, decimalFormatHandle);
+        HostSlotRegistry.put(properties, SUBFRAME_FORMAT_PROPERTY, subframeFormatHandle);
+        HostSlotRegistry.put(properties, TIMECODE_PREFIX_PROPERTY, timecodePrefixHandle);
+        HostSlotRegistry.put(properties, FRAME_PAD_PROPERTY, framePadHandle);
+        HostSlotRegistry.put(properties, RULER_TIMECODE_PROPERTY, rulerTimecodeHandle);
+        HostSlotRegistry.put(properties, RULER_FRAME_PROPERTY, rulerFrameHandle);
         installedProperties = properties;
     }
 
@@ -614,9 +614,9 @@ public final class AnimationAccelerationBridge implements AutoCloseable {
             final Properties properties, final String key, final Object expected, final Object previous) {
         if (properties.get(key) == expected) {
             if (previous == null) {
-                properties.remove(key);
+                HostSlotRegistry.remove(properties, key);
             } else {
-                properties.put(key, previous);
+                HostSlotRegistry.put(properties, key, previous);
             }
         }
     }

@@ -54,22 +54,23 @@ public final class RedundantStateElisionBridge {
     /** Publishes all slots; the transformer consults them via exact invoke. */
     public void install() {
         final Properties properties = HostSlotRegistry.backingProperties();
-        properties.put(CONSULT_PROPERTY, consult);
-        properties.put(INVALIDATE_PROPERTY, invalidate);
-        properties.put(EXCEPTION_PROPERTY, exception);
-        properties.put(GATE_PROPERTY, (java.util.function.Consumer<Boolean>) tracker::setArmed);
-        properties.put(STATS_PROPERTY, (Supplier<Map<String, Long>>) () -> tracker.snapshot(tracker.armed()));
+        HostSlotRegistry.put(properties, CONSULT_PROPERTY, consult);
+        HostSlotRegistry.put(properties, INVALIDATE_PROPERTY, invalidate);
+        HostSlotRegistry.put(properties, EXCEPTION_PROPERTY, exception);
+        HostSlotRegistry.put(properties, GATE_PROPERTY, (java.util.function.Consumer<Boolean>) tracker::setArmed);
+        HostSlotRegistry.put(
+                properties, STATS_PROPERTY, (Supplier<Map<String, Long>>) () -> tracker.snapshot(tracker.armed()));
     }
 
     /** Disarms elision and removes every published slot. */
     public void uninstall() {
         tracker.setArmed(false);
         final Properties properties = HostSlotRegistry.backingProperties();
-        properties.remove(CONSULT_PROPERTY);
-        properties.remove(INVALIDATE_PROPERTY);
-        properties.remove(EXCEPTION_PROPERTY);
-        properties.remove(GATE_PROPERTY);
-        properties.remove(STATS_PROPERTY);
+        HostSlotRegistry.remove(properties, CONSULT_PROPERTY);
+        HostSlotRegistry.remove(properties, INVALIDATE_PROPERTY);
+        HostSlotRegistry.remove(properties, EXCEPTION_PROPERTY);
+        HostSlotRegistry.remove(properties, GATE_PROPERTY);
+        HostSlotRegistry.remove(properties, STATS_PROPERTY);
     }
 
     /** Exposes the tracker for installer wiring (invalidator site names). */

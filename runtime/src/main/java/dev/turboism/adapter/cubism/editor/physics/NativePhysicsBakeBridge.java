@@ -1,7 +1,7 @@
 package dev.turboism.adapter.cubism.editor.physics;
 
-import dev.turboism.adapter.cubism.editor.EditorParameterCombinedAccess;
 import dev.turboism.adapter.cubism.editor.host.EditorHostThread;
+import dev.turboism.adapter.cubism.editor.host.EditorModelGuard;
 import dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringTransactionCoordinator;
 import dev.turboism.adapter.cubism.optimization.baking.AnimationBakingBridge;
 import dev.turboism.core.runtime.work.FatalErrors;
@@ -197,7 +197,7 @@ public final class NativePhysicsBakeBridge {
      */
     public static PhysicsSettings.PhysicsBakeResult bake(
             final VerifiedMemberResolver resolver,
-            final EditorParameterCombinedAccess.ModelGuard modelGuard,
+            final EditorModelGuard modelGuard,
             final EditorAuthoringTransactionCoordinator authoringCoordinator,
             final String identity,
             final Object modelSource,
@@ -216,7 +216,7 @@ public final class NativePhysicsBakeBridge {
 
     static PhysicsSettings.PhysicsBakeResult bake(
             final VerifiedMemberResolver resolver,
-            final EditorParameterCombinedAccess.ModelGuard modelGuard,
+            final EditorModelGuard modelGuard,
             final EditorAuthoringTransactionCoordinator authoringCoordinator,
             final String identity,
             final Object modelSource,
@@ -270,7 +270,7 @@ public final class NativePhysicsBakeBridge {
      */
     public static CompletableFuture<PhysicsSettings.PhysicsBakeResult> bakeAsync(
             final VerifiedMemberResolver resolver,
-            final EditorParameterCombinedAccess.ModelGuard modelGuard,
+            final EditorModelGuard modelGuard,
             final EditorAuthoringTransactionCoordinator authoringCoordinator,
             final String identity,
             final Object modelSource,
@@ -289,7 +289,7 @@ public final class NativePhysicsBakeBridge {
 
     static CompletableFuture<PhysicsSettings.PhysicsBakeResult> bakeAsync(
             final VerifiedMemberResolver resolver,
-            final EditorParameterCombinedAccess.ModelGuard modelGuard,
+            final EditorModelGuard modelGuard,
             final EditorAuthoringTransactionCoordinator authoringCoordinator,
             final String identity,
             final Object modelSource,
@@ -362,7 +362,7 @@ public final class NativePhysicsBakeBridge {
 
     private static void validateBakeArguments(
             final VerifiedMemberResolver resolver,
-            final EditorParameterCombinedAccess.ModelGuard modelGuard,
+            final EditorModelGuard modelGuard,
             final String identity,
             final Object modelSource,
             final Object model,
@@ -387,7 +387,7 @@ public final class NativePhysicsBakeBridge {
 
     private static BakeSnapshot captureBakeSnapshotOnEdt(
             final VerifiedMemberResolver resolver,
-            final EditorParameterCombinedAccess.ModelGuard modelGuard,
+            final EditorModelGuard modelGuard,
             final EditorAuthoringTransactionCoordinator authoringCoordinator,
             final String identity,
             final Object modelSource,
@@ -548,7 +548,7 @@ public final class NativePhysicsBakeBridge {
 
     private static PhysicsSettings.PhysicsBakeResult commitAndCleanupOnEdt(
             final VerifiedMemberResolver resolver,
-            final EditorParameterCombinedAccess.ModelGuard modelGuard,
+            final EditorModelGuard modelGuard,
             final EditorAuthoringTransactionCoordinator authoringCoordinator,
             final String identity,
             final Object model,

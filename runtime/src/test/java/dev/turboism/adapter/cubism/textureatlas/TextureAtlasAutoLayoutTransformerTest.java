@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import dev.turboism.core.reflect.HostSlotRegistry;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
@@ -39,13 +40,13 @@ class TextureAtlasAutoLayoutTransformerTest {
         final AtomicInteger entries = new AtomicInteger();
         final AtomicInteger completions = new AtomicInteger();
         final AtomicReference<Predicate<Object>> callback = new AtomicReference<>();
-        System.getProperties().put(callbackKey, (Predicate<Object>) target -> {
+        HostSlotRegistry.put(callbackKey, (Predicate<Object>) target -> {
             final Predicate<Object> delegate = callback.get();
             return delegate != null && delegate.test(target);
         });
-        System.getProperties().put(handledReturnKey, (Consumer<Object>) target -> handledReturns.incrementAndGet());
-        System.getProperties().put(nativeBodyEntryKey, (Consumer<Object>) target -> entries.incrementAndGet());
-        System.getProperties().put(completionKey, (Consumer<Object>) target -> completions.incrementAndGet());
+        HostSlotRegistry.put(handledReturnKey, (Consumer<Object>) target -> handledReturns.incrementAndGet());
+        HostSlotRegistry.put(nativeBodyEntryKey, (Consumer<Object>) target -> entries.incrementAndGet());
+        HostSlotRegistry.put(completionKey, (Consumer<Object>) target -> completions.incrementAndGet());
         try {
             assertFalse((Boolean) type.getMethod("a", Object.class).invoke(instance, new Object()));
             assertEquals(0, handledReturns.get());
@@ -69,10 +70,10 @@ class TextureAtlasAutoLayoutTransformerTest {
             assertEquals(3, entries.get());
             assertEquals(3, completions.get());
         } finally {
-            System.getProperties().remove(callbackKey);
-            System.getProperties().remove(handledReturnKey);
-            System.getProperties().remove(nativeBodyEntryKey);
-            System.getProperties().remove(completionKey);
+            HostSlotRegistry.remove(callbackKey);
+            HostSlotRegistry.remove(handledReturnKey);
+            HostSlotRegistry.remove(nativeBodyEntryKey);
+            HostSlotRegistry.remove(completionKey);
         }
     }
 
@@ -89,11 +90,11 @@ class TextureAtlasAutoLayoutTransformerTest {
         final AtomicInteger completions = new AtomicInteger();
         final AtomicReference<Object> receiver = new AtomicReference<>();
         final AtomicReference<Predicate<Object>> callback = new AtomicReference<>();
-        System.getProperties().put(callbackKey, (Predicate<Object>) target -> {
+        HostSlotRegistry.put(callbackKey, (Predicate<Object>) target -> {
             final Predicate<Object> delegate = callback.get();
             return delegate != null && delegate.test(target);
         });
-        System.getProperties().put(completionKey, (Consumer<Object>) target -> {
+        HostSlotRegistry.put(completionKey, (Consumer<Object>) target -> {
             completions.incrementAndGet();
             receiver.set(target);
         });
@@ -108,8 +109,8 @@ class TextureAtlasAutoLayoutTransformerTest {
             assertFalse((Boolean) type.getMethod("a", Object.class).invoke(instance, new Object()));
             assertEquals(2, completions.get());
         } finally {
-            System.getProperties().remove(callbackKey);
-            System.getProperties().remove(completionKey);
+            HostSlotRegistry.remove(callbackKey);
+            HostSlotRegistry.remove(completionKey);
         }
     }
 
@@ -131,7 +132,7 @@ class TextureAtlasAutoLayoutTransformerTest {
 
         final AtomicReference<Object> receiver = new AtomicReference<>();
         final AtomicReference<Predicate<Object>> callback = new AtomicReference<>();
-        System.getProperties().put(key, (Predicate<Object>) target -> {
+        HostSlotRegistry.put(key, (Predicate<Object>) target -> {
             final Predicate<Object> delegate = callback.get();
             return delegate != null && delegate.test(target);
         });
@@ -157,7 +158,7 @@ class TextureAtlasAutoLayoutTransformerTest {
             assertTrue(type.getField("nativeCalls").getInt(null) == 2);
             assertFalse(java.util.Arrays.toString(transformed).contains("dev/turboism"));
         } finally {
-            System.getProperties().remove(key);
+            HostSlotRegistry.remove(key);
         }
     }
 
@@ -178,8 +179,8 @@ class TextureAtlasAutoLayoutTransformerTest {
             // The runtime ingress would claim the layout, so a veto winning proves it ran first. The
             // injected constant-dynamic slot resolves its callback once, so the published predicate
             // delegates to mutable state instead of being replaced.
-            System.getProperties().put(ingress, (Predicate<Object>) target -> true);
-            System.getProperties().put(vetoKey, (Predicate<Object>) target -> {
+            HostSlotRegistry.put(ingress, (Predicate<Object>) target -> true);
+            HostSlotRegistry.put(vetoKey, (Predicate<Object>) target -> {
                 consulted.incrementAndGet();
                 if (failing.get()) {
                     throw new IllegalStateException("subscriber failed");
@@ -199,8 +200,8 @@ class TextureAtlasAutoLayoutTransformerTest {
             assertTrue((Boolean) pack.invoke(receiver, new Object()));
             assertFalse(java.util.Arrays.toString(transformed).contains("dev/turboism"));
         } finally {
-            System.getProperties().remove(vetoKey);
-            System.getProperties().remove(ingress);
+            HostSlotRegistry.remove(vetoKey);
+            HostSlotRegistry.remove(ingress);
         }
     }
 
@@ -218,8 +219,8 @@ class TextureAtlasAutoLayoutTransformerTest {
         final var pack = type.getMethod("a", Object.class);
         final AtomicReference<Predicate<Object>> callback = new AtomicReference<>();
         try {
-            System.getProperties().put(veto, (Predicate<Object>) target -> target == receiver);
-            System.getProperties().put(ingress, (Predicate<Object>) target -> {
+            HostSlotRegistry.put(veto, (Predicate<Object>) target -> target == receiver);
+            HostSlotRegistry.put(ingress, (Predicate<Object>) target -> {
                 final Predicate<Object> delegate = callback.get();
                 return delegate != null && delegate.test(target);
             });
@@ -231,8 +232,8 @@ class TextureAtlasAutoLayoutTransformerTest {
             assertTrue((Boolean) pack.invoke(receiver, new Object()));
             assertEquals(0, type.getField("nativeCalls").getInt(null));
         } finally {
-            System.getProperties().remove(veto);
-            System.getProperties().remove(ingress);
+            HostSlotRegistry.remove(veto);
+            HostSlotRegistry.remove(ingress);
         }
     }
 
@@ -252,9 +253,10 @@ class TextureAtlasAutoLayoutTransformerTest {
         try {
             for (final String algorithm : java.util.List.of("dalsoo", "bitmask-nesting", "maxrects")) {
                 System.setProperty(selectionKey, algorithm);
+                HostSlotRegistry.remove(key);
                 assertFalse((Boolean) missingType.getMethod("a", Object.class).invoke(missingInstance, new Object()));
                 assertEquals(0, missingType.getField("nativeCalls").getInt(null));
-                System.getProperties().put(key, (Predicate<Object>) receiver -> {
+                HostSlotRegistry.put(key, (Predicate<Object>) receiver -> {
                     final Predicate<Object> delegate = callback.get();
                     return delegate != null && delegate.test(receiver);
                 });
@@ -274,7 +276,7 @@ class TextureAtlasAutoLayoutTransformerTest {
             assertFalse((Boolean) type.getMethod("a", Object.class).invoke(instance, new Object()));
             assertEquals(1, type.getField("nativeCalls").getInt(null));
         } finally {
-            System.getProperties().remove(key);
+            HostSlotRegistry.remove(key);
             if (previous == null) System.clearProperty(selectionKey);
             else System.setProperty(selectionKey, previous);
         }
