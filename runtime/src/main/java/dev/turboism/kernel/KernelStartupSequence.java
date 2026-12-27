@@ -331,6 +331,18 @@ final class KernelStartupSequence {
                         hostResolution,
                         "editor-command-extended"));
             }
+            if (editorCommandSliceRecords.shapeCopyPaste().isPresent()) {
+                evidence = evidence.addingShapeCopyPaste(KernelHostAdmission.editorSlice(
+                        editorCommandSliceRecords
+                                .shapeCopyPaste()
+                                .orElseThrow()
+                                .toAbsolutePath()
+                                .normalize(),
+                        normalizedHostArtifact,
+                        verifiedHostClassLoader,
+                        hostResolution,
+                        dev.turboism.mapping.verification.CompatibilityResolution.SHAPE_COPY_PASTE_SLICE));
+            }
             final HostVerificationEvidence evidenceWithCore = evidence;
             final HostVerificationEvidence evidenceWithStatus = statusBarVerificationRecord
                     .map(record -> record.toAbsolutePath().normalize())

@@ -101,8 +101,12 @@ public final class VerifiedShapeCopyPasteService implements ShapeCopyPasteServic
                 }
                 final ShapeCopyPasteHostBridge.CapturedShape captured = bridge.captureShape(resolved);
                 capturedById.put(id, captured);
+                final ShapeCopyPasteHostBridge.ResolvedObject capturedSource = captured.source();
                 entries.add(new ShapeCopyEntry(
-                        resolved.objectId(), resolved.kind(), resolved.vertexCount(), resolved.pointWeightCount()));
+                        capturedSource.objectId(),
+                        capturedSource.kind(),
+                        capturedSource.vertexCount(),
+                        capturedSource.pointWeightCount()));
             }
             final String sessionId = UUID.randomUUID().toString();
             final String version = bridge.cubismVersion();

@@ -1066,7 +1066,7 @@ public final class CubismFacadeImpl implements CubismFacade {
 
     @Override
     public dev.turboism.sdk.cubism.shapecopypaste.ShapeCopyPasteService shapeCopyPaste() {
-        return shapeCopyPaste(dev.turboism.sdk.cubism.shapecopypaste.ShapeCopyPasteService.unavailable());
+        return shapeCopyPaste(shapeCopyPaste);
     }
 
     dev.turboism.sdk.cubism.shapecopypaste.ShapeCopyPasteService shapeCopyPaste(
@@ -1759,6 +1759,7 @@ public final class CubismFacadeImpl implements CubismFacade {
     private final dev.turboism.sdk.cubism.template.ModelTemplateService modelTemplateService;
     private final dev.turboism.sdk.cubism.deformpath.DeformPathService deformPathService;
     private final dev.turboism.sdk.cubism.externalapp.ExternalAppLinkService externalAppLink;
+    private final dev.turboism.sdk.cubism.shapecopypaste.ShapeCopyPasteService shapeCopyPaste;
     private final dev.turboism.sdk.cubism.core.CoreRuntimeInfo coreRuntime;
     final ParameterLifecycleCoordinator parameterLifecycle;
     final PartLifecycleCoordinator partLifecycle;
@@ -1802,6 +1803,7 @@ public final class CubismFacadeImpl implements CubismFacade {
         this.modelTemplateService = builder.modelTemplateService;
         this.deformPathService = builder.deformPathService;
         this.externalAppLink = builder.externalAppLink;
+        this.shapeCopyPaste = builder.shapeCopyPaste;
         this.psdExportService = builder.psdExportService;
         this.psdReplaceService = builder.psdReplaceService;
         this.pluginScope = builder.pluginScope;
@@ -1858,6 +1860,8 @@ public final class CubismFacadeImpl implements CubismFacade {
                 dev.turboism.sdk.cubism.deformpath.DeformPathService.unavailable();
         private dev.turboism.sdk.cubism.externalapp.ExternalAppLinkService externalAppLink =
                 dev.turboism.sdk.cubism.externalapp.ExternalAppLinkService.unavailable();
+        private dev.turboism.sdk.cubism.shapecopypaste.ShapeCopyPasteService shapeCopyPaste =
+                dev.turboism.sdk.cubism.shapecopypaste.ShapeCopyPasteService.unavailable();
         private RuntimePsdExportService psdExportService;
         private RuntimePsdReplaceService psdReplaceService;
         private dev.turboism.sdk.plugin.DisposableScope pluginScope;
@@ -2149,6 +2153,18 @@ public final class CubismFacadeImpl implements CubismFacade {
         public Builder externalAppLink(
                 final dev.turboism.sdk.cubism.externalapp.ExternalAppLinkService externalAppLink) {
             this.externalAppLink = Objects.requireNonNull(externalAppLink, "externalAppLink");
+            return this;
+        }
+
+        /**
+         * Sets the headless shape copy/paste service.
+         *
+         * @param shapeCopyPaste shape copy/paste service
+         * @return this builder
+         */
+        public Builder shapeCopyPaste(
+                final dev.turboism.sdk.cubism.shapecopypaste.ShapeCopyPasteService shapeCopyPaste) {
+            this.shapeCopyPaste = Objects.requireNonNull(shapeCopyPaste, "shapeCopyPaste");
             return this;
         }
 

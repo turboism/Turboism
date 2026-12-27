@@ -27,6 +27,9 @@ public final class VerifiedShapeCopyPasteHostBridge implements ShapeCopyPasteHos
 
     static final String ALIAS_UTIL_INSTANCE = "shape.copypaste.util.instance";
     static final String ALIAS_UTIL_COPY_ONE = "shape.copypaste.util.copy-one";
+    static final String ALIAS_CONTROLLABLE_GET_CALCULATED_FORM = "shape.copypaste.controllable.get-calculated-form";
+    static final String ALIAS_FORM_GET_ALL_POINT_REF = "shape.copypaste.form.get-all-point-ref";
+    static final String ALIAS_COPY_DATA_WEIGHT_LIST = "shape.copypaste.copy-data.weight-list";
     static final String ALIAS_TYPE_ART_MESH = "shape.copypaste.type.art-mesh";
     static final String ALIAS_TYPE_ART_PATH = "shape.copypaste.type.art-path";
     static final String ALIAS_TYPE_WARP_DEFORMER = "shape.copypaste.type.warp-deformer";
@@ -156,8 +159,9 @@ public final class VerifiedShapeCopyPasteHostBridge implements ShapeCopyPasteHos
     @Override
     public Optional<ResolvedObject> findObject(final String objectId) {
         return session.findHostObject(objectId)
-                .flatMap(hostObject ->
-                        classify(hostObject).map(kind -> new ResolvedObject(objectId, kind, hostObject, 0, 0)));
+                .flatMap(hostObject -> classify(hostObject)
+                        .map(kind -> new ResolvedObject(
+                                objectId, kind, hostObject, resolveVertexCount(hostObject), 0)));
     }
 
     @Override
@@ -167,7 +171,10 @@ public final class VerifiedShapeCopyPasteHostBridge implements ShapeCopyPasteHos
         if (copyData == null) {
             throw new IllegalStateException("Host copy returned null shape data for " + source.objectId());
         }
-        return new CapturedShape(source, copyData);
+        final int pointWeightCount = resolvePointWeightCount(copyData);
+        final ResolvedObject enrichedSource = new ResolvedObject(
+                source.objectId(), source.kind(), source.hostObject(), source.vertexCount(), pointWeightCount);
+        return new CapturedShape(enrichedSource, copyData);
     }
 
     @Override
@@ -221,6 +228,14 @@ public final class VerifiedShapeCopyPasteHostBridge implements ShapeCopyPasteHos
         final Object sourceConstraintSet = session.constraintSetOf(source.hostObject())
                 .orElseThrow(() -> new IllegalStateException("Constraint set unavailable for " + source.objectId()));
         final List<?> sourceConstraints = (List<?>) resolver.invoke(ALIAS_V53_CONSTRAINT_GET_LIST, sourceConstraintSet);
+        if (sourceConstraints == null) {
+            throw new IllegalStateException("Host returned null constraint list for " + source.objectId());
+        }
+        for (final Object constraint : sourceConstraints) {
+            if (constraint == null) {
+                throw new IllegalStateException("Host returned null constraint entry for " + source.objectId());
+            }
+        }
         session.runInUndoGroup(undoLabel, groupUndo -> {
             for (final ResolvedObject target : targets) {
                 final Object targetConstraintSet = session.constraintSetOf(target.hostObject())
@@ -230,20 +245,22 @@ public final class VerifiedShapeCopyPasteHostBridge implements ShapeCopyPasteHos
                 if (overwriteExisting) {
                     resolver.invoke(ALIAS_V53_CONSTRAINT_CLEAR, targetConstraintSet);
                 }
-                if (sourceConstraints != null) {
-                    for (final Object constraint : sourceConstraints) {
-                        final Object morphParam = resolver.invoke(ALIAS_V53_CONSTRAINT_MORPH_PARAM, constraint);
-                        final Object constraintParam =
-                                resolver.invoke(ALIAS_V53_CONSTRAINT_CONSTRAINT_PARAM, constraint);
-                        final float constraintValue = (Float) resolver.invoke(ALIAS_V53_CONSTRAINT_VALUE, constraint);
-                        final float blendWeight = (Float) resolver.invoke(ALIAS_V53_CONSTRAINT_WEIGHT, constraint);
-                        resolver.invoke(
-                                ALIAS_V53_CONSTRAINT_TRY_ADD,
-                                targetConstraintSet,
-                                morphParam,
-                                constraintParam,
-                                constraintValue,
-                                blendWeight);
+                for (final Object constraint : sourceConstraints) {
+                    final Object morphParam = resolver.invoke(ALIAS_V53_CONSTRAINT_MORPH_PARAM, constraint);
+                    final Object constraintParam =
+                            resolver.invoke(ALIAS_V53_CONSTRAINT_CONSTRAINT_PARAM, constraint);
+                    final float constraintValue = (Float) resolver.invoke(ALIAS_V53_CONSTRAINT_VALUE, constraint);
+                    final float blendWeight = (Float) resolver.invoke(ALIAS_V53_CONSTRAINT_WEIGHT, constraint);
+                    final Object added = resolver.invoke(
+                            ALIAS_V53_CONSTRAINT_TRY_ADD,
+                            targetConstraintSet,
+                            morphParam,
+                            constraintParam,
+                            constraintValue,
+                            blendWeight);
+                    if (!Boolean.TRUE.equals(added)) {
+                        throw new IllegalStateException(
+                                "Host rejected constraint addition on target " + target.objectId());
                     }
                 }
             }
@@ -259,6 +276,20 @@ public final class VerifiedShapeCopyPasteHostBridge implements ShapeCopyPasteHos
     @Override
     public PasteBlendSettingsSnapshot writePasteBlendSettings(final boolean overwriteKeyform, final float blendWeight) {
         return session.writePasteBlendSettings(overwriteKeyform, blendWeight);
+    }
+
+    private int resolveVertexCount(final Object hostObject) {
+        final Object form = resolver.invoke(ALIAS_CONTROLLABLE_GET_CALCULATED_FORM, hostObject);
+        if (form == null) {
+            return 0;
+        }
+        final Object points = resolver.invoke(ALIAS_FORM_GET_ALL_POINT_REF, form);
+        return points instanceof List<?> list ? list.size() : 0;
+    }
+
+    private int resolvePointWeightCount(final Object copyData) {
+        final Object weights = resolver.invoke(ALIAS_COPY_DATA_WEIGHT_LIST, copyData);
+        return weights instanceof float[] array ? array.length : 0;
     }
 
     private Optional<ShapeObjectKind> classify(final Object hostObject) {

@@ -56,10 +56,28 @@
         "template": 0
       }
     ],
+    "shape.copypaste.controllable.get-calculated-form": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
     "shape.copypaste.copy-data.class": [
       {
         "versions": "5.0.00-5.3.05",
         "template": 0
+      }
+    ],
+    "shape.copypaste.copy-data.weight-list": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "shape.copypaste.form.get-all-point-ref": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
       }
     ],
     "shape.copypaste.type.art-mesh": [

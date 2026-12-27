@@ -343,12 +343,8 @@ public final class EditorCommandExtendedVerificationManifest {
             "cubism.editor-command.extended.paste-blend.v50.setting-load",
             "cubism.editor-command.extended.paste-blend.v50.setting-save",
             "cubism.editor-command.extended.paste-blend.v50.get-blend-setting",
-            "cubism.editor-command.extended.paste-blend.v50.get-option-setting",
             "cubism.editor-command.extended.paste-blend.v50.get-weight100",
-            "cubism.editor-command.extended.paste-blend.v50.set-weight100",
-            "cubism.editor-command.extended.paste-blend.v50.get-show-preview",
-            "cubism.editor-command.extended.paste-blend.v50.set-show-preview",
-            "cubism.editor-command.extended.paste-blend.v50.paste-setting-manager");
+            "cubism.editor-command.extended.paste-blend.v50.set-weight100");
     /** Version-gated selector aliases for paste-blend settings (Cubism 5.2.00–5.3.05). */
     public static final Set<String> PASTE_BLEND_V52_ALIASES = Set.of(
             "cubism.editor-command.extended.paste-blend.v52.manager-instance",

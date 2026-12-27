@@ -3534,36 +3534,6 @@
     },
     {
       "base": {
-        "alias": "cubism.editor-command.extended.paste-blend.v50.get-option-setting",
-        "kind": "method",
-        "ownerInternalName": "com/live2d/cubism/doc/modeling/util/ModelingUtil_CopyAndPaste$BlendShapeSetting",
-        "memberName": "getOptionSetting",
-        "descriptor": "()Lcom/live2d/cubism/doc/modeling/util/ModelingUtil_CopyAndPaste$BlendShapeSetting$OptionSetting;",
-        "requiredAccessFlags": 17,
-        "forbiddenAccessFlags": 8,
-        "status": "VERIFIED_STATIC"
-      },
-      "keyOrder": [
-        "mappingId",
-        "alias",
-        "kind",
-        "ownerInternalName",
-        "memberName",
-        "descriptor",
-        "requiredAccessFlags",
-        "forbiddenAccessFlags",
-        "status"
-      ],
-      "versions": "5.0.00-5.1.03",
-      "mappingId": [
-        {
-          "versions": "5.0.00-5.1.03",
-          "id": "cubism.mapping.editor_command_extended.104"
-        }
-      ]
-    },
-    {
-      "base": {
         "alias": "cubism.editor-command.extended.paste-blend.v50.get-weight100",
         "kind": "method",
         "ownerInternalName": "com/live2d/cubism/doc/modeling/util/ModelingUtil_CopyAndPaste$BlendShapeSetting$BlendSetting",
@@ -3619,96 +3589,6 @@
         {
           "versions": "5.0.00-5.1.03",
           "id": "cubism.mapping.editor_command_extended.106"
-        }
-      ]
-    },
-    {
-      "base": {
-        "alias": "cubism.editor-command.extended.paste-blend.v50.get-show-preview",
-        "kind": "method",
-        "ownerInternalName": "com/live2d/cubism/doc/modeling/util/ModelingUtil_CopyAndPaste$BlendShapeSetting$OptionSetting",
-        "memberName": "getShowPreview",
-        "descriptor": "()Z",
-        "requiredAccessFlags": 17,
-        "forbiddenAccessFlags": 8,
-        "status": "VERIFIED_STATIC"
-      },
-      "keyOrder": [
-        "mappingId",
-        "alias",
-        "kind",
-        "ownerInternalName",
-        "memberName",
-        "descriptor",
-        "requiredAccessFlags",
-        "forbiddenAccessFlags",
-        "status"
-      ],
-      "versions": "5.0.00-5.1.03",
-      "mappingId": [
-        {
-          "versions": "5.0.00-5.1.03",
-          "id": "cubism.mapping.editor_command_extended.107"
-        }
-      ]
-    },
-    {
-      "base": {
-        "alias": "cubism.editor-command.extended.paste-blend.v50.set-show-preview",
-        "kind": "method",
-        "ownerInternalName": "com/live2d/cubism/doc/modeling/util/ModelingUtil_CopyAndPaste$BlendShapeSetting$OptionSetting",
-        "memberName": "setShowPreview",
-        "descriptor": "(Z)V",
-        "requiredAccessFlags": 17,
-        "forbiddenAccessFlags": 8,
-        "status": "VERIFIED_STATIC"
-      },
-      "keyOrder": [
-        "mappingId",
-        "alias",
-        "kind",
-        "ownerInternalName",
-        "memberName",
-        "descriptor",
-        "requiredAccessFlags",
-        "forbiddenAccessFlags",
-        "status"
-      ],
-      "versions": "5.0.00-5.1.03",
-      "mappingId": [
-        {
-          "versions": "5.0.00-5.1.03",
-          "id": "cubism.mapping.editor_command_extended.108"
-        }
-      ]
-    },
-    {
-      "base": {
-        "alias": "cubism.editor-command.extended.paste-blend.v50.paste-setting-manager",
-        "kind": "field",
-        "ownerInternalName": "com/live2d/cubism/doc/modeling/util/PasteSettingManager",
-        "memberName": "a",
-        "descriptor": "Lcom/live2d/cubism/doc/modeling/util/PasteSettingManager;",
-        "requiredAccessFlags": 25,
-        "forbiddenAccessFlags": 0,
-        "status": "VERIFIED_STATIC"
-      },
-      "keyOrder": [
-        "mappingId",
-        "alias",
-        "kind",
-        "ownerInternalName",
-        "memberName",
-        "descriptor",
-        "requiredAccessFlags",
-        "forbiddenAccessFlags",
-        "status"
-      ],
-      "versions": "5.0.00-5.1.03",
-      "mappingId": [
-        {
-          "versions": "5.0.00-5.1.03",
-          "id": "cubism.mapping.editor_command_extended.109"
         }
       ]
     },
@@ -5453,11 +5333,7 @@
         115,
         116,
         117,
-        118,
-        119,
-        120,
-        121,
-        122
+        118
       ]
     },
     {
@@ -5549,11 +5425,7 @@
         115,
         116,
         117,
-        118,
-        119,
-        120,
-        121,
-        122
+        118
       ]
     },
     {
@@ -5660,11 +5532,7 @@
         115,
         116,
         117,
-        118,
-        119,
-        120,
-        121,
-        122
+        118
       ]
     },
     {
@@ -5768,17 +5636,17 @@
         109,
         110,
         111,
+        119,
+        120,
+        121,
+        122,
         123,
         124,
         125,
         126,
         127,
         128,
-        129,
-        130,
-        131,
-        132,
-        133
+        129
       ]
     },
     {
@@ -5882,17 +5750,17 @@
         109,
         110,
         111,
+        130,
+        131,
+        132,
+        133,
         134,
         135,
         136,
         137,
         138,
         139,
-        140,
-        141,
-        142,
-        143,
-        144
+        140
       ]
     },
     {
@@ -5996,17 +5864,17 @@
         109,
         110,
         111,
+        141,
+        142,
+        143,
+        144,
         145,
         146,
         147,
         148,
         149,
         150,
-        151,
-        152,
-        153,
-        154,
-        155
+        151
       ]
     },
     {
@@ -6110,17 +5978,17 @@
         109,
         110,
         111,
+        141,
+        142,
+        143,
+        144,
         145,
         146,
         147,
         148,
         149,
         150,
-        151,
-        152,
-        153,
-        154,
-        155
+        151
       ]
     },
     {
@@ -6224,17 +6092,17 @@
         109,
         110,
         111,
+        152,
+        153,
+        154,
+        155,
         156,
         157,
         158,
         159,
         160,
         161,
-        162,
-        163,
-        164,
-        165,
-        166
+        162
       ]
     },
     {
@@ -6338,17 +6206,17 @@
         109,
         110,
         111,
+        163,
+        164,
+        165,
+        166,
         167,
         168,
         169,
         170,
         171,
         172,
-        173,
-        174,
-        175,
-        176,
-        177
+        173
       ]
     }
   ],

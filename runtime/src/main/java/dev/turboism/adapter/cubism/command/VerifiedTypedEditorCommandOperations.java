@@ -527,18 +527,10 @@ final class VerifiedTypedEditorCommandOperations {
                 "cubism.editor-command.extended.paste-blend.v50.setting-save";
         static final String EXTENDED_PASTE_BLEND_V50_GET_BLEND_SETTING =
                 "cubism.editor-command.extended.paste-blend.v50.get-blend-setting";
-        static final String EXTENDED_PASTE_BLEND_V50_GET_OPTION_SETTING =
-                "cubism.editor-command.extended.paste-blend.v50.get-option-setting";
         static final String EXTENDED_PASTE_BLEND_V50_GET_WEIGHT100 =
                 "cubism.editor-command.extended.paste-blend.v50.get-weight100";
         static final String EXTENDED_PASTE_BLEND_V50_SET_WEIGHT100 =
                 "cubism.editor-command.extended.paste-blend.v50.set-weight100";
-        static final String EXTENDED_PASTE_BLEND_V50_GET_SHOW_PREVIEW =
-                "cubism.editor-command.extended.paste-blend.v50.get-show-preview";
-        static final String EXTENDED_PASTE_BLEND_V50_SET_SHOW_PREVIEW =
-                "cubism.editor-command.extended.paste-blend.v50.set-show-preview";
-        static final String EXTENDED_PASTE_BLEND_V50_PASTE_SETTING_MANAGER =
-                "cubism.editor-command.extended.paste-blend.v50.paste-setting-manager";
         static final String EXTENDED_PASTE_BLEND_V52_MANAGER_INSTANCE =
                 "cubism.editor-command.extended.paste-blend.v52.manager-instance";
         static final String EXTENDED_PASTE_BLEND_V52_MANAGER_GET_DATA =

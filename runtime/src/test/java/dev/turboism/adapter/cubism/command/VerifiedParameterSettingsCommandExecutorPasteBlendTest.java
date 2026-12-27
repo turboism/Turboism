@@ -67,15 +67,26 @@ final class VerifiedParameterSettingsCommandExecutorPasteBlendTest {
 
         assertEquals(EditorCommandResult.Status.EXECUTED, result.status());
         assertEquals(65.0f, host.persistedWeight100, 0.01f);
-        assertFalse(host.persistedShowPreview);
         assertEquals(1, host.saveCount);
+    }
+
+    @Test
+    void pasteBlendSettingV50RejectsOverwriteKeyformAsUnsupportedVersionWithoutMutatingState() {
+        final FakeHost host = new FakeHost();
+        host.persistedWeight100 = 80.0f;
+        final VerifiedParameterSettingsCommandExecutor executor = host.executorV50("5.1.03");
+
+        final EditorCommandResult result = executor.execute(new EditorPasteBlendSettingRequest(true, 0.25f), null);
+
+        assertEquals(EditorCommandResult.Status.UNSUPPORTED_VERSION, result.status());
+        assertEquals(80.0f, host.persistedWeight100, 0.01f);
+        assertEquals(0, host.saveCount);
     }
 
     @Test
     void pasteBlendSettingV50RollsBackPersistedConfigOnSaveFailure() {
         final FakeHost host = new FakeHost();
         host.persistedWeight100 = 80.0f;
-        host.persistedShowPreview = true;
         host.failNextSave = true;
 
         final VerifiedParameterSettingsCommandExecutor executor = host.executorV50("5.0.00");
@@ -84,7 +95,6 @@ final class VerifiedParameterSettingsCommandExecutorPasteBlendTest {
                 RuntimeException.class, () -> executor.execute(new EditorPasteBlendSettingRequest(false, 0.15f), null));
 
         assertEquals(80.0f, host.persistedWeight100, 0.01f);
-        assertTrue(host.persistedShowPreview);
     }
 
     @Test
@@ -118,7 +128,6 @@ final class VerifiedParameterSettingsCommandExecutorPasteBlendTest {
 
         boolean editing;
         float persistedWeight100 = 100.0f;
-        boolean persistedShowPreview = true;
         boolean failNextSave;
         int saveCount;
 
@@ -131,7 +140,6 @@ final class VerifiedParameterSettingsCommandExecutorPasteBlendTest {
             FakeApp.instance = new FakeApp();
             FakeV52Manager.instance = v52Manager;
             FakeV52StateHolder.state = v52State;
-            FakeV50Manager.instance = new FakeV50Manager();
         }
 
         VerifiedParameterSettingsCommandExecutor executorV52(final String cubismVersion) {
@@ -228,8 +236,6 @@ final class VerifiedParameterSettingsCommandExecutorPasteBlendTest {
         private VerifiedMemberResolver extendedResolverV50(final String cubismVersion) {
             final String setting = internal(FakeV50Setting.class);
             final String blend = internal(FakeV50BlendSetting.class);
-            final String option = internal(FakeV50OptionSetting.class);
-            final String mgr = internal(FakeV50Manager.class);
             final List<StaticSelector> selectors = List.of(
                     StaticSelector.classSelector(Aliases.EXTENDED_PASTE_BLEND_V50_SETTING_CLASS, setting),
                     StaticSelector.constructor(Aliases.EXTENDED_PASTE_BLEND_V50_SETTING_CTOR, setting, "()V", PUBLIC),
@@ -244,29 +250,9 @@ final class VerifiedParameterSettingsCommandExecutorPasteBlendTest {
                             "()L" + blend + ";",
                             PUBLIC),
                     StaticSelector.method(
-                            Aliases.EXTENDED_PASTE_BLEND_V50_GET_OPTION_SETTING,
-                            setting,
-                            "getOptionSetting",
-                            "()L" + option + ";",
-                            PUBLIC),
-                    StaticSelector.method(
                             Aliases.EXTENDED_PASTE_BLEND_V50_GET_WEIGHT100, blend, "getWeight100", "()F", PUBLIC),
                     StaticSelector.method(
-                            Aliases.EXTENDED_PASTE_BLEND_V50_SET_WEIGHT100, blend, "setWeight100", "(F)V", PUBLIC),
-                    StaticSelector.method(
-                            Aliases.EXTENDED_PASTE_BLEND_V50_GET_SHOW_PREVIEW, option, "getShowPreview", "()Z", PUBLIC),
-                    StaticSelector.method(
-                            Aliases.EXTENDED_PASTE_BLEND_V50_SET_SHOW_PREVIEW,
-                            option,
-                            "setShowPreview",
-                            "(Z)V",
-                            PUBLIC),
-                    StaticSelector.field(
-                            Aliases.EXTENDED_PASTE_BLEND_V50_PASTE_SETTING_MANAGER,
-                            mgr,
-                            "instance",
-                            "L" + mgr + ";",
-                            PUBLIC_STATIC));
+                            Aliases.EXTENDED_PASTE_BLEND_V50_SET_WEIGHT100, blend, "setWeight100", "(F)V", PUBLIC));
             return TestVerifiedResolvers.create(
                     cubismVersion,
                     EditorCommandExtendedVerificationManifest.ADAPTER_SLICE_ID,
@@ -390,19 +376,13 @@ final class VerifiedParameterSettingsCommandExecutorPasteBlendTest {
         }
     }
 
-    public static final class FakeV50Manager {
-        public static FakeV50Manager instance;
-    }
-
     public static final class FakeV50Setting {
         private final FakeV50BlendSetting blend = new FakeV50BlendSetting();
-        private final FakeV50OptionSetting option = new FakeV50OptionSetting();
 
         public FakeV50Setting() {}
 
         public void load() {
             blend.weight100 = FakeHost.current.persistedWeight100;
-            option.showPreview = FakeHost.current.persistedShowPreview;
         }
 
         public void save() {
@@ -411,16 +391,11 @@ final class VerifiedParameterSettingsCommandExecutorPasteBlendTest {
                 throw new IllegalStateException("simulated save failure");
             }
             FakeHost.current.persistedWeight100 = blend.weight100;
-            FakeHost.current.persistedShowPreview = option.showPreview;
             FakeHost.current.saveCount++;
         }
 
         public FakeV50BlendSetting getBlendSetting() {
             return blend;
-        }
-
-        public FakeV50OptionSetting getOptionSetting() {
-            return option;
         }
     }
 
@@ -433,18 +408,6 @@ final class VerifiedParameterSettingsCommandExecutorPasteBlendTest {
 
         public void setWeight100(final float weight100) {
             this.weight100 = weight100;
-        }
-    }
-
-    public static final class FakeV50OptionSetting {
-        boolean showPreview = true;
-
-        public boolean getShowPreview() {
-            return showPreview;
-        }
-
-        public void setShowPreview(final boolean showPreview) {
-            this.showPreview = showPreview;
         }
     }
 }

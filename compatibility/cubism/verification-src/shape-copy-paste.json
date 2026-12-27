@@ -1292,6 +1292,126 @@
           "id": "cubism.mapping.shape_copy_paste.30"
         }
       ]
+    },
+    {
+      "base": {
+        "alias": "shape.copypaste.controllable.get-calculated-form",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/doc/model/ACParameterControllable",
+        "memberName": "getCalculatedForm",
+        "descriptor": "()Lcom/live2d/cubism/doc/model/ACForm;",
+        "requiredAccessFlags": 1,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-",
+      "mappingId": [
+        {
+          "versions": "5.0.00-",
+          "id": "cubism.mapping.shape_copy_paste.31"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "shape.copypaste.form.get-all-point-ref",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/doc/model/ACForm",
+        "memberName": "getAllPointRef",
+        "descriptor": "()Ljava/util/List;",
+        "requiredAccessFlags": 1025,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-",
+      "mappingId": [
+        {
+          "versions": "5.0.00-",
+          "id": "cubism.mapping.shape_copy_paste.32"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "shape.copypaste.copy-data.weight-list",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/doc/selection/clipboard/CClipboardData_BlendShape$AShapeCopyData",
+        "memberName": "b",
+        "descriptor": "()[F",
+        "requiredAccessFlags": 1025,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-5.1.03",
+      "mappingId": [
+        {
+          "versions": "5.0.00-5.1.03",
+          "id": "cubism.mapping.shape_copy_paste.33"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "shape.copypaste.copy-data.weight-list",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/doc/selection/clipboard/CClipboardData_BlendShape$AShapeCopyData",
+        "memberName": "c",
+        "descriptor": "()[F",
+        "requiredAccessFlags": 1028,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.2.00-",
+      "mappingId": [
+        {
+          "versions": "5.2.00-",
+          "id": "cubism.mapping.shape_copy_paste.33"
+        }
+      ]
     }
   ],
   "selectorOrder": [
@@ -1308,7 +1428,10 @@
         7,
         8,
         9,
-        10
+        10,
+        42,
+        43,
+        44
       ]
     },
     {
@@ -1329,7 +1452,10 @@
         15,
         16,
         17,
-        18
+        18,
+        42,
+        43,
+        45
       ]
     },
     {
@@ -1350,7 +1476,10 @@
         15,
         19,
         20,
-        21
+        21,
+        42,
+        43,
+        45
       ]
     },
     {
@@ -1382,7 +1511,10 @@
         38,
         39,
         40,
-        41
+        41,
+        42,
+        43,
+        45
       ]
     },
     {
@@ -1414,7 +1546,10 @@
         38,
         39,
         40,
-        41
+        41,
+        42,
+        43,
+        45
       ]
     },
     {
@@ -1446,7 +1581,10 @@
         38,
         39,
         40,
-        41
+        41,
+        42,
+        43,
+        45
       ]
     }
   ],
