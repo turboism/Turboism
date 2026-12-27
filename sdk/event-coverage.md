@@ -126,9 +126,11 @@ them (`RuntimeEventContractCatalog` rejects plugin publication):
   active-project transitions; requires `turboism.cubism.project.read`.
 - `sdk.cubism.worktime.ProjectWorkTimeChangedEvent` — active-project work-time
   transitions; requires `turboism.cubism.project.read`.
-- `sdk.cubism.mirror.MirrorConflictEvent` and
-  `sdk.cubism.mirror.MirrorRelationHealthEvent` — mirror relation conflict and
-  health observations; requires `turboism.cubism.model.observe`.
+- `sdk.cubism.mirror.MirrorConflictEvent`,
+  `sdk.cubism.mirror.MirrorRelationHealthEvent`, and
+  `sdk.cubism.mirror.MirrorParametersAutoMappedEvent` — mirror relation
+  conflict, health, and auto-mapped parameter observations; requires
+  `turboism.cubism.model.observe`.
 - `sdk.cubism.preview.PreviewFocusEvent` — retained preview viewport focus
   changes; requires `turboism.ui.viewport.read`.
 - `sdk.cubism.backup.BackupCompletedEvent` — backup completion.
@@ -162,7 +164,7 @@ them (`RuntimeEventContractCatalog` rejects plugin publication):
 
 Every concrete SDK `TurboismEvent` declares its authoritative delivery mode via
 `@TurboismEvent.Delivery(TurboismEvent.DeliveryMode)` (64 synchronous types and
-98 asynchronous types). `EventThreadAffinity.UI` is strictly rejected — at
+99 asynchronous types). `EventThreadAffinity.UI` is strictly rejected — at
 compile time and across all runtime subscription entrypoints — for every
 synchronous event and for any supertype or sealed family root containing
 synchronous subtypes.
@@ -222,7 +224,7 @@ synchronous subtypes.
   delivered one-way asynchronously with slow-delivery telemetry for Python
   subscribers to avoid blocking the host UI. Subscribers cannot veto or mutate
   the operation through them.
-- **Asynchronous observations (`ASYNC`, 98 types)**:
+- **Asynchronous observations (`ASYNC`, 99 types)**:
   All remaining `On`, `After`, `Failed`, and single-point fact/telemetry events are
   queued through the per-owner asynchronous mailbox. Java plugins support both
   `EventThreadAffinity.ASYNC` and `EventThreadAffinity.UI`, whereas

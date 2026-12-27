@@ -54,6 +54,15 @@ public final class PluginEventBus implements EventBus {
     }
 
     /**
+     * Returns the admitted plugin generation owner key bound to this event bus facade.
+     *
+     * @return non-null plugin event owner key
+     */
+    public PluginEventOwnerKey owner() {
+        return owner;
+    }
+
+    /**
      * Returns a view of this event bus that marks registered subscriptions as remote asynchronous
      * deliveries (such as out-of-process Python callbacks), so local frame-send durations do not
      * prematurely reset remote slow-delivery streaks.

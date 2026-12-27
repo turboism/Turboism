@@ -1,17 +1,17 @@
 package dev.turboism.adapter.cubism.textureatlas;
 
 import dev.turboism.core.reflect.HostSlotRegistry;
-import java.util.Objects;
+import dev.turboism.core.runtime.work.ResilientListenerSet;
 import java.util.Optional;
 import java.util.UUID;
-import java.util.concurrent.CopyOnWriteArrayList;
 
 /** Connection-owned capture of the active native texture-atlas editor data model. */
 public final class TextureAtlasDataModelCapture implements AutoCloseable {
 
     private final String key = "dev.turboism.texture-atlas.data-model." + UUID.randomUUID();
     private final TextureAtlasLifecycleEvents lifecycleEvents = new TextureAtlasLifecycleEvents();
-    private final CopyOnWriteArrayList<Runnable> invalidationListeners = new CopyOnWriteArrayList<>();
+    private final ResilientListenerSet<Runnable> invalidationListeners =
+            new ResilientListenerSet<>("TextureAtlasDataModelCapture.invalidationListeners");
     private volatile boolean closed;
     private volatile boolean captured;
 
@@ -25,12 +25,7 @@ public final class TextureAtlasDataModelCapture implements AutoCloseable {
     }
 
     void addInvalidationListener(final Runnable listener) {
-        Objects.requireNonNull(listener, "listener");
-        if (closed) {
-            listener.run();
-            return;
-        }
-        invalidationListeners.add(listener);
+        invalidationListeners.addOrInvokeIfClosed(listener, Runnable::run);
     }
 
     void removeInvalidationListener(final Runnable listener) {
@@ -85,13 +80,10 @@ public final class TextureAtlasDataModelCapture implements AutoCloseable {
     public void close() {
         closed = true;
         HostSlotRegistry.remove(key);
-        notifyInvalidationListeners();
-        invalidationListeners.clear();
+        invalidationListeners.closeAndNotify(Runnable::run);
     }
 
     private void notifyInvalidationListeners() {
-        for (final Runnable listener : invalidationListeners) {
-            listener.run();
-        }
+        invalidationListeners.notifyAll(Runnable::run);
     }
 }
