@@ -57,6 +57,8 @@ import javax.swing.SwingUtilities;
  */
 public final class PreviewCaptureHostOperations implements ScreenshotCaptureAdapter.HostOperations {
     /** Host obfuscated names loaded once from the reviewed host-symbols table. */
+    private static final String HOST_SHARED_DRAWABLE_PANEL_CLASS = hostSymbol("sharedDrawable.panelClass");
+
     private static final String HOST_SHARED_DRAWABLE_WRAPPER = hostSymbol("sharedDrawable.wrapper");
     /** Longest allowed debounce window; mirrors the legacy RECENT_PREVIEW_CAPTURE_DEBOUNCE_MS. */
     static final long CAPTURE_DEBOUNCE_MS = 2500L;
@@ -796,7 +798,7 @@ public final class PreviewCaptureHostOperations implements ScreenshotCaptureAdap
         try {
             for (Component current = component; current != null; current = current.getParent()) {
                 final String name = current.getClass().getName();
-                if (name.contains("GLJPanelWrapper$b")) {
+                if (HOST_SHARED_DRAWABLE_PANEL_CLASS.equals(name)) {
                     final java.lang.reflect.Field wrapper =
                             MethodHandleCache.declaredField(current.getClass(), HOST_SHARED_DRAWABLE_WRAPPER);
                     ReflectAccess.open(wrapper);

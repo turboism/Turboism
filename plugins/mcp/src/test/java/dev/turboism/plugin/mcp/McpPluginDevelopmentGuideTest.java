@@ -4,11 +4,13 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import dev.turboism.sdk.permission.PermissionIds;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.Map;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import org.junit.jupiter.api.Test;
@@ -18,6 +20,15 @@ final class McpPluginDevelopmentGuideTest {
     private static final String GUIDE_RESOURCE = "/META-INF/turboism/guides/plugin-development.md";
     private static final Pattern MAX_ARTIFACT_BYTES_PATTERN =
             Pattern.compile("MAX_ARTIFACT_BYTES\\s*=\\s*(\\d+)L\\s*\\*\\s*1024L\\s*\\*\\s*1024L");
+    private static final List<String> BEFORE_VETO_EVENTS = List.of(
+            "ProjectFileLifecycleEvent.BeforeVeto",
+            "EditorExitEvent.BeforeVeto",
+            "HistoryLifecycleEvent.BeforeVeto",
+            "EditorClipboardLifecycleEvent.BeforeVeto",
+            "TextureAtlasLifecycleEvent.BeforeVeto",
+            "BackupLifecycleEvent.BeforeVeto",
+            "ExportLifecycleEvent.BeforeVeto",
+            "ActionInvocationEvent.BeforeVeto");
 
     @Test
     void bundledPluginDevelopmentGuideMatchesRuntimeAndDocsContracts() throws Exception {
@@ -60,16 +71,52 @@ final class McpPluginDevelopmentGuideTest {
         assertTrue(
                 guide.contains("Plugin Directory preflight requires a root `cubism-versions.json` sidecar file"),
                 "Guide must document that requiresCubism: true requires root cubism-versions.json in preflight");
+        assertTrue(
+                guide.contains("`zip.cubismVersions`"),
+                "Guide must document the zip.cubismVersions preflight error for missing cubism-versions.json");
 
         assertTrue(
                 guide.contains("turboism.plugin-cubism-versions/v1"),
                 "Guide must document the cubism-versions.json sidecar format");
         assertTrue(
+                guide.contains("turboism-plugin init"),
+                "Guide must document the official turboism-plugin init subcommand");
+        assertTrue(
+                guide.contains("turboism-plugin validate"),
+                "Guide must document the official turboism-plugin validate subcommand");
+        assertTrue(
+                guide.contains("turboism-plugin package"),
+                "Guide must document the official turboism-plugin package subcommand");
+        assertTrue(
                 guide.contains("--cubism-versions"),
-                "Guide must document plugin_cli.py --cubism-versions scaffolding flag");
+                "Guide must document turboism-plugin --cubism-versions scaffolding flag");
         assertTrue(
                 guide.contains("--full-feature-versions"),
-                "Guide must document plugin_cli.py --full-feature-versions scaffolding flag");
+                "Guide must document turboism-plugin --full-feature-versions scaffolding flag");
+
+        final int knownPermissionCount = PermissionIds.KNOWN_IDS.size();
+        assertTrue(
+                guide.contains("currently `" + knownPermissionCount + "` canonical permissions"),
+                "Guide section 2.3 must match PermissionIds.KNOWN_IDS.size() (" + knownPermissionCount + ")");
+        assertTrue(
+                guide.contains("`PermissionIds` catalog (`" + knownPermissionCount + "` permissions)"),
+                "Guide section 3.1 must match PermissionIds.KNOWN_IDS.size() (" + knownPermissionCount + ")");
+        assertTrue(
+                guide.contains("the `" + knownPermissionCount + "`-entry `PermissionIds` catalog"),
+                "Guide section 3.4 must match PermissionIds.KNOWN_IDS.size() (" + knownPermissionCount + ")");
+
+        for (final String permissionId : PermissionIds.KNOWN_IDS) {
+            if (permissionId.endsWith(".intercept")) {
+                assertTrue(
+                        guide.contains("`" + permissionId + "`"),
+                        "Guide must document intercept permission " + permissionId);
+            }
+        }
+        for (final String beforeVetoEvent : BEFORE_VETO_EVENTS) {
+            assertTrue(
+                    guide.contains("`" + beforeVetoEvent + "`"),
+                    "Guide must document BeforeVeto event " + beforeVetoEvent);
+        }
 
         final int expectedMaxArtifactMiB = resolveCatalogVerifierMaxArtifactMiB();
         final long expectedMaxArtifactBytes = expectedMaxArtifactMiB * 1024L * 1024L;
@@ -106,6 +153,44 @@ final class McpPluginDevelopmentGuideTest {
         assertTrue(
                 guide.contains("https://github.com/turboism/Turboism/blob/main/docs/RELEASING.md"),
                 "Guide must link to the full GitHub URL for docs/RELEASING.md");
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void developTurboismPluginPromptMatchesCurrentPythonSchemaAndCliContracts() {
+        final Map<String, Object> rendered = McpPromptCatalog.defaults().get("develop_turboism_plugin", Map.of());
+        final List<Map<String, Object>> messages = (List<Map<String, Object>>) rendered.get("messages");
+        assertNotNull(messages, "develop_turboism_plugin prompt must return messages");
+        assertFalse(messages.isEmpty(), "develop_turboism_plugin prompt must include at least one message");
+        final Map<String, Object> content =
+                (Map<String, Object>) messages.get(0).get("content");
+        final String promptText = (String) content.get("text");
+        assertNotNull(promptText, "develop_turboism_plugin prompt text must not be null");
+
+        assertFalse(
+                promptText.contains("plugin.json schema 2"),
+                "develop_turboism_plugin prompt must not recommend legacy plugin.json schema 2");
+        assertTrue(
+                promptText.contains("plugin.json schema 3 to 5"),
+                "develop_turboism_plugin prompt must recommend plugin.json schema 3 to 5");
+        assertTrue(
+                promptText.contains("schemaVersion 3"),
+                "develop_turboism_plugin prompt must note default schemaVersion 3");
+        assertTrue(
+                promptText.contains("script.json schema 2"),
+                "develop_turboism_plugin prompt must preserve script.json schema 2 guidance");
+        assertTrue(
+                promptText.contains("turboism-plugin"),
+                "develop_turboism_plugin prompt must reference the official turboism-plugin CLI");
+        assertTrue(
+                promptText.contains("init") && promptText.contains("validate") && promptText.contains("package"),
+                "develop_turboism_plugin prompt must mention init, validate, and package CLI subcommands");
+        assertTrue(
+                promptText.contains("cubism-versions.json"),
+                "develop_turboism_plugin prompt must remind authors about cubism-versions.json");
+        assertTrue(
+                promptText.contains("environment.requiresCubism"),
+                "develop_turboism_plugin prompt must reference environment.requiresCubism");
     }
 
     private static int resolveCatalogVerifierMaxArtifactMiB() throws Exception {

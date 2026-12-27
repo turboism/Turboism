@@ -13,6 +13,7 @@ import dev.turboism.mapping.verification.TestVerifiedResolvers;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import dev.turboism.sdk.cubism.history.HistoryAction;
 import dev.turboism.sdk.cubism.history.HistoryChange;
+import dev.turboism.sdk.cubism.history.HistoryVocabulary;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -228,8 +229,8 @@ class BasicDataUndoDecoderTest {
         assertChange(
                 changesByProperty(rTopo.detail().orElseThrow().changes()),
                 "meshTopology",
-                "vertices=2;triangles=1",
-                "vertices=3;triangles=2");
+                HistoryVocabulary.encodeValueToken("MESH_TOPOLOGY", "2", "1"),
+                HistoryVocabulary.encodeValueToken("MESH_TOPOLOGY", "3", "2"));
     }
 
     @Test
@@ -323,8 +324,8 @@ class BasicDataUndoDecoderTest {
         assertChange(
                 faProps,
                 "formAnimation",
-                "globalTargets=1;globalKeyframes=2;localTargets=0;localKeyframes=0",
-                "globalTargets=0;globalKeyframes=0;localTargets=0;localKeyframes=0");
+                HistoryVocabulary.encodeValueToken("FORM_ANIMATION_ALL_FRAMES", "1", "2", "0", "0"),
+                HistoryVocabulary.encodeValueToken("FORM_ANIMATION_ALL_FRAMES", "0", "0", "0", "0"));
     }
 
     @Test
@@ -355,8 +356,8 @@ class BasicDataUndoDecoderTest {
         assertChange(
                 sameTargetsProps,
                 "formAnimation",
-                "globalTargets=1;globalKeyframes=1;localTargets=1;localKeyframes=1",
-                "globalTargets=1;globalKeyframes=2;localTargets=1;localKeyframes=1");
+                HistoryVocabulary.encodeValueToken("FORM_ANIMATION_ALL_FRAMES", "1", "1", "1", "1"),
+                HistoryVocabulary.encodeValueToken("FORM_ANIMATION_ALL_FRAMES", "1", "2", "1", "1"));
 
         // 2. Local-only edit (Global empty in both before and after)
         final var emptyGlobal = new java.util.HashMap<Object, Object>();
@@ -378,8 +379,8 @@ class BasicDataUndoDecoderTest {
         assertChange(
                 localOnlyProps,
                 "formAnimation",
-                "globalTargets=0;globalKeyframes=0;localTargets=0;localKeyframes=0",
-                "globalTargets=0;globalKeyframes=0;localTargets=1;localKeyframes=2");
+                HistoryVocabulary.encodeValueToken("FORM_ANIMATION_ALL_FRAMES", "0", "0", "0", "0"),
+                HistoryVocabulary.encodeValueToken("FORM_ANIMATION_ALL_FRAMES", "0", "0", "1", "2"));
     }
 
     @Test

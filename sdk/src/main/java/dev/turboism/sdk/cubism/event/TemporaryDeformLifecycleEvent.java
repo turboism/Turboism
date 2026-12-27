@@ -82,6 +82,7 @@ public sealed interface TemporaryDeformLifecycleEvent extends TurboismEvent
      * @param toolId the plugin-local tool identifier
      * @param qualifiedId the generation-qualified tool identifier
      */
+    @TurboismEvent.Delivery(TurboismEvent.DeliveryMode.SYNCHRONOUS_OBSERVATION)
     record Before(Kind kind, String pluginId, String toolId, String qualifiedId)
             implements TemporaryDeformLifecycleEvent {
         /**
@@ -108,6 +109,7 @@ public sealed interface TemporaryDeformLifecycleEvent extends TurboismEvent
      * host temporary deform handler is bound. When vetoed, no {@link Before}, {@link On} or
      * {@link After} phase is published for that invocation.</p>
      */
+    @TurboismEvent.Delivery(TurboismEvent.DeliveryMode.SYNCHRONOUS_INTERCEPT)
     final class BeforeVeto implements TemporaryDeformLifecycleEvent, CancellableEvent {
 
         private final Kind kind;
@@ -257,6 +259,7 @@ public sealed interface TemporaryDeformLifecycleEvent extends TurboismEvent
      * @param toolId the plugin-local tool identifier
      * @param qualifiedId the generation-qualified tool identifier
      */
+    @TurboismEvent.Delivery(TurboismEvent.DeliveryMode.ASYNC)
     record On(Kind kind, String pluginId, String toolId, String qualifiedId) implements TemporaryDeformLifecycleEvent {
         /**
          * Creates a new {@code On} instance.
@@ -283,6 +286,7 @@ public sealed interface TemporaryDeformLifecycleEvent extends TurboismEvent
      * @param qualifiedId the generation-qualified tool identifier
      * @param succeeded whether the transition reached its requested result
      */
+    @TurboismEvent.Delivery(TurboismEvent.DeliveryMode.ASYNC)
     record After(Kind kind, String pluginId, String toolId, String qualifiedId, boolean succeeded)
             implements TemporaryDeformLifecycleEvent {
         /**

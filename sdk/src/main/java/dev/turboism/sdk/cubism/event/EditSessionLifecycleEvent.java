@@ -72,6 +72,7 @@ public sealed interface EditSessionLifecycleEvent extends TurboismEvent
      * @param pluginId the owning plugin identifier
      * @param cancelSource the cancellation source, empty for {@link Kind#OPEN} and {@link Kind#COMMIT}
      */
+    @TurboismEvent.Delivery(TurboismEvent.DeliveryMode.SYNCHRONOUS_OBSERVATION)
     record Before(Kind kind, DocumentId document, String pluginId, Optional<CancelSource> cancelSource)
             implements EditSessionLifecycleEvent {
         /**
@@ -99,6 +100,7 @@ public sealed interface EditSessionLifecycleEvent extends TurboismEvent
      * host edit scope or mutates session state. When vetoed, no {@link Before}, {@link On} or
      * {@link After} phase is published for that invocation.</p>
      */
+    @TurboismEvent.Delivery(TurboismEvent.DeliveryMode.SYNCHRONOUS_INTERCEPT)
     final class BeforeVeto implements EditSessionLifecycleEvent, CancellableEvent {
 
         private final Kind kind;
@@ -263,6 +265,7 @@ public sealed interface EditSessionLifecycleEvent extends TurboismEvent
      * @param pluginId the owning plugin identifier
      * @param cancelSource the cancellation source, empty for {@link Kind#OPEN} and {@link Kind#COMMIT}
      */
+    @TurboismEvent.Delivery(TurboismEvent.DeliveryMode.ASYNC)
     record On(Kind kind, DocumentId document, String pluginId, Optional<CancelSource> cancelSource)
             implements EditSessionLifecycleEvent {
         /**
@@ -290,6 +293,7 @@ public sealed interface EditSessionLifecycleEvent extends TurboismEvent
      * @param succeeded whether the transition reached its requested result
      * @param cancelSource the cancellation source, empty for {@link Kind#OPEN} and {@link Kind#COMMIT}
      */
+    @TurboismEvent.Delivery(TurboismEvent.DeliveryMode.ASYNC)
     record After(
             Kind kind, DocumentId document, String pluginId, boolean succeeded, Optional<CancelSource> cancelSource)
             implements EditSessionLifecycleEvent {
