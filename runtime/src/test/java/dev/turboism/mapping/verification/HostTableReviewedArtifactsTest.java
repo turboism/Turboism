@@ -15,16 +15,22 @@ import java.security.NoSuchAlgorithmException;
 import java.util.ArrayList;
 import java.util.HexFormat;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
+import org.objectweb.asm.ClassReader;
+import org.objectweb.asm.ClassVisitor;
+import org.objectweb.asm.FieldVisitor;
 import org.objectweb.asm.Opcodes;
 
 /**
  * Verifies every resolved class entry in {@code host-class-catalog.json}, {@code host-symbols.json},
- * all {@code target-classes/*.json} tables, all {@code bytecode-contracts/*.json} contracts,
- * {@code editor-history-domains.json}, and {@code editor-history-closure-rules.json} against every
+ * all {@code target-classes/*.json} tables, all {@code host-bindings/*.json} tables, all
+ * {@code bytecode-contracts/*.json} contracts, {@code editor-history-domains.json},
+ * {@code editor-history-closure-rules.json}, and {@code editor-history-enums.json} against every
  * reviewed {@code Live2D_Cubism.jar}.
  */
 final class HostTableReviewedArtifactsTest {
@@ -250,6 +256,111 @@ final class HostTableReviewedArtifactsTest {
                     result.captureFieldRulesChecked() > 0 && result.captureFieldChecksPerformed() > 0,
                     "Expected positive captureField checks across reviewed Cubism JARs");
             System.out.println(result.formatSuccessSummary());
+        } finally {
+            closeAll(inventoriesByVersion);
+        }
+    }
+
+    @Test
+    void everyEditorHistoryEnumConstantMatchesReviewedCubismJars() throws Exception {
+        final Map<String, HostTableJarVerifier.JarInventory> inventoriesByVersion = loadReviewedInventories();
+        try {
+            final ObjectMapper mapper = new ObjectMapper();
+            final Path projectRoot = EditorSelectorContractTestPaths.projectRoot();
+            final Path enumsPath = projectRoot.resolve(
+                    "runtime/src/main/resources/dev/turboism/adapter/cubism/editor-history-enums.json");
+            assertTrue(Files.isRegularFile(enumsPath), "Missing editor-history-enums.json: " + enumsPath);
+
+            final JsonNode root = mapper.readTree(Files.readString(enumsPath));
+            final JsonNode enumsNode = root.path("enums");
+            assertTrue(enumsNode.isArray() && !enumsNode.isEmpty(), "Expected non-empty 'enums' array");
+
+            for (final JsonNode enumSpec : enumsNode) {
+                final String domain = enumSpec.path("domain").asText("");
+                final String hostClass = enumSpec.path("hostClass").asText("");
+                final String minVersion = enumSpec.path("minCubismVersion").asText("");
+                final String internalName = hostClass.replace('.', '/');
+                final Set<String> declaredConstants = new LinkedHashSet<>();
+                enumSpec.path("values").fieldNames().forEachRemaining(declaredConstants::add);
+                assertTrue(!declaredConstants.isEmpty(), "Expected declared constants for " + domain);
+
+                final Set<String> observedConstants = new LinkedHashSet<>();
+                for (final Map.Entry<String, HostTableJarVerifier.JarInventory> entry :
+                        inventoriesByVersion.entrySet()) {
+                    final String version = entry.getKey();
+                    final byte[] bytes = entry.getValue().readClassBytes(internalName);
+                    if (HostTableJarVerifier.compareVersions(version, minVersion) < 0) {
+                        if (bytes == null) {
+                            continue;
+                        }
+                    } else {
+                        assertTrue(
+                                bytes != null,
+                                "Enum class "
+                                        + hostClass
+                                        + " ("
+                                        + domain
+                                        + ") missing from Cubism "
+                                        + version
+                                        + " JAR (minCubismVersion="
+                                        + minVersion
+                                        + ")");
+                    }
+                    final Set<String> jarConstants = new LinkedHashSet<>();
+                    final boolean[] isEnumClass = {false};
+                    new ClassReader(bytes)
+                            .accept(
+                                    new ClassVisitor(Opcodes.ASM9) {
+                                        @Override
+                                        public void visit(
+                                                final int v,
+                                                final int access,
+                                                final String name,
+                                                final String signature,
+                                                final String superName,
+                                                final String[] interfaces) {
+                                            isEnumClass[0] = (access & Opcodes.ACC_ENUM) != 0;
+                                        }
+
+                                        @Override
+                                        public FieldVisitor visitField(
+                                                final int access,
+                                                final String name,
+                                                final String descriptor,
+                                                final String signature,
+                                                final Object value) {
+                                            if ((access & Opcodes.ACC_ENUM) != 0) {
+                                                jarConstants.add(name);
+                                            }
+                                            return null;
+                                        }
+                                    },
+                                    ClassReader.SKIP_CODE | ClassReader.SKIP_DEBUG | ClassReader.SKIP_FRAMES);
+                    assertTrue(isEnumClass[0], "Expected ACC_ENUM on " + hostClass + " in Cubism " + version);
+                    for (final String jarConstant : jarConstants) {
+                        assertTrue(
+                                declaredConstants.contains(jarConstant),
+                                "Unmapped enum constant "
+                                        + hostClass
+                                        + "."
+                                        + jarConstant
+                                        + " in Cubism "
+                                        + version
+                                        + " (domain="
+                                        + domain
+                                        + ")");
+                        observedConstants.add(jarConstant);
+                    }
+                }
+                assertEquals(
+                        observedConstants,
+                        declaredConstants,
+                        "Declared constants for "
+                                + domain
+                                + " ("
+                                + hostClass
+                                + ") must match union of constants observed across all reviewed Cubism JARs");
+            }
         } finally {
             closeAll(inventoriesByVersion);
         }

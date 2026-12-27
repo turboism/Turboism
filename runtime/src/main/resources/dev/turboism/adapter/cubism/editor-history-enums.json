@@ -1,0 +1,136 @@
+{
+  "format": "turboism.editor-history-enums/v1",
+  "schemaVersion": 1,
+  "enums": [ {
+    "domain": "COLOR_COMPOSITION",
+    "hostClass": "com.live2d.cubism.doc.model.drawable.ColorComposition",
+    "minCubismVersion": "5.0.00",
+    "values": {
+      "NORMAL": "ENUM_COLOR_COMP_NORMAL",
+      "ADD": "ENUM_COLOR_COMP_ADD",
+      "MULTIPLY": "ENUM_COLOR_COMP_MULTIPLY",
+      "ADD_R2_TSL": "ENUM_COLOR_COMP_ADD_R2_TSL",
+      "ADD_R2": "ENUM_COLOR_COMP_ADD_R2",
+      "DARKEN": "ENUM_COLOR_COMP_DARKEN",
+      "MULTIPLY_R2": "ENUM_COLOR_COMP_MULTIPLY_R2",
+      "COLORBURN_TSL": "ENUM_COLOR_COMP_COLORBURN_TSL",
+      "LINEARBURN_TSL": "ENUM_COLOR_COMP_LINEARBURN_TSL",
+      "LIGHTEN": "ENUM_COLOR_COMP_LIGHTEN",
+      "SCREEN": "ENUM_COLOR_COMP_SCREEN",
+      "COLORDODGE_TSL": "ENUM_COLOR_COMP_COLORDODGE_TSL",
+      "OVERLAY": "ENUM_COLOR_COMP_OVERLAY",
+      "SOFTLIGHT": "ENUM_COLOR_COMP_SOFTLIGHT",
+      "HARDLIGHT": "ENUM_COLOR_COMP_HARDLIGHT",
+      "LINEARLIGHT_TSL": "ENUM_COLOR_COMP_LINEARLIGHT_TSL",
+      "HSL_HUE": "ENUM_COLOR_COMP_HSL_HUE",
+      "HSL_COLOR": "ENUM_COLOR_COMP_HSL_COLOR"
+    }
+  }, {
+    "domain": "ALPHA_COMPOSITION",
+    "hostClass": "com.live2d.cubism.doc.model.drawable.AlphaComposition",
+    "minCubismVersion": "5.3.00",
+    "values": {
+      "OVER": "ENUM_ALPHA_COMP_OVER",
+      "ATOP": "ENUM_ALPHA_COMP_ATOP",
+      "OUT": "ENUM_ALPHA_COMP_OUT",
+      "CONJOINT": "ENUM_ALPHA_COMP_CONJOINT",
+      "DISJOINT": "ENUM_ALPHA_COMP_DISJOINT"
+    }
+  }, {
+    "domain": "LINE_ALGORITHM",
+    "hostClass": "com.live2d.cubism.doc.model.drawable.artPath.LineAlgorithm",
+    "minCubismVersion": "5.0.00",
+    "values": {
+      "LCNS": "ENUM_LINE_ALGO_LCNS",
+      "SNS": "ENUM_LINE_ALGO_SNS"
+    }
+  }, {
+    "domain": "LINE_ALIGNMENT",
+    "hostClass": "com.live2d.cubism.doc.model.drawable.artPath.LineAlignment",
+    "minCubismVersion": "5.0.00",
+    "values": {
+      "CENTER": "ENUM_LINE_ALIGN_CENTER",
+      "LEFT_CCW": "ENUM_LINE_ALIGN_LEFT_CCW",
+      "RIGHT_CCW": "ENUM_LINE_ALIGN_RIGHT_CCW"
+    }
+  }, {
+    "domain": "DRAWING_CURVE_TYPE",
+    "hostClass": "com.live2d.cubism.doc.model.drawable.artPath.CArtPathDrawingCurveType",
+    "minCubismVersion": "5.0.00",
+    "values": {
+      "SIMPLE": "ENUM_DRAWING_CURVE_SIMPLE",
+      "UV_MANAGED": "ENUM_DRAWING_CURVE_UV_MANAGED",
+      "TIP_USE": "ENUM_DRAWING_CURVE_TIP_USE",
+      "SPRITE": "ENUM_DRAWING_CURVE_SPRITE"
+    }
+  }, {
+    "domain": "CURVE_TYPE",
+    "hostClass": "com.live2d.cubism.doc.animation.movie.effect.attr.value.CCurveType",
+    "minCubismVersion": "5.0.00",
+    "values": {
+      "LINEAR": "ENUM_CURVE_TYPE_LINEAR",
+      "BEZIER": "ENUM_CURVE_TYPE_BEZIER",
+      "SMOOTH": "ENUM_CURVE_TYPE_SMOOTH",
+      "STEP": "ENUM_CURVE_TYPE_STEP",
+      "INVERSE_STEP": "ENUM_CURVE_TYPE_INVERSE_STEP"
+    }
+  }, {
+    "domain": "ANIM_TARGET_VERSION",
+    "hostClass": "com.live2d.cubism.CETargetVersion$Animation",
+    "minCubismVersion": "5.0.00",
+    "values": {
+      "UNSELECTED": "ENUM_ANIM_TARGET_VER_UNSELECTED",
+      "FOR_MOVIE": "ENUM_ANIM_TARGET_VER_FOR_MOVIE",
+      "FOR_UNITY_SDK": "ENUM_ANIM_TARGET_VER_FOR_UNITY_SDK",
+      "FOR_SDK": "ENUM_ANIM_TARGET_VER_FOR_SDK",
+      "FOR_AE_PLUGIN": "ENUM_ANIM_TARGET_VER_FOR_AE_PLUGIN"
+    }
+  }, {
+    "domain": "LABEL_COLOR_TYPE",
+    "hostClass": "com.live2d.cubism.doc.model.CLabelColorType",
+    "minCubismVersion": "5.0.00",
+    "values": {
+      "CUSTOM": "ENUM_LABEL_COLOR_CUSTOM",
+      "UNDEFINED": "ENUM_LABEL_COLOR_UNDEFINED",
+      "RED": "ENUM_LABEL_COLOR_RED",
+      "ORANGE": "ENUM_LABEL_COLOR_ORANGE",
+      "YELLOW": "ENUM_LABEL_COLOR_YELLOW",
+      "GREEN": "ENUM_LABEL_COLOR_GREEN",
+      "BLUE": "ENUM_LABEL_COLOR_BLUE",
+      "PURPLE": "ENUM_LABEL_COLOR_PURPLE",
+      "GRAY": "ENUM_LABEL_COLOR_GRAY"
+    }
+  }, {
+    "domain": "TEXTURE_STATE",
+    "hostClass": "com.live2d.cubism.doc.model.drawable.TextureState",
+    "minCubismVersion": "5.0.00",
+    "values": {
+      "MODEL_IMAGE": "ENUM_TEXTURE_STATE_MODEL_IMAGE",
+      "TEXTURE_ATLAS": "ENUM_TEXTURE_STATE_TEXTURE_ATLAS",
+      "NO_TEXTURE_ATLAS": "ENUM_TEXTURE_STATE_NO_TEXTURE_ATLAS",
+      "NO_TEXTURE_INPUT_EXTENSION_ERROR": "ENUM_TEXTURE_STATE_NO_TEXTURE_INPUT_EXTENSION_ERROR",
+      "NO_MODEL_IMAGE_ERROR": "ENUM_TEXTURE_STATE_NO_MODEL_IMAGE_ERROR",
+      "UNKNOWN": "ENUM_TEXTURE_STATE_UNKNOWN"
+    }
+  }, {
+    "domain": "ORIGINAL_SHAPE_METHOD",
+    "hostClass": "com.live2d.cubism.doc.model.extension.deformerOriginalShape.ACDeformerOriginalShape$CreationMethod",
+    "minCubismVersion": "5.2.00",
+    "values": {
+      "NOT_INITIALIZED": "ENUM_ORIGINAL_SHAPE_METHOD_NOT_INITIALIZED",
+      "DEFORMER_CREATED": "ENUM_ORIGINAL_SHAPE_METHOD_DEFORMER_CREATED",
+      "AFTER_KEY_ADDED": "ENUM_ORIGINAL_SHAPE_METHOD_AFTER_KEY_ADDED",
+      "MANUAL": "ENUM_ORIGINAL_SHAPE_METHOD_MANUAL"
+    }
+  }, {
+    "domain": "YURE_ROOT_DIRECTION",
+    "hostClass": "com.live2d.cubism.doc.model.deformer.autoYure.YureRootDirection",
+    "minCubismVersion": "5.1.00",
+    "values": {
+      "TOP": "ENUM_YURE_ROOT_DIR_TOP",
+      "RIGHT": "ENUM_YURE_ROOT_DIR_RIGHT",
+      "BOTTOM": "ENUM_YURE_ROOT_DIR_BOTTOM",
+      "LEFT": "ENUM_YURE_ROOT_DIR_LEFT"
+    }
+  } ]
+}

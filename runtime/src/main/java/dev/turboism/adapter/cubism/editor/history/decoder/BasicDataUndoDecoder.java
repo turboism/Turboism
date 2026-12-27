@@ -1655,7 +1655,9 @@ final class BasicDataUndoDecoder {
             return "";
         }
         final Object typeRaw = resolver.invoke(LABEL_COLOR_TYPE, labelColorObj);
-        final String typeName = typeRaw instanceof Enum<?> e ? ModelTargetProjection.semanticString(e.name()) : "";
+        final String typeName = typeRaw instanceof Enum<?> e
+                ? HistoryEnumValueEncoder.encode(HistoryEnumValueEncoder.Domain.LABEL_COLOR_TYPE, e)
+                : "";
         final String color = formatColor(resolver, resolver.invoke(LABEL_COLOR_COLOR, labelColorObj));
         final String custom = formatColor(resolver, resolver.invoke(LABEL_COLOR_CUSTOMIZED, labelColorObj));
         if (typeName.isEmpty() && color.isEmpty() && custom.isEmpty()) {
@@ -1869,20 +1871,39 @@ final class BasicDataUndoDecoder {
         final Object loop = resolver.invoke(MOVIE_INFO_LOOP_MOTION, info);
         final Object wsStart = resolver.invoke(MOVIE_INFO_WS_START, info);
         final Object wsEnd = resolver.invoke(MOVIE_INFO_WS_END, info);
-        if (!(w instanceof Integer) || !(h instanceof Integer) || !(fps instanceof Number fpsNum)) {
+        if (!(w instanceof Integer wi) || !(h instanceof Integer hi) || !(fps instanceof Number fpsNum)) {
             return "";
         }
-        final String loopToken = loop instanceof Boolean b ? HistoryVocabulary.encodeBoolean(b) : String.valueOf(loop);
-        return HistoryVocabulary.encodeValueToken(
-                "SUMMARY_LIST",
-                List.of(
-                        HistoryVocabulary.encodeValueToken("IMAGE_SIZE", w.toString(), h.toString()),
-                        HistoryVocabulary.encodeValueToken("DOMAIN_FPS", Double.toString(fpsNum.doubleValue())),
-                        HistoryVocabulary.encodeValueToken("DOMAIN_DURATION", String.valueOf(duration)),
-                        HistoryVocabulary.encodeValueToken("DOMAIN_START", String.valueOf(start)),
-                        HistoryVocabulary.encodeValueToken("MOVIE_LOOP", loopToken),
-                        HistoryVocabulary.encodeValueToken(
-                                "MOVIE_WORK_SPACE", String.valueOf(wsStart), String.valueOf(wsEnd))));
+        final String loopToken = loop instanceof Boolean b
+                ? HistoryVocabulary.encodeBoolean(b)
+                : HistoryVocabulary.encodeValueToken("UNKNOWN");
+        final List<String> parts = new ArrayList<>();
+        parts.add(HistoryVocabulary.encodeValueToken("IMAGE_SIZE", Integer.toString(wi), Integer.toString(hi)));
+        parts.add(HistoryVocabulary.encodeValueToken("DOMAIN_FPS", Double.toString(fpsNum.doubleValue())));
+        parts.add(HistoryVocabulary.encodeValueToken("DOMAIN_DURATION", formatNullableMovieNumber(duration)));
+        parts.add(HistoryVocabulary.encodeValueToken("DOMAIN_START", formatNullableMovieNumber(start)));
+        parts.add(HistoryVocabulary.encodeValueToken("MOVIE_LOOP", loopToken));
+        if (wsStart != null || wsEnd != null) {
+            parts.add(HistoryVocabulary.encodeValueToken(
+                    "MOVIE_WORK_SPACE", formatNullableMovieNumber(wsStart), formatNullableMovieNumber(wsEnd)));
+        }
+        return HistoryVocabulary.encodeValueToken("SUMMARY_LIST", parts);
+    }
+
+    private static String formatNullableMovieNumber(final Object raw) {
+        if (raw instanceof Integer i) {
+            return Integer.toString(i);
+        }
+        if (raw instanceof Long l) {
+            return Long.toString(l);
+        }
+        if (raw instanceof Number n) {
+            final double d = n.doubleValue();
+            if (Double.isFinite(d)) {
+                return Double.toString(d);
+            }
+        }
+        return HistoryVocabulary.encodeValueToken("UNKNOWN");
     }
 
     private static String formatTextureUvData(final VerifiedMemberResolver resolver, final Object uv) {
@@ -1944,8 +1965,10 @@ final class BasicDataUndoDecoder {
         final Object stateRaw = resolver.invoke(TEX_INPUT_STATE, texInput);
         final Object colorRaw = resolver.invoke(TEX_INPUT_COLOR_COMP, texInput);
         final Object inputsRaw = resolver.invoke(TEX_INPUT_INPUTS, texInput);
-        final String state = stateRaw instanceof Enum<?> e ? ModelTargetProjection.semanticString(e.name()) : "";
-        final String color = colorRaw instanceof Enum<?> e ? ModelTargetProjection.semanticString(e.name()) : "";
+        final String state =
+                HistoryEnumValueEncoder.encodeOrUnknown(HistoryEnumValueEncoder.Domain.TEXTURE_STATE, stateRaw);
+        final String color =
+                HistoryEnumValueEncoder.encodeOrUnknown(HistoryEnumValueEncoder.Domain.COLOR_COMPOSITION, colorRaw);
         final int count = inputsRaw instanceof Collection<?> c ? c.size() : 0;
         return HistoryVocabulary.encodeValueToken("TEXTURE_INPUT_SUMMARY", state, color, Integer.toString(count));
     }
@@ -1955,6 +1978,19 @@ final class BasicDataUndoDecoder {
             return "";
         }
         return parts.size() == 1 ? parts.get(0) : HistoryVocabulary.encodeValueToken("SUMMARY_LIST", parts);
+    }
+
+    private static HistoryEnumValueEncoder.Domain enumDomainForProperty(final String property) {
+        return switch (property) {
+            case "colorComposition" -> HistoryEnumValueEncoder.Domain.COLOR_COMPOSITION;
+            case "alphaComposition" -> HistoryEnumValueEncoder.Domain.ALPHA_COMPOSITION;
+            case "lineAlgorithm" -> HistoryEnumValueEncoder.Domain.LINE_ALGORITHM;
+            case "lineAlignment" -> HistoryEnumValueEncoder.Domain.LINE_ALIGNMENT;
+            case "drawingCurveType" -> HistoryEnumValueEncoder.Domain.DRAWING_CURVE_TYPE;
+            case "defaultParameterCurveType", "defaultPartCurveType" -> HistoryEnumValueEncoder.Domain.CURVE_TYPE;
+            case "targetVersion" -> HistoryEnumValueEncoder.Domain.ANIM_TARGET_VERSION;
+            default -> null;
+        };
     }
 
     private static String formatFloatObj(final Object raw) {
@@ -2273,10 +2309,17 @@ final class BasicDataUndoDecoder {
                     final String property,
                     final Object beforeRaw,
                     final Object afterRaw) {
-                final String before =
-                        beforeRaw instanceof Enum<?> value ? ModelTargetProjection.semanticString(value.name()) : "";
-                final String after =
-                        afterRaw instanceof Enum<?> value ? ModelTargetProjection.semanticString(value.name()) : "";
+                final HistoryEnumValueEncoder.Domain domain = enumDomainForProperty(property);
+                final String before = beforeRaw instanceof Enum<?> value
+                        ? (domain != null
+                                ? HistoryEnumValueEncoder.encode(domain, value)
+                                : HistoryEnumValueEncoder.encodeByHostClassOrUnknown(value))
+                        : "";
+                final String after = afterRaw instanceof Enum<?> value
+                        ? (domain != null
+                                ? HistoryEnumValueEncoder.encode(domain, value)
+                                : HistoryEnumValueEncoder.encodeByHostClassOrUnknown(value))
+                        : "";
                 addChangeIfDifferent(changes, property, before, after);
             }
         },

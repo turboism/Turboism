@@ -95648,6 +95648,120 @@
     },
     {
       "base": {
+        "alias": "cubism.editor-model.drawable-form.class",
+        "kind": "class",
+        "ownerInternalName": "com/live2d/cubism/doc/model/drawable/ACDrawableForm",
+        "memberName": null,
+        "descriptor": null,
+        "requiredAccessFlags": 1,
+        "forbiddenAccessFlags": 0,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-",
+      "mappingId": [
+        {
+          "versions": "5.0.00-5.2.02,5.3.00-5.3.01,5.3.03-",
+          "id": "cubism.mapping.v5_3_03.editor_model.class.drawable_form_class"
+        },
+        {
+          "versions": "5.2.03",
+          "id": "cubism.mapping.v5_2_03.editor_model.class.drawable_form_class"
+        },
+        {
+          "versions": "5.3.02",
+          "id": "cubism.mapping.v5_3_02.editor_model.class.drawable_form_class"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-model.deformer-form.class",
+        "kind": "class",
+        "ownerInternalName": "com/live2d/cubism/doc/model/deformer/ACDeformerForm",
+        "memberName": null,
+        "descriptor": null,
+        "requiredAccessFlags": 1,
+        "forbiddenAccessFlags": 0,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-",
+      "mappingId": [
+        {
+          "versions": "5.0.00-5.2.02,5.3.00-5.3.01,5.3.03-",
+          "id": "cubism.mapping.v5_3_03.editor_model.class.deformer_form_class"
+        },
+        {
+          "versions": "5.2.03",
+          "id": "cubism.mapping.v5_2_03.editor_model.class.deformer_form_class"
+        },
+        {
+          "versions": "5.3.02",
+          "id": "cubism.mapping.v5_3_02.editor_model.class.deformer_form_class"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-model.rotation-form.class",
+        "kind": "class",
+        "ownerInternalName": "com/live2d/cubism/doc/model/deformer/rotation/CRotationDeformerForm",
+        "memberName": null,
+        "descriptor": null,
+        "requiredAccessFlags": 1,
+        "forbiddenAccessFlags": 0,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-",
+      "mappingId": [
+        {
+          "versions": "5.0.00-5.2.02,5.3.00-5.3.01,5.3.03-",
+          "id": "cubism.mapping.v5_3_03.editor_model.class.rotation_form_class"
+        },
+        {
+          "versions": "5.2.03",
+          "id": "cubism.mapping.v5_2_03.editor_model.class.rotation_form_class"
+        },
+        {
+          "versions": "5.3.02",
+          "id": "cubism.mapping.v5_3_02.editor_model.class.rotation_form_class"
+        }
+      ]
+    },
+    {
+      "base": {
         "alias": "cubism.editor-model.parameter-source.description",
         "kind": "method",
         "ownerInternalName": "com/live2d/cubism/doc/model/param/CParameterSource",
@@ -97968,7 +98082,10 @@
         2583,
         2584,
         2585,
-        2586
+        2586,
+        2587,
+        2588,
+        2589
       ]
     },
     {
@@ -100027,7 +100144,10 @@
         2583,
         2584,
         2585,
-        2586
+        2586,
+        2587,
+        2588,
+        2589
       ]
     },
     {
@@ -102087,7 +102207,10 @@
         2583,
         2584,
         2585,
-        2586
+        2586,
+        2587,
+        2588,
+        2589
       ]
     },
     {
@@ -104148,7 +104271,10 @@
         2583,
         2584,
         2585,
-        2586
+        2586,
+        2587,
+        2588,
+        2589
       ]
     },
     {
@@ -106305,7 +106431,10 @@
         2583,
         2584,
         2585,
-        2586
+        2586,
+        2587,
+        2588,
+        2589
       ]
     },
     {
@@ -108467,7 +108596,10 @@
         2583,
         2584,
         2585,
-        2586
+        2586,
+        2587,
+        2588,
+        2589
       ]
     },
     {
@@ -110629,7 +110761,10 @@
         2583,
         2584,
         2585,
-        2586
+        2586,
+        2587,
+        2588,
+        2589
       ]
     },
     {
@@ -112922,7 +113057,10 @@
         2583,
         2584,
         2585,
-        2586
+        2586,
+        2587,
+        2588,
+        2589
       ]
     },
     {
@@ -115215,7 +115353,10 @@
         2583,
         2584,
         2585,
-        2586
+        2586,
+        2587,
+        2588,
+        2589
       ]
     },
     {
@@ -117599,7 +117740,10 @@
         2583,
         2584,
         2585,
-        2586
+        2586,
+        2587,
+        2588,
+        2589
       ]
     },
     {
@@ -119991,7 +120135,10 @@
         2583,
         2584,
         2585,
-        2586
+        2586,
+        2587,
+        2588,
+        2589
       ]
     },
     {
@@ -122383,7 +122530,10 @@
         2583,
         2584,
         2585,
-        2586
+        2586,
+        2587,
+        2588,
+        2589
       ]
     },
     {
@@ -124775,7 +124925,10 @@
         2583,
         2584,
         2585,
-        2586
+        2586,
+        2587,
+        2588,
+        2589
       ]
     },
     {
@@ -127167,7 +127320,10 @@
         2583,
         2584,
         2585,
-        2586
+        2586,
+        2587,
+        2588,
+        2589
       ]
     }
   ],

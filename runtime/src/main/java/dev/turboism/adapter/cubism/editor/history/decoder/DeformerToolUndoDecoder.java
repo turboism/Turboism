@@ -226,9 +226,12 @@ final class DeformerToolUndoDecoder implements NativeHistoryDecoder {
         if (sync instanceof Boolean b) {
             parts.add(HistoryVocabulary.encodeValueToken("AUTO_YURE_SYNC", HistoryVocabulary.encodeBoolean(b)));
         }
-        final String rootDir = enumName(safeInvoke(resolver, AUTO_YURE_CONFIG_ROOT_DIR, config));
-        if (!rootDir.isEmpty()) {
-            parts.add(HistoryVocabulary.encodeValueToken("AUTO_YURE_ROOT", rootDir));
+        final Object rawRootDir = safeInvoke(resolver, AUTO_YURE_CONFIG_ROOT_DIR, config);
+        if (rawRootDir != null) {
+            parts.add(HistoryVocabulary.encodeValueToken(
+                    "AUTO_YURE_ROOT",
+                    HistoryEnumValueEncoder.encodeOrUnknown(
+                            HistoryEnumValueEncoder.Domain.YURE_ROOT_DIRECTION, rawRootDir)));
         }
         final Object flip = safeInvoke(resolver, AUTO_YURE_CONFIG_FLIP, config);
         if (flip instanceof Boolean b) {
@@ -243,7 +246,7 @@ final class DeformerToolUndoDecoder implements NativeHistoryDecoder {
         if (config == null) {
             return Optional.empty();
         }
-        final List<String> parts = new ArrayList<>(6);
+        final List<String> parts = new ArrayList<>();
         final Object enabled = safeInvoke(resolver, AUTO_YURE_STATUS_CONFIG_ENABLED, config);
         if (enabled instanceof Boolean b) {
             parts.add(HistoryVocabulary.encodeValueToken("AUTO_YURE_ENABLED", HistoryVocabulary.encodeBoolean(b)));
@@ -252,9 +255,12 @@ final class DeformerToolUndoDecoder implements NativeHistoryDecoder {
         if (sync instanceof Boolean b) {
             parts.add(HistoryVocabulary.encodeValueToken("AUTO_YURE_SYNC", HistoryVocabulary.encodeBoolean(b)));
         }
-        final String rootDir = enumName(safeInvoke(resolver, AUTO_YURE_STATUS_CONFIG_ROOT_DIR, config));
-        if (!rootDir.isEmpty()) {
-            parts.add(HistoryVocabulary.encodeValueToken("AUTO_YURE_ROOT", rootDir));
+        final Object rawRootDir = safeInvoke(resolver, AUTO_YURE_STATUS_CONFIG_ROOT_DIR, config);
+        if (rawRootDir != null) {
+            parts.add(HistoryVocabulary.encodeValueToken(
+                    "AUTO_YURE_ROOT",
+                    HistoryEnumValueEncoder.encodeOrUnknown(
+                            HistoryEnumValueEncoder.Domain.YURE_ROOT_DIRECTION, rawRootDir)));
         }
         final Object flip = safeInvoke(resolver, AUTO_YURE_STATUS_CONFIG_FLIP, config);
         if (flip instanceof Boolean b) {
@@ -285,9 +291,12 @@ final class DeformerToolUndoDecoder implements NativeHistoryDecoder {
             parts.add(HistoryVocabulary.encodeValueToken(
                     "ORIGINAL_SHAPE_AUTO_REFRESH", HistoryVocabulary.encodeBoolean(b)));
         }
-        final String method = enumName(safeInvoke(resolver, ORIGINAL_SHAPE_BACKUP_CREATION_METHOD, backup));
-        if (!method.isEmpty()) {
-            parts.add(HistoryVocabulary.encodeValueToken("ORIGINAL_SHAPE_METHOD", method));
+        final Object rawMethod = safeInvoke(resolver, ORIGINAL_SHAPE_BACKUP_CREATION_METHOD, backup);
+        if (rawMethod != null) {
+            parts.add(HistoryVocabulary.encodeValueToken(
+                    "ORIGINAL_SHAPE_METHOD",
+                    HistoryEnumValueEncoder.encodeOrUnknown(
+                            HistoryEnumValueEncoder.Domain.ORIGINAL_SHAPE_METHOD, rawMethod)));
         }
         final Object positions = safeInvoke(resolver, ORIGINAL_SHAPE_BACKUP_POSITIONS, backup);
         if (positions instanceof float[] coords) {
@@ -317,16 +326,6 @@ final class DeformerToolUndoDecoder implements NativeHistoryDecoder {
         }
         final String id = ModelTargetProjection.semanticString(safeInvoke(resolver, ID_VALUE, rawId));
         return id.isEmpty() ? Optional.empty() : Optional.of(id);
-    }
-
-    private static String enumName(final Object value) {
-        if (value instanceof Enum<?> enumValue) {
-            return enumValue.name();
-        }
-        if (value instanceof String text) {
-            return ModelTargetProjection.semanticString(text);
-        }
-        return "";
     }
 
     private static boolean isAutoFace(final VerifiedMemberResolver resolver, final Object entry) {
