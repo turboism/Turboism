@@ -20,6 +20,7 @@ import dev.turboism.sdk.cubism.model.CubismModel;
 import dev.turboism.sdk.cubism.model.ModelObjectOperationException;
 import dev.turboism.sdk.cubism.modeling.ModelingToolRegistry;
 import dev.turboism.sdk.cubism.owpreview.OwPreviewService;
+import dev.turboism.sdk.cubism.owproject.OwProjectService;
 import dev.turboism.sdk.cubism.preview.PreviewFrameSource;
 import dev.turboism.sdk.cubism.temporarydeform.TemporaryDeformToolRegistry;
 import dev.turboism.sdk.cubism.textureatlas.TextureAtlasPackingException;
@@ -165,6 +166,7 @@ public final class PythonSdkGatewaySession implements SdkValueBridge {
     private final boolean narrowed;
     private final ObjectHandleRegistry handles;
     private final SdkDispatchTable dispatcher;
+    private final int owProjectSaveAsUserFileHandleMethodId;
     private final SharedMemoryArena sharedMemory;
     private final CallbackSender callbackSender;
     private final Duration uiTimeout;
@@ -510,6 +512,8 @@ public final class PythonSdkGatewaySession implements SdkValueBridge {
         this.pluginDescriptor = pluginDescriptor != null ? pluginDescriptor : callerContext.descriptor();
         this.handles = Objects.requireNonNull(handles, "handles");
         this.dispatcher = Objects.requireNonNull(dispatcher, "dispatcher");
+        this.owProjectSaveAsUserFileHandleMethodId = this.dispatcher.resolveMethodId(
+                OwProjectService.class.getName(), "saveProjectAs", UserFileHandle.class);
         this.sharedMemory = sharedMemory;
         this.callbackSender = Objects.requireNonNull(callbackSender, "callbackSender");
         this.uiTimeout = Objects.requireNonNull(uiTimeout, "uiTimeout");
@@ -1367,11 +1371,6 @@ public final class PythonSdkGatewaySession implements SdkValueBridge {
         return -1;
     }
 
-    private static final String OW_PROJECT_SAVE_AS_USER_FILE_HANDLE_KEY =
-            "dev.turboism.sdk.cubism.owproject.OwProjectService#saveProjectAs:"
-                    + "(Ldev/turboism/sdk/ui/UserFileHandle;)"
-                    + "Ldev/turboism/sdk/cubism/owproject/OwProjectService$ProjectStateSnapshot;:M";
-
     private volatile Runnable permissionCheckObserver;
 
     void setPermissionCheckObserverForTest(final Runnable observer) {
@@ -1410,28 +1409,23 @@ public final class PythonSdkGatewaySession implements SdkValueBridge {
 
     private void enforceOwProjectSaveAsFileWriteIfNeeded(
             final Object receiver, final String memberName, final int methodId, final Object[] args) {
-        if (!(receiver instanceof dev.turboism.sdk.cubism.owproject.OwProjectService)
+        if (!(receiver instanceof OwProjectService)
                 || !"saveProjectAs".equals(memberName)
                 || args == null
                 || args.length != 1) {
             return;
         }
-        final int userFileHandleMethodId = dispatcher.resolveMethodIdByKey(OW_PROJECT_SAVE_AS_USER_FILE_HANDLE_KEY);
-        if ((methodId >= 0 && methodId == userFileHandleMethodId) || isUserFileHandleWireArg(args[0])) {
+        if ((methodId >= 0 && methodId == owProjectSaveAsUserFileHandleMethodId) || isUserFileHandleWireArg(args[0])) {
             GatewayPermissionPolicy.checkOwProjectSaveAsUserFileHandle(grantedPermissionIds);
         }
     }
 
     private boolean isUserFileHandleWireArg(final Object wireArg) {
-        if (wireArg instanceof dev.turboism.sdk.ui.UserFileHandle) {
+        if (wireArg instanceof UserFileHandle) {
             return true;
         }
         if (wireArg instanceof Map<?, ?> map && map.get("$h") instanceof Number handleNum) {
-            try {
-                return handles.resolve(ownerId, handleNum.longValue()) instanceof dev.turboism.sdk.ui.UserFileHandle;
-            } catch (RuntimeException ignored) {
-                return false;
-            }
+            return handles.resolve(ownerId, handleNum.longValue()) instanceof UserFileHandle;
         }
         return false;
     }

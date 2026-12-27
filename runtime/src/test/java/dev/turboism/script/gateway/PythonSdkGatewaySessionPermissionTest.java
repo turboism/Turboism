@@ -3209,6 +3209,112 @@ final class PythonSdkGatewaySessionPermissionTest {
         }
     }
 
+    @Test
+    void narrowedContextFailsClosedWhenCubismFacadeDoesNotImplementCubismFacadeNarrowable() throws Exception {
+        final DisposableScope scope = new DisposableScope();
+        try {
+            final CubismFacade nonNarrowableFacade = stubService(CubismFacade.class);
+            final PluginContext callerContext = FakePluginContext.builder()
+                    .disposableScope(scope)
+                    .cubism(nonNarrowableFacade)
+                    .permissions(List.of(perm(PermissionIds.TURBOISM_CUBISM_MODEL_READ)))
+                    .build();
+
+            final PluginContext narrowedContext = GatewayPermissionPolicy.narrowContext(
+                    callerContext, Set.of(PermissionIds.TURBOISM_CUBISM_MODEL_READ));
+            final CubismPermissionException directFailure =
+                    assertThrows(CubismPermissionException.class, narrowedContext::cubism);
+            assertTrue(directFailure.getMessage().contains("CubismFacadeNarrowable"));
+
+            final ObjectHandleRegistry handles = new ObjectHandleRegistry();
+            handles.openBucket(OWNER_ID, scope);
+            final PythonSdkGatewaySession session = new PythonSdkGatewaySession(
+                    OWNER_ID,
+                    callerContext,
+                    Set.of(PermissionIds.TURBOISM_CUBISM_MODEL_READ),
+                    handles,
+                    GeneratedSdkDispatcher.INSTANCE,
+                    null,
+                    (cb, ctx, args) -> {},
+                    Duration.ofSeconds(3));
+            assertThrows(
+                    CubismPermissionException.class,
+                    () -> session.handleOverload(
+                            PluginContext.class.getName(), "cubism", session.rootContextHandleId(), List.of()));
+        } finally {
+            scope.close();
+        }
+    }
+
+    @Test
+    void owProjectSaveAsUsesDescriptorDrivenResolutionAndPropagatesInvalidHandleErrors() throws Exception {
+        final DisposableScope scope = new DisposableScope();
+        try {
+            final int userFileHandleMethodId = GeneratedSdkDispatcher.INSTANCE.resolveMethodId(
+                    dev.turboism.sdk.cubism.owproject.OwProjectService.class.getName(),
+                    "saveProjectAs",
+                    UserFileHandle.class);
+            final int pathMethodId = GeneratedSdkDispatcher.INSTANCE.resolveMethodId(
+                    dev.turboism.sdk.cubism.owproject.OwProjectService.class.getName(), "saveProjectAs", Path.class);
+            assertTrue(userFileHandleMethodId >= 0, "Expected UserFileHandle overload methodId");
+            assertEquals(-1, pathMethodId, "Path overload is excluded from Python SDK dispatch table");
+
+            final List<PluginPermission> hostPermissions = List.of(
+                    perm(PermissionIds.TURBOISM_CUBISM_MODEL_READ),
+                    perm(PermissionIds.TURBOISM_CUBISM_MODEL_WRITE),
+                    perm(PermissionIds.TURBOISM_FILE_WRITE));
+            final PluginContext callerContext = FakePluginContext.builder()
+                    .disposableScope(scope)
+                    .permissions(hostPermissions)
+                    .build();
+
+            final ObjectHandleRegistry handles = new ObjectHandleRegistry();
+            handles.openBucket(OWNER_ID, scope);
+            final PythonSdkGatewaySession session = new PythonSdkGatewaySession(
+                    OWNER_ID,
+                    callerContext,
+                    Set.of(PermissionIds.TURBOISM_CUBISM_MODEL_READ, PermissionIds.TURBOISM_CUBISM_MODEL_WRITE),
+                    handles,
+                    GeneratedSdkDispatcher.INSTANCE,
+                    null,
+                    (cb, ctx, args) -> {},
+                    Duration.ofSeconds(3));
+
+            final long owProjectHandle = handles.register(
+                    OWNER_ID,
+                    stubService(dev.turboism.sdk.cubism.owproject.OwProjectService.class),
+                    dev.turboism.sdk.cubism.owproject.OwProjectService.class.getName());
+
+            // Invoking the UserFileHandle overload directly by methodId (even with a null arg) must still
+            // enforce TURBOISM_FILE_WRITE via descriptor-driven methodId resolution.
+            assertThrows(
+                    CubismPermissionException.class,
+                    () -> session.handleInvoke(
+                            userFileHandleMethodId, owProjectHandle, java.util.Collections.singletonList(null)));
+
+            // Passing an unknown handle ID when checking isUserFileHandleWireArg must propagate
+            // IllegalArgumentException instead of silently swallowing RuntimeException.
+            final PythonSdkGatewaySession stubSession = new PythonSdkGatewaySession(
+                    OWNER_ID,
+                    callerContext,
+                    Set.of(PermissionIds.TURBOISM_CUBISM_MODEL_READ, PermissionIds.TURBOISM_CUBISM_MODEL_WRITE),
+                    handles,
+                    new RecordingDispatchTable(),
+                    null,
+                    (cb, ctx, args) -> {},
+                    Duration.ofSeconds(3));
+            assertThrows(
+                    IllegalArgumentException.class,
+                    () -> stubSession.handleOverload(
+                            dev.turboism.sdk.cubism.owproject.OwProjectService.class.getName(),
+                            "saveProjectAs",
+                            owProjectHandle,
+                            List.of(Map.of("$h", 999_999L))));
+        } finally {
+            scope.close();
+        }
+    }
+
     private enum EnumWithBody {
         SPECIAL {
             @Override

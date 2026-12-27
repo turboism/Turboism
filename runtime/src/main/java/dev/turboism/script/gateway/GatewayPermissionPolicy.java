@@ -1462,13 +1462,18 @@ final class GatewayPermissionPolicy {
             final List<PluginPermission> filteredPermissions,
             final AtomicReference<NarrowedCubismFacadeEntry> cache) {
         if (!(delegateCubism instanceof CubismFacadeNarrowable narrowable)) {
-            return delegateCubism;
+            throw new CubismPermissionException("Narrowed script session denied CubismFacade access because "
+                    + (delegateCubism == null
+                            ? "null"
+                            : delegateCubism.getClass().getName())
+                    + " does not implement CubismFacadeNarrowable");
         }
         final NarrowedCubismFacadeEntry cached = cache.get();
         if (cached != null && cached.delegate == delegateCubism) {
             return cached.narrowed;
         }
-        final CubismFacade narrowedFacade = narrowable.narrowPermissions(filteredPermissions);
+        final CubismFacade narrowedFacade =
+                Objects.requireNonNull(narrowable.narrowPermissions(filteredPermissions), "narrowedCubismFacade");
         final NarrowedCubismFacadeEntry entry = new NarrowedCubismFacadeEntry(delegateCubism, narrowedFacade);
         if (cache.compareAndSet(cached, entry)) {
             return narrowedFacade;
