@@ -45,6 +45,13 @@ import javax.swing.SwingUtilities;
 final class EventDeliveryPipeline {
 
     static final long UNRETAINED_SEQUENCE = 0L;
+    private static final String OP_TABLE_SET_COLUMN_HEADER_CHECKBOX =
+            "cubism.ui.table.surface.set-column-header-checkbox";
+    private static final String OP_TABLE_UPDATE_COLUMN_HEADER_CHECKBOX =
+            "cubism.ui.table.surface.update-column-header-checkbox";
+    private static final String OP_TABLE_APPLY_ROW_ENABLED_STATES = "cubism.ui.table.surface.apply-row-enabled-states";
+    private static final String OP_PANEL_ATTACH_SECTIONED_CONTENT = "cubism.ui.panel.surface.attach-sectioned-content";
+    private static final String OP_PANEL_UPDATE_SECTIONED_CONTENT = "cubism.ui.panel.surface.update-sectioned-content";
     private static final ThreadLocal<Long> CURRENT_DELIVERY_ROUTE_ID = new ThreadLocal<>();
 
     /** Returns the active route sequence ID during an in-flight delivery on the current thread, or {@code 0L}. */
@@ -396,15 +403,13 @@ final class EventDeliveryPipeline {
         @Override
         public Registration setColumnHeaderCheckBox(
                 final int columnIndex, final HeaderCheckState state, final Runnable onClick) {
-            permissionChecker.check(
-                    PermissionIds.TURBOISM_CUBISM_MODEL_WRITE, "cubism.ui.table.surface.set-column-header-checkbox");
+            permissionChecker.check(PermissionIds.TURBOISM_CUBISM_MODEL_WRITE, OP_TABLE_SET_COLUMN_HEADER_CHECKBOX);
             return delegate.setColumnHeaderCheckBox(columnIndex, state, onClick);
         }
 
         @Override
         public void updateColumnHeaderCheckBox(final int columnIndex, final HeaderCheckState state) {
-            permissionChecker.check(
-                    PermissionIds.TURBOISM_CUBISM_MODEL_WRITE, "cubism.ui.table.surface.update-column-header-checkbox");
+            permissionChecker.check(PermissionIds.TURBOISM_CUBISM_MODEL_WRITE, OP_TABLE_UPDATE_COLUMN_HEADER_CHECKBOX);
             delegate.updateColumnHeaderCheckBox(columnIndex, state);
         }
 
@@ -415,8 +420,7 @@ final class EventDeliveryPipeline {
 
         @Override
         public void applyRowEnabledStates(final Map<String, Boolean> desiredStates) {
-            permissionChecker.check(
-                    PermissionIds.TURBOISM_CUBISM_MODEL_WRITE, "cubism.ui.table.surface.apply-row-enabled-states");
+            permissionChecker.check(PermissionIds.TURBOISM_CUBISM_MODEL_WRITE, OP_TABLE_APPLY_ROW_ENABLED_STATES);
             delegate.applyRowEnabledStates(desiredStates);
         }
 
@@ -463,15 +467,13 @@ final class EventDeliveryPipeline {
                 final SlotPosition position,
                 final List<HostPanelSection> sections,
                 final Consumer<String> onSectionHeaderClick) {
-            permissionChecker.check(
-                    PermissionIds.TURBOISM_CUBISM_MODEL_WRITE, "cubism.ui.panel.surface.attach-sectioned-content");
+            permissionChecker.check(PermissionIds.TURBOISM_CUBISM_MODEL_WRITE, OP_PANEL_ATTACH_SECTIONED_CONTENT);
             return delegate.attachSectionedContent(position, sections, onSectionHeaderClick);
         }
 
         @Override
         public void updateSectionedContent(final Registration handle, final List<HostPanelSection> sections) {
-            permissionChecker.check(
-                    PermissionIds.TURBOISM_CUBISM_MODEL_WRITE, "cubism.ui.panel.surface.update-sectioned-content");
+            permissionChecker.check(PermissionIds.TURBOISM_CUBISM_MODEL_WRITE, OP_PANEL_UPDATE_SECTIONED_CONTENT);
             delegate.updateSectionedContent(handle, sections);
         }
 

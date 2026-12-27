@@ -296,9 +296,10 @@ class DomainEventBusBridgeTest {
             writeOwner.activate();
 
             final RuntimeEventBroker.Owner internalOwner = broker.admit("runtime.internal.surface-coordinator");
+            broker.bindOwnerPermissions(internalOwner.key(), allowOnly(PermissionIds.TURBOISM_CUBISM_MODEL_OBSERVE));
             final AtomicReference<HostTableSurface> internalTableRef = new AtomicReference<>();
             final CountDownLatch internalLatch = new CountDownLatch(1);
-            broker.subscribe(internalOwner.key(), HostTableEvent.class, event -> {
+            broker.subscribeInternal(internalOwner.key(), HostTableEvent.class, EventPriority.NORMAL, event -> {
                 internalTableRef.set(event.surface());
                 internalLatch.countDown();
             });
