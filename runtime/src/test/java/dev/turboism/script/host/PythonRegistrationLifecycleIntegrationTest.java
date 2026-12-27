@@ -8,6 +8,10 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import dev.turboism.core.event.PluginEventBus;
 import dev.turboism.core.event.RuntimeEventBroker;
 import dev.turboism.permissions.PermissionChecker;
+import dev.turboism.sdk.cubism.transaction.AuthoringTransactionOptions;
+import dev.turboism.sdk.cubism.transaction.AuthoringTransactionResult;
+import dev.turboism.sdk.cubism.transaction.AuthoringTransactionService;
+import dev.turboism.sdk.cubism.transaction.AuthoringTransactionWork;
 import dev.turboism.sdk.permission.PermissionIds;
 import dev.turboism.sdk.permission.PluginPermission;
 import dev.turboism.sdk.plugin.DisposableScope;
@@ -23,8 +27,14 @@ import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -390,6 +400,360 @@ final class PythonRegistrationLifecycleIntegrationTest {
             assertEquals(afterEnableSub1, afterEnableSub2, "enable callback count stays constant across cycles");
             assertEquals(initCount, duringShutdown, "disable must release enable-phase callbacks before shutdown");
             assertFalse(broker.hasObserversFor(PluginLifecycleEvent.On.class));
+        } finally {
+            scope.close();
+        }
+    }
+
+    @Test
+    void repeatedAuthoringTransactionExecuteReclaimsCallbacksInlineWithoutLeak() throws Exception {
+        final PythonHostConfiguration config = PythonHostConfiguration.resolve(home);
+        assertTrue(config.enabled(), "Python 3.10+ interpreter is required for registration lifecycle tests");
+
+        final RuntimeEventBroker broker = RuntimeEventBroker.synchronousOnly();
+        final DisposableScope scope = new DisposableScope();
+        final Path reportPath = home.resolve("tx-callback-report.txt");
+        final Set<String> perms = Set.of(
+                PermissionIds.TURBOISM_EVENT_SUBSCRIBE,
+                PermissionIds.TURBOISM_CUBISM_MODEL_WRITE,
+                PermissionIds.TURBOISM_FILE_WRITE);
+        final AtomicInteger executions = new AtomicInteger();
+        final AuthoringTransactionService fakeTx = new AuthoringTransactionService() {
+            @Override
+            public <T> AuthoringTransactionResult<T> execute(
+                    final AuthoringTransactionOptions options, final AuthoringTransactionWork<T> work) {
+                executions.incrementAndGet();
+                try {
+                    work.run();
+                } catch (RuntimeException failure) {
+                    throw failure;
+                } catch (Exception failure) {
+                    throw new IllegalStateException(failure);
+                }
+                return AuthoringTransactionResult.unavailable("test.ok");
+            }
+        };
+        final String source = """
+                import json
+                from pathlib import Path
+                import turboism._runtime as rt
+                from turboism.cubism.transaction import AuthoringTransactionOptions, AuthoringTransactionService
+
+                _ctx = None
+                _report = Path(%s)
+
+                def _snapshot():
+                    conn = rt._current_connection()
+                    with conn._cb_lock:
+                        return {
+                            "callbacks": len(conn._callbacks),
+                            "owner_callbacks": len(conn._owner_callbacks),
+                            "owner_phase_callbacks": len(conn._owner_phase_callbacks),
+                            "callback_owners": len(conn._callback_owners),
+                        }
+
+                def init(ctx):
+                    global _ctx
+                    _ctx = ctx
+
+                def enable():
+                    tx = _ctx.services().require(AuthoringTransactionService)
+                    before = _snapshot()
+                    opts = AuthoringTransactionOptions.of("batch")
+                    for _ in range(100):
+                        tx.execute(opts, lambda: None)
+                    after = _snapshot()
+                    _report.write_text(json.dumps({"before": before, "after": after}), encoding="utf-8")
+
+                def disable():
+                    pass
+
+                def shutdown():
+                    pass
+                """.formatted(jsonQuote(reportPath.toString()));
+        final Path entry = writePlugin("py-plugin-sync-tx-reclaim", source);
+        final PluginEventBus bus =
+                new PluginEventBus(broker, broker.pluginOwner(PLUGIN_ID), PermissionChecker.allowAll());
+        final PluginContext context = FakePluginContext.builder()
+                .disposableScope(scope)
+                .eventBus(bus)
+                .service(AuthoringTransactionService.class, fakeTx)
+                .permissions(perms.stream()
+                        .map(PythonRegistrationLifecycleIntegrationTest::permission)
+                        .toList())
+                .build();
+
+        try (PythonHostManager host = new PythonHostManager(config, ignored -> {})) {
+            final PythonHostManager.PluginSession session =
+                    host.initPlugin(PLUGIN_ID, entry, "", perms, context, scope);
+            host.enablePlugin(session);
+            host.disablePlugin(session);
+            host.shutdownPlugin(session);
+
+            assertEquals(100, executions.get(), "all 100 synchronous transaction callbacks must execute");
+            final String content = Files.readString(reportPath, StandardCharsets.UTF_8);
+            // Parse before and after snapshots by exact equality
+            assertTrue(content.contains("\"before\""), content);
+            final String[] parts = content.split("\"after\": ");
+            final String beforePart =
+                    parts[0].substring(parts[0].indexOf("\"before\": ") + 10).trim();
+            final String normalizedBefore = beforePart.endsWith(",")
+                    ? beforePart.substring(0, beforePart.length() - 1).trim()
+                    : beforePart;
+            final String normalizedAfter =
+                    parts[1].substring(0, parts[1].length() - 1).trim();
+            assertEquals(
+                    normalizedBefore,
+                    normalizedAfter,
+                    "100 synchronous one-shot transaction calls must leave callback registries unchanged");
+        } finally {
+            scope.close();
+        }
+    }
+
+    @Test
+    void concurrentEventsDuringDisableAndReEnableNeverHitUnknownCallback() throws Exception {
+        final PythonHostConfiguration config = PythonHostConfiguration.resolve(home);
+        assertTrue(config.enabled(), "Python 3.10+ interpreter is required for registration lifecycle tests");
+
+        final RuntimeEventBroker broker = RuntimeEventBroker.synchronousOnly();
+        final DisposableScope scope = new DisposableScope();
+        final List<String> diagnostics = new CopyOnWriteArrayList<>();
+        final Path reportPath = home.resolve("concurrent-disable-report.txt");
+        final Set<String> perms = Set.of(
+                PermissionIds.TURBOISM_EVENT_SUBSCRIBE,
+                PermissionIds.TURBOISM_PLUGIN_LIFECYCLE_OBSERVE,
+                PermissionIds.TURBOISM_FILE_WRITE);
+        final String source = """
+                from pathlib import Path
+                import turboism._runtime as rt
+                from turboism.runtime import PluginLifecycleEvent
+
+                _ctx = None
+                _reg = None
+                _report = Path(%s)
+
+                def _on_event(event):
+                    pass
+
+                def init(ctx):
+                    global _ctx
+                    _ctx = ctx
+
+                def enable():
+                    global _reg
+                    _reg = _ctx.event_bus().subscribe(PluginLifecycleEvent.On, _on_event)
+
+                def disable():
+                    # Verify enable-phase handle is still accessible during disable()
+                    assert _reg is not None
+                    _reg.close()
+
+                def shutdown():
+                    conn = rt._current_connection()
+                    with conn._cb_lock:
+                        enable_remaining = sum(
+                            len(cids)
+                            for (_owner, phase), cids in conn._owner_phase_callbacks.items()
+                            if phase == "enable"
+                        )
+                    _report.write_text(str(enable_remaining), encoding="utf-8")
+                """.formatted(jsonQuote(reportPath.toString()));
+        final Path entry = writePlugin("py-plugin-concurrent-disable", source);
+        final PluginEventBus bus =
+                new PluginEventBus(broker, broker.pluginOwner(PLUGIN_ID), PermissionChecker.allowAll());
+        final PluginContext context = FakePluginContext.builder()
+                .disposableScope(scope)
+                .eventBus(bus)
+                .permissions(perms.stream()
+                        .map(PythonRegistrationLifecycleIntegrationTest::permission)
+                        .toList())
+                .build();
+
+        final AtomicBoolean stopPublishing = new AtomicBoolean(false);
+        final List<Throwable> publishErrors = new CopyOnWriteArrayList<>();
+        final ExecutorService publisher = Executors.newSingleThreadExecutor();
+        try (PythonHostManager host = new PythonHostManager(config, diagnostics::add)) {
+            final PythonHostManager.PluginSession session =
+                    host.initPlugin(PLUGIN_ID, entry, "", perms, context, scope);
+            final Future<?> pubFuture = publisher.submit(() -> {
+                while (!stopPublishing.get()) {
+                    try {
+                        broker.publishRuntime(
+                                new PluginLifecycleEvent.On("other.plugin", 1L, PluginLifecycleEvent.Phase.ENABLE));
+                    } catch (Throwable failure) {
+                        publishErrors.add(failure);
+                    }
+                }
+            });
+
+            for (int cycle = 0; cycle < 5; cycle++) {
+                host.enablePlugin(session);
+                host.disablePlugin(session);
+                assertEquals(0, session.gatewaySession().liveRegistrationCount());
+            }
+            stopPublishing.set(true);
+            pubFuture.get(10, TimeUnit.SECONDS);
+
+            host.shutdownPlugin(session);
+
+            assertTrue(publishErrors.isEmpty(), "Concurrent publishing must not fail: " + publishErrors);
+            assertFalse(
+                    diagnostics.stream().anyMatch(msg -> msg.contains("Unknown callback")),
+                    "Must never observe Unknown callback during disable/enable: " + diagnostics);
+            assertEquals(
+                    "0",
+                    Files.readString(reportPath, StandardCharsets.UTF_8).trim(),
+                    "Python enable-phase callbacks must be zero after disable");
+        } finally {
+            stopPublishing.set(true);
+            publisher.shutdownNow();
+            scope.close();
+        }
+    }
+
+    @Test
+    void standaloneInitPluginRestoresSubscribeEventOnReEnableAndRollsBackOnFailedEnable() throws Exception {
+        final PythonHostConfiguration config = PythonHostConfiguration.resolve(home);
+        assertTrue(config.enabled(), "Python 3.10+ interpreter is required for registration lifecycle tests");
+
+        final RuntimeEventBroker broker = RuntimeEventBroker.synchronousOnly();
+        final DisposableScope scope = new DisposableScope();
+        final Path counterPath = home.resolve("standalone-sub-events.txt");
+        final Path failFlagPath = home.resolve("fail-next-enable.flag");
+        final Set<String> perms = Set.of(
+                PermissionIds.TURBOISM_EVENT_SUBSCRIBE,
+                PermissionIds.TURBOISM_PLUGIN_LIFECYCLE_OBSERVE,
+                PermissionIds.TURBOISM_FILE_WRITE,
+                PermissionIds.TURBOISM_FILE_READ);
+        final String source = """
+                from pathlib import Path
+                from turboism import subscribe_event
+                from turboism.runtime import PluginLifecycleEvent
+
+                _counter = Path(%s)
+                _fail_flag = Path(%s)
+
+                @subscribe_event(PluginLifecycleEvent.On)
+                def on_lifecycle(event):
+                    with _counter.open("a", encoding="utf-8") as fh:
+                        fh.write(f"{event.plugin_id}\\n")
+
+                def init(ctx):
+                    pass
+
+                def enable():
+                    if _fail_flag.exists():
+                        raise RuntimeError("simulated enable failure")
+
+                def disable():
+                    pass
+
+                def shutdown():
+                    pass
+                """.formatted(jsonQuote(counterPath.toString()), jsonQuote(failFlagPath.toString()));
+        final Path entry = writePlugin("py-plugin-standalone-sub", source);
+        final PluginEventBus bus =
+                new PluginEventBus(broker, broker.pluginOwner(PLUGIN_ID), PermissionChecker.allowAll());
+        final PluginContext context = FakePluginContext.builder()
+                .disposableScope(scope)
+                .eventBus(bus)
+                .permissions(perms.stream()
+                        .map(PythonRegistrationLifecycleIntegrationTest::permission)
+                        .toList())
+                .build();
+
+        try (PythonHostManager host = new PythonHostManager(config, ignored -> {})) {
+            final PythonHostManager.PluginSession session =
+                    host.initPlugin(PLUGIN_ID, entry, "", perms, context, scope);
+
+            host.enablePlugin(session);
+            assertTrue(broker.hasObserversFor(PluginLifecycleEvent.On.class));
+            broker.publishRuntime(new PluginLifecycleEvent.On("evt-1", 1L, PluginLifecycleEvent.Phase.ENABLE));
+
+            // Disable unregisters standalone @subscribe_event subscribers
+            host.disablePlugin(session);
+            assertFalse(
+                    broker.hasObserversFor(PluginLifecycleEvent.On.class),
+                    "disablePlugin must close standalone @subscribe_event registrations");
+
+            // Failed re-enable must roll back standalone @subscribe_event registrations
+            Files.writeString(failFlagPath, "fail", StandardCharsets.UTF_8);
+            assertThrows(Exception.class, () -> host.enablePlugin(session));
+            assertFalse(
+                    broker.hasObserversFor(PluginLifecycleEvent.On.class),
+                    "failed PL_ENABLE must roll back standalone @subscribe_event registrations");
+
+            // Successful re-enable must restore @subscribe_event delivery
+            Files.delete(failFlagPath);
+            host.enablePlugin(session);
+            assertTrue(
+                    broker.hasObserversFor(PluginLifecycleEvent.On.class),
+                    "re-enabling standalone plugin must restore @subscribe_event registrations");
+            broker.publishRuntime(new PluginLifecycleEvent.On("evt-2", 2L, PluginLifecycleEvent.Phase.ENABLE));
+
+            // Wait for both async events to be observed by shutting down cleanly after delivery
+            final long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10);
+            List<String> observed = List.of();
+            while (System.nanoTime() < deadline) {
+                if (Files.exists(counterPath)) {
+                    observed = Files.readAllLines(counterPath, StandardCharsets.UTF_8);
+                    if (observed.contains("evt-1") && observed.contains("evt-2")) {
+                        break;
+                    }
+                }
+                Thread.yield();
+            }
+            assertTrue(observed.contains("evt-1"), "first enable must deliver evt-1, got: " + observed);
+            assertTrue(observed.contains("evt-2"), "re-enable must deliver evt-2, got: " + observed);
+
+            host.shutdownPlugin(session);
+            assertFalse(broker.hasObserversFor(PluginLifecycleEvent.On.class));
+        } finally {
+            scope.close();
+        }
+    }
+
+    @Test
+    void runPluginInitSynchronizesEmptyHooksMapWhenInitRemovesAllDynamicHooks() throws Exception {
+        final PythonHostConfiguration config = PythonHostConfiguration.resolve(home);
+        assertTrue(config.enabled(), "Python 3.10+ interpreter is required for registration lifecycle tests");
+
+        final RuntimeEventBroker broker = RuntimeEventBroker.synchronousOnly();
+        final DisposableScope scope = new DisposableScope();
+        final String source = """
+                def on_parameter_value_changed(event):
+                    pass
+
+                def init(ctx):
+                    globals().pop("on_parameter_value_changed", None)
+
+                def enable():
+                    pass
+
+                def disable():
+                    pass
+
+                def shutdown():
+                    pass
+                """;
+        final Path entry = writePlugin("py-plugin-clear-hooks", source);
+        final PluginContext context = pluginContext(broker, scope);
+
+        try (PythonHostManager host = new PythonHostManager(config, ignored -> {})) {
+            final PythonHostManager.PluginSession session =
+                    host.loadPlugin(PLUGIN_ID, entry, "", PLUGIN_PERMISSIONS, context, scope, null, null, null);
+            assertTrue(
+                    session.declaredHookCallbacks().containsKey("onParameterValueChanged"),
+                    "PL_LOAD must discover initial hook: " + session.declaredHookCallbacks());
+
+            host.runPluginInit(session);
+            assertTrue(
+                    session.declaredHookCallbacks().isEmpty(),
+                    "PL_RUN_INIT with empty hooks must clear declaredHookCallbacks: "
+                            + session.declaredHookCallbacks());
+
+            host.shutdownPlugin(session);
         } finally {
             scope.close();
         }

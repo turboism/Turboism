@@ -901,6 +901,104 @@ class PythonEventSubscriptionTest(unittest.TestCase):
             RT._THREAD_STATE.owner_id = prev_owner
             RT._THREAD_STATE.callback_phase = prev_phase
 
+    def test_request_inline_rel_cbs_releases_sync_one_shot_callbacks_without_leak(self) -> None:
+        conn = RT.BridgeConnection.__new__(RT.BridgeConnection)
+        conn._cb_lock = threading.Lock()
+        conn._pending_lock = threading.Lock()
+        conn._shm_ack_lock = threading.Lock()
+        conn._callbacks = {}
+        conn._owner_callbacks = {}
+        conn._owner_phase_callbacks = {}
+        conn._callback_owners = {}
+        conn._pending = {}
+        conn._next_cb_id = 1
+        conn._next_req_id = 1
+        conn._last_shm_acked_req_id = 0
+        conn._closed = False
+        conn._slow_routes = set()
+
+        inline_release = True
+
+        def fake_send_frame(frame: dict[str, Any]) -> None:
+            req_id = frame["id"]
+            with conn._pending_lock:
+                evt, box, _exec_id = conn._pending.pop(req_id)
+            cb_ids = [
+                arg["$cb"]
+                for arg in frame.get("a", [])
+                if isinstance(arg, dict) and isinstance(arg.get("$cb"), int)
+            ]
+            resp: dict[str, Any] = {"t": "RES", "id": req_id, "ok": True, "v": "ok"}
+            if inline_release and cb_ids:
+                resp["relCbs"] = cb_ids
+            box.append(resp)
+            evt.set()
+
+        conn.send_frame = fake_send_frame
+
+        prev_owner = getattr(RT._THREAD_STATE, "owner_id", None)
+        prev_phase = getattr(RT._THREAD_STATE, "callback_phase", None)
+        RT._THREAD_STATE.owner_id = "plugin:sync-tx"
+        RT._THREAD_STATE.callback_phase = "enable"
+        try:
+            # 10,000 synchronous one-shot invocations across INV and OVL paths leave zero leaked callbacks.
+            for idx in range(5000):
+                self.assertEqual(conn.invoke_method(10, 1, (lambda i=idx: i,)), "ok")
+                self.assertEqual(
+                    conn.invoke_overload(
+                        "dev.turboism.sdk.cubism.transaction.AuthoringTransactionService",
+                        "execute",
+                        1,
+                        (lambda i=idx: i,),
+                    ),
+                    "ok",
+                )
+            self.assertEqual(conn._callbacks, {})
+            self.assertEqual(conn._owner_callbacks, {})
+            self.assertEqual(conn._owner_phase_callbacks, {})
+            self.assertEqual(conn._callback_owners, {})
+
+            # Async or managed-handle calls omit relCbs so the callback stays registered.
+            inline_release = False
+            self.assertEqual(conn.invoke_method(11, 1, (lambda: "keep",)), "ok")
+            self.assertEqual(len(conn._callbacks), 1)
+            self.assertEqual(len(conn._owner_callbacks["plugin:sync-tx"]), 1)
+            self.assertEqual(len(conn._owner_phase_callbacks[("plugin:sync-tx", "enable")]), 1)
+        finally:
+            RT._THREAD_STATE.owner_id = prev_owner
+            RT._THREAD_STATE.callback_phase = prev_phase
+
+    def test_cb_release_frame_phase_extension_releases_enable_phase_idempotently(self) -> None:
+        conn = RT.BridgeConnection.__new__(RT.BridgeConnection)
+        conn._cb_lock = threading.Lock()
+        conn._callbacks = {}
+        conn._owner_callbacks = {}
+        conn._owner_phase_callbacks = {}
+        conn._callback_owners = {}
+        conn._next_cb_id = 1
+        conn._slow_routes = set()
+
+        cb_init = conn.register_callback(lambda: "init", owner_id="plugin:phase", phase="init")
+        cb_en1 = conn.register_callback(lambda: "en1", owner_id="plugin:phase", phase="enable")
+        cb_en2 = conn.register_callback(lambda: "en2", owner_id="plugin:phase", phase="enable")
+        cb_other = conn.register_callback(lambda: "other", owner_id="plugin:other", phase="enable")
+
+        conn._handle_callback_release_frame(
+            {"t": "CB_RELEASE", "owner": "plugin:phase", "phase": "enable"}
+        )
+        self.assertNotIn(cb_en1, conn._callbacks)
+        self.assertNotIn(cb_en2, conn._callbacks)
+        self.assertIn(cb_init, conn._callbacks)
+        self.assertIn(cb_other, conn._callbacks)
+        self.assertNotIn(("plugin:phase", "enable"), conn._owner_phase_callbacks)
+
+        # Repeated phase CB_RELEASE is a safe no-op.
+        conn._handle_callback_release_frame(
+            {"t": "CB_RELEASE", "owner": "plugin:phase", "phase": "enable"}
+        )
+        self.assertIn(cb_init, conn._callbacks)
+        self.assertIn(cb_other, conn._callbacks)
+
 
 if __name__ == "__main__":
     unittest.main()

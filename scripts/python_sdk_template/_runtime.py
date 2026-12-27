@@ -3155,6 +3155,9 @@ class BridgeConnection:
                 "Bridge connection closed while awaiting response", code="BRIDGE_EOF"
             )
         resp = box[0]
+        raw_rel_cbs = resp.get("relCbs")
+        if isinstance(raw_rel_cbs, list) and raw_rel_cbs:
+            self.release_callbacks(raw_rel_cbs)
         if resp.get("ok"):
             decoded = self.from_wire(resp.get("v"))
             with self._shm_ack_lock:
@@ -3581,6 +3584,10 @@ class BridgeConnection:
         raw_cb = frame.get("cb")
         if isinstance(raw_cb, int) and not isinstance(raw_cb, bool):
             self.release_callback(raw_cb)
+        raw_phase = frame.get("phase")
+        raw_owner = frame.get("owner")
+        if isinstance(raw_phase, str) and raw_phase and isinstance(raw_owner, str) and raw_owner:
+            self.release_owner_phase_callbacks(raw_owner, raw_phase)
 
     def _handle_callback_frame(self, frame: dict[str, Any]) -> None:
         cb_id = int(frame["cb"])
@@ -4335,7 +4342,6 @@ def run_worker_main(endpoint: str, auth_token: str) -> int:
                                 disable_fn()
                         finally:
                             conn._set_owner_phase(owner_id, "init")
-                            conn.release_owner_phase_callbacks(owner_id, "enable")
                     conn.send_frame({"t": "PL_RES", "id": req_id, "ok": True})
                 elif ftype == "PL_SHUTDOWN":
                     with plugins_lock:
