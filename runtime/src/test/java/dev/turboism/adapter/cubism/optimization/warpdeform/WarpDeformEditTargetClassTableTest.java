@@ -40,9 +40,6 @@ final class WarpDeformEditTargetClassTableTest {
             "transformInterfaceOwner",
             "warpOOwner",
             "formAnimTOwner",
-            "morphCOwner",
-            "morphYOwner",
-            "morphXOwner",
             "rotHelperOwner",
             "sortingLayerOwner",
             "sortingLayerValueOwner",
@@ -64,6 +61,39 @@ final class WarpDeformEditTargetClassTableTest {
             assertTrue(values.keySet().containsAll(SHARED_OWNER_IDS), version + " lacks a shared owner value");
             for (final String id : SHARED_OWNER_IDS) {
                 assertFalse(values.get(id).isBlank(), version + " declares a blank " + id);
+            }
+            if (version.startsWith("5.0.") || version.startsWith("5.1.")) {
+                assertEquals(
+                        "com/live2d/util/A",
+                        values.get(WarpDeformEditTarget.UTIL_B_OWNER_VALUE),
+                        version + " utilBOwner");
+            } else {
+                assertEquals(
+                        "com/live2d/util/B",
+                        values.get(WarpDeformEditTarget.UTIL_B_OWNER_VALUE),
+                        version + " utilBOwner");
+            }
+            if (version.startsWith("5.0.") || version.startsWith("5.1.") || version.startsWith("5.2.")) {
+                assertEquals(
+                        "com/live2d/cubism/doc/model/morphTarget/x",
+                        values.get(WarpDeformEditTarget.MORPH_X_OWNER_VALUE),
+                        version + " morphXOwner");
+                assertFalse(values.containsKey(WarpDeformEditTarget.MORPH_Y_OWNER_VALUE), version + " morphYOwner");
+                assertFalse(values.containsKey(WarpDeformEditTarget.MORPH_C_OWNER_VALUE), version + " morphCOwner");
+            } else if (Set.of("5.3.00", "5.3.01", "5.3.02", "5.3.03").contains(version)) {
+                assertEquals(
+                        "com/live2d/cubism/doc/model/morphTarget/y",
+                        values.get(WarpDeformEditTarget.MORPH_Y_OWNER_VALUE),
+                        version + " morphYOwner");
+                assertFalse(values.containsKey(WarpDeformEditTarget.MORPH_X_OWNER_VALUE), version + " morphXOwner");
+                assertFalse(values.containsKey(WarpDeformEditTarget.MORPH_C_OWNER_VALUE), version + " morphCOwner");
+            } else {
+                assertEquals(
+                        "com/live2d/cubism/doc/model/morphTarget/C",
+                        values.get(WarpDeformEditTarget.MORPH_C_OWNER_VALUE),
+                        version + " morphCOwner");
+                assertFalse(values.containsKey(WarpDeformEditTarget.MORPH_X_OWNER_VALUE), version + " morphXOwner");
+                assertFalse(values.containsKey(WarpDeformEditTarget.MORPH_Y_OWNER_VALUE), version + " morphYOwner");
             }
             if (version.startsWith("5.3.")) {
                 assertFalse(

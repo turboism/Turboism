@@ -1376,6 +1376,31 @@ _PURE_STATIC_FACTORIES = frozenset(
 DEFAULT_READ_ONLY_MANIFEST_PATH = (
     Path(__file__).resolve().parent / "python-sdk-read-only-manifest.json"
 )
+DEFAULT_STATIC_PERMISSION_MANIFEST_PATH = (
+    Path(__file__).resolve().parent / "python-sdk-static-permission-manifest.json"
+)
+_UNPRIVILEGED_STATIC_PARAM_TYPES = frozenset(
+    {
+        "dev/turboism/sdk/action/ActionRegistry$ActionContext",
+        "dev/turboism/sdk/cubism/model/AnimationKeyframe",
+        "dev/turboism/sdk/diagnostics/DiagnosticReport",
+        "dev/turboism/sdk/geometry/ConstrainedDelaunay$DomainFilter",
+        "dev/turboism/sdk/hostread/AsyncHostReadValue",
+        "dev/turboism/sdk/io/BoundedLineReader",
+        "dev/turboism/sdk/plugin/CancellationToken",
+        "dev/turboism/sdk/plugin/DisposableScope",
+        "dev/turboism/sdk/plugin/PluginDescriptor",
+        "dev/turboism/sdk/plugin/PluginLogger",
+        "dev/turboism/sdk/plugin/PluginPaths",
+        "dev/turboism/sdk/plugin/PluginPermission",
+        "dev/turboism/sdk/plugin/Registration",
+        "dev/turboism/sdk/ui/PanelView",
+        "dev/turboism/sdk/ui/SelectionTableFooter",
+        "dev/turboism/sdk/ui/UiInlineLabel",
+        "dev/turboism/sdk/ui/UiInlineLabel$Run",
+        "dev/turboism/sdk/ui/UiScheduler",
+    }
+)
 _CUBISM_INTERNAL_PREFIX = "dev/turboism/sdk/cubism/"
 _PURE_BUILDER_FORBIDDEN_PARAM_TYPES = frozenset(
     {
@@ -1492,6 +1517,235 @@ def load_read_only_manifest(
         by_owner_method_descriptor=by_owner_method_descriptor,
         source_path=path,
     )
+
+
+@dataclass(frozen=True)
+class StaticPermissionEntry:
+    """One declarative static-method permission rule from JSON."""
+
+    owner: str
+    method: str
+    arg_count: int | None
+    required_all_permissions: tuple[str, ...]
+    required_any_permissions: tuple[str, ...]
+    deny_in_narrowed: bool
+    read_only: bool
+
+
+@dataclass(frozen=True)
+class StaticPermissionManifest:
+    """Declarative static-method permission manifest loaded from JSON."""
+
+    by_owner_method: dict[tuple[str, str], StaticPermissionEntry]
+    by_owner_method_arity: dict[tuple[str, str, int], StaticPermissionEntry]
+    source_path: Path | None = None
+
+    def lookup(
+        self,
+        owner_internal: str,
+        method_name: str,
+        arg_count: int,
+    ) -> tuple[StaticPermissionEntry | None, tuple[str, str, int | None] | None]:
+        exact_key = (owner_internal, method_name, arg_count)
+        if exact_key in self.by_owner_method_arity:
+            return self.by_owner_method_arity[exact_key], exact_key
+        base_key = (owner_internal, method_name)
+        if base_key in self.by_owner_method:
+            return self.by_owner_method[base_key], (owner_internal, method_name, None)
+        return None, None
+
+    def all_keys(self) -> set[tuple[str, str, int | None]]:
+        keys: set[tuple[str, str, int | None]] = {
+            (owner, method, None) for owner, method in self.by_owner_method
+        }
+        keys.update(self.by_owner_method_arity.keys())
+        return keys
+
+
+def load_static_permission_manifest(
+    path: Path = DEFAULT_STATIC_PERMISSION_MANIFEST_PATH,
+) -> StaticPermissionManifest:
+    """Load and validate a declarative JSON static-method permission manifest."""
+    raw = json.loads(path.read_text(encoding="utf-8"))
+    if not isinstance(raw, dict):
+        raise ValueError(f"Static permission manifest {path} must be a JSON object")
+    if raw.get("schemaVersion") != 1:
+        raise ValueError(
+            f"Unsupported static permission manifest schemaVersion in {path}: "
+            f"{raw.get('schemaVersion')!r}"
+        )
+    entries = raw.get("entries")
+    if not isinstance(entries, list):
+        raise ValueError(f"Static permission manifest {path} must contain an 'entries' array")
+
+    by_owner_method: dict[tuple[str, str], StaticPermissionEntry] = {}
+    by_owner_method_arity: dict[tuple[str, str, int], StaticPermissionEntry] = {}
+
+    for idx, raw_entry in enumerate(entries):
+        if not isinstance(raw_entry, dict):
+            raise ValueError(
+                f"Static permission manifest {path} entry #{idx} must be a JSON object"
+            )
+        owner = raw_entry.get("owner")
+        method = raw_entry.get("method")
+        if not isinstance(owner, str) or not owner.startswith("dev/turboism/sdk/"):
+            raise ValueError(
+                f"Static permission manifest {path} entry #{idx} has invalid owner: {owner!r}"
+            )
+        if not isinstance(method, str) or not method:
+            raise ValueError(
+                f"Static permission manifest {path} entry #{idx} has invalid method: {method!r}"
+            )
+        arg_count = raw_entry.get("argCount")
+        if arg_count is not None and (
+            not isinstance(arg_count, int) or isinstance(arg_count, bool) or arg_count < 0
+        ):
+            raise ValueError(
+                f"Static permission manifest {path} entry #{idx} has invalid argCount: {arg_count!r}"
+            )
+        req_all = raw_entry.get("requiredAllPermissions", [])
+        req_any = raw_entry.get("requiredAnyPermissions", [])
+        deny_in_narrowed = raw_entry.get("denyInNarrowed", False)
+        read_only = raw_entry.get("readOnly", True)
+        if not isinstance(req_all, list) or not all(isinstance(p, str) and p for p in req_all):
+            raise ValueError(
+                f"Static permission manifest {path} entry #{idx} has invalid requiredAllPermissions"
+            )
+        if not isinstance(req_any, list) or not all(isinstance(p, str) and p for p in req_any):
+            raise ValueError(
+                f"Static permission manifest {path} entry #{idx} has invalid requiredAnyPermissions"
+            )
+        if not isinstance(deny_in_narrowed, bool):
+            raise ValueError(
+                f"Static permission manifest {path} entry #{idx} has non-boolean denyInNarrowed"
+            )
+        if not isinstance(read_only, bool):
+            raise ValueError(
+                f"Static permission manifest {path} entry #{idx} has non-boolean readOnly"
+            )
+        if not deny_in_narrowed and not req_all and not req_any:
+            raise ValueError(
+                f"Static permission manifest {path} entry #{idx} ({owner}#{method}) must declare "
+                "requiredAllPermissions, requiredAnyPermissions, or denyInNarrowed=true"
+            )
+        parsed = StaticPermissionEntry(
+            owner=owner,
+            method=method,
+            arg_count=arg_count,
+            required_all_permissions=tuple(req_all),
+            required_any_permissions=tuple(req_any),
+            deny_in_narrowed=deny_in_narrowed,
+            read_only=read_only,
+        )
+        if arg_count is not None:
+            arity_key = (owner, method, arg_count)
+            if arity_key in by_owner_method_arity:
+                raise ValueError(
+                    f"Duplicate static permission manifest entry for {owner}#{method}/{arg_count}"
+                )
+            by_owner_method_arity[arity_key] = parsed
+        else:
+            base_key = (owner, method)
+            if base_key in by_owner_method:
+                raise ValueError(f"Duplicate static permission manifest entry for {owner}#{method}")
+            by_owner_method[base_key] = parsed
+
+    return StaticPermissionManifest(
+        by_owner_method=by_owner_method,
+        by_owner_method_arity=by_owner_method_arity,
+        source_path=path,
+    )
+
+
+def _is_throwable_class(cls: ClassInfo, by_name: dict[str, ClassInfo]) -> bool:
+    cur: ClassInfo | None = cls
+    seen: set[str] = set()
+    while cur is not None and cur.name not in seen:
+        seen.add(cur.name)
+        if cur.super_name in {
+            "java/lang/Throwable",
+            "java/lang/Exception",
+            "java/lang/RuntimeException",
+            "java/lang/Error",
+        }:
+            return True
+        cur = by_name.get(cur.super_name) if cur.super_name else None
+    return False
+
+
+def _is_privileged_static_param_internal_name(
+    internal_name: str,
+    by_name: dict[str, ClassInfo],
+) -> bool:
+    if not internal_name.startswith("dev/turboism/sdk/"):
+        return False
+    if internal_name in _UNPRIVILEGED_STATIC_PARAM_TYPES:
+        return False
+    cls = by_name.get(internal_name)
+    if cls is None:
+        return False
+    if cls.is_record or bool(cls.access & ACC_ENUM):
+        return False
+    if _is_throwable_class(cls, by_name):
+        return False
+    return True
+
+
+def _member_privileged_param_types(
+    member: AdmittedMember,
+    by_name: dict[str, ClassInfo],
+) -> list[str]:
+    found: list[str] = []
+    for ptype in member.params:
+        base = ptype.internal_name if hasattr(ptype, "internal_name") else None
+        if base and _is_privileged_static_param_internal_name(base, by_name):
+            found.append(base)
+    return found
+
+
+def validate_static_permission_manifest(
+    members: list[AdmittedMember],
+    by_name: dict[str, ClassInfo],
+    manifest: StaticPermissionManifest,
+) -> None:
+    """Validate that every privileged static method is declared and no manifest entries are stale."""
+    matched_keys: set[tuple[str, str, int | None]] = set()
+    unregistered: list[str] = []
+
+    for m in members:
+        if not m.is_static or m.is_field_getter:
+            continue
+        entry, matched_key = manifest.lookup(m.owner_internal, m.name, len(m.params))
+        if matched_key is not None:
+            matched_keys.add(matched_key)
+        privileged_params = _member_privileged_param_types(m, by_name)
+        if privileged_params and entry is None:
+            unregistered.append(
+                f"{m.owner_internal}#{m.name}{m.descriptor} (privileged params: {', '.join(privileged_params)})"
+            )
+
+    errors: list[str] = []
+    stale_keys = sorted(
+        manifest.all_keys() - matched_keys,
+        key=lambda item: (item[0], item[1], -1 if item[2] is None else item[2]),
+    )
+    if stale_keys:
+        formatted_stale = "\n".join(
+            f"  - {owner}#{method}" + (f"/{arity}" if arity is not None else "")
+            for owner, method, arity in stale_keys
+        )
+        errors.append(
+            f"Stale entries in static permission manifest ({len(stale_keys)}):\n{formatted_stale}"
+        )
+    if unregistered:
+        formatted_missing = "\n".join(f"  - {sig}" for sig in sorted(unregistered))
+        errors.append(
+            "Unregistered static SDK methods accepting privileged handle parameters "
+            f"({len(unregistered)}):\n{formatted_missing}\n"
+            "Register each method in scripts/python-sdk-static-permission-manifest.json."
+        )
+    if errors:
+        raise ValueError("\n\n".join(errors))
 
 
 _DEFAULT_READ_ONLY_MANIFEST = load_read_only_manifest(DEFAULT_READ_ONLY_MANIFEST_PATH)
@@ -2345,6 +2599,32 @@ def render_java_dispatcher(
     lines.append("        return (READ_ONLY_BITS[methodId >>> 6] & (1L << (methodId & 63))) != 0L;")
     lines.append("    }")
     lines.append("")
+
+    # isStaticCall bitset
+    static_words = [0] * ((len(members) + 63) // 64 or 1)
+    for m in members:
+        if m.is_static:
+            static_words[m.method_id // 64] |= 1 << (m.method_id % 64)
+    static_word_literals = ", ".join(
+        f"0x{w & 0xFFFFFFFFFFFFFFFF:016X}L"
+        if w < (1 << 63)
+        else f"0x{(w - (1 << 64)) & 0xFFFFFFFFFFFFFFFF:016X}L"
+        for w in static_words
+    )
+    lines.append(
+        f"    private static final long[] STATIC_CALL_BITS = new long[] {{{static_word_literals}}};"
+    )
+    lines.append("")
+    lines.append("    @Override")
+    lines.append("    public boolean isStaticCall(final int methodId) {")
+    lines.append("        if (methodId < 0 || methodId >= MEMBER_COUNT) {")
+    lines.append("            return false;")
+    lines.append("        }")
+    lines.append(
+        "        return (STATIC_CALL_BITS[methodId >>> 6] & (1L << (methodId & 63))) != 0L;"
+    )
+    lines.append("    }")
+    lines.append("")
     NAME_CHUNK = 500
     num_name_chunks = (len(members) + NAME_CHUNK - 1) // NAME_CHUNK
     lines.append("    private static final String[] MEMBER_NAMES = buildMemberNames();")
@@ -2371,6 +2651,34 @@ def render_java_dispatcher(
     lines.append('            return "";')
     lines.append("        }")
     lines.append("        return MEMBER_NAMES[methodId];")
+    lines.append("    }")
+    lines.append("")
+    lines.append("    private static final String[] OWNER_BINARY_NAMES = buildOwnerBinaryNames();")
+    lines.append("")
+    lines.append("    private static String[] buildOwnerBinaryNames() {")
+    lines.append("        final String[] owners = new String[MEMBER_COUNT];")
+    for idx in range(num_name_chunks):
+        lines.append(f"        populateOwnerBinaryNames{idx}(owners);")
+    lines.append("        return owners;")
+    lines.append("    }")
+    lines.append("")
+    companion_start = len(lines)
+    for idx in range(num_name_chunks):
+        sub = members[idx * NAME_CHUNK : (idx + 1) * NAME_CHUNK]
+        lines.append(
+            f"    private static void populateOwnerBinaryNames{idx}(final String[] owners) {{"
+        )
+        for m in sub:
+            lines.append(f'        owners[{m.method_id}] = "{m.owner_binary}";')
+        lines.append("    }")
+        lines.append("")
+    adopt("owner-binary-names", detach(companion_start))
+    lines.append("    @Override")
+    lines.append("    public String ownerBinaryName(final int methodId) {")
+    lines.append("        if (methodId < 0 || methodId >= MEMBER_COUNT) {")
+    lines.append('            return "";')
+    lines.append("        }")
+    lines.append("        return OWNER_BINARY_NAMES[methodId];")
     lines.append("    }")
     lines.append("")
 
@@ -5553,6 +5861,18 @@ def main() -> int:
         default=DEFAULT_READ_ONLY_MANIFEST_PATH,
         help="Declarative JSON manifest classifying SDK method read-only status",
     )
+    parser.add_argument(
+        "--static-permission-manifest",
+        type=Path,
+        default=DEFAULT_STATIC_PERMISSION_MANIFEST_PATH,
+        help="Declarative JSON manifest declaring static SDK method permissions",
+    )
+    parser.add_argument(
+        "--static-permission-manifest-output",
+        type=Path,
+        default=None,
+        help="Optional output path to copy the validated static permission manifest resource",
+    )
     args = parser.parse_args()
 
     javadoc_catalog: dict[str, Any] | None = None
@@ -5561,12 +5881,20 @@ def main() -> int:
     elif args.sdk_source_dir is not None:
         javadoc_catalog = extract_javadoc_catalog(args.sdk_source_dir, args.javadoc_catalog_output)
 
-    admitted_classes, members, constants_by_owner, _by_name = collect_sdk_model(
+    admitted_classes, members, constants_by_owner, by_name = collect_sdk_model(
         args.sdk_input,
         javadoc_catalog=javadoc_catalog,
         read_only_manifest=args.read_only_manifest,
         validate_manifest=True,
     )
+    static_manifest = load_static_permission_manifest(args.static_permission_manifest)
+    validate_static_permission_manifest(members, by_name, static_manifest)
+    if args.static_permission_manifest_output is not None:
+        args.static_permission_manifest_output.parent.mkdir(parents=True, exist_ok=True)
+        args.static_permission_manifest_output.write_text(
+            args.static_permission_manifest.read_text(encoding="utf-8"),
+            encoding="utf-8",
+        )
     render_java_dispatcher(admitted_classes, members, args.java_output)
     render_python_sdk_package(
         admitted_classes,

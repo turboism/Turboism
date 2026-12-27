@@ -2,6 +2,7 @@ package dev.turboism.adapter.cubism.editor.physics;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -211,6 +212,50 @@ class NativePhysicsWindowControllerTest {
         assertTrue(interruptedAfterReturn.get(), "interrupt flag must be restored");
         assertEquals(0, NativePhysicsWindowController.openWaiterCountForTest());
         assertEquals(baselineAwtListeners, Toolkit.getDefaultToolkit().getAWTEventListeners().length);
+    }
+
+    @Test
+    void connectClearsStaleCubismVersionWhenNewHostOmitsVersion() {
+        final ClassLoader loader = getClass().getClassLoader();
+        try {
+            NativePhysicsSimulatorBridge.connect(loader, "5.3.05");
+            assertEquals("5.3.05", NativePhysicsSimulatorBridge.cubismVersion());
+
+            NativePhysicsSimulatorBridge.connect(loader);
+            assertNull(
+                    NativePhysicsSimulatorBridge.cubismVersion(),
+                    "connect(ClassLoader) must clear any prior host's cubismVersion");
+
+            NativePhysicsSimulatorBridge.connect(loader, "5.0.00");
+            assertEquals("5.0.00", NativePhysicsSimulatorBridge.cubismVersion());
+
+            NativePhysicsSimulatorBridge.connect(loader, "   ");
+            assertNull(
+                    NativePhysicsSimulatorBridge.cubismVersion(),
+                    "connect(ClassLoader, blank) must clear any prior host's cubismVersion");
+        } finally {
+            NativePhysicsSimulatorBridge.disconnectAuthoringRuntime();
+        }
+    }
+
+    @Test
+    void resolveVersionedHostSymbolFailsClosedWhenVersionIsMissingOrUnknown() {
+        assertNull(NativePhysicsWindowController.resolveVersionedHostSymbol(
+                null, "nativePhysicsWindowController.appControllerClass"));
+        assertNull(NativePhysicsWindowController.resolveVersionedHostSymbol(
+                "   ", "nativePhysicsWindowController.appControllerClass"));
+        assertNull(NativePhysicsWindowController.resolveVersionedHostSymbol(
+                "4.9.99", "nativePhysicsWindowController.appControllerClass"));
+        assertNull(NativePhysicsWindowController.resolveVersionedHostSymbol(null, "outputSettingsDialogClassSuffix"));
+
+        assertEquals(
+                "com.live2d.cubism.appCtrlImpl.ao",
+                NativePhysicsWindowController.resolveVersionedHostSymbol(
+                        "5.0.00", "nativePhysicsWindowController.appControllerClass"));
+        assertEquals(
+                "com.live2d.cubism.appCtrlImpl.ar",
+                NativePhysicsWindowController.resolveVersionedHostSymbol(
+                        "5.3.05", "nativePhysicsWindowController.appControllerClass"));
     }
 
     private PhysicsSimulatorService.SimulatorWindowState closedState() {

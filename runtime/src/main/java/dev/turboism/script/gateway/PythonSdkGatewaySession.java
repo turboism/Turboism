@@ -804,8 +804,11 @@ public final class PythonSdkGatewaySession implements SdkValueBridge {
             final int methodId, final Object receiver, final HandleCapabilityScope receiverScope, final Object[] args)
             throws Exception {
         final String member = dispatcher.memberName(methodId);
-        final HandleCapabilityScope callScope =
-                checkReceiverPermissions(receiver, receiverScope, member, args.length, dispatcher.isReadOnly(methodId));
+        final HandleCapabilityScope callScope = receiver == null
+                ? checkStaticCallPermissions(
+                        dispatcher.ownerBinaryName(methodId), member, args, dispatcher.isStaticCall(methodId))
+                : checkReceiverPermissions(
+                        receiver, receiverScope, member, args.length, dispatcher.isReadOnly(methodId));
         enforceOwProjectSaveAsFileWriteIfNeeded(receiver, member, methodId, args);
         final Object effectiveReceiver = receiver instanceof EventBus bus ? effectiveEventBus(bus) : receiver;
         if (effectiveReceiver instanceof EventBus bus) {
@@ -1270,8 +1273,11 @@ public final class PythonSdkGatewaySession implements SdkValueBridge {
                 final int rawMethodId = ((Number) Objects.requireNonNull(op.get("m"), "methodId")).intValue();
                 final int methodId = translateMethodId(rawMethodId);
                 final String member = dispatcher.memberName(methodId);
-                final HandleCapabilityScope callScope = checkReceiverPermissions(
-                        receiver, receiverScope, member, arr.length, dispatcher.isReadOnly(methodId));
+                final HandleCapabilityScope callScope = receiver == null
+                        ? checkStaticCallPermissions(
+                                dispatcher.ownerBinaryName(methodId), member, arr, dispatcher.isStaticCall(methodId))
+                        : checkReceiverPermissions(
+                                receiver, receiverScope, member, arr.length, dispatcher.isReadOnly(methodId));
                 enforceOwProjectSaveAsFileWriteIfNeeded(receiver, member, methodId, arr);
                 final Object effectiveReceiver = receiver instanceof EventBus bus ? effectiveEventBus(bus) : receiver;
                 if (effectiveReceiver instanceof EventBus && "subscribe".equals(member) && arr.length >= 2) {
@@ -1286,8 +1292,10 @@ public final class PythonSdkGatewaySession implements SdkValueBridge {
                 final String member = String.valueOf(op.get("n"));
                 final int methodId = resolveTargetMethodId(owner, member, receiver, arr);
                 final boolean readOnly = methodId >= 0 && dispatcher.isReadOnly(methodId);
-                final HandleCapabilityScope callScope =
-                        checkReceiverPermissions(receiver, receiverScope, member, arr.length, readOnly);
+                final HandleCapabilityScope callScope = receiver == null
+                        ? checkStaticCallPermissions(
+                                owner, member, arr, methodId < 0 || dispatcher.isStaticCall(methodId))
+                        : checkReceiverPermissions(receiver, receiverScope, member, arr.length, readOnly);
                 enforceOwProjectSaveAsFileWriteIfNeeded(receiver, member, methodId, arr);
                 if (methodId < 0) {
                     if (CLOSE_MEMBER_NAME.equals(member)
@@ -1621,6 +1629,87 @@ public final class PythonSdkGatewaySession implements SdkValueBridge {
             return delegate.subscribeCustom(
                     providerId, eventId, priority, requirePythonThreadAffinity(threadAffinity), listener);
         }
+    }
+
+    private HandleCapabilityScope checkStaticCallPermissions(
+            final String ownerBinaryName, final String memberName, final Object[] wireArgs, final boolean staticCall) {
+        final Runnable observer = permissionCheckObserver;
+        if (observer != null) {
+            observer.run();
+        }
+        final List<GatewayPermissionPolicy.StaticHandleArgument> handleArgs = collectStaticHandleArguments(wireArgs);
+        return GatewayPermissionPolicy.checkStaticCallPermissions(
+                ownerBinaryName,
+                memberName,
+                wireArgs == null ? 0 : wireArgs.length,
+                staticCall,
+                handleArgs,
+                grantedPermissionIds,
+                narrowed);
+    }
+
+    private List<GatewayPermissionPolicy.StaticHandleArgument> collectStaticHandleArguments(final Object[] wireArgs) {
+        if (wireArgs == null || wireArgs.length == 0) {
+            return List.of();
+        }
+        List<GatewayPermissionPolicy.StaticHandleArgument> collected = null;
+        for (final Object wireArg : wireArgs) {
+            collected = collectStaticHandleArgumentsFromValue(wireArg, 0, collected);
+        }
+        return collected == null ? List.of() : collected;
+    }
+
+    private List<GatewayPermissionPolicy.StaticHandleArgument> collectStaticHandleArgumentsFromValue(
+            final Object value, final int depth, List<GatewayPermissionPolicy.StaticHandleArgument> collected) {
+        if (value == null || depth > 16) {
+            return collected;
+        }
+        if (value instanceof Map<?, ?> map) {
+            if (map.get("$h") instanceof Number hid) {
+                final long handleId = hid.longValue();
+                final Object resolved = handles.resolve(ownerId, handleId);
+                final HandleCapabilityScope scope = handles.capabilityScopeOf(ownerId, handleId);
+                if (collected == null) {
+                    collected = new ArrayList<>(4);
+                }
+                collected.add(new GatewayPermissionPolicy.StaticHandleArgument(resolved, scope));
+                return collected;
+            }
+            if (map.containsKey("$e") || map.containsKey("$cls") || map.containsKey("$cb") || map.containsKey("$cbm")) {
+                return collected;
+            }
+            for (final Object entryValue : map.values()) {
+                collected = collectStaticHandleArgumentsFromValue(entryValue, depth + 1, collected);
+            }
+            return collected;
+        }
+        if (value instanceof Collection<?> collection) {
+            for (final Object element : collection) {
+                collected = collectStaticHandleArgumentsFromValue(element, depth + 1, collected);
+            }
+            return collected;
+        }
+        if (value instanceof Object[] array) {
+            for (final Object element : array) {
+                collected = collectStaticHandleArgumentsFromValue(element, depth + 1, collected);
+            }
+            return collected;
+        }
+        if (value instanceof String
+                || value instanceof Number
+                || value instanceof Boolean
+                || value instanceof Character
+                || value instanceof byte[]
+                || value instanceof Class<?>
+                || value instanceof Enum<?>
+                || value.getClass().isRecord()) {
+            return collected;
+        }
+        if (collected == null) {
+            collected = new ArrayList<>(4);
+        }
+        collected.add(new GatewayPermissionPolicy.StaticHandleArgument(value, null));
+        return collected;
     }
 
     private Class<? extends EventBus.TurboismEvent> enforceEventBusSubscribeType(final Object wireEventType)
