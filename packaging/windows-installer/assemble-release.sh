@@ -508,7 +508,6 @@ core_payload.extend([
     ("install-jar-payload.ps1", stage / "install-jar-payload.ps1"),
     ("launch-cubism-turboism.bat", stage / "launch-cubism-turboism.bat"),
     ("launch-cubism-turboism.ps1", stage / "launch-cubism-turboism.ps1"),
-    ("open-turboism-protocol.ps1", stage / "open-turboism-protocol.ps1"),
     ("configure_turboism.ps1", stage / "configure_turboism.ps1"),
     ("cubism-launch-common.ps1", stage / "cubism-launch-common.ps1"),
     ("install-managed-graal.ps1", stage / "install-managed-graal.ps1"),

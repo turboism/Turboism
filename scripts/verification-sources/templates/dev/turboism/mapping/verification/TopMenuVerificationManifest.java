@@ -227,6 +227,7 @@ public final class TopMenuVerificationManifest {
             "cubism.editor-command.canvas.edit-mode-main",
             "cubism.editor-command.canvas.end-edit-default",
             "cubism.editor-command.canvas.group-add",
+            "cubism.editor-command.canvas.group-undo",
             "cubism.editor-command.canvas.handler",
             "cubism.editor-command.canvas.is-editing",
             "cubism.editor-command.canvas.mark-dirty",

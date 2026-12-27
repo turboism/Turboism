@@ -185,7 +185,7 @@ class StaticVerificationRecordRepositoryTest {
                                     "Live2D_Cubism.jar",
                                     ReviewedHostArtifacts.CUBISM_5_2_03.size(),
                                     ReviewedHostArtifacts.CUBISM_5_2_03.sha256(),
-                                    2291,
+                                    2294,
                                     EditorModelVerificationManifest.cubism52Aliases(),
                                     EditorModelVerificationManifest.cubism52Aliases(),
                                     recordMethodAliases("build/generated/verification/cubism-5.2.03-editor-model.json"),
@@ -209,7 +209,7 @@ class StaticVerificationRecordRepositoryTest {
                                     EditorModelVerificationManifest.RECORD_5_3_02
                                             .artifact()
                                             .sha256(),
-                                    2390,
+                                    2393,
                                     EditorModelVerificationManifest.cubism5302Aliases(),
                                     EditorModelVerificationManifest.cubism5302Aliases(),
                                     recordMethodAliases("build/generated/verification/cubism-5.3.02-editor-model.json"),
@@ -1009,6 +1009,7 @@ class StaticVerificationRecordRepositoryTest {
                 "cubism.editor-command.canvas.edit-mode",
                 "cubism.editor-command.canvas.end-edit-default",
                 "cubism.editor-command.canvas.group-add",
+                "cubism.editor-command.canvas.group-undo",
                 "cubism.editor-command.canvas.handler",
                 "cubism.editor-command.canvas.is-editing",
                 "cubism.editor-command.canvas.mark-dirty",

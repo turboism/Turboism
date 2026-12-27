@@ -2643,6 +2643,10 @@
     "readOnly": true
   }, {
     "owner": "dev/turboism/sdk/cubism/model/AnimationFormAnimation",
+    "method": "interpolatedFormState",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/model/AnimationFormAnimation",
     "method": "isSameTopology",
     "readOnly": true
   }, {
@@ -2657,6 +2661,10 @@
     "owner": "dev/turboism/sdk/cubism/model/AnimationFormAnimation",
     "method": "tracks",
     "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/model/AnimationFormAnimation",
+    "method": "updateKeyframe",
+    "readOnly": false
   }, {
     "owner": "dev/turboism/sdk/cubism/model/AnimationKeyframe",
     "method": "curveType",

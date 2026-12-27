@@ -36,8 +36,6 @@ import java.awt.GridBagLayout;
 import java.awt.Insets;
 import java.awt.RenderingHints;
 import java.awt.Window;
-import java.awt.event.WindowAdapter;
-import java.awt.event.WindowEvent;
 import java.awt.geom.Path2D;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
@@ -174,9 +172,6 @@ final class PluginMarketWindow {
     private long windowGeneration;
     private CompletableFuture<?> pendingReadme;
     private DownloadControl currentDownload;
-    private String pendingDeepLinkTarget;
-    private long pendingDeepLinkGeneration = -1L;
-    private DeepLinkConfirmation activeDeepLinkConfirmation;
     private BiPredicate<CatalogPlugin, CatalogRelease> permissionConfirmer;
     private BiPredicate<CatalogPlugin, InstallPlan> dependencyInstallConfirmer;
     private RollbackConfirmer rollbackConfirmer;
@@ -275,46 +270,6 @@ final class PluginMarketWindow {
         }
     }
 
-    /** Reports whether a non-blocking deep-link confirmation banner is currently active. */
-    boolean hasActiveDeepLinkConfirmation() {
-        return activeDeepLinkConfirmation != null;
-    }
-
-    /** Returns the plugin ID of the active deep-link confirmation banner, or {@code null} if none. */
-    String activeDeepLinkConfirmationPluginId() {
-        return activeDeepLinkConfirmation != null
-                ? activeDeepLinkConfirmation.plugin().id()
-                : null;
-    }
-
-    /** Confirms the active deep-link banner and enqueues the requested install or update. */
-    boolean confirmActiveDeepLink() {
-        final DeepLinkConfirmation confirmation = activeDeepLinkConfirmation;
-        if (confirmation == null || isPluginBusy(confirmation.plugin().id())) {
-            return false;
-        }
-        activeDeepLinkConfirmation = null;
-        startPlannedInstallOrUpdate(confirmation.plugin(), confirmation.localized(), confirmation.release(), true);
-        return true;
-    }
-
-    /** Dismisses the active deep-link banner without starting any download or installation. */
-    void cancelActiveDeepLink() {
-        if (activeDeepLinkConfirmation == null) {
-            return;
-        }
-        activeDeepLinkConfirmation = null;
-        if (selectedPlugin != null && detailContainer != null) {
-            updateDetailPane(selectedPlugin);
-        }
-    }
-
-    private void clearDeepLinkState() {
-        pendingDeepLinkTarget = null;
-        pendingDeepLinkGeneration = -1L;
-        activeDeepLinkConfirmation = null;
-    }
-
     void show() {
         CoreDialogs.onEdt(() -> {
             if (dialog != null) {
@@ -329,41 +284,11 @@ final class PluginMarketWindow {
         });
     }
 
-    /**
-     * Opens or focuses the Plugin Market window for a validated {@code turboism://plugin/<id>} deep
-     * link, refreshes the verified catalog, selects the plugin by {@code id} or {@code slug}, and
-     * prompts confirmation before installing or updating.
-     */
-    void openForDeepLink(final String pluginIdOrSlug) {
-        final String validated = ProtocolDeepLink.isValidPluginId(pluginIdOrSlug)
-                ? pluginIdOrSlug
-                : ProtocolDeepLink.parsePluginId(pluginIdOrSlug).orElse(null);
-        CoreDialogs.onEdt(() -> {
-            if (dialog == null) {
-                dialog = createDialog();
-                CoreDialogs.show(dialog);
-            } else {
-                dialog.setVisible(true);
-                dialog.toFront();
-                dialog.requestFocus();
-            }
-            if (validated == null) {
-                clearDeepLinkState();
-                if (actionFeedback != null) {
-                    actionFeedback.showError(i18n.text("market.deeplink.invalid"), null);
-                }
-                return;
-            }
-            refreshCatalog(false, validated);
-        });
-    }
-
     void close() {
         CoreDialogs.onEdt(() -> {
             refreshGeneration++;
             detailGeneration++;
             windowGeneration++;
-            clearDeepLinkState();
             operationPhases.clear();
             displayedReadmeKey = null;
             readmeMarkdownCache.clear();
@@ -380,12 +305,6 @@ final class PluginMarketWindow {
         final JDialog win = CoreDialogs.create(i18n.text("market.title"), 1050, 680);
         if (win == null) return null;
         win.setLayout(new BorderLayout(0, 0));
-        win.addWindowListener(new WindowAdapter() {
-            @Override
-            public void windowClosing(final WindowEvent event) {
-                clearDeepLinkState();
-            }
-        });
 
         tableModel = new MarketTableModel();
         pluginStatsLabel = new JLabel(" ");
@@ -425,19 +344,9 @@ final class PluginMarketWindow {
                 if (viewRow >= 0) {
                     final int modelRow = table.convertRowIndexToModel(viewRow);
                     selectedPlugin = tableModel.getPlugin(modelRow);
-                    if (activeDeepLinkConfirmation != null
-                            && (selectedPlugin == null
-                                    || !selectedPlugin
-                                            .id()
-                                            .equals(activeDeepLinkConfirmation
-                                                    .plugin()
-                                                    .id()))) {
-                        activeDeepLinkConfirmation = null;
-                    }
                     updateDetailPane(selectedPlugin);
                 } else {
                     selectedPlugin = null;
-                    activeDeepLinkConfirmation = null;
                     updateDetailPane(null);
                 }
             }
@@ -614,18 +523,7 @@ final class PluginMarketWindow {
     }
 
     private void refreshCatalog(final boolean forceNetwork) {
-        refreshCatalog(forceNetwork, null);
-    }
-
-    private void refreshCatalog(final boolean forceNetwork, final String deepLinkTarget) {
         final long generation = ++refreshGeneration;
-        if (deepLinkTarget != null) {
-            pendingDeepLinkTarget = deepLinkTarget;
-            pendingDeepLinkGeneration = generation;
-            activeDeepLinkConfirmation = null;
-        } else {
-            clearDeepLinkState();
-        }
         catalogLoading = true;
         catalogLoadFailed = false;
         catalogLoadErrorDetail = null;
@@ -639,16 +537,11 @@ final class PluginMarketWindow {
         marketService
                 .loadSnapshot(forceNetwork)
                 .thenAccept(value -> CoreDialogs.onEdt(() -> {
-                    if (generation == refreshGeneration) applySnapshot(value, " ", false, generation);
+                    if (generation == refreshGeneration) applySnapshot(value, " ", false);
                 }))
                 .exceptionally(err -> {
                     CoreDialogs.onEdt(() -> {
-                        if (generation == pendingDeepLinkGeneration) {
-                            pendingDeepLinkTarget = null;
-                            pendingDeepLinkGeneration = -1L;
-                        }
                         if (generation != refreshGeneration) return;
-                        clearDeepLinkState();
                         catalogLoading = false;
                         catalogLoadFailed = true;
                         catalogLoadErrorDetail = UpdateFailureFormatter.format(i18n, err);
@@ -671,11 +564,6 @@ final class PluginMarketWindow {
     }
 
     private void applySnapshot(final MarketSnapshot value, final String feedback, final boolean successTone) {
-        applySnapshot(value, feedback, successTone, refreshGeneration);
-    }
-
-    private void applySnapshot(
-            final MarketSnapshot value, final String feedback, final boolean successTone, final long generation) {
         final String selection = selectedPlugin == null ? null : selectedPlugin.id();
         catalogLoading = false;
         catalogLoadFailed = false;
@@ -692,14 +580,6 @@ final class PluginMarketWindow {
                 actionFeedback.showIdle(feedback);
             }
         }
-        if (pendingDeepLinkTarget != null
-                && (pendingDeepLinkGeneration < 0L || pendingDeepLinkGeneration == generation)) {
-            final String target = pendingDeepLinkTarget;
-            pendingDeepLinkTarget = null;
-            pendingDeepLinkGeneration = -1L;
-            handleDeepLinkSelection(value, target);
-            return;
-        }
         for (int row = 0; row < table.getRowCount(); row++) {
             if (Objects.equals(
                     selection,
@@ -712,74 +592,6 @@ final class PluginMarketWindow {
         else {
             selectedPlugin = null;
             updateDetailPane(null);
-        }
-    }
-
-    private void handleDeepLinkSelection(final MarketSnapshot value, final String target) {
-        final CatalogPlugin matched =
-                value.catalog().findPluginByIdOrSlug(target).orElse(null);
-        if (matched == null) {
-            activeDeepLinkConfirmation = null;
-            if (table.getRowCount() > 0) {
-                table.setRowSelectionInterval(0, 0);
-            } else {
-                selectedPlugin = null;
-                updateDetailPane(null);
-            }
-            if (actionFeedback != null) {
-                actionFeedback.showError(i18n.format("market.deeplink.not-found", target), null);
-            }
-            return;
-        }
-        final PluginMarketStatus status = value.statuses().get(matched.id());
-        final CatalogPluginLocalized loc = PluginMarketService.localizePlugin(matched, currentLocale);
-        if (status != null
-                && (status.type() == StatusType.NOT_INSTALLED || status.type() == StatusType.UPDATE_AVAILABLE)) {
-            final CatalogRelease targetRel =
-                    status.targetRelease().orElse(matched.releases().get(0));
-            selectedVersionByPlugin.put(matched.id(), targetRel.version());
-            activeDeepLinkConfirmation =
-                    new DeepLinkConfirmation(matched, loc, targetRel, status.type() == StatusType.UPDATE_AVAILABLE);
-        } else {
-            activeDeepLinkConfirmation = null;
-        }
-        clearFilters();
-        int matchedViewRow = -1;
-        for (int row = 0; row < table.getRowCount(); row++) {
-            if (matched.id()
-                    .equals(tableModel
-                            .getPlugin(table.convertRowIndexToModel(row))
-                            .id())) {
-                matchedViewRow = row;
-                break;
-            }
-        }
-        if (matchedViewRow >= 0 && table.getSelectedRow() != matchedViewRow) {
-            table.setRowSelectionInterval(matchedViewRow, matchedViewRow);
-            table.scrollRectToVisible(table.getCellRect(matchedViewRow, 0, true));
-        } else {
-            if (matchedViewRow >= 0) {
-                table.scrollRectToVisible(table.getCellRect(matchedViewRow, 0, true));
-            }
-            selectedPlugin = matched;
-            updateDetailPane(matched);
-        }
-        if (dialog != null) {
-            dialog.toFront();
-            dialog.requestFocus();
-        }
-        if (status == null) {
-            return;
-        }
-        if (status.type() == StatusType.INSTALLED) {
-            if (actionFeedback != null) {
-                actionFeedback.showIdle(i18n.format("market.deeplink.already-installed", loc.name()));
-            }
-        } else if (status.type() != StatusType.NOT_INSTALLED && status.type() != StatusType.UPDATE_AVAILABLE) {
-            if (actionFeedback != null) {
-                actionFeedback.showError(
-                        i18n.format("market.deeplink.unavailable", loc.name(), formatStatusText(status)), null);
-            }
         }
     }
 
@@ -1624,13 +1436,6 @@ final class PluginMarketWindow {
 
         final JPanel topStack = new JPanel();
         topStack.setLayout(new BoxLayout(topStack, BoxLayout.Y_AXIS));
-        if (activeDeepLinkConfirmation != null
-                && activeDeepLinkConfirmation.plugin().id().equals(plugin.id())) {
-            final JPanel deepLinkBanner =
-                    createDeepLinkConfirmationBanner(activeDeepLinkConfirmation, pluginBusy, dark);
-            deepLinkBanner.setAlignmentX(Component.LEFT_ALIGNMENT);
-            topStack.add(deepLinkBanner);
-        }
         headerCard.setAlignmentX(Component.LEFT_ALIGNMENT);
         metadataStrip.setAlignmentX(Component.LEFT_ALIGNMENT);
         topStack.add(headerCard);
@@ -1891,10 +1696,6 @@ final class PluginMarketWindow {
             final String version = picked.release().version();
             if (!Objects.equals(selectedVersionByPlugin.get(plugin.id()), version)) {
                 selectedVersionByPlugin.put(plugin.id(), version);
-                if (activeDeepLinkConfirmation != null
-                        && activeDeepLinkConfirmation.plugin().id().equals(plugin.id())) {
-                    activeDeepLinkConfirmation = null;
-                }
                 if (selectedPlugin != null && selectedPlugin.id().equals(plugin.id())) {
                     updateDetailPane(selectedPlugin);
                 }
@@ -2000,23 +1801,11 @@ final class PluginMarketWindow {
 
     private void startInstallOrUpdate(
             final CatalogPlugin plugin, final CatalogPluginLocalized loc, final CatalogRelease targetRel) {
-        if (activeDeepLinkConfirmation != null
-                && activeDeepLinkConfirmation.plugin().id().equals(plugin.id())) {
-            activeDeepLinkConfirmation = null;
-        }
-        startPlannedInstallOrUpdate(plugin, loc, targetRel, false);
-    }
-
-    private void startPlannedInstallOrUpdate(
-            final CatalogPlugin plugin,
-            final CatalogPluginLocalized loc,
-            final CatalogRelease targetRel,
-            final boolean skipPermissionConfirm) {
         if (isPluginBusy(plugin.id())) return;
         final boolean hasRequiredDependencies =
                 targetRel.dependencies().stream().anyMatch(PluginCatalog.CatalogDependency::isRequired);
         if (!hasRequiredDependencies) {
-            if (!skipPermissionConfirm && !plugin.isOfficial() && !permissionConfirmer.test(plugin, targetRel)) {
+            if (!plugin.isOfficial() && !permissionConfirmer.test(plugin, targetRel)) {
                 if (actionFeedback != null && currentOperation == null) {
                     actionFeedback.showIdle(i18n.text("market.status.cancelled"));
                 }
@@ -2040,7 +1829,7 @@ final class PluginMarketWindow {
                             actionFeedback.showFailure(
                                     "market.status.install-failed",
                                     failure,
-                                    () -> startPlannedInstallOrUpdate(plugin, loc, targetRel, skipPermissionConfirm));
+                                    () -> startInstallOrUpdate(plugin, loc, targetRel));
                         }
                         return;
                     }
@@ -2056,9 +1845,7 @@ final class PluginMarketWindow {
                         return;
                     }
                     if (plan.dependencySteps().isEmpty()) {
-                        if (!skipPermissionConfirm
-                                && !plugin.isOfficial()
-                                && !permissionConfirmer.test(plugin, targetRel)) {
+                        if (!plugin.isOfficial() && !permissionConfirmer.test(plugin, targetRel)) {
                             if (actionFeedback != null && currentOperation == null) {
                                 actionFeedback.showIdle(i18n.text("market.status.cancelled"));
                             }
@@ -2414,135 +2201,6 @@ final class PluginMarketWindow {
         return ShellResultLocalizer.formatMarketStatus(i18n, status);
     }
 
-    private JPanel createDeepLinkConfirmationBanner(
-            final DeepLinkConfirmation confirmation, final boolean pluginBusy, final boolean dark) {
-        final CatalogPlugin plugin = confirmation.plugin();
-        final CatalogPluginLocalized loc = confirmation.localized();
-        final CatalogRelease targetRel = confirmation.release();
-        final List<PluginCatalog.CatalogPermission> perms = targetRel.permissions();
-
-        long highCount = 0;
-        long mediumCount = 0;
-        long standardCount = 0;
-        for (PluginCatalog.CatalogPermission perm : perms) {
-            switch (PluginMarketReasonView.classifyRisk(perm.id())) {
-                case HIGH -> highCount++;
-                case MEDIUM -> mediumCount++;
-                case STANDARD -> standardCount++;
-            }
-        }
-
-        final Color accentColor = !plugin.isOfficial() && highCount > 0
-                ? ShellThemeTokens.warningForeground(dark)
-                : ShellThemeTokens.primaryActionBackground(dark);
-
-        final JPanel banner = new JPanel();
-        banner.setName("market.deeplink.banner");
-        banner.setLayout(new BoxLayout(banner, BoxLayout.Y_AXIS));
-        banner.setOpaque(true);
-        banner.setBackground(ShellThemeTokens.cardBackground(dark));
-        banner.setBorder(BorderFactory.createCompoundBorder(
-                BorderFactory.createMatteBorder(0, 3, 1, 0, accentColor),
-                BorderFactory.createCompoundBorder(
-                        BorderFactory.createMatteBorder(0, 0, 1, 0, ShellThemeTokens.borderColor(dark)),
-                        BorderFactory.createEmptyBorder(10, 12, 10, 14))));
-
-        final JPanel headerRow = new JPanel(new WrapFlowLayout(FlowLayout.LEFT, DETAIL_META_HGAP, 2));
-        headerRow.setOpaque(false);
-        headerRow.setAlignmentX(Component.LEFT_ALIGNMENT);
-
-        final JLabel title = new JLabel(i18n.text(
-                confirmation.update()
-                        ? "market.deeplink.banner.title.update"
-                        : "market.deeplink.banner.title.install"));
-        title.setName("market.deeplink.banner.title");
-        title.setFont(title.getFont().deriveFont(Font.BOLD, 12f));
-        title.setForeground(accentColor);
-        headerRow.add(title);
-
-        final JLabel trustBadge = createPill(
-                plugin.isOfficial() ? i18n.text("market.official") : i18n.text("market.third-party"),
-                plugin.isOfficial() ? ShellThemeTokens.officialBadge(dark) : ShellThemeTokens.thirdPartyBadge(dark));
-        trustBadge.setName("market.deeplink.banner.trust");
-        headerRow.add(trustBadge);
-
-        final JLabel versionBadge = createPill("v" + targetRel.version(), ShellThemeTokens.neutralBadge(dark));
-        versionBadge.setName("market.deeplink.banner.version");
-        headerRow.add(versionBadge);
-
-        final String messageKey = confirmation.update()
-                ? "market.deeplink.banner.message.update"
-                : "market.deeplink.banner.message.install";
-        final javax.swing.JTextArea message = createWrappingBannerText(
-                i18n.format(messageKey, loc.name(), targetRel.version()), UIManager.getColor("Label.foreground"));
-        message.setName("market.deeplink.banner.message");
-
-        banner.add(headerRow);
-        banner.add(Box.createVerticalStrut(4));
-        banner.add(message);
-        banner.add(Box.createVerticalStrut(4));
-
-        if (!perms.isEmpty()) {
-            final JPanel riskRow = new JPanel(new WrapFlowLayout(FlowLayout.LEFT, DETAIL_META_HGAP, 2));
-            riskRow.setOpaque(false);
-            riskRow.setAlignmentX(Component.LEFT_ALIGNMENT);
-            if (highCount > 0) {
-                final JLabel highPill = createPill(
-                        i18n.text("market.permission.risk.high") + " · " + highCount,
-                        ShellThemeTokens.thirdPartyBadge(dark));
-                highPill.setName("market.deeplink.banner.risk.high");
-                riskRow.add(highPill);
-            }
-            if (mediumCount > 0) {
-                final JLabel mediumPill = createPill(
-                        i18n.text("market.permission.risk.medium") + " · " + mediumCount,
-                        ShellThemeTokens.hotReloadRestartBadge(dark));
-                mediumPill.setName("market.deeplink.banner.risk.medium");
-                riskRow.add(mediumPill);
-            }
-            if (standardCount > 0) {
-                final JLabel standardPill = createPill(
-                        i18n.text("market.permission.risk.standard") + " · " + standardCount,
-                        ShellThemeTokens.neutralBadge(dark));
-                standardPill.setName("market.deeplink.banner.risk.standard");
-                riskRow.add(standardPill);
-            }
-            banner.add(riskRow);
-            banner.add(Box.createVerticalStrut(2));
-        }
-
-        final javax.swing.JTextArea permSummary = createWrappingBannerText(
-                PluginMarketReasonView.formatPermissionSummary(i18n, perms), ShellThemeTokens.mutedForeground(dark));
-        permSummary.setName("market.deeplink.banner.permissions");
-        banner.add(permSummary);
-        banner.add(Box.createVerticalStrut(8));
-
-        final JPanel actions = new JPanel(new FlowLayout(FlowLayout.LEFT, 8, 0));
-        actions.setOpaque(false);
-        actions.setAlignmentX(Component.LEFT_ALIGNMENT);
-
-        final JButton confirmBtn = new JButton(i18n.text(
-                confirmation.update()
-                        ? "market.deeplink.banner.confirm.update"
-                        : "market.deeplink.banner.confirm.install"));
-        confirmBtn.setName("market.deeplink.banner.confirm");
-        confirmBtn.setEnabled(!pluginBusy);
-        if (!pluginBusy) {
-            confirmBtn.setBackground(ShellThemeTokens.primaryActionBackground(dark));
-            confirmBtn.setForeground(ShellThemeTokens.primaryActionForeground(dark));
-        }
-        confirmBtn.addActionListener(ignored -> confirmActiveDeepLink());
-
-        final JButton cancelBtn = new JButton(i18n.text("common.cancel"));
-        cancelBtn.setName("market.deeplink.banner.cancel");
-        cancelBtn.addActionListener(ignored -> cancelActiveDeepLink());
-
-        actions.add(confirmBtn);
-        actions.add(cancelBtn);
-        banner.add(actions);
-        return banner;
-    }
-
     private JPanel createPythonGuidanceBanner(
             final PluginReleaseCompatibility.CompatibilityDetail detail, final boolean dark) {
         final JPanel banner = new JPanel();
@@ -2720,9 +2378,6 @@ final class PluginMarketWindow {
             CoreDialogs.message(dialog, i18n.text("common.turboism"), i18n.text("plugins.details.open-failed"));
         }
     }
-
-    private record DeepLinkConfirmation(
-            CatalogPlugin plugin, CatalogPluginLocalized localized, CatalogRelease release, boolean update) {}
 
     private record ReadmeCacheKey(String pluginId, String version, String localeTag) {}
 

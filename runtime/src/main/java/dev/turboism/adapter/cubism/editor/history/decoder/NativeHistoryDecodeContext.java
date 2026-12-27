@@ -89,29 +89,9 @@ final class NativeHistoryDecodeContext {
         return nonBlank.length() <= MAX_STRING_LENGTH ? nonBlank : nonBlank.substring(0, MAX_STRING_LENGTH);
     }
 
-    ProjectedValue safeValue(final Object value) {
-        if (value == null) return new ProjectedValue(java.util.Optional.empty(), false);
-        final String text;
-        if (value instanceof String string) {
-            text = string;
-        } else if (value instanceof Number || value instanceof Boolean || value instanceof Character) {
-            text = String.valueOf(value);
-        } else if (value instanceof Enum<?> enumeration) {
-            text = enumeration.name();
-        } else {
-            return new ProjectedValue(java.util.Optional.empty(), false);
-        }
-        if (text.length() <= MAX_STRING_LENGTH) {
-            return new ProjectedValue(java.util.Optional.of(text), false);
-        }
-        return new ProjectedValue(java.util.Optional.of(text.substring(0, MAX_STRING_LENGTH)), true);
-    }
-
     String className(final Object value) {
         if (value == null) return "unknown";
         final String name = value.getClass().getName();
         return name.length() <= MAX_STRING_LENGTH ? name : name.substring(0, MAX_STRING_LENGTH);
     }
-
-    record ProjectedValue(java.util.Optional<String> value, boolean truncated) {}
 }
