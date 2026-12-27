@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import dev.turboism.plugin.mcp.domain.McpPromptCatalog;
 import dev.turboism.sdk.permission.PermissionIds;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
