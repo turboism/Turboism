@@ -105,7 +105,8 @@ public final class VerifiedMethodCallSite implements AutoCloseable {
         } catch (InvocationTargetException exception) {
             throw handleInvocationTargetException(exception);
         } catch (Throwable failure) {
-            throw handleHandleFailure(failure);
+            dev.turboism.core.runtime.work.FatalErrors.rethrowIfFatal(failure);
+            throw resolutionFailure(resolutionFailureMessage);
         }
     }
 
@@ -125,7 +126,8 @@ public final class VerifiedMethodCallSite implements AutoCloseable {
         } catch (InvocationTargetException exception) {
             throw handleInvocationTargetException(exception);
         } catch (Throwable failure) {
-            throw handleHandleFailure(failure);
+            dev.turboism.core.runtime.work.FatalErrors.rethrowIfFatal(failure);
+            throw resolutionFailure(resolutionFailureMessage);
         }
     }
 
@@ -146,7 +148,8 @@ public final class VerifiedMethodCallSite implements AutoCloseable {
         } catch (InvocationTargetException exception) {
             throw handleInvocationTargetException(exception);
         } catch (Throwable failure) {
-            throw handleHandleFailure(failure);
+            dev.turboism.core.runtime.work.FatalErrors.rethrowIfFatal(failure);
+            throw resolutionFailure(resolutionFailureMessage);
         }
     }
 
@@ -168,7 +171,8 @@ public final class VerifiedMethodCallSite implements AutoCloseable {
         } catch (InvocationTargetException exception) {
             throw handleInvocationTargetException(exception);
         } catch (Throwable failure) {
-            throw handleHandleFailure(failure);
+            dev.turboism.core.runtime.work.FatalErrors.rethrowIfFatal(failure);
+            throw resolutionFailure(resolutionFailureMessage);
         }
     }
 
@@ -191,7 +195,8 @@ public final class VerifiedMethodCallSite implements AutoCloseable {
         } catch (InvocationTargetException exception) {
             throw handleInvocationTargetException(exception);
         } catch (Throwable failure) {
-            throw handleHandleFailure(failure);
+            dev.turboism.core.runtime.work.FatalErrors.rethrowIfFatal(failure);
+            throw resolutionFailure(resolutionFailureMessage);
         }
     }
 
@@ -228,7 +233,8 @@ public final class VerifiedMethodCallSite implements AutoCloseable {
         } catch (InvocationTargetException exception) {
             throw handleInvocationTargetException(exception);
         } catch (Throwable failure) {
-            throw handleHandleFailure(failure);
+            dev.turboism.core.runtime.work.FatalErrors.rethrowIfFatal(failure);
+            throw resolutionFailure(resolutionFailureMessage);
         }
     }
 
@@ -251,7 +257,8 @@ public final class VerifiedMethodCallSite implements AutoCloseable {
         } catch (InvocationTargetException exception) {
             throw handleInvocationTargetException(exception);
         } catch (Throwable failure) {
-            throw handleHandleFailure(failure);
+            dev.turboism.core.runtime.work.FatalErrors.rethrowIfFatal(failure);
+            throw resolutionFailure(resolutionFailureMessage);
         }
     }
 
@@ -275,7 +282,8 @@ public final class VerifiedMethodCallSite implements AutoCloseable {
         } catch (InvocationTargetException exception) {
             throw handleInvocationTargetException(exception);
         } catch (Throwable failure) {
-            throw handleHandleFailure(failure);
+            dev.turboism.core.runtime.work.FatalErrors.rethrowIfFatal(failure);
+            throw resolutionFailure(resolutionFailureMessage);
         }
     }
 
@@ -300,7 +308,8 @@ public final class VerifiedMethodCallSite implements AutoCloseable {
         } catch (InvocationTargetException exception) {
             throw handleInvocationTargetException(exception);
         } catch (Throwable failure) {
-            throw handleHandleFailure(failure);
+            dev.turboism.core.runtime.work.FatalErrors.rethrowIfFatal(failure);
+            throw resolutionFailure(resolutionFailureMessage);
         }
     }
 
@@ -327,7 +336,8 @@ public final class VerifiedMethodCallSite implements AutoCloseable {
         } catch (InvocationTargetException exception) {
             throw handleInvocationTargetException(exception);
         } catch (Throwable failure) {
-            throw handleHandleFailure(failure);
+            dev.turboism.core.runtime.work.FatalErrors.rethrowIfFatal(failure);
+            throw resolutionFailure(resolutionFailureMessage);
         }
     }
 
@@ -384,13 +394,6 @@ public final class VerifiedMethodCallSite implements AutoCloseable {
         return VerifiedAccessException.invocationFailure(alias, INVOCATION_FAILURE_MESSAGE, failure);
     }
 
-    private VerifiedAccessException handleHandleFailure(final Throwable failure) {
-        // The method-handle guard above wraps every host throwable, so a direct failure here
-        // comes from receiver/argument conversion or handle setup, never from the host body.
-        dev.turboism.core.runtime.work.FatalErrors.rethrowIfFatal(failure);
-        return resolutionFailure(resolutionFailureMessage);
-    }
-
     /**
      * @return whether {@code target} could be passed to {@link #invoke(Object, Object...)}
      *     without a receiver-type resolution failure — the site is open, non-static, and
@@ -437,7 +440,10 @@ public final class VerifiedMethodCallSite implements AutoCloseable {
         } catch (InvocationTargetException exception) {
             throw handleInvocationTargetException(exception);
         } catch (Throwable failure) {
-            throw handleHandleFailure(failure);
+            // The method-handle guard above wraps every host throwable, so a direct failure here
+            // comes from receiver/argument conversion or handle setup, never from the host body.
+            dev.turboism.core.runtime.work.FatalErrors.rethrowIfFatal(failure);
+            throw resolutionFailure(resolutionFailureMessage);
         }
     }
 

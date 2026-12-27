@@ -404,7 +404,8 @@ public final class VerifiedMemberResolver {
         } catch (InvocationTargetException exception) {
             throw handleConstructorInvocationFailure(alias, exception);
         } catch (Throwable failure) {
-            throw handleConstructorResolutionFailure(alias, failure);
+            dev.turboism.core.runtime.work.FatalErrors.rethrowIfFatal(failure);
+            throw resolutionFailure(alias, "Verified host constructor resolution failed safely.");
         }
     }
 
@@ -426,7 +427,8 @@ public final class VerifiedMemberResolver {
         } catch (InvocationTargetException exception) {
             throw handleConstructorInvocationFailure(alias, exception);
         } catch (Throwable failure) {
-            throw handleConstructorResolutionFailure(alias, failure);
+            dev.turboism.core.runtime.work.FatalErrors.rethrowIfFatal(failure);
+            throw resolutionFailure(alias, "Verified host constructor resolution failed safely.");
         }
     }
 
@@ -449,7 +451,8 @@ public final class VerifiedMemberResolver {
         } catch (InvocationTargetException exception) {
             throw handleConstructorInvocationFailure(alias, exception);
         } catch (Throwable failure) {
-            throw handleConstructorResolutionFailure(alias, failure);
+            dev.turboism.core.runtime.work.FatalErrors.rethrowIfFatal(failure);
+            throw resolutionFailure(alias, "Verified host constructor resolution failed safely.");
         }
     }
 
@@ -473,7 +476,8 @@ public final class VerifiedMemberResolver {
         } catch (InvocationTargetException exception) {
             throw handleConstructorInvocationFailure(alias, exception);
         } catch (Throwable failure) {
-            throw handleConstructorResolutionFailure(alias, failure);
+            dev.turboism.core.runtime.work.FatalErrors.rethrowIfFatal(failure);
+            throw resolutionFailure(alias, "Verified host constructor resolution failed safely.");
         }
     }
 
@@ -499,7 +503,8 @@ public final class VerifiedMemberResolver {
         } catch (InvocationTargetException exception) {
             throw handleConstructorInvocationFailure(alias, exception);
         } catch (Throwable failure) {
-            throw handleConstructorResolutionFailure(alias, failure);
+            dev.turboism.core.runtime.work.FatalErrors.rethrowIfFatal(failure);
+            throw resolutionFailure(alias, "Verified host constructor resolution failed safely.");
         }
     }
 
@@ -535,7 +540,8 @@ public final class VerifiedMemberResolver {
         } catch (InvocationTargetException exception) {
             throw handleConstructorInvocationFailure(alias, exception);
         } catch (Throwable failure) {
-            throw handleConstructorResolutionFailure(alias, failure);
+            dev.turboism.core.runtime.work.FatalErrors.rethrowIfFatal(failure);
+            throw resolutionFailure(alias, "Verified host constructor resolution failed safely.");
         }
     }
 
@@ -544,12 +550,6 @@ public final class VerifiedMemberResolver {
         dev.turboism.core.runtime.work.FatalErrors.rethrowIfFatal(exception.getCause());
         return VerifiedAccessException.invocationFailure(
                 alias, "Verified host constructor execution failed safely.", exception.getCause());
-    }
-
-    private static VerifiedAccessException handleConstructorResolutionFailure(
-            final String alias, final Throwable failure) {
-        dev.turboism.core.runtime.work.FatalErrors.rethrowIfFatal(failure);
-        return resolutionFailure(alias, "Verified host constructor resolution failed safely.");
     }
 
     /**
