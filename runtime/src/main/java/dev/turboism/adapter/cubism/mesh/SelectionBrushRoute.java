@@ -2,18 +2,8 @@ package dev.turboism.adapter.cubism.mesh;
 
 import dev.turboism.sdk.cubism.mesh.SelectionMode;
 import dev.turboism.sdk.cubism.model.Point2;
-import dev.turboism.ui.host.EdtDispatch;
-import java.awt.KeyEventDispatcher;
-import java.awt.KeyboardFocusManager;
 import java.awt.Point;
-import java.awt.Window;
-import java.awt.event.ActionEvent;
-import java.awt.event.ComponentAdapter;
-import java.awt.event.ComponentEvent;
-import java.awt.event.ContainerAdapter;
-import java.awt.event.ContainerEvent;
 import java.awt.event.InputEvent;
-import java.awt.event.KeyEvent;
 import java.awt.event.MouseAdapter;
 import java.awt.event.MouseEvent;
 import java.awt.event.MouseMotionListener;
@@ -22,24 +12,18 @@ import java.awt.event.MouseWheelListener;
 import java.util.List;
 import java.util.Objects;
 import java.util.concurrent.atomic.AtomicBoolean;
-import javax.swing.AbstractAction;
-import javax.swing.Action;
-import javax.swing.ActionMap;
-import javax.swing.InputMap;
 import javax.swing.JComponent;
-import javax.swing.KeyStroke;
 import javax.swing.SwingUtilities;
 
 /** Runtime-owned selection brush for one exact custom-tool activation lease. */
 public final class SelectionBrushRoute implements AutoCloseable {
     private static final int MIN_RADIUS_PIXELS = 8;
     private static final int MAX_RADIUS_PIXELS = 128;
-    private static final int MAX_POSITION_RETRIES = 20;
     private static final String ESCAPE_ACTION_KEY = "turboism:selection-brush-deactivate";
-    private static final KeyStroke ESCAPE = KeyStroke.getKeyStroke(KeyEvent.VK_ESCAPE, 0);
 
     private final Host host;
     private final BrushOverlayPanel overlay;
+    private final MeshCanvasOverlayController overlayController;
     private final BrushStrokeAccumulator stroke = new BrushStrokeAccumulator();
     private final AtomicBoolean closed = new AtomicBoolean();
     private volatile int radiusPixels = 32;
@@ -47,32 +31,9 @@ public final class SelectionBrushRoute implements AutoCloseable {
     private boolean projectionFailureReported;
     private boolean inputFailureReported;
     private boolean strokeFailed;
-    private int positionRetries;
-    private boolean installed;
     private boolean forwarding;
     private int lastX;
     private int lastY;
-    private JComponent component;
-    private Object previousEscapeBinding;
-    private Action previousEscapeAction;
-    private KeyboardFocusManager keyboard;
-    private boolean escapePressed;
-    private boolean navigationPressed;
-    private final KeyEventDispatcher keyboardDispatcher = this::dispatchKeyEvent;
-
-    private final AbstractAction escapeAction = new AbstractAction() {
-        @Override
-        public void actionPerformed(final ActionEvent event) {
-            if (!operational()) return;
-            try {
-                cancelStroke();
-                host.deactivate();
-            } catch (Throwable ignored) {
-                dev.turboism.core.runtime.work.FatalErrors.rethrowIfFatal(ignored);
-                // Swing host ingress must never observe plugin/runtime callback failure.
-            }
-        }
-    };
 
     private final MouseAdapter mouse = new MouseAdapter() {
         @Override
@@ -131,66 +92,36 @@ public final class SelectionBrushRoute implements AutoCloseable {
 
     private final MouseWheelListener wheel = this::forward;
 
-    private final ComponentAdapter bounds = new ComponentAdapter() {
-        @Override
-        public void componentMoved(final ComponentEvent event) {
-            positionOverlay();
-        }
-
-        @Override
-        public void componentResized(final ComponentEvent event) {
-            positionOverlay();
-        }
-    };
-
-    private final ContainerAdapter children = new ContainerAdapter() {
-        @Override
-        public void componentAdded(final ContainerEvent event) {
-            keepTopmost();
-        }
-    };
-
     public SelectionBrushRoute(final Host host) {
         this.host = Objects.requireNonNull(host, "host");
         this.overlay = new BrushOverlayPanel(this::capturesInputAt);
+        this.overlayController = MeshCanvasOverlayController.builder(overlay, ESCAPE_ACTION_KEY)
+                .installOperationName("selection brush UI update")
+                .cleanupOperationName("selection brush cleanup")
+                .mouseListeners(mouse, motion, wheel)
+                .operational(this::operational)
+                .onEscapePressed(this::cancelStroke)
+                .onEscapeDeactivate(() -> {
+                    cancelStroke();
+                    host.deactivate();
+                })
+                .onPositioned(() -> reportOverlayGeometry("position"))
+                .onCleanupState(() -> {
+                    stroke.cancel();
+                    host.endStroke();
+                    overlay.clearTrail();
+                })
+                .allowOwnedFocusedWindow(false)
+                .verifyEscapeBindingOwnership(true)
+                .revalidateOnCleanup(true)
+                .build();
     }
 
     /** Attaches this activation's overlay and input listeners to its current native canvas. */
     public void install() {
         requireOpen();
         if (!host.revalidate()) throw new IllegalStateException("selection-brush activation lease is stale");
-        runOnEdt(() -> {
-            if (installed) return;
-            final JComponent target = Objects.requireNonNull(host.component(), "host.component()");
-            component = target;
-            final InputMap inputMap = overlay.getInputMap(JComponent.WHEN_IN_FOCUSED_WINDOW);
-            final ActionMap actionMap = overlay.getActionMap();
-            previousEscapeBinding = inputMap.get(ESCAPE);
-            previousEscapeAction = actionMap.get(ESCAPE_ACTION_KEY);
-            overlay.addMouseListener(mouse);
-            overlay.addMouseMotionListener(motion);
-            overlay.addMouseWheelListener(wheel);
-            inputMap.put(ESCAPE, ESCAPE_ACTION_KEY);
-            actionMap.put(ESCAPE_ACTION_KEY, escapeAction);
-            target.addComponentListener(bounds);
-            target.addContainerListener(children);
-            installed = true;
-            try {
-                keyboard = KeyboardFocusManager.getCurrentKeyboardFocusManager();
-                keyboard.addKeyEventDispatcher(keyboardDispatcher);
-                target.add(overlay);
-                keepTopmost();
-                positionOverlay();
-                // Deliberately no `revalidate()` here: the modeling-view container has a layout
-                // manager, and a layout pass would overwrite the overlay bounds the brush just set,
-                // leaving a correctly registered overlay that can never receive input. The reviewed
-                // legacy controller attaches its overlay the same way, without revalidating.
-                target.repaint();
-            } catch (RuntimeException | Error failure) {
-                cleanupOnEdt();
-                throw failure;
-            }
-        });
+        overlayController.install(host::component);
     }
 
     /** Returns the component-pixel radius; stale or closed activations reject access. */
@@ -211,7 +142,7 @@ public final class SelectionBrushRoute implements AutoCloseable {
     @Override
     public void close() {
         if (!closed.compareAndSet(false, true)) return;
-        runOnEdtEventually(this::cleanupOnEdt);
+        overlayController.cleanupEventually();
     }
 
     /** Exposes the runtime-owned overlay to adapter regression tests, never to plugins. */
@@ -343,47 +274,8 @@ public final class SelectionBrushRoute implements AutoCloseable {
         overlay.clearTrail();
     }
 
-    private boolean dispatchKeyEvent(final KeyEvent event) {
-        if ((event.getKeyCode() != KeyEvent.VK_ESCAPE && event.getKeyCode() != KeyEvent.VK_SPACE)
-                || keyboard == null
-                || component == null) return false;
-        final Window window = SwingUtilities.getWindowAncestor(component);
-        if (window == null || keyboard.getFocusedWindow() != window || !overlay.isShowing() || !operational()) {
-            navigationPressed = false;
-            return false;
-        }
-        if (event.getKeyCode() == KeyEvent.VK_SPACE) {
-            if (event.getID() == KeyEvent.KEY_PRESSED) navigationPressed = true;
-            if (event.getID() == KeyEvent.KEY_RELEASED) navigationPressed = false;
-            // Preserve native Space handling. A subsequent press must go straight to the canvas.
-            return false;
-        }
-        if (event.getID() == KeyEvent.KEY_PRESSED) {
-            event.consume();
-            if (!escapePressed) {
-                escapePressed = true;
-                try {
-                    cancelStroke();
-                } catch (Throwable failure) {
-                    dev.turboism.core.runtime.work.FatalErrors.rethrowIfFatal(failure);
-                    // Contain callback failures at the runtime-owned keyboard ingress.
-                }
-            }
-            return true;
-        }
-        if (event.getID() == KeyEvent.KEY_RELEASED && escapePressed) {
-            event.consume();
-            escapePressed = false;
-            // Cubism also handles Escape on release. Keep the interceptor installed through that
-            // event, then deactivate, so native cancellation cannot clear the previous point set.
-            escapeAction.actionPerformed(null);
-            return true;
-        }
-        return false;
-    }
-
     private boolean operational() {
-        if (closed.get() || !installed) return false;
+        if (closed.get() || !overlayController.isInstalled()) return false;
         try {
             return host.revalidate();
         } catch (Throwable ignored) {
@@ -394,7 +286,7 @@ public final class SelectionBrushRoute implements AutoCloseable {
 
     private boolean capturesInputAt(final int x, final int y) {
         if (!operational()) return false;
-        if (navigationPressed && !stroke.active()) return false;
+        if (overlayController.isNavigationPressed() && !stroke.active()) return false;
         try {
             return !host.nativeControlAt(x, y);
         } catch (Throwable failure) {
@@ -424,29 +316,6 @@ public final class SelectionBrushRoute implements AutoCloseable {
         if (!host.revalidate()) throw new IllegalStateException("selection-brush activation lease is stale");
     }
 
-    private void positionOverlay() {
-        if (!installed || component == null) return;
-        if (component.getWidth() <= 0 || component.getHeight() <= 0) {
-            // The component can still be unlaid-out when the tool is activated; retry a bounded
-            // number of times on the event queue instead of leaving a zero-sized overlay behind.
-            if (positionRetries < MAX_POSITION_RETRIES) {
-                positionRetries++;
-                SwingUtilities.invokeLater(this::positionOverlay);
-            }
-            return;
-        }
-        keepTopmost();
-        // The overlay also constrains native layout requests synchronously. Avoid unnecessary
-        // component events when the view size has not changed.
-        if (overlay.getX() == 0
-                && overlay.getY() == 0
-                && overlay.getWidth() == component.getWidth()
-                && overlay.getHeight() == component.getHeight()) return;
-        overlay.setBounds(0, 0, component.getWidth(), component.getHeight());
-        overlay.repaint();
-        reportOverlayGeometry("position");
-    }
-
     /**
      * Records the overlay's real placement.
      *
@@ -459,11 +328,12 @@ public final class SelectionBrushRoute implements AutoCloseable {
      */
     private void reportOverlayGeometry(final String phase) {
         try {
+            final JComponent targetComponent = overlayController.component();
             final java.awt.Container parent = overlay.getParent();
-            final java.awt.Component atCentre = component == null
+            final java.awt.Component atCentre = targetComponent == null
                     ? null
-                    : component.getComponentAt(
-                            Math.max(0, component.getWidth() / 2), Math.max(0, component.getHeight() / 2));
+                    : targetComponent.getComponentAt(
+                            Math.max(0, targetComponent.getWidth() / 2), Math.max(0, targetComponent.getHeight() / 2));
             dev.turboism.runtime.log.RuntimeDiagnostics.info(
                     "selection-brush",
                     "overlay " + phase
@@ -473,10 +343,10 @@ public final class SelectionBrushRoute implements AutoCloseable {
                             + " z=" + (parent == null ? "-1" : parent.getComponentZOrder(overlay))
                             + " onTop=" + (overlay == atCentre)
                             + " component="
-                            + (component == null
+                            + (targetComponent == null
                                     ? "none"
-                                    : component.getClass().getName() + "@" + component.getWidth() + "x"
-                                            + component.getHeight())
+                                    : targetComponent.getClass().getName() + "@" + targetComponent.getWidth() + "x"
+                                            + targetComponent.getHeight())
                             + " atCentre="
                             + (atCentre == null ? "none" : atCentre.getClass().getName())
                             + " lightweight="
@@ -487,58 +357,15 @@ public final class SelectionBrushRoute implements AutoCloseable {
         }
     }
 
-    private void keepTopmost() {
-        if (!installed || component == null || overlay.getParent() != component) return;
-        if (component.getComponentZOrder(overlay) != 0) component.setComponentZOrder(overlay, 0);
-    }
-
-    private void cleanupOnEdt() {
-        if (keyboard != null) {
-            keyboard.removeKeyEventDispatcher(keyboardDispatcher);
-            keyboard = null;
-        }
-        escapePressed = false;
-        navigationPressed = false;
-        stroke.cancel();
-        host.endStroke();
-        overlay.clearTrail();
-        overlay.removeMouseListener(mouse);
-        overlay.removeMouseMotionListener(motion);
-        overlay.removeMouseWheelListener(wheel);
-        final InputMap inputMap = overlay.getInputMap(JComponent.WHEN_IN_FOCUSED_WINDOW);
-        if (Objects.equals(inputMap.get(ESCAPE), ESCAPE_ACTION_KEY)) {
-            if (previousEscapeBinding == null) inputMap.remove(ESCAPE);
-            else inputMap.put(ESCAPE, previousEscapeBinding);
-        }
-        final ActionMap actionMap = overlay.getActionMap();
-        if (actionMap.get(ESCAPE_ACTION_KEY) == escapeAction) {
-            if (previousEscapeAction == null) actionMap.remove(ESCAPE_ACTION_KEY);
-            else actionMap.put(ESCAPE_ACTION_KEY, previousEscapeAction);
-        }
-        final JComponent target = component;
-        installed = false;
-        component = null;
-        if (target != null) {
-            target.removeComponentListener(bounds);
-            target.removeContainerListener(children);
-        }
-        if (overlay.getParent() != null) {
-            overlay.getParent().remove(overlay);
-            if (target != null) {
-                target.revalidate();
-                target.repaint();
-            }
-        }
-    }
-
     private void forward(final MouseWheelEvent event) {
-        if (forwarding || component == null) return;
+        final JComponent targetComponent = overlayController.component();
+        if (forwarding || targetComponent == null) return;
         forwarding = true;
         try {
-            final Point point = SwingUtilities.convertPoint(overlay, event.getPoint(), component);
+            final Point point = SwingUtilities.convertPoint(overlay, event.getPoint(), targetComponent);
             event.consume();
-            component.dispatchEvent(new MouseWheelEvent(
-                    component,
+            targetComponent.dispatchEvent(new MouseWheelEvent(
+                    targetComponent,
                     event.getID(),
                     event.getWhen(),
                     event.getModifiersEx(),
@@ -555,13 +382,14 @@ public final class SelectionBrushRoute implements AutoCloseable {
     }
 
     private void forward(final MouseEvent event) {
-        if (forwarding || component == null) return;
+        final JComponent targetComponent = overlayController.component();
+        if (forwarding || targetComponent == null) return;
         forwarding = true;
         try {
-            final Point point = SwingUtilities.convertPoint(overlay, event.getPoint(), component);
+            final Point point = SwingUtilities.convertPoint(overlay, event.getPoint(), targetComponent);
             event.consume();
-            component.dispatchEvent(new MouseEvent(
-                    component,
+            targetComponent.dispatchEvent(new MouseEvent(
+                    targetComponent,
                     event.getID(),
                     event.getWhen(),
                     event.getModifiersEx(),
@@ -573,22 +401,6 @@ public final class SelectionBrushRoute implements AutoCloseable {
         } finally {
             forwarding = false;
         }
-    }
-
-    private static void runOnEdt(final Runnable action) {
-        EdtDispatch.call("selection brush UI update", () -> {
-            action.run();
-            return null;
-        });
-    }
-
-    /**
-     * Idempotent cleanup work: on acceptance timeout (or caller interrupt, an unresponsive EDT,
-     * or JVM exit) the task stays queued and still runs exactly once when the EDT drains, so a
-     * closed brush never leaves its global key dispatcher or overlay behind.
-     */
-    private static void runOnEdtEventually(final Runnable action) {
-        EdtDispatch.runEventually("selection brush cleanup", action);
     }
 
     /** Internal target adapter shared by temporary mesh and ordinary modeling selections. */

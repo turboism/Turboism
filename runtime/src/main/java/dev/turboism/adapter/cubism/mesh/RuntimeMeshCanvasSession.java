@@ -14,16 +14,7 @@ import dev.turboism.sdk.plugin.Registration;
 import dev.turboism.ui.host.EdtDispatch;
 import java.awt.Component;
 import java.awt.Container;
-import java.awt.KeyEventDispatcher;
-import java.awt.KeyboardFocusManager;
 import java.awt.Point;
-import java.awt.Window;
-import java.awt.event.ActionEvent;
-import java.awt.event.ComponentAdapter;
-import java.awt.event.ComponentEvent;
-import java.awt.event.ContainerAdapter;
-import java.awt.event.ContainerEvent;
-import java.awt.event.KeyEvent;
 import java.awt.event.MouseAdapter;
 import java.awt.event.MouseEvent;
 import java.awt.event.MouseMotionListener;
@@ -34,12 +25,7 @@ import java.util.Objects;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Consumer;
-import javax.swing.AbstractAction;
-import javax.swing.Action;
-import javax.swing.ActionMap;
-import javax.swing.InputMap;
 import javax.swing.JComponent;
-import javax.swing.KeyStroke;
 import javax.swing.SwingUtilities;
 
 /**
@@ -52,44 +38,22 @@ import javax.swing.SwingUtilities;
  * itself — shapes, parameters, dialog and commit policy — belongs to the plugin.</p>
  */
 final class RuntimeMeshCanvasSession implements MeshCanvasSession {
-    private static final int MAX_POSITION_RETRIES = 20;
     private static final String ESCAPE_ACTION_KEY = "turboism:mesh-canvas-deactivate";
-    private static final KeyStroke ESCAPE = KeyStroke.getKeyStroke(KeyEvent.VK_ESCAPE, 0);
 
     private final Host host;
     private final MeshCanvasOverlayPanel overlay;
+    private final MeshCanvasOverlayController overlayController;
     private final AtomicBoolean closed = new AtomicBoolean();
     private final List<Consumer<Point2>> anchorListeners = new CopyOnWriteArrayList<>();
     private volatile Preview preview;
     private Point2 anchor;
     private boolean draggingAnchor;
-    private boolean installed;
     private boolean forwarding;
-    private int positionRetries;
-    private JComponent component;
-    private Object previousEscapeBinding;
-    private Action previousEscapeAction;
-    private KeyboardFocusManager keyboard;
-    private boolean escapePressed;
-    private boolean navigationPressed;
-    private final KeyEventDispatcher keyboardDispatcher = this::dispatchKeyEvent;
-
-    private final AbstractAction escapeAction = new AbstractAction() {
-        @Override
-        public void actionPerformed(final ActionEvent event) {
-            if (!operational()) return;
-            try {
-                deactivate();
-            } catch (Throwable ignored) {
-                FatalErrors.rethrowIfFatal(ignored);
-            }
-        }
-    };
 
     private final MouseAdapter mouse = new MouseAdapter() {
         @Override
         public void mousePressed(final MouseEvent event) {
-            if (event.getButton() == MouseEvent.BUTTON1 && !navigationPressed) {
+            if (event.getButton() == MouseEvent.BUTTON1 && !overlayController.isNavigationPressed()) {
                 event.consume();
                 primaryPress(event);
             } else {
@@ -110,7 +74,7 @@ final class RuntimeMeshCanvasSession implements MeshCanvasSession {
 
         @Override
         public void mouseClicked(final MouseEvent event) {
-            if (event.getButton() == MouseEvent.BUTTON1 && !navigationPressed) {
+            if (event.getButton() == MouseEvent.BUTTON1 && !overlayController.isNavigationPressed()) {
                 event.consume();
             } else {
                 forward(event);
@@ -131,7 +95,7 @@ final class RuntimeMeshCanvasSession implements MeshCanvasSession {
     private final MouseMotionListener motion = new MouseMotionListener() {
         @Override
         public void mouseDragged(final MouseEvent event) {
-            if (draggingAnchor && !navigationPressed) {
+            if (draggingAnchor && !overlayController.isNavigationPressed()) {
                 event.consume();
                 primaryDrag(event);
             } else {
@@ -151,30 +115,26 @@ final class RuntimeMeshCanvasSession implements MeshCanvasSession {
         schedulePreviewRefresh();
     };
 
-    private final ComponentAdapter bounds = new ComponentAdapter() {
-        @Override
-        public void componentMoved(final ComponentEvent event) {
-            positionOverlay();
-            refreshOverlayPreview();
-        }
-
-        @Override
-        public void componentResized(final ComponentEvent event) {
-            positionOverlay();
-            refreshOverlayPreview();
-        }
-    };
-
-    private final ContainerAdapter children = new ContainerAdapter() {
-        @Override
-        public void componentAdded(final ContainerEvent event) {
-            keepTopmost();
-        }
-    };
-
     RuntimeMeshCanvasSession(final Host host) {
         this.host = Objects.requireNonNull(host, "host");
         this.overlay = new MeshCanvasOverlayPanel(this::capturesInputAt);
+        this.overlayController = MeshCanvasOverlayController.builder(overlay, ESCAPE_ACTION_KEY)
+                .installOperationName("mesh canvas EDT install")
+                .cleanupOperationName("mesh canvas EDT cleanup")
+                .mouseListeners(mouse, motion, wheel)
+                .operational(this::operational)
+                .onEscapeDeactivate(this::deactivate)
+                .onBoundsChanged(this::refreshOverlayPreview)
+                .onCleanupState(() -> {
+                    draggingAnchor = false;
+                    preview = null;
+                    anchorListeners.clear();
+                    overlay.clearPreview();
+                })
+                .allowOwnedFocusedWindow(true)
+                .verifyEscapeBindingOwnership(false)
+                .revalidateOnCleanup(false)
+                .build();
     }
 
     /**
@@ -302,35 +262,7 @@ final class RuntimeMeshCanvasSession implements MeshCanvasSession {
     void install() {
         requireOpen();
         if (!host.revalidate()) throw new IllegalStateException("mesh canvas session activation lease is stale");
-        runOnEdt(() -> {
-            if (installed) return;
-            final JComponent target = Objects.requireNonNull(host.component(), "host.component()");
-            component = target;
-            final InputMap inputMap = overlay.getInputMap(JComponent.WHEN_IN_FOCUSED_WINDOW);
-            final ActionMap actionMap = overlay.getActionMap();
-            previousEscapeBinding = inputMap.get(ESCAPE);
-            previousEscapeAction = actionMap.get(ESCAPE_ACTION_KEY);
-            overlay.addMouseListener(mouse);
-            overlay.addMouseMotionListener(motion);
-            overlay.addMouseWheelListener(wheel);
-            inputMap.put(ESCAPE, ESCAPE_ACTION_KEY);
-            actionMap.put(ESCAPE_ACTION_KEY, escapeAction);
-            target.addComponentListener(bounds);
-            target.addContainerListener(children);
-            installed = true;
-            try {
-                keyboard = KeyboardFocusManager.getCurrentKeyboardFocusManager();
-                keyboard.addKeyEventDispatcher(keyboardDispatcher);
-                target.add(overlay);
-                keepTopmost();
-                positionOverlay();
-                initializeAnchor();
-                target.repaint();
-            } catch (RuntimeException | Error failure) {
-                cleanupOnEdt();
-                throw failure;
-            }
-        });
+        overlayController.install(host::component, this::initializeAnchor);
     }
 
     private void initializeAnchor() {
@@ -393,7 +325,8 @@ final class RuntimeMeshCanvasSession implements MeshCanvasSession {
             host.selectVertices(added);
             preview = null;
             overlay.clearPreview();
-            if (component != null) component.repaint();
+            final JComponent target = overlayController.component();
+            if (target != null) target.repaint();
             return added;
         });
     }
@@ -410,7 +343,7 @@ final class RuntimeMeshCanvasSession implements MeshCanvasSession {
     public void close() {
         if (!closed.compareAndSet(false, true)) return;
         anchorListeners.clear();
-        runOnEdtEventually(this::cleanupOnEdt);
+        overlayController.cleanupEventually();
     }
 
     JComponent overlayForTests() {
@@ -491,39 +424,8 @@ final class RuntimeMeshCanvasSession implements MeshCanvasSession {
         });
     }
 
-    private boolean dispatchKeyEvent(final KeyEvent event) {
-        if ((event.getKeyCode() != KeyEvent.VK_ESCAPE && event.getKeyCode() != KeyEvent.VK_SPACE)
-                || keyboard == null
-                || component == null) return false;
-        final Window window = SwingUtilities.getWindowAncestor(component);
-        final Window focused = keyboard.getFocusedWindow();
-        final boolean relevantWindow =
-                window != null && (focused == window || (focused != null && focused.getOwner() == window));
-        if (!relevantWindow || !overlay.isShowing() || !operational()) {
-            navigationPressed = false;
-            return false;
-        }
-        if (event.getKeyCode() == KeyEvent.VK_SPACE) {
-            if (event.getID() == KeyEvent.KEY_PRESSED) navigationPressed = true;
-            if (event.getID() == KeyEvent.KEY_RELEASED) navigationPressed = false;
-            return false;
-        }
-        if (event.getID() == KeyEvent.KEY_PRESSED) {
-            event.consume();
-            escapePressed = true;
-            return true;
-        }
-        if (event.getID() == KeyEvent.KEY_RELEASED && escapePressed) {
-            event.consume();
-            escapePressed = false;
-            escapeAction.actionPerformed(null);
-            return true;
-        }
-        return false;
-    }
-
     private boolean operational() {
-        if (closed.get() || !installed) return false;
+        if (closed.get() || !overlayController.isInstalled()) return false;
         try {
             return host.revalidate();
         } catch (Throwable ignored) {
@@ -534,7 +436,7 @@ final class RuntimeMeshCanvasSession implements MeshCanvasSession {
 
     private boolean capturesInputAt(final int x, final int y) {
         if (!operational()) return false;
-        if (navigationPressed && !draggingAnchor) return false;
+        if (overlayController.isNavigationPressed() && !draggingAnchor) return false;
         try {
             return !host.nativeControlAt(x, y);
         } catch (Throwable failure) {
@@ -552,34 +454,10 @@ final class RuntimeMeshCanvasSession implements MeshCanvasSession {
         if (!host.revalidate()) throw new IllegalStateException("mesh canvas session activation lease is stale");
     }
 
-    private void positionOverlay() {
-        if (!installed || component == null) return;
-        if (component.getWidth() <= 0 || component.getHeight() <= 0) {
-            if (positionRetries < MAX_POSITION_RETRIES) {
-                positionRetries++;
-                SwingUtilities.invokeLater(this::positionOverlay);
-            }
-            return;
-        }
-        keepTopmost();
-        if (overlay.getX() == 0
-                && overlay.getY() == 0
-                && overlay.getWidth() == component.getWidth()
-                && overlay.getHeight() == component.getHeight()) return;
-        overlay.setBounds(0, 0, component.getWidth(), component.getHeight());
-        overlay.repaint();
-    }
-
-    private void keepTopmost() {
-        if (!installed || component == null || overlay.getParent() != component) return;
-        if (component.getComponentZOrder(overlay) != 0) {
-            component.setComponentZOrder(overlay, 0);
-        }
-    }
-
     private void forward(final MouseEvent event) {
-        if (forwarding || component == null) return;
-        final Component target = underlyingComponentAt(component, event.getX(), event.getY());
+        final JComponent targetComponent = overlayController.component();
+        if (forwarding || targetComponent == null) return;
+        final Component target = underlyingComponentAt(targetComponent, event.getX(), event.getY());
         if (target == null) return;
         final Point converted = SwingUtilities.convertPoint(overlay, event.getPoint(), target);
         final MouseEvent copy = event instanceof MouseWheelEvent wheelEvent
@@ -635,40 +513,6 @@ final class RuntimeMeshCanvasSession implements MeshCanvasSession {
         return container == overlay ? null : container;
     }
 
-    private void cleanupOnEdt() {
-        if (!installed) return;
-        installed = false;
-        draggingAnchor = false;
-        escapePressed = false;
-        navigationPressed = false;
-        preview = null;
-        anchorListeners.clear();
-        overlay.clearPreview();
-        overlay.removeMouseListener(mouse);
-        overlay.removeMouseMotionListener(motion);
-        overlay.removeMouseWheelListener(wheel);
-        if (keyboard != null) {
-            keyboard.removeKeyEventDispatcher(keyboardDispatcher);
-            keyboard = null;
-        }
-        final InputMap inputMap = overlay.getInputMap(JComponent.WHEN_IN_FOCUSED_WINDOW);
-        final ActionMap actionMap = overlay.getActionMap();
-        if (previousEscapeBinding == null) inputMap.remove(ESCAPE);
-        else inputMap.put(ESCAPE, previousEscapeBinding);
-        if (previousEscapeAction == null) actionMap.remove(ESCAPE_ACTION_KEY);
-        else actionMap.put(ESCAPE_ACTION_KEY, previousEscapeAction);
-        final JComponent target = component;
-        component = null;
-        if (target != null) {
-            target.removeComponentListener(bounds);
-            target.removeContainerListener(children);
-            if (overlay.getParent() == target) {
-                target.remove(overlay);
-                target.repaint();
-            }
-        }
-    }
-
     private static Preview preview(final List<Point2> vertices, final int[] edgePairs) {
         final List<Point2> points = List.copyOf(Objects.requireNonNull(vertices, "vertices"));
         Objects.requireNonNull(edgePairs, "edgePairs");
@@ -692,17 +536,6 @@ final class RuntimeMeshCanvasSession implements MeshCanvasSession {
             positions[index * 2 + 1] = vertex.y();
         }
         return positions;
-    }
-
-    private static void runOnEdt(final Runnable action) {
-        EdtDispatch.call("mesh canvas EDT install", () -> {
-            action.run();
-            return null;
-        });
-    }
-
-    private static void runOnEdtEventually(final Runnable action) {
-        EdtDispatch.runEventually("mesh canvas EDT cleanup", action);
     }
 
     /** One validated mesh-space preview layout, immutable except for the edge array copy it owns. */
