@@ -219,7 +219,7 @@ final class EventDeliveryPipeline {
                 || !mayDeliver(subscription, concreteType)) {
             return;
         }
-        final EventDelivery delivery = new EventDelivery(event, subscription, retentionKey, retainedReplay);
+        final EventDelivery delivery = new EventDelivery(event, subscription, retentionKey, sequence, retainedReplay);
         final EventOwnerGenerations.EnqueueResult result =
                 owner.enqueue(delivery, lane, retentionKey, sequence, stillRetained);
         if (result == EventOwnerGenerations.EnqueueResult.SCHEDULE) {

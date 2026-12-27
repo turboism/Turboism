@@ -2,6 +2,7 @@ package dev.turboism.core.event;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -1893,6 +1894,204 @@ class RuntimeEventBrokerTest {
                     List.of("a2", "b2"),
                     deliveredParams,
                     "distinct retentionKeys must coalesce independently and preserve each instance's latest snapshot");
+        } finally {
+            scheduler.shutdown();
+        }
+    }
+
+    @Test
+    void remoteSlowDeliveryRejectsSpoofedCriticalNameOnNonCriticalRouteAndNeverDowngradesCriticalRoute()
+            throws Exception {
+        final RuntimeScheduler scheduler = scheduler();
+        final List<RuntimeEventBroker.DeliveryDiagnostic> diagnostics = new CopyOnWriteArrayList<>();
+        try {
+            final RuntimeEventBroker broker =
+                    new RuntimeEventBroker(scheduler, 64, diagnostics::add, ignored -> {}, Duration.ofMillis(10));
+            final RuntimeEventBroker.Owner nonCriticalOwner = broker.admit("dev.example.remote-spoof-non-critical");
+            final RuntimeEventBroker.Owner criticalOwner = broker.admit("dev.example.remote-spoof-critical");
+            final AtomicReference<Long> nonCriticalRouteId = new AtomicReference<>(0L);
+            final AtomicReference<Long> criticalRouteId = new AtomicReference<>(0L);
+            final CountDownLatch routesCaptured = new CountDownLatch(2);
+
+            broker.subscribe(
+                    nonCriticalOwner.key(),
+                    SelectionChangedEvent.class,
+                    EventPriority.NORMAL,
+                    EventThreadAffinity.ASYNC,
+                    true,
+                    ignored -> {
+                        if (nonCriticalRouteId.compareAndSet(0L, RuntimeEventBroker.currentDeliveryRouteId())) {
+                            routesCaptured.countDown();
+                        }
+                    });
+            broker.subscribe(
+                    criticalOwner.key(),
+                    EditorStartupEvent.After.class,
+                    EventPriority.NORMAL,
+                    EventThreadAffinity.ASYNC,
+                    true,
+                    ignored -> {
+                        if (criticalRouteId.compareAndSet(0L, RuntimeEventBroker.currentDeliveryRouteId())) {
+                            routesCaptured.countDown();
+                        }
+                    });
+            nonCriticalOwner.activate();
+            criticalOwner.activate();
+
+            broker.publishRuntime(selectionChanged("seed"));
+            broker.publishRuntime(new EditorStartupEvent.After(new EditorLifecycleSnapshot("5.3.05", CLOCK.instant())));
+            assertTrue(routesCaptured.await(1, TimeUnit.SECONDS));
+
+            final long slowNanos = Duration.ofMillis(50).toNanos();
+            final String spoofedCriticalName = ProjectFileLifecycleEvent.Before.class.getName();
+            final String untrustedRawName = "evil.untrusted.SpoofedEvent";
+            for (int i = 0; i < EventDeliveryDiagnostics.DEFAULT_SLOW_QUARANTINE_THRESHOLD; i++) {
+                final String reported = i == 0 ? untrustedRawName : spoofedCriticalName;
+                broker.reportAsyncSubscriberDuration(
+                        nonCriticalOwner.key(), reported, slowNanos, nonCriticalRouteId.get());
+            }
+
+            assertTrue(
+                    diagnostics.stream()
+                            .anyMatch(d -> d.owner().equals(nonCriticalOwner.key())
+                                    && d.code() == RuntimeEventBroker.DeliveryDiagnostic.Code.SUBSCRIBER_QUARANTINED
+                                    && SelectionChangedEvent.class.getName().equals(d.eventType())),
+                    "spoofed critical eventTypeName must not allow a non-critical route to evade quarantine");
+            assertTrue(
+                    diagnostics.stream()
+                            .noneMatch(d -> spoofedCriticalName.equals(d.eventType())
+                                    || untrustedRawName.equals(d.eventType())),
+                    "untrusted or incompatible eventTypeName must never be forwarded into diagnostics");
+
+            final String spoofedNonCriticalName = SelectionChangedEvent.class.getName();
+            for (int i = 0; i < EventDeliveryDiagnostics.DEFAULT_SLOW_QUARANTINE_THRESHOLD + 2; i++) {
+                broker.reportAsyncSubscriberDuration(
+                        criticalOwner.key(), spoofedNonCriticalName, slowNanos, criticalRouteId.get());
+            }
+
+            assertTrue(
+                    diagnostics.stream()
+                            .anyMatch(d -> d.owner().equals(criticalOwner.key())
+                                    && d.code() == RuntimeEventBroker.DeliveryDiagnostic.Code.SUBSCRIBER_SLOW
+                                    && EditorStartupEvent.After.class.getName().equals(d.eventType())),
+                    "critical route slow diagnostic must fall back to the validated route type");
+            assertTrue(
+                    diagnostics.stream()
+                            .noneMatch(d -> d.owner().equals(criticalOwner.key())
+                                    && d.code() == RuntimeEventBroker.DeliveryDiagnostic.Code.SUBSCRIBER_QUARANTINED),
+                    "spoofed non-critical eventTypeName must never downgrade and quarantine a critical route");
+        } finally {
+            scheduler.shutdown();
+        }
+    }
+
+    @Test
+    void coalescedEvictingPublishReplacesQueuedLiveRetainedEventWithoutLeakingSequence() throws Exception {
+        final RuntimeScheduler scheduler = scheduler();
+        try {
+            final RuntimeEventBroker broker = new RuntimeEventBroker(scheduler);
+            final RuntimeEventBroker.Owner owner = broker.admit("dev.example.coalesce-evict-order");
+            final CountDownLatch blockerEntered = new CountDownLatch(1);
+            final CountDownLatch releaseBlocker = new CountDownLatch(1);
+            final List<String> deliveredParams = new CopyOnWriteArrayList<>();
+
+            broker.subscribe(owner.key(), TestEvent.class, event -> {
+                blockerEntered.countDown();
+                await(releaseBlocker);
+            });
+            broker.subscribe(owner.key(), SelectionChangedEvent.class, event -> {
+                if (!event.currentSelection().selectedParameterIds().isEmpty()) {
+                    deliveredParams.add(event.currentSelection()
+                            .selectedParameterIds()
+                            .get(0)
+                            .value());
+                }
+            });
+            owner.activate();
+
+            broker.publishRuntime(new TestEvent("block-drain"));
+            assertTrue(blockerEntered.await(1, TimeUnit.SECONDS));
+
+            final Object keyA = new Object();
+            final Object keyB = new Object();
+            broker.publishRuntimeRetained(selectionChanged("a1"), keyA);
+            broker.publishRuntimeRetained(selectionChanged("b1"), keyB);
+            broker.publishRuntimeEvictingRetained(selectionChanged("a-closed"), keyA);
+
+            releaseBlocker.countDown();
+            broker.awaitPendingDeliveries(Duration.ofSeconds(1));
+
+            assertEquals(
+                    List.of("b1", "a-closed"),
+                    deliveredParams,
+                    "evicting publish must drop stale queued coalesced snapshot and deliver only the live close event");
+            assertEquals(
+                    1,
+                    broker.retainedSequenceCount(owner.key()),
+                    "evicted key must be removed from retainedSequences while keeping unrelated keyB");
+
+            final RuntimeEventBroker.Owner lateOwner = broker.admit("dev.example.coalesce-evict-late");
+            final List<String> lateDelivered = new CopyOnWriteArrayList<>();
+            broker.subscribe(lateOwner.key(), SelectionChangedEvent.class, event -> {
+                if (!event.currentSelection().selectedParameterIds().isEmpty()) {
+                    lateDelivered.add(event.currentSelection()
+                            .selectedParameterIds()
+                            .get(0)
+                            .value());
+                }
+            });
+            lateOwner.activate();
+            broker.awaitPendingDeliveries(Duration.ofSeconds(1));
+            assertEquals(
+                    List.of("b1"),
+                    lateDelivered,
+                    "late subscriber must receive only retained keyB and not evicted keyA");
+        } finally {
+            scheduler.shutdown();
+        }
+    }
+
+    @Test
+    void evictionSequenceCeilingDoesNotEvictNewerRetainedSequenceOrQueuedReplay() {
+        final RuntimeScheduler scheduler = scheduler();
+        try {
+            final EventOwnerGenerations generations = new EventOwnerGenerations(scheduler, 64);
+            final PluginEventOwnerKey ownerKey = new PluginEventOwnerKey("dev.example.evict-ceiling", 1L);
+            final EventOwnerGenerations.OwnerMailbox mailbox = generations.registerActive(ownerKey);
+            final EventSubscription<SelectionChangedEvent> subscription = new EventSubscription<>(
+                    1L,
+                    ownerKey,
+                    SelectionChangedEvent.class,
+                    EventPriority.NORMAL,
+                    EventThreadAffinity.ASYNC,
+                    0,
+                    0,
+                    true,
+                    false,
+                    true,
+                    ignored -> {});
+            final RetainedEventKey key = RetainedEventKey.of(SelectionChangedEvent.class, "slot-1");
+            final SelectionChangedEvent newerEvent = selectionChanged("newer-seq-2");
+
+            final EventDelivery newerDelivery = new EventDelivery(newerEvent, subscription, key, 2L, true);
+            mailbox.enqueue(newerDelivery, RuntimeEventContractCatalog.DeliveryLane.COALESCED, key, 2L, null);
+
+            // Simulate a stale eviction for sequence 1 arriving after sequence 2 was published/enqueued.
+            mailbox.evictRetained(subscription, key, 1L);
+
+            synchronized (mailbox.monitor()) {
+                assertEquals(
+                        1,
+                        subscription.retainedSequenceCount(),
+                        "stale eviction ceiling must not remove newer claimed sequence 2");
+                assertFalse(
+                        subscription.claimRetainedSequence(key, 2L),
+                        "newer sequence 2 must remain claimed after stale eviction for sequence 1");
+            }
+            final EventDelivery polled = mailbox.nextDelivery();
+            assertNotNull(polled, "stale eviction ceiling must not drop newer queued replay for sequence 2");
+            assertSame(newerEvent, polled.event());
+            mailbox.deliveryFinished();
         } finally {
             scheduler.shutdown();
         }

@@ -246,8 +246,12 @@ public final class RuntimeEventBroker {
         if (routeId > 0L) {
             final EventSubscription<? extends EventBus.TurboismEvent> route = registry.findBySequence(key, routeId);
             if (route != null) {
-                final boolean criticalEvent = RuntimeEventContractCatalog.isCritical(eventTypeName, route.type());
-                diagnostics.recordRemoteDeliveryDuration(key, route, eventTypeName, criticalEvent, elapsedNanos);
+                final Class<?> resolvedType =
+                        RuntimeEventContractCatalog.resolveCompatibleEventType(eventTypeName, route.type());
+                final boolean criticalEvent = RuntimeEventContractCatalog.isCritical(route.type())
+                        || RuntimeEventContractCatalog.isCritical(resolvedType);
+                diagnostics.recordRemoteDeliveryDuration(
+                        key, route, resolvedType.getName(), criticalEvent, elapsedNanos);
                 return;
             }
         }
@@ -1295,9 +1299,11 @@ public final class RuntimeEventBroker {
         final T value = Objects.requireNonNull(event, "event");
         RuntimeEventContractCatalog.requireAsyncDispatchAllowed(value.getClass());
         final RetainedEventKey key = RetainedEventKey.of(value.getClass(), retentionKey);
-        retainedRuntimeEvents.remove(key);
-        evictRetainedFromSubscribers(key);
-        pipeline.publishRouted(value, null, EventDeliveryPipeline.UNRETAINED_SEQUENCE);
+        final RetainedRuntimeEvent evicted = retainedRuntimeEvents.remove(key);
+        if (evicted != null) {
+            evictRetainedFromSubscribers(key, evicted.sequence());
+        }
+        pipeline.publishRouted(value, key, EventDeliveryPipeline.UNRETAINED_SEQUENCE);
     }
 
     /**
@@ -1309,11 +1315,13 @@ public final class RuntimeEventBroker {
     public void evictRuntimeRetained(
             final Class<? extends EventBus.TurboismEvent> eventType, final Object retentionKey) {
         final RetainedEventKey key = RetainedEventKey.of(Objects.requireNonNull(eventType, "eventType"), retentionKey);
-        retainedRuntimeEvents.remove(key);
-        evictRetainedFromSubscribers(key);
+        final RetainedRuntimeEvent evicted = retainedRuntimeEvents.remove(key);
+        if (evicted != null) {
+            evictRetainedFromSubscribers(key, evicted.sequence());
+        }
     }
 
-    private void evictRetainedFromSubscribers(final RetainedEventKey key) {
+    private void evictRetainedFromSubscribers(final RetainedEventKey key, final long maxEvictedSequence) {
         for (EventSubscription<? extends EventBus.TurboismEvent> subscription :
                 registry.dispatchPlan(key.eventType())) {
             if (!subscription.active()) {
@@ -1321,7 +1329,7 @@ public final class RuntimeEventBroker {
             }
             final EventOwnerGenerations.OwnerMailbox owner = generations.find(subscription.owner());
             if (owner != null) {
-                owner.evictRetained(subscription, key);
+                owner.evictRetained(subscription, key, maxEvictedSequence);
             }
         }
     }

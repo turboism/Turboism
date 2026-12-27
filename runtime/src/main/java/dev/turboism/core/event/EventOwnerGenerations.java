@@ -537,19 +537,23 @@ final class EventOwnerGenerations {
         }
 
         /**
-         * Clears the claimed retained sequence and drops any queued retained replay snapshots for
-         * {@code (subscription, retentionKey)} under the owner mailbox monitor.
+         * Clears the claimed retained sequence and drops any queued retained deliveries whose
+         * sequence is at most {@code maxEvictedSequence} for {@code (subscription, retentionKey)}
+         * under the owner mailbox monitor.
          */
         void evictRetained(
                 final EventSubscription<? extends EventBus.TurboismEvent> subscription,
-                final RetainedEventKey retentionKey) {
+                final RetainedEventKey retentionKey,
+                final long maxEvictedSequence) {
             synchronized (monitor) {
-                subscription.evictRetainedSequence(retentionKey);
-                criticalMailbox.removeIf(delivery -> delivery.isRetainedReplayFor(subscription, retentionKey));
-                normalMailbox.removeIf(delivery -> delivery.isRetainedReplayFor(subscription, retentionKey));
+                subscription.evictRetainedSequence(retentionKey, maxEvictedSequence);
+                criticalMailbox.removeIf(
+                        delivery -> delivery.isRetainedReplayFor(subscription, retentionKey, maxEvictedSequence));
+                normalMailbox.removeIf(
+                        delivery -> delivery.isRetainedReplayFor(subscription, retentionKey, maxEvictedSequence));
                 coalescedMailbox
                         .values()
-                        .removeIf(delivery -> delivery.isRetainedReplayFor(subscription, retentionKey));
+                        .removeIf(delivery -> delivery.isRetainedFor(subscription, retentionKey, maxEvictedSequence));
             }
         }
 

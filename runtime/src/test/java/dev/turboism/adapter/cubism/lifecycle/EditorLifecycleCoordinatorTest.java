@@ -1,6 +1,7 @@
 package dev.turboism.adapter.cubism.lifecycle;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.turboism.core.event.RuntimeEventBroker;
@@ -18,7 +19,9 @@ import dev.turboism.testkit.RuntimeTestKit;
 import java.util.List;
 import java.util.Optional;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.Consumer;
 import org.junit.jupiter.api.Test;
 
 class EditorLifecycleCoordinatorTest {
@@ -265,6 +268,41 @@ class EditorLifecycleCoordinatorTest {
                                                 .getName()
                                                 .equals(d.eventType())),
                         "non-fatal failure during synchronous late startup replay must be isolated and diagnosed");
+            }
+        } finally {
+            scheduler.shutdown();
+        }
+    }
+
+    @Test
+    void reentrantRemoveDuringLateStartupReplayDoesNotLeakBrokerBinding() {
+        final RuntimeScheduler scheduler = RuntimeTestKit.scheduler();
+        try {
+            final RuntimeEventBroker broker = new RuntimeEventBroker(scheduler);
+            try (EditorLifecycleCoordinator coordinator = new EditorLifecycleCoordinator()) {
+                coordinator.attachEventBroker(broker);
+
+                final AtomicReference<Registration> firstRegistration = new AtomicReference<>();
+                final AtomicInteger invocations = new AtomicInteger();
+                final Consumer<EditorLifecycleSnapshot> listener = snapshot -> {
+                    if (invocations.incrementAndGet() == 2) {
+                        // Re-entrantly remove the listener while the second registerStartupListener
+                        // call is still inside synchronous replay before adding its binding.
+                        firstRegistration.get().close();
+                    }
+                };
+                firstRegistration.set(coordinator.registerStartupListener(listener));
+                coordinator.publishStartup("5.3.05");
+                assertEquals(1, invocations.get());
+
+                // Second registration synchronously replays EditorStartupEvent.Before, which
+                // re-entrantly invokes removeStartupListener(listener) before registration completes.
+                coordinator.registerStartupListener(listener);
+
+                assertEquals(2, invocations.get());
+                assertFalse(
+                        broker.hasExactObserversFor(EditorStartupEvent.Before.class),
+                        "re-entrant removal during synchronous replay must close and not leak the broker binding");
             }
         } finally {
             scheduler.shutdown();

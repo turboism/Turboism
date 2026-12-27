@@ -13,17 +13,30 @@ record EventDelivery(
         EventBus.TurboismEvent event,
         EventSubscription<? extends EventBus.TurboismEvent> subscription,
         RetainedEventKey retentionKey,
+        long retainedSequence,
         boolean retainedReplay) {
 
     EventDelivery(
             final EventBus.TurboismEvent event,
             final EventSubscription<? extends EventBus.TurboismEvent> subscription) {
-        this(event, subscription, null, false);
+        this(event, subscription, null, EventDeliveryPipeline.UNRETAINED_SEQUENCE, false);
     }
 
     boolean isRetainedReplayFor(
-            final EventSubscription<? extends EventBus.TurboismEvent> target, final RetainedEventKey key) {
-        return retainedReplay && subscription == target && Objects.equals(retentionKey, key);
+            final EventSubscription<? extends EventBus.TurboismEvent> target,
+            final RetainedEventKey key,
+            final long maxEvictedSequence) {
+        return retainedReplay && isRetainedFor(target, key, maxEvictedSequence);
+    }
+
+    boolean isRetainedFor(
+            final EventSubscription<? extends EventBus.TurboismEvent> target,
+            final RetainedEventKey key,
+            final long maxEvictedSequence) {
+        return subscription == target
+                && Objects.equals(retentionKey, key)
+                && retainedSequence != EventDeliveryPipeline.UNRETAINED_SEQUENCE
+                && retainedSequence <= maxEvictedSequence;
     }
 
     void deliver(final PluginEventOwnerKey owner) {

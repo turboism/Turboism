@@ -199,16 +199,20 @@ final class EventSubscription<T extends EventBus.TurboismEvent> {
     }
 
     /**
-     * Removes any claimed retained sequence for {@code key}, clearing the backing map when empty.
-     * Callers must hold the owner mailbox monitor that serializes this route's admissions.
+     * Removes any claimed retained sequence for {@code key} whose sequence is at most
+     * {@code maxEvictedSequence}, clearing the backing map when empty. Callers must hold the owner
+     * mailbox monitor that serializes this route's admissions.
      */
-    void evictRetainedSequence(final RetainedEventKey key) {
+    void evictRetainedSequence(final RetainedEventKey key, final long maxEvictedSequence) {
         if (retainedSequences == null) {
             return;
         }
-        retainedSequences.remove(key);
-        if (retainedSequences.isEmpty()) {
-            retainedSequences = null;
+        final Long claimed = retainedSequences.get(key);
+        if (claimed != null && claimed <= maxEvictedSequence) {
+            retainedSequences.remove(key);
+            if (retainedSequences.isEmpty()) {
+                retainedSequences = null;
+            }
         }
     }
 
