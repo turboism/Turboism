@@ -34,6 +34,7 @@ jobs:
           & .\packaging\windows-installer\test-installer-discovery-cache.ps1
           & .\packaging\windows-installer\test-installer-discovery-sources.ps1
           & .\packaging\windows-installer\test-installer-import.ps1
+          & .\packaging\windows-installer\test-protocol-handler.ps1
       - name: Verify BAT upgrade and cached discovery without a host (PowerShell 7)
         shell: pwsh
         run: |
@@ -42,6 +43,7 @@ jobs:
           & .\packaging\windows-installer\test-installer-discovery-cache.ps1
           & .\packaging\windows-installer\test-installer-discovery-sources.ps1
           & .\packaging\windows-installer\test-installer-import.ps1
+          & .\packaging\windows-installer\test-protocol-handler.ps1
 
   verify-native-graal-installer:
     runs-on: windows-2022
@@ -112,7 +114,10 @@ jobs:
         with:
           distribution: temurin
           java-version: "17"
-          cache: gradle
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
+        with:
+          cache-read-only: ${{ github.ref != 'refs/heads/main' }}
       - name: Verify managed Graal on Windows filesystems
         shell: powershell
         env:

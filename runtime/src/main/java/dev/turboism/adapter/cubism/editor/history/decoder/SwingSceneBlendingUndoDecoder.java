@@ -16,6 +16,7 @@ import dev.turboism.sdk.cubism.history.HistoryChange;
 import dev.turboism.sdk.cubism.history.HistoryEntryDetail;
 import dev.turboism.sdk.cubism.history.HistoryOrigin;
 import dev.turboism.sdk.cubism.history.HistoryTarget;
+import dev.turboism.sdk.cubism.history.HistoryVocabulary;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
@@ -131,6 +132,8 @@ final class SwingSceneBlendingUndoDecoder {
         if (playlists.isEmpty() && sceneGroups.isEmpty()) {
             return Optional.empty();
         }
-        return Optional.of("playlists=" + playlists.orElse("?") + ",sceneGroups=" + sceneGroups.orElse("?"));
+        final String unknown = HistoryVocabulary.encodeValueToken("UNKNOWN");
+        return Optional.of(HistoryVocabulary.encodeValueToken(
+                "SCENE_BLENDING_SETTINGS_SUMMARY", playlists.orElse(unknown), sceneGroups.orElse(unknown)));
     }
 }
