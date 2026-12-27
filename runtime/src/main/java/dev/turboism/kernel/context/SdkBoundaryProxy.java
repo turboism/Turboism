@@ -1,8 +1,10 @@
 package dev.turboism.kernel.context;
 
 import dev.turboism.compatibility.policy.CubismEditorAvailabilityPolicy;
+import dev.turboism.core.reflect.ReflectCaches;
 import dev.turboism.permissions.BoundaryNarrowingPolicy;
 import dev.turboism.permissions.SdkBoundaryNarrowable;
+import dev.turboism.permissions.SdkBoundaryProxyHandle;
 import dev.turboism.permissions.ServiceGate;
 import dev.turboism.permissions.ServiceGateInstaller;
 import dev.turboism.sdk.CubismEditor;
@@ -74,34 +76,24 @@ public final class SdkBoundaryProxy {
     private static final Set<String> TEXTURE_WRITE_METHODS = CAPABILITY_CONTRACT.textureWriteMethods();
     private static final String TEXTURE_WRITE_CAPABILITY = CAPABILITY_CONTRACT.textureWriteCapability();
 
-    private static final ClassValue<Boolean> SDK_PACKAGE_INTERFACE = new ClassValue<>() {
-        @Override
-        protected Boolean computeValue(final Class<?> type) {
-            if (!type.isInterface()) {
-                return Boolean.FALSE;
-            }
-            final Package typePackage = type.getPackage();
-            return typePackage != null && typePackage.getName().startsWith("dev.turboism.sdk.");
+    private static final ReflectCaches.PerClassCache<Boolean> SDK_PACKAGE_INTERFACE = ReflectCaches.perClass(type -> {
+        if (!type.isInterface()) {
+            return Boolean.FALSE;
         }
-    };
+        final Package typePackage = type.getPackage();
+        return typePackage != null && typePackage.getName().startsWith("dev.turboism.sdk.");
+    });
 
-    private static final ClassValue<Boolean> ANNOTATED_AVAILABILITY_INTERFACE = new ClassValue<>() {
-        @Override
-        protected Boolean computeValue(final Class<?> type) {
-            if (!type.isInterface()) {
-                return Boolean.FALSE;
-            }
-            return hasTypeAvailability(type, new LinkedHashSet<>()) || declaresAnnotatedMethod(type);
-        }
-    };
-
-    private static final ClassValue<ConcurrentHashMap<Method, BoundaryMethodDispatch>> METHOD_DISPATCH =
-            new ClassValue<>() {
-                @Override
-                protected ConcurrentHashMap<Method, BoundaryMethodDispatch> computeValue(final Class<?> type) {
-                    return new ConcurrentHashMap<>();
+    private static final ReflectCaches.PerClassCache<Boolean> ANNOTATED_AVAILABILITY_INTERFACE =
+            ReflectCaches.perClass(type -> {
+                if (!type.isInterface()) {
+                    return Boolean.FALSE;
                 }
-            };
+                return hasTypeAvailability(type, new LinkedHashSet<>()) || declaresAnnotatedMethod(type);
+            });
+
+    private static final ReflectCaches.PerClassCache<ConcurrentHashMap<Method, BoundaryMethodDispatch>>
+            METHOD_DISPATCH = ReflectCaches.perClass(type -> new ConcurrentHashMap<>());
 
     private final BoundaryPolicy policy;
     // Both sides must be weak: a strongly cached proxy retains its delegate through Handler.
@@ -380,7 +372,7 @@ public final class SdkBoundaryProxy {
         }
     }
 
-    private final class Handler implements InvocationHandler, SdkBoundaryNarrowable {
+    private final class Handler implements InvocationHandler, SdkBoundaryNarrowable, SdkBoundaryProxyHandle {
         private final SdkBoundaryProxy owner = SdkBoundaryProxy.this;
         private final Object delegate;
         private final Class<?> sdkInterface;
@@ -390,6 +382,16 @@ public final class SdkBoundaryProxy {
             this.delegate = Objects.requireNonNull(delegate, "delegate");
             this.sdkInterface = Objects.requireNonNull(sdkInterface, "sdkInterface");
             this.dispatchTable = METHOD_DISPATCH.get(sdkInterface);
+        }
+
+        @Override
+        public Object boundaryDelegate() {
+            return delegate;
+        }
+
+        @Override
+        public <T> T rewrapBoundary(final T replacement, final Class<T> targetInterface) {
+            return owner.wrap(replacement, targetInterface);
         }
 
         @Override

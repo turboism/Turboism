@@ -184,6 +184,8 @@ _FALLBACK_PERMISSION_IDS = frozenset(
         "turboism.cubism.history.intercept",
         "turboism.cubism.clipboard.intercept",
         "turboism.cubism.texture-atlas.intercept",
+        "turboism.cubism.edit-session.intercept",
+        "turboism.cubism.temporary-deform.intercept",
         "turboism.cubism.backup.observe",
         "turboism.cubism.backup.intercept",
         "turboism.cubism.export.observe",

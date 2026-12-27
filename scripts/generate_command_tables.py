@@ -155,13 +155,8 @@ FILE_COMMAND_ALIASES = {
         "cubism.editor-command.file.animation-content.update-last-modified",
     ),
     "EXPORT_AS_TEMPLATE": (
-        "cubism.editor-command.canvas.current-view-context",
-        "cubism.editor-command.canvas.modeling-view",
-        "cubism.editor-command.canvas.modeling-doc",
-        "cubism.editor-command.canvas.model-source",
-        "cubism.editor-command.file.export-template.instance",
-        "cubism.editor-command.file.export-template.meta-create",
-        "cubism.editor-command.file.export-template.execute",
+        "cubism.editor-model.template.chooser-view.companion",
+        "cubism.editor-model.template.chooser-view.local-directory",
     ),
     "EXPORT_EMBEDDED_MODEL": (
         "cubism.editor-command.canvas.current-view-context",

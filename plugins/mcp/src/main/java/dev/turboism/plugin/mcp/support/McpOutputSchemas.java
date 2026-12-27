@@ -139,6 +139,14 @@ public final class McpOutputSchemas {
                                         "FAILED"))),
                         entry("commandId", stringSchema()),
                         entry("executed", booleanSchema()),
+                        entry(
+                                "effectiveState",
+                                object(
+                                        properties(
+                                                entry("overwriteKeyform", booleanSchema()),
+                                                entry("blendWeight", numberSchema()),
+                                                entry("readbackVerified", booleanSchema())),
+                                        List.of("overwriteKeyform", "blendWeight", "readbackVerified"))),
                         entry("statistics", modelStatisticsSchema()),
                         entry("deformerValidation", deformerValidationReportSchema()),
                         entry("parameterMappingValidation", parameterMappingReportSchema())),

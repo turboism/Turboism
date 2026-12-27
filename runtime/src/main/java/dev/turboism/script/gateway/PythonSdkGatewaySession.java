@@ -1,9 +1,12 @@
 package dev.turboism.script.gateway;
 
 import dev.turboism.core.event.PluginEventBus;
+import dev.turboism.core.event.RuntimeEventBroker;
 import dev.turboism.core.event.RuntimeEventContractCatalog;
+import dev.turboism.core.reflect.ReflectAccess;
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.permissions.PermissionChecker;
+import dev.turboism.permissions.SdkBoundaryProxyHandle;
 import dev.turboism.script.shm.SharedMemoryArena;
 import dev.turboism.sdk.config.ConfigRegistrationException;
 import dev.turboism.sdk.config.ConfigSchemaValidationException;
@@ -29,6 +32,7 @@ import dev.turboism.sdk.cubism.transaction.AuthoringTransactionResult;
 import dev.turboism.sdk.cubism.transaction.AuthoringTransactionService;
 import dev.turboism.sdk.event.EventBus;
 import dev.turboism.sdk.event.EventPriority;
+import dev.turboism.sdk.event.EventThreadAffinity;
 import dev.turboism.sdk.event.PluginCustomEvent;
 import dev.turboism.sdk.permission.CubismPermissionException;
 import dev.turboism.sdk.permission.PermissionIds;
@@ -258,6 +262,30 @@ public final class PythonSdkGatewaySession implements SdkValueBridge {
                 final String eventTypeName,
                 final long slowThresholdNanos) {
             sendAsyncCallback(callbackId, methodName, rootContextHandleId, wireArgs);
+        }
+
+        /**
+         * Dispatches a reverse callback invocation asynchronously to the Python worker with an
+         * optional target method name, event diagnostic metadata, and broker route sequence ID for
+         * route-level slow-delivery quarantine tracking.
+         *
+         * @param callbackId Python-registered callback identifier
+         * @param methodName optional target method name for multi-method proxies, or {@code null}
+         * @param rootContextHandleId root {@link PluginContext} handle ID for thread binding
+         * @param wireArgs serialized wire arguments
+         * @param eventTypeName optional concrete {@link EventBus.TurboismEvent} binary class name
+         * @param slowThresholdNanos slow-delivery threshold in nanoseconds, or {@code <= 0} when omitted
+         * @param routeId broker subscription sequence ID, or {@code <= 0} when absent
+         */
+        default void sendAsyncCallback(
+                final int callbackId,
+                final String methodName,
+                final long rootContextHandleId,
+                final List<Object> wireArgs,
+                final String eventTypeName,
+                final long slowThresholdNanos,
+                final long routeId) {
+            sendAsyncCallback(callbackId, methodName, rootContextHandleId, wireArgs, eventTypeName, slowThresholdNanos);
         }
 
         /**
@@ -509,7 +537,7 @@ public final class PythonSdkGatewaySession implements SdkValueBridge {
             final PluginDescriptor pluginDescriptor) {
         this.ownerId = Objects.requireNonNull(ownerId, "ownerId");
         Objects.requireNonNull(callerContext, "callerContext");
-        this.pluginEventBus = callerContext.eventBus() instanceof PluginEventBus bus ? bus : null;
+        this.pluginEventBus = unwrapPluginEventBus(callerContext.eventBus());
         this.pluginDescriptor = pluginDescriptor != null ? pluginDescriptor : callerContext.descriptor();
         this.handles = Objects.requireNonNull(handles, "handles");
         this.dispatcher = Objects.requireNonNull(dispatcher, "dispatcher");
@@ -776,8 +804,11 @@ public final class PythonSdkGatewaySession implements SdkValueBridge {
             final int methodId, final Object receiver, final HandleCapabilityScope receiverScope, final Object[] args)
             throws Exception {
         final String member = dispatcher.memberName(methodId);
-        final HandleCapabilityScope callScope =
-                checkReceiverPermissions(receiver, receiverScope, member, args.length, dispatcher.isReadOnly(methodId));
+        final HandleCapabilityScope callScope = receiver == null
+                ? checkStaticCallPermissions(
+                        dispatcher.ownerBinaryName(methodId), member, args, dispatcher.isStaticCall(methodId))
+                : checkReceiverPermissions(
+                        receiver, receiverScope, member, args.length, dispatcher.isReadOnly(methodId));
         enforceOwProjectSaveAsFileWriteIfNeeded(receiver, member, methodId, args);
         final Object effectiveReceiver = receiver instanceof EventBus bus ? effectiveEventBus(bus) : receiver;
         if (effectiveReceiver instanceof EventBus bus) {
@@ -1038,15 +1069,33 @@ public final class PythonSdkGatewaySession implements SdkValueBridge {
         final Object receiver = resolveWireReceiver(wireReceiver);
         final HandleCapabilityScope receiverScope = resolveWireReceiverScope(wireReceiver);
         final Object[] args = wireArgs == null ? new Object[0] : wireArgs.toArray();
-        if (receiver instanceof EventBus bus && "subscribe".equals(memberName) && args.length == 3) {
+        if (receiver instanceof EventBus bus
+                && "subscribe".equals(memberName)
+                && (args.length == 2 || args.length == 3 || args.length == 4)) {
             final HandleCapabilityScope callScope =
                     checkReceiverPermissions(receiver, receiverScope, memberName, args.length, false);
             final EventBus effectiveBus = effectiveEventBus(bus);
             return withCapabilityScope(callScope, () -> {
                 final Class<? extends EventBus.TurboismEvent> eventType = enforceEventBusSubscribeType(args[0]);
-                final EventPriority priority = fromWire(args[1], EventPriority.class);
-                final Consumer listener = fromWire(args[2], Consumer.class);
-                final Registration reg = effectiveBus.subscribe((Class) eventType, priority, listener);
+                final EventPriority priority;
+                final EventThreadAffinity threadAffinity;
+                if (args.length == 2) {
+                    priority = EventPriority.NORMAL;
+                    threadAffinity = EventThreadAffinity.ASYNC;
+                } else if (args.length == 3) {
+                    if (EventThreadAffinity.class.getName().equals(wireEnumType(args[1]))) {
+                        priority = EventPriority.NORMAL;
+                        threadAffinity = requirePythonThreadAffinity(fromWire(args[1], EventThreadAffinity.class));
+                    } else {
+                        priority = fromWire(args[1], EventPriority.class);
+                        threadAffinity = EventThreadAffinity.ASYNC;
+                    }
+                } else {
+                    priority = fromWire(args[1], EventPriority.class);
+                    threadAffinity = requirePythonThreadAffinity(fromWire(args[2], EventThreadAffinity.class));
+                }
+                final Consumer listener = fromWire(args[args.length - 1], Consumer.class);
+                final Registration reg = effectiveBus.subscribe((Class) eventType, priority, threadAffinity, listener);
                 return toWire(reg);
             });
         }
@@ -1063,17 +1112,33 @@ public final class PythonSdkGatewaySession implements SdkValueBridge {
         }
         if (receiver instanceof EventBus bus
                 && "subscribeCustom".equals(memberName)
-                && (args.length == 3 || args.length == 4)) {
+                && (args.length == 3 || args.length == 4 || args.length == 5)) {
             final HandleCapabilityScope callScope =
                     checkReceiverPermissions(receiver, receiverScope, memberName, args.length, false);
             final EventBus effectiveBus = effectiveEventBus(bus);
             return withCapabilityScope(callScope, () -> {
                 final String providerId = fromWire(args[0], String.class);
                 final String eventId = fromWire(args[1], String.class);
-                final EventPriority priority =
-                        args.length == 4 ? fromWire(args[2], EventPriority.class) : EventPriority.NORMAL;
+                final EventPriority priority;
+                final EventThreadAffinity threadAffinity;
+                if (args.length == 3) {
+                    priority = EventPriority.NORMAL;
+                    threadAffinity = EventThreadAffinity.ASYNC;
+                } else if (args.length == 4) {
+                    if (EventThreadAffinity.class.getName().equals(wireEnumType(args[2]))) {
+                        priority = EventPriority.NORMAL;
+                        threadAffinity = requirePythonThreadAffinity(fromWire(args[2], EventThreadAffinity.class));
+                    } else {
+                        priority = fromWire(args[2], EventPriority.class);
+                        threadAffinity = EventThreadAffinity.ASYNC;
+                    }
+                } else {
+                    priority = fromWire(args[2], EventPriority.class);
+                    threadAffinity = requirePythonThreadAffinity(fromWire(args[3], EventThreadAffinity.class));
+                }
                 final Consumer<PluginCustomEvent> listener = fromWire(args[args.length - 1], Consumer.class);
-                final Registration reg = effectiveBus.subscribeCustom(providerId, eventId, priority, listener);
+                final Registration reg =
+                        effectiveBus.subscribeCustom(providerId, eventId, priority, threadAffinity, listener);
                 return toWire(reg);
             });
         }
@@ -1208,8 +1273,11 @@ public final class PythonSdkGatewaySession implements SdkValueBridge {
                 final int rawMethodId = ((Number) Objects.requireNonNull(op.get("m"), "methodId")).intValue();
                 final int methodId = translateMethodId(rawMethodId);
                 final String member = dispatcher.memberName(methodId);
-                final HandleCapabilityScope callScope = checkReceiverPermissions(
-                        receiver, receiverScope, member, arr.length, dispatcher.isReadOnly(methodId));
+                final HandleCapabilityScope callScope = receiver == null
+                        ? checkStaticCallPermissions(
+                                dispatcher.ownerBinaryName(methodId), member, arr, dispatcher.isStaticCall(methodId))
+                        : checkReceiverPermissions(
+                                receiver, receiverScope, member, arr.length, dispatcher.isReadOnly(methodId));
                 enforceOwProjectSaveAsFileWriteIfNeeded(receiver, member, methodId, arr);
                 final Object effectiveReceiver = receiver instanceof EventBus bus ? effectiveEventBus(bus) : receiver;
                 if (effectiveReceiver instanceof EventBus && "subscribe".equals(member) && arr.length >= 2) {
@@ -1224,8 +1292,10 @@ public final class PythonSdkGatewaySession implements SdkValueBridge {
                 final String member = String.valueOf(op.get("n"));
                 final int methodId = resolveTargetMethodId(owner, member, receiver, arr);
                 final boolean readOnly = methodId >= 0 && dispatcher.isReadOnly(methodId);
-                final HandleCapabilityScope callScope =
-                        checkReceiverPermissions(receiver, receiverScope, member, arr.length, readOnly);
+                final HandleCapabilityScope callScope = receiver == null
+                        ? checkStaticCallPermissions(
+                                owner, member, arr, methodId < 0 || dispatcher.isStaticCall(methodId))
+                        : checkReceiverPermissions(receiver, receiverScope, member, arr.length, readOnly);
                 enforceOwProjectSaveAsFileWriteIfNeeded(receiver, member, methodId, arr);
                 if (methodId < 0) {
                     if (CLOSE_MEMBER_NAME.equals(member)
@@ -1384,8 +1454,262 @@ public final class PythonSdkGatewaySession implements SdkValueBridge {
         this.permissionCheckObserver = observer;
     }
 
+    /**
+     * Validates that an out-of-process Python event subscription does not request
+     * {@link EventThreadAffinity#UI}.
+     *
+     * <p>Python callbacks run across IPC and must never block or hold the Swing EDT; callers that
+     * need UI mutations should subscribe with {@link EventThreadAffinity#ASYNC} and marshal work
+     * via {@code UiScheduler.runOnUiThread} or {@code AuthoringTransactionService}.</p>
+     *
+     * @param threadAffinity requested thread affinity
+     * @return the validated affinity ({@link EventThreadAffinity#ASYNC})
+     * @throws UnsupportedOperationException when {@code threadAffinity} is {@link EventThreadAffinity#UI}
+     */
+    public static EventThreadAffinity requirePythonThreadAffinity(final EventThreadAffinity threadAffinity) {
+        final EventThreadAffinity effective = Objects.requireNonNull(threadAffinity, "threadAffinity");
+        if (effective == EventThreadAffinity.UI) {
+            throw new UnsupportedOperationException(
+                    "UI thread affinity is not supported for out-of-process Python event subscribers; "
+                            + "use EventThreadAffinity.ASYNC and marshal UI work via UiScheduler.runOnUiThread "
+                            + "or AuthoringTransactionService");
+        }
+        return effective;
+    }
+
+    private static String wireEnumType(final Object wireValue) {
+        if (wireValue instanceof Map<?, ?> map && map.get("$e") instanceof String enumType) {
+            return enumType;
+        }
+        return null;
+    }
+
     private EventBus effectiveEventBus(final EventBus bus) {
-        return narrowed ? GatewayPermissionPolicy.ensureNarrowedEventBus(bus, sessionPermissionChecker) : bus;
+        final EventBus remoteAware = asRemoteAsyncEventBus(bus);
+        final EventBus permissionAware = narrowed
+                ? GatewayPermissionPolicy.ensureNarrowedEventBus(remoteAware, sessionPermissionChecker)
+                : remoteAware;
+        return permissionAware instanceof PythonGatewayEventBus
+                ? permissionAware
+                : new PythonGatewayEventBus(permissionAware);
+    }
+
+    /**
+     * Resolves the backing {@link PluginEventBus} through {@code PythonGatewayEventBus},
+     * {@code NarrowedEventBus}, and {@link SdkBoundaryProxyHandle} wrappers.
+     *
+     * @param bus candidate event bus facade (may be {@code null} or wrapped)
+     * @return the underlying {@link PluginEventBus}, or {@code null} when not backed by one
+     */
+    static PluginEventBus unwrapPluginEventBus(final EventBus bus) {
+        Object current = bus;
+        for (int depth = 0; current != null && depth < 16; depth++) {
+            if (current instanceof PluginEventBus peb) {
+                return peb;
+            }
+            final Object next;
+            if (current instanceof PythonGatewayEventBus gatewayBus) {
+                next = gatewayBus.delegate;
+            } else if (current instanceof EventBus eventBus) {
+                final EventBus narrowedDelegate = GatewayPermissionPolicy.unwrapNarrowedEventBus(eventBus);
+                next = narrowedDelegate != eventBus ? narrowedDelegate : SdkBoundaryProxyHandle.unwrap(eventBus);
+            } else {
+                next = SdkBoundaryProxyHandle.unwrap(current);
+            }
+            if (next == current) {
+                break;
+            }
+            current = next;
+        }
+        return null;
+    }
+
+    /**
+     * Returns an {@link EventBus} view whose underlying {@link PluginEventBus} (if any) is marked
+     * for remote asynchronous delivery while preserving all outer {@link SdkBoundaryProxyHandle},
+     * {@code NarrowedEventBus}, and {@code PythonGatewayEventBus} guards.
+     *
+     * @param bus candidate event bus facade, may be {@code null}
+     * @return remote-async-aware event bus preserving all outer guards, or {@code null} if input is {@code null}
+     */
+    public static EventBus asRemoteAsyncEventBus(final EventBus bus) {
+        if (bus == null) {
+            return null;
+        }
+        if (bus instanceof PluginEventBus peb) {
+            return peb.asRemoteAsync();
+        }
+        if (bus instanceof PythonGatewayEventBus gatewayBus) {
+            final EventBus updated = asRemoteAsyncEventBus(gatewayBus.delegate);
+            return updated == gatewayBus.delegate ? gatewayBus : new PythonGatewayEventBus(updated);
+        }
+        final EventBus mappedNarrowed = GatewayPermissionPolicy.mapNarrowedEventBusDelegate(
+                bus, PythonSdkGatewaySession::asRemoteAsyncEventBus);
+        if (mappedNarrowed != null) {
+            return mappedNarrowed;
+        }
+        return SdkBoundaryProxyHandle.transformDelegate(
+                bus, EventBus.class, PythonSdkGatewaySession::asRemoteAsyncEventBus);
+    }
+
+    private static final class PythonGatewayEventBus implements EventBus {
+        private final EventBus delegate;
+
+        private PythonGatewayEventBus(final EventBus delegate) {
+            this.delegate = Objects.requireNonNull(delegate, "delegate");
+        }
+
+        @Override
+        public <T extends TurboismEvent> Registration subscribe(final Class<T> type, final Consumer<T> listener) {
+            return delegate.subscribe(type, listener);
+        }
+
+        @Override
+        public <T extends TurboismEvent> Registration subscribe(
+                final Class<T> type, final EventPriority priority, final Consumer<T> listener) {
+            return delegate.subscribe(type, priority, listener);
+        }
+
+        @Override
+        public <T extends TurboismEvent> Registration subscribe(
+                final Class<T> type, final EventThreadAffinity threadAffinity, final Consumer<T> listener) {
+            return delegate.subscribe(type, requirePythonThreadAffinity(threadAffinity), listener);
+        }
+
+        @Override
+        public <T extends TurboismEvent> Registration subscribe(
+                final Class<T> type,
+                final EventPriority priority,
+                final EventThreadAffinity threadAffinity,
+                final Consumer<T> listener) {
+            return delegate.subscribe(type, priority, requirePythonThreadAffinity(threadAffinity), listener);
+        }
+
+        @Override
+        public <T extends TurboismEvent> void publish(final T event) {
+            delegate.publish(event);
+        }
+
+        @Override
+        public void publishCustom(final String eventId, final Map<String, ?> payload) {
+            delegate.publishCustom(eventId, payload);
+        }
+
+        @Override
+        public Registration subscribeCustom(
+                final String providerId, final String eventId, final Consumer<PluginCustomEvent> listener) {
+            return delegate.subscribeCustom(providerId, eventId, listener);
+        }
+
+        @Override
+        public Registration subscribeCustom(
+                final String providerId,
+                final String eventId,
+                final EventPriority priority,
+                final Consumer<PluginCustomEvent> listener) {
+            return delegate.subscribeCustom(providerId, eventId, priority, listener);
+        }
+
+        @Override
+        public Registration subscribeCustom(
+                final String providerId,
+                final String eventId,
+                final EventThreadAffinity threadAffinity,
+                final Consumer<PluginCustomEvent> listener) {
+            return delegate.subscribeCustom(providerId, eventId, requirePythonThreadAffinity(threadAffinity), listener);
+        }
+
+        @Override
+        public Registration subscribeCustom(
+                final String providerId,
+                final String eventId,
+                final EventPriority priority,
+                final EventThreadAffinity threadAffinity,
+                final Consumer<PluginCustomEvent> listener) {
+            return delegate.subscribeCustom(
+                    providerId, eventId, priority, requirePythonThreadAffinity(threadAffinity), listener);
+        }
+    }
+
+    private HandleCapabilityScope checkStaticCallPermissions(
+            final String ownerBinaryName, final String memberName, final Object[] wireArgs, final boolean staticCall) {
+        final Runnable observer = permissionCheckObserver;
+        if (observer != null) {
+            observer.run();
+        }
+        final List<GatewayPermissionPolicy.StaticHandleArgument> handleArgs = collectStaticHandleArguments(wireArgs);
+        return GatewayPermissionPolicy.checkStaticCallPermissions(
+                ownerBinaryName,
+                memberName,
+                wireArgs == null ? 0 : wireArgs.length,
+                staticCall,
+                handleArgs,
+                grantedPermissionIds,
+                narrowed);
+    }
+
+    private List<GatewayPermissionPolicy.StaticHandleArgument> collectStaticHandleArguments(final Object[] wireArgs) {
+        if (wireArgs == null || wireArgs.length == 0) {
+            return List.of();
+        }
+        List<GatewayPermissionPolicy.StaticHandleArgument> collected = null;
+        for (final Object wireArg : wireArgs) {
+            collected = collectStaticHandleArgumentsFromValue(wireArg, 0, collected);
+        }
+        return collected == null ? List.of() : collected;
+    }
+
+    private List<GatewayPermissionPolicy.StaticHandleArgument> collectStaticHandleArgumentsFromValue(
+            final Object value, final int depth, List<GatewayPermissionPolicy.StaticHandleArgument> collected) {
+        if (value == null || depth > 16) {
+            return collected;
+        }
+        if (value instanceof Map<?, ?> map) {
+            if (map.get("$h") instanceof Number hid) {
+                final long handleId = hid.longValue();
+                final Object resolved = handles.resolve(ownerId, handleId);
+                final HandleCapabilityScope scope = handles.capabilityScopeOf(ownerId, handleId);
+                if (collected == null) {
+                    collected = new ArrayList<>(4);
+                }
+                collected.add(new GatewayPermissionPolicy.StaticHandleArgument(resolved, scope));
+                return collected;
+            }
+            if (map.containsKey("$e") || map.containsKey("$cls") || map.containsKey("$cb") || map.containsKey("$cbm")) {
+                return collected;
+            }
+            for (final Object entryValue : map.values()) {
+                collected = collectStaticHandleArgumentsFromValue(entryValue, depth + 1, collected);
+            }
+            return collected;
+        }
+        if (value instanceof Collection<?> collection) {
+            for (final Object element : collection) {
+                collected = collectStaticHandleArgumentsFromValue(element, depth + 1, collected);
+            }
+            return collected;
+        }
+        if (value instanceof Object[] array) {
+            for (final Object element : array) {
+                collected = collectStaticHandleArgumentsFromValue(element, depth + 1, collected);
+            }
+            return collected;
+        }
+        if (value instanceof String
+                || value instanceof Number
+                || value instanceof Boolean
+                || value instanceof Character
+                || value instanceof byte[]
+                || value instanceof Class<?>
+                || value instanceof Enum<?>
+                || value.getClass().isRecord()) {
+            return collected;
+        }
+        if (collected == null) {
+            collected = new ArrayList<>(4);
+        }
+        collected.add(new GatewayPermissionPolicy.StaticHandleArgument(value, null));
+        return collected;
     }
 
     private Class<? extends EventBus.TurboismEvent> enforceEventBusSubscribeType(final Object wireEventType)
@@ -2035,7 +2359,8 @@ public final class PythonSdkGatewaySession implements SdkValueBridge {
             return targetType.cast(new RuntimeException(message));
         }
         try {
-            return targetType.getConstructor(String.class).newInstance(message);
+            return targetType.cast(
+                    ReflectAccess.publicConstructor(targetType, String.class).newInstance(message));
         } catch (NoSuchMethodException noStringCtor) {
             throw new IllegalArgumentException(
                     "Cannot construct Throwable subtype " + targetType.getName(), noStringCtor);
@@ -2623,16 +2948,31 @@ public final class PythonSdkGatewaySession implements SdkValueBridge {
     public Object invokeHookCallback(final Method method, final int callbackId, final Object[] methodArgs)
             throws Exception {
         final List<Object> encodedArgs = encodeArgs(methodArgs);
+        final CubismHookDispatchCatalog.HookDispatchMetadata metadata = CubismHookDispatchCatalog.metadata(method);
+        if (metadata != null) {
+            return switch (metadata.mode()) {
+                case SYNC_VOID -> {
+                    dispatchSyncCallback(
+                            method.getDeclaringClass(), method, callbackId, method.getName(), methodArgs, encodedArgs);
+                    yield null;
+                }
+                case ASYNC_OBSERVE -> {
+                    sendAsyncCallbackWithTelemetry(
+                            callbackId, method.getName(), encodedArgs, metadata.diagnosticName());
+                    yield null;
+                }
+                case SYNC_TRANSFORM -> {
+                    final Object wireResult = dispatchSyncCallback(
+                            method.getDeclaringClass(), method, callbackId, method.getName(), methodArgs, encodedArgs);
+                    yield fromWire(wireResult, CallbackReturnTypeResolver.resolve(method));
+                }
+            };
+        }
         final Class<?> returnType = method.getReturnType();
         final boolean isVoid = returnType == void.class || returnType == Void.class;
         if (isVoid) {
-            if (CubismHookDispatchCatalog.isSynchronousVoidHook(method)) {
-                dispatchSyncCallback(
-                        method.getDeclaringClass(), method, callbackId, method.getName(), methodArgs, encodedArgs);
-            } else {
-                sendAsyncCallbackWithTelemetry(
-                        callbackId, method.getName(), encodedArgs, CubismHookDispatchCatalog.diagnosticName(method));
-            }
+            sendAsyncCallbackWithTelemetry(
+                    callbackId, method.getName(), encodedArgs, CubismHookDispatchCatalog.diagnosticName(method));
             return null;
         }
         final Object wireResult = dispatchSyncCallback(
@@ -2650,16 +2990,42 @@ public final class PythonSdkGatewaySession implements SdkValueBridge {
      */
     public void reportAsyncCallbackDiagnostic(
             final String status, final String eventTypeName, final long elapsedNanos) {
+        reportAsyncCallbackDiagnostic(status, eventTypeName, elapsedNanos, 0L, -1, null, null);
+    }
+
+    /**
+     * Forwards validated asynchronous callback telemetry reported by the Python worker into this
+     * session's backing {@link PluginEventBus} diagnostics, route-level quarantine tracking, and
+     * structured failure collection.
+     *
+     * @param status diagnostic status ({@code "failed"}, {@code "slow"}, or {@code "ok"})
+     * @param eventTypeName concrete binary class name of the delivered event
+     * @param elapsedNanos measured callback execution duration in nanoseconds, or {@code <= 0} if absent
+     * @param routeId broker subscription sequence ID, or {@code <= 0} if absent
+     * @param callbackId Python callback identifier, or {@code < 0} if absent
+     * @param errType Python exception class name, or {@code null}
+     * @param msg formatted Python exception message, or {@code null}
+     */
+    public void reportAsyncCallbackDiagnostic(
+            final String status,
+            final String eventTypeName,
+            final long elapsedNanos,
+            final long routeId,
+            final int callbackId,
+            final String errType,
+            final String msg) {
         if (pluginEventBus == null || eventTypeName == null || eventTypeName.isBlank()) {
             return;
         }
         if ("failed".equals(status)) {
-            pluginEventBus.reportAsyncSubscriberFailure(eventTypeName);
-            if (elapsedNanos > 0L) {
-                pluginEventBus.reportAsyncSubscriberSlow(eventTypeName, elapsedNanos);
+            pluginEventBus.reportAsyncSubscriberFailure(eventTypeName, routeId, callbackId, errType, msg);
+            if (elapsedNanos >= 0L) {
+                pluginEventBus.reportAsyncSubscriberDuration(eventTypeName, elapsedNanos, routeId);
             }
         } else if ("slow".equals(status) && elapsedNanos > 0L) {
-            pluginEventBus.reportAsyncSubscriberSlow(eventTypeName, elapsedNanos);
+            pluginEventBus.reportAsyncSubscriberDuration(eventTypeName, elapsedNanos, routeId);
+        } else if ("ok".equals(status) && routeId > 0L) {
+            pluginEventBus.reportAsyncSubscriberDuration(eventTypeName, Math.max(0L, elapsedNanos), routeId);
         }
     }
 
@@ -2820,7 +3186,8 @@ public final class PythonSdkGatewaySession implements SdkValueBridge {
                     rootContextHandleId,
                     encodedArgs,
                     eventTypeName,
-                    pluginEventBus.slowDeliveryThreshold().toNanos());
+                    pluginEventBus.slowDeliveryThreshold().toNanos(),
+                    RuntimeEventBroker.currentDeliveryRouteId());
         } else {
             callbackSender.sendAsyncCallback(callbackId, methodName, rootContextHandleId, encodedArgs);
         }

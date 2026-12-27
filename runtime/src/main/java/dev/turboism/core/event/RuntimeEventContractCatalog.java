@@ -1,5 +1,6 @@
 package dev.turboism.core.event;
 
+import dev.turboism.core.reflect.ReflectCaches;
 import dev.turboism.sdk.action.ActionInvocationEvent;
 import dev.turboism.sdk.appearance.AppearanceChangedEvent;
 import dev.turboism.sdk.config.PluginConfigChangedEvent;
@@ -14,6 +15,7 @@ import dev.turboism.sdk.cubism.event.DrawableGeometryEvent;
 import dev.turboism.sdk.cubism.event.DrawableLockEvent;
 import dev.turboism.sdk.cubism.event.DrawableOpacityEvent;
 import dev.turboism.sdk.cubism.event.DrawableVisibilityEvent;
+import dev.turboism.sdk.cubism.event.EditSessionLifecycleEvent;
 import dev.turboism.sdk.cubism.event.EditorClipboardLifecycleEvent;
 import dev.turboism.sdk.cubism.event.EditorExitEvent;
 import dev.turboism.sdk.cubism.event.EditorStartupEvent;
@@ -28,6 +30,7 @@ import dev.turboism.sdk.cubism.event.ProjectFileLifecycleEvent;
 import dev.turboism.sdk.cubism.event.RotationDeformerBaseAngleEvent;
 import dev.turboism.sdk.cubism.event.RotationDeformerFormEvent;
 import dev.turboism.sdk.cubism.event.SelectionChangedEvent;
+import dev.turboism.sdk.cubism.event.TemporaryDeformLifecycleEvent;
 import dev.turboism.sdk.cubism.event.TextureAtlasLifecycleEvent;
 import dev.turboism.sdk.cubism.event.WarpDeformerGridEvent;
 import dev.turboism.sdk.cubism.export.ExportLifecycleEvent;
@@ -77,52 +80,40 @@ public final class RuntimeEventContractCatalog {
             PluginLifecycleEvent.Family.class,
             BackupLifecycleEvent.class,
             BackupCompletedEvent.class,
-            ExportLifecycleEvent.class);
+            ExportLifecycleEvent.class,
+            EditSessionLifecycleEvent.class,
+            TemporaryDeformLifecycleEvent.class);
 
     // PerformanceSampleEvent is intentionally excluded: RuntimePerformanceEventPublisher already
     // throttles and coalesces samples at the source and carries per-window coalescedSamples counts.
     private static final List<Class<? extends EventBus.TurboismEvent>> COALESCED_SNAPSHOT_FAMILIES =
             List.of(SelectionChangedEvent.class, SceneTableSnapshotEvent.class);
 
-    private static final ClassValue<DeliveryLane> DELIVERY_LANE_CACHE = new ClassValue<>() {
-        @Override
-        protected DeliveryLane computeValue(final Class<?> eventType) {
-            for (Class<? extends EventBus.TurboismEvent> family : CRITICAL_LIFECYCLE_FAMILIES) {
-                if (family.isAssignableFrom(eventType)) {
-                    return DeliveryLane.CRITICAL;
+    private static final ReflectCaches.PerClassCache<DeliveryLane> DELIVERY_LANE_CACHE =
+            ReflectCaches.perClass(eventType -> {
+                for (Class<? extends EventBus.TurboismEvent> family : CRITICAL_LIFECYCLE_FAMILIES) {
+                    if (family.isAssignableFrom(eventType)) {
+                        return DeliveryLane.CRITICAL;
+                    }
                 }
-            }
-            for (Class<? extends EventBus.TurboismEvent> family : COALESCED_SNAPSHOT_FAMILIES) {
-                if (family.isAssignableFrom(eventType)) {
-                    return DeliveryLane.COALESCED;
+                for (Class<? extends EventBus.TurboismEvent> family : COALESCED_SNAPSHOT_FAMILIES) {
+                    if (family.isAssignableFrom(eventType)) {
+                        return DeliveryLane.COALESCED;
+                    }
                 }
-            }
-            return DeliveryLane.NORMAL;
-        }
-    };
+                return DeliveryLane.NORMAL;
+            });
 
-    private static final ClassValue<Boolean> SYNCHRONOUS_CONTRACT_CACHE = new ClassValue<>() {
-        @Override
-        protected Boolean computeValue(final Class<?> eventType) {
-            return TurboismEvent.isSynchronous(eventType);
-        }
-    };
+    private static final ReflectCaches.PerClassCache<Boolean> SYNCHRONOUS_CONTRACT_CACHE =
+            ReflectCaches.perClass(TurboismEvent::isSynchronous);
 
-    private static final ClassValue<Boolean> INCLUDES_SYNCHRONOUS_SUBTYPES_CACHE = new ClassValue<>() {
-        @Override
-        protected Boolean computeValue(final Class<?> eventType) {
-            return TurboismEvent.includesSynchronousSubtypes(eventType);
-        }
-    };
+    private static final ReflectCaches.PerClassCache<Boolean> INCLUDES_SYNCHRONOUS_SUBTYPES_CACHE =
+            ReflectCaches.perClass(TurboismEvent::includesSynchronousSubtypes);
 
-    private static final ClassValue<Boolean> PYTHON_SYNCHRONOUS_CONTRACT_CACHE = new ClassValue<>() {
-        @Override
-        protected Boolean computeValue(final Class<?> eventType) {
-            return TurboismEvent.declaredDeliveryMode(eventType)
+    private static final ReflectCaches.PerClassCache<Boolean> PYTHON_SYNCHRONOUS_CONTRACT_CACHE =
+            ReflectCaches.perClass(eventType -> TurboismEvent.declaredDeliveryMode(eventType)
                     .map(TurboismEvent.DeliveryMode::isPythonSynchronous)
-                    .orElse(false);
-        }
-    };
+                    .orElse(false));
 
     private static final List<Class<? extends EventBus.TurboismEvent>> RUNTIME_OWNED_FAMILIES = List.of(
             ParameterValueEvent.class,
@@ -144,6 +135,8 @@ public final class RuntimeEventContractCatalog {
             HistoryLifecycleEvent.class,
             EditorClipboardLifecycleEvent.class,
             TextureAtlasLifecycleEvent.class,
+            EditSessionLifecycleEvent.class,
+            TemporaryDeformLifecycleEvent.class,
             CubismActivityChangedEvent.class,
             ProjectWorkTimeChangedEvent.class,
             EditorStartupEvent.class,

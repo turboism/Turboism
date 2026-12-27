@@ -57,6 +57,7 @@ final class HostSessionCoordinators {
     private final DynamicEditorCommandAdapter dynamicEditorCommands =
             new DynamicEditorCommandAdapter(editorObjectLifecycle.clipboardEvents());
     private final DynamicExternalAppLinkService dynamicExternalAppLink = new DynamicExternalAppLinkService();
+    private final DynamicShapeCopyPasteService dynamicShapeCopyPaste = new DynamicShapeCopyPasteService();
     private final ParameterLifecycleCoordinator parameterLifecycle = new ParameterLifecycleCoordinator();
     private final PartLifecycleCoordinator partLifecycle = new PartLifecycleCoordinator();
     private final TextureAtlasLayoutCoordinator textureAtlasLayouts = new TextureAtlasLayoutCoordinator();
@@ -108,6 +109,8 @@ final class HostSessionCoordinators {
             new dev.turboism.adapter.cubism.modeling.ModelingToolCoordinator();
     private final dev.turboism.adapter.cubism.temporarydeform.TemporaryDeformCoordinator temporaryDeformCoordinator =
             new dev.turboism.adapter.cubism.temporarydeform.TemporaryDeformCoordinator();
+    private final dev.turboism.adapter.cubism.edit.EditSessionLifecycleEvents editSessionLifecycleEvents =
+            new dev.turboism.adapter.cubism.edit.EditSessionLifecycleEvents();
     private final RuntimeEditorUiHostLifecycle editorUiLifecycle = new RuntimeEditorUiHostLifecycle();
     private final EditorUiContributionAuthority editorUiContributions =
             new EditorUiContributionAuthority(editorUiLifecycle);
@@ -195,6 +198,8 @@ final class HostSessionCoordinators {
             partsTreeCustomObjects.attachEventBroker(target);
             mirrorRelations.attachEventBroker(target);
             physicsEditorCoordinator.attachEventBroker(target);
+            temporaryDeformCoordinator.attachEventBroker(target);
+            editSessionLifecycleEvents.attachEventBroker(target);
             dynamicModelAccess.attachEventBroker(target);
 
             if (editorStartupIngressRetry != null) {
@@ -262,6 +267,10 @@ final class HostSessionCoordinators {
         }
     }
 
+    dev.turboism.adapter.cubism.edit.EditSessionLifecycleEvents editSessionLifecycleEvents() {
+        return editSessionLifecycleEvents;
+    }
+
     private static boolean isSuccessfulModelClose(final ProjectFileLifecycleEvent.After event) {
         final ProjectFileOperationResult result = event.result();
         return result.succeeded()
@@ -312,6 +321,10 @@ final class HostSessionCoordinators {
 
     DynamicExternalAppLinkService dynamicExternalAppLink() {
         return dynamicExternalAppLink;
+    }
+
+    DynamicShapeCopyPasteService dynamicShapeCopyPaste() {
+        return dynamicShapeCopyPaste;
     }
 
     void publishExternalAppLinkStateChanged(
@@ -551,6 +564,7 @@ final class HostSessionCoordinators {
         editorObjectLifecycle.clipboardEvents().deactivate();
         dynamicEditorCommands.deactivate();
         dynamicExternalAppLink.deactivate();
+        dynamicShapeCopyPaste.deactivate();
         final Outcome outcome = Outcome.attempt(dynamic::deactivate);
         recordDetachStep(timeline, mark, "bindings");
         final long bindingsMillis = (System.nanoTime() - mark[0]) / 1_000_000L;

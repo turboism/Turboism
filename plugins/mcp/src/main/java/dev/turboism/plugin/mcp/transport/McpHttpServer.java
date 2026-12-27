@@ -761,6 +761,7 @@ public final class McpHttpServer implements AutoCloseable {
         final McpExpressionPoseTools expressionPose =
                 new McpExpressionPoseTools(checked.cubism(), fileGrants, execution);
         final McpOwHitAreaTools owHitAreas = new McpOwHitAreaTools(checked.cubism(), execution);
+        final McpShapeCopyPasteTools shapeCopyPaste = new McpShapeCopyPasteTools(checked.cubism(), execution);
         final McpOwMotionTools owMotions = new McpOwMotionTools(checked.cubism(), fileGrants, execution);
         final McpOwUserDataTools owUserData = new McpOwUserDataTools(checked.cubism(), fileGrants, execution);
         final McpOwModelSettingsTools owModelSettings =
@@ -884,6 +885,7 @@ public final class McpHttpServer implements AutoCloseable {
                         physics.tools(),
                         expressionPose.tools(),
                         owHitAreas.tools(),
+                        shapeCopyPaste.tools(),
                         owMotions.tools(),
                         owUserData.tools(),
                         owModelSettings.tools(),
