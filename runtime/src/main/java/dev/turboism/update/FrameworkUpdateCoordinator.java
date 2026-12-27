@@ -1,5 +1,10 @@
 package dev.turboism.update;
 
+import dev.turboism.core.event.PluginEventOwnerKey;
+import dev.turboism.core.event.RuntimeEventBroker;
+import dev.turboism.sdk.event.EventBus;
+import dev.turboism.sdk.event.EventPriority;
+import dev.turboism.sdk.plugin.Registration;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.LinkOption;
@@ -9,7 +14,6 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
-import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.ExecutorService;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
@@ -72,6 +76,12 @@ public final class FrameworkUpdateCoordinator implements AutoCloseable {
         Process launch(List<String> command) throws IOException;
     }
 
+    private static final String INTERNAL_OWNER_ID = "turboism.runtime.framework-update-coordinator";
+
+    private record StatusEvent(FrameworkUpdateCoordinator source, Status status) implements EventBus.TurboismEvent {}
+
+    private record ListenerBinding(long id, Consumer<Status> listener, Registration registration) {}
+
     private final Path root;
     private final Path stagesRoot;
     private final Path workDir;
@@ -80,8 +90,11 @@ public final class FrameworkUpdateCoordinator implements AutoCloseable {
     private final ExecutorService io;
     private final HelperLauncher launcher;
     private final Supplier<Long> ownPid;
-    private final CopyOnWriteArrayList<Consumer<Status>> listeners = new CopyOnWriteArrayList<>();
     private final Object lock = new Object();
+    private final List<ListenerBinding> listenerBindings = new ArrayList<>();
+    private RuntimeEventBroker eventBroker = RuntimeEventBroker.synchronousOnly();
+    private PluginEventOwnerKey internalOwner = eventBroker.pluginOwner(INTERNAL_OWNER_ID);
+    private long nextListenerId;
 
     private Status status = new Status(State.IDLE, "", 0, 0, 0, 0, Optional.empty());
     private CompletableFuture<?> inFlight;
@@ -136,6 +149,34 @@ public final class FrameworkUpdateCoordinator implements AutoCloseable {
     }
 
     /**
+     * Attaches the session event broker used to dispatch framework update status notifications.
+     * Existing subscriptions are migrated cleanly onto {@code broker}.
+     *
+     * @param broker session event broker
+     */
+    public void attachEventBroker(final RuntimeEventBroker broker) {
+        final RuntimeEventBroker target = Objects.requireNonNull(broker, "broker");
+        final List<Registration> previousRegistrations = new ArrayList<>();
+        synchronized (lock) {
+            if (closed || eventBroker == target) {
+                return;
+            }
+            final PluginEventOwnerKey owner = target.pluginOwner(INTERNAL_OWNER_ID);
+            eventBroker = target;
+            internalOwner = owner;
+            final List<ListenerBinding> existing = List.copyOf(listenerBindings);
+            listenerBindings.clear();
+            for (ListenerBinding binding : existing) {
+                previousRegistrations.add(binding.registration());
+                listenerBindings.add(bindListenerLocked(binding.id(), binding.listener()));
+            }
+        }
+        for (Registration previous : previousRegistrations) {
+            previous.close();
+        }
+    }
+
+    /**
      * Registers a listener and immediately hands it the current status.
      *
      * <p>The first call happens on the calling thread; later progress is delivered on the thread that
@@ -146,9 +187,23 @@ public final class FrameworkUpdateCoordinator implements AutoCloseable {
      * @return a handle that removes the listener when run
      */
     public Runnable subscribe(final Consumer<Status> listener) {
-        listeners.add(Objects.requireNonNull(listener, "listener"));
-        listener.accept(status());
-        return () -> listeners.remove(listener);
+        final Consumer<Status> target = Objects.requireNonNull(listener, "listener");
+        final long id;
+        final Status initial;
+        synchronized (lock) {
+            initial = status;
+            if (closed) {
+                id = -1L;
+            } else {
+                id = ++nextListenerId;
+                listenerBindings.add(bindListenerLocked(id, target));
+            }
+        }
+        target.accept(initial);
+        if (id < 0L) {
+            return () -> {};
+        }
+        return () -> removeListener(id);
     }
 
     /**
@@ -159,6 +214,9 @@ public final class FrameworkUpdateCoordinator implements AutoCloseable {
             final FrameworkUpdateDownloader downloader,
             final UpdateDiscovery.Candidate candidate,
             final UpdateVerificationContext context) {
+        final Status initialDownloading;
+        final RuntimeEventBroker initialBroker;
+        final CompletableFuture<Status> result;
         synchronized (lock) {
             if (closed) return CompletableFuture.completedFuture(status);
             if (status.state() == State.DOWNLOADING && inFlight != null) {
@@ -170,80 +228,109 @@ public final class FrameworkUpdateCoordinator implements AutoCloseable {
             if (status.state() == State.APPLY_PENDING) return CompletableFuture.completedFuture(status);
             final long requestGeneration = ++generation;
             final String version = candidate.incremental().orElseThrow().version();
-            publish(new Status(State.DOWNLOADING, version, 0, 0, 0, 0, Optional.empty()));
+            initialDownloading = new Status(State.DOWNLOADING, version, 0, 0, 0, 0, Optional.empty());
+            status = initialDownloading;
+            initialBroker = eventBroker;
             final var download = downloader.stage(candidate, context, root, progress -> {
+                final Status nextProgress;
+                final RuntimeEventBroker broker;
                 synchronized (lock) {
                     if (!closed && generation == requestGeneration && status.state() == State.DOWNLOADING) {
-                        publish(new Status(
+                        nextProgress = new Status(
                                 State.DOWNLOADING,
                                 version,
                                 progress.downloadReceived(),
                                 progress.downloadTotal(),
                                 progress.taskVerified(),
                                 progress.taskTotal(),
-                                Optional.empty()));
+                                Optional.empty());
+                        status = nextProgress;
+                        broker = eventBroker;
+                    } else {
+                        nextProgress = null;
+                        broker = null;
                     }
+                }
+                if (nextProgress != null) {
+                    publishEvent(broker, nextProgress);
                 }
             });
             transfer = download;
             inFlight = download.handleAsync(
                     (downloaded, failure) -> {
+                        final Status terminalStatus;
+                        final RuntimeEventBroker broker;
                         synchronized (lock) {
                             if (closed || generation != requestGeneration) return status;
                             if (failure != null) {
                                 final boolean cancelled = failure instanceof java.util.concurrent.CancellationException
                                         || failure.getCause() instanceof java.util.concurrent.CancellationException;
-                                publish(new Status(
+                                terminalStatus = new Status(
                                         cancelled ? State.CANCELLED : State.FAILED,
                                         version,
                                         0,
                                         0,
                                         0,
                                         0,
-                                        Optional.of(cancelled ? "Download cancelled" : describe(failure))));
+                                        Optional.of(cancelled ? "Download cancelled" : describe(failure)));
                             } else {
                                 staged = downloaded;
                                 final long total = downloaded.plan().decisions().stream()
                                         .mapToLong(d -> d.entry().bytes())
                                         .sum();
-                                publish(new Status(
+                                terminalStatus = new Status(
                                         State.STAGED,
                                         version,
                                         downloaded.downloadedBytes(),
                                         downloaded.downloadedBytes(),
                                         total,
                                         total,
-                                        Optional.empty()));
+                                        Optional.empty());
                             }
-                            return status;
+                            status = terminalStatus;
+                            broker = eventBroker;
                         }
+                        publishEvent(broker, terminalStatus);
+                        return terminalStatus;
                     },
                     io);
             // inFlight was just assigned a CompletableFuture<Status> under lock.
             @SuppressWarnings("unchecked")
-            final var result = (CompletableFuture<Status>) inFlight;
-            return result;
+            final var assigned = (CompletableFuture<Status>) inFlight;
+            result = assigned;
         }
+        publishEvent(initialBroker, initialDownloading);
+        return result;
     }
 
     /** Cancel an in-flight download. The installation is never touched. Idempotent. */
     public void cancel() {
         final CompletableFuture<?> toCancel;
+        final Status cancelledStatus;
+        final RuntimeEventBroker broker;
         synchronized (lock) {
             // Cancel the transfer, never the future handed to callers: they must observe the CANCELLED status
             // as a normal result rather than an exception.
             toCancel = status.state() == State.DOWNLOADING ? transfer : null;
             if (toCancel != null) {
                 ++generation;
-                publish(new Status(
+                cancelledStatus = new Status(
                         State.CANCELLED,
                         status.version(),
                         status.bytesDownloaded(),
                         status.bytesToDownload(),
                         status.bytesVerified(),
                         status.bytesTotal(),
-                        Optional.empty()));
+                        Optional.empty());
+                status = cancelledStatus;
+                broker = eventBroker;
+            } else {
+                cancelledStatus = null;
+                broker = null;
             }
+        }
+        if (cancelledStatus != null) {
+            publishEvent(broker, cancelledStatus);
         }
         if (toCancel != null) toCancel.cancel(true);
     }
@@ -324,33 +411,51 @@ public final class FrameworkUpdateCoordinator implements AutoCloseable {
                     // Helper did not start; persisted pending task will be applied on next launch.
                 }
             }
+            final Status pendingStatus;
+            final RuntimeEventBroker broker;
             synchronized (lock) {
                 stageDirectory = directory;
-                return publish(new Status(
+                pendingStatus = new Status(
                         State.APPLY_PENDING,
                         version,
                         status.bytesDownloaded(),
                         status.bytesToDownload(),
                         status.bytesVerified(),
                         status.bytesTotal(),
-                        Optional.empty()));
+                        Optional.empty());
+                status = pendingStatus;
+                broker = eventBroker;
             }
+            publishEvent(broker, pendingStatus);
+            return pendingStatus;
         } catch (IOException | InterruptedException | RuntimeException failure) {
             if (failure instanceof InterruptedException) Thread.currentThread().interrupt();
+            final Status failedStatus;
+            final RuntimeEventBroker broker;
             synchronized (lock) {
-                return publish(new Status(State.FAILED, version, 0, 0, 0, 0, Optional.of(describe(failure))));
+                failedStatus = new Status(State.FAILED, version, 0, 0, 0, 0, Optional.of(describe(failure)));
+                status = failedStatus;
+                broker = eventBroker;
             }
+            publishEvent(broker, failedStatus);
+            return failedStatus;
         }
     }
 
     /** Back to IDLE after a terminal state, so a later check can start fresh. Never valid while applying. */
     public Status reset() {
+        final Status next;
+        final RuntimeEventBroker broker;
         synchronized (lock) {
             if (status.state() == State.DOWNLOADING || status.state() == State.APPLY_PENDING) return status;
             ++generation;
             staged = null;
-            return publish(new Status(State.IDLE, "", 0, 0, 0, 0, Optional.empty()));
+            next = new Status(State.IDLE, "", 0, 0, 0, 0, Optional.empty());
+            status = next;
+            broker = eventBroker;
         }
+        publishEvent(broker, next);
+        return next;
     }
 
     Optional<Path> stageDirectory() {
@@ -359,16 +464,33 @@ public final class FrameworkUpdateCoordinator implements AutoCloseable {
         }
     }
 
-    private Status publish(final Status next) {
-        status = next;
-        for (final var listener : listeners) {
-            try {
-                listener.accept(next);
-            } catch (RuntimeException ignored) {
-                // A faulty listener must never break the update state machine.
+    private ListenerBinding bindListenerLocked(final long id, final Consumer<Status> listener) {
+        final Registration registration =
+                eventBroker.subscribeInternal(internalOwner, StatusEvent.class, EventPriority.NORMAL, event -> {
+                    if (event.source() == this) {
+                        listener.accept(event.status());
+                    }
+                });
+        return new ListenerBinding(id, listener, registration);
+    }
+
+    private void removeListener(final long id) {
+        Registration toClose = null;
+        synchronized (lock) {
+            for (int i = 0; i < listenerBindings.size(); i++) {
+                if (listenerBindings.get(i).id() == id) {
+                    toClose = listenerBindings.remove(i).registration();
+                    break;
+                }
             }
         }
-        return next;
+        if (toClose != null) {
+            toClose.close();
+        }
+    }
+
+    private void publishEvent(final RuntimeEventBroker broker, final Status next) {
+        broker.publishRuntimeSync(new StatusEvent(this, next));
     }
 
     private static String describe(final Throwable failure) {
@@ -403,9 +525,17 @@ public final class FrameworkUpdateCoordinator implements AutoCloseable {
 
     @Override
     public void close() {
+        final List<Registration> toClose = new ArrayList<>();
         synchronized (lock) {
             closed = true;
+            for (ListenerBinding binding : listenerBindings) {
+                toClose.add(binding.registration());
+            }
+            listenerBindings.clear();
         }
         cancel();
+        for (Registration registration : toClose) {
+            registration.close();
+        }
     }
 }
