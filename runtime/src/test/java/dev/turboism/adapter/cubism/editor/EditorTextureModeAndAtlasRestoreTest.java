@@ -343,16 +343,6 @@ class EditorTextureModeAndAtlasRestoreTest {
                 "changeModelTextureInput_toAtlas",
                 "()V"));
         values.add(method(
-                "cubism.editor-model.texture-manager.internal-set-model-image-mode",
-                TextureManager.class,
-                "internal_setTextureInputMode_ModelImageMode",
-                "(Z)V"));
-        values.add(method(
-                "cubism.editor-model.texture-manager.reinit-model-texture-input",
-                TextureManager.class,
-                "reinitModelTextureInput",
-                "()V"));
-        values.add(method(
                 "cubism.editor-model.layered-image-wrapper.image",
                 HostLayeredImageWrapper.class,
                 "image",

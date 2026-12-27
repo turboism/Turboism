@@ -292,8 +292,6 @@ public final class EditorTextureSelectorContract {
                 "cubism.editor-model.texture-manager.is-model-image-mode",
                 "cubism.editor-model.texture-manager.change-input-to-model-image",
                 "cubism.editor-model.texture-manager.change-input-to-atlas",
-                "cubism.editor-model.texture-manager.internal-set-model-image-mode",
-                "cubism.editor-model.texture-manager.reinit-model-texture-input",
                 "cubism.editor-model.app-controller.instance",
                 "cubism.editor-model.app-controller.complete-pack",
                 "cubism.editor-model.undo.add",

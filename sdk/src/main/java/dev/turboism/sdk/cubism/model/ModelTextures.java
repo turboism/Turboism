@@ -422,6 +422,13 @@ public interface ModelTextures {
     @CubismEditor(from = "5.0.00")
     record RawImagesFromAtlasResult(
             List<RawImageId> rawImageIds, String modelImageGroupName, List<ArtMeshId> affectedArtMeshIds) {
+        /**
+         * Validates and defensively copies result lists and model image group name.
+         *
+         * @param rawImageIds newly created raw layered image identifiers
+         * @param modelImageGroupName name of the newly created model image group
+         * @param affectedArtMeshIds identifiers of the ArtMeshes processed by the restore
+         */
         public RawImagesFromAtlasResult {
             rawImageIds = List.copyOf(Objects.requireNonNull(rawImageIds, "rawImageIds"));
             modelImageGroupName = Objects.requireNonNull(modelImageGroupName, "modelImageGroupName");

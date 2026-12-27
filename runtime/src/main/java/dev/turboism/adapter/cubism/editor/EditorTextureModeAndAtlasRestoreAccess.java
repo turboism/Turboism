@@ -61,7 +61,7 @@ final class EditorTextureModeAndAtlasRestoreAccess {
     private static final String MODEL_IMAGE_GROUP_NAME = "cubism.editor-model.model-image-group.group-name";
     private static final String TEXTURE_ATLAS_CLASS = "cubism.editor-model.texture-atlas.class";
     private static final String TEXTURE_ATLAS_GUID = "cubism.editor-model.texture-atlas.guid";
-    private static final String ATLAS_LOCK_CACHED_IMAGE = EditorTextureSelectorContract.ATLAS_LOCK_CACHED_IMAGE_ALIAS;
+    private static final String ATLAS_LOCK_CACHED_IMAGE = "cubism.editor-model.texture-atlas.lock-cached-atlas-image";
     private static final String ATLAS_CACHED_IMAGE = "cubism.editor-model.texture-atlas.cached-atlas-image";
     private static final String GUID_VALUE = "cubism.editor-model.guid.value";
 
