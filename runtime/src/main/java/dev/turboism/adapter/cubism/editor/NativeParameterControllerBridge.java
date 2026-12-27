@@ -40,7 +40,7 @@ import java.util.Set;
  * Reads, mutates, and imports/exports native Cubism 5.2+ Animation Parameter Controllers
  * ({@code ParamCtrlGroupSet}) on the Editor thread without opening dialogs.
  */
-final class NativeParameterControllerBridge {
+final class NativeParameterControllerBridge implements AutoCloseable {
 
     private static final String UPSERT_WRITE_LABEL = "Upsert Parameter Controller";
     private static final String UPSERT_OPERATION_ID = "cubism.model.parameter-controller.upsert";
@@ -291,42 +291,233 @@ final class NativeParameterControllerBridge {
     private static final String ALIAS_PC_LINE_SET_END_POINT_GUID =
             "cubism.editor-model.param-ctrl-line-marker.set-end-point-guid";
 
-    private NativeParameterControllerBridge() {}
+    private final VerifiedMemberResolver resolver;
+    private NativeParameterControllerCallSites callSites;
+
+    NativeParameterControllerBridge(final VerifiedMemberResolver resolver) {
+        this.resolver = Objects.requireNonNull(resolver, "resolver");
+    }
+
+    private synchronized NativeParameterControllerCallSites handles() {
+        if (callSites == null) {
+            callSites = NativeParameterControllerCallSites.bind(resolver);
+        }
+        return callSites;
+    }
+
+    @Override
+    public synchronized void close() {
+        if (callSites != null) {
+            callSites.close();
+            callSites = null;
+        }
+    }
 
     static List<ParameterControllerMarker> listControllers(
             final VerifiedMemberResolver resolver, final Object modelSource) {
+        try (NativeParameterControllerBridge bridge = new NativeParameterControllerBridge(resolver)) {
+            return bridge.listControllers(modelSource);
+        }
+    }
+
+    static List<ParameterControllerPoint> listPoints(final VerifiedMemberResolver resolver, final Object modelSource) {
+        try (NativeParameterControllerBridge bridge = new NativeParameterControllerBridge(resolver)) {
+            return bridge.listPoints(modelSource);
+        }
+    }
+
+    static String upsertPoint(
+            final VerifiedMemberResolver resolver,
+            final EditorModelGuard modelGuard,
+            final PhysicsAuthoringRuntime authoringRuntime,
+            final String identity,
+            final Object modelSource,
+            final Object model,
+            final ParameterControllers.PointSpec spec) {
+        try (NativeParameterControllerBridge bridge = new NativeParameterControllerBridge(resolver)) {
+            return bridge.upsertPoint(modelGuard, authoringRuntime, identity, modelSource, model, spec);
+        }
+    }
+
+    static void movePoint(
+            final VerifiedMemberResolver resolver,
+            final EditorModelGuard modelGuard,
+            final PhysicsAuthoringRuntime authoringRuntime,
+            final String identity,
+            final Object modelSource,
+            final Object model,
+            final String pointGuid,
+            final ParameterControllers.PointPosition position) {
+        try (NativeParameterControllerBridge bridge = new NativeParameterControllerBridge(resolver)) {
+            bridge.movePoint(modelGuard, authoringRuntime, identity, modelSource, model, pointGuid, position);
+        }
+    }
+
+    static void removePoint(
+            final VerifiedMemberResolver resolver,
+            final EditorModelGuard modelGuard,
+            final PhysicsAuthoringRuntime authoringRuntime,
+            final String identity,
+            final Object modelSource,
+            final Object model,
+            final String pointGuid) {
+        try (NativeParameterControllerBridge bridge = new NativeParameterControllerBridge(resolver)) {
+            bridge.removePoint(modelGuard, authoringRuntime, identity, modelSource, model, pointGuid);
+        }
+    }
+
+    static String exportJson(final VerifiedMemberResolver resolver, final Object modelSource) {
+        try (NativeParameterControllerBridge bridge = new NativeParameterControllerBridge(resolver)) {
+            return bridge.exportJson(modelSource);
+        }
+    }
+
+    static void upsertController(
+            final VerifiedMemberResolver resolver,
+            final EditorModelGuard modelGuard,
+            final PhysicsAuthoringRuntime authoringRuntime,
+            final String identity,
+            final Object modelSource,
+            final Object model,
+            final ParameterControllers.ControllerSpec spec) {
+        try (NativeParameterControllerBridge bridge = new NativeParameterControllerBridge(resolver)) {
+            bridge.upsertController(modelGuard, authoringRuntime, identity, modelSource, model, spec);
+        }
+    }
+
+    static void removeController(
+            final VerifiedMemberResolver resolver,
+            final EditorModelGuard modelGuard,
+            final PhysicsAuthoringRuntime authoringRuntime,
+            final String identity,
+            final Object modelSource,
+            final Object model,
+            final String markerId) {
+        try (NativeParameterControllerBridge bridge = new NativeParameterControllerBridge(resolver)) {
+            bridge.removeController(modelGuard, authoringRuntime, identity, modelSource, model, markerId);
+        }
+    }
+
+    static void importJson(
+            final VerifiedMemberResolver resolver,
+            final EditorModelGuard modelGuard,
+            final PhysicsAuthoringRuntime authoringRuntime,
+            final String identity,
+            final Object modelSource,
+            final Object model,
+            final String json) {
+        try (NativeParameterControllerBridge bridge = new NativeParameterControllerBridge(resolver)) {
+            bridge.importJson(modelGuard, authoringRuntime, identity, modelSource, model, json);
+        }
+    }
+
+    static String convertToLineController(
+            final VerifiedMemberResolver resolver,
+            final EditorModelGuard modelGuard,
+            final PhysicsAuthoringRuntime authoringRuntime,
+            final String identity,
+            final Object modelSource,
+            final Object model,
+            final String startControllerGuid,
+            final String endControllerGuid) {
+        try (NativeParameterControllerBridge bridge = new NativeParameterControllerBridge(resolver)) {
+            return bridge.convertToLineController(modelGuard, authoringRuntime, identity, modelSource, model, startControllerGuid, endControllerGuid);
+        }
+    }
+
+    static List<String> splitLineController(
+            final VerifiedMemberResolver resolver,
+            final EditorModelGuard modelGuard,
+            final PhysicsAuthoringRuntime authoringRuntime,
+            final String identity,
+            final Object modelSource,
+            final Object model,
+            final String lineControllerGuid) {
+        try (NativeParameterControllerBridge bridge = new NativeParameterControllerBridge(resolver)) {
+            return bridge.splitLineController(modelGuard, authoringRuntime, identity, modelSource, model, lineControllerGuid);
+        }
+    }
+
+    static String reverseLineControllerDirection(
+            final VerifiedMemberResolver resolver,
+            final EditorModelGuard modelGuard,
+            final PhysicsAuthoringRuntime authoringRuntime,
+            final String identity,
+            final Object modelSource,
+            final Object model,
+            final String lineControllerGuid) {
+        try (NativeParameterControllerBridge bridge = new NativeParameterControllerBridge(resolver)) {
+            return bridge.reverseLineControllerDirection(modelGuard, authoringRuntime, identity, modelSource, model, lineControllerGuid);
+        }
+    }
+
+    static List<ParameterControllers.CalculationOrderEntry> calculationOrder(
+            final VerifiedMemberResolver resolver, final Object modelSource) {
+        try (NativeParameterControllerBridge bridge = new NativeParameterControllerBridge(resolver)) {
+            return bridge.calculationOrder(modelSource);
+        }
+    }
+
+    static void setCalculationOrder(
+            final VerifiedMemberResolver resolver,
+            final EditorModelGuard modelGuard,
+            final PhysicsAuthoringRuntime authoringRuntime,
+            final String identity,
+            final Object modelSource,
+            final Object model,
+            final List<ParameterControllers.CalculationOrderUpdate> order) {
+        try (NativeParameterControllerBridge bridge = new NativeParameterControllerBridge(resolver)) {
+            bridge.setCalculationOrder(modelGuard, authoringRuntime, identity, modelSource, model, order);
+        }
+    }
+
+    static ParameterControllers.PreviewBakeResult previewBake(
+            final VerifiedMemberResolver resolver,
+            final EditorModelGuard modelGuard,
+            final EditorAuthoringTransactionCoordinator authoringCoordinator,
+            final PhysicsAuthoringRuntime authoringRuntime,
+            final String identity,
+            final Object modelSource,
+            final Object model) {
+        try (NativeParameterControllerBridge bridge = new NativeParameterControllerBridge(resolver)) {
+            return bridge.previewBake(modelGuard, authoringCoordinator, authoringRuntime, identity, modelSource, model);
+        }
+    }
+
+
+    List<ParameterControllerMarker> listControllers(final Object modelSource) {
         final Object track = findModelTrack(resolver, modelSource);
         if (track == null) {
             return List.of();
         }
-        final Object groupSet = resolver.invoke(ALIAS_PC_TRACK_GROUP_SET, track);
-        if (groupSet == null || !resolver.isInstance(ALIAS_PC_GROUP_SET_CLASS, groupSet)) {
+        final Object groupSet = handles().paramCtrlTrackSourceGroupSet().invoke(track);
+        if (groupSet == null || !handles().paramCtrlGroupSetClass().isInstance(groupSet)) {
             return List.of();
         }
         final Map<String, Double> weights = readGroupWeights(resolver, track);
-        final Object rawMarkers = resolver.invoke(ALIAS_PC_GROUP_SET_MARKERS, groupSet);
+        final Object rawMarkers = handles().paramCtrlGroupSetMarkers().invoke(groupSet);
         if (!(rawMarkers instanceof List<?> markers)) {
             return List.of();
         }
         final boolean canReadSelectLock = supportsSelectLock(resolver);
         final List<ParameterControllerMarker> out = new ArrayList<>();
         for (final Object marker : markers) {
-            if (marker == null || !resolver.isInstance(ALIAS_PC_MARKER_CLASS, marker)) continue;
-            final String guid = guidValue(resolver, resolver.invoke(ALIAS_PC_MARKER_GUID, marker));
+            if (marker == null || !handles().paramCtrlMarkerClass().isInstance(marker)) continue;
+            final String guid = guidValue(resolver, handles().paramCtrlMarkerGuid().invoke(marker));
             if (guid == null) continue;
-            final String name = stringOrEmpty(resolver.invoke(ALIAS_PC_MARKER_NAME, marker));
-            final ParameterControllerKind kind = resolver.isInstance(ALIAS_PC_LINE_CLASS, marker)
+            final String name = stringOrEmpty(handles().paramCtrlMarkerName().invoke(marker));
+            final ParameterControllerKind kind = handles().paramCtrlLineMarkerClass().isInstance(marker)
                     ? ParameterControllerKind.DIRECTION
                     : ParameterControllerKind.SINGLE_POINT;
-            final boolean standAlone = Boolean.TRUE.equals(resolver.invoke(ALIAS_PC_MARKER_STAND_ALONE, marker));
+            final boolean standAlone = Boolean.TRUE.equals(handles().paramCtrlMarkerStandAlone().invoke(marker));
             final List<ParameterId> controlParams = readControlParamIds(resolver, marker);
             final List<String> pointIds = readPointGuids(resolver, marker);
-            final Object assessor = resolver.invoke(ALIAS_PC_MARKER_ASSESSOR, marker);
+            final Object assessor = handles().paramCtrlMarkerTargetAssessor().invoke(marker);
             final ParameterControllerTargetTracking tracking =
                     readTargetTracking(resolver, assessor, resolveMarkerWeight(weights, guid));
             final Optional<Color> pointColor = readPointColor(resolver, marker);
             final Optional<Boolean> selectLock = canReadSelectLock
-                    ? Optional.of(Boolean.TRUE.equals(resolver.invoke(ALIAS_PC_MARKER_SELECT_LOCK, marker)))
+                    ? Optional.of(Boolean.TRUE.equals(handles().paramCtrlMarkerSelectLock().invoke(marker)))
                     : Optional.empty();
             out.add(new MarkerRecord(
                     guid,
@@ -342,7 +533,7 @@ final class NativeParameterControllerBridge {
         return List.copyOf(out);
     }
 
-    static List<ParameterControllerPoint> listPoints(final VerifiedMemberResolver resolver, final Object modelSource) {
+    List<ParameterControllerPoint> listPoints(final Object modelSource) {
         if (!resolver.authorizesFeature(
                 dev.turboism.mapping.verification.selector.EditorParameterControllerReadSelectorContract
                         .ADAPTER_SLICE_ID,
@@ -356,11 +547,11 @@ final class NativeParameterControllerBridge {
         if (track == null) {
             return List.of();
         }
-        final Object groupSet = resolver.invoke(ALIAS_PC_TRACK_GROUP_SET, track);
-        if (groupSet == null || !resolver.isInstance(ALIAS_PC_GROUP_SET_CLASS, groupSet)) {
+        final Object groupSet = handles().paramCtrlTrackSourceGroupSet().invoke(track);
+        if (groupSet == null || !handles().paramCtrlGroupSetClass().isInstance(groupSet)) {
             return List.of();
         }
-        final Object rawPoints = resolver.invoke(ALIAS_PC_GROUP_SET_POINT_LIST, groupSet);
+        final Object rawPoints = handles().paramCtrlGroupSetPointList().invoke(groupSet);
         if (!(rawPoints instanceof List<?> points)) {
             return List.of();
         }
@@ -375,14 +566,7 @@ final class NativeParameterControllerBridge {
         return List.copyOf(out);
     }
 
-    static String upsertPoint(
-            final VerifiedMemberResolver resolver,
-            final EditorModelGuard modelGuard,
-            final PhysicsAuthoringRuntime authoringRuntime,
-            final String identity,
-            final Object modelSource,
-            final Object model,
-            final ParameterControllers.PointSpec spec) {
+    String upsertPoint(final EditorModelGuard modelGuard, final PhysicsAuthoringRuntime authoringRuntime, final String identity, final Object modelSource, final Object model, final ParameterControllers.PointSpec spec) {
         Objects.requireNonNull(spec, "spec");
         if (authoringRuntime == null) {
             throw new UnsupportedOperationException(
@@ -419,11 +603,11 @@ final class NativeParameterControllerBridge {
                                     admitUndoIfPresent(
                                             resolver,
                                             edit,
-                                            resolver.invoke(ALIAS_PC_GROUP_SET_ADD_POINT, groupSet, point),
+                                            handles().paramCtrlGroupSetAddPoint().invoke(groupSet, point),
                                             transactionLabel);
                                 }
-                                resultGuid[0] = guidValue(resolver, resolver.invoke(ALIAS_PC_POINT_GUID, point));
-                                resolver.invoke(ALIAS_PC_GROUP_SET_SET_DIRTY, groupSet);
+                                resultGuid[0] = guidValue(resolver, handles().paramCtrlPointGuid().invoke(point));
+                                handles().paramCtrlGroupSetSetDirty().invoke(groupSet);
                             })
                             .mutate(() -> {})
                             .verifyApplied(() ->
@@ -436,15 +620,7 @@ final class NativeParameterControllerBridge {
         });
     }
 
-    static void movePoint(
-            final VerifiedMemberResolver resolver,
-            final EditorModelGuard modelGuard,
-            final PhysicsAuthoringRuntime authoringRuntime,
-            final String identity,
-            final Object modelSource,
-            final Object model,
-            final String pointGuid,
-            final ParameterControllers.PointPosition position) {
+    void movePoint(final EditorModelGuard modelGuard, final PhysicsAuthoringRuntime authoringRuntime, final String identity, final Object modelSource, final Object model, final String pointGuid, final ParameterControllers.PointPosition position) {
         Objects.requireNonNull(pointGuid, "pointGuid");
         Objects.requireNonNull(position, "position");
         if (pointGuid.isBlank()) {
@@ -462,8 +638,8 @@ final class NativeParameterControllerBridge {
             if (existing == null) {
                 throw new NoSuchElementException("Parameter controller point not found: " + pointGuid);
             }
-            final boolean isArtMesh = resolver.isInstance(ALIAS_ART_MESH_POINT_CLASS, existing);
-            final boolean isInstantDrag = !isArtMesh && resolver.isInstance(ALIAS_INSTANT_DRAG_POINT_CLASS, existing);
+            final boolean isArtMesh = handles().artMeshParamCtrlPointClass().isInstance(existing);
+            final boolean isInstantDrag = !isArtMesh && handles().instantDragEditPointClass().isInstance(existing);
             if (!isArtMesh && !isInstantDrag) {
                 throw new UnsupportedOperationException(
                         "Cannot move unsupported Parameter Controller point subtype: " + pointGuid);
@@ -489,39 +665,31 @@ final class NativeParameterControllerBridge {
                                     if (position.drawableId() != null) {
                                         final Object drawableIdObj =
                                                 resolver.construct(ALIAS_DRAWABLE_ID_CREATE, position.drawableId());
-                                        resolver.invoke(ALIAS_ART_MESH_POINT_SET_OWNER_ID, existing, drawableIdObj);
+                                        handles().artMeshParamCtrlPointSetOwnerArtMeshId().invoke(existing, drawableIdObj);
                                     }
                                     if (position.triangle() != null) {
                                         final Object triObj = createHostTriangle(resolver, position.triangle());
-                                        resolver.invoke(ALIAS_ART_MESH_POINT_SET_TRIANGLE, existing, triObj);
+                                        handles().artMeshParamCtrlPointSetTriangle().invoke(existing, triObj);
                                     }
                                     if (position.canvasPosition() != null) {
                                         final Object recovery =
-                                                resolver.invoke(ALIAS_ART_MESH_POINT_RECOVERY_POINT, existing);
+                                                handles().artMeshParamCtrlPointRecoveryPoint().invoke(existing);
                                         if (recovery != null) {
-                                            resolver.invoke(
-                                                    ALIAS_VECTOR2_SET,
-                                                    recovery,
-                                                    Float.valueOf(position.canvasPosition()
-                                                            .x()),
-                                                    Float.valueOf(position.canvasPosition()
+                                            handles().vector2Set().invoke(recovery, Float.valueOf(position.canvasPosition()
+                                                            .x()), Float.valueOf(position.canvasPosition()
                                                             .y()));
                                         }
                                     }
                                 } else {
                                     final Object canvasPos =
-                                            resolver.invoke(ALIAS_INSTANT_DRAG_POINT_CANVAS_POS, existing);
+                                            handles().instantDragEditPointCanvasPos().invoke(existing);
                                     if (canvasPos != null) {
-                                        resolver.invoke(
-                                                ALIAS_VECTOR2_SET,
-                                                canvasPos,
-                                                Float.valueOf(position.canvasPosition()
-                                                        .x()),
-                                                Float.valueOf(position.canvasPosition()
+                                        handles().vector2Set().invoke(canvasPos, Float.valueOf(position.canvasPosition()
+                                                        .x()), Float.valueOf(position.canvasPosition()
                                                         .y()));
                                     }
                                 }
-                                resolver.invoke(ALIAS_PC_GROUP_SET_SET_DIRTY, groupSet);
+                                handles().paramCtrlGroupSetSetDirty().invoke(groupSet);
                             })
                             .mutate(() -> {})
                             .verifyApplied(() -> verifyPointMoved(resolver, groupSet, pointGuid, position))
@@ -533,14 +701,7 @@ final class NativeParameterControllerBridge {
         });
     }
 
-    static void removePoint(
-            final VerifiedMemberResolver resolver,
-            final EditorModelGuard modelGuard,
-            final PhysicsAuthoringRuntime authoringRuntime,
-            final String identity,
-            final Object modelSource,
-            final Object model,
-            final String pointGuid) {
+    void removePoint(final EditorModelGuard modelGuard, final PhysicsAuthoringRuntime authoringRuntime, final String identity, final Object modelSource, final Object model, final String pointGuid) {
         Objects.requireNonNull(pointGuid, "pointGuid");
         if (pointGuid.isBlank()) {
             throw new IllegalArgumentException("pointGuid must not be blank.");
@@ -575,9 +736,9 @@ final class NativeParameterControllerBridge {
                                 admitUndoIfPresent(
                                         resolver,
                                         edit,
-                                        resolver.invoke(ALIAS_PC_GROUP_SET_REMOVE_POINT, groupSet, existing),
+                                        handles().paramCtrlGroupSetRemovePoint().invoke(groupSet, existing),
                                         transactionLabel);
-                                resolver.invoke(ALIAS_PC_GROUP_SET_SET_DIRTY, groupSet);
+                                handles().paramCtrlGroupSetSetDirty().invoke(groupSet);
                             })
                             .mutate(() -> {})
                             .verifyApplied(() -> findPointByGuid(resolver, groupSet, pointGuid) == null)
@@ -589,25 +750,18 @@ final class NativeParameterControllerBridge {
         });
     }
 
-    static String exportJson(final VerifiedMemberResolver resolver, final Object modelSource) {
+    String exportJson(final Object modelSource) {
         final Object track = requireModelTrack(resolver, modelSource);
         final Object groupSet = requireGroupSet(resolver, track);
         final Object serializer = resolver.construct(ALIAS_PC_JSON_CREATE);
-        final Object raw = resolver.invoke(ALIAS_PC_JSON_EXPORT, serializer, groupSet);
+        final Object raw = handles().paramCtrlJsonSerializerExport().invoke(serializer, groupSet);
         if (!(raw instanceof String json)) {
             throw new IllegalStateException("Editor parameter controller JSON serializer returned a non-string value.");
         }
         return json;
     }
 
-    static void upsertController(
-            final VerifiedMemberResolver resolver,
-            final EditorModelGuard modelGuard,
-            final PhysicsAuthoringRuntime authoringRuntime,
-            final String identity,
-            final Object modelSource,
-            final Object model,
-            final ParameterControllers.ControllerSpec spec) {
+    void upsertController(final EditorModelGuard modelGuard, final PhysicsAuthoringRuntime authoringRuntime, final String identity, final Object modelSource, final Object model, final ParameterControllers.ControllerSpec spec) {
         Objects.requireNonNull(spec, "spec");
         if (authoringRuntime == null) {
             throw new UnsupportedOperationException(
@@ -685,7 +839,7 @@ final class NativeParameterControllerBridge {
                                             admitUndoIfPresent(
                                                     resolver,
                                                     edit,
-                                                    resolver.invoke(ALIAS_PC_GROUP_SET_ADD_POINT, groupSet, createdPt),
+                                                    handles().paramCtrlGroupSetAddPoint().invoke(groupSet, createdPt),
                                                     transactionLabel);
                                             boundPoints.add(createdPt);
                                         }
@@ -700,7 +854,7 @@ final class NativeParameterControllerBridge {
                                     }
                                 } else {
                                     if (!boundPoints.isEmpty()) {
-                                        final Object trackGuid = resolver.invoke(ALIAS_TRACK_SOURCE_GUID, track);
+                                        final Object trackGuid = handles().trackSourceGuid().invoke(track);
                                         marker = spec.kind() == ParameterControllerKind.DIRECTION
                                                 ? resolver.construct(
                                                         ALIAS_PC_LINE_CREATE_WITH_POINTS,
@@ -721,16 +875,13 @@ final class NativeParameterControllerBridge {
                                     addMarkerAndAttrs(resolver, edit, track, groupSet, marker, transactionLabel);
                                 }
                                 activeMarker[0] = marker;
-                                resultGuid[0] = guidValue(resolver, resolver.invoke(ALIAS_PC_MARKER_GUID, marker));
+                                resultGuid[0] = guidValue(resolver, handles().paramCtrlMarkerGuid().invoke(marker));
 
-                                resolver.invoke(ALIAS_PC_MARKER_SET_NAME, marker, spec.name());
+                                handles().paramCtrlMarkerSetName().invoke(marker, spec.name());
                                 admitUndoIfPresent(
                                         resolver,
                                         edit,
-                                        resolver.invoke(
-                                                ALIAS_PC_MARKER_SET_STAND_ALONE,
-                                                marker,
-                                                Boolean.valueOf(spec.standAlone())),
+                                        handles().paramCtrlMarkerSetStandAlone().invoke(marker, Boolean.valueOf(spec.standAlone())),
                                         transactionLabel);
 
                                 reconcileControlParameters(
@@ -741,7 +892,7 @@ final class NativeParameterControllerBridge {
                                 admitUndoIfPresent(
                                         resolver,
                                         edit,
-                                        resolver.invoke(ALIAS_PC_MARKER_SET_ASSESSOR, marker, assessor),
+                                        handles().paramCtrlMarkerSetTargetAssessor().invoke(marker, assessor),
                                         transactionLabel);
 
                                 if (spec.pointColor() != null) {
@@ -755,7 +906,7 @@ final class NativeParameterControllerBridge {
                                             transactionLabel);
                                 }
                                 if (spec.selectLock() != null) {
-                                    resolver.invoke(ALIAS_PC_MARKER_SET_SELECT_LOCK, marker, spec.selectLock());
+                                    handles().paramCtrlMarkerSetSelectLock().invoke(marker, spec.selectLock());
                                 }
 
                                 if (spec.targetTracking() != null && resultGuid[0] != null) {
@@ -768,7 +919,7 @@ final class NativeParameterControllerBridge {
                                             transactionLabel);
                                 }
                                 if (!boundPoints.isEmpty()) {
-                                    resolver.invoke(ALIAS_PC_GROUP_SET_SET_DIRTY, groupSet);
+                                    handles().paramCtrlGroupSetSetDirty().invoke(groupSet);
                                 }
                                 refreshCalcOrderAndAdmitUndo(resolver, edit, st.scene(), transactionLabel);
                             })
@@ -783,14 +934,7 @@ final class NativeParameterControllerBridge {
         });
     }
 
-    static void removeController(
-            final VerifiedMemberResolver resolver,
-            final EditorModelGuard modelGuard,
-            final PhysicsAuthoringRuntime authoringRuntime,
-            final String identity,
-            final Object modelSource,
-            final Object model,
-            final String markerId) {
+    void removeController(final EditorModelGuard modelGuard, final PhysicsAuthoringRuntime authoringRuntime, final String identity, final Object modelSource, final Object model, final String markerId) {
         Objects.requireNonNull(markerId, "markerId");
         if (markerId.isBlank()) {
             throw new IllegalArgumentException("markerId must not be blank.");
@@ -828,14 +972,7 @@ final class NativeParameterControllerBridge {
         });
     }
 
-    static void importJson(
-            final VerifiedMemberResolver resolver,
-            final EditorModelGuard modelGuard,
-            final PhysicsAuthoringRuntime authoringRuntime,
-            final String identity,
-            final Object modelSource,
-            final Object model,
-            final String json) {
+    void importJson(final EditorModelGuard modelGuard, final PhysicsAuthoringRuntime authoringRuntime, final String identity, final Object modelSource, final Object model, final String json) {
         Objects.requireNonNull(json, "json");
         if (json.isBlank()) {
             throw new IllegalArgumentException("Parameter controller JSON must not be blank.");
@@ -848,7 +985,7 @@ final class NativeParameterControllerBridge {
             modelGuard.requireCurrent(identity, model);
             final Object track = requireModelTrack(resolver, modelSource);
             final Object groupSet = requireGroupSet(resolver, track);
-            final Object companion = resolver.readStaticField(ALIAS_PC_JSON_COMPANION);
+            final Object companion = handles().paramCtrlJsonSerializerCompanion().readStatic();
             if (companion == null) {
                 throw new IllegalStateException("Editor parameter controller JSON importer companion is unavailable.");
             }
@@ -876,28 +1013,28 @@ final class NativeParameterControllerBridge {
         });
     }
 
-    private static List<String> markerSignatures(final VerifiedMemberResolver resolver, final Object groupSet) {
-        final Object rawMarkers = resolver.invoke(ALIAS_PC_GROUP_SET_MARKERS, groupSet);
+    private List<String> markerSignatures(final VerifiedMemberResolver resolver, final Object groupSet) {
+        final Object rawMarkers = handles().paramCtrlGroupSetMarkers().invoke(groupSet);
         if (!(rawMarkers instanceof List<?> markers)) {
             return List.of();
         }
         final List<String> signatures = new ArrayList<>(markers.size());
         for (final Object marker : markers) {
-            if (marker == null || !resolver.isInstance(ALIAS_PC_MARKER_CLASS, marker)) continue;
-            final String guid = guidValue(resolver, resolver.invoke(ALIAS_PC_MARKER_GUID, marker));
-            final String name = stringOrEmpty(resolver.invoke(ALIAS_PC_MARKER_NAME, marker));
+            if (marker == null || !handles().paramCtrlMarkerClass().isInstance(marker)) continue;
+            final String guid = guidValue(resolver, handles().paramCtrlMarkerGuid().invoke(marker));
+            final String name = stringOrEmpty(handles().paramCtrlMarkerName().invoke(marker));
             signatures.add((guid == null ? "" : guid) + ":" + name);
         }
         return List.copyOf(signatures);
     }
 
-    private static boolean verifyImportApplied(
+    private boolean verifyImportApplied(
             final VerifiedMemberResolver resolver,
             final Object groupSet,
             final List<String> beforeMarkerSignatures,
             final String json,
             final boolean undoReturned) {
-        final Object rawMarkers = resolver.invoke(ALIAS_PC_GROUP_SET_MARKERS, groupSet);
+        final Object rawMarkers = handles().paramCtrlGroupSetMarkers().invoke(groupSet);
         if (!(rawMarkers instanceof List<?>)) {
             return false;
         }
@@ -921,15 +1058,7 @@ final class NativeParameterControllerBridge {
         return false;
     }
 
-    static String convertToLineController(
-            final VerifiedMemberResolver resolver,
-            final EditorModelGuard modelGuard,
-            final PhysicsAuthoringRuntime authoringRuntime,
-            final String identity,
-            final Object modelSource,
-            final Object model,
-            final String startControllerGuid,
-            final String endControllerGuid) {
+    String convertToLineController(final EditorModelGuard modelGuard, final PhysicsAuthoringRuntime authoringRuntime, final String identity, final Object modelSource, final Object model, final String startControllerGuid, final String endControllerGuid) {
         Objects.requireNonNull(startControllerGuid, "startControllerGuid");
         Objects.requireNonNull(endControllerGuid, "endControllerGuid");
         if (startControllerGuid.isBlank() || endControllerGuid.isBlank()) {
@@ -955,24 +1084,24 @@ final class NativeParameterControllerBridge {
             if (endMarker == null) {
                 throw new NoSuchElementException("End parameter controller marker not found: " + endControllerGuid);
             }
-            if (!resolver.isInstance(ALIAS_PC_SINGLE_CLASS, startMarker)
-                    || !resolver.isInstance(ALIAS_PC_SINGLE_CLASS, endMarker)) {
+            if (!handles().paramCtrlSingleMarkerClass().isInstance(startMarker)
+                    || !handles().paramCtrlSingleMarkerClass().isInstance(endMarker)) {
                 throw new IllegalArgumentException(
                         "Converting to a line controller requires two SINGLE_POINT controllers.");
             }
-            final Object trackGuid = resolver.invoke(ALIAS_PC_MARKER_TRACK_GUID, startMarker);
-            final Object startPointGuid = resolver.invoke(ALIAS_PC_SINGLE_POINT_GUID, startMarker);
-            final Object endPointGuid = resolver.invoke(ALIAS_PC_SINGLE_POINT_GUID, endMarker);
+            final Object trackGuid = handles().paramCtrlMarkerTrackGuid().invoke(startMarker);
+            final Object startPointGuid = handles().paramCtrlSingleMarkerPointGuid().invoke(startMarker);
+            final Object endPointGuid = handles().paramCtrlSingleMarkerPointGuid().invoke(endMarker);
             final Object startPoint =
-                    startPointGuid == null ? null : resolver.invoke(ALIAS_PC_GROUP_SET_POINT, groupSet, startPointGuid);
+                    startPointGuid == null ? null : handles().paramCtrlGroupSetPoint().invoke(groupSet, startPointGuid);
             final Object endPoint =
-                    endPointGuid == null ? null : resolver.invoke(ALIAS_PC_GROUP_SET_POINT, groupSet, endPointGuid);
+                    endPointGuid == null ? null : handles().paramCtrlGroupSetPoint().invoke(groupSet, endPointGuid);
             if (startPoint == null || endPoint == null) {
                 throw new IllegalStateException(
                         "Unable to resolve native start/end controller points for line conversion.");
             }
-            final String name = stringOrEmpty(resolver.invoke(ALIAS_PC_MARKER_NAME, startMarker));
-            final boolean standAlone = Boolean.TRUE.equals(resolver.invoke(ALIAS_PC_MARKER_STAND_ALONE, startMarker));
+            final String name = stringOrEmpty(handles().paramCtrlMarkerName().invoke(startMarker));
+            final boolean standAlone = Boolean.TRUE.equals(handles().paramCtrlMarkerStandAlone().invoke(startMarker));
             final Set<ParameterId> mergedParams = new LinkedHashSet<>(readControlParamIds(resolver, startMarker));
             mergedParams.addAll(readControlParamIds(resolver, endMarker));
             final List<ParameterId> desiredParams = List.copyOf(mergedParams);
@@ -995,14 +1124,11 @@ final class NativeParameterControllerBridge {
                                 admitUndoIfPresent(
                                         resolver,
                                         edit,
-                                        resolver.invoke(
-                                                ALIAS_PC_MARKER_SET_STAND_ALONE,
-                                                lineMarker,
-                                                Boolean.valueOf(standAlone)),
+                                        handles().paramCtrlMarkerSetStandAlone().invoke(lineMarker, Boolean.valueOf(standAlone)),
                                         transactionLabel);
                                 reconcileControlParameters(resolver, edit, lineMarker, desiredParams, transactionLabel);
                                 refreshCalcOrderAndAdmitUndo(resolver, edit, st.scene(), transactionLabel);
-                                createdGuid[0] = guidValue(resolver, resolver.invoke(ALIAS_PC_MARKER_GUID, lineMarker));
+                                createdGuid[0] = guidValue(resolver, handles().paramCtrlMarkerGuid().invoke(lineMarker));
                             })
                             .mutate(() -> {})
                             .verifyApplied(() -> createdGuid[0] != null
@@ -1017,14 +1143,7 @@ final class NativeParameterControllerBridge {
         });
     }
 
-    static List<String> splitLineController(
-            final VerifiedMemberResolver resolver,
-            final EditorModelGuard modelGuard,
-            final PhysicsAuthoringRuntime authoringRuntime,
-            final String identity,
-            final Object modelSource,
-            final Object model,
-            final String lineControllerGuid) {
+    List<String> splitLineController(final EditorModelGuard modelGuard, final PhysicsAuthoringRuntime authoringRuntime, final String identity, final Object modelSource, final Object model, final String lineControllerGuid) {
         Objects.requireNonNull(lineControllerGuid, "lineControllerGuid");
         if (lineControllerGuid.isBlank()) {
             throw new IllegalArgumentException("lineControllerGuid must not be blank.");
@@ -1041,22 +1160,22 @@ final class NativeParameterControllerBridge {
             if (lineMarker == null) {
                 throw new NoSuchElementException("Line parameter controller marker not found: " + lineControllerGuid);
             }
-            if (!resolver.isInstance(ALIAS_PC_LINE_CLASS, lineMarker)) {
+            if (!handles().paramCtrlLineMarkerClass().isInstance(lineMarker)) {
                 throw new IllegalArgumentException(
                         "Splitting requires a DIRECTION (line) parameter controller: " + lineControllerGuid);
             }
-            final Object trackGuid = resolver.invoke(ALIAS_PC_MARKER_TRACK_GUID, lineMarker);
-            final Object startPointGuid = resolver.invoke(ALIAS_PC_LINE_START_POINT_GUID, lineMarker);
-            final Object endPointGuid = resolver.invoke(ALIAS_PC_LINE_END_POINT_GUID, lineMarker);
+            final Object trackGuid = handles().paramCtrlMarkerTrackGuid().invoke(lineMarker);
+            final Object startPointGuid = handles().paramCtrlLineMarkerStartPointGuid().invoke(lineMarker);
+            final Object endPointGuid = handles().paramCtrlLineMarkerEndPointGuid().invoke(lineMarker);
             final Object startPoint =
-                    startPointGuid == null ? null : resolver.invoke(ALIAS_PC_GROUP_SET_POINT, groupSet, startPointGuid);
+                    startPointGuid == null ? null : handles().paramCtrlGroupSetPoint().invoke(groupSet, startPointGuid);
             final Object endPoint =
-                    endPointGuid == null ? null : resolver.invoke(ALIAS_PC_GROUP_SET_POINT, groupSet, endPointGuid);
+                    endPointGuid == null ? null : handles().paramCtrlGroupSetPoint().invoke(groupSet, endPointGuid);
             if (startPoint == null || endPoint == null) {
                 throw new IllegalStateException("Unable to resolve native start/end points for line controller split.");
             }
-            final String baseName = stringOrEmpty(resolver.invoke(ALIAS_PC_MARKER_NAME, lineMarker));
-            final boolean standAlone = Boolean.TRUE.equals(resolver.invoke(ALIAS_PC_MARKER_STAND_ALONE, lineMarker));
+            final String baseName = stringOrEmpty(handles().paramCtrlMarkerName().invoke(lineMarker));
+            final boolean standAlone = Boolean.TRUE.equals(handles().paramCtrlMarkerStandAlone().invoke(lineMarker));
             final List<ParameterId> controlParams = readControlParamIds(resolver, lineMarker);
 
             final String[] createdGuids = new String[2];
@@ -1078,17 +1197,14 @@ final class NativeParameterControllerBridge {
                                 admitUndoIfPresent(
                                         resolver,
                                         edit,
-                                        resolver.invoke(
-                                                ALIAS_PC_MARKER_SET_STAND_ALONE,
-                                                startSingle,
-                                                Boolean.valueOf(standAlone)),
+                                        handles().paramCtrlMarkerSetStandAlone().invoke(startSingle, Boolean.valueOf(standAlone)),
                                         transactionLabel);
                                 reconcileControlParameters(
                                         resolver, edit, startSingle, controlParams, transactionLabel);
                                 refreshCalcOrderAndAdmitUndo(resolver, edit, st.scene(), transactionLabel);
                                 createdGuids[0] =
-                                        guidValue(resolver, resolver.invoke(ALIAS_PC_MARKER_GUID, startSingle));
-                                createdGuids[1] = guidValue(resolver, resolver.invoke(ALIAS_PC_MARKER_GUID, endSingle));
+                                        guidValue(resolver, handles().paramCtrlMarkerGuid().invoke(startSingle));
+                                createdGuids[1] = guidValue(resolver, handles().paramCtrlMarkerGuid().invoke(endSingle));
                             })
                             .mutate(() -> {})
                             .verifyApplied(() -> createdGuids[0] != null
@@ -1104,14 +1220,7 @@ final class NativeParameterControllerBridge {
         });
     }
 
-    static String reverseLineControllerDirection(
-            final VerifiedMemberResolver resolver,
-            final EditorModelGuard modelGuard,
-            final PhysicsAuthoringRuntime authoringRuntime,
-            final String identity,
-            final Object modelSource,
-            final Object model,
-            final String lineControllerGuid) {
+    String reverseLineControllerDirection(final EditorModelGuard modelGuard, final PhysicsAuthoringRuntime authoringRuntime, final String identity, final Object modelSource, final Object model, final String lineControllerGuid) {
         Objects.requireNonNull(lineControllerGuid, "lineControllerGuid");
         if (lineControllerGuid.isBlank()) {
             throw new IllegalArgumentException("lineControllerGuid must not be blank.");
@@ -1128,31 +1237,31 @@ final class NativeParameterControllerBridge {
             if (lineMarker == null) {
                 throw new NoSuchElementException("Line parameter controller marker not found: " + lineControllerGuid);
             }
-            if (!resolver.isInstance(ALIAS_PC_LINE_CLASS, lineMarker)) {
+            if (!handles().paramCtrlLineMarkerClass().isInstance(lineMarker)) {
                 throw new IllegalArgumentException(
                         "Reversing direction requires a DIRECTION (line) parameter controller: " + lineControllerGuid);
             }
-            final Object trackGuid = resolver.invoke(ALIAS_PC_MARKER_TRACK_GUID, lineMarker);
-            final Object startPointGuid = resolver.invoke(ALIAS_PC_LINE_START_POINT_GUID, lineMarker);
-            final Object endPointGuid = resolver.invoke(ALIAS_PC_LINE_END_POINT_GUID, lineMarker);
+            final Object trackGuid = handles().paramCtrlMarkerTrackGuid().invoke(lineMarker);
+            final Object startPointGuid = handles().paramCtrlLineMarkerStartPointGuid().invoke(lineMarker);
+            final Object endPointGuid = handles().paramCtrlLineMarkerEndPointGuid().invoke(lineMarker);
             final Object startPoint =
-                    startPointGuid == null ? null : resolver.invoke(ALIAS_PC_GROUP_SET_POINT, groupSet, startPointGuid);
+                    startPointGuid == null ? null : handles().paramCtrlGroupSetPoint().invoke(groupSet, startPointGuid);
             final Object endPoint =
-                    endPointGuid == null ? null : resolver.invoke(ALIAS_PC_GROUP_SET_POINT, groupSet, endPointGuid);
+                    endPointGuid == null ? null : handles().paramCtrlGroupSetPoint().invoke(groupSet, endPointGuid);
             if (startPoint == null || endPoint == null) {
                 throw new IllegalStateException(
                         "Unable to resolve native start/end points for line direction reversal.");
             }
-            final String name = stringOrEmpty(resolver.invoke(ALIAS_PC_MARKER_NAME, lineMarker));
-            final boolean standAlone = Boolean.TRUE.equals(resolver.invoke(ALIAS_PC_MARKER_STAND_ALONE, lineMarker));
+            final String name = stringOrEmpty(handles().paramCtrlMarkerName().invoke(lineMarker));
+            final boolean standAlone = Boolean.TRUE.equals(handles().paramCtrlMarkerStandAlone().invoke(lineMarker));
             final List<ParameterId> controlParams = readControlParamIds(resolver, lineMarker);
             final Optional<Color> pointColor = readPointColor(resolver, lineMarker);
             final boolean canSelectLock = supportsSelectLock(resolver);
             final Boolean selectLock = canSelectLock
-                    ? Boolean.valueOf(Boolean.TRUE.equals(resolver.invoke(ALIAS_PC_MARKER_SELECT_LOCK, lineMarker)))
+                    ? Boolean.valueOf(Boolean.TRUE.equals(handles().paramCtrlMarkerSelectLock().invoke(lineMarker)))
                     : null;
             final Map<String, Double> weights = readGroupWeights(resolver, st.track());
-            final Object existingAssessor = resolver.invoke(ALIAS_PC_MARKER_ASSESSOR, lineMarker);
+            final Object existingAssessor = handles().paramCtrlMarkerTargetAssessor().invoke(lineMarker);
             final ParameterControllerTargetTracking existingTracking =
                     readTargetTracking(resolver, existingAssessor, resolveMarkerWeight(weights, lineControllerGuid));
             final Object targetMarker = existingTracking == null
@@ -1180,8 +1289,7 @@ final class NativeParameterControllerBridge {
                                 admitUndoIfPresent(
                                         resolver,
                                         edit,
-                                        resolver.invoke(
-                                                ALIAS_PC_MARKER_SET_STAND_ALONE, reversed, Boolean.valueOf(standAlone)),
+                                        handles().paramCtrlMarkerSetStandAlone().invoke(reversed, Boolean.valueOf(standAlone)),
                                         transactionLabel);
                                 reconcileControlParameters(resolver, edit, reversed, controlParams, transactionLabel);
                                 if (pointColor.isPresent()) {
@@ -1195,17 +1303,17 @@ final class NativeParameterControllerBridge {
                                             transactionLabel);
                                 }
                                 if (selectLock != null) {
-                                    resolver.invoke(ALIAS_PC_MARKER_SET_SELECT_LOCK, reversed, selectLock);
+                                    handles().paramCtrlMarkerSetSelectLock().invoke(reversed, selectLock);
                                 }
                                 final String newGuid =
-                                        guidValue(resolver, resolver.invoke(ALIAS_PC_MARKER_GUID, reversed));
+                                        guidValue(resolver, handles().paramCtrlMarkerGuid().invoke(reversed));
                                 if (targetMarker != null && existingTracking != null) {
                                     final Object assessor =
                                             buildTargetAssessor(resolver, reversed, targetMarker, existingTracking);
                                     admitUndoIfPresent(
                                             resolver,
                                             edit,
-                                            resolver.invoke(ALIAS_PC_MARKER_SET_ASSESSOR, reversed, assessor),
+                                            handles().paramCtrlMarkerSetTargetAssessor().invoke(reversed, assessor),
                                             transactionLabel);
                                     if (newGuid != null) {
                                         applyWeightAttribute(
@@ -1232,8 +1340,7 @@ final class NativeParameterControllerBridge {
         });
     }
 
-    static List<ParameterControllers.CalculationOrderEntry> calculationOrder(
-            final VerifiedMemberResolver resolver, final Object modelSource) {
+    List<ParameterControllers.CalculationOrderEntry> calculationOrder(final Object modelSource) {
         if (!resolver.authorizesFeature(
                 dev.turboism.mapping.verification.selector.EditorParameterControllerReadSelectorContract
                         .ADAPTER_SLICE_ID,
@@ -1247,22 +1354,15 @@ final class NativeParameterControllerBridge {
         if (st == null) {
             return List.of();
         }
-        final Object calcOrderSet = resolver.invoke(ALIAS_SCENE_CALC_ORDER_SET, st.scene());
+        final Object calcOrderSet = handles().sceneSourceParamCtrlCalcOrderSet().invoke(st.scene());
         if (calcOrderSet == null) {
             return List.of();
         }
-        resolver.invoke(ALIAS_CALC_ORDER_REFRESH, calcOrderSet, st.scene());
+        handles().paramCtrlCalcOrderSetRefresh().invoke(calcOrderSet, st.scene());
         return readCalculationOrderEntries(resolver, st.scene(), calcOrderSet);
     }
 
-    static void setCalculationOrder(
-            final VerifiedMemberResolver resolver,
-            final EditorModelGuard modelGuard,
-            final PhysicsAuthoringRuntime authoringRuntime,
-            final String identity,
-            final Object modelSource,
-            final Object model,
-            final List<ParameterControllers.CalculationOrderUpdate> order) {
+    void setCalculationOrder(final EditorModelGuard modelGuard, final PhysicsAuthoringRuntime authoringRuntime, final String identity, final Object modelSource, final Object model, final List<ParameterControllers.CalculationOrderUpdate> order) {
         Objects.requireNonNull(order, "order");
         final Set<String> seen = new HashSet<>();
         for (final ParameterControllers.CalculationOrderUpdate update : order) {
@@ -1279,21 +1379,21 @@ final class NativeParameterControllerBridge {
         EditorHostThread.dispatch(CALC_ORDER_WRITE_LABEL, () -> {
             modelGuard.requireCurrent(identity, model);
             final SceneAndTrack st = requireModelSceneAndTrack(resolver, modelSource);
-            final Object calcOrderSet = resolver.invoke(ALIAS_SCENE_CALC_ORDER_SET, st.scene());
+            final Object calcOrderSet = handles().sceneSourceParamCtrlCalcOrderSet().invoke(st.scene());
             if (calcOrderSet == null) {
                 throw new IllegalStateException("Editor ParamCtrlCalculationOrderSet is unavailable on the scene.");
             }
-            resolver.invoke(ALIAS_CALC_ORDER_REFRESH, calcOrderSet, st.scene());
-            final Object rawList = resolver.invoke(ALIAS_CALC_ORDER_LIST, calcOrderSet);
+            handles().paramCtrlCalcOrderSetRefresh().invoke(calcOrderSet, st.scene());
+            final Object rawList = handles().paramCtrlCalcOrderSetList().invoke(calcOrderSet);
             if (!(rawList instanceof List<?> existingInfos)) {
                 throw new IllegalStateException("Editor calculation order list is unavailable.");
             }
             final Map<String, Object> byHeadGuid = new LinkedHashMap<>();
             for (final Object info : existingInfos) {
                 if (info == null) continue;
-                final Object group = resolver.invoke(ALIAS_CALC_GROUP_INFO_GROUP_FROM_SCENE, info, st.scene());
+                final Object group = handles().paramCtrlCalcGroupInfoGroupFromScene().invoke(info, st.scene());
                 final String headGuid =
-                        group == null ? null : guidValue(resolver, resolver.invoke(ALIAS_PC_GROUP_HEAD_GUID, group));
+                        group == null ? null : guidValue(resolver, handles().paramCtrlGroupHeadGuid().invoke(group));
                 if (headGuid != null) {
                     byHeadGuid.put(headGuid, info);
                 }
@@ -1322,15 +1422,14 @@ final class NativeParameterControllerBridge {
                             .subject(subjectId)
                             .refusalLabel(CALC_ORDER_REFUSAL_LABEL)
                             .admit((edit, transactionLabel) -> {
-                                final Object undo = resolver.invoke(ALIAS_CALC_ORDER_UNDO, calcOrderSet);
+                                final Object undo = handles().paramCtrlCalcOrderSetUndo().invoke(calcOrderSet);
                                 admitUndoIfPresent(resolver, edit, undo, transactionLabel);
                                 for (final ParameterControllers.CalculationOrderUpdate update : order) {
                                     final Object info = byHeadGuid.get(update.headControllerGuid());
-                                    resolver.invoke(
-                                            ALIAS_CALC_GROUP_INFO_SET_ENABLED, info, Boolean.valueOf(update.enabled()));
+                                    handles().paramCtrlCalcGroupInfoSetEnabled().invoke(info, Boolean.valueOf(update.enabled()));
                                 }
                                 final Object nativeList = resolver.construct(ALIAS_C_ARRAY_LIST_CREATE, reordered);
-                                resolver.invoke(ALIAS_CALC_ORDER_SET_LIST, calcOrderSet, nativeList);
+                                handles().paramCtrlCalcOrderSetSetList().invoke(calcOrderSet, nativeList);
                             })
                             .mutate(() -> {})
                             .verifyApplied(() -> {
@@ -1357,14 +1456,7 @@ final class NativeParameterControllerBridge {
         });
     }
 
-    static ParameterControllers.PreviewBakeResult previewBake(
-            final VerifiedMemberResolver resolver,
-            final EditorModelGuard modelGuard,
-            final EditorAuthoringTransactionCoordinator authoringCoordinator,
-            final PhysicsAuthoringRuntime authoringRuntime,
-            final String identity,
-            final Object modelSource,
-            final Object model) {
+    ParameterControllers.PreviewBakeResult previewBake(final EditorModelGuard modelGuard, final EditorAuthoringTransactionCoordinator authoringCoordinator, final PhysicsAuthoringRuntime authoringRuntime, final String identity, final Object modelSource, final Object model) {
         if (!resolver.authorizesFeature(
                 dev.turboism.mapping.verification.selector.EditorParameterControllerWriteSelectorContract
                         .ADAPTER_SLICE_ID,
@@ -1380,7 +1472,7 @@ final class NativeParameterControllerBridge {
                 authoringCoordinator.requireNoAmbientTransaction(PREVIEW_BAKE_WRITE_LABEL);
             }
             final SceneAndTrack st = requireModelSceneAndTrack(resolver, modelSource);
-            final Object bakeUtils = resolver.readStaticField(ALIAS_PC_BAKE_UTILS_INSTANCE);
+            final Object bakeUtils = handles().paramCtrlBakeUtilsInstance().readStatic();
             if (bakeUtils == null) {
                 throw new IllegalStateException("Editor ParamCtrlBakeUtils instance is unavailable.");
             }
@@ -1388,23 +1480,23 @@ final class NativeParameterControllerBridge {
                     AnimationBakingBridge.enterBakeSession(st.scene(), AnimationBakingBridge.BakeKind.SCENE_BAKE);
             final ParameterControllers.PreviewBakeResult result;
             try {
-                final Object rawCalcGroups = resolver.invoke(ALIAS_PC_BAKE_UTILS_GROUPS, bakeUtils, st.scene());
+                final Object rawCalcGroups = handles().paramCtrlBakeUtilsBakeGroups().invoke(bakeUtils, st.scene());
                 final List<Object> groups = new ArrayList<>();
                 final List<String> headGuids = new ArrayList<>();
                 if (rawCalcGroups instanceof List<?> calcGroups) {
                     for (final Object info : calcGroups) {
                         if (info == null) continue;
-                        final Object group = resolver.invoke(ALIAS_CALC_GROUP_INFO_GROUP_FROM_SCENE, info, st.scene());
+                        final Object group = handles().paramCtrlCalcGroupInfoGroupFromScene().invoke(info, st.scene());
                         if (group == null) continue;
                         groups.add(group);
-                        final String headGuid = guidValue(resolver, resolver.invoke(ALIAS_PC_GROUP_HEAD_GUID, group));
+                        final String headGuid = guidValue(resolver, handles().paramCtrlGroupHeadGuid().invoke(group));
                         if (headGuid != null) {
                             headGuids.add(headGuid);
                         }
                     }
                 }
                 final Object rawResult =
-                        resolver.invoke(ALIAS_PC_BAKE_UTILS_PREVIEW_BAKE, bakeUtils, st.scene(), groups, Boolean.TRUE);
+                        handles().paramCtrlBakeUtilsPreviewBake().invoke(bakeUtils, st.scene(), groups, Boolean.TRUE);
                 final boolean succeeded = Boolean.TRUE.equals(rawResult);
                 modelGuard.requireCurrent(identity, model);
                 result = new ParameterControllers.PreviewBakeResult(groups.size(), headGuids, succeeded);
@@ -1419,73 +1511,73 @@ final class NativeParameterControllerBridge {
         });
     }
 
-    private static void removeMarkerAndAttrs(
+    private void removeMarkerAndAttrs(
             final VerifiedMemberResolver resolver,
             final Object edit,
             final Object track,
             final Object groupSet,
             final Object marker,
             final String transactionLabel) {
-        final Object groupEffect = resolver.invoke(ALIAS_PC_TRACK_GROUP_EFFECT, track);
+        final Object groupEffect = handles().paramCtrlTrackSourceGroupEffect().invoke(track);
         if (groupEffect != null) {
-            final Object attrUndo = resolver.invoke(ALIAS_PC_GROUP_EFFECT_REMOVE_ATTRS, groupEffect, marker);
+            final Object attrUndo = handles().paramCtrlGroupEffectRemoveMarkerAttrs().invoke(groupEffect, marker);
             admitUndoIfPresent(resolver, edit, attrUndo, transactionLabel);
         }
-        final Object markerUndo = resolver.invoke(ALIAS_PC_GROUP_SET_REMOVE_MARKER, groupSet, marker);
+        final Object markerUndo = handles().paramCtrlGroupSetRemoveMarker().invoke(groupSet, marker);
         admitUndoIfPresent(resolver, edit, markerUndo, transactionLabel);
     }
 
-    private static void addMarkerAndAttrs(
+    private void addMarkerAndAttrs(
             final VerifiedMemberResolver resolver,
             final Object edit,
             final Object track,
             final Object groupSet,
             final Object marker,
             final String transactionLabel) {
-        final Object markerUndo = resolver.invoke(ALIAS_PC_GROUP_SET_ADD_MARKER, groupSet, marker);
+        final Object markerUndo = handles().paramCtrlGroupSetAddMarker().invoke(groupSet, marker);
         admitUndoIfPresent(resolver, edit, markerUndo, transactionLabel);
-        final Object groupEffect = resolver.invoke(ALIAS_PC_TRACK_OR_ADD_EFFECT, track);
+        final Object groupEffect = handles().paramCtrlTrackSourceOrAddGroupEffect().invoke(track);
         if (groupEffect != null) {
-            final Object attrUndo = resolver.invoke(ALIAS_PC_GROUP_EFFECT_ADD_ATTRS, groupEffect, marker);
+            final Object attrUndo = handles().paramCtrlGroupEffectAddMarkerAttrs().invoke(groupEffect, marker);
             admitUndoIfPresent(resolver, edit, attrUndo, transactionLabel);
         }
     }
 
-    private static void refreshCalcOrderAndAdmitUndo(
+    private void refreshCalcOrderAndAdmitUndo(
             final VerifiedMemberResolver resolver,
             final Object edit,
             final Object scene,
             final String transactionLabel) {
-        final Object calcOrderSet = resolver.invoke(ALIAS_SCENE_CALC_ORDER_SET, scene);
+        final Object calcOrderSet = handles().sceneSourceParamCtrlCalcOrderSet().invoke(scene);
         if (calcOrderSet == null) {
             return;
         }
-        final Object undo = resolver.invoke(ALIAS_CALC_ORDER_UNDO, calcOrderSet);
+        final Object undo = handles().paramCtrlCalcOrderSetUndo().invoke(calcOrderSet);
         admitUndoIfPresent(resolver, edit, undo, transactionLabel);
-        resolver.invoke(ALIAS_CALC_ORDER_REFRESH, calcOrderSet, scene);
+        handles().paramCtrlCalcOrderSetRefresh().invoke(calcOrderSet, scene);
     }
 
-    private static List<ParameterControllers.CalculationOrderEntry> readCalculationOrderEntries(
+    private List<ParameterControllers.CalculationOrderEntry> readCalculationOrderEntries(
             final VerifiedMemberResolver resolver, final Object scene, final Object calcOrderSet) {
-        final Object rawList = resolver.invoke(ALIAS_CALC_ORDER_LIST, calcOrderSet);
+        final Object rawList = handles().paramCtrlCalcOrderSetList().invoke(calcOrderSet);
         if (!(rawList instanceof List<?> infos)) {
             return List.of();
         }
         final List<ParameterControllers.CalculationOrderEntry> entries = new ArrayList<>(infos.size());
         for (final Object info : infos) {
             if (info == null) continue;
-            final String trackGuid = guidValue(resolver, resolver.invoke(ALIAS_CALC_GROUP_INFO_TRACK_GUID, info));
-            final boolean enabled = Boolean.TRUE.equals(resolver.invoke(ALIAS_CALC_GROUP_INFO_ENABLED, info));
-            final Object group = resolver.invoke(ALIAS_CALC_GROUP_INFO_GROUP_FROM_SCENE, info, scene);
+            final String trackGuid = guidValue(resolver, handles().paramCtrlCalcGroupInfoTrackGuid().invoke(info));
+            final boolean enabled = Boolean.TRUE.equals(handles().paramCtrlCalcGroupInfoEnabled().invoke(info));
+            final Object group = handles().paramCtrlCalcGroupInfoGroupFromScene().invoke(info, scene);
             if (group == null) continue;
-            final String headGuid = guidValue(resolver, resolver.invoke(ALIAS_PC_GROUP_HEAD_GUID, group));
+            final String headGuid = guidValue(resolver, handles().paramCtrlGroupHeadGuid().invoke(group));
             if (trackGuid == null || headGuid == null) continue;
             final List<String> controllerGuids = new ArrayList<>();
-            final Object rawMarkers = resolver.invoke(ALIAS_PC_GROUP_MARKERS, group);
+            final Object rawMarkers = handles().paramCtrlGroupMarkers().invoke(group);
             if (rawMarkers instanceof List<?> markers) {
                 for (final Object marker : markers) {
                     if (marker == null) continue;
-                    final String guid = guidValue(resolver, resolver.invoke(ALIAS_PC_MARKER_GUID, marker));
+                    final String guid = guidValue(resolver, handles().paramCtrlMarkerGuid().invoke(marker));
                     if (guid != null) {
                         controllerGuids.add(guid);
                     }
@@ -1496,7 +1588,7 @@ final class NativeParameterControllerBridge {
         return List.copyOf(entries);
     }
 
-    private static Object invokeHeadlessImport(
+    private Object invokeHeadlessImport(
             final VerifiedMemberResolver resolver, final Object companion, final Object groupSet, final String json) {
         final String descriptor =
                 resolver.verifiedSelector(ALIAS_PC_JSON_IMPORT).descriptor();
@@ -1505,7 +1597,7 @@ final class NativeParameterControllerBridge {
             try {
                 tempFile = Files.createTempFile("turboism-paramctrl-", ".paramctrl3.json");
                 Files.writeString(tempFile, json, StandardCharsets.UTF_8);
-                return resolver.invoke(ALIAS_PC_JSON_IMPORT, companion, groupSet, tempFile.toFile(), null);
+                return handles().paramCtrlJsonSerializerImport().invoke(companion, groupSet, tempFile.toFile(), null);
             } catch (final IOException e) {
                 throw new IllegalStateException("Failed to stage temporary .paramctrl3.json file for import.", e);
             } finally {
@@ -1518,27 +1610,27 @@ final class NativeParameterControllerBridge {
                 }
             }
         }
-        return resolver.invoke(ALIAS_PC_JSON_IMPORT, companion, groupSet, json);
+        return handles().paramCtrlJsonSerializerImport().invoke(companion, groupSet, json);
     }
 
-    private static boolean supportsSelectLock(final VerifiedMemberResolver resolver) {
+    private boolean supportsSelectLock(final VerifiedMemberResolver resolver) {
         return resolver.authorizesFeature(
                 EditorParameterControllerSelectLockSelectorContract.ADAPTER_SLICE_ID,
                 EditorParameterControllerSelectLockSelectorContract.CAPABILITY_ID,
                 EditorParameterControllerSelectLockSelectorContract.REQUIRED_ALIASES);
     }
 
-    private static ParameterControllerKind markerKind(final VerifiedMemberResolver resolver, final Object marker) {
-        if (resolver.isInstance(ALIAS_PC_LINE_CLASS, marker)) {
+    private ParameterControllerKind markerKind(final VerifiedMemberResolver resolver, final Object marker) {
+        if (handles().paramCtrlLineMarkerClass().isInstance(marker)) {
             return ParameterControllerKind.DIRECTION;
         }
-        if (resolver.isInstance(ALIAS_PC_SINGLE_CLASS, marker)) {
+        if (handles().paramCtrlSingleMarkerClass().isInstance(marker)) {
             return ParameterControllerKind.SINGLE_POINT;
         }
         throw new IllegalArgumentException("Unsupported Parameter Controller marker subtype.");
     }
 
-    private static ParameterControllerAssessorMode resolveAssessorMode(
+    private ParameterControllerAssessorMode resolveAssessorMode(
             final ParameterControllerKind ownerKind,
             final ParameterControllerKind targetKind,
             final ParameterControllerAssessorMode explicitMode) {
@@ -1567,36 +1659,36 @@ final class NativeParameterControllerBridge {
         return inferred;
     }
 
-    private static ParameterControllerTargetTracking readTargetTracking(
+    private ParameterControllerTargetTracking readTargetTracking(
             final VerifiedMemberResolver resolver, final Object assessor, final float weight) {
         if (assessor == null) {
             return null;
         }
-        final String targetGuid = guidValue(resolver, resolver.invoke(ALIAS_PC_ASSESSOR_TARGET_GUID, assessor));
+        final String targetGuid = guidValue(resolver, handles().paramCtrlTargetAssessorTargetMarkerGuid().invoke(assessor));
         if (targetGuid == null) {
             return null;
         }
         final String targetTrackGuid =
-                guidValue(resolver, resolver.invoke(ALIAS_PC_ASSESSOR_TARGET_TRACK_GUID, assessor));
+                guidValue(resolver, handles().paramCtrlTargetAssessorTargetTrackGuid().invoke(assessor));
         final ParameterControllerAssessorMode mode;
         final boolean enablePreStartContact;
         final boolean enablePostEndContact;
-        if (resolver.isInstance(ALIAS_PC_SINGLE_ASSESSOR_CLASS, assessor)) {
+        if (handles().paramCtrlSingleAssessorClass().isInstance(assessor)) {
             mode = ParameterControllerAssessorMode.SINGLE_POINT_POSITION;
             enablePreStartContact = false;
             enablePostEndContact = false;
-        } else if (resolver.isInstance(ALIAS_PC_DIRECTION_ASSESSOR_CLASS, assessor)) {
+        } else if (handles().paramCtrlDirectionAssessorClass().isInstance(assessor)) {
             mode = ParameterControllerAssessorMode.DIRECTION;
             enablePreStartContact = false;
             enablePostEndContact = false;
-        } else if (resolver.isInstance(ALIAS_PC_AIM_ASSESSOR_CLASS, assessor)) {
+        } else if (handles().paramCtrlAimAssessorClass().isInstance(assessor)) {
             mode = ParameterControllerAssessorMode.AIM;
-            enablePreStartContact = Boolean.TRUE.equals(resolver.invoke(ALIAS_PC_AIM_ASSESSOR_PRE_START, assessor));
-            enablePostEndContact = Boolean.TRUE.equals(resolver.invoke(ALIAS_PC_AIM_ASSESSOR_POST_END, assessor));
-        } else if (resolver.isInstance(ALIAS_PC_AREA_ASSESSOR_CLASS, assessor)) {
+            enablePreStartContact = Boolean.TRUE.equals(handles().paramCtrlAimAssessorEnablePreStartContact().invoke(assessor));
+            enablePostEndContact = Boolean.TRUE.equals(handles().paramCtrlAimAssessorEnablePostEndContact().invoke(assessor));
+        } else if (handles().paramCtrlAreaAssessorClass().isInstance(assessor)) {
             mode = ParameterControllerAssessorMode.AREA_POSITION;
-            enablePreStartContact = Boolean.TRUE.equals(resolver.invoke(ALIAS_PC_AREA_ASSESSOR_PRE_START, assessor));
-            enablePostEndContact = Boolean.TRUE.equals(resolver.invoke(ALIAS_PC_AREA_ASSESSOR_POST_END, assessor));
+            enablePreStartContact = Boolean.TRUE.equals(handles().paramCtrlAreaAssessorEnablePreStartContact().invoke(assessor));
+            enablePostEndContact = Boolean.TRUE.equals(handles().paramCtrlAreaAssessorEnablePostEndContact().invoke(assessor));
         } else {
             mode = null;
             enablePreStartContact = false;
@@ -1606,19 +1698,19 @@ final class NativeParameterControllerBridge {
                 targetGuid, weight, mode, enablePreStartContact, enablePostEndContact, targetTrackGuid);
     }
 
-    private static Optional<Color> readPointColor(final VerifiedMemberResolver resolver, final Object marker) {
-        final Object rawColor = resolver.invoke(ALIAS_PC_MARKER_POINT_COLOR, marker);
+    private Optional<Color> readPointColor(final VerifiedMemberResolver resolver, final Object marker) {
+        final Object rawColor = handles().paramCtrlMarkerPointColor().invoke(marker);
         if (rawColor == null) {
             return Optional.empty();
         }
-        final float red = ((Number) resolver.invoke(ALIAS_FLOAT_COLOR_RED, rawColor)).floatValue();
-        final float green = ((Number) resolver.invoke(ALIAS_FLOAT_COLOR_GREEN, rawColor)).floatValue();
-        final float blue = ((Number) resolver.invoke(ALIAS_FLOAT_COLOR_BLUE, rawColor)).floatValue();
-        final float alpha = ((Number) resolver.invoke(ALIAS_FLOAT_COLOR_ALPHA, rawColor)).floatValue();
+        final float red = ((Number) handles().floatColorRed().invoke(rawColor)).floatValue();
+        final float green = ((Number) handles().floatColorGreen().invoke(rawColor)).floatValue();
+        final float blue = ((Number) handles().floatColorBlue().invoke(rawColor)).floatValue();
+        final float alpha = ((Number) handles().floatColorAlpha().invoke(rawColor)).floatValue();
         return Optional.of(new Color(red, green, blue, alpha));
     }
 
-    private static void applyPointColor(
+    private void applyPointColor(
             final VerifiedMemberResolver resolver,
             final Object edit,
             final PhysicsAuthoringRuntime authoringRuntime,
@@ -1626,20 +1718,20 @@ final class NativeParameterControllerBridge {
             final Color color,
             final boolean admitUndo,
             final String transactionLabel) {
-        final Object hostColor = resolver.invoke(ALIAS_PC_MARKER_POINT_COLOR, marker);
+        final Object hostColor = handles().paramCtrlMarkerPointColor().invoke(marker);
         if (hostColor == null) {
             return;
         }
         if (admitUndo) {
             authoringRuntime.admitSimpleUndo(edit, transactionLabel, hostColor, () -> {});
         }
-        resolver.invoke(ALIAS_FLOAT_COLOR_SET_RED, hostColor, Float.valueOf(color.red()));
-        resolver.invoke(ALIAS_FLOAT_COLOR_SET_GREEN, hostColor, Float.valueOf(color.green()));
-        resolver.invoke(ALIAS_FLOAT_COLOR_SET_BLUE, hostColor, Float.valueOf(color.blue()));
-        resolver.invoke(ALIAS_FLOAT_COLOR_SET_ALPHA, hostColor, Float.valueOf(color.alpha()));
+        handles().floatColorSetRed().invoke(hostColor, Float.valueOf(color.red()));
+        handles().floatColorSetGreen().invoke(hostColor, Float.valueOf(color.green()));
+        handles().floatColorSetBlue().invoke(hostColor, Float.valueOf(color.blue()));
+        handles().floatColorSetAlpha().invoke(hostColor, Float.valueOf(color.alpha()));
     }
 
-    private static Object buildTargetAssessor(
+    private Object buildTargetAssessor(
             final VerifiedMemberResolver resolver,
             final Object ownerMarker,
             final Object targetMarker,
@@ -1656,50 +1748,40 @@ final class NativeParameterControllerBridge {
             case DIRECTION -> resolver.construct(ALIAS_PC_DIRECTION_ASSESSOR_CREATE, ownerMarker, targetMarker);
             case AIM -> {
                 final Object assessor = resolver.construct(ALIAS_PC_AIM_ASSESSOR_CREATE, ownerMarker, targetMarker);
-                resolver.invoke(
-                        ALIAS_PC_AIM_ASSESSOR_SET_PRE_START,
-                        assessor,
-                        Boolean.valueOf(tracking.enablePreStartContact()));
-                resolver.invoke(
-                        ALIAS_PC_AIM_ASSESSOR_SET_POST_END, assessor, Boolean.valueOf(tracking.enablePostEndContact()));
+                handles().paramCtrlAimAssessorSetEnablePreStartContact().invoke(assessor, Boolean.valueOf(tracking.enablePreStartContact()));
+                handles().paramCtrlAimAssessorSetEnablePostEndContact().invoke(assessor, Boolean.valueOf(tracking.enablePostEndContact()));
                 yield assessor;
             }
             case AREA_POSITION -> {
                 final Object assessor = resolver.construct(ALIAS_PC_AREA_ASSESSOR_CREATE, ownerMarker, targetMarker);
-                resolver.invoke(
-                        ALIAS_PC_AREA_ASSESSOR_SET_PRE_START,
-                        assessor,
-                        Boolean.valueOf(tracking.enablePreStartContact()));
-                resolver.invoke(
-                        ALIAS_PC_AREA_ASSESSOR_SET_POST_END,
-                        assessor,
-                        Boolean.valueOf(tracking.enablePostEndContact()));
+                handles().paramCtrlAreaAssessorSetEnablePreStartContact().invoke(assessor, Boolean.valueOf(tracking.enablePreStartContact()));
+                handles().paramCtrlAreaAssessorSetEnablePostEndContact().invoke(assessor, Boolean.valueOf(tracking.enablePostEndContact()));
                 yield assessor;
             }
         };
     }
 
-    private static List<Object> collectParamCtrlTracksInScene(
+    private List<Object> collectParamCtrlTracksInScene(
             final VerifiedMemberResolver resolver, final Object scene, final Object currentTrack) {
         final List<Object> tracks = new ArrayList<>();
         if (currentTrack != null) {
             tracks.add(currentTrack);
         }
-        final Object rootTrack = scene == null ? null : resolver.invoke(ALIAS_SCENE_ROOT_TRACK, scene);
+        final Object rootTrack = scene == null ? null : handles().sceneSourceRootTrack().invoke(scene);
         collectParamCtrlTracksRecursive(resolver, rootTrack, tracks);
         return tracks;
     }
 
-    private static void collectParamCtrlTracksRecursive(
+    private void collectParamCtrlTracksRecursive(
             final VerifiedMemberResolver resolver, final Object node, final List<Object> out) {
         if (node == null) {
             return;
         }
-        if (resolver.isInstance(ALIAS_PC_TRACK_CLASS, node) && !containsByIdentity(out, node)) {
+        if (handles().paramCtrlTrackSourceClass().isInstance(node) && !containsByIdentity(out, node)) {
             out.add(node);
         }
-        if (resolver.isInstance(ALIAS_TRACK_GROUP_CLASS, node)) {
-            final Object rawChildren = resolver.invoke(ALIAS_TRACK_GROUP_CHILDREN, node);
+        if (handles().trackGroupClass().isInstance(node)) {
+            final Object rawChildren = handles().trackGroupChildren().invoke(node);
             if (rawChildren instanceof List<?> children) {
                 for (final Object child : children) {
                     collectParamCtrlTracksRecursive(resolver, child, out);
@@ -1708,7 +1790,7 @@ final class NativeParameterControllerBridge {
         }
     }
 
-    private static boolean containsByIdentity(final List<Object> list, final Object candidate) {
+    private boolean containsByIdentity(final List<Object> list, final Object candidate) {
         for (final Object existing : list) {
             if (existing == candidate) {
                 return true;
@@ -1717,7 +1799,7 @@ final class NativeParameterControllerBridge {
         return false;
     }
 
-    private static Object resolveTargetMarkerInScene(
+    private Object resolveTargetMarkerInScene(
             final VerifiedMemberResolver resolver,
             final Object scene,
             final Object currentTrack,
@@ -1728,7 +1810,7 @@ final class NativeParameterControllerBridge {
             Object matchedTrack = null;
             for (final Object candidateTrack : tracks) {
                 final String candidateTrackGuid =
-                        guidValue(resolver, resolver.invoke(ALIAS_TRACK_SOURCE_GUID, candidateTrack));
+                        guidValue(resolver, handles().trackSourceGuid().invoke(candidateTrack));
                 if (explicitTargetTrackGuid.equals(candidateTrackGuid)) {
                     matchedTrack = candidateTrack;
                     break;
@@ -1738,9 +1820,9 @@ final class NativeParameterControllerBridge {
                 throw new NoSuchElementException(
                         "Target parameter controller track not found in scene: " + explicitTargetTrackGuid);
             }
-            final Object candidateGroupSet = resolver.invoke(ALIAS_PC_TRACK_GROUP_SET, matchedTrack);
+            final Object candidateGroupSet = handles().paramCtrlTrackSourceGroupSet().invoke(matchedTrack);
             final Object found =
-                    candidateGroupSet == null || !resolver.isInstance(ALIAS_PC_GROUP_SET_CLASS, candidateGroupSet)
+                    candidateGroupSet == null || !handles().paramCtrlGroupSetClass().isInstance(candidateGroupSet)
                             ? null
                             : findMarkerByGuid(resolver, candidateGroupSet, targetMarkerGuid);
             if (found == null) {
@@ -1754,8 +1836,8 @@ final class NativeParameterControllerBridge {
 
         final List<Object> matches = new ArrayList<>();
         for (final Object candidateTrack : tracks) {
-            final Object candidateGroupSet = resolver.invoke(ALIAS_PC_TRACK_GROUP_SET, candidateTrack);
-            if (candidateGroupSet == null || !resolver.isInstance(ALIAS_PC_GROUP_SET_CLASS, candidateGroupSet)) {
+            final Object candidateGroupSet = handles().paramCtrlTrackSourceGroupSet().invoke(candidateTrack);
+            if (candidateGroupSet == null || !handles().paramCtrlGroupSetClass().isInstance(candidateGroupSet)) {
                 continue;
             }
             final Object found = findMarkerByGuid(resolver, candidateGroupSet, targetMarkerGuid);
@@ -1774,7 +1856,7 @@ final class NativeParameterControllerBridge {
         return matches.get(0);
     }
 
-    private static Object findTargetMarkerInSceneOrNull(
+    private Object findTargetMarkerInSceneOrNull(
             final VerifiedMemberResolver resolver,
             final Object scene,
             final Object currentTrack,
@@ -1787,7 +1869,7 @@ final class NativeParameterControllerBridge {
         }
     }
 
-    private static void reconcileControlParameters(
+    private void reconcileControlParameters(
             final VerifiedMemberResolver resolver,
             final Object edit,
             final Object marker,
@@ -1804,52 +1886,52 @@ final class NativeParameterControllerBridge {
         for (final String existing : currentIds) {
             if (!desiredIds.contains(existing)) {
                 final Object nativeId = resolver.construct(ALIAS_PARAMETER_ID_CREATE, existing);
-                final Object undo = resolver.invoke(ALIAS_PC_MARKER_ADD_REMOVE_PARAM, marker, nativeId, Boolean.FALSE);
+                final Object undo = handles().paramCtrlMarkerAddOrRemoveControlParam().invoke(marker, nativeId, Boolean.FALSE);
                 admitUndoIfPresent(resolver, edit, undo, transactionLabel);
             }
         }
         for (final ParameterId id : desired) {
             if (!currentIds.contains(id.value())) {
                 final Object nativeId = resolver.construct(ALIAS_PARAMETER_ID_CREATE, id.value());
-                final Object undo = resolver.invoke(ALIAS_PC_MARKER_ADD_REMOVE_PARAM, marker, nativeId, Boolean.TRUE);
+                final Object undo = handles().paramCtrlMarkerAddOrRemoveControlParam().invoke(marker, nativeId, Boolean.TRUE);
                 admitUndoIfPresent(resolver, edit, undo, transactionLabel);
             }
         }
     }
 
-    private static void applyWeightAttribute(
+    private void applyWeightAttribute(
             final VerifiedMemberResolver resolver,
             final Object edit,
             final Object track,
             final String markerGuid,
             final double weight,
             final String transactionLabel) {
-        final Object effect = resolver.invoke(ALIAS_PC_TRACK_OR_ADD_EFFECT, track);
+        final Object effect = handles().paramCtrlTrackSourceOrAddGroupEffect().invoke(track);
         if (effect == null) {
             return;
         }
-        for (final Object attr : asAttributeList(resolver.invoke(ALIAS_EFFECT_ATTRS, effect))) {
+        for (final Object attr : asAttributeList(handles().effectAttrs().invoke(effect))) {
             if (attr == null) continue;
-            final String attrId = idValue(resolver, resolver.invoke(ALIAS_ATTR_ID, attr));
+            final String attrId = idValue(resolver, handles().attrId().invoke(attr));
             if (attrId != null && attrId.contains(markerGuid)) {
                 final Object attrUndo = resolver.construct(ALIAS_SIMPLE_UNDO_CREATE, transactionLabel, attr, null);
                 admitUndoIfPresent(resolver, edit, attrUndo, transactionLabel);
-                resolver.invoke(ALIAS_ATTR_SET_VALUE_AUTO, attr, 0, Double.valueOf(weight));
+                handles().attrSetValueAuto().invoke(attr, 0, Double.valueOf(weight));
                 return;
             }
         }
     }
 
-    private static Map<String, Double> readGroupWeights(final VerifiedMemberResolver resolver, final Object track) {
+    private Map<String, Double> readGroupWeights(final VerifiedMemberResolver resolver, final Object track) {
         final Map<String, Double> weights = new HashMap<>();
-        final Object effect = resolver.invoke(ALIAS_PC_TRACK_GROUP_EFFECT, track);
+        final Object effect = handles().paramCtrlTrackSourceGroupEffect().invoke(track);
         if (effect == null) {
             return weights;
         }
-        for (final Object attr : asAttributeList(resolver.invoke(ALIAS_EFFECT_ATTRS, effect))) {
+        for (final Object attr : asAttributeList(handles().effectAttrs().invoke(effect))) {
             if (attr == null) continue;
-            final String attrId = idValue(resolver, resolver.invoke(ALIAS_ATTR_ID, attr));
-            final Object rawValue = resolver.invoke(ALIAS_ATTR_VALUE, attr, 0);
+            final String attrId = idValue(resolver, handles().attrId().invoke(attr));
+            final Object rawValue = handles().attrValue().invoke(attr, 0);
             if (attrId != null && rawValue instanceof Number n) {
                 weights.put(attrId, n.doubleValue());
             }
@@ -1857,7 +1939,7 @@ final class NativeParameterControllerBridge {
         return weights;
     }
 
-    private static float resolveMarkerWeight(final Map<String, Double> weights, final String markerGuid) {
+    private float resolveMarkerWeight(final Map<String, Double> weights, final String markerGuid) {
         final Double exact = weights.get(markerGuid);
         if (exact != null) {
             return exact.floatValue();
@@ -1870,7 +1952,7 @@ final class NativeParameterControllerBridge {
         return 100.0f;
     }
 
-    private static List<?> asAttributeList(final Object rawAttrs) {
+    private List<?> asAttributeList(final Object rawAttrs) {
         if (rawAttrs instanceof Object[] array) {
             return Arrays.asList(array);
         }
@@ -1880,11 +1962,11 @@ final class NativeParameterControllerBridge {
         return List.of();
     }
 
-    private static Object requireModelTrack(final VerifiedMemberResolver resolver, final Object modelSource) {
+    private Object requireModelTrack(final VerifiedMemberResolver resolver, final Object modelSource) {
         return requireModelSceneAndTrack(resolver, modelSource).track();
     }
 
-    private static SceneAndTrack requireModelSceneAndTrack(
+    private SceneAndTrack requireModelSceneAndTrack(
             final VerifiedMemberResolver resolver, final Object modelSource) {
         final SceneAndTrack st = findModelSceneAndTrack(resolver, modelSource);
         if (st == null) {
@@ -1894,39 +1976,39 @@ final class NativeParameterControllerBridge {
         return st;
     }
 
-    private static Object requireGroupSet(final VerifiedMemberResolver resolver, final Object track) {
-        final Object groupSet = resolver.invoke(ALIAS_PC_TRACK_GROUP_SET, track);
-        if (groupSet == null || !resolver.isInstance(ALIAS_PC_GROUP_SET_CLASS, groupSet)) {
+    private Object requireGroupSet(final VerifiedMemberResolver resolver, final Object track) {
+        final Object groupSet = handles().paramCtrlTrackSourceGroupSet().invoke(track);
+        if (groupSet == null || !handles().paramCtrlGroupSetClass().isInstance(groupSet)) {
             throw new IllegalStateException("Editor ParamCtrlGroupSet is unavailable on the model track.");
         }
         return groupSet;
     }
 
-    private static Object findModelTrack(final VerifiedMemberResolver resolver, final Object modelSource) {
+    private Object findModelTrack(final VerifiedMemberResolver resolver, final Object modelSource) {
         final SceneAndTrack st = findModelSceneAndTrack(resolver, modelSource);
         return st == null ? null : st.track();
     }
 
-    private static SceneAndTrack findModelSceneAndTrack(
+    private SceneAndTrack findModelSceneAndTrack(
             final VerifiedMemberResolver resolver, final Object modelSource) {
-        final Object app = resolver.invokeStatic(ALIAS_APP_INSTANCE);
-        final Object project = app == null ? null : resolver.invoke(ALIAS_CURRENT_PROJECT, app);
-        if (project == null || !resolver.isInstance(ALIAS_PROJECT_CLASS, project)) {
+        final Object app = handles().appControllerInstance().invokeStatic();
+        final Object project = app == null ? null : handles().appControllerCurrentProject().invoke(app);
+        if (project == null || !handles().projectClass().isInstance(project)) {
             return null;
         }
-        final String modelGuid = guidValue(resolver, resolver.invoke(ALIAS_MODEL_SOURCE_GUID, modelSource));
-        final Object rawChildren = resolver.invoke(ALIAS_PROJECT_CHILDREN, project);
+        final String modelGuid = guidValue(resolver, handles().modelSourceGuid().invoke(modelSource));
+        final Object rawChildren = handles().projectChildren().invoke(project);
         if (!(rawChildren instanceof List<?> children)) {
             return null;
         }
         for (final Object child : children) {
-            if (child == null || !resolver.isInstance(ALIAS_ANIMATION_FILE_CLASS, child)) continue;
-            final Object animation = resolver.invoke(ALIAS_ANIMATION_FILE_ANIMATION, child);
-            final Object rawScenes = animation == null ? null : resolver.invoke(ALIAS_ANIMATION_SCENES, animation);
+            if (child == null || !handles().animationFileContentClass().isInstance(child)) continue;
+            final Object animation = handles().animationFileContentAnimation().invoke(child);
+            final Object rawScenes = animation == null ? null : handles().animationScenes().invoke(animation);
             if (!(rawScenes instanceof List<?> scenes)) continue;
             for (final Object scene : scenes) {
                 if (scene == null) continue;
-                final Object rootTrack = resolver.invoke(ALIAS_SCENE_ROOT_TRACK, scene);
+                final Object rootTrack = handles().sceneSourceRootTrack().invoke(scene);
                 final Object found = findMatchingTrack(resolver, rootTrack, modelSource, modelGuid);
                 if (found != null) {
                     return new SceneAndTrack(scene, found);
@@ -1938,7 +2020,7 @@ final class NativeParameterControllerBridge {
 
     private record SceneAndTrack(Object scene, Object track) {}
 
-    private static Object findMatchingTrack(
+    private Object findMatchingTrack(
             final VerifiedMemberResolver resolver,
             final Object track,
             final Object modelSource,
@@ -1946,27 +2028,27 @@ final class NativeParameterControllerBridge {
         if (track == null) {
             return null;
         }
-        if (resolver.isInstance(ALIAS_TRACK_MODEL_CLASS, track) && resolver.isInstance(ALIAS_PC_TRACK_CLASS, track)) {
-            final Object linkedModel = resolver.invoke(ALIAS_TRACK_MODEL_MODEL, track);
+        if (handles().trackModelClass().isInstance(track) && handles().paramCtrlTrackSourceClass().isInstance(track)) {
+            final Object linkedModel = handles().trackModelModel().invoke(track);
             if (linkedModel == modelSource) {
                 return track;
             }
             if (linkedModel != null && modelGuid != null) {
-                final String linkedGuid = guidValue(resolver, resolver.invoke(ALIAS_MODEL_SOURCE_GUID, linkedModel));
+                final String linkedGuid = guidValue(resolver, handles().modelSourceGuid().invoke(linkedModel));
                 if (modelGuid.equals(linkedGuid)) {
                     return track;
                 }
             }
             // Also check resource-ref file path fallback when model source is unloaded.
-            final Object resourceRef = resolver.invoke(ALIAS_TRACK_MODEL_RESOURCE_REF, track);
-            final Object srcFile = resourceRef == null ? null : resolver.invoke(ALIAS_RESOURCE_FILE_SRC, resourceRef);
-            final Object modelFile = resolver.invoke(ALIAS_FILE_CONTENT_FILE, modelSource);
+            final Object resourceRef = handles().trackModelResourceRef().invoke(track);
+            final Object srcFile = resourceRef == null ? null : handles().resourceFileSrcFile().invoke(resourceRef);
+            final Object modelFile = handles().fileContentFile().invoke(modelSource);
             if (srcFile != null && Objects.equals(srcFile, modelFile)) {
                 return track;
             }
         }
-        if (resolver.isInstance(ALIAS_TRACK_GROUP_CLASS, track)) {
-            final Object rawChildren = resolver.invoke(ALIAS_TRACK_GROUP_CHILDREN, track);
+        if (handles().trackGroupClass().isInstance(track)) {
+            final Object rawChildren = handles().trackGroupChildren().invoke(track);
             if (rawChildren instanceof List<?> children) {
                 for (final Object child : children) {
                     final Object found = findMatchingTrack(resolver, child, modelSource, modelGuid);
@@ -1979,15 +2061,15 @@ final class NativeParameterControllerBridge {
         return null;
     }
 
-    private static Object findMarkerByGuid(
+    private Object findMarkerByGuid(
             final VerifiedMemberResolver resolver, final Object groupSet, final String markerGuid) {
-        final Object rawMarkers = resolver.invoke(ALIAS_PC_GROUP_SET_MARKERS, groupSet);
+        final Object rawMarkers = handles().paramCtrlGroupSetMarkers().invoke(groupSet);
         if (!(rawMarkers instanceof List<?> markers)) {
             return null;
         }
         for (final Object marker : markers) {
-            if (marker == null || !resolver.isInstance(ALIAS_PC_MARKER_CLASS, marker)) continue;
-            final String guid = guidValue(resolver, resolver.invoke(ALIAS_PC_MARKER_GUID, marker));
+            if (marker == null || !handles().paramCtrlMarkerClass().isInstance(marker)) continue;
+            final String guid = guidValue(resolver, handles().paramCtrlMarkerGuid().invoke(marker));
             if (markerGuid.equals(guid)) {
                 return marker;
             }
@@ -1995,15 +2077,15 @@ final class NativeParameterControllerBridge {
         return null;
     }
 
-    private static Object findPointByGuid(
+    private Object findPointByGuid(
             final VerifiedMemberResolver resolver, final Object groupSet, final String pointGuid) {
-        final Object rawPoints = resolver.invoke(ALIAS_PC_GROUP_SET_POINT_LIST, groupSet);
+        final Object rawPoints = handles().paramCtrlGroupSetPointList().invoke(groupSet);
         if (!(rawPoints instanceof List<?> points)) {
             return null;
         }
         for (final Object point : points) {
             if (point == null) continue;
-            final String guid = guidValue(resolver, resolver.invoke(ALIAS_PC_POINT_GUID, point));
+            final String guid = guidValue(resolver, handles().paramCtrlPointGuid().invoke(point));
             if (pointGuid.equals(guid)) {
                 return point;
             }
@@ -2011,66 +2093,66 @@ final class NativeParameterControllerBridge {
         return null;
     }
 
-    private static String findReferencingMarkerGuid(
+    private String findReferencingMarkerGuid(
             final VerifiedMemberResolver resolver, final Object groupSet, final String pointGuid) {
-        final Object rawMarkers = resolver.invoke(ALIAS_PC_GROUP_SET_MARKERS, groupSet);
+        final Object rawMarkers = handles().paramCtrlGroupSetMarkers().invoke(groupSet);
         if (!(rawMarkers instanceof List<?> markers)) {
             return null;
         }
         for (final Object marker : markers) {
-            if (marker == null || !resolver.isInstance(ALIAS_PC_MARKER_CLASS, marker)) continue;
+            if (marker == null || !handles().paramCtrlMarkerClass().isInstance(marker)) continue;
             final List<String> bound = readPointGuids(resolver, marker);
             if (bound.contains(pointGuid)) {
-                return guidValue(resolver, resolver.invoke(ALIAS_PC_MARKER_GUID, marker));
+                return guidValue(resolver, handles().paramCtrlMarkerGuid().invoke(marker));
             }
         }
         return null;
     }
 
-    private static ParameterControllerPoint projectPoint(final VerifiedMemberResolver resolver, final Object point) {
-        final String guid = guidValue(resolver, resolver.invoke(ALIAS_PC_POINT_GUID, point));
+    private ParameterControllerPoint projectPoint(final VerifiedMemberResolver resolver, final Object point) {
+        final String guid = guidValue(resolver, handles().paramCtrlPointGuid().invoke(point));
         if (guid == null) {
             return null;
         }
-        final boolean canUseEffector = Boolean.TRUE.equals(resolver.invoke(ALIAS_PC_POINT_CAN_USE_EFFECTOR, point));
-        if (resolver.isInstance(ALIAS_ART_MESH_POINT_CLASS, point)) {
-            final String drawableId = idValue(resolver, resolver.invoke(ALIAS_ART_MESH_POINT_OWNER_ID, point));
-            final Object rawTriangle = resolver.invoke(ALIAS_ART_MESH_POINT_TRIANGLE, point);
+        final boolean canUseEffector = Boolean.TRUE.equals(handles().paramCtrlPointCanUseEffector().invoke(point));
+        if (handles().artMeshParamCtrlPointClass().isInstance(point)) {
+            final String drawableId = idValue(resolver, handles().artMeshParamCtrlPointOwnerArtMeshId().invoke(point));
+            final Object rawTriangle = handles().artMeshParamCtrlPointTriangle().invoke(point);
             final ParameterControllerTrianglePoint triangle =
                     rawTriangle == null ? null : readTriangle(resolver, rawTriangle);
-            final Point2 recovery = readPoint2(resolver, resolver.invoke(ALIAS_ART_MESH_POINT_RECOVERY_POINT, point));
+            final Point2 recovery = readPoint2(resolver, handles().artMeshParamCtrlPointRecoveryPoint().invoke(point));
             return new ParameterControllerPoint(
                     guid, ParameterControllerPointKind.ART_MESH, canUseEffector, drawableId, triangle, recovery);
         }
-        if (resolver.isInstance(ALIAS_INSTANT_DRAG_POINT_CLASS, point)) {
-            final Point2 canvasPos = readPoint2(resolver, resolver.invoke(ALIAS_INSTANT_DRAG_POINT_CANVAS_POS, point));
+        if (handles().instantDragEditPointClass().isInstance(point)) {
+            final Point2 canvasPos = readPoint2(resolver, handles().instantDragEditPointCanvasPos().invoke(point));
             return new ParameterControllerPoint(
                     guid, ParameterControllerPointKind.INSTANT_DRAG, canUseEffector, null, null, canvasPos);
         }
         return new ParameterControllerPoint(guid, ParameterControllerPointKind.OTHER, canUseEffector, null, null, null);
     }
 
-    private static ParameterControllerTrianglePoint readTriangle(
+    private ParameterControllerTrianglePoint readTriangle(
             final VerifiedMemberResolver resolver, final Object rawTriangle) {
-        final int pt1 = ((Number) resolver.invoke(ALIAS_TRIANGLE_PT1, rawTriangle)).intValue();
-        final double w1 = ((Number) resolver.invoke(ALIAS_TRIANGLE_W1, rawTriangle)).doubleValue();
-        final int pt2 = ((Number) resolver.invoke(ALIAS_TRIANGLE_PT2, rawTriangle)).intValue();
-        final double w2 = ((Number) resolver.invoke(ALIAS_TRIANGLE_W2, rawTriangle)).doubleValue();
-        final int pt3 = ((Number) resolver.invoke(ALIAS_TRIANGLE_PT3, rawTriangle)).intValue();
-        final double w3 = ((Number) resolver.invoke(ALIAS_TRIANGLE_W3, rawTriangle)).doubleValue();
+        final int pt1 = ((Number) handles().pointInTrianglePtIndex1().invoke(rawTriangle)).intValue();
+        final double w1 = ((Number) handles().pointInTriangleWeight1().invoke(rawTriangle)).doubleValue();
+        final int pt2 = ((Number) handles().pointInTrianglePtIndex2().invoke(rawTriangle)).intValue();
+        final double w2 = ((Number) handles().pointInTriangleWeight2().invoke(rawTriangle)).doubleValue();
+        final int pt3 = ((Number) handles().pointInTrianglePtIndex3().invoke(rawTriangle)).intValue();
+        final double w3 = ((Number) handles().pointInTriangleWeight3().invoke(rawTriangle)).doubleValue();
         return new ParameterControllerTrianglePoint(pt1, w1, pt2, w2, pt3, w3);
     }
 
-    private static Point2 readPoint2(final VerifiedMemberResolver resolver, final Object vec2) {
+    private Point2 readPoint2(final VerifiedMemberResolver resolver, final Object vec2) {
         if (vec2 == null) {
             return null;
         }
-        final float x = ((Number) resolver.invoke(ALIAS_VECTOR2_X, vec2)).floatValue();
-        final float y = ((Number) resolver.invoke(ALIAS_VECTOR2_Y, vec2)).floatValue();
+        final float x = ((Number) handles().vector2X().invoke(vec2)).floatValue();
+        final float y = ((Number) handles().vector2Y().invoke(vec2)).floatValue();
         return new Point2(x, y);
     }
 
-    private static Object createHostTriangle(
+    private Object createHostTriangle(
             final VerifiedMemberResolver resolver, final ParameterControllerTrianglePoint triangle) {
         return resolver.construct(
                 ALIAS_TRIANGLE_CREATE,
@@ -2082,7 +2164,7 @@ final class NativeParameterControllerBridge {
                 Double.valueOf(triangle.weight3()));
     }
 
-    private static Object createHostPoint(
+    private Object createHostPoint(
             final VerifiedMemberResolver resolver, final ParameterControllers.PointSpec spec) {
         if (spec.kind() == ParameterControllerPointKind.ART_MESH) {
             final Object point = resolver.construct(ALIAS_ART_MESH_POINT_CREATE);
@@ -2096,42 +2178,34 @@ final class NativeParameterControllerBridge {
         return resolver.construct(ALIAS_INSTANT_DRAG_POINT_CREATE, vec);
     }
 
-    private static void applyPointSpecToHostPoint(
+    private void applyPointSpecToHostPoint(
             final VerifiedMemberResolver resolver, final Object point, final ParameterControllers.PointSpec spec) {
         if (spec.kind() == ParameterControllerPointKind.ART_MESH) {
             final Object drawableIdObj = resolver.construct(ALIAS_DRAWABLE_ID_CREATE, spec.drawableId());
-            resolver.invoke(ALIAS_ART_MESH_POINT_SET_OWNER_ID, point, drawableIdObj);
-            resolver.invoke(ALIAS_ART_MESH_POINT_SET_TRIANGLE, point, createHostTriangle(resolver, spec.triangle()));
+            handles().artMeshParamCtrlPointSetOwnerArtMeshId().invoke(point, drawableIdObj);
+            handles().artMeshParamCtrlPointSetTriangle().invoke(point, createHostTriangle(resolver, spec.triangle()));
             if (spec.canvasPosition() != null) {
-                final Object recovery = resolver.invoke(ALIAS_ART_MESH_POINT_RECOVERY_POINT, point);
+                final Object recovery = handles().artMeshParamCtrlPointRecoveryPoint().invoke(point);
                 if (recovery != null) {
-                    resolver.invoke(
-                            ALIAS_VECTOR2_SET,
-                            recovery,
-                            Float.valueOf(spec.canvasPosition().x()),
-                            Float.valueOf(spec.canvasPosition().y()));
+                    handles().vector2Set().invoke(recovery, Float.valueOf(spec.canvasPosition().x()), Float.valueOf(spec.canvasPosition().y()));
                 }
             }
             return;
         }
-        final Object canvasPos = resolver.invoke(ALIAS_INSTANT_DRAG_POINT_CANVAS_POS, point);
+        final Object canvasPos = handles().instantDragEditPointCanvasPos().invoke(point);
         if (canvasPos != null) {
-            resolver.invoke(
-                    ALIAS_VECTOR2_SET,
-                    canvasPos,
-                    Float.valueOf(spec.canvasPosition().x()),
-                    Float.valueOf(spec.canvasPosition().y()));
+            handles().vector2Set().invoke(canvasPos, Float.valueOf(spec.canvasPosition().x()), Float.valueOf(spec.canvasPosition().y()));
         }
     }
 
-    private static void requireMatchingPointKind(
+    private void requireMatchingPointKind(
             final VerifiedMemberResolver resolver,
             final Object existingPoint,
             final ParameterControllerPointKind expectedKind) {
         final boolean matches =
                 switch (expectedKind) {
-                    case ART_MESH -> resolver.isInstance(ALIAS_ART_MESH_POINT_CLASS, existingPoint);
-                    case INSTANT_DRAG -> resolver.isInstance(ALIAS_INSTANT_DRAG_POINT_CLASS, existingPoint);
+                    case ART_MESH -> handles().artMeshParamCtrlPointClass().isInstance(existingPoint);
+                    case INSTANT_DRAG -> handles().instantDragEditPointClass().isInstance(existingPoint);
                     case OTHER -> false;
                 };
         if (!matches) {
@@ -2140,29 +2214,29 @@ final class NativeParameterControllerBridge {
         }
     }
 
-    private static void applyMarkerPointBindings(
+    private void applyMarkerPointBindings(
             final VerifiedMemberResolver resolver,
             final Object marker,
             final ParameterControllerKind kind,
             final List<Object> boundPoints) {
         if (kind == ParameterControllerKind.DIRECTION) {
-            if (!resolver.isInstance(ALIAS_PC_LINE_CLASS, marker)) {
+            if (!handles().paramCtrlLineMarkerClass().isInstance(marker)) {
                 throw new IllegalArgumentException("Cannot bind two points to a non-DIRECTION controller.");
             }
-            final Object startGuid = resolver.invoke(ALIAS_PC_POINT_GUID, boundPoints.get(0));
-            final Object endGuid = resolver.invoke(ALIAS_PC_POINT_GUID, boundPoints.get(1));
-            resolver.invoke(ALIAS_PC_LINE_SET_START_POINT_GUID, marker, startGuid);
-            resolver.invoke(ALIAS_PC_LINE_SET_END_POINT_GUID, marker, endGuid);
+            final Object startGuid = handles().paramCtrlPointGuid().invoke(boundPoints.get(0));
+            final Object endGuid = handles().paramCtrlPointGuid().invoke(boundPoints.get(1));
+            handles().paramCtrlLineMarkerSetStartPointGuid().invoke(marker, startGuid);
+            handles().paramCtrlLineMarkerSetEndPointGuid().invoke(marker, endGuid);
         } else {
-            if (!resolver.isInstance(ALIAS_PC_SINGLE_CLASS, marker)) {
+            if (!handles().paramCtrlSingleMarkerClass().isInstance(marker)) {
                 throw new IllegalArgumentException("Cannot bind one point to a non-SINGLE_POINT controller.");
             }
-            final Object ptGuid = resolver.invoke(ALIAS_PC_POINT_GUID, boundPoints.get(0));
-            resolver.invoke(ALIAS_PC_SINGLE_SET_POINT_GUID, marker, ptGuid);
+            final Object ptGuid = handles().paramCtrlPointGuid().invoke(boundPoints.get(0));
+            handles().paramCtrlSingleMarkerSetPointGuid().invoke(marker, ptGuid);
         }
     }
 
-    private static boolean verifyPointMoved(
+    private boolean verifyPointMoved(
             final VerifiedMemberResolver resolver,
             final Object groupSet,
             final String pointGuid,
@@ -2187,8 +2261,8 @@ final class NativeParameterControllerBridge {
         return true;
     }
 
-    private static List<ParameterId> readControlParamIds(final VerifiedMemberResolver resolver, final Object marker) {
-        final Object raw = resolver.invoke(ALIAS_PC_MARKER_CONTROL_PARAMS, marker);
+    private List<ParameterId> readControlParamIds(final VerifiedMemberResolver resolver, final Object marker) {
+        final Object raw = handles().paramCtrlMarkerControlParamIds().invoke(marker);
         if (!(raw instanceof List<?> list)) {
             return List.of();
         }
@@ -2202,8 +2276,8 @@ final class NativeParameterControllerBridge {
         return List.copyOf(ids);
     }
 
-    private static List<String> readPointGuids(final VerifiedMemberResolver resolver, final Object marker) {
-        final Object raw = resolver.invoke(ALIAS_PC_MARKER_POINT_GUIDS, marker);
+    private List<String> readPointGuids(final VerifiedMemberResolver resolver, final Object marker) {
+        final Object raw = handles().paramCtrlMarkerPointGuids().invoke(marker);
         if (!(raw instanceof List<?> list)) {
             return List.of();
         }
@@ -2217,30 +2291,30 @@ final class NativeParameterControllerBridge {
         return List.copyOf(ids);
     }
 
-    private static void admitUndoIfPresent(
+    private void admitUndoIfPresent(
             final VerifiedMemberResolver resolver,
             final Object edit,
             final Object undo,
             final String transactionLabel) {
         if (undo != null) {
             EditorAuthoringWrite.requireUndoAccepted(
-                    resolver.invoke(ALIAS_UNDO_ADD, edit, undo, Boolean.TRUE), transactionLabel);
+                    handles().undoAdd().invoke(edit, undo, Boolean.TRUE), transactionLabel);
         }
     }
 
-    private static String idValue(final VerifiedMemberResolver resolver, final Object idObject) {
+    private String idValue(final VerifiedMemberResolver resolver, final Object idObject) {
         if (idObject == null) return null;
-        final Object raw = resolver.invoke(ALIAS_ID_VALUE, idObject);
+        final Object raw = handles().idValue().invoke(idObject);
         return raw instanceof String s && !s.isBlank() ? s : null;
     }
 
-    private static String guidValue(final VerifiedMemberResolver resolver, final Object guidObject) {
+    private String guidValue(final VerifiedMemberResolver resolver, final Object guidObject) {
         if (guidObject == null) return null;
-        final Object raw = resolver.invoke(ALIAS_GUID_VALUE, guidObject);
+        final Object raw = handles().guidValue().invoke(guidObject);
         return raw instanceof String s && !s.isBlank() ? s : null;
     }
 
-    private static String stringOrEmpty(final Object raw) {
+    private String stringOrEmpty(final Object raw) {
         return raw instanceof String s ? s : "";
     }
 

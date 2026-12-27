@@ -277,6 +277,81 @@ public final class VerifiedMemberResolver {
     }
 
     /**
+     * Binds a verified instance field for repeated reads.
+     *
+     * @param alias the verified field selector alias
+     * @return a read-only field handle bound to the resolved instance field
+     * @throws VerifiedAccessException when the alias is unknown, is not an instance field, or fails
+     *     class/type/access verification
+     */
+    public VerifiedFieldHandle bindField(final String alias) {
+        final StaticSelector selector = fieldSelector(alias);
+        if ((selector.requiredAccessFlags() & StaticSelector.ACCESS_STATIC) != 0) {
+            throw resolutionFailure(alias, "Verified alias is not an instance field.");
+        }
+        final Field field = resolveField(selector);
+        return new VerifiedFieldHandle(selector, field, false);
+    }
+
+    /**
+     * Binds a verified writable instance field for repeated reads and writes.
+     *
+     * <p>The selector must pin the field as non-static and non-final, and the resolved runtime
+     * field must not be {@code final}.</p>
+     *
+     * @param alias the verified field selector alias
+     * @return a writable field handle bound to the resolved instance field
+     * @throws VerifiedAccessException when the alias is unknown, is not an instance field, is
+     *     pinned static/final, or fails class/type/access verification
+     */
+    public VerifiedFieldHandle bindWritableField(final String alias) {
+        final StaticSelector selector = fieldSelector(alias);
+        if ((selector.requiredAccessFlags() & StaticSelector.ACCESS_STATIC) != 0) {
+            throw resolutionFailure(alias, "Verified alias is not an instance field.");
+        }
+        if ((selector.forbiddenAccessFlags() & (StaticSelector.ACCESS_STATIC | ACC_FINAL))
+                != (StaticSelector.ACCESS_STATIC | ACC_FINAL)) {
+            throw resolutionFailure(alias, "Verified instance field is not pinned writable.");
+        }
+        final Field field = resolveField(selector);
+        if (Modifier.isFinal(field.getModifiers())) {
+            throw resolutionFailure(alias, "Verified host field is final.");
+        }
+        return new VerifiedFieldHandle(selector, field, true);
+    }
+
+    /**
+     * Binds a verified static field for repeated reads.
+     *
+     * @param alias the verified field selector alias
+     * @return a read-only field handle bound to the resolved static field
+     * @throws VerifiedAccessException when the alias is unknown, is not a static field, or fails
+     *     class/type/access verification
+     */
+    public VerifiedFieldHandle bindStaticField(final String alias) {
+        final StaticSelector selector = fieldSelector(alias);
+        if ((selector.requiredAccessFlags() & StaticSelector.ACCESS_STATIC) == 0) {
+            throw resolutionFailure(alias, "Verified alias is not a static field.");
+        }
+        final Field field = resolveField(selector);
+        return new VerifiedFieldHandle(selector, field, false);
+    }
+
+    /**
+     * Binds a verified host class for repeated {@code isInstance} / {@code isExactInstance} checks.
+     *
+     * @param alias the verified class selector alias
+     * @return a class check handle bound to the resolved host class and attested classloader
+     * @throws VerifiedAccessException when the alias is unknown, is not a class, or fails
+     *     classloader attestation
+     */
+    public VerifiedClassCheck bindClass(final String alias) {
+        final StaticSelector selector = classSelector(alias);
+        final Class<?> owner = resolveOwnerClass(selector);
+        return new VerifiedClassCheck(selector, owner, hostClassLoader);
+    }
+
+    /**
      * Invokes a verified zero-argument static method once without allocating an argument array.
      *
      * @param alias the verified selector alias
@@ -1056,7 +1131,7 @@ public final class VerifiedMemberResolver {
 
     private VerifiedMethodCallSite bindResolved(final StaticSelector selector) {
         try {
-            final Class<?> owner = resolveOwnerClass(selector);
+            final Class<?> owner = resolveInvocationOwnerClass(selector);
             final MethodType type = resolveDescriptor(selector.descriptor());
             final Method method = declaredMethodFor(owner, selector, type);
             if (!method.getDeclaringClass().equals(owner)

@@ -46,7 +46,7 @@ import java.util.OptionalDouble;
  * {@link EditorTimelineProjections}; the host plumbing those projections write through lives in
  * {@link EditorTimelineAccessCore}.</p>
  */
-final class EditorAnimationTimelineAccess {
+final class EditorAnimationTimelineAccess implements AutoCloseable {
 
     private static final int MAX_TRACK_DEPTH = 64;
     private static final String PARAMETER_ATTRIBUTE_PREFIX = "live2dParam_";
@@ -74,6 +74,11 @@ final class EditorAnimationTimelineAccess {
         this.resolver = Objects.requireNonNull(resolver, "resolver");
         this.core = new EditorTimelineAccessCore(resolver, modelGuard, identity, model, authoringCoordinator);
         this.resourceAccess = new EditorAnimationResourceAccess(this.core);
+    }
+
+    @Override
+    public void close() {
+        core.close();
     }
 
     AnimationResourceTree resources(final Object animation) {

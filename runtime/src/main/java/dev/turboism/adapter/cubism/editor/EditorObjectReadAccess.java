@@ -54,7 +54,29 @@ import java.util.function.Supplier;
  * Glue read views live in {@link EditorDeformerAndGlueReadViews} and are reached through
  * {@link #deformers}, {@link #warpDeformers}, {@link #rotationDeformers}, and {@link #glues}.</p>
  */
-final class EditorObjectReadAccess {
+final class EditorObjectReadAccess implements AutoCloseable {
+    @Override
+    public void close() {
+        RuntimeException first = null;
+        try {
+            writes.close();
+        } catch (RuntimeException failure) {
+            first = failure;
+        }
+        try {
+            core.close();
+        } catch (RuntimeException failure) {
+            if (first == null) {
+                first = failure;
+            } else {
+                first.addSuppressed(failure);
+            }
+        }
+        if (first != null) {
+            throw first;
+        }
+    }
+
     static final String COLOR_COMPOSITION = "cubism.editor-model.art-mesh-source.color-composition";
 
     @FunctionalInterface

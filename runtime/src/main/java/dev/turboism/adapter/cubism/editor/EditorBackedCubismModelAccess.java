@@ -101,7 +101,8 @@ public final class EditorBackedCubismModelAccess
                 RuntimeSkinningProvider,
                 RuntimeModelTemplateProvider,
                 RuntimeDeformPathProvider,
-                dev.turboism.adapter.cubism.BorrowedModelRelease {
+                dev.turboism.adapter.cubism.BorrowedModelRelease,
+                AutoCloseable {
 
     private final VerifiedMemberResolver resolver;
     private final EditorModelGeneration modelGeneration;
@@ -157,6 +158,34 @@ public final class EditorBackedCubismModelAccess
 
     public EditorBackedCubismModelAccess(final VerifiedMemberResolver resolver, final String sessionIdentity) {
         this(resolver, sessionIdentity, null);
+    }
+
+    @Override
+    public void close() {
+        RuntimeException first = null;
+        for (final AutoCloseable resource : new AutoCloseable[] {
+            objectReadAccess, hierarchyEditAccess, documentReadAccess
+        }) {
+            try {
+                resource.close();
+            } catch (RuntimeException failure) {
+                if (first == null) {
+                    first = failure;
+                } else {
+                    first.addSuppressed(failure);
+                }
+            } catch (Exception failure) {
+                final RuntimeException wrapped = new IllegalStateException("Editor model access close failed", failure);
+                if (first == null) {
+                    first = wrapped;
+                } else {
+                    first.addSuppressed(wrapped);
+                }
+            }
+        }
+        if (first != null) {
+            throw first;
+        }
     }
 
     public EditorBackedCubismModelAccess(

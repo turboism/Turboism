@@ -1544,6 +1544,9 @@ final class VerifiedHostAdapterConnector implements HostAdapterConnector {
                     if (installedResourceOwner != null) {
                         first = closeCleanup(first, installedResourceOwner);
                     }
+                    if (modelAccess instanceof AutoCloseable closeableModelAccess) {
+                        first = closeCleanup(first, closeableModelAccess);
+                    }
                     if (core != null) {
                         first = closeCleanup(first, core);
                     }

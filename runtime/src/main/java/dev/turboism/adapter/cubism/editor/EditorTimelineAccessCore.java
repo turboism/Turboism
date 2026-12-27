@@ -24,13 +24,13 @@ import java.util.function.BooleanSupplier;
  * {@code beginEdit} → {@code SimpleUndo} snapshot → {@code GroupUndo.addEdit} → mutation →
  * {@code endEdit}.</p>
  */
-final class EditorTimelineAccessCore {
+final class EditorTimelineAccessCore implements AutoCloseable {
 
     private static final String SET_VALUE_CURVE_FAST_PATH_ALIAS = "cubism.editor-model.attr-f.set-value-curve";
     private static final String SCENE_DOCUMENT_CURRENT_EDIT_MODE =
             "cubism.editor-model.scene-document.current-edit-mode";
     private static final String SCENE_DOCUMENT_COMPLETE_PACK = "cubism.editor-model.scene-document.complete-pack";
-    private static final String EDIT_MODE_BASE_BEGIN = "cubism.editor-model.edit-mode-base.begin";
+    static final String EDIT_MODE_BASE_BEGIN = "cubism.editor-model.edit-mode-base.begin";
     private static final String EDIT_MODE_BASE_END = "cubism.editor-model.edit-mode-base.end";
     private static final String LAMBDA_UNDO_CREATE = "cubism.editor-model.lambda-undo.create";
     private static final String UNDO_ADD = "cubism.editor-model.undo.add";
@@ -61,6 +61,7 @@ final class EditorTimelineAccessCore {
     private final Object model;
     private final dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringTransactionCoordinator
             authoringCoordinator;
+    private EditorTimelineCallSites callSites;
 
     EditorTimelineAccessCore(
             final VerifiedMemberResolver resolver,
@@ -74,6 +75,21 @@ final class EditorTimelineAccessCore {
         this.identity = Objects.requireNonNull(identity, "identity");
         this.model = Objects.requireNonNull(model, "model");
         this.authoringCoordinator = authoringCoordinator;
+    }
+
+    synchronized EditorTimelineCallSites handles() {
+        if (callSites == null) {
+            callSites = EditorTimelineCallSites.bind(resolver);
+        }
+        return callSites;
+    }
+
+    @Override
+    public synchronized void close() {
+        if (callSites != null) {
+            callSites.close();
+            callSites = null;
+        }
     }
 
     void requireCurrent() {
@@ -114,15 +130,15 @@ final class EditorTimelineAccessCore {
     void setFloatKeyframeWithCurveType(
             final Object attribute, final int frame, final double value, final Object curveConstant) {
         if (setValueCurveFastPathAuthorized()) {
-            resolver.invoke(SET_VALUE_CURVE_FAST_PATH_ALIAS, attribute, frame, value, curveConstant);
+            handles().attrFSetValueCurve().invoke(attribute, frame, value, curveConstant);
             return;
         }
         final Object sequence = mutableSequence(attribute);
         if (sequence == null) {
             throw new IllegalStateException("Editor animation attribute sequence is not mutable.");
         }
-        resolver.invoke("cubism.editor-model.attr.set-value-auto", attribute, frame, value);
-        resolver.invoke("cubism.editor-model.mutable-sequence.set-curve-type", sequence, frame, curveConstant);
+        handles().attrSetValueAuto().invoke(attribute, frame, value);
+        handles().mutableSequenceSetCurveType().invoke(sequence, frame, curveConstant);
     }
 
     void requireWriteAuthorization() {
@@ -211,10 +227,10 @@ final class EditorTimelineAccessCore {
                 fileContent,
                 "Editor animation file content is invalid.");
         for (Object candidate : list(
-                resolver.invoke("cubism.editor-model.animation-file-content.scene-docs", fileContent),
+                handles().animationFileContentSceneDocs().invoke(fileContent),
                 "Editor animation scene documents")) {
-            if (resolver.isInstance("cubism.editor-model.scene-document.class", candidate)
-                    && resolver.invoke("cubism.editor-model.scene-document.scene-source", candidate) == sceneSource) {
+            if (handles().sceneDocumentClass().isInstance(candidate)
+                    && handles().sceneDocumentSceneSource().invoke(candidate) == sceneSource) {
                 return candidate;
             }
         }
@@ -228,14 +244,14 @@ final class EditorTimelineAccessCore {
                 fileContent,
                 "Editor animation file content is invalid.");
         final Object currentDoc =
-                resolver.invoke("cubism.editor-model.animation-file-content.current-scene-doc", fileContent);
-        if (currentDoc != null && resolver.isInstance("cubism.editor-model.scene-document.class", currentDoc)) {
+                handles().animationFileContentCurrentSceneDoc().invoke(fileContent);
+        if (currentDoc != null && handles().sceneDocumentClass().isInstance(currentDoc)) {
             return currentDoc;
         }
         for (Object candidate : list(
-                resolver.invoke("cubism.editor-model.animation-file-content.scene-docs", fileContent),
+                handles().animationFileContentSceneDocs().invoke(fileContent),
                 "Editor animation scene documents")) {
-            if (resolver.isInstance("cubism.editor-model.scene-document.class", candidate)) {
+            if (handles().sceneDocumentClass().isInstance(candidate)) {
                 return candidate;
             }
         }
@@ -289,10 +305,7 @@ final class EditorTimelineAccessCore {
         write(
                 sceneDocument,
                 label,
-                () -> resolver.invoke(
-                        "cubism.editor-model.scene-handler.basic-undo",
-                        resolver.construct("cubism.editor-model.scene-handler.create", sceneSource),
-                        label),
+                () -> handles().sceneHandlerBasicUndo().invoke(resolver.construct("cubism.editor-model.scene-handler.create", sceneSource), label),
                 mutation,
                 verifyApplied);
     }
@@ -322,35 +335,35 @@ final class EditorTimelineAccessCore {
         if (authoringCoordinator != null) {
             authoringCoordinator.requireNoAmbientTransaction("Animation timeline write: " + label);
         }
-        final Object editMode = resolver.invoke(SCENE_DOCUMENT_CURRENT_EDIT_MODE, sceneDocument);
+        final Object editMode = handles().sceneDocumentCurrentEditMode().invoke(sceneDocument);
         if (editMode == null) {
             throw unavailable("Editor animation scene edit mode is unavailable.");
         }
-        final Object completePack = resolver.invoke(SCENE_DOCUMENT_COMPLETE_PACK, sceneDocument);
-        final Object edit = resolver.invoke(EDIT_MODE_BASE_BEGIN, editMode, label);
+        final Object completePack = handles().sceneDocumentCompletePack().invoke(sceneDocument);
+        final Object edit = handles().editModeBaseBegin().invoke(editMode, label);
         boolean undoAdmitted = false;
         boolean completed = false;
         Throwable primaryFailure = null;
         try {
             final Object undo = undoFactory.get();
-            final Object accepted = resolver.invoke(UNDO_ADD, edit, undo, Boolean.TRUE);
+            final Object accepted = handles().undoAdd().invoke(edit, undo, Boolean.TRUE);
             if (!(accepted instanceof Boolean acceptedValue) || !acceptedValue) {
                 throw new IllegalStateException("Cubism rejected the animation timeline Undo entry.");
             }
             undoAdmitted = true;
             final Object listener = resolver.createFunctionalProxy(UNDO_LISTENER_CLASS, ignored -> {
-                resolver.invoke(COMPLETE_PACK_UPDATE_PROJECT, completePack);
-                resolver.invoke(COMPLETE_PACK_REPAINT_CANVAS, completePack, Boolean.TRUE);
+                handles().completePackUpdateProject().invoke(completePack);
+                handles().completePackRepaintCanvas().invoke(completePack, Boolean.TRUE);
                 return null;
             });
-            resolver.invoke(UNDO_ADD_LISTENER, undo, listener);
+            handles().undoAddListener().invoke(undo, listener);
             mutation.run();
             if (!verifyApplied.getAsBoolean()) {
                 throw new IllegalStateException("Animation timeline postcondition failed: " + label);
             }
-            resolver.invoke(COMPLETE_PACK_UPDATE_PROJECT, completePack);
-            resolver.invoke(COMPLETE_PACK_REPAINT_CANVAS, completePack, Boolean.TRUE);
-            resolver.invoke(SCENE_DOCUMENT_UPDATE_MODIFIED, sceneDocument);
+            handles().completePackUpdateProject().invoke(completePack);
+            handles().completePackRepaintCanvas().invoke(completePack, Boolean.TRUE);
+            handles().sceneDocumentUpdateModified().invoke(sceneDocument);
             completed = true;
         } catch (Throwable failure) {
             primaryFailure = failure;
@@ -384,22 +397,22 @@ final class EditorTimelineAccessCore {
         if (authoringCoordinator != null) {
             authoringCoordinator.requireNoAmbientTransaction("Animation timeline write: " + label);
         }
-        final Object editMode = resolver.invoke(SCENE_DOCUMENT_CURRENT_EDIT_MODE, sceneDocument);
+        final Object editMode = handles().sceneDocumentCurrentEditMode().invoke(sceneDocument);
         if (editMode == null) {
             throw unavailable("Editor animation scene edit mode is unavailable.");
         }
-        final Object completePack = resolver.invoke(SCENE_DOCUMENT_COMPLETE_PACK, sceneDocument);
-        final Object edit = resolver.invoke(EDIT_MODE_BASE_BEGIN, editMode, label);
+        final Object completePack = handles().sceneDocumentCompletePack().invoke(sceneDocument);
+        final Object edit = handles().editModeBaseBegin().invoke(editMode, label);
         boolean undoAdmitted = false;
         boolean completed = false;
         Throwable primaryFailure = null;
         try {
             final Object listener = resolver.createFunctionalProxy(UNDO_LISTENER_CLASS, ignored -> {
-                resolver.invoke(COMPLETE_PACK_UPDATE_PROJECT, completePack);
-                resolver.invoke(COMPLETE_PACK_REPAINT_CANVAS, completePack, Boolean.TRUE);
+                handles().completePackUpdateProject().invoke(completePack);
+                handles().completePackRepaintCanvas().invoke(completePack, Boolean.TRUE);
                 return null;
             });
-            final Object listenerAccepted = resolver.invoke(UNDO_ADD_LISTENER, edit, listener);
+            final Object listenerAccepted = handles().undoAddListener().invoke(edit, listener);
             if (!(listenerAccepted instanceof Boolean listenerValue) || !listenerValue) {
                 throw new IllegalStateException("Cubism rejected the animation timeline group Undo listener.");
             }
@@ -407,7 +420,7 @@ final class EditorTimelineAccessCore {
                 Objects.requireNonNull(undoTarget, "undoTarget");
                 final Object undo =
                         resolver.construct("cubism.editor-model.simple-undo.create", label, undoTarget, null);
-                final Object accepted = resolver.invoke(UNDO_ADD, edit, undo, Boolean.TRUE);
+                final Object accepted = handles().undoAdd().invoke(edit, undo, Boolean.TRUE);
                 if (!(accepted instanceof Boolean acceptedValue) || !acceptedValue) {
                     throw new IllegalStateException("Cubism rejected the animation timeline Undo entry.");
                 }
@@ -417,9 +430,9 @@ final class EditorTimelineAccessCore {
             if (!verifyApplied.getAsBoolean()) {
                 throw new IllegalStateException("Animation timeline postcondition failed: " + label);
             }
-            resolver.invoke(COMPLETE_PACK_UPDATE_PROJECT, completePack);
-            resolver.invoke(COMPLETE_PACK_REPAINT_CANVAS, completePack, Boolean.TRUE);
-            resolver.invoke(SCENE_DOCUMENT_UPDATE_MODIFIED, sceneDocument);
+            handles().completePackUpdateProject().invoke(completePack);
+            handles().completePackRepaintCanvas().invoke(completePack, Boolean.TRUE);
+            handles().sceneDocumentUpdateModified().invoke(sceneDocument);
             completed = true;
         } catch (Throwable failure) {
             primaryFailure = failure;
@@ -439,14 +452,14 @@ final class EditorTimelineAccessCore {
         Throwable cleanupFailure = null;
         if (!completed && undoAdmitted) {
             try {
-                resolver.invoke(UNDO_GROUP_UNDO, edit);
+                handles().undoGroupUndo().invoke(edit);
             } catch (Throwable rollbackFailure) {
                 // @containment-exempt: edit-mode end must run before rethrowing with fatal error prioritized
                 cleanupFailure = FatalErrors.mergeForCleanup(cleanupFailure, rollbackFailure);
             }
         }
         try {
-            resolver.invoke(EDIT_MODE_BASE_END, editMode, Boolean.valueOf(!completed), null);
+            handles().editModeBaseEnd().invoke(editMode, Boolean.valueOf(!completed), null);
         } catch (Throwable endFailure) {
             // @containment-exempt: cleanup failure merged with fatal error prioritized before rethrow
             cleanupFailure = FatalErrors.mergeForCleanup(cleanupFailure, endFailure);
@@ -472,31 +485,24 @@ final class EditorTimelineAccessCore {
     // ------------------------------------------------------------------
 
     Object mutableSequence(final Object attribute) {
-        final Object sequence = resolver.invoke("cubism.editor-model.attr-f.value-data", attribute);
-        return sequence != null && resolver.isInstance("cubism.editor-model.mutable-sequence.class", sequence)
+        final Object sequence = handles().attrFValueData().invoke(attribute);
+        return sequence != null && handles().mutableSequenceClass().isInstance(sequence)
                 ? sequence
                 : null;
     }
 
     List<Integer> keyframeFrames(final Object attribute) {
         return intArray(
-                resolver.invoke("cubism.editor-model.attr.key-frames", attribute),
+                handles().attrKeyFrames().invoke(attribute),
                 "Editor animation attribute keyframes");
     }
 
     Object curveTypeConstant(final AnimationCurveType curveType) {
-        return resolver.readStaticField(
-                switch (curveType) {
-                    case LINEAR -> "cubism.editor-model.curve-type.linear";
-                    case BEZIER -> "cubism.editor-model.curve-type.bezier";
-                    case SMOOTH -> "cubism.editor-model.curve-type.smooth";
-                    case STEP -> "cubism.editor-model.curve-type.step";
-                    case INVERSE_STEP -> "cubism.editor-model.curve-type.inverse-step";
-                });
+        return handles().curveTypeHandle(curveType).readStatic();
     }
 
     double scalarValue(final Object attribute, final int frame) {
-        final Object rawValue = resolver.invoke("cubism.editor-model.attr.value", attribute, frame);
+        final Object rawValue = handles().attrValue().invoke(attribute, frame);
         if (rawValue instanceof Number number) {
             return number.doubleValue();
         }
@@ -505,8 +511,8 @@ final class EditorTimelineAccessCore {
 
     Point2 point2Value(final Object rawVector, final String label) {
         requireInstance("cubism.editor-model.vector2.class", rawVector, label + " is invalid.");
-        final float x = floatValue(resolver.invoke("cubism.editor-model.vector2.x", rawVector), label + " X");
-        final float y = floatValue(resolver.invoke("cubism.editor-model.vector2.y", rawVector), label + " Y");
+        final float x = floatValue(handles().vector2X().invoke(rawVector), label + " X");
+        final float y = floatValue(handles().vector2Y().invoke(rawVector), label + " Y");
         return new Point2(x, y);
     }
 
@@ -516,11 +522,11 @@ final class EditorTimelineAccessCore {
     }
 
     float[] pointValueOf(final Object attribute, final int frame) {
-        final Object rawValue = resolver.invoke("cubism.editor-model.attr.value", attribute, frame);
-        if (resolver.isInstance("cubism.editor-model.vector2.class", rawValue)) {
+        final Object rawValue = handles().attrValue().invoke(attribute, frame);
+        if (handles().vector2Class().isInstance(rawValue)) {
             return new float[] {
-                floatValue(resolver.invoke("cubism.editor-model.vector2.x", rawValue), "Editor point X"),
-                floatValue(resolver.invoke("cubism.editor-model.vector2.y", rawValue), "Editor point Y")
+                floatValue(handles().vector2X().invoke(rawValue), "Editor point X"),
+                floatValue(handles().vector2Y().invoke(rawValue), "Editor point Y")
             };
         }
         throw unavailable("Editor animation keyframe point value is invalid.");
@@ -546,18 +552,18 @@ final class EditorTimelineAccessCore {
     }
 
     boolean sameInstance(final Object value, final String fieldAlias) {
-        return value != null && value == resolver.readStaticField(fieldAlias);
+        return value != null && value == handles().staticFieldHandle(fieldAlias).readStatic();
     }
 
     String guidValue(final Object rawGuid, final String label) {
         if (rawGuid == null) {
             throw unavailable(label + " is unavailable.");
         }
-        return text(resolver.invoke("cubism.editor-model.guid.value", rawGuid), label);
+        return text(handles().guidValue().invoke(rawGuid), label);
     }
 
     void requireInstance(final String classAlias, final Object value, final String message) {
-        if (!resolver.isInstance(classAlias, value)) {
+        if (!handles().classCheck(classAlias).isInstance(value)) {
             throw unavailable(message);
         }
     }

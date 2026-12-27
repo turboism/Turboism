@@ -1,0 +1,27 @@
+id: no-string-alias-dispatch-in-migrated-adapters
+language: Java
+severity: error
+message: Migrated hot-path editor adapters must dispatch through module-level prebound handle tables instead of per-call string-alias VerifiedMemberResolver methods (invoke, invokeStatic, readField, writeField, readStaticField, isInstance, isExactInstance).
+files:
+  - runtime/src/main/java/dev/turboism/adapter/cubism/editor/EditorObjectReadCore.java
+  - runtime/src/main/java/dev/turboism/adapter/cubism/editor/EditorObjectWriteAccess.java
+  - runtime/src/main/java/dev/turboism/adapter/cubism/editor/EditorObjectHierarchyEditAccess.java
+  - runtime/src/main/java/dev/turboism/adapter/cubism/editor/NativeParameterControllerBridge.java
+  - runtime/src/main/java/dev/turboism/adapter/cubism/editor/EditorTimelineAccessCore.java
+  - runtime/src/main/java/dev/turboism/adapter/cubism/editor/EditorTimelineProjections.java
+rule:
+  any:
+    - pattern: resolver.invoke($$$)
+    - pattern: $OBJ.resolver.invoke($$$)
+    - pattern: resolver.invokeStatic($$$)
+    - pattern: $OBJ.resolver.invokeStatic($$$)
+    - pattern: resolver.readField($$$)
+    - pattern: $OBJ.resolver.readField($$$)
+    - pattern: resolver.writeField($$$)
+    - pattern: $OBJ.resolver.writeField($$$)
+    - pattern: resolver.readStaticField($$$)
+    - pattern: $OBJ.resolver.readStaticField($$$)
+    - pattern: resolver.isInstance($$$)
+    - pattern: $OBJ.resolver.isInstance($$$)
+    - pattern: resolver.isExactInstance($$$)
+    - pattern: $OBJ.resolver.isExactInstance($$$)
