@@ -31,7 +31,15 @@ public final class PhysicsSettingsLifecycleEvents {
         }
     }
 
-    /** Consults the synchronous {@link PhysicsSettingsLifecycleEvent.BeforeVeto} state. */
+    /**
+     * Consults the synchronous {@link PhysicsSettingsLifecycleEvent.BeforeVeto} state.
+     *
+     * @param operation physics-settings operation kind
+     * @param modelIdentity active model identity
+     * @param groupCount number of physics groups
+     * @param settingFps target physics simulation FPS
+     * @return veto reason if cancelled, or empty if admitted
+     */
     public Optional<String> veto(
             final PhysicsSettingsLifecycleEvent.Operation operation,
             final String modelIdentity,
@@ -66,7 +74,14 @@ public final class PhysicsSettingsLifecycleEvents {
         }
     }
 
-    /** Announces synchronously that an admitted physics-settings update is starting. */
+    /**
+     * Announces synchronously that an admitted physics-settings update is starting.
+     *
+     * @param operation physics-settings operation kind
+     * @param modelIdentity active model identity
+     * @param groupCount number of physics groups
+     * @param settingFps target physics simulation FPS
+     */
     public void before(
             final PhysicsSettingsLifecycleEvent.Operation operation,
             final String modelIdentity,
@@ -79,7 +94,14 @@ public final class PhysicsSettingsLifecycleEvents {
                 settingFps));
     }
 
-    /** Announces asynchronously that a physics-settings update took effect. */
+    /**
+     * Announces asynchronously that a physics-settings update took effect.
+     *
+     * @param operation physics-settings operation kind
+     * @param modelIdentity active model identity
+     * @param groupCount number of physics groups
+     * @param settingFps target physics simulation FPS
+     */
     public void on(
             final PhysicsSettingsLifecycleEvent.Operation operation,
             final String modelIdentity,
@@ -92,7 +114,15 @@ public final class PhysicsSettingsLifecycleEvents {
                 settingFps));
     }
 
-    /** Announces asynchronously that a physics-settings update settled. */
+    /**
+     * Announces asynchronously that a physics-settings update settled.
+     *
+     * @param operation physics-settings operation kind
+     * @param modelIdentity active model identity
+     * @param groupCount number of physics groups
+     * @param settingFps target physics simulation FPS
+     * @param succeeded whether the update succeeded
+     */
     public void after(
             final PhysicsSettingsLifecycleEvent.Operation operation,
             final String modelIdentity,

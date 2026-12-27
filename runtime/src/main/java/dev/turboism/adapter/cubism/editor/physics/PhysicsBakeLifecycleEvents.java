@@ -31,7 +31,14 @@ public final class PhysicsBakeLifecycleEvents {
         }
     }
 
-    /** Consults the synchronous {@link PhysicsBakeLifecycleEvent.BeforeVeto} state. */
+    /**
+     * Consults the synchronous {@link PhysicsBakeLifecycleEvent.BeforeVeto} state.
+     *
+     * @param mode physics bake execution mode
+     * @param modelIdentity active model identity
+     * @param targetScene optional target scene identifier
+     * @return veto reason if cancelled, or empty if admitted
+     */
     public Optional<String> veto(
             final PhysicsBakeLifecycleEvent.Mode mode, final String modelIdentity, final Optional<String> targetScene) {
         Objects.requireNonNull(mode, "mode");
@@ -63,7 +70,13 @@ public final class PhysicsBakeLifecycleEvents {
         }
     }
 
-    /** Announces synchronously that an admitted physics bake is starting. */
+    /**
+     * Announces synchronously that an admitted physics bake is starting.
+     *
+     * @param mode physics bake execution mode
+     * @param modelIdentity active model identity
+     * @param targetScene optional target scene identifier
+     */
     public void before(
             final PhysicsBakeLifecycleEvent.Mode mode, final String modelIdentity, final Optional<String> targetScene) {
         publishSync(new PhysicsBakeLifecycleEvent.Before(
@@ -72,7 +85,15 @@ public final class PhysicsBakeLifecycleEvents {
                 Objects.requireNonNull(targetScene, "targetScene")));
     }
 
-    /** Announces asynchronously that a physics bake took effect. */
+    /**
+     * Announces asynchronously that a physics bake took effect.
+     *
+     * @param mode physics bake execution mode
+     * @param modelIdentity active model identity
+     * @param targetScene optional target scene identifier
+     * @param bakedParameterCount number of baked parameters
+     * @param totalKeyframesWritten total keyframes written
+     */
     public void on(
             final PhysicsBakeLifecycleEvent.Mode mode,
             final String modelIdentity,
@@ -87,7 +108,16 @@ public final class PhysicsBakeLifecycleEvents {
                 totalKeyframesWritten));
     }
 
-    /** Announces asynchronously that a physics bake settled. */
+    /**
+     * Announces asynchronously that a physics bake settled.
+     *
+     * @param mode physics bake execution mode
+     * @param modelIdentity active model identity
+     * @param targetScene optional target scene identifier
+     * @param succeeded whether the bake succeeded
+     * @param bakedParameterCount number of baked parameters
+     * @param totalKeyframesWritten total keyframes written
+     */
     public void after(
             final PhysicsBakeLifecycleEvent.Mode mode,
             final String modelIdentity,

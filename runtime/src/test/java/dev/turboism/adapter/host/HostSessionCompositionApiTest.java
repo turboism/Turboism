@@ -127,6 +127,8 @@ class HostSessionCompositionApiTest {
                         "textureAtlasAlgorithms():dev.turboism.adapter.cubism.textureatlas.RuntimeTextureAtlasLayoutAlgorithmRegistry",
                         "textureAtlasSelection():dev.turboism.adapter.cubism.textureatlas.TextureAtlasAutoLayoutSelection",
                         "textureAtlasAutoLayoutDispatch():java.util.function.BooleanSupplier",
+                        "modelObjectLifecycleEvents():dev.turboism.adapter.cubism.model.ModelObjectLifecycleEvents",
+                        "meshEditLifecycleEvents():dev.turboism.adapter.cubism.mesh.MeshEditLifecycleEvents",
                         "boundingBoxOverlayResolver():java.util.Optional",
                         "adapterAccess():dev.turboism.adapter.host.RuntimeHostAdapterAccess",
                         "objectContextMenuHandler():dev.turboism.ui.context.NativeObjectContextMenuBridge$Handler",

@@ -39,6 +39,11 @@ public final class AuthoringTransactionLifecycleEvents {
     /**
      * Consults the synchronous {@link AuthoringTransactionLifecycleEvent.BeforeVeto} state before
      * acquiring {@code editScopeGate}.
+     *
+     * @param kind authoring transaction kind
+     * @param pluginId initiating plugin identifier
+     * @param label transaction label
+     * @return veto reason if cancelled, or empty if admitted
      */
     public Optional<String> veto(
             final AuthoringTransactionLifecycleEvent.Kind kind, final String pluginId, final String label) {
@@ -71,7 +76,14 @@ public final class AuthoringTransactionLifecycleEvents {
         }
     }
 
-    /** Announces synchronously that an admitted authoring transaction has entered its scope. */
+    /**
+     * Announces synchronously that an admitted authoring transaction has entered its scope.
+     *
+     * @param kind authoring transaction kind
+     * @param pluginId initiating plugin identifier
+     * @param label transaction label
+     * @param transactionId assigned transaction identifier
+     */
     public void before(
             final AuthoringTransactionLifecycleEvent.Kind kind,
             final String pluginId,
@@ -84,7 +96,15 @@ public final class AuthoringTransactionLifecycleEvents {
                 Objects.requireNonNull(transactionId, "transactionId")));
     }
 
-    /** Announces asynchronously that an authoring transaction reached its outcome. */
+    /**
+     * Announces asynchronously that an authoring transaction reached its outcome.
+     *
+     * @param kind authoring transaction kind
+     * @param pluginId initiating plugin identifier
+     * @param label transaction label
+     * @param transactionId assigned transaction identifier
+     * @param outcome transaction outcome
+     */
     public void on(
             final AuthoringTransactionLifecycleEvent.Kind kind,
             final String pluginId,
@@ -99,7 +119,16 @@ public final class AuthoringTransactionLifecycleEvents {
                 Objects.requireNonNull(outcome, "outcome")));
     }
 
-    /** Announces asynchronously that an authoring transaction settled and released its scope. */
+    /**
+     * Announces asynchronously that an authoring transaction settled and released its scope.
+     *
+     * @param kind authoring transaction kind
+     * @param pluginId initiating plugin identifier
+     * @param label transaction label
+     * @param transactionId assigned transaction identifier
+     * @param outcome transaction outcome
+     * @param succeeded whether the transaction succeeded
+     */
     public void after(
             final AuthoringTransactionLifecycleEvent.Kind kind,
             final String pluginId,

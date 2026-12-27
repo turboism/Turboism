@@ -219,6 +219,16 @@ public final class NativePhysicsBakeBridge {
     /**
      * Runs a synchronous two-pass physics bake from a background thread, commits keyframes on the
      * EDT, and publishes {@link PhysicsBakeLifecycleEvent} states.
+     *
+     * @param resolver verified host member resolver
+     * @param modelGuard editor model guard
+     * @param authoringCoordinator authoring transaction coordinator
+     * @param identity active model identity
+     * @param modelSource host model source object
+     * @param model host model object
+     * @param request physics bake request
+     * @param lifecycleEvents lifecycle event publisher for this bake
+     * @return physics bake result
      */
     public static PhysicsSettings.PhysicsBakeResult bake(
             final VerifiedMemberResolver resolver,
@@ -374,6 +384,16 @@ public final class NativePhysicsBakeBridge {
     /**
      * Strictly event-driven asynchronous physics bake that publishes
      * {@link PhysicsBakeLifecycleEvent} states.
+     *
+     * @param resolver verified host member resolver
+     * @param modelGuard editor model guard
+     * @param authoringCoordinator authoring transaction coordinator
+     * @param identity active model identity
+     * @param modelSource host model source object
+     * @param model host model object
+     * @param request physics bake request
+     * @param lifecycleEvents lifecycle event publisher for this bake
+     * @return future completing with the physics bake result
      */
     public static CompletableFuture<PhysicsSettings.PhysicsBakeResult> bakeAsync(
             final VerifiedMemberResolver resolver,
@@ -447,6 +467,7 @@ public final class NativePhysicsBakeBridge {
                     () -> captureBakeSnapshotOnEdt(
                             resolver, modelGuard, authoringCoordinator, identity, modelSource, model, request));
         } catch (final Throwable stage1Failure) {
+            FatalErrors.rethrowIfFatal(stage1Failure);
             if (afterPublished.compareAndSet(false, true)) {
                 events.after(PhysicsBakeLifecycleEvent.Mode.ASYNC, identity, targetScene, false, 0, 0);
             }

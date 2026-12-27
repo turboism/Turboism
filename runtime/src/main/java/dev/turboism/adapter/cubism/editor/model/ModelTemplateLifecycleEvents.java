@@ -31,7 +31,13 @@ public final class ModelTemplateLifecycleEvents {
         }
     }
 
-    /** Consults the synchronous {@link ModelTemplateLifecycleEvent.BeforeVeto} state. */
+    /**
+     * Consults the synchronous {@link ModelTemplateLifecycleEvent.BeforeVeto} state.
+     *
+     * @param operation model-template operation kind
+     * @param templateId target template identifier
+     * @return veto reason if cancelled, or empty if admitted
+     */
     public Optional<String> veto(final ModelTemplateLifecycleEvent.Operation operation, final String templateId) {
         Objects.requireNonNull(operation, "operation");
         Objects.requireNonNull(templateId, "templateId");
@@ -61,19 +67,35 @@ public final class ModelTemplateLifecycleEvents {
         }
     }
 
-    /** Announces synchronously that an admitted model-template operation is starting. */
+    /**
+     * Announces synchronously that an admitted model-template operation is starting.
+     *
+     * @param operation model-template operation kind
+     * @param templateId target template identifier
+     */
     public void before(final ModelTemplateLifecycleEvent.Operation operation, final String templateId) {
         publishSync(new ModelTemplateLifecycleEvent.Before(
                 Objects.requireNonNull(operation, "operation"), Objects.requireNonNull(templateId, "templateId")));
     }
 
-    /** Announces asynchronously that a model-template operation took effect. */
+    /**
+     * Announces asynchronously that a model-template operation took effect.
+     *
+     * @param operation model-template operation kind
+     * @param templateId target template identifier
+     */
     public void on(final ModelTemplateLifecycleEvent.Operation operation, final String templateId) {
         publish(new ModelTemplateLifecycleEvent.On(
                 Objects.requireNonNull(operation, "operation"), Objects.requireNonNull(templateId, "templateId")));
     }
 
-    /** Announces asynchronously that a model-template operation settled. */
+    /**
+     * Announces asynchronously that a model-template operation settled.
+     *
+     * @param operation model-template operation kind
+     * @param templateId target template identifier
+     * @param succeeded whether the operation succeeded
+     */
     public void after(
             final ModelTemplateLifecycleEvent.Operation operation, final String templateId, final boolean succeeded) {
         publish(new ModelTemplateLifecycleEvent.After(

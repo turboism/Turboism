@@ -54,6 +54,14 @@ public final class RuntimeModelObjectService implements ModelObjectService {
         this(modelAccess, permissions, activeScope, new ModelObjectLifecycleEvents());
     }
 
+    /**
+     * Creates a model-object service with an explicit lifecycle event publisher.
+     *
+     * @param modelAccess backing Cubism model access
+     * @param permissions permission checker for model-object operations
+     * @param activeScope supplier indicating whether the plugin scope is active
+     * @param lifecycleEvents lifecycle event publisher for model-object mutations
+     */
     public RuntimeModelObjectService(
             final CubismModelAccess modelAccess,
             final PermissionChecker permissions,

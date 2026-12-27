@@ -32,7 +32,15 @@ public final class PsdTextureReplaceLifecycleEvents {
         }
     }
 
-    /** Consults the synchronous {@link PsdTextureReplaceLifecycleEvent.BeforeVeto} state. */
+    /**
+     * Consults the synchronous {@link PsdTextureReplaceLifecycleEvent.BeforeVeto} state.
+     *
+     * @param operation PSD texture replace operation kind
+     * @param modelIdentity active model identity
+     * @param targetRawImage target raw image identifier
+     * @param sourceFileName staged PSD file name
+     * @return veto reason if cancelled, or empty if admitted
+     */
     public Optional<String> veto(
             final PsdTextureReplaceLifecycleEvent.Operation operation,
             final String modelIdentity,
@@ -69,7 +77,14 @@ public final class PsdTextureReplaceLifecycleEvents {
         }
     }
 
-    /** Announces synchronously that an admitted PSD texture replacement is starting. */
+    /**
+     * Announces synchronously that an admitted PSD texture replacement is starting.
+     *
+     * @param operation PSD texture replace operation kind
+     * @param modelIdentity active model identity
+     * @param targetRawImage target raw image identifier
+     * @param sourceFileName staged PSD file name
+     */
     public void before(
             final PsdTextureReplaceLifecycleEvent.Operation operation,
             final String modelIdentity,
@@ -82,7 +97,15 @@ public final class PsdTextureReplaceLifecycleEvents {
                 Objects.requireNonNull(sourceFileName, "sourceFileName")));
     }
 
-    /** Announces asynchronously that a PSD texture replacement took effect. */
+    /**
+     * Announces asynchronously that a PSD texture replacement took effect.
+     *
+     * @param operation PSD texture replace operation kind
+     * @param modelIdentity active model identity
+     * @param targetRawImage target raw image identifier
+     * @param sourceFileName staged PSD file name
+     * @param replacedRawImage optional replaced raw image identifier
+     */
     public void on(
             final PsdTextureReplaceLifecycleEvent.Operation operation,
             final String modelIdentity,
@@ -97,7 +120,16 @@ public final class PsdTextureReplaceLifecycleEvents {
                 Objects.requireNonNull(replacedRawImage, "replacedRawImage")));
     }
 
-    /** Announces asynchronously that a PSD texture replacement settled. */
+    /**
+     * Announces asynchronously that a PSD texture replacement settled.
+     *
+     * @param operation PSD texture replace operation kind
+     * @param modelIdentity active model identity
+     * @param targetRawImage target raw image identifier
+     * @param sourceFileName staged PSD file name
+     * @param succeeded whether the replacement succeeded
+     * @param statusCode settlement status code
+     */
     public void after(
             final PsdTextureReplaceLifecycleEvent.Operation operation,
             final String modelIdentity,

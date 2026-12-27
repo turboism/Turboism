@@ -38,6 +38,14 @@ public final class ModelObjectLifecycleEvents {
     /**
      * Consults the synchronous {@link ModelObjectLifecycleEvent.BeforeVeto} state for one pending
      * model-object structural mutation.
+     *
+     * @param operation model-object operation kind
+     * @param kind model object kind
+     * @param target optional target model object reference
+     * @param parent optional parent model object reference
+     * @param deletePolicy optional delete policy
+     * @param requestedName optional requested object name
+     * @return veto reason if cancelled, or empty if admitted
      */
     public Optional<String> veto(
             final ModelObjectLifecycleEvent.Operation operation,
@@ -79,7 +87,16 @@ public final class ModelObjectLifecycleEvents {
         }
     }
 
-    /** Announces synchronously that an admitted model-object operation is starting. */
+    /**
+     * Announces synchronously that an admitted model-object operation is starting.
+     *
+     * @param operation model-object operation kind
+     * @param kind model object kind
+     * @param target optional target model object reference
+     * @param parent optional parent model object reference
+     * @param deletePolicy optional delete policy
+     * @param requestedName optional requested object name
+     */
     public void before(
             final ModelObjectLifecycleEvent.Operation operation,
             final ModelObjectKind kind,
@@ -96,7 +113,16 @@ public final class ModelObjectLifecycleEvents {
                 Objects.requireNonNull(requestedName, "requestedName")));
     }
 
-    /** Announces asynchronously that a model-object operation took effect. */
+    /**
+     * Announces asynchronously that a model-object operation took effect.
+     *
+     * @param operation model-object operation kind
+     * @param kind model object kind
+     * @param target optional target model object reference
+     * @param parent optional parent model object reference
+     * @param deletePolicy optional delete policy
+     * @param resultSummary optional summary of the operation result
+     */
     public void on(
             final ModelObjectLifecycleEvent.Operation operation,
             final ModelObjectKind kind,
@@ -113,7 +139,17 @@ public final class ModelObjectLifecycleEvents {
                 Objects.requireNonNull(resultSummary, "resultSummary")));
     }
 
-    /** Announces asynchronously that a model-object operation settled. */
+    /**
+     * Announces asynchronously that a model-object operation settled.
+     *
+     * @param operation model-object operation kind
+     * @param kind model object kind
+     * @param target optional target model object reference
+     * @param parent optional parent model object reference
+     * @param deletePolicy optional delete policy
+     * @param succeeded whether the operation succeeded
+     * @param resultSummary optional summary of the operation result
+     */
     public void after(
             final ModelObjectLifecycleEvent.Operation operation,
             final ModelObjectKind kind,
