@@ -907,9 +907,7 @@ class PythonEventSubscriptionTest(unittest.TestCase):
     def test_bridge_connection_parses_hello_ack_capabilities_and_defaults_empty(self) -> None:
         import io
 
-        conn = RT.BridgeConnection(
-            io.BufferedReader(io.BytesIO()), io.BufferedWriter(io.BytesIO())
-        )
+        conn = RT.BridgeConnection(io.BufferedReader(io.BytesIO()), io.BufferedWriter(io.BytesIO()))
         self.assertFalse(conn.has_capability("event_bus.subscribe_descriptor"))
 
         conn._set_capabilities(None)

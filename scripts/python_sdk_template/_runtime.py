@@ -2974,9 +2974,7 @@ class BridgeConnection:
         """Parse and cache optional host bridge capabilities from ``HELLO_ACK``."""
         if isinstance(raw_capabilities, (list, tuple, set, frozenset)):
             parsed = frozenset(
-                item.strip()
-                for item in raw_capabilities
-                if isinstance(item, str) and item.strip()
+                item.strip() for item in raw_capabilities if isinstance(item, str) and item.strip()
             )
         else:
             parsed = frozenset()

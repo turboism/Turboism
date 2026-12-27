@@ -3941,9 +3941,9 @@ class BridgeWireContractCompatibilityTest(unittest.TestCase):
         additive = json.loads(json.dumps(baseline))
         additive["capabilities"].append("event_bus.batch_subscribe")
         additive["protocol"]["max_version"] = 4
-        additive["synthetic_overloads"]["dev.turboism.sdk.event.EventBus"][
-            "subscribeDescriptor"
-        ]["payload_fields"]["optional"].append("debounceMs")
+        additive["synthetic_overloads"]["dev.turboism.sdk.event.EventBus"]["subscribeDescriptor"][
+            "payload_fields"
+        ]["optional"].append("debounceMs")
         self.assertEqual(check_bridge_wire_compatibility(baseline, additive), [])
 
         # Breaking change: remove wire tag, remove capability, rename payload field, shrink protocol

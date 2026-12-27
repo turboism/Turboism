@@ -136,9 +136,7 @@ def parse_bridge_contract(raw: str | dict[str, Any]) -> dict[str, Any]:
         parsed_members: dict[str, dict[str, Any]] = {}
         for member, spec in sorted(members.items()):
             if not isinstance(member, str) or not member.strip() or not isinstance(spec, dict):
-                raise BridgeContractError(
-                    f"Invalid synthetic overload spec for {owner}#{member}."
-                )
+                raise BridgeContractError(f"Invalid synthetic overload spec for {owner}#{member}.")
             arities = _require_int_list(
                 spec.get("arities"), f"synthetic_overloads.{owner}.{member}.arities"
             )
@@ -160,7 +158,9 @@ def parse_bridge_contract(raw: str | dict[str, Any]) -> dict[str, Any]:
                     f"Overlapping required/optional payload_fields for {owner}#{member}."
                 )
             capability = spec.get("capability")
-            if capability is not None and (not isinstance(capability, str) or not capability.strip()):
+            if capability is not None and (
+                not isinstance(capability, str) or not capability.strip()
+            ):
                 raise BridgeContractError(
                     f"Invalid capability for synthetic overload {owner}#{member}: {capability!r}."
                 )
@@ -210,7 +210,11 @@ def _const_str(node: ast.AST | None) -> str | None:
 
 
 def _const_int(node: ast.AST | None) -> int | None:
-    if isinstance(node, ast.Constant) and isinstance(node.value, int) and not isinstance(node.value, bool):
+    if (
+        isinstance(node, ast.Constant)
+        and isinstance(node.value, int)
+        and not isinstance(node.value, bool)
+    ):
         return node.value
     return None
 
@@ -243,7 +247,11 @@ def extract_python_bridge_facts(runtime_source: str) -> dict[str, Any]:
     for node in tree.body:
         target_name: str | None = None
         value_node: ast.expr | None = None
-        if isinstance(node, ast.Assign) and len(node.targets) == 1 and isinstance(node.targets[0], ast.Name):
+        if (
+            isinstance(node, ast.Assign)
+            and len(node.targets) == 1
+            and isinstance(node.targets[0], ast.Name)
+        ):
             target_name = node.targets[0].id
             value_node = node.value
         elif isinstance(node, ast.AnnAssign) and isinstance(node.target, ast.Name):

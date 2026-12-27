@@ -581,9 +581,7 @@ def cmd_check(args: argparse.Namespace) -> int:
             host_manager_path = repo_root / PYTHON_HOST_MANAGER_REL
             gateway_path = repo_root / PYTHON_GATEWAY_SESSION_REL
             missing_sources = [
-                str(p)
-                for p in (runtime_path, host_manager_path, gateway_path)
-                if not p.is_file()
+                str(p) for p in (runtime_path, host_manager_path, gateway_path) if not p.is_file()
             ]
             if missing_sources:
                 all_failures.append(

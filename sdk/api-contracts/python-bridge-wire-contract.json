@@ -1,35 +1,13 @@
 {
-  "capabilities": [
-    "event_bus.subscribe_descriptor"
-  ],
+  "capabilities": [ "event_bus.subscribe_descriptor" ],
   "format": "turboism.python-bridge-wire-contract",
   "handshake": {
     "hello_ack_fields": {
-      "optional": [
-        "capabilities"
-      ],
-      "required": [
-        "syncRequired",
-        "t",
-        "v"
-      ]
+      "optional": [ "capabilities" ],
+      "required": [ "syncRequired", "t", "v" ]
     },
-    "hello_fields": [
-      "maxV",
-      "minV",
-      "np",
-      "osBackend",
-      "osConfined",
-      "py",
-      "t",
-      "tableHash",
-      "tok",
-      "v"
-    ],
-    "sync_table_fields": [
-      "keys",
-      "t"
-    ]
+    "hello_fields": [ "maxV", "minV", "np", "osBackend", "osConfined", "py", "t", "tableHash", "tok", "v" ],
+    "sync_table_fields": [ "keys", "t" ]
   },
   "protocol": {
     "hello_ack_min_version": 3,
@@ -37,76 +15,37 @@
     "max_version": 3,
     "min_version": 2
   },
-  "reserved_wire_tags": [
-    "$arr",
-    "$cb",
-    "$cbm",
-    "$cls",
-    "$e",
-    "$err",
-    "$fut",
-    "$h",
-    "$map",
-    "$p",
-    "$r",
-    "$shm",
-    "$stream",
-    "$t",
-    "$tx_ref"
-  ],
+  "reserved_wire_tags": [ "$arr", "$cb", "$cbm", "$cls", "$e", "$err", "$fut", "$h", "$map", "$p", "$r", "$shm", "$stream", "$t", "$tx_ref" ],
   "schema_version": 1,
   "synthetic_overloads": {
     "dev.turboism.sdk.event.EventBus": {
       "publishCustom": {
-        "arities": [
-          2
-        ],
+        "arities": [ 2 ],
         "payload_fields": {
-          "optional": [],
-          "required": []
+          "optional": [ ],
+          "required": [ ]
         }
       },
       "subscribe": {
-        "arities": [
-          2,
-          3,
-          4
-        ],
+        "arities": [ 2, 3, 4 ],
         "payload_fields": {
-          "optional": [],
-          "required": []
+          "optional": [ ],
+          "required": [ ]
         }
       },
       "subscribeCustom": {
-        "arities": [
-          3,
-          4,
-          5
-        ],
+        "arities": [ 3, 4, 5 ],
         "payload_fields": {
-          "optional": [],
-          "required": []
+          "optional": [ ],
+          "required": [ ]
         }
       },
       "subscribeDescriptor": {
-        "arities": [
-          1
-        ],
+        "arities": [ 1 ],
         "capability": "event_bus.subscribe_descriptor",
         "payload_fields": {
-          "optional": [
-            "eventId",
-            "eventType",
-            "failureBoundary",
-            "providerId"
-          ],
-          "required": [
-            "listener",
-            "noFailureInterception",
-            "priority",
-            "signature",
-            "threadAffinity"
-          ]
+          "optional": [ "eventId", "eventType", "failureBoundary", "providerId" ],
+          "required": [ "listener", "noFailureInterception", "priority", "signature", "threadAffinity" ]
         }
       }
     }
