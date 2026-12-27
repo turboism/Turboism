@@ -321,7 +321,8 @@ public final class EditorCommandExtendedVerificationManifest {
             "cubism.editor-command.extended.form.get-all-point-ref",
             "cubism.editor-command.extended.point-ref.get-pos",
             "cubism.editor-command.extended.vector2.get-x",
-            "cubism.editor-command.extended.vector2.get-y");
+            "cubism.editor-command.extended.vector2.get-y",
+            "cubism.editor-command.extended.model-source.update-instances");
     /** Version-gated selector aliases for AutoYure (Cubism 5.1.00+). */
     public static final Set<String> AUTO_YURE_ALIASES = Set.of(
             "cubism.editor-command.extended.auto-yure-config",
@@ -337,8 +338,7 @@ public final class EditorCommandExtendedVerificationManifest {
             "cubism.editor-command.extended.auto-yure-extension.add-config",
             "cubism.editor-command.extended.auto-yure-extension.get-config",
             "cubism.editor-command.extended.controllable.get-extensions",
-            "cubism.editor-command.extended.controllable.add-extension",
-            "cubism.editor-command.extended.model-source.update-instances");
+            "cubism.editor-command.extended.controllable.add-extension");
     /** Version-gated selector aliases for MultiPasteShape dialog toggle (Cubism 5.2.00+). */
     public static final Set<String> MULTI_PASTE_SHAPE_ALIASES = Set.of(
             "cubism.editor-command.extended.multi-paste-shape.instance",
