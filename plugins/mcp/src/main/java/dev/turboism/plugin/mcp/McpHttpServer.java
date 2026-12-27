@@ -605,6 +605,10 @@ final class McpHttpServer implements AutoCloseable {
             List<Consumer<String>> sessionCleanups,
             List<Registration> eventRegistrations) {}
 
+    static McpToolCatalog productionToolCatalog(final Dependencies dependencies) {
+        return buildGraph(Objects.requireNonNull(dependencies, "dependencies")).tools();
+    }
+
     private static GraphParts buildGraph(final Dependencies checked) {
         final PluginLogger logger = checked.logger();
         final McpExecutionBridge execution = new McpExecutionBridge(checked.uiScheduler());
@@ -742,7 +746,10 @@ final class McpHttpServer implements AutoCloseable {
         final McpDraftStore drafts = new McpDraftStore();
         final List<Registration> eventRegistrations = List.of(
                 checked.eventBus().subscribe(HistoryLifecycleEvent.class, drafts::onHistoryLifecycle),
-                checked.eventBus().subscribe(ProjectDocumentLifecycleEvent.class, drafts::onProjectDocumentLifecycle));
+                checked.eventBus().subscribe(ProjectDocumentLifecycleEvent.class, drafts::onProjectDocumentLifecycle),
+                checked.eventBus()
+                        .subscribe(
+                                ProjectDocumentLifecycleEvent.After.class, spatialSummary::onProjectDocumentLifecycle));
         final AuthoringTransactionService authoringTransactions = optionalAuthoringTransactions(checked.cubism());
         final McpToolCatalog tools = McpTransactionDomain.attach(
                 McpToolCatalog.combine(

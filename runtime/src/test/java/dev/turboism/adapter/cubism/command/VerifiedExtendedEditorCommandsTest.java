@@ -24,11 +24,14 @@ import dev.turboism.sdk.cubism.command.EditorCommand;
 import dev.turboism.sdk.cubism.command.EditorCommandResult;
 import dev.turboism.sdk.cubism.command.EditorConvertIdModelRequest;
 import dev.turboism.sdk.cubism.command.EditorCreateYureRequest;
+import dev.turboism.sdk.cubism.command.EditorDeformerValidationResult;
 import dev.turboism.sdk.cubism.command.EditorDisplayMultiPasteShapeDialogRequest;
 import dev.turboism.sdk.cubism.command.EditorModelingStatisticsRequest;
+import dev.turboism.sdk.cubism.command.EditorModelingStatisticsResult;
 import dev.turboism.sdk.cubism.command.EditorMorphTargetConstraintEditRequest;
 import dev.turboism.sdk.cubism.command.EditorParameterBookmarkSettingRequest;
 import dev.turboism.sdk.cubism.command.EditorParameterGroupSettingRequest;
+import dev.turboism.sdk.cubism.command.EditorParameterMappingValidationResult;
 import dev.turboism.sdk.cubism.command.EditorParameterSettingRequest;
 import dev.turboism.sdk.cubism.command.EditorParameterizedRequest;
 import dev.turboism.sdk.cubism.command.EditorPasteBlendSettingRequest;
@@ -39,6 +42,15 @@ import dev.turboism.sdk.cubism.command.EditorValidateParameterMappingDialogReque
 import dev.turboism.sdk.cubism.event.CubismOperationEvent;
 import dev.turboism.sdk.cubism.event.CubismOperationLifecycleEvent;
 import dev.turboism.sdk.cubism.event.CubismOperationOrigin;
+import dev.turboism.sdk.cubism.id.DeformerId;
+import dev.turboism.sdk.cubism.id.ParameterId;
+import dev.turboism.sdk.cubism.model.AutoYure;
+import dev.turboism.sdk.cubism.model.CubismModel;
+import dev.turboism.sdk.cubism.model.DeformerValidationReport;
+import dev.turboism.sdk.cubism.model.ModelStatistics;
+import dev.turboism.sdk.cubism.model.ParameterMappingReport;
+import dev.turboism.sdk.cubism.model.YureDeformConfig;
+import dev.turboism.sdk.cubism.model.YureRootDirection;
 import dev.turboism.test.Stubs;
 import dev.turboism.testkit.RuntimeTestKit;
 import java.nio.file.Files;
@@ -311,6 +323,21 @@ final class VerifiedExtendedEditorCommandsTest {
         assertEquals("ParamAngleZ", host.parameters.get(0).name(), "index 0 must never be rewritten");
         assertEquals(1, host.lastModified, "a successful write must mark the document dirty");
         assertFalse(host.editing, "a successful write must close the edit transaction");
+        assertTrue(
+                host.lastAdmittedUndoTargets().contains(host.parameters.get(1)),
+                "OPEN_PARAMETER_SETTING must admit native SimpleUndo for CParameterSource");
+
+        // Explicit Undo/Redo verifies SimpleUndo actually restores CParameterSource without magical host snapshots.
+        host.undo();
+        assertEquals("ParamAngleX", host.parameters.get(1).name());
+        assertFalse(host.parameters.get(1).repeat());
+        // Re-apply so subsequent assertions see the edited state.
+        assertEquals(
+                EditorCommandResult.Status.EXECUTED,
+                execute(
+                                executor,
+                                new EditorParameterSettingRequest("ParamAngleX", "Angle X", -30.0f, 0.0f, 30.0f, true))
+                        .status());
 
         final EditorCommandResult unknown = execute(
                 executor, new EditorParameterSettingRequest("ParamUnknown", "Angle Y", -10.0f, 0.0f, 10.0f, false));
@@ -353,6 +380,18 @@ final class VerifiedExtendedEditorCommandsTest {
         assertEquals("Brows", host.groups.get(1).name());
         assertEquals("Brow parameters", host.groups.get(1).description());
         assertEquals("Eyes", host.groups.get(0).name(), "index 0 must never be rewritten");
+        assertTrue(
+                host.lastAdmittedUndoTargets().contains(host.groups.get(1)),
+                "OPEN_PARAMETER_GROUP_SETTING must admit native SimpleUndo for CParameterGroup");
+
+        // Explicit Undo verifies native SimpleUndo restores CParameterGroup.
+        final EditorCommandResult renamed = execute(
+                executor, new EditorParameterGroupSettingRequest("ParamGroup2", "BrowsRenamed", "Updated desc"));
+        assertEquals(EditorCommandResult.Status.EXECUTED, renamed.status());
+        assertEquals("BrowsRenamed", host.groups.get(1).name());
+        host.undo();
+        assertEquals("Brows", host.groups.get(1).name());
+        assertEquals("Brow parameters", host.groups.get(1).description());
 
         final EditorCommandResult unknown =
                 execute(executor, new EditorParameterGroupSettingRequest("ParamGroup9", "Ears", ""));
@@ -392,6 +431,9 @@ final class VerifiedExtendedEditorCommandsTest {
         assertEquals("ParamMorph", host.constraints.get(0).morphTargetId());
         assertEquals("ParamAngleX", host.constraints.get(0).constraintId());
         assertEquals(0.5f, host.constraints.get(0).key());
+        assertTrue(
+                host.lastAdmittedUndoTargets().stream().anyMatch(FakeConstraintSet.class::isInstance),
+                "SHOW_MORPH_TARGET_CONSTRAINT_EDIT_DIALOG must admit native SimpleUndo for constraint set");
 
         assertEquals(
                 EditorCommandResult.Status.EXECUTED,
@@ -481,36 +523,179 @@ final class VerifiedExtendedEditorCommandsTest {
     }
 
     @Test
-    void convertIdModelReadsTheSingletonFieldAndInvokesTheInstanceMethod() {
+    void convertIdModelConvertsParameterAndPartIdsHeadlesslyInSingleUndoAndRollsBackOnFailure() {
         final FakeHost host = new FakeHost();
         final VerifiedValidationAndToolsCommandExecutor executor = host.validationAndToolsExecutor();
 
         assertEquals(
                 EditorCommandResult.Status.EXECUTED,
                 execute(executor, new EditorConvertIdModelRequest()).status());
-        assertEquals(1, host.conversions, "the converter instance method must be invoked once");
+        assertEquals("ParamAngleZ_v3", host.parameters.get(0).getId().getIdString());
+        assertEquals("PartBody_v3", host.parts.get(0).getId().getIdString());
+        assertEquals(1, host.undoPosition);
+        assertEquals(1, host.lastModified);
+        assertFalse(host.editing);
 
-        FakeIdConverter.a = null;
+        // Mid-edit failure restores original IDs and rolls back the Undo group.
+        host.parameters.get(0).setId(new FakeParameterId("ParamAngleZ"));
+        host.parts.get(0).setId(new FakePartId("PartBody"));
+        host.failOnPartIdWrite = true;
+        assertThrows(VerifiedAccessException.class, () -> executor.execute(new EditorConvertIdModelRequest(), null));
+        host.failOnPartIdWrite = false;
+        assertEquals("ParamAngleZ", host.parameters.get(0).getId().getIdString());
+        assertEquals("PartBody", host.parts.get(0).getId().getIdString());
+        assertEquals(1, host.undoPosition);
+        assertFalse(host.editing);
+
+        FakeIdConverterEngine.INSTANCE = null;
         try {
             assertEquals(
                     EditorCommandResult.Status.INVALID_STATE,
                     execute(executor, new EditorConvertIdModelRequest()).status(),
-                    "a missing host singleton must fail closed instead of invoking a static method");
+                    "a missing host ID converter singleton must fail closed");
         } finally {
-            FakeIdConverter.a = new FakeIdConverter();
+            FakeIdConverterEngine.INSTANCE = new FakeIdConverterEngine();
         }
     }
 
     @Test
-    void modelingStatisticsFailsClosedWithoutAVerifiedHolderChain() {
+    void modelingStatisticsComputesStructuredStatisticsHeadlesslyWithoutOpeningPalette() {
         final FakeHost host = new FakeHost();
         final VerifiedValidationAndToolsCommandExecutor executor = host.validationAndToolsExecutor();
 
+        final EditorModelingStatisticsResult result =
+                executor.executeModelingStatistics(new EditorModelingStatisticsRequest(true));
+        assertEquals(EditorCommandResult.Status.EXECUTED, result.commandResult().status());
+        assertTrue(result.statistics().isPresent());
+        assertEquals(3, result.statistics().get().parameterCount());
+        assertEquals(1, result.statistics().get().partCount());
+        assertEquals(0, host.statisticsWrites, "must compute statistics headlessly without mutating palette UI");
+
+        host.activeModel = null;
+        final EditorModelingStatisticsResult noModel =
+                executor.executeModelingStatistics(new EditorModelingStatisticsRequest(true));
+        assertEquals(
+                EditorCommandResult.Status.INVALID_STATE,
+                noModel.commandResult().status());
+        assertTrue(noModel.statistics().isEmpty());
+    }
+
+    @Test
+    void validateDeformerAndParameterMappingDialogsReturnStructuredReportsHeadlessly() {
+        final FakeHost host = new FakeHost();
+        final VerifiedValidationAndToolsCommandExecutor executor = host.validationAndToolsExecutor();
+
+        final EditorDeformerValidationResult deformerResult =
+                executor.executeDeformerValidation(new EditorValidateDeformerDialogRequest());
+        assertEquals(
+                EditorCommandResult.Status.EXECUTED,
+                deformerResult.commandResult().status());
+        assertTrue(deformerResult.report().isPresent());
+        assertTrue(deformerResult.report().get().isValid());
+
+        final EditorParameterMappingValidationResult mappingResult =
+                executor.executeParameterMappingValidation(new EditorValidateParameterMappingDialogRequest());
+        assertEquals(
+                EditorCommandResult.Status.EXECUTED,
+                mappingResult.commandResult().status());
+        assertTrue(mappingResult.report().isPresent());
+        assertTrue(mappingResult.report().get().isValid());
+
+        host.activeModel = null;
+        assertEquals(
+                EditorCommandResult.Status.INVALID_STATE,
+                executor.executeDeformerValidation(new EditorValidateDeformerDialogRequest())
+                        .commandResult()
+                        .status());
+        assertEquals(
+                EditorCommandResult.Status.INVALID_STATE,
+                executor.executeParameterMappingValidation(new EditorValidateParameterMappingDialogRequest())
+                        .commandResult()
+                        .status());
+    }
+
+    @Test
+    void showViewerReorganizesTrackCursorSettingsHeadlesslyAndGuardsViewerLaunch() {
+        final FakeHost host = new FakeHost();
+        host.headless = true;
+        final VerifiedValidationAndToolsCommandExecutor executor = host.validationAndToolsExecutor();
+
+        // Explicit reorganizeTrackCursorSettings=true works headlessly via CViewerSetting.
+        assertEquals(
+                EditorCommandResult.Status.EXECUTED,
+                execute(executor, new EditorShowViewerRequest(true)).status());
+        assertEquals(1, host.reorganizeCalls);
+        assertEquals(0, host.showViewerLaunches);
+
+        // Explicit reorganizeTrackCursorSettings=false fails closed in headless mode.
         assertEquals(
                 EditorCommandResult.Status.UNAVAILABLE,
-                execute(executor, new EditorModelingStatisticsRequest(true)).status(),
-                "no reviewed non-modal holder chain exists for the statistics palette controller");
-        assertEquals(0, host.statisticsWrites, "the modeling document must never reach the palette setter");
+                execute(executor, new EditorShowViewerRequest(false)).status());
+        assertEquals(0, host.showViewerLaunches);
+
+        // In non-headless mode, reorganizeTrackCursorSettings=false invokes CEAppCtrl.command_showViewer().
+        host.headless = false;
+        assertEquals(
+                EditorCommandResult.Status.EXECUTED,
+                execute(executor, new EditorShowViewerRequest(false)).status());
+        assertEquals(1, host.showViewerLaunches);
+    }
+
+    @Test
+    void blendShapeInterpolatesSelectedFormsRejectsFormAnimationViewAndRollsBackOnFailure() {
+        final FakeHost host = new FakeHost();
+        final VerifiedWave2ModelingCommandExecutor executor = host.wave2ModelingExecutor();
+
+        // Valid controllable selection interpolates current keyform toward calculated form.
+        assertEquals(
+                EditorCommandResult.Status.EXECUTED,
+                execute(executor, new EditorBlendShapeRequest()).status());
+        assertEquals(1, host.blendInterpolations);
+        assertEquals(1.0f, host.lastBlendWeight);
+        assertEquals(1, host.undoPosition);
+        assertEquals(1, host.lastModified);
+        assertFalse(host.editing);
+
+        // FormAnimationView view context is rejected with INVALID_STATE before opening Undo.
+        host.formAnimationViewActive = true;
+        assertEquals(
+                EditorCommandResult.Status.INVALID_STATE,
+                execute(executor, new EditorBlendShapeRequest()).status());
+        host.formAnimationViewActive = false;
+        assertEquals(1, host.undoPosition);
+
+        // Empty selection is rejected with INVALID_STATE.
+        host.selected.clear();
+        assertEquals(
+                EditorCommandResult.Status.INVALID_STATE,
+                execute(executor, new EditorBlendShapeRequest()).status());
+
+        // Mid-edit failure inside ACForm.interpolate rolls back the Undo group.
+        host.selected.add(new FakeParameterControllableSource());
+        host.failOnBlendInterpolate = true;
+        assertThrows(VerifiedAccessException.class, () -> executor.execute(new EditorBlendShapeRequest(), null));
+        host.failOnBlendInterpolate = false;
+        assertEquals(1, host.undoPosition);
+        assertFalse(host.editing);
+    }
+
+    @Test
+    void executorsContainZeroTimersPollingOrHardcodedObfuscatedHostNames() throws Exception {
+        final List<Path> sources = List.of(
+                Path.of(
+                        "src/main/java/dev/turboism/adapter/cubism/command/VerifiedValidationAndToolsCommandExecutor.java"),
+                Path.of("src/main/java/dev/turboism/adapter/cubism/command/VerifiedWave2ModelingCommandExecutor.java"),
+                Path.of("src/main/java/dev/turboism/adapter/cubism/command/VerifiedTypedEditorCommandOperations.java"));
+        for (final Path source : sources) {
+            final String content = Files.readString(source);
+            assertFalse(content.contains("javax.swing.Timer"), "forbidden Swing Timer in " + source);
+            assertFalse(content.contains("java.util.Timer"), "forbidden java.util.Timer in " + source);
+            assertFalse(
+                    content.contains("ScheduledExecutorService"), "forbidden ScheduledExecutorService in " + source);
+            assertFalse(content.contains("Thread.sleep"), "forbidden Thread.sleep in " + source);
+            assertFalse(content.contains("\"com.live2d."), "forbidden hardcoded com.live2d string in " + source);
+            assertFalse(content.contains("\"com/live2d/"), "forbidden hardcoded com/live2d string in " + source);
+        }
     }
 
     /**
@@ -520,16 +705,60 @@ final class VerifiedExtendedEditorCommandsTest {
     @Test
     void textureAtlasUpdatesRealAtlasInSingleUndoAndRejectsCanvasReceiver() {
         final FakeHost host = new FakeHost();
+        final FakeTextureAtlas secondAtlas = new FakeTextureAtlas("Texture_01", 512, 512);
+        host.textureAtlases.add(secondAtlas);
         final VerifiedWave2ModelingCommandExecutor executor = host.wave2ModelingExecutor();
 
+        // Default (no target specified) updates index 0 and admits native SimpleUndo.
         final EditorCommandResult result = execute(executor, new EditorTextureAtlasRequest(2048, 1024, "MainAtlas"));
         assertEquals(EditorCommandResult.Status.EXECUTED, result.status());
         assertEquals("MainAtlas", host.defaultAtlas.getName());
         assertEquals(2048, host.defaultAtlas.getWidth());
         assertEquals(1024, host.defaultAtlas.getHeight());
+        assertEquals("Texture_01", secondAtlas.getName(), "untouched second atlas must not change");
         assertEquals(1, host.undoPosition);
         assertEquals(1, host.lastModified);
         assertFalse(host.editing);
+        assertTrue(
+                host.lastAdmittedUndoTargets().contains(host.defaultAtlas),
+                "TEXTURE_ATLAS must admit native SimpleUndo for CTextureAtlas");
+
+        // Target second atlas by name without touching index 0.
+        final EditorCommandResult byNameResult =
+                execute(executor, EditorTextureAtlasRequest.byName("Texture_01", 4096, 2048, "HairAtlas"));
+        assertEquals(EditorCommandResult.Status.EXECUTED, byNameResult.status());
+        assertEquals("MainAtlas", host.defaultAtlas.getName());
+        assertEquals("HairAtlas", secondAtlas.getName());
+        assertEquals(4096, secondAtlas.getWidth());
+        assertEquals(2048, secondAtlas.getHeight());
+        assertTrue(host.lastAdmittedUndoTargets().contains(secondAtlas));
+
+        // Explicit Undo restores second atlas solely via admitted SimpleUndo.
+        host.undo();
+        assertEquals("Texture_01", secondAtlas.getName());
+        assertEquals(512, secondAtlas.getWidth());
+        assertEquals(512, secondAtlas.getHeight());
+        assertEquals(1, host.undoPosition);
+
+        // Target second atlas by index.
+        final EditorCommandResult byIndexResult =
+                execute(executor, EditorTextureAtlasRequest.byIndex(1, 1024, 2048, "FaceAtlas"));
+        assertEquals(EditorCommandResult.Status.EXECUTED, byIndexResult.status());
+        assertEquals("FaceAtlas", secondAtlas.getName());
+        assertEquals(1024, secondAtlas.getWidth());
+        assertEquals(2048, secondAtlas.getHeight());
+
+        // Unknown targetAtlasName or out-of-range targetAtlasIndex fails closed without opening Undo.
+        int undoBeforeInvalid = host.undoPosition;
+        assertEquals(
+                EditorCommandResult.Status.INVALID_STATE,
+                execute(executor, EditorTextureAtlasRequest.byName("NoSuchAtlas", 512, 512, "X"))
+                        .status());
+        assertEquals(
+                EditorCommandResult.Status.INVALID_STATE,
+                execute(executor, EditorTextureAtlasRequest.byIndex(5, 512, 512, "X"))
+                        .status());
+        assertEquals(undoBeforeInvalid, host.undoPosition);
 
         // Regression guard: a non-CTextureAtlas object (e.g., CImageCanvas) must fail closed.
         host.textureAtlases.clear();
@@ -538,9 +767,9 @@ final class VerifiedExtendedEditorCommandsTest {
                 EditorCommandResult.Status.INVALID_STATE,
                 execute(executor, new EditorTextureAtlasRequest(512, 512, "WrongReceiver"))
                         .status());
-        assertEquals(1, host.undoPosition);
+        assertEquals(undoBeforeInvalid, host.undoPosition);
 
-        // Mid-edit failure restores previous atlas fields and rolls back the Undo group.
+        // Mid-edit failure restores previous atlas fields solely via native SimpleUndo rollback.
         host.textureAtlases.clear();
         host.textureAtlases.add(host.defaultAtlas);
         host.failOnTextureAtlasHeightWrite = true;
@@ -550,18 +779,26 @@ final class VerifiedExtendedEditorCommandsTest {
         assertEquals("MainAtlas", host.defaultAtlas.getName());
         assertEquals(2048, host.defaultAtlas.getWidth());
         assertEquals(1024, host.defaultAtlas.getHeight());
-        assertEquals(1, host.undoPosition);
+        assertEquals(undoBeforeInvalid, host.undoPosition);
         assertFalse(host.editing);
     }
 
     @Test
-    void createYureEnforcesVersionGateBindsConfigAndRollsBackOnFailure() {
+    void createYureEnforcesVersionGateDelegatesToAutoYureBridgeAndValidatesInputs() {
         final FakeHost host = new FakeHost();
         // Cubism 5.0.06 does not support CREATE_YURE (minimum 5.1.00).
         final VerifiedWave2ModelingCommandExecutor legacyExecutor = host.wave2ModelingExecutor("5.0.06");
         assertEquals(
                 EditorCommandResult.Status.UNSUPPORTED_VERSION,
                 execute(legacyExecutor, new EditorCreateYureRequest(true, "TOP", false))
+                        .status());
+
+        // Without native AutoYure bridge delegate, CREATE_YURE fails closed with UNAVAILABLE.
+        final VerifiedWave2ModelingCommandExecutor noBridgeExecutor =
+                host.wave2ModelingExecutorWithoutAutoYureBridge("5.3.05");
+        assertEquals(
+                EditorCommandResult.Status.UNAVAILABLE,
+                execute(noBridgeExecutor, new EditorCreateYureRequest(true, "TOP", false))
                         .status());
 
         final VerifiedWave2ModelingCommandExecutor executor = host.wave2ModelingExecutor("5.3.05");
@@ -572,39 +809,59 @@ final class VerifiedExtendedEditorCommandsTest {
                         .status());
 
         // Select a real CWarpDeformerSource.
-        final FakeWarpDeformer warpDeformer = new FakeWarpDeformer();
+        final FakeWarpDeformer warpDeformer = new FakeWarpDeformer("D_HAIR_FRONT");
         host.selected.clear();
         host.selected.add(warpDeformer);
 
-        // Invalid root direction fails closed before opening an Undo group.
+        // Invalid root direction fails closed before invoking the bridge.
         assertEquals(
                 EditorCommandResult.Status.INVALID_STATE,
                 execute(executor, new EditorCreateYureRequest(true, "DIAGONAL", false))
                         .status());
-        assertEquals(0, host.undoPosition);
+        assertEquals(0, host.autoYureBindings.size());
 
-        // Valid request binds AutoYureConfig onto CAutoYureConfigExtension in a single Undo group.
-        final EditorCommandResult result = execute(executor, new EditorCreateYureRequest(true, "LEFT", true));
-        assertEquals(EditorCommandResult.Status.EXECUTED, result.status());
-        assertEquals(1, host.undoPosition);
-        assertEquals(1, host.lastModified);
-        assertEquals(1, host.modelInstancesUpdated);
-        assertFalse(host.editing);
-        assertEquals(1, warpDeformer.extensions.size());
-        final FakeAutoYureConfigExtension ext = (FakeAutoYureConfigExtension) warpDeformer.extensions.get(0);
-        final FakeAutoYureConfig bound = ext.getConfig(host.parameters.get(0).getGuid());
-        assertNotNull(bound);
-        assertTrue(bound.c());
-        assertEquals(FakeYureRootDirection.LEFT, bound.d());
-        assertTrue(bound.e());
+        // Unknown explicit parameterId fails closed before invoking the bridge.
+        assertEquals(
+                EditorCommandResult.Status.INVALID_STATE,
+                execute(executor, new EditorCreateYureRequest(true, "TOP", false, "ParamDoesNotExist"))
+                        .status());
+        assertEquals(0, host.autoYureBindings.size());
 
-        // Failure mid-edit rolls back the Undo group.
-        host.failOnAutoYureAddConfig = true;
+        // Explicit parameterId + explicit left/right configs delegate directly to NativeAutoYureBridge.applyBinding.
+        final YureDeformConfig.Spec leftSpec = new YureDeformConfig.Spec(15.0f, 35.0f, 0.25f, 0.5);
+        final YureDeformConfig.Spec rightSpec = new YureDeformConfig.Spec(20.0f, 40.0f, 0.30f, 0.6);
+        final EditorCommandResult explicitResult =
+                execute(executor, new EditorCreateYureRequest(false, "LEFT", true, "ParamAngleX", leftSpec, rightSpec));
+        assertEquals(EditorCommandResult.Status.EXECUTED, explicitResult.status());
+        assertEquals(1, host.autoYureBindings.size());
+        final AutoYure.BindingSpec explicitBinding = host.autoYureBindings.get(0);
+        assertEquals(new DeformerId("D_HAIR_FRONT"), explicitBinding.deformerId());
+        assertEquals(new ParameterId("ParamAngleX"), explicitBinding.parameterId());
+        assertEquals(YureRootDirection.LEFT, explicitBinding.config().rootDirection());
+        assertFalse(explicitBinding.config().syncLeftRight());
+        assertTrue(explicitBinding.config().isFlip());
+        assertEquals(leftSpec, explicitBinding.config().left());
+        assertEquals(rightSpec, explicitBinding.config().right());
+
+        // Legacy 3-arg request falls back to first parameter and default YureDeformConfig.Spec.
+        final EditorCommandResult legacyResult = execute(executor, new EditorCreateYureRequest(true, "BOTTOM", false));
+        assertEquals(EditorCommandResult.Status.EXECUTED, legacyResult.status());
+        assertEquals(2, host.autoYureBindings.size());
+        final AutoYure.BindingSpec legacyBinding = host.autoYureBindings.get(1);
+        assertEquals(new DeformerId("D_HAIR_FRONT"), legacyBinding.deformerId());
+        assertEquals(new ParameterId("ParamAngleZ"), legacyBinding.parameterId());
+        assertEquals(YureRootDirection.BOTTOM, legacyBinding.config().rootDirection());
+        assertTrue(legacyBinding.config().syncLeftRight());
+        assertFalse(legacyBinding.config().isFlip());
+        assertNotNull(legacyBinding.config().left());
+        assertNotNull(legacyBinding.config().right());
+
+        // Bridge failure propagates instead of claiming EXECUTED.
+        host.failOnAutoYureBridge = true;
         assertThrows(
-                VerifiedAccessException.class,
+                IllegalStateException.class,
                 () -> executor.execute(new EditorCreateYureRequest(false, "BOTTOM", false), null));
-        assertEquals(1, host.undoPosition);
-        assertFalse(host.editing);
+        host.failOnAutoYureBridge = false;
     }
 
     private static EditorCommandResult execute(
@@ -629,28 +886,38 @@ final class VerifiedExtendedEditorCommandsTest {
 
         private final List<FakeParameterGroup> groups = new ArrayList<>();
         private final List<FakeParameter> parameters = new ArrayList<>();
+        private final List<FakePart> parts = new ArrayList<>();
         private final List<FakeConstraint> constraints = new ArrayList<>();
         private final List<Object> selected = new ArrayList<>();
         private final List<Object> textureAtlases = new ArrayList<>();
         private final Map<String, String> idByGuid = new LinkedHashMap<>();
         private final FakeTextureAtlas defaultAtlas = new FakeTextureAtlas("Texture_00", 1024, 1024);
 
-        private List<Object[]> parameterSnapshot = List.of();
-        private List<String[]> groupSnapshot = List.of();
-        private List<FakeConstraint> constraintSnapshot = List.of();
+        private final List<FakeGroupUndo> undoHistory = new ArrayList<>();
+        final List<AutoYure.BindingSpec> autoYureBindings = new ArrayList<>();
 
         int undoPosition;
         int lastModified;
         int conversions;
         int statisticsWrites;
         int modelInstancesUpdated;
+        int reorganizeCalls;
+        int showViewerLaunches;
+        int blendInterpolations;
+        float lastBlendWeight;
         boolean editing;
+        boolean headless = true;
+        boolean formAnimationViewActive;
         boolean failOnParameterNameWrite;
         boolean failOnGroupDescriptionWrite;
         boolean failOnConstraintRemove;
         boolean failOnTextureAtlasHeightWrite;
         boolean failOnAutoYureAddConfig;
+        boolean failOnAutoYureBridge;
+        boolean failOnPartIdWrite;
+        boolean failOnBlendInterpolate;
         boolean suppressUndo;
+        CubismModel activeModel = fakeCubismModel();
 
         FakeHost() {
             groups.add(new FakeParameterGroup(new FakeParameterGroupId("ParamGroup1"), "Eyes", "Eye parameters"));
@@ -679,10 +946,28 @@ final class VerifiedExtendedEditorCommandsTest {
                     1.0f,
                     0.0f,
                     false));
+            parts.add(new FakePart(new FakePartId("PartBody")));
             selected.add(new FakeParameterControllableSource());
             textureAtlases.add(defaultAtlas);
             FakeIdConverter.a = new FakeIdConverter();
+            FakeIdConverterEngine.INSTANCE = new FakeIdConverterEngine();
             current = this;
+        }
+
+        private static CubismModel fakeCubismModel() {
+            final ModelStatistics stats = new ModelStatistics(
+                    3, 1, 2, 2, 1, 8, 4, 1, 0, 0, java.util.OptionalInt.empty(), java.util.OptionalInt.empty());
+            final DeformerValidationReport deformerReport = new DeformerValidationReport(1, List.of(), List.of());
+            final ParameterMappingReport mappingReport = new ParameterMappingReport(3, 2, List.of());
+            return (CubismModel) java.lang.reflect.Proxy.newProxyInstance(
+                    CubismModel.class.getClassLoader(),
+                    new Class<?>[] {CubismModel.class},
+                    (proxy, method, args) -> switch (method.getName()) {
+                        case "statistics" -> stats;
+                        case "validateDeformers" -> deformerReport;
+                        case "validateParameterMappings" -> mappingReport;
+                        default -> throw new UnsupportedOperationException(method.getName());
+                    });
         }
 
         static FakeHost current;
@@ -696,7 +981,10 @@ final class VerifiedExtendedEditorCommandsTest {
 
         VerifiedValidationAndToolsCommandExecutor validationAndToolsExecutor() {
             return new VerifiedValidationAndToolsCommandExecutor(
-                    new VerifiedCommandSupport(baseResolver(), APP_INSTANCE_ALIAS), extendedResolver());
+                    new VerifiedCommandSupport(baseResolver(), APP_INSTANCE_ALIAS),
+                    extendedResolver(),
+                    () -> activeModel,
+                    () -> headless);
         }
 
         VerifiedWave2ModelingCommandExecutor wave2ModelingExecutor() {
@@ -707,7 +995,29 @@ final class VerifiedExtendedEditorCommandsTest {
             return new VerifiedWave2ModelingCommandExecutor(
                     new VerifiedCommandSupport(baseResolver(), APP_INSTANCE_ALIAS),
                     extendedResolver(version),
+                    modelingResolver(),
+                    binding -> {
+                        if (failOnAutoYureBridge) {
+                            throw new IllegalStateException("fake AutoYure bridge refused binding");
+                        }
+                        autoYureBindings.add(binding);
+                    });
+        }
+
+        VerifiedWave2ModelingCommandExecutor wave2ModelingExecutorWithoutAutoYureBridge(final String version) {
+            return new VerifiedWave2ModelingCommandExecutor(
+                    new VerifiedCommandSupport(baseResolver(), APP_INSTANCE_ALIAS),
+                    extendedResolver(version),
                     modelingResolver());
+        }
+
+        List<Object> lastAdmittedUndoTargets() {
+            if (undoPosition <= 0 || undoPosition > undoHistory.size()) {
+                return List.of();
+            }
+            return undoHistory.get(undoPosition - 1).edits.stream()
+                    .map(edit -> edit.target)
+                    .toList();
         }
 
         String parameterId(final FakeParameterGuid guid) {
@@ -723,22 +1033,15 @@ final class VerifiedExtendedEditorCommandsTest {
             return new FakeParameterGuid(guid);
         }
 
-        void beginEdit() {
+        FakeGroupUndo beginEdit(final String label) {
             editing = true;
-            parameterSnapshot = parameters.stream()
-                    .map(parameter -> new Object[] {
-                        parameter.name(),
-                        parameter.minValue(),
-                        parameter.maxValue(),
-                        parameter.defaultValue(),
-                        parameter.repeat()
-                    })
-                    .toList();
-            groupSnapshot = groups.stream()
-                    .map(group -> new String[] {group.name(), group.description()})
-                    .toList();
-            constraintSnapshot = List.copyOf(constraints);
-            undoPosition++;
+            while (undoHistory.size() > undoPosition) {
+                undoHistory.remove(undoHistory.size() - 1);
+            }
+            final FakeGroupUndo group = new FakeGroupUndo(label);
+            undoHistory.add(group);
+            undoPosition = undoHistory.size();
+            return group;
         }
 
         void endEdit() {
@@ -750,20 +1053,10 @@ final class VerifiedExtendedEditorCommandsTest {
                 undoPosition = Math.max(0, undoPosition - 1);
                 return;
             }
-            for (int index = 0; index < parameters.size(); index++) {
-                final Object[] values = parameterSnapshot.get(index);
-                parameters
-                        .get(index)
-                        .restore((String) values[0], (Float) values[1], (Float) values[2], (Float) values[3], (Boolean)
-                                values[4]);
+            if (undoPosition > 0) {
+                undoPosition--;
+                undoHistory.get(undoPosition).undo();
             }
-            for (int index = 0; index < groups.size(); index++) {
-                final String[] values = groupSnapshot.get(index);
-                groups.get(index).restore(values[0], values[1]);
-            }
-            constraints.clear();
-            constraints.addAll(constraintSnapshot);
-            undoPosition = Math.max(0, undoPosition - 1);
         }
 
         private VerifiedMemberResolver baseResolver() {
@@ -774,6 +1067,7 @@ final class VerifiedExtendedEditorCommandsTest {
             final String undo = internal(FakeUndoManager.class);
             final String source = internal(FakeModelSource.class);
             final String groupUndo = internal(FakeGroupUndo.class);
+            final String simpleUndo = internal(FakeSimpleUndo.class);
             final List<StaticSelector> selectors = List.of(
                     StaticSelector.staticMethod(
                             APP_INSTANCE_ALIAS, app, "instance", "()L" + app + ";", PUBLIC | STATIC),
@@ -791,6 +1085,13 @@ final class VerifiedExtendedEditorCommandsTest {
                     StaticSelector.method(Aliases.CANVAS_UNDO_MANAGER, mode, "undoManager", "()L" + undo + ";", PUBLIC),
                     StaticSelector.method(Aliases.CANVAS_UNDO_POS, undo, "getCurrentPos", "()I", PUBLIC),
                     StaticSelector.method(Aliases.CANVAS_UNDO, undo, "undo", "()V", PUBLIC),
+                    StaticSelector.constructor(
+                            Aliases.CANVAS_SIMPLE_UNDO,
+                            simpleUndo,
+                            "(Ljava/lang/String;Ljava/lang/Object;Ljava/lang/Object;)V",
+                            PUBLIC),
+                    StaticSelector.method(
+                            Aliases.CANVAS_GROUP_ADD, groupUndo, "plusAssign", "(L" + simpleUndo + ";)V", PUBLIC),
                     StaticSelector.method(
                             Aliases.CANVAS_BEGIN_EDIT,
                             mode,
@@ -849,6 +1150,16 @@ final class VerifiedExtendedEditorCommandsTest {
             final String yureRootDirection = internal(FakeYureRootDirection.class);
             final String autoYureConfig = internal(FakeAutoYureConfig.class);
             final String autoYureExtension = internal(FakeAutoYureConfigExtension.class);
+            final String app = internal(FakeApp.class);
+            final String mainFrameViewCtrl = internal(FakeMainFrameViewCtrl.class);
+            final String idConverterEngine = internal(FakeIdConverterEngine.class);
+            final String part = internal(FakePart.class);
+            final String partId = internal(FakePartId.class);
+            final String viewerSetting = internal(FakeViewerSetting.class);
+            final String formAnimView = internal(FakeFormAnimationViewContext.class);
+            final String model = internal(FakeModel.class);
+            final String controllableInstance = internal(FakeControllableInstance.class);
+            final String form = internal(FakeForm.class);
             final List<StaticSelector> selectors = new ArrayList<>(List.of(
                     StaticSelector.method(
                             Aliases.EXTENDED_MODEL_SOURCE_GET_PARAMETER_GROUP_SET,
@@ -990,7 +1301,99 @@ final class VerifiedExtendedEditorCommandsTest {
                     StaticSelector.method(
                             Aliases.EXTENDED_TEXTURE_ATLAS_GET_HEIGHT, textureAtlas, "getHeight", "()I", PUBLIC),
                     StaticSelector.method(
-                            Aliases.EXTENDED_TEXTURE_ATLAS_SET_HEIGHT, textureAtlas, "setHeight", "(I)V", PUBLIC)));
+                            Aliases.EXTENDED_TEXTURE_ATLAS_SET_HEIGHT, textureAtlas, "setHeight", "(I)V", PUBLIC),
+                    StaticSelector.method(
+                            Aliases.EXTENDED_CONTROLLABLE_GET_ID, controllable, "getId", "()L" + id + ";", PUBLIC),
+                    StaticSelector.method(
+                            Aliases.EXTENDED_MAIN_FRAME_VIEW_CTRL,
+                            app,
+                            "mainFrameViewCtrl",
+                            "()L" + mainFrameViewCtrl + ";",
+                            PUBLIC),
+                    StaticSelector.method(
+                            Aliases.EXTENDED_VALIDATE_DEFORMER_DIALOG,
+                            mainFrameViewCtrl,
+                            "validateDeformerDialog",
+                            "()V",
+                            PUBLIC),
+                    StaticSelector.method(
+                            Aliases.EXTENDED_VALIDATE_PARAMETER_MAPPING_DIALOG,
+                            mainFrameViewCtrl,
+                            "validateParameterMappingDialog",
+                            "()V",
+                            PUBLIC),
+                    StaticSelector.field(
+                            Aliases.EXTENDED_ID_CONVERTER_ENGINE_INSTANCE,
+                            idConverterEngine,
+                            "INSTANCE",
+                            "L" + idConverterEngine + ";",
+                            PUBLIC | STATIC),
+                    StaticSelector.method(
+                            Aliases.EXTENDED_ID_CONVERTER_ENGINE_CONVERT_PARAMETER_ID,
+                            idConverterEngine,
+                            "convertParameterId",
+                            "(Ljava/lang/String;Z)Ljava/lang/String;",
+                            PUBLIC),
+                    StaticSelector.method(
+                            Aliases.EXTENDED_ID_CONVERTER_ENGINE_CONVERT_PART_ID,
+                            idConverterEngine,
+                            "convertPartId",
+                            "(Ljava/lang/String;Z)Ljava/lang/String;",
+                            PUBLIC),
+                    StaticSelector.method(
+                            Aliases.EXTENDED_MODEL_SOURCE_GET_ALL_PARTS,
+                            source,
+                            "getAllParts",
+                            "()Ljava/util/List;",
+                            PUBLIC),
+                    StaticSelector.method(
+                            Aliases.EXTENDED_PARAMETER_SET_ID, parameter, "setId", "(L" + parameterId + ";)V", PUBLIC),
+                    StaticSelector.constructor(
+                            Aliases.EXTENDED_PARAMETER_ID_CTOR, parameterId, "(Ljava/lang/String;)V", PUBLIC),
+                    StaticSelector.method(Aliases.EXTENDED_PART_GET_ID, part, "getId", "()L" + partId + ";", PUBLIC),
+                    StaticSelector.method(Aliases.EXTENDED_PART_SET_ID, part, "setId", "(L" + partId + ";)V", PUBLIC),
+                    StaticSelector.constructor(Aliases.EXTENDED_PART_ID_CTOR, partId, "(Ljava/lang/String;)V", PUBLIC),
+                    StaticSelector.method(
+                            Aliases.EXTENDED_MODEL_SOURCE_GET_VIEWER_SETTING,
+                            source,
+                            "getViewerSetting",
+                            "()L" + viewerSetting + ";",
+                            PUBLIC),
+                    StaticSelector.method(
+                            Aliases.EXTENDED_VIEWER_SETTING_REORGANIZE,
+                            viewerSetting,
+                            "reorganizeTrackCursorSettings",
+                            "(Ljava/util/List;)V",
+                            PUBLIC),
+                    StaticSelector.method(
+                            Aliases.EXTENDED_APP_CTRL_SHOW_VIEWER, app, "command_showViewer", "()V", PUBLIC),
+                    StaticSelector.classSelector(Aliases.EXTENDED_VIEW_CONTEXT_FORM_ANIMATION_VIEW, formAnimView),
+                    StaticSelector.method(
+                            Aliases.EXTENDED_CONTROLLABLE_GET_GUID,
+                            controllable,
+                            "getGuid",
+                            "()L" + guid + ";",
+                            PUBLIC),
+                    StaticSelector.method(
+                            Aliases.EXTENDED_MODEL_GET_OBJECT,
+                            model,
+                            "getObject",
+                            "(L" + guid + ";)L" + controllableInstance + ";",
+                            PUBLIC),
+                    StaticSelector.method(
+                            Aliases.EXTENDED_CONTROLLABLE_INSTANCE_GET_CURRENT_KEYFORM,
+                            controllableInstance,
+                            "getCurrentKeyform",
+                            "()L" + form + ";",
+                            PUBLIC),
+                    StaticSelector.method(
+                            Aliases.EXTENDED_CONTROLLABLE_INSTANCE_GET_CALCULATED_FORM,
+                            controllableInstance,
+                            "getCalculatedForm",
+                            "()L" + form + ";",
+                            PUBLIC),
+                    StaticSelector.method(
+                            Aliases.EXTENDED_FORM_INTERPOLATE, form, "interpolate", "(L" + form + ";F)V", PUBLIC)));
             if (version.compareTo("5.1.00") >= 0) {
                 selectors.addAll(List.of(
                         StaticSelector.classSelector(Aliases.EXTENDED_AUTO_YURE_CONFIG, autoYureConfig),
@@ -1085,18 +1488,67 @@ final class VerifiedExtendedEditorCommandsTest {
         }
 
         public FakeViewContext currentViewContext() {
-            return new FakeViewContext();
+            return FakeHost.current.formAnimationViewActive
+                    ? new FakeFormAnimationViewContext()
+                    : new FakeViewContext();
+        }
+
+        public FakeMainFrameViewCtrl mainFrameViewCtrl() {
+            return new FakeMainFrameViewCtrl();
+        }
+
+        public void command_showViewer() {
+            FakeHost.current.showViewerLaunches++;
         }
     }
 
+    /** Fake main frame view controller. */
+    static final class FakeMainFrameViewCtrl {
+        public void validateDeformerDialog() {}
+
+        public void validateParameterMappingDialog() {}
+    }
+
     /** Fake modeling view context. */
-    static final class FakeViewContext {
+    static class FakeViewContext {
         public FakeDocument modelingDoc() {
             return new FakeDocument();
         }
 
         public Object model() {
-            return this;
+            return new FakeModel();
+        }
+    }
+
+    /** Fake FormAnimationView view context rejected by BLEND_SHAPE. */
+    static final class FakeFormAnimationViewContext extends FakeViewContext {}
+
+    /** Fake runtime CModel exposing getObject(guid). */
+    static final class FakeModel {
+        public FakeControllableInstance getObject(final FakeParameterGuid guid) {
+            return new FakeControllableInstance();
+        }
+    }
+
+    /** Fake ACParameterControllable runtime instance exposing current and calculated forms. */
+    static final class FakeControllableInstance {
+        public FakeForm getCurrentKeyform() {
+            return new FakeForm();
+        }
+
+        public FakeForm getCalculatedForm() {
+            return new FakeForm();
+        }
+    }
+
+    /** Fake ACForm exposing interpolate(ACForm, float). */
+    static final class FakeForm {
+        public void interpolate(final FakeForm other, final float weight) {
+            if (FakeHost.current.failOnBlendInterpolate) {
+                throw new IllegalStateException("fake host refused blend interpolate");
+            }
+            FakeHost.current.blendInterpolations++;
+            FakeHost.current.lastBlendWeight = weight;
         }
     }
 
@@ -1130,8 +1582,7 @@ final class VerifiedExtendedEditorCommandsTest {
         }
 
         public FakeGroupUndo beginEdit(final String label) {
-            FakeHost.current.beginEdit();
-            return new FakeGroupUndo();
+            return FakeHost.current.beginEdit(label);
         }
 
         public FakeSelector selector() {
@@ -1174,8 +1625,66 @@ final class VerifiedExtendedEditorCommandsTest {
         }
     }
 
-    /** Fake undo group returned by {@code beginEdit}. */
-    static final class FakeGroupUndo {}
+    /** Fake native {@code SimpleUndo} snapshotting the admitted target object before mutation. */
+    public static final class FakeSimpleUndo {
+        final String label;
+        final Object target;
+        private final Runnable restoreAction;
+
+        public FakeSimpleUndo(final String label, final Object target, final Object extra) {
+            this.label = label;
+            this.target = target;
+            if (target instanceof FakeTextureAtlas atlas) {
+                final String prevName = atlas.getName();
+                final int prevWidth = atlas.getWidth();
+                final int prevHeight = atlas.getHeight();
+                this.restoreAction = () -> atlas.restore(prevName, prevWidth, prevHeight);
+            } else if (target instanceof FakeParameter parameter) {
+                final String prevName = parameter.name();
+                final float prevMin = parameter.minValue();
+                final float prevMax = parameter.maxValue();
+                final float prevDefault = parameter.defaultValue();
+                final boolean prevRepeat = parameter.repeat();
+                this.restoreAction = () -> parameter.restore(prevName, prevMin, prevMax, prevDefault, prevRepeat);
+            } else if (target instanceof FakeParameterGroup group) {
+                final String prevName = group.name();
+                final String prevDesc = group.description();
+                this.restoreAction = () -> group.restore(prevName, prevDesc);
+            } else if (target instanceof FakeConstraintSet) {
+                final List<FakeConstraint> prevConstraints = List.copyOf(FakeHost.current.constraints);
+                this.restoreAction = () -> {
+                    FakeHost.current.constraints.clear();
+                    FakeHost.current.constraints.addAll(prevConstraints);
+                };
+            } else {
+                this.restoreAction = () -> {};
+            }
+        }
+
+        void undo() {
+            restoreAction.run();
+        }
+    }
+
+    /** Fake undo group returned by {@code beginEdit} that only restores admitted {@link FakeSimpleUndo} entries. */
+    public static final class FakeGroupUndo {
+        final String label;
+        final List<FakeSimpleUndo> edits = new ArrayList<>();
+
+        FakeGroupUndo(final String label) {
+            this.label = label;
+        }
+
+        public void plusAssign(final FakeSimpleUndo edit) {
+            edits.add(edit);
+        }
+
+        void undo() {
+            for (int i = edits.size() - 1; i >= 0; i--) {
+                edits.get(i).undo();
+            }
+        }
+    }
 
     /** Fake model source exposing the parameter and parameter-group sets. */
     static final class FakeModelSource {
@@ -1185,6 +1694,14 @@ final class VerifiedExtendedEditorCommandsTest {
 
         public List<FakeParameter> getAllParameters() {
             return FakeHost.current.parameters;
+        }
+
+        public List<FakePart> getAllParts() {
+            return FakeHost.current.parts;
+        }
+
+        public FakeViewerSetting getViewerSetting() {
+            return new FakeViewerSetting();
         }
 
         public Object canvas() {
@@ -1248,6 +1765,12 @@ final class VerifiedExtendedEditorCommandsTest {
                 throw new IllegalStateException("fake host refused atlas height write");
             }
             this.height = value;
+        }
+
+        void restore(final String restoredName, final int restoredWidth, final int restoredHeight) {
+            this.name = restoredName;
+            this.width = restoredWidth;
+            this.height = restoredHeight;
         }
     }
 
@@ -1328,9 +1851,56 @@ final class VerifiedExtendedEditorCommandsTest {
     }
 
     /** Fake parameter identifier. */
-    static final class FakeParameterId extends FakeId {
-        FakeParameterId(final String idString) {
+    public static final class FakeParameterId extends FakeId {
+        public FakeParameterId(final String idString) {
             super(idString);
+        }
+    }
+
+    /** Fake part identifier. */
+    public static final class FakePartId extends FakeId {
+        public FakePartId(final String idString) {
+            super(idString);
+        }
+    }
+
+    /** Fake part carrying a mutable part ID. */
+    static final class FakePart {
+        private FakePartId id;
+
+        FakePart(final FakePartId id) {
+            this.id = id;
+        }
+
+        public FakePartId getId() {
+            return id;
+        }
+
+        public void setId(final FakePartId id) {
+            if (FakeHost.current.failOnPartIdWrite) {
+                throw new IllegalStateException("fake host refused part ID write");
+            }
+            this.id = id;
+        }
+    }
+
+    /** Fake viewer setting exposing reorganizeTrackCursorSettings. */
+    static final class FakeViewerSetting {
+        public void reorganizeTrackCursorSettings(final List<?> parameters) {
+            FakeHost.current.reorganizeCalls++;
+        }
+    }
+
+    /** Fake headless ID converter engine mirroring com.live2d.cubism.appCtrlImpl.id.d. */
+    static final class FakeIdConverterEngine {
+        public static FakeIdConverterEngine INSTANCE = new FakeIdConverterEngine();
+
+        public String convertParameterId(final String source, final boolean toLegacy) {
+            return source.endsWith("_v3") ? source : source + "_v3";
+        }
+
+        public String convertPartId(final String source, final boolean toLegacy) {
+            return source.endsWith("_v3") ? source : source + "_v3";
         }
     }
 
@@ -1349,7 +1919,7 @@ final class VerifiedExtendedEditorCommandsTest {
 
     /** Fake modeling parameter exposing the editable metadata. */
     static final class FakeParameter {
-        private final FakeParameterId id;
+        private FakeParameterId id;
         private final FakeParameterGuid guid;
         private String name;
         private float minValue;
@@ -1376,6 +1946,10 @@ final class VerifiedExtendedEditorCommandsTest {
 
         public FakeParameterId getId() {
             return id;
+        }
+
+        public void setId(final FakeParameterId id) {
+            this.id = id;
         }
 
         public FakeParameterGuid getGuid() {
@@ -1461,7 +2035,24 @@ final class VerifiedExtendedEditorCommandsTest {
 
     /** Fake selected modeling object exposing the morph-target set and extensions. */
     static class FakeParameterControllableSource {
+        private final FakeId id;
         final List<Object> extensions = new ArrayList<>();
+
+        FakeParameterControllableSource() {
+            this("ArtMesh0");
+        }
+
+        FakeParameterControllableSource(final String id) {
+            this.id = new FakeId(id);
+        }
+
+        public FakeId getId() {
+            return id;
+        }
+
+        public FakeParameterGuid getGuid() {
+            return new FakeParameterGuid("guid-controllable-1");
+        }
 
         public FakeMorphTargetSet getKeyformMorphTargetSet() {
             return new FakeMorphTargetSet();
@@ -1477,7 +2068,15 @@ final class VerifiedExtendedEditorCommandsTest {
     }
 
     /** Fake {@code CWarpDeformerSource} subtype for AutoYure tests. */
-    public static final class FakeWarpDeformer extends FakeParameterControllableSource {}
+    public static final class FakeWarpDeformer extends FakeParameterControllableSource {
+        FakeWarpDeformer() {
+            super("WarpDeformer0");
+        }
+
+        FakeWarpDeformer(final String id) {
+            super(id);
+        }
+    }
 
     /** Fake {@code YureDeformConfig}. */
     public static final class FakeYureDeformConfig {

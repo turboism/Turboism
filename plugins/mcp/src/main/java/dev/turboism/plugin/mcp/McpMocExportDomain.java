@@ -140,6 +140,16 @@ final class McpMocExportDomain implements AutoCloseable {
                         McpOperationEffect.READ,
                         McpExecutionAffinity.DIRECT,
                         true,
+                        McpVersionSupport.exact(
+                                "cubism.editor-model.moc-export.read",
+                                versions,
+                                List.of(McpVersionSupport.OperationSupport.available(
+                                        "result",
+                                        McpOperationEffect.READ,
+                                        true,
+                                        McpVersionSupport.UndoVerification.NOT_APPLICABLE,
+                                        versions,
+                                        "Reads status and summary for a MOC3 export package job"))),
                         execution,
                         this::result),
                 McpRegisteredTool.typed(
@@ -147,6 +157,16 @@ final class McpMocExportDomain implements AutoCloseable {
                         McpOperationEffect.EXTERNAL_SIDE_EFFECT,
                         McpExecutionAffinity.DIRECT,
                         false,
+                        McpVersionSupport.exact(
+                                "cubism.editor-model.moc-export.read",
+                                versions,
+                                List.of(McpVersionSupport.OperationSupport.available(
+                                        "cancel",
+                                        McpOperationEffect.EXTERNAL_SIDE_EFFECT,
+                                        false,
+                                        McpVersionSupport.UndoVerification.NOT_APPLICABLE,
+                                        versions,
+                                        "Requests cancellation of a MOC3 export package job"))),
                         execution,
                         this::cancel)));
     }

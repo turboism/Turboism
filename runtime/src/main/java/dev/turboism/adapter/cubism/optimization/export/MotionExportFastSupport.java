@@ -1,6 +1,7 @@
 package dev.turboism.adapter.cubism.optimization.export;
 
 import dev.turboism.core.reflect.ReflectAccess;
+import dev.turboism.core.reflect.ReflectCaches;
 import dev.turboism.core.runtime.work.FatalErrors;
 import java.lang.invoke.MethodHandle;
 import java.lang.invoke.MethodHandles;
@@ -12,7 +13,6 @@ import java.text.DecimalFormat;
 import java.text.DecimalFormatSymbols;
 import java.util.HashSet;
 import java.util.Set;
-import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * Provides character-identical fast formatting, linear string assembly, and streaming JSON
@@ -67,7 +67,8 @@ public final class MotionExportFastSupport {
     private static final long[] POW10_LONG = {1L, 10L, 100L, 1_000L, 10_000L, 100_000L, 1_000_000L};
 
     private static final ThreadLocal<FormatScratch> FORMAT_SCRATCH = ThreadLocal.withInitial(FormatScratch::new);
-    private static final ConcurrentHashMap<Class<?>, JsonicFallback> JSONIC_FALLBACKS = new ConcurrentHashMap<>();
+    private static final ReflectCaches.PerClassCache<JsonicFallback> JSONIC_FALLBACKS =
+            ReflectCaches.perClass(JsonicFallback::create);
 
     private MotionExportFastSupport() {}
 
@@ -320,7 +321,7 @@ public final class MotionExportFastSupport {
      * class on any syntax quirk or custom prototype configuration.
      */
     public static String prettyPrintJsonic(final String rawJson, final Class<?> jsonClass) {
-        final JsonicFallback fallback = JSONIC_FALLBACKS.computeIfAbsent(jsonClass, JsonicFallback::create);
+        final JsonicFallback fallback = JSONIC_FALLBACKS.get(jsonClass);
         if (rawJson != null && fallback.isDefaultPrototype()) {
             final String fast = tryPrettyPrintJsonic(rawJson);
             if (fast != null) {

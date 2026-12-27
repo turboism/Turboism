@@ -30,8 +30,13 @@ import dev.turboism.sdk.cubism.command.EditorInversionOfMovementRequest;
 import dev.turboism.sdk.cubism.command.EditorLipSyncRequest;
 import dev.turboism.sdk.cubism.command.EditorReflectFadeRequest;
 import dev.turboism.sdk.cubism.command.EditorResizeArtMeshWithScaleRequest;
+import dev.turboism.sdk.cubism.id.ArtMeshId;
+import dev.turboism.sdk.cubism.id.DeformerId;
+import dev.turboism.sdk.cubism.model.AutoCreateDeformersResult;
+import dev.turboism.sdk.cubism.model.AutoDeformerSlot;
 import java.util.ArrayList;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -338,11 +343,17 @@ class VerifiedWave1Wave2ExecutorsTest {
         assertEquals(0.5f, host.artPathForm.opacity, 1e-4f);
         host.selector.setItems(List.of(host.selectable));
 
-        // AUTO_CREATE_DEFORMERS: version-gated to 5.1.00+; filters hidden objects and reparents.
+        // AUTO_CREATE_DEFORMERS: version-gated to 5.1.00+; delegates to NativeDeformerLifecycleBridge.autoCreate.
         VerifiedEditorCommandAdapter adapter50 = host.adapter("5.0.06");
         assertEquals(
                 EditorCommandResult.Status.UNSUPPORTED_VERSION,
                 adapter50
+                        .execute(new EditorAutoCreateDeformersRequest("ParentDeformer", true))
+                        .status());
+        VerifiedEditorCommandAdapter adapterNoBridge = host.adapterWithoutAutoDeformerBridge("5.3.05");
+        assertEquals(
+                EditorCommandResult.Status.UNAVAILABLE,
+                adapterNoBridge
                         .execute(new EditorAutoCreateDeformersRequest("ParentDeformer", true))
                         .status());
         host.selectable.visible = false;
@@ -357,12 +368,19 @@ class VerifiedWave1Wave2ExecutorsTest {
                 adapter53
                         .execute(new EditorAutoCreateDeformersRequest("ParentDeformer", true))
                         .status());
-        assertEquals(1, host.document.deformers.size());
-        FakeWarpDeformer created = host.document.deformers.get(0);
-        assertEquals("ParentDeformer", created.getLocalName());
-        assertEquals(created.getGuid(), host.selectable.getTargetDeformerGuid());
-        assertEquals(1, host.document.updateInstancesCalls);
+        assertEquals(Map.of(new ArtMeshId("ArtMesh_0"), AutoDeformerSlot.FACE), host.lastAutoDeformerAssignments);
         host.selectable.visible = true;
+
+        // Explicit slotAssignments pass straight through to the native autoCreate bridge.
+        Map<ArtMeshId, AutoDeformerSlot> explicitSlots = Map.of(
+                new ArtMeshId("ArtMesh_EyeL"), AutoDeformerSlot.LEFT_EYE,
+                new ArtMeshId("ArtMesh_Mouth"), AutoDeformerSlot.MOUTH);
+        assertEquals(
+                EditorCommandResult.Status.EXECUTED,
+                adapter53
+                        .execute(new EditorAutoCreateDeformersRequest("Body", false, explicitSlots))
+                        .status());
+        assertEquals(explicitSlots, host.lastAutoDeformerAssignments);
 
         // ADD_PARAMETER_FOR_ROTATION_DEFORMER: 7-arg on 5.3.05, 6-arg on 5.2.03.
         host.selector.setItems(List.of(host.rotationDeformerSource));
@@ -393,6 +411,137 @@ class VerifiedWave1Wave2ExecutorsTest {
                         .execute(new EditorAutoBlend4CornerRequest(true, true, true, true))
                         .status());
         assertEquals(undosBefore + 1, host.undoManager.undoCount, "partial keyform edit must roll back");
+    }
+
+    @Test
+    void editExtensionInterpolationFiltersPartSourceAndAdmitsSimpleUndo() {
+        FakeModelingHost host = new FakeModelingHost();
+        VerifiedEditorCommandAdapter adapter53 = host.adapter("5.3.05");
+        FakePartSource partSource = new FakePartSource("Part0");
+
+        // Selection containing only CPartSource fails closed with INVALID_STATE (never ClassCastException).
+        host.selector.setItems(List.of(partSource));
+        int beginBefore = host.editMode.beginEditCalls;
+        assertEquals(
+                EditorCommandResult.Status.INVALID_STATE,
+                adapter53
+                        .execute(new EditorEditExtensionInterpolationRequest(
+                                "ParamAngleX",
+                                EditorEditExtensionInterpolationRequest.InterpolationType.LINEAR,
+                                4,
+                                1.0f))
+                        .status());
+        assertEquals(beginBefore, host.editMode.beginEditCalls, "part-only selection must not open Undo");
+
+        // Mixed selection with CPartSource + ArtMesh filters out CPartSource and admits SimpleUndo per controllable.
+        host.selector.setItems(List.of(partSource, host.selectable));
+        assertEquals(
+                EditorCommandResult.Status.EXECUTED,
+                adapter53
+                        .execute(new EditorEditExtensionInterpolationRequest(
+                                "ParamAngleX",
+                                EditorEditExtensionInterpolationRequest.InterpolationType.ELLIPTICAL,
+                                8,
+                                1.0f))
+                        .status());
+        assertEquals(1, host.extendedInterpCalls);
+        assertEquals(List.of(host.selectable), host.lastExtendedInterpTargets);
+        assertTrue(
+                host.lastAdmittedUndoTargets().contains(host.selectable),
+                "EDIT_EXTENSION_INTERPOLATION must admit native SimpleUndo for each target");
+    }
+
+    @Test
+    void editReverseAllKeysAdmitsSimpleUndoForKeyformGrid() {
+        FakeModelingHost host = new FakeModelingHost();
+        VerifiedEditorCommandAdapter adapter53 = host.adapter("5.3.05");
+
+        assertEquals(
+                EditorCommandResult.Status.EXECUTED,
+                adapter53
+                        .execute(new EditorEditReverseAllKeysRequest("ParamAngleX"))
+                        .status());
+        assertEquals(1, host.reverseCalls);
+        assertTrue(
+                host.lastAdmittedUndoTargets().contains(host.grid),
+                "EDIT_REVERSE_ALL_KEYS must admit native SimpleUndo for KeyformGridSource");
+    }
+
+    @Test
+    void autoBlend4CornerSupportsExplicitParametersSelectiveCornersAndOpacityDrawOrderSynthesis() {
+        FakeModelingHost host = new FakeModelingHost();
+        host.configure2DCornerGrid();
+        VerifiedEditorCommandAdapter adapter53 = host.adapter("5.3.05");
+
+        // Explicit parameter1Id/parameter2Id + selective corner flags (only topLeft and bottomRight).
+        assertEquals(
+                EditorCommandResult.Status.EXECUTED,
+                adapter53
+                        .execute(new EditorAutoBlend4CornerRequest(
+                                true, false, true, true, "ParamAngleY", "ParamAngleX", true, false, false, true))
+                        .status());
+        assertEquals(host.paramAngleY, host.lastAutoBlendParam1);
+        assertEquals(host.paramAngleX, host.lastAutoBlendParam2);
+        assertTrue(host.lastAutoBlendTopLeft);
+        assertFalse(host.lastAutoBlendTopRight);
+        assertFalse(host.lastAutoBlendBottomLeft);
+        assertTrue(host.lastAutoBlendBottomRight);
+
+        // Verify opacity & drawOrder 4-corner synthesis:
+        // center=(0,0): opacity=0.5, drawOrder=500
+        // left=(-30,0): opacity=0.3, drawOrder=480; right=(+30,0): opacity=0.8, drawOrder=540
+        // bottom=(0,-30): opacity=0.4, drawOrder=490; top=(0,+30): opacity=0.7, drawOrder=520
+        // Note: param1=ParamAngleY (x axis), param2=ParamAngleX (y axis)
+        // topLeft = (minY=-30, maxX=+30): edge1=(minY,0)=bottom(0.4,490), edge2=(0,maxX)=right(0.8,540),
+        // center=(0.5,500)
+        //   opacity = 0.4 + 0.8 - 0.5 = 0.7; drawOrder = 490 + 540 - 500 = 530
+        // bottomRight = (maxY=+30, minX=-30): edge1=(maxY,0)=top(0.7,520), edge2=(0,minX)=left(0.3,480),
+        // center=(0.5,500)
+        //   opacity = 0.7 + 0.3 - 0.5 = 0.5; drawOrder = 520 + 480 - 500 = 500
+        FakeForm topLeftForm = host.cornerForm(30f, -30f);
+        FakeForm topRightForm = host.cornerForm(30f, 30f);
+        FakeForm bottomLeftForm = host.cornerForm(-30f, -30f);
+        FakeForm bottomRightForm = host.cornerForm(-30f, 30f);
+        assertEquals(0.7f, topLeftForm.opacity, 1e-4f);
+        assertEquals(530, topLeftForm.drawOrder);
+        assertEquals(0.5f, bottomRightForm.opacity, 1e-4f);
+        assertEquals(500, bottomRightForm.drawOrder);
+        // Unselected corners must remain at initial values (1.0f / 500).
+        assertEquals(1.0f, topRightForm.opacity, 1e-4f);
+        assertEquals(1.0f, bottomLeftForm.opacity, 1e-4f);
+        assertTrue(host.lastAdmittedUndoTargets().contains(topLeftForm));
+        assertTrue(host.lastAdmittedUndoTargets().contains(bottomRightForm));
+
+        // Undo restores corner forms via native SimpleUndo.
+        host.undoManager.undo();
+        assertEquals(1.0f, topLeftForm.opacity, 1e-4f);
+        assertEquals(500, topLeftForm.drawOrder);
+
+        // Opacity-only request (blendArtMesh=false, blendDeformer=false, blendOpacity=true, blendDrawOrder=false)
+        // must NOT call native geometry apply4Corner, and must synthesize opacity on all 4 corners.
+        int geometryCallsBefore = host.autoBlendCalls;
+        assertEquals(
+                EditorCommandResult.Status.EXECUTED,
+                adapter53
+                        .execute(new EditorAutoBlend4CornerRequest(
+                                false, false, true, false, "ParamAngleX", "ParamAngleY", true, true, true, true))
+                        .status());
+        assertEquals(geometryCallsBefore, host.autoBlendCalls, "opacity-only blend should not run geometry blend");
+        // For param1=ParamAngleX, param2=ParamAngleY:
+        // topRight=(+30,+30): right(0.8) + top(0.7) - center(0.5) = 1.0
+        assertEquals(1.0f, host.cornerForm(30f, 30f).opacity, 1e-4f);
+        // bottomLeft=(-30,-30): left(0.3) + bottom(0.4) - center(0.5) = 0.2
+        assertEquals(0.2f, host.cornerForm(-30f, -30f).opacity, 1e-4f);
+        // DrawOrder must be untouched for opacity-only.
+        assertEquals(500, host.cornerForm(-30f, -30f).drawOrder);
+
+        // Unknown explicit parameterId fails closed with INVALID_STATE.
+        assertEquals(
+                EditorCommandResult.Status.INVALID_STATE,
+                adapter53
+                        .execute(new EditorAutoBlend4CornerRequest(
+                                true, true, false, false, "ParamMissing", "ParamAngleY", true, true, true, true))
+                        .status());
     }
 
     @Test
@@ -533,22 +682,67 @@ class VerifiedWave1Wave2ExecutorsTest {
     @Test
     void animationEffectCommandsExecuteVersionGateGuardActiveEditAndRollBack() {
         FakeAnimationHost host = new FakeAnimationHost();
-        VerifiedEditorCommandAdapter adapter53 = host.adapter("5.3.05");
+        VerifiedEditorCommandAdapter adapter50 = host.adapter("5.0.00");
         VerifiedEditorCommandAdapter adapter52 = host.adapter("5.2.03");
+        VerifiedEditorCommandAdapter adapter53 = host.adapter("5.3.05");
 
-        // FADE_SETTING & REFLECT_FADE: version-gated to 5.3 line.
+        // FADE_SETTING & REFLECT_FADE execute across all reviewed versions 5.0.00-5.3.05.
+        final int dirtyBeforeFade50 = host.sceneDoc.dirtyCount;
+        final int repaintBeforeFade50 = host.updateManager.repaintCount;
+        final int undoPosBeforeFade50 = host.undoManager.pos;
         assertEquals(
-                EditorCommandResult.Status.UNSUPPORTED_VERSION,
-                adapter52.execute(new EditorFadeSettingRequest(250, 500)).status());
-        assertEquals(
-                EditorCommandResult.Status.UNSUPPORTED_VERSION,
-                adapter52.execute(new EditorReflectFadeRequest(true, true)).status());
+                EditorCommandResult.Status.EXECUTED,
+                adapter50.execute(new EditorFadeSettingRequest(150, 300)).status());
+        assertEquals(150, host.movieInfo.fadeIn);
+        assertEquals(300, host.movieInfo.fadeOut);
+        assertEquals(dirtyBeforeFade50 + 1, host.sceneDoc.dirtyCount, "fadeSetting must mark scene dirty");
+        assertEquals(repaintBeforeFade50 + 1, host.updateManager.repaintCount, "fadeSetting must repaint timeline");
+        assertEquals(undoPosBeforeFade50 + 1, host.undoManager.pos, "fadeSetting must register native undo");
 
+        // Undo/Redo round-trip on FADE_SETTING (backed by native GroupUndo + ACUndoable).
+        host.undoManager.undo();
+        assertEquals(0, host.movieInfo.fadeIn);
+        assertEquals(0, host.movieInfo.fadeOut);
+        host.undoManager.redo();
+        assertEquals(150, host.movieInfo.fadeIn);
+        assertEquals(300, host.movieInfo.fadeOut);
+
+        // FADE_SETTING & REFLECT_FADE also execute on 5.2.03 and 5.3.05.
+        assertEquals(
+                EditorCommandResult.Status.EXECUTED,
+                adapter52.execute(new EditorFadeSettingRequest(200, 400)).status());
+        assertEquals(200, host.movieInfo.fadeIn);
+        assertEquals(400, host.movieInfo.fadeOut);
+        assertEquals(
+                EditorCommandResult.Status.EXECUTED,
+                adapter52.execute(new EditorReflectFadeRequest(true, false)).status());
+        assertEquals(200, host.modelTrackA.mouthOpenAttr.getOptionParam(FakeAttr.OPTION_KEY_FADE_IN_MSEC));
+        host.undoManager.undo();
+        assertEquals(null, host.modelTrackA.mouthOpenAttr.getOptionParam(FakeAttr.OPTION_KEY_FADE_IN_MSEC));
+
+        final int dirtyBeforeFadeSetting = host.sceneDoc.dirtyCount;
+        final int repaintBeforeFadeSetting = host.updateManager.repaintCount;
         assertEquals(
                 EditorCommandResult.Status.EXECUTED,
                 adapter53.execute(new EditorFadeSettingRequest(250, 500)).status());
         assertEquals(250, host.movieInfo.fadeIn);
         assertEquals(500, host.movieInfo.fadeOut);
+        assertEquals(dirtyBeforeFadeSetting + 1, host.sceneDoc.dirtyCount);
+        assertEquals(repaintBeforeFadeSetting + 1, host.updateManager.repaintCount);
+
+        // Negative & regression guard: non-scene view context or raw FakeSceneDoc must fail closed with INVALID_STATE.
+        host.app.viewContext = new Object();
+        assertEquals(
+                EditorCommandResult.Status.INVALID_STATE,
+                adapter53.execute(new EditorFadeSettingRequest(100, 100)).status());
+        host.app.viewContext = host.sceneDoc;
+        assertEquals(
+                EditorCommandResult.Status.INVALID_STATE,
+                adapter53.execute(new EditorFadeSettingRequest(100, 100)).status());
+        assertEquals(
+                EditorCommandResult.Status.INVALID_STATE,
+                adapter53.execute(new EditorReflectFadeRequest(true, true)).status());
+        host.app.viewContext = host.sceneView;
 
         final int dirtyBeforeReflect = host.sceneDoc.dirtyCount;
         final int repaintBeforeReflect = host.updateManager.repaintCount;
@@ -616,19 +810,109 @@ class VerifiedWave1Wave2ExecutorsTest {
                         .toList());
         assertTrue(host.modelTrackB.lipSync.getEffectParameterAttrIds().isEmpty());
 
+        // LIPSYNC with soundTrackName + effectLevel/lipSyncBase/lipSyncScale/soundLevel + Undo/Redo.
+        final int undoPosBeforeFullLipSync = host.undoManager.pos;
+        assertEquals(
+                EditorCommandResult.Status.EXECUTED,
+                adapter53
+                        .execute(new EditorLipSyncRequest(
+                                "HeroModel",
+                                true,
+                                false,
+                                List.of("ParamMouthOpenY"),
+                                Optional.of("voice.wav"),
+                                Optional.of(75.0),
+                                Optional.of(0.25),
+                                Optional.of(1.5),
+                                Optional.of(0.6)))
+                        .status());
+        assertEquals(undoPosBeforeFullLipSync + 1, host.undoManager.pos);
+        assertTrue(host.modelTrackA.lipSync.invert);
+        assertFalse(host.modelTrackA.lipSync.relative);
+        assertEquals(host.audioTrack.getGuid(), host.modelTrackA.lipSync.syncTrackGuidValue());
+        assertEquals(75.0, (Double) host.modelTrackA.lipSync.effectLevelAttr.getValue(0), 1e-6);
+        assertEquals(0.25, (Double) host.modelTrackA.lipSync.lipSyncBaseAttr.getValue(0), 1e-6);
+        assertEquals(1.5, (Double) host.modelTrackA.lipSync.lipSyncScaleAttr.getValue(0), 1e-6);
+        assertEquals(0.6, (Double) host.modelTrackA.lipSync.soundLevelAttr.getValue(0), 1e-6);
+
+        // Undo restores invert, relative, parameterIds, syncTrackGuid, and all 4 attributes; Redo reapplies.
+        host.undoManager.undo();
+        assertFalse(host.modelTrackA.lipSync.invert);
+        assertTrue(host.modelTrackA.lipSync.relative);
+        assertEquals(2, host.modelTrackA.lipSync.getEffectParameterAttrIds().size());
+        assertEquals(null, host.modelTrackA.lipSync.syncTrackGuidValue());
+        assertEquals(100.0, (Double) host.modelTrackA.lipSync.effectLevelAttr.getValue(0), 1e-6);
+        assertEquals(0.0, (Double) host.modelTrackA.lipSync.lipSyncBaseAttr.getValue(0), 1e-6);
+        assertEquals(2.0, (Double) host.modelTrackA.lipSync.lipSyncScaleAttr.getValue(0), 1e-6);
+        assertEquals(0.0, (Double) host.modelTrackA.lipSync.soundLevelAttr.getValue(0), 1e-6);
+
+        host.undoManager.redo();
+        assertTrue(host.modelTrackA.lipSync.invert);
+        assertFalse(host.modelTrackA.lipSync.relative);
+        assertEquals(1, host.modelTrackA.lipSync.getEffectParameterAttrIds().size());
+        assertEquals(host.audioTrack.getGuid(), host.modelTrackA.lipSync.syncTrackGuidValue());
+        assertEquals(75.0, (Double) host.modelTrackA.lipSync.effectLevelAttr.getValue(0), 1e-6);
+        assertEquals(0.25, (Double) host.modelTrackA.lipSync.lipSyncBaseAttr.getValue(0), 1e-6);
+        assertEquals(1.5, (Double) host.modelTrackA.lipSync.lipSyncScaleAttr.getValue(0), 1e-6);
+        assertEquals(0.6, (Double) host.modelTrackA.lipSync.soundLevelAttr.getValue(0), 1e-6);
+
+        // Missing or ambiguous sound track returns INVALID_STATE without pushing an empty Undo.
+        final int undoPosBeforeBadAudio = host.undoManager.pos;
+        assertEquals(
+                EditorCommandResult.Status.INVALID_STATE,
+                adapter53
+                        .execute(new EditorLipSyncRequest(
+                                "HeroModel",
+                                false,
+                                true,
+                                List.of(),
+                                Optional.of("missing.wav"),
+                                Optional.empty(),
+                                Optional.empty(),
+                                Optional.empty(),
+                                Optional.empty()))
+                        .status());
+        host.sceneSource.tracks.add(new FakeAudioTrack("voice.wav", "audio-guid-dup"));
+        assertEquals(
+                EditorCommandResult.Status.INVALID_STATE,
+                adapter53
+                        .execute(new EditorLipSyncRequest(
+                                "HeroModel",
+                                false,
+                                true,
+                                List.of(),
+                                Optional.of("voice.wav"),
+                                Optional.empty(),
+                                Optional.empty(),
+                                Optional.empty(),
+                                Optional.empty()))
+                        .status());
+        host.sceneSource.tracks.remove(host.sceneSource.tracks.size() - 1);
+        assertEquals(undoPosBeforeBadAudio, host.undoManager.pos);
+
         // Invalid parameterId fails validation and rolls back Undo (preserving prior state).
         final int undosBeforeBadParam = host.undoManager.undoCount;
         final int undoPosBeforeBadParam = host.undoManager.pos;
         assertEquals(
                 EditorCommandResult.Status.FAILED,
                 adapter53
-                        .execute(new EditorLipSyncRequest("HeroModel", true, false, List.of("ParamDoesNotExist")))
+                        .execute(new EditorLipSyncRequest(
+                                "HeroModel",
+                                false,
+                                true,
+                                List.of("ParamDoesNotExist"),
+                                Optional.of("voice.wav"),
+                                Optional.of(50.0),
+                                Optional.empty(),
+                                Optional.empty(),
+                                Optional.empty()))
                         .status());
         assertEquals(undosBeforeBadParam + 1, host.undoManager.undoCount);
         assertEquals(undoPosBeforeBadParam, host.undoManager.pos);
-        assertFalse(host.modelTrackA.lipSync.invert, "rollback must restore invert");
-        assertTrue(host.modelTrackA.lipSync.relative, "rollback must restore relative");
-        assertEquals(2, host.modelTrackA.lipSync.getEffectParameterAttrIds().size());
+        assertTrue(host.modelTrackA.lipSync.invert, "rollback must restore invert");
+        assertFalse(host.modelTrackA.lipSync.relative, "rollback must restore relative");
+        assertEquals(1, host.modelTrackA.lipSync.getEffectParameterAttrIds().size());
+        assertEquals(75.0, (Double) host.modelTrackA.lipSync.effectLevelAttr.getValue(0), 1e-6);
 
         // Missing track name or non-model track name returns INVALID_STATE without empty Undo.
         final int undoPosBeforeMissing = host.undoManager.pos;
@@ -644,6 +928,32 @@ class VerifiedWave1Wave2ExecutorsTest {
                         .status());
         assertEquals(undoPosBeforeMissing, host.undoManager.pos);
 
+        // MOC3 track implementing IMotion3Exportable supports LIPSYNC (with parameters) and REFLECT_FADE.
+        final FakeMoc3Track moc3Track = new FakeMoc3Track("Moc3Avatar", new FakeLipSync());
+        final FakeAnimationHost moc3Host =
+                new FakeAnimationHost(List.of(new FakeAudioTrack("voice.wav", "audio-guid-moc3"), moc3Track));
+        final VerifiedEditorCommandAdapter moc3Adapter = moc3Host.adapter("5.3.05");
+        assertEquals(
+                EditorCommandResult.Status.EXECUTED,
+                moc3Adapter
+                        .execute(new EditorLipSyncRequest("Moc3Avatar", true, false, List.of("ParamMouthOpenY")))
+                        .status());
+        assertTrue(moc3Track.lipSync.invert);
+        assertFalse(moc3Track.lipSync.relative);
+        assertEquals(
+                List.of("live2dParam_ParamMouthOpenY"),
+                moc3Track.lipSync.getEffectParameterAttrIds().stream()
+                        .map(id -> ((FakeAttrId) id).getIdString())
+                        .toList());
+        moc3Host.movieInfo.fadeIn = 250;
+        moc3Host.movieInfo.fadeOut = 500;
+        assertEquals(
+                EditorCommandResult.Status.EXECUTED,
+                moc3Adapter.execute(new EditorReflectFadeRequest(true, true)).status());
+        assertEquals(250, moc3Track.mouthOpenAttr.getOptionParam(FakeAttr.OPTION_KEY_FADE_IN_MSEC));
+        assertEquals(500, moc3Track.mouthOpenAttr.getOptionParam(FakeAttr.OPTION_KEY_FADE_OUT_MSEC));
+        FakeAnimationHost.CURRENT = host;
+
         // Duplicate model track names (ambiguous) return INVALID_STATE without empty Undo.
         host.sceneSource.tracks.add(new FakeModelTrack("HeroModel", new FakeLipSync()));
         assertEquals(
@@ -654,8 +964,9 @@ class VerifiedWave1Wave2ExecutorsTest {
         assertEquals(undoPosBeforeMissing, host.undoManager.pos);
         host.sceneSource.tracks.remove(host.sceneSource.tracks.size() - 1);
 
-        // REFLECT_FADE with no writable model attributes rolls back empty Undo and returns INVALID_STATE.
-        final FakeAnimationHost emptyHost = new FakeAnimationHost(List.of(new FakeAudioTrack("voice.wav")));
+        // REFLECT_FADE with no writable model attributes returns INVALID_STATE without empty Undo.
+        final FakeAnimationHost emptyHost =
+                new FakeAnimationHost(List.of(new FakeAudioTrack("voice.wav", "audio-guid-empty")));
         final VerifiedEditorCommandAdapter emptyAdapter = emptyHost.adapter("5.3.05");
         assertEquals(
                 EditorCommandResult.Status.INVALID_STATE,
@@ -663,13 +974,20 @@ class VerifiedWave1Wave2ExecutorsTest {
         assertEquals(0, emptyHost.undoManager.pos, "no empty undo record may remain");
         FakeAnimationHost.CURRENT = host;
 
-        // Rollback on failure.
+        // Rollback on failure restores fadeIn/fadeOut and undo position.
+        final int prevFadeInBeforeFail = host.movieInfo.fadeIn;
+        final int prevFadeOutBeforeFail = host.movieInfo.fadeOut;
         host.failOnSetFadeOut = true;
         int undosBefore = host.undoManager.undoCount;
+        int undoPosBeforeFail = host.undoManager.pos;
         assertEquals(
                 EditorCommandResult.Status.FAILED,
                 adapter53.execute(new EditorFadeSettingRequest(300, 400)).status());
+        host.failOnSetFadeOut = false;
         assertEquals(undosBefore + 1, host.undoManager.undoCount, "partial animation edit must roll back");
+        assertEquals(undoPosBeforeFail, host.undoManager.pos, "undo position must be restored after rollback");
+        assertEquals(prevFadeInBeforeFail, host.movieInfo.fadeIn, "fadeIn must be restored on rollback");
+        assertEquals(prevFadeOutBeforeFail, host.movieInfo.fadeOut, "fadeOut must be restored on rollback");
 
         // Missing animation slice returns UNAVAILABLE.
         VerifiedEditorCommandAdapter noSlice = new VerifiedEditorCommandAdapter(
@@ -698,14 +1016,17 @@ class VerifiedWave1Wave2ExecutorsTest {
         final FakeUndoManager undoManager = new FakeUndoManager();
         final FakeUndoManager meshEditorUndoManager = new FakeUndoManager();
         final FakeEditMode editMode = new FakeEditMode(undoManager);
-        final FakeParameter paramAngleX = new FakeParameter("ParamAngleX", new FakeParameterGuid("guid-angle-x"));
-        final FakeParameter paramAngleY = new FakeParameter("ParamAngleY", new FakeParameterGuid("guid-angle-y"));
+        final FakeParameter paramAngleX =
+                new FakeParameter("ParamAngleX", new FakeParameterGuid("guid-angle-x"), -30f, 30f, 0f);
+        final FakeParameter paramAngleY =
+                new FakeParameter("ParamAngleY", new FakeParameterGuid("guid-angle-y"), -30f, 30f, 0f);
         final FakeForm form = new FakeForm();
         final FakeForm unselectedForm = new FakeForm();
         final FakeForm artPathForm = new FakeForm();
         final FakeGrid grid = new FakeGrid(Set.of(paramAngleX.guid));
-        final FakeArtMeshSource selectable = new FakeArtMeshSource(this, "sel-guid-1", form);
-        final FakeArtMeshSource unselectedMesh = new FakeArtMeshSource(this, "unsel-guid-2", unselectedForm);
+        final FakeArtMeshSource selectable = new FakeArtMeshSource(this, "sel-guid-1", "ArtMesh_0", form);
+        final FakeArtMeshSource unselectedMesh =
+                new FakeArtMeshSource(this, "unsel-guid-2", "ArtMesh_1", unselectedForm);
         final FakeArtPathSource artPath = new FakeArtPathSource("artpath-guid-1", List.of(artPathForm));
         final FakeRotationDeformerSource rotationDeformerSource = new FakeRotationDeformerSource("rot-deformer-1");
         final FakeRotationDeformer rotationDeformerInstance = new FakeRotationDeformer("rot-deformer-1");
@@ -731,8 +1052,17 @@ class VerifiedWave1Wave2ExecutorsTest {
         FakeUiEvent lastMeshUpdateEvent;
         int autoBlendCalls;
         FakeTargetType lastAutoBlendTargetType;
+        FakeParameter lastAutoBlendParam1;
+        FakeParameter lastAutoBlendParam2;
+        boolean lastAutoBlendTopLeft;
+        boolean lastAutoBlendTopRight;
+        boolean lastAutoBlendBottomLeft;
+        boolean lastAutoBlendBottomRight;
         int extendedInterpCalls;
         FakeParameterGuid lastExtendedInterpGuid;
+        List<?> lastExtendedInterpTargets = List.of();
+        Map<ArtMeshId, AutoDeformerSlot> lastAutoDeformerAssignments = Map.of();
+        final Map<String, FakeForm> cornerForms = new LinkedHashMap<>();
         int reflectionCalls;
         boolean lastReflectH;
         boolean lastReflectV;
@@ -759,7 +1089,87 @@ class VerifiedWave1Wave2ExecutorsTest {
             CURRENT = this;
             VerifiedMemberResolver base = baseResolver(version);
             VerifiedMemberResolver modeling = modelingResolver(version);
+            return new VerifiedEditorCommandAdapter(
+                    base,
+                    base,
+                    base,
+                    null,
+                    modeling,
+                    null,
+                    null,
+                    null,
+                    null,
+                    null,
+                    assignments -> {
+                        lastAutoDeformerAssignments = Map.copyOf(assignments);
+                        return new AutoCreateDeformersResult(Map.of(AutoDeformerSlot.FACE, new DeformerId("D_AUTO_0")));
+                    },
+                    null);
+        }
+
+        VerifiedEditorCommandAdapter adapterWithoutAutoDeformerBridge(final String version) {
+            CURRENT = this;
+            VerifiedMemberResolver base = baseResolver(version);
+            VerifiedMemberResolver modeling = modelingResolver(version);
             return new VerifiedEditorCommandAdapter(base, base, base, null, modeling, null, null, null, null);
+        }
+
+        List<Object> lastAdmittedUndoTargets() {
+            if (undoManager.pos <= 0 || undoManager.pos > undoManager.history.size()) {
+                return List.of();
+            }
+            return undoManager.history.get(undoManager.pos - 1).items.stream()
+                    .map(edit -> edit.target)
+                    .toList();
+        }
+
+        void configure2DCornerGrid() {
+            grid.boundParameters.add(paramAngleY.guid);
+            grid.keyformsOnGrid.clear();
+            selectable.keyformsByGuid.clear();
+            cornerForms.clear();
+            float[] xs = {-30f, 0f, 30f};
+            float[] ys = {-30f, 0f, 30f};
+            for (float x : xs) {
+                for (float y : ys) {
+                    String key = cornerKey(x, y);
+                    FakeForm cornerForm = new FakeForm();
+                    if (x == 0f && y == 0f) {
+                        cornerForm.opacity = 0.5f;
+                        cornerForm.drawOrder = 500;
+                    } else if (x == -30f && y == 0f) {
+                        cornerForm.opacity = 0.3f;
+                        cornerForm.drawOrder = 480;
+                    } else if (x == 30f && y == 0f) {
+                        cornerForm.opacity = 0.8f;
+                        cornerForm.drawOrder = 540;
+                    } else if (x == 0f && y == -30f) {
+                        cornerForm.opacity = 0.4f;
+                        cornerForm.drawOrder = 490;
+                    } else if (x == 0f && y == 30f) {
+                        cornerForm.opacity = 0.7f;
+                        cornerForm.drawOrder = 520;
+                    } else {
+                        cornerForm.opacity = 1.0f;
+                        cornerForm.drawOrder = 500;
+                    }
+                    cornerForms.put(key, cornerForm);
+                    selectable.keyformsByGuid.put(key, cornerForm);
+                    grid.keyformsOnGrid.add(new FakeKeyformOnGrid(
+                            key,
+                            new FakeKeyformGridAccessKey(List.of(
+                                    new FakeKeyOnParameter(paramAngleX.guid, x),
+                                    new FakeKeyOnParameter(paramAngleY.guid, y)))));
+                }
+            }
+        }
+
+        FakeForm cornerForm(final float x, final float y) {
+            return cornerForms.get(cornerKey(x, y));
+        }
+
+        private static String cornerKey(final float x, final float y) {
+            return x + "," + y;
         }
 
         VerifiedMemberResolver baseResolver(final String version) {
@@ -863,6 +1273,9 @@ class VerifiedWave1Wave2ExecutorsTest {
             String defGuidC = internalName(FakeDeformerGuid.class);
             String rotInstC = internalName(FakeRotationDeformer.class);
             String modelC = internalName(FakeModel.class);
+            String kfogC = internalName(FakeKeyformOnGrid.class);
+            String kfAkC = internalName(FakeKeyformGridAccessKey.class);
+            String kopC = internalName(FakeKeyOnParameter.class);
 
             List<StaticSelector> selectors = new ArrayList<>(List.of(
                     StaticSelector.method(Aliases.MODELING_SELECTOR, editC, "selector", "()L" + selC + ";", PUB),
@@ -968,6 +1381,45 @@ class VerifiedWave1Wave2ExecutorsTest {
                             PUB),
                     StaticSelector.classSelector(Aliases.MODELING_DRAWABLE_SOURCE_CLASS, drawableC),
                     StaticSelector.classSelector(Aliases.MODELING_ART_PATH_SOURCE_CLASS, artPathC),
+                    StaticSelector.classSelector(Aliases.MODELING_PARAMETER_CONTROLLABLE_SOURCE_CLASS, ctrlC),
+                    StaticSelector.classSelector(Aliases.MODELING_ART_MESH_SOURCE_CLASS, meshC),
+                    StaticSelector.method(Aliases.MODELING_CONTROLLABLE_ID, ctrlC, "getId", "()L" + idC + ";", PUB),
+                    StaticSelector.method(
+                            Aliases.MODELING_CONTROLLABLE_KEYFORM,
+                            ctrlC,
+                            "getKeyform",
+                            "(Ljava/lang/Object;)L" + formC + ";",
+                            PUB),
+                    StaticSelector.method(
+                            Aliases.MODELING_KEYFORM_GRID_KEYFORMS_ON_GRID,
+                            gridC,
+                            "getKeyformsOnGrid",
+                            "()Ljava/util/List;",
+                            PUB),
+                    StaticSelector.method(
+                            Aliases.MODELING_KEYFORM_ON_GRID_ACCESS_KEY,
+                            kfogC,
+                            "getAccessKey",
+                            "()L" + kfAkC + ";",
+                            PUB),
+                    StaticSelector.method(
+                            Aliases.MODELING_KEYFORM_ON_GRID_FORM_GUID,
+                            kfogC,
+                            "getFormGuid",
+                            "()Ljava/lang/Object;",
+                            PUB),
+                    StaticSelector.method(
+                            Aliases.MODELING_KEYFORM_GRID_ACCESS_KEY_KEYS, kfAkC, "getKeys", "()Ljava/util/List;", PUB),
+                    StaticSelector.method(
+                            Aliases.MODELING_KEY_ON_PARAMETER_GUID,
+                            kopC,
+                            "getParameterGuid",
+                            "()L" + pGuidC + ";",
+                            PUB),
+                    StaticSelector.method(Aliases.MODELING_KEY_ON_PARAMETER_VALUE, kopC, "getValue", "()F", PUB),
+                    StaticSelector.method(Aliases.MODELING_PARAMETER_MIN_VALUE, pC, "getMinValue", "()F", PUB),
+                    StaticSelector.method(Aliases.MODELING_PARAMETER_MAX_VALUE, pC, "getMaxValue", "()F", PUB),
+                    StaticSelector.method(Aliases.MODELING_PARAMETER_DEFAULT_VALUE, pC, "getDefaultValue", "()F", PUB),
                     StaticSelector.method(
                             Aliases.MODELING_KEYFORM_GRID_REVERSE_ON_PARAMETER,
                             gridC,
@@ -1749,10 +2201,21 @@ class VerifiedWave1Wave2ExecutorsTest {
     public static final class FakeParameter {
         final FakeId id;
         final FakeParameterGuid guid;
+        final float minValue;
+        final float maxValue;
+        final float defaultValue;
 
-        FakeParameter(final String id, final FakeParameterGuid guid) {
+        FakeParameter(
+                final String id,
+                final FakeParameterGuid guid,
+                final float minValue,
+                final float maxValue,
+                final float defaultValue) {
             this.id = new FakeId(id);
             this.guid = guid;
+            this.minValue = minValue;
+            this.maxValue = maxValue;
+            this.defaultValue = defaultValue;
         }
 
         public FakeId getId() {
@@ -1762,21 +2225,104 @@ class VerifiedWave1Wave2ExecutorsTest {
         public FakeParameterGuid getGuid() {
             return guid;
         }
+
+        public float getMinValue() {
+            return minValue;
+        }
+
+        public float getMaxValue() {
+            return maxValue;
+        }
+
+        public float getDefaultValue() {
+            return defaultValue;
+        }
+    }
+
+    public static final class FakePartSource {
+        final String id;
+
+        FakePartSource(final String id) {
+            this.id = id;
+        }
+    }
+
+    public static final class FakeKeyOnParameter {
+        private final FakeParameterGuid parameterGuid;
+        private final float value;
+
+        FakeKeyOnParameter(final FakeParameterGuid parameterGuid, final float value) {
+            this.parameterGuid = parameterGuid;
+            this.value = value;
+        }
+
+        public FakeParameterGuid getParameterGuid() {
+            return parameterGuid;
+        }
+
+        public float getValue() {
+            return value;
+        }
+    }
+
+    public static final class FakeKeyformGridAccessKey {
+        private final List<FakeKeyOnParameter> keys;
+
+        FakeKeyformGridAccessKey(final List<FakeKeyOnParameter> keys) {
+            this.keys = keys;
+        }
+
+        public List<FakeKeyOnParameter> getKeys() {
+            return keys;
+        }
+    }
+
+    public static final class FakeKeyformOnGrid {
+        private final Object formGuid;
+        private final FakeKeyformGridAccessKey accessKey;
+
+        FakeKeyformOnGrid(final Object formGuid, final FakeKeyformGridAccessKey accessKey) {
+            this.formGuid = formGuid;
+            this.accessKey = accessKey;
+        }
+
+        public Object getFormGuid() {
+            return formGuid;
+        }
+
+        public FakeKeyformGridAccessKey getAccessKey() {
+            return accessKey;
+        }
     }
 
     public abstract static class FakeControllable {
         final String guid;
+        final FakeId id;
+        final Map<Object, FakeForm> keyformsByGuid = new LinkedHashMap<>();
         final List<Object> extensions = new ArrayList<>();
         String localName = "";
         boolean visible = true;
         String targetDeformerGuid;
 
         FakeControllable(final String guid) {
+            this(guid, guid);
+        }
+
+        FakeControllable(final String guid, final String id) {
             this.guid = guid;
+            this.id = new FakeId(id);
         }
 
         public String getGuid() {
             return guid;
+        }
+
+        public FakeId getId() {
+            return id;
+        }
+
+        public FakeForm getKeyform(final Object formGuid) {
+            return keyformsByGuid.get(formGuid);
         }
 
         public List<Object> getExtensions() {
@@ -1816,6 +2362,10 @@ class VerifiedWave1Wave2ExecutorsTest {
     public abstract static class FakeDrawableSource extends FakeControllable {
         FakeDrawableSource(final String guid) {
             super(guid);
+        }
+
+        FakeDrawableSource(final String guid, final String id) {
+            super(guid, id);
         }
     }
 
@@ -1868,10 +2418,15 @@ class VerifiedWave1Wave2ExecutorsTest {
     }
 
     public static final class FakeGrid {
-        private final Set<FakeParameterGuid> boundParameters;
+        final Set<FakeParameterGuid> boundParameters;
+        final List<FakeKeyformOnGrid> keyformsOnGrid = new ArrayList<>();
 
         FakeGrid(final Set<FakeParameterGuid> boundParameters) {
-            this.boundParameters = boundParameters;
+            this.boundParameters = new HashSet<>(boundParameters);
+        }
+
+        public List<FakeKeyformOnGrid> getKeyformsOnGrid() {
+            return keyformsOnGrid;
         }
 
         public void reverseOnParameter(final FakeParameterGuid param) {
@@ -1896,7 +2451,11 @@ class VerifiedWave1Wave2ExecutorsTest {
         List<FakeForm> customForms;
 
         FakeArtMeshSource(final FakeModelingHost host, final String guid, final FakeForm form) {
-            super(guid);
+            this(host, guid, guid, form);
+        }
+
+        FakeArtMeshSource(final FakeModelingHost host, final String guid, final String id, final FakeForm form) {
+            super(guid, id);
             this.host = host;
             this.form = form;
         }
@@ -2059,6 +2618,12 @@ class VerifiedWave1Wave2ExecutorsTest {
                 throw new IllegalStateException("simulated auto-blend failure");
             }
             FakeModelingHost.CURRENT.lastAutoBlendTargetType = setting.optionGroup.targetType;
+            FakeModelingHost.CURRENT.lastAutoBlendParam1 = setting.paramGroup.param1.selected;
+            FakeModelingHost.CURRENT.lastAutoBlendParam2 = setting.paramGroup.param2.selected;
+            FakeModelingHost.CURRENT.lastAutoBlendTopLeft = setting.targetKeyGroup.topLeft;
+            FakeModelingHost.CURRENT.lastAutoBlendTopRight = setting.targetKeyGroup.topRight;
+            FakeModelingHost.CURRENT.lastAutoBlendBottomLeft = setting.targetKeyGroup.bottomLeft;
+            FakeModelingHost.CURRENT.lastAutoBlendBottomRight = setting.targetKeyGroup.bottomRight;
             FakeModelingHost.CURRENT.autoBlendCalls++;
         }
     }
@@ -2077,7 +2642,13 @@ class VerifiedWave1Wave2ExecutorsTest {
             Objects.requireNonNull(targets, "targets");
             Objects.requireNonNull(param, "paramGuid must not be null");
             Objects.requireNonNull(type, "type");
+            for (Object target : targets) {
+                if (!(target instanceof FakeControllable)) {
+                    throw new ClassCastException(target.getClass().getName() + " cannot be cast to FakeControllable");
+                }
+            }
             FakeModelingHost.CURRENT.lastExtendedInterpGuid = param;
+            FakeModelingHost.CURRENT.lastExtendedInterpTargets = List.copyOf(targets);
             FakeModelingHost.CURRENT.extendedInterpCalls++;
         }
     }
@@ -2187,11 +2758,12 @@ class VerifiedWave1Wave2ExecutorsTest {
         final FakeAnimUndoManager undoManager;
         final FakeSceneEditMode editMode;
         final FakeMovieInfo movieInfo;
+        final FakeAudioTrack audioTrack;
         final FakeModelTrack modelTrackA;
         final FakeModelTrack modelTrackB;
         final FakeSceneSource sceneSource;
         final FakeSceneDoc sceneDoc;
-        final FakeSceneContent sceneContent;
+        final FakeSceneViewContext sceneView;
         final FakeAnimUpdateManager updateManager = new FakeAnimUpdateManager();
         final FakeAnimCompletePack completePack = new FakeAnimCompletePack(updateManager);
         final FakeAnimApp app;
@@ -2200,28 +2772,29 @@ class VerifiedWave1Wave2ExecutorsTest {
         public static FakeAnimationHost CURRENT;
 
         FakeAnimationHost() {
+            this.audioTrack = new FakeAudioTrack("voice.wav", "audio-guid-1");
             this.modelTrackA = new FakeModelTrack("HeroModel", new FakeLipSync());
             this.modelTrackB = new FakeModelTrack("SidekickModel", new FakeLipSync());
-            this.undoManager = new FakeAnimUndoManager(this);
+            this.undoManager = new FakeAnimUndoManager();
             this.editMode = new FakeSceneEditMode(undoManager);
             this.movieInfo = new FakeMovieInfo(this);
-            this.sceneSource =
-                    new FakeSceneSource(movieInfo, List.of(new FakeAudioTrack("voice.wav"), modelTrackA, modelTrackB));
+            this.sceneSource = new FakeSceneSource(movieInfo, List.of(audioTrack, modelTrackA, modelTrackB));
             this.sceneDoc = new FakeSceneDoc(editMode, sceneSource);
-            this.sceneContent = new FakeSceneContent(sceneDoc);
-            this.app = new FakeAnimApp(sceneContent, completePack);
+            this.sceneView = new FakeSceneViewContext(sceneDoc);
+            this.app = new FakeAnimApp(sceneView, completePack);
         }
 
         FakeAnimationHost(final List<FakeTrackBase> tracks) {
+            this.audioTrack = new FakeAudioTrack("voice.wav", "audio-guid-1");
             this.modelTrackA = new FakeModelTrack("HeroModel", new FakeLipSync());
             this.modelTrackB = new FakeModelTrack("SidekickModel", new FakeLipSync());
-            this.undoManager = new FakeAnimUndoManager(this);
+            this.undoManager = new FakeAnimUndoManager();
             this.editMode = new FakeSceneEditMode(undoManager);
             this.movieInfo = new FakeMovieInfo(this);
             this.sceneSource = new FakeSceneSource(movieInfo, tracks);
             this.sceneDoc = new FakeSceneDoc(editMode, sceneSource);
-            this.sceneContent = new FakeSceneContent(sceneDoc);
-            this.app = new FakeAnimApp(sceneContent, completePack);
+            this.sceneView = new FakeSceneViewContext(sceneDoc);
+            this.app = new FakeAnimApp(sceneView, completePack);
         }
 
         VerifiedEditorCommandAdapter adapter(final String version) {
@@ -2233,7 +2806,7 @@ class VerifiedWave1Wave2ExecutorsTest {
 
         VerifiedMemberResolver baseResolver(final String version) {
             String appC = internalName(FakeAnimApp.class);
-            String scC = internalName(FakeSceneContent.class);
+            String svC = internalName(FakeSceneViewContext.class);
             String docC = internalName(FakeSceneDoc.class);
             String editC = internalName(FakeSceneEditMode.class);
             String undoC = internalName(FakeAnimUndoManager.class);
@@ -2247,7 +2820,11 @@ class VerifiedWave1Wave2ExecutorsTest {
                             "()L" + appC + ";",
                             PUB_STATIC),
                     StaticSelector.method(
-                            Aliases.CANVAS_CURRENT_VIEW_CONTEXT, appC, "currentViewContext", "()L" + scC + ";", PUB),
+                            Aliases.CANVAS_CURRENT_VIEW_CONTEXT,
+                            appC,
+                            "currentViewContext",
+                            "()Ljava/lang/Object;",
+                            PUB),
                     StaticSelector.method(Aliases.CANVAS_COMPLETE_PACK, appC, "completePack", "()L" + packC + ";", PUB),
                     StaticSelector.method(Aliases.GRID_UPDATE_MANAGER, packC, "updateManager", "()L" + updC + ";", PUB),
                     StaticSelector.staticMethod(
@@ -2256,8 +2833,9 @@ class VerifiedWave1Wave2ExecutorsTest {
                             "repaintDefault",
                             "(L" + updC + ";Ljava/lang/Object;ILjava/lang/Object;)V",
                             PUB_STATIC),
-                    StaticSelector.classSelector(Aliases.FILE_SCENE_CONTENT, scC),
-                    StaticSelector.method(Aliases.FILE_SCENE_DOCUMENT, scC, "sceneDoc", "()L" + docC + ";", PUB),
+                    StaticSelector.classSelector(Aliases.CANVAS_SCENE_VIEW, svC),
+                    StaticSelector.method(Aliases.CANVAS_SCENE_DOC, svC, "getDoc", "()L" + docC + ";", PUB),
+                    StaticSelector.classSelector(Aliases.FILE_SCENE_DOCUMENT, docC),
                     StaticSelector.method(Aliases.CANVAS_IS_EDITING, editC, "isEditing", "()Z", PUB),
                     StaticSelector.method(Aliases.CANVAS_UNDO_MANAGER, editC, "undoManager", "()L" + undoC + ";", PUB),
                     StaticSelector.method(Aliases.CANVAS_UNDO_POS, undoC, "position", "()I", PUB),
@@ -2280,14 +2858,22 @@ class VerifiedWave1Wave2ExecutorsTest {
             String docC = internalName(FakeSceneDoc.class);
             String srcC = internalName(FakeSceneSource.class);
             String editC = internalName(FakeSceneEditMode.class);
+            String groupC = internalName(FakeAnimGroupUndo.class);
+            String undoableC = internalName(FakeAnimUndoable.class);
+            String uuUndoC = internalName(FakeUUUndo.class);
+            String fn0C = internalName(FakeAnimFn0.class);
+            String fn1C = internalName(FakeAnimFn1.class);
             String miC = internalName(FakeMovieInfo.class);
             String trkBaseC = internalName(FakeTrackBase.class);
-            String trkC = internalName(FakeModelTrack.class);
+            String trkGuidC = internalName(FakeTrackGuid.class);
+            String sndC = internalName(FakeAudioTrack.class);
+            String trkC = internalName(FakeMotionExportableTrack.class);
             String kpC = internalName(FakeKeyParamEffect.class);
             String attrC = internalName(FakeAttr.class);
             String idC = internalName(FakeAttrId.class);
             String listC = internalName(FakeCArrayList.class);
             String lsC = internalName(FakeLipSync.class);
+            String lsCompC = internalName(FakeLipSyncCompanion.class);
             List<StaticSelector> selectors = List.of(
                     StaticSelector.method(
                             Aliases.ANIMATION_SCENE_DOC_EDIT_MODE, docC, "editMode", "()L" + editC + ";", PUB),
@@ -2308,19 +2894,46 @@ class VerifiedWave1Wave2ExecutorsTest {
                             PUB),
                     StaticSelector.method(
                             Aliases.ANIMATION_SCENE_EDIT_MODE_END_EDIT, editC, "endEdit", "(ZLjava/util/List;)V", PUB),
+                    StaticSelector.method(
+                            Aliases.ANIMATION_GROUP_UNDO_ADD_EDIT, groupC, "addEdit", "(L" + undoableC + ";Z)Z", PUB),
+                    StaticSelector.field(
+                            Aliases.ANIMATION_UNDO_FACTORY_INSTANCE,
+                            uuUndoC,
+                            "INSTANCE",
+                            "L" + uuUndoC + ";",
+                            PUB_STATIC),
+                    StaticSelector.method(
+                            Aliases.ANIMATION_UNDO_FACTORY_CREATE,
+                            uuUndoC,
+                            "createSimpleUndo",
+                            "(Ljava/lang/String;ZL" + fn0C + ";L" + fn0C + ";L" + fn1C + ";)L" + undoableC + ";",
+                            PUB),
                     StaticSelector.method(Aliases.ANIMATION_MOVIE_INFO_GET_FADE_IN, miC, "getFadeIn", "()I", PUB),
                     StaticSelector.method(Aliases.ANIMATION_MOVIE_INFO_SET_FADE_IN, miC, "setFadeIn", "(I)V", PUB),
                     StaticSelector.method(Aliases.ANIMATION_MOVIE_INFO_GET_FADE_OUT, miC, "getFadeOut", "()I", PUB),
                     StaticSelector.method(Aliases.ANIMATION_MOVIE_INFO_SET_FADE_OUT, miC, "setFadeOut", "(I)V", PUB),
                     StaticSelector.method(
                             Aliases.ANIMATION_TRACK_GET_NAME, trkBaseC, "getName", "()Ljava/lang/String;", PUB),
+                    StaticSelector.method(
+                            Aliases.ANIMATION_TRACK_GET_GUID, trkBaseC, "getGuid", "()L" + trkGuidC + ";", PUB),
+                    StaticSelector.classSelector(Aliases.ANIMATION_SOUND_TRACK_CLASS, sndC),
                     StaticSelector.classSelector(Aliases.ANIMATION_MODEL_TRACK_CLASS, trkC),
                     StaticSelector.method(
                             Aliases.ANIMATION_MODEL_TRACK_GET_KEY_PARAM, trkC, "getKeyParam", "()L" + kpC + ";", PUB),
                     StaticSelector.method(
                             Aliases.ANIMATION_EFFECT_GET_ATTR_LIST, kpC, "getAttrList", "()[L" + attrC + ";", PUB),
+                    StaticSelector.method(
+                            Aliases.ANIMATION_EFFECT_GET_ATTR, lsC, "getAttr", "(L" + idC + ";)L" + attrC + ";", PUB),
                     StaticSelector.method(Aliases.ANIMATION_ATTR_GET_ID, attrC, "getId", "()L" + idC + ";", PUB),
                     StaticSelector.method(Aliases.ANIMATION_ATTR_IS_EDITABLE, attrC, "isEditable", "()Z", PUB),
+                    StaticSelector.method(
+                            Aliases.ANIMATION_ATTR_GET_VALUE, attrC, "getValue", "(I)Ljava/lang/Object;", PUB),
+                    StaticSelector.method(
+                            Aliases.ANIMATION_ATTR_SET_VALUE_AUTO,
+                            attrC,
+                            "setValueAuto",
+                            "(ILjava/lang/Object;)V",
+                            PUB),
                     StaticSelector.method(
                             Aliases.ANIMATION_ATTR_GET_OPTION_PARAM,
                             attrC,
@@ -2364,7 +2977,24 @@ class VerifiedWave1Wave2ExecutorsTest {
                             lsC,
                             "setEffectParameterAttrIds",
                             "(L" + listC + ";)V",
-                            PUB));
+                            PUB),
+                    new StaticSelector(
+                            Aliases.ANIMATION_LIPSYNC_SYNC_TRACK_GUID,
+                            Aliases.ANIMATION_LIPSYNC_SYNC_TRACK_GUID,
+                            StaticSelector.Kind.FIELD,
+                            lsC,
+                            "syncTrackGuid",
+                            "L" + trkGuidC + ";",
+                            StaticSelector.ACCESS_PRIVATE,
+                            StaticSelector.ACCESS_STATIC | 0x0010),
+                    StaticSelector.field(
+                            Aliases.ANIMATION_LIPSYNC_COMPANION, lsC, "Companion", "L" + lsCompC + ";", PUB_STATIC),
+                    StaticSelector.method(
+                            Aliases.ANIMATION_LIPSYNC_ATTR_EFFECT_LEVEL, lsCompC, "a", "()L" + idC + ";", PUB),
+                    StaticSelector.method(Aliases.ANIMATION_LIPSYNC_ATTR_BASE, lsCompC, "b", "()L" + idC + ";", PUB),
+                    StaticSelector.method(Aliases.ANIMATION_LIPSYNC_ATTR_SCALE, lsCompC, "c", "()L" + idC + ";", PUB),
+                    StaticSelector.method(
+                            Aliases.ANIMATION_LIPSYNC_ATTR_SOUND_LEVEL, lsCompC, "d", "()L" + idC + ";", PUB));
             return TestVerifiedResolvers.create(
                     version,
                     EditorCommandAnimationVerificationManifest.ADAPTER_SLICE_ID,
@@ -2372,67 +3002,101 @@ class VerifiedWave1Wave2ExecutorsTest {
                     selectors,
                     FakeAnimationHost.class.getClassLoader());
         }
+    }
 
-        AnimSnapshot captureSnapshot() {
-            final Map<FakeAttr, Map<String, Object>> attrOptions = new java.util.IdentityHashMap<>();
-            final Map<FakeLipSync, LipSyncSnapshot> lipSyncStates = new java.util.IdentityHashMap<>();
-            for (FakeTrackBase track : sceneSource.tracks) {
-                if (track instanceof FakeModelTrack modelTrack) {
-                    for (FakeAttr attr : modelTrack.getKeyParam().getAttrList()) {
-                        attrOptions.put(attr, new java.util.HashMap<>(attr.options));
-                    }
-                    if (modelTrack.lipSync != null) {
-                        lipSyncStates.put(
-                                modelTrack.lipSync,
-                                new LipSyncSnapshot(
-                                        modelTrack.lipSync.invert,
-                                        modelTrack.lipSync.relative,
-                                        new ArrayList<>(modelTrack.lipSync.effectParameterAttrIds)));
-                    }
-                }
-            }
-            return new AnimSnapshot(movieInfo.fadeIn, movieInfo.fadeOut, attrOptions, lipSyncStates);
+    @FunctionalInterface
+    public interface FakeAnimFn0 {
+        Object invoke();
+    }
+
+    @FunctionalInterface
+    public interface FakeAnimFn1 {
+        Object invoke(Object arg);
+    }
+
+    public static final class FakeAnimUndoable {
+        final String label;
+        private final FakeAnimFn0 redoFn;
+        private final FakeAnimFn0 undoFn;
+        private final FakeAnimFn1 updatedFn;
+
+        FakeAnimUndoable(
+                final String label, final FakeAnimFn0 redoFn, final FakeAnimFn0 undoFn, final FakeAnimFn1 updatedFn) {
+            this.label = label;
+            this.redoFn = Objects.requireNonNull(redoFn, "redoFn");
+            this.undoFn = Objects.requireNonNull(undoFn, "undoFn");
+            this.updatedFn = updatedFn;
         }
 
-        void restoreSnapshot(final AnimSnapshot snapshot) {
-            movieInfo.fadeIn = snapshot.fadeIn;
-            movieInfo.fadeOut = snapshot.fadeOut;
-            for (Map.Entry<FakeAttr, Map<String, Object>> entry : snapshot.attrOptions.entrySet()) {
-                entry.getKey().options.clear();
-                entry.getKey().options.putAll(entry.getValue());
-            }
-            for (Map.Entry<FakeLipSync, LipSyncSnapshot> entry : snapshot.lipSyncStates.entrySet()) {
-                entry.getKey().invert = entry.getValue().invert;
-                entry.getKey().relative = entry.getValue().relative;
-                entry.getKey().effectParameterAttrIds.clear();
-                entry.getKey().effectParameterAttrIds.addAll(entry.getValue().attrIds);
+        void undo() {
+            undoFn.invoke();
+            if (updatedFn != null) {
+                updatedFn.invoke(Boolean.TRUE);
             }
         }
 
-        record LipSyncSnapshot(boolean invert, boolean relative, List<Object> attrIds) {}
+        void redo() {
+            redoFn.invoke();
+            if (updatedFn != null) {
+                updatedFn.invoke(Boolean.FALSE);
+            }
+        }
+    }
 
-        record AnimSnapshot(
-                int fadeIn,
-                int fadeOut,
-                Map<FakeAttr, Map<String, Object>> attrOptions,
-                Map<FakeLipSync, LipSyncSnapshot> lipSyncStates) {}
+    public static final class FakeAnimGroupUndo {
+        final String label;
+        final List<FakeAnimUndoable> edits = new ArrayList<>();
+
+        FakeAnimGroupUndo(final String label) {
+            this.label = label;
+        }
+
+        public boolean addEdit(final FakeAnimUndoable edit, final boolean merge) {
+            edits.add(Objects.requireNonNull(edit, "edit"));
+            return true;
+        }
+
+        int getEditCount() {
+            return edits.size();
+        }
+
+        void undo() {
+            for (int i = edits.size() - 1; i >= 0; i--) {
+                edits.get(i).undo();
+            }
+        }
+
+        void redo() {
+            for (FakeAnimUndoable edit : edits) {
+                edit.redo();
+            }
+        }
+    }
+
+    public static final class FakeUUUndo {
+        public static final FakeUUUndo INSTANCE = new FakeUUUndo();
+
+        public FakeAnimUndoable createSimpleUndo(
+                final String label,
+                final boolean mergeable,
+                final FakeAnimFn0 redo,
+                final FakeAnimFn0 undo,
+                final FakeAnimFn1 updated) {
+            return new FakeAnimUndoable(label, redo, undo, updated);
+        }
     }
 
     public static final class FakeAnimUndoManager {
-        private final FakeAnimationHost host;
-        private final List<FakeAnimationHost.AnimSnapshot> undoStack = new ArrayList<>();
-        private final List<FakeAnimationHost.AnimSnapshot> redoStack = new ArrayList<>();
+        private final List<FakeAnimGroupUndo> history = new ArrayList<>();
         int pos;
         int undoCount;
 
-        FakeAnimUndoManager(final FakeAnimationHost host) {
-            this.host = host;
-        }
-
-        void pushBeforeEdit() {
-            undoStack.add(host.captureSnapshot());
-            redoStack.clear();
-            pos++;
+        void push(final FakeAnimGroupUndo group) {
+            while (history.size() > pos) {
+                history.remove(history.size() - 1);
+            }
+            history.add(group);
+            pos = history.size();
         }
 
         public int position() {
@@ -2441,17 +3105,15 @@ class VerifiedWave1Wave2ExecutorsTest {
 
         public void undo() {
             undoCount++;
-            if (pos > 0 && !undoStack.isEmpty()) {
-                redoStack.add(host.captureSnapshot());
-                host.restoreSnapshot(undoStack.remove(undoStack.size() - 1));
+            if (pos > 0) {
                 pos--;
+                history.get(pos).undo();
             }
         }
 
         public void redo() {
-            if (!redoStack.isEmpty()) {
-                undoStack.add(host.captureSnapshot());
-                host.restoreSnapshot(redoStack.remove(redoStack.size() - 1));
+            if (pos < history.size()) {
+                history.get(pos).redo();
                 pos++;
             }
         }
@@ -2479,11 +3141,11 @@ class VerifiedWave1Wave2ExecutorsTest {
     }
 
     public static final class FakeAnimApp {
-        private final FakeSceneContent content;
+        Object viewContext;
         private final FakeAnimCompletePack completePack;
 
-        FakeAnimApp(final FakeSceneContent content, final FakeAnimCompletePack completePack) {
-            this.content = content;
+        FakeAnimApp(final Object viewContext, final FakeAnimCompletePack completePack) {
+            this.viewContext = viewContext;
             this.completePack = completePack;
         }
 
@@ -2491,8 +3153,8 @@ class VerifiedWave1Wave2ExecutorsTest {
             return FakeAnimationHost.CURRENT.app;
         }
 
-        public FakeSceneContent currentViewContext() {
-            return content;
+        public Object currentViewContext() {
+            return viewContext;
         }
 
         public FakeAnimCompletePack completePack() {
@@ -2500,14 +3162,14 @@ class VerifiedWave1Wave2ExecutorsTest {
         }
     }
 
-    public static final class FakeSceneContent {
+    public static final class FakeSceneViewContext {
         private final FakeSceneDoc doc;
 
-        FakeSceneContent(final FakeSceneDoc doc) {
+        FakeSceneViewContext(final FakeSceneDoc doc) {
             this.doc = doc;
         }
 
-        public FakeSceneDoc sceneDoc() {
+        public FakeSceneDoc getDoc() {
             return doc;
         }
     }
@@ -2537,6 +3199,7 @@ class VerifiedWave1Wave2ExecutorsTest {
 
     public static final class FakeSceneEditMode {
         private final FakeAnimUndoManager undoManager;
+        private FakeAnimGroupUndo activeGroup;
         boolean editing;
 
         FakeSceneEditMode(final FakeAnimUndoManager undoManager) {
@@ -2549,12 +3212,17 @@ class VerifiedWave1Wave2ExecutorsTest {
 
         public Object beginEdit(final String label) {
             editing = true;
-            undoManager.pushBeforeEdit();
-            return "groupUndo:" + label;
+            activeGroup = new FakeAnimGroupUndo(label);
+            return activeGroup;
         }
 
         public void endEdit(final boolean cancel, final List<?> changed) {
             editing = false;
+            final FakeAnimGroupUndo group = activeGroup;
+            activeGroup = null;
+            if (!cancel && group != null && group.getEditCount() > 0) {
+                undoManager.push(group);
+            }
         }
 
         public static void endEditDefaultStatic(
@@ -2563,7 +3231,8 @@ class VerifiedWave1Wave2ExecutorsTest {
                 final Object changed,
                 final int mask,
                 final Object marker) {
-            self.editing = false;
+            final boolean effectiveCancel = (mask & 1) != 0 ? false : cancel;
+            self.endEdit(effectiveCancel, null);
         }
 
         public FakeAnimUndoManager undoManager() {
@@ -2618,25 +3287,55 @@ class VerifiedWave1Wave2ExecutorsTest {
         }
     }
 
+    public static final class FakeTrackGuid {
+        final String value;
+
+        FakeTrackGuid(final String value) {
+            this.value = value;
+        }
+
+        @Override
+        public boolean equals(final Object o) {
+            return o instanceof FakeTrackGuid other && Objects.equals(value, other.value);
+        }
+
+        @Override
+        public int hashCode() {
+            return Objects.hashCode(value);
+        }
+    }
+
     public abstract static class FakeTrackBase {
         private final String name;
+        private final FakeTrackGuid guid;
 
-        FakeTrackBase(final String name) {
+        FakeTrackBase(final String name, final String guidValue) {
             this.name = name;
+            this.guid = new FakeTrackGuid(guidValue);
         }
 
         public String getName() {
             return name;
         }
-    }
 
-    public static final class FakeAudioTrack extends FakeTrackBase {
-        FakeAudioTrack(final String name) {
-            super(name);
+        public FakeTrackGuid getGuid() {
+            return guid;
         }
     }
 
-    public static final class FakeModelTrack extends FakeTrackBase {
+    public static final class FakeAudioTrack extends FakeTrackBase {
+        FakeAudioTrack(final String name, final String guidValue) {
+            super(name, guidValue);
+        }
+    }
+
+    public interface FakeMotionExportableTrack {
+        FakeLipSync lipSync();
+
+        FakeKeyParamEffect getKeyParam();
+    }
+
+    public static final class FakeModelTrack extends FakeTrackBase implements FakeMotionExportableTrack {
         final FakeLipSync lipSync;
         final FakeAttr mouthOpenAttr = new FakeAttr("live2dParam_ParamMouthOpenY", true);
         final FakeAttr mouthFormAttr = new FakeAttr("live2dParam_ParamMouthForm", true);
@@ -2645,14 +3344,37 @@ class VerifiedWave1Wave2ExecutorsTest {
                 new FakeKeyParamEffect(new FakeAttr[] {mouthOpenAttr, mouthFormAttr, readOnlyAttr});
 
         FakeModelTrack(final String name, final FakeLipSync lipSync) {
-            super(name);
+            super(name, "model-guid-" + name);
             this.lipSync = lipSync;
         }
 
+        @Override
         public FakeLipSync lipSync() {
             return lipSync;
         }
 
+        @Override
+        public FakeKeyParamEffect getKeyParam() {
+            return keyParam;
+        }
+    }
+
+    public static final class FakeMoc3Track extends FakeTrackBase implements FakeMotionExportableTrack {
+        final FakeLipSync lipSync;
+        final FakeAttr mouthOpenAttr = new FakeAttr("live2dParam_ParamMouthOpenY", true);
+        final FakeKeyParamEffect keyParam = new FakeKeyParamEffect(new FakeAttr[] {mouthOpenAttr});
+
+        FakeMoc3Track(final String name, final FakeLipSync lipSync) {
+            super(name, "moc3-guid-" + name);
+            this.lipSync = lipSync;
+        }
+
+        @Override
+        public FakeLipSync lipSync() {
+            return lipSync;
+        }
+
+        @Override
         public FakeKeyParamEffect getKeyParam() {
             return keyParam;
         }
@@ -2676,10 +3398,16 @@ class VerifiedWave1Wave2ExecutorsTest {
         private final FakeAttrId id;
         private final boolean editable;
         final Map<String, Object> options = new java.util.HashMap<>();
+        private Object value;
 
         FakeAttr(final String idString, final boolean editable) {
+            this(idString, editable, 0.0);
+        }
+
+        FakeAttr(final String idString, final boolean editable, final Object initialValue) {
             this.id = new FakeAttrId(idString);
             this.editable = editable;
+            this.value = initialValue;
         }
 
         public FakeAttrId getId() {
@@ -2688,6 +3416,14 @@ class VerifiedWave1Wave2ExecutorsTest {
 
         public boolean isEditable() {
             return editable;
+        }
+
+        public Object getValue(final int frame) {
+            return value;
+        }
+
+        public void setValueAuto(final int frame, final Object newValue) {
+            this.value = newValue;
         }
 
         public Object getOptionParam(final String key) {
@@ -2709,16 +3445,68 @@ class VerifiedWave1Wave2ExecutorsTest {
         public String getIdString() {
             return idString;
         }
+
+        @Override
+        public boolean equals(final Object o) {
+            return o instanceof FakeAttrId other && Objects.equals(idString, other.idString);
+        }
+
+        @Override
+        public int hashCode() {
+            return Objects.hashCode(idString);
+        }
     }
 
     public static final class FakeCArrayList extends ArrayList<Object> {
         public FakeCArrayList() {}
     }
 
+    public static final class FakeLipSyncCompanion {
+        static final FakeAttrId ATTR_EFFECT_LEVEL = new FakeAttrId("lipSyncLevel");
+        static final FakeAttrId ATTR_LIP_SYNC_BASE = new FakeAttrId("lipSyncBase");
+        static final FakeAttrId ATTR_LIP_SYNC_SCALE = new FakeAttrId("lipSyncScale");
+        static final FakeAttrId ATTR_SOUND_LEVEL = new FakeAttrId("soundLevel");
+
+        public FakeAttrId a() {
+            return ATTR_EFFECT_LEVEL;
+        }
+
+        public FakeAttrId b() {
+            return ATTR_LIP_SYNC_BASE;
+        }
+
+        public FakeAttrId c() {
+            return ATTR_LIP_SYNC_SCALE;
+        }
+
+        public FakeAttrId d() {
+            return ATTR_SOUND_LEVEL;
+        }
+    }
+
     public static final class FakeLipSync {
+        public static final FakeLipSyncCompanion Companion = new FakeLipSyncCompanion();
         boolean invert;
         boolean relative;
+        private FakeTrackGuid syncTrackGuid;
         final FakeCArrayList effectParameterAttrIds = new FakeCArrayList();
+        final FakeAttr effectLevelAttr = new FakeAttr("lipSyncLevel", true, 100.0);
+        final FakeAttr lipSyncBaseAttr = new FakeAttr("lipSyncBase", true, 0.0);
+        final FakeAttr lipSyncScaleAttr = new FakeAttr("lipSyncScale", true, 2.0);
+        final FakeAttr soundLevelAttr = new FakeAttr("soundLevel", true, 0.0);
+        private final Map<FakeAttrId, FakeAttr> attrs = Map.of(
+                FakeLipSyncCompanion.ATTR_EFFECT_LEVEL, effectLevelAttr,
+                FakeLipSyncCompanion.ATTR_LIP_SYNC_BASE, lipSyncBaseAttr,
+                FakeLipSyncCompanion.ATTR_LIP_SYNC_SCALE, lipSyncScaleAttr,
+                FakeLipSyncCompanion.ATTR_SOUND_LEVEL, soundLevelAttr);
+
+        FakeTrackGuid syncTrackGuidValue() {
+            return syncTrackGuid;
+        }
+
+        public FakeAttr getAttr(final FakeAttrId id) {
+            return attrs.get(id);
+        }
 
         public boolean isInvert() {
             return invert;

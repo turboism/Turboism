@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.uitheme
-version: 0.68.6
+version: 0.68.7
 kind: feature
 status: preview
 delivery: store-candidate
@@ -20,7 +20,7 @@ interface: none
 
 | 項目 | 値 |
 |---|---|
-| バージョン | `0.68.6` |
+| バージョン | `0.68.7` |
 | プラグイン ID | `dev.turboism.plugin.uitheme` |
 | カテゴリー | `appearance` |
 | タグ | theme, colors, user-interface |
@@ -37,7 +37,7 @@ interface: none
 ## 要件と互換性
 
 - **SDK API 範囲:** `[0.70.10,)`。
-- **Cubism:** このプラグインは Cubism なしでも初期化できます。Cubism にテーマを適用するには、正確にレビュー済みの Editor アーティファクト（`5.0.00` から `5.3.04`）とセマンティック外観サービスが引き続き必要です。
+- **Cubism:** このプラグインは Cubism なしでも初期化できます。Cubism にテーマを適用するには、正確にレビュー済みの Editor アーティファクト（下記の互換性ブロックを参照）とセマンティック外観サービスが引き続き必要です。
 - **インターフェースモード:** `none`。
 - **プラグイン依存関係:** 宣言されていません。
 
@@ -109,6 +109,10 @@ interface: none
 | 再起動後にテーマがない | `ui-theme/selection.cfg` を確認し、選択したユーザーパッケージがプラグインデータにまだ存在することを確認してください。 |
 
 ## 変更履歴
+
+### 0.68.7
+
+- ローカライズされた README を修正し、Cubism 互換性ドキュメントを自動生成の互換性マトリクスと整合させました。
 
 ### 0.1.0
 

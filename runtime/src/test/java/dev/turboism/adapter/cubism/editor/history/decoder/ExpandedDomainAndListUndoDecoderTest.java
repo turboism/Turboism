@@ -618,6 +618,54 @@ class ExpandedDomainAndListUndoDecoderTest {
         // reaching here proves zero Object.toString() calls across all decoders.
     }
 
+    @Test
+    void singleDomainDecodeReusesMatchedRuleAndListTargetRuleMatchesWithoutExtraConversion() {
+        final VerifiedMemberResolver resolver = buildResolver(true);
+        final NativeHistoryDomainCatalog catalog = NativeHistoryDomainCatalog.instance();
+        assertTrue(catalog.targets().size() >= 32, "Expected bundled catalog to contain at least 32 target rules");
+
+        // Verify simple domain decode matches ModelTargetProjection.resolveDomain for rules across the catalog.
+        final ImageCanvas canvasBefore = new ImageCanvas(512, 512);
+        final ImageCanvas canvasAfter = new ImageCanvas(1024, 768);
+        final NativeHistoryDecodeResult simpleResult = DomainUndoDecoder.tryDecodeSimpleDomain(
+                        new SimpleEntry("Resize canvas", canvasAfter, canvasBefore, canvasAfter),
+                        "Resize canvas",
+                        canvasAfter,
+                        canvasBefore,
+                        canvasAfter,
+                        new NativeHistoryDecodeContext(resolver))
+                .orElseThrow();
+        assertEquals(NativeHistoryDecodeResult.Outcome.DECODED, simpleResult.outcome());
+        assertEquals(
+                ModelTargetProjection.resolveDomain(resolver, canvasAfter).orElseThrow(),
+                simpleResult.detail().orElseThrow().targets().get(0));
+
+        // Verify ListTargetRule.matches produces identical results to asTargetRule().matches(...) for all cases.
+        final ModelingGuide guide = new ModelingGuide(new GuidValue("g-match"), 12.0F, "Guide");
+        final TempMotionSyncSettingInfo tempSetting =
+                new TempMotionSyncSettingInfo(new GuidValue("tr-match"), new IdValue("s-match"), true);
+        final Object unmatched = new Object();
+        for (final NativeHistoryDomainCatalog.ListTargetRule listRule : catalog.listTargets()) {
+            final NativeHistoryDomainCatalog.TargetRule asTarget = listRule.asTargetRule();
+            for (final Object candidate : new Object[] {guide, tempSetting, unmatched, null}) {
+                assertEquals(
+                        asTarget.matches(resolver, candidate),
+                        listRule.matches(resolver, candidate),
+                        "ListTargetRule.matches must equal TargetRule.matches for " + listRule.targetType());
+            }
+        }
+
+        // Verify subtype matching (matchSubtypes=true) via shared matchesClass helper.
+        final ConcreteParamCtrlMarker marker =
+                new ConcreteParamCtrlMarker(new GuidValue("m-sub"), "Sub", true, List.of(), List.of());
+        assertTrue(NativeHistoryDomainCatalog.matchesClass(
+                resolver, "cubism.editor-model.param-ctrl-marker.class", true, marker));
+        assertTrue(!NativeHistoryDomainCatalog.matchesClass(
+                resolver, "cubism.editor-model.param-ctrl-marker.class", false, marker));
+        assertTrue(!NativeHistoryDomainCatalog.matchesClass(
+                resolver, "cubism.editor-model.param-ctrl-marker.class", true, null));
+    }
+
     private static HistoryEntryDetail decodeOk(
             final NativeHistoryDecoderRegistry registry,
             final VerifiedMemberResolver resolver,
@@ -826,7 +874,39 @@ class ExpandedDomainAndListUndoDecoderTest {
                         "cubism.editor-model.motion-sync-temp-setting-info.temporary",
                         TempMotionSyncSettingInfo.class,
                         "temporary",
-                        "()Z")));
+                        "()Z"),
+                cls("cubism.editor-model.motion-sync-selected-ids.class", SelectedIdsBox.class),
+                method(
+                        "cubism.editor-model.motion-sync-selected-ids.source-id",
+                        SelectedIdsBox.class,
+                        "sourceId",
+                        desc(String.class)),
+                method(
+                        "cubism.editor-model.motion-sync-selected-ids.type-id",
+                        SelectedIdsBox.class,
+                        "typeId",
+                        desc(String.class)),
+                method(
+                        "cubism.editor-model.motion-sync-selected-ids.preset-id",
+                        SelectedIdsBox.class,
+                        "presetId",
+                        desc(String.class)),
+                method(
+                        "cubism.editor-model.motion-sync-selected-ids.audio-id",
+                        SelectedIdsBox.class,
+                        "audioId",
+                        desc(String.class)),
+                cls("cubism.editor-model.motion-sync-track-ids.class", TrackIdsBox.class),
+                method(
+                        "cubism.editor-model.motion-sync-track-ids.model-track-id",
+                        TrackIdsBox.class,
+                        "modelTrackId",
+                        desc(String.class)),
+                method(
+                        "cubism.editor-model.motion-sync-track-ids.sound-track-id",
+                        TrackIdsBox.class,
+                        "soundTrackId",
+                        desc(String.class))));
 
         if (includeParamController) {
             selectors.addAll(List.of(
@@ -856,6 +936,22 @@ class ExpandedDomainAndListUndoDecoderTest {
                             AbstractParamCtrlMarker.class,
                             "pointGuids",
                             desc(List.class)),
+                    cls("cubism.editor-model.param-ctrl-point.class", AbstractParamCtrlPoint.class),
+                    method(
+                            "cubism.editor-model.param-ctrl-point.guid",
+                            AbstractParamCtrlPoint.class,
+                            "guid",
+                            desc(GuidValue.class)),
+                    method(
+                            "cubism.editor-model.param-ctrl-point.name",
+                            AbstractParamCtrlPoint.class,
+                            "name",
+                            desc(String.class)),
+                    method(
+                            "cubism.editor-model.param-ctrl-point.owner-object-id",
+                            AbstractParamCtrlPoint.class,
+                            "ownerObjectId",
+                            desc(IdValue.class)),
                     cls("cubism.editor-model.param-ctrl-calc-order-set.class", ParamCtrlCalcOrderSet.class),
                     method(
                             "cubism.editor-model.param-ctrl-calc-order-set.list",
@@ -1415,6 +1511,78 @@ class ExpandedDomainAndListUndoDecoderTest {
 
         public boolean temporary() {
             return temporary;
+        }
+    }
+
+    public abstract static class AbstractParamCtrlPoint extends NoToStringBase {
+        private final GuidValue guid;
+        private final String name;
+        private final IdValue ownerObjectId;
+
+        protected AbstractParamCtrlPoint(final GuidValue guid, final String name, final IdValue ownerObjectId) {
+            this.guid = guid;
+            this.name = name;
+            this.ownerObjectId = ownerObjectId;
+        }
+
+        public GuidValue guid() {
+            return guid;
+        }
+
+        public String name() {
+            return name;
+        }
+
+        public IdValue ownerObjectId() {
+            return ownerObjectId;
+        }
+    }
+
+    public static final class SelectedIdsBox extends NoToStringBase {
+        private final String sourceId;
+        private final String typeId;
+        private final String presetId;
+        private final String audioId;
+
+        public SelectedIdsBox(final String sourceId, final String typeId, final String presetId, final String audioId) {
+            this.sourceId = sourceId;
+            this.typeId = typeId;
+            this.presetId = presetId;
+            this.audioId = audioId;
+        }
+
+        public String sourceId() {
+            return sourceId;
+        }
+
+        public String typeId() {
+            return typeId;
+        }
+
+        public String presetId() {
+            return presetId;
+        }
+
+        public String audioId() {
+            return audioId;
+        }
+    }
+
+    public static final class TrackIdsBox extends NoToStringBase {
+        private final String modelTrackId;
+        private final String soundTrackId;
+
+        public TrackIdsBox(final String modelTrackId, final String soundTrackId) {
+            this.modelTrackId = modelTrackId;
+            this.soundTrackId = soundTrackId;
+        }
+
+        public String modelTrackId() {
+            return modelTrackId;
+        }
+
+        public String soundTrackId() {
+            return soundTrackId;
         }
     }
 }

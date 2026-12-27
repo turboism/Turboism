@@ -92,7 +92,8 @@ final class KernelStartupSequence {
             final java.util.function.Consumer<KernelRuntime> beforePlugins,
             final java.util.function.Consumer<KernelRuntime> afterPlugins,
             final Optional<Path> workspaceControlVerificationRecord,
-            final boolean sessionSafeMode)
+            final boolean sessionSafeMode,
+            final EditorCommandSliceRecords editorCommandSliceRecords)
             throws IOException {
         Objects.requireNonNull(beforePlugins, "beforePlugins");
         Objects.requireNonNull(afterPlugins, "afterPlugins");
@@ -100,6 +101,7 @@ final class KernelStartupSequence {
         Objects.requireNonNull(clipMaskVerificationRecord, "clipMaskVerificationRecord");
         Objects.requireNonNull(protectedExportVerificationRecord, "protectedExportVerificationRecord");
         Objects.requireNonNull(workspaceControlVerificationRecord, "workspaceControlVerificationRecord");
+        Objects.requireNonNull(editorCommandSliceRecords, "editorCommandSliceRecords");
         final Path normalizedHostArtifact = Objects.requireNonNull(hostArtifact, "hostArtifact")
                 .toAbsolutePath()
                 .normalize();
@@ -155,21 +157,16 @@ final class KernelStartupSequence {
                         "Session Safe Mode active: third-party plugins, startup optimization hooks, and automatic updates are disabled for this session");
             }
             startupTimer.completed("configuration", message -> log.info("startup", message));
-            // Inject the persisted theme before the Cubism GL scene initializes so
-            // the off-canvas background color (cached in a singleton Lazy) takes
-            // effect on restart, matching the legacy hook agent's startup timing.
-            new dev.turboism.ui.appearance.EarlyThemeAppearanceBootstrap(
+            // Unified event-driven startup appearance coordination: reads any persisted
+            // theme off the EDT, waits for FlatLaf + PanelUI readiness via event signals,
+            // captures the native off-canvas background and persists runtime properties off
+            // the EDT, then applies a single FlatLaf.updateUI() pass on the EDT (or safely
+            // degrades to a single PanelUI repair pass when no theme is active).
+            new dev.turboism.ui.appearance.StartupAppearanceCoordinator(
                             home,
                             verifiedHostClassLoader,
-                            () -> log.info("runtime", "Early theme appearance injected from persisted selection"))
-                    .start();
-            // One-shot L&F readiness repair: hosts like Cubism 5.3.02 construct
-            // windows on the EDT before FlatLaf's UI defaults are installed, so
-            // early components get no ComponentUI and stay blank; once FlatLaf is
-            // ready, updateUI() reinstalls every already-built component's UI.
-            // No colors or themes are injected; version-neutral and fail-open.
-            new dev.turboism.ui.appearance.LafReadinessRepair(
-                            verifiedHostClassLoader, message -> log.info("appearance", message))
+                            () -> log.info("runtime", "Early theme appearance injected from persisted selection"),
+                            message -> log.info("appearance", message))
                     .start();
             scheduler = createScheduler(log);
             RecentPreviewDiagnostics.install(message -> log.warn("recent-preview", message));
@@ -285,6 +282,54 @@ final class KernelStartupSequence {
                         verifiedHostClassLoader,
                         hostResolution,
                         CompatibilityResolution.WORKSPACE_CONTROL_SLICE));
+            }
+            if (editorCommandSliceRecords.modeling().isPresent()) {
+                evidence = evidence.addingEditorCommandModeling(KernelHostAdmission.editorSlice(
+                        editorCommandSliceRecords
+                                .modeling()
+                                .orElseThrow()
+                                .toAbsolutePath()
+                                .normalize(),
+                        normalizedHostArtifact,
+                        verifiedHostClassLoader,
+                        hostResolution,
+                        "editor-command-modeling"));
+            }
+            if (editorCommandSliceRecords.animation().isPresent()) {
+                evidence = evidence.addingEditorCommandAnimation(KernelHostAdmission.editorSlice(
+                        editorCommandSliceRecords
+                                .animation()
+                                .orElseThrow()
+                                .toAbsolutePath()
+                                .normalize(),
+                        normalizedHostArtifact,
+                        verifiedHostClassLoader,
+                        hostResolution,
+                        "editor-command-animation"));
+            }
+            if (editorCommandSliceRecords.export().isPresent()) {
+                evidence = evidence.addingEditorCommandExport(KernelHostAdmission.editorSlice(
+                        editorCommandSliceRecords
+                                .export()
+                                .orElseThrow()
+                                .toAbsolutePath()
+                                .normalize(),
+                        normalizedHostArtifact,
+                        verifiedHostClassLoader,
+                        hostResolution,
+                        "editor-command-export"));
+            }
+            if (editorCommandSliceRecords.extended().isPresent()) {
+                evidence = evidence.addingEditorCommandExtended(KernelHostAdmission.editorSlice(
+                        editorCommandSliceRecords
+                                .extended()
+                                .orElseThrow()
+                                .toAbsolutePath()
+                                .normalize(),
+                        normalizedHostArtifact,
+                        verifiedHostClassLoader,
+                        hostResolution,
+                        "editor-command-extended"));
             }
             final HostVerificationEvidence evidenceWithCore = evidence;
             final HostVerificationEvidence evidenceWithStatus = statusBarVerificationRecord

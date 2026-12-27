@@ -395,7 +395,7 @@ class SwingPanelViewRendererTest {
     void missingInlineIconUsesLiteralFallbackTextAndKeepsAccessibleName() throws Exception {
         final UiInlineLabel label = UiInlineLabel.of(
                 UiInlineLabel.textRun("<Move> \"quoted\"\n"),
-                UiInlineLabel.iconRun(new UiIconRef(CubismIcon.WARP_DEFORMER), "曲面变形器"),
+                UiInlineLabel.iconRun(new UiIconRef(CubismIcon.WARP_DEFORMER), "弯曲变形器"),
                 UiInlineLabel.textRun(" <target>"));
 
         SwingUtilities.invokeAndWait(() -> {
@@ -406,7 +406,7 @@ class SwingPanelViewRendererTest {
             assertEquals("", box.getText(), "typed labels must not be encoded as plugin HTML");
             assertEquals(label.fallbackText(), box.renderedFallbackText());
             assertEquals(label.accessibleText(), box.getAccessibleContext().getAccessibleName());
-            assertTrue(box.renderedFallbackText().contains("曲面变形器"));
+            assertTrue(box.renderedFallbackText().contains("弯曲变形器"));
             assertTrue(box.renderedFallbackText().contains("<Move> \"quoted\""));
 
             box.setSize(180, 80);
@@ -1497,6 +1497,109 @@ class SwingPanelViewRendererTest {
 
             SwingPanelViewRenderer.refreshInlineLabelPresentation(inlineText);
             assertEquals(List.of(false, true, false, false), disabledRequests);
+        });
+    }
+
+    @Test
+    void incrementalColumnUpdateReusesExistingRowComponentsAndPreservesScrollPosition() throws Exception {
+        SwingUtilities.invokeAndWait(() -> {
+            final PanelView initial = PanelView.column(
+                    PanelView.spaceBetween(PanelView.text("History"), PanelView.text("3 entries")),
+                    PanelView.separator(),
+                    PanelView.scroll(PanelView.column(
+                            PanelView.toggle("history.entry.toggle.a", "Edit A", true, false, "history.panel.move"),
+                            PanelView.separator(),
+                            PanelView.toggle("history.entry.toggle.b", "Edit B", true, false, "history.panel.move"),
+                            PanelView.separator(),
+                            PanelView.toggle("history.entry.toggle.c", "Edit C", true, false, "history.panel.move"))));
+            final JComponent rendered = SwingPanelViewRenderer.render(initial, (action, event) -> {});
+            final JPanel root = assertInstanceOf(JPanel.class, rendered);
+            final JPanel header = assertInstanceOf(JPanel.class, root.getComponent(0));
+            final JLabel countLabel = assertInstanceOf(
+                    JLabel.class,
+                    ((java.awt.BorderLayout) header.getLayout()).getLayoutComponent(java.awt.BorderLayout.EAST));
+            final JScrollPane scroll = assertInstanceOf(JScrollPane.class, root.getComponent(4));
+            final JPanel rowsPanel =
+                    assertInstanceOf(JPanel.class, scroll.getViewport().getView());
+            final JCheckBox rowA = assertInstanceOf(JCheckBox.class, named(rowsPanel, "history.entry.toggle.a"));
+            final JCheckBox rowB = assertInstanceOf(JCheckBox.class, named(rowsPanel, "history.entry.toggle.b"));
+            final JCheckBox rowC = assertInstanceOf(JCheckBox.class, named(rowsPanel, "history.entry.toggle.c"));
+
+            root.setSize(280, 60);
+            root.doLayout();
+            scroll.getViewport().setViewPosition(new Point(0, 12));
+            final Point scrollBeforeAppend = scroll.getViewport().getViewPosition();
+
+            // 1) Append 1 row: existing rows, header label, scroll pane, and rows panel must be reused
+            final PanelView appended = PanelView.column(
+                    PanelView.spaceBetween(PanelView.text("History"), PanelView.text("4 entries")),
+                    PanelView.separator(),
+                    PanelView.scroll(PanelView.column(
+                            PanelView.toggle("history.entry.toggle.a", "Edit A", true, false, "history.panel.move"),
+                            PanelView.separator(),
+                            PanelView.toggle("history.entry.toggle.b", "Edit B", true, false, "history.panel.move"),
+                            PanelView.separator(),
+                            PanelView.toggle("history.entry.toggle.c", "Edit C", true, false, "history.panel.move"),
+                            PanelView.separator(),
+                            PanelView.toggle("history.entry.toggle.d", "Edit D", true, false, "history.panel.move"))));
+            final JComponent afterAppend =
+                    SwingPanelViewRenderer.update(rendered, appended, (action, event) -> {}, java.util.Locale.ENGLISH);
+            assertSame(root, afterAppend);
+            assertSame(scroll, root.getComponent(4));
+            assertSame(rowsPanel, scroll.getViewport().getView());
+            assertSame(
+                    countLabel,
+                    ((java.awt.BorderLayout) header.getLayout()).getLayoutComponent(java.awt.BorderLayout.EAST));
+            assertTrue(countLabel.getText().contains("4 entries"), countLabel.getText());
+            assertSame(rowA, named(rowsPanel, "history.entry.toggle.a"));
+            assertSame(rowB, named(rowsPanel, "history.entry.toggle.b"));
+            assertSame(rowC, named(rowsPanel, "history.entry.toggle.c"));
+            assertNotNull(named(rowsPanel, "history.entry.toggle.d"));
+            assertEquals(scrollBeforeAppend, scroll.getViewport().getViewPosition());
+
+            // 2) Cursor move: selected and grayed update in place without rebuilding rows
+            final PanelView cursorMoved = PanelView.column(
+                    PanelView.spaceBetween(PanelView.text("History"), PanelView.text("4 entries")),
+                    PanelView.separator(),
+                    PanelView.scroll(PanelView.column(
+                            PanelView.toggle("history.entry.toggle.a", "Edit A", true, false, "history.panel.move"),
+                            PanelView.separator(),
+                            PanelView.toggle("history.entry.toggle.b", "Edit B", true, false, "history.panel.move"),
+                            PanelView.separator(),
+                            PanelView.toggle("history.entry.toggle.c", "Edit C", false, true, "history.panel.move"),
+                            PanelView.separator(),
+                            PanelView.toggle("history.entry.toggle.d", "Edit D", false, true, "history.panel.move"))));
+            final JComponent afterMove = SwingPanelViewRenderer.update(
+                    afterAppend, cursorMoved, (action, event) -> {}, java.util.Locale.ENGLISH);
+            assertSame(root, afterMove);
+            assertSame(rowC, named(rowsPanel, "history.entry.toggle.c"));
+            assertFalse(rowC.isSelected());
+
+            // 3) Trim redo tail: surviving rows A & B are reused, C & D removed
+            final PanelView trimmed = PanelView.column(
+                    PanelView.spaceBetween(PanelView.text("History"), PanelView.text("2 entries")),
+                    PanelView.separator(),
+                    PanelView.scroll(PanelView.column(
+                            PanelView.toggle("history.entry.toggle.a", "Edit A", true, false, "history.panel.move"),
+                            PanelView.separator(),
+                            PanelView.toggle("history.entry.toggle.b", "Edit B", true, false, "history.panel.move"))));
+            final JComponent afterTrim =
+                    SwingPanelViewRenderer.update(afterMove, trimmed, (action, event) -> {}, java.util.Locale.ENGLISH);
+            assertSame(root, afterTrim);
+            assertSame(rowA, named(rowsPanel, "history.entry.toggle.a"));
+            assertSame(rowB, named(rowsPanel, "history.entry.toggle.b"));
+            assertEquals(5, rowsPanel.getComponentCount(), "3 logical children interleaved with 2 struts");
+
+            // 4) Sub-editor section & unavailable transition work cleanly
+            final PanelView unavailable = PanelView.column(
+                    PanelView.spaceBetween(PanelView.text("History"), PanelView.text("0 entries")),
+                    PanelView.separator(),
+                    PanelView.scroll(PanelView.column(
+                            PanelView.text("History unavailable"), PanelView.text("Open a model document"))));
+            final JComponent afterUnavailable = SwingPanelViewRenderer.update(
+                    afterTrim, unavailable, (action, event) -> {}, java.util.Locale.ENGLISH);
+            assertSame(root, afterUnavailable);
+            assertEquals(3, rowsPanel.getComponentCount());
         });
     }
 }

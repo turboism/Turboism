@@ -20,6 +20,7 @@
     "property": "textureImage",
     "operation": "UPDATE_MODEL_TEXTURES",
     "captureField": "a",
+    "captureFieldDescriptor": "Lcom/live2d/cubism/doc/model/texture/modelImage/CModelImage;",
     "variants": [ {
       "versions": "5.0.00-5.3.05",
       "closureClasses": [ "com.live2d.cubism.doc.model.texture.s", "com.live2d.cubism.doc.model.texture.t" ]
@@ -32,6 +33,7 @@
     "property": "atlasLayout",
     "operation": "UPDATE_MODEL_TEXTURES",
     "captureField": "a",
+    "captureFieldDescriptor": "Lcom/live2d/cubism/doc/model/texture/textureAtlas/CTextureAtlas;",
     "variants": [ {
       "versions": "5.0.00-5.0.04",
       "closureClasses": [ "com.live2d.cubism.doc.modeling.ui.atlasEditor.impl.T", "com.live2d.cubism.doc.modeling.ui.atlasEditor.impl.U" ]
@@ -50,6 +52,7 @@
     "property": "textureImage",
     "operation": "UPDATE_MODEL_TEXTURES",
     "captureField": "a",
+    "captureFieldDescriptor": "Lcom/live2d/cubism/doc/model/texture/modelImage/CModelImage;",
     "variants": [ {
       "versions": "5.0.00-5.2.02",
       "closureClasses": [ "com.live2d.cubism.view.palette.project.projectTree.al", "com.live2d.cubism.view.palette.project.projectTree.am" ]
@@ -92,6 +95,7 @@
     "fallbackId": "auto-yure",
     "property": "config",
     "operation": "UPDATE_AUTO_YURE_BINDING",
+    "excludedVersions": [ "5.0.00-5.0.06", "5.1.01-5.1.03" ],
     "variants": [ {
       "versions": "5.1.00-5.1.00",
       "closureClasses": [ "com.live2d.cubism.doc.model.deformer.autoYure.B", "com.live2d.cubism.doc.model.deformer.autoYure.C" ]

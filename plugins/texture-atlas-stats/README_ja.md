@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.texture-atlas-stats
-version: 0.68.8
+version: 0.68.9
 kind: feature
 status: preview
 delivery: store-candidate
@@ -20,7 +20,7 @@ Cubism のネイティブテクスチャアトラスエディターで、モデ�
 
 | 項目 | 値 |
 |---|---|
-| バージョン | `0.68.8` |
+| バージョン | `0.68.9` |
 | プラグイン ID | `dev.turboism.plugin.texture-atlas-stats` |
 | カテゴリー | `analysis` |
 | タグ | texture-atlas, metrics, inspection |
@@ -37,7 +37,7 @@ Cubism のネイティブテクスチャアトラスエディターで、モデ�
 ## 要件と互換性
 
 - **SDK API 範囲:** `[0.70.4,)`。
-- **Cubism:** Cubism が必要です。Turboism は現在、正確にレビュー済みの Editor アーティファクト `5.0.00` から `5.3.04` を受け入れています。このプラグインは、宣言されたサービスと機能が利用可能な場合にのみ、各ホスト向け機能を公開します。
+- **Cubism:** Cubism が必要です。Turboism は現在、下記の互換性ブロックに記載されたレビュー済みの正確な Editor アーティファクト を受け入れています。このプラグインは、宣言されたサービスと機能が利用可能な場合にのみ、各ホスト向け機能を公開します。
 - **インターフェースモード:** `swing`。
 - **プラグイン依存関係:** 宣言されていません。
 
@@ -102,6 +102,10 @@ Cubism のネイティブテクスチャアトラスエディターで、モデ�
 | 利用不可のテキストが表示される | テクスチャアトラスセッションの読み取り失敗について Turboism ログを確認してください。 |
 
 ## 変更履歴
+
+### 0.68.9
+
+- ローカライズされた README を修正し、Cubism 互換性ドキュメントを自動生成の互換性マトリクスと整合させました。
 
 ### 0.1.0
 

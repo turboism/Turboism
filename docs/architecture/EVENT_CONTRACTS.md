@@ -11,7 +11,7 @@ Every `*Event` type in the SDK belongs explicitly to one of two tiers (in additi
 Lifecycle and state-mutation events that bracket an operation or state transition expose nested `Before`, `On`, and `After` phases and implement `TurboismEvent`.
 
 - **`Before`**: Always dispatched **synchronously on the triggering thread** before the target operation or host state transition runs.
-  - **Cancellable / transformable `Before` (`DeliveryMode.SYNCHRONOUS_INTERCEPT`, 22 types)**: the 13 mutable object-state `Before` transform states (`ParameterValueEvent.Before`, `PartOpacityEvent.Before`, `PartNameEvent.Before`, `DrawableVisibilityEvent.Before`, `DrawableLockEvent.Before`, `DrawableOpacityEvent.Before`, `DrawableGeometryEvent.Before`, `DeformerVisibilityEvent.Before`, `DeformerLockEvent.Before`, `DeformerOpacityEvent.Before`, `RotationDeformerBaseAngleEvent.Before`, `RotationDeformerFormEvent.Before`, `WarpDeformerGridEvent.Before`), `PluginConfigChangedEvent.Before`, and the 8 pre-veto states (`ActionInvocationEvent.BeforeVeto`, `BackupLifecycleEvent.BeforeVeto`, `EditorClipboardLifecycleEvent.BeforeVeto`, `EditorExitEvent.BeforeVeto`, `ExportLifecycleEvent.BeforeVeto`, `HistoryLifecycleEvent.BeforeVeto`, `ProjectFileLifecycleEvent.BeforeVeto`, `TextureAtlasLifecycleEvent.BeforeVeto`). Dispatched via `RuntimeEventBroker.publishRuntimeCancellable*` or `RuntimeEventBroker.publishRuntimeTransform`, requiring the corresponding intercept/write permission.
+  - **Cancellable / transformable `Before` (`DeliveryMode.SYNCHRONOUS_INTERCEPT`, 22 types)**: the 13 mutable object-state `Before` transform states (`ParameterValueEvent.Before`, `PartOpacityEvent.Before`, `PartNameEvent.Before`, `DrawableVisibilityEvent.Before`, `DrawableLockEvent.Before`, `DrawableOpacityEvent.Before`, `DrawableGeometryEvent.Before`, `DeformerVisibilityEvent.Before`, `DeformerLockEvent.Before`, `DeformerOpacityEvent.Before`, `RotationDeformerBaseAngleEvent.Before`, `RotationDeformerFormEvent.Before`, `WarpDeformerGridEvent.Before`), `PluginConfigChangedEvent.Before`, and the 8 pre-veto states (`ActionInvocationEvent.BeforeVeto`, `BackupLifecycleEvent.BeforeVeto`, `EditorClipboardLifecycleEvent.BeforeVeto`, `EditorExitEvent.BeforeVeto`, `ExportLifecycleEvent.BeforeVeto`, `HistoryLifecycleEvent.BeforeVeto`, `ProjectFileLifecycleEvent.BeforeVeto`, `TextureAtlasLifecycleEvent.BeforeVeto`). Dispatched via `RuntimeEventBroker.publishRuntimeCancelable` or `RuntimeEventBroker.publishRuntimeCancellableTransform`, requiring the corresponding intercept/write permission.
   - **Synchronous lifecycle barrier phases (`DeliveryMode.SYNCHRONOUS_LIFECYCLE_BARRIER`, 6 types)**: `EditorExitEvent.{Before,On,After}` and `ProjectFileLifecycleEvent.{Before,On,After}`. Dispatched via `RuntimeEventBroker.publishRuntimeSync` so both Java and Python subscribers complete before the host exit or file operation finishes.
   - **Observational `Before` (`DeliveryMode.SYNCHRONOUS_OBSERVATION`, 12 types)**: `ActionInvocationEvent.Before`, `AppearanceChangedEvent.Before`, `BackupLifecycleEvent.Before`, `CubismOperationLifecycleEvent.Before`, `EditorClipboardLifecycleEvent.Before`, `EditorStartupEvent.Before`, `ExportLifecycleEvent.Before`, `HistoryLifecycleEvent.Before`, `ModelUpdateEvent.Before`, `PluginLifecycleEvent.Before`, `ProjectDocumentLifecycleEvent.Before`, and `TextureAtlasLifecycleEvent.Before`. Dispatched via `RuntimeEventBroker.publishRuntimeSync` for Java subscribers and delivered one-way asynchronously with slow-delivery telemetry for Python subscribers.
 - **`On`**: Dispatched when the operation is underway / applied (`ASYNC` except for `EditorExitEvent.On` and `ProjectFileLifecycleEvent.On`, which are `SYNCHRONOUS_LIFECYCLE_BARRIER`).
@@ -30,7 +30,7 @@ Every concrete SDK `TurboismEvent` class declares an explicit `@TurboismEvent.De
 
 Every `CancellableEvent` `Before` / `BeforeVeto` state shares one cancelled-path contract: `cancel(reason)` is terminal for that invocation. The runtime then publishes **no phase of any family** for it — no `Before`, no `On`, and no `After`, including derived `ProjectDocumentLifecycleEvent` and `CubismOperationLifecycleEvent` phases — and runs no legacy plugin hook. This covers all twenty-two synchronous veto/transform paths: the thirteen Layer 1 object transform `Before` states, `PluginConfigChangedEvent.Before`, and the eight pre-veto states (`ProjectFileLifecycleEvent.BeforeVeto`, `EditorExitEvent.BeforeVeto`, `ActionInvocationEvent.BeforeVeto`, `BackupLifecycleEvent.BeforeVeto`, `ExportLifecycleEvent.BeforeVeto`, `HistoryLifecycleEvent.BeforeVeto`, `EditorClipboardLifecycleEvent.BeforeVeto`, `TextureAtlasLifecycleEvent.BeforeVeto`).
 
-An `After` therefore always has its matching `Before`, which is why subscribers that react to `After` must still check `succeeded()`: an operation the host rejects or fails *after* the `Before` phase is published as a paired `After` with `succeeded=false`, and that outcome means the document surface did not change.
+An `After` therefore always has its matching `Before`, which is why subscribers that react to `After` must still check `succeeded()` or `confirmed()`: an operation the host rejects or fails *after* the `Before` phase is published as a paired `After` with `succeeded=false` or `confirmed=false`, and that outcome means the document surface did not change.
 
 #### Post-hoc (`HOST_UI`) observation exception boundary
 
@@ -54,13 +54,13 @@ This boundary is an exception, not a gap. Every event family that brackets a con
 | `BackupLifecycleEvent` | `dev.turboism.sdk.cubism.backup` | Synchronous observation (`publishRuntimeSync`) |
 | `ExportLifecycleEvent` | `dev.turboism.sdk.cubism.export` | Synchronous observation (`publishRuntimeSync`) |
 | `CubismOperationLifecycleEvent` | `dev.turboism.sdk.cubism.event` | Synchronous observation (`publishRuntimeSync`) |
-| `DeformerLockEvent` | `dev.turboism.sdk.cubism.event` | Synchronous transform (`publishRuntimeTransform`) |
-| `DeformerOpacityEvent` | `dev.turboism.sdk.cubism.event` | Synchronous transform (`publishRuntimeTransform`) |
-| `DeformerVisibilityEvent` | `dev.turboism.sdk.cubism.event` | Synchronous transform (`publishRuntimeTransform`) |
-| `DrawableGeometryEvent` | `dev.turboism.sdk.cubism.event` | Synchronous transform (`publishRuntimeTransform`) |
-| `DrawableLockEvent` | `dev.turboism.sdk.cubism.event` | Synchronous transform (`publishRuntimeTransform`) |
-| `DrawableOpacityEvent` | `dev.turboism.sdk.cubism.event` | Synchronous transform (`publishRuntimeTransform`) |
-| `DrawableVisibilityEvent` | `dev.turboism.sdk.cubism.event` | Synchronous transform (`publishRuntimeTransform`) |
+| `DeformerLockEvent` | `dev.turboism.sdk.cubism.event` | Synchronous transform (`publishRuntimeCancellableTransform`) |
+| `DeformerOpacityEvent` | `dev.turboism.sdk.cubism.event` | Synchronous transform (`publishRuntimeCancellableTransform`) |
+| `DeformerVisibilityEvent` | `dev.turboism.sdk.cubism.event` | Synchronous transform (`publishRuntimeCancellableTransform`) |
+| `DrawableGeometryEvent` | `dev.turboism.sdk.cubism.event` | Synchronous transform (`publishRuntimeCancellableTransform`) |
+| `DrawableLockEvent` | `dev.turboism.sdk.cubism.event` | Synchronous transform (`publishRuntimeCancellableTransform`) |
+| `DrawableOpacityEvent` | `dev.turboism.sdk.cubism.event` | Synchronous transform (`publishRuntimeCancellableTransform`) |
+| `DrawableVisibilityEvent` | `dev.turboism.sdk.cubism.event` | Synchronous transform (`publishRuntimeCancellableTransform`) |
 | `EditorClipboardLifecycleEvent` | `dev.turboism.sdk.cubism.event` | Synchronous observation (`publishRuntimeSync`) |
 | `EditorExitEvent` | `dev.turboism.sdk.cubism.event` | `SYNCHRONOUS_LIFECYCLE_BARRIER` (`publishRuntimeSync` for all 3 phases; `BeforeVeto` is `SYNCHRONOUS_INTERCEPT`) |
 | `EditorStartupEvent` | `dev.turboism.sdk.cubism.event` | `SYNCHRONOUS_OBSERVATION` (`publishRuntimeSyncRetained` for `Before`, retained `After`) |
@@ -71,10 +71,10 @@ This boundary is an exception, not a gap. Every event family that brackets a con
 | `PartOpacityEvent` | `dev.turboism.sdk.cubism.event` | `SYNCHRONOUS_INTERCEPT` (`publishRuntimeCancellableTransform`) |
 | `ProjectDocumentLifecycleEvent` | `dev.turboism.sdk.cubism.event` | `SYNCHRONOUS_OBSERVATION` (`publishRuntimeSync`) |
 | `ProjectFileLifecycleEvent` | `dev.turboism.sdk.cubism.event` | `SYNCHRONOUS_LIFECYCLE_BARRIER` (`publishRuntimeSync` for all 3 phases; `BeforeVeto` is `SYNCHRONOUS_INTERCEPT`) |
-| `RotationDeformerBaseAngleEvent` | `dev.turboism.sdk.cubism.event` | Synchronous transform (`publishRuntimeTransform`) |
-| `RotationDeformerFormEvent` | `dev.turboism.sdk.cubism.event` | Synchronous transform (`publishRuntimeTransform`) |
+| `RotationDeformerBaseAngleEvent` | `dev.turboism.sdk.cubism.event` | `SYNCHRONOUS_INTERCEPT` (`publishRuntimeCancellableTransform`) |
+| `RotationDeformerFormEvent` | `dev.turboism.sdk.cubism.event` | `SYNCHRONOUS_INTERCEPT` (`publishRuntimeCancellableTransform`) |
 | `TextureAtlasLifecycleEvent` | `dev.turboism.sdk.cubism.event` | Synchronous observation (`publishRuntimeSync`) |
-| `WarpDeformerGridEvent` | `dev.turboism.sdk.cubism.event` | Synchronous transform (`publishRuntimeTransform`) |
+| `WarpDeformerGridEvent` | `dev.turboism.sdk.cubism.event` | Synchronous transform (`publishRuntimeCancellableTransform`) |
 | `PluginLifecycleEvent` | `dev.turboism.sdk.runtime` | Synchronous observation (`publishRuntimeSync`) |
 
 ### Tier 2: Single-Point Fact / Telemetry / Carrier Events

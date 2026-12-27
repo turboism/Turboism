@@ -67,6 +67,10 @@
     "readOnly": true
   }, {
     "owner": "dev/turboism/sdk/cubism/CubismFacade",
+    "method": "animationParameterBookmarks",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/CubismFacade",
     "method": "authoringTransactions",
     "readOnly": true
   }, {
@@ -214,6 +218,46 @@
     "method": "name",
     "readOnly": true
   }, {
+    "owner": "dev/turboism/sdk/cubism/animation/AnimationParameterBookmarkService",
+    "method": "copyLabels",
+    "readOnly": false
+  }, {
+    "owner": "dev/turboism/sdk/cubism/animation/AnimationParameterBookmarkService",
+    "method": "createLabel",
+    "readOnly": false
+  }, {
+    "owner": "dev/turboism/sdk/cubism/animation/AnimationParameterBookmarkService",
+    "method": "deleteLabel",
+    "readOnly": false
+  }, {
+    "owner": "dev/turboism/sdk/cubism/animation/AnimationParameterBookmarkService",
+    "method": "moveCarrierTrack",
+    "readOnly": false
+  }, {
+    "owner": "dev/turboism/sdk/cubism/animation/AnimationParameterBookmarkService",
+    "method": "moveLabel",
+    "readOnly": false
+  }, {
+    "owner": "dev/turboism/sdk/cubism/animation/AnimationParameterBookmarkService",
+    "method": "renameLabel",
+    "readOnly": false
+  }, {
+    "owner": "dev/turboism/sdk/cubism/animation/AnimationParameterBookmarkService",
+    "method": "scene",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/animation/AnimationParameterBookmarkService",
+    "method": "scenes",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/animation/AnimationParameterBookmarkService",
+    "method": "updateLabelParameters",
+    "readOnly": false
+  }, {
+    "owner": "dev/turboism/sdk/cubism/animation/AnimationParameterBookmarkService",
+    "method": "updateLabelPosition",
+    "readOnly": false
+  }, {
     "owner": "dev/turboism/sdk/cubism/backup/BackupArtifactHandle",
     "method": "artifact",
     "readOnly": true
@@ -313,6 +357,18 @@
     "owner": "dev/turboism/sdk/cubism/command/EditorCommandService",
     "method": "execute",
     "readOnly": false
+  }, {
+    "owner": "dev/turboism/sdk/cubism/command/EditorCommandService",
+    "method": "executeDeformerValidation",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/command/EditorCommandService",
+    "method": "executeModelingStatistics",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/command/EditorCommandService",
+    "method": "executeParameterMappingValidation",
+    "readOnly": true
   }, {
     "owner": "dev/turboism/sdk/cubism/command/EditorCommandService",
     "method": "isAvailable",
@@ -3047,6 +3103,14 @@
     "readOnly": false
   }, {
     "owner": "dev/turboism/sdk/cubism/model/CubismModel",
+    "method": "validateDeformers",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/model/CubismModel",
+    "method": "validateParameterMappings",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/model/CubismModel",
     "method": "warpDeformers",
     "readOnly": true
   }, {
@@ -3160,6 +3224,10 @@
   }, {
     "owner": "dev/turboism/sdk/cubism/model/DeformerContainmentValidator",
     "method": "validateChildPoints",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/model/DeformerContainmentValidator",
+    "method": "validateDeformers",
     "readOnly": true
   }, {
     "owner": "dev/turboism/sdk/cubism/model/DeformerContainmentValidator",
@@ -3944,6 +4012,10 @@
   }, {
     "owner": "dev/turboism/sdk/cubism/model/ParameterGroups",
     "method": "root",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/model/ParameterMappingValidator",
+    "method": "validateAll",
     "readOnly": true
   }, {
     "owner": "dev/turboism/sdk/cubism/model/Parameters",

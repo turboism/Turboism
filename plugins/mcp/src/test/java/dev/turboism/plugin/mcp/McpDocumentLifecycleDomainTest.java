@@ -124,6 +124,7 @@ class McpDocumentLifecycleDomainTest {
                 McpOperationEffect.UNDOABLE_WRITE,
                 McpExecutionAffinity.UI_THREAD,
                 true,
+                McpVersionSupport.unscoped(),
                 f.execution,
                 args -> McpWriteResults.envelope(Map.of("ok", true)));
         f.tools = refs.protect(

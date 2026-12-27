@@ -330,14 +330,13 @@ public final class RuntimeEventContractCatalog {
             throw new IllegalArgumentException(
                     "Intercept/cancellable event contract "
                             + type.getName()
-                            + " cannot be published via publishRuntimeSync; use publishRuntimeCancellable* or publishRuntimeTransform");
+                            + " cannot be published via publishRuntimeSync; use publishRuntimeCancelable or publishRuntimeCancellable*");
         }
     }
 
     /**
      * Rejects publishing a non-intercept event contract through
-     * {@link RuntimeEventBroker#publishRuntimeTransform},
-     * {@link RuntimeEventBroker#publishRuntimeCancellableTransform}, or
+     * {@link RuntimeEventBroker#publishRuntimeCancellableTransform} or
      * {@link RuntimeEventBroker#publishRuntimeCancellableScoped}.
      */
     static void requireSyncInterceptDispatchAllowed(final Class<?> eventType) {

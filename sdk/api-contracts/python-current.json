@@ -2977,6 +2977,11 @@
               "annotation": "str",
               "has_default": true,
               "order": 1
+            },
+            "portable": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 4
             }
           },
           "is_dataclass": true,
@@ -4550,6 +4555,14 @@
                 "return_annotation": "CubismActivitySnapshot"
               }
             ],
+            "animation_parameter_bookmarks": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "_sdk_cubism_animation.AnimationParameterBookmarkService"
+              }
+            ],
             "authoring_transactions": [
               {
                 "is_async": false,
@@ -5852,6 +5865,7 @@
         "TextureAtlasSnapshot",
         "TurboismPlugin",
         "WorkspaceSnapshot",
+        "animation",
         "backup",
         "clipmask",
         "command",
@@ -5893,6 +5907,579 @@
         "transaction",
         "warp",
         "worktime"
+      ],
+      "functions": {}
+    },
+    "turboism.cubism.animation": {
+      "classes": {
+        "AnimationParameterBookmarkService": {
+          "bases": [
+            "SdkObject"
+          ],
+          "fields": {},
+          "is_dataclass": false,
+          "methods": {
+            "copy_labels": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "AnimationParameterBookmarkService.ParameterBookmarkCopyRequest",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "request"
+                  }
+                ],
+                "return_annotation": "AnimationParameterBookmarkService.ParameterBookmarkCopyResult"
+              }
+            ],
+            "create_label": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "AnimationParameterBookmarkService.ParameterBookmarkCreateRequest",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "request"
+                  }
+                ],
+                "return_annotation": "AnimationParameterBookmarkService.ParameterBookmarkSnapshot"
+              }
+            ],
+            "delete_label": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "str",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "scene_name"
+                  },
+                  {
+                    "annotation": "str",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "track_guid"
+                  },
+                  {
+                    "annotation": "int",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "label_index"
+                  }
+                ],
+                "return_annotation": "AnimationParameterBookmarkService.ParameterBookmarkSceneSnapshot"
+              }
+            ],
+            "move_carrier_track": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "str",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "scene_name"
+                  },
+                  {
+                    "annotation": "str",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "track_guid"
+                  },
+                  {
+                    "annotation": "int",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "to_index"
+                  }
+                ],
+                "return_annotation": "AnimationParameterBookmarkService.ParameterBookmarkSceneSnapshot"
+              }
+            ],
+            "move_label": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "str",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "scene_name"
+                  },
+                  {
+                    "annotation": "str",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "track_guid"
+                  },
+                  {
+                    "annotation": "int",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "from_index"
+                  },
+                  {
+                    "annotation": "int",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "to_index"
+                  }
+                ],
+                "return_annotation": "AnimationParameterBookmarkService.ParameterBookmarkSceneSnapshot"
+              }
+            ],
+            "rename_label": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "str",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "scene_name"
+                  },
+                  {
+                    "annotation": "str",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "track_guid"
+                  },
+                  {
+                    "annotation": "int",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "label_index"
+                  },
+                  {
+                    "annotation": "str",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "title"
+                  }
+                ],
+                "return_annotation": "AnimationParameterBookmarkService.ParameterBookmarkSceneSnapshot"
+              }
+            ],
+            "scene": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "AnimationParameterBookmarkService.ParameterBookmarkSceneSnapshot"
+              },
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "str",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "scene_name"
+                  }
+                ],
+                "return_annotation": "AnimationParameterBookmarkService.ParameterBookmarkSceneSnapshot"
+              }
+            ],
+            "scenes": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "list[AnimationParameterBookmarkService.ParameterBookmarkSceneSnapshot]"
+              }
+            ],
+            "unavailable": [
+              {
+                "is_async": false,
+                "kind": "staticmethod",
+                "params": [],
+                "return_annotation": "AnimationParameterBookmarkService"
+              }
+            ],
+            "update_label_parameters": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "str",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "scene_name"
+                  },
+                  {
+                    "annotation": "str",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "track_guid"
+                  },
+                  {
+                    "annotation": "int",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "label_index"
+                  },
+                  {
+                    "annotation": "list[_sdk_cubism_id.ParameterId]",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "param_ids"
+                  }
+                ],
+                "return_annotation": "AnimationParameterBookmarkService.ParameterBookmarkSceneSnapshot"
+              }
+            ],
+            "update_label_position": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "str",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "scene_name"
+                  },
+                  {
+                    "annotation": "str",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "track_guid"
+                  },
+                  {
+                    "annotation": "int",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "label_index"
+                  },
+                  {
+                    "annotation": "AnimationParameterBookmarkService.ParameterBookmarkPosition",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "position"
+                  }
+                ],
+                "return_annotation": "AnimationParameterBookmarkService.ParameterBookmarkSceneSnapshot"
+              }
+            ]
+          }
+        },
+        "AnimationParameterBookmarkService.ParameterBookmarkConflictPolicy": {
+          "bases": [
+            "SdkEnum"
+          ],
+          "fields": {
+            "APPEND_COPY": {
+              "annotation": "AnimationParameterBookmarkService.ParameterBookmarkConflictPolicy",
+              "has_default": false,
+              "order": 2
+            },
+            "OVERWRITE_SAME_TITLE": {
+              "annotation": "AnimationParameterBookmarkService.ParameterBookmarkConflictPolicy",
+              "has_default": false,
+              "order": 1
+            },
+            "SKIP_DUPLICATE_PARAMETERS": {
+              "annotation": "AnimationParameterBookmarkService.ParameterBookmarkConflictPolicy",
+              "has_default": false,
+              "order": 0
+            }
+          },
+          "is_dataclass": false,
+          "methods": {}
+        },
+        "AnimationParameterBookmarkService.ParameterBookmarkCopyRequest": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "fields": {
+            "conflict_policy": {
+              "annotation": "AnimationParameterBookmarkService.ParameterBookmarkConflictPolicy",
+              "has_default": true,
+              "order": 4
+            },
+            "label_indices": {
+              "annotation": "list[int]",
+              "has_default": true,
+              "order": 3
+            },
+            "scene_name": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 0
+            },
+            "source_track_guid": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 1
+            },
+            "target_track_guids": {
+              "annotation": "list[str]",
+              "has_default": true,
+              "order": 2
+            }
+          },
+          "is_dataclass": true,
+          "methods": {}
+        },
+        "AnimationParameterBookmarkService.ParameterBookmarkCopyResult": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "fields": {
+            "copied_count": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 0
+            },
+            "skipped_count": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 1
+            },
+            "targets": {
+              "annotation": "list[AnimationParameterBookmarkService.ParameterBookmarkCopyTarget]",
+              "has_default": true,
+              "order": 2
+            }
+          },
+          "is_dataclass": true,
+          "methods": {}
+        },
+        "AnimationParameterBookmarkService.ParameterBookmarkCopyTarget": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "fields": {
+            "copied_titles": {
+              "annotation": "list[str]",
+              "has_default": true,
+              "order": 1
+            },
+            "missing_parameters": {
+              "annotation": "list[_sdk_cubism_id.ParameterId]",
+              "has_default": true,
+              "order": 3
+            },
+            "skipped_reasons": {
+              "annotation": "list[str]",
+              "has_default": true,
+              "order": 2
+            },
+            "track_guid": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 0
+            }
+          },
+          "is_dataclass": true,
+          "methods": {}
+        },
+        "AnimationParameterBookmarkService.ParameterBookmarkCreateRequest": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "fields": {
+            "param_ids": {
+              "annotation": "list[_sdk_cubism_id.ParameterId]",
+              "has_default": true,
+              "order": 3
+            },
+            "position": {
+              "annotation": "AnimationParameterBookmarkService.ParameterBookmarkPosition",
+              "has_default": true,
+              "order": 4
+            },
+            "scene_name": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 0
+            },
+            "title": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 2
+            },
+            "track_guid": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 1
+            }
+          },
+          "is_dataclass": true,
+          "methods": {}
+        },
+        "AnimationParameterBookmarkService.ParameterBookmarkPosition": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "fields": {
+            "canvas_position": {
+              "annotation": "_sdk_cubism_model.Point2",
+              "has_default": true,
+              "order": 1
+            },
+            "track_position": {
+              "annotation": "_sdk_cubism_model.Point2",
+              "has_default": true,
+              "order": 0
+            },
+            "view_position": {
+              "annotation": "_sdk_cubism_model.Point2",
+              "has_default": true,
+              "order": 2
+            },
+            "window_x": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 3
+            },
+            "window_y": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 4
+            }
+          },
+          "is_dataclass": true,
+          "methods": {}
+        },
+        "AnimationParameterBookmarkService.ParameterBookmarkSceneSnapshot": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "fields": {
+            "carrier_track_guids": {
+              "annotation": "list[str]",
+              "has_default": true,
+              "order": 2
+            },
+            "scene_guid": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 1
+            },
+            "scene_name": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 0
+            },
+            "tracks": {
+              "annotation": "list[AnimationParameterBookmarkService.ParameterBookmarkTrackSnapshot]",
+              "has_default": true,
+              "order": 3
+            }
+          },
+          "is_dataclass": true,
+          "methods": {}
+        },
+        "AnimationParameterBookmarkService.ParameterBookmarkSnapshot": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "fields": {
+            "index": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 0
+            },
+            "param_ids": {
+              "annotation": "list[_sdk_cubism_id.ParameterId]",
+              "has_default": true,
+              "order": 2
+            },
+            "position": {
+              "annotation": "AnimationParameterBookmarkService.ParameterBookmarkPosition",
+              "has_default": true,
+              "order": 3
+            },
+            "title": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 1
+            }
+          },
+          "is_dataclass": true,
+          "methods": {}
+        },
+        "AnimationParameterBookmarkService.ParameterBookmarkTrackSnapshot": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "fields": {
+            "labels": {
+              "annotation": "list[AnimationParameterBookmarkService.ParameterBookmarkSnapshot]",
+              "has_default": true,
+              "order": 2
+            },
+            "track_guid": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 0
+            },
+            "track_name": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 1
+            }
+          },
+          "is_dataclass": true,
+          "methods": {}
+        }
+      },
+      "constants": {
+        "ParameterBookmarkConflictPolicy": {
+          "annotation": null
+        },
+        "ParameterBookmarkCopyRequest": {
+          "annotation": null
+        },
+        "ParameterBookmarkCopyResult": {
+          "annotation": null
+        },
+        "ParameterBookmarkCopyTarget": {
+          "annotation": null
+        },
+        "ParameterBookmarkCreateRequest": {
+          "annotation": null
+        },
+        "ParameterBookmarkPosition": {
+          "annotation": null
+        },
+        "ParameterBookmarkSceneSnapshot": {
+          "annotation": null
+        },
+        "ParameterBookmarkSnapshot": {
+          "annotation": null
+        },
+        "ParameterBookmarkTrackSnapshot": {
+          "annotation": null
+        }
+      },
+      "exports": [
+        "AnimationParameterBookmarkService",
+        "ParameterBookmarkConflictPolicy",
+        "ParameterBookmarkCopyRequest",
+        "ParameterBookmarkCopyResult",
+        "ParameterBookmarkCopyTarget",
+        "ParameterBookmarkCreateRequest",
+        "ParameterBookmarkPosition",
+        "ParameterBookmarkSceneSnapshot",
+        "ParameterBookmarkSnapshot",
+        "ParameterBookmarkTrackSnapshot",
+        "SdkEnum",
+        "SdkException",
+        "SdkObject",
+        "SdkRecord"
       ],
       "functions": {}
     },
@@ -6860,6 +7447,26 @@
             "EditorParameterizedRequest"
           ],
           "fields": {
+            "apply_bottom_left": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 8
+            },
+            "apply_bottom_right": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 9
+            },
+            "apply_top_left": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 6
+            },
+            "apply_top_right": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 7
+            },
             "blend_deformer": {
               "annotation": "bool",
               "has_default": true,
@@ -6879,6 +7486,16 @@
               "annotation": "bool",
               "has_default": true,
               "order": 2
+            },
+            "parameter1_id": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 4
+            },
+            "parameter2_id": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 5
             }
           },
           "is_dataclass": true,
@@ -6916,6 +7533,11 @@
               "annotation": "str",
               "has_default": true,
               "order": 0
+            },
+            "slot_assignments": {
+              "annotation": "dict[_sdk_cubism_id.ArtMeshId, _sdk_cubism_model.AutoDeformerSlot]",
+              "has_default": true,
+              "order": 2
             }
           },
           "is_dataclass": true,
@@ -8324,6 +8946,51 @@
                 "return_annotation": "EditorCommandResult"
               }
             ],
+            "execute_deformer_validation": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "EditorValidateDeformerDialogRequest",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "request"
+                  }
+                ],
+                "return_annotation": "EditorDeformerValidationResult"
+              }
+            ],
+            "execute_modeling_statistics": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "EditorModelingStatisticsRequest",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "request"
+                  }
+                ],
+                "return_annotation": "EditorModelingStatisticsResult"
+              }
+            ],
+            "execute_parameter_mapping_validation": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "EditorValidateParameterMappingDialogRequest",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "request"
+                  }
+                ],
+                "return_annotation": "EditorParameterMappingValidationResult"
+              }
+            ],
             "is_available": [
               {
                 "is_async": false,
@@ -8519,6 +9186,21 @@
               "has_default": true,
               "order": 2
             },
+            "left_config": {
+              "annotation": "_sdk_cubism_model.YureDeformConfig.Spec",
+              "has_default": true,
+              "order": 4
+            },
+            "parameter_id": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 3
+            },
+            "right_config": {
+              "annotation": "_sdk_cubism_model.YureDeformConfig.Spec",
+              "has_default": true,
+              "order": 5
+            },
             "root_direction": {
               "annotation": "str",
               "has_default": true,
@@ -8546,6 +9228,34 @@
                 "kind": "method",
                 "params": [],
                 "return_annotation": "str"
+              }
+            ]
+          }
+        },
+        "EditorDeformerValidationResult": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "fields": {
+            "command_result": {
+              "annotation": "EditorCommandResult",
+              "has_default": true,
+              "order": 0
+            },
+            "report": {
+              "annotation": "_sdk_cubism_model.DeformerValidationReport | None",
+              "has_default": true,
+              "order": 1
+            }
+          },
+          "is_dataclass": true,
+          "methods": {
+            "executed": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "bool"
               }
             ]
           }
@@ -9353,10 +10063,25 @@
             "EditorParameterizedRequest"
           ],
           "fields": {
+            "effect_level": {
+              "annotation": "float | None",
+              "has_default": true,
+              "order": 5
+            },
             "invert": {
               "annotation": "bool",
               "has_default": true,
               "order": 1
+            },
+            "lip_sync_base": {
+              "annotation": "float | None",
+              "has_default": true,
+              "order": 6
+            },
+            "lip_sync_scale": {
+              "annotation": "float | None",
+              "has_default": true,
+              "order": 7
             },
             "model_track_name": {
               "annotation": "str",
@@ -9372,6 +10097,16 @@
               "annotation": "bool",
               "has_default": true,
               "order": 2
+            },
+            "sound_level": {
+              "annotation": "float | None",
+              "has_default": true,
+              "order": 8
+            },
+            "sound_track_name": {
+              "annotation": "str | None",
+              "has_default": true,
+              "order": 4
             }
           },
           "is_dataclass": true,
@@ -9567,6 +10302,34 @@
                 "kind": "method",
                 "params": [],
                 "return_annotation": "str"
+              }
+            ]
+          }
+        },
+        "EditorModelingStatisticsResult": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "fields": {
+            "command_result": {
+              "annotation": "EditorCommandResult",
+              "has_default": true,
+              "order": 0
+            },
+            "statistics": {
+              "annotation": "_sdk_cubism_model.ModelStatistics | None",
+              "has_default": true,
+              "order": 1
+            }
+          },
+          "is_dataclass": true,
+          "methods": {
+            "executed": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "bool"
               }
             ]
           }
@@ -10022,6 +10785,34 @@
                 "kind": "method",
                 "params": [],
                 "return_annotation": "str"
+              }
+            ]
+          }
+        },
+        "EditorParameterMappingValidationResult": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "fields": {
+            "command_result": {
+              "annotation": "EditorCommandResult",
+              "has_default": true,
+              "order": 0
+            },
+            "report": {
+              "annotation": "_sdk_cubism_model.ParameterMappingReport | None",
+              "has_default": true,
+              "order": 1
+            }
+          },
+          "is_dataclass": true,
+          "methods": {
+            "executed": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "bool"
               }
             ]
           }
@@ -10839,12 +11630,12 @@
             "MAX_DIMENSION": {
               "annotation": "ClassVar[int]",
               "has_default": false,
-              "order": 4
+              "order": 6
             },
             "MIN_DIMENSION": {
               "annotation": "ClassVar[int]",
               "has_default": false,
-              "order": 3
+              "order": 5
             },
             "atlas_name": {
               "annotation": "str",
@@ -10856,6 +11647,16 @@
               "has_default": true,
               "order": 1
             },
+            "target_atlas_index": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 4
+            },
+            "target_atlas_name": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 3
+            },
             "width": {
               "annotation": "int",
               "has_default": true,
@@ -10864,6 +11665,72 @@
           },
           "is_dataclass": true,
           "methods": {
+            "by_index": [
+              {
+                "is_async": false,
+                "kind": "staticmethod",
+                "params": [
+                  {
+                    "annotation": "int",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "target_atlas_index"
+                  },
+                  {
+                    "annotation": "int",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "width"
+                  },
+                  {
+                    "annotation": "int",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "height"
+                  },
+                  {
+                    "annotation": "str",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "atlas_name"
+                  }
+                ],
+                "return_annotation": "EditorTextureAtlasRequest"
+              }
+            ],
+            "by_name": [
+              {
+                "is_async": false,
+                "kind": "staticmethod",
+                "params": [
+                  {
+                    "annotation": "str",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "target_atlas_name"
+                  },
+                  {
+                    "annotation": "int",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "width"
+                  },
+                  {
+                    "annotation": "int",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "height"
+                  },
+                  {
+                    "annotation": "str",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "atlas_name"
+                  }
+                ],
+                "return_annotation": "EditorTextureAtlasRequest"
+              }
+            ],
             "command": [
               {
                 "is_async": false,
@@ -11241,6 +12108,7 @@
         "EditorConvertIdModelRequest",
         "EditorCreateSceneFromSoundsRequest",
         "EditorCreateYureRequest",
+        "EditorDeformerValidationResult",
         "EditorDisplayMultiPasteShapeDialogRequest",
         "EditorEditExtensionInterpolationRequest",
         "EditorEditMultiKeyForArtPathRequest",
@@ -11263,6 +12131,7 @@
         "EditorModelTrackTarget",
         "EditorModelingReflectionRequest",
         "EditorModelingStatisticsRequest",
+        "EditorModelingStatisticsResult",
         "EditorMorphTargetConstraintEditRequest",
         "EditorMotionExportOptions",
         "EditorMotionImportOptions",
@@ -11271,6 +12140,7 @@
         "EditorParamControllerDisplaySettingsRequest",
         "EditorParameterBookmarkSettingRequest",
         "EditorParameterGroupSettingRequest",
+        "EditorParameterMappingValidationResult",
         "EditorParameterSettingRequest",
         "EditorParameterizedCommand",
         "EditorParameterizedRequest",
@@ -19775,6 +20645,11 @@
             "ModelUpdateEvent"
           ],
           "fields": {
+            "confirmed": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 1
+            },
             "operation": {
               "annotation": "CubismOperationEvent",
               "has_default": true,
@@ -45396,6 +46271,22 @@
                 "return_annotation": "int"
               }
             ],
+            "validate_deformers": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "DeformerValidationReport"
+              }
+            ],
+            "validate_parameter_mappings": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "ParameterMappingReport"
+              }
+            ],
             "warp_deformers": [
               {
                 "is_async": false,
@@ -45983,6 +46874,11 @@
             "SdkObject"
           ],
           "fields": {
+            "DEFAULT_MAX_HIERARCHY_DEPTH": {
+              "annotation": "Final[int]",
+              "has_default": false,
+              "order": 1
+            },
             "DEFAULT_MAX_VIOLATIONS": {
               "annotation": "Final[int]",
               "has_default": false,
@@ -46062,6 +46958,40 @@
                   }
                 ],
                 "return_annotation": "DeformerContainmentReport"
+              }
+            ],
+            "validate_deformers": [
+              {
+                "is_async": false,
+                "kind": "staticmethod",
+                "params": [
+                  {
+                    "annotation": "CubismModel",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "model"
+                  }
+                ],
+                "return_annotation": "DeformerValidationReport"
+              },
+              {
+                "is_async": false,
+                "kind": "staticmethod",
+                "params": [
+                  {
+                    "annotation": "CubismModel",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "model"
+                  },
+                  {
+                    "annotation": "int",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "max_violations_per_deformer"
+                  }
+                ],
+                "return_annotation": "DeformerValidationReport"
               }
             ],
             "validate_warp": [
@@ -46175,6 +47105,64 @@
           "is_dataclass": true,
           "methods": {}
         },
+        "DeformerHierarchyIssue": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "fields": {
+            "deformer_id": {
+              "annotation": "_sdk_cubism_id.DeformerId",
+              "has_default": true,
+              "order": 1
+            },
+            "detail": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 3
+            },
+            "kind": {
+              "annotation": "DeformerHierarchyIssue.IssueKind",
+              "has_default": true,
+              "order": 0
+            },
+            "related_deformer_id": {
+              "annotation": "_sdk_cubism_id.DeformerId | None",
+              "has_default": true,
+              "order": 2
+            }
+          },
+          "is_dataclass": true,
+          "methods": {}
+        },
+        "DeformerHierarchyIssue.IssueKind": {
+          "bases": [
+            "SdkEnum"
+          ],
+          "fields": {
+            "EXCESSIVE_DEPTH": {
+              "annotation": "DeformerHierarchyIssue.IssueKind",
+              "has_default": false,
+              "order": 2
+            },
+            "INVALID_WARP_GRID": {
+              "annotation": "DeformerHierarchyIssue.IssueKind",
+              "has_default": false,
+              "order": 3
+            },
+            "MISSING_PARENT": {
+              "annotation": "DeformerHierarchyIssue.IssueKind",
+              "has_default": false,
+              "order": 0
+            },
+            "PARENT_CYCLE": {
+              "annotation": "DeformerHierarchyIssue.IssueKind",
+              "has_default": false,
+              "order": 1
+            }
+          },
+          "is_dataclass": false,
+          "methods": {}
+        },
         "DeformerRename": {
           "bases": [
             "SdkRecord"
@@ -46216,6 +47204,55 @@
                   }
                 ],
                 "return_annotation": "list[DeformerRename]"
+              }
+            ]
+          }
+        },
+        "DeformerValidationReport": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "fields": {
+            "checked_deformer_count": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 0
+            },
+            "containment_reports": {
+              "annotation": "list[DeformerContainmentReport]",
+              "has_default": true,
+              "order": 1
+            },
+            "hierarchy_issues": {
+              "annotation": "list[DeformerHierarchyIssue]",
+              "has_default": true,
+              "order": 2
+            }
+          },
+          "is_dataclass": true,
+          "methods": {
+            "is_valid": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "bool"
+              }
+            ],
+            "total_issue_count": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "int"
+              }
+            ],
+            "total_out_of_bounds_vertex_count": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "int"
               }
             ]
           }
@@ -53294,6 +54331,154 @@
           "is_dataclass": true,
           "methods": {}
         },
+        "ParameterMappingIssue": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "fields": {
+            "bound_parameter_ids": {
+              "annotation": "list[_sdk_cubism_id.ParameterId]",
+              "has_default": true,
+              "order": 3
+            },
+            "detail": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 4
+            },
+            "kind": {
+              "annotation": "ParameterMappingIssue.IssueKind",
+              "has_default": true,
+              "order": 0
+            },
+            "object_id": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 2
+            },
+            "object_kind": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 1
+            }
+          },
+          "is_dataclass": true,
+          "methods": {}
+        },
+        "ParameterMappingIssue.IssueKind": {
+          "bases": [
+            "SdkEnum"
+          ],
+          "fields": {
+            "DUPLICATE_PARAMETER_BINDING": {
+              "annotation": "ParameterMappingIssue.IssueKind",
+              "has_default": false,
+              "order": 2
+            },
+            "EXCESSIVE_PARAMETER_BINDINGS": {
+              "annotation": "ParameterMappingIssue.IssueKind",
+              "has_default": false,
+              "order": 0
+            },
+            "UNKNOWN_PARAMETER_REFERENCE": {
+              "annotation": "ParameterMappingIssue.IssueKind",
+              "has_default": false,
+              "order": 1
+            }
+          },
+          "is_dataclass": false,
+          "methods": {}
+        },
+        "ParameterMappingReport": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "fields": {
+            "checked_object_count": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 0
+            },
+            "issues": {
+              "annotation": "list[ParameterMappingIssue]",
+              "has_default": true,
+              "order": 2
+            },
+            "max_recommended_parameters": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 1
+            }
+          },
+          "is_dataclass": true,
+          "methods": {
+            "is_valid": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "bool"
+              }
+            ],
+            "issue_count": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "int"
+              }
+            ]
+          }
+        },
+        "ParameterMappingValidator": {
+          "bases": [
+            "SdkObject"
+          ],
+          "fields": {
+            "DEFAULT_MAX_PARAMETERS_PER_OBJECT": {
+              "annotation": "Final[int]",
+              "has_default": false,
+              "order": 0
+            }
+          },
+          "is_dataclass": false,
+          "methods": {
+            "validate_all": [
+              {
+                "is_async": false,
+                "kind": "staticmethod",
+                "params": [
+                  {
+                    "annotation": "CubismModel",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "model"
+                  }
+                ],
+                "return_annotation": "ParameterMappingReport"
+              },
+              {
+                "is_async": false,
+                "kind": "staticmethod",
+                "params": [
+                  {
+                    "annotation": "CubismModel",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "model"
+                  },
+                  {
+                    "annotation": "int",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "max_recommended_parameters"
+                  }
+                ],
+                "return_annotation": "ParameterMappingReport"
+              }
+            ]
+          }
+        },
         "ParameterType": {
           "bases": [
             "SdkEnum"
@@ -58349,7 +59534,9 @@
         "DeformerContainmentViolation",
         "DeformerDeleteAndReflectResult",
         "DeformerEntry",
+        "DeformerHierarchyIssue",
         "DeformerRename",
+        "DeformerValidationReport",
         "Deformers",
         "DetailAvailability",
         "DrawOrderShift",
@@ -58440,6 +59627,9 @@
         "ParameterGroups",
         "ParameterInterpolation",
         "ParameterInterpolationDiagnostics",
+        "ParameterMappingIssue",
+        "ParameterMappingReport",
+        "ParameterMappingValidator",
         "ParameterState",
         "ParameterType",
         "ParameterValue",
@@ -72070,8 +73260,8 @@
                     "name": "event_id"
                   },
                   {
-                    "annotation": "dict[str, Any]",
-                    "has_default": false,
+                    "annotation": "dict[str, Any] | None",
+                    "has_default": true,
                     "kind": "pos_or_kw",
                     "name": "payload"
                   }
@@ -72574,8 +73764,8 @@
                 "kind": "staticmethod",
                 "params": [
                   {
-                    "annotation": "dict[str, Any]",
-                    "has_default": false,
+                    "annotation": "dict[str, Any] | None",
+                    "has_default": true,
                     "kind": "pos_or_kw",
                     "name": "payload"
                   }
@@ -80696,6 +81886,26 @@
               "annotation": "str",
               "has_default": true,
               "order": 0
+            },
+            "sync_expand_state": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 6
+            },
+            "sync_filter": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 5
+            },
+            "sync_scroll_position": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 3
+            },
+            "sync_selection": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 4
             },
             "toolbar_id": {
               "annotation": "str",

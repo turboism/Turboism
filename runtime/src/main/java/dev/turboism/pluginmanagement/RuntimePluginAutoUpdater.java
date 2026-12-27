@@ -49,7 +49,6 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionStage;
-import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.LinkedBlockingQueue;
@@ -108,9 +107,19 @@ public final class RuntimePluginAutoUpdater implements PluginAutoUpdateControl {
     private final PendingPluginOperations pending;
     private final ExecutorService executor;
     private final ThreadPoolExecutor downloadExecutor;
+    private static final String INTERNAL_OWNER_ID = "turboism.runtime.plugin-auto-updater";
+
+    private record SnapshotEvent(RuntimePluginAutoUpdater source, Snapshot snapshot, long expectedGeneration)
+            implements dev.turboism.sdk.event.EventBus.TurboismEvent {}
+
+    private record ListenerBinding(Consumer<Snapshot> listener, Registration registration) {}
+
     private final Object lock = new Object();
-    private final CopyOnWriteArrayList<Consumer<Snapshot>> listeners = new CopyOnWriteArrayList<>();
+    private final List<ListenerBinding> listenerBindings = new ArrayList<>();
     private final List<PluginCatalogClient.DownloadControl> activeDownloadControls = new ArrayList<>();
+    private dev.turboism.core.event.RuntimeEventBroker eventBroker =
+            dev.turboism.core.event.RuntimeEventBroker.synchronousOnly();
+    private dev.turboism.core.event.PluginEventOwnerKey internalOwner = eventBroker.pluginOwner(INTERNAL_OWNER_ID);
 
     private volatile dev.turboism.core.plugin.PluginHotReloadPort hotReloadCoordinator;
     private volatile boolean sessionSafeMode;
@@ -362,14 +371,57 @@ public final class RuntimePluginAutoUpdater implements PluginAutoUpdateControl {
         return request(true);
     }
 
+    /**
+     * Attaches the session event broker used to dispatch plugin auto-updater snapshots.
+     * Existing subscriptions are migrated cleanly onto {@code broker}.
+     *
+     * @param broker session event broker
+     */
+    public void attachEventBroker(final dev.turboism.core.event.RuntimeEventBroker broker) {
+        final dev.turboism.core.event.RuntimeEventBroker target = Objects.requireNonNull(broker, "broker");
+        final List<Registration> previousRegistrations = new ArrayList<>();
+        synchronized (lock) {
+            if (closed || eventBroker == target) {
+                return;
+            }
+            final dev.turboism.core.event.PluginEventOwnerKey owner = target.pluginOwner(INTERNAL_OWNER_ID);
+            eventBroker = target;
+            internalOwner = owner;
+            final List<ListenerBinding> existing = List.copyOf(listenerBindings);
+            listenerBindings.clear();
+            for (ListenerBinding binding : existing) {
+                previousRegistrations.add(binding.registration());
+                listenerBindings.add(bindListenerLocked(binding.listener()));
+            }
+        }
+        for (Registration previous : previousRegistrations) {
+            previous.close();
+        }
+    }
+
     @Override
     public Registration subscribePluginUpdates(final Consumer<Snapshot> listener) {
-        Objects.requireNonNull(listener, "listener");
-        listeners.addIfAbsent(listener);
+        final Consumer<Snapshot> target = Objects.requireNonNull(listener, "listener");
+        synchronized (lock) {
+            if (closed) {
+                return () -> {};
+            }
+            for (ListenerBinding existing : listenerBindings) {
+                if (existing.listener().equals(target)) {
+                    final AtomicBoolean removed = new AtomicBoolean();
+                    return () -> {
+                        if (removed.compareAndSet(false, true)) {
+                            removeListener(target);
+                        }
+                    };
+                }
+            }
+            listenerBindings.add(bindListenerLocked(target));
+        }
         final AtomicBoolean removed = new AtomicBoolean();
         return () -> {
             if (removed.compareAndSet(false, true)) {
-                listeners.remove(listener);
+                removeListener(target);
             }
         };
     }
@@ -378,12 +430,17 @@ public final class RuntimePluginAutoUpdater implements PluginAutoUpdateControl {
     public void close() {
         CompletableFuture<Snapshot> pendingFuture = null;
         final List<PluginCatalogClient.DownloadControl> downloadsToCancel;
+        final List<Registration> registrationsToClose = new ArrayList<>();
         synchronized (lock) {
             if (closed) return;
             closed = true;
             generation++;
             cancelAutomaticTimerLocked();
             downloadsToCancel = detachActiveDownloadsLocked();
+            for (ListenerBinding binding : listenerBindings) {
+                registrationsToClose.add(binding.registration());
+            }
+            listenerBindings.clear();
             final Snapshot closedSnapshot = new Snapshot(Status.CLOSED, Map.of(), false, false);
             if (inFlight != null) {
                 pendingFuture = inFlight;
@@ -393,7 +450,9 @@ public final class RuntimePluginAutoUpdater implements PluginAutoUpdateControl {
                 pendingFuture.complete(closedSnapshot);
             }
             snapshot = closedSnapshot;
-            listeners.clear();
+        }
+        for (Registration registration : registrationsToClose) {
+            registration.close();
         }
         cancelDownloads(downloadsToCancel);
         executor.shutdownNow();
@@ -1204,20 +1263,51 @@ public final class RuntimePluginAutoUpdater implements PluginAutoUpdateControl {
         }
     }
 
-    // Snapshot reference identity ensures delivery aborts if a newer snapshot superseded it.
-    @SuppressWarnings("ReferenceEquality")
-    private void deliver(final Snapshot candidate, final long expectedGeneration) {
-        if (candidate == null) return;
-        for (Consumer<Snapshot> listener : listeners) {
-            synchronized (lock) {
-                if (closed || generation != expectedGeneration || snapshot != candidate) return;
-            }
-            try {
-                listener.accept(candidate);
-            } catch (RuntimeException ignored) {
-                // Listener exceptions must not break delivery to other subscribers.
+    private ListenerBinding bindListenerLocked(final Consumer<Snapshot> listener) {
+        final Registration registration = eventBroker.subscribeInternal(
+                internalOwner, SnapshotEvent.class, dev.turboism.sdk.event.EventPriority.NORMAL, event -> {
+                    if (event.source() != this) {
+                        return;
+                    }
+                    synchronized (lock) {
+                        if (!isCurrentSnapshotLocked(event.snapshot(), event.expectedGeneration())) {
+                            return;
+                        }
+                    }
+                    listener.accept(event.snapshot());
+                });
+        return new ListenerBinding(listener, registration);
+    }
+
+    private void removeListener(final Consumer<Snapshot> listener) {
+        Registration toClose = null;
+        synchronized (lock) {
+            for (int i = 0; i < listenerBindings.size(); i++) {
+                if (listenerBindings.get(i).listener().equals(listener)) {
+                    toClose = listenerBindings.remove(i).registration();
+                    break;
+                }
             }
         }
+        if (toClose != null) {
+            toClose.close();
+        }
+    }
+
+    // Snapshot reference identity ensures delivery aborts if a newer snapshot superseded it.
+    @SuppressWarnings("ReferenceEquality")
+    private boolean isCurrentSnapshotLocked(final Snapshot candidate, final long expectedGeneration) {
+        return !closed && generation == expectedGeneration && snapshot == candidate;
+    }
+
+    private void deliver(final Snapshot candidate, final long expectedGeneration) {
+        if (candidate == null) return;
+        final dev.turboism.core.event.RuntimeEventBroker broker;
+        synchronized (lock) {
+            if (!isCurrentSnapshotLocked(candidate, expectedGeneration)) return;
+            broker = eventBroker;
+        }
+        broker.publishRuntimeSync(new SnapshotEvent(this, candidate, expectedGeneration));
     }
 
     private void report(final String code) {

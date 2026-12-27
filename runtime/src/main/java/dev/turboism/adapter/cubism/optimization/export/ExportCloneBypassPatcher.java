@@ -2,16 +2,13 @@ package dev.turboism.adapter.cubism.optimization.export;
 
 import static org.objectweb.asm.Opcodes.*;
 
-import dev.turboism.adapter.bytecode.AdapterBytecode;
 import dev.turboism.adapter.cubism.optimization.FastPngEncoder;
 import dev.turboism.adapter.cubism.optimization.OptimizationCommonHostNames;
 import dev.turboism.adapter.cubism.optimization.OptimizationPersistenceHostNames;
 import dev.turboism.adapter.cubism.optimization.RuntimeExportScope;
 import dev.turboism.adapter.cubism.optimization.TargetClassTable;
 import dev.turboism.mapping.verification.BytecodeContractTable;
-import org.objectweb.asm.ClassReader;
 import org.objectweb.asm.ClassVisitor;
-import org.objectweb.asm.ClassWriter;
 import org.objectweb.asm.Label;
 import org.objectweb.asm.MethodVisitor;
 import org.objectweb.asm.Type;
@@ -189,7 +186,7 @@ final class ExportCloneBypassPatcher {
             return patchDeformerReparent(classBytes);
         }
         if (isClonerCandidate(internalName)) {
-            return patchExporterCloner(internalName, classBytes);
+            return patchExporterCloner(classBytes);
         }
         return null;
     }
@@ -202,18 +199,12 @@ final class ExportCloneBypassPatcher {
     }
 
     private static byte[] patchImageResource(final byte[] classBytes) {
-        final ClassReader reader = AdapterBytecode.newClassReader(classBytes);
-        if (!IMAGE_RESOURCE_TARGET.equals(reader.getClassName())) {
-            return null;
-        }
-        final ResourceScan scan = new ResourceScan();
-        reader.accept(scan, ClassReader.SKIP_FRAMES | ClassReader.SKIP_DEBUG);
-        if (scan.alreadyPatched || !scan.matches()) {
-            return null;
-        }
-        final ClassWriter writer = AdapterBytecode.newMaxsWriter(reader);
-        reader.accept(
-                new ClassVisitor(ASM9, writer) {
+        return ExportPatchSupport.patchIfMatched(
+                classBytes,
+                IMAGE_RESOURCE_TARGET,
+                ResourceScan::new,
+                BaseScan::shouldPatch,
+                (writer, ignoredScan) -> new ClassVisitor(ASM9, writer) {
                     @Override
                     public MethodVisitor visitMethod(
                             final int access,
@@ -238,24 +229,16 @@ final class ExportCloneBypassPatcher {
                         }
                         return mv;
                     }
-                },
-                ClassReader.EXPAND_FRAMES);
-        return writer.toByteArray();
+                });
     }
 
     private static byte[] patchWritableImage(final byte[] classBytes) {
-        final ClassReader reader = AdapterBytecode.newClassReader(classBytes);
-        if (!WRITABLE_IMAGE_TARGET.equals(reader.getClassName())) {
-            return null;
-        }
-        final WritableScan scan = new WritableScan();
-        reader.accept(scan, ClassReader.SKIP_FRAMES | ClassReader.SKIP_DEBUG);
-        if (scan.alreadyPatched || !scan.matches()) {
-            return null;
-        }
-        final ClassWriter writer = AdapterBytecode.newMaxsWriter(reader);
-        reader.accept(
-                new ClassVisitor(ASM9, writer) {
+        return ExportPatchSupport.patchIfMatched(
+                classBytes,
+                WRITABLE_IMAGE_TARGET,
+                WritableScan::new,
+                BaseScan::shouldPatch,
+                (writer, ignoredScan) -> new ClassVisitor(ASM9, writer) {
                     @Override
                     public MethodVisitor visitMethod(
                             final int access,
@@ -289,24 +272,16 @@ final class ExportCloneBypassPatcher {
                         }
                         return mv;
                     }
-                },
-                ClassReader.EXPAND_FRAMES);
-        return writer.toByteArray();
+                });
     }
 
     private static byte[] patchTextureAtlas(final byte[] classBytes) {
-        final ClassReader reader = AdapterBytecode.newClassReader(classBytes);
-        if (!TEXTURE_ATLAS_TARGET.equals(reader.getClassName())) {
-            return null;
-        }
-        final AtlasScan scan = new AtlasScan();
-        reader.accept(scan, ClassReader.SKIP_FRAMES | ClassReader.SKIP_DEBUG);
-        if (scan.alreadyPatched || !scan.hasOnDeserialized) {
-            return null;
-        }
-        final ClassWriter writer = AdapterBytecode.newMaxsWriter(reader);
-        reader.accept(
-                new ClassVisitor(ASM9, writer) {
+        return ExportPatchSupport.patchIfMatched(
+                classBytes,
+                TEXTURE_ATLAS_TARGET,
+                AtlasScan::new,
+                BaseScan::shouldPatch,
+                (writer, ignoredScan) -> new ClassVisitor(ASM9, writer) {
                     @Override
                     public MethodVisitor visitMethod(
                             final int access,
@@ -341,24 +316,16 @@ final class ExportCloneBypassPatcher {
                             }
                         };
                     }
-                },
-                ClassReader.EXPAND_FRAMES);
-        return writer.toByteArray();
+                });
     }
 
     private static byte[] patchUuSerialize(final byte[] classBytes) {
-        final ClassReader reader = AdapterBytecode.newClassReader(classBytes);
-        if (!UU_SERIALIZE_TARGET.equals(reader.getClassName())) {
-            return null;
-        }
-        final UuSerializeScan scan = new UuSerializeScan();
-        reader.accept(scan, ClassReader.SKIP_FRAMES | ClassReader.SKIP_DEBUG);
-        if (scan.alreadyPatched || !scan.matches()) {
-            return null;
-        }
-        final ClassWriter writer = AdapterBytecode.newMaxsWriter(reader);
-        reader.accept(
-                new ClassVisitor(ASM9, writer) {
+        return ExportPatchSupport.patchIfMatched(
+                classBytes,
+                UU_SERIALIZE_TARGET,
+                UuSerializeScan::new,
+                BaseScan::shouldPatch,
+                (writer, ignoredScan) -> new ClassVisitor(ASM9, writer) {
                     @Override
                     public MethodVisitor visitMethod(
                             final int access,
@@ -375,24 +342,16 @@ final class ExportCloneBypassPatcher {
                         }
                         return mv;
                     }
-                },
-                ClassReader.EXPAND_FRAMES);
-        return writer.toByteArray();
+                });
     }
 
     private static byte[] patchPrimitiveArraySerializer(final byte[] classBytes, final PrimitiveArraySpec spec) {
-        final ClassReader reader = AdapterBytecode.newClassReader(classBytes);
-        if (!spec.targetInternal.equals(reader.getClassName())) {
-            return null;
-        }
-        final PrimitiveArrayScan scan = new PrimitiveArrayScan(spec.arrayDescriptor);
-        reader.accept(scan, ClassReader.SKIP_FRAMES | ClassReader.SKIP_DEBUG);
-        if (scan.alreadyPatched || !scan.matches()) {
-            return null;
-        }
-        final ClassWriter writer = AdapterBytecode.newMaxsWriter(reader);
-        reader.accept(
-                new ClassVisitor(ASM9, writer) {
+        return ExportPatchSupport.patchIfMatched(
+                classBytes,
+                spec.targetInternal,
+                () -> new PrimitiveArrayScan(spec.arrayDescriptor),
+                BaseScan::shouldPatch,
+                (writer, ignoredScan) -> new ClassVisitor(ASM9, writer) {
                     @Override
                     public MethodVisitor visitMethod(
                             final int access,
@@ -409,24 +368,16 @@ final class ExportCloneBypassPatcher {
                         }
                         return mv;
                     }
-                },
-                ClassReader.EXPAND_FRAMES);
-        return writer.toByteArray();
+                });
     }
 
     private static byte[] patchDeformerReparent(final byte[] classBytes) {
-        final ClassReader reader = AdapterBytecode.newClassReader(classBytes);
-        if (!DEFORMER_REPARENT_TARGET.equals(reader.getClassName())) {
-            return null;
-        }
-        final DeformerReparentScan scan = new DeformerReparentScan();
-        reader.accept(scan, ClassReader.SKIP_FRAMES | ClassReader.SKIP_DEBUG);
-        if (scan.alreadyPatched || !scan.matches()) {
-            return null;
-        }
-        final ClassWriter writer = AdapterBytecode.newMaxsWriter(reader);
-        reader.accept(
-                new ClassVisitor(ASM9, writer) {
+        return ExportPatchSupport.patchIfMatched(
+                classBytes,
+                DEFORMER_REPARENT_TARGET,
+                DeformerReparentScan::new,
+                BaseScan::shouldPatch,
+                (writer, ignoredScan) -> new ClassVisitor(ASM9, writer) {
                     @Override
                     public MethodVisitor visitMethod(
                             final int access,
@@ -479,9 +430,7 @@ final class ExportCloneBypassPatcher {
                         emitDeformerUndoHelper(writer, SYNTH_KEYFORM_UNDO_METHOD, CREATE_UNDO_KEYFORM_METHOD);
                         super.visitEnd();
                     }
-                },
-                ClassReader.EXPAND_FRAMES);
-        return writer.toByteArray();
+                });
     }
 
     private static boolean isDeformerUndoHandlerOwner(final String owner) {
@@ -489,7 +438,7 @@ final class ExportCloneBypassPatcher {
     }
 
     private static void emitDeformerUndoHelper(
-            final ClassWriter writer, final String helperName, final String targetMethod) {
+            final ClassVisitor writer, final String helperName, final String targetMethod) {
         final MethodVisitor mv = writer.visitMethod(
                 ACC_PRIVATE | ACC_STATIC | ACC_SYNTHETIC, helperName, SYNTH_UNDO_HELPER_DESC, null, null);
         mv.visitCode();
@@ -529,7 +478,6 @@ final class ExportCloneBypassPatcher {
             @Override
             public void visitCode() {
                 super.visitCode();
-                final Label popFallback = new Label();
                 final Label fallback = new Label();
                 super.visitMethodInsn(INVOKESTATIC, SCOPE_HELPER, "isActive", "()Z", false);
                 super.visitJumpInsn(IFEQ, fallback);
@@ -567,16 +515,7 @@ final class ExportCloneBypassPatcher {
                         "tryStashClonedDocument",
                         "(Ljava/lang/Object;Ljava/lang/Object;)[B",
                         false);
-                super.visitInsn(DUP);
-                super.visitJumpInsn(IFNULL, popFallback);
-                super.visitInsn(ARETURN);
-
-                super.visitLabel(popFallback);
-                super.visitFrame(F_NEW, entryLocals.length, entryLocals, 1, new Object[] {"[B"});
-                super.visitInsn(POP);
-
-                super.visitLabel(fallback);
-                super.visitFrame(F_NEW, entryLocals.length, entryLocals, 0, new Object[0]);
+                ExportPatchSupport.emitReturnIfNonNull(delegate, entryLocals, "[B", fallback);
             }
         };
     }
@@ -669,35 +608,22 @@ final class ExportCloneBypassPatcher {
             @Override
             public void visitCode() {
                 super.visitCode();
-                final Label popFallback = new Label();
                 final Label fallback = new Label();
                 super.visitVarInsn(ALOAD, 2);
                 super.visitMethodInsn(
                         INVOKESTATIC, SCOPE_HELPER, spec.takeFromListMethodName, spec.takeFromListDescriptor, false);
-                super.visitInsn(DUP);
-                super.visitJumpInsn(IFNULL, popFallback);
-                super.visitInsn(ARETURN);
-
-                super.visitLabel(popFallback);
-                super.visitFrame(F_NEW, entryLocals.length, entryLocals, 1, new Object[] {spec.arrayDescriptor});
-                super.visitInsn(POP);
-
-                super.visitLabel(fallback);
-                super.visitFrame(F_NEW, entryLocals.length, entryLocals, 0, new Object[0]);
+                ExportPatchSupport.emitReturnIfNonNull(delegate, entryLocals, spec.arrayDescriptor, fallback);
             }
         };
     }
 
-    private static byte[] patchExporterCloner(final String internalName, final byte[] classBytes) {
-        final ClassReader reader = AdapterBytecode.newClassReader(classBytes);
-        final ClonerScan scan = new ClonerScan();
-        reader.accept(scan, ClassReader.SKIP_FRAMES | ClassReader.SKIP_DEBUG);
-        if (!scan.hookFastClone() && !scan.scopeOriginReparent()) {
-            return null;
-        }
-        final ClassWriter writer = AdapterBytecode.newMaxsWriter(reader);
-        reader.accept(
-                new ClassVisitor(ASM9, writer) {
+    private static byte[] patchExporterCloner(final byte[] classBytes) {
+        return ExportPatchSupport.patchIfMatched(
+                classBytes,
+                null,
+                ClonerScan::new,
+                scan -> scan.hookFastClone() || scan.scopeOriginReparent(),
+                (writer, scan) -> new ClassVisitor(ASM9, writer) {
                     @Override
                     public MethodVisitor visitMethod(
                             final int access,
@@ -716,9 +642,7 @@ final class ExportCloneBypassPatcher {
                         }
                         return mv;
                     }
-                },
-                ClassReader.EXPAND_FRAMES);
-        return writer.toByteArray();
+                });
     }
 
     private static MethodVisitor wrapTokenShortCircuit(
@@ -753,21 +677,13 @@ final class ExportCloneBypassPatcher {
             @Override
             public void visitCode() {
                 super.visitCode();
-                final Label fallback = new Label();
                 super.visitVarInsn(ALOAD, 1);
                 super.visitVarInsn(ILOAD, 2);
                 super.visitMethodInsn(INVOKESTATIC, SCOPE_HELPER, "fastForceCopy", FORCE_COPY_DESC, false);
-                super.visitInsn(DUP);
-                super.visitJumpInsn(IFNULL, fallback);
-                super.visitInsn(ARETURN);
-                super.visitLabel(fallback);
-                super.visitFrame(
-                        F_NEW,
-                        3,
+                ExportPatchSupport.emitReturnIfNonNull(
+                        delegate,
                         new Object[] {WRITABLE_IMAGE_TARGET, "java/awt/image/BufferedImage", INTEGER},
-                        1,
-                        new Object[] {"java/awt/image/BufferedImage"});
-                super.visitInsn(POP);
+                        "java/awt/image/BufferedImage");
             }
         };
     }
@@ -993,15 +909,45 @@ final class ExportCloneBypassPatcher {
         }
     }
 
-    private static final class ResourceScan extends ClassVisitor {
-        private boolean hasSerialize;
-        private boolean hasDeserialize;
+    private abstract static class BaseScan extends ClassVisitor {
         private boolean alreadyPatched;
 
-        ResourceScan() {
+        BaseScan() {
             super(ASM9);
         }
 
+        final void markAlreadyPatched() {
+            alreadyPatched = true;
+        }
+
+        final boolean shouldPatch() {
+            return !alreadyPatched && matches();
+        }
+
+        abstract boolean matches();
+
+        final MethodVisitor markPatchedOnScopeHelper() {
+            return new MethodVisitor(ASM9) {
+                @Override
+                public void visitMethodInsn(
+                        final int opcode,
+                        final String owner,
+                        final String mName,
+                        final String mDesc,
+                        final boolean itf) {
+                    if (ExportPatchSupport.isStaticCallToOwner(opcode, owner, SCOPE_HELPER)) {
+                        markAlreadyPatched();
+                    }
+                }
+            };
+        }
+    }
+
+    private static final class ResourceScan extends BaseScan {
+        private boolean hasSerialize;
+        private boolean hasDeserialize;
+
+        @Override
         boolean matches() {
             return hasSerialize && hasDeserialize;
         }
@@ -1016,34 +962,18 @@ final class ExportCloneBypassPatcher {
             } else {
                 return null;
             }
-            return new MethodVisitor(ASM9) {
-                @Override
-                public void visitMethodInsn(
-                        final int opcode,
-                        final String owner,
-                        final String mName,
-                        final String mDesc,
-                        final boolean itf) {
-                    if (opcode == INVOKESTATIC && SCOPE_HELPER.equals(owner)) {
-                        alreadyPatched = true;
-                    }
-                }
-            };
+            return markPatchedOnScopeHelper();
         }
     }
 
-    private static final class WritableScan extends ClassVisitor {
+    private static final class WritableScan extends BaseScan {
         private boolean hasSerialize;
         private boolean hasDeserialize;
         private boolean hasForceCopy;
         private boolean hasCreateReduced;
         private boolean hasWritePng;
-        private boolean alreadyPatched;
 
-        WritableScan() {
-            super(ASM9);
-        }
-
+        @Override
         boolean matches() {
             return hasSerialize && hasDeserialize && hasForceCopy && hasCreateReduced && hasWritePng;
         }
@@ -1076,19 +1006,19 @@ final class ExportCloneBypassPatcher {
                             && (SCOPE_HELPER.equals(owner)
                                     || PNG_EXPORTER_HELPER.equals(owner)
                                     || PNG_ENCODER_HELPER.equals(owner))) {
-                        alreadyPatched = true;
+                        markAlreadyPatched();
                     }
                 }
             };
         }
     }
 
-    private static final class AtlasScan extends ClassVisitor {
+    private static final class AtlasScan extends BaseScan {
         private boolean hasOnDeserialized;
-        private boolean alreadyPatched;
 
-        AtlasScan() {
-            super(ASM9);
+        @Override
+        boolean matches() {
+            return hasOnDeserialized;
         }
 
         @Override
@@ -1098,33 +1028,17 @@ final class ExportCloneBypassPatcher {
                 return null;
             }
             hasOnDeserialized = true;
-            return new MethodVisitor(ASM9) {
-                @Override
-                public void visitMethodInsn(
-                        final int opcode,
-                        final String owner,
-                        final String mName,
-                        final String mDesc,
-                        final boolean itf) {
-                    if (opcode == INVOKESTATIC && SCOPE_HELPER.equals(owner)) {
-                        alreadyPatched = true;
-                    }
-                }
-            };
+            return markPatchedOnScopeHelper();
         }
     }
 
-    private static final class UuSerializeScan extends ClassVisitor {
+    private static final class UuSerializeScan extends BaseScan {
         private boolean hasSerializeToBytes;
         private boolean hasDeserializeFromBytes;
         private boolean hasSerializeToDoc;
         private boolean hasDeserializeDoc;
-        private boolean alreadyPatched;
 
-        UuSerializeScan() {
-            super(ASM9);
-        }
-
+        @Override
         boolean matches() {
             return hasSerializeToBytes && hasDeserializeFromBytes && hasSerializeToDoc && hasDeserializeDoc;
         }
@@ -1145,19 +1059,7 @@ final class ExportCloneBypassPatcher {
             } else {
                 return null;
             }
-            return new MethodVisitor(ASM9) {
-                @Override
-                public void visitMethodInsn(
-                        final int opcode,
-                        final String owner,
-                        final String mName,
-                        final String mDesc,
-                        final boolean itf) {
-                    if (opcode == INVOKESTATIC && SCOPE_HELPER.equals(owner)) {
-                        alreadyPatched = true;
-                    }
-                }
-            };
+            return markPatchedOnScopeHelper();
         }
     }
 
@@ -1258,18 +1160,17 @@ final class ExportCloneBypassPatcher {
         }
     }
 
-    private static final class PrimitiveArrayScan extends ClassVisitor {
+    private static final class PrimitiveArrayScan extends BaseScan {
         private final String expectedArrayDescriptor;
         private boolean hasCreateElement;
         private boolean hasExpectedArrayCast;
         private boolean hasDecodeList;
-        private boolean alreadyPatched;
 
         PrimitiveArrayScan(final String expectedArrayDescriptor) {
-            super(ASM9);
             this.expectedArrayDescriptor = expectedArrayDescriptor;
         }
 
+        @Override
         boolean matches() {
             return hasCreateElement && hasExpectedArrayCast && hasDecodeList;
         }
@@ -1301,23 +1202,19 @@ final class ExportCloneBypassPatcher {
                         final String mName,
                         final String mDesc,
                         final boolean itf) {
-                    if (opcode == INVOKESTATIC && SCOPE_HELPER.equals(owner)) {
-                        alreadyPatched = true;
+                    if (ExportPatchSupport.isStaticCallToOwner(opcode, owner, SCOPE_HELPER)) {
+                        markAlreadyPatched();
                     }
                 }
             };
         }
     }
 
-    private static final class DeformerReparentScan extends ClassVisitor {
+    private static final class DeformerReparentScan extends BaseScan {
         private boolean hasTargetMethod;
         private boolean hasUndoCall;
-        private boolean alreadyPatched;
 
-        DeformerReparentScan() {
-            super(ASM9);
-        }
-
+        @Override
         boolean matches() {
             return hasTargetMethod && hasUndoCall;
         }
@@ -1326,7 +1223,7 @@ final class ExportCloneBypassPatcher {
         public MethodVisitor visitMethod(
                 final int access, final String name, final String desc, final String sig, final String[] ex) {
             if (SYNTH_BASIC_UNDO_METHOD.equals(name) || SYNTH_KEYFORM_UNDO_METHOD.equals(name)) {
-                alreadyPatched = true;
+                markAlreadyPatched();
                 return null;
             }
             final boolean isTarget = DEFORMER_REPARENT_METHOD.equals(name) && DEFORMER_REPARENT_DESC.equals(desc);
@@ -1341,8 +1238,8 @@ final class ExportCloneBypassPatcher {
                         final String mName,
                         final String mDesc,
                         final boolean itf) {
-                    if (opcode == INVOKESTATIC && SCOPE_HELPER.equals(owner)) {
-                        alreadyPatched = true;
+                    if (ExportPatchSupport.isStaticCallToOwner(opcode, owner, SCOPE_HELPER)) {
+                        markAlreadyPatched();
                     }
                     if (isTarget
                             && opcode == INVOKEVIRTUAL

@@ -44,6 +44,7 @@ final class McpToolRegistryTest {
                 McpOperationEffect.UNDOABLE_WRITE,
                 McpExecutionAffinity.UI_THREAD,
                 true,
+                McpVersionSupport.unscoped(),
                 execution,
                 arguments -> {
                     invocations.incrementAndGet();
@@ -92,6 +93,7 @@ final class McpToolRegistryTest {
                 McpOperationEffect.READ,
                 McpExecutionAffinity.DIRECT,
                 false,
+                McpVersionSupport.unscoped(),
                 execution,
                 args -> {
                     var value = new LinkedHashMap<String, Object>();
@@ -134,6 +136,7 @@ final class McpToolRegistryTest {
                         McpOperationEffect.READ,
                         McpExecutionAffinity.DIRECT,
                         false,
+                        McpVersionSupport.unscoped(),
                         new McpExecutionBridge(immediateScheduler()),
                         arguments -> envelope(Map.of("ok", true))));
         assertThrows(
@@ -143,6 +146,7 @@ final class McpToolRegistryTest {
                         McpOperationEffect.READ,
                         McpExecutionAffinity.DIRECT,
                         false,
+                        McpVersionSupport.unscoped(),
                         new McpExecutionBridge(immediateScheduler()),
                         arguments -> envelope(Map.of("ok", true))));
     }
@@ -160,6 +164,7 @@ final class McpToolRegistryTest {
                             effect,
                             McpExecutionAffinity.DIRECT,
                             true,
+                            McpVersionSupport.unscoped(),
                             new McpExecutionBridge(immediateScheduler()),
                             arguments -> envelope(Map.of("ok", true))));
         }
@@ -174,6 +179,7 @@ final class McpToolRegistryTest {
                 McpOperationEffect.READ,
                 McpExecutionAffinity.DIRECT,
                 true,
+                McpVersionSupport.unscoped(),
                 new McpExecutionBridge(immediateScheduler()),
                 arguments -> envelope(Map.of("ok", true)))));
 
@@ -207,6 +213,7 @@ final class McpToolRegistryTest {
                         McpOperationEffect.READ,
                         McpExecutionAffinity.DIRECT,
                         true,
+                        McpVersionSupport.unscoped(),
                         execution,
                         arguments -> envelope(Map.of("ok", true))));
     }
@@ -237,6 +244,7 @@ final class McpToolRegistryTest {
                 McpOperationEffect.UNDOABLE_WRITE,
                 McpExecutionAffinity.UI_THREAD,
                 true,
+                McpVersionSupport.unscoped(),
                 execution,
                 arguments -> envelope(Map.of("ok", true)))));
 
@@ -266,6 +274,7 @@ final class McpToolRegistryTest {
                 McpOperationEffect.UNDOABLE_WRITE,
                 McpExecutionAffinity.DIRECT,
                 true,
+                McpVersionSupport.unscoped(),
                 new McpExecutionBridge(immediateScheduler()),
                 arguments -> {
                     throw new IllegalStateException("raw failure");
@@ -285,6 +294,7 @@ final class McpToolRegistryTest {
                 McpOperationEffect.READ,
                 McpExecutionAffinity.DIRECT,
                 true,
+                McpVersionSupport.unscoped(),
                 new McpExecutionBridge(immediateScheduler()),
                 arguments -> envelope(Map.of("ok", true)));
     }
@@ -298,6 +308,7 @@ final class McpToolRegistryTest {
                 McpOperationEffect.READ,
                 McpExecutionAffinity.DIRECT,
                 false,
+                McpVersionSupport.unscoped(),
                 new McpExecutionBridge(immediateScheduler()),
                 args -> {
                     var body = new LinkedHashMap<String, Object>(envelope(Map.of("ok", true)));

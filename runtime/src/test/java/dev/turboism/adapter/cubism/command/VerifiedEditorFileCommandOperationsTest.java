@@ -195,8 +195,8 @@ class VerifiedEditorFileCommandOperationsTest {
         assertEquals(List.of(tplFile.toFile()), host.appliedTemplates);
         assertNull(host.app.lastOpenedFile, "MODELING_TEMPLATE must not open a new document via FILE_OPEN_MODEL");
 
-        // Switch to scene document for animation commands
-        host.app.viewContext = host.sceneDoc;
+        // Switch to scene view context for animation commands
+        host.app.viewContext = host.sceneView;
 
         Path motionFile = tempDir.resolve("scene.motion3.json");
         assertEquals(
@@ -281,9 +281,149 @@ class VerifiedEditorFileCommandOperationsTest {
     }
 
     @Test
+    void motionExportAndImportSupportMoc3AndMixedTracksWhileSourceModelCommandsRejectMoc3() throws Exception {
+        FakeHost host = new FakeHost();
+        FakeHost.FakeMoc3Track moc3Track = new FakeHost.FakeMoc3Track("moc3-guid-1", "Moc3Avatar");
+        // 1) MOC3-only scene
+        host.app.viewContext = new FakeHost.FakeSceneViewContext(new FakeHost.FakeSceneDoc(List.of(moc3Track)));
+        var ops = host.ops("5.3.05");
+
+        Path validMotion = tempDir.resolve("moc3-import.motion3.json");
+        Files.writeString(validMotion, "{\"Version\":3,\"Meta\":{\"Duration\":1.0,\"Fps\":30.0},\"Curves\":[]}");
+
+        // Export motion on MOC3-only scene (default, byIndex, byId GUID, byId name)
+        for (EditorModelTrackTarget target : List.of(
+                EditorModelTrackTarget.first(),
+                EditorModelTrackTarget.byIndex(0),
+                EditorModelTrackTarget.byId("moc3-guid-1"),
+                EditorModelTrackTarget.byId("Moc3Avatar"))) {
+            Path out = tempDir.resolve("moc3-out-" + target.hashCode() + ".motion3.json");
+            var exportOpts = new EditorMotionExportOptions(target, false, 0, 60, 30, 3, 3, true, false, false);
+            assertEquals(
+                    EditorCommandResult.Status.EXECUTED,
+                    ops.execute(new ResolvedEditorFileCommand(
+                                    EditorFileCommand.EXPORT_MOTION,
+                                    out,
+                                    EditorOverwritePolicy.REPLACE_EXISTING,
+                                    false,
+                                    java.util.Optional.of(exportOpts)))
+                            .status());
+            assertEquals(moc3Track, FakeHost.FakeV53MotionExporter.lastTrack);
+        }
+
+        // Import motion on MOC3-only scene (default, byIndex, byId)
+        for (EditorModelTrackTarget target : List.of(
+                EditorModelTrackTarget.first(),
+                EditorModelTrackTarget.byIndex(0),
+                EditorModelTrackTarget.byId("moc3-guid-1"))) {
+            var importOpts = new EditorMotionImportOptions(
+                    target, true, 0.0, EditorMotionImportOptions.VersionMismatchPolicy.REJECT);
+            assertEquals(
+                    EditorCommandResult.Status.EXECUTED,
+                    ops.execute(new ResolvedEditorFileCommand(
+                                    EditorFileCommand.IMPORT_MOTION,
+                                    validMotion,
+                                    EditorOverwritePolicy.REJECT_EXISTING,
+                                    false,
+                                    java.util.Optional.of(importOpts)))
+                            .status());
+            assertEquals(moc3Track, FakeHost.FakeV5304MotionImporter.INSTANCE.lastTrack);
+        }
+
+        // Source-model-only commands still reject MOC3-only tracks
+        Path dummyCmo3 = tempDir.resolve("source.cmo3");
+        Files.writeString(dummyCmo3, "cmo3");
+        assertEquals(
+                EditorCommandResult.Status.INVALID_STATE,
+                ops.execute(resolved(EditorFileCommand.REPLACE_MODEL, dummyCmo3))
+                        .status());
+        assertEquals(
+                EditorCommandResult.Status.INVALID_STATE,
+                ops.execute(resolved(EditorFileCommand.REPLACE_MODEL_RESOURCE, dummyCmo3))
+                        .status());
+        Path dummyWav = tempDir.resolve("voice.wav");
+        Files.writeString(dummyWav, "wav");
+        assertEquals(
+                EditorCommandResult.Status.INVALID_STATE,
+                ops.executeCreateSceneFromSounds(List.of(dummyWav.toFile()), java.util.Optional.empty())
+                        .status());
+
+        // 2) Mixed scene: [MOC3 at index 0, LIVE2D_MODEL at index 1]
+        host.app.viewContext =
+                new FakeHost.FakeSceneViewContext(new FakeHost.FakeSceneDoc(List.of(moc3Track, host.track)));
+        Path mixedOut0 = tempDir.resolve("mixed-0.motion3.json");
+        assertEquals(
+                EditorCommandResult.Status.EXECUTED,
+                ops.execute(new ResolvedEditorFileCommand(
+                                EditorFileCommand.EXPORT_MOTION,
+                                mixedOut0,
+                                EditorOverwritePolicy.REPLACE_EXISTING,
+                                false,
+                                java.util.Optional.of(new EditorMotionExportOptions(
+                                        EditorModelTrackTarget.byIndex(0),
+                                        false,
+                                        0,
+                                        60,
+                                        30,
+                                        3,
+                                        3,
+                                        true,
+                                        false,
+                                        false))))
+                        .status());
+        assertEquals(moc3Track, FakeHost.FakeV53MotionExporter.lastTrack);
+
+        Path mixedOut1 = tempDir.resolve("mixed-1.motion3.json");
+        assertEquals(
+                EditorCommandResult.Status.EXECUTED,
+                ops.execute(new ResolvedEditorFileCommand(
+                                EditorFileCommand.EXPORT_MOTION,
+                                mixedOut1,
+                                EditorOverwritePolicy.REPLACE_EXISTING,
+                                false,
+                                java.util.Optional.of(new EditorMotionExportOptions(
+                                        EditorModelTrackTarget.byIndex(1),
+                                        false,
+                                        0,
+                                        60,
+                                        30,
+                                        3,
+                                        3,
+                                        true,
+                                        false,
+                                        false))))
+                        .status());
+        assertEquals(host.track, FakeHost.FakeV53MotionExporter.lastTrack);
+
+        // In mixed scene, REPLACE_MODEL byIndex(0) skips MOC3 and targets the first LIVE2D_MODEL track
+        assertEquals(
+                EditorCommandResult.Status.EXECUTED,
+                ops.execute(new ResolvedEditorFileCommand(
+                                EditorFileCommand.REPLACE_MODEL,
+                                dummyCmo3,
+                                EditorOverwritePolicy.REJECT_EXISTING,
+                                false,
+                                java.util.Optional.of(
+                                        new EditorModelTrackSelectionOptions(EditorModelTrackTarget.byIndex(0)))))
+                        .status());
+        assertEquals(dummyCmo3.toFile(), ((FakeHost.FakeLinkedModel) host.track.lastResetRef).file);
+        // And REPLACE_MODEL byId(moc3-guid-1) returns INVALID_STATE
+        assertEquals(
+                EditorCommandResult.Status.INVALID_STATE,
+                ops.execute(new ResolvedEditorFileCommand(
+                                EditorFileCommand.REPLACE_MODEL,
+                                dummyCmo3,
+                                EditorOverwritePolicy.REJECT_EXISTING,
+                                false,
+                                java.util.Optional.of(new EditorModelTrackSelectionOptions(
+                                        EditorModelTrackTarget.byId("moc3-guid-1")))))
+                        .status());
+    }
+
+    @Test
     void importMotionHandlesCallbackProxyVersionMismatchErrorsMtnNormalizationAndPreflight() throws Exception {
         FakeHost host = new FakeHost();
-        host.app.viewContext = host.sceneDoc;
+        host.app.viewContext = host.sceneView;
         VerifiedTypedEditorCommandOperations v5305Ops = host.ops("5.3.05");
         VerifiedTypedEditorCommandOperations v5302Ops = host.ops("5.3.02");
 
@@ -380,7 +520,7 @@ class VerifiedEditorFileCommandOperationsTest {
     @Test
     void importMotionStagesTheSourceOffTheEdtSoOneParseFeedsTheNativeImport() throws Exception {
         FakeHost host = new FakeHost();
-        host.app.viewContext = host.sceneDoc;
+        host.app.viewContext = host.sceneView;
         RecordingMotionImportIo motionIo = new RecordingMotionImportIo();
         VerifiedEditorFileCommandOperations ops = host.fileOps("5.3.05", motionIo);
 
@@ -422,7 +562,7 @@ class VerifiedEditorFileCommandOperationsTest {
     @Test
     void importMotionDiscardsPreparedMotionWhenTheSceneChangesWhileStaging() throws Exception {
         FakeHost host = new FakeHost();
-        host.app.viewContext = host.sceneDoc;
+        host.app.viewContext = host.sceneView;
         RecordingMotionImportIo motionIo = new RecordingMotionImportIo();
         // The user closes the scene document while the worker is reading and normalizing the source.
         motionIo.onOpen = () -> host.app.viewContext = null;
@@ -494,8 +634,8 @@ class VerifiedEditorFileCommandOperationsTest {
         assertFalse(Files.exists(customMocDir.resolve("hero.physics3.json")));
         assertFalse(Files.exists(customMocDir.resolve("hero.cdi3.json")));
 
-        // Switch to scene document with two Live2D model tracks
-        host.app.viewContext = host.sceneDoc;
+        // Switch to scene view context with two Live2D model tracks
+        host.app.viewContext = host.sceneView;
 
         // Export motion targeting second track by index with custom 9 parameters
         Path customMotion = tempDir.resolve("track2.motion3.json");
@@ -572,6 +712,37 @@ class VerifiedEditorFileCommandOperationsTest {
                                 false,
                                 java.util.Optional.of(
                                         new EditorModelTrackSelectionOptions(EditorModelTrackTarget.byId("missing")))))
+                        .status());
+    }
+
+    @Test
+    void sceneFileCommandsRequireSceneViewContextAndRejectModelingOrRawSceneDoc() throws Exception {
+        FakeHost host = new FakeHost();
+        VerifiedTypedEditorCommandOperations ops = host.ops("5.3.05");
+        Path can3File = tempDir.resolve("scene-reject.can3");
+        Files.writeString(can3File, "can3");
+        Path motionFile = tempDir.resolve("scene-reject.motion3.json");
+
+        // Modeling view is active: scene commands must return INVALID_STATE
+        host.app.viewContext = host.modelingView;
+        assertEquals(
+                EditorCommandResult.Status.INVALID_STATE,
+                ops.execute(resolved(EditorFileCommand.IMPORT_SCENE_FROM_ANIMATION, can3File))
+                        .status());
+        assertEquals(
+                EditorCommandResult.Status.INVALID_STATE,
+                ops.execute(resolved(EditorFileCommand.EXPORT_MOTION, motionFile))
+                        .status());
+
+        // Raw CSceneDocument returned directly without CEViewContext_SceneView wrapper must also fail
+        host.app.viewContext = host.sceneDoc;
+        assertEquals(
+                EditorCommandResult.Status.INVALID_STATE,
+                ops.execute(resolved(EditorFileCommand.IMPORT_SCENE_FROM_ANIMATION, can3File))
+                        .status());
+        assertEquals(
+                EditorCommandResult.Status.INVALID_STATE,
+                ops.execute(resolved(EditorFileCommand.EXPORT_MOTION, motionFile))
                         .status());
     }
 
@@ -963,11 +1134,13 @@ class VerifiedEditorFileCommandOperationsTest {
 
     private static final class VideoExportFakeHost {
         final FakeVideoSceneDoc sceneDoc;
+        final FakeVideoSceneViewContext sceneView;
         final FakeVideoApp app;
 
         VideoExportFakeHost(final double fps, final int duration, final List<Object> tracks) {
             this.sceneDoc = new FakeVideoSceneDoc(fps, duration, tracks);
-            this.app = new FakeVideoApp(sceneDoc);
+            this.sceneView = new FakeVideoSceneViewContext(sceneDoc);
+            this.app = new FakeVideoApp(sceneView);
             FakeVideoApp.INSTANCE = app;
         }
 
@@ -984,6 +1157,14 @@ class VerifiedEditorFileCommandOperationsTest {
                     FakeVideoApp.class,
                     "currentViewContext",
                     "()Ljava/lang/Object;"));
+            s.add(StaticSelector.classSelector(
+                    VerifiedTypedEditorCommandOperations.Aliases.CANVAS_SCENE_VIEW,
+                    EditorTestFixtures.internal(FakeVideoSceneViewContext.class)));
+            s.add(EditorTestFixtures.method(
+                    VerifiedTypedEditorCommandOperations.Aliases.CANVAS_SCENE_DOC,
+                    FakeVideoSceneViewContext.class,
+                    "getDoc",
+                    "()" + EditorTestFixtures.type(FakeVideoSceneDoc.class)));
             s.add(StaticSelector.classSelector(
                     VerifiedTypedEditorCommandOperations.Aliases.FILE_SCENE_DOCUMENT,
                     EditorTestFixtures.internal(FakeVideoSceneDoc.class)));
@@ -1152,6 +1333,18 @@ class VerifiedEditorFileCommandOperationsTest {
 
             public Object currentViewContext() {
                 return viewContext;
+            }
+        }
+
+        public static final class FakeVideoSceneViewContext {
+            final FakeVideoSceneDoc doc;
+
+            FakeVideoSceneViewContext(final FakeVideoSceneDoc doc) {
+                this.doc = doc;
+            }
+
+            public FakeVideoSceneDoc getDoc() {
+                return doc;
             }
         }
 
@@ -1563,6 +1756,7 @@ class VerifiedEditorFileCommandOperationsTest {
         final FakeModelTrack track = new FakeModelTrack(fileResource, "guid-1", "FirstModel");
         final FakeModelTrack track2 = new FakeModelTrack(fileResource2, "guid-2", "SecondModel");
         final FakeSceneDoc sceneDoc = new FakeSceneDoc(List.of(track, track2));
+        final FakeSceneViewContext sceneView = new FakeSceneViewContext(sceneDoc);
         final FakeApp app = new FakeApp(modelingView);
         final TestAuthoringWriter authoringWriter = new TestAuthoringWriter();
         final List<File> appliedTemplates = new ArrayList<>();
@@ -1641,6 +1835,14 @@ class VerifiedEditorFileCommandOperationsTest {
                     FakeApp.class,
                     "openModel",
                     "(Ljava/io/File;Z)V"));
+            s.add(StaticSelector.classSelector(
+                    VerifiedTypedEditorCommandOperations.Aliases.CANVAS_SCENE_VIEW,
+                    EditorTestFixtures.internal(FakeSceneViewContext.class)));
+            s.add(EditorTestFixtures.method(
+                    VerifiedTypedEditorCommandOperations.Aliases.CANVAS_SCENE_DOC,
+                    FakeSceneViewContext.class,
+                    "getDoc",
+                    "()" + EditorTestFixtures.type(FakeSceneDoc.class)));
             s.add(StaticSelector.classSelector(
                     VerifiedTypedEditorCommandOperations.Aliases.FILE_SCENE_DOCUMENT,
                     EditorTestFixtures.internal(FakeSceneDoc.class)));
@@ -1758,6 +1960,9 @@ class VerifiedEditorFileCommandOperationsTest {
             s.add(StaticSelector.classSelector(
                     VerifiedEditorFileCommandOperations.TRACK_LIVE2D_MODEL,
                     EditorTestFixtures.internal(FakeModelTrack.class)));
+            s.add(StaticSelector.classSelector(
+                    VerifiedEditorFileCommandOperations.TRACK_MOTION_EXPORTABLE,
+                    EditorTestFixtures.internal(FakeMotionExportableTrack.class)));
             s.add(EditorTestFixtures.method(
                     VerifiedEditorFileCommandOperations.TRACK_RESET_MODEL,
                     FakeModelTrack.class,
@@ -1768,6 +1973,19 @@ class VerifiedEditorFileCommandOperationsTest {
                     FakeModelTrack.class,
                     "resourceRef",
                     "()Ljava/lang/Object;"));
+            s.add(StaticSelector.field(
+                    VerifiedEditorFileCommandOperations.CREATE_SCENE_FROM_SOUNDS_INSTANCE,
+                    EditorTestFixtures.internal(FakeTimelineHelper.class),
+                    "INSTANCE",
+                    EditorTestFixtures.type(FakeTimelineHelper.class),
+                    9));
+            s.add(StaticSelector.staticMethod(
+                    VerifiedEditorFileCommandOperations.CREATE_SCENE_FROM_SOUNDS_EXECUTE,
+                    EditorTestFixtures.internal(FakeTimelineHelper.class),
+                    "createSceneFromSounds",
+                    "(" + EditorTestFixtures.type(FakeTimelineHelper.class)
+                            + "Ljava/lang/Object;Ljava/lang/Object;Ljava/util/List;)V",
+                    9));
             s.add(StaticSelector.constructor(
                     VerifiedEditorFileCommandOperations.RESOURCE_LINKED_MODEL_CREATE,
                     EditorTestFixtures.internal(FakeLinkedModel.class),
@@ -1832,7 +2050,7 @@ class VerifiedEditorFileCommandOperationsTest {
                         "export",
                         "("
                                 + EditorTestFixtures.type(FakeSceneDoc.class)
-                                + EditorTestFixtures.type(FakeModelTrack.class)
+                                + EditorTestFixtures.type(FakeMotionExportableTrack.class)
                                 + "ZIIIIIZZZ)"
                                 + EditorTestFixtures.type(FakeV53MotionResult.class)));
                 s.add(StaticSelector.classSelector(
@@ -1855,7 +2073,7 @@ class VerifiedEditorFileCommandOperationsTest {
                         "export",
                         "("
                                 + EditorTestFixtures.type(FakeSceneDoc.class)
-                                + EditorTestFixtures.type(FakeModelTrack.class)
+                                + EditorTestFixtures.type(FakeMotionExportableTrack.class)
                                 + "ZIIIIIZZZ)Ljava/lang/String;"));
             }
             if (version.compareTo("5.3.04") >= 0) {
@@ -1870,7 +2088,7 @@ class VerifiedEditorFileCommandOperationsTest {
                         FakeV5304MotionImporter.class,
                         "importMotion",
                         "("
-                                + EditorTestFixtures.type(FakeModelTrack.class)
+                                + EditorTestFixtures.type(FakeMotionExportableTrack.class)
                                 + "Ljava/io/File;Z"
                                 + EditorTestFixtures.type(FakeMotionImportCallback.class)
                                 + ")"
@@ -1900,7 +2118,7 @@ class VerifiedEditorFileCommandOperationsTest {
                         FakeV5300MotionImporter.class,
                         "importMotion",
                         "("
-                                + EditorTestFixtures.type(FakeModelTrack.class)
+                                + EditorTestFixtures.type(FakeMotionExportableTrack.class)
                                 + "Ljava/io/File;Z)"
                                 + EditorTestFixtures.type(FakeMotionImportResult.class)));
             } else {
@@ -1915,7 +2133,7 @@ class VerifiedEditorFileCommandOperationsTest {
                         FakeLegacyMotionImporter.class,
                         "importMotion",
                         "("
-                                + EditorTestFixtures.type(FakeModelTrack.class)
+                                + EditorTestFixtures.type(FakeMotionExportableTrack.class)
                                 + "Ljava/io/File;Z)"
                                 + EditorTestFixtures.type(FakeMotionImportResult.class)));
             }
@@ -2085,14 +2303,14 @@ class VerifiedEditorFileCommandOperationsTest {
                     "()Ljava/awt/image/BufferedImage;"));
             out.add(EditorTestFixtures.method(
                     VerifiedEditorFileCommandOperations.TRACK_SOURCE_GUID,
-                    FakeModelTrack.class,
+                    FakeMotionExportableTrack.class,
                     "guid",
                     "()" + EditorTestFixtures.type(FakeGuid.class)));
             out.add(EditorTestFixtures.method(
                     VerifiedEditorFileCommandOperations.GUID_VALUE, FakeGuid.class, "value", "()Ljava/lang/String;"));
             out.add(EditorTestFixtures.method(
                     VerifiedEditorFileCommandOperations.TRACK_SOURCE_NAME,
-                    FakeModelTrack.class,
+                    FakeMotionExportableTrack.class,
                     "name",
                     "()Ljava/lang/String;"));
             return out;
@@ -2303,11 +2521,23 @@ class VerifiedEditorFileCommandOperationsTest {
             }
         }
 
+        public static final class FakeSceneViewContext {
+            final FakeSceneDoc doc;
+
+            FakeSceneViewContext(final FakeSceneDoc doc) {
+                this.doc = doc;
+            }
+
+            public FakeSceneDoc getDoc() {
+                return doc;
+            }
+        }
+
         public static final class FakeSceneDoc {
             final Object content = new Object();
             final FakeAnimation animation;
 
-            FakeSceneDoc(List<FakeModelTrack> tracks) {
+            FakeSceneDoc(List<?> tracks) {
                 this.animation = new FakeAnimation(new FakeSceneSource(tracks));
             }
 
@@ -2336,7 +2566,7 @@ class VerifiedEditorFileCommandOperationsTest {
             final List<Object> tracks;
             final FakeMovieInfo movieInfo = new FakeMovieInfo();
 
-            FakeSceneSource(List<FakeModelTrack> tracks) {
+            FakeSceneSource(List<?> tracks) {
                 this.tracks = List.copyOf(tracks);
             }
 
@@ -2371,7 +2601,33 @@ class VerifiedEditorFileCommandOperationsTest {
             }
         }
 
-        public static final class FakeModelTrack {
+        public interface FakeMotionExportableTrack {
+            FakeGuid guid();
+
+            String name();
+        }
+
+        public static final class FakeMoc3Track implements FakeMotionExportableTrack {
+            final FakeGuid guid;
+            final String name;
+
+            FakeMoc3Track(String guid, String name) {
+                this.guid = new FakeGuid(guid);
+                this.name = name;
+            }
+
+            @Override
+            public FakeGuid guid() {
+                return guid;
+            }
+
+            @Override
+            public String name() {
+                return name;
+            }
+        }
+
+        public static final class FakeModelTrack implements FakeMotionExportableTrack {
             final FakeFileResource ref;
             final FakeGuid guid;
             final String name;
@@ -2470,11 +2726,13 @@ class VerifiedEditorFileCommandOperationsTest {
 
         public static final class FakeLegacyMotionImporter {
             public static final FakeLegacyMotionImporter INSTANCE = new FakeLegacyMotionImporter();
+            FakeMotionExportableTrack lastTrack;
             File lastFile;
             boolean lastOverwrite;
             Boolean lastImportOnEdt;
 
-            public FakeMotionImportResult importMotion(FakeModelTrack track, File file, boolean overwrite) {
+            public FakeMotionImportResult importMotion(FakeMotionExportableTrack track, File file, boolean overwrite) {
+                this.lastTrack = track;
                 this.lastFile = file;
                 this.lastOverwrite = overwrite;
                 this.lastImportOnEdt = SwingUtilities.isEventDispatchThread();
@@ -2484,11 +2742,13 @@ class VerifiedEditorFileCommandOperationsTest {
 
         public static final class FakeV5300MotionImporter {
             public static final FakeV5300MotionImporter INSTANCE = new FakeV5300MotionImporter();
+            FakeMotionExportableTrack lastTrack;
             File lastFile;
             boolean lastOverwrite;
             Boolean lastImportOnEdt;
 
-            public FakeMotionImportResult importMotion(FakeModelTrack track, File file, boolean overwrite) {
+            public FakeMotionImportResult importMotion(FakeMotionExportableTrack track, File file, boolean overwrite) {
+                this.lastTrack = track;
                 this.lastFile = file;
                 this.lastOverwrite = overwrite;
                 this.lastImportOnEdt = SwingUtilities.isEventDispatchThread();
@@ -2498,6 +2758,7 @@ class VerifiedEditorFileCommandOperationsTest {
 
         public static final class FakeV5304MotionImporter {
             public static final FakeV5304MotionImporter INSTANCE = new FakeV5304MotionImporter();
+            FakeMotionExportableTrack lastTrack;
             File lastFile;
             boolean lastOverwrite;
             String lastReadContent;
@@ -2507,7 +2768,8 @@ class VerifiedEditorFileCommandOperationsTest {
             Boolean lastImportOnEdt;
 
             public FakeMotionImportResult importMotion(
-                    FakeModelTrack track, File file, boolean overwrite, FakeMotionImportCallback callback) {
+                    FakeMotionExportableTrack track, File file, boolean overwrite, FakeMotionImportCallback callback) {
+                this.lastTrack = track;
                 this.lastFile = file;
                 this.lastOverwrite = overwrite;
                 this.lastImportOnEdt = SwingUtilities.isEventDispatchThread();
@@ -2620,7 +2882,7 @@ class VerifiedEditorFileCommandOperationsTest {
         public static final class FakeLegacyMotionExporter {
             public String export(
                     FakeSceneDoc scene,
-                    FakeModelTrack track,
+                    FakeMotionExportableTrack track,
                     boolean a,
                     int b,
                     int c,
@@ -2635,7 +2897,7 @@ class VerifiedEditorFileCommandOperationsTest {
         }
 
         public static final class FakeV53MotionExporter {
-            static FakeModelTrack lastTrack;
+            static FakeMotionExportableTrack lastTrack;
             static boolean lastBakeCurves;
             static int lastFps;
             static int lastStartFrame;
@@ -2648,7 +2910,7 @@ class VerifiedEditorFileCommandOperationsTest {
 
             public FakeV53MotionResult export(
                     FakeSceneDoc scene,
-                    FakeModelTrack track,
+                    FakeMotionExportableTrack track,
                     boolean a,
                     int b,
                     int c,
@@ -2709,6 +2971,15 @@ class VerifiedEditorFileCommandOperationsTest {
 
             public BufferedImage raster() {
                 return raster;
+            }
+        }
+
+        public static final class FakeTimelineHelper {
+            public static final FakeTimelineHelper INSTANCE = new FakeTimelineHelper();
+
+            public static void createSceneFromSounds(
+                    FakeTimelineHelper helper, Object app, Object linkedModel, List<?> soundFiles) {
+                // no-op fake
             }
         }
     }

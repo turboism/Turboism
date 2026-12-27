@@ -89,6 +89,44 @@ class McpAnimationExportDomainTest {
         assertEquals(0, f.writes);
     }
 
+    @Test
+    void planWithIncludePreflightAndPerformProduceEquivalentArchiveManifestAndSummary() throws Exception {
+        final var f = new Fixture();
+        final var planOut = f.planFull("preflight-op-1", true);
+        assertEquals(true, planOut.get("ok"), planOut.toString());
+        @SuppressWarnings("unchecked")
+        final Map<String, Object> preflight = (Map<String, Object>) planOut.get("preflight");
+        assertNotNull(preflight, "includePreflight=true must return compact preflight summary");
+        assertEquals("ready", preflight.get("decision"), preflight.toString());
+        assertEquals(0, ((Number) preflight.get("errorCount")).intValue());
+
+        @SuppressWarnings("unchecked")
+        final Map<String, Object> executeReq = (Map<String, Object>) planOut.get("executeRequest");
+        f.execute(executeReq);
+        f.worker.runNext();
+        assertEquals(1, f.writes);
+
+        final Map<String, byte[]> zip = McpMocPackageTest.unzip(f.written);
+        assertEquals(
+                Set.of(
+                        "Idle.motion3.json",
+                        "Idle.exp3.json",
+                        "Idle.pose3.json",
+                        "Idle.fade.json",
+                        "Idle.userdata3.json",
+                        "export-manifest.json"),
+                zip.keySet());
+        final Map<String, ?> manifest = dev.turboism.sdk.json.Json.parseObject(
+                new String(zip.get("export-manifest.json"), StandardCharsets.UTF_8));
+        assertEquals("cubism-runtime-animation-package", manifest.get("format"));
+        assertEquals("Idle", manifest.get("baseName"));
+        assertEquals(5, ((List<?>) manifest.get("entries")).size());
+        for (RuntimeAnimationAssetKind kind : RuntimeAnimationAssetKind.values()) {
+            final String content = new String(zip.get("Idle" + kind.suffix()), StandardCharsets.UTF_8);
+            assertDoesNotThrow(() -> RuntimeAnimationExporter.validate(kind, content));
+        }
+    }
+
     private static final class Fixture {
         int durationFrames = 60;
         int writes = 0;
@@ -353,6 +391,25 @@ class McpAnimationExportDomainTest {
                     return List.of(scene);
                 }
             };
+            final Parameter angleX = (Parameter) Proxy.newProxyInstance(
+                    Parameter.class.getClassLoader(),
+                    new Class<?>[] {Parameter.class},
+                    (proxy, method, args) -> switch (method.getName()) {
+                        case "id" -> new ParameterId("ParamAngleX");
+                        case "name" -> Optional.of("Angle X");
+                        case "getValue" -> 0.0f;
+                        case "getMinimumValue" -> -30.0f;
+                        case "getMaximumValue" -> 30.0f;
+                        case "getDefaultValue" -> 0.0f;
+                        default -> throw new UnsupportedOperationException(method.getName());
+                    });
+            final Parameters parameters = (Parameters) Proxy.newProxyInstance(
+                    Parameters.class.getClassLoader(), new Class<?>[] {Parameters.class}, (proxy, method, args) -> {
+                        if ("all".equals(method.getName())) {
+                            return List.of(angleX);
+                        }
+                        throw new UnsupportedOperationException(method.getName());
+                    });
             final Parts parts = (Parts) Proxy.newProxyInstance(
                     Parts.class.getClassLoader(), new Class<?>[] {Parts.class}, (proxy, method, args) -> {
                         if ("all".equals(method.getName())) {
@@ -367,16 +424,48 @@ class McpAnimationExportDomainTest {
                         }
                         throw new UnsupportedOperationException(method.getName());
                     });
+            final Deformers deformers = (Deformers) Proxy.newProxyInstance(
+                    Deformers.class.getClassLoader(), new Class<?>[] {Deformers.class}, (proxy, method, args) -> {
+                        if ("all".equals(method.getName())) {
+                            return List.of();
+                        }
+                        throw new UnsupportedOperationException(method.getName());
+                    });
+            final Glues glues = (Glues) Proxy.newProxyInstance(
+                    Glues.class.getClassLoader(), new Class<?>[] {Glues.class}, (proxy, method, args) -> {
+                        if ("all".equals(method.getName())) {
+                            return List.of();
+                        }
+                        throw new UnsupportedOperationException(method.getName());
+                    });
             final CubismModel model = (CubismModel) Proxy.newProxyInstance(
                     CubismModel.class.getClassLoader(), new Class<?>[] {CubismModel.class}, (proxy, method, args) -> {
+                        if ("id".equals(method.getName())) {
+                            return new dev.turboism.sdk.cubism.id.ModelId("model-1");
+                        }
+                        if ("name".equals(method.getName())) {
+                            return "TestModel";
+                        }
                         if ("animationDocuments".equals(method.getName())) {
                             return List.of(doc);
+                        }
+                        if ("parameters".equals(method.getName())) {
+                            return parameters;
                         }
                         if ("parts".equals(method.getName())) {
                             return parts;
                         }
                         if ("drawables".equals(method.getName())) {
                             return drawables;
+                        }
+                        if ("deformers".equals(method.getName())) {
+                            return deformers;
+                        }
+                        if ("glues".equals(method.getName())) {
+                            return glues;
+                        }
+                        if ("openReadScope".equals(method.getName())) {
+                            return (CubismModel.ReadScope) () -> {};
                         }
                         throw new UnsupportedOperationException(method.getName());
                     });
@@ -390,11 +479,18 @@ class McpAnimationExportDomainTest {
                         throw new UnsupportedOperationException(method.getName());
                     });
             final CubismFacade cubism = (CubismFacade) Proxy.newProxyInstance(
-                    CubismFacade.class.getClassLoader(), new Class<?>[] {CubismFacade.class}, (proxy, method, args) -> {
-                        if ("model".equals(method.getName())) {
-                            return modelAccess;
-                        }
-                        throw new UnsupportedOperationException(method.getName());
+                    CubismFacade.class.getClassLoader(),
+                    new Class<?>[] {CubismFacade.class},
+                    (proxy, method, args) -> switch (method.getName()) {
+                        case "model" -> modelAccess;
+                        case "activeDocument" -> Optional.empty();
+                        case "coreRuntime" -> dev.turboism.sdk.cubism.core.CoreRuntimeInfo.unavailable();
+                        case "physicsSimulator" ->
+                            dev.turboism.sdk.cubism.physics.PhysicsSimulatorService.unavailable();
+                        case "expressionPose" ->
+                            dev.turboism.sdk.cubism.expressionpose.NativeExpressionPoseService.unavailable();
+                        case "owHitAreas" -> dev.turboism.sdk.cubism.owhitarea.OwHitAreaService.unavailable();
+                        default -> throw new UnsupportedOperationException(method.getName());
                     });
             this.domain = new McpAnimationExportDomain(cubism, files, grants.domain, execution, () -> now, worker);
             this.catalog = domain.tools();
@@ -414,29 +510,30 @@ class McpAnimationExportDomainTest {
 
         @SuppressWarnings("unchecked")
         Map<String, Object> plan(final String operationId) {
-            final var out = call(
-                    McpAnimationExportDomain.PLAN,
-                    Map.of(
-                            "operationId",
-                            operationId,
-                            "grantId",
-                            grant(),
-                            "writePolicy",
-                            "REPLACE_AUTHORIZED_FILE",
-                            "settings",
-                            Map.of(
-                                    "baseName",
-                                    "Idle",
-                                    "kinds",
-                                    List.of("MOTION3", "EXP3", "POSE3", "FADE", "USERDATA3"),
-                                    "fadeInTime",
-                                    0.5,
-                                    "fadeOutTime",
-                                    0.5),
-                            "budgets",
-                            Map.of("maxArchiveBytes", 1024 * 1024)));
+            final var out = planFull(operationId, false);
             assertEquals(true, out.get("ok"), out.toString());
             return (Map<String, Object>) out.get("executeRequest");
+        }
+
+        Map<String, Object> planFull(final String operationId, final boolean includePreflight) {
+            final Map<String, Object> args = new LinkedHashMap<>();
+            args.put("operationId", operationId);
+            args.put("grantId", grant());
+            args.put("writePolicy", "REPLACE_AUTHORIZED_FILE");
+            args.put("includePreflight", includePreflight);
+            args.put(
+                    "settings",
+                    Map.of(
+                            "baseName",
+                            "Idle",
+                            "kinds",
+                            List.of("MOTION3", "EXP3", "POSE3", "FADE", "USERDATA3"),
+                            "fadeInTime",
+                            0.5,
+                            "fadeOutTime",
+                            0.5));
+            args.put("budgets", Map.of("maxArchiveBytes", 1024 * 1024));
+            return call(McpAnimationExportDomain.PLAN, args);
         }
 
         Map<String, Object> execute(final Map<String, Object> req) {

@@ -3,8 +3,6 @@ package dev.turboism.sdk.cubism.model;
 import dev.turboism.sdk.CubismEditor;
 import dev.turboism.sdk.cubism.id.ArtPathId;
 import dev.turboism.sdk.cubism.id.ParameterId;
-import java.util.HashMap;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
@@ -52,44 +50,26 @@ public record ArtPathAuthoringSnapshot(
      */
     public ArtPathAuthoringSnapshot {
         Objects.requireNonNull(artPathId, "artPathId");
-        sourceGuid = identity(sourceGuid);
-        brushGuid = normalizeOptional(brushGuid, "brushGuid");
-        curveType = normalizeOptional(curveType, "curveType");
+        sourceGuid = AuthoringSnapshotValidation.requireIdentity(sourceGuid);
+        brushGuid = AuthoringSnapshotValidation.normalizeOptional(brushGuid, "brushGuid");
+        curveType = AuthoringSnapshotValidation.normalizeOptional(curveType, "curveType");
         axes = List.copyOf(axes);
         cells = List.copyOf(cells);
         forms = List.copyOf(forms);
         morphKeys = List.copyOf(morphKeys);
-        final var axisByGuid = new HashMap<String, Axis>();
-        for (final Axis axis : axes) {
-            if (axisByGuid.putIfAbsent(axis.parameterGuid(), axis) != null) {
-                throw new IllegalArgumentException("duplicate axis GUID");
-            }
-        }
-        final var formGuids = new HashSet<String>();
-        for (final Form form : forms) {
-            if (!formGuids.add(form.formGuid())) {
-                throw new IllegalArgumentException("duplicate form GUID");
-            }
-        }
-        for (final Cell cell : cells) {
-            requireForm(formGuids, cell.formGuid());
-            final var dimensions = new HashSet<String>();
-            for (final Coordinate coordinate : cell.coordinates()) {
-                final Axis axis = axisByGuid.get(coordinate.parameterGuid());
-                if (axis == null || !dimensions.add(coordinate.parameterGuid())) {
-                    throw new IllegalArgumentException("unknown or duplicate cell dimension");
-                }
-                if (!axis.keys().contains(coordinate.value())) {
-                    throw new IllegalArgumentException("cell coordinate is not a declared key");
-                }
-            }
-            if (dimensions.size() != axes.size()) {
-                throw new IllegalArgumentException("incomplete cell coordinates");
-            }
-        }
-        for (final MorphKey key : morphKeys) {
-            requireForm(formGuids, key.formGuid());
-        }
+        AuthoringSnapshotValidation.validateGrid(
+                axes,
+                Axis::parameterGuid,
+                Axis::keys,
+                forms,
+                Form::formGuid,
+                cells,
+                Cell::formGuid,
+                Cell::coordinates,
+                Coordinate::parameterGuid,
+                Coordinate::value,
+                morphKeys,
+                MorphKey::formGuid);
     }
 
     /**
@@ -121,16 +101,8 @@ public record ArtPathAuthoringSnapshot(
          * @param keys declared key values along this axis
          */
         public Axis {
-            parameterGuid = identity(parameterGuid);
-            Objects.requireNonNull(parameterId, "parameterId");
-            finite(minimum);
-            finite(defaultValue);
-            finite(maximum);
-            if (minimum > maximum || defaultValue < minimum || defaultValue > maximum) {
-                throw new IllegalArgumentException("invalid parameter range");
-            }
-            keys = List.copyOf(keys);
-            keys.forEach(ArtPathAuthoringSnapshot::finite);
+            keys = AuthoringSnapshotValidation.validateAxis(
+                    parameterGuid, parameterId, minimum, defaultValue, maximum, keys);
         }
     }
 
@@ -149,8 +121,8 @@ public record ArtPathAuthoringSnapshot(
          * @param value declared parameter key value
          */
         public Coordinate {
-            parameterGuid = identity(parameterGuid);
-            finite(value);
+            parameterGuid = AuthoringSnapshotValidation.requireIdentity(parameterGuid);
+            AuthoringSnapshotValidation.requireFinite(value);
         }
     }
 
@@ -169,7 +141,7 @@ public record ArtPathAuthoringSnapshot(
          * @param coordinates complete parameter coordinates for this row
          */
         public Cell {
-            formGuid = identity(formGuid);
+            formGuid = AuthoringSnapshotValidation.requireIdentity(formGuid);
             coordinates = List.copyOf(coordinates);
         }
     }
@@ -231,9 +203,9 @@ public record ArtPathAuthoringSnapshot(
          * @param screenColor optional observed stored screen color
          */
         public Form {
-            formGuid = identity(formGuid);
+            formGuid = AuthoringSnapshotValidation.requireIdentity(formGuid);
             controlPoints = List.copyOf(Objects.requireNonNull(controlPoints, "controlPoints"));
-            Objects.requireNonNull(opacity, "opacity").ifPresent(ArtPathAuthoringSnapshot::finite);
+            Objects.requireNonNull(opacity, "opacity").ifPresent(AuthoringSnapshotValidation::requireFinite);
             Objects.requireNonNull(multiplyColor, "multiplyColor");
             Objects.requireNonNull(screenColor, "screenColor");
         }
@@ -256,37 +228,9 @@ public record ArtPathAuthoringSnapshot(
          * @param keyValue optional morph key value
          */
         public MorphKey {
-            parameterGuid = identity(parameterGuid);
-            formGuid = identity(formGuid);
-            Objects.requireNonNull(keyValue, "keyValue").ifPresent(ArtPathAuthoringSnapshot::finite);
-        }
-    }
-
-    private static String identity(final String value) {
-        if (Objects.requireNonNull(value, "identity").isBlank()) {
-            throw new IllegalArgumentException("identity must not be blank");
-        }
-        return value;
-    }
-
-    private static Optional<String> normalizeOptional(final Optional<String> value, final String name) {
-        final Optional<String> nonNull = Objects.requireNonNull(value, name);
-        if (nonNull.isEmpty()) {
-            return Optional.empty();
-        }
-        final String trimmed = nonNull.orElseThrow().trim();
-        return trimmed.isEmpty() ? Optional.empty() : Optional.of(trimmed);
-    }
-
-    private static void finite(final float value) {
-        if (!Float.isFinite(value)) {
-            throw new IllegalArgumentException("value must be finite");
-        }
-    }
-
-    private static void requireForm(final HashSet<String> guids, final String guid) {
-        if (!guids.contains(guid)) {
-            throw new IllegalArgumentException("missing stored form: " + guid);
+            parameterGuid = AuthoringSnapshotValidation.requireIdentity(parameterGuid);
+            formGuid = AuthoringSnapshotValidation.requireIdentity(formGuid);
+            Objects.requireNonNull(keyValue, "keyValue").ifPresent(AuthoringSnapshotValidation::requireFinite);
         }
     }
 }
