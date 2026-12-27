@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import dev.turboism.core.descriptor.CubismVersionSidecar;
 import java.io.ByteArrayOutputStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -586,6 +587,135 @@ class LocalPluginJarPreparerTest {
             throw new IllegalStateException("fixture compilation failed");
         }
         return classes;
+    }
+
+    @Test
+    void inspectForStagingReadsCubismSidecarInSingleScanAndPublishDoesNotRescan() throws Exception {
+        final Path staging = Files.createDirectories(root.resolve("staging"));
+        final byte[] jarBytes = pluginJarWithSidecar(
+                "example.singlepass",
+                "1.0.0",
+                "[0.67.0,1.0.0)",
+                "{\"format\":\"turboism.plugin-cubism-versions/v1\",\"plugin\":\"example.singlepass\","
+                        + "\"supportedVersions\":[\"5.3.05\"],\"fullFeatureVersions\":[\"5.3.05\"]}");
+        final Path tempJar = Files.createTempFile(staging, "coord-download-", ".jar");
+        Files.write(tempJar, jarBytes);
+        final String jarSha = sha256Hex(jarBytes);
+
+        final LocalPluginJarPreparer preparer = new LocalPluginJarPreparer();
+        final long beforeInspect = PluginJarInspector.inspectCount();
+        final LocalPluginJarPreparer.StagedInspectionPassed inspected = assertInstanceOf(
+                LocalPluginJarPreparer.StagedInspectionPassed.class,
+                preparer.inspectForStaging(tempJar, tempJar.toString()));
+        assertEquals(beforeInspect + 1, PluginJarInspector.inspectCount());
+        final CubismVersionSidecar.Read.Declared declared =
+                assertInstanceOf(CubismVersionSidecar.Read.Declared.class, inspected.cubismSidecar());
+        assertEquals(List.of("5.3.05"), declared.declaration().supportedVersions());
+
+        final LocalPluginJarPreparer.Prepared published = assertInstanceOf(
+                LocalPluginJarPreparer.Prepared.class,
+                preparer.publishVerifiedStaged(tempJar, staging, inspected, jarSha, jarBytes.length));
+        assertEquals(beforeInspect + 1, PluginJarInspector.inspectCount());
+        assertFalse(Files.exists(tempJar), "Confined temp JAR should be atomically moved to final target");
+        assertTrue(Files.isRegularFile(published.value().stagedJar()));
+        assertEquals(jarSha, published.value().jarSha256());
+        assertEquals(jarBytes.length, published.value().jarSize());
+
+        // Malformed sidecar returns Read.Malformed without failing inspection
+        final Path malformedJar = root.resolve("malformed-sidecar.jar");
+        Files.write(
+                malformedJar,
+                pluginJarWithSidecar("example.malformed", "1.0.0", "[0.67.0,1.0.0)", "{\"format\":\"wrong\"}"));
+        final LocalPluginJarPreparer.StagedInspectionPassed malformed = assertInstanceOf(
+                LocalPluginJarPreparer.StagedInspectionPassed.class,
+                preparer.inspectForStaging(malformedJar, malformedJar.toString()));
+        final CubismVersionSidecar.Read.Malformed malformedVerdict =
+                assertInstanceOf(CubismVersionSidecar.Read.Malformed.class, malformed.cubismSidecar());
+        assertEquals("CUBISM_SIDECAR_BAD_FORMAT", malformedVerdict.code());
+
+        // Oversized sidecar returns CUBISM_SIDECAR_TOO_LARGE without failing inspection
+        final StringBuilder huge = new StringBuilder(CubismVersionSidecar.MAX_SIDECAR_BYTES + 16);
+        final java.util.Random rng = new java.util.Random(7L);
+        for (int i = 0; i < CubismVersionSidecar.MAX_SIDECAR_BYTES + 16; i++) {
+            huge.append((char) ('a' + rng.nextInt(26)));
+        }
+        final Path oversizedJar = root.resolve("oversized-sidecar.jar");
+        Files.write(
+                oversizedJar, pluginJarWithSidecar("example.oversized", "1.0.0", "[0.67.0,1.0.0)", huge.toString()));
+        final LocalPluginJarPreparer.StagedInspectionPassed oversized = assertInstanceOf(
+                LocalPluginJarPreparer.StagedInspectionPassed.class,
+                preparer.inspectForStaging(oversizedJar, oversizedJar.toString()));
+        final CubismVersionSidecar.Read.Malformed oversizedVerdict =
+                assertInstanceOf(CubismVersionSidecar.Read.Malformed.class, oversized.cubismSidecar());
+        assertEquals("CUBISM_SIDECAR_TOO_LARGE", oversizedVerdict.code());
+    }
+
+    @Test
+    void publishVerifiedStagedRejectsSymlinkAndSizeMismatchAndFallsBackOutsideStaging() throws Exception {
+        final Path staging = Files.createDirectories(root.resolve("staging"));
+        final byte[] jarBytes = pluginJar("example.confined", "1.0.0");
+        final String jarSha = sha256Hex(jarBytes);
+        final LocalPluginJarPreparer preparer = new LocalPluginJarPreparer();
+
+        // External file (not inside stagingDirectory) falls back to safe isolated copy without moving source
+        final Path externalJar = root.resolve("external.jar");
+        Files.write(externalJar, jarBytes);
+        final LocalPluginJarPreparer.StagedInspectionPassed inspected = assertInstanceOf(
+                LocalPluginJarPreparer.StagedInspectionPassed.class,
+                preparer.inspectForStaging(externalJar, externalJar.toString()));
+        final LocalPluginJarPreparer.Prepared fallback = assertInstanceOf(
+                LocalPluginJarPreparer.Prepared.class,
+                preparer.publishVerifiedStaged(externalJar, staging, inspected, jarSha, jarBytes.length));
+        assertTrue(Files.isRegularFile(externalJar), "Fallback copy must leave external source intact");
+        assertTrue(Files.isRegularFile(fallback.value().stagedJar()));
+
+        // Size mismatch rejected as PACKAGE_CHANGED
+        final Path mismatched = Files.createTempFile(staging, "coord-download-", ".jar");
+        Files.write(mismatched, jarBytes);
+        final LocalPluginJarPreparer.PreparationRejected sizeRejected = assertInstanceOf(
+                LocalPluginJarPreparer.PreparationRejected.class,
+                preparer.publishVerifiedStaged(mismatched, staging, inspected, jarSha, jarBytes.length - 1));
+        assertEquals(DistributionErrors.PACKAGE_CHANGED, sizeRejected.code());
+
+        // Symlink inside staging rejected
+        final Path symlink = staging.resolve("linked.jar");
+        try {
+            Files.createSymbolicLink(symlink, externalJar);
+        } catch (UnsupportedOperationException unsupported) {
+            return;
+        }
+        assertInstanceOf(
+                LocalPluginJarPreparer.PreparationRejected.class,
+                preparer.publishVerifiedStaged(symlink, staging, inspected, jarSha, jarBytes.length));
+    }
+
+    private static byte[] pluginJarWithSidecar(
+            final String pluginId, final String version, final String apiRange, final String sidecarJson)
+            throws Exception {
+        final String descriptor = """
+                {"format":"turboism.plugin.meta","schemaVersion":3,
+                "id":"%s","name":"%s","version":"%s",
+                "description":"test","entrypoints":["example.Plugin"],
+                "turboismApi":"%s","authors":[{"name":"Tests"}],
+                "license":"Test","website":"https://turboism.dev","resources":[],
+                "i18n":{"baseName":"META-INF/turboism/i18n/messages","locales":[]},
+                "dependencies":[],"permissions":[],"capabilities":[],
+                "environment":{"requiresCubism":true,"ui":"none"},
+                "category":"workflow"}
+                """.formatted(pluginId, pluginId, version, apiRange);
+        final ByteArrayOutputStream output = new ByteArrayOutputStream();
+        try (JarOutputStream jar = new JarOutputStream(output)) {
+            add(jar, "META-INF/turboism/plugin.json", descriptor.getBytes(StandardCharsets.UTF_8));
+            add(
+                    jar,
+                    "META-INF/turboism/i18n/messages.properties",
+                    "plugin.name=Test\n".getBytes(StandardCharsets.UTF_8));
+            add(jar, "example/Plugin.class", new byte[] {0});
+            if (sidecarJson != null) {
+                add(jar, CubismVersionSidecar.ENTRY, sidecarJson.getBytes(StandardCharsets.UTF_8));
+            }
+        }
+        return output.toByteArray();
     }
 
     static String sha256Hex(final byte[] bytes) throws Exception {

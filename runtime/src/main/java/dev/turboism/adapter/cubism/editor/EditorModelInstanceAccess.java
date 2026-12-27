@@ -1,5 +1,6 @@
 package dev.turboism.adapter.cubism.editor;
 
+import dev.turboism.adapter.cubism.editor.host.EditorModelGuard;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import dev.turboism.mapping.verification.selector.EditorModelInstanceReadSelectorContract;
 import dev.turboism.sdk.cubism.model.InstanceRenderType;
@@ -28,10 +29,9 @@ final class EditorModelInstanceAccess {
     private static final String MODEL_EDITING_ALIAS = "cubism.editor-model.model-source.model-editing";
 
     private final VerifiedMemberResolver resolver;
-    private final EditorParameterCombinedAccess.ModelGuard modelGuard;
+    private final EditorModelGuard modelGuard;
 
-    EditorModelInstanceAccess(
-            final VerifiedMemberResolver resolver, final EditorParameterCombinedAccess.ModelGuard modelGuard) {
+    EditorModelInstanceAccess(final VerifiedMemberResolver resolver, final EditorModelGuard modelGuard) {
         this.resolver = Objects.requireNonNull(resolver, "resolver");
         this.modelGuard = Objects.requireNonNull(modelGuard, "modelGuard");
     }

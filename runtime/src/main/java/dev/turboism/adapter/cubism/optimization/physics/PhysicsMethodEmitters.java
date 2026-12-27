@@ -55,9 +55,6 @@ final class PhysicsMethodEmitters {
     private static final String FLOAT_TO_RAW_BITS_DESC = "(F)I";
     private static final String FLOAT_VALUE_OF_DESC = "(F)Ljava/lang/Float;";
 
-    private static final float ZERO_F = 0.0f;
-    private static final float ONE_F = 1.0f;
-    private static final int NEG_ONE = -1;
     private static final int ZERO_I = 0;
 
     private PhysicsMethodEmitters() {}

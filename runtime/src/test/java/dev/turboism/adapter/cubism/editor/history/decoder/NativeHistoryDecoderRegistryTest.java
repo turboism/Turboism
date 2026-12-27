@@ -1146,8 +1146,12 @@ class NativeHistoryDecoderRegistryTest {
                 registry.decode(unified, group, "Mixed group", true).detail().orElseThrow();
         final var children = detail.group().orElseThrow().children();
         assertEquals(6, children.size());
-        // Simple0 (index 0): before Unknown2 -> live post-state withheld
-        assertTrue(children.get(0).changes().get(0).after().isEmpty());
+        // Simple0 (index 0): before Unknown2 -> live post-state withheld -> PARTIAL + post-state-unavailable
+        assertEquals(HistoryAction.DetailLevel.PARTIAL, children.get(0).detailLevel());
+        assertEquals(
+                Optional.of("history.detail.post-state-unavailable"),
+                children.get(0).degradationCode());
+        assertTrue(children.get(0).changes().isEmpty());
         // List1 (index 2): before Unknown2 -> live post-state withheld -> PARTIAL + post-state-unavailable
         assertEquals(HistoryAction.DetailLevel.PARTIAL, children.get(2).detailLevel());
         assertEquals(
@@ -1172,8 +1176,13 @@ class NativeHistoryDecoderRegistryTest {
                 .orElseThrow();
         final var noUnknownChildren = noUnknownDetail.group().orElseThrow().children();
         assertEquals(63, noUnknownChildren.size());
-        // Index 0 shares target with index 62 -> withheld; index 1 and 62 -> allowed.
-        assertTrue(noUnknownChildren.get(0).changes().get(0).after().isEmpty());
+        // Index 0 shares target with index 62 -> withheld -> PARTIAL + post-state-unavailable; index 1 and 62 ->
+        // allowed.
+        assertEquals(HistoryAction.DetailLevel.PARTIAL, noUnknownChildren.get(0).detailLevel());
+        assertEquals(
+                Optional.of("history.detail.post-state-unavailable"),
+                noUnknownChildren.get(0).degradationCode());
+        assertTrue(noUnknownChildren.get(0).changes().isEmpty());
         assertTrue(noUnknownChildren.get(1).changes().get(0).after().isPresent());
         assertTrue(noUnknownChildren.get(62).changes().get(0).after().isPresent());
     }

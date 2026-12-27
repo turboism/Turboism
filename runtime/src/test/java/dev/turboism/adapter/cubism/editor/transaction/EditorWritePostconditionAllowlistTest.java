@@ -102,6 +102,7 @@ class EditorWritePostconditionAllowlistTest {
             "NativePhysicsSimulationEngine#physics.importJson",
             "NativePhysicsSimulationEngine#physics.resetCalculationFps",
             "NativePhysicsWindowController#cubism.model.physics.replace-cursor-tracking",
+            "NativeRandomPoseBridge#cubism.model.physics.update-random-pose",
             "NativeRotate3DBridge#cubism.model.rotate-3d.apply",
             "NativeRotate3DBridge#cubism.model.rotate-3d.remove",
             "NativeSceneBlendingBridge#cubism.model.physics.manage-playlists",
