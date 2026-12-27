@@ -8,8 +8,11 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringTransactionCoordinator;
+import dev.turboism.core.event.PluginEventBus;
+import dev.turboism.core.event.RuntimeEventBroker;
 import dev.turboism.mapping.verification.StaticSelector;
 import dev.turboism.mapping.verification.TestVerifiedResolvers;
+import dev.turboism.permissions.PermissionChecker;
 import dev.turboism.runtime.log.RuntimeDiagnostics;
 import dev.turboism.sdk.cubism.edit.CancelSource;
 import dev.turboism.sdk.cubism.edit.EditCancelledException;
@@ -21,6 +24,7 @@ import dev.turboism.sdk.cubism.edit.EditSessionListener;
 import dev.turboism.sdk.cubism.edit.EditSessionOptions;
 import dev.turboism.sdk.cubism.edit.EditSessionState;
 import dev.turboism.sdk.cubism.edit.EditUnavailableException;
+import dev.turboism.sdk.cubism.event.EditSessionLifecycleEvent;
 import dev.turboism.sdk.cubism.history.HistoryEntry;
 import dev.turboism.sdk.cubism.history.HistorySnapshot;
 import dev.turboism.sdk.cubism.id.DocumentId;
@@ -28,7 +32,9 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.Test;
 
@@ -781,6 +787,168 @@ final class RuntimeEditSessionManagerTest {
             }
             calls.add(call);
         }
+    }
+
+    @Test
+    void lifecycleEventsEmitBeforeOnAfterForOpenCommitAndPluginCancel() throws EditSessionException {
+        final Fixture fixture = new Fixture();
+        final RuntimeEventBroker broker = RuntimeEventBroker.synchronousOnly();
+        fixture.manager.attachEventBroker(broker);
+        final var owner = broker.admit("observer.edit");
+        owner.activate();
+        final PluginEventBus bus = new PluginEventBus(broker, owner.key(), PermissionChecker.allowAll());
+        final List<EditSessionLifecycleEvent> events = new CopyOnWriteArrayList<>();
+        bus.subscribe(EditSessionLifecycleEvent.class, events::add);
+
+        final EditSession first = fixture.open();
+        first.close();
+
+        final EditSession second = fixture.open();
+        second.cancel();
+
+        final List<String> phases = events.stream()
+                .filter(e -> !(e instanceof EditSessionLifecycleEvent.BeforeVeto))
+                .map(e -> e.getClass().getSimpleName() + ":" + e.kind()
+                        + (e instanceof EditSessionLifecycleEvent.After a ? ":" + a.succeeded() : ""))
+                .toList();
+        assertEquals(
+                List.of(
+                        "Before:OPEN",
+                        "On:OPEN",
+                        "After:OPEN:true",
+                        "Before:COMMIT",
+                        "On:COMMIT",
+                        "After:COMMIT:true",
+                        "Before:OPEN",
+                        "On:OPEN",
+                        "After:OPEN:true",
+                        "Before:CANCEL",
+                        "On:CANCEL",
+                        "After:CANCEL:true"),
+                phases);
+        for (final EditSessionLifecycleEvent e : events) {
+            assertEquals(DOCUMENT, e.document());
+            assertEquals("plugin.test", e.pluginId());
+        }
+    }
+
+    @Test
+    void beforeVetoAbortsOpenCommitAndPluginCancelButNeverBlocksUserOrForceCancel() throws EditSessionException {
+        final Fixture fixture = new Fixture();
+        final RuntimeEventBroker broker = RuntimeEventBroker.synchronousOnly();
+        fixture.manager.attachEventBroker(broker);
+        final var owner = broker.admit("interceptor.edit");
+        owner.activate();
+        final PluginEventBus bus = new PluginEventBus(broker, owner.key(), PermissionChecker.allowAll());
+
+        final AtomicReference<EditSessionLifecycleEvent.Kind> kindToVeto =
+                new AtomicReference<>(EditSessionLifecycleEvent.Kind.OPEN);
+        final AtomicInteger vetoCalls = new AtomicInteger();
+        final List<EditSessionLifecycleEvent> observed = new CopyOnWriteArrayList<>();
+        bus.subscribe(EditSessionLifecycleEvent.BeforeVeto.class, event -> {
+            vetoCalls.incrementAndGet();
+            if (event.kind() == kindToVeto.get()) {
+                event.cancel("blocked-" + event.kind());
+            }
+        });
+        bus.subscribe(EditSessionLifecycleEvent.class, event -> {
+            if (!(event instanceof EditSessionLifecycleEvent.BeforeVeto)) {
+                observed.add(event);
+            }
+        });
+
+        // Veto OPEN: no host edit, no UI lock, no Before/On/After published.
+        assertThrows(EditUnavailableException.class, fixture::open);
+        assertEquals(0, fixture.host.beginCount);
+        assertFalse(fixture.lock.engaged);
+        assertFalse(fixture.editScopeGate.get());
+        assertTrue(observed.isEmpty());
+
+        // Allow OPEN, veto COMMIT.
+        kindToVeto.set(EditSessionLifecycleEvent.Kind.COMMIT);
+        final EditSession session = fixture.open();
+        observed.clear();
+        assertThrows(EditUnavailableException.class, session::close);
+        assertTrue(session.isOpen());
+        assertTrue(observed.isEmpty());
+
+        // Veto plugin CANCEL.
+        kindToVeto.set(EditSessionLifecycleEvent.Kind.CANCEL);
+        assertThrows(EditUnavailableException.class, session::cancel);
+        assertTrue(session.isOpen());
+        assertTrue(observed.isEmpty());
+
+        // Force cancel must NEVER consult BeforeVeto.
+        final int vetoesBeforeForce = vetoCalls.get();
+        fixture.manager.forceCancelFor("plugin.test", CancelSource.HOST);
+        assertEquals(vetoesBeforeForce, vetoCalls.get(), "forceCancel must never publish BeforeVeto");
+        assertEquals(EditSessionState.CANCELLED, session.state());
+        assertEquals(
+                List.of("Before:FORCE_CANCEL", "On:FORCE_CANCEL", "After:FORCE_CANCEL:true"),
+                observed.stream()
+                        .map(e -> e.getClass().getSimpleName() + ":" + e.kind()
+                                + (e instanceof EditSessionLifecycleEvent.After a ? ":" + a.succeeded() : ""))
+                        .toList());
+
+        // User cancel via UI lock must NEVER consult BeforeVeto.
+        kindToVeto.set(null);
+        final EditSession second = fixture.open();
+        observed.clear();
+        final int vetoesBeforeUser = vetoCalls.get();
+        kindToVeto.set(EditSessionLifecycleEvent.Kind.CANCEL);
+        fixture.lock.context.cancelRequest().run();
+        assertEquals(vetoesBeforeUser, vetoCalls.get(), "user cancel must never publish BeforeVeto");
+        assertEquals(EditSessionState.CANCELLED, second.state());
+        assertEquals(
+                List.of("Before:CANCEL", "On:CANCEL", "After:CANCEL:true"),
+                observed.stream()
+                        .map(e -> e.getClass().getSimpleName() + ":" + e.kind()
+                                + (e instanceof EditSessionLifecycleEvent.After a ? ":" + a.succeeded() : ""))
+                        .toList());
+    }
+
+    @Test
+    void openAndCommitFailuresEmitPairedBeforeAndFailedAfterAndIsolateObserverFaults() throws EditSessionException {
+        final Fixture fixture = new Fixture();
+        final RuntimeEventBroker broker = RuntimeEventBroker.synchronousOnly();
+        fixture.manager.attachEventBroker(broker);
+        final var owner = broker.admit("observer.faulty");
+        owner.activate();
+        final PluginEventBus bus = new PluginEventBus(broker, owner.key(), PermissionChecker.allowAll());
+        final List<EditSessionLifecycleEvent> observed = new CopyOnWriteArrayList<>();
+        bus.subscribe(EditSessionLifecycleEvent.Before.class, event -> {
+            // Re-entrant query on manager must not deadlock.
+            fixture.manager.sessionActive();
+            observed.add(event);
+            throw new RuntimeException("boom in observer");
+        });
+        bus.subscribe(EditSessionLifecycleEvent.On.class, observed::add);
+        bus.subscribe(EditSessionLifecycleEvent.After.class, observed::add);
+
+        // Open blocked by editScopeGate -> Before + After(false).
+        fixture.editScopeGate.set(true);
+        assertThrows(EditUnavailableException.class, fixture::open);
+        assertEquals(
+                List.of("Before:OPEN", "After:OPEN:false"),
+                observed.stream()
+                        .map(e -> e.getClass().getSimpleName() + ":" + e.kind()
+                                + (e instanceof EditSessionLifecycleEvent.After a ? ":" + a.succeeded() : ""))
+                        .toList());
+
+        // Open succeeds despite throwing Before observer, then commit fails -> Before + After(false).
+        fixture.editScopeGate.set(false);
+        observed.clear();
+        final EditSession session = fixture.open();
+        observed.clear();
+        fixture.host.failNextEndEdit = true;
+        final EditSessionCloseResult failedClose = session.close();
+        assertEquals(EditSessionCloseOutcome.FAILED, failedClose.outcome());
+        assertEquals(
+                List.of("Before:COMMIT", "After:COMMIT:false"),
+                observed.stream()
+                        .map(e -> e.getClass().getSimpleName() + ":" + e.kind()
+                                + (e instanceof EditSessionLifecycleEvent.After a ? ":" + a.succeeded() : ""))
+                        .toList());
     }
 
     /** Minimal coordinator host so mutual-exclusion tests exercise the real coordinator. */

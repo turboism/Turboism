@@ -5,8 +5,15 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
+import dev.turboism.core.event.PluginEventBus;
+import dev.turboism.core.event.RuntimeEventBroker;
+import dev.turboism.mapping.selector.ModelingSelectionSelectorContract;
+import dev.turboism.mapping.verification.StaticSelector;
+import dev.turboism.mapping.verification.TestVerifiedResolvers;
+import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import dev.turboism.permissions.CubismPermissionGate;
 import dev.turboism.permissions.PermissionChecker;
+import dev.turboism.sdk.cubism.event.TemporaryDeformLifecycleEvent;
 import dev.turboism.sdk.cubism.temporarydeform.TemporaryDeformContext;
 import dev.turboism.sdk.cubism.temporarydeform.TemporaryDeformPointerEvent;
 import dev.turboism.sdk.cubism.temporarydeform.TemporaryDeformRenderScene;
@@ -25,6 +32,9 @@ import java.nio.file.Path;
 import java.time.Clock;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
+import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import javax.swing.JFrame;
 import javax.swing.JMenu;
@@ -289,6 +299,136 @@ class TemporaryDeformCoordinatorTest {
             assertEquals(8.0F, editableCoords[1], 0.001F);
             assertEquals(10.0F, calculatedCoords[0], 0.001F, "read-only calculated form must not be written directly");
         }
+    }
+
+    @Test
+    void lifecycleEventsCoverRegisterUnregisterAndActivateBeforeVetoWithoutPointerDispatch() {
+        final JFrame frame = new JFrame();
+        final JMenuItem unbindItem = new JMenuItem("Unbind");
+        unbindItem.setActionCommand(NativeTemporaryDeformMenuAdapter.UNBIND_COMMAND_ID);
+        final JMenu tempMenu = new JMenu("Temporary Deform Tool");
+        tempMenu.add(new JSeparator());
+        tempMenu.add(unbindItem);
+        final JMenuBar menuBar = new JMenuBar();
+        menuBar.add(tempMenu);
+        frame.setJMenuBar(menuBar);
+
+        final NativeTemporaryDeformMenuAdapter menuAdapter =
+                new NativeTemporaryDeformMenuAdapter(() -> new Window[] {frame});
+        final TemporaryDeformCoordinator coordinator =
+                new TemporaryDeformCoordinator(menuAdapter, new NativeTemporaryDeformToolDetailAdapter());
+        final RuntimeEventBroker broker = RuntimeEventBroker.synchronousOnly();
+        coordinator.attachEventBroker(broker);
+
+        final var owner = broker.admit("observer.tempdeform");
+        owner.activate();
+        final PluginEventBus bus = new PluginEventBus(broker, owner.key(), PermissionChecker.allowAll());
+        final List<TemporaryDeformLifecycleEvent> observed = new CopyOnWriteArrayList<>();
+        final AtomicBoolean vetoActivate = new AtomicBoolean(true);
+        final AtomicInteger vetoCalls = new AtomicInteger();
+        bus.subscribe(TemporaryDeformLifecycleEvent.BeforeVeto.class, event -> {
+            vetoCalls.incrementAndGet();
+            if (vetoActivate.get()) {
+                event.cancel("activation-blocked");
+            }
+        });
+        bus.subscribe(TemporaryDeformLifecycleEvent.class, event -> {
+            if (!(event instanceof TemporaryDeformLifecycleEvent.BeforeVeto)) {
+                observed.add(event);
+            }
+        });
+
+        try {
+            final PermissionChecker permissions = allPermissions("plugin.a");
+            final Registration registration =
+                    coordinator.register("plugin.a", 1L, dummyTool("row-col", "Row/Column"), permissions);
+
+            assertEquals(0, vetoCalls.get(), "REGISTER must never publish BeforeVeto");
+            assertEquals(
+                    List.of("Before:REGISTER", "On:REGISTER", "After:REGISTER:true"),
+                    observed.stream()
+                            .map(e -> e.getClass().getSimpleName() + ":" + e.kind()
+                                    + (e instanceof TemporaryDeformLifecycleEvent.After a ? ":" + a.succeeded() : ""))
+                            .toList());
+            for (final TemporaryDeformLifecycleEvent e : observed) {
+                assertEquals("plugin.a", e.pluginId());
+                assertEquals("row-col", e.toolId());
+                assertEquals("plugin.a:1:row-col", e.qualifiedId());
+            }
+
+            // Connect an admitted modeling host resolver and mark lifecycle ready so ACTIVATE runs.
+            final String selfInternal =
+                    TemporaryDeformCoordinatorTest.class.getName().replace('.', '/');
+            final List<StaticSelector> selectors = ModelingSelectionSelectorContract.REQUIRED_ALIASES.stream()
+                    .map(alias -> ModelingSelectionSelectorContract.APP.equals(alias)
+                            ? new StaticSelector(
+                                    alias,
+                                    alias,
+                                    StaticSelector.Kind.METHOD,
+                                    selfInternal,
+                                    "nullHostApp",
+                                    "()Ljava/lang/Object;",
+                                    9,
+                                    0)
+                            : StaticSelector.classSelector(alias, selfInternal))
+                    .toList();
+            final VerifiedMemberResolver resolver = TestVerifiedResolvers.create(
+                    "5.3.03",
+                    ModelingSelectionSelectorContract.ADAPTER_SLICE_ID,
+                    Set.of(ModelingSelectionSelectorContract.CAPABILITY_ID),
+                    selectors,
+                    TemporaryDeformCoordinatorTest.class.getClassLoader());
+            coordinator.connect(resolver, 1L);
+            coordinator.lifecycleReady(1L, true);
+            assertTrue(coordinator.isAvailable());
+
+            // Trigger ACTIVATE while BeforeVeto cancels it: no Before/On/After emitted.
+            observed.clear();
+            assertEquals(false, coordinator.activate("plugin.a", 1L, "row-col"));
+            assertEquals(1, vetoCalls.get());
+            assertTrue(observed.isEmpty(), "Vetoed ACTIVATE must publish no Before, On, or After events");
+
+            // Allow ACTIVATE with no live modeling document -> Before(ACTIVATE) + After(ACTIVATE, false), no
+            // DEACTIVATE.
+            vetoActivate.set(false);
+            assertEquals(false, coordinator.activate("plugin.a", 1L, "row-col"));
+            assertEquals(2, vetoCalls.get());
+            assertEquals(
+                    List.of("Before:ACTIVATE", "After:ACTIVATE:false"),
+                    observed.stream()
+                            .map(e -> e.getClass().getSimpleName() + ":" + e.kind()
+                                    + (e instanceof TemporaryDeformLifecycleEvent.After a ? ":" + a.succeeded() : ""))
+                            .toList());
+
+            // Unregister must never consult BeforeVeto.
+            observed.clear();
+            registration.close();
+            assertEquals(2, vetoCalls.get(), "UNREGISTER must never publish BeforeVeto");
+            assertEquals(
+                    List.of("Before:UNREGISTER", "On:UNREGISTER", "After:UNREGISTER:true"),
+                    observed.stream()
+                            .map(e -> e.getClass().getSimpleName() + ":" + e.kind()
+                                    + (e instanceof TemporaryDeformLifecycleEvent.After a ? ":" + a.succeeded() : ""))
+                            .toList());
+
+            // High-frequency pointer/render callbacks on a session must never publish any EventBus event.
+            observed.clear();
+            final TemporaryDeformSession session =
+                    dummyTool("row-col", "Row/Column").createSession(null);
+            final TemporaryDeformPointerEvent ptr =
+                    new TemporaryDeformPointerEvent(1.0f, 2.0f, 1.0f, false, false, false);
+            session.onPointerPress(ptr);
+            session.onPointerDrag(ptr);
+            session.render(1.0f, true);
+            assertTrue(observed.isEmpty(), "Pointer and render callbacks must never dispatch lifecycle events");
+        } finally {
+            coordinator.close();
+            EdtDispatch.runEventually("dispose test frame", frame::dispose);
+        }
+    }
+
+    public static Object nullHostApp() {
+        return null;
     }
 
     private static PermissionChecker allPermissions(final String owner) {
