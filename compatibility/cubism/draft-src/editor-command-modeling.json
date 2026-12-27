@@ -50,6 +50,24 @@
         "template": 0
       }
     ],
+    "cubism.editor-command.modeling.art-mesh-form.get-positions": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 0
+      }
+    ],
+    "cubism.editor-command.modeling.art-mesh-form.set-positions": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 0
+      }
+    ],
+    "cubism.editor-command.modeling.art-mesh.class": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 0
+      }
+    ],
     "cubism.editor-command.modeling.art-mesh.keyforms": [
       {
         "versions": "5.0.00-5.3.05",
@@ -170,6 +188,18 @@
         "template": 0
       }
     ],
+    "cubism.editor-command.modeling.controllable.add-extension": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 0
+      }
+    ],
+    "cubism.editor-command.modeling.controllable.get-extensions": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 0
+      }
+    ],
     "cubism.editor-command.modeling.controllable.get-local-name": [
       {
         "versions": "5.1.00-5.3.05",
@@ -260,6 +290,18 @@
         "template": 0
       }
     ],
+    "cubism.editor-command.modeling.edit-mode.base.begin-edit": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 0
+      }
+    ],
+    "cubism.editor-command.modeling.edit-mode.base.end-edit": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 0
+      }
+    ],
     "cubism.editor-command.modeling.edit-mode.begin-edit": [
       {
         "versions": "5.0.00-5.3.05",
@@ -273,6 +315,30 @@
       }
     ],
     "cubism.editor-command.modeling.edit-mode.is-editing": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 0
+      }
+    ],
+    "cubism.editor-command.modeling.edit-mode.mesh-editor.class": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 0
+      }
+    ],
+    "cubism.editor-command.modeling.edit-mode.mesh-editor.edit-data-art-mesh": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 0
+      }
+    ],
+    "cubism.editor-command.modeling.edit-mode.mesh-editor.edit-data-list": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 0
+      }
+    ],
+    "cubism.editor-command.modeling.edit-mode.mesh-editor.undo-manager": [
       {
         "versions": "5.0.00-5.3.05",
         "template": 0
@@ -314,6 +380,18 @@
         "template": 0
       }
     ],
+    "cubism.editor-command.modeling.mesh-generator.class": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 0
+      }
+    ],
+    "cubism.editor-command.modeling.mesh-generator.ctor": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 0
+      }
+    ],
     "cubism.editor-command.modeling.mesh-generator.set-inner-density": [
       {
         "versions": "5.0.00-5.3.05",
@@ -350,6 +428,12 @@
         "template": 0
       }
     ],
+    "cubism.editor-command.modeling.model-source.all-art-meshes": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 0
+      }
+    ],
     "cubism.editor-command.modeling.model-source.all-deformers": [
       {
         "versions": "5.1.00-5.3.05",
@@ -364,7 +448,7 @@
     ],
     "cubism.editor-command.modeling.model-source.update-instances": [
       {
-        "versions": "5.1.00-5.3.05",
+        "versions": "5.0.00-5.3.05",
         "template": 0
       }
     ],
@@ -495,6 +579,12 @@
       }
     ],
     "cubism.editor-command.modeling.selector": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 0
+      }
+    ],
+    "cubism.editor-command.modeling.ui-event.updated-directly": [
       {
         "versions": "5.0.00-5.3.05",
         "template": 0
