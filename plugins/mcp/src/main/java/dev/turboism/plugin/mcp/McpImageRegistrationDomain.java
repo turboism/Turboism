@@ -89,6 +89,16 @@ final class McpImageRegistrationDomain implements AutoCloseable {
                         McpOperationEffect.READ,
                         McpExecutionAffinity.DIRECT,
                         true,
+                        McpVersionSupport.exact(
+                                "cubism.editor-model.texture.read",
+                                McpVersionMatrix.capability("cubism.editor-model.texture.read"),
+                                List.of(McpVersionSupport.OperationSupport.available(
+                                        "result",
+                                        McpOperationEffect.READ,
+                                        true,
+                                        McpVersionSupport.UndoVerification.NOT_APPLICABLE,
+                                        McpVersionMatrix.capability("cubism.editor-model.texture.read"),
+                                        "Reads status and summary for an image registration job"))),
                         execution,
                         this::result),
                 McpRegisteredTool.typed(
@@ -96,6 +106,16 @@ final class McpImageRegistrationDomain implements AutoCloseable {
                         McpOperationEffect.EXTERNAL_SIDE_EFFECT,
                         McpExecutionAffinity.DIRECT,
                         false,
+                        McpVersionSupport.exact(
+                                "cubism.editor-model.texture.write",
+                                versions,
+                                List.of(McpVersionSupport.OperationSupport.available(
+                                        "cancel",
+                                        McpOperationEffect.EXTERNAL_SIDE_EFFECT,
+                                        false,
+                                        McpVersionSupport.UndoVerification.NOT_APPLICABLE,
+                                        versions,
+                                        "Requests cancellation of an image registration job"))),
                         execution,
                         this::cancel)));
     }

@@ -100,7 +100,7 @@ class VerifiedEditorCommandAdapterTest {
     void importMotionKeepsFileCommandWorkOffTheEdtAndTheNativeImportOnIt() throws Exception {
         VerifiedEditorFileCommandOperationsTest.FakeHost fileHost =
                 new VerifiedEditorFileCommandOperationsTest.FakeHost();
-        fileHost.app.viewContext = fileHost.sceneDoc;
+        fileHost.app.viewContext = fileHost.sceneView;
         VerifiedEditorCommandAdapter adapter =
                 new VerifiedEditorCommandAdapter(null, null, fileHost.fileResolver("5.3.05"));
 
@@ -361,8 +361,8 @@ class VerifiedEditorCommandAdapterTest {
             liveResource = new CollectedProbeResourceFile(srcFile);
             CollectedProbeAnimation animation =
                     new CollectedProbeAnimation(name, can3File, List.of(new CollectedProbeResourceData(liveResource)));
-            currentApp =
-                    new CollectedProbeApp(new CollectedProbeSceneDocument(new CollectedProbeSceneContent(animation)));
+            currentApp = new CollectedProbeApp(
+                    new CollectedProbeSceneViewContext(new CollectedProbeSceneDocument(animation)));
         }
 
         static VerifiedMemberResolver fileResolver(final String version) {
@@ -383,16 +383,19 @@ class VerifiedEditorCommandAdapterTest {
                                     "getCurrentViewContext",
                                     "()Ljava/lang/Object;"),
                             StaticSelector.classSelector(
+                                    VerifiedTypedEditorCommandOperations.Aliases.CANVAS_SCENE_VIEW,
+                                    internal(CollectedProbeSceneViewContext.class)),
+                            StaticSelector.method(
+                                    VerifiedTypedEditorCommandOperations.Aliases.CANVAS_SCENE_DOC,
+                                    internal(CollectedProbeSceneViewContext.class),
+                                    "getDoc",
+                                    "()L" + internal(CollectedProbeSceneDocument.class) + ";"),
+                            StaticSelector.classSelector(
                                     VerifiedTypedEditorCommandOperations.Aliases.FILE_SCENE_DOCUMENT,
                                     internal(CollectedProbeSceneDocument.class)),
                             StaticSelector.method(
-                                    VerifiedTypedEditorCommandOperations.Aliases.FILE_SCENE_CONTENT,
-                                    internal(CollectedProbeSceneDocument.class),
-                                    "getContent",
-                                    "()L" + internal(CollectedProbeSceneContent.class) + ";"),
-                            StaticSelector.method(
                                     VerifiedEditorFileCommandOperations.SCENE_ANIMATION,
-                                    internal(CollectedProbeSceneContent.class),
+                                    internal(CollectedProbeSceneDocument.class),
                                     "getAnimation",
                                     "()L" + internal(CollectedProbeAnimation.class) + ";"),
                             StaticSelector.method(
@@ -481,22 +484,22 @@ class VerifiedEditorCommandAdapterTest {
         }
     }
 
-    public static final class CollectedProbeSceneDocument {
-        private final CollectedProbeSceneContent content;
+    public static final class CollectedProbeSceneViewContext {
+        private final CollectedProbeSceneDocument doc;
 
-        CollectedProbeSceneDocument(final CollectedProbeSceneContent content) {
-            this.content = content;
+        CollectedProbeSceneViewContext(final CollectedProbeSceneDocument doc) {
+            this.doc = doc;
         }
 
-        public CollectedProbeSceneContent getContent() {
-            return content;
+        public CollectedProbeSceneDocument getDoc() {
+            return doc;
         }
     }
 
-    public static final class CollectedProbeSceneContent {
+    public static final class CollectedProbeSceneDocument {
         private final CollectedProbeAnimation animation;
 
-        CollectedProbeSceneContent(final CollectedProbeAnimation animation) {
+        CollectedProbeSceneDocument(final CollectedProbeAnimation animation) {
             this.animation = animation;
         }
 

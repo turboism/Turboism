@@ -729,6 +729,8 @@ public final class EditorSwingHistoryVerificationManifest {
             "cubism.editor-swing-history.summary.texture-manager.count",
             "cubism.editor-swing-history.table-cell-editor.class",
             "cubism.editor-swing-history.table-cell-editor.stop-cell-editing",
+            "cubism.editor-swing-history.table-checkbox-editor.class",
+            "cubism.editor-swing-history.table-checkbox-editor.commit-edit",
             "cubism.editor-swing-history.table.class",
             "cubism.editor-swing-history.table.process-key-event",
             "cubism.editor-swing-history.table.undo-manager",
@@ -747,8 +749,32 @@ public final class EditorSwingHistoryVerificationManifest {
     public static final Set<String> RANDOM_POSE_IS_EXECUTE_ALIASES =
             Set.of("cubism.editor-swing-history.random-pose.setting.is-execute");
 
+    /** Selector aliases for parameter-dialog table batch-edit handlers on Cubism 5.3.00+. */
+    public static final Set<String> TABLE_PARAM_DIALOG_BATCH_ALIASES = Set.of(
+            "cubism.editor-swing-history.table-param-dialog-batch-check.class",
+            "cubism.editor-swing-history.table-param-dialog-batch-check.invoke",
+            "cubism.editor-swing-history.table-param-dialog-batch-uncheck.class",
+            "cubism.editor-swing-history.table-param-dialog-batch-uncheck.invoke");
+
     private static final Set<ReviewedSliceRecord> RECORDS_PRE_5_0_06 =
             Set.of(RECORD_5_0_00, RECORD_5_0_01, RECORD_5_0_02, RECORD_5_0_03, RECORD_5_0_04, RECORD_5_0_05);
+
+    private static final Set<ReviewedSliceRecord> RECORDS_PRE_5_3_00 = Set.of(
+            RECORD_5_0_00,
+            RECORD_5_0_01,
+            RECORD_5_0_02,
+            RECORD_5_0_03,
+            RECORD_5_0_04,
+            RECORD_5_0_05,
+            RECORD_5_0_06,
+            RECORD_5_1_00,
+            RECORD_5_1_01,
+            RECORD_5_1_02,
+            RECORD_5_1_03,
+            RECORD_5_2_00,
+            RECORD_5_2_01,
+            RECORD_5_2_02,
+            RECORD_5_2_03);
 
     /**
      * Reviewed exact Cubism versions this editor-swing-history trust root can serve.
@@ -765,6 +791,9 @@ public final class EditorSwingHistoryVerificationManifest {
         final java.util.LinkedHashSet<String> aliases = new java.util.LinkedHashSet<>(REQUIRED_ALIASES);
         if (!RECORDS_PRE_5_0_06.contains(record)) {
             aliases.addAll(RANDOM_POSE_IS_EXECUTE_ALIASES);
+        }
+        if (!RECORDS_PRE_5_3_00.contains(record)) {
+            aliases.addAll(TABLE_PARAM_DIALOG_BATCH_ALIASES);
         }
         return record.toManifest(ADAPTER_SLICE_ID, CAPABILITY_IDS, Set.copyOf(aliases));
     }

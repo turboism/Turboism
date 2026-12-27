@@ -257,6 +257,7 @@ Only commands whose admitted set differs from the full reviewed set are listed. 
 | `SHOW_SHOW_LABEL_COPY_DIALOG` | EditorParameterizedCommand | 5.0.00–5.2.03 | boundary | [5.3.00](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history/) |
 | `IMPORT_SCENE_FROM_ANIMATION` | EditorFileCommand | 5.0.03–5.3.05 | boundary | [5.0.03](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates5/) |
 | `EXPORT_AS_TEMPLATE` | EditorFileCommand | 5.1.00–5.3.05 | boundary | [5.1.00](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history5-1/) |
+| `MODELING_TEMPLATE` | EditorFileCommand | 5.1.00–5.3.05 | unconfirmed | — |
 
 ## Confirmed version boundaries
 
@@ -429,7 +430,14 @@ Selector contracts and target-class tables that narrow verified capabilities to 
 | target-classes/`motionsync-presets-ow.json` | `TargetClassTable` | 5.0.00–5.3.05 |
 | target-classes/`object-context-menu.json` | `TargetClassTable` | 5.0.00–5.3.05 |
 | target-classes/`off-canvas-background.json` | `TargetClassTable` | 5.0.00–5.3.05 |
-| target-classes/`optimization-host-names.json` | `TargetClassTable` | 5.0.00–5.3.05 |
+| target-classes/`optimization-animation-host-names.json` | `TargetClassTable` | 5.0.00–5.3.05 |
+| target-classes/`optimization-atlas-host-names.json` | `TargetClassTable` | 5.0.00–5.3.05 |
+| target-classes/`optimization-common-host-names.json` | `TargetClassTable` | 5.0.00–5.3.05 |
+| target-classes/`optimization-deform-host-names.json` | `TargetClassTable` | 5.0.00–5.3.05 |
+| target-classes/`optimization-mesh-host-names.json` | `TargetClassTable` | 5.0.00–5.3.05 |
+| target-classes/`optimization-model-host-names.json` | `TargetClassTable` | 5.0.00–5.3.05 |
+| target-classes/`optimization-persistence-host-names.json` | `TargetClassTable` | 5.0.00–5.3.05 |
+| target-classes/`optimization-render-host-names.json` | `TargetClassTable` | 5.0.00–5.3.05 |
 | target-classes/`ow-expression-pose.json` | `TargetClassTable` | 5.0.00–5.3.05 |
 | target-classes/`ow-hitarea.json` | `TargetClassTable` | 5.0.00–5.3.05 |
 | target-classes/`ow-model-settings.json` | `TargetClassTable` | 5.0.00–5.3.05 |

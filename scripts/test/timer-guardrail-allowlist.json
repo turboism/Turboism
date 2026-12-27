@@ -46,11 +46,6 @@
       "max_matches": 1,
       "rationale": "HTTP retry backoff delay for transient WebDAV network errors."
     },
-    "runtime/src/main/java/dev/turboism/adapter/cubism/backup/VerifiedAutoBackupHostOperations.java": {
-      "category": "host-boundary",
-      "max_matches": 1,
-      "rationale": "Bounded wait for Cubism's asynchronous native save completion where host provides no completion callback."
-    },
     "runtime/src/main/java/dev/turboism/adapter/cubism/edit/SwingEditSessionDialogPrimitives.java": {
       "category": "host-boundary",
       "max_matches": 1,

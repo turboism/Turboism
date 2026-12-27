@@ -54,7 +54,8 @@ public final class NativePhysicsEditorBridge {
         final boolean isParameterPanel = PhysicsEditorConstructorTransformer.PARAMETER_PANEL_OWNER.equals(internalName);
         if (isPreviewPanel) {
             try {
-                dev.turboism.adapter.cubism.editor.NativePhysicsSimulatorBridge.registerPreviewPanel(bindingPreview);
+                dev.turboism.adapter.cubism.editor.physics.NativePhysicsSimulatorBridge.registerPreviewPanel(
+                        bindingPreview);
             } catch (Throwable failure) {
                 FatalErrors.rethrowIfFatal(failure);
                 dev.turboism.runtime.log.RuntimeDiagnostics.error(

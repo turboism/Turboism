@@ -1,7 +1,7 @@
 package dev.turboism.adapter.cubism.optimization.clipmask;
 
 import dev.turboism.adapter.cubism.optimization.HashMix64;
-import dev.turboism.adapter.cubism.optimization.OptimizationHostNames;
+import dev.turboism.adapter.cubism.optimization.OptimizationRenderHostNames;
 import dev.turboism.core.reflect.HostHandles;
 import dev.turboism.core.reflect.HostSlotRegistry;
 import dev.turboism.core.reflect.ReflectAccess;
@@ -231,7 +231,7 @@ public final class ClipMaskDeduplicationBridge implements AutoCloseable {
         final String renderSystemOwner =
                 ClipMaskDeduplicationTarget.renderSystemOwner(Objects.requireNonNull(cubismVersion, "cubismVersion"));
         final Class<?> renderSystemClass = HostHandles.load(loader, renderSystemOwner);
-        renderSystemLease = HostHandles.field(renderSystemClass, OptimizationHostNames.RENDER_SYSTEM_LEASE);
+        renderSystemLease = HostHandles.field(renderSystemClass, OptimizationRenderHostNames.RENDER_SYSTEM_LEASE);
 
         clippingType = HostHandles.load(loader, "com/live2d/graphics3d/component/GClipping");
         getValidMasks =
@@ -289,7 +289,7 @@ public final class ClipMaskDeduplicationBridge implements AutoCloseable {
         final Class<?> leaseClass = renderSystemLease.type();
         getRenderTexture = accessor(
                 leaseClass,
-                OptimizationHostNames.GET_RENDER_TEXTURE,
+                OptimizationRenderHostNames.GET_RENDER_TEXTURE,
                 MethodType.methodType(Object.class, Object.class));
 
         final Class<?> renderTextureClass = HostHandles.load(loader, "com/live2d/graphics3d/texture/GRenderTexture");
@@ -299,7 +299,7 @@ public final class ClipMaskDeduplicationBridge implements AutoCloseable {
         final Class<?> poolClass =
                 HostHandles.load(loader, ClipMaskDeduplicationTarget.maskLeasePoolOwner(cubismVersion));
         try {
-            poolInstance = HostHandles.field(poolClass, OptimizationHostNames.POOL_INSTANCE)
+            poolInstance = HostHandles.field(poolClass, OptimizationRenderHostNames.POOL_INSTANCE)
                     .get(null);
         } catch (Throwable failure) {
             FatalErrors.rethrowIfFatal(failure);
@@ -307,7 +307,7 @@ public final class ClipMaskDeduplicationBridge implements AutoCloseable {
         }
         poolRelease = accessor(
                 poolClass,
-                OptimizationHostNames.POOL_RELEASE,
+                OptimizationRenderHostNames.POOL_RELEASE,
                 MethodType.methodType(void.class, Object.class, Object.class),
                 leaseClass);
     }
@@ -674,7 +674,7 @@ public final class ClipMaskDeduplicationBridge implements AutoCloseable {
 
     private static MethodHandle resolveComponentListHandle(final Class<?> componentsType) {
         try {
-            final Method getter = ReflectAccess.publicMethod(componentsType, OptimizationHostNames.GETTER);
+            final Method getter = ReflectAccess.publicMethod(componentsType, OptimizationRenderHostNames.GETTER);
             if (List.class.isAssignableFrom(getter.getReturnType())) {
                 return HostHandles.virtual(getter, MethodType.methodType(Object.class, Object.class));
             }

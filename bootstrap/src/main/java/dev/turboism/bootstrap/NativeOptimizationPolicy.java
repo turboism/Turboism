@@ -33,7 +33,7 @@ import java.util.function.Supplier;
  * whether an adapter bridge is armed before the weave runs. A gate therefore always evaluates its
  * persisted preference, even when the validation switch already forces the hook on.</p>
  */
-final class NativeOptimizationPolicy {
+public final class NativeOptimizationPolicy {
 
     /** JVM switch that opts in to model serialization acceleration. */
     static final String MODEL_SERIALIZATION_PROPERTY = "turboism.modelSerialization.enabled";
@@ -399,7 +399,7 @@ final class NativeOptimizationPolicy {
      *
      * @return whether the launch withdraws the native edit toggle
      */
-    static boolean nativeEditToggleWithdrawn() {
+    public static boolean nativeEditToggleWithdrawn() {
         return Boolean.FALSE.toString().equalsIgnoreCase(System.getProperty(NativeEditToggleInjector.ENABLED_PROPERTY));
     }
 

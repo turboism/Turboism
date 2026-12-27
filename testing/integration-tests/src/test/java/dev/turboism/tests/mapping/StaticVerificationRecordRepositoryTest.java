@@ -185,7 +185,7 @@ class StaticVerificationRecordRepositoryTest {
                                     "Live2D_Cubism.jar",
                                     ReviewedHostArtifacts.CUBISM_5_2_03.size(),
                                     ReviewedHostArtifacts.CUBISM_5_2_03.sha256(),
-                                    2177,
+                                    2227,
                                     EditorModelVerificationManifest.cubism52Aliases(),
                                     EditorModelVerificationManifest.cubism52Aliases(),
                                     recordMethodAliases("build/generated/verification/cubism-5.2.03-editor-model.json"),
@@ -209,7 +209,7 @@ class StaticVerificationRecordRepositoryTest {
                                     EditorModelVerificationManifest.RECORD_5_3_02
                                             .artifact()
                                             .sha256(),
-                                    2268,
+                                    2326,
                                     EditorModelVerificationManifest.cubism5302Aliases(),
                                     EditorModelVerificationManifest.cubism5302Aliases(),
                                     recordMethodAliases("build/generated/verification/cubism-5.3.02-editor-model.json"),
@@ -1019,6 +1019,7 @@ class StaticVerificationRecordRepositoryTest {
                 "cubism.editor-command.canvas.pixel-height",
                 "cubism.editor-command.canvas.pixel-width",
                 "cubism.editor-command.canvas.scale-with-anchor",
+                "cubism.editor-command.canvas.scene-doc",
                 "cubism.editor-command.canvas.set-pixel-height",
                 "cubism.editor-command.canvas.set-pixel-width",
                 "cubism.editor-command.canvas.simple-undo",

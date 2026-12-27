@@ -149,6 +149,13 @@ final class McpReferenceDomain {
 
     private McpRegisteredTool tool(
             String name, String description, Map<String, Object> input, Map<String, Object> output, boolean read) {
+        final boolean tabControl = ACTIVATE.equals(name) || CLOSE.equals(name);
+        final String capabilityId = tabControl ? "cubism.editor-ui.top-menu" : "cubism.project.read";
+        final List<String> versions = tabControl
+                ? McpVersionMatrix.operationStep("documents.tab_control")
+                : McpVersionMatrix.capability(capabilityId);
+        final McpOperationEffect effect = read ? McpOperationEffect.READ : McpOperationEffect.EXTERNAL_SIDE_EFFECT;
+        final String operation = name.substring(name.lastIndexOf('.') + 1);
         return McpRegisteredTool.typed(
                 Map.of(
                         "name",
@@ -163,9 +170,21 @@ final class McpReferenceDomain {
                         oneOf(output, ERROR_SCHEMA),
                         "annotations",
                         Map.of("readOnlyHint", read, "destructiveHint", CLOSE.equals(name))),
-                read ? McpOperationEffect.READ : McpOperationEffect.EXTERNAL_SIDE_EFFECT,
+                effect,
                 McpExecutionAffinity.UI_THREAD,
                 read,
+                McpVersionSupport.exact(
+                        capabilityId,
+                        versions,
+                        List.of(McpVersionSupport.OperationSupport.available(
+                                operation,
+                                effect,
+                                read,
+                                McpVersionSupport.UndoVerification.NOT_APPLICABLE,
+                                versions,
+                                tabControl
+                                        ? "Single-view Cubism model tab control supported from Cubism 5.3.00"
+                                        : "Document/reference inspection and session pin operation " + operation))),
                 execution,
                 args -> run(name, args));
     }
