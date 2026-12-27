@@ -3,6 +3,7 @@ package dev.turboism.core.event;
 import dev.turboism.core.runtime.RuntimeScheduler;
 import dev.turboism.core.runtime.contract.PluginTask;
 import dev.turboism.core.runtime.contract.RuntimeCancellationToken;
+import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.core.runtime.work.PluginExecutorSet;
 import dev.turboism.sdk.event.EventBus;
 import java.time.Duration;
@@ -34,17 +35,25 @@ import java.util.function.BooleanSupplier;
 final class EventOwnerGenerations {
 
     private static final long NANOS_PER_MILLI = 1_000_000L;
+    static final String QUIESCE_LISTENER_EVENT_TYPE = "event.quiesce";
 
     private final RuntimeScheduler scheduler;
     private final int mailboxCapacity;
+    private final EventDeliveryDiagnostics diagnostics;
     private final AtomicLong generationCounter = new AtomicLong();
     private final ConcurrentMap<String, AtomicLong> generations = new ConcurrentHashMap<>();
     private final ConcurrentMap<PluginEventOwnerKey, OwnerMailbox> owners = new ConcurrentHashMap<>();
     private final ConcurrentMap<PluginEventOwnerKey, PluginExecutorSet> executorClaims = new ConcurrentHashMap<>();
 
     EventOwnerGenerations(final RuntimeScheduler scheduler, final int mailboxCapacity) {
+        this(scheduler, mailboxCapacity, null);
+    }
+
+    EventOwnerGenerations(
+            final RuntimeScheduler scheduler, final int mailboxCapacity, final EventDeliveryDiagnostics diagnostics) {
         this.scheduler = scheduler;
         this.mailboxCapacity = mailboxCapacity;
+        this.diagnostics = diagnostics;
     }
 
     /** Allocates the next generation number for one plugin identifier. */
@@ -58,7 +67,8 @@ final class EventOwnerGenerations {
 
     /** Registers an admitted generation; a duplicate key is a programming error, not a retry. */
     OwnerMailbox register(final PluginEventOwnerKey key) {
-        final OwnerMailbox mailbox = new OwnerMailbox(key, mailboxCapacity, RuntimeEventBroker.OwnerLifecycle.ADMITTED);
+        final OwnerMailbox mailbox =
+                new OwnerMailbox(key, mailboxCapacity, RuntimeEventBroker.OwnerLifecycle.ADMITTED, diagnostics);
         if (owners.putIfAbsent(key, mailbox) != null) {
             throw new IllegalStateException("Plugin event owner generation already exists: " + key);
         }
@@ -68,7 +78,9 @@ final class EventOwnerGenerations {
     /** Registers the generation-zero owner as already active, which is how integrations join. */
     OwnerMailbox registerActive(final PluginEventOwnerKey key) {
         return owners.computeIfAbsent(
-                key, ignored -> new OwnerMailbox(key, mailboxCapacity, RuntimeEventBroker.OwnerLifecycle.ACTIVE));
+                key,
+                ignored ->
+                        new OwnerMailbox(key, mailboxCapacity, RuntimeEventBroker.OwnerLifecycle.ACTIVE, diagnostics));
     }
 
     /** Removes one generation registration; a stale mailbox never displaces its successor. */
@@ -97,16 +109,21 @@ final class EventOwnerGenerations {
     PluginEventOwnerKey requireSubscribable(final PluginEventOwnerKey owner) {
         final OwnerMailbox mailbox = require(owner);
         synchronized (mailbox.monitor()) {
-            final RuntimeEventBroker.OwnerLifecycle current = mailbox.lifecycle();
-            if (current != RuntimeEventBroker.OwnerLifecycle.ADMITTED
-                    && current != RuntimeEventBroker.OwnerLifecycle.INITIALIZING
-                    && current != RuntimeEventBroker.OwnerLifecycle.ENABLING
-                    && current != RuntimeEventBroker.OwnerLifecycle.ACTIVE) {
-                throw new IllegalStateException(
-                        "Plugin event owner does not accept subscriptions: " + owner + " state=" + current);
-            }
+            requireSubscribable(mailbox);
         }
         return owner;
+    }
+
+    /** Requires that {@code mailbox} is in a subscribable lifecycle state; caller must hold {@code mailbox.monitor()}. */
+    void requireSubscribable(final OwnerMailbox mailbox) {
+        final RuntimeEventBroker.OwnerLifecycle current = mailbox.lifecycle();
+        if (current != RuntimeEventBroker.OwnerLifecycle.ADMITTED
+                && current != RuntimeEventBroker.OwnerLifecycle.INITIALIZING
+                && current != RuntimeEventBroker.OwnerLifecycle.ENABLING
+                && current != RuntimeEventBroker.OwnerLifecycle.ACTIVE) {
+            throw new IllegalStateException(
+                    "Plugin event owner does not accept subscriptions: " + mailbox.key() + " state=" + current);
+        }
     }
 
     /** Requires a generation that may still publish or observe events for the named operation. */
@@ -186,7 +203,7 @@ final class EventOwnerGenerations {
             mailbox.cancelPending();
             listeners = mailbox.takeQuiesceListenersIfReady();
         }
-        OwnerMailbox.runQuiesceListeners(listeners);
+        mailbox.runQuiesceListeners(listeners);
         return true;
     }
 
@@ -199,7 +216,7 @@ final class EventOwnerGenerations {
         Objects.requireNonNull(callback, "callback");
         final OwnerMailbox mailbox = owners.get(owner);
         if (mailbox == null) {
-            callback.run();
+            OwnerMailbox.runQuiesceListeners(owner, diagnostics, List.of(callback));
             return;
         }
         final boolean fireNow;
@@ -212,7 +229,7 @@ final class EventOwnerGenerations {
             }
         }
         if (fireNow) {
-            callback.run();
+            mailbox.runQuiesceListeners(List.of(callback));
         }
     }
 
@@ -248,7 +265,7 @@ final class EventOwnerGenerations {
             }
             listeners = mailbox.takeQuiesceListenersIfReady();
         }
-        OwnerMailbox.runQuiesceListeners(listeners);
+        mailbox.runQuiesceListeners(listeners);
         return true;
     }
 
@@ -317,7 +334,7 @@ final class EventOwnerGenerations {
             mailbox.lifecycle(RuntimeEventBroker.OwnerLifecycle.CLOSED);
             listeners = mailbox.takeQuiesceListenersIfReady();
         }
-        OwnerMailbox.runQuiesceListeners(listeners);
+        mailbox.runQuiesceListeners(listeners);
         owners.remove(owner, mailbox);
         return true;
     }
@@ -404,6 +421,7 @@ final class EventOwnerGenerations {
         private final PluginTask drainTask;
         private final int mailboxCapacity;
         private final int criticalCapacity;
+        private final EventDeliveryDiagnostics diagnostics;
         private final Object monitor = new Object();
         private final ArrayDeque<EventDelivery> criticalMailbox = new ArrayDeque<>();
         private final LinkedHashMap<CoalesceKey, EventDelivery> coalescedMailbox = new LinkedHashMap<>();
@@ -418,7 +436,8 @@ final class EventOwnerGenerations {
         private OwnerMailbox(
                 final PluginEventOwnerKey key,
                 final int mailboxCapacity,
-                final RuntimeEventBroker.OwnerLifecycle lifecycle) {
+                final RuntimeEventBroker.OwnerLifecycle lifecycle,
+                final EventDeliveryDiagnostics diagnostics) {
             this.key = key;
             this.drainTask = new PluginTask(
                     EVENT_TASK_TYPE,
@@ -427,6 +446,7 @@ final class EventOwnerGenerations {
                     DEFAULT_CAPABILITY);
             this.mailboxCapacity = mailboxCapacity;
             this.criticalCapacity = Math.max(DEFAULT_CRITICAL_CAPACITY, mailboxCapacity);
+            this.diagnostics = diagnostics;
             this.lifecycle = lifecycle;
         }
 
@@ -726,9 +746,26 @@ final class EventOwnerGenerations {
             return snapshot;
         }
 
-        static void runQuiesceListeners(final List<Runnable> listeners) {
+        void runQuiesceListeners(final List<Runnable> listeners) {
+            runQuiesceListeners(key, diagnostics, listeners);
+        }
+
+        static void runQuiesceListeners(
+                final PluginEventOwnerKey owner,
+                final EventDeliveryDiagnostics diagnostics,
+                final List<Runnable> listeners) {
             for (Runnable listener : listeners) {
-                listener.run();
+                try {
+                    listener.run();
+                } catch (Throwable failure) {
+                    FatalErrors.rethrowIfFatal(failure);
+                    if (diagnostics != null) {
+                        diagnostics.report(
+                                owner,
+                                QUIESCE_LISTENER_EVENT_TYPE,
+                                RuntimeEventBroker.DeliveryDiagnostic.Code.SUBSCRIBER_FAILED);
+                    }
+                }
             }
         }
 

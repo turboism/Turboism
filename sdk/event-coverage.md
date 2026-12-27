@@ -115,9 +115,12 @@ them (`RuntimeEventContractCatalog` rejects plugin publication):
 - `sdk.cubism.preview.PreviewFocusEvent` — retained preview viewport focus
   changes; requires `turboism.ui.viewport.read`.
 - `sdk.cubism.backup.BackupCompletedEvent` — backup completion.
-- `sdk.cubism.backup.BackupLifecycleEvent` — one auto-backup pass: start,
-  discovered artifacts, settled completion; requires
-  `turboism.cubism.backup.observe`.
+- `sdk.cubism.backup.BackupLifecycleEvent` — one auto-backup pass (`BeforeVeto`,
+  `Before`, `On`, `After`, and `Failed`): pre-backup veto, pass start,
+  discovered artifacts, settled completion, or failure terminal state carrying a
+  sanitized, bounded failure summary without host filesystem paths; requires
+  `turboism.cubism.backup.observe` (`BeforeVeto` requires
+  `turboism.cubism.backup.intercept`).
 - `sdk.cubism.export.ExportLifecycleEvent` — unified export lifecycle across
   native Export Settings confirmation, protected export orchestration, and
   programmatic SDK export commands (`BeforeVeto`, `Before`, `On`, `After`);
@@ -142,7 +145,7 @@ them (`RuntimeEventContractCatalog` rejects plugin publication):
 
 Every concrete SDK `TurboismEvent` declares its authoritative delivery mode via
 `@TurboismEvent.Delivery(TurboismEvent.DeliveryMode)` (60 synchronous types and
-93 asynchronous types). `EventThreadAffinity.UI` is strictly rejected — at
+94 asynchronous types). `EventThreadAffinity.UI` is strictly rejected — at
 compile time and across all runtime subscription entrypoints — for every
 synchronous event and for any supertype or sealed family root containing
 synchronous subtypes.
@@ -198,8 +201,8 @@ synchronous subtypes.
   delivered one-way asynchronously with slow-delivery telemetry for Python
   subscribers to avoid blocking the host UI. Subscribers cannot veto or mutate
   the operation through them.
-- **Asynchronous observations (`ASYNC`, 93 types)**:
-  All remaining `On`, `After`, and single-point fact/telemetry events are
+- **Asynchronous observations (`ASYNC`, 94 types)**:
+  All remaining `On`, `After`, `Failed`, and single-point fact/telemetry events are
   queued through the per-owner asynchronous mailbox. Java plugins support both
   `EventThreadAffinity.ASYNC` and `EventThreadAffinity.UI`, whereas
   out-of-process Python subscribers support only `EventThreadAffinity.ASYNC` —
