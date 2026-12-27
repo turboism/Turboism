@@ -1,6 +1,7 @@
 package dev.turboism.adapter.cubism.editor;
 
 import dev.turboism.adapter.cubism.editor.host.EditorHostThread;
+import dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringTransactionCoordinator;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import java.io.File;
 import java.io.IOException;
@@ -95,6 +96,11 @@ public final class EditorAnimationModelReplacementService {
     private static final byte[] CAFF_MAGIC = {'C', 'A', 'F', 'F'};
     private static final long MIN_CAFF_HEADER_BYTES = 58L;
     private static final String CMO3_EXTENSION = ".cmo3";
+    private static final int APPEND_INDEX = -1;
+    private static final String RELINK_UNDO_LABEL = "Turboism: Relink Animation Resource";
+    private static final String REPLACE_MODEL_UNDO_LABEL = "Turboism: Replace Track Model";
+    private static final String STANDALONE_IDENTITY = "animation-model-replacement";
+    private static final Object STANDALONE_SUBJECT = new Object();
 
     private final EditorTimelineAccessCore core;
     private final VerifiedMemberResolver resolver;
@@ -106,21 +112,43 @@ public final class EditorAnimationModelReplacementService {
 
     /**
      * Creates a replacement service backed by the given verified {@code editor-model} resolver for
-     * callers outside the timeline projection (such as typed file commands).
+     * callers outside the timeline projection that do not participate in an ambient authoring
+     * coordinator.
+     *
+     * @param editorModelResolver verified {@code editor-model} member resolver
      */
     public EditorAnimationModelReplacementService(final VerifiedMemberResolver editorModelResolver) {
+        this(editorModelResolver, null);
+    }
+
+    /**
+     * Creates a replacement service backed by the given verified {@code editor-model} resolver and
+     * active {@link EditorAuthoringTransactionCoordinator} so standalone file commands honor
+     * {@code requireNoAmbientTransaction(...)} and refuse to open a detached nested edit while an
+     * ambient authoring transaction is active.
+     *
+     * @param editorModelResolver verified {@code editor-model} member resolver
+     * @param authoringCoordinator active session authoring transaction coordinator, or {@code null}
+     *     when running outside a coordinated authoring session
+     */
+    public EditorAnimationModelReplacementService(
+            final VerifiedMemberResolver editorModelResolver,
+            final EditorAuthoringTransactionCoordinator authoringCoordinator) {
         this(new EditorTimelineAccessCore(
                 Objects.requireNonNull(editorModelResolver, "editorModelResolver"),
                 (id, model) -> {},
-                "animation-model-replacement",
-                new Object(),
-                null));
+                STANDALONE_IDENTITY,
+                STANDALONE_SUBJECT,
+                authoringCoordinator));
     }
 
     /**
      * Returns whether {@code editorModelResolver} carries every 21/21 verified alias needed to run
      * transactional {@code REPLACE_MODEL} with resource-manager registration and real reload.
      * The 5.2.00+ {@code resetAllViewContext()} selector is intentionally optional.
+     *
+     * @param editorModelResolver verified {@code editor-model} member resolver to inspect
+     * @return {@code true} when all required replacement and undo-envelope aliases are present
      */
     public static boolean hasRequiredReplacementAliases(final VerifiedMemberResolver editorModelResolver) {
         if (editorModelResolver == null) {
@@ -134,6 +162,9 @@ public final class EditorAnimationModelReplacementService {
      * Returns whether {@code editorModelResolver} carries every 21/21 verified alias needed to run
      * transactional {@code REPLACE_MODEL_RESOURCE} / {@code relinkResource} with real reload.
      * The 5.2.00+ {@code resetAllViewContext()} selector is intentionally optional.
+     *
+     * @param editorModelResolver verified {@code editor-model} member resolver to inspect
+     * @return {@code true} when all required relink and undo-envelope aliases are present
      */
     public static boolean hasRequiredRelinkAliases(final VerifiedMemberResolver editorModelResolver) {
         if (editorModelResolver == null) {
@@ -148,6 +179,8 @@ public final class EditorAnimationModelReplacementService {
      * ({@code CAFF}) model file. Rejects missing, empty, truncated, non-{@code .cmo3}, or
      * corrupted files before host {@code init_exe}/{@code reload(d)}/{@code resetModel} can trigger
      * the modal {@code CUB3-1255} error dialog.
+     *
+     * @param file path to the candidate {@code .cmo3} model file to validate
      */
     public static void validateCmo3File(final Path file) {
         if (file == null) {
@@ -193,6 +226,12 @@ public final class EditorAnimationModelReplacementService {
      * Relinks an existing file-backed animation resource in place inside one native
      * {@code ACEditMode} + {@code LambdaUndo} transaction, invoking {@code reload(d)} rather than
      * {@code fireReloadEvent()} alone.
+     *
+     * @param sceneDocument active animation scene document
+     * @param animation host animation object owning the resource manager
+     * @param resourceRef file-backed animation resource reference to relink
+     * @param newFile replacement file to bind to {@code resourceRef}
+     * @param requireCmo3 whether {@code newFile} must pass {@code .cmo3} CAFF header validation
      */
     public void relinkResource(
             final Object sceneDocument,
@@ -222,7 +261,7 @@ public final class EditorAnimationModelReplacementService {
             core.writeWithLambdaUndo(
                     sceneDocument,
                     resourceManager,
-                    "Turboism: Relink Animation Resource",
+                    RELINK_UNDO_LABEL,
                     () -> {
                         resolver.invoke(RESOURCE_FILE_SET_SRC_FILE, resourceRef, previousFile);
                         if (previousFile != null) {
@@ -256,6 +295,11 @@ public final class EditorAnimationModelReplacementService {
      * from {@code CResourceManager.getResourceFor(File)} when present, or constructs and registers
      * a new {@code CResource_Linked_Model} under {@code rootGroup} + {@code updateMap()} when
      * absent, rolling back the track binding and newly created entry on Undo or failure.
+     *
+     * @param sceneDocument active animation scene document
+     * @param animation host animation object owning the resource manager
+     * @param modelTrack host Live2D model track whose linked model resource is replaced
+     * @param newFile replacement {@code .cmo3} model file
      */
     public void replaceModelOnTrack(
             final Object sceneDocument, final Object animation, final Object modelTrack, final File newFile) {
@@ -288,7 +332,7 @@ public final class EditorAnimationModelReplacementService {
             core.writeWithLambdaUndo(
                     sceneDocument,
                     resourceManager,
-                    "Turboism: Replace Track Model",
+                    REPLACE_MODEL_UNDO_LABEL,
                     () -> {
                         if (previousRef != null
                                 && resolver.invoke(TRACK_MODEL_RESOURCE_REF, modelTrack) != previousRef) {
@@ -309,9 +353,9 @@ public final class EditorAnimationModelReplacementService {
                             final Object createdEntry = createdEntryRef.get();
                             if (createdEntry != null
                                     && !groupChildren(rootGroup).contains(createdEntry)) {
-                                resolver.invoke(RESOURCE_GROUP_ADD_ENTRY, rootGroup, createdEntry, -1);
+                                resolver.invoke(RESOURCE_GROUP_ADD_ENTRY, rootGroup, createdEntry, APPEND_INDEX);
                             } else if (createdEntry == null) {
-                                resolver.invoke(RESOURCE_GROUP_ADD_REF, rootGroup, targetRef, -1);
+                                resolver.invoke(RESOURCE_GROUP_ADD_REF, rootGroup, targetRef, APPEND_INDEX);
                                 createdEntryRef.set(findEntryForResourceRef(rootGroup, targetRef));
                             }
                             resolver.invoke(RESOURCE_MANAGER_UPDATE_MAP, resourceManager);
@@ -324,7 +368,7 @@ public final class EditorAnimationModelReplacementService {
                     },
                     () -> {
                         if (createdNew) {
-                            resolver.invoke(RESOURCE_GROUP_ADD_REF, rootGroup, targetRef, -1);
+                            resolver.invoke(RESOURCE_GROUP_ADD_REF, rootGroup, targetRef, APPEND_INDEX);
                             createdEntryRef.set(findEntryForResourceRef(rootGroup, targetRef));
                             resolver.invoke(RESOURCE_MANAGER_UPDATE_MAP, resourceManager);
                         }

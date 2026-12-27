@@ -3,11 +3,14 @@ package dev.turboism.adapter.cubism.command;
 import dev.turboism.adapter.cubism.editor.EditorAnimationModelReplacementService;
 import dev.turboism.adapter.cubism.editor.EditorMocExportAccess;
 import dev.turboism.adapter.cubism.editor.model.NativeModelTemplateBridge;
+import dev.turboism.adapter.cubism.editor.transaction.EditorAmbientTransactionRejection;
+import dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringTransactionCoordinator;
 import dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringWrite;
 import dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringWriter;
 import dev.turboism.adapter.cubism.editor.transaction.EditorRefreshRequirement;
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.mapping.verification.StaticSelector;
+import dev.turboism.mapping.verification.VerifiedAccessException;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import dev.turboism.mapping.verification.selector.EditorMocExportSelectorContract;
 import dev.turboism.runtime.exec.RuntimeThreads;
@@ -2140,10 +2143,16 @@ final class VerifiedEditorFileCommandOperations {
         final Object modelTrack = resolveLive2DModelTrack(target);
         if (modelTrack == null) return invalidState(command);
         try {
-            new EditorAnimationModelReplacementService(editorModelResolver)
+            new EditorAnimationModelReplacementService(editorModelResolver, authoringCoordinator())
                     .replaceModelOnTrack(
                             sceneDoc, animation, modelTrack, command.file().toFile());
             return executed(command);
+        } catch (VerifiedAccessException accessFailure) {
+            return accessFailure.failureKind() == VerifiedAccessException.FailureKind.RESOLUTION
+                    ? unavailable(command)
+                    : failed(command);
+        } catch (EditorAmbientTransactionRejection rejected) {
+            return invalidState(command);
         } catch (RuntimeException failure) {
             return failed(command);
         }
@@ -2180,12 +2189,22 @@ final class VerifiedEditorFileCommandOperations {
         final Object ref = resolver.invoke(TRACK_RESOURCE_REF, modelTrack);
         if (ref == null || !resolver.isInstance(RESOURCE_FILE_BASE, ref)) return invalidState(command);
         try {
-            new EditorAnimationModelReplacementService(editorModelResolver)
+            new EditorAnimationModelReplacementService(editorModelResolver, authoringCoordinator())
                     .relinkResource(sceneDoc, animation, ref, command.file().toFile(), true);
             return executed(command);
+        } catch (VerifiedAccessException accessFailure) {
+            return accessFailure.failureKind() == VerifiedAccessException.FailureKind.RESOLUTION
+                    ? unavailable(command)
+                    : failed(command);
+        } catch (EditorAmbientTransactionRejection rejected) {
+            return invalidState(command);
         } catch (RuntimeException failure) {
             return failed(command);
         }
+    }
+
+    private EditorAuthoringTransactionCoordinator authoringCoordinator() {
+        return authoringWriter == null ? null : authoringWriter.coordinator();
     }
 
     EditorCommandResult exportSceneAsPngSequence(final ResolvedEditorFileCommand command) {

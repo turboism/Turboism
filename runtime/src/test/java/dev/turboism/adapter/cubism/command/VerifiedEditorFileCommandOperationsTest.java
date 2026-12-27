@@ -11,6 +11,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.turboism.adapter.cubism.editor.EditorTestFixtures;
 import dev.turboism.adapter.cubism.editor.model.NativeModelTemplateBridge;
+import dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringTransactionCoordinator;
 import dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringWrite;
 import dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringWriter;
 import dev.turboism.adapter.cubism.editor.transaction.EditorRefreshRequirement;
@@ -30,9 +31,13 @@ import dev.turboism.sdk.cubism.command.EditorMotionImportOptions;
 import dev.turboism.sdk.cubism.command.EditorOverwritePolicy;
 import dev.turboism.sdk.cubism.command.EditorPngSequenceExportOptions;
 import dev.turboism.sdk.cubism.command.EditorVideoExportOptions;
+import dev.turboism.sdk.cubism.history.HistorySnapshot;
 import dev.turboism.sdk.cubism.model.CubismExportTexture;
 import dev.turboism.sdk.cubism.model.CubismMocExportSettings;
 import dev.turboism.sdk.cubism.model.CubismMocFormat;
+import dev.turboism.sdk.cubism.transaction.AuthoringTransactionOptions;
+import dev.turboism.sdk.cubism.transaction.AuthoringTransactionOutcome;
+import dev.turboism.sdk.cubism.transaction.AuthoringTransactionResult;
 import dev.turboism.sdk.ui.UserFileHandle;
 import dev.turboism.sdk.ui.UserFileHandleState;
 import dev.turboism.sdk.ui.UserFileLifetime;
@@ -2296,6 +2301,12 @@ class VerifiedEditorFileCommandOperationsTest {
         int undoCount;
         int rolledBack;
         Set<EditorRefreshRequirement> lastRefreshRequirements = Set.of();
+        EditorAuthoringTransactionCoordinator coordinator;
+
+        @Override
+        public EditorAuthoringTransactionCoordinator coordinator() {
+            return coordinator;
+        }
 
         @Override
         public void apply(final EditorAuthoringWrite write) {
@@ -2547,6 +2558,135 @@ class VerifiedEditorFileCommandOperationsTest {
         assertSame(originalRef, host.track.resourceRef());
         assertEquals(0, host.sceneDoc.animation.resourceManager.rootGroup.entries.size());
         assertEquals(0, host.sceneDoc.animation.resourceManager.rootGroup.children.size());
+    }
+
+    @Test
+    void replaceModelAndResourceReturnUnavailableWhenVerifiedMemberResolutionFails() throws Exception {
+        FakeHost host = new FakeHost();
+        host.app.viewContext = host.sceneView;
+        Path validCmo3 = tempDir.resolve("resolution-fail.cmo3");
+        writeValidCmo3(validCmo3);
+
+        List<StaticSelector> brokenSelectors = new ArrayList<>();
+        for (StaticSelector selector : FakeHost.mocSelectors("5.3.05")) {
+            if ("cubism.editor-model.resource-reload-context.create".equals(selector.alias())) {
+                brokenSelectors.add(EditorTestFixtures.method(
+                        "cubism.editor-model.resource-reload-context.create",
+                        FakeHost.FakeReloadContextCompanion.class,
+                        "nonexistentCreateMethod",
+                        "()" + EditorTestFixtures.type(FakeHost.FakeReloadContext.class)));
+            } else {
+                brokenSelectors.add(selector);
+            }
+        }
+        VerifiedMemberResolver brokenModelResolver = TestVerifiedResolvers.create(
+                "5.3.05",
+                EditorMocExportSelectorContract.ADAPTER_SLICE_ID,
+                Set.of(
+                        EditorMocExportSelectorContract.CAPABILITY_ID,
+                        EditorMocExportSelectorContract.DISPLAY_INFO_CAPABILITY_ID),
+                brokenSelectors,
+                FakeHost.class.getClassLoader());
+        VerifiedTypedEditorCommandOperations ops = new VerifiedTypedEditorCommandOperations(
+                host.fileResolver("5.3.05"),
+                brokenModelResolver,
+                VerifiedTypedEditorCommandOperations.Aliases.FILE_APP_INSTANCE,
+                null,
+                host.authoringWriter,
+                host.templateApplier,
+                host.templateExporter);
+
+        assertEquals(
+                EditorCommandResult.Status.UNAVAILABLE,
+                ops.execute(resolved(EditorFileCommand.REPLACE_MODEL, validCmo3))
+                        .status());
+        assertEquals(
+                EditorCommandResult.Status.UNAVAILABLE,
+                ops.execute(resolved(EditorFileCommand.REPLACE_MODEL_RESOURCE, validCmo3))
+                        .status());
+    }
+
+    @Test
+    void replaceModelAndResourceRejectNestedAmbientAuthoringTransactionAsInvalidState() throws Exception {
+        FakeHost host = new FakeHost();
+        host.app.viewContext = host.sceneView;
+        Path validCmo3 = tempDir.resolve("ambient-tx.cmo3");
+        writeValidCmo3(validCmo3);
+
+        EditorAuthoringTransactionCoordinator coordinator =
+                new EditorAuthoringTransactionCoordinator(new EditorAuthoringTransactionCoordinator.Host() {
+                    @Override
+                    public boolean isCurrent(final EditorAuthoringTransactionCoordinator.Binding binding) {
+                        return true;
+                    }
+
+                    @Override
+                    public HistorySnapshot history(final EditorAuthoringTransactionCoordinator.Binding binding) {
+                        return new HistorySnapshot(
+                                HistorySnapshot.Availability.AVAILABLE, 1L, 0L, 0, List.of(), false, false);
+                    }
+
+                    @Override
+                    public Object beginEdit(
+                            final EditorAuthoringTransactionCoordinator.Binding binding, final String label) {
+                        return new Object();
+                    }
+
+                    @Override
+                    public void endEdit(
+                            final EditorAuthoringTransactionCoordinator.Binding binding,
+                            final Object edit,
+                            final boolean abort) {}
+
+                    @Override
+                    public void undoEditGroup(
+                            final EditorAuthoringTransactionCoordinator.Binding binding, final Object edit) {}
+
+                    @Override
+                    public void refresh(
+                            final EditorAuthoringTransactionCoordinator.Binding binding,
+                            final Set<EditorRefreshRequirement> requirements) {}
+
+                    @Override
+                    public Optional<String> committedHistoryEntryId(
+                            final EditorAuthoringTransactionCoordinator.Binding binding,
+                            final HistorySnapshot before,
+                            final HistorySnapshot after,
+                            final String transactionId,
+                            final String label) {
+                        return Optional.empty();
+                    }
+
+                    @Override
+                    public String diagnosticId(final String code, final Throwable failure) {
+                        return code;
+                    }
+                });
+        host.authoringWriter.coordinator = coordinator;
+        VerifiedTypedEditorCommandOperations ops = host.ops("5.3.05");
+        Object originalRef = host.track.resourceRef();
+
+        SwingUtilities.invokeAndWait(() -> {
+            EditorAuthoringTransactionCoordinator.Binding binding = new EditorAuthoringTransactionCoordinator.Binding(
+                    "test.plugin", "doc-1", 1L, "model-1", 1L, Thread.currentThread());
+            AuthoringTransactionResult<Void> txResult =
+                    coordinator.execute(binding, new AuthoringTransactionOptions("outer"), () -> {
+                        assertEquals(
+                                EditorCommandResult.Status.INVALID_STATE,
+                                ops.execute(resolved(EditorFileCommand.REPLACE_MODEL, validCmo3))
+                                        .status());
+                        assertEquals(
+                                EditorCommandResult.Status.INVALID_STATE,
+                                ops.execute(resolved(EditorFileCommand.REPLACE_MODEL_RESOURCE, validCmo3))
+                                        .status());
+                        return null;
+                    });
+            assertEquals(AuthoringTransactionOutcome.NO_CHANGE, txResult.outcome());
+        });
+
+        assertSame(originalRef, host.track.resourceRef());
+        assertEquals(0, host.undoStack.size());
+        assertEquals(0, host.fileResource.reloadWithContextCount);
     }
 
     private static void writeValidCmo3(final Path path) throws IOException {
