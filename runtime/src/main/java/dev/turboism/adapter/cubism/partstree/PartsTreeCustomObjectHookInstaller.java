@@ -111,12 +111,14 @@ public final class PartsTreeCustomObjectHookInstaller implements AutoCloseable {
         targetClasses.clear();
         final Class<?> panelClass = Class.forName(profile.partsPanelOwner().replace('/', '.'), false, hostLoader);
         targetClasses.add(panelClass);
-        try {
-            final Class<?> tableModelClass =
-                    Class.forName(profile.partsTableModelOwner().replace('/', '.'), false, hostLoader);
-            targetClasses.add(tableModelClass);
-        } catch (final ClassNotFoundException ignored) {
-            // Optional on host builds without the separate Parts table-model class.
+        if (profile.partsTableModelOwner() != null) {
+            try {
+                final Class<?> tableModelClass =
+                        Class.forName(profile.partsTableModelOwner().replace('/', '.'), false, hostLoader);
+                targetClasses.add(tableModelClass);
+            } catch (final ClassNotFoundException ignored) {
+                // Optional on host builds without the separate Parts table-model class.
+            }
         }
         try {
             final Class<?> inspectorCtrlClass =

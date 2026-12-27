@@ -26,8 +26,6 @@
       "warpOOwner": "com/live2d/cubism/doc/model/deformer/warp/o",
       "formAnimTOwner": "com/live2d/cubism/doc/animation/formAnimation/t",
       "morphCOwner": "com/live2d/cubism/doc/model/morphTarget/C",
-      "morphYOwner": "com/live2d/cubism/doc/model/morphTarget/y",
-      "morphXOwner": "com/live2d/cubism/doc/model/morphTarget/x",
       "conflictPolyOwner": "com/live2d/cubism/doc/model/drawable/ConflictPolygon/h",
       "rotHelperOwner": "com/live2d/cubism/doc/model/deformer/rotation/CRotationDeformer$a",
       "sortingLayerOwner": "com/live2d/graphics3d/component/a/c",
@@ -45,14 +43,26 @@
         "overlayMethodDescriptor": "()V",
         "legacyOverlayModel": "true",
         "supportsSubsetAffecters": "false",
+        "utilBOwner": "com/live2d/util/A",
+        "morphCOwner": null,
+        "morphXOwner": "com/live2d/cubism/doc/model/morphTarget/x",
         "conflictPolyOwner": null
       },
       "5.1.00..5.1.03": {
         "supportsSubsetAffecters": "false",
+        "utilBOwner": "com/live2d/util/A",
+        "morphCOwner": null,
+        "morphXOwner": "com/live2d/cubism/doc/model/morphTarget/x",
         "conflictPolyOwner": null
       },
       "5.2.00..5.2.03": {
+        "morphCOwner": null,
+        "morphXOwner": "com/live2d/cubism/doc/model/morphTarget/x",
         "conflictPolyOwner": null
+      },
+      "5.3.00..5.3.03": {
+        "morphCOwner": null,
+        "morphYOwner": "com/live2d/cubism/doc/model/morphTarget/y"
       }
     }
   }

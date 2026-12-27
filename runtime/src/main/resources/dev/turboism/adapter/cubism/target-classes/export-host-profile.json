@@ -28,7 +28,11 @@
       "familyPhysicsLabel": "physics"
     },
     "overrides": {
-      "5.0.00..5.1.03": {
+      "5.0.00..5.0.02": {
+        "settingsWindowBase": "com/live2d/ui/window/z",
+        "standardDeformerOriginalShapeExtension": null
+      },
+      "5.0.03..5.1.03": {
         "standardDeformerOriginalShapeExtension": null
       }
     }

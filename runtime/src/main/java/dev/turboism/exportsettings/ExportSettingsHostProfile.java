@@ -65,7 +65,6 @@ public record ExportSettingsHostProfile(
     private static final String DIALOG_OWNER = CubismExportHostProfile.SETTINGS_DIALOG_OWNER;
     private static final String DIALOG_SETTING_DATA = CubismExportHostProfile.SETTINGS_DIALOG_SETTING_DATA;
     private static final String MODEL_SOURCE = CubismExportHostProfile.SETTINGS_MODEL_SOURCE;
-    private static final String WINDOW_BASE = CubismExportHostProfile.SETTINGS_WINDOW_BASE;
 
     /** Target-class table stating the reviewed window panel of every release. */
     private static final String TABLE = "export-settings";
@@ -79,7 +78,7 @@ public record ExportSettingsHostProfile(
     private static final Map<HostArtifactDigest, ExportSettingsHostProfile> BY_ARTIFACT = buildProfilesByArtifact();
 
     private static ExportSettingsHostProfile reviewedProfile(
-            final String hostVersion, final String windowPanel, final String mappingIdPrefix) {
+            final String hostVersion, final String windowBase, final String windowPanel, final String mappingIdPrefix) {
         return new ExportSettingsHostProfile(
                 hostVersion,
                 new StaticSelector(
@@ -121,14 +120,14 @@ public record ExportSettingsHostProfile(
                         StaticSelector.Kind.FIELD,
                         DIALOG_OWNER,
                         HOST_DIALOG_WINDOW_FIELD,
-                        descriptor(WINDOW_BASE),
+                        descriptor(windowBase),
                         0,
                         FORBID_STATIC),
                 new StaticSelector(
                         mappingIdPrefix + "window_class",
                         WINDOW_CLASS_ALIAS,
                         StaticSelector.Kind.CLASS,
-                        WINDOW_BASE,
+                        windowBase,
                         "",
                         "",
                         ACCESS_PUBLIC,
@@ -136,7 +135,7 @@ public record ExportSettingsHostProfile(
                 StaticSelector.method(
                         mappingIdPrefix + "window_jdialog",
                         WINDOW_JDIALOG_ALIAS,
-                        WINDOW_BASE,
+                        windowBase,
                         HOST_WINDOW_J_DIALOG_METHOD,
                         "()Ljavax/swing/JDialog;",
                         ACCESS_PUBLIC));
@@ -214,6 +213,7 @@ public record ExportSettingsHostProfile(
         }
         return Optional.of(reviewedProfile(
                 hostVersion,
+                CubismExportHostProfile.settingsWindowBase(hostVersion),
                 TargetClassTable.value(TABLE, hostVersion, WINDOW_PANEL_VALUE),
                 "cubism.mapping.v" + hostVersion.replace('.', '_') + ".export_settings."));
     }

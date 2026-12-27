@@ -88,7 +88,9 @@ public final class PartsTreeCustomObjectTransformer implements TargetedClassFile
     public Set<String> targetInternalNames() {
         final Set<String> targets = new LinkedHashSet<>();
         targets.add(profile.partsPanelOwner());
-        targets.add(profile.partsTableModelOwner());
+        if (profile.partsTableModelOwner() != null) {
+            targets.add(profile.partsTableModelOwner());
+        }
         targets.add(profile.inspectorCtrlOwner());
         final String rendererClass = profile.treeCellRendererClass();
         if (rendererClass != null && !rendererClass.isBlank()) {
@@ -126,7 +128,8 @@ public final class PartsTreeCustomObjectTransformer implements TargetedClassFile
         if (profile.partsPanelOwner().equals(className)) {
             return transformPartsPanel(bytes);
         }
-        if (profile.partsTableModelOwner().equals(className)) {
+        if (profile.partsTableModelOwner() != null
+                && profile.partsTableModelOwner().equals(className)) {
             return transformTableModel(bytes);
         }
         if (profile.inspectorCtrlOwner().equals(className)) {
