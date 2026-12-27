@@ -7,12 +7,12 @@ import java.util.Objects;
 import java.util.Optional;
 
 /**
- * Typed lifecycle states of one model-template create, delete, or apply operation.
+ * Typed lifecycle states of one model-template create, import, delete, or apply operation.
  *
  * <p>The family mixes one synchronous veto scope with three observation states.
  * {@link BeforeVeto} is delivered synchronously on the calling thread inside a callback scope
- * before {@code NativeModelTemplateBridge} creates, deletes, or applies a model template, so a
- * subscriber holding {@code turboism.cubism.model-template.intercept} may call
+ * before {@code NativeModelTemplateBridge} creates, imports, deletes, or applies a model template,
+ * so a subscriber holding {@code turboism.cubism.model-template.intercept} may call
  * {@link BeforeVeto#cancel(String)} to reject the operation. {@link Before} is published
  * synchronously once admitted, while {@link On} and {@link After} are asynchronous observations.
  * Only {@code BeforeVeto} can veto.</p>
@@ -42,6 +42,8 @@ public sealed interface ModelTemplateLifecycleEvent extends TurboismEvent
     enum Operation {
         /** Creating a local model template from the active model. */
         CREATE,
+        /** Importing a {@code .cmo3} payload into the local template library. */
+        IMPORT,
         /** Deleting a local model template directory. */
         DELETE,
         /** Applying a registered template to the active model. */

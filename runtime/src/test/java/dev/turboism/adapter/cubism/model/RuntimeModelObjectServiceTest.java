@@ -424,6 +424,41 @@ final class RuntimeModelObjectServiceTest {
                     recorded.stream()
                             .filter(ModelObjectLifecycleEvent.On.class::isInstance)
                             .count());
+            // RENAME must keep parent Optional.empty() across Before, On, and After.
+            recorded.stream()
+                    .filter(event -> event.operation() == ModelObjectLifecycleEvent.Operation.RENAME)
+                    .forEach(event -> assertEquals(
+                            Optional.empty(),
+                            event.parent(),
+                            "RENAME lifecycle events must keep parent empty: " + event));
+
+            // 2b. Vetoed rename, reparent, and delete short-circuit with zero mutation and zero Before/On/After.
+            recorded.clear();
+            vetoNext.set(true);
+            final MutablePart protectedPart = model.addPart("PartProtected", "Protected", root);
+            final ModelObjectReference protectedRef = new ModelObjectReference(
+                    ModelObjectKind.PART, protectedPart.id().value());
+            final ModelObjectOperationException renameVeto = assertThrows(
+                    ModelObjectOperationException.class, () -> service.rename(protectedRef, "BlockedRename"));
+            assertEquals(ModelObjectOperationException.Code.CONFLICT, renameVeto.code());
+            assertEquals("Protected", protectedPart.name());
+            final ModelObjectOperationException reparentVeto = assertThrows(
+                    ModelObjectOperationException.class,
+                    () -> service.reparent(
+                            protectedRef,
+                            new ModelObjectReference(
+                                    ModelObjectKind.PART, otherRoot.id().value()),
+                            0));
+            assertEquals(ModelObjectOperationException.Code.CONFLICT, reparentVeto.code());
+            assertEquals(Optional.of(root.id()), protectedPart.parentId());
+            final ModelObjectOperationException deleteVeto = assertThrows(
+                    ModelObjectOperationException.class,
+                    () -> service.delete(protectedRef, ModelObjectDeletePolicy.REJECT_REFERENCED));
+            assertEquals(ModelObjectOperationException.Code.CONFLICT, deleteVeto.code());
+            assertTrue(model.contains(protectedRef));
+            assertEquals(3, recorded.size());
+            assertTrue(recorded.stream().allMatch(ModelObjectLifecycleEvent.BeforeVeto.class::isInstance));
+            vetoNext.set(false);
 
             // 3. Post-Before failure emits Before -> After(succeeded=false) with no On.
             recorded.clear();

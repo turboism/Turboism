@@ -201,6 +201,7 @@ public final class EditorAuthoringTransactionCoordinator {
         // established — must release the gate; a missed release wedges every session and
         // transaction across threads.
         String admittedTransactionId = null;
+        boolean beforePublished = false;
         AuthoringTransactionOutcome settledOutcome = AuthoringTransactionOutcome.RECOVERY_FAILED;
         boolean succeeded = false;
         try {
@@ -222,8 +223,9 @@ public final class EditorAuthoringTransactionCoordinator {
             final EditorAuthoringScope scope =
                     new EditorAuthoringScope(checkedBinding, checkedOptions, nextTransactionId(), before);
             admittedTransactionId = scope.transactionId();
-            ambient.set(scope);
             lifecycleEvents.before(kind, checkedBinding.pluginId(), checkedOptions.label(), admittedTransactionId);
+            beforePublished = true;
+            ambient.set(scope);
             try {
                 final AuthoringTransactionResult<T> result;
                 T value = null;
@@ -259,7 +261,7 @@ public final class EditorAuthoringTransactionCoordinator {
             }
         } finally {
             editScopeGate.set(false);
-            if (admittedTransactionId != null) {
+            if (beforePublished) {
                 lifecycleEvents.after(
                         kind,
                         checkedBinding.pluginId(),

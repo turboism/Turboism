@@ -110,7 +110,6 @@ public final class RuntimeModelObjectService implements ModelObjectService {
                 Optional.empty(),
                 requestedName);
         boolean succeeded = false;
-        Optional<ModelObjectReference> settledParent = Optional.empty();
         String summary = null;
         try {
             final ModelObjectDescriptor descriptor = translate("Rename model object", () -> {
@@ -140,13 +139,12 @@ public final class RuntimeModelObjectService implements ModelObjectService {
                 return describe(model, checkedTarget);
             });
             succeeded = true;
-            settledParent = descriptor.parent();
             summary = descriptor.name();
             lifecycleEvents.on(
                     ModelObjectLifecycleEvent.Operation.RENAME,
                     checkedTarget.kind(),
                     targetOpt,
-                    settledParent,
+                    Optional.empty(),
                     Optional.empty(),
                     Optional.of(summary));
             return descriptor;
@@ -158,7 +156,7 @@ public final class RuntimeModelObjectService implements ModelObjectService {
                     ModelObjectLifecycleEvent.Operation.RENAME,
                     checkedTarget.kind(),
                     targetOpt,
-                    settledParent,
+                    Optional.empty(),
                     Optional.empty(),
                     succeeded,
                     Optional.ofNullable(summary));

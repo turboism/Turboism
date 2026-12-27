@@ -81,7 +81,7 @@ them (`RuntimeEventContractCatalog` rejects plugin publication):
   synchronous `BeforeVeto` state requires
   `turboism.cubism.physics-bake.intercept`.
 - `sdk.cubism.event.ModelTemplateLifecycleEvent` — model template `CREATE`,
-  `DELETE`, `APPLY`, and `APPLY_FILE` operations; the observation phases require
+  `IMPORT`, `DELETE`, `APPLY`, and `APPLY_FILE` operations; the observation phases require
   `turboism.cubism.model.observe` and the synchronous `BeforeVeto` state
   requires `turboism.cubism.model-template.intercept`.
 - `sdk.cubism.event.MeshEditLifecycleEvent` — direct mesh-edit mutations
@@ -211,8 +211,8 @@ synchronous subtypes.
   `PhysicsSettingsLifecycleEvent.BeforeVeto` covers full physics-settings
   replacement; `PhysicsBakeLifecycleEvent.BeforeVeto` covers `SYNC` and `ASYNC`
   physics bake start (cleanup and failure recovery are never vetoable);
-  `ModelTemplateLifecycleEvent.BeforeVeto` covers `CREATE`, `DELETE`, `APPLY`,
-  and `APPLY_FILE`; `MeshEditLifecycleEvent.BeforeVeto` covers `ADD_POINTS`,
+  `ModelTemplateLifecycleEvent.BeforeVeto` covers `CREATE`, `IMPORT`, `DELETE`,
+  `APPLY`, and `APPLY_FILE`; `MeshEditLifecycleEvent.BeforeVeto` covers `ADD_POINTS`,
   `DELETE_POINTS`, `MOVE_POINTS`, `ADD_EDGES`, and `DELETE_EDGES`; and
   `PsdTextureReplaceLifecycleEvent.BeforeVeto` covers `REPLACE_WITH_STAGED_PSD`.
   Each requires its own interception permission

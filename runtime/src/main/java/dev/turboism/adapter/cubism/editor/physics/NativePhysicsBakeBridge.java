@@ -334,16 +334,19 @@ public final class NativePhysicsBakeBridge {
                     totalKeyframesWritten);
             return result;
         } finally {
-            if (!finalized && snapshot != null) {
-                cleanupAfterFailure(resolver, snapshot);
+            try {
+                if (!finalized && snapshot != null) {
+                    cleanupAfterFailure(resolver, snapshot);
+                }
+            } finally {
+                events.after(
+                        PhysicsBakeLifecycleEvent.Mode.SYNC,
+                        identity,
+                        targetScene,
+                        finalized,
+                        bakedParameterCount,
+                        totalKeyframesWritten);
             }
-            events.after(
-                    PhysicsBakeLifecycleEvent.Mode.SYNC,
-                    identity,
-                    targetScene,
-                    finalized,
-                    bakedParameterCount,
-                    totalKeyframesWritten);
         }
     }
 
@@ -461,30 +464,35 @@ public final class NativePhysicsBakeBridge {
 
         // Stage 1: brief EDT snapshot (runs inline when already on the EDT, or dispatches once).
         final BakeSnapshot snapshot;
+        boolean stage1Completed = false;
         try {
             snapshot = EditorHostThread.dispatch(
                     BAKE_LABEL,
                     () -> captureBakeSnapshotOnEdt(
                             resolver, modelGuard, authoringCoordinator, identity, modelSource, model, request));
-        } catch (final Throwable stage1Failure) {
-            FatalErrors.rethrowIfFatal(stage1Failure);
-            if (afterPublished.compareAndSet(false, true)) {
+            stage1Completed = true;
+        } finally {
+            if (!stage1Completed && afterPublished.compareAndSet(false, true)) {
                 events.after(PhysicsBakeLifecycleEvent.Mode.ASYNC, identity, targetScene, false, 0, 0);
             }
-            throw stage1Failure;
         }
 
         // Stage 2: off-EDT simulation on the event-driven worker executor.
         final CompletableFuture<Map<ParameterId, double[]>> simFuture;
+        boolean stage2Submitted = false;
         try {
             simFuture = CompletableFuture.supplyAsync(() -> simulateOffEdt(resolver, snapshot), workerExecutor);
-        } catch (final Throwable submitFailure) {
-            FatalErrors.rethrowIfFatal(submitFailure);
-            cleanupAfterFailure(resolver, snapshot);
-            if (afterPublished.compareAndSet(false, true)) {
-                events.after(PhysicsBakeLifecycleEvent.Mode.ASYNC, identity, targetScene, false, 0, 0);
+            stage2Submitted = true;
+        } finally {
+            if (!stage2Submitted) {
+                try {
+                    cleanupAfterFailure(resolver, snapshot);
+                } finally {
+                    if (afterPublished.compareAndSet(false, true)) {
+                        events.after(PhysicsBakeLifecycleEvent.Mode.ASYNC, identity, targetScene, false, 0, 0);
+                    }
+                }
             }
-            throw submitFailure;
         }
 
         // Stage 3: deliver commit or cleanup to the Swing EDT via invokeLater callback.
@@ -501,9 +509,12 @@ public final class NativePhysicsBakeBridge {
                         FatalErrors.rethrowIfFatal(cleanupFailure);
                         cause.addSuppressed(cleanupFailure);
                     } finally {
-                        exitBakeSessionOnce(snapshot);
-                        if (afterPublished.compareAndSet(false, true)) {
-                            events.after(PhysicsBakeLifecycleEvent.Mode.ASYNC, identity, targetScene, false, 0, 0);
+                        try {
+                            exitBakeSessionOnce(snapshot);
+                        } finally {
+                            if (afterPublished.compareAndSet(false, true)) {
+                                events.after(PhysicsBakeLifecycleEvent.Mode.ASYNC, identity, targetScene, false, 0, 0);
+                            }
                         }
                     }
                     resultFuture.completeExceptionally(cause);
@@ -536,15 +547,18 @@ public final class NativePhysicsBakeBridge {
                     FatalErrors.rethrowIfFatal(commitFailure);
                     resultFuture.completeExceptionally(commitFailure);
                 } finally {
-                    exitBakeSessionOnce(snapshot);
-                    if (afterPublished.compareAndSet(false, true)) {
-                        events.after(
-                                PhysicsBakeLifecycleEvent.Mode.ASYNC,
-                                identity,
-                                targetScene,
-                                committed,
-                                bakedParameterCount,
-                                totalKeyframesWritten);
+                    try {
+                        exitBakeSessionOnce(snapshot);
+                    } finally {
+                        if (afterPublished.compareAndSet(false, true)) {
+                            events.after(
+                                    PhysicsBakeLifecycleEvent.Mode.ASYNC,
+                                    identity,
+                                    targetScene,
+                                    committed,
+                                    bakedParameterCount,
+                                    totalKeyframesWritten);
+                        }
                     }
                 }
             });

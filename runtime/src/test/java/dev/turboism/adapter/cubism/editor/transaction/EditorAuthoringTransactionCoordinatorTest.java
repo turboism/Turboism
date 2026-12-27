@@ -936,6 +936,38 @@ final class EditorAuthoringTransactionCoordinatorTest {
                             .map(AuthoringTransactionLifecycleEvent.After.class::cast)
                             .map(AuthoringTransactionLifecycleEvent.After::outcome)
                             .toList());
+
+            // 3. If lifecycleEvents.before(...) fails with a fatal Error, ambient ThreadLocal and
+            // editScopeGate must not leak, and no orphan After event may be emitted.
+            recorded.clear();
+            final AtomicBoolean throwOnBefore = new AtomicBoolean(true);
+            bus.subscribe(AuthoringTransactionLifecycleEvent.Before.class, event -> {
+                if (throwOnBefore.compareAndSet(true, false)) {
+                    throw new UnknownError("simulated-before-failure");
+                }
+            });
+            assertThrows(
+                    UnknownError.class,
+                    () -> coordinator.execute(fixture.binding, AuthoringTransactionOptions.of("Before Boom"), () -> {
+                        throw new AssertionError("work must not run when before fails");
+                    }));
+            assertFalse(coordinator.ambientScopeActive(), "ambient ThreadLocal must not leak when before throws");
+            assertFalse(gate.get(), "editScopeGate must be released when before throws");
+            final CountDownLatch followUpAfter = new CountDownLatch(1);
+            bus.subscribe(AuthoringTransactionLifecycleEvent.After.class, event -> {
+                if ("After Recovery".equals(event.label())) {
+                    followUpAfter.countDown();
+                }
+            });
+            final AuthoringTransactionResult<String> followUp =
+                    coordinator.execute(fixture.binding, AuthoringTransactionOptions.of("After Recovery"), () -> "ok");
+            assertEquals(AuthoringTransactionOutcome.NO_CHANGE, followUp.outcome());
+            assertTrue(followUpAfter.await(5, TimeUnit.SECONDS), "Follow-up transaction should emit After");
+            assertTrue(
+                    recorded.stream()
+                            .filter(AuthoringTransactionLifecycleEvent.After.class::isInstance)
+                            .noneMatch(event -> "Before Boom".equals(event.label())),
+                    "No orphan After event may be emitted when Before did not complete");
         } finally {
             scheduler.shutdown();
         }
