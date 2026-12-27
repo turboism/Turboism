@@ -6,6 +6,7 @@ import dev.turboism.sdk.cubism.textureatlas.TextureAtlasLayoutAlgorithmRegistry;
 import dev.turboism.sdk.cubism.textureatlas.TextureAtlasLayoutConstraints;
 import dev.turboism.sdk.cubism.textureatlas.TextureAtlasLayoutItem;
 import dev.turboism.sdk.cubism.textureatlas.TextureAtlasLayoutPlan;
+import dev.turboism.sdk.cubism.textureatlas.TextureAtlasLayoutSelection;
 import dev.turboism.sdk.cubism.textureatlas.TextureAtlasPolygonLayoutPlanner;
 import dev.turboism.sdk.cubism.textureatlas.TextureAtlasPolygonLayoutSnapshot;
 import dev.turboism.sdk.cubism.textureatlas.TextureAtlasPolygonPlan;
@@ -131,25 +132,20 @@ public final class TextureAtlasDalsooPlugin implements TurboismPlugin {
         rectPlanner = null;
     }
 
+    /**
+     * Seeds the runtime-owned algorithm selection when no prior selection exists,
+     * keeping all polygon layout policy persisted in {@link PolygonLayoutSettingsBinding}
+     * without mutating JVM-wide {@link System#getProperties()}.
+     */
     private void publishDialogState() {
         final PolygonLayoutSettings confirmed = settings.confirmed();
-        if (System.getProperty(DIALOG_ALGORITHM_KEY) == null) {
-            System.getProperties().put(DIALOG_ALGORITHM_KEY, ALGORITHM_DALSOO);
+        try {
+            context.cubism()
+                    .textureAtlasAlgorithms()
+                    .selectIfUnset(new TextureAtlasLayoutSelection(ALGORITHM_DALSOO, confirmed.parallel()));
+        } catch (RuntimeException failure) {
+            context.logger().warn("Atlas Dalsoo selection hand-off skipped safely: " + failure);
         }
-        System.getProperties()
-                .putIfAbsent(DIALOG_QUALITY_KEY, confirmed.quality().name());
-        System.getProperties().putIfAbsent(DIALOG_PARALLEL_KEY, String.valueOf(confirmed.parallel()));
-        System.getProperties()
-                .putIfAbsent(DIALOG_ROTATION_KEY, confirmed.rotation().name());
-        System.getProperties()
-                .putIfAbsent(DIALOG_LOCK_PRESET_KEY, confirmed.lockPreset().name());
-        System.getProperties().putIfAbsent(DIALOG_AUTO_SCALE_KEY, String.valueOf(confirmed.automaticScale()));
-        System.getProperties().putIfAbsent(DIALOG_FIXED_SCALE_PERCENT_KEY, String.valueOf((int)
-                Math.round(confirmed.fixedScale() * 100)));
-        System.getProperties().putIfAbsent(DIALOG_AUTO_SCALE_TOLERANCE_KEY, String.valueOf((int)
-                Math.round(confirmed.autoScaleTolerance() * 1000)));
-        System.getProperties().putIfAbsent(DIALOG_AUTO_SCALE_MAX_TRY_KEY, String.valueOf(confirmed.autoScaleMaxTry()));
-        System.getProperties().putIfAbsent(DIALOG_KERNEL_KEY, confirmed.useAbey() ? "abey" : "dalalah");
     }
 
     /**

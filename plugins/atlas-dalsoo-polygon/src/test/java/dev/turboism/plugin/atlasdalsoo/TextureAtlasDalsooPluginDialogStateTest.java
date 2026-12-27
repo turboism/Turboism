@@ -14,6 +14,7 @@ import dev.turboism.sdk.cubism.textureatlas.TextureAtlasLayoutBackend;
 import dev.turboism.sdk.cubism.textureatlas.TextureAtlasLayoutFailureCode;
 import dev.turboism.sdk.cubism.textureatlas.TextureAtlasLayoutPlan;
 import dev.turboism.sdk.cubism.textureatlas.TextureAtlasLayoutQuality;
+import dev.turboism.sdk.cubism.textureatlas.TextureAtlasLayoutSelection;
 import dev.turboism.sdk.cubism.textureatlas.TextureAtlasLayoutService;
 import dev.turboism.sdk.cubism.textureatlas.TextureAtlasLayoutSnapshot;
 import dev.turboism.sdk.cubism.textureatlas.TextureAtlasLayoutTarget;
@@ -69,22 +70,34 @@ class TextureAtlasDalsooPluginDialogStateTest {
     }
 
     @Test
-    void publishSeedsAllOptionProperties() {
+    void enableSelectsDalsooWithoutPublishingSystemProperties() {
         final var context = new ShellPluginContext();
         final var plugin = new TextureAtlasDalsooPlugin();
         plugin.init(context);
         plugin.enable();
         try {
-            assertEquals("dalsoo", System.getProperty(TextureAtlasDalsooPlugin.DIALOG_ALGORITHM_KEY));
-            assertEquals("BALANCED", System.getProperty(TextureAtlasDalsooPlugin.DIALOG_QUALITY_KEY));
-            assertEquals("QUARTER", System.getProperty(TextureAtlasDalsooPlugin.DIALOG_ROTATION_KEY));
-            assertEquals("NONE", System.getProperty(TextureAtlasDalsooPlugin.DIALOG_LOCK_PRESET_KEY));
-            assertEquals("true", System.getProperty(TextureAtlasDalsooPlugin.DIALOG_AUTO_SCALE_KEY));
-            assertEquals("100", System.getProperty(TextureAtlasDalsooPlugin.DIALOG_FIXED_SCALE_PERCENT_KEY));
-            assertEquals("5", System.getProperty(TextureAtlasDalsooPlugin.DIALOG_AUTO_SCALE_TOLERANCE_KEY));
-            assertEquals("0", System.getProperty(TextureAtlasDalsooPlugin.DIALOG_AUTO_SCALE_MAX_TRY_KEY));
-            assertEquals("abey", System.getProperty(TextureAtlasDalsooPlugin.DIALOG_KERNEL_KEY));
-            assertEquals("false", System.getProperty(TextureAtlasDalsooPlugin.DIALOG_PARALLEL_KEY));
+            assertEquals(
+                    new TextureAtlasLayoutSelection(TextureAtlasDalsooPlugin.ALGORITHM_DALSOO, false),
+                    context.algorithms.selection());
+            for (final String key : BRIDGE_KEYS) {
+                assertNull(System.getProperty(key), "enable() must not write global property " + key);
+                assertNull(System.getProperties().get(key), "enable() must not write global property " + key);
+            }
+        } finally {
+            plugin.shutdown();
+        }
+    }
+
+    @Test
+    void enablePreservesExistingAlgorithmSelection() {
+        final var context = new ShellPluginContext();
+        final var prior = new TextureAtlasLayoutSelection("other-algorithm", true);
+        context.algorithms.select(prior);
+        final var plugin = new TextureAtlasDalsooPlugin();
+        plugin.init(context);
+        plugin.enable();
+        try {
+            assertEquals(prior, context.algorithms.selection());
         } finally {
             plugin.shutdown();
         }
@@ -367,6 +380,8 @@ class TextureAtlasDalsooPluginDialogStateTest {
 
     private static final class TestAlgorithmRegistry implements TextureAtlasLayoutAlgorithmRegistry {
         private final Map<String, TextureAtlasLayoutAlgorithm> algorithms = new LinkedHashMap<>();
+        private TextureAtlasLayoutSelection selection = TextureAtlasLayoutSelection.nativeDefault();
+        private boolean selectionSet;
 
         @Override
         public Registration register(final TextureAtlasLayoutAlgorithm algorithm) {
@@ -382,6 +397,27 @@ class TextureAtlasDalsooPluginDialogStateTest {
         @Override
         public List<TextureAtlasLayoutAlgorithm> algorithms() {
             return List.copyOf(algorithms.values());
+        }
+
+        @Override
+        public TextureAtlasLayoutSelection selection() {
+            return selection;
+        }
+
+        @Override
+        public void select(final TextureAtlasLayoutSelection selection) {
+            this.selection = selection;
+            this.selectionSet = true;
+        }
+
+        @Override
+        public boolean selectIfUnset(final TextureAtlasLayoutSelection selection) {
+            if (selectionSet) {
+                return false;
+            }
+            this.selection = selection;
+            this.selectionSet = true;
+            return true;
         }
     }
 }
