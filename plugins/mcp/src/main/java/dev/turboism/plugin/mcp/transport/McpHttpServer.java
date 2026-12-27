@@ -711,6 +711,16 @@ public final class McpHttpServer implements AutoCloseable {
             List<Consumer<String>> sessionCleanups,
             List<Registration> eventRegistrations) {}
 
+    /**
+     * Builds the production MCP tool catalog for the supplied server dependencies.
+     *
+     * @param dependencies server dependencies used to assemble the tool graph
+     * @return the assembled production tool catalog
+     */
+    public static McpToolCatalog productionToolCatalog(final Dependencies dependencies) {
+        return buildGraph(Objects.requireNonNull(dependencies, "dependencies")).tools();
+    }
+
     private static GraphParts buildGraph(final Dependencies checked) {
         final PluginLogger logger = checked.logger();
         final McpExecutionBridge execution = new McpExecutionBridge(checked.uiScheduler());

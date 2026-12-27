@@ -6,6 +6,8 @@ import static dev.turboism.plugin.mcp.support.McpWriteResults.*;
 
 import dev.turboism.plugin.mcp.support.McpDomainSupport;
 import dev.turboism.plugin.mcp.support.McpOperationEffect;
+import dev.turboism.plugin.mcp.support.McpVersionMatrix;
+import dev.turboism.plugin.mcp.support.McpVersionSupport;
 import dev.turboism.plugin.mcp.transport.McpExecutionAffinity;
 import dev.turboism.plugin.mcp.transport.McpExecutionBridge;
 import dev.turboism.plugin.mcp.transport.McpRegisteredTool;
@@ -59,11 +61,23 @@ public final class McpParameterStructureDomain {
      * @return the result
      */
     public McpToolCatalog tools() {
+        final String capabilityId = "cubism.editor-model.edit.parameter-structure.get-parameter-structure";
+        final List<String> versions = McpVersionMatrix.capability(capabilityId);
         return McpToolCatalog.of(List.of(McpRegisteredTool.typed(
                 McpParameterStructureSchemas.definition(READ),
                 McpOperationEffect.READ,
                 McpExecutionAffinity.UI_THREAD,
                 true,
+                McpVersionSupport.exact(
+                        capabilityId,
+                        versions,
+                        List.of(McpVersionSupport.OperationSupport.available(
+                                "read",
+                                McpOperationEffect.READ,
+                                true,
+                                McpVersionSupport.UndoVerification.NOT_APPLICABLE,
+                                versions,
+                                "Reads active model parameter and parameter-group structure"))),
                 execution,
                 this::read)));
     }

@@ -5,6 +5,8 @@ import static dev.turboism.plugin.mcp.support.McpWriteResults.envelope;
 
 import dev.turboism.plugin.mcp.support.McpDomainSupport;
 import dev.turboism.plugin.mcp.support.McpOperationEffect;
+import dev.turboism.plugin.mcp.support.McpVersionMatrix;
+import dev.turboism.plugin.mcp.support.McpVersionSupport;
 import dev.turboism.plugin.mcp.transport.McpExecutionAffinity;
 import dev.turboism.plugin.mcp.transport.McpExecutionBridge;
 import dev.turboism.plugin.mcp.transport.McpRegisteredTool;
@@ -337,6 +339,44 @@ public final class McpPhysicsSimulatorTools {
     }
 
     McpToolCatalog tools() {
+        final String capabilityId = "cubism.editor-model.physics.write";
+        final List<String> allVersions = McpVersionMatrix.capability(capabilityId);
+        final List<String> fpsApplyVersions = McpVersionMatrix.operationStep("physics.window.fps_apply");
+        final List<McpVersionSupport.OperationSupport> presetOps = PRESET_ACTIONS.stream()
+                .map(action -> McpVersionSupport.OperationSupport.available(
+                        action,
+                        McpOperationEffect.EXTERNAL_SIDE_EFFECT,
+                        false,
+                        McpVersionSupport.UndoVerification.NOT_APPLICABLE,
+                        allVersions,
+                        "Native physics simulator preset action " + action))
+                .toList();
+        final List<McpVersionSupport.OperationSupport> simulateOps = SIMULATE_ACTIONS.stream()
+                .map(action -> McpVersionSupport.OperationSupport.available(
+                        action,
+                        McpOperationEffect.EXTERNAL_SIDE_EFFECT,
+                        false,
+                        McpVersionSupport.UndoVerification.NOT_APPLICABLE,
+                        allVersions,
+                        "Native physics simulator calibration/JSON action " + action))
+                .toList();
+        final List<McpVersionSupport.OperationSupport> windowOps = new ArrayList<>();
+        for (String action : WINDOW_ACTIONS) {
+            windowOps.add(McpVersionSupport.OperationSupport.available(
+                    action,
+                    McpOperationEffect.EXTERNAL_SIDE_EFFECT,
+                    false,
+                    McpVersionSupport.UndoVerification.NOT_APPLICABLE,
+                    allVersions,
+                    "Native physics simulator window action " + action));
+        }
+        windowOps.add(McpVersionSupport.OperationSupport.available(
+                "configure_fps",
+                McpOperationEffect.EXTERNAL_SIDE_EFFECT,
+                false,
+                McpVersionSupport.UndoVerification.NOT_APPLICABLE,
+                fpsApplyVersions,
+                "Native Physics Simulator calculation FPS apply hook available from Cubism 5.0.05"));
         return McpToolCatalog.of(List.of(
                 McpRegisteredTool.typed(
                         definition(
@@ -350,6 +390,7 @@ public final class McpPhysicsSimulatorTools {
                         McpOperationEffect.EXTERNAL_SIDE_EFFECT,
                         McpExecutionAffinity.DIRECT,
                         false,
+                        McpVersionSupport.exact(capabilityId, allVersions, presetOps),
                         execution,
                         this::presets),
                 McpRegisteredTool.typed(
@@ -367,6 +408,7 @@ public final class McpPhysicsSimulatorTools {
                         McpOperationEffect.EXTERNAL_SIDE_EFFECT,
                         McpExecutionAffinity.DIRECT,
                         false,
+                        McpVersionSupport.exact(capabilityId, allVersions, simulateOps),
                         execution,
                         this::simulate),
                 McpRegisteredTool.typed(
@@ -382,6 +424,7 @@ public final class McpPhysicsSimulatorTools {
                         McpOperationEffect.EXTERNAL_SIDE_EFFECT,
                         McpExecutionAffinity.DIRECT,
                         false,
+                        McpVersionSupport.exact(capabilityId, allVersions, windowOps),
                         execution,
                         this::window)));
     }

@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.*;
 import dev.turboism.plugin.mcp.support.McpJsonSchema;
 import dev.turboism.plugin.mcp.support.McpOperationEffect;
 import dev.turboism.plugin.mcp.support.McpSchemas;
+import dev.turboism.plugin.mcp.support.McpVersionSupport;
 import dev.turboism.plugin.mcp.support.McpWriteResults;
 import dev.turboism.plugin.mcp.transport.McpExecutionAffinity;
 import dev.turboism.plugin.mcp.transport.McpExecutionBridge;
@@ -132,6 +133,7 @@ class McpDocumentLifecycleDomainTest {
                 McpOperationEffect.UNDOABLE_WRITE,
                 McpExecutionAffinity.UI_THREAD,
                 true,
+                McpVersionSupport.unscoped(),
                 f.execution,
                 args -> McpWriteResults.envelope(Map.of("ok", true)));
         f.tools = refs.protect(

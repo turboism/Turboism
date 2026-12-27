@@ -7,6 +7,7 @@ import dev.turboism.ui.toolbar.PaletteToolbarHostOperations;
 import java.awt.BorderLayout;
 import java.awt.Color;
 import java.awt.Container;
+import java.awt.Cursor;
 import java.awt.Dimension;
 import java.awt.FlowLayout;
 import java.awt.Font;
@@ -27,6 +28,7 @@ import javax.swing.JButton;
 import javax.swing.JComponent;
 import javax.swing.JPanel;
 import javax.swing.JTextField;
+import javax.swing.SwingConstants;
 import javax.swing.SwingUtilities;
 import javax.swing.UIManager;
 import javax.swing.event.DocumentEvent;
@@ -94,11 +96,26 @@ final class FilterBox {
     final JPanel panel;
     final JTextField field;
     final JButton clearButton;
+    private final Consumer<String> transientTextSetter;
 
     FilterBox(final JPanel panel, final JTextField field, final JButton clearButton) {
+        this(panel, field, clearButton, ignored -> {});
+    }
+
+    FilterBox(
+            final JPanel panel,
+            final JTextField field,
+            final JButton clearButton,
+            final Consumer<String> transientTextSetter) {
         this.panel = panel;
         this.field = field;
         this.clearButton = clearButton;
+        this.transientTextSetter = transientTextSetter;
+    }
+
+    /** Overrides painted field text during passive mirror renders without mutating document state or IME focus. */
+    void setTransientRenderText(final String text) {
+        transientTextSetter.accept(text);
     }
 }
 
@@ -116,13 +133,13 @@ final class PaletteToolbarSupport {
 
     static final int FILTER_PANEL_HEIGHT = 26;
 
-    static final int CLEAR_BUTTON_WIDTH = 20;
+    static final int CLEAR_BUTTON_WIDTH = 30;
 
-    static final int CLEAR_BUTTON_HEIGHT = 24;
+    static final int CLEAR_BUTTON_HEIGHT = FILTER_PANEL_HEIGHT;
 
     static final int TEXT_LEFT_INSET = 6;
 
-    static final int TEXT_RIGHT_INSET = 28;
+    static final int TEXT_RIGHT_INSET = 32;
 
     static final String TOOLBAR_ROW_MARKER_KEY = "turboism.paletteFilter.toolbarRow";
 
@@ -135,7 +152,6 @@ final class PaletteToolbarSupport {
     private static final int FILTER_ROW_HORIZONTAL_PADDING = 4;
     private static final int FILTER_ROW_HEIGHT = FILTER_PANEL_HEIGHT + FILTER_ROW_VERTICAL_PADDING * 2;
     private static final int LOG_BUTTON_HGAP = 2;
-    private static final int CLEAR_BUTTON_RIGHT_MARGIN = 4;
     private static final float CLEAR_BUTTON_FONT_SIZE = 13f;
     private static final int LOG_LEVEL_BUTTON_COUNT = 3;
     private static final Dimension FILTER_PANEL_SIZE = new Dimension(FILTER_PANEL_WIDTH, FILTER_PANEL_HEIGHT);
@@ -171,29 +187,7 @@ final class PaletteToolbarSupport {
         filterPanel.setMinimumSize(FILTER_PANEL_SIZE);
         filterPanel.setMaximumSize(FILTER_PANEL_SIZE);
 
-        final JTextField filterField = new JTextField() {
-            @Override
-            protected void paintComponent(final Graphics graphics) {
-                super.paintComponent(graphics);
-                if (!getText().isEmpty() || isFocusOwner()) {
-                    return;
-                }
-                final Graphics2D graphics2d = (Graphics2D) graphics.create();
-                try {
-                    graphics2d.setRenderingHint(
-                            RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
-                    graphics2d.setColor(placeholderColor(TurboismThemeTokens.isDark()));
-                    graphics2d.setFont(getFont());
-                    final Insets insets = getInsets();
-                    final FontMetrics fontMetrics = graphics2d.getFontMetrics();
-                    final int textX = insets.left;
-                    final int textY = (getHeight() - fontMetrics.getHeight()) / 2 + fontMetrics.getAscent();
-                    graphics2d.drawString(placeholder, textX, textY);
-                } finally {
-                    graphics2d.dispose();
-                }
-            }
-        };
+        final FilterTextField filterField = new FilterTextField(placeholder);
         filterField.setName(FILTER_FIELD_NAME);
         filterField.setMargin(FILTER_TEXT_MARGIN);
         filterField.setToolTipText(placeholder);
@@ -253,6 +247,9 @@ final class PaletteToolbarSupport {
         clearButton.setFocusPainted(false);
         clearButton.setFont(filterField.getFont().deriveFont(Font.BOLD, CLEAR_BUTTON_FONT_SIZE));
         clearButton.setForeground(clearButtonColor(TurboismThemeTokens.isDark()));
+        clearButton.setHorizontalAlignment(SwingConstants.CENTER);
+        clearButton.setVerticalAlignment(SwingConstants.CENTER);
+        clearButton.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
         clearButton.setPreferredSize(CLEAR_BUTTON_SIZE);
         clearButton.setMinimumSize(CLEAR_BUTTON_SIZE);
         clearButton.addActionListener(event -> {
@@ -260,27 +257,16 @@ final class PaletteToolbarSupport {
             filterField.requestFocusInWindow();
         });
 
-        final JPanel fieldOverlay = new JPanel(null) {
-            @Override
-            public void doLayout() {
-                final int width = getWidth();
-                final int height = getHeight();
-                filterField.setBounds(0, 0, width, height);
-                final int buttonHeight = Math.min(CLEAR_BUTTON_HEIGHT, Math.max(0, height));
-                final int buttonX = Math.max(0, width - CLEAR_BUTTON_WIDTH - CLEAR_BUTTON_RIGHT_MARGIN);
-                final int buttonY = Math.max(0, (height - buttonHeight) / 2);
-                clearButton.setBounds(buttonX, buttonY, CLEAR_BUTTON_WIDTH, buttonHeight);
+        final FilterFieldOverlay fieldOverlay = new FilterFieldOverlay(filterField, clearButton);
+        filterField.setClearButtonShield(clearButton);
+        filterPanel.add(fieldOverlay, BorderLayout.CENTER);
+
+        final Consumer<String> syncClearVisibility = text -> {
+            final boolean visible = text != null && !text.isEmpty();
+            if (clearButton.isVisible() != visible) {
+                clearButton.setVisible(visible);
             }
         };
-        fieldOverlay.setOpaque(false);
-        fieldOverlay.setPreferredSize(FILTER_PANEL_SIZE);
-        fieldOverlay.setMinimumSize(FILTER_PANEL_SIZE);
-        fieldOverlay.setMaximumSize(FILTER_PANEL_SIZE);
-        fieldOverlay.add(filterField);
-        fieldOverlay.add(clearButton);
-        fieldOverlay.setComponentZOrder(clearButton, 0);
-        fieldOverlay.setComponentZOrder(filterField, 1);
-        filterPanel.add(fieldOverlay, BorderLayout.CENTER);
 
         filterField.getDocument().addDocumentListener(new DocumentListener() {
             @Override
@@ -299,11 +285,188 @@ final class PaletteToolbarSupport {
             }
 
             private void update() {
-                onTextChanged.accept(filterField.getText());
+                final String text = filterField.getText();
+                syncClearVisibility.accept(text);
+                onTextChanged.accept(text);
             }
         });
         filterField.setText(initialText);
-        return new FilterBox(filterPanel, filterField, clearButton);
+        syncClearVisibility.accept(filterField.getText());
+        return new FilterBox(filterPanel, filterField, clearButton, transientText -> {
+            filterField.setTransientRenderText(transientText);
+            // Overrides clear-button painting without toggling visibility to avoid AWT cursor resets.
+            fieldOverlay.setTransientClearVisible(transientText == null ? null : !transientText.isEmpty());
+        });
+    }
+
+    /**
+     * Overlays the clear button onto the filter field and renders passive mirror clear-button
+     * overrides without mutating component visibility.
+     */
+    private static final class FilterFieldOverlay extends JPanel {
+        private final FilterTextField filterField;
+        private final JButton clearButton;
+        private Boolean transientClearVisible;
+
+        FilterFieldOverlay(final FilterTextField filterField, final JButton clearButton) {
+            super(null);
+            this.filterField = filterField;
+            this.clearButton = clearButton;
+            setOpaque(false);
+            setPreferredSize(FILTER_PANEL_SIZE);
+            setMinimumSize(FILTER_PANEL_SIZE);
+            setMaximumSize(FILTER_PANEL_SIZE);
+            add(filterField);
+            add(clearButton);
+            setComponentZOrder(clearButton, 0);
+            setComponentZOrder(filterField, 1);
+        }
+
+        void setTransientClearVisible(final Boolean visible) {
+            transientClearVisible = visible;
+        }
+
+        @Override
+        public boolean isOptimizedDrawingEnabled() {
+            return false;
+        }
+
+        @Override
+        public void doLayout() {
+            final int width = getWidth();
+            final int height = getHeight();
+            filterField.setBounds(0, 0, width, height);
+            final int buttonWidth = Math.min(CLEAR_BUTTON_WIDTH, Math.max(0, width));
+            final int buttonHeight = Math.max(0, height);
+            final int buttonX = Math.max(0, width - buttonWidth);
+            clearButton.setBounds(buttonX, 0, buttonWidth, buttonHeight);
+        }
+
+        @Override
+        protected void paintChildren(final Graphics graphics) {
+            if (transientClearVisible == null) {
+                super.paintChildren(graphics);
+                return;
+            }
+            paintOverlayChild(graphics, filterField);
+            if (Boolean.TRUE.equals(transientClearVisible)) {
+                paintOverlayChild(graphics, clearButton);
+            }
+        }
+
+        private static void paintOverlayChild(final Graphics graphics, final JComponent child) {
+            if (child.getWidth() <= 0 || child.getHeight() <= 0) {
+                return;
+            }
+            final Graphics childGraphics =
+                    graphics.create(child.getX(), child.getY(), child.getWidth(), child.getHeight());
+            try {
+                child.paint(childGraphics);
+            } finally {
+                childGraphics.dispose();
+            }
+        }
+    }
+
+    /**
+     * Filter input supporting passive mirror text overrides without touching the live Swing
+     * document, caret, selection, or CJK IME composition state.
+     */
+    private static final class FilterTextField extends JTextField {
+        private final String placeholder;
+        private JButton clearButtonShield;
+        private String transientRenderText;
+        private TransientRenderField transientRenderer;
+        private javax.swing.LookAndFeel rendererLookAndFeel;
+
+        FilterTextField(final String placeholder) {
+            this.placeholder = placeholder == null ? "" : placeholder;
+        }
+
+        void setClearButtonShield(final JButton button) {
+            clearButtonShield = button;
+        }
+
+        @Override
+        public boolean contains(final int x, final int y) {
+            if (clearButtonShield != null
+                    && clearButtonShield.isVisible()
+                    && clearButtonShield.getBounds().contains(x, y)) {
+                return false;
+            }
+            return super.contains(x, y);
+        }
+
+        void setTransientRenderText(final String text) {
+            transientRenderText = text;
+        }
+
+        @Override
+        protected void paintComponent(final Graphics graphics) {
+            if (transientRenderText != null) {
+                paintTransientContent(graphics, transientRenderText);
+                return;
+            }
+            super.paintComponent(graphics);
+            if (!getText().isEmpty() || isFocusOwner()) {
+                return;
+            }
+            drawPlaceholder(graphics);
+        }
+
+        private void paintTransientContent(final Graphics graphics, final String text) {
+            final TransientRenderField renderer = ensureTransientRenderer();
+            renderer.setOpaque(isOpaque());
+            renderer.setBorder(getBorder());
+            renderer.setMargin(getMargin());
+            renderer.setFont(getFont());
+            renderer.setForeground(getForeground());
+            renderer.setBackground(getBackground());
+            renderer.setBounds(0, 0, getWidth(), getHeight());
+            if (!Objects.equals(renderer.getText(), text)) {
+                renderer.setText(text);
+            }
+            renderer.paintContent(graphics);
+            if (text.isEmpty()) {
+                drawPlaceholder(graphics);
+            }
+        }
+
+        private TransientRenderField ensureTransientRenderer() {
+            final javax.swing.LookAndFeel currentLaf = UIManager.getLookAndFeel();
+            if (transientRenderer == null) {
+                transientRenderer = new TransientRenderField();
+                transientRenderer.setFocusable(false);
+                rendererLookAndFeel = currentLaf;
+            } else if (rendererLookAndFeel != currentLaf) {
+                transientRenderer.updateUI();
+                rendererLookAndFeel = currentLaf;
+            }
+            return transientRenderer;
+        }
+
+        private void drawPlaceholder(final Graphics graphics) {
+            final Graphics2D graphics2d = (Graphics2D) graphics.create();
+            try {
+                graphics2d.setRenderingHint(
+                        RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
+                graphics2d.setColor(placeholderColor(TurboismThemeTokens.isDark()));
+                graphics2d.setFont(getFont());
+                final Insets insets = getInsets();
+                final FontMetrics fontMetrics = graphics2d.getFontMetrics();
+                final int textX = insets.left;
+                final int textY = (getHeight() - fontMetrics.getHeight()) / 2 + fontMetrics.getAscent();
+                graphics2d.drawString(placeholder, textX, textY);
+            } finally {
+                graphics2d.dispose();
+            }
+        }
+
+        private static final class TransientRenderField extends JTextField {
+            void paintContent(final Graphics graphics) {
+                super.paintComponent(graphics);
+            }
+        }
     }
 
     /** Places the contribution in a dedicated row above the host toolbar to prevent icon overlap. */
@@ -344,11 +507,23 @@ final class PaletteToolbarSupport {
             final Container toolbar,
             final PaletteFilterRegistry.PaletteFilterContribution contribution,
             final Consumer<String> onTextChanged) {
+        ensureFilterBox(null, state, toolbar, contribution, onTextChanged);
+    }
+
+    static void ensureFilterBox(
+            final PaletteFilterHostOperations host,
+            final PaletteFilterState state,
+            final Container toolbar,
+            final PaletteFilterRegistry.PaletteFilterContribution contribution,
+            final Consumer<String> onTextChanged) {
         if (state.filterBox != null && state.toolbarPlacement != null && state.toolbarPlacement.isCurrent()) {
             return;
         }
         detachFilterBox(state);
         state.filterBox = createFilterBox(contribution.placeholderKey(), state.filterText, text -> {
+            if (host != null && host.isApplyingViewState()) {
+                return;
+            }
             state.filterText = PaletteFilterHostOperations.normalize(text);
             onTextChanged.accept(text);
         });

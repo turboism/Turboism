@@ -172,6 +172,9 @@ public final class RuntimeExportPreflightEngine {
                     : sourceSnapshotId;
 
             final ModelIndex index = ModelIndex.capture(model, checkCancelled);
+            final RuntimeAnimationExportSettings animSettings = effectiveAnimationSettings(opts);
+            final List<SceneIndex> sceneIndices =
+                    captureSceneIndices(boundedScenes, index, opts, animSettings, checkCancelled);
             final IssueCollector collector = new IssueCollector(opts.maxFindings());
             final List<RuntimeExportPreflightStageSummary> stageSummaries = new ArrayList<>();
 
@@ -200,14 +203,25 @@ public final class RuntimeExportPreflightEngine {
                                         collector,
                                         checkCancelled);
                             case TEXTURES -> runTexturesStage(model, opts, collector, checkCancelled);
-                            case MOTION3 -> runMotion3Stage(index, boundedScenes, opts, collector, checkCancelled);
+                            case MOTION3 -> runMotion3Stage(sceneIndices, animSettings, collector, checkCancelled);
                             case EXP3 ->
                                 runExp3Stage(
-                                        model, index, boundedScenes, expressionPose, opts, collector, checkCancelled);
-                            case POSE3 -> runPose3Stage(model, index, expressionPose, opts, collector, checkCancelled);
+                                        model,
+                                        index,
+                                        boundedScenes,
+                                        sceneIndices,
+                                        expressionPose,
+                                        opts,
+                                        animSettings,
+                                        collector,
+                                        checkCancelled);
+                            case POSE3 ->
+                                runPose3Stage(
+                                        model, index, expressionPose, opts, animSettings, collector, checkCancelled);
                             case USERDATA3 ->
-                                runUserData3Stage(model, index, boundedScenes, opts, collector, checkCancelled);
-                            case FADE -> runFadeStage(index, boundedScenes, opts, collector, checkCancelled);
+                                runUserData3Stage(
+                                        model, index, boundedScenes, opts, animSettings, collector, checkCancelled);
+                            case FADE -> runFadeStage(index, sceneIndices, animSettings, collector, checkCancelled);
                             case CDI3 -> runCdi3Stage(model, index, hostVersion, opts, collector, checkCancelled);
                             case MODEL3 -> runModel3Stage(model, index, owHitAreas, opts, collector, checkCancelled);
                             case PHYSICS3 ->
@@ -588,17 +602,16 @@ public final class RuntimeExportPreflightEngine {
     // ---- Stage 3: motion3 ---------------------------------------------------
 
     private static StageOutcome runMotion3Stage(
-            final ModelIndex index,
-            final List<AnimationScene> scenes,
-            final RuntimeExportPreflightOptions opts,
+            final List<SceneIndex> sceneIndices,
+            final RuntimeAnimationExportSettings animSettings,
             final IssueCollector collector,
             final BooleanSupplier cancelled) {
-        if (scenes.isEmpty()) {
+        if (sceneIndices.isEmpty()) {
             return StageOutcome.skipped("No animation scenes available for motion3 validation.");
         }
-        final RuntimeAnimationExportSettings animSettings = effectiveAnimationSettings(opts);
-        for (final AnimationScene scene : scenes) {
+        for (final SceneIndex sceneIndex : sceneIndices) {
             throwIfCancelled(cancelled);
+            final AnimationScene scene = sceneIndex.scene;
             final String sceneId = scene.guid() == null ? "" : scene.guid();
             final String sceneName = scene.name() == null ? sceneId : scene.name();
             final double fps = scene.framesPerSecond();
@@ -631,12 +644,15 @@ public final class RuntimeExportPreflightEngine {
                         List.of(sceneId));
             }
 
-            validateTracksRecursive(scene, scene.tracks(), index, collector, cancelled);
+            for (final RuntimeExportPreflightIssue finding : sceneIndex.motion3Findings) {
+                throwIfCancelled(cancelled);
+                collector.add(finding);
+            }
 
             if (!sceneHasFatalTiming) {
                 try {
-                    final String json = RuntimeAnimationExporter.exportMotion3Json(scene, animSettings);
-                    RuntimeAnimationExporter.validate(RuntimeAnimationAssetKind.MOTION3, json);
+                    RuntimeAnimationExporter.validateMotion3Preflight(
+                            scene, sceneIndex.exportableAttributes, sceneIndex.trackUserDataEvents, animSettings);
                 } catch (RuntimeException failure) {
                     collector.add(
                             RuntimeExportPreflightStage.MOTION3,
@@ -652,136 +668,7 @@ public final class RuntimeExportPreflightEngine {
                 }
             }
         }
-        return StageOutcome.ran("Checked " + scenes.size() + " animation scene(s) for motion3.");
-    }
-
-    private static void validateTracksRecursive(
-            final AnimationScene scene,
-            final List<AnimationTrack> tracks,
-            final ModelIndex index,
-            final IssueCollector collector,
-            final BooleanSupplier cancelled) {
-        if (tracks == null) {
-            return;
-        }
-        final String sceneId = scene.guid() == null ? "" : scene.guid();
-        for (final AnimationTrack track : tracks) {
-            throwIfCancelled(cancelled);
-            if (track == null) {
-                continue;
-            }
-            final List<AnimationAttribute> attributes = safeList(track::attributes);
-            for (final AnimationAttribute attr : attributes) {
-                throwIfCancelled(cancelled);
-                if (attr == null) {
-                    continue;
-                }
-                if (attr.parameterId().isPresent()) {
-                    final String paramId = attr.parameterId().orElseThrow().value();
-                    if (!index.parameterIds.contains(paramId)) {
-                        collector.add(
-                                RuntimeExportPreflightStage.MOTION3,
-                                paramId,
-                                "parameter",
-                                attr.name(),
-                                "MOTION3_UNRESOLVED_PARAMETER_REF",
-                                RuntimeExportPreflightSeverity.ERROR,
-                                "Animation scene '" + scene.name() + "' references unknown parameter '" + paramId
-                                        + "'.",
-                                "Create parameter '" + paramId + "' on the model or remove its animation curve.",
-                                List.of(sceneId, paramId));
-                    }
-                }
-                if (attr.partId().isPresent()) {
-                    final String partId = attr.partId().orElseThrow().value();
-                    if (!index.partIds.contains(partId)) {
-                        collector.add(
-                                RuntimeExportPreflightStage.MOTION3,
-                                partId,
-                                "part",
-                                attr.name(),
-                                "MOTION3_UNRESOLVED_PART_REF",
-                                RuntimeExportPreflightSeverity.ERROR,
-                                "Animation scene '" + scene.name() + "' references unknown part '" + partId + "'.",
-                                "Create part '" + partId + "' on the model or remove its PartOpacity curve.",
-                                List.of(sceneId, partId));
-                    }
-                }
-                if (attr.kind() == AnimationAttributeKind.FLOAT || attr.kind() == AnimationAttributeKind.INTEGER) {
-                    validateAttributeCurve(scene, attr, collector, cancelled);
-                }
-            }
-            validateTracksRecursive(scene, safeList(track::children), index, collector, cancelled);
-        }
-    }
-
-    private static void validateAttributeCurve(
-            final AnimationScene scene,
-            final AnimationAttribute attr,
-            final IssueCollector collector,
-            final BooleanSupplier cancelled) {
-        final List<AnimationKeyframe> keys = safeList(attr::keyframes);
-        final String targetId = attr.parameterId()
-                .map(ParameterId::value)
-                .orElseGet(() -> attr.partId().map(p -> p.value()).orElse(attr.id()));
-        final Set<Integer> seenFrames = new HashSet<>();
-        for (final AnimationKeyframe key : keys) {
-            throwIfCancelled(cancelled);
-            if (!seenFrames.add(key.frame())) {
-                collector.add(
-                        RuntimeExportPreflightStage.MOTION3,
-                        targetId,
-                        attr.parameterId().isPresent() ? "parameter" : "animation_attribute",
-                        attr.name(),
-                        "MOTION3_CURVE_DUPLICATE_FRAME",
-                        RuntimeExportPreflightSeverity.ERROR,
-                        "Curve '" + targetId + "' in scene '" + scene.name() + "' has duplicate keyframe at frame "
-                                + key.frame() + ".",
-                        "Deduplicate keyframes at frame " + key.frame() + " on curve '" + targetId + "'.",
-                        List.of(scene.guid() == null ? "" : scene.guid(), targetId));
-            }
-            if (key.value().isPresent() && !Double.isFinite(key.value().getAsDouble())) {
-                collector.add(
-                        RuntimeExportPreflightStage.MOTION3,
-                        targetId,
-                        attr.parameterId().isPresent() ? "parameter" : "animation_attribute",
-                        attr.name(),
-                        "MOTION3_CURVE_UNEXPRESSIBLE",
-                        RuntimeExportPreflightSeverity.ERROR,
-                        "Curve '" + targetId + "' in scene '" + scene.name()
-                                + "' has non-finite keyframe value at frame " + key.frame() + ".",
-                        "Replace the non-finite keyframe value on curve '" + targetId + "'.",
-                        List.of(targetId));
-            }
-            validateBezierHandle(scene, attr, targetId, key.inHandle(), "in", collector);
-            validateBezierHandle(scene, attr, targetId, key.outHandle(), "out", collector);
-        }
-    }
-
-    private static void validateBezierHandle(
-            final AnimationScene scene,
-            final AnimationAttribute attr,
-            final String targetId,
-            final Optional<AnimationBezierHandle> handleOpt,
-            final String side,
-            final IssueCollector collector) {
-        if (handleOpt.isEmpty()) {
-            return;
-        }
-        final AnimationBezierHandle handle = handleOpt.orElseThrow();
-        if (!Double.isFinite(handle.frame()) || !Double.isFinite(handle.value())) {
-            collector.add(
-                    RuntimeExportPreflightStage.MOTION3,
-                    targetId,
-                    attr.parameterId().isPresent() ? "parameter" : "animation_attribute",
-                    attr.name(),
-                    "MOTION3_CURVE_UNEXPRESSIBLE",
-                    RuntimeExportPreflightSeverity.ERROR,
-                    "Curve '" + targetId + "' in scene '" + scene.name() + "' has non-finite " + side
-                            + " bezier handle.",
-                    "Reset or adjust the bezier handle on curve '" + targetId + "'.",
-                    List.of(targetId));
-        }
+        return StageOutcome.ran("Checked " + sceneIndices.size() + " animation scene(s) for motion3.");
     }
 
     // ---- Stage 4: exp3 ------------------------------------------------------
@@ -790,14 +677,15 @@ public final class RuntimeExportPreflightEngine {
             final CubismModel model,
             final ModelIndex index,
             final List<AnimationScene> scenes,
+            final List<SceneIndex> sceneIndices,
             final NativeExpressionPoseService expressionPose,
             final RuntimeExportPreflightOptions opts,
+            final RuntimeAnimationExportSettings animSettings,
             final IssueCollector collector,
             final BooleanSupplier cancelled) {
         if (!opts.includeExpressions()) {
             return StageOutcome.skipped("Expression checks disabled by options.");
         }
-        final RuntimeAnimationExportSettings animSettings = effectiveAnimationSettings(opts);
         int checkedCount = 0;
 
         // 1. Explicit expression parameters in options
@@ -834,13 +722,16 @@ public final class RuntimeExportPreflightEngine {
             }
         }
 
-        // 3. Schema check via RuntimeAnimationExporter when explicit expression params or scenes exist
+        // 3. Structured schema check via RuntimeAnimationExporter when explicit expression params or scenes exist
         if (!animSettings.expressionParameters().isEmpty() || !scenes.isEmpty()) {
             try {
-                final String json = !animSettings.expressionParameters().isEmpty()
-                        ? RuntimeAnimationExporter.exportExp3Json(model, animSettings)
-                        : RuntimeAnimationExporter.exportExp3Json(scenes.get(0), animSettings);
-                RuntimeAnimationExporter.validate(RuntimeAnimationAssetKind.EXP3, json);
+                if (!animSettings.expressionParameters().isEmpty()) {
+                    RuntimeAnimationExporter.validateExp3Preflight(index.parameters, animSettings);
+                } else {
+                    final SceneIndex firstScene = sceneIndices.get(0);
+                    RuntimeAnimationExporter.validateExp3Preflight(
+                            firstScene.scene, firstScene.exportableAttributes, animSettings);
+                }
             } catch (RuntimeException failure) {
                 collector.add(
                         RuntimeExportPreflightStage.EXP3,
@@ -914,12 +805,12 @@ public final class RuntimeExportPreflightEngine {
             final ModelIndex index,
             final NativeExpressionPoseService expressionPose,
             final RuntimeExportPreflightOptions opts,
+            final RuntimeAnimationExportSettings animSettings,
             final IssueCollector collector,
             final BooleanSupplier cancelled) {
         if (!opts.includePose()) {
             return StageOutcome.skipped("Pose checks disabled by options.");
         }
-        final RuntimeAnimationExportSettings animSettings = effectiveAnimationSettings(opts);
         final List<List<RuntimeAnimationExportSettings.PosePart>> groupsToCheck = new ArrayList<>();
         groupsToCheck.addAll(animSettings.poseGroups());
 
@@ -1010,8 +901,7 @@ public final class RuntimeExportPreflightEngine {
                     List.of(),
                     groupsToCheck,
                     List.of());
-            final String json = RuntimeAnimationExporter.exportPose3Json(model, poseSettings);
-            RuntimeAnimationExporter.validate(RuntimeAnimationAssetKind.POSE3, json);
+            RuntimeAnimationExporter.validatePose3Preflight(index.parts, poseSettings);
         } catch (RuntimeException failure) {
             collector.add(
                     RuntimeExportPreflightStage.POSE3,
@@ -1035,12 +925,12 @@ public final class RuntimeExportPreflightEngine {
             final ModelIndex index,
             final List<AnimationScene> scenes,
             final RuntimeExportPreflightOptions opts,
+            final RuntimeAnimationExportSettings animSettings,
             final IssueCollector collector,
             final BooleanSupplier cancelled) {
         if (!opts.includeUserData()) {
             return StageOutcome.skipped("UserData checks disabled by options.");
         }
-        final RuntimeAnimationExportSettings animSettings = effectiveAnimationSettings(opts);
         int checked = 0;
 
         for (final RuntimeAnimationExportSettings.UserDataEntry entry : animSettings.userData()) {
@@ -1080,8 +970,7 @@ public final class RuntimeExportPreflightEngine {
         final AnimationScene firstScene = scenes.isEmpty() ? null : scenes.get(0);
         if (checked > 0 || firstScene != null) {
             try {
-                final String json = RuntimeAnimationExporter.exportUserData3Json(firstScene, model, animSettings);
-                RuntimeAnimationExporter.validate(RuntimeAnimationAssetKind.USERDATA3, json);
+                RuntimeAnimationExporter.validateUserData3Preflight(firstScene, index.drawables, animSettings);
             } catch (RuntimeException failure) {
                 collector.add(
                         RuntimeExportPreflightStage.USERDATA3,
@@ -1103,11 +992,10 @@ public final class RuntimeExportPreflightEngine {
 
     private static StageOutcome runFadeStage(
             final ModelIndex index,
-            final List<AnimationScene> scenes,
-            final RuntimeExportPreflightOptions opts,
+            final List<SceneIndex> sceneIndices,
+            final RuntimeAnimationExportSettings animSettings,
             final IssueCollector collector,
             final BooleanSupplier cancelled) {
-        final RuntimeAnimationExportSettings animSettings = effectiveAnimationSettings(opts);
         int checked = 0;
 
         for (final Map.Entry<String, Double> entry :
@@ -1123,15 +1011,15 @@ public final class RuntimeExportPreflightEngine {
             validateFadeParam(entry.getKey(), entry.getValue(), "fadeOutTime", index, collector);
         }
 
-        if (!scenes.isEmpty()) {
-            for (final AnimationScene scene : scenes) {
+        if (!sceneIndices.isEmpty()) {
+            for (final SceneIndex sceneIndex : sceneIndices) {
                 throwIfCancelled(cancelled);
+                final AnimationScene scene = sceneIndex.scene;
                 if (!Double.isFinite(scene.framesPerSecond()) || scene.framesPerSecond() <= 0.0) {
                     continue;
                 }
                 try {
-                    final String json = RuntimeAnimationExporter.exportFadeJson(scene, animSettings);
-                    RuntimeAnimationExporter.validate(RuntimeAnimationAssetKind.FADE, json);
+                    RuntimeAnimationExporter.validateFadePreflight(sceneIndex.exportableAttributes, animSettings);
                 } catch (RuntimeException failure) {
                     collector.add(
                             RuntimeExportPreflightStage.FADE,
@@ -1146,7 +1034,7 @@ public final class RuntimeExportPreflightEngine {
                             List.of(scene.guid() == null ? "" : scene.guid()));
                 }
             }
-            return StageOutcome.ran("Checked fade settings across " + scenes.size() + " scene(s).");
+            return StageOutcome.ran("Checked fade settings across " + sceneIndices.size() + " scene(s).");
         }
         if (checked == 0) {
             return StageOutcome.skipped("No animation scenes or parameter fade overrides configured.");
@@ -1669,6 +1557,44 @@ public final class RuntimeExportPreflightEngine {
         }
     }
 
+    private static <K, V> Map<K, V> safeMap(final java.util.function.Supplier<Map<K, V>> supplier) {
+        try {
+            final Map<K, V> result = supplier.get();
+            return result == null ? Map.of() : result;
+        } catch (UnsupportedOperationException ignored) {
+            return Map.of();
+        }
+    }
+
+    private static List<SceneIndex> captureSceneIndices(
+            final List<AnimationScene> boundedScenes,
+            final ModelIndex modelIndex,
+            final RuntimeExportPreflightOptions opts,
+            final RuntimeAnimationExportSettings animSettings,
+            final BooleanSupplier cancelled) {
+        if (boundedScenes.isEmpty()) {
+            return List.of();
+        }
+        final boolean needMotion3 = opts.includesStage(RuntimeExportPreflightStage.MOTION3);
+        final boolean needFade = opts.includesStage(RuntimeExportPreflightStage.FADE);
+        final boolean needExp3Scene = opts.includesStage(RuntimeExportPreflightStage.EXP3)
+                && opts.includeExpressions()
+                && animSettings.expressionParameters().isEmpty();
+        if (!needMotion3 && !needFade && !needExp3Scene) {
+            return List.of();
+        }
+        final List<AnimationScene> scenesToIndex =
+                (needMotion3 || needFade) ? boundedScenes : List.of(boundedScenes.get(0));
+        final boolean collectTrackUserData =
+                needMotion3 && animSettings.motionUserData().isEmpty();
+        final List<SceneIndex> result = new ArrayList<>(scenesToIndex.size());
+        for (final AnimationScene scene : scenesToIndex) {
+            throwIfCancelled(cancelled);
+            result.add(SceneIndex.capture(scene, modelIndex, collectTrackUserData, needMotion3, cancelled));
+        }
+        return List.copyOf(result);
+    }
+
     private static String safeModelName(final CubismModel model) {
         try {
             final String name = model.name();
@@ -1796,6 +1722,244 @@ public final class RuntimeExportPreflightEngine {
         }
     }
 
+    private static final class SceneIndex {
+        final AnimationScene scene;
+        final List<RuntimeAnimationExporter.ExportableAttribute> exportableAttributes;
+        final List<Map.Entry<Integer, String>> trackUserDataEvents;
+        final List<RuntimeExportPreflightIssue> motion3Findings;
+
+        private SceneIndex(
+                final AnimationScene scene,
+                final List<RuntimeAnimationExporter.ExportableAttribute> exportableAttributes,
+                final List<Map.Entry<Integer, String>> trackUserDataEvents,
+                final List<RuntimeExportPreflightIssue> motion3Findings) {
+            this.scene = scene;
+            this.exportableAttributes = exportableAttributes;
+            this.trackUserDataEvents = trackUserDataEvents;
+            this.motion3Findings = motion3Findings;
+        }
+
+        static SceneIndex capture(
+                final AnimationScene scene,
+                final ModelIndex modelIndex,
+                final boolean collectTrackUserData,
+                final boolean collectMotion3Findings,
+                final BooleanSupplier cancelled) {
+            final List<RuntimeAnimationExporter.ExportableAttribute> exportableAttributes = new ArrayList<>();
+            final List<Map.Entry<Integer, String>> trackUserDataEvents =
+                    collectTrackUserData ? new ArrayList<>() : List.of();
+            final List<RuntimeExportPreflightIssue> motion3Findings =
+                    collectMotion3Findings ? new ArrayList<>() : List.of();
+            final String sceneId = scene.guid() == null ? "" : scene.guid();
+            visitTracks(
+                    scene,
+                    sceneId,
+                    safeList(scene::tracks),
+                    true,
+                    modelIndex,
+                    collectTrackUserData ? trackUserDataEvents : null,
+                    collectMotion3Findings ? motion3Findings : null,
+                    exportableAttributes,
+                    cancelled);
+            if (collectTrackUserData && trackUserDataEvents.size() > 1) {
+                trackUserDataEvents.sort(Map.Entry.comparingByKey());
+            }
+            return new SceneIndex(
+                    scene,
+                    List.copyOf(exportableAttributes),
+                    collectTrackUserData ? List.copyOf(trackUserDataEvents) : List.of(),
+                    collectMotion3Findings ? List.copyOf(motion3Findings) : List.of());
+        }
+
+        private static void visitTracks(
+                final AnimationScene scene,
+                final String sceneId,
+                final List<AnimationTrack> tracks,
+                final boolean ancestorExportable,
+                final ModelIndex modelIndex,
+                final List<Map.Entry<Integer, String>> trackUserDataEvents,
+                final List<RuntimeExportPreflightIssue> motion3Findings,
+                final List<RuntimeAnimationExporter.ExportableAttribute> exportableAttributes,
+                final BooleanSupplier cancelled) {
+            if (tracks == null) {
+                return;
+            }
+            for (final AnimationTrack track : tracks) {
+                throwIfCancelled(cancelled);
+                if (track == null) {
+                    continue;
+                }
+                final boolean trackExportable = ancestorExportable && track.visible() && !track.muted();
+                final int trackStartFrame = trackExportable ? track.startFrame() : 0;
+                if (trackExportable && trackUserDataEvents != null) {
+                    for (final Map.Entry<Integer, String> entry :
+                            safeMap(track::userDataEvents).entrySet()) {
+                        trackUserDataEvents.add(Map.entry(entry.getKey() + trackStartFrame, entry.getValue()));
+                    }
+                }
+                final List<AnimationAttribute> attributes = safeList(track::attributes);
+                for (final AnimationAttribute attr : attributes) {
+                    throwIfCancelled(cancelled);
+                    if (attr == null) {
+                        continue;
+                    }
+                    final boolean scalarKind = attr.kind() == AnimationAttributeKind.FLOAT
+                            || attr.kind() == AnimationAttributeKind.INTEGER;
+                    List<AnimationKeyframe> capturedKeyframes = null;
+                    if (motion3Findings != null) {
+                        if (attr.parameterId().isPresent()) {
+                            final String paramId =
+                                    attr.parameterId().orElseThrow().value();
+                            if (!modelIndex.parameterIds.contains(paramId)) {
+                                motion3Findings.add(new RuntimeExportPreflightIssue(
+                                        RuntimeExportPreflightStage.MOTION3,
+                                        paramId,
+                                        "parameter",
+                                        attr.name(),
+                                        "MOTION3_UNRESOLVED_PARAMETER_REF",
+                                        RuntimeExportPreflightSeverity.ERROR,
+                                        "Animation scene '" + scene.name() + "' references unknown parameter '"
+                                                + paramId + "'.",
+                                        "Create parameter '" + paramId
+                                                + "' on the model or remove its animation curve.",
+                                        List.of(sceneId, paramId)));
+                            }
+                        }
+                        if (attr.partId().isPresent()) {
+                            final String partId = attr.partId().orElseThrow().value();
+                            if (!modelIndex.partIds.contains(partId)) {
+                                motion3Findings.add(new RuntimeExportPreflightIssue(
+                                        RuntimeExportPreflightStage.MOTION3,
+                                        partId,
+                                        "part",
+                                        attr.name(),
+                                        "MOTION3_UNRESOLVED_PART_REF",
+                                        RuntimeExportPreflightSeverity.ERROR,
+                                        "Animation scene '" + scene.name() + "' references unknown part '" + partId
+                                                + "'.",
+                                        "Create part '" + partId + "' on the model or remove its PartOpacity curve.",
+                                        List.of(sceneId, partId)));
+                            }
+                        }
+                        if (scalarKind) {
+                            capturedKeyframes = safeList(attr::keyframes);
+                            validateAttributeCurve(scene, sceneId, attr, capturedKeyframes, motion3Findings, cancelled);
+                        }
+                    }
+                    if (trackExportable && attr.active()) {
+                        exportableAttributes.add(new RuntimeAnimationExporter.ExportableAttribute(
+                                attr, trackStartFrame, capturedKeyframes));
+                    }
+                }
+                visitTracks(
+                        scene,
+                        sceneId,
+                        safeList(track::children),
+                        trackExportable,
+                        modelIndex,
+                        trackUserDataEvents,
+                        motion3Findings,
+                        exportableAttributes,
+                        cancelled);
+            }
+        }
+
+        private static void validateAttributeCurve(
+                final AnimationScene scene,
+                final String sceneId,
+                final AnimationAttribute attr,
+                final List<AnimationKeyframe> keys,
+                final List<RuntimeExportPreflightIssue> findings,
+                final BooleanSupplier cancelled) {
+            if (keys.isEmpty()) {
+                return;
+            }
+            final String targetId = attr.parameterId()
+                    .map(ParameterId::value)
+                    .orElseGet(() -> attr.partId().map(p -> p.value()).orElse(attr.id()));
+            final String objectKind = attr.parameterId().isPresent() ? "parameter" : "animation_attribute";
+            Set<Integer> seenFrames = null;
+            int prevFrame = Integer.MIN_VALUE;
+            boolean hasPrev = false;
+            for (int i = 0; i < keys.size(); i++) {
+                throwIfCancelled(cancelled);
+                final AnimationKeyframe key = keys.get(i);
+                final int frame = key.frame();
+                final boolean duplicate;
+                if (seenFrames != null) {
+                    duplicate = !seenFrames.add(frame);
+                } else if (!hasPrev || frame > prevFrame) {
+                    prevFrame = frame;
+                    hasPrev = true;
+                    duplicate = false;
+                } else if (frame == prevFrame) {
+                    duplicate = true;
+                } else {
+                    seenFrames = new HashSet<>(keys.size());
+                    for (int j = 0; j < i; j++) {
+                        seenFrames.add(keys.get(j).frame());
+                    }
+                    duplicate = !seenFrames.add(frame);
+                }
+                if (duplicate) {
+                    findings.add(new RuntimeExportPreflightIssue(
+                            RuntimeExportPreflightStage.MOTION3,
+                            targetId,
+                            objectKind,
+                            attr.name(),
+                            "MOTION3_CURVE_DUPLICATE_FRAME",
+                            RuntimeExportPreflightSeverity.ERROR,
+                            "Curve '" + targetId + "' in scene '" + scene.name() + "' has duplicate keyframe at frame "
+                                    + frame + ".",
+                            "Deduplicate keyframes at frame " + frame + " on curve '" + targetId + "'.",
+                            List.of(sceneId, targetId)));
+                }
+                if (key.value().isPresent() && !Double.isFinite(key.value().getAsDouble())) {
+                    findings.add(new RuntimeExportPreflightIssue(
+                            RuntimeExportPreflightStage.MOTION3,
+                            targetId,
+                            objectKind,
+                            attr.name(),
+                            "MOTION3_CURVE_UNEXPRESSIBLE",
+                            RuntimeExportPreflightSeverity.ERROR,
+                            "Curve '" + targetId + "' in scene '" + scene.name()
+                                    + "' has non-finite keyframe value at frame " + frame + ".",
+                            "Replace the non-finite keyframe value on curve '" + targetId + "'.",
+                            List.of(targetId)));
+                }
+                validateBezierHandle(scene, attr, targetId, objectKind, key.inHandle(), "in", findings);
+                validateBezierHandle(scene, attr, targetId, objectKind, key.outHandle(), "out", findings);
+            }
+        }
+
+        private static void validateBezierHandle(
+                final AnimationScene scene,
+                final AnimationAttribute attr,
+                final String targetId,
+                final String objectKind,
+                final Optional<AnimationBezierHandle> handleOpt,
+                final String side,
+                final List<RuntimeExportPreflightIssue> findings) {
+            if (handleOpt.isEmpty()) {
+                return;
+            }
+            final AnimationBezierHandle handle = handleOpt.orElseThrow();
+            if (!Double.isFinite(handle.frame()) || !Double.isFinite(handle.value())) {
+                findings.add(new RuntimeExportPreflightIssue(
+                        RuntimeExportPreflightStage.MOTION3,
+                        targetId,
+                        objectKind,
+                        attr.name(),
+                        "MOTION3_CURVE_UNEXPRESSIBLE",
+                        RuntimeExportPreflightSeverity.ERROR,
+                        "Curve '" + targetId + "' in scene '" + scene.name() + "' has non-finite " + side
+                                + " bezier handle.",
+                        "Reset or adjust the bezier handle on curve '" + targetId + "'.",
+                        List.of(targetId)));
+            }
+        }
+    }
+
     private static final class IssueCollector {
         private final int maxFindings;
         private final List<RuntimeExportPreflightIssue> retained = new ArrayList<>();
@@ -1810,6 +1974,27 @@ public final class RuntimeExportPreflightEngine {
             this.maxFindings = maxFindings;
             for (final RuntimeExportPreflightStage stage : RuntimeExportPreflightStage.values()) {
                 stageCounts.put(stage, new int[3]);
+            }
+        }
+
+        void add(final RuntimeExportPreflightIssue issue) {
+            totalIssues++;
+            final int[] counts = stageCounts.get(issue.stage());
+            switch (issue.severity()) {
+                case ERROR -> {
+                    totalErrors++;
+                    counts[0]++;
+                }
+                case WARNING -> {
+                    totalWarnings++;
+                    counts[1]++;
+                }
+                case INFO -> counts[2]++;
+            }
+            if (retained.size() < maxFindings) {
+                retained.add(issue);
+            } else {
+                truncated = true;
             }
         }
 

@@ -848,6 +848,23 @@ public final class AcpChatController implements AutoCloseable, AcpListener {
                 ui(() -> view.showFailure(failureKey));
                 return;
             }
+            if (AgentCatalog.CUSTOM_AGENT_ID.equals(settings.agentId())) {
+                final String customCommand = settings.customCommand();
+                if (customCommand == null || customCommand.isBlank()) {
+                    ui(() -> view.showFailure("status.agent-custom-missing"));
+                    return;
+                }
+                if (!settings.isCustomCommandApproved(customCommand)) {
+                    if (!view.confirmCustomCommand(customCommand)) {
+                        context.logger()
+                                .warn(
+                                        "ACP connection: blocked unapproved custom agent command pending user confirmation");
+                        ui(() -> view.showFailure("status.agent-custom-unconfirmed"));
+                        return;
+                    }
+                    settings.approveCustomCommand(customCommand);
+                }
+            }
             launchSpec = spec;
             activeHarnessId = settings.agentId();
             final String nextAgent = conversationLabel(activeHarnessId, spec);
@@ -3044,6 +3061,17 @@ public final class AcpChatController implements AutoCloseable, AcpListener {
          */
         default AcpQuestion.Response requestQuestion(final AcpQuestion.Request request) {
             return AcpQuestion.Response.CANCELLED;
+        }
+
+        /**
+         * Requests explicit user confirmation before launching an unapproved or externally modified
+         * custom agent command. Defaults to {@code false} (fail-closed).
+         *
+         * @param command the custom agent command line awaiting user confirmation
+         * @return {@code true} if the user approves launching the command
+         */
+        default boolean confirmCustomCommand(final String command) {
+            return false;
         }
     }
 }

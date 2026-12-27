@@ -296,7 +296,23 @@ public final class EditorCommandExtendedVerificationManifest {
             "cubism.editor-command.extended.convert-id-model.instance",
             "cubism.editor-command.extended.model-source.get-texture-manager",
             "cubism.editor-command.extended.texture-manager.get-texture-atlases",
-            "cubism.editor-command.extended.texture-atlas.class");
+            "cubism.editor-command.extended.texture-atlas.class",
+            "cubism.editor-command.extended.id-converter.engine.instance",
+            "cubism.editor-command.extended.id-converter.engine.convert-parameter-id",
+            "cubism.editor-command.extended.id-converter.engine.convert-part-id",
+            "cubism.editor-command.extended.model-source.get-all-parts",
+            "cubism.editor-command.extended.parameter.set-id",
+            "cubism.editor-command.extended.parameter-id.ctor",
+            "cubism.editor-command.extended.part.get-id",
+            "cubism.editor-command.extended.part.set-id",
+            "cubism.editor-command.extended.part-id.ctor",
+            "cubism.editor-command.extended.app-ctrl.show-viewer",
+            "cubism.editor-command.extended.view-context.form-animation-view",
+            "cubism.editor-command.extended.controllable.get-guid",
+            "cubism.editor-command.extended.model.get-object",
+            "cubism.editor-command.extended.controllable-instance.get-current-keyform",
+            "cubism.editor-command.extended.controllable-instance.get-calculated-form",
+            "cubism.editor-command.extended.form.interpolate");
     /** Version-gated selector aliases for AutoYure (Cubism 5.1.00+). */
     public static final Set<String> AUTO_YURE_ALIASES = Set.of(
             "cubism.editor-command.extended.auto-yure-config",

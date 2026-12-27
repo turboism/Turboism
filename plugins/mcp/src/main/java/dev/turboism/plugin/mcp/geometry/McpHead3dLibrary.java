@@ -5,6 +5,8 @@ import static dev.turboism.plugin.mcp.support.McpSchemas.*;
 import dev.turboism.plugin.mcp.domain.McpFileGrantDomain;
 import dev.turboism.plugin.mcp.domain.McpToolCatalog;
 import dev.turboism.plugin.mcp.support.McpOperationEffect;
+import dev.turboism.plugin.mcp.support.McpVersionMatrix;
+import dev.turboism.plugin.mcp.support.McpVersionSupport;
 import dev.turboism.plugin.mcp.support.McpWriteResults;
 import dev.turboism.plugin.mcp.transport.McpExecutionAffinity;
 import dev.turboism.plugin.mcp.transport.McpExecutionBridge;
@@ -81,11 +83,23 @@ public final class McpHead3dLibrary {
         if (execution == null) {
             return McpToolCatalog.empty();
         }
+        final String capabilityId = "cubism.editor-ui.file-commands";
+        final List<String> versions = McpVersionMatrix.capability(capabilityId);
         return McpToolCatalog.of(List.of(McpRegisteredTool.typed(
                 loadDefinition(),
                 McpOperationEffect.EXTERNAL_SIDE_EFFECT,
                 McpExecutionAffinity.DIRECT,
                 false,
+                McpVersionSupport.exact(
+                        capabilityId,
+                        versions,
+                        List.of(McpVersionSupport.OperationSupport.available(
+                                "load",
+                                McpOperationEffect.EXTERNAL_SIDE_EFFECT,
+                                false,
+                                McpVersionSupport.UndoVerification.NOT_APPLICABLE,
+                                versions,
+                                "Loads a user-authorized 3D head reference mesh into the MCP session"))),
                 execution,
                 this::load)));
     }

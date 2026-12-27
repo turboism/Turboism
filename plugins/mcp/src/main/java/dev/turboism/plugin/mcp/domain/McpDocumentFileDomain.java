@@ -1,6 +1,7 @@
 package dev.turboism.plugin.mcp.domain;
 
 import dev.turboism.plugin.mcp.support.McpOperationEffect;
+import dev.turboism.plugin.mcp.support.McpVersionMatrix;
 import dev.turboism.plugin.mcp.support.McpVersionSupport;
 import dev.turboism.plugin.mcp.support.McpWriteResults;
 import dev.turboism.plugin.mcp.transport.McpExecutionAffinity;
@@ -114,11 +115,23 @@ public final class McpDocumentFileDomain {
                 SAVE_AS_EXTENSIONS,
                 "authorized_save_as",
                 "Typed WRITE grant Save As for modeling (.cmo3) or animation (.can3) documents; no persistence/reopen proof.");
+        final String fileCommandsCap = "cubism.editor-ui.file-commands";
+        final List<String> fileCommandVersions = McpVersionMatrix.capability(fileCommandsCap);
         var saveInPlace = McpRegisteredTool.typed(
                         McpDocumentFileSchemas.definition(SAVE),
                         McpOperationEffect.EXTERNAL_SIDE_EFFECT,
                         McpExecutionAffinity.UI_THREAD,
                         false,
+                        McpVersionSupport.exact(
+                                fileCommandsCap,
+                                fileCommandVersions,
+                                List.of(McpVersionSupport.OperationSupport.available(
+                                        "save_in_place",
+                                        McpOperationEffect.EXTERNAL_SIDE_EFFECT,
+                                        false,
+                                        McpVersionSupport.UndoVerification.NOT_APPLICABLE,
+                                        fileCommandVersions,
+                                        "Saves the active modeling or animation document in place"))),
                         execution,
                         this::rawSaveInPlace)
                 .withPublicHandler(this::saveInPlace);
@@ -127,6 +140,16 @@ public final class McpDocumentFileDomain {
                 McpOperationEffect.READ,
                 McpExecutionAffinity.DIRECT,
                 true,
+                McpVersionSupport.exact(
+                        fileCommandsCap,
+                        fileCommandVersions,
+                        List.of(McpVersionSupport.OperationSupport.available(
+                                "file_result",
+                                McpOperationEffect.READ,
+                                true,
+                                McpVersionSupport.UndoVerification.NOT_APPLICABLE,
+                                fileCommandVersions,
+                                "Reads status and summary for a document file operation"))),
                 execution,
                 this::result);
         var open = fileTool(

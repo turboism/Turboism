@@ -4,6 +4,7 @@ import static dev.turboism.plugin.mcp.support.McpWriteResults.*;
 
 import dev.turboism.plugin.mcp.support.McpDomainSupport;
 import dev.turboism.plugin.mcp.support.McpOperationEffect;
+import dev.turboism.plugin.mcp.support.McpVersionMatrix;
 import dev.turboism.plugin.mcp.support.McpVersionSupport;
 import dev.turboism.plugin.mcp.support.McpWriteResults;
 import dev.turboism.plugin.mcp.support.ReviewedVersions;
@@ -85,6 +86,16 @@ final class McpImageBindingDomain {
                         McpOperationEffect.READ,
                         McpExecutionAffinity.DIRECT,
                         true,
+                        McpVersionSupport.exact(
+                                "cubism.editor-model.texture.read",
+                                McpVersionMatrix.capability("cubism.editor-model.texture.read"),
+                                List.of(McpVersionSupport.OperationSupport.available(
+                                        "result",
+                                        McpOperationEffect.READ,
+                                        true,
+                                        McpVersionSupport.UndoVerification.NOT_APPLICABLE,
+                                        McpVersionMatrix.capability("cubism.editor-model.texture.read"),
+                                        "Reads status and summary for an image binding operation"))),
                         execution,
                         this::result)));
     }

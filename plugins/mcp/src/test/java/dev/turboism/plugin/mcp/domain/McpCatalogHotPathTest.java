@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import dev.turboism.plugin.mcp.support.McpJsonSchema;
 import dev.turboism.plugin.mcp.support.McpOperationEffect;
 import dev.turboism.plugin.mcp.support.McpOutputSchemas;
+import dev.turboism.plugin.mcp.support.McpVersionSupport;
 import dev.turboism.plugin.mcp.transport.McpExecutionAffinity;
 import dev.turboism.plugin.mcp.transport.McpExecutionBridge;
 import dev.turboism.plugin.mcp.transport.McpRegisteredTool;
@@ -221,6 +222,7 @@ final class McpCatalogHotPathTest {
                 McpOperationEffect.READ,
                 McpExecutionAffinity.DIRECT,
                 false,
+                McpVersionSupport.unscoped(),
                 new McpExecutionBridge(FakeDirectUiScheduler.direct()),
                 handler);
     }

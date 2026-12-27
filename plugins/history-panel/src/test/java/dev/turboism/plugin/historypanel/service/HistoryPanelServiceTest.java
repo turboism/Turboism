@@ -4,6 +4,7 @@ import static dev.turboism.plugin.historypanel.service.HistoryPanelTestFixtures.
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.turboism.sdk.cubism.history.HistoryAction;
@@ -125,7 +126,7 @@ class HistoryPanelServiceTest {
         // detail in one label, so long entries wrap inside the viewport.
         final PanelView.Toggle first = toggles.get(0);
         assertEquals("history.entry.toggle.ZW50cnktMA", first.id());
-        assertEquals(HistoryPanelService.moveActionId("entry-0"), first.actionId());
+        assertEquals(HistoryPanelService.MOVE_ACTION_ID, first.actionId());
         assertTrue(first.label().startsWith("Parameter(ParamAngleX)"), first.label());
         assertTrue(
                 first.label().contains("Parameter(ParamAngleX) value changed from -19.8 to -4.199999"), first.label());
@@ -134,7 +135,7 @@ class HistoryPanelServiceTest {
 
         final PanelView.Toggle second = toggles.get(1);
         assertEquals("history.entry.toggle.ZW50cnktMQ", second.id());
-        assertEquals(HistoryPanelService.moveActionId("entry-1"), second.actionId());
+        assertEquals(HistoryPanelService.MOVE_ACTION_ID, second.actionId());
         assertTrue(second.label().startsWith("Parameter(ParamAngleX)"), second.label());
         assertTrue(
                 second.label().contains("Parameter(ParamAngleX) value changed from -4.199999 to 12.599998"),
@@ -582,10 +583,11 @@ class HistoryPanelServiceTest {
 
         assertEquals(6, rows.size());
         for (int index = 0; index < rows.size(); index++) {
+            assertEquals(HistoryPanelService.MOVE_ACTION_ID, rows.get(index).actionId());
             assertEquals(
-                    HistoryPanelService.moveActionId(
+                    HistoryPanelService.toggleControlId(
                             entries.get(index).entryId().orElseThrow().value()),
-                    rows.get(index).actionId());
+                    rows.get(index).id());
         }
         assertEquals(List.of(CubismIcon.ART_MESH, CubismIcon.WARP_DEFORMER), icons(rows.get(0)));
         assertEquals(
@@ -642,7 +644,8 @@ class HistoryPanelServiceTest {
                 .get(0);
 
         assertNotNull(row.inlineLabel());
-        assertEquals(HistoryPanelService.moveActionId("max-name"), row.actionId());
+        assertEquals(HistoryPanelService.MOVE_ACTION_ID, row.actionId());
+        assertEquals(HistoryPanelService.toggleControlId("max-name"), row.id());
         assertEquals("Artmesh icon " + maxName + " Set multiply color (before \u2192 after)", row.label());
         assertEquals(row.label(), row.inlineLabel().fallbackText());
         assertTrue(
@@ -2765,6 +2768,51 @@ class HistoryPanelServiceTest {
             return row.children().stream().anyMatch(HistoryPanelServiceTest::hasCollapsibleSection);
         }
         return false;
+    }
+
+    @Test
+    void rowPresentationCacheReusesInlineLabelsAcrossCursorMovesAndToggleIdRoundTrips() {
+        final HistoryEntry first = richEntry(
+                0,
+                "cached-0",
+                "ART_MESH",
+                "Face",
+                HistoryChange.Operation.SET,
+                Optional.of("multiplyColor"),
+                HistoryEditContext.Kind.OBJECT);
+        final HistoryEntry second = richEntry(
+                1,
+                "cached-1",
+                "ART_MESH",
+                "Hair",
+                HistoryChange.Operation.SET,
+                Optional.of("multiplyColor"),
+                HistoryEditContext.Kind.OBJECT);
+        final HistorySnapshot atTwo = available(1, 1, 2, List.of(first, second), true, false);
+        final HistorySnapshot atOne = available(1, 2, 1, List.of(first, second), true, true);
+        final FakeHistory history = new FakeHistory(atTwo);
+        final RecordingUiHost uiHost = new RecordingUiHost();
+        final HistoryPanelService svc = service(history, uiHost);
+
+        final List<PanelView.Toggle> firstRender = toggles(svc.render(atTwo));
+        final List<PanelView.Toggle> secondRender = toggles(svc.render(atOne));
+
+        assertSame(
+                firstRender.get(0).inlineLabel(),
+                secondRender.get(0).inlineLabel(),
+                "unchanged entry must reuse cached RowPresentation inline label");
+        assertSame(
+                firstRender.get(1).inlineLabel(),
+                secondRender.get(1).inlineLabel(),
+                "cursor move must reuse cached RowPresentation inline label");
+        assertTrue(firstRender.get(1).selected());
+        assertFalse(secondRender.get(1).selected());
+        assertTrue(secondRender.get(1).grayed());
+        assertEquals(
+                Optional.of("cached-0"),
+                HistoryPanelService.decodeToggleEntryId(firstRender.get(0).id()));
+        assertEquals(Optional.empty(), HistoryPanelService.decodeToggleEntryId("history.entry.toggle.unavailable.0"));
+        assertEquals(Optional.empty(), HistoryPanelService.decodeToggleEntryId("other.id"));
     }
 
     private static List<PanelView.Toggle> toggles(final PanelView view) {

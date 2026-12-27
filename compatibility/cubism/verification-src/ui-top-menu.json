@@ -3001,6 +3001,74 @@
           "id": "cubism.mapping.v5_2_03.ui_top_menu.typed_param-ctrl-display_set-show-when-hide-track"
         }
       ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-command.canvas.scene-doc",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/view/context/CEViewContext_SceneView",
+        "memberName": "getDoc",
+        "descriptor": "()Lcom/live2d/cubism/doc/animation/CSceneDocument;",
+        "requiredAccessFlags": 1,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-",
+      "mappingId": [
+        {
+          "versions": "5.0.00-5.2.02,5.3.00-",
+          "id": "cubism.mapping.v5_3_02.ui_top_menu.typed_canvas_scene-doc"
+        },
+        {
+          "versions": "5.2.03",
+          "id": "cubism.mapping.v5_2_03.ui_top_menu.typed_canvas_scene-doc"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-command.canvas.scene-view",
+        "kind": "class",
+        "ownerInternalName": "com/live2d/cubism/view/context/CEViewContext_SceneView",
+        "memberName": null,
+        "descriptor": null,
+        "requiredAccessFlags": 1,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-",
+      "mappingId": [
+        {
+          "versions": "5.0.00-5.2.02,5.3.00-",
+          "id": "cubism.mapping.v5_3_02.ui_top_menu.typed_canvas_scene-view"
+        },
+        {
+          "versions": "5.2.03",
+          "id": "cubism.mapping.v5_2_03.ui_top_menu.typed_canvas_scene-view"
+        }
+      ]
     }
   ],
   "selectorOrder": [
@@ -3078,7 +3146,9 @@
         68,
         69,
         70,
-        71
+        71,
+        88,
+        89
       ]
     },
     {
@@ -3155,7 +3225,9 @@
         68,
         69,
         70,
-        71
+        71,
+        88,
+        89
       ]
     },
     {
@@ -3245,7 +3317,9 @@
         84,
         85,
         86,
-        87
+        87,
+        88,
+        89
       ]
     },
     {
@@ -3336,7 +3410,9 @@
         84,
         85,
         86,
-        87
+        87,
+        88,
+        89
       ]
     }
   ],

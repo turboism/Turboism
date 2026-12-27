@@ -5,6 +5,7 @@ import static dev.turboism.plugin.mcp.support.McpWriteResults.*;
 import dev.turboism.plugin.mcp.support.McpDomainSupport;
 import dev.turboism.plugin.mcp.support.McpLabelStyleSupport;
 import dev.turboism.plugin.mcp.support.McpOperationEffect;
+import dev.turboism.plugin.mcp.support.McpVersionMatrix;
 import dev.turboism.plugin.mcp.support.McpVersionSupport;
 import dev.turboism.plugin.mcp.support.ReviewedVersions;
 import dev.turboism.plugin.mcp.transport.McpExecutionAffinity;
@@ -105,12 +106,23 @@ public final class McpSourcePropertiesDomain {
     public McpToolCatalog tools() {
         final List<String> versions =
                 ReviewedVersions.since("5.0.00").stream().sorted().toList();
+        final List<String> readVersions = McpVersionMatrix.capability("cubism.editor-model.objects.read");
         return McpToolCatalog.of(List.of(
                 McpRegisteredTool.typed(
                         McpSourcePropertiesSchemas.readDefinition(),
                         McpOperationEffect.READ,
                         McpExecutionAffinity.UI_THREAD,
                         true,
+                        McpVersionSupport.exact(
+                                "cubism.editor-model.objects.read",
+                                readVersions,
+                                List.of(McpVersionSupport.OperationSupport.available(
+                                        "source_properties_read",
+                                        McpOperationEffect.READ,
+                                        true,
+                                        McpVersionSupport.UndoVerification.NOT_APPLICABLE,
+                                        readVersions,
+                                        "Reads ArtMesh and Deformer source properties and appearance metadata"))),
                         execution,
                         this::read),
                 McpRegisteredTool.typed(

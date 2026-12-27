@@ -112,6 +112,41 @@
         "budget": 0,
         "safetyMargin": 0
       }
+    },
+    "tableCheckboxEditorCommitEdit": {
+      "owner": "com/live2d/ui/swingImpl/E$a",
+      "method": "a",
+      "descriptor": "(Z)Z",
+      "scratchSlots": {
+        "budget": 0,
+        "safetyMargin": 0
+      },
+      "overrides": {
+        "5.0.00..5.2.03": {
+          "method": "stopCellEditing",
+          "descriptor": "()Z"
+        }
+      }
+    },
+    "tableParamDialogBatchCheck": {
+      "owner": "com/live2d/cubism/view/palette/parameter/dialog/ak",
+      "method": "a",
+      "descriptor": "(Lcom/live2d/ui/event/l;)V",
+      "scratchSlots": {
+        "budget": 0,
+        "safetyMargin": 0
+      },
+      "supportedSince": "5.3.00"
+    },
+    "tableParamDialogBatchUncheck": {
+      "owner": "com/live2d/cubism/view/palette/parameter/dialog/am",
+      "method": "a",
+      "descriptor": "(Lcom/live2d/ui/event/l;)V",
+      "scratchSlots": {
+        "budget": 0,
+        "safetyMargin": 0
+      },
+      "supportedSince": "5.3.00"
     }
   },
   "metadata": {

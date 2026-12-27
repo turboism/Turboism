@@ -7,10 +7,19 @@ import dev.turboism.sdk.config.PluginConfigRegistry;
 import dev.turboism.sdk.plugin.DisposableScope;
 import dev.turboism.sdk.plugin.PluginLogger;
 import dev.turboism.sdk.plugin.Registration;
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
 import java.util.ArrayList;
+import java.util.HexFormat;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 
 /**
  * Plugin-scoped ACP settings with rollback-safe writes.
@@ -30,15 +39,21 @@ public final class AcpPluginSettings implements AutoCloseable {
     private static final String TARGET_SDK = "targetSdk";
     private static final String GUIDE_SHOWN = "guideShown";
     private static final String QUICK_COMMANDS = "quickCommands";
+    private static final String APPROVED_CUSTOM_COMMAND_FILE = "approved-custom-command.sha256";
     private static final int MAX_STORED_CHARS = 8192;
     private static final int MAX_INITIAL_PROMPT_CHARS = 64 * 1024;
 
+    static final Set<String> PORTABLE_KEYS = Set.of(INITIAL_PROMPT, TARGET_SDK, GUIDE_SHOWN, QUICK_COMMANDS);
+    static final Set<String> NON_PORTABLE_KEYS = Set.of(CUSTOM_COMMAND, PROXY_ADDRESS, SESSION_ID);
+
     private final PluginConfigRegistry config;
     private final PluginLogger logger;
+    private final Path approvalHashFile;
     private final Registration readScope;
     private final Registration writeScope;
     private String agentIdSnapshot;
     private String customCommandSnapshot;
+    private String approvedCustomCommandHash;
     private String sessionIdSnapshot;
     private String initialPromptSnapshot = "";
     private String proxyAddressSnapshot = "";
@@ -53,8 +68,21 @@ public final class AcpPluginSettings implements AutoCloseable {
      * @param logger the logger
      */
     public AcpPluginSettings(final PluginConfigRegistry config, final PluginLogger logger) {
+        this(config, logger, null);
+    }
+
+    /**
+     * Loads persisted settings with an optional local state directory used to track user-approved
+     * custom command hashes outside the portable config directory.
+     *
+     * @param config the config
+     * @param logger the logger
+     * @param stateDir optional local state directory for custom command approval hashes
+     */
+    public AcpPluginSettings(final PluginConfigRegistry config, final PluginLogger logger, final Path stateDir) {
         this.config = Objects.requireNonNull(config, "config");
         this.logger = Objects.requireNonNull(logger, "logger");
+        this.approvalHashFile = stateDir == null ? null : stateDir.resolve(APPROVED_CUSTOM_COMMAND_FILE);
         Registration read = null;
         Registration write = null;
         try {
@@ -76,6 +104,7 @@ public final class AcpPluginSettings implements AutoCloseable {
                     customCommandSnapshot = null;
                 }
             }
+            approvedCustomCommandHash = readApprovedCustomCommandHash();
             sessionIdSnapshot = normalizeStored(read(SESSION_ID, null));
             initialPromptSnapshot = boundedPrompt(read(INITIAL_PROMPT, ""));
             proxyAddressSnapshot = Objects.requireNonNullElse(normalizeStored(read(PROXY_ADDRESS, null)), "");
@@ -148,6 +177,17 @@ public final class AcpPluginSettings implements AutoCloseable {
         return true;
     }
 
+    /** Returns whether the given settings key/value pair is safe for portable profile transfer. */
+    static boolean isPortableEntry(final String key, final String value) {
+        if (key == null || key.isBlank()) {
+            return false;
+        }
+        if (AGENT_ID.equals(key)) {
+            return value != null && !AgentCatalog.CUSTOM_AGENT_ID.equals(value.strip());
+        }
+        return PORTABLE_KEYS.contains(key);
+    }
+
     /**
      * Returns the user-edited custom command line used when {@code agentId} is {@code custom}.
      *
@@ -155,6 +195,39 @@ public final class AcpPluginSettings implements AutoCloseable {
      */
     public synchronized String customCommand() {
         return customCommandSnapshot;
+    }
+
+    /**
+     * Returns whether the given custom command matches the locally approved command hash.
+     * Unapproved or externally modified commands return {@code false} so the controller prompts
+     * the user before spawning the subprocess.
+     *
+     * @param command the custom command line to verify
+     * @return {@code true} if the command matches the locally approved hash
+     */
+    public synchronized boolean isCustomCommandApproved(final String command) {
+        final String normalized = normalizeStored(command);
+        if (normalized == null || approvedCustomCommandHash == null) {
+            return false;
+        }
+        return approvedCustomCommandHash.equals(sha256Hex(normalized));
+    }
+
+    /**
+     * Records explicit local user approval for the given custom command.
+     *
+     * @param command the custom command line approved by the user
+     */
+    public synchronized void approveCustomCommand(final String command) {
+        final String normalized = normalizeStored(command);
+        if (normalized == null) {
+            approvedCustomCommandHash = null;
+            deleteApprovedCustomCommandHash();
+            return;
+        }
+        final String hash = sha256Hex(normalized);
+        approvedCustomCommandHash = hash;
+        writeApprovedCustomCommandHash(hash);
     }
 
     /**
@@ -313,6 +386,7 @@ public final class AcpPluginSettings implements AutoCloseable {
         }
         agentIdSnapshot = nextAgentId;
         customCommandSnapshot = nextCommand;
+        approveCustomCommand(nextCommand);
         initialPromptSnapshot = nextPrompt;
         proxyAddressSnapshot = Objects.requireNonNullElse(nextProxy, "");
         sessionIdSnapshot = nextSessionId;
@@ -385,6 +459,71 @@ public final class AcpPluginSettings implements AutoCloseable {
 
     private String read(final String key, final String fallback) {
         return config.readString(FILE, key).orElse(fallback);
+    }
+
+    private String readApprovedCustomCommandHash() {
+        if (approvalHashFile == null || !Files.isRegularFile(approvalHashFile)) {
+            return null;
+        }
+        try {
+            final String content =
+                    Files.readString(approvalHashFile, StandardCharsets.UTF_8).strip();
+            if (content.length() != 64) {
+                return null;
+            }
+            for (int i = 0; i < content.length(); i++) {
+                final char ch = content.charAt(i);
+                final boolean hex = (ch >= '0' && ch <= '9') || (ch >= 'a' && ch <= 'f');
+                if (!hex) {
+                    return null;
+                }
+            }
+            return content;
+        } catch (IOException failure) {
+            logger.warn("Turboism ACP custom command approval state could not be read");
+            return null;
+        }
+    }
+
+    private void writeApprovedCustomCommandHash(final String hash) {
+        if (approvalHashFile == null) {
+            return;
+        }
+        try {
+            final Path parent = approvalHashFile.getParent();
+            if (parent != null) {
+                Files.createDirectories(parent);
+            }
+            final Path temp = approvalHashFile.resolveSibling(APPROVED_CUSTOM_COMMAND_FILE + ".tmp");
+            Files.writeString(temp, hash + "\n", StandardCharsets.UTF_8);
+            Files.move(temp, approvalHashFile, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
+        } catch (IOException atomicFailure) {
+            try {
+                Files.writeString(approvalHashFile, hash + "\n", StandardCharsets.UTF_8);
+            } catch (IOException failure) {
+                logger.warn("Turboism ACP custom command approval state could not be persisted");
+            }
+        }
+    }
+
+    private void deleteApprovedCustomCommandHash() {
+        if (approvalHashFile == null) {
+            return;
+        }
+        try {
+            Files.deleteIfExists(approvalHashFile);
+        } catch (IOException failure) {
+            logger.warn("Turboism ACP custom command approval state could not be cleared");
+        }
+    }
+
+    private static String sha256Hex(final String value) {
+        try {
+            final MessageDigest digest = MessageDigest.getInstance("SHA-256");
+            return HexFormat.of().formatHex(digest.digest(value.getBytes(StandardCharsets.UTF_8)));
+        } catch (NoSuchAlgorithmException impossible) {
+            throw new IllegalStateException("SHA-256 is unavailable", impossible);
+        }
     }
 
     private static String normalizeStored(final String value) {

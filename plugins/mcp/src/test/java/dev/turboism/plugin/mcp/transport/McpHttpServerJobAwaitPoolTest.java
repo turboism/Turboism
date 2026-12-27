@@ -18,6 +18,7 @@ import dev.turboism.plugin.mcp.domain.McpMocExportDomain;
 import dev.turboism.plugin.mcp.domain.McpPsdRoundTripDomain;
 import dev.turboism.plugin.mcp.domain.McpToolCatalog;
 import dev.turboism.plugin.mcp.support.McpOperationEffect;
+import dev.turboism.plugin.mcp.support.McpVersionSupport;
 import dev.turboism.sdk.cubism.command.EditorCommandService;
 import dev.turboism.sdk.json.Json;
 import dev.turboism.sdk.plugin.Registration;
@@ -111,6 +112,7 @@ final class McpHttpServerJobAwaitPoolTest {
                     McpOperationEffect.READ,
                     McpExecutionAffinity.DIRECT,
                     false,
+                    McpVersionSupport.unscoped(),
                     new McpExecutionBridge(FakeDirectUiScheduler.direct()),
                     args -> Map.of());
             assertTrue(imageResultTool.supportsJobAwait(), McpImageRegistrationDomain.RESULT + " must support await");

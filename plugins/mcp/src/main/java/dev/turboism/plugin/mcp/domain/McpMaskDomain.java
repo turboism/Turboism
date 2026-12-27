@@ -5,6 +5,7 @@ import static dev.turboism.plugin.mcp.support.McpWriteResults.*;
 import dev.turboism.plugin.mcp.support.McpDomainSupport;
 import dev.turboism.plugin.mcp.support.McpExpectedState;
 import dev.turboism.plugin.mcp.support.McpOperationEffect;
+import dev.turboism.plugin.mcp.support.McpVersionMatrix;
 import dev.turboism.plugin.mcp.support.McpVersionSupport;
 import dev.turboism.plugin.mcp.support.ReviewedVersions;
 import dev.turboism.plugin.mcp.transport.McpExecutionAffinity;
@@ -123,12 +124,24 @@ public final class McpMaskDomain {
      */
     public McpToolCatalog tools() {
         var versions = ReviewedVersions.since("5.0.00").stream().sorted().toList();
+        final List<String> readVersions = McpVersionMatrix.capability("cubism.clipmask.read");
         return McpToolCatalog.of(List.of(
                 McpRegisteredTool.typed(
                         McpMaskSchemas.definition(READ),
                         McpOperationEffect.READ,
                         McpExecutionAffinity.UI_THREAD,
                         true,
+                        McpVersionSupport.exact(
+                                "cubism.clipmask.read",
+                                readVersions,
+                                List.of(
+                                        McpVersionSupport.OperationSupport.available(
+                                                "clip_mask_read",
+                                                McpOperationEffect.READ,
+                                                true,
+                                                McpVersionSupport.UndoVerification.NOT_APPLICABLE,
+                                                readVersions,
+                                                "Reads ArtMesh/Part clip masks and optional authorized PSD clip-mask metadata"))),
                         execution,
                         this::read),
                 McpRegisteredTool.typed(

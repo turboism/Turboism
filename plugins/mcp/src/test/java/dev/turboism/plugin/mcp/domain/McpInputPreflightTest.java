@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import dev.turboism.plugin.mcp.support.McpOperationEffect;
+import dev.turboism.plugin.mcp.support.McpVersionSupport;
 import dev.turboism.plugin.mcp.transport.McpExecutionAffinity;
 import dev.turboism.plugin.mcp.transport.McpExecutionBridge;
 import dev.turboism.plugin.mcp.transport.McpRegisteredTool;
@@ -73,6 +74,7 @@ final class McpInputPreflightTest {
                 McpOperationEffect.UNDOABLE_WRITE,
                 McpExecutionAffinity.DIRECT,
                 true,
+                McpVersionSupport.unscoped(),
                 new McpExecutionBridge(FakeDirectUiScheduler.immediateWithUnsupportedLater()),
                 arguments -> {
                     calls.incrementAndGet();

@@ -5,6 +5,8 @@ import static dev.turboism.plugin.mcp.support.McpSchemas.*;
 import dev.turboism.plugin.mcp.domain.McpReferenceDomain.Reference;
 import dev.turboism.plugin.mcp.support.McpExpectedState;
 import dev.turboism.plugin.mcp.support.McpOperationEffect;
+import dev.turboism.plugin.mcp.support.McpVersionMatrix;
+import dev.turboism.plugin.mcp.support.McpVersionSupport;
 import dev.turboism.plugin.mcp.support.McpWriteAdmission;
 import dev.turboism.plugin.mcp.transport.McpExecutionAffinity;
 import dev.turboism.plugin.mcp.transport.McpExecutionBridge;
@@ -143,11 +145,25 @@ public final class McpReferenceTransfers {
                 output,
                 "annotations",
                 Map.of("readOnlyHint", false, "destructiveHint", true, "idempotentHint", false));
+        final String capabilityId =
+                RIGGING.equals(name) ? "cubism.editor-model.template.write" : "cubism.editor-model.write";
+        final List<String> versions = McpVersionMatrix.capability(capabilityId);
+        final String operation = name.substring(name.lastIndexOf('.') + 1);
         return McpRegisteredTool.typed(
                 definition,
                 McpOperationEffect.EXTERNAL_SIDE_EFFECT,
                 McpExecutionAffinity.DIRECT,
                 false,
+                McpVersionSupport.exact(
+                        capabilityId,
+                        versions,
+                        List.of(McpVersionSupport.OperationSupport.available(
+                                operation,
+                                McpOperationEffect.EXTERNAL_SIDE_EFFECT,
+                                false,
+                                McpVersionSupport.UndoVerification.NOT_APPLICABLE,
+                                versions,
+                                "Reference-assisted transfer operation " + operation))),
                 execution,
                 args -> {
                     var source = references.requireSource(args);

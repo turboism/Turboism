@@ -92,34 +92,6 @@ public final class McpRegisteredTool {
      * @param effect the effect
      * @param affinity the affinity
      * @param transactionEligible the transaction eligible
-     * @param execution the execution
-     * @param rawHandler the raw handler
-     * @return the result
-     */
-    public static McpRegisteredTool typed(
-            final Map<String, Object> publicDefinition,
-            final McpOperationEffect effect,
-            final McpExecutionAffinity affinity,
-            final boolean transactionEligible,
-            final McpExecutionBridge execution,
-            final Handler rawHandler) {
-        return typed(
-                publicDefinition,
-                effect,
-                affinity,
-                transactionEligible,
-                McpVersionSupport.unscoped(),
-                execution,
-                rawHandler);
-    }
-
-    /**
-     * Handles typed.
-     *
-     * @param publicDefinition the public definition
-     * @param effect the effect
-     * @param affinity the affinity
-     * @param transactionEligible the transaction eligible
      * @param versionSupport the version support
      * @param execution the execution
      * @param rawHandler the raw handler

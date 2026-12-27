@@ -10,6 +10,8 @@ import static dev.turboism.plugin.mcp.support.McpToolArgParsers.requiredTrimmedT
 import static dev.turboism.plugin.mcp.support.McpWriteResults.envelope;
 
 import dev.turboism.plugin.mcp.support.McpOperationEffect;
+import dev.turboism.plugin.mcp.support.McpVersionMatrix;
+import dev.turboism.plugin.mcp.support.McpVersionSupport;
 import dev.turboism.plugin.mcp.transport.McpExecutionAffinity;
 import dev.turboism.plugin.mcp.transport.McpExecutionBridge;
 import dev.turboism.plugin.mcp.transport.McpRegisteredTool;
@@ -141,6 +143,45 @@ public final class McpExpressionPoseTools {
      * @return the result
      */
     public McpToolCatalog tools() {
+        final String capabilityId = "cubism.ow.expression-pose";
+        final List<String> allVersions = McpVersionMatrix.capability(capabilityId);
+        final List<String> previewControllerV2 =
+                McpVersionMatrix.operationStep("ow.expression_pose.preview_controller_v2");
+        final List<McpVersionSupport.OperationSupport> windowOps = new ArrayList<>();
+        for (String action : WINDOW_ACTIONS) {
+            windowOps.add(McpVersionSupport.OperationSupport.available(
+                    action,
+                    McpOperationEffect.EXTERNAL_SIDE_EFFECT,
+                    false,
+                    McpVersionSupport.UndoVerification.NOT_APPLICABLE,
+                    allVersions,
+                    "Original Workflow expression/pose viewer action " + action));
+        }
+        windowOps.add(McpVersionSupport.OperationSupport.available(
+                "preview_controller_v2",
+                McpOperationEffect.EXTERNAL_SIDE_EFFECT,
+                false,
+                McpVersionSupport.UndoVerification.NOT_APPLICABLE,
+                previewControllerV2,
+                "Direct OW preview controller expression setter available from Cubism 5.2.03"));
+        final List<McpVersionSupport.OperationSupport> expressionOps = EXPRESSION_ACTIONS.stream()
+                .map(action -> McpVersionSupport.OperationSupport.available(
+                        action,
+                        McpOperationEffect.EXTERNAL_SIDE_EFFECT,
+                        false,
+                        McpVersionSupport.UndoVerification.NOT_APPLICABLE,
+                        allVersions,
+                        "Original Workflow native expression action " + action))
+                .toList();
+        final List<McpVersionSupport.OperationSupport> poseOps = POSE_ACTIONS.stream()
+                .map(action -> McpVersionSupport.OperationSupport.available(
+                        action,
+                        McpOperationEffect.EXTERNAL_SIDE_EFFECT,
+                        false,
+                        McpVersionSupport.UndoVerification.NOT_APPLICABLE,
+                        allVersions,
+                        "Original Workflow native pose action " + action))
+                .toList();
         return McpToolCatalog.of(List.of(
                 McpRegisteredTool.typed(
                         definition(
@@ -154,6 +195,7 @@ public final class McpExpressionPoseTools {
                         McpOperationEffect.EXTERNAL_SIDE_EFFECT,
                         McpExecutionAffinity.DIRECT,
                         false,
+                        McpVersionSupport.exact(capabilityId, allVersions, windowOps),
                         execution,
                         this::window),
                 McpRegisteredTool.typed(
@@ -168,6 +210,7 @@ public final class McpExpressionPoseTools {
                         McpOperationEffect.EXTERNAL_SIDE_EFFECT,
                         McpExecutionAffinity.DIRECT,
                         false,
+                        McpVersionSupport.exact(capabilityId, allVersions, expressionOps),
                         execution,
                         this::expressions),
                 McpRegisteredTool.typed(
@@ -182,6 +225,7 @@ public final class McpExpressionPoseTools {
                         McpOperationEffect.EXTERNAL_SIDE_EFFECT,
                         McpExecutionAffinity.DIRECT,
                         false,
+                        McpVersionSupport.exact(capabilityId, allVersions, poseOps),
                         execution,
                         this::pose)));
     }

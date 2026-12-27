@@ -2,6 +2,8 @@ package dev.turboism.plugin.mcp.domain;
 
 import dev.turboism.plugin.mcp.support.McpDigests;
 import dev.turboism.plugin.mcp.support.McpOperationEffect;
+import dev.turboism.plugin.mcp.support.McpVersionMatrix;
+import dev.turboism.plugin.mcp.support.McpVersionSupport;
 import dev.turboism.plugin.mcp.support.McpWriteResults;
 import dev.turboism.plugin.mcp.transport.McpExecutionAffinity;
 import dev.turboism.plugin.mcp.transport.McpExecutionBridge;
@@ -46,12 +48,24 @@ final class McpFileInspectDomain implements AutoCloseable {
     }
 
     McpToolCatalog tools() {
+        final String capabilityId = "cubism.editor-ui.file-commands";
+        final List<String> versions = McpVersionMatrix.capability(capabilityId);
         return McpToolCatalog.of(List.of(
                 McpRegisteredTool.typed(
                         McpFileInspectSchemas.definition(INSPECT),
                         McpOperationEffect.EXTERNAL_SIDE_EFFECT,
                         McpExecutionAffinity.DIRECT,
                         false,
+                        McpVersionSupport.exact(
+                                capabilityId,
+                                versions,
+                                List.of(McpVersionSupport.OperationSupport.available(
+                                        "inspect",
+                                        McpOperationEffect.EXTERNAL_SIDE_EFFECT,
+                                        false,
+                                        McpVersionSupport.UndoVerification.NOT_APPLICABLE,
+                                        versions,
+                                        "Starts bounded authorized file read and SHA-256 digest"))),
                         execution,
                         this::inspect),
                 McpRegisteredTool.typed(
@@ -59,6 +73,16 @@ final class McpFileInspectDomain implements AutoCloseable {
                         McpOperationEffect.READ,
                         McpExecutionAffinity.DIRECT,
                         true,
+                        McpVersionSupport.exact(
+                                capabilityId,
+                                versions,
+                                List.of(McpVersionSupport.OperationSupport.available(
+                                        "inspect_result",
+                                        McpOperationEffect.READ,
+                                        true,
+                                        McpVersionSupport.UndoVerification.NOT_APPLICABLE,
+                                        versions,
+                                        "Polls bounded authorized file inspection status"))),
                         execution,
                         this::result)));
     }
