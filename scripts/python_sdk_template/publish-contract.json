@@ -32,11 +32,6 @@
       "maxUncompressedBytes": 134217728,
       "maxEntries": 2048,
       "maxDescriptorBytes": 65536,
-      "maxCubismVersions": 100,
-      "maxCompressionRatio": 100,
-      "disallowedArchiveExtensions": [ ".pyc", ".pyo", ".whl", ".egg" ],
-      "nativeExtensionSuffixes": [ ".so", ".pyd", ".dll", ".dylib" ],
-      "cubismSidecarFallbackPath": "META-INF/turboism/cubism-versions.json",
       "admittedSchemaVersions": [ 2, 3, 4, 5 ],
       "allowedLanguages": [ "py", "python" ]
     }

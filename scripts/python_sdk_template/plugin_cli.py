@@ -71,19 +71,24 @@ EXCLUDED_DIR_NAMES = frozenset(
     }
 )
 
-_FALLBACK_PYTHON_CONTRACT: dict[str, Any] = {
-    "maxDescriptorBytes": 64 * 1024,
-    "maxCubismVersions": 100,
-    "maxCompressedBytes": 32 * 1024 * 1024,
-    "maxUncompressedBytes": 128 * 1024 * 1024,
-    "maxEntries": 2048,
-    "maxCompressionRatio": 100,
-    "cubismSidecarFallbackPath": "META-INF/turboism/cubism-versions.json",
-    "disallowedArchiveExtensions": [".pyc", ".pyo", ".whl", ".egg"],
-    "nativeExtensionSuffixes": [".so", ".pyd", ".dll", ".dylib"],
-    "admittedSchemaVersions": [2, 3, 4, 5],
-    "allowedLanguages": ["py", "python"],
-}
+DEFAULT_MAX_SIDECAR_VERSIONS: int = 100
+DEFAULT_MAX_COMPRESSION_RATIO: float = 100.0
+DEFAULT_CUBISM_SIDECAR_FALLBACK_PATH: str = "META-INF/turboism/cubism-versions.json"
+DEFAULT_DISALLOWED_ARCHIVE_EXTENSIONS: frozenset[str] = frozenset({".pyc", ".pyo", ".whl", ".egg"})
+DEFAULT_NATIVE_EXTENSION_SUFFIXES: tuple[str, ...] = (".so", ".pyd", ".dll", ".dylib")
+
+JAVA_MAX_INT = 2_147_483_647
+PLUGIN_CUSTOM_EVENT_TYPE = "dev.turboism.sdk.event.PluginCustomEvent"
+RESERVED_RESOURCE_PREFIX = "meta-inf/turboism/"
+
+_REQUIRED_PYTHON_CONTRACT_KEYS = (
+    "maxDescriptorBytes",
+    "maxCompressedBytes",
+    "maxUncompressedBytes",
+    "maxEntries",
+    "admittedSchemaVersions",
+    "allowedLanguages",
+)
 
 PYTHON_BASE_FIELDS = frozenset(
     {
@@ -122,6 +127,8 @@ ALLOWED_ENV_UI = frozenset({"none", "swing", "embedded"})
 ALLOWED_LIFECYCLE_FIELDS = frozenset({"hotReload"})
 ALLOWED_I18N_FIELDS = frozenset({"baseName", "locales"})
 ALLOWED_PERMISSION_SCOPES = frozenset({"application", "user"})
+ALLOWED_DEPENDENCY_FIELDS = frozenset({"id", "version", "type", "ordering", "reason"})
+ALLOWED_DEPENDENCY_FIELDS_V2 = ALLOWED_DEPENDENCY_FIELDS | {"versionRange", "optional"}
 ALLOWED_DEPENDENCY_TYPES = frozenset({"required", "optional"})
 ALLOWED_DEPENDENCY_ORDERINGS = frozenset({"none", "before", "after"})
 LEGACY_EVENT_FIELDS = frozenset({"abiSha256"})
@@ -206,9 +213,10 @@ _FALLBACK_PERMISSION_IDS = frozenset(
 
 
 def _load_fallback_permission_ids() -> frozenset[str]:
-    try:
+    parents = Path(__file__).resolve().parents
+    if len(parents) > 2:
         candidate = (
-            Path(__file__).resolve().parents[2]
+            parents[2]
             / "sdk"
             / "src"
             / "main"
@@ -227,33 +235,37 @@ def _load_fallback_permission_ids() -> frozenset[str]:
             }
             if loaded:
                 return frozenset(loaded)
-    except Exception:
-        pass
     return _FALLBACK_PERMISSION_IDS
 
 
-def _load_fallback_python_contract() -> dict[str, Any]:
-    merged = dict(_FALLBACK_PYTHON_CONTRACT)
-    try:
-        candidate = Path(__file__).resolve().parent / "publish-contract.json"
-        if candidate.is_file():
-            data = json.loads(candidate.read_text(encoding="utf-8"))
-            artifacts = data.get("artifacts", {})
-            if isinstance(artifacts, dict) and isinstance(artifacts.get("python"), dict):
-                merged.update(artifacts["python"])
-    except Exception:
-        pass
-    return merged
+def _load_python_publish_contract(contract_path: Path | None = None) -> dict[str, Any]:
+    candidate = (
+        contract_path
+        if contract_path is not None
+        else Path(__file__).resolve().parent / "publish-contract.json"
+    )
+    if not candidate.is_file():
+        raise FileNotFoundError(f"Missing shared publish contract: {candidate}")
+    data = json.loads(candidate.read_text(encoding="utf-8"))
+    artifacts = data.get("artifacts") if isinstance(data, dict) else None
+    python_contract = artifacts.get("python") if isinstance(artifacts, dict) else None
+    if not isinstance(python_contract, dict):
+        raise ValueError(
+            f"Malformed publish contract (missing artifacts.python object): {candidate}"
+        )
+    missing_keys = [key for key in _REQUIRED_PYTHON_CONTRACT_KEYS if key not in python_contract]
+    if missing_keys:
+        raise ValueError(
+            f"Malformed publish contract ({candidate}): "
+            f"missing artifacts.python keys {', '.join(missing_keys)}"
+        )
+    return python_contract
 
 
 def _load_fallback_reviewed_cubism_versions() -> tuple[str, ...]:
-    try:
-        candidate = (
-            Path(__file__).resolve().parents[2]
-            / "compatibility"
-            / "cubism"
-            / "reviewed-releases.json"
-        )
+    parents = Path(__file__).resolve().parents
+    if len(parents) > 2:
+        candidate = parents[2] / "compatibility" / "cubism" / "reviewed-releases.json"
         if candidate.is_file():
             data = json.loads(candidate.read_text(encoding="utf-8"))
             versions: list[str] = []
@@ -264,8 +276,6 @@ def _load_fallback_reviewed_cubism_versions() -> tuple[str, ...]:
                         versions.append(ver)
             if versions:
                 return tuple(versions)
-    except Exception:
-        pass
     return ("5.3.05",)
 
 
@@ -275,85 +285,65 @@ try:
     DEFAULT_SDK_VERSION: str = str(_cli_data.SDK_VERSION)
     KNOWN_PERMISSION_IDS: frozenset[str] = frozenset(_cli_data.KNOWN_PERMISSION_IDS)
     REVIEWED_CUBISM_VERSIONS: tuple[str, ...] = tuple(_cli_data.REVIEWED_CUBISM_VERSIONS)
-    MAX_MANIFEST_BYTES: int = int(
-        getattr(_cli_data, "MAX_MANIFEST_BYTES", _FALLBACK_PYTHON_CONTRACT["maxDescriptorBytes"])
+    MAX_MANIFEST_BYTES: int = int(_cli_data.MAX_MANIFEST_BYTES)
+    MAX_ZIP_BYTES: int = int(_cli_data.MAX_ZIP_BYTES)
+    MAX_UNCOMPRESSED_BYTES: int = int(_cli_data.MAX_UNCOMPRESSED_BYTES)
+    MAX_ENTRIES: int = int(_cli_data.MAX_ENTRIES)
+    ALLOWED_SCHEMA_VERSIONS: frozenset[int] = frozenset(
+        int(ver) for ver in _cli_data.ALLOWED_SCHEMA_VERSIONS
+    )
+    ALLOWED_LANGUAGES: frozenset[str] = frozenset(
+        str(lang).lower() for lang in _cli_data.ALLOWED_LANGUAGES
     )
     MAX_SIDECAR_VERSIONS: int = int(
-        getattr(_cli_data, "MAX_SIDECAR_VERSIONS", _FALLBACK_PYTHON_CONTRACT["maxCubismVersions"])
-    )
-    MAX_ZIP_BYTES: int = int(
-        getattr(_cli_data, "MAX_ZIP_BYTES", _FALLBACK_PYTHON_CONTRACT["maxCompressedBytes"])
-    )
-    MAX_UNCOMPRESSED_BYTES: int = int(
-        getattr(
-            _cli_data, "MAX_UNCOMPRESSED_BYTES", _FALLBACK_PYTHON_CONTRACT["maxUncompressedBytes"]
-        )
-    )
-    MAX_ENTRIES: int = int(
-        getattr(_cli_data, "MAX_ENTRIES", _FALLBACK_PYTHON_CONTRACT["maxEntries"])
+        getattr(_cli_data, "MAX_SIDECAR_VERSIONS", DEFAULT_MAX_SIDECAR_VERSIONS)
     )
     MAX_COMPRESSION_RATIO: float = float(
-        getattr(
-            _cli_data, "MAX_COMPRESSION_RATIO", _FALLBACK_PYTHON_CONTRACT["maxCompressionRatio"]
-        )
+        getattr(_cli_data, "MAX_COMPRESSION_RATIO", DEFAULT_MAX_COMPRESSION_RATIO)
     )
     CUBISM_SIDECAR_FALLBACK_PATH: str = str(
-        getattr(
-            _cli_data,
-            "CUBISM_SIDECAR_FALLBACK_PATH",
-            _FALLBACK_PYTHON_CONTRACT["cubismSidecarFallbackPath"],
-        )
+        getattr(_cli_data, "CUBISM_SIDECAR_FALLBACK_PATH", DEFAULT_CUBISM_SIDECAR_FALLBACK_PATH)
     )
     DISALLOWED_ARCHIVE_EXTENSIONS: frozenset[str] = frozenset(
         str(ext).lower()
         for ext in getattr(
-            _cli_data,
-            "DISALLOWED_ARCHIVE_EXTENSIONS",
-            _FALLBACK_PYTHON_CONTRACT["disallowedArchiveExtensions"],
+            _cli_data, "DISALLOWED_ARCHIVE_EXTENSIONS", DEFAULT_DISALLOWED_ARCHIVE_EXTENSIONS
         )
     )
     NATIVE_EXTENSION_SUFFIXES: tuple[str, ...] = tuple(
         str(ext).lower()
         for ext in getattr(
-            _cli_data,
-            "NATIVE_EXTENSION_SUFFIXES",
-            _FALLBACK_PYTHON_CONTRACT["nativeExtensionSuffixes"],
+            _cli_data, "NATIVE_EXTENSION_SUFFIXES", DEFAULT_NATIVE_EXTENSION_SUFFIXES
         )
     )
-    ALLOWED_SCHEMA_VERSIONS: frozenset[int] = frozenset(
-        int(ver)
-        for ver in getattr(
-            _cli_data,
-            "ALLOWED_SCHEMA_VERSIONS",
-            _FALLBACK_PYTHON_CONTRACT["admittedSchemaVersions"],
-        )
-    )
-    ALLOWED_LANGUAGES: frozenset[str] = frozenset(
-        str(lang).lower()
-        for lang in getattr(
-            _cli_data, "ALLOWED_LANGUAGES", _FALLBACK_PYTHON_CONTRACT["allowedLanguages"]
-        )
-    )
-except Exception:
-    _contract = _load_fallback_python_contract()
+except ImportError:
+    _contract = _load_python_publish_contract()
     DEFAULT_SDK_VERSION = "0.70.17"
     KNOWN_PERMISSION_IDS = _load_fallback_permission_ids()
     REVIEWED_CUBISM_VERSIONS = _load_fallback_reviewed_cubism_versions()
     MAX_MANIFEST_BYTES = int(_contract["maxDescriptorBytes"])
-    MAX_SIDECAR_VERSIONS = int(_contract["maxCubismVersions"])
     MAX_ZIP_BYTES = int(_contract["maxCompressedBytes"])
     MAX_UNCOMPRESSED_BYTES = int(_contract["maxUncompressedBytes"])
     MAX_ENTRIES = int(_contract["maxEntries"])
-    MAX_COMPRESSION_RATIO = float(_contract["maxCompressionRatio"])
-    CUBISM_SIDECAR_FALLBACK_PATH = str(_contract["cubismSidecarFallbackPath"])
-    DISALLOWED_ARCHIVE_EXTENSIONS = frozenset(
-        str(ext).lower() for ext in _contract["disallowedArchiveExtensions"]
-    )
-    NATIVE_EXTENSION_SUFFIXES = tuple(
-        str(ext).lower() for ext in _contract["nativeExtensionSuffixes"]
-    )
     ALLOWED_SCHEMA_VERSIONS = frozenset(int(ver) for ver in _contract["admittedSchemaVersions"])
     ALLOWED_LANGUAGES = frozenset(str(lang).lower() for lang in _contract["allowedLanguages"])
+    MAX_SIDECAR_VERSIONS = int(_contract.get("maxCubismVersions", DEFAULT_MAX_SIDECAR_VERSIONS))
+    MAX_COMPRESSION_RATIO = float(
+        _contract.get("maxCompressionRatio", DEFAULT_MAX_COMPRESSION_RATIO)
+    )
+    CUBISM_SIDECAR_FALLBACK_PATH = str(
+        _contract.get("cubismSidecarFallbackPath", DEFAULT_CUBISM_SIDECAR_FALLBACK_PATH)
+    )
+    DISALLOWED_ARCHIVE_EXTENSIONS = frozenset(
+        str(ext).lower()
+        for ext in _contract.get(
+            "disallowedArchiveExtensions", DEFAULT_DISALLOWED_ARCHIVE_EXTENSIONS
+        )
+    )
+    NATIVE_EXTENSION_SUFFIXES = tuple(
+        str(ext).lower()
+        for ext in _contract.get("nativeExtensionSuffixes", DEFAULT_NATIVE_EXTENSION_SUFFIXES)
+    )
 
 EXCLUDED_FILE_SUFFIXES = DISALLOWED_ARCHIVE_EXTENSIONS
 
@@ -364,8 +354,7 @@ RE_VERSION_RANGE_INTERVAL = re.compile(
     r"^\[((?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)),"
     r"((?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*))?\)$"
 )
-RE_EVENT_VERSION_RANGE = re.compile(r"^[\[(][0-9]+\.[0-9]+\.[0-9]+,[0-9]+\.[0-9]+\.[0-9]+[\])]$")
-RE_EVENT_ID = re.compile(r"^[a-z0-9][a-z0-9._-]{0,127}$")
+RE_EVENT_ID = re.compile(r"^[a-z][a-z0-9]*(?:[.-][a-z][a-z0-9-]*)*$")
 RE_BINARY_TYPE = re.compile(r"^[A-Za-z_$][A-Za-z0-9_$]*(?:\.[A-Za-z_$][A-Za-z0-9_$]*)+$")
 RE_LOCALE_ID = re.compile(r"^[A-Za-z]{2,8}(?:[-_][A-Za-z0-9]{1,8})*$")
 RE_VERSIONED_SO = re.compile(r"\.so\.\d+(?:\.\d+)*$")
@@ -423,6 +412,27 @@ def _match_native_extension_suffix(entry_name: str) -> str | None:
     return None
 
 
+def _is_normalized_resource_root(value: Any) -> bool:
+    if not isinstance(value, str):
+        return False
+    if (
+        not value.strip()
+        or value.startswith("/")
+        or "\\" in value
+        or "\x00" in value
+        or not value.endswith("/")
+        or value.lower().startswith(RESERVED_RESOURCE_PREFIX)
+    ):
+        return False
+    parts = value.split("/")
+    for idx, part in enumerate(parts):
+        if part == "" and idx == len(parts) - 1:
+            continue
+        if part in ("", ".", ".."):
+            return False
+    return True
+
+
 def _is_normalized_resource_base_name(value: Any) -> bool:
     if not isinstance(value, str):
         return False
@@ -454,20 +464,38 @@ def _is_strict_int(value: Any) -> bool:
     return isinstance(value, int) and not isinstance(value, bool)
 
 
+def _parse_semver_tuple(value: Any) -> tuple[int, int, int] | None:
+    """Parse strict ``MAJOR.MINOR.PATCH`` with Java 32-bit signed int bounds."""
+    if not isinstance(value, str) or not RE_SEMVER.fullmatch(value):
+        return None
+    parts = tuple(int(part) for part in value.split("."))
+    if any(part > JAVA_MAX_INT for part in parts):
+        return None
+    return parts[0], parts[1], parts[2]
+
+
+def _is_valid_semver(value: Any) -> bool:
+    return _parse_semver_tuple(value) is not None
+
+
 def is_valid_version_range(value: str) -> bool:
     """Return True when ``value`` is a valid exact version or half-open interval."""
     if not isinstance(value, str) or not value:
         return False
-    if RE_SEMVER.fullmatch(value):
+    if _parse_semver_tuple(value) is not None:
         return True
     match = RE_VERSION_RANGE_INTERVAL.fullmatch(value)
     if not match:
         return False
-    lower = tuple(int(part) for part in match.group(1).split("."))
+    lower = _parse_semver_tuple(match.group(1))
+    if lower is None:
+        return False
     upper_text = match.group(2)
     if upper_text is None:
         return True
-    upper = tuple(int(part) for part in upper_text.split("."))
+    upper = _parse_semver_tuple(upper_text)
+    if upper is None:
+        return False
     return lower < upper
 
 
@@ -678,7 +706,7 @@ def _validate_manifest_dict(
         )
 
     version = manifest.get("version")
-    if not isinstance(version, str) or not RE_SEMVER.fullmatch(version):
+    if not _is_valid_semver(version):
         issues.append(
             ValidationIssue(
                 "PLUGIN_META_BAD_VERSION", "version", "version must be strict MAJOR.MINOR.PATCH"
@@ -1104,22 +1132,44 @@ def _validate_manifest_dict(
             )
         else:
             is_legacy_v2 = effective_schema == 2
+            allowed_dep_fields = (
+                ALLOWED_DEPENDENCY_FIELDS_V2 if is_legacy_v2 else ALLOWED_DEPENDENCY_FIELDS
+            )
             for idx, item in enumerate(dependencies):
                 item_path = f"dependencies[{idx}]"
-                if (
-                    not isinstance(item, dict)
-                    or not isinstance(item.get("id"), str)
-                    or not item["id"].strip()
-                ):
+                if not isinstance(item, dict):
                     issues.append(
                         ValidationIssue(
                             "PLUGIN_META_BAD_DEPENDENCY",
                             item_path,
-                            "Dependency must be an object with a non-empty string id",
+                            "Dependency must be an object",
                         )
                     )
                     continue
-                declared_dep_ids.add(item["id"].strip())
+                for key in item:
+                    if key not in allowed_dep_fields and key not in ("versionRange", "optional"):
+                        issues.append(
+                            ValidationIssue(
+                                "PLUGIN_META_BAD_DEPENDENCY",
+                                f"{item_path}.{key}",
+                                f"Unknown dependency field '{key}'",
+                            )
+                        )
+                dep_id = item.get("id")
+                if (
+                    not isinstance(dep_id, str)
+                    or not RE_PLUGIN_ID.fullmatch(dep_id)
+                    or len(dep_id) > 128
+                ):
+                    issues.append(
+                        ValidationIssue(
+                            "PLUGIN_META_BAD_DEPENDENCY",
+                            f"{item_path}.id",
+                            "Dependency id must be a lowercase reverse-domain plugin id",
+                        )
+                    )
+                else:
+                    declared_dep_ids.add(dep_id)
 
                 has_version = "version" in item and item["version"] is not None
                 has_version_range = "versionRange" in item
@@ -1346,14 +1396,37 @@ def _validate_manifest_dict(
                             )
 
     resources = manifest.get("resources")
-    if resources is not None and not isinstance(resources, list):
-        issues.append(
-            ValidationIssue(
-                "PLUGIN_META_BAD_RESOURCES",
-                "resources",
-                "resources must be an array when provided",
+    if resources is not None:
+        if not isinstance(resources, list):
+            issues.append(
+                ValidationIssue(
+                    "PLUGIN_META_BAD_RESOURCES",
+                    "resources",
+                    "resources must be an array when provided",
+                )
             )
-        )
+        else:
+            seen_resources: set[str] = set()
+            for idx, res_root in enumerate(resources):
+                res_path = f"resources[{idx}]"
+                if not _is_normalized_resource_root(res_root):
+                    issues.append(
+                        ValidationIssue(
+                            "PLUGIN_META_BAD_RESOURCE_ROOT",
+                            res_path,
+                            "Resource root must be a normalized relative prefix ending in '/' outside META-INF/turboism/",
+                        )
+                    )
+                elif res_root in seen_resources:
+                    issues.append(
+                        ValidationIssue(
+                            "PLUGIN_META_DUPLICATE_RESOURCE_ROOT",
+                            res_path,
+                            f"Duplicate resource root '{res_root}'",
+                        )
+                    )
+                else:
+                    seen_resources.add(res_root)
 
     if "eventExports" in manifest and "eventExports" in allowed_root_fields:
         event_exports = manifest["eventExports"]
@@ -1417,7 +1490,7 @@ def _validate_manifest_dict(
                     seen_export_ids.add(ev_id)
 
                 ev_ver = item.get("contractVersion")
-                if not isinstance(ev_ver, str) or not RE_SEMVER.fullmatch(ev_ver):
+                if not _is_valid_semver(ev_ver):
                     issues.append(
                         ValidationIssue(
                             "PLUGIN_META_BAD_EVENT_EXPORTS",
@@ -1435,7 +1508,7 @@ def _validate_manifest_dict(
                             f"Invalid exported eventType: {ev_type!r}",
                         )
                     )
-                elif ev_type in seen_export_types:
+                elif ev_type != PLUGIN_CUSTOM_EVENT_TYPE and ev_type in seen_export_types:
                     issues.append(
                         ValidationIssue(
                             "PLUGIN_META_BAD_EVENT_EXPORTS",
@@ -1443,7 +1516,7 @@ def _validate_manifest_dict(
                             f"Duplicate exported eventType: {ev_type!r}",
                         )
                     )
-                else:
+                elif ev_type != PLUGIN_CUSTOM_EVENT_TYPE:
                     seen_export_types.add(ev_type)
 
     if "eventImports" in manifest and "eventImports" in allowed_root_fields:
@@ -1458,7 +1531,8 @@ def _validate_manifest_dict(
             )
         else:
             seen_routes: set[tuple[str, str]] = set()
-            req_import_keys = {"provider", "eventId", "contractVersion", "eventType", "required"}
+            req_import_keys = {"provider", "eventId", "contractVersion", "eventType"}
+            opt_import_keys = {"required"} | LEGACY_EVENT_FIELDS
             for idx, item in enumerate(event_imports):
                 item_path = f"eventImports[{idx}]"
                 if not isinstance(item, dict):
@@ -1470,7 +1544,7 @@ def _validate_manifest_dict(
                         )
                     )
                     continue
-                unknown_keys = sorted(set(item) - req_import_keys - LEGACY_EVENT_FIELDS)
+                unknown_keys = sorted(set(item) - req_import_keys - opt_import_keys)
                 missing_keys = sorted(req_import_keys - set(item))
                 if unknown_keys or missing_keys:
                     details = []
@@ -1488,7 +1562,11 @@ def _validate_manifest_dict(
                     continue
                 provider = item.get("provider")
                 ev_id = item.get("eventId")
-                provider_ok = isinstance(provider, str) and bool(RE_EVENT_ID.fullmatch(provider))
+                provider_ok = (
+                    isinstance(provider, str)
+                    and bool(RE_PLUGIN_ID.fullmatch(provider))
+                    and len(provider) <= 128
+                )
                 ev_id_ok = isinstance(ev_id, str) and bool(RE_EVENT_ID.fullmatch(ev_id))
                 if not provider_ok:
                     issues.append(
@@ -1528,9 +1606,7 @@ def _validate_manifest_dict(
                         seen_routes.add(route)
 
                 cv = item.get("contractVersion")
-                if not isinstance(cv, str) or not (
-                    RE_EVENT_VERSION_RANGE.fullmatch(cv) or is_valid_version_range(cv)
-                ):
+                if not isinstance(cv, str) or not is_valid_version_range(cv):
                     issues.append(
                         ValidationIssue(
                             "PLUGIN_META_BAD_EVENT_IMPORTS",
@@ -1547,7 +1623,7 @@ def _validate_manifest_dict(
                             f"Invalid imported eventType: {ev_type!r}",
                         )
                     )
-                if not isinstance(item.get("required"), bool):
+                if "required" in item and not isinstance(item["required"], bool):
                     issues.append(
                         ValidationIssue(
                             "PLUGIN_META_BAD_EVENT_IMPORTS",

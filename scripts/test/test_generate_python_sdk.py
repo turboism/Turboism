@@ -3708,31 +3708,42 @@ class PluginCliAndWheelTests(unittest.TestCase):
         try:
             spec.loader.exec_module(cli)
             self.assertEqual(cli.MAX_MANIFEST_BYTES, contract_py["maxDescriptorBytes"])
-            self.assertEqual(cli.MAX_SIDECAR_VERSIONS, contract_py["maxCubismVersions"])
             self.assertEqual(cli.MAX_SIDECAR_VERSIONS, 100)
             self.assertEqual(cli.MAX_ZIP_BYTES, contract_py["maxCompressedBytes"])
             self.assertEqual(cli.MAX_UNCOMPRESSED_BYTES, contract_py["maxUncompressedBytes"])
             self.assertEqual(cli.MAX_ENTRIES, contract_py["maxEntries"])
-            self.assertEqual(cli.MAX_COMPRESSION_RATIO, float(contract_py["maxCompressionRatio"]))
             self.assertEqual(cli.MAX_COMPRESSION_RATIO, 100.0)
             self.assertEqual(
-                cli.CUBISM_SIDECAR_FALLBACK_PATH, contract_py["cubismSidecarFallbackPath"]
+                cli.CUBISM_SIDECAR_FALLBACK_PATH, "META-INF/turboism/cubism-versions.json"
             )
             self.assertEqual(
                 cli.DISALLOWED_ARCHIVE_EXTENSIONS,
-                frozenset(contract_py["disallowedArchiveExtensions"]),
+                frozenset({".pyc", ".pyo", ".whl", ".egg"}),
             )
             self.assertEqual(
                 cli.EXCLUDED_FILE_SUFFIXES,
-                frozenset(contract_py["disallowedArchiveExtensions"]),
+                frozenset({".pyc", ".pyo", ".whl", ".egg"}),
             )
-            self.assertEqual(
-                cli.NATIVE_EXTENSION_SUFFIXES, tuple(contract_py["nativeExtensionSuffixes"])
-            )
+            self.assertEqual(cli.NATIVE_EXTENSION_SUFFIXES, (".so", ".pyd", ".dll", ".dylib"))
             self.assertEqual(
                 cli.ALLOWED_SCHEMA_VERSIONS, frozenset(contract_py["admittedSchemaVersions"])
             )
             self.assertEqual(cli.ALLOWED_LANGUAGES, frozenset(contract_py["allowedLanguages"]))
+            self.assertFalse(hasattr(cli, "_FALLBACK_PYTHON_CONTRACT"))
+
+            # Malformed or incomplete publish-contract.json must fail loudly rather than being swallowed.
+            with tempfile.TemporaryDirectory() as bad_tmp:
+                bad_json = Path(bad_tmp) / "bad.json"
+                bad_json.write_text("{not valid json", encoding="utf-8")
+                with self.assertRaises(json.JSONDecodeError):
+                    cli._load_python_publish_contract(bad_json)
+
+                incomplete_json = Path(bad_tmp) / "incomplete.json"
+                incomplete_json.write_text(
+                    json.dumps({"artifacts": {"python": {"maxEntries": 10}}}), encoding="utf-8"
+                )
+                with self.assertRaisesRegex(ValueError, "missing artifacts.python keys"):
+                    cli._load_python_publish_contract(incomplete_json)
 
             # Fallback permission table and direct-source loader must both match permission-ids.txt 100%.
             self.assertEqual(cli._FALLBACK_PERMISSION_IDS, expected_perms)
@@ -3765,15 +3776,14 @@ class PluginCliAndWheelTests(unittest.TestCase):
                 ns: dict[str, object] = {}
                 exec(compile(cli_data_src, "_plugin_cli_data.py", "exec"), ns)
                 self.assertEqual(ns["KNOWN_PERMISSION_IDS"], expected_perms)
-                self.assertEqual(ns["MAX_SIDECAR_VERSIONS"], 100)
-                self.assertEqual(ns["MAX_COMPRESSION_RATIO"], 100.0)
+                self.assertEqual(ns["MAX_MANIFEST_BYTES"], contract_py["maxDescriptorBytes"])
+                self.assertEqual(ns["MAX_ZIP_BYTES"], contract_py["maxCompressedBytes"])
+                self.assertEqual(ns["MAX_UNCOMPRESSED_BYTES"], contract_py["maxUncompressedBytes"])
+                self.assertEqual(ns["MAX_ENTRIES"], contract_py["maxEntries"])
                 self.assertEqual(
-                    ns["CUBISM_SIDECAR_FALLBACK_PATH"], "META-INF/turboism/cubism-versions.json"
+                    ns["ALLOWED_SCHEMA_VERSIONS"], tuple(contract_py["admittedSchemaVersions"])
                 )
-                self.assertEqual(
-                    ns["DISALLOWED_ARCHIVE_EXTENSIONS"], (".pyc", ".pyo", ".whl", ".egg")
-                )
-                self.assertEqual(ns["NATIVE_EXTENSION_SUFFIXES"], (".so", ".pyd", ".dll", ".dylib"))
+                self.assertEqual(ns["ALLOWED_LANGUAGES"], tuple(contract_py["allowedLanguages"]))
         finally:
             sys.modules.pop(spec.name, None)
 
@@ -4148,6 +4158,204 @@ class PluginCliAndWheelTests(unittest.TestCase):
                     "PLUGIN_META_BAD_EVENT_IMPORTS",
                     {i.code for i in cli.validate_directory(plugin_dir)},
                 )
+
+                # 5. Java PluginDescriptorParser / DescriptorPredicates parity checks:
+                # 5a. eventImports omitting 'required' defaults to true (valid), while non-bool fails.
+                omitted_req_import = dict(
+                    v5_manifest,
+                    eventImports=[
+                        {
+                            "provider": "com.example.provider",
+                            "eventId": "provider.ready",
+                            "contractVersion": "[1.0.0,2.0.0)",
+                            "eventType": "com.example.ProviderReadyEvent",
+                        }
+                    ],
+                )
+                (plugin_dir / "plugin.json").write_text(
+                    json.dumps(omitted_req_import), encoding="utf-8"
+                )
+                self.assertEqual(cli.validate_directory(plugin_dir), [])
+
+                bad_req_import = dict(
+                    v5_manifest,
+                    eventImports=[
+                        {
+                            "provider": "com.example.provider",
+                            "eventId": "provider.ready",
+                            "contractVersion": "[1.0.0,2.0.0)",
+                            "eventType": "com.example.ProviderReadyEvent",
+                            "required": "yes",
+                        }
+                    ],
+                )
+                (plugin_dir / "plugin.json").write_text(
+                    json.dumps(bad_req_import), encoding="utf-8"
+                )
+                self.assertIn(
+                    "PLUGIN_META_BAD_EVENT_IMPORTS",
+                    {i.code for i in cli.validate_directory(plugin_dir)},
+                )
+
+                # 5b. eventExports exempts PluginCustomEvent from duplicate eventType check.
+                multi_custom_exports = dict(
+                    v5_manifest,
+                    eventExports=[
+                        {
+                            "id": "demo.first",
+                            "contractVersion": "1.0.0",
+                            "eventType": "dev.turboism.sdk.event.PluginCustomEvent",
+                        },
+                        {
+                            "id": "demo.second",
+                            "contractVersion": "1.0.0",
+                            "eventType": "dev.turboism.sdk.event.PluginCustomEvent",
+                        },
+                    ],
+                )
+                (plugin_dir / "plugin.json").write_text(
+                    json.dumps(multi_custom_exports), encoding="utf-8"
+                )
+                self.assertEqual(cli.validate_directory(plugin_dir), [])
+
+                dup_non_custom_exports = dict(
+                    v5_manifest,
+                    eventExports=[
+                        {
+                            "id": "demo.first",
+                            "contractVersion": "1.0.0",
+                            "eventType": "com.example.DemoEvent",
+                        },
+                        {
+                            "id": "demo.second",
+                            "contractVersion": "1.0.0",
+                            "eventType": "com.example.DemoEvent",
+                        },
+                    ],
+                )
+                (plugin_dir / "plugin.json").write_text(
+                    json.dumps(dup_non_custom_exports), encoding="utf-8"
+                )
+                self.assertIn(
+                    "PLUGIN_META_BAD_EVENT_EXPORTS",
+                    {i.code for i in cli.validate_directory(plugin_dir)},
+                )
+
+                # 5c. Tightened RE_EVENT_ID rejects leading digits, underscores, and consecutive dots.
+                for bad_event_id in ("1demo.event", "demo_event", "demo..event", "demo."):
+                    bad_ev_manifest = dict(
+                        v5_manifest,
+                        eventExports=[
+                            {
+                                "id": bad_event_id,
+                                "contractVersion": "1.0.0",
+                                "eventType": "com.example.DemoEvent",
+                            }
+                        ],
+                    )
+                    (plugin_dir / "plugin.json").write_text(
+                        json.dumps(bad_ev_manifest), encoding="utf-8"
+                    )
+                    self.assertIn(
+                        "PLUGIN_META_BAD_EVENT_EXPORTS",
+                        {i.code for i in cli.validate_directory(plugin_dir)},
+                        f"Expected {bad_event_id!r} to be rejected",
+                    )
+
+                # 5d. dependencies[].id reverse-domain check & unknown key rejection.
+                bad_dep_id = dict(
+                    base_manifest,
+                    dependencies=[{"id": "not-reverse-domain", "version": "[1.0.0,2.0.0)"}],
+                )
+                (plugin_dir / "plugin.json").write_text(json.dumps(bad_dep_id), encoding="utf-8")
+                self.assertIn(
+                    "PLUGIN_META_BAD_DEPENDENCY",
+                    {i.code for i in cli.validate_directory(plugin_dir)},
+                )
+
+                bad_dep_key = dict(
+                    base_manifest,
+                    dependencies=[
+                        {
+                            "id": "com.example.provider",
+                            "version": "[1.0.0,2.0.0)",
+                            "unexpectedField": True,
+                        }
+                    ],
+                )
+                (plugin_dir / "plugin.json").write_text(json.dumps(bad_dep_key), encoding="utf-8")
+                self.assertIn(
+                    "PLUGIN_META_BAD_DEPENDENCY",
+                    {i.code for i in cli.validate_directory(plugin_dir)},
+                )
+
+                # 5e. eventImports[].provider must be a reverse-domain plugin ID.
+                bad_provider = dict(
+                    v5_manifest,
+                    eventImports=[
+                        {
+                            "provider": "singlelabel",
+                            "eventId": "provider.ready",
+                            "contractVersion": "[1.0.0,2.0.0)",
+                            "eventType": "com.example.ProviderReadyEvent",
+                        }
+                    ],
+                )
+                (plugin_dir / "plugin.json").write_text(json.dumps(bad_provider), encoding="utf-8")
+                self.assertIn(
+                    "PLUGIN_META_BAD_EVENT_IMPORTS",
+                    {i.code for i in cli.validate_directory(plugin_dir)},
+                )
+
+                # 5f. resources normalized relative directory prefixes, reserved prefix, and uniqueness.
+                good_resources = dict(base_manifest, resources=["assets/", "icons/dark/"])
+                (plugin_dir / "plugin.json").write_text(
+                    json.dumps(good_resources), encoding="utf-8"
+                )
+                self.assertEqual(cli.validate_directory(plugin_dir), [])
+
+                for bad_res in (
+                    "assets",
+                    "/assets/",
+                    "../escape/",
+                    "assets//nested/",
+                    "META-INF/turboism/internal/",
+                ):
+                    bad_res_manifest = dict(base_manifest, resources=[bad_res])
+                    (plugin_dir / "plugin.json").write_text(
+                        json.dumps(bad_res_manifest), encoding="utf-8"
+                    )
+                    self.assertIn(
+                        "PLUGIN_META_BAD_RESOURCE_ROOT",
+                        {i.code for i in cli.validate_directory(plugin_dir)},
+                        f"Expected resource root {bad_res!r} to be rejected",
+                    )
+
+                dup_res_manifest = dict(base_manifest, resources=["assets/", "assets/"])
+                (plugin_dir / "plugin.json").write_text(
+                    json.dumps(dup_res_manifest), encoding="utf-8"
+                )
+                self.assertIn(
+                    "PLUGIN_META_DUPLICATE_RESOURCE_ROOT",
+                    {i.code for i in cli.validate_directory(plugin_dir)},
+                )
+
+                # 5g. Semver 32-bit signed integer overflow guard (Java Integer.MAX_VALUE = 2147483647).
+                ok_max_int = dict(base_manifest, version="2147483647.0.0")
+                (plugin_dir / "plugin.json").write_text(json.dumps(ok_max_int), encoding="utf-8")
+                self.assertEqual(cli.validate_directory(plugin_dir), [])
+
+                overflow_version = dict(base_manifest, version="2147483648.0.0")
+                (plugin_dir / "plugin.json").write_text(
+                    json.dumps(overflow_version), encoding="utf-8"
+                )
+                self.assertIn(
+                    "PLUGIN_META_BAD_VERSION",
+                    {i.code for i in cli.validate_directory(plugin_dir)},
+                )
+                self.assertFalse(cli.is_valid_version_range("[1.0.0,2147483648.0.0)"))
+                self.assertFalse(cli.is_valid_version_range("2147483648.0.0"))
+                self.assertTrue(cli.is_valid_version_range("[1.0.0,2147483647.0.0)"))
         finally:
             sys.modules.pop(spec.name, None)
 
