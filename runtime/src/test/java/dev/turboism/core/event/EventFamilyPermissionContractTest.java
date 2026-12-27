@@ -17,6 +17,7 @@ import dev.turboism.sdk.cubism.event.CubismOperation;
 import dev.turboism.sdk.cubism.event.CubismOperationEvent;
 import dev.turboism.sdk.cubism.event.CubismOperationLifecycleEvent;
 import dev.turboism.sdk.cubism.event.CubismOperationOrigin;
+import dev.turboism.sdk.cubism.event.EditSessionLifecycleEvent;
 import dev.turboism.sdk.cubism.event.EditorClipboardLifecycleEvent;
 import dev.turboism.sdk.cubism.event.EditorExitEvent;
 import dev.turboism.sdk.cubism.event.ExternalAppLinkLifecycleEvent;
@@ -25,10 +26,12 @@ import dev.turboism.sdk.cubism.event.HistoryLifecycleEvent;
 import dev.turboism.sdk.cubism.event.ModelUpdateEvent;
 import dev.turboism.sdk.cubism.event.ProjectDocumentLifecycleEvent;
 import dev.turboism.sdk.cubism.event.ProjectFileLifecycleEvent;
+import dev.turboism.sdk.cubism.event.TemporaryDeformLifecycleEvent;
 import dev.turboism.sdk.cubism.event.TextureAtlasLifecycleEvent;
 import dev.turboism.sdk.cubism.export.ExportLifecycleEvent;
 import dev.turboism.sdk.cubism.externalapp.ExternalAppLinkStatus;
 import dev.turboism.sdk.cubism.externalapp.ExternalAppOperationResult;
+import dev.turboism.sdk.cubism.id.DocumentId;
 import dev.turboism.sdk.cubism.mirror.MirrorConflictEvent;
 import dev.turboism.sdk.cubism.mirror.MirrorRelationHealthEvent;
 import dev.turboism.sdk.cubism.mirror.MirrorRelationHealthStatus;
@@ -120,10 +123,26 @@ class EventFamilyPermissionContractTest {
         assertEquals(
                 Set.of(PermissionIds.EXTERNAL_APP_LINK_INTERCEPT),
                 requiredPermissions(ExternalAppLinkLifecycleEvent.BeforeVeto.class));
+        assertEquals(
+                Set.of(PermissionIds.EDIT_SESSION_INTERCEPT),
+                requiredPermissions(EditSessionLifecycleEvent.BeforeVeto.class));
+        assertEquals(
+                Set.of(PermissionIds.TEMPORARY_DEFORM_INTERCEPT),
+                requiredPermissions(TemporaryDeformLifecycleEvent.BeforeVeto.class));
 
-        // The observe permission alone never grants a hook-family veto.
+        // The observe permission alone never grants a hook-family or session-family veto.
         assertEquals(Set.of(PermissionIds.MODEL_OBSERVE), requiredPermissions(HistoryLifecycleEvent.class));
         assertEquals(Set.of(PermissionIds.MODEL_OBSERVE), requiredPermissions(TextureAtlasLifecycleEvent.class));
+        assertEquals(Set.of(PermissionIds.MODEL_OBSERVE), requiredPermissions(EditSessionLifecycleEvent.class));
+        assertEquals(Set.of(PermissionIds.MODEL_OBSERVE), requiredPermissions(EditSessionLifecycleEvent.Before.class));
+        assertEquals(Set.of(PermissionIds.MODEL_OBSERVE), requiredPermissions(EditSessionLifecycleEvent.On.class));
+        assertEquals(Set.of(PermissionIds.MODEL_OBSERVE), requiredPermissions(EditSessionLifecycleEvent.After.class));
+        assertEquals(Set.of(PermissionIds.MODEL_OBSERVE), requiredPermissions(TemporaryDeformLifecycleEvent.class));
+        assertEquals(
+                Set.of(PermissionIds.MODEL_OBSERVE), requiredPermissions(TemporaryDeformLifecycleEvent.Before.class));
+        assertEquals(Set.of(PermissionIds.MODEL_OBSERVE), requiredPermissions(TemporaryDeformLifecycleEvent.On.class));
+        assertEquals(
+                Set.of(PermissionIds.MODEL_OBSERVE), requiredPermissions(TemporaryDeformLifecycleEvent.After.class));
 
         // Family roots and observation phases remain unwidened.
         assertEquals(Set.of(PermissionIds.BACKUP), requiredPermissions(BackupLifecycleEvent.class));
@@ -148,7 +167,9 @@ class EventFamilyPermissionContractTest {
                 BackupLifecycleEvent.BeforeVeto.class,
                 ActionInvocationEvent.BeforeVeto.class,
                 ExportLifecycleEvent.BeforeVeto.class,
-                ExternalAppLinkLifecycleEvent.BeforeVeto.class)) {
+                ExternalAppLinkLifecycleEvent.BeforeVeto.class,
+                EditSessionLifecycleEvent.BeforeVeto.class,
+                TemporaryDeformLifecycleEvent.BeforeVeto.class)) {
             assertTrue(
                     RuntimeEventContractCatalog.runtimeOwnedFamilies().stream()
                             .anyMatch(family -> family.isAssignableFrom(beforeVeto)),
@@ -185,6 +206,16 @@ class EventFamilyPermissionContractTest {
             for (final dev.turboism.sdk.event.TurboismEvent event : List.of(
                     new BackupLifecycleEvent.Before("backupNow"),
                     new HistoryLifecycleEvent.On(HistoryLifecycleEvent.Kind.UNDO, 1, 0),
+                    new EditSessionLifecycleEvent.On(
+                            EditSessionLifecycleEvent.Kind.OPEN,
+                            new DocumentId("doc-1"),
+                            "dev.example.plugin",
+                            Optional.empty()),
+                    new TemporaryDeformLifecycleEvent.On(
+                            TemporaryDeformLifecycleEvent.Kind.ACTIVATE,
+                            "dev.example.plugin",
+                            "tool-1",
+                            "dev.example.plugin#1:tool-1"),
                     new TextureAtlasLifecycleEvent.On(TextureAtlasLifecycleEvent.Operation.APPLY_LAYOUT),
                     new ProjectDocumentLifecycleEvent.On(
                             ProjectDocumentLifecycleEvent.Operation.OPEN, Optional.empty(), Optional.empty()),
@@ -514,6 +545,10 @@ class EventFamilyPermissionContractTest {
                 dev.turboism.sdk.permission.PermissionIds.TURBOISM_CUBISM_CLIPBOARD_INTERCEPT;
         private static final String TEXTURE_ATLAS_INTERCEPT =
                 dev.turboism.sdk.permission.PermissionIds.TURBOISM_CUBISM_TEXTURE_ATLAS_INTERCEPT;
+        private static final String EDIT_SESSION_INTERCEPT =
+                dev.turboism.sdk.permission.PermissionIds.TURBOISM_CUBISM_EDIT_SESSION_INTERCEPT;
+        private static final String TEMPORARY_DEFORM_INTERCEPT =
+                dev.turboism.sdk.permission.PermissionIds.TURBOISM_CUBISM_TEMPORARY_DEFORM_INTERCEPT;
         private static final String BACKUP_INTERCEPT =
                 dev.turboism.sdk.permission.PermissionIds.TURBOISM_CUBISM_BACKUP_INTERCEPT;
         private static final String ACTION_INTERCEPT =

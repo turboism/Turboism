@@ -54,6 +54,7 @@ class SdkEventStratificationContractTest {
             "dev.turboism.sdk.cubism.event.DrawableLockEvent",
             "dev.turboism.sdk.cubism.event.DrawableOpacityEvent",
             "dev.turboism.sdk.cubism.event.DrawableVisibilityEvent",
+            "dev.turboism.sdk.cubism.event.EditSessionLifecycleEvent",
             "dev.turboism.sdk.cubism.event.EditorClipboardLifecycleEvent",
             "dev.turboism.sdk.cubism.event.EditorExitEvent",
             "dev.turboism.sdk.cubism.event.EditorStartupEvent",
@@ -67,6 +68,7 @@ class SdkEventStratificationContractTest {
             "dev.turboism.sdk.cubism.event.ProjectFileLifecycleEvent",
             "dev.turboism.sdk.cubism.event.RotationDeformerBaseAngleEvent",
             "dev.turboism.sdk.cubism.event.RotationDeformerFormEvent",
+            "dev.turboism.sdk.cubism.event.TemporaryDeformLifecycleEvent",
             "dev.turboism.sdk.cubism.event.TextureAtlasLifecycleEvent",
             "dev.turboism.sdk.cubism.event.WarpDeformerGridEvent",
             "dev.turboism.sdk.runtime.PluginLifecycleEvent");
@@ -203,7 +205,7 @@ class SdkEventStratificationContractTest {
         }
 
         assertEquals(
-                23, byMode.get(TurboismEvent.DeliveryMode.SYNCHRONOUS_INTERCEPT).size());
+                25, byMode.get(TurboismEvent.DeliveryMode.SYNCHRONOUS_INTERCEPT).size());
         assertEquals(
                 Set.of(
                         "dev.turboism.sdk.cubism.event.EditorExitEvent$Before",
@@ -214,9 +216,9 @@ class SdkEventStratificationContractTest {
                         "dev.turboism.sdk.cubism.event.ProjectFileLifecycleEvent$After"),
                 byMode.get(TurboismEvent.DeliveryMode.SYNCHRONOUS_LIFECYCLE_BARRIER));
         assertEquals(
-                13,
+                15,
                 byMode.get(TurboismEvent.DeliveryMode.SYNCHRONOUS_OBSERVATION).size());
-        assertEquals(75, byMode.get(TurboismEvent.DeliveryMode.ASYNC).size());
+        assertEquals(79, byMode.get(TurboismEvent.DeliveryMode.ASYNC).size());
     }
 
     @Test

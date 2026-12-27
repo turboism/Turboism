@@ -3,6 +3,7 @@ package dev.turboism.kernel.context;
 import dev.turboism.compatibility.policy.CubismEditorAvailabilityPolicy;
 import dev.turboism.permissions.BoundaryNarrowingPolicy;
 import dev.turboism.permissions.SdkBoundaryNarrowable;
+import dev.turboism.permissions.SdkBoundaryProxyHandle;
 import dev.turboism.permissions.ServiceGate;
 import dev.turboism.permissions.ServiceGateInstaller;
 import dev.turboism.sdk.CubismEditor;
@@ -380,7 +381,7 @@ public final class SdkBoundaryProxy {
         }
     }
 
-    private final class Handler implements InvocationHandler, SdkBoundaryNarrowable {
+    private final class Handler implements InvocationHandler, SdkBoundaryNarrowable, SdkBoundaryProxyHandle {
         private final SdkBoundaryProxy owner = SdkBoundaryProxy.this;
         private final Object delegate;
         private final Class<?> sdkInterface;
@@ -390,6 +391,16 @@ public final class SdkBoundaryProxy {
             this.delegate = Objects.requireNonNull(delegate, "delegate");
             this.sdkInterface = Objects.requireNonNull(sdkInterface, "sdkInterface");
             this.dispatchTable = METHOD_DISPATCH.get(sdkInterface);
+        }
+
+        @Override
+        public Object boundaryDelegate() {
+            return delegate;
+        }
+
+        @Override
+        public <T> T rewrapBoundary(final T replacement, final Class<T> targetInterface) {
+            return owner.wrap(replacement, targetInterface);
         }
 
         @Override

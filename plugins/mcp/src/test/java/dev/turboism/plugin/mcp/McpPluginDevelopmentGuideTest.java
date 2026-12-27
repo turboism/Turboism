@@ -29,6 +29,8 @@ final class McpPluginDevelopmentGuideTest {
             "BackupLifecycleEvent.BeforeVeto",
             "ExportLifecycleEvent.BeforeVeto",
             "ExternalAppLinkLifecycleEvent.BeforeVeto",
+            "EditSessionLifecycleEvent.BeforeVeto",
+            "TemporaryDeformLifecycleEvent.BeforeVeto",
             "ActionInvocationEvent.BeforeVeto");
 
     @Test

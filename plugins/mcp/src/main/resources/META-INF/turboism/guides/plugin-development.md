@@ -99,7 +99,7 @@ if parameter is not None:
 
 - Use `authoring_transaction(...)` for grouped writes that need one host transaction boundary (read-through, deferred-commit; nested blocks are rejected).
 - Keep callbacks short. Use supported immutable snapshots and shared-memory arrays for bulk numerical data.
-- Declare every SDK permission that your code uses. The runtime validates against the `PermissionIds` catalog (currently `61` canonical permissions, including `BeforeVeto` intercept permissions) and rejects undeclared calls.
+- Declare every SDK permission that your code uses. The runtime validates against the `PermissionIds` catalog (currently `63` canonical permissions, including `BeforeVeto` intercept permissions) and rejects undeclared calls.
 
 ### 2.4 Async futures (`SdkFuture`) and host streams (`SdkInputStream`)
 
@@ -165,7 +165,7 @@ Use only supported schema fields; `PluginDescriptorParser` validates strictly ag
 | `"permissions": ["turboism.action.register"]` | `"permissions": [{ "id": "turboism.action.register", "scope": "application", "reason": "..." }]` |
 | `"dependencies": [{ "id": "...", "versionRange": "...", "optional": true }]` | `"dependencies": [{ "id": "...", "version": "...", "type": "optional", "ordering": "after" }]` |
 
-- Use canonical permission IDs only. The runtime validates each ID against the public `PermissionIds` catalog (`61` permissions).
+- Use canonical permission IDs only. The runtime validates each ID against the public `PermissionIds` catalog (`63` permissions).
 - Put `id` values in `dependencies` in the standard dotted plugin-ID form.
 - Set `lifecycle.hotReload: true` (or legacy `hotReload: true` in schema `2`) only when repeated `init`/`enable`/`disable`/`shutdown` cycles release every registration.
 - Keep the manifest at or below `64 KiB`.
@@ -322,7 +322,7 @@ class AngleToolsPlugin:
 
 - **Cross-plugin `PluginCustomEvent`**: Plugins using `schemaVersion` `4` or `5` can exchange pure-data envelopes across Java and Python plugins without sharing JVM bytecode by declaring `eventExports` on the publisher and `eventImports` on the subscriber. Decorate handlers with `@subscribe_event(PluginCustomEvent, provider_id=..., event_id=..., failure_boundary=...)` and register them with `register_event_subscribers(ctx, self)` (closing returned registrations or enrolling them in `ctx.disposable_scope()`).
 - **Payload bounds**: `PluginCustomEvent` payloads must contain only pure data (`None`, booleans, numbers, strings, `bytes`, lists, and string-keyed dicts) within strict runtime limits: maximum nesting depth `16`, maximum `256` total entries, and maximum `256 KiB` estimated payload size.
-- **Cancellable `BeforeVeto` interception**: Synchronous `BeforeVeto` events (`ProjectFileLifecycleEvent.BeforeVeto`, `EditorExitEvent.BeforeVeto`, `HistoryLifecycleEvent.BeforeVeto`, `EditorClipboardLifecycleEvent.BeforeVeto`, `TextureAtlasLifecycleEvent.BeforeVeto`, `BackupLifecycleEvent.BeforeVeto`, `ExportLifecycleEvent.BeforeVeto`, `ExternalAppLinkLifecycleEvent.BeforeVeto`, and `ActionInvocationEvent.BeforeVeto`) allow plugins to veto operations via `event.cancel(reason)`. Subscribing to a `BeforeVeto` event requires the corresponding intercept permission from the `61`-entry `PermissionIds` catalog (`turboism.cubism.project.intercept`, `turboism.cubism.editor.intercept`, `turboism.cubism.history.intercept`, `turboism.cubism.clipboard.intercept`, `turboism.cubism.texture-atlas.intercept`, `turboism.cubism.backup.intercept`, `turboism.cubism.export.intercept`, `turboism.cubism.external-app-link.intercept`, or `turboism.action.invocation.intercept`; model-mutation `Before` events require `turboism.cubism.model.intercept`).
+- **Cancellable `BeforeVeto` interception**: Synchronous `BeforeVeto` events (`ProjectFileLifecycleEvent.BeforeVeto`, `EditorExitEvent.BeforeVeto`, `HistoryLifecycleEvent.BeforeVeto`, `EditorClipboardLifecycleEvent.BeforeVeto`, `TextureAtlasLifecycleEvent.BeforeVeto`, `BackupLifecycleEvent.BeforeVeto`, `ExportLifecycleEvent.BeforeVeto`, `ExternalAppLinkLifecycleEvent.BeforeVeto`, `EditSessionLifecycleEvent.BeforeVeto`, `TemporaryDeformLifecycleEvent.BeforeVeto`, and `ActionInvocationEvent.BeforeVeto`) allow plugins to veto operations via `event.cancel(reason)`. Subscribing to a `BeforeVeto` event requires the corresponding intercept permission from the `63`-entry `PermissionIds` catalog (`turboism.cubism.project.intercept`, `turboism.cubism.editor.intercept`, `turboism.cubism.history.intercept`, `turboism.cubism.clipboard.intercept`, `turboism.cubism.texture-atlas.intercept`, `turboism.cubism.backup.intercept`, `turboism.cubism.export.intercept`, `turboism.cubism.external-app-link.intercept`, `turboism.cubism.edit-session.intercept`, `turboism.cubism.temporary-deform.intercept`, or `turboism.action.invocation.intercept`; model-mutation `Before` events require `turboism.cubism.model.intercept`).
 
 ### 3.5 Worker isolation and `PythonWorkerSandbox` boundaries
 

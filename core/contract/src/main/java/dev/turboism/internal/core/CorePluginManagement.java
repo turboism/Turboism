@@ -119,6 +119,17 @@ public interface CorePluginManagement extends AutoCloseable {
     }
 
     /**
+     * Resets quarantined event subscriber routes for a currently loaded plugin so normal delivery
+     * can resume without restarting the host session.
+     *
+     * @param pluginId the plugin whose quarantined event routes should be cleared
+     * @return the accepted/rejected outcome
+     */
+    default OperationResult resetQuarantinedEventRoutes(final String pluginId) {
+        return OperationResult.rejected("PLUGIN_OPERATION_UNAVAILABLE", "Event route recovery is unavailable.");
+    }
+
+    /**
      * Worker-thread snapshot for explicit review; contains no staging paths or executable authority.
      *
      * @return the pending changes
