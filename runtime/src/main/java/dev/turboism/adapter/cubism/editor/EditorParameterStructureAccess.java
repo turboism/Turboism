@@ -115,7 +115,9 @@ final class EditorParameterStructureAccess {
                     null,
                     type);
             resolver.invoke(
-                    "cubism.editor-model.parameter-source.set-repeat", hostSource, Boolean.valueOf(definition.repeat()));
+                    "cubism.editor-model.parameter-source.set-repeat",
+                    hostSource,
+                    Boolean.valueOf(definition.repeat()));
             final int index = groupChildCount(parentGroup);
             final java.util.function.Supplier<Object> add = () -> resolver.invoke(
                     "cubism.editor-model.parameter-group-handler.add-parameter-child",
@@ -206,7 +208,8 @@ final class EditorParameterStructureAccess {
             final int firstIndex = groupChildCount(parentGroup);
             for (ParameterDefinition definition : definitions) {
                 final Object hostId = resolver.construct(
-                        "cubism.editor-model.parameter-id.create", definition.id().value());
+                        "cubism.editor-model.parameter-id.create",
+                        definition.id().value());
                 final Object type = definition.type() == ParameterType.BLEND_SHAPE
                         ? resolver.readStaticField("cubism.editor-model.parameter-source.type-morph-target")
                         : resolver.readStaticField("cubism.editor-model.parameter-source.type-normal");
@@ -297,7 +300,8 @@ final class EditorParameterStructureAccess {
         final List<ParameterId> affectedIds = List.copyOf(ids);
         final ParameterStructureLifecycleEvent.Operation operation =
                 ParameterStructureLifecycleEvent.Operation.REMOVE_PARAMETERS_BATCH;
-        vetoOrThrow(operation, identity, affectedIds, Optional.empty(), Optional.empty(), "Turboism: Delete Parameters");
+        vetoOrThrow(
+                operation, identity, affectedIds, Optional.empty(), Optional.empty(), "Turboism: Delete Parameters");
         final ParameterStructureLifecycleEvents events = lifecycleEvents;
         if (events != null) {
             events.before(operation, identity, affectedIds, Optional.empty(), Optional.empty());
@@ -338,7 +342,8 @@ final class EditorParameterStructureAccess {
         final ParameterStructureLifecycleEvent.Operation operation =
                 ParameterStructureLifecycleEvent.Operation.COPY_PARAMETER;
         final List<ParameterId> sourceIds = List.of(id);
-        vetoOrThrow(operation, identity, sourceIds, Optional.empty(), Optional.empty(), "Turboism: Duplicate Parameter");
+        vetoOrThrow(
+                operation, identity, sourceIds, Optional.empty(), Optional.empty(), "Turboism: Duplicate Parameter");
         final ParameterStructureLifecycleEvents events = lifecycleEvents;
         if (events != null) {
             events.before(operation, identity, sourceIds, Optional.empty(), Optional.empty());

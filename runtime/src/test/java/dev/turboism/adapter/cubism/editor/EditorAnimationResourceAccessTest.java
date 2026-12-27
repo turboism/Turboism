@@ -293,8 +293,10 @@ class EditorAnimationResourceAccessTest {
         final AtomicBoolean shouldVeto = new AtomicBoolean(false);
         final List<String> phases = new ArrayList<>();
         broker.subscribe(owner.key(), AnimationResourceLifecycleEvent.BeforeVeto.class, event -> {
-            phases.add("BeforeVeto:" + event.operation() + ":" + event.entryGuid().orElse("") + ":"
-                    + event.targetGroupGuid().orElse("") + ":" + event.targetName().orElse(""));
+            phases.add(
+                    "BeforeVeto:" + event.operation() + ":" + event.entryGuid().orElse("") + ":"
+                            + event.targetGroupGuid().orElse("") + ":"
+                            + event.targetName().orElse(""));
             if (shouldVeto.get()) {
                 event.cancel("blocked by policy");
             }
@@ -380,7 +382,8 @@ class EditorAnimationResourceAccessTest {
                 Map.of(handle, replacementCmo3),
                 () -> EditorTrackAssetGrantBridge.withCallerPlugin(
                         "test-plugin",
-                        () -> onEdt(() -> access.relinkResource(host.fileContent, host.animation, "res-model", handle))));
+                        () -> onEdt(
+                                () -> access.relinkResource(host.fileContent, host.animation, "res-model", handle))));
         assertEquals(
                 List.of(
                         "BeforeVeto:RELINK_RESOURCE:res-model::hero_v2.cmo3",
@@ -405,20 +408,22 @@ class EditorAnimationResourceAccessTest {
         phases.clear();
         assertThrows(
                 AnimationResourceVetoedException.class,
-                () -> onEdt(
-                        () -> access.createResourceGroup(host.fileContent, host.animation, "root-grp", "BlockedGrp", -1)));
+                () -> onEdt(() ->
+                        access.createResourceGroup(host.fileContent, host.animation, "root-grp", "BlockedGrp", -1)));
         assertEquals(List.of("BeforeVeto:CREATE_GROUP::root-grp:BlockedGrp"), phases);
 
         phases.clear();
         assertThrows(
                 AnimationResourceVetoedException.class,
-                () -> onEdt(() -> access.renameResourceGroup(host.fileContent, host.animation, "sub-grp", "BlockedSub")));
+                () -> onEdt(
+                        () -> access.renameResourceGroup(host.fileContent, host.animation, "sub-grp", "BlockedSub")));
         assertEquals(List.of("BeforeVeto:RENAME_GROUP:sub-grp::BlockedSub"), phases);
 
         phases.clear();
         assertThrows(
                 AnimationResourceVetoedException.class,
-                () -> onEdt(() -> access.moveResourceEntry(host.fileContent, host.animation, "res-sound", "root-grp", 0)));
+                () -> onEdt(
+                        () -> access.moveResourceEntry(host.fileContent, host.animation, "res-sound", "root-grp", 0)));
         assertEquals(List.of("BeforeVeto:MOVE_ENTRY:res-sound:root-grp:"), phases);
 
         // Create an empty group temporarily with veto off, then veto its removal

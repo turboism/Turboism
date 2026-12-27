@@ -624,7 +624,8 @@ final class PythonSdkSyncContractDispatchTest {
                 consumer.accept(cb.event());
                 assertEquals(callerThread, callbackThread.get());
                 assertTrue(cb.event().isCancelled());
-                assertEquals(Optional.of("animation-resource-vetoed"), cb.event().cancellationReason());
+                assertEquals(
+                        Optional.of("animation-resource-vetoed"), cb.event().cancellationReason());
             }
             assertThrows(IllegalStateException.class, () -> capturedEvent.get().cancel("too-late"));
 
@@ -640,7 +641,8 @@ final class PythonSdkSyncContractDispatchTest {
                 consumer.accept(cb.event());
                 assertEquals(callerThread, callbackThread.get());
                 assertTrue(cb.event().isCancelled());
-                assertEquals(Optional.of("parameter-structure-vetoed"), cb.event().cancellationReason());
+                assertEquals(
+                        Optional.of("parameter-structure-vetoed"), cb.event().cancellationReason());
             }
             assertThrows(IllegalStateException.class, () -> capturedEvent.get().cancel("too-late"));
 

@@ -2988,7 +2988,8 @@ class VerifiedEditorFileCommandOperationsTest {
                 new java.util.concurrent.atomic.AtomicBoolean(false);
         final List<String> phases = new ArrayList<>();
         broker.subscribe(owner.key(), AnimationResourceLifecycleEvent.BeforeVeto.class, event -> {
-            phases.add("BeforeVeto:" + event.operation() + ":" + event.targetName().orElse(""));
+            phases.add(
+                    "BeforeVeto:" + event.operation() + ":" + event.targetName().orElse(""));
             if (shouldVeto.get()) {
                 event.cancel("model replacement blocked");
             }
@@ -3010,7 +3011,8 @@ class VerifiedEditorFileCommandOperationsTest {
         // 1. Admitted REPLACE_MODEL
         assertEquals(
                 EditorCommandResult.Status.EXECUTED,
-                ops.execute(resolved(EditorFileCommand.REPLACE_MODEL, validCmo3)).status());
+                ops.execute(resolved(EditorFileCommand.REPLACE_MODEL, validCmo3))
+                        .status());
         assertEquals(
                 List.of(
                         "BeforeVeto:REPLACE_MODEL:replacement.cmo3",
@@ -3040,7 +3042,8 @@ class VerifiedEditorFileCommandOperationsTest {
         phases.clear();
         assertEquals(
                 EditorCommandResult.Status.REJECTED,
-                ops.execute(resolved(EditorFileCommand.REPLACE_MODEL, validCmo3)).status());
+                ops.execute(resolved(EditorFileCommand.REPLACE_MODEL, validCmo3))
+                        .status());
         assertEquals(List.of("BeforeVeto:REPLACE_MODEL:replacement.cmo3"), phases);
         assertSame(refBeforeVeto, host.track.resourceRef());
         assertEquals(undoBeforeVeto, host.undoStack.size());

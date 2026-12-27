@@ -281,7 +281,9 @@ class EditorTextureModeAndAtlasRestoreTest {
             }
         });
         broker.subscribe(
-                owner.key(), TextureAtlasLifecycleEvent.Before.class, event -> phases.add("Before:" + event.operation()));
+                owner.key(),
+                TextureAtlasLifecycleEvent.Before.class,
+                event -> phases.add("Before:" + event.operation()));
         broker.subscribe(
                 owner.key(), TextureAtlasLifecycleEvent.On.class, event -> phases.add("On:" + event.operation()));
         broker.subscribe(

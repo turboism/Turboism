@@ -30,7 +30,7 @@ Every concrete SDK `TurboismEvent` class declares an explicit `@TurboismEvent.De
 
 Every `CancellableEvent` `Before` / `BeforeVeto` state shares one cancelled-path contract: `cancel(reason)` is terminal for that invocation. The runtime then publishes **no phase of any family** for it — no `Before`, no `On`, and no `After`, including derived `ProjectDocumentLifecycleEvent` and `CubismOperationLifecycleEvent` phases — and runs no legacy plugin hook. This covers all thirty-four synchronous veto/transform paths: the thirteen Layer 1 object transform `Before` states, `PluginConfigChangedEvent.Before`, and the twenty pre-veto states (`ProjectFileLifecycleEvent.BeforeVeto`, `EditorExitEvent.BeforeVeto`, `ActionInvocationEvent.BeforeVeto`, `BackupLifecycleEvent.BeforeVeto`, `ExportLifecycleEvent.BeforeVeto`, `ExternalAppLinkLifecycleEvent.BeforeVeto`, `HistoryLifecycleEvent.BeforeVeto`, `EditorClipboardLifecycleEvent.BeforeVeto`, `TextureAtlasLifecycleEvent.BeforeVeto`, `EditSessionLifecycleEvent.BeforeVeto`, `TemporaryDeformLifecycleEvent.BeforeVeto`, `ModelObjectLifecycleEvent.BeforeVeto`, `AuthoringTransactionLifecycleEvent.BeforeVeto`, `PhysicsSettingsLifecycleEvent.BeforeVeto`, `PhysicsBakeLifecycleEvent.BeforeVeto`, `ModelTemplateLifecycleEvent.BeforeVeto`, `MeshEditLifecycleEvent.BeforeVeto`, `PsdTextureReplaceLifecycleEvent.BeforeVeto`, `AnimationResourceLifecycleEvent.BeforeVeto`, `ParameterStructureLifecycleEvent.BeforeVeto`).
 
-An `After` therefore always has its matching `Before`, which is why subscribers that react to `After` must still check `succeeded()` or `confirmed()`: an operation the host rejects or fails *after* the `Before` phase is published as a paired `After` with `succeeded=false` or `confirmed=false`, and that outcome means the document surface did not change.
+An `After` therefore always has its matching `Before`, which is why subscribers that react to `After` must still check `succeeded()` or `confirmed()`: an operation the host rejects or fails *after* the `Before` phase is published as a paired `After` with `succeeded=false` or `confirmed=false`, and that outcome means the document surface did not change. For `BackupLifecycleEvent`, whose `After(BackupCompletedEvent)` contract requires a non-null completion for backward compatibility, a non-fatal failure after `Before` closes the lifecycle with a paired `BackupLifecycleEvent.Failed` terminal event (carrying a sanitized, bounded `failureSummary`) instead of `On`, `After`, or `BackupCompletedEvent`.
 
 #### Post-hoc (`HOST_UI`) observation exception boundary
 
@@ -66,7 +66,7 @@ This boundary is an exception, not a gap. Every event family that brackets a con
 | `EditSessionLifecycleEvent` | `dev.turboism.sdk.cubism.event` | `SYNCHRONOUS_OBSERVATION` (`publishRuntimeSync`; `BeforeVeto` is `SYNCHRONOUS_INTERCEPT`) |
 | `EditorClipboardLifecycleEvent` | `dev.turboism.sdk.cubism.event` | `SYNCHRONOUS_OBSERVATION` (`publishRuntimeSync`; `BeforeVeto` is `SYNCHRONOUS_INTERCEPT`) |
 | `EditorExitEvent` | `dev.turboism.sdk.cubism.event` | `SYNCHRONOUS_LIFECYCLE_BARRIER` (`publishRuntimeSync` for all 3 phases; `BeforeVeto` is `SYNCHRONOUS_INTERCEPT`) |
-| `EditorStartupEvent` | `dev.turboism.sdk.cubism.event` | `SYNCHRONOUS_OBSERVATION` (`publishRuntimeSyncRetained` for `Before`, retained `After`) |
+| `EditorStartupEvent` | `dev.turboism.sdk.cubism.event` | `SYNCHRONOUS_OBSERVATION` (`publishRuntimeSyncRetained` for `Before`, retained `On`/`After`) |
 | `ExternalAppLinkLifecycleEvent` | `dev.turboism.sdk.cubism.event` | `SYNCHRONOUS_OBSERVATION` (`publishRuntimeSync`; `BeforeVeto` is `SYNCHRONOUS_INTERCEPT`) |
 | `HistoryLifecycleEvent` | `dev.turboism.sdk.cubism.event` | `SYNCHRONOUS_OBSERVATION` (`publishRuntimeSync`; `BeforeVeto` is `SYNCHRONOUS_INTERCEPT`) |
 | `MeshEditLifecycleEvent` | `dev.turboism.sdk.cubism.event` | `SYNCHRONOUS_OBSERVATION` (`publishRuntimeSync`; `BeforeVeto` is `SYNCHRONOUS_INTERCEPT`) |
@@ -110,7 +110,7 @@ Single-point events report immutable facts, telemetry samples, state snapshots, 
   - `HostTableEvent` (`dev.turboism.sdk.ui.table`) — retained on `EventBus` alongside `PhysicsEditorCoordinator.subscribeTables`
   - `SceneTableHeaderClickEvent` (`dev.turboism.sdk.ui.table`)
   - `SceneTableItemOrderEvent` (`dev.turboism.sdk.ui.table`)
-  - `SceneTableSnapshotEvent` (`dev.turboism.sdk.ui.table`)
+  - `SceneTableSnapshotEvent` (`dev.turboism.sdk.ui.table`) — retained on `EventBus`
 - **Telemetry / Diagnostics / Plugin-Defined**:
   - `PerformanceSampleEvent` (`dev.turboism.sdk.performance`)
   - `CubismLogBatchEvent` (`dev.turboism.sdk.runtime`)
@@ -139,8 +139,8 @@ These types are callback/payload carriers rather than `EventBus` events:
    - **Tier 1 (`SYNCHRONOUS_INTERCEPT`)**: synchronous blocking so vetoes and candidate mutations propagate to `RuntimeEventBroker`.
    - **Tier 2 (`SYNCHRONOUS_LIFECYCLE_BARRIER`)**: synchronous barrier for `EditorExitEvent.{Before,On,After}` and `ProjectFileLifecycleEvent.{Before,On,After}` with bounded timeouts and shutdown/unload abort protection.
    - **Tier 3 (`SYNCHRONOUS_OBSERVATION` and `ASYNC`)**: one-way asynchronous delivery with slow-delivery and failure telemetry, avoiding EDT blocking on high-frequency observational events.
-5. **Retained Late-Subscriber Replay (`publishRuntimeRetained`)**:
-   - `EditorStartupEvent.After`, `PreviewFocusEvent`, `HostTableEvent`, and `HostPanelSurfaceEvent` are retained in `RuntimeEventBroker` so plugins enabled after initial startup or surface discovery still observe the current state once upon activation.
+5. **Retained Late-Subscriber Replay (`publishRuntimeRetained` / `publishRuntimeSyncRetained`)**:
+   - `EditorStartupEvent.Before` (via `publishRuntimeSyncRetained`), `EditorStartupEvent.On`, `EditorStartupEvent.After`, `SceneTableSnapshotEvent`, `PreviewFocusEvent`, `HostTableEvent`, and `HostPanelSurfaceEvent` are retained in `RuntimeEventBroker` so plugins enabled after initial startup, scene-table snapshot publication, or surface discovery still observe the current state once upon activation.
 6. **Permission Alignment**:
    - Observational `Before` events (including `CubismOperationLifecycleEvent.Before` and `ModelUpdateEvent.Before`) require only the corresponding read/observe permission (`turboism.cubism.model.observe`), never an intercept permission.
    - All runtime-owned events (including the 5 bridged domain events) are registered in `RuntimeEventContractCatalog` so plugins cannot forge them via `EventBus.publish`.

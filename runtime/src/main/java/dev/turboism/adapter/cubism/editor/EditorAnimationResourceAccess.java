@@ -216,8 +216,8 @@ final class EditorAnimationResourceAccess {
                             core.resolver.invoke("cubism.editor-model.resource-manager.update-map", resourceManager);
                         },
                         () -> {
-                            final int safeIdx =
-                                    Math.min(insertIndex, groupChildren(parentGroup).size());
+                            final int safeIdx = Math.min(
+                                    insertIndex, groupChildren(parentGroup).size());
                             core.resolver.invoke(
                                     "cubism.editor-model.resource-group.add-entry", parentGroup, newGroup, safeIdx);
                             core.resolver.invoke("cubism.editor-model.resource-manager.update-map", resourceManager);

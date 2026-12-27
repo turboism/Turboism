@@ -228,7 +228,11 @@ final class BytecodeContractJarVerifier {
                     final HostTableJarVerifier.ClassMembers members = inventory.readMembers(owner);
                     if (concreteMethod) {
                         final String expectedDescriptor = concreteDescriptor ? descriptor : null;
-                        if (members == null || !members.hasMethod(methodName, expectedDescriptor)) {
+                        final boolean methodPresent = members != null
+                                && (expectedDescriptor != null
+                                        ? members.hasMethod(methodName, expectedDescriptor)
+                                        : members.hasMethodNamed(methodName));
+                        if (!methodPresent) {
                             final String detail = owner + "." + methodName
                                     + (expectedDescriptor != null ? expectedDescriptor : "(*)");
                             recordMissing(missingByKey, fileName, methodKey, detail, version);

@@ -325,7 +325,8 @@ final class VerifiedEditorFileCommandOperations {
     private final Consumer<File> templateApplier;
     private final Consumer<NativeModelTemplateBridge.ExportTarget> templateExporter;
     private final MotionImportIo motionImportIo;
-    private final java.util.function.Supplier<AnimationResourceLifecycleEvents> animationResourceLifecycleEventsSupplier;
+    private final java.util.function.Supplier<AnimationResourceLifecycleEvents>
+            animationResourceLifecycleEventsSupplier;
 
     VerifiedEditorFileCommandOperations(
             final VerifiedMemberResolver resolver,
@@ -2171,9 +2172,7 @@ final class VerifiedEditorFileCommandOperations {
         if (modelTrack == null) return invalidState(command);
         try {
             new EditorAnimationModelReplacementService(
-                            editorModelResolver,
-                            authoringCoordinator(),
-                            animationResourceLifecycleEventsSupplier.get())
+                            editorModelResolver, authoringCoordinator(), animationResourceLifecycleEventsSupplier.get())
                     .replaceModelOnTrack(
                             sceneDoc, animation, modelTrack, command.file().toFile());
             return executed(command);
@@ -2222,9 +2221,7 @@ final class VerifiedEditorFileCommandOperations {
         if (ref == null || !resolver.isInstance(RESOURCE_FILE_BASE, ref)) return invalidState(command);
         try {
             new EditorAnimationModelReplacementService(
-                            editorModelResolver,
-                            authoringCoordinator(),
-                            animationResourceLifecycleEventsSupplier.get())
+                            editorModelResolver, authoringCoordinator(), animationResourceLifecycleEventsSupplier.get())
                     .relinkResource(sceneDoc, animation, ref, command.file().toFile(), true);
             return executed(command);
         } catch (AnimationResourceVetoedException vetoed) {

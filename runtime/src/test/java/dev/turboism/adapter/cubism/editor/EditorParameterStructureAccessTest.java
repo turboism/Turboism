@@ -737,31 +737,25 @@ class EditorParameterStructureAccessTest {
         shouldVeto.set(true);
 
         phases.clear();
-        final IllegalStateException createVeto =
-                assertThrows(IllegalStateException.class, () -> model.parameters().create(definition("Blocked")));
+        final IllegalStateException createVeto = assertThrows(
+                IllegalStateException.class, () -> model.parameters().create(definition("Blocked")));
         assertTrue(createVeto.getMessage().contains("blocked by policy"));
         assertEquals(List.of("BeforeVeto:CREATE_PARAMETER:[Blocked]::"), phases);
 
         phases.clear();
-        assertThrows(
-                IllegalStateException.class,
-                () -> model.parameters().createMany(List.of(definition("BlockedA"))));
+        assertThrows(IllegalStateException.class, () -> model.parameters().createMany(List.of(definition("BlockedA"))));
         assertEquals(List.of("BeforeVeto:CREATE_PARAMETERS_BATCH:[BlockedA]::"), phases);
 
         phases.clear();
-        assertThrows(
-                IllegalStateException.class, () -> model.parameters().copy(new ParameterId("P1")));
+        assertThrows(IllegalStateException.class, () -> model.parameters().copy(new ParameterId("P1")));
         assertEquals(List.of("BeforeVeto:COPY_PARAMETER:[P1]::"), phases);
 
         phases.clear();
-        assertThrows(
-                IllegalStateException.class, () -> model.parameters().remove(new ParameterId("P1")));
+        assertThrows(IllegalStateException.class, () -> model.parameters().remove(new ParameterId("P1")));
         assertEquals(List.of("BeforeVeto:REMOVE_PARAMETER:[P1]::"), phases);
 
         phases.clear();
-        assertThrows(
-                IllegalStateException.class,
-                () -> model.parameters().removeMany(List.of(new ParameterId("P1"))));
+        assertThrows(IllegalStateException.class, () -> model.parameters().removeMany(List.of(new ParameterId("P1"))));
         assertEquals(List.of("BeforeVeto:REMOVE_PARAMETERS_BATCH:[P1]::"), phases);
 
         phases.clear();
@@ -779,8 +773,7 @@ class EditorParameterStructureAccessTest {
         assertEquals(List.of("BeforeVeto:MOVE_PARAMETER:[P1]:" + tempGroup.id().value() + ":"), phases);
 
         phases.clear();
-        assertThrows(
-                IllegalStateException.class, () -> model.parameterGroups().removeGroup(tempGroup.id()));
+        assertThrows(IllegalStateException.class, () -> model.parameterGroups().removeGroup(tempGroup.id()));
         assertEquals(List.of("BeforeVeto:REMOVE_GROUP:[]:" + tempGroup.id().value() + ":"), phases);
 
         assertEquals(editsBeforeVeto, fixture.editMode.edits.size());
@@ -792,8 +785,8 @@ class EditorParameterStructureAccessTest {
 
             shouldVeto.set(false);
             phases.clear();
-            final var committed = scoped.coordinator.execute(
-                    scoped.binding, AuthoringTransactionOptions.of("tx create"), () -> {
+            final var committed =
+                    scoped.coordinator.execute(scoped.binding, AuthoringTransactionOptions.of("tx create"), () -> {
                         scoped.create("TxParam");
                         return null;
                     });
@@ -809,8 +802,8 @@ class EditorParameterStructureAccessTest {
             shouldVeto.set(true);
             phases.clear();
             final int beginsBefore = scoped.fixture.editMode.beginCount;
-            final var rolledBack = scoped.coordinator.execute(
-                    scoped.binding, AuthoringTransactionOptions.of("tx vetoed"), () -> {
+            final var rolledBack =
+                    scoped.coordinator.execute(scoped.binding, AuthoringTransactionOptions.of("tx vetoed"), () -> {
                         scoped.create("TxBlocked");
                         return null;
                     });

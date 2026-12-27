@@ -227,7 +227,7 @@ class SdkEventStratificationContractTest {
         assertEquals(
                 24,
                 byMode.get(TurboismEvent.DeliveryMode.SYNCHRONOUS_OBSERVATION).size());
-        assertEquals(97, byMode.get(TurboismEvent.DeliveryMode.ASYNC).size());
+        assertEquals(98, byMode.get(TurboismEvent.DeliveryMode.ASYNC).size());
     }
 
     @Test

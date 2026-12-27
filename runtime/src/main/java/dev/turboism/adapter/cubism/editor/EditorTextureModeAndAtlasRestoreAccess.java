@@ -384,8 +384,8 @@ final class EditorTextureModeAndAtlasRestoreAccess {
                             attachFullRefreshListener(edit, source, app);
                         })
                         .mutate(() -> {})
-                        .verifyApplied(() ->
-                                !collectCreatedRawImageIds(manager, beforeRawIds).isEmpty())
+                        .verifyApplied(() -> !collectCreatedRawImageIds(manager, beforeRawIds)
+                                .isEmpty())
                         .refresh(EnumSet.of(
                                 EditorRefreshRequirement.MODEL_INSTANCES,
                                 EditorRefreshRequirement.PART_PALETTE,

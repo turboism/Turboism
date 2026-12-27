@@ -1466,8 +1466,7 @@ class RuntimeEditorCommandServiceTest {
     @Test
     void replaceModelFileCommandsPublishManageAnimationResourcesSemanticOperation() {
         final RuntimeEventBroker broker = RuntimeEventBroker.synchronousOnly();
-        final SemanticOperationLifecycleCoordinator semanticCoordinator =
-                new SemanticOperationLifecycleCoordinator();
+        final SemanticOperationLifecycleCoordinator semanticCoordinator = new SemanticOperationLifecycleCoordinator();
         semanticCoordinator.attachEventBroker(broker);
         final RuntimeEventBroker.Owner observer = broker.admit("semantic.anim.observe");
         final List<CubismOperation> observedOperations = new CopyOnWriteArrayList<>();
