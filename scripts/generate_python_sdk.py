@@ -5311,6 +5311,39 @@ def render_pyproject_dist(
                 ver = release["version"].strip()
                 if ver and ver not in reviewed_cubism_versions:
                     reviewed_cubism_versions.append(ver)
+    publish_contract_path = ROOT / "scripts/python_sdk_template/publish-contract.json"
+    if not publish_contract_path.is_file():
+        raise FileNotFoundError(f"Missing shared publish contract: {publish_contract_path}")
+    contract_doc = json.loads(publish_contract_path.read_text(encoding="utf-8"))
+    artifacts = contract_doc.get("artifacts") if isinstance(contract_doc, dict) else None
+    python_contract = artifacts.get("python") if isinstance(artifacts, dict) else None
+    if not isinstance(python_contract, dict):
+        raise ValueError(
+            f"Malformed publish contract (missing artifacts.python object): {publish_contract_path}"
+        )
+
+    required_contract_keys = (
+        "maxDescriptorBytes",
+        "maxCompressedBytes",
+        "maxUncompressedBytes",
+        "maxEntries",
+        "admittedSchemaVersions",
+        "allowedLanguages",
+    )
+    missing_contract_keys = [key for key in required_contract_keys if key not in python_contract]
+    if missing_contract_keys:
+        raise ValueError(
+            f"Malformed publish contract ({publish_contract_path}): "
+            f"missing artifacts.python keys {', '.join(missing_contract_keys)}"
+        )
+
+    max_manifest_bytes = int(python_contract["maxDescriptorBytes"])
+    max_zip_bytes = int(python_contract["maxCompressedBytes"])
+    max_uncompressed_bytes = int(python_contract["maxUncompressedBytes"])
+    max_entries = int(python_contract["maxEntries"])
+    allowed_schema_versions = tuple(int(ver) for ver in python_contract["admittedSchemaVersions"])
+    allowed_languages = tuple(str(lang) for lang in python_contract["allowedLanguages"])
+
     cli_data_lines = [
         '"""Build-time metadata for the ``turboism-plugin`` CLI."""',
         "from __future__ import annotations",
@@ -5324,8 +5357,35 @@ def render_pyproject_dist(
         "REVIEWED_CUBISM_VERSIONS: tuple[str, ...] = (",
         *[f"    {ver!r}," for ver in reviewed_cubism_versions],
         ")",
-        "",
+        f"MAX_MANIFEST_BYTES: int = {max_manifest_bytes!r}",
+        f"MAX_ZIP_BYTES: int = {max_zip_bytes!r}",
+        f"MAX_UNCOMPRESSED_BYTES: int = {max_uncompressed_bytes!r}",
+        f"MAX_ENTRIES: int = {max_entries!r}",
+        f"ALLOWED_SCHEMA_VERSIONS: tuple[int, ...] = {allowed_schema_versions!r}",
+        f"ALLOWED_LANGUAGES: tuple[str, ...] = {allowed_languages!r}",
     ]
+    if "maxCubismVersions" in python_contract:
+        cli_data_lines.append(
+            f"MAX_SIDECAR_VERSIONS: int = {int(python_contract['maxCubismVersions'])!r}"
+        )
+    if "maxCompressionRatio" in python_contract:
+        cli_data_lines.append(
+            f"MAX_COMPRESSION_RATIO: float = {float(python_contract['maxCompressionRatio'])!r}"
+        )
+    if "cubismSidecarFallbackPath" in python_contract:
+        cli_data_lines.append(
+            "CUBISM_SIDECAR_FALLBACK_PATH: str = "
+            f"{str(python_contract['cubismSidecarFallbackPath'])!r}"
+        )
+    if "disallowedArchiveExtensions" in python_contract:
+        disallowed_exts = tuple(str(ext) for ext in python_contract["disallowedArchiveExtensions"])
+        cli_data_lines.append(
+            f"DISALLOWED_ARCHIVE_EXTENSIONS: tuple[str, ...] = {disallowed_exts!r}"
+        )
+    if "nativeExtensionSuffixes" in python_contract:
+        native_exts = tuple(str(ext) for ext in python_contract["nativeExtensionSuffixes"])
+        cli_data_lines.append(f"NATIVE_EXTENSION_SUFFIXES: tuple[str, ...] = {native_exts!r}")
+    cli_data_lines.append("")
     (src_pkg / "_plugin_cli_data.py").write_text("\n".join(cli_data_lines), encoding="utf-8")
 
     pep440_version = to_pep440_version(version)
