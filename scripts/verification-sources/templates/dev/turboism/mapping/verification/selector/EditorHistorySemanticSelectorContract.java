@@ -1150,7 +1150,6 @@ public final class EditorHistorySemanticSelectorContract {
             "cubism.editor-model.project-tree-model-image-wrapper.class",
             "cubism.editor-model.project-tree-model-image-wrapper.guid",
             "cubism.editor-model.project-tree-model-image-wrapper.name",
-            "cubism.editor-model.project-tree-model-image-wrapper.memo",
             "cubism.editor-model.project-tree-model-image-group-wrapper.class",
             "cubism.editor-model.project-tree-model-image-group-wrapper.name",
             "cubism.editor-model.guid.value");

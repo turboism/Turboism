@@ -1055,11 +1055,6 @@ class ClosureUndoProjectionClassificationTest {
                 ProjectTreeModelImageWrapperDouble.class,
                 "getName",
                 "()Ljava/lang/String;"));
-        s.add(method(
-                "cubism.editor-model.project-tree-model-image-wrapper.memo",
-                ProjectTreeModelImageWrapperDouble.class,
-                "getMemo",
-                "()Ljava/lang/String;"));
         s.add(StaticSelector.classSelector(
                 "cubism.editor-model.project-tree-model-image-group-wrapper.class",
                 internal(ProjectTreeModelImageGroupWrapperDouble.class)));
