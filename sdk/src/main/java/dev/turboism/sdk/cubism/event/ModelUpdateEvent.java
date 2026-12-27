@@ -31,6 +31,7 @@ public sealed interface ModelUpdateEvent extends TurboismEvent
      *
      * @param operation the operation
      */
+    @TurboismEvent.Delivery(TurboismEvent.DeliveryMode.SYNCHRONOUS_OBSERVATION)
     record Before(CubismOperationEvent operation) implements ModelUpdateEvent {
         /**
          * Creates a new {@code Before} instance.
@@ -47,6 +48,7 @@ public sealed interface ModelUpdateEvent extends TurboismEvent
      *
      * @param operation the operation
      */
+    @TurboismEvent.Delivery(TurboismEvent.DeliveryMode.ASYNC)
     record On(CubismOperationEvent operation) implements ModelUpdateEvent {
         /**
          * Creates a new {@code On} instance.
@@ -59,18 +61,30 @@ public sealed interface ModelUpdateEvent extends TurboismEvent
     }
 
     /**
-     * State published after the update pass finished.
+     * State published after the update pass finished; {@code confirmed} reports Runtime confirmation.
      *
      * @param operation the operation
+     * @param confirmed whether Runtime confirmed the update pass
      */
-    record After(CubismOperationEvent operation) implements ModelUpdateEvent {
+    @TurboismEvent.Delivery(TurboismEvent.DeliveryMode.ASYNC)
+    record After(CubismOperationEvent operation, boolean confirmed) implements ModelUpdateEvent {
         /**
          * Creates a new {@code After} instance.
          *
          * @param operation the operation
+         * @param confirmed whether Runtime confirmed the update pass
          */
         public After {
             operation = requireUpdate(operation);
+        }
+
+        /**
+         * Creates a new confirmed {@code After} instance.
+         *
+         * @param operation the operation
+         */
+        public After(final CubismOperationEvent operation) {
+            this(operation, true);
         }
     }
 

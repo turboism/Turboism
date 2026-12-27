@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.scene-palette-enhancer
-version: 0.68.4
+version: 0.68.5
 kind: feature
 status: preview
 delivery: store-candidate
@@ -20,7 +20,7 @@ interface: none
 
 | 详情 | 值 |
 |---|---|
-| 版本 | `0.68.4` |
+| 版本 | `0.68.5` |
 | 插件 ID | `dev.turboism.plugin.scene-palette-enhancer` |
 | 类别 | `appearance` |
 | 标签 | scene, palette, enhancement |
@@ -37,7 +37,7 @@ interface: none
 ## 要求与兼容性
 
 - **SDK API 范围：** `[0.67.0,)`。
-- **Cubism：**需要 Cubism。Scene 面板桥接允许全部精确审核过的 Editor 构件 `5.0.00` 至 `5.3.04`；其余构件一律失败关闭。全部 23 个 Scene 私有 UI selector 已在每个精确审核构件上完成结构化验证（成员名、descriptor 与访问标志逐 jar 一致），绑定时还会对已加载宿主再次复核。
+- **Cubism：**需要 Cubism。Scene 面板桥接允许全部下方兼容性说明中列出的精确审核 Editor 构件；其余构件一律失败关闭。全部 23 个 Scene 私有 UI selector 已在每个精确审核构件上完成结构化验证（成员名、descriptor 与访问标志逐 jar 一致），绑定时还会对已加载宿主再次复核。
 
 - **界面模式：**`none`。
 - **插件依赖：**未声明。
@@ -102,6 +102,10 @@ interface: none
 | 新行出现在末尾 | 当存储的手动顺序与新创建的场景项目合并时，这是预期行为。 |
 
 ## 更新日志
+
+### 0.68.5
+
+- 修复本地化 README 并使 Cubism 兼容性文档与自动生成的兼容性矩阵保持一致。
 
 ### 0.1.0
 

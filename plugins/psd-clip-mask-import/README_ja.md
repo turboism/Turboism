@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.psd-clip-mask-import
-version: 0.68.7
+version: 0.68.8
 kind: feature
 status: preview
 delivery: store-candidate
@@ -20,7 +20,7 @@ interface: embedded
 
 | 詳細 | 値 |
 |---|---|
-| バージョン | `0.68.7` |
+| バージョン | `0.68.8` |
 | プラグイン ID | `dev.turboism.plugin.psd-clip-mask-import` |
 | カテゴリ | `workflow` |
 | タグ | psd, import, clip-mask |
@@ -118,6 +118,10 @@ interface: embedded
 | インポートが安全に失敗する | ローカライズされた状態概要とプラグインログを確認し、PSD、クリッピングマスク、ダイアログ、書き込み/Undo、状態サービスが利用可能か確認してください。 |
 
 ## 変更履歴
+
+### 0.68.8
+
+- ローカライズされた README を修正し、Cubism 互換性ドキュメントを自動生成の互換性マトリクスと整合させました。
 
 ### 0.1.0
 

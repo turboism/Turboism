@@ -16,6 +16,7 @@ import java.util.Objects;
  * @param entries the entries
  * @param droppedEntries the dropped entries
  */
+@TurboismEvent.Delivery(TurboismEvent.DeliveryMode.ASYNC)
 public record CubismLogBatchEvent(List<Entry> entries, long droppedEntries) implements TurboismEvent {
 
     /**

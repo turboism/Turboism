@@ -3,7 +3,7 @@
   "schemaVersion": 3,
   "id": "dev.turboism.plugin.physics-gif-recorder",
   "name": "Physics GIF Recorder",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Records the focused Physics Simulator preview surface and exports GIF or APNG animations with optional Gifsicle size optimization.",
   "entrypoints": [ "dev.turboism.plugin.physicsgifrecorder.PhysicsGifRecorderPlugin" ],
   "turboismApi": "[0.70.19,)",

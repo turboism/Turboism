@@ -47,8 +47,8 @@ class HistoryRelationLabelFormatterTest {
                         target("WARP_DEFORMER", "warp-a", "A2"))
                 .orElseThrow();
 
-        assertEquals("图形网格图标 A 设置为 曲面变形器图标 B 的子级", artMeshToWarp.fallbackText());
-        assertEquals("曲面变形器图标 A2 设置为 旋转变形器图标 B2 的子级", warpToRotation.fallbackText());
+        assertEquals("图形网格图标 A 设置为 弯曲变形器图标 B 的子级", artMeshToWarp.fallbackText());
+        assertEquals("弯曲变形器图标 A2 设置为 旋转变形器图标 B2 的子级", warpToRotation.fallbackText());
         assertEquals(List.of(CubismIcon.ART_MESH, CubismIcon.WARP_DEFORMER), icons(artMeshToWarp));
         assertEquals(List.of(CubismIcon.WARP_DEFORMER, CubismIcon.ROTATION_DEFORMER), icons(warpToRotation));
     }
@@ -111,8 +111,8 @@ class HistoryRelationLabelFormatterTest {
                         target("WARP_DEFORMER", "warp-a", "A2"))
                 .orElseThrow();
 
-        assertEquals("图形网格图标 A 移出变形器 曲面变形器图标 Old parent", deformerDetach.fallbackText());
-        assertEquals("曲面变形器图标 A2 移出部件 部件图标 Old part", partDetach.fallbackText());
+        assertEquals("图形网格图标 A 移出变形器 弯曲变形器图标 Old parent", deformerDetach.fallbackText());
+        assertEquals("弯曲变形器图标 A2 移出部件 部件图标 Old part", partDetach.fallbackText());
     }
 
     @Test
@@ -136,7 +136,7 @@ class HistoryRelationLabelFormatterTest {
                         target("ART_MESH", "mesh-c", "C"))
                 .orElseThrow();
 
-        assertEquals("图形网格图标 A 设置为 曲面变形器图标 B 的子级", deformerJoin.fallbackText());
+        assertEquals("图形网格图标 A 设置为 弯曲变形器图标 B 的子级", deformerJoin.fallbackText());
         assertEquals("图形网格图标 C 加入 部件图标 D", partJoin.fallbackText());
         assertFalse(deformerJoin.fallbackText().contains("root"));
         assertFalse(partJoin.fallbackText().contains("root"));
