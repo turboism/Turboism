@@ -71,6 +71,13 @@ final class EditorObjectHierarchyEditAccess {
     private static final String EXPAND_PARTS_PALETTE_METHOD = "expandByObjectGuidPartsPalette";
     private static final String HIT_TEST_SYSTEM_GROUP_NAME = "System";
     private static final String HIT_TEST_EMPTY_IMAGE_NAME = "EmptyImage";
+    private static final float HIT_TEST_DEFAULT_ORIGIN_RATIO = 0.25f;
+    private static final float HIT_TEST_DEFAULT_SIZE_RATIO = 0.5f;
+    private static final float HIT_TEST_UV_MIN = 0.49f;
+    private static final float HIT_TEST_UV_MAX = 0.51f;
+    private static final int APPEND_EXTENSION_INDEX = -1;
+    private static final String FILTER_VALUE_IMAGE_NAME = "Image";
+    private static final String FILTER_VALUE_TRANSFORM_NAME = "Transform";
     /** Minimal valid 16x16 transparent RGBA PNG used to lazily initialize EMPTY_MODEL_IMAGE. */
     private static final byte[] EMPTY_HIT_TEST_PNG_16X16 = new byte[] {
         (byte) 0x89, (byte) 0x50, (byte) 0x4e, (byte) 0x47, (byte) 0x0d, (byte) 0x0a, (byte) 0x1a, (byte) 0x0a,
@@ -578,7 +585,7 @@ final class EditorObjectHierarchyEditAccess {
                 "cubism.editor-model.parameter-controllable-source.add-extension",
                 created,
                 textureInputExtension,
-                Integer.valueOf(-1));
+                Integer.valueOf(APPEND_EXTENSION_INDEX));
         final Object modelImageTextureState = resolver.readStaticField("cubism.editor-model.texture-state.model-image");
 
         final EditorAuthoringTransactionCoordinator.Binding binding =
@@ -736,7 +743,11 @@ final class EditorObjectHierarchyEditAccess {
         if (!Float.isFinite(canvasW) || !Float.isFinite(canvasH) || canvasW <= 0.0f || canvasH <= 0.0f) {
             throw new IllegalStateException("Editor model canvas dimensions must be positive.");
         }
-        return new Drawables.HitTestBounds(canvasW * 0.25f, canvasH * 0.25f, canvasW * 0.5f, canvasH * 0.5f);
+        return new Drawables.HitTestBounds(
+                canvasW * HIT_TEST_DEFAULT_ORIGIN_RATIO,
+                canvasH * HIT_TEST_DEFAULT_ORIGIN_RATIO,
+                canvasW * HIT_TEST_DEFAULT_SIZE_RATIO,
+                canvasH * HIT_TEST_DEFAULT_SIZE_RATIO);
     }
 
     private static ArtMeshGeometry buildHitTestGeometry(final Drawables.HitTestBounds bounds) {
@@ -747,10 +758,10 @@ final class EditorObjectHierarchyEditAccess {
         return new ArtMeshGeometry(
                 List.of(new Point2(x0, y0), new Point2(x1, y0), new Point2(x1, y1), new Point2(x0, y1)),
                 List.of(
-                        new Point2(0.49f, 0.49f),
-                        new Point2(0.51f, 0.49f),
-                        new Point2(0.51f, 0.51f),
-                        new Point2(0.49f, 0.51f)),
+                        new Point2(HIT_TEST_UV_MIN, HIT_TEST_UV_MIN),
+                        new Point2(HIT_TEST_UV_MAX, HIT_TEST_UV_MIN),
+                        new Point2(HIT_TEST_UV_MAX, HIT_TEST_UV_MAX),
+                        new Point2(HIT_TEST_UV_MIN, HIT_TEST_UV_MAX)),
                 List.of(0, 1, 2, 0, 2, 3));
     }
 
@@ -805,7 +816,7 @@ final class EditorObjectHierarchyEditAccess {
         final Object filter = resolver.invoke("cubism.editor-model.model-image.input-filter", modelImage);
         final Object imageValue = resolver.construct(
                 "cubism.editor-model.filter-value.create",
-                "Image",
+                FILTER_VALUE_IMAGE_NAME,
                 resolver.invoke("cubism.editor-model.filter-value.id", imageOutput),
                 null);
         final Object imageInstance = resolver.invoke(
@@ -822,7 +833,7 @@ final class EditorObjectHierarchyEditAccess {
                 "cubism.editor-model.filter-set.connect-env-output", filter, imageInstance, imageValue, imageOutput);
         final Object transformValue = resolver.construct(
                 "cubism.editor-model.filter-value.create",
-                "Transform",
+                FILTER_VALUE_TRANSFORM_NAME,
                 resolver.invoke("cubism.editor-model.filter-value.id", transformOutput),
                 null);
         final Object transformInstance = resolver.invoke(
