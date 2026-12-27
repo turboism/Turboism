@@ -25,5 +25,9 @@
     "symbol": "dev.turboism.sdk.cubism.event.TextureAtlasLifecycleEvent",
     "rationale": "Lifecycle event family that evolves with new synchronous veto/phase variants; callers switching on it must include a default branch."
   } ],
-  "cubism_narrowing_exceptions": [ ]
+  "cubism_narrowing_exceptions": [ ],
+  "python_stub_exceptions": [ {
+    "symbol": "turboism.cubism.model.CubismModel.bake_motion_sync",
+    "rationale": "Legacy .pyi overload bake_motion_sync(self, arg_0: MotionSyncSettings.BakeRequest) retained via LEGACY_PYTHON_COMPAT_PYI_OVERLOADS for backward compatibility with pre-capability-safe snapshots while runtime .py dispatches only UserFileBakeRequest."
+  } ]
 }

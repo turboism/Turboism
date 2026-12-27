@@ -86,12 +86,21 @@ class CubismNarrowingExceptionEntry:
 
 
 @dataclass(frozen=True)
+class PythonStubExceptionEntry:
+    """One audited Python ``.py``/``.pyi`` stub divergence exception."""
+
+    symbol: str
+    rationale: str
+
+
+@dataclass(frozen=True)
 class CompatPolicy:
-    """Parsed versioned Java SDK compatibility governance policy (``sdk/api-contracts/compat-policy.json``)."""
+    """Parsed versioned SDK compatibility governance policy (``sdk/api-contracts/compat-policy.json``)."""
 
     schema_version: int = COMPAT_POLICY_SCHEMA_VERSION
     extensible_sealed_types: tuple[ExtensibleSealedTypeEntry, ...] = ()
     cubism_narrowing_exceptions: tuple[CubismNarrowingExceptionEntry, ...] = ()
+    python_stub_exceptions: tuple[PythonStubExceptionEntry, ...] = ()
 
     def is_extensible_sealed_type(self, symbol: str) -> bool:
         return any(entry.symbol == symbol for entry in self.extensible_sealed_types)
@@ -103,6 +112,9 @@ class CompatPolicy:
             if entry.symbol == symbol and entry.kind == kind:
                 return entry
         return None
+
+    def is_python_stub_exception(self, symbol: str) -> bool:
+        return any(entry.symbol == symbol for entry in self.python_stub_exceptions)
 
 
 def _is_well_formed_cubism_version(version: str) -> bool:
@@ -118,6 +130,7 @@ def parse_compat_policy(data: Any) -> CompatPolicy:
         "schema_version",
         "extensible_sealed_types",
         "cubism_narrowing_exceptions",
+        "python_stub_exceptions",
     }
     unknown_root = sorted(set(data.keys()) - allowed_root_keys)
     if unknown_root:
@@ -269,10 +282,46 @@ def parse_compat_policy(data: Any) -> CompatPolicy:
             )
         )
 
+    raw_py_stub_exceptions = data.get("python_stub_exceptions", [])
+    if not isinstance(raw_py_stub_exceptions, list):
+        raise CompatPolicyError("compat policy 'python_stub_exceptions' must be a JSON array")
+
+    py_stub_entries: list[PythonStubExceptionEntry] = []
+    seen_py_stub: set[str] = set()
+    allowed_py_stub_keys = {"symbol", "rationale"}
+    for idx, item in enumerate(raw_py_stub_exceptions):
+        if not isinstance(item, dict):
+            raise CompatPolicyError(
+                f"compat policy python_stub_exceptions[{idx}] must be a JSON object"
+            )
+        unknown_keys = sorted(set(item.keys()) - allowed_py_stub_keys)
+        if unknown_keys:
+            raise CompatPolicyError(
+                f"compat policy python_stub_exceptions[{idx}] contains unknown key(s): {unknown_keys}"
+            )
+        symbol = item.get("symbol")
+        if not isinstance(symbol, str) or not symbol.strip() or symbol != symbol.strip():
+            raise CompatPolicyError(
+                f"compat policy python_stub_exceptions[{idx}] 'symbol' must be a non-empty trimmed string"
+            )
+        if symbol in seen_py_stub:
+            raise CompatPolicyError(
+                f"duplicate symbol {symbol!r} in compat policy python_stub_exceptions"
+            )
+        seen_py_stub.add(symbol)
+
+        rationale = item.get("rationale")
+        if not isinstance(rationale, str) or not rationale.strip():
+            raise CompatPolicyError(
+                f"compat policy python_stub_exceptions[{idx}] ({symbol!r}) 'rationale' must be a non-empty string"
+            )
+        py_stub_entries.append(PythonStubExceptionEntry(symbol=symbol, rationale=rationale.strip()))
+
     return CompatPolicy(
         schema_version=schema_version,
         extensible_sealed_types=tuple(sealed_entries),
         cubism_narrowing_exceptions=tuple(narrowing_entries),
+        python_stub_exceptions=tuple(py_stub_entries),
     )
 
 
