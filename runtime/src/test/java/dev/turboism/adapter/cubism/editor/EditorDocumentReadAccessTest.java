@@ -1605,7 +1605,14 @@ class EditorDocumentReadAccessTest {
         final var editMode = sceneDocument(fixture, 0).editMode;
 
         // 1. ArtMesh (DrawableFormObject): points + drawOrder + opacity + multiplyColor + screenColor
-        formAnim.createKeyframe(artMeshGuid, dev.turboism.sdk.cubism.model.AnimationFormScope.GLOBAL, 0, false);
+        final var createdMeshKf0 =
+                formAnim.createKeyframe(artMeshGuid, dev.turboism.sdk.cubism.model.AnimationFormScope.GLOBAL, 0, false);
+        assertEquals(2, createdMeshKf0.originalPoints().size());
+        assertEquals(
+                java.util.Optional.of(500),
+                createdMeshKf0.originalState().orElseThrow().drawOrder());
+        assertEquals(
+                1.0f, createdMeshKf0.originalState().orElseThrow().opacity().orElseThrow(), 1e-4f);
         formAnim.createKeyframe(artMeshGuid, dev.turboism.sdk.cubism.model.AnimationFormScope.GLOBAL, 10, false);
         final int undoBeforeMesh = editMode.began;
         final int prepareBeforeMesh = formAnimSet.prepareUndoCalls;
@@ -1626,11 +1633,27 @@ class EditorDocumentReadAccessTest {
         assertEquals(undoBeforeMesh + 1, editMode.ended);
         assertEquals(prepareBeforeMesh + 1, formAnimSet.prepareUndoCalls);
 
+        // Verify real Undo/Redo restores all mutated ArtMesh channels atomically
+        editMode.lastCommitted.undo();
+        final var meshAfterUndo = formAnim.track(artMeshGuid, dev.turboism.sdk.cubism.model.AnimationFormScope.GLOBAL)
+                .orElseThrow()
+                .keyframes()
+                .get(1)
+                .targetState()
+                .orElseThrow();
+        assertEquals(0.0, meshAfterUndo.points().get(0).x(), 1e-4);
+        assertEquals(java.util.Optional.of(500), meshAfterUndo.drawOrder());
+        assertEquals(1.0f, meshAfterUndo.opacity().orElseThrow(), 1e-4f);
+        assertEquals(1.0f, meshAfterUndo.multiplyColor().orElseThrow().red(), 1e-4f);
+        assertEquals(0.0f, meshAfterUndo.screenColor().orElseThrow().red(), 1e-4f);
+
+        editMode.lastCommitted.redo();
         final var meshKf = formAnim.track(artMeshGuid, dev.turboism.sdk.cubism.model.AnimationFormScope.GLOBAL)
                 .orElseThrow()
                 .keyframes()
                 .get(1);
         final var meshState = meshKf.targetState().orElseThrow();
+        assertEquals(2.0, meshState.points().get(0).x(), 1e-4);
         assertEquals(java.util.Optional.of(700), meshState.drawOrder());
         assertEquals(0.4f, meshState.opacity().orElseThrow(), 1e-4f);
         assertEquals(0.6f, meshState.multiplyColor().orElseThrow().red(), 1e-4f);
@@ -1714,6 +1737,19 @@ class EditorDocumentReadAccessTest {
         assertEquals(undoBeforeRot + 1, editMode.began);
         assertEquals(undoBeforeRot + 1, editMode.ended);
 
+        editMode.lastCommitted.undo();
+        final var rotAfterUndo = formAnim.track(rotGuid, dev.turboism.sdk.cubism.model.AnimationFormScope.GLOBAL)
+                .orElseThrow()
+                .keyframes()
+                .get(1)
+                .targetState()
+                .orElseThrow();
+        assertEquals(1.0f, rotAfterUndo.opacity().orElseThrow(), 1e-4f);
+        assertEquals(0.0f, rotAfterUndo.rotation().orElseThrow().angle(), 1e-4f);
+        assertEquals(1.0f, rotAfterUndo.rotation().orElseThrow().scale(), 1e-4f);
+        assertFalse(rotAfterUndo.rotation().orElseThrow().reflectedX());
+
+        editMode.lastCommitted.redo();
         final var rotMid = formAnim.interpolatedFormState(
                         rotGuid, dev.turboism.sdk.cubism.model.AnimationFormScope.GLOBAL, 5)
                 .orElseThrow();
@@ -1753,12 +1789,29 @@ class EditorDocumentReadAccessTest {
         assertEquals(undoBeforePath + 1, editMode.began);
         assertEquals(undoBeforePath + 1, editMode.ended);
 
+        editMode.lastCommitted.undo();
+        final var pathAfterUndo = formAnim.track(artPathGuid, dev.turboism.sdk.cubism.model.AnimationFormScope.GLOBAL)
+                .orElseThrow()
+                .keyframes()
+                .get(1)
+                .targetState()
+                .orElseThrow();
+        assertEquals(java.util.Optional.of(500), pathAfterUndo.drawOrder());
+        final var undoPts = pathAfterUndo.artPathPoints().orElseThrow();
+        assertEquals(java.util.Optional.of("ap-1"), undoPts.get(0).pointId());
+        assertEquals(0.0f, undoPts.get(0).position().x(), 1e-4f);
+        assertEquals(2.0f, undoPts.get(0).width(), 1e-4f);
+        assertFalse(undoPts.get(0).corner());
+
+        editMode.lastCommitted.redo();
         final var pathMid = formAnim.interpolatedFormState(
                         artPathGuid, dev.turboism.sdk.cubism.model.AnimationFormScope.GLOBAL, 5)
                 .orElseThrow();
         assertEquals(java.util.Optional.of(560), pathMid.drawOrder());
         final var midPts = pathMid.artPathPoints().orElseThrow();
         assertEquals(2, midPts.size());
+        assertEquals(java.util.Optional.of("ap-1"), midPts.get(0).pointId());
+        assertEquals(java.util.Optional.of("ap-2"), midPts.get(1).pointId());
         assertEquals(2.0f, midPts.get(0).position().x(), 1e-4f);
         assertEquals(3.0f, midPts.get(0).position().y(), 1e-4f);
         assertEquals(4.0f, midPts.get(0).width(), 1e-4f);
@@ -1806,12 +1859,40 @@ class EditorDocumentReadAccessTest {
         assertThrows(
                 IllegalArgumentException.class,
                 () -> formAnim.updateKeyframe(
+                        artPathGuid,
+                        dev.turboism.sdk.cubism.model.AnimationFormScope.GLOBAL,
+                        10,
+                        dev.turboism.sdk.cubism.model.AnimationFormPatch.builder()
+                                .points(List.of(
+                                        new dev.turboism.sdk.cubism.model.AnimationFormPoint(99.0, 99.0),
+                                        new dev.turboism.sdk.cubism.model.AnimationFormPoint(40.0, 10.0)))
+                                .artPathPoints(List.of(
+                                        dev.turboism.sdk.cubism.model.ArtPathPoint.of(4.0f, 6.0f),
+                                        dev.turboism.sdk.cubism.model.ArtPathPoint.of(40.0f, 10.0f)))
+                                .build()));
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> formAnim.updateKeyframe(
                         artMeshGuid,
                         dev.turboism.sdk.cubism.model.AnimationFormScope.GLOBAL,
                         10,
                         dev.turboism.sdk.cubism.model.AnimationFormPatch.ofPoints(
                                 List.of(new dev.turboism.sdk.cubism.model.AnimationFormPoint(1.0, 2.0)))));
         assertEquals(undoBeforeRejections, editMode.began);
+    }
+
+    @Test
+    void clampUnitIfNearBoundaryBehavior() {
+        final float eps = EditorTimelineProjections.ProjectedFormAnimation.UNIT_CLAMP_EPSILON;
+        assertEquals(0.0f, EditorTimelineProjections.ProjectedFormAnimation.clampUnitIfNear(0.0f));
+        assertEquals(0.5f, EditorTimelineProjections.ProjectedFormAnimation.clampUnitIfNear(0.5f));
+        assertEquals(1.0f, EditorTimelineProjections.ProjectedFormAnimation.clampUnitIfNear(1.0f));
+        assertEquals(0.0f, EditorTimelineProjections.ProjectedFormAnimation.clampUnitIfNear(-eps * 0.5f));
+        assertEquals(-eps, EditorTimelineProjections.ProjectedFormAnimation.clampUnitIfNear(-eps));
+        assertEquals(-1e-4f, EditorTimelineProjections.ProjectedFormAnimation.clampUnitIfNear(-1e-4f));
+        assertEquals(1.0f, EditorTimelineProjections.ProjectedFormAnimation.clampUnitIfNear(1.0f + eps * 0.5f));
+        assertEquals(1.0f + eps, EditorTimelineProjections.ProjectedFormAnimation.clampUnitIfNear(1.0f + eps));
+        assertEquals(1.001f, EditorTimelineProjections.ProjectedFormAnimation.clampUnitIfNear(1.001f));
     }
 
     @ParameterizedTest

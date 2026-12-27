@@ -2879,13 +2879,7 @@ final class EditorTimelineProjections {
                     final Object targetForm = core.resolver.invoke("cubism.editor-model.form-frame.target-form", entry);
                     final Object originalForm =
                             core.resolver.invoke("cubism.editor-model.form-frame.original-form", entry);
-                    final Optional<AnimationFormState> targetState = readFormState(targetForm);
-                    final Optional<AnimationFormState> originalState = readFormState(originalForm);
-                    final List<AnimationFormPoint> points =
-                            targetState.map(AnimationFormState::points).orElseGet(List::of);
-                    final List<AnimationFormPoint> originalPoints =
-                            originalState.map(AnimationFormState::points).orElseGet(List::of);
-                    keyframes.add(new AnimationFormKeyframe(frame, points, originalPoints, targetState, originalState));
+                    keyframes.add(projectKeyframe(frame, targetForm, originalForm));
                 }
                 keyframes.sort(Comparator.comparingInt(AnimationFormKeyframe::frame));
                 output.add(new AnimationFormObjectTrack(
@@ -2977,10 +2971,10 @@ final class EditorTimelineProjections {
                             AnimationBakingBridge.invalidateForFormAnimationMutation(trackSource);
                         },
                         () -> hasFormKeyframe(objectGuid, scope, frame));
-                final Optional<AnimationFormState> createdState = readFormState(createdForm[0]);
-                final List<AnimationFormPoint> createdPoints =
-                        createdState.map(AnimationFormState::points).orElseGet(List::of);
-                return new AnimationFormKeyframe(frame, createdPoints, List.of(), createdState, Optional.empty());
+                final Object entry = findKeyframeEntry(objectGuid, scope, frame);
+                final Object targetForm = core.resolver.invoke("cubism.editor-model.form-frame.target-form", entry);
+                final Object originalForm = core.resolver.invoke("cubism.editor-model.form-frame.original-form", entry);
+                return projectKeyframe(frame, targetForm != null ? targetForm : createdForm[0], originalForm);
             });
         }
 
@@ -3056,6 +3050,11 @@ final class EditorTimelineProjections {
                     }
                 } else {
                     nativeArtPathPoints = List.of();
+                }
+
+                if (patch.points().isPresent() && patch.artPathPoints().isPresent()) {
+                    validatePointsAndArtPathConsistency(
+                            patch.points().orElseThrow(), patch.artPathPoints().orElseThrow());
                 }
 
                 core.write(
@@ -3394,9 +3393,17 @@ final class EditorTimelineProjections {
                         nativePoint,
                         "Form animation ArtPath control point type is invalid.");
                 final Object rawPointId = core.resolver.invoke("cubism.editor-model.art-path-point.id", nativePoint);
-                final Optional<String> pointId = (rawPointId instanceof String text && !text.isBlank())
-                        ? Optional.of(text.trim())
-                        : Optional.empty();
+                final Optional<String> pointId;
+                if (rawPointId == null) {
+                    pointId = Optional.empty();
+                } else if (rawPointId instanceof String text) {
+                    final String trimmed = text.trim();
+                    pointId = trimmed.isEmpty() ? Optional.empty() : Optional.of(trimmed);
+                } else {
+                    final String extracted = core.guidValue(rawPointId, "Form animation ArtPath point id")
+                            .trim();
+                    pointId = extracted.isEmpty() ? Optional.empty() : Optional.of(extracted);
+                }
                 final Object curvePos =
                         core.resolver.invoke("cubism.editor-model.art-path-point.curve-position", nativePoint);
                 final Object vec = core.resolver.invoke("cubism.editor-model.spline-curve-point.point", curvePos);
@@ -3493,11 +3500,45 @@ final class EditorTimelineProjections {
             }
         }
 
-        private static float clampUnitIfNear(final float value) {
-            if (value < 0.0f && value > -1e-5f) {
+        static final float UNIT_CLAMP_EPSILON = 1e-5f;
+        static final float FLOAT_CHANNEL_TOLERANCE = 1e-4f;
+        static final double POINT_COORDINATE_TOLERANCE = 1e-4;
+
+        private AnimationFormKeyframe projectKeyframe(
+                final int frame, final Object targetForm, final Object originalForm) {
+            final Optional<AnimationFormState> targetState = readFormState(targetForm);
+            final Optional<AnimationFormState> originalState = readFormState(originalForm);
+            final List<AnimationFormPoint> points =
+                    targetState.map(AnimationFormState::points).orElseGet(List::of);
+            final List<AnimationFormPoint> originalPoints =
+                    originalState.map(AnimationFormState::points).orElseGet(List::of);
+            return new AnimationFormKeyframe(frame, points, originalPoints, targetState, originalState);
+        }
+
+        private static void validatePointsAndArtPathConsistency(
+                final List<AnimationFormPoint> points, final List<ArtPathPoint> artPathPoints) {
+            if (points.size() != artPathPoints.size()) {
+                throw new IllegalArgumentException("points count (" + points.size()
+                        + ") must match artPathPoints count (" + artPathPoints.size()
+                        + ") when both are supplied.");
+            }
+            for (int i = 0; i < points.size(); i++) {
+                final AnimationFormPoint point = points.get(i);
+                final Point2 artPos = artPathPoints.get(i).position();
+                if (Math.abs(point.x() - artPos.x()) > POINT_COORDINATE_TOLERANCE
+                        || Math.abs(point.y() - artPos.y()) > POINT_COORDINATE_TOLERANCE) {
+                    throw new IllegalArgumentException(
+                            "points and artPathPoints positions must match when both are supplied (mismatch at index "
+                                    + i + ").");
+                }
+            }
+        }
+
+        static float clampUnitIfNear(final float value) {
+            if (value < 0.0f && value > -UNIT_CLAMP_EPSILON) {
                 return 0.0f;
             }
-            if (value > 1.0f && value < 1.0f + 1e-5f) {
+            if (value > 1.0f && value < 1.0f + UNIT_CLAMP_EPSILON) {
                 return 1.0f;
             }
             return value;
@@ -3520,7 +3561,7 @@ final class EditorTimelineProjections {
                     && (actual.opacity().isEmpty()
                             || Math.abs(actual.opacity().orElseThrow()
                                             - patch.opacity().orElseThrow())
-                                    > 1e-4f)) {
+                                    > FLOAT_CHANNEL_TOLERANCE)) {
                 return false;
             }
             if (patch.multiplyColor().isPresent()
@@ -3560,48 +3601,38 @@ final class EditorTimelineProjections {
                 return false;
             }
             final AnimationFormState actual = actualOpt.orElseThrow();
-            if (!expected.points().isEmpty() && !pointsClose(actual.points(), expected.points())) {
+            if (!pointsClose(actual.points(), expected.points())) {
                 return false;
             }
-            if (expected.drawOrder().isPresent() && !actual.drawOrder().equals(expected.drawOrder())) {
+            if (!actual.drawOrder().equals(expected.drawOrder())) {
                 return false;
             }
-            if (expected.opacity().isPresent()
-                    && (actual.opacity().isEmpty()
-                            || Math.abs(actual.opacity().orElseThrow()
-                                            - expected.opacity().orElseThrow())
-                                    > 1e-4f)) {
+            if (!optionalClose(
+                    actual.opacity(), expected.opacity(), (a, b) -> Math.abs(a - b) <= FLOAT_CHANNEL_TOLERANCE)) {
                 return false;
             }
-            if (expected.multiplyColor().isPresent()
-                    && (actual.multiplyColor().isEmpty()
-                            || !colorClose(
-                                    actual.multiplyColor().orElseThrow(),
-                                    expected.multiplyColor().orElseThrow()))) {
+            if (!optionalClose(actual.multiplyColor(), expected.multiplyColor(), ProjectedFormAnimation::colorClose)) {
                 return false;
             }
-            if (expected.screenColor().isPresent()
-                    && (actual.screenColor().isEmpty()
-                            || !colorClose(
-                                    actual.screenColor().orElseThrow(),
-                                    expected.screenColor().orElseThrow()))) {
+            if (!optionalClose(actual.screenColor(), expected.screenColor(), ProjectedFormAnimation::colorClose)) {
                 return false;
             }
-            if (expected.rotation().isPresent()
-                    && (actual.rotation().isEmpty()
-                            || !rotationClose(
-                                    actual.rotation().orElseThrow(),
-                                    expected.rotation().orElseThrow()))) {
+            if (!optionalClose(actual.rotation(), expected.rotation(), ProjectedFormAnimation::rotationClose)) {
                 return false;
             }
-            if (expected.artPathPoints().isPresent()
-                    && (actual.artPathPoints().isEmpty()
-                            || !artPathPointsClose(
-                                    actual.artPathPoints().orElseThrow(),
-                                    expected.artPathPoints().orElseThrow()))) {
+            if (!optionalClose(
+                    actual.artPathPoints(), expected.artPathPoints(), ProjectedFormAnimation::artPathPointsClose)) {
                 return false;
             }
             return true;
+        }
+
+        private static <T> boolean optionalClose(
+                final Optional<T> actual, final Optional<T> expected, final java.util.function.BiPredicate<T, T> eq) {
+            if (actual.isPresent() != expected.isPresent()) {
+                return false;
+            }
+            return actual.isEmpty() || eq.test(actual.orElseThrow(), expected.orElseThrow());
         }
 
         private static boolean pointsClose(
@@ -3612,7 +3643,8 @@ final class EditorTimelineProjections {
             for (int i = 0; i < expectedPoints.size(); i++) {
                 final AnimationFormPoint expected = expectedPoints.get(i);
                 final AnimationFormPoint actual = actualPoints.get(i);
-                if (Math.abs(actual.x() - expected.x()) > 1e-4 || Math.abs(actual.y() - expected.y()) > 1e-4) {
+                if (Math.abs(actual.x() - expected.x()) > POINT_COORDINATE_TOLERANCE
+                        || Math.abs(actual.y() - expected.y()) > POINT_COORDINATE_TOLERANCE) {
                     return false;
                 }
             }
@@ -3620,17 +3652,17 @@ final class EditorTimelineProjections {
         }
 
         private static boolean colorClose(final Color actual, final Color expected) {
-            return Math.abs(actual.red() - expected.red()) <= 1e-4f
-                    && Math.abs(actual.green() - expected.green()) <= 1e-4f
-                    && Math.abs(actual.blue() - expected.blue()) <= 1e-4f
-                    && Math.abs(actual.alpha() - expected.alpha()) <= 1e-4f;
+            return Math.abs(actual.red() - expected.red()) <= FLOAT_CHANNEL_TOLERANCE
+                    && Math.abs(actual.green() - expected.green()) <= FLOAT_CHANNEL_TOLERANCE
+                    && Math.abs(actual.blue() - expected.blue()) <= FLOAT_CHANNEL_TOLERANCE
+                    && Math.abs(actual.alpha() - expected.alpha()) <= FLOAT_CHANNEL_TOLERANCE;
         }
 
         private static boolean rotationClose(final RotationDeformerForm actual, final RotationDeformerForm expected) {
-            return Math.abs(actual.angle() - expected.angle()) <= 1e-4f
-                    && Math.abs(actual.originX() - expected.originX()) <= 1e-4f
-                    && Math.abs(actual.originY() - expected.originY()) <= 1e-4f
-                    && Math.abs(actual.scale() - expected.scale()) <= 1e-4f
+            return Math.abs(actual.angle() - expected.angle()) <= FLOAT_CHANNEL_TOLERANCE
+                    && Math.abs(actual.originX() - expected.originX()) <= FLOAT_CHANNEL_TOLERANCE
+                    && Math.abs(actual.originY() - expected.originY()) <= FLOAT_CHANNEL_TOLERANCE
+                    && Math.abs(actual.scale() - expected.scale()) <= FLOAT_CHANNEL_TOLERANCE
                     && actual.reflectedX() == expected.reflectedX()
                     && actual.reflectedY() == expected.reflectedY();
         }
@@ -3643,10 +3675,10 @@ final class EditorTimelineProjections {
             for (int i = 0; i < expectedPoints.size(); i++) {
                 final ArtPathPoint actual = actualPoints.get(i);
                 final ArtPathPoint expected = expectedPoints.get(i);
-                if (Math.abs(actual.position().x() - expected.position().x()) > 1e-4f
-                        || Math.abs(actual.position().y() - expected.position().y()) > 1e-4f
-                        || Math.abs(actual.width() - expected.width()) > 1e-4f
-                        || Math.abs(actual.opacity() - expected.opacity()) > 1e-4f
+                if (Math.abs(actual.position().x() - expected.position().x()) > FLOAT_CHANNEL_TOLERANCE
+                        || Math.abs(actual.position().y() - expected.position().y()) > FLOAT_CHANNEL_TOLERANCE
+                        || Math.abs(actual.width() - expected.width()) > FLOAT_CHANNEL_TOLERANCE
+                        || Math.abs(actual.opacity() - expected.opacity()) > FLOAT_CHANNEL_TOLERANCE
                         || !colorClose(actual.color(), expected.color())
                         || actual.corner() != expected.corner()) {
                     return false;

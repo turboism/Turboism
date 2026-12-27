@@ -1553,9 +1553,51 @@ public final class EditorDocumentTestFixtures {
             updateTrackInstanceCalls++;
         }
 
+        private java.util.Map<Object, FormKeyForms> snapshotMap(final java.util.Map<Object, FormKeyForms> source) {
+            final java.util.Map<Object, FormKeyForms> copy = new java.util.LinkedHashMap<>();
+            for (var entry : source.entrySet()) {
+                final FormKeyForms track = entry.getValue();
+                final java.util.List<FormFrame> frames = new java.util.ArrayList<>(track.keyframes.size());
+                for (FormFrame kf : track.keyframes) {
+                    frames.add(new FormFrame(kf.pos, kf.targetForm.copy(), kf.originalForm.copy()));
+                }
+                final FormKeyForms trackCopy = new FormKeyForms(track.guid.value(), track.name, frames);
+                trackCopy.parentDeformerGuid = track.parentDeformerGuid;
+                copy.put(entry.getKey(), trackCopy);
+            }
+            return copy;
+        }
+
+        private void restoreMap(
+                final java.util.Map<Object, FormKeyForms> target, final java.util.Map<Object, FormKeyForms> snapshot) {
+            target.clear();
+            target.putAll(snapshotMap(snapshot));
+        }
+
         public Undo prepareUndo() {
             prepareUndoCalls++;
-            return new Undo();
+            final var beforeGlobal = snapshotMap(globalFormMap);
+            final var beforeLocal = snapshotMap(localFormMap);
+            return new Undo() {
+                private java.util.Map<Object, FormKeyForms> afterGlobal;
+                private java.util.Map<Object, FormKeyForms> afterLocal;
+
+                @Override
+                public void undo() {
+                    afterGlobal = snapshotMap(globalFormMap);
+                    afterLocal = snapshotMap(localFormMap);
+                    restoreMap(globalFormMap, beforeGlobal);
+                    restoreMap(localFormMap, beforeLocal);
+                }
+
+                @Override
+                public void redo() {
+                    if (afterGlobal != null && afterLocal != null) {
+                        restoreMap(globalFormMap, afterGlobal);
+                        restoreMap(localFormMap, afterLocal);
+                    }
+                }
+            };
         }
     }
 
