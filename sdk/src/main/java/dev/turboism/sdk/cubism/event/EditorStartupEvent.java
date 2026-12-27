@@ -22,6 +22,7 @@ public sealed interface EditorStartupEvent extends TurboismEvent
      *
      * @param editor the editor
      */
+    @TurboismEvent.Delivery(TurboismEvent.DeliveryMode.SYNCHRONOUS_OBSERVATION)
     record Before(EditorLifecycleSnapshot editor) implements EditorStartupEvent {
         /**
          * Creates a new {@code Before} instance.
@@ -38,6 +39,7 @@ public sealed interface EditorStartupEvent extends TurboismEvent
      *
      * @param editor the editor
      */
+    @TurboismEvent.Delivery(TurboismEvent.DeliveryMode.ASYNC)
     record On(EditorLifecycleSnapshot editor) implements EditorStartupEvent {
         /**
          * Creates a new {@code On} instance.
@@ -54,6 +56,7 @@ public sealed interface EditorStartupEvent extends TurboismEvent
      *
      * @param editor the editor
      */
+    @TurboismEvent.Delivery(TurboismEvent.DeliveryMode.ASYNC)
     record After(EditorLifecycleSnapshot editor) implements EditorStartupEvent {
         /**
          * Creates a new {@code After} instance.

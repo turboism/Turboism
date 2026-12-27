@@ -18,6 +18,7 @@ dev.turboism.sdk.cubism.CubismActivitySnapshot
 dev.turboism.sdk.cubism.DeformerType
 dev.turboism.sdk.cubism.DocumentKind
 dev.turboism.sdk.cubism.EditorExitResult
+dev.turboism.sdk.cubism.EditorLifecycleSnapshot
 dev.turboism.sdk.cubism.ResourceKind
 dev.turboism.sdk.cubism.backup.BackupArtifact
 dev.turboism.sdk.cubism.backup.BackupDocumentStatus
@@ -75,7 +76,6 @@ dev.turboism.sdk.cubism.event.DrawableGeometryEvent
 dev.turboism.sdk.cubism.event.DrawableLockEvent
 dev.turboism.sdk.cubism.event.DrawableOpacityEvent
 dev.turboism.sdk.cubism.event.DrawableVisibilityEvent
-dev.turboism.sdk.cubism.event.EditorExitEvent
 dev.turboism.sdk.cubism.event.PartNameEvent
 dev.turboism.sdk.cubism.event.PartOpacityEvent
 dev.turboism.sdk.cubism.event.RotationDeformerBaseAngleEvent

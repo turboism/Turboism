@@ -30,7 +30,33 @@
         "5.0.03..5.2.03": {
           "owner": "com/live2d/util/e/g"
         }
-      }
+      },
+      "referencedCallees": [ {
+        "owner": "com/live2d/cubism/doc/model/texture/textureAtlas/CTextureAtlas",
+        "method": "setCachedAtlasImage",
+        "descriptor": "(Lcom/live2d/graphics/CImageResource;)V"
+      }, {
+        "owner": "com/live2d/cubism/doc/model/texture/textureAtlas/CTextureAtlas",
+        "method": "setDirty_cachedAtlasImage",
+        "descriptor": "(Z)V"
+      }, {
+        "owner": "com/live2d/graphics/CImageResource",
+        "method": "<init>",
+        "descriptor": "(Lcom/live2d/graphics/CWritableImage;Lcom/live2d/graphics/n;ZILkotlin/jvm/internal/DefaultConstructorMarker;)V"
+      }, {
+        "owner": "com/live2d/util/a/a",
+        "method": "b",
+        "descriptor": "()V"
+      } ],
+      "referencedFields": [ {
+        "owner": "com/live2d/cubism/doc/model/texture/G",
+        "name": "a",
+        "descriptor": "Ljava/util/List;"
+      }, {
+        "owner": "com/live2d/cubism/doc/model/texture/textureAtlas/CTextureAtlas",
+        "name": "atlasVersion",
+        "descriptor": "I"
+      } ]
     }
   },
   "metadata": {

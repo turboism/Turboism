@@ -15,7 +15,21 @@
       "scratchSlots": {
         "budget": 0,
         "safetyMargin": 0
-      }
+      },
+      "referencedCallees": [ {
+        "owner": "com/live2d/graphics3d/editableMesh/triangulation/TriangleList",
+        "method": "a",
+        "descriptor": "(Lcom/live2d/graphics3d/editableMesh/triangulation/l;)Z"
+      }, {
+        "owner": "com/live2d/graphics3d/editableMesh/triangulation/c$a",
+        "method": "b",
+        "descriptor": "()Z"
+      } ],
+      "referencedFields": [ {
+        "owner": "com/live2d/graphics3d/editableMesh/triangulation/c",
+        "name": "a",
+        "descriptor": "Lcom/live2d/graphics3d/editableMesh/triangulation/c$a;"
+      } ]
     }
   },
   "metadata": {

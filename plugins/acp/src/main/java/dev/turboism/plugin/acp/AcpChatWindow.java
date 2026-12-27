@@ -99,6 +99,8 @@ final class AcpChatWindow implements AcpChatController.View {
     private static final int POPOVER_MAX_SCROLL_HEIGHT = 220;
     private static final int POPOVER_WIDTH = 300;
     private static final int PERMISSION_DETAIL_SCROLL_HEIGHT = 150;
+    private static final int CUSTOM_COMMAND_SCROLL_WIDTH = 440;
+    private static final int CUSTOM_COMMAND_SCROLL_HEIGHT = 140;
     private static final int SETTINGS_WINDOW_MIN_WIDTH = 560;
     private static final int SETTINGS_WINDOW_MIN_HEIGHT = 440;
     private static final int SETTINGS_WINDOW_PREF_WIDTH = 640;
@@ -127,6 +129,7 @@ final class AcpChatWindow implements AcpChatController.View {
     private static final String QUEUED_STATUS = "status.task-queued";
     private static final String DRAFT_SEPARATOR = "\n\n";
     private static final String DISCLOSURE = "turboism-acp.disclosure";
+    private static final String CHECKPOINT_ACTION = "turboism-acp.checkpoint-action";
     private static final String IMAGE_SOURCE = "turboism-acp.image-source";
     private static final String DETECTED_GLYPH = "✓";
     private static final int DETECTED_GLYPH_INSET = 6;
@@ -143,6 +146,7 @@ final class AcpChatWindow implements AcpChatController.View {
     private static final String TOOL_STATUS_COMPLETED = "completed";
     private static final String TOOL_STATUS_FAILED = "failed";
     private static final Dimension PERMISSION_DIALOG_MINIMUM = new Dimension(460, 200);
+    private static final Dimension CUSTOM_COMMAND_DIALOG_MINIMUM = new Dimension(460, 220);
     private static final float TIMESTAMP_MIN_FONT_SIZE = 11.0F;
     private static final float TIMESTAMP_FONT_DELTA = 1.5F;
     private static final String MESSAGE_TIMESTAMP_PATTERN = "yyyy/M/d HH:mm";
@@ -194,6 +198,7 @@ final class AcpChatWindow implements AcpChatController.View {
     private static final int MESSAGE_FONT_SIZE = 13;
     private final JFrame settingsFrame;
     private JDialog activePermissionDialog;
+    private JDialog activeCustomCommandDialog;
     private TurboismProgressDialog sessionCreateProgress;
     private boolean creatingSession;
     private AcpGuideWindow guideWindow;
@@ -360,6 +365,7 @@ final class AcpChatWindow implements AcpChatController.View {
     private Consumer<AcpChatController.PermissionMode> onSelectPermissionMode = ignored -> {};
     private Consumer<AcpTargetSdk> onSelectTargetSdk = ignored -> {};
     private Runnable onRefreshTargetSdk = () -> {};
+    private Consumer<String> onTurnCheckpointAction = ignored -> {};
     private Runnable onGuideDismissed = () -> {};
     private AcpTargetSdk targetSdk = AcpTargetSdk.AUTO;
     private List<AcpTargetSdk> targetSdkChoices = List.of(AcpTargetSdk.values());
@@ -522,6 +528,10 @@ final class AcpChatWindow implements AcpChatController.View {
         onGuideDismissed = Objects.requireNonNull(dismissedAction, "dismissedAction");
     }
 
+    void bindTurnCheckpointAction(final Consumer<String> checkpointAction) {
+        onTurnCheckpointAction = Objects.requireNonNull(checkpointAction, "checkpointAction");
+    }
+
     /** Opens or focuses the ACP onboarding guide relative to the visible ACP frame. */
     void showGuide() {
         final Window anchor =
@@ -576,6 +586,10 @@ final class AcpChatWindow implements AcpChatController.View {
         return agentFrame;
     }
 
+    JFrame settingsFrameForTest() {
+        return settingsFrame;
+    }
+
     boolean claimAutoConnect() {
         if (connected || connecting) return false;
         connecting = true;
@@ -622,6 +636,7 @@ final class AcpChatWindow implements AcpChatController.View {
         settingsFrame.dispose();
         closeSessionCreateProgress();
         if (activePermissionDialog != null) activePermissionDialog.dispose();
+        if (activeCustomCommandDialog != null) activeCustomCommandDialog.dispose();
     }
 
     @Override
@@ -832,6 +847,21 @@ final class AcpChatWindow implements AcpChatController.View {
                         transcriptEntries.add(entry);
                         transcriptChars += entry.weight();
                     }
+                    case ConversationHistory.CHECKPOINT -> {
+                        if (row.checkpointSteps() > 0) {
+                            final var entry = new TranscriptEntry(
+                                    Sender.SYSTEM,
+                                    "",
+                                    "",
+                                    "",
+                                    new StringBuilder(),
+                                    sessionDateTime(row.time(), ZoneId.systemDefault()));
+                            entry.checkpoint =
+                                    TurnCheckpointState.historical(row.checkpointSteps(), row.checkpointLabels());
+                            transcriptEntries.add(entry);
+                            transcriptChars += entry.weight();
+                        }
+                    }
                     default -> {
                         if (ConversationHistory.ATTACHMENT.equals(row.role())
                                 && AcpToolImageLabel.isToolImageLabel(row.text())) {
@@ -864,6 +894,10 @@ final class AcpChatWindow implements AcpChatController.View {
                                 new StringBuilder(body),
                                 sender == Sender.AGENT ? row.agent() + AGENT_SEPARATOR + timestamp : timestamp);
                         entry.attachment = firstAttachment;
+                        if (row.checkpointSteps() > 0) {
+                            entry.checkpoint =
+                                    TurnCheckpointState.historical(row.checkpointSteps(), row.checkpointLabels());
+                        }
                         transcriptEntries.add(entry);
                         transcriptChars += entry.weight();
                     }
@@ -1328,35 +1362,130 @@ final class AcpChatWindow implements AcpChatController.View {
         return approved.get();
     }
 
-    private boolean confirmCustomCommandDialog(final String command) {
-        showAgentAndFront();
-        taskbarAttention.request(agentFrame);
-        final String displayCommand = sanitizeCustomCommandForDialog(command);
-        final String title = localization.text("confirm.custom-command.title");
-        final String message = localization.text("confirm.custom-command.message", displayCommand);
-        final String confirmLabel = localization.text("confirm.custom-command.confirm");
-        final String cancelLabel = localization.text("confirm.custom-command.cancel");
-        final Object[] options = {confirmLabel, cancelLabel};
-        final int choice = JOptionPane.showOptionDialog(
-                agentFrame,
-                message,
-                title,
-                JOptionPane.YES_NO_OPTION,
-                JOptionPane.WARNING_MESSAGE,
-                null,
-                options,
-                cancelLabel);
-        return choice == 0;
+    JFrame resolveCustomCommandDialogOwner() {
+        return resolveCustomCommandDialogOwner(
+                settingsFrame.isVisible(), settingsFrame.isActive(), agentFrame.isVisible());
     }
 
-    private static String sanitizeCustomCommandForDialog(final String command) {
-        final int maxChars = 240;
-        final StringBuilder sanitized = new StringBuilder(Math.min(command.length(), maxChars + 8));
-        for (int i = 0; i < command.length(); i++) {
-            if (sanitized.length() >= maxChars) {
-                sanitized.append("…");
-                break;
+    JFrame resolveCustomCommandDialogOwner(
+            final boolean settingsVisible, final boolean settingsActive, final boolean agentVisible) {
+        return settingsVisible && (settingsActive || !agentVisible) ? settingsFrame : agentFrame;
+    }
+
+    private boolean confirmCustomCommandDialog(final String command) {
+        final JFrame owner = resolveCustomCommandDialogOwner();
+        if (owner == settingsFrame) {
+            showAndFront(settingsFrame, null);
+        } else {
+            showAgentAndFront();
+        }
+        taskbarAttention.request(owner);
+        final AtomicBoolean approved = new AtomicBoolean(false);
+        final JDialog dialog = createCustomCommandDialog(owner, command, approved);
+        if (dialog == null) return false;
+        activeCustomCommandDialog = dialog;
+        try {
+            dialog.setVisible(true);
+            return approved.get();
+        } finally {
+            activeCustomCommandDialog = null;
+            dialog.dispose();
+        }
+    }
+
+    JDialog createCustomCommandDialog(final JFrame owner, final String command, final AtomicBoolean approved) {
+        final String title = localization.text("confirm.custom-command.title");
+        final JDialog dialog = TurboismWindowFactory.dialog(owner, title, true);
+        if (dialog == null) return null;
+        dialog.setName("turboism-acp.confirm-custom-command");
+        dialog.setDefaultCloseOperation(WindowConstants.DISPOSE_ON_CLOSE);
+        dialog.setMinimumSize(new Dimension(CUSTOM_COMMAND_DIALOG_MINIMUM));
+
+        final String displayCommand = sanitizeCustomCommandForDialog(command);
+        final JPanel body = new JPanel();
+        body.setLayout(new javax.swing.BoxLayout(body, javax.swing.BoxLayout.Y_AXIS));
+        body.setBorder(BorderFactory.createEmptyBorder(16, 18, 10, 18));
+
+        final JLabel introLabel = new JLabel(localization.text("confirm.custom-command.intro"));
+        introLabel.setName("turboism-acp.confirm-custom-command.intro");
+        introLabel.putClientProperty("html.disable", true);
+        introLabel.setAlignmentX(Component.LEFT_ALIGNMENT);
+        body.add(introLabel);
+
+        body.add(javax.swing.Box.createVerticalStrut(10));
+
+        final JTextArea commandArea = new JTextArea(displayCommand);
+        commandArea.setName("turboism-acp.confirm-custom-command.command");
+        commandArea.setEditable(false);
+        commandArea.setLineWrap(true);
+        commandArea.setWrapStyleWord(false);
+        commandArea.setFont(new Font(
+                Font.MONOSPACED, Font.PLAIN, Math.max(11, commandArea.getFont().getSize() - 1)));
+        commandArea.setMargin(new Insets(8, 8, 8, 8));
+        commandArea.setCaretPosition(0);
+
+        final JScrollPane commandScroll = new JScrollPane(
+                commandArea, JScrollPane.VERTICAL_SCROLLBAR_AS_NEEDED, JScrollPane.HORIZONTAL_SCROLLBAR_NEVER);
+        commandScroll.setName("turboism-acp.confirm-custom-command.scroll");
+        commandScroll.setAlignmentX(Component.LEFT_ALIGNMENT);
+        commandScroll.setBorder(AcpThemeControls.dynamicLineBorder());
+        AcpThemeControls.configureScrollPane(commandScroll, true);
+        commandScroll.setPreferredSize(new Dimension(CUSTOM_COMMAND_SCROLL_WIDTH, CUSTOM_COMMAND_SCROLL_HEIGHT));
+        body.add(commandScroll);
+
+        body.add(javax.swing.Box.createVerticalStrut(10));
+
+        final JLabel questionLabel = new JLabel(localization.text("confirm.custom-command.question"));
+        questionLabel.setName("turboism-acp.confirm-custom-command.question");
+        questionLabel.putClientProperty("html.disable", true);
+        questionLabel.setAlignmentX(Component.LEFT_ALIGNMENT);
+        body.add(questionLabel);
+
+        final JButton cancelButton = new JButton(localization.text("confirm.custom-command.cancel"));
+        cancelButton.setName("turboism-acp.confirm-custom-command.cancel");
+        AcpThemeControls.styleButton(cancelButton, AcpThemeControls.ButtonVariant.SECONDARY);
+        cancelButton.addActionListener(ignored -> dialog.dispose());
+
+        final JButton confirmButton = new JButton(localization.text("confirm.custom-command.confirm"));
+        confirmButton.setName("turboism-acp.confirm-custom-command.confirm");
+        AcpThemeControls.styleButton(confirmButton, AcpThemeControls.ButtonVariant.PRIMARY);
+        confirmButton.addActionListener(ignored -> {
+            approved.set(true);
+            dialog.dispose();
+        });
+
+        final JPanel buttons = new JPanel(new FlowLayout(FlowLayout.RIGHT, 8, 10));
+        buttons.setBorder(BorderFactory.createEmptyBorder(0, 10, 6, 10));
+        buttons.add(cancelButton);
+        buttons.add(confirmButton);
+
+        final JPanel content = new JPanel(new BorderLayout()) {
+            @Override
+            public void updateUI() {
+                super.updateUI();
+                if (themeReady) SwingUtilities.invokeLater(() -> applyThemeTree(this));
             }
+        };
+        content.add(body, BorderLayout.CENTER);
+        content.add(buttons, BorderLayout.SOUTH);
+        applyThemeTree(content);
+
+        dialog.getRootPane()
+                .registerKeyboardAction(
+                        ignored -> dialog.dispose(),
+                        KeyStroke.getKeyStroke(KeyEvent.VK_ESCAPE, 0),
+                        javax.swing.JComponent.WHEN_IN_FOCUSED_WINDOW);
+        dialog.setContentPane(content);
+        dialog.getRootPane().setDefaultButton(cancelButton);
+        dialog.pack();
+        ensureMinimumSize(dialog, new Dimension(CUSTOM_COMMAND_DIALOG_MINIMUM));
+        dialog.setLocationRelativeTo(owner);
+        return dialog;
+    }
+
+    static String sanitizeCustomCommandForDialog(final String command) {
+        final StringBuilder sanitized = new StringBuilder(command.length());
+        for (int i = 0; i < command.length(); i++) {
             final char ch = command.charAt(i);
             if (ch == '\r') {
                 sanitized.append("\\r");
@@ -1371,6 +1500,134 @@ final class AcpChatWindow implements AcpChatController.View {
             }
         }
         return sanitized.toString();
+    }
+
+    @Override
+    public void showTurnCheckpoint(final TurnCheckpointState checkpoint) {
+        if (!acceptingEvents.get() || checkpoint == null) return;
+        for (int index = transcriptEntries.size() - 1; index >= 0; index--) {
+            final TranscriptEntry entry = transcriptEntries.get(index);
+            if (entry.sender == Sender.USER) break;
+            if (entry.sender == Sender.AGENT && !entry.attachment) {
+                entry.checkpoint = checkpoint;
+                replaceRenderedEntry(entry, entry.renderedLength);
+                return;
+            }
+        }
+        final TranscriptEntry entry = new TranscriptEntry(Sender.SYSTEM, "", "", "", new StringBuilder());
+        entry.checkpoint = checkpoint;
+        transcriptEntries.add(entry);
+        transcriptChars += entry.weight();
+        final StyledDocument document = transcript.getStyledDocument();
+        try {
+            renderEntry(document, entry, document.getLength());
+        } catch (javax.swing.text.BadLocationException failure) {
+            renderTranscript();
+        }
+    }
+
+    @Override
+    public void updateTurnCheckpoints(final List<TurnCheckpointState> checkpoints) {
+        if (!acceptingEvents.get() || checkpoints == null || checkpoints.isEmpty()) return;
+        final Map<String, TurnCheckpointState> byId = new LinkedHashMap<>();
+        for (TurnCheckpointState state : checkpoints) {
+            if (state != null && !state.id().isEmpty()) {
+                byId.put(state.id(), state);
+            }
+        }
+        if (byId.isEmpty()) return;
+        final javax.swing.JScrollBar vBar = transcriptScroll.getVerticalScrollBar();
+        final int scrollValue = vBar != null ? vBar.getValue() : 0;
+        for (TranscriptEntry entry : transcriptEntries) {
+            if (entry.checkpoint == null || entry.checkpoint.id().isEmpty()) continue;
+            final TurnCheckpointState updated = byId.get(entry.checkpoint.id());
+            if (updated != null && !updated.equals(entry.checkpoint)) {
+                entry.checkpoint = updated;
+                replaceRenderedEntry(entry, entry.renderedLength);
+            }
+        }
+        if (vBar != null) {
+            vBar.setValue(Math.min(scrollValue, vBar.getMaximum()));
+        }
+    }
+
+    @Override
+    public void showCheckpointFeedback(final String localizationKey, final boolean error) {
+        if (!acceptingEvents.get() || localizationKey == null || localizationKey.isBlank()) return;
+        final String message = localization.text(localizationKey);
+        agentStatus.setText(message);
+        agentStatus.setToolTipText(message);
+        if (error) {
+            appendSystem(message);
+        }
+    }
+
+    @Override
+    public void confirmCheckpointRollbackAsync(final TurnCheckpointState checkpoint, final Consumer<Boolean> onResult) {
+        if (onResult == null) {
+            return;
+        }
+        if (!acceptingEvents.get() || checkpoint == null) {
+            onResult.accept(false);
+            return;
+        }
+        if (SwingUtilities.isEventDispatchThread()) {
+            onResult.accept(confirmCheckpointRollbackDialog(checkpoint));
+            return;
+        }
+        SwingUtilities.invokeLater(
+                () -> onResult.accept(acceptingEvents.get() && confirmCheckpointRollbackDialog(checkpoint)));
+    }
+
+    @Override
+    public boolean confirmCheckpointRollback(final TurnCheckpointState checkpoint) {
+        if (!acceptingEvents.get() || checkpoint == null) {
+            return false;
+        }
+        if (SwingUtilities.isEventDispatchThread()) {
+            return confirmCheckpointRollbackDialog(checkpoint);
+        }
+        final AtomicBoolean approved = new AtomicBoolean(false);
+        final CountDownLatch settled = new CountDownLatch(1);
+        SwingUtilities.invokeLater(() -> {
+            try {
+                if (acceptingEvents.get()) {
+                    approved.set(confirmCheckpointRollbackDialog(checkpoint));
+                }
+            } finally {
+                settled.countDown();
+            }
+        });
+        try {
+            if (!settled.await(5, TimeUnit.MINUTES)) {
+                return false;
+            }
+        } catch (InterruptedException interrupted) {
+            Thread.currentThread().interrupt();
+            return false;
+        }
+        return approved.get();
+    }
+
+    private boolean confirmCheckpointRollbackDialog(final TurnCheckpointState checkpoint) {
+        showAgentAndFront();
+        taskbarAttention.request(agentFrame);
+        final String title = localization.text("confirm.checkpoint-rollback.title");
+        final String message = localization.format(
+                "confirm.checkpoint-rollback.message", checkpoint.stepCount(), checkpoint.subsequentSteps());
+        final String confirmLabel = localization.text("confirm.checkpoint-rollback.confirm");
+        final String cancelLabel = localization.text("confirm.checkpoint-rollback.cancel");
+        final Object[] options = {confirmLabel, cancelLabel};
+        final int choice = JOptionPane.showOptionDialog(
+                agentFrame,
+                message,
+                title,
+                JOptionPane.YES_NO_OPTION,
+                JOptionPane.WARNING_MESSAGE,
+                null,
+                options,
+                cancelLabel);
+        return choice == 0;
     }
 
     private void configureComponents(
@@ -3909,7 +4166,9 @@ final class AcpChatWindow implements AcpChatController.View {
             document.insertString(start + 1, "\n", contentAttributes(entry.sender));
         }
         AcpMessageRenderer.StreamRender stream = null;
-        if (!suppressAttachmentCaption(entry)) {
+        final boolean standaloneCheckpoint =
+                entry.sender == Sender.SYSTEM && entry.checkpoint != null && entry.content.isEmpty();
+        if (!suppressAttachmentCaption(entry) && !standaloneCheckpoint) {
             stream = AcpMessageRenderer.insert(
                     document,
                     document.getLength() == before ? start : start + 2,
@@ -3923,8 +4182,9 @@ final class AcpChatWindow implements AcpChatController.View {
         entry.stream = entry.image == null ? stream : null;
         applyEntryParagraphs(entry, document, start, contentLength, contentLength);
         final int footerLen = insertEntryTimestamp(document, entry, start + contentLength);
-        entry.renderedFooterLength = footerLen;
-        entry.renderedLength = contentLength + footerLen;
+        final int checkpointLen = insertEntryCheckpoint(document, entry, start + contentLength + footerLen);
+        entry.renderedFooterLength = footerLen + checkpointLen;
+        entry.renderedLength = contentLength + entry.renderedFooterLength;
         document.setParagraphAttributes(document.getLength(), 0, new SimpleAttributeSet(), true);
     }
 
@@ -3967,10 +4227,89 @@ final class AcpChatWindow implements AcpChatController.View {
             StyleConstants.setLeftIndent(paraStyle, 4F);
             StyleConstants.setRightIndent(paraStyle, 12F);
             StyleConstants.setSpaceAbove(paraStyle, 2F);
-            StyleConstants.setSpaceBelow(paraStyle, 8F);
+            StyleConstants.setSpaceBelow(paraStyle, entry.checkpoint == null ? 8F : 2F);
         }
         document.setParagraphAttributes(offset, line.length(), paraStyle, true);
         return line.length();
+    }
+
+    private int insertEntryCheckpoint(final StyledDocument document, final TranscriptEntry entry, final int offset)
+            throws javax.swing.text.BadLocationException {
+        final TurnCheckpointState checkpoint = entry.checkpoint;
+        if (checkpoint == null) {
+            return 0;
+        }
+        final int before = document.getLength();
+        final Font baseFont = transcript.getFont();
+        final int metaFontSize =
+                Math.round(Math.max(TIMESTAMP_MIN_FONT_SIZE, baseFont.getSize2D() - TIMESTAMP_FONT_DELTA));
+        final SimpleAttributeSet metaStyle = new SimpleAttributeSet();
+        StyleConstants.setFontFamily(metaStyle, baseFont.getFamily());
+        StyleConstants.setFontSize(metaStyle, metaFontSize);
+        StyleConstants.setForeground(metaStyle, secondaryForeground());
+        StyleConstants.setBold(metaStyle, false);
+        StyleConstants.setItalic(metaStyle, false);
+
+        final String summaryText = checkpoint.labelsSummary().isEmpty()
+                ? localization.format("checkpoint.summary.steps-only", checkpoint.stepCount())
+                : localization.format(
+                        "checkpoint.summary.steps-with-labels", checkpoint.stepCount(), checkpoint.labelsSummary());
+        final String statusTag = checkpointStatusTag(checkpoint);
+        final String prefix = statusTag.isEmpty() ? summaryText : summaryText + AGENT_SEPARATOR + statusTag;
+        document.insertString(offset, prefix, metaStyle);
+
+        final String actionLabel = checkpointActionLabel(checkpoint);
+        if (!actionLabel.isEmpty()) {
+            document.insertString(document.getLength(), AGENT_SEPARATOR, metaStyle);
+            final SimpleAttributeSet actionStyle = new SimpleAttributeSet(metaStyle);
+            final boolean clickable = checkpoint.actionable() && !prompting;
+            if (clickable) {
+                StyleConstants.setForeground(actionStyle, AcpChatTheme.highlight());
+                StyleConstants.setBold(actionStyle, true);
+                StyleConstants.setUnderline(actionStyle, true);
+                actionStyle.addAttribute(CHECKPOINT_ACTION, checkpoint.id());
+            }
+            document.insertString(document.getLength(), actionLabel, actionStyle);
+        }
+        document.insertString(document.getLength(), "\n", metaStyle);
+
+        final int inserted = document.getLength() - before;
+        final SimpleAttributeSet paraStyle = new SimpleAttributeSet();
+        paraStyle.addAttribute(AcpTranscriptEditorKit.USER_BACKGROUND, Boolean.FALSE);
+        paraStyle.addAttribute(AcpTranscriptEditorKit.USER_CARD_FIRST, Boolean.FALSE);
+        paraStyle.addAttribute(AcpTranscriptEditorKit.USER_CARD_LAST, Boolean.FALSE);
+        StyleConstants.setAlignment(paraStyle, StyleConstants.ALIGN_LEFT);
+        StyleConstants.setLeftIndent(paraStyle, 4F);
+        StyleConstants.setRightIndent(paraStyle, 12F);
+        StyleConstants.setSpaceAbove(paraStyle, 1F);
+        StyleConstants.setSpaceBelow(paraStyle, 8F);
+        document.setParagraphAttributes(offset, inserted, paraStyle, true);
+        return inserted;
+    }
+
+    private String checkpointStatusTag(final TurnCheckpointState checkpoint) {
+        return switch (checkpoint.status()) {
+            case READY, HISTORICAL -> "";
+            case ROLLED_BACK -> localization.text("checkpoint.status.undone-tag");
+            case SUBSEQUENT_EDITS ->
+                localization.format("checkpoint.status.subsequent-edits", checkpoint.subsequentSteps());
+            case INVALIDATED ->
+                switch (checkpoint.invalidationReason()) {
+                    case DOCUMENT_CHANGED -> localization.text("checkpoint.invalid.document-changed");
+                    case UNAVAILABLE -> localization.text("checkpoint.invalid.unavailable");
+                    case HISTORY_CHANGED, DIVERGED, CURSOR_BEFORE_TURN, NONE ->
+                        localization.text("checkpoint.invalid.stale");
+                };
+        };
+    }
+
+    private String checkpointActionLabel(final TurnCheckpointState checkpoint) {
+        return switch (checkpoint.status()) {
+            case READY -> localization.text("checkpoint.action.undo");
+            case ROLLED_BACK -> localization.text("checkpoint.action.redo");
+            case SUBSEQUENT_EDITS -> localization.text("checkpoint.action.undo-with-confirm");
+            case INVALIDATED, HISTORICAL -> "";
+        };
     }
 
     private void stampLatestAgentTimestamp(final long elapsedMillis) {
@@ -4596,7 +4935,13 @@ final class AcpChatWindow implements AcpChatController.View {
             @Override
             public void mouseClicked(final MouseEvent event) {
                 if (SwingUtilities.isLeftMouseButton(event)) {
-                    toggleDisclosure(transcript.viewToModel2D(event.getPoint()), true);
+                    final int offset = transcript.viewToModel2D(event.getPoint());
+                    final String checkpointId = checkpointActionAt(offset);
+                    if (checkpointId != null) {
+                        onTurnCheckpointAction.accept(checkpointId);
+                        return;
+                    }
+                    toggleDisclosure(offset, true);
                 }
             }
 
@@ -4613,8 +4958,9 @@ final class AcpChatWindow implements AcpChatController.View {
             @Override
             public void mouseMoved(final MouseEvent event) {
                 final java.awt.Point point = event.getPoint();
+                final int offset = transcript.viewToModel2D(point);
                 final int cursorType;
-                if (disclosureAt(transcript.viewToModel2D(point)) != null) {
+                if (checkpointActionAt(offset) != null || disclosureAt(offset) != null) {
                     cursorType = Cursor.HAND_CURSOR;
                 } else if (imageAtPoint(point) != null) {
                     cursorType = Cursor.DEFAULT_CURSOR;
@@ -4632,7 +4978,13 @@ final class AcpChatWindow implements AcpChatController.View {
         transcript.getActionMap().put(action, new AbstractAction() {
             @Override
             public void actionPerformed(final ActionEvent event) {
-                toggleDisclosure(transcript.getCaretPosition(), false);
+                final int caret = transcript.getCaretPosition();
+                final String checkpointId = checkpointActionAt(caret);
+                if (checkpointId != null) {
+                    onTurnCheckpointAction.accept(checkpointId);
+                    return;
+                }
+                toggleDisclosure(caret, false);
             }
         });
     }
@@ -4775,6 +5127,16 @@ final class AcpChatWindow implements AcpChatController.View {
                 }
             }
         }.execute();
+    }
+
+    private String checkpointActionAt(final int offset) {
+        if (prompting || offset < 0 || offset >= transcript.getDocument().getLength()) return null;
+        final Object value = transcript
+                .getStyledDocument()
+                .getCharacterElement(offset)
+                .getAttributes()
+                .getAttribute(CHECKPOINT_ACTION);
+        return value instanceof String id && !id.isBlank() ? id : null;
     }
 
     private TranscriptEntry disclosureAt(final int offset) {
@@ -5025,6 +5387,7 @@ final class AcpChatWindow implements AcpChatController.View {
         sessionList.setSelectionBackground(AcpChatTheme.selectedSession());
         sessionList.setSelectionForeground(Color.WHITE);
         if (activePermissionDialog != null) applyThemeTree(activePermissionDialog.getContentPane());
+        if (activeCustomCommandDialog != null) applyThemeTree(activeCustomCommandDialog.getContentPane());
         for (Component child : agentFrame.getContentPane().getComponents()) {
             if (child instanceof JSplitPane split
                     && split.getUI() instanceof javax.swing.plaf.basic.BasicSplitPaneUI ui) {
@@ -5057,6 +5420,7 @@ final class AcpChatWindow implements AcpChatController.View {
         agentFrame.repaint();
         settingsFrame.repaint();
         if (activePermissionDialog != null) activePermissionDialog.repaint();
+        if (activeCustomCommandDialog != null) activeCustomCommandDialog.repaint();
     }
 
     private static void applyThemeTree(final Component component) {
@@ -5265,6 +5629,7 @@ final class AcpChatWindow implements AcpChatController.View {
         private boolean loadingImage;
         private AcpAttachment attachmentData;
         private String timestampText;
+        private TurnCheckpointState checkpoint;
         private javax.swing.ImageIcon image;
         private final Map<String, javax.swing.ImageIcon> inlineImages = new LinkedHashMap<>();
         private final Map<String, AcpAttachment> inlineAttachments = new LinkedHashMap<>();

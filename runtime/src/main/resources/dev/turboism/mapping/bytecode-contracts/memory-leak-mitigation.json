@@ -12,7 +12,12 @@
       "scratchSlots": {
         "budget": 0,
         "safetyMargin": 0
-      }
+      },
+      "referencedFields": [ {
+        "owner": "com/live2d/graphics/CImageResource",
+        "name": "releasedRetainUserData_forDebug",
+        "descriptor": "Ljava/util/ArrayList;"
+      } ]
     },
     "partsSetTree": {
       "owner": "@targetTable:optimization-persistence-host-names#partsPanelOwner",

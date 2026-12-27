@@ -338,6 +338,7 @@ class McpAtlasDomainTest {
             }
         };
         boolean windowOpen = true;
+        boolean failPageEdits = false;
         int activePage = 0;
         int autoLayoutRuns = 0;
 
@@ -400,6 +401,7 @@ class McpAtlasDomainTest {
                 if (widthPixels < 1 || heightPixels < 1 || widthPixels > 16384 || heightPixels > 16384) {
                     throw new IllegalArgumentException("Invalid page dimensions");
                 }
+                if (failPageEdits) return -1;
                 final String pageName =
                         (name != null && !name.isBlank()) ? name.strip() : "Texture " + editorPages.size();
                 editorPages.add(new EditorPageSpec(pageName, widthPixels, heightPixels));
@@ -408,6 +410,7 @@ class McpAtlasDomainTest {
 
             @Override
             public boolean deletePage(int pageIndex) {
+                if (failPageEdits) return false;
                 if (pageIndex < 0 || pageIndex >= editorPages.size()) return false;
                 editorPages.remove(pageIndex);
                 if (activePage >= editorPages.size()) activePage = Math.max(0, editorPages.size() - 1);
@@ -419,6 +422,7 @@ class McpAtlasDomainTest {
                 if (widthPixels < 1 || heightPixels < 1 || widthPixels > 16384 || heightPixels > 16384) {
                     throw new IllegalArgumentException("Invalid page dimensions");
                 }
+                if (failPageEdits) return false;
                 if (pageIndex < 0 || pageIndex >= editorPages.size()) return false;
                 final var prev = editorPages.get(pageIndex);
                 editorPages.set(pageIndex, new EditorPageSpec(prev.name(), widthPixels, heightPixels));
@@ -918,6 +922,49 @@ class McpAtlasDomainTest {
         var deleted = f.call(McpAtlasDomain.WINDOW, Map.of("action", "delete_page", "pageIndex", 2));
         assertEquals(true, deleted.get("ok"), deleted.toString());
         assertEquals(2, ((List<?>) deleted.get("pages")).size());
+    }
+
+    @Test
+    void windowDeletePageRejectsNonEmptyAndLastRemainingPage() {
+        var f = new Fixture();
+        // Page 0 has item "a" -> PAGE_NOT_EMPTY
+        var nonEmpty = f.call(McpAtlasDomain.WINDOW, Map.of("action", "delete_page", "pageIndex", 0));
+        assertEquals(false, nonEmpty.get("ok"));
+        assertEquals("PAGE_NOT_EMPTY", nonEmpty.get("error"));
+
+        // Clear all items and delete page 1 so only 1 page remains
+        f.editorItems.clear();
+        var deleted = f.call(McpAtlasDomain.WINDOW, Map.of("action", "delete_page", "pageIndex", 1));
+        assertEquals(true, deleted.get("ok"), deleted.toString());
+        assertEquals(1, ((List<?>) deleted.get("pages")).size());
+
+        // Attempting to delete the last remaining page -> LAST_PAGE_CANNOT_BE_DELETED
+        var lastPage = f.call(McpAtlasDomain.WINDOW, Map.of("action", "delete_page", "pageIndex", 0));
+        assertEquals(false, lastPage.get("ok"));
+        assertEquals("LAST_PAGE_CANNOT_BE_DELETED", lastPage.get("error"));
+    }
+
+    @Test
+    void windowPageEditsReturnUnavailableWhenSessionFailsClosed() {
+        var f = new Fixture();
+        f.editorItems.clear();
+        f.failPageEdits = true;
+
+        var added = f.call(
+                McpAtlasDomain.WINDOW,
+                Map.of("action", "add_page", "pageName", "Blocked", "widthPixels", 512, "heightPixels", 512));
+        assertEquals(false, added.get("ok"));
+        assertEquals("UNAVAILABLE", added.get("error"));
+
+        var resized = f.call(
+                McpAtlasDomain.WINDOW,
+                Map.of("action", "resize_page", "pageIndex", 0, "widthPixels", 512, "heightPixels", 512));
+        assertEquals(false, resized.get("ok"));
+        assertEquals("UNAVAILABLE", resized.get("error"));
+
+        var deleted = f.call(McpAtlasDomain.WINDOW, Map.of("action", "delete_page", "pageIndex", 1));
+        assertEquals(false, deleted.get("ok"));
+        assertEquals("UNAVAILABLE", deleted.get("error"));
     }
 
     @Test

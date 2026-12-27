@@ -9,10 +9,11 @@ import java.awt.image.DataBufferInt;
 import java.awt.image.Raster;
 import java.awt.image.SampleModel;
 import java.awt.image.SinglePixelPackedSampleModel;
-import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.OutputStream;
 import java.lang.ref.SoftReference;
+import java.time.Duration;
+import java.util.ArrayList;
 import java.util.concurrent.ArrayBlockingQueue;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.Future;
@@ -68,8 +69,10 @@ public final class FastPngEncoder {
     static final int INITIAL_IDAT_BYTES = 256 * 1024;
     static final int MAX_RETAINED_IDAT_BYTES = 1024 * 1024;
     static final int MAX_RETAINED_ROW_BUFFER_BYTES = SCRATCH_BUFFER_BYTES;
+    private static final int IDAT_OVERFLOW_CHUNK_BYTES = INITIAL_IDAT_BYTES;
     private static final byte[] EMPTY_BYTES = new byte[0];
     private static final int INITIAL_STRIP_BYTES = 64 * 1024;
+    private static final int STRIP_OVERFLOW_CHUNK_BYTES = INITIAL_STRIP_BYTES;
     private static final long PARALLEL_ENCODE_PIXEL_THRESHOLD = 1_048_576L;
     private static final int MAX_STRIP_WORKERS = 8;
 
@@ -81,6 +84,7 @@ public final class FastPngEncoder {
     private static final int MIN_PARALLEL_STRIPS = 2;
     private static final int MIN_STRIP_WORKERS = 1;
     private static final int STRIP_QUEUE_CAPACITY = 1024;
+    private static final Duration STRIP_IDLE_KEEP_ALIVE = Duration.ofSeconds(30L);
     private static final int INTERRUPT_CHECK_ROW_MASK = 63;
     private static final int INTERRUPTED_IDAT_LENGTH = -1;
     private static final String STRIP_WORKER_PREFIX = RuntimeThreads.THREAD_NAME_PREFIX + "-png-strip";
@@ -522,6 +526,35 @@ public final class FastPngEncoder {
     }
 
     /**
+     * Encodes packed {@code 0xAARRGGBB} pixels sequentially into {@code output} without submitting
+     * strip tasks or materializing a full PNG byte array, aborting before writing if interrupted.
+     *
+     * @param pixels packed ARGB pixels in row-major order
+     * @param width image width in pixels
+     * @param height image height in pixels
+     * @param output target stream receiving PNG bytes
+     * @param checkInterrupt {@code true} to abort cooperatively when the current thread is interrupted
+     * @return {@code true} when PNG bytes were written, or {@code false} when interrupted
+     * @throws IOException if writing to {@code output} fails
+     */
+    public static boolean encodeArgbToStreamSequential(
+            final int[] pixels,
+            final int width,
+            final int height,
+            final OutputStream output,
+            final boolean checkInterrupt)
+            throws IOException {
+        return writeSequentialPng(
+                output,
+                width,
+                height,
+                PNG_COLOR_TYPE_RGBA,
+                BYTES_PER_PIXEL,
+                (y, row) -> fillSubFilteredRow(pixels, y * width, width, row),
+                checkInterrupt);
+    }
+
+    /**
      * Assembles a PNG byte array for compressed IDAT strips, keeping the parallel entry point
      * reachable for parity tests.
      *
@@ -772,12 +805,28 @@ public final class FastPngEncoder {
             final int bytesPerPixel,
             final RowEncoder rowEncoder)
             throws IOException {
+        writeSequentialPng(output, width, height, colorType, bytesPerPixel, rowEncoder, false);
+    }
+
+    private static boolean writeSequentialPng(
+            final OutputStream output,
+            final int width,
+            final int height,
+            final byte colorType,
+            final int bytesPerPixel,
+            final RowEncoder rowEncoder,
+            final boolean checkInterrupt)
+            throws IOException {
         final EncoderScratch scratch = acquireEncoderScratch();
         try {
-            final int idatLength =
-                    deflateRowsIntoIdat(scratch, width, height, bytesPerPixel, (yStart, yEnd) -> rowEncoder, false);
+            final int idatLength = deflateRowsIntoIdat(
+                    scratch, width, height, bytesPerPixel, (yStart, yEnd) -> rowEncoder, checkInterrupt);
+            if (idatLength < 0) {
+                return false;
+            }
             final long idatCrc = crc32Combine(IDAT_TYPE_CRC32, scratch.crc.getValue(), idatLength);
             emitSequentialChunks(new StreamSink(output), scratch, width, height, colorType, idatLength, idatCrc);
+            return true;
         } finally {
             scratch.trimAfterEncode();
         }
@@ -794,7 +843,7 @@ public final class FastPngEncoder {
             throws IOException {
         writeSignature(sink);
         writeIhdr(sink, width, height, colorType);
-        writeIdatChunk(sink, idatLength, scratch.idatStream, idatCrc);
+        writeIdatChunk(sink, idatLength, scratch.idatBuffer, idatCrc);
         sink.write(IEND_CHUNK, 0, IEND_CHUNK.length);
     }
 
@@ -848,9 +897,9 @@ public final class FastPngEncoder {
         final byte[] row = scratch.ensureRowBuffer(rowBytes);
         final CRC32 crc = scratch.crc;
         final byte[] ioBuf = scratch.deflateOut;
-        final ExposedByteArrayOutputStream idatStream = scratch.idatStream;
+        final ChunkedByteBuffer idatBuffer = scratch.idatBuffer;
 
-        idatStream.reset();
+        idatBuffer.reset();
         crc.reset();
 
         final Deflater deflater = acquireZlibDeflater();
@@ -867,16 +916,16 @@ public final class FastPngEncoder {
                 }
                 rowEncoder.encodeRow(y, row);
                 deflater.setInput(row, 0, rowBytes);
-                drainDeflater(deflater, ioBuf, idatStream, crc, false);
+                drainDeflater(deflater, ioBuf, idatBuffer, crc, false);
             }
             if (checkInterrupt && Thread.currentThread().isInterrupted()) {
                 return INTERRUPTED_IDAT_LENGTH;
             }
             deflater.finish();
             while (!deflater.finished()) {
-                drainDeflater(deflater, ioBuf, idatStream, crc, true);
+                drainDeflater(deflater, ioBuf, idatBuffer, crc, true);
             }
-            return idatStream.size();
+            return idatBuffer.size();
         } finally {
             releaseZlibDeflater(deflater);
         }
@@ -1016,7 +1065,7 @@ public final class FastPngEncoder {
             final CRC32 crc = scratch.crc;
             final byte[] row = scratch.ensureRowBuffer(rowBytes);
             final byte[] ioBuf = scratch.deflateOut;
-            final ExposedByteArrayOutputStream stripOut = new ExposedByteArrayOutputStream(INITIAL_STRIP_BYTES);
+            final ChunkedByteBuffer stripOut = new ChunkedByteBuffer(INITIAL_STRIP_BYTES, STRIP_OVERFLOW_CHUNK_BYTES);
 
             adler.reset();
             crc.reset();
@@ -1064,8 +1113,7 @@ public final class FastPngEncoder {
             }
 
             final long uncompressedLength = (long) (yEnd - yStart) * rowBytes;
-            return new CompressedStrip(
-                    stripOut.backingBuffer(), stripOut.size(), adler.getValue(), crc.getValue(), uncompressedLength);
+            return new CompressedStrip(stripOut, stripOut.size(), adler.getValue(), crc.getValue(), uncompressedLength);
         } finally {
             scratch.trimRowBuffer();
         }
@@ -1146,14 +1194,11 @@ public final class FastPngEncoder {
     }
 
     private static void writeIdatChunk(
-            final PngByteSink sink,
-            final int idatLength,
-            final ExposedByteArrayOutputStream payload,
-            final long idatCrc)
+            final PngByteSink sink, final int idatLength, final ChunkedByteBuffer payload, final long idatCrc)
             throws IOException {
         sink.writeIntBe(idatLength);
         sink.write(IDAT_TYPE, 0, IDAT_TYPE.length);
-        sink.write(payload.backingBuffer(), 0, idatLength);
+        payload.writeToAndRelease(sink);
         sink.writeIntBe((int) idatCrc);
     }
 
@@ -1162,8 +1207,11 @@ public final class FastPngEncoder {
         sink.writeIntBe(checksums.idatLength());
         sink.write(IDAT_TYPE, 0, IDAT_TYPE.length);
         sink.write(ZLIB_HEADER, 0, ZLIB_HEADER_LENGTH);
-        for (final CompressedStrip strip : strips) {
-            sink.write(strip.data, 0, strip.length);
+        // Release each strip slot immediately after copying so GC can reclaim chunks before encode finishes.
+        for (int i = 0; i < strips.length; i++) {
+            final CompressedStrip strip = strips[i];
+            strips[i] = null;
+            strip.writeToAndRelease(sink);
         }
 
         final byte[] adlerBytes = new byte[ADLER32_LENGTH];
@@ -1177,7 +1225,7 @@ public final class FastPngEncoder {
     private static void drainDeflater(
             final Deflater deflater,
             final byte[] ioBuf,
-            final ByteArrayOutputStream out,
+            final ChunkedByteBuffer out,
             final CRC32 crc,
             final boolean finish) {
         while (true) {
@@ -1272,7 +1320,7 @@ public final class FastPngEncoder {
     static int retainedIdatCapacityOnCurrentThread() {
         final SoftReference<EncoderScratch> ref = SCRATCH.get();
         final EncoderScratch scratch = ref != null ? ref.get() : null;
-        return scratch != null ? scratch.idatStream.backingBuffer().length : -1;
+        return scratch != null ? scratch.idatBuffer.retainedCapacity() : -1;
     }
 
     /** Returns the retained sequential row buffer length on the current thread, or {@code -1} if absent. */
@@ -1342,9 +1390,10 @@ public final class FastPngEncoder {
     }
 
     private static ThreadPoolExecutor createStripLane() {
-        return RuntimeThreads.fixedLane(
+        return RuntimeThreads.boundedElasticLane(
                 DEFLATER_POOL_CAPACITY,
                 STRIP_QUEUE_CAPACITY,
+                STRIP_IDLE_KEEP_ALIVE,
                 RuntimeThreads.daemonThreads(STRIP_WORKER_PREFIX, () -> ON_STRIP_WORKER.set(Boolean.TRUE)));
     }
 
@@ -1378,12 +1427,14 @@ public final class FastPngEncoder {
         return pixels;
     }
 
-    private static boolean hasZeroOriginUntranslatedRaster(final Raster raster) {
+    private static boolean hasZeroOriginUntranslatedRaster(final Raster raster, final int width, final int height) {
         return raster != null
                 && raster.getMinX() == 0
                 && raster.getMinY() == 0
                 && raster.getSampleModelTranslateX() == 0
-                && raster.getSampleModelTranslateY() == 0;
+                && raster.getSampleModelTranslateY() == 0
+                && raster.getWidth() == width
+                && raster.getHeight() == height;
     }
 
     private static int[] extractPackedIntData(final BufferedImage image) {
@@ -1393,7 +1444,7 @@ public final class FastPngEncoder {
             return null;
         }
         final Raster raster = image.getRaster();
-        if (!hasZeroOriginUntranslatedRaster(raster)) {
+        if (!hasZeroOriginUntranslatedRaster(raster, width, height)) {
             return null;
         }
         final DataBuffer buffer = raster.getDataBuffer();
@@ -1432,7 +1483,7 @@ public final class FastPngEncoder {
             return null;
         }
         final Raster raster = image.getRaster();
-        if (!hasZeroOriginUntranslatedRaster(raster)) {
+        if (!hasZeroOriginUntranslatedRaster(raster, width, height)) {
             return null;
         }
         final DataBuffer buffer = raster.getDataBuffer();
@@ -1465,7 +1516,7 @@ public final class FastPngEncoder {
             return null;
         }
         final Raster raster = image.getRaster();
-        if (!hasZeroOriginUntranslatedRaster(raster)) {
+        if (!hasZeroOriginUntranslatedRaster(raster, width, height)) {
             return null;
         }
         final DataBuffer buffer = raster.getDataBuffer();
@@ -1640,7 +1691,8 @@ public final class FastPngEncoder {
     private static final class EncoderScratch {
         private final CRC32 crc = new CRC32();
         private final byte[] deflateOut = new byte[SCRATCH_BUFFER_BYTES];
-        private final ExposedByteArrayOutputStream idatStream = new ExposedByteArrayOutputStream(INITIAL_IDAT_BYTES);
+        private final ChunkedByteBuffer idatBuffer =
+                new ChunkedByteBuffer(INITIAL_IDAT_BYTES, IDAT_OVERFLOW_CHUNK_BYTES);
         private byte[] rowBuffer = EMPTY_BYTES;
 
         byte[] ensureRowBuffer(final int size) {
@@ -1651,7 +1703,7 @@ public final class FastPngEncoder {
         }
 
         void trimAfterEncode() {
-            idatStream.resetAndTrim(MAX_RETAINED_IDAT_BYTES, INITIAL_IDAT_BYTES);
+            idatBuffer.resetAndTrim();
             if (rowBuffer.length > MAX_RETAINED_ROW_BUFFER_BYTES) {
                 rowBuffer = EMPTY_BYTES;
             }
@@ -1686,40 +1738,111 @@ public final class FastPngEncoder {
     private record StripChecksums(int idatLength, long adler32, long crc32) {}
 
     private static final class CompressedStrip {
-        private final byte[] data;
+        private final ChunkedByteBuffer payload;
         private final int length;
         private final long adler32;
         private final long crc32;
         private final long uncompressedLength;
 
         CompressedStrip(
-                final byte[] data,
+                final ChunkedByteBuffer payload,
                 final int length,
                 final long adler32,
                 final long crc32,
                 final long uncompressedLength) {
-            this.data = data;
+            this.payload = payload;
             this.length = length;
             this.adler32 = adler32;
             this.crc32 = crc32;
             this.uncompressedLength = uncompressedLength;
         }
+
+        void writeToAndRelease(final PngByteSink sink) throws IOException {
+            payload.writeToAndRelease(sink);
+            payload.releaseAll();
+        }
     }
 
-    private static final class ExposedByteArrayOutputStream extends ByteArrayOutputStream {
-        ExposedByteArrayOutputStream(final int initialCapacity) {
-            super(initialCapacity);
+    /**
+     * Fixed-chunk byte accumulator that avoids {@code ByteArrayOutputStream} doubling allocations
+     * and releases overflow chunks incrementally while copying to the output sink.
+     */
+    private static final class ChunkedByteBuffer {
+        private final int overflowChunkBytes;
+        private final ArrayList<byte[]> overflowChunks = new ArrayList<>();
+        private byte[] firstChunk;
+        private byte[] currentChunk;
+        private int currentPos;
+        private int totalBytes;
+
+        ChunkedByteBuffer(final int initialChunkBytes, final int overflowChunkBytes) {
+            this.firstChunk = new byte[initialChunkBytes];
+            this.overflowChunkBytes = overflowChunkBytes;
+            this.currentChunk = this.firstChunk;
         }
 
-        byte[] backingBuffer() {
-            return buf;
-        }
-
-        void resetAndTrim(final int maxRetainedBytes, final int initialCapacity) {
-            count = 0;
-            if (buf.length > maxRetainedBytes) {
-                buf = new byte[initialCapacity];
+        void write(final byte[] source, final int offset, final int length) {
+            int srcOffset = offset;
+            int remaining = length;
+            while (remaining > 0) {
+                if (currentPos == currentChunk.length) {
+                    final byte[] next = new byte[overflowChunkBytes];
+                    overflowChunks.add(next);
+                    currentChunk = next;
+                    currentPos = 0;
+                }
+                final int copy = Math.min(remaining, currentChunk.length - currentPos);
+                System.arraycopy(source, srcOffset, currentChunk, currentPos, copy);
+                srcOffset += copy;
+                currentPos += copy;
+                totalBytes += copy;
+                remaining -= copy;
             }
+        }
+
+        int size() {
+            return totalBytes;
+        }
+
+        void reset() {
+            overflowChunks.clear();
+            currentChunk = firstChunk;
+            currentPos = 0;
+            totalBytes = 0;
+        }
+
+        void resetAndTrim() {
+            reset();
+        }
+
+        void writeToAndRelease(final PngByteSink sink) throws IOException {
+            int remaining = totalBytes;
+            if (remaining <= 0) {
+                return;
+            }
+            final int firstLen = Math.min(remaining, firstChunk.length);
+            sink.write(firstChunk, 0, firstLen);
+            remaining -= firstLen;
+            for (int i = 0; i < overflowChunks.size() && remaining > 0; i++) {
+                final byte[] chunk = overflowChunks.set(i, null);
+                if (chunk != null) {
+                    final int chunkLen = Math.min(remaining, chunk.length);
+                    sink.write(chunk, 0, chunkLen);
+                    remaining -= chunkLen;
+                }
+            }
+        }
+
+        void releaseAll() {
+            overflowChunks.clear();
+            firstChunk = EMPTY_BYTES;
+            currentChunk = EMPTY_BYTES;
+            currentPos = 0;
+            totalBytes = 0;
+        }
+
+        int retainedCapacity() {
+            return firstChunk.length + overflowChunks.size() * overflowChunkBytes;
         }
     }
 

@@ -53,10 +53,7 @@ public final class PasteInPlacePlugin implements TurboismPlugin {
                                 ACTION_ID,
                                 i18n.text("action.pasteInPlace.label"),
                                 null,
-                                invocation -> invocation
-                                        .contextMenuSelection()
-                                        .ifPresent(selection ->
-                                                SwingUtilities.invokeLater(() -> service.run(selection)))));
+                                invocation -> invocation.contextMenuSelection().ifPresent(service::run)));
         context.disposableScope().register(action);
 
         final Registration targetsAction = context.actions()

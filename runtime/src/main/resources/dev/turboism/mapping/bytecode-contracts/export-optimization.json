@@ -12,7 +12,21 @@
       "scratchSlots": {
         "budget": 0,
         "safetyMargin": 0
-      }
+      },
+      "referencedCallees": [ {
+        "owner": "com/live2d/util/c/b",
+        "method": "a",
+        "descriptor": "(Ljava/lang/Object;)V"
+      } ],
+      "referencedFields": [ {
+        "owner": "com/live2d/util/c/b",
+        "name": "b",
+        "descriptor": "Ljava/io/ByteArrayOutputStream;"
+      }, {
+        "owner": "com/live2d/util/c/b",
+        "name": "e",
+        "descriptor": "Z"
+      } ]
     },
     "cArrayListSubList": {
       "owner": "com/live2d/type/CArrayList",

@@ -133,6 +133,7 @@ tasks.register<Exec>("checkCodeQuality") {
     workingDir(rootDir)
     inputs.files(
         "scripts/test/check_code_quality.py",
+        "scripts/turboism_dev/plugin_sources.py",
         "scripts/test/javadoc-plugin-backlog.json",
         "scripts/test/timer-guardrail-allowlist.json",
         "scripts/test/host-mapping-guardrail-allowlist.json",

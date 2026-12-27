@@ -25,6 +25,7 @@ import dev.turboism.sdk.ui.UiScheduler;
 import dev.turboism.sdk.ui.context.ContextMenuRegistry;
 import dev.turboism.sdk.ui.context.ContextMenuSelection;
 import java.awt.GraphicsEnvironment;
+import java.time.Duration;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Objects;
@@ -291,12 +292,12 @@ public final class ParameterBatchTransferPlugin implements CubismPlugin {
         }
     }
 
+    private static final Duration HOST_PREPARE_TIMEOUT = Duration.ofSeconds(30);
+
     /** Host-thread session preparation; emits precondition notifications. */
     private Prepared prepare(final ContextMenuSelection selection) {
-        final java.util.concurrent.atomic.AtomicReference<Prepared> prepared =
-                new java.util.concurrent.atomic.AtomicReference<>();
         try {
-            runOnHostThread(() -> {
+            return callOnHostThread(() -> {
                 final BatchTransferProgressDialog progress = selection.items().size() >= PROGRESS_OWNER_THRESHOLD
                         ? BatchTransferProgressDialog.showNow(
                                 localization.text(KEY_DIALOG_TITLE),
@@ -316,7 +317,7 @@ public final class ParameterBatchTransferPlugin implements CubismPlugin {
                                     "parameter.batchTransfer.status.noSelection",
                                     "INFO",
                                     localization.text("status.noSelection"));
-                            return;
+                            return null;
                         }
                         final ParameterBatchTransferService.Session session = service.sessionFor(model, owners);
                         if (session.bound().isEmpty()) {
@@ -324,29 +325,31 @@ public final class ParameterBatchTransferPlugin implements CubismPlugin {
                                     "parameter.batchTransfer.status.noBoundParameters",
                                     "INFO",
                                     localization.text("status.noBoundParameters"));
-                            return;
+                            return null;
                         }
-                        prepared.set(new Prepared(model, owners, session));
+                        return new Prepared(model, owners, session);
                     }
                 } finally {
                     BatchTransferProgressDialog.closeQuietly(progress);
                 }
             });
-        } catch (InterruptedException interrupted) {
-            Thread.currentThread().interrupt();
-        } catch (java.lang.reflect.InvocationTargetException failure) {
-            logger.warn("Parameter batch transfer preparation failed safely: " + failure.getCause());
+        } catch (RuntimeException failure) {
+            if (!Thread.currentThread().isInterrupted()) {
+                logger.warn("Parameter batch transfer preparation failed safely: " + failure);
+            }
+            return null;
         }
-        return prepared.get();
     }
 
-    private static void runOnHostThread(final Runnable action)
-            throws InterruptedException, java.lang.reflect.InvocationTargetException {
+    private <T> T callOnHostThread(final java.util.function.Supplier<T> action) {
         if (SwingUtilities.isEventDispatchThread()) {
-            action.run();
-        } else {
-            SwingUtilities.invokeAndWait(action);
+            return action.get();
         }
+        final UiScheduler scheduler = uiScheduler;
+        if (scheduler == null) {
+            throw new IllegalStateException("Parameter batch transfer UI dispatch skipped: no UI scheduler");
+        }
+        return scheduler.callOnUiThread(action, HOST_PREPARE_TIMEOUT);
     }
 
     private record Prepared(

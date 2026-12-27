@@ -48,10 +48,28 @@ class ExpandedDomainAndListUndoDecoderTest {
         assertEquals(Optional.of("mesh-guid-1"), meshDetail.targets().get(0).id());
         assertEquals("meshGeometry", meshDetail.changes().get(0).property().orElseThrow());
         assertEquals(
-                "pointCount=4, points=size=4, edges=size=2, delaunay=false",
+                HistoryVocabulary.encodeValueToken(
+                        "SUMMARY_LIST",
+                        List.of(
+                                HistoryVocabulary.encodeValueToken("MESH_POINT_COUNT", "4"),
+                                HistoryVocabulary.encodeValueToken(
+                                        "DOMAIN_POINTS", HistoryVocabulary.encodeValueToken("ITEM_COUNT", "4")),
+                                HistoryVocabulary.encodeValueToken(
+                                        "MESH_EDGES", HistoryVocabulary.encodeValueToken("ITEM_COUNT", "2")),
+                                HistoryVocabulary.encodeValueToken(
+                                        "MESH_DELAUNAY", HistoryVocabulary.encodeBoolean(false)))),
                 meshDetail.changes().get(0).before().orElseThrow());
         assertEquals(
-                "pointCount=6, points=size=6, edges=size=3, delaunay=true",
+                HistoryVocabulary.encodeValueToken(
+                        "SUMMARY_LIST",
+                        List.of(
+                                HistoryVocabulary.encodeValueToken("MESH_POINT_COUNT", "6"),
+                                HistoryVocabulary.encodeValueToken(
+                                        "DOMAIN_POINTS", HistoryVocabulary.encodeValueToken("ITEM_COUNT", "6")),
+                                HistoryVocabulary.encodeValueToken(
+                                        "MESH_EDGES", HistoryVocabulary.encodeValueToken("ITEM_COUNT", "3")),
+                                HistoryVocabulary.encodeValueToken(
+                                        "MESH_DELAUNAY", HistoryVocabulary.encodeBoolean(true)))),
                 meshDetail.changes().get(0).after().orElseThrow());
         assertTypedOp(meshDetail, CubismOperation.REPLACE_DRAWABLE_GEOMETRY);
 
@@ -64,8 +82,14 @@ class ExpandedDomainAndListUndoDecoderTest {
         assertEquals(
                 Optional.of("stroke-mesh-memory"), smDetail.targets().get(0).id());
         assertEquals("meshGeometry", smDetail.changes().get(0).property().orElseThrow());
-        assertEquals("targetMeshes=size=1", smDetail.changes().get(0).before().orElseThrow());
-        assertEquals("targetMeshes=size=2", smDetail.changes().get(0).after().orElseThrow());
+        assertEquals(
+                HistoryVocabulary.encodeValueToken(
+                        "MESH_TARGET_MESHES", HistoryVocabulary.encodeValueToken("ITEM_COUNT", "1")),
+                smDetail.changes().get(0).before().orElseThrow());
+        assertEquals(
+                HistoryVocabulary.encodeValueToken(
+                        "MESH_TARGET_MESHES", HistoryVocabulary.encodeValueToken("ITEM_COUNT", "2")),
+                smDetail.changes().get(0).after().orElseThrow());
         assertTypedOp(smDetail, CubismOperation.REPLACE_DRAWABLE_GEOMETRY);
 
         // 3. StrokeData (MeshEditorUndoDecoder)
@@ -76,10 +100,26 @@ class ExpandedDomainAndListUndoDecoderTest {
         assertEquals("EDITABLE_MESH", sdDetail.targets().get(0).type());
         assertEquals(Optional.of("stroke-data"), sdDetail.targets().get(0).id());
         assertEquals(
-                "strokedPaths=size=1, mergedPath=false, weightInfo=false",
+                HistoryVocabulary.encodeValueToken(
+                        "SUMMARY_LIST",
+                        List.of(
+                                HistoryVocabulary.encodeValueToken(
+                                        "MESH_STROKED_PATHS", HistoryVocabulary.encodeValueToken("ITEM_COUNT", "1")),
+                                HistoryVocabulary.encodeValueToken(
+                                        "MESH_MERGED_PATH", HistoryVocabulary.encodeBoolean(false)),
+                                HistoryVocabulary.encodeValueToken(
+                                        "MESH_WEIGHT_INFO", HistoryVocabulary.encodeBoolean(false)))),
                 sdDetail.changes().get(0).before().orElseThrow());
         assertEquals(
-                "strokedPaths=size=2, mergedPath=true, weightInfo=true",
+                HistoryVocabulary.encodeValueToken(
+                        "SUMMARY_LIST",
+                        List.of(
+                                HistoryVocabulary.encodeValueToken(
+                                        "MESH_STROKED_PATHS", HistoryVocabulary.encodeValueToken("ITEM_COUNT", "2")),
+                                HistoryVocabulary.encodeValueToken(
+                                        "MESH_MERGED_PATH", HistoryVocabulary.encodeBoolean(true)),
+                                HistoryVocabulary.encodeValueToken(
+                                        "MESH_WEIGHT_INFO", HistoryVocabulary.encodeBoolean(true)))),
                 sdDetail.changes().get(0).after().orElseThrow());
         assertTypedOp(sdDetail, CubismOperation.REPLACE_DRAWABLE_GEOMETRY);
 
@@ -412,7 +452,7 @@ class ExpandedDomainAndListUndoDecoderTest {
                 .orElseThrow();
         assertEquals(HistoryAction.DetailLevel.FULL, meshLiveDetail.detailLevel());
         assertTrue(meshLiveDetail.degradationCode().isEmpty());
-        assertTrue(meshLiveDetail.changes().get(0).after().orElseThrow().contains("pointCount=5"));
+        assertTrue(meshLiveDetail.changes().get(0).after().orElseThrow().contains("MESH_POINT_COUNT"));
 
         // MeshEditorUndoDecoder: redo == null, livePostStateAllowed = false -> PARTIAL + post-state-unavailable
         final HistoryEntryDetail meshDegraded = registry.decode(
@@ -443,14 +483,26 @@ class ExpandedDomainAndListUndoDecoderTest {
                         resolver, new SimpleEntry("Canvas", cLive, cBefore, null), "Canvas", false)
                 .detail()
                 .orElseThrow();
+        assertEquals(HistoryAction.DetailLevel.PARTIAL, cWithheldDetail.detailLevel());
+        assertEquals(Optional.of("history.detail.post-state-unavailable"), cWithheldDetail.degradationCode());
+        assertEquals("CANVAS", cWithheldDetail.targets().get(0).type());
+        assertTrue(cWithheldDetail.changes().isEmpty());
+
+        // DomainUndoDecoder.tryDecodeDomainList empty-diff fallback emits ITEM_COUNT token
+        final ModelingGuide gSame = new ModelingGuide(new GuidValue("g-same"), 10.0F, "Top");
+        final HistoryEntryDetail gUnchangedDetail = registry.decode(
+                        resolver,
+                        new ListEntry("Guide", List.of(gSame), List.of(gSame), List.of(gSame)),
+                        "Guide",
+                        false)
+                .detail()
+                .orElseThrow();
         assertEquals(
-                Optional.of(HistoryVocabulary.encodeValueToken(
-                        "SUMMARY_LIST",
-                        List.of(
-                                HistoryVocabulary.encodeValueToken("DOMAIN_WIDTH", "512"),
-                                HistoryVocabulary.encodeValueToken("DOMAIN_HEIGHT", "512")))),
-                cWithheldDetail.changes().get(0).before());
-        assertEquals(Optional.empty(), cWithheldDetail.changes().get(0).after());
+                Optional.of(HistoryVocabulary.encodeValueToken("ITEM_COUNT", "1")),
+                gUnchangedDetail.changes().get(0).before());
+        assertEquals(
+                Optional.of(HistoryVocabulary.encodeValueToken("ITEM_COUNT", "1")),
+                gUnchangedDetail.changes().get(0).after());
 
         // ListUndoDecoder (CGuide_Modeling & TemporarySettingInfo): live fallback vs post-state-unavailable
         final ModelingGuide gBefore = new ModelingGuide(new GuidValue("g-live"), 10.0F, "Top");

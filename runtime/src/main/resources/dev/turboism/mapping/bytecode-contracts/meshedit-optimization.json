@@ -12,6 +12,97 @@
       "scratchSlots": {
         "budget": 0,
         "safetyMargin": 0
+      },
+      "referencedCallees": [ {
+        "owner": "com/live2d/cubism/doc/model/drawable/artMesh/CArtMeshForm",
+        "method": "getPositions",
+        "descriptor": "()[F"
+      }, {
+        "owner": "com/live2d/graphics3d/geometry/GSimplePointsEntity",
+        "method": "setEnabled",
+        "descriptor": "(Z)V"
+      } ],
+      "referencedFields": [ {
+        "owner": "com/live2d/cubism/doc/model/drawable/artMesh/CArtMeshForm",
+        "name": "positions",
+        "descriptor": "[F"
+      }, {
+        "owner": "com/live2d/cubism/doc/model/drawable/artMesh/CArtMeshSource",
+        "name": "indices",
+        "descriptor": "[I"
+      }, {
+        "owner": "com/live2d/cubism/doc/model/drawable/artMesh/CArtMeshSource",
+        "name": "positions",
+        "descriptor": "[F"
+      }, {
+        "owner": "com/live2d/cubism/doc/model/drawable/artMesh/DrawEntity_EditableMesh",
+        "name": "baseSetting",
+        "descriptor": "Lcom/live2d/cubism/doc/model/drawable/artMesh/DrawEntity_EditableMesh$a;"
+      }, {
+        "owner": "com/live2d/cubism/doc/model/drawable/artMesh/DrawEntity_EditableMesh",
+        "name": "eArtMeshPointHighlight",
+        "descriptor": "Lcom/live2d/graphics3d/geometry/GSimplePointsEntity;"
+      }, {
+        "owner": "com/live2d/cubism/doc/model/drawable/artMesh/DrawEntity_EditableMesh",
+        "name": "eArtMeshSelectedPoint",
+        "descriptor": "Lcom/live2d/graphics3d/geometry/GSimplePointsEntity;"
+      }, {
+        "owner": "com/live2d/cubism/doc/model/extension/meshGenerator/a/a",
+        "name": "c",
+        "descriptor": "I"
+      }, {
+        "owner": "com/live2d/cubism/doc/model/extension/meshGenerator/a/a",
+        "name": "d",
+        "descriptor": "[F"
+      }, {
+        "owner": "com/live2d/cubism/doc/model/extension/meshGenerator/a/a",
+        "name": "e",
+        "descriptor": "[F"
+      }, {
+        "owner": "com/live2d/cubism/doc/model/extension/meshGenerator/a/a",
+        "name": "f",
+        "descriptor": "[I"
+      } ],
+      "overrides": {
+        "5.0.00..5.0.05": {
+          "referencedFields": [ {
+            "owner": "com/live2d/cubism/doc/model/drawable/artMesh/CArtMeshForm",
+            "name": "positions",
+            "descriptor": "[F"
+          }, {
+            "owner": "com/live2d/cubism/doc/model/drawable/artMesh/CArtMeshSource",
+            "name": "indices",
+            "descriptor": "[I"
+          }, {
+            "owner": "com/live2d/cubism/doc/model/drawable/artMesh/CArtMeshSource",
+            "name": "positions",
+            "descriptor": "[F"
+          }, {
+            "owner": "com/live2d/cubism/doc/model/drawable/artMesh/DrawEntity_EditableMesh",
+            "name": "baseSetting",
+            "descriptor": "Lcom/live2d/cubism/doc/model/drawable/artMesh/DrawEntity_EditableMesh$a;"
+          }, {
+            "owner": "com/live2d/cubism/doc/model/drawable/artMesh/DrawEntity_EditableMesh",
+            "name": "eArtMeshSelectedPoint",
+            "descriptor": "Lcom/live2d/graphics3d/geometry/GSimplePointsEntity;"
+          }, {
+            "owner": "com/live2d/cubism/doc/model/extension/meshGenerator/a/a",
+            "name": "c",
+            "descriptor": "I"
+          }, {
+            "owner": "com/live2d/cubism/doc/model/extension/meshGenerator/a/a",
+            "name": "d",
+            "descriptor": "[F"
+          }, {
+            "owner": "com/live2d/cubism/doc/model/extension/meshGenerator/a/a",
+            "name": "e",
+            "descriptor": "[F"
+          }, {
+            "owner": "com/live2d/cubism/doc/model/extension/meshGenerator/a/a",
+            "name": "f",
+            "descriptor": "[I"
+          } ]
+        }
       }
     },
     "thinningApply": {

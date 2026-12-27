@@ -1,6 +1,7 @@
 package dev.turboism.adapter.cubism.editor;
 
 import dev.turboism.adapter.cubism.editor.host.EditorHostThread;
+import dev.turboism.adapter.cubism.editor.host.EditorModelGuard;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import dev.turboism.psd.PsdExportHost;
 import dev.turboism.psd.PsdReplaceHost;
@@ -35,7 +36,7 @@ final class EditorTexturePsdCoordinator {
             new LinkedHashMap<>(MAX_EXPORT_DIAGNOSTIC_SESSIONS, 0.75f, true);
 
     private final VerifiedMemberResolver resolver;
-    private final EditorParameterCombinedAccess.ModelGuard modelGuard;
+    private final EditorModelGuard modelGuard;
     private final LongSupplier generationSupplier;
     private final EditorTextureRelationsAccess relationAccess;
     private final EditorRawImagePsdAccess psdAccess;
@@ -44,7 +45,7 @@ final class EditorTexturePsdCoordinator {
 
     EditorTexturePsdCoordinator(
             final VerifiedMemberResolver resolver,
-            final EditorParameterCombinedAccess.ModelGuard modelGuard,
+            final EditorModelGuard modelGuard,
             final LongSupplier generationSupplier,
             final EditorTextureRelationsAccess relationAccess) {
         this.resolver = Objects.requireNonNull(resolver, "resolver");

@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.turboism.adapter.cubism.editor.history.EditorHistoryPort;
+import dev.turboism.adapter.cubism.editor.host.EditorModelGuard;
 import dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringTransactionCoordinator;
 import dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringWriter;
 import dev.turboism.adapter.cubism.editor.transaction.EditorRefreshRequirement;
@@ -3591,7 +3592,7 @@ public final class EditorTestFixtures {
 
         HierarchyScopedFixture(final VerifiedMemberResolver resolver) {
             Host.install(fixture);
-            final EditorParameterCombinedAccess.ModelGuard guard = (identity, model) -> {};
+            final EditorModelGuard guard = (identity, model) -> {};
             access = new EditorObjectHierarchyEditAccess(resolver, guard, coordinator, () -> binding);
         }
 

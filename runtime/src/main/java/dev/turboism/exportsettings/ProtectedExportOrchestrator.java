@@ -214,6 +214,7 @@ public final class ProtectedExportOrchestrator implements AutoCloseable {
 
     private final AtomicBoolean closed = new AtomicBoolean();
     private volatile ProtectedExportStaging.BehaviorSnapshot lastCapturedBehavior;
+    private volatile boolean retainLastCapturedBehaviorForTest;
 
     /** Constructs an orchestrator using the baseline (pre-hardening) policy. */
     public ProtectedExportOrchestrator(
@@ -444,6 +445,11 @@ public final class ProtectedExportOrchestrator implements AutoCloseable {
             session.aborted.set(true);
             session.signalLifecycleWait();
         }
+    }
+
+    /** Package-private test hook: opts into retaining {@link #lastCapturedBehaviorForTest()} after export. */
+    void enableLastCapturedBehaviorRetentionForTest() {
+        retainLastCapturedBehaviorForTest = true;
     }
 
     /** Package-private test hook: returns the most recent post-obfuscation behavior snapshot. */
@@ -1195,7 +1201,9 @@ public final class ProtectedExportOrchestrator implements AutoCloseable {
             tokenKeys.put(entry.getKey(), entry.getValue().idToken());
         }
         session.behavior = captureBehaviorSnapshot(session, tokenKeys);
-        lastCapturedBehavior = session.behavior;
+        if (retainLastCapturedBehaviorForTest) {
+            lastCapturedBehavior = session.behavior;
+        }
         session.phase = Phase.BEHAVIOR_CAPTURED;
     }
 
@@ -1212,8 +1220,13 @@ public final class ProtectedExportOrchestrator implements AutoCloseable {
                 requirePlan(session).artMeshTargets().entrySet()) {
             guidToToken.put(entry.getKey(), entry.getValue().idToken());
         }
-        final String drift =
-                ProtectedExportStaging.behaviorDrift(session.originalBehavior, session.behavior, guidToToken);
+        final String drift;
+        try {
+            drift = ProtectedExportStaging.behaviorDrift(session.originalBehavior, session.behavior, guidToToken);
+        } finally {
+            // Release the pre-mutation snapshot once comparison finishes to reduce peak export heap.
+            session.originalBehavior = null;
+        }
         if (drift != null) {
             final String diagText = session.flattenDiag.toString();
             throw new SessionRejection(
@@ -1550,15 +1563,14 @@ public final class ProtectedExportOrchestrator implements AutoCloseable {
 
     private void hardenStagedArtifacts(final Session session) throws Exception {
         requireSessionAdmittedOnEdt(session, true);
-        final List<ProtectedExportTexturePage> preloadedTextures = session.stagedTexturePages;
+        final List<ProtectedExportTexturePage> preloadedTextures = new ArrayList<>(session.stagedTexturePages);
+        session.stagedTexturePages = List.of();
         if (!session.hardeningPolicy.requiresPostExportHardening()) {
             if (!preloadedTextures.isEmpty()) {
                 try {
-                    ProtectedExportTextureEncoder.writeDirtyPages(preloadedTextures);
+                    ProtectedExportTextureEncoder.writeAndReleaseDirtyPages(preloadedTextures);
                 } catch (IOException | RuntimeException failure) {
                     throw new SessionRejection(EXPORT_FAILED_KEY, describe(failure));
-                } finally {
-                    session.stagedTexturePages = List.of();
                 }
             }
             return;
@@ -1585,11 +1597,11 @@ public final class ProtectedExportOrchestrator implements AutoCloseable {
                     session.allowSurvivingDeformers,
                     session.exportedAt,
                     modelName,
-                    preloadedTextures);
+                    preloadedTextures,
+                    true,
+                    ProtectedExportTextureEncoder.FAST_PNG_WRITER);
         } catch (IOException | RuntimeException failure) {
             throw new SessionRejection(HARDEN_FAILED_KEY, describe(failure));
-        } finally {
-            session.stagedTexturePages = List.of();
         }
         session.stagedPaths = outcome.stagedPaths();
         session.expectedDrawableIds = outcome.expectedDrawableIds();
@@ -1611,17 +1623,23 @@ public final class ProtectedExportOrchestrator implements AutoCloseable {
 
     private void validate(final Session session) throws Exception {
         requireSessionAdmittedOnEdt(session, true);
-        final ProtectedExportStaging.Validation validation = staging.validate(
-                session.stagedPick,
-                session.stagedPaths,
-                session.expectedDrawableIds,
-                session.stagedParameters,
-                session.expectedPartIds,
-                session.expectedGlueIds,
-                session.expectedPhysicsSettings,
-                session.expectedPhysicsSet,
-                session.behavior,
-                session.hardeningValidation);
+        final ProtectedExportStaging.Validation validation;
+        try {
+            validation = staging.validate(
+                    session.stagedPick,
+                    session.stagedPaths,
+                    session.expectedDrawableIds,
+                    session.stagedParameters,
+                    session.expectedPartIds,
+                    session.expectedGlueIds,
+                    session.expectedPhysicsSettings,
+                    session.expectedPhysicsSet,
+                    session.behavior,
+                    session.hardeningValidation);
+        } finally {
+            // Release the post-mutation behavior snapshot once validation finishes.
+            session.behavior = null;
+        }
         if (!validation.valid()) {
             throw new SessionRejection(
                     VALIDATION_FAILED_KEY + ":" + validation.failureKey(), validation.failureDetail());
@@ -2128,6 +2146,7 @@ public final class ProtectedExportOrchestrator implements AutoCloseable {
         if (!closed.compareAndSet(false, true)) {
             return;
         }
+        lastCapturedBehavior = null;
         worker.shutdownNow();
         final Session session = armed.getAndSet(null);
         if (session == null) {
