@@ -3155,6 +3155,10 @@
     "readOnly": true
   }, {
     "owner": "dev/turboism/sdk/cubism/model/AtlasTexture",
+    "method": "lockedCachedAtlas",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/model/AtlasTexture",
     "method": "modelImageCount",
     "readOnly": true
   }, {
@@ -4167,7 +4171,15 @@
     "readOnly": true
   }, {
     "owner": "dev/turboism/sdk/cubism/model/ModelTextures",
+    "method": "generateRawImagesFromTextureAtlas",
+    "readOnly": false
+  }, {
+    "owner": "dev/turboism/sdk/cubism/model/ModelTextures",
     "method": "modelImageGroups",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/model/ModelTextures",
+    "method": "previewReductionRatio",
     "readOnly": true
   }, {
     "owner": "dev/turboism/sdk/cubism/model/ModelTextures",
@@ -4203,11 +4215,27 @@
     "readOnly": true
   }, {
     "owner": "dev/turboism/sdk/cubism/model/ModelTextures",
+    "method": "supportsGenerateRawImagesFromTextureAtlas",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/model/ModelTextures",
+    "method": "supportsPreviewReductionRatioControl",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/model/ModelTextures",
+    "method": "supportsTextureInputModeControl",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/model/ModelTextures",
     "method": "textureAtlases",
     "readOnly": true
   }, {
     "owner": "dev/turboism/sdk/cubism/model/ModelTextures",
     "method": "textureInput",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/model/ModelTextures",
+    "method": "textureInputMode",
     "readOnly": true
   }, {
     "owner": "dev/turboism/sdk/cubism/model/MorphTarget",

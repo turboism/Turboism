@@ -597,7 +597,10 @@ public final class EditorModelVerificationManifest {
             EditorHistorySemanticSelectorContract.MODEL_VIEWER_DOMAIN_REQUIRED_ALIASES,
             EditorHistorySemanticSelectorContract.MOTION_SYNC_EXTENDED_DOMAIN_REQUIRED_ALIASES,
             EditorHistorySemanticSelectorContract.PARAMETER_SET_DOMAIN_REQUIRED_ALIASES,
-            EditorHistorySemanticSelectorContract.TEMPORARY_HANDLER_DOMAIN_REQUIRED_ALIASES);
+            EditorHistorySemanticSelectorContract.TEMPORARY_HANDLER_DOMAIN_REQUIRED_ALIASES,
+            EditorTextureSelectorContract.TEXTURE_INPUT_MODE_REQUIRED_ALIASES,
+            EditorTextureSelectorContract.PREVIEW_REDUCTION_RATIO_REQUIRED_ALIASES,
+            EditorTextureSelectorContract.GENERATE_RAW_IMAGES_FROM_ATLAS_REQUIRED_ALIASES);
 
     public static final Set<String> REQUIRED_ALIASES = union(
             union(SIMPLE_UNDO_50_ALIASES, EditorArtMeshExtensionsSelectorContract.REQUIRED_ALIASES),

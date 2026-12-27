@@ -17341,6 +17341,96 @@
     "undoVerification": "NOT_APPLICABLE",
     "supportedVersions": [ ],
     "reason": "In-process editor event payload for JVM plugin subscribers; not a direct MCP RPC operation."
+  }, {
+    "sdkMethod": "dev.turboism.sdk.cubism.model.AtlasTexture#lockedCachedAtlas()Z",
+    "classification": "EXCLUDED_WITH_REASON",
+    "endpoint": "",
+    "operation": "",
+    "effect": "READ",
+    "transactionEligible": false,
+    "undoVerification": "NOT_APPLICABLE",
+    "supportedVersions": [ ],
+    "reason": "SDK model handle method on AtlasTexture accessed internally by MCP domain adapters under document/history preconditions and bounded schemas."
+  }, {
+    "sdkMethod": "dev.turboism.sdk.cubism.model.ModelTextures#generateRawImagesFromTextureAtlas(Ljava/util/List;)Ldev/turboism/sdk/cubism/model/ModelTextures$RawImagesFromAtlasResult;",
+    "classification": "MCP_WRITE_UNDOABLE",
+    "endpoint": "turboism.textures.write",
+    "operation": "generate_raw_images_from_atlas",
+    "effect": "UNDOABLE_WRITE",
+    "transactionEligible": true,
+    "undoVerification": "RUNTIME_VERIFIED",
+    "supportedVersions": [ "5.0.00", "5.0.01", "5.0.02", "5.0.03", "5.0.04", "5.0.05", "5.0.06", "5.1.00", "5.1.01", "5.1.02", "5.1.03", "5.2.00", "5.2.01", "5.2.02", "5.2.03", "5.3.00", "5.3.01", "5.3.02", "5.3.03", "5.3.04", "5.3.05" ],
+    "reason": "Headless raw-image restoration from locked cached texture atlases inside a native GroupUndo envelope with EDT pre-validation to avoid modal dialogs."
+  }, {
+    "sdkMethod": "dev.turboism.sdk.cubism.model.ModelTextures#previewReductionRatio()I",
+    "classification": "MCP_READ",
+    "endpoint": "turboism.textures.read",
+    "operation": "list",
+    "effect": "READ",
+    "transactionEligible": false,
+    "undoVerification": "NOT_APPLICABLE",
+    "supportedVersions": [ "5.0.00", "5.0.01", "5.0.02", "5.0.03", "5.0.04", "5.0.05", "5.0.06", "5.1.00", "5.1.01", "5.1.02", "5.1.03", "5.2.00", "5.2.01", "5.2.02", "5.2.03", "5.3.00", "5.3.01", "5.3.02", "5.3.03", "5.3.04", "5.3.05" ],
+    "reason": "Projected as previewReductionRatio on turboism.textures.read."
+  }, {
+    "sdkMethod": "dev.turboism.sdk.cubism.model.ModelTextures#setPreviewReductionRatio(I)V",
+    "classification": "MCP_WRITE_UNDOABLE",
+    "endpoint": "turboism.textures.write",
+    "operation": "set_preview_reduction_ratio",
+    "effect": "UNDOABLE_WRITE",
+    "transactionEligible": true,
+    "undoVerification": "RUNTIME_VERIFIED",
+    "supportedVersions": [ "5.0.00", "5.0.01", "5.0.02", "5.0.03", "5.0.04", "5.0.05", "5.0.06", "5.1.00", "5.1.01", "5.1.02", "5.1.03", "5.2.00", "5.2.01", "5.2.02", "5.2.03", "5.3.00", "5.3.01", "5.3.02", "5.3.03", "5.3.04", "5.3.05" ],
+    "reason": "Updates the model preview reduction ratio (1, 2, 4, or 8) with instance and canvas refresh under a native GroupUndo envelope or ambient authoring transaction."
+  }, {
+    "sdkMethod": "dev.turboism.sdk.cubism.model.ModelTextures#setTextureInputMode(Ldev/turboism/sdk/cubism/model/ModelTextures$TextureInputMode;)V",
+    "classification": "MCP_WRITE_UNDOABLE",
+    "endpoint": "turboism.textures.write",
+    "operation": "set_texture_input_mode",
+    "effect": "UNDOABLE_WRITE",
+    "transactionEligible": true,
+    "undoVerification": "RUNTIME_VERIFIED",
+    "supportedVersions": [ "5.0.00", "5.0.01", "5.0.02", "5.0.03", "5.0.04", "5.0.05", "5.0.06", "5.1.00", "5.1.01", "5.1.02", "5.1.03", "5.2.00", "5.2.01", "5.2.02", "5.2.03", "5.3.00", "5.3.01", "5.3.02", "5.3.03", "5.3.04", "5.3.05" ],
+    "reason": "Switches the model-level texture input mode between MODEL_IMAGE and TEXTURE_ATLAS under a native GroupUndo envelope or ambient authoring transaction."
+  }, {
+    "sdkMethod": "dev.turboism.sdk.cubism.model.ModelTextures#supportsGenerateRawImagesFromTextureAtlas()Z",
+    "classification": "MCP_READ",
+    "endpoint": "turboism.textures.read",
+    "operation": "list",
+    "effect": "READ",
+    "transactionEligible": true,
+    "undoVerification": "NOT_APPLICABLE",
+    "supportedVersions": [ "5.0.00", "5.0.01", "5.0.02", "5.0.03", "5.0.04", "5.0.05", "5.0.06", "5.1.00", "5.1.01", "5.1.02", "5.1.03", "5.2.00", "5.2.01", "5.2.02", "5.2.03", "5.3.00", "5.3.01", "5.3.02", "5.3.03", "5.3.04", "5.3.05" ],
+    "reason": "Reported under capabilities.generateRawImagesFromTextureAtlas on turboism.textures.read."
+  }, {
+    "sdkMethod": "dev.turboism.sdk.cubism.model.ModelTextures#supportsPreviewReductionRatioControl()Z",
+    "classification": "MCP_READ",
+    "endpoint": "turboism.textures.read",
+    "operation": "list",
+    "effect": "READ",
+    "transactionEligible": true,
+    "undoVerification": "NOT_APPLICABLE",
+    "supportedVersions": [ "5.0.00", "5.0.01", "5.0.02", "5.0.03", "5.0.04", "5.0.05", "5.0.06", "5.1.00", "5.1.01", "5.1.02", "5.1.03", "5.2.00", "5.2.01", "5.2.02", "5.2.03", "5.3.00", "5.3.01", "5.3.02", "5.3.03", "5.3.04", "5.3.05" ],
+    "reason": "Reported under capabilities.previewReductionRatioControl on turboism.textures.read."
+  }, {
+    "sdkMethod": "dev.turboism.sdk.cubism.model.ModelTextures#supportsTextureInputModeControl()Z",
+    "classification": "MCP_READ",
+    "endpoint": "turboism.textures.read",
+    "operation": "list",
+    "effect": "READ",
+    "transactionEligible": true,
+    "undoVerification": "NOT_APPLICABLE",
+    "supportedVersions": [ "5.0.00", "5.0.01", "5.0.02", "5.0.03", "5.0.04", "5.0.05", "5.0.06", "5.1.00", "5.1.01", "5.1.02", "5.1.03", "5.2.00", "5.2.01", "5.2.02", "5.2.03", "5.3.00", "5.3.01", "5.3.02", "5.3.03", "5.3.04", "5.3.05" ],
+    "reason": "Reported under capabilities.textureInputModeControl on turboism.textures.read."
+  }, {
+    "sdkMethod": "dev.turboism.sdk.cubism.model.ModelTextures#textureInputMode()Ldev/turboism/sdk/cubism/model/ModelTextures$TextureInputMode;",
+    "classification": "MCP_READ",
+    "endpoint": "turboism.textures.read",
+    "operation": "list",
+    "effect": "READ",
+    "transactionEligible": false,
+    "undoVerification": "NOT_APPLICABLE",
+    "supportedVersions": [ "5.0.00", "5.0.01", "5.0.02", "5.0.03", "5.0.04", "5.0.05", "5.0.06", "5.1.00", "5.1.01", "5.1.02", "5.1.03", "5.2.00", "5.2.01", "5.2.02", "5.2.03", "5.3.00", "5.3.01", "5.3.02", "5.3.03", "5.3.04", "5.3.05" ],
+    "reason": "Projected as textureInputMode on turboism.textures.read."
   } ],
   "temporaryPublicExceptions": [ ]
 }

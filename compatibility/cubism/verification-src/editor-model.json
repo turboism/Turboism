@@ -95255,6 +95255,246 @@
           "id": "cubism.mapping.v5_3_02.editor_model.method.model_image_guid_empty"
         }
       ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-model.texture-manager.is-model-image-mode",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/doc/model/texture/CTextureManager",
+        "memberName": "isTextureInputModelImageMode",
+        "descriptor": "()Ljava/lang/Boolean;",
+        "requiredAccessFlags": 17,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-",
+      "mappingId": [
+        {
+          "versions": "5.0.00-",
+          "id": "cubism.mapping.v5_0_00.editor_model.method.texture-manager_is-model-image-mode"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-model.texture-manager.preview-reduction-ratio",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/doc/model/texture/CTextureManager",
+        "memberName": "getPreviewReductionRatio",
+        "descriptor": "()I",
+        "requiredAccessFlags": 17,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-",
+      "mappingId": [
+        {
+          "versions": "5.0.00-",
+          "id": "cubism.mapping.v5_0_00.editor_model.method.texture-manager_preview-reduction-ratio"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-model.texture-manager.set-preview-reduction-ratio",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/doc/model/texture/CTextureManager",
+        "memberName": "setPreviewReductionRatio",
+        "descriptor": "(I)V",
+        "requiredAccessFlags": 17,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-",
+      "mappingId": [
+        {
+          "versions": "5.0.00-",
+          "id": "cubism.mapping.v5_0_00.editor_model.method.texture-manager_set-preview-reduction-ratio"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-model.texture-manager.change-input-to-model-image",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/doc/model/texture/CTextureManager",
+        "memberName": "changeModelTextureInput_toModelImage",
+        "descriptor": "()V",
+        "requiredAccessFlags": 17,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-",
+      "mappingId": [
+        {
+          "versions": "5.0.00-",
+          "id": "cubism.mapping.v5_0_00.editor_model.method.texture-manager_change-input-to-model-image"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-model.texture-manager.change-input-to-atlas",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/doc/model/texture/CTextureManager",
+        "memberName": "changeModelTextureInput_toAtlas",
+        "descriptor": "()V",
+        "requiredAccessFlags": 17,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-",
+      "mappingId": [
+        {
+          "versions": "5.0.00-",
+          "id": "cubism.mapping.v5_0_00.editor_model.method.texture-manager_change-input-to-atlas"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-model.texture-atlas.lock-cached-atlas-image",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/doc/model/texture/textureAtlas/CTextureAtlas",
+        "memberName": "getLockCachedAtlasImage",
+        "descriptor": "()Z",
+        "requiredAccessFlags": 17,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-",
+      "mappingId": [
+        {
+          "versions": "5.0.00-",
+          "id": "cubism.mapping.v5_0_00.editor_model.method.texture-atlas_lock-cached-atlas-image"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-model.texture-atlas.cached-atlas-image",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/doc/model/texture/textureAtlas/CTextureAtlas",
+        "memberName": "getCachedAtlasImage",
+        "descriptor": "()Lcom/live2d/graphics/CImageResource;",
+        "requiredAccessFlags": 17,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-",
+      "mappingId": [
+        {
+          "versions": "5.0.00-",
+          "id": "cubism.mapping.v5_0_00.editor_model.method.texture-atlas_cached-atlas-image"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-model.texture-handler.generate-raw-images-from-atlas",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/doc/model/texture/TextureManagerHandler",
+        "memberName": "a",
+        "descriptor": "(Lcom/live2d/cubism/CEAppCtrl;Lcom/live2d/cubism/doc/modeling/CModelingDocument;Ljava/util/List;Lcom/live2d/undo/GroupUndo;)V",
+        "requiredAccessFlags": 17,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-",
+      "mappingId": [
+        {
+          "versions": "5.0.00-",
+          "id": "cubism.mapping.v5_0_00.editor_model.method.texture-handler_generate-raw-images-from-atlas"
+        }
+      ]
     }
   ],
   "selectorOrder": [
@@ -97292,7 +97532,15 @@
         2562,
         2563,
         2564,
-        2566
+        2566,
+        2567,
+        2568,
+        2569,
+        2570,
+        2571,
+        2572,
+        2573,
+        2574
       ]
     },
     {
@@ -99331,7 +99579,15 @@
         2562,
         2563,
         2564,
-        2566
+        2566,
+        2567,
+        2568,
+        2569,
+        2570,
+        2571,
+        2572,
+        2573,
+        2574
       ]
     },
     {
@@ -101371,7 +101627,15 @@
         2562,
         2563,
         2564,
-        2566
+        2566,
+        2567,
+        2568,
+        2569,
+        2570,
+        2571,
+        2572,
+        2573,
+        2574
       ]
     },
     {
@@ -103412,7 +103676,15 @@
         2562,
         2563,
         2564,
-        2566
+        2566,
+        2567,
+        2568,
+        2569,
+        2570,
+        2571,
+        2572,
+        2573,
+        2574
       ]
     },
     {
@@ -105549,7 +105821,15 @@
         2562,
         2563,
         2564,
-        2566
+        2566,
+        2567,
+        2568,
+        2569,
+        2570,
+        2571,
+        2572,
+        2573,
+        2574
       ]
     },
     {
@@ -107691,7 +107971,15 @@
         2562,
         2563,
         2564,
-        2566
+        2566,
+        2567,
+        2568,
+        2569,
+        2570,
+        2571,
+        2572,
+        2573,
+        2574
       ]
     },
     {
@@ -109833,7 +110121,15 @@
         2562,
         2563,
         2564,
-        2566
+        2566,
+        2567,
+        2568,
+        2569,
+        2570,
+        2571,
+        2572,
+        2573,
+        2574
       ]
     },
     {
@@ -112106,7 +112402,15 @@
         2563,
         2564,
         2565,
-        2566
+        2566,
+        2567,
+        2568,
+        2569,
+        2570,
+        2571,
+        2572,
+        2573,
+        2574
       ]
     },
     {
@@ -114379,7 +114683,15 @@
         2563,
         2564,
         2565,
-        2566
+        2566,
+        2567,
+        2568,
+        2569,
+        2570,
+        2571,
+        2572,
+        2573,
+        2574
       ]
     },
     {
@@ -116743,7 +117055,15 @@
         2563,
         2564,
         2565,
-        2566
+        2566,
+        2567,
+        2568,
+        2569,
+        2570,
+        2571,
+        2572,
+        2573,
+        2574
       ]
     },
     {
@@ -119115,7 +119435,15 @@
         2563,
         2564,
         2565,
-        2566
+        2566,
+        2567,
+        2568,
+        2569,
+        2570,
+        2571,
+        2572,
+        2573,
+        2574
       ]
     },
     {
@@ -121487,7 +121815,15 @@
         2563,
         2564,
         2565,
-        2566
+        2566,
+        2567,
+        2568,
+        2569,
+        2570,
+        2571,
+        2572,
+        2573,
+        2574
       ]
     },
     {
@@ -123859,7 +124195,15 @@
         2563,
         2564,
         2565,
-        2566
+        2566,
+        2567,
+        2568,
+        2569,
+        2570,
+        2571,
+        2572,
+        2573,
+        2574
       ]
     },
     {
@@ -126231,7 +126575,15 @@
         2563,
         2564,
         2565,
-        2566
+        2566,
+        2567,
+        2568,
+        2569,
+        2570,
+        2571,
+        2572,
+        2573,
+        2574
       ]
     }
   ],

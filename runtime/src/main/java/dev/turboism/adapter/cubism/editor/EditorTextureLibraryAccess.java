@@ -39,6 +39,8 @@ final class EditorTextureLibraryAccess {
     private static final String HANDLER = "cubism.editor-model.texture-manager.handler";
     private static final String WRAPPER_IMAGE = "cubism.editor-model.layered-image-wrapper.image";
     private static final String GUID_VALUE = "cubism.editor-model.guid.value";
+    private static final String ATLAS_LOCK_CACHED_IMAGE = "cubism.editor-model.texture-atlas.lock-cached-atlas-image";
+    private static final String ATLAS_CACHED_IMAGE = "cubism.editor-model.texture-atlas.cached-atlas-image";
 
     private static final String OPERATION_ID = "cubism.texture.write";
     private static final String APP_INSTANCE = "cubism.editor-model.app-controller.instance";
@@ -128,6 +130,10 @@ final class EditorTextureLibraryAccess {
 
     List<AtlasTexture> textureAtlases(final String identity, final Object source, final Object model) {
         modelGuard.requireCurrent(identity, model);
+        final boolean canReadLockedCached = resolver.authorizesFeature(
+                EditorTextureSelectorContract.ADAPTER_SLICE_ID,
+                EditorTextureSelectorContract.READ_CAPABILITY_ID,
+                Set.of(ATLAS_LOCK_CACHED_IMAGE, ATLAS_CACHED_IMAGE));
         final List<AtlasTexture> values = new ArrayList<>();
         for (Object atlas : list(TEXTURE_ATLASES, textureManager(source), "texture atlas")) {
             if (!resolver.isInstance("cubism.editor-model.texture-atlas.class", atlas)) {
@@ -143,8 +149,17 @@ final class EditorTextureLibraryAccess {
             final int modelImageCount = list(
                             "cubism.editor-model.texture-atlas.model-images", atlas, "texture atlas images")
                     .size();
+            final boolean lockedCachedAtlas = canReadLockedCached
+                    && Boolean.TRUE.equals(resolver.invoke(ATLAS_LOCK_CACHED_IMAGE, atlas))
+                    && resolver.invoke(ATLAS_CACHED_IMAGE, atlas) != null;
             values.add(new SimpleAtlasTexture(
-                    new TextureAtlasId(id), atlasName, width, height, atlasVersion, modelImageCount));
+                    new TextureAtlasId(id),
+                    atlasName,
+                    width,
+                    height,
+                    atlasVersion,
+                    modelImageCount,
+                    lockedCachedAtlas));
         }
         return List.copyOf(values);
     }
@@ -590,6 +605,12 @@ final class EditorTextureLibraryAccess {
             implements ModelImageGroup {}
 
     private record SimpleAtlasTexture(
-            TextureAtlasId id, String name, int width, int height, int atlasVersion, int modelImageCount)
+            TextureAtlasId id,
+            String name,
+            int width,
+            int height,
+            int atlasVersion,
+            int modelImageCount,
+            boolean lockedCachedAtlas)
             implements AtlasTexture {}
 }

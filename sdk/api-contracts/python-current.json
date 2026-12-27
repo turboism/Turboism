@@ -56195,6 +56195,14 @@
                 "return_annotation": "_sdk_cubism_id.TextureAtlasId"
               }
             ],
+            "locked_cached_atlas": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "bool"
+              }
+            ],
             "model_image_count": [
               {
                 "is_async": false,
@@ -65706,12 +65714,35 @@
                 "return_annotation": "SdkFuture[_sdk_cubism_psd.PsdExportResult]"
               }
             ],
+            "generate_raw_images_from_texture_atlas": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "list[_sdk_cubism_id.ArtMeshId]",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "targets"
+                  }
+                ],
+                "return_annotation": "ModelTextures.RawImagesFromAtlasResult"
+              }
+            ],
             "model_image_groups": [
               {
                 "is_async": false,
                 "kind": "method",
                 "params": [],
                 "return_annotation": "list[ModelImageGroup]"
+              }
+            ],
+            "preview_reduction_ratio": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "int"
               }
             ],
             "raw_images": [
@@ -65916,6 +65947,36 @@
                 "return_annotation": "None"
               }
             ],
+            "set_preview_reduction_ratio": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "int",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "ratio"
+                  }
+                ],
+                "return_annotation": "None"
+              }
+            ],
+            "set_texture_input_mode": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "ModelTextures.TextureInputMode",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "mode"
+                  }
+                ],
+                "return_annotation": "None"
+              }
+            ],
             "sources": [
               {
                 "is_async": false,
@@ -65932,6 +65993,30 @@
               }
             ],
             "supports_append_texture_atlas_pages": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "bool"
+              }
+            ],
+            "supports_generate_raw_images_from_texture_atlas": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "bool"
+              }
+            ],
+            "supports_preview_reduction_ratio_control": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "bool"
+              }
+            ],
+            "supports_texture_input_mode_control": [
               {
                 "is_async": false,
                 "kind": "method",
@@ -65962,6 +66047,14 @@
                 "return_annotation": "ArtMeshTextureInput | None"
               }
             ],
+            "texture_input_mode": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "ModelTextures.TextureInputMode"
+              }
+            ],
             "with_image_group": [
               {
                 "is_async": false,
@@ -65990,6 +66083,77 @@
               }
             ]
           }
+        },
+        "ModelTextures.RawImagesFromAtlasResult": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "dataclass_options": {
+            "eq": true,
+            "frozen": true,
+            "init": true,
+            "kw_only": false,
+            "order": false,
+            "slots": false
+          },
+          "fields": {
+            "affected_art_mesh_ids": {
+              "annotation": "list[_sdk_cubism_id.ArtMeshId]",
+              "has_default": true,
+              "order": 2,
+              "value": null
+            },
+            "model_image_group_name": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 1,
+              "value": null
+            },
+            "raw_image_ids": {
+              "annotation": "list[_sdk_cubism_id.RawImageId]",
+              "has_default": true,
+              "order": 0,
+              "value": null
+            }
+          },
+          "is_dataclass": true,
+          "methods": {}
+        },
+        "ModelTextures.TextureInputMode": {
+          "bases": [
+            "SdkEnum"
+          ],
+          "fields": {
+            "MODEL_IMAGE": {
+              "annotation": "ModelTextures.TextureInputMode",
+              "has_default": false,
+              "order": 0,
+              "value": [
+                "dev.turboism.sdk.cubism.model.ModelTextures$TextureInputMode",
+                "MODEL_IMAGE"
+              ]
+            },
+            "TEXTURE_ATLAS": {
+              "annotation": "ModelTextures.TextureInputMode",
+              "has_default": false,
+              "order": 1,
+              "value": [
+                "dev.turboism.sdk.cubism.model.ModelTextures$TextureInputMode",
+                "TEXTURE_ATLAS"
+              ]
+            },
+            "UNSET": {
+              "annotation": "ModelTextures.TextureInputMode",
+              "has_default": false,
+              "order": 2,
+              "value": [
+                "dev.turboism.sdk.cubism.model.ModelTextures$TextureInputMode",
+                "UNSET"
+              ]
+            }
+          },
+          "is_dataclass": false,
+          "methods": {}
         },
         "MorphTarget": {
           "bases": [
@@ -75730,6 +75894,9 @@
         "PreviewBakeResult": {
           "annotation": null
         },
+        "RawImagesFromAtlasResult": {
+          "annotation": null
+        },
         "ReadScope": {
           "annotation": null
         },
@@ -75785,6 +75952,9 @@
           "annotation": null
         },
         "TextureInput": {
+          "annotation": null
+        },
+        "TextureInputMode": {
           "annotation": null
         },
         "TextureUvData": {
@@ -76050,6 +76220,7 @@
         "PostProcessing",
         "PreviewBakeResult",
         "RawImageDetails",
+        "RawImagesFromAtlasResult",
         "RawLayerBinding",
         "RawLayerDetails",
         "RawTexture",
@@ -76091,6 +76262,7 @@
         "TextAsset",
         "TextureInput",
         "TextureInputBinding",
+        "TextureInputMode",
         "TexturePixels",
         "TextureRelationsSnapshot",
         "TextureSourceQuery",
