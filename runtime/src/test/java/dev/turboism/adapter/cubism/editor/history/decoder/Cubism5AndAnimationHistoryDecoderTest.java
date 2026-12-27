@@ -170,8 +170,8 @@ final class Cubism5AndAnimationHistoryDecoderTest {
 
         final AutoYureUndoableDouble yureUndoable = new AutoYureUndoableDouble(
                 new HostGuid("ParamHairGuid"),
-                new AutoYureStatusConfigDouble(false, false, "TOP", false, List.of("e1")),
-                new AutoYureStatusConfigDouble(true, true, "BOTTOM", true, List.of("e1", "e2")),
+                new AutoYureStatusConfigDouble(false, false, RootDirectionDouble.TOP, false, List.of("e1")),
+                new AutoYureStatusConfigDouble(true, true, RootDirectionDouble.BOTTOM, true, List.of("e1", "e2")),
                 List.of(ext));
         final NativeHistoryDecodeResult yureResult = registry.decode(resolver, yureUndoable, "Edit AutoYure");
         assertDecodedOperation(yureResult, CubismOperation.UPDATE_AUTO_YURE_BINDING, "AUTO_YURE", "ParamHairGuid");
@@ -187,7 +187,10 @@ final class Cubism5AndAnimationHistoryDecoderTest {
                         dev.turboism.sdk.cubism.history.HistoryVocabulary.encodeValueToken(
                                 "AUTO_YURE_SYNC",
                                 dev.turboism.sdk.cubism.history.HistoryVocabulary.encodeBoolean(false)),
-                        dev.turboism.sdk.cubism.history.HistoryVocabulary.encodeValueToken("AUTO_YURE_ROOT", "TOP"),
+                        dev.turboism.sdk.cubism.history.HistoryVocabulary.encodeValueToken(
+                                "AUTO_YURE_ROOT",
+                                dev.turboism.sdk.cubism.history.HistoryVocabulary.encodeValueToken(
+                                        "ENUM_YURE_ROOT_DIR_TOP")),
                         dev.turboism.sdk.cubism.history.HistoryVocabulary.encodeValueToken(
                                 "AUTO_YURE_FLIP",
                                 dev.turboism.sdk.cubism.history.HistoryVocabulary.encodeBoolean(false)),
@@ -203,7 +206,10 @@ final class Cubism5AndAnimationHistoryDecoderTest {
                         dev.turboism.sdk.cubism.history.HistoryVocabulary.encodeValueToken(
                                 "AUTO_YURE_SYNC",
                                 dev.turboism.sdk.cubism.history.HistoryVocabulary.encodeBoolean(true)),
-                        dev.turboism.sdk.cubism.history.HistoryVocabulary.encodeValueToken("AUTO_YURE_ROOT", "BOTTOM"),
+                        dev.turboism.sdk.cubism.history.HistoryVocabulary.encodeValueToken(
+                                "AUTO_YURE_ROOT",
+                                dev.turboism.sdk.cubism.history.HistoryVocabulary.encodeValueToken(
+                                        "ENUM_YURE_ROOT_DIR_BOTTOM")),
                         dev.turboism.sdk.cubism.history.HistoryVocabulary.encodeValueToken(
                                 "AUTO_YURE_FLIP",
                                 dev.turboism.sdk.cubism.history.HistoryVocabulary.encodeBoolean(true)),
@@ -696,7 +702,7 @@ final class Cubism5AndAnimationHistoryDecoderTest {
                         "cubism.editor-history.semantic.auto-yure-status-config.root-direction",
                         AutoYureStatusConfigDouble.class,
                         "getRootDirection",
-                        "()Ljava/lang/String;"),
+                        "()L" + internal(RootDirectionDouble.class) + ";"),
                 method(
                         "cubism.editor-history.semantic.auto-yure-status-config.flip",
                         AutoYureStatusConfigDouble.class,
@@ -1078,14 +1084,14 @@ final class Cubism5AndAnimationHistoryDecoderTest {
     public static final class AutoYureStatusConfigDouble {
         private final boolean enabled;
         private final boolean syncLeftRight;
-        private final String rootDirection;
+        private final RootDirectionDouble rootDirection;
         private final boolean flip;
         private final List<?> entries;
 
         AutoYureStatusConfigDouble(
                 final boolean enabled,
                 final boolean syncLeftRight,
-                final String rootDirection,
+                final RootDirectionDouble rootDirection,
                 final boolean flip,
                 final List<?> entries) {
             this.enabled = enabled;
@@ -1103,7 +1109,7 @@ final class Cubism5AndAnimationHistoryDecoderTest {
             return syncLeftRight;
         }
 
-        public String getRootDirection() {
+        public RootDirectionDouble getRootDirection() {
             return rootDirection;
         }
 
@@ -1114,6 +1120,11 @@ final class Cubism5AndAnimationHistoryDecoderTest {
         public List<?> getEntries() {
             return entries;
         }
+    }
+
+    public enum RootDirectionDouble {
+        TOP,
+        BOTTOM
     }
 
     public static final class AutoYureUndoableDouble {

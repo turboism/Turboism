@@ -3465,7 +3465,7 @@ final class HostTableJarVerifier {
         return compareVersions(version, start) >= 0 && compareVersions(version, end) <= 0;
     }
 
-    private static int compareVersions(final String left, final String right) {
+    static int compareVersions(final String left, final String right) {
         final String[] a = left.split("\\.");
         final String[] b = right.split("\\.");
         final int len = Math.max(a.length, b.length);
