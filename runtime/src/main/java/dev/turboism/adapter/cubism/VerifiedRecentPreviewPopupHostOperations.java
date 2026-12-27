@@ -40,11 +40,13 @@ import javax.swing.JMenu;
 import javax.swing.JMenuItem;
 import javax.swing.JPanel;
 import javax.swing.JPopupMenu;
+import javax.swing.LookAndFeel;
 import javax.swing.MenuElement;
 import javax.swing.MenuSelectionManager;
 import javax.swing.Popup;
 import javax.swing.PopupFactory;
 import javax.swing.SwingUtilities;
+import javax.swing.UIManager;
 import javax.swing.event.ChangeListener;
 import javax.swing.event.MenuEvent;
 import javax.swing.event.MenuListener;
@@ -583,9 +585,32 @@ public final class VerifiedRecentPreviewPopupHostOperations
         }
     }
 
-    /** Reports whether the active host surface is dark via {@link TurboismThemeTokens#isDark()}. */
+    /**
+     * Reports whether the active host surface is dark via {@link TurboismThemeTokens#isDark()},
+     * falling back to the legacy dark Look-and-Feel name heuristic for third-party dark LAFs that
+     * do not populate dark {@link UIManager} surface colors.
+     */
     static boolean isDarkMode() {
-        return TurboismThemeTokens.isDark();
+        return isDarkMode(UIManager.getLookAndFeel());
+    }
+
+    /**
+     * Package-private overload so tests can verify the dark Look-and-Feel name heuristic fallback
+     * alongside {@link TurboismThemeTokens#isDark()} without mutating the global Swing LAF.
+     */
+    static boolean isDarkMode(final LookAndFeel lookAndFeel) {
+        return TurboismThemeTokens.isDark() || isDarkLookAndFeel(lookAndFeel);
+    }
+
+    /** Legacy dark Look-and-Feel name/class heuristic fallback. */
+    static boolean isDarkLookAndFeel(final LookAndFeel lookAndFeel) {
+        if (lookAndFeel == null) return false;
+        final String signature =
+                (lookAndFeel.getName() + " " + lookAndFeel.getClass().getName()).toLowerCase(Locale.ROOT);
+        return signature.contains("dark")
+                || signature.contains("darcula")
+                || signature.contains("moonlight")
+                || signature.contains("night");
     }
 
     private void onEventDispatchThread(final Runnable action) {
