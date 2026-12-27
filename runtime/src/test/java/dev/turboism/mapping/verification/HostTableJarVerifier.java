@@ -2609,6 +2609,10 @@ final class HostTableJarVerifier {
                 kind, List.copyOf(owners), base, memberKind, descriptor, reason, classContract, false);
     }
 
+    private static final Set<String> BOILERPLATE_SUPER_NAMES = Set.of("java/lang/Object", "java/lang/Enum");
+    private static final Set<String> BOILERPLATE_METHOD_NAMES =
+            Set.of("toString", "finalize", "hashCode", "equals", "clone", "values", "valueOf", "name", "ordinal");
+
     private static void verifySidecarCatalogAndTableCoverage(
             final String catalogFileName,
             final JsonNode symbolsNode,
@@ -2631,6 +2635,13 @@ final class HostTableJarVerifier {
                             "sidecar.catalog." + symbolId,
                             "<missing or empty sidecar catalog ClassIdentityContract>",
                             "<schema>");
+                } else if (!hasStrongClassIdentityContract(contractSpec)) {
+                    recordMissing(
+                            missingByKey,
+                            catalogFileName,
+                            "sidecar.catalog." + symbolId,
+                            "<weak sidecar catalog ClassIdentityContract: must assert non-boilerplate superclass, interface, constructor, field, or non-Object/Enum method>",
+                            "<schema>");
                 }
             }
         }
@@ -2651,8 +2662,53 @@ final class HostTableJarVerifier {
                         "sidecar",
                         "<missing sidecar table registration in sidecar.tables>",
                         "<schema>");
+                continue;
+            }
+            final Iterator<Map.Entry<String, JsonNode>> tableFields = tableEntry.fields();
+            while (tableFields.hasNext()) {
+                final Map.Entry<String, JsonNode> entry = tableFields.next();
+                final String entryKey = entry.getKey();
+                final JsonNode entrySpec = entry.getValue();
+                if (!isSidecarClassEntry(entrySpec)) {
+                    continue;
+                }
+                if (!hasNonEmptyClassIdentityContract(entrySpec)) {
+                    recordMissing(
+                            missingByKey,
+                            tableName,
+                            "sidecar.tables." + entryKey,
+                            "<missing or empty sidecar table ClassIdentityContract for kind='class'>",
+                            "<schema>");
+                } else if (!hasStrongClassIdentityContract(entrySpec)) {
+                    recordMissing(
+                            missingByKey,
+                            tableName,
+                            "sidecar.tables." + entryKey,
+                            "<weak sidecar table ClassIdentityContract for kind='class': must assert non-boilerplate superclass, interface, constructor, field, or non-Object/Enum method>",
+                            "<schema>");
+                }
             }
         }
+    }
+
+    private static boolean isSidecarClassEntry(final JsonNode spec) {
+        if (spec == null || !spec.isObject()) {
+            return false;
+        }
+        if (SIDECAR_KIND_CLASS.equals(textOrNull(spec.get("kind")))) {
+            return true;
+        }
+        final JsonNode overrides = spec.get("overrides");
+        if (overrides != null && overrides.isObject()) {
+            final Iterator<JsonNode> it = overrides.elements();
+            while (it.hasNext()) {
+                final JsonNode patch = it.next();
+                if (patch != null && patch.isObject() && SIDECAR_KIND_CLASS.equals(textOrNull(patch.get("kind")))) {
+                    return true;
+                }
+            }
+        }
+        return false;
     }
 
     private static boolean hasNonEmptyClassIdentityContract(final JsonNode spec) {
@@ -2667,6 +2723,74 @@ final class HostTableJarVerifier {
             final Iterator<JsonNode> it = overrides.elements();
             while (it.hasNext()) {
                 if (hasClassIdentityContractFields(it.next())) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    private static boolean hasStrongClassIdentityContract(final JsonNode spec) {
+        if (spec == null || !spec.isObject()) {
+            return false;
+        }
+        if (hasNonBoilerplateIdentityAssertion(spec)) {
+            return true;
+        }
+        final JsonNode overrides = spec.get("overrides");
+        if (overrides != null && overrides.isObject()) {
+            final Iterator<JsonNode> it = overrides.elements();
+            while (it.hasNext()) {
+                if (hasNonBoilerplateIdentityAssertion(it.next())) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    private static boolean hasNonBoilerplateIdentityAssertion(final JsonNode node) {
+        if (node == null || !node.isObject()) {
+            return false;
+        }
+        final String expectedSuper = normalizeOptionalInternalName(textOrNull(node.get("expectedSuperName")));
+        if (expectedSuper != null && !BOILERPLATE_SUPER_NAMES.contains(expectedSuper)) {
+            return true;
+        }
+        final JsonNode allowedSupers = node.get("allowedSuperNames");
+        if (allowedSupers != null && allowedSupers.isArray()) {
+            for (final JsonNode elem : allowedSupers) {
+                final String sup = normalizeOptionalInternalName(textOrNull(elem));
+                if (sup != null && !BOILERPLATE_SUPER_NAMES.contains(sup)) {
+                    return true;
+                }
+            }
+        }
+        final JsonNode forbiddenSupers = node.get("forbiddenSuperNames");
+        if (forbiddenSupers != null && forbiddenSupers.isArray() && !forbiddenSupers.isEmpty()) {
+            return true;
+        }
+        final JsonNode requiredInterfaces = node.get("requiredInterfaces");
+        if (requiredInterfaces != null && requiredInterfaces.isArray() && !requiredInterfaces.isEmpty()) {
+            return true;
+        }
+        final JsonNode requiredConstructors = node.get("requiredConstructors");
+        if (requiredConstructors != null && requiredConstructors.isArray() && !requiredConstructors.isEmpty()) {
+            return true;
+        }
+        final JsonNode requiredMembers = node.get("requiredMembers");
+        if (requiredMembers != null && requiredMembers.isArray()) {
+            for (final JsonNode elem : requiredMembers) {
+                if (elem == null || !elem.isObject()) {
+                    continue;
+                }
+                final String memberKind = textOrNull(elem.get("memberKind"));
+                final String name = textOrNull(elem.get("name"));
+                if ("field".equals(memberKind)) {
+                    if (name != null && !name.isBlank()) {
+                        return true;
+                    }
+                } else if (name != null && !name.isBlank() && !BOILERPLATE_METHOD_NAMES.contains(name)) {
                     return true;
                 }
             }

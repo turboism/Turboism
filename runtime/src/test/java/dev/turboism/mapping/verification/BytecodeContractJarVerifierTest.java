@@ -727,6 +727,103 @@ final class BytecodeContractJarVerifierTest {
         assertTrue(summary.contains("expectedSize=2, observedSize=3"), summary);
     }
 
+    @Test
+    void enforcesBidirectionalExpectedShapeBaselineRatchetAndExemptsAbstractMethods() throws Exception {
+        final ClassWriter cw = new ClassWriter(0);
+        cw.visit(Opcodes.V17, Opcodes.ACC_PUBLIC | Opcodes.ACC_ABSTRACT, "com/live2d/cubism/RatchetHost", null,
+                "java/lang/Object", null);
+        final var withShapeMv = cw.visitMethod(Opcodes.ACC_PUBLIC, "pinned", "()V", null, null);
+        withShapeMv.visitCode();
+        withShapeMv.visitInsn(Opcodes.RETURN);
+        withShapeMv.visitMaxs(0, 1);
+        withShapeMv.visitEnd();
+        final var missingShapeMv = cw.visitMethod(Opcodes.ACC_PUBLIC, "unpinned", "()V", null, null);
+        missingShapeMv.visitCode();
+        missingShapeMv.visitInsn(Opcodes.RETURN);
+        missingShapeMv.visitMaxs(0, 1);
+        missingShapeMv.visitEnd();
+        cw.visitMethod(Opcodes.ACC_PUBLIC | Opcodes.ACC_ABSTRACT, "abstractOp", "()V", null, null)
+                .visitEnd();
+        cw.visitEnd();
+
+        final Map<String, HostTableJarVerifier.JarInventory> jars = Map.of(
+                "5.3.05",
+                HostTableJarVerifier.JarInventory.fromClassesAndBytecode(
+                        Set.of("com/live2d/cubism/RatchetHost"),
+                        Map.of("com/live2d/cubism/RatchetHost", cw.toByteArray())));
+
+        final Path contract = writeFile("shape-ratchet.json", """
+                {
+                  "format": "turboism.bytecode.contract",
+                  "schemaVersion": 1,
+                  "contractId": "shape-ratchet",
+                  "status": "VERIFIED",
+                  "cubismVersion": "5.3.05",
+                  "methods": {
+                    "pinned": {
+                      "owner": "com/live2d/cubism/RatchetHost",
+                      "method": "pinned",
+                      "descriptor": "()V",
+                      "expectedShape": ["access:1", "op:177"]
+                    },
+                    "unpinned": {
+                      "owner": "com/live2d/cubism/RatchetHost",
+                      "method": "unpinned",
+                      "descriptor": "()V"
+                    },
+                    "abstractOp": {
+                      "owner": "com/live2d/cubism/RatchetHost",
+                      "method": "abstractOp",
+                      "descriptor": "()V"
+                    }
+                  }
+                }
+                """);
+
+        final var result = BytecodeContractJarVerifier.verifyInventories(jars, List.of(contract));
+        assertTrue(result.isSuccess(), result.formatFailureSummary());
+        assertEquals(Set.of("shape-ratchet#unpinned"), result.missingExpectedShapeEntries());
+
+        final Path matchingBaseline = writeFile("expected-shape-baseline-ok.json", """
+                {
+                  "format": "turboism.bytecode-contract-expected-shape-baseline/v1",
+                  "schemaVersion": 1,
+                  "missingExpectedShapeEntries": [
+                    "shape-ratchet#unpinned"
+                  ]
+                }
+                """);
+        final var okCheck = BytecodeContractJarVerifier.verifyExpectedShapeBaseline(result, matchingBaseline);
+        assertTrue(okCheck.isSuccess(), okCheck.formatFailureSummary());
+
+        final Path unexpectedBaseline = writeFile("expected-shape-baseline-empty.json", """
+                {
+                  "format": "turboism.bytecode-contract-expected-shape-baseline/v1",
+                  "schemaVersion": 1,
+                  "missingExpectedShapeEntries": []
+                }
+                """);
+        final var unexpectedCheck = BytecodeContractJarVerifier.verifyExpectedShapeBaseline(result, unexpectedBaseline);
+        assertFalse(unexpectedCheck.isSuccess());
+        assertEquals(Set.of("shape-ratchet#unpinned"), unexpectedCheck.unexpectedMissingExpectedShape());
+        assertTrue(unexpectedCheck.staleBaselineEntries().isEmpty());
+
+        final Path staleBaseline = writeFile("expected-shape-baseline-stale.json", """
+                {
+                  "format": "turboism.bytecode-contract-expected-shape-baseline/v1",
+                  "schemaVersion": 1,
+                  "missingExpectedShapeEntries": [
+                    "shape-ratchet#pinned",
+                    "shape-ratchet#unpinned"
+                  ]
+                }
+                """);
+        final var staleCheck = BytecodeContractJarVerifier.verifyExpectedShapeBaseline(result, staleBaseline);
+        assertFalse(staleCheck.isSuccess());
+        assertTrue(staleCheck.unexpectedMissingExpectedShape().isEmpty());
+        assertEquals(Set.of("shape-ratchet#pinned"), staleCheck.staleBaselineEntries());
+    }
+
     private static byte[] generateClassBytes(final String internalName, final Map<String, String> methods) {
         final ClassWriter writer = new ClassWriter(0);
         writer.visit(Opcodes.V17, Opcodes.ACC_PUBLIC, internalName, null, "java/lang/Object", null);

@@ -1,31 +1,133 @@
 {
-  "format": "turboism.bytecode.contract",
-  "schemaVersion": 1,
-  "contractId": "native-edit-begin",
-  "status": "VERIFIED",
-  "cubismVersion": "5.3.05",
-  "methods": {
-    "modelingEditBegin": {
-      "owner": "com/live2d/cubism/doc/modeling/CModelingEditMode_Main",
-      "method": "beginEdit",
-      "descriptor": "(Ljava/lang/String;)Lcom/live2d/undo/GroupUndo;",
-      "scratchSlots": {
-        "budget": 0,
-        "safetyMargin": 0
-      }
+  "format" : "turboism.bytecode.contract",
+  "schemaVersion" : 1,
+  "contractId" : "native-edit-begin",
+  "status" : "VERIFIED",
+  "cubismVersion" : "5.3.05",
+  "methods" : {
+    "modelingEditBegin" : {
+      "owner" : "com/live2d/cubism/doc/modeling/CModelingEditMode_Main",
+      "method" : "beginEdit",
+      "descriptor" : "(Ljava/lang/String;)Lcom/live2d/undo/GroupUndo;",
+      "scratchSlots" : {
+        "budget" : 0,
+        "safetyMargin" : 0
+      },
+      "expectedShape" : [
+        "access:1",
+        "var:25:1",
+        "ldc:c3RyaW5nOg==",
+        "call:184:a290bGluL2p2bS9pbnRlcm5hbC9JbnRyaW5zaWNz:Y2hlY2tOb3ROdWxsUGFyYW1ldGVy:KExqYXZhL2xhbmcvT2JqZWN0O0xqYXZhL2xhbmcvU3RyaW5nOylW:false",
+        "var:25:0",
+        "call:182:Y29tL2xpdmUyZC9jdWJpc20vZG9jL21vZGVsaW5nL0NNb2RlbGluZ0VkaXRNb2RlX01haW4=:Z2V0Q3VycmVudE1vZGVs:KClMY29tL2xpdmUyZC9jdWJpc20vZG9jL21vZGVsL0NNb2RlbDs=:false",
+        "op:89",
+        "jump:198:17",
+        "call:182:Y29tL2xpdmUyZC9jdWJpc20vZG9jL21vZGVsL0NNb2RlbA==:Z2V0Rm9ybUFuaW1hdGlvbkhhbmRsZXI=:KClMY29tL2xpdmUyZC9jdWJpc20vZG9jL2FuaW1hdGlvbi9mb3JtQW5pbWF0aW9uL2Q7:false",
+        "op:89",
+        "jump:198:17",
+        "call:182:Y29tL2xpdmUyZC9jdWJpc20vZG9jL2FuaW1hdGlvbi9mb3JtQW5pbWF0aW9uL2Q=:Yg==:KCla:false",
+        "op:4",
+        "jump:160:15",
+        "op:4",
+        "jump:167:19",
+        "op:3",
+        "jump:167:19",
+        "op:87",
+        "op:3",
+        "jump:153:40",
+        "var:25:0",
+        "call:182:Y29tL2xpdmUyZC9jdWJpc20vZG9jL21vZGVsaW5nL0NNb2RlbGluZ0VkaXRNb2RlX01haW4=:Z2V0Q3VycmVudE1vZGVs:KClMY29tL2xpdmUyZC9jdWJpc20vZG9jL21vZGVsL0NNb2RlbDs=:false",
+        "op:89",
+        "call:184:a290bGluL2p2bS9pbnRlcm5hbC9JbnRyaW5zaWNz:Y2hlY2tOb3ROdWxs:KExqYXZhL2xhbmcvT2JqZWN0OylW:false",
+        "call:182:Y29tL2xpdmUyZC9jdWJpc20vZG9jL21vZGVsL0NNb2RlbA==:Z2V0Rm9ybUFuaW1hdGlvbkhhbmRsZXI=:KClMY29tL2xpdmUyZC9jdWJpc20vZG9jL2FuaW1hdGlvbi9mb3JtQW5pbWF0aW9uL2Q7:false",
+        "var:25:0",
+        "var:25:1",
+        "call:182:Y29tL2xpdmUyZC9jdWJpc20vZG9jL2FuaW1hdGlvbi9mb3JtQW5pbWF0aW9uL2Q=:YQ==:KExjb20vbGl2ZTJkL2N1YmlzbS9kb2MvbW9kZWxpbmcvQ01vZGVsaW5nRWRpdE1vZGVfTWFpbjtMamF2YS9sYW5nL1N0cmluZzspTGNvbS9saXZlMmQvdW5kby9Hcm91cFVuZG87:false",
+        "var:58:2",
+        "var:25:2",
+        "jump:198:40",
+        "var:25:2",
+        "var:58:3",
+        "op:3",
+        "var:54:4",
+        "var:25:0",
+        "var:25:3",
+        "call:182:Y29tL2xpdmUyZC9jdWJpc20vZG9jL21vZGVsaW5nL0NNb2RlbGluZ0VkaXRNb2RlX01haW4=:c2V0Q3VycmVudFVuZG8=:KExjb20vbGl2ZTJkL3VuZG8vR3JvdXBVbmRvOylW:false",
+        "var:25:3",
+        "op:176",
+        "var:25:0",
+        "var:25:1",
+        "call:183:Y29tL2xpdmUyZC9jdWJpc20vZG9jL21vZGVsaW5nL0NNb2RlbGluZ0VkaXRNb2RlX0Jhc2U=:YmVnaW5FZGl0:KExqYXZhL2xhbmcvU3RyaW5nOylMY29tL2xpdmUyZC91bmRvL0dyb3VwVW5kbzs=:false",
+        "op:176"
+      ]
     },
-    "baseEditBegin": {
-      "owner": "com/live2d/cubism/doc/ACEditMode",
-      "method": "beginEdit",
-      "descriptor": "(Ljava/lang/String;)Lcom/live2d/undo/GroupUndo;",
-      "scratchSlots": {
-        "budget": 0,
-        "safetyMargin": 0
-      }
+    "baseEditBegin" : {
+      "owner" : "com/live2d/cubism/doc/ACEditMode",
+      "method" : "beginEdit",
+      "descriptor" : "(Ljava/lang/String;)Lcom/live2d/undo/GroupUndo;",
+      "scratchSlots" : {
+        "budget" : 0,
+        "safetyMargin" : 0
+      },
+      "expectedShape" : [
+        "access:1",
+        "var:25:1",
+        "ldc:c3RyaW5nOg==",
+        "call:184:a290bGluL2p2bS9pbnRlcm5hbC9JbnRyaW5zaWNz:Y2hlY2tOb3ROdWxsUGFyYW1ldGVy:KExqYXZhL2xhbmcvT2JqZWN0O0xqYXZhL2xhbmcvU3RyaW5nOylW:false",
+        "var:25:0",
+        "field:180:Y29tL2xpdmUyZC9jdWJpc20vZG9jL0FDRWRpdE1vZGU=:Y3VycmVudFVuZG8=:TGNvbS9saXZlMmQvdW5kby9Hcm91cFVuZG87",
+        "jump:198:21",
+        "field:178:Y29tL2xpdmUyZC91dGlsL2xvZy9h:YQ==:TGNvbS9saXZlMmQvdXRpbC9sb2cvYTs=",
+        "var:25:0",
+        "field:180:Y29tL2xpdmUyZC9jdWJpc20vZG9jL0FDRWRpdE1vZGU=:Y29tcGxldGVQYWNr:TGNvbS9saXZlMmQvY3ViaXNtL3BhY2svQ0VDb21wbGV0ZVBhY2s7",
+        "call:182:Y29tL2xpdmUyZC9jdWJpc20vcGFjay9DRUNvbXBsZXRlUGFjaw==:Z2V0Q3VycmVudEVkaXRNb2Rl:KClMY29tL2xpdmUyZC9kb2MvSUVkaXRNb2RlOw==:false",
+        "var:25:0",
+        "field:180:Y29tL2xpdmUyZC9jdWJpc20vZG9jL0FDRWRpdE1vZGU=:Y3VycmVudFVuZG8=:TGNvbS9saXZlMmQvdW5kby9Hcm91cFVuZG87",
+        "var:25:0",
+        "field:180:Y29tL2xpdmUyZC9jdWJpc20vZG9jL0FDRWRpdE1vZGU=:bGFzdEVkaXROYW1lX2ZvckRlYnVn:TGphdmEvbGFuZy9TdHJpbmc7",
+        "var:25:1",
+        "dynamic:bWFrZUNvbmNhdFdpdGhDb25zdGFudHM=:KExjb20vbGl2ZTJkL2RvYy9JRWRpdE1vZGU7TGNvbS9saXZlMmQvdW5kby9Hcm91cFVuZG87TGphdmEvbGFuZy9TdHJpbmc7TGphdmEvbGFuZy9TdHJpbmc7KUxqYXZhL2xhbmcvU3RyaW5nOw==:aGFuZGxlOjY6YW1GMllTOXNZVzVuTDJsdWRtOXJaUzlUZEhKcGJtZERiMjVqWVhSR1lXTjBiM0o1OmJXRnJaVU52Ym1OaGRGZHBkR2hEYjI1emRHRnVkSE09OktFeHFZWFpoTDJ4aGJtY3ZhVzUyYjJ0bEwwMWxkR2h2WkVoaGJtUnNaWE1rVEc5dmEzVndPMHhxWVhaaEwyeGhibWN2VTNSeWFXNW5PMHhxWVhaaEwyeGhibWN2YVc1MmIydGxMMDFsZEdodlpGUjVjR1U3VEdwaGRtRXZiR0Z1Wnk5VGRISnBibWM3VzB4cVlYWmhMMnhoYm1jdlQySnFaV04wT3lsTWFtRjJZUzlzWVc1bkwybHVkbTlyWlM5RFlXeHNVMmwwWlRzPTpmYWxzZQ==:c3RyaW5nOmNISmxkbWx2ZFhNZ1pXUnBkQ0J1YjNRZ1ptbHVhWE5vWldRZ09pQUJJSFZ1Wkc4NkFTQXZJR3hoYzNRZ1pXUnBkQ0FCSUM4Z1kzVnlJR1ZrYVhRZ0FRPT0=",
+        "op:3",
+        "op:1",
+        "int:16:6",
+        "op:1",
+        "call:184:Y29tL2xpdmUyZC91dGlsL2xvZy9h:Yg==:KExjb20vbGl2ZTJkL3V0aWwvbG9nL2E7TGphdmEvbGFuZy9PYmplY3Q7WkxqYXZhL2xhbmcvU3RyaW5nO0lMamF2YS9sYW5nL09iamVjdDspVg==:false",
+        "var:25:0",
+        "var:25:1",
+        "field:181:Y29tL2xpdmUyZC9jdWJpc20vZG9jL0FDRWRpdE1vZGU=:bGFzdEVkaXROYW1lX2ZvckRlYnVn:TGphdmEvbGFuZy9TdHJpbmc7",
+        "var:25:0",
+        "op:4",
+        "call:182:Y29tL2xpdmUyZC9jdWJpc20vZG9jL0FDRWRpdE1vZGU=:c2V0RWRpdGluZw==:KFopVg==:false",
+        "type:187:Y29tL2xpdmUyZC91bmRvL0dyb3VwVW5kbw==",
+        "op:89",
+        "var:25:1",
+        "call:183:Y29tL2xpdmUyZC91bmRvL0dyb3VwVW5kbw==:PGluaXQ+:KExqYXZhL2xhbmcvU3RyaW5nOylW:false",
+        "var:58:2",
+        "var:25:2",
+        "var:25:0",
+        "field:180:Y29tL2xpdmUyZC9jdWJpc20vZG9jL0FDRWRpdE1vZGU=:Y29tcGxldGVQYWNr:TGNvbS9saXZlMmQvY3ViaXNtL3BhY2svQ0VDb21wbGV0ZVBhY2s7",
+        "call:182:Y29tL2xpdmUyZC9jdWJpc20vcGFjay9DRUNvbXBsZXRlUGFjaw==:Z2V0RWRpdExldmVs:KClJ:false",
+        "call:182:Y29tL2xpdmUyZC91bmRvL0dyb3VwVW5kbw==:c2V0UHJlRWRpdExldmVs:KEkpVg==:false",
+        "var:25:2",
+        "var:25:0",
+        "call:182:Y29tL2xpdmUyZC9jdWJpc20vZG9jL0FDRWRpdE1vZGU=:Z2V0U2VsZWN0b3I=:KClMY29tL2xpdmUyZC9kb2Mvc2VsZWN0aW9uL0lTZWxlY3Rvcjs=:false",
+        "call:185:Y29tL2xpdmUyZC9kb2Mvc2VsZWN0aW9uL0lTZWxlY3Rvcg==:Z2V0U3RhdGU=:KClMamF2YS91dGlsL0xpc3Q7:true",
+        "call:182:Y29tL2xpdmUyZC91bmRvL0dyb3VwVW5kbw==:c2V0UHJlU2VsZWN0aW9uU3RhdGU=:KExqYXZhL3V0aWwvTGlzdDspVg==:false",
+        "var:25:0",
+        "var:25:2",
+        "var:25:2",
+        "call:182:Y29tL2xpdmUyZC91bmRvL0dyb3VwVW5kbw==:Z2V0UHJlT3B0aW9uYWxTdGF0ZXM=:KClMamF2YS91dGlsL0hhc2hNYXA7:false",
+        "call:182:Y29tL2xpdmUyZC9jdWJpc20vZG9jL0FDRWRpdE1vZGU=:Y2FwdHVyZU9wdGlvbmFsU3RhdGU=:KExjb20vbGl2ZTJkL3VuZG8vR3JvdXBVbmRvO0xqYXZhL3V0aWwvSGFzaE1hcDspVg==:false",
+        "var:25:0",
+        "var:25:2",
+        "field:181:Y29tL2xpdmUyZC9jdWJpc20vZG9jL0FDRWRpdE1vZGU=:Y3VycmVudFVuZG8=:TGNvbS9saXZlMmQvdW5kby9Hcm91cFVuZG87",
+        "var:25:2",
+        "op:176"
+      ]
     }
   },
-  "metadata": {
-    "transformer": "NativeEditBeginTransformer",
-    "description": "Versioned bytecode method-shape contract for NativeEditBeginTransformer."
+  "metadata" : {
+    "transformer" : "NativeEditBeginTransformer",
+    "description" : "Versioned bytecode method-shape contract for NativeEditBeginTransformer."
   }
 }

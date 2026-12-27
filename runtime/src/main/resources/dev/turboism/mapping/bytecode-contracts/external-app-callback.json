@@ -1,23 +1,30 @@
 {
-  "format": "turboism.bytecode.contract",
-  "schemaVersion": 1,
-  "contractId": "external-app-callback",
-  "status": "VERIFIED",
-  "cubismVersion": "5.3.05",
-  "supportedSince": "5.1.00",
-  "methods": {
-    "setCallback": {
-      "owner": "@targetTable:external-app-callback#serverOwner",
-      "method": "@targetTable:external-app-callback#setCallbackMethod",
-      "descriptor": "@targetTable:external-app-callback#setCallbackDescriptor",
-      "scratchSlots": {
-        "budget": 0,
-        "safetyMargin": 0
-      }
+  "format" : "turboism.bytecode.contract",
+  "schemaVersion" : 1,
+  "contractId" : "external-app-callback",
+  "status" : "VERIFIED",
+  "cubismVersion" : "5.3.05",
+  "supportedSince" : "5.1.00",
+  "methods" : {
+    "setCallback" : {
+      "owner" : "@targetTable:external-app-callback#serverOwner",
+      "method" : "@targetTable:external-app-callback#setCallbackMethod",
+      "descriptor" : "@targetTable:external-app-callback#setCallbackDescriptor",
+      "scratchSlots" : {
+        "budget" : 0,
+        "safetyMargin" : 0
+      },
+      "expectedShape" : [
+        "access:17",
+        "var:25:0",
+        "var:25:1",
+        "field:181:Y29tL2xpdmUyZC9jdWJpc20vZG9jL3dlYlNvY2tldC9s:Zg==:TGtvdGxpbi9qdm0vZnVuY3Rpb25zL0Z1bmN0aW9uMDs=",
+        "op:177"
+      ]
     }
   },
-  "metadata": {
-    "transformer": "ExternalAppCallbackMethodTransformer",
-    "description": "Versioned bytecode method-shape contract for ExternalAppCallbackMethodTransformer across Cubism 5.1.00-5.3.05."
+  "metadata" : {
+    "transformer" : "ExternalAppCallbackMethodTransformer",
+    "description" : "Versioned bytecode method-shape contract for ExternalAppCallbackMethodTransformer across Cubism 5.1.00-5.3.05."
   }
 }

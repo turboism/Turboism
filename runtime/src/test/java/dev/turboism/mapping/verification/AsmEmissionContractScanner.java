@@ -5,6 +5,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayDeque;
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Deque;
 import java.util.HashMap;
@@ -55,6 +56,8 @@ final class AsmEmissionContractScanner {
     private static final String TARGET_CLASS_TABLE_OWNER = "dev/turboism/adapter/cubism/optimization/TargetClassTable";
     private static final String REVIEWED_RESOURCE_TABLE_OWNER =
             "dev/turboism/mapping/verification/ReviewedResourceTable";
+    private static final String HOST_ACCESSOR_FACTORY_OWNER = "dev/turboism/core/reflect/HostAccessorFactory";
+    private static final String HIDDEN_CLASS_NAME_METHOD = "hiddenClassName";
     private static final String BASELINE_VALUE_METHOD = "baselineValue";
     private static final String UNIQUE_VALUE_METHOD = "uniqueValue";
     private static final String BASELINE_VALUE_DESC = "(Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;";
@@ -70,6 +73,10 @@ final class AsmEmissionContractScanner {
             "java/", "javax/", "jdk/", "sun/", "com/sun/", "dev/turboism/", "org/objectweb/asm/", "kotlin/", "[");
 
     private static final Object UNKNOWN = new Object();
+    private static final int MAX_CALL_SITE_TUPLES = 32;
+
+    /** Sentinel for a dynamically-suffixed string whose literal prefix is provably a non-host owner (e.g. {@code dev/turboism/}). */
+    private record NonHostPrefix(String prefix) {}
 
     private AsmEmissionContractScanner() {}
 
@@ -223,6 +230,32 @@ final class AsmEmissionContractScanner {
             }
         }
 
+        // Collect instance final String fields assigned a single constant value in <init>.
+        final Map<String, Object> instanceStrings = new HashMap<>();
+        for (final Map.Entry<String, byte[]> entry : classBytesByName.entrySet()) {
+            collectInitInstanceStrings(entry.getKey(), entry.getValue(), staticStrings, instanceStrings, resolver);
+        }
+
+        // Collect constant String/NonHostPrefix argument tuples passed to private helper methods in scanned classes
+        // using a bounded multi-hop fixpoint (e.g. compile -> buildAccessorClass -> emitReadNodeMethod).
+        final Map<String, Set<List<Object>>> helperCallSites = new HashMap<>();
+        for (int pass = 0; pass < 3; pass++) {
+            final int beforeCount = countTuples(helperCallSites);
+            for (final Map.Entry<String, byte[]> entry : classBytesByName.entrySet()) {
+                collectHelperCallSites(
+                        entry.getKey(),
+                        entry.getValue(),
+                        classBytesByName.keySet(),
+                        staticStrings,
+                        instanceStrings,
+                        helperCallSites,
+                        resolver);
+            }
+            if (countTuples(helperCallSites) == beforeCount) {
+                break;
+            }
+        }
+
         final Map<String, UnitAccumulator> units = new TreeMap<>();
         for (final Map.Entry<String, byte[]> entry : classBytesByName.entrySet()) {
             final String internalName = entry.getKey();
@@ -237,6 +270,8 @@ final class AsmEmissionContractScanner {
                     unitPath,
                     entry.getValue(),
                     staticStrings,
+                    instanceStrings,
+                    helperCallSites,
                     resolver,
                     acc);
         }
@@ -362,7 +397,7 @@ final class AsmEmissionContractScanner {
                                 if (!"<clinit>".equals(name)) {
                                     return null;
                                 }
-                                return new StackTrackingMethodVisitor(staticStrings, resolver) {
+                                return new StackTrackingMethodVisitor(staticStrings, Map.of(), Map.of(), resolver) {
                                     @Override
                                     public void visitFieldInsn(
                                             final int opcode,
@@ -386,12 +421,182 @@ final class AsmEmissionContractScanner {
                         ClassReader.SKIP_DEBUG | ClassReader.SKIP_FRAMES);
     }
 
+    private static void collectInitInstanceStrings(
+            final String internalName,
+            final byte[] bytes,
+            final Map<String, String> staticStrings,
+            final Map<String, Object> instanceStrings,
+            final BytecodeContractTable.ReferenceResolver resolver) {
+        final Map<String, Object> candidates = new HashMap<>();
+        final Set<String> poisoned = new LinkedHashSet<>();
+        new ClassReader(bytes)
+                .accept(
+                        new ClassVisitor(Opcodes.ASM9) {
+                            @Override
+                            public MethodVisitor visitMethod(
+                                    final int access,
+                                    final String name,
+                                    final String descriptor,
+                                    final String signature,
+                                    final String[] exceptions) {
+                                if (!"<init>".equals(name)) {
+                                    return null;
+                                }
+                                return new StackTrackingMethodVisitor(staticStrings, Map.of(), Map.of(), resolver) {
+                                    @Override
+                                    public void visitFieldInsn(
+                                            final int opcode,
+                                            final String owner,
+                                            final String fieldName,
+                                            final String fieldDesc) {
+                                        if (opcode == Opcodes.PUTFIELD
+                                                && "Ljava/lang/String;".equals(fieldDesc)
+                                                && internalName.equals(owner)) {
+                                            final Object val = pop();
+                                            pop(); // receiver
+                                            final String key = owner + "#" + fieldName;
+                                            if (val instanceof String || val instanceof NonHostPrefix) {
+                                                final Object prev = candidates.putIfAbsent(key, val);
+                                                if (prev != null && !prev.equals(val)) {
+                                                    poisoned.add(key);
+                                                }
+                                            } else {
+                                                poisoned.add(key);
+                                            }
+                                            return;
+                                        }
+                                        super.visitFieldInsn(opcode, owner, fieldName, fieldDesc);
+                                    }
+                                };
+                            }
+                        },
+                        ClassReader.SKIP_DEBUG | ClassReader.SKIP_FRAMES);
+        for (final Map.Entry<String, Object> entry : candidates.entrySet()) {
+            if (!poisoned.contains(entry.getKey())) {
+                instanceStrings.put(entry.getKey(), entry.getValue());
+            }
+        }
+    }
+
+    private static int countTuples(final Map<String, Set<List<Object>>> helperCallSites) {
+        int total = 0;
+        for (final Set<List<Object>> tuples : helperCallSites.values()) {
+            total += tuples.size();
+        }
+        return total;
+    }
+
+    private static void collectHelperCallSites(
+            final String internalName,
+            final byte[] bytes,
+            final Set<String> scannedClasses,
+            final Map<String, String> staticStrings,
+            final Map<String, Object> instanceStrings,
+            final Map<String, Set<List<Object>>> helperCallSites,
+            final BytecodeContractTable.ReferenceResolver resolver) {
+        new ClassReader(bytes)
+                .accept(
+                        new ClassVisitor(Opcodes.ASM9) {
+                            @Override
+                            public MethodVisitor visitMethod(
+                                    final int access,
+                                    final String name,
+                                    final String descriptor,
+                                    final String signature,
+                                    final String[] exceptions) {
+                                final boolean isPrivate = (access & Opcodes.ACC_PRIVATE) != 0;
+                                final String callerKey = internalName + "#" + name + descriptor;
+                                final Set<List<Object>> existingTuples =
+                                        isPrivate ? helperCallSites.get(callerKey) : null;
+                                if (existingTuples != null && !existingTuples.isEmpty()) {
+                                    final List<MethodVisitor> delegates = new ArrayList<>(existingTuples.size());
+                                    for (final List<Object> tuple : List.copyOf(existingTuples)) {
+                                        delegates.add(createCallSiteCollector(
+                                                scannedClasses,
+                                                staticStrings,
+                                                instanceStrings,
+                                                buildParamLocals(access, descriptor, tuple),
+                                                helperCallSites,
+                                                resolver));
+                                    }
+                                    return new FanOutMethodVisitor(delegates);
+                                }
+                                return createCallSiteCollector(
+                                        scannedClasses,
+                                        staticStrings,
+                                        instanceStrings,
+                                        Map.of(),
+                                        helperCallSites,
+                                        resolver);
+                            }
+                        },
+                        ClassReader.SKIP_DEBUG | ClassReader.SKIP_FRAMES);
+    }
+
+    private static MethodVisitor createCallSiteCollector(
+            final Set<String> scannedClasses,
+            final Map<String, String> staticStrings,
+            final Map<String, Object> instanceStrings,
+            final Map<Integer, Object> initialLocals,
+            final Map<String, Set<List<Object>>> helperCallSites,
+            final BytecodeContractTable.ReferenceResolver resolver) {
+        return new StackTrackingMethodVisitor(staticStrings, instanceStrings, initialLocals, resolver) {
+            @Override
+            protected void onMethodCall(
+                    final int opcode,
+                    final String owner,
+                    final String targetName,
+                    final String targetDesc,
+                    final Object[] callArgs) {
+                if (!scannedClasses.contains(owner) || "<init>".equals(targetName)) {
+                    return;
+                }
+                boolean hasKnownArg = false;
+                final List<Object> tuple = new ArrayList<>(callArgs.length);
+                for (final Object arg : callArgs) {
+                    if (arg instanceof String || arg instanceof NonHostPrefix) {
+                        hasKnownArg = true;
+                        tuple.add(arg);
+                    } else {
+                        tuple.add(UNKNOWN);
+                    }
+                }
+                if (!hasKnownArg) {
+                    return;
+                }
+                final String key = owner + "#" + targetName + targetDesc;
+                final Set<List<Object>> tuples =
+                        helperCallSites.computeIfAbsent(key, ignored -> new LinkedHashSet<>());
+                if (tuples.size() < MAX_CALL_SITE_TUPLES) {
+                    tuples.add(Collections.unmodifiableList(tuple));
+                }
+            }
+        };
+    }
+
+    private static Map<Integer, Object> buildParamLocals(
+            final int methodAccess, final String descriptor, final List<Object> argTuple) {
+        final Map<Integer, Object> seeded = new HashMap<>();
+        int slot = (methodAccess & Opcodes.ACC_STATIC) != 0 ? 0 : 1;
+        final Type[] argTypes = Type.getArgumentTypes(descriptor);
+        for (int i = 0; i < argTypes.length && i < argTuple.size(); i++) {
+            final Object val = argTuple.get(i);
+            if (val != UNKNOWN) {
+                seeded.put(slot, val);
+            }
+            slot += argTypes[i].getSize();
+        }
+        return seeded;
+    }
+
     private static void inspectClassMethods(
             final String internalName,
             final String superName,
             final String unitPath,
             final byte[] bytes,
             final Map<String, String> staticStrings,
+            final Map<String, Object> instanceStrings,
+            final Map<String, Set<List<Object>>> helperCallSites,
             final BytecodeContractTable.ReferenceResolver resolver,
             final UnitAccumulator acc) {
         final String simpleClassName = simpleName(internalName);
@@ -405,94 +610,160 @@ final class AsmEmissionContractScanner {
                                     final String descriptor,
                                     final String signature,
                                     final String[] exceptions) {
-                                return new StackTrackingMethodVisitor(staticStrings, resolver) {
-                                    @Override
-                                    protected void onMethodCall(
-                                            final int opcode,
-                                            final String owner,
-                                            final String name,
-                                            final String desc,
-                                            final Object[] callArgs) {
-                                        if (opcode == Opcodes.INVOKESTATIC
-                                                && CONTRACT_TABLE_OWNER.equals(owner)
-                                                && CONTRACT_LOAD_METHOD.equals(name)
-                                                && CONTRACT_LOAD_DESC.equals(desc)) {
-                                            acc.callsContractLoad = true;
-                                            if (callArgs.length == 1 && callArgs[0] instanceof String contractId) {
-                                                acc.contractIds.add(contractId);
-                                            }
-                                            return;
-                                        }
-                                        if (opcode == Opcodes.INVOKESTATIC
-                                                && REVIEWED_SHAPE_OWNER.equals(owner)
-                                                && REVIEWED_SHAPE_METHODS.contains(name)) {
-                                            acc.callsReviewedShape = true;
-                                            if (callArgs.length > 0 && callArgs[0] instanceof String contractId) {
-                                                acc.contractIds.add(contractId);
-                                            }
-                                            return;
-                                        }
-
-                                        final boolean isSuperPassthrough = opcode == Opcodes.INVOKESPECIAL
-                                                && (owner.equals(superName) || ASM_VISITOR_BASE_CLASSES.contains(owner))
-                                                && (("visitMethodInsn".equals(name)
-                                                                && "visitMethodInsn".equals(methodName))
-                                                        || ("visitFieldInsn".equals(name)
-                                                                && "visitFieldInsn".equals(methodName)));
-                                        if (isSuperPassthrough) {
-                                            return;
-                                        }
-
-                                        final boolean isEmitMethod = "visitMethodInsn".equals(name)
-                                                && VISIT_METHOD_INSN_DESC.equals(desc)
-                                                && callArgs.length == 5;
-                                        final boolean isEmitField = "visitFieldInsn".equals(name)
-                                                && VISIT_FIELD_INSN_DESC.equals(desc)
-                                                && callArgs.length == 4;
-                                        if (!isEmitMethod && !isEmitField) {
-                                            return;
-                                        }
-
-                                        final String targetOwner = callArgs[1] instanceof String s ? s : null;
-                                        final String targetName = callArgs[2] instanceof String s ? s : null;
-                                        final String targetDesc = callArgs[3] instanceof String s ? s : null;
-
-                                        if (targetOwner != null && isNonHostOwner(targetOwner)) {
-                                            return;
-                                        }
-                                        if (targetName != null && targetName.startsWith(TURBOISM_SYNTHETIC_PREFIX)) {
-                                            return;
-                                        }
-                                        final String kind = isEmitMethod ? "METHOD" : "FIELD";
-                                        if (targetOwner != null && targetName != null && targetDesc != null) {
-                                            if (isHostOwner(targetOwner)) {
-                                                acc.hasEmittedMemberInsn = true;
-                                                acc.resolvedHostMembers.add(
-                                                        new EmittedMember(kind, targetOwner, targetName, targetDesc));
-                                            }
-                                        } else {
-                                            acc.hasEmittedMemberInsn = true;
-                                            final String siteKey = unitPath
-                                                    + "#"
-                                                    + simpleClassName
-                                                    + "."
-                                                    + methodName
-                                                    + " ["
-                                                    + kind
-                                                    + " owner="
-                                                    + (targetOwner != null ? targetOwner : "?")
-                                                    + " name="
-                                                    + (targetName != null ? targetName : "?")
-                                                    + " desc="
-                                                    + (targetDesc != null ? targetDesc : "?")
-                                                    + "]";
-                                            acc.unresolvableSiteCounts.merge(siteKey, 1, Integer::sum);
-                                        }
+                                final boolean isPrivate = (access & Opcodes.ACC_PRIVATE) != 0;
+                                final String methodKey = internalName + "#" + methodName + descriptor;
+                                final Set<List<Object>> callTuples =
+                                        isPrivate ? helperCallSites.get(methodKey) : null;
+                                if (callTuples != null && !callTuples.isEmpty()) {
+                                    // Compare fan-out vs single-pass in scratch accumulators so we never split
+                                    // an unresolvable site into multiple unresolvable sites.
+                                    final UnitAccumulator fanAcc = new UnitAccumulator();
+                                    final UnitAccumulator baseAcc = new UnitAccumulator();
+                                    final List<MethodVisitor> delegates = new ArrayList<>(callTuples.size() + 1);
+                                    for (final List<Object> tuple : callTuples) {
+                                        delegates.add(createInspectionVisitor(
+                                                superName,
+                                                unitPath,
+                                                simpleClassName,
+                                                methodName,
+                                                staticStrings,
+                                                instanceStrings,
+                                                buildParamLocals(access, descriptor, tuple),
+                                                resolver,
+                                                fanAcc));
                                     }
-                                };
+                                    delegates.add(createInspectionVisitor(
+                                            superName,
+                                            unitPath,
+                                            simpleClassName,
+                                            methodName,
+                                            staticStrings,
+                                            instanceStrings,
+                                            Map.of(),
+                                            resolver,
+                                            baseAcc));
+                                    return new FanOutMethodVisitor(delegates) {
+                                        @Override
+                                        public void visitEnd() {
+                                            final boolean adoptFanOut = fanAcc.unresolvableSiteCounts.size()
+                                                            <= baseAcc.unresolvableSiteCounts.size()
+                                                    && (fanAcc.unresolvableSiteCounts.size()
+                                                                    < baseAcc.unresolvableSiteCounts.size()
+                                                            || fanAcc.resolvedHostMembers.size()
+                                                                    > baseAcc.resolvedHostMembers.size());
+                                            acc.mergeFrom(adoptFanOut ? fanAcc : baseAcc);
+                                        }
+                                    };
+                                }
+                                return createInspectionVisitor(
+                                        superName,
+                                        unitPath,
+                                        simpleClassName,
+                                        methodName,
+                                        staticStrings,
+                                        instanceStrings,
+                                        Map.of(),
+                                        resolver,
+                                        acc);
                             }
                         },
                         ClassReader.SKIP_DEBUG | ClassReader.SKIP_FRAMES);
+    }
+
+    private static MethodVisitor createInspectionVisitor(
+            final String superName,
+            final String unitPath,
+            final String simpleClassName,
+            final String methodName,
+            final Map<String, String> staticStrings,
+            final Map<String, Object> instanceStrings,
+            final Map<Integer, Object> initialLocals,
+            final BytecodeContractTable.ReferenceResolver resolver,
+            final UnitAccumulator acc) {
+        return new StackTrackingMethodVisitor(staticStrings, instanceStrings, initialLocals, resolver) {
+            @Override
+            protected void onMethodCall(
+                    final int opcode,
+                    final String owner,
+                    final String name,
+                    final String desc,
+                    final Object[] callArgs) {
+                if (opcode == Opcodes.INVOKESTATIC
+                        && CONTRACT_TABLE_OWNER.equals(owner)
+                        && CONTRACT_LOAD_METHOD.equals(name)
+                        && CONTRACT_LOAD_DESC.equals(desc)) {
+                    acc.callsContractLoad = true;
+                    if (callArgs.length == 1 && callArgs[0] instanceof String contractId) {
+                        acc.contractIds.add(contractId);
+                    }
+                    return;
+                }
+                if (opcode == Opcodes.INVOKESTATIC
+                        && REVIEWED_SHAPE_OWNER.equals(owner)
+                        && REVIEWED_SHAPE_METHODS.contains(name)) {
+                    acc.callsReviewedShape = true;
+                    if (callArgs.length > 0 && callArgs[0] instanceof String contractId) {
+                        acc.contractIds.add(contractId);
+                    }
+                    return;
+                }
+
+                final boolean isSuperPassthrough = opcode == Opcodes.INVOKESPECIAL
+                        && (owner.equals(superName) || ASM_VISITOR_BASE_CLASSES.contains(owner))
+                        && (("visitMethodInsn".equals(name) && "visitMethodInsn".equals(methodName))
+                                || ("visitFieldInsn".equals(name) && "visitFieldInsn".equals(methodName)));
+                if (isSuperPassthrough) {
+                    return;
+                }
+
+                final boolean isEmitMethod = "visitMethodInsn".equals(name)
+                        && VISIT_METHOD_INSN_DESC.equals(desc)
+                        && callArgs.length == 5;
+                final boolean isEmitField =
+                        "visitFieldInsn".equals(name) && VISIT_FIELD_INSN_DESC.equals(desc) && callArgs.length == 4;
+                if (!isEmitMethod && !isEmitField) {
+                    return;
+                }
+
+                if (callArgs[1] instanceof NonHostPrefix) {
+                    return;
+                }
+                final String targetOwner = callArgs[1] instanceof String s ? s : null;
+                final String targetName = callArgs[2] instanceof String s ? s : null;
+                final String targetDesc = callArgs[3] instanceof String s ? s : null;
+
+                if (targetOwner != null && isNonHostOwner(targetOwner)) {
+                    return;
+                }
+                if (targetName != null && targetName.startsWith(TURBOISM_SYNTHETIC_PREFIX)) {
+                    return;
+                }
+                final String kind = isEmitMethod ? "METHOD" : "FIELD";
+                if (targetOwner != null && targetName != null && targetDesc != null) {
+                    if (isHostOwner(targetOwner)) {
+                        acc.hasEmittedMemberInsn = true;
+                        acc.resolvedHostMembers.add(new EmittedMember(kind, targetOwner, targetName, targetDesc));
+                    }
+                } else {
+                    acc.hasEmittedMemberInsn = true;
+                    final String siteKey = unitPath
+                            + "#"
+                            + simpleClassName
+                            + "."
+                            + methodName
+                            + " ["
+                            + kind
+                            + " owner="
+                            + (targetOwner != null ? targetOwner : "?")
+                            + " name="
+                            + (targetName != null ? targetName : "?")
+                            + " desc="
+                            + (targetDesc != null ? targetDesc : "?")
+                            + "]";
+                    acc.unresolvableSiteCounts.merge(siteKey, 1, Integer::sum);
+                }
+            }
+        };
     }
 
     private static boolean isAsmVisitorSubclass(final String internalName, final Map<String, String> superNames) {
@@ -563,24 +834,117 @@ final class AsmEmissionContractScanner {
         return null;
     }
 
-    private static String evaluateConcatRecipe(final String recipe, final Object[] dynamicArgs) {
+    private static Object evaluateConcatRecipe(final String recipe, final Object[] dynamicArgs) {
         final StringBuilder sb = new StringBuilder();
         int argIdx = 0;
+        boolean partial = false;
         for (int i = 0; i < recipe.length(); i++) {
             final char c = recipe.charAt(i);
             if (c == '\u0001') {
-                if (argIdx >= dynamicArgs.length || !(dynamicArgs[argIdx] instanceof String s)) {
-                    return null;
+                if (argIdx < dynamicArgs.length && dynamicArgs[argIdx] instanceof String s) {
+                    if (!partial) {
+                        sb.append(s);
+                    }
+                } else {
+                    partial = true;
                 }
-                sb.append(s);
                 argIdx++;
             } else if (c == '\u0002') {
-                return null;
-            } else {
+                partial = true;
+            } else if (!partial) {
                 sb.append(c);
             }
         }
-        return sb.toString();
+        if (!partial) {
+            return sb.toString();
+        }
+        final String prefix = sb.toString();
+        if (isNonHostOwner(prefix)) {
+            return new NonHostPrefix(prefix);
+        }
+        return null;
+    }
+
+    /** Dispatches every ASM MethodVisitor callback to a list of delegate visitors. */
+    private static class FanOutMethodVisitor extends MethodVisitor {
+        private final List<MethodVisitor> delegates;
+
+        FanOutMethodVisitor(final List<MethodVisitor> delegates) {
+            super(Opcodes.ASM9);
+            this.delegates = delegates;
+        }
+
+        @Override
+        public void visitInsn(final int opcode) {
+            for (final MethodVisitor mv : delegates) {
+                mv.visitInsn(opcode);
+            }
+        }
+
+        @Override
+        public void visitIntInsn(final int opcode, final int operand) {
+            for (final MethodVisitor mv : delegates) {
+                mv.visitIntInsn(opcode, operand);
+            }
+        }
+
+        @Override
+        public void visitVarInsn(final int opcode, final int varIndex) {
+            for (final MethodVisitor mv : delegates) {
+                mv.visitVarInsn(opcode, varIndex);
+            }
+        }
+
+        @Override
+        public void visitTypeInsn(final int opcode, final String type) {
+            for (final MethodVisitor mv : delegates) {
+                mv.visitTypeInsn(opcode, type);
+            }
+        }
+
+        @Override
+        public void visitFieldInsn(final int opcode, final String owner, final String name, final String descriptor) {
+            for (final MethodVisitor mv : delegates) {
+                mv.visitFieldInsn(opcode, owner, name, descriptor);
+            }
+        }
+
+        @Override
+        public void visitMethodInsn(
+                final int opcode,
+                final String owner,
+                final String name,
+                final String descriptor,
+                final boolean isInterface) {
+            for (final MethodVisitor mv : delegates) {
+                mv.visitMethodInsn(opcode, owner, name, descriptor, isInterface);
+            }
+        }
+
+        @Override
+        public void visitInvokeDynamicInsn(
+                final String name,
+                final String descriptor,
+                final Handle bootstrapMethodHandle,
+                final Object... bootstrapMethodArguments) {
+            for (final MethodVisitor mv : delegates) {
+                mv.visitInvokeDynamicInsn(name, descriptor, bootstrapMethodHandle, bootstrapMethodArguments);
+            }
+        }
+
+        @Override
+        public void visitJumpInsn(final int opcode, final Label label) {
+            for (final MethodVisitor mv : delegates) {
+                mv.visitJumpInsn(opcode, label);
+            }
+        }
+
+        @Override
+        public void visitLdcInsn(final Object value) {
+            for (final MethodVisitor mv : delegates) {
+                mv.visitLdcInsn(value);
+            }
+        }
     }
 
     private static final class UnitAccumulator {
@@ -591,20 +955,38 @@ final class AsmEmissionContractScanner {
         final Set<String> contractIds = new TreeSet<>();
         final Set<EmittedMember> resolvedHostMembers = new LinkedHashSet<>();
         final Map<String, Integer> unresolvableSiteCounts = new TreeMap<>();
+
+        void mergeFrom(final UnitAccumulator other) {
+            hasAsmVisitor |= other.hasAsmVisitor;
+            hasEmittedMemberInsn |= other.hasEmittedMemberInsn;
+            callsContractLoad |= other.callsContractLoad;
+            callsReviewedShape |= other.callsReviewedShape;
+            contractIds.addAll(other.contractIds);
+            resolvedHostMembers.addAll(other.resolvedHostMembers);
+            for (final Map.Entry<String, Integer> e : other.unresolvableSiteCounts.entrySet()) {
+                unresolvableSiteCounts.merge(e.getKey(), e.getValue(), Integer::sum);
+            }
+        }
     }
 
     /** Lightweight operand-stack and local-slot string constant propagator for ASM9 bytecode inspection. */
     private static class StackTrackingMethodVisitor extends MethodVisitor {
 
         private final Map<String, String> staticStrings;
+        private final Map<String, Object> instanceStrings;
         private final BytecodeContractTable.ReferenceResolver resolver;
         private final Deque<Object> stack = new ArrayDeque<>();
         private final Map<Integer, Object> locals = new HashMap<>();
 
         StackTrackingMethodVisitor(
-                final Map<String, String> staticStrings, final BytecodeContractTable.ReferenceResolver resolver) {
+                final Map<String, String> staticStrings,
+                final Map<String, Object> instanceStrings,
+                final Map<Integer, Object> initialLocals,
+                final BytecodeContractTable.ReferenceResolver resolver) {
             super(Opcodes.ASM9);
             this.staticStrings = staticStrings;
+            this.instanceStrings = instanceStrings;
+            this.locals.putAll(initialLocals);
             this.resolver = resolver;
         }
 
@@ -640,20 +1022,20 @@ final class AsmEmissionContractScanner {
 
         @Override
         public void visitLdcInsn(final Object value) {
-            push(value instanceof String || value instanceof Type ? value : UNKNOWN);
+            push(value instanceof String || value instanceof Type || value instanceof Integer ? value : UNKNOWN);
         }
 
         @Override
         public void visitInsn(final int opcode) {
             switch (opcode) {
+                case Opcodes.ICONST_M1 -> push(-1);
+                case Opcodes.ICONST_0 -> push(0);
+                case Opcodes.ICONST_1 -> push(1);
+                case Opcodes.ICONST_2 -> push(2);
+                case Opcodes.ICONST_3 -> push(3);
+                case Opcodes.ICONST_4 -> push(4);
+                case Opcodes.ICONST_5 -> push(5);
                 case Opcodes.ACONST_NULL,
-                        Opcodes.ICONST_M1,
-                        Opcodes.ICONST_0,
-                        Opcodes.ICONST_1,
-                        Opcodes.ICONST_2,
-                        Opcodes.ICONST_3,
-                        Opcodes.ICONST_4,
-                        Opcodes.ICONST_5,
                         Opcodes.LCONST_0,
                         Opcodes.LCONST_1,
                         Opcodes.FCONST_0,
@@ -691,7 +1073,7 @@ final class AsmEmissionContractScanner {
         @Override
         public void visitIntInsn(final int opcode, final int operand) {
             if (opcode == Opcodes.BIPUSH || opcode == Opcodes.SIPUSH) {
-                push(UNKNOWN);
+                push(operand);
             }
         }
 
@@ -721,7 +1103,9 @@ final class AsmEmissionContractScanner {
                 push(val != null ? val : UNKNOWN);
             } else if (opcode == Opcodes.GETFIELD) {
                 pop();
-                push(UNKNOWN);
+                final Object val =
+                        "Ljava/lang/String;".equals(descriptor) ? instanceStrings.get(owner + "#" + name) : null;
+                push(val != null ? val : UNKNOWN);
             } else if (opcode == Opcodes.PUTSTATIC) {
                 pop();
             } else if (opcode == Opcodes.PUTFIELD) {
@@ -747,7 +1131,7 @@ final class AsmEmissionContractScanner {
                     && MAKE_CONCAT_WITH_CONSTANTS.equals(bootstrapMethodHandle.getName())
                     && bootstrapMethodArguments.length > 0
                     && bootstrapMethodArguments[0] instanceof String recipe) {
-                final String folded = evaluateConcatRecipe(recipe, args);
+                final Object folded = evaluateConcatRecipe(recipe, args);
                 if (folded != null) {
                     result = folded;
                 }
@@ -770,9 +1154,7 @@ final class AsmEmissionContractScanner {
             for (int i = argc - 1; i >= 0; i--) {
                 callArgs[i] = pop();
             }
-            if (opcode != Opcodes.INVOKESTATIC) {
-                pop();
-            }
+            final Object receiver = opcode != Opcodes.INVOKESTATIC ? pop() : UNKNOWN;
 
             onMethodCall(opcode, owner, name, descriptor, callArgs);
 
@@ -789,6 +1171,10 @@ final class AsmEmissionContractScanner {
                     returnValue = resolved;
                 }
             } else if (opcode == Opcodes.INVOKESTATIC
+                    && HOST_ACCESSOR_FACTORY_OWNER.equals(owner)
+                    && HIDDEN_CLASS_NAME_METHOD.equals(name)) {
+                returnValue = new NonHostPrefix("dev/turboism/hidden/");
+            } else if (opcode == Opcodes.INVOKESTATIC
                     && "org/objectweb/asm/Type".equals(owner)
                     && "getInternalName".equals(name)
                     && "(Ljava/lang/Class;)Ljava/lang/String;".equals(descriptor)
@@ -796,6 +1182,60 @@ final class AsmEmissionContractScanner {
                     && callArgs[0] instanceof Type type
                     && type.getSort() == Type.OBJECT) {
                 returnValue = type.getInternalName();
+            } else if (opcode == Opcodes.INVOKESTATIC
+                    && "org/objectweb/asm/Type".equals(owner)
+                    && "getDescriptor".equals(name)
+                    && "(Ljava/lang/Class;)Ljava/lang/String;".equals(descriptor)
+                    && callArgs.length == 1
+                    && callArgs[0] instanceof Type type) {
+                returnValue = type.getDescriptor();
+            } else if ("java/lang/String".equals(owner)) {
+                if ("substring".equals(name)
+                        && "(I)Ljava/lang/String;".equals(descriptor)
+                        && receiver instanceof String s
+                        && callArgs.length == 1
+                        && callArgs[0] instanceof Integer begin
+                        && begin >= 0
+                        && begin <= s.length()) {
+                    returnValue = s.substring(begin);
+                } else if ("substring".equals(name)
+                        && "(II)Ljava/lang/String;".equals(descriptor)
+                        && receiver instanceof String s
+                        && callArgs.length == 2
+                        && callArgs[0] instanceof Integer begin
+                        && callArgs[1] instanceof Integer end
+                        && begin >= 0
+                        && end >= begin
+                        && end <= s.length()) {
+                    returnValue = s.substring(begin, end);
+                } else if ("replace".equals(name)
+                        && "(CC)Ljava/lang/String;".equals(descriptor)
+                        && callArgs.length == 2
+                        && callArgs[0] instanceof Integer oldChar
+                        && callArgs[1] instanceof Integer newChar) {
+                    if (receiver instanceof String s) {
+                        returnValue = s.replace((char) oldChar.intValue(), (char) newChar.intValue());
+                    } else if (receiver instanceof NonHostPrefix nhp) {
+                        final String replaced =
+                                nhp.prefix().replace((char) oldChar.intValue(), (char) newChar.intValue());
+                        if (isNonHostOwner(replaced)) {
+                            returnValue = new NonHostPrefix(replaced);
+                        }
+                    }
+                } else if ("replace".equals(name)
+                        && "(Ljava/lang/CharSequence;Ljava/lang/CharSequence;)Ljava/lang/String;".equals(descriptor)
+                        && receiver instanceof String s
+                        && callArgs.length == 2
+                        && callArgs[0] instanceof String target
+                        && callArgs[1] instanceof String replacement) {
+                    returnValue = s.replace(target, replacement);
+                } else if ("concat".equals(name)
+                        && "(Ljava/lang/String;)Ljava/lang/String;".equals(descriptor)
+                        && receiver instanceof String s
+                        && callArgs.length == 1
+                        && callArgs[0] instanceof String suffix) {
+                    returnValue = s.concat(suffix);
+                }
             }
             if (methodType.getReturnType() != Type.VOID_TYPE) {
                 push(returnValue);

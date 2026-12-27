@@ -535,6 +535,9 @@ val hostTableArtifactTest by
             rootProject.file(
                 "scripts/verification-sources/bytecode-contract-coverage-baseline.json"
             ),
+            rootProject.file(
+                "scripts/verification-sources/bytecode-contract-expected-shape-baseline.json"
+            ),
             rootProject.fileTree(
                 "runtime/src/main/resources/dev/turboism/adapter/cubism/target-classes"
             ) {
@@ -562,6 +565,27 @@ val hostTableArtifactTest by
             isFailOnNoMatchingTests = true
         }
     }
+
+tasks.register<JavaExec>("extractReviewedContracts") {
+    group = "verification"
+    description =
+        "Deterministically extract expectedShape, ClassIdentityContract, and JVM descriptors across all 21 reviewed Cubism JARs."
+    dependsOn("testClasses")
+    classpath = sourceSets.named("test").get().runtimeClasspath
+    mainClass.set("dev.turboism.mapping.verification.ReviewedContractExtractorCli")
+    val refRoot =
+        providers
+            .gradleProperty("turboismCubismRefRoot")
+            .orElse(providers.environmentVariable("TURBOISM_CUBISM_REF_ROOT"))
+            .orElse("")
+    systemProperty("turboism.cubismRefRoot", refRoot.get())
+    val cliArgs = providers.gradleProperty("extractArgs").orElse("")
+    doFirst {
+        if (cliArgs.get().isNotBlank()) {
+            args(cliArgs.get().split(Regex("\\s+")).filter { it.isNotBlank() })
+        }
+    }
+}
 
 val corePublicApiProviderTest by
     tasks.registering(Test::class) {
