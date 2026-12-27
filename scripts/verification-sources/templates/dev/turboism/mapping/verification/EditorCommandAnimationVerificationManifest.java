@@ -273,7 +273,21 @@ public final class EditorCommandAnimationVerificationManifest {
             "cubism.editor-command.animation.lipsync.is-invert",
             "cubism.editor-command.animation.lipsync.is-relative",
             "cubism.editor-command.animation.lipsync.get-effect-parameter-attr-ids",
-            "cubism.editor-command.animation.lipsync.set-effect-parameter-attr-ids");
+            "cubism.editor-command.animation.lipsync.set-effect-parameter-attr-ids",
+            "cubism.editor-command.animation.group-undo.add-edit",
+            "cubism.editor-command.animation.undo-factory.instance",
+            "cubism.editor-command.animation.undo-factory.create",
+            "cubism.editor-command.animation.sound-track.class",
+            "cubism.editor-command.animation.track.get-guid",
+            "cubism.editor-command.animation.lipsync.sync-track-guid",
+            "cubism.editor-command.animation.lipsync.companion",
+            "cubism.editor-command.animation.lipsync.attr-effect-level",
+            "cubism.editor-command.animation.lipsync.attr-base",
+            "cubism.editor-command.animation.lipsync.attr-scale",
+            "cubism.editor-command.animation.lipsync.attr-sound-level",
+            "cubism.editor-command.animation.effect.get-attr",
+            "cubism.editor-command.animation.attr.get-value",
+            "cubism.editor-command.animation.attr.set-value-auto");
 
     static PinnedVerifiedResolverWorkflow.Manifest forArtifact(final HostArtifactDigest artifact) {
         final ReviewedSliceRecord record =
