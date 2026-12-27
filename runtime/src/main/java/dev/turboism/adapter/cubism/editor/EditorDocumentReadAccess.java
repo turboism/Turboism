@@ -447,8 +447,7 @@ final class EditorDocumentReadAccess implements AutoCloseable {
                         EditorParameterControllerReadSelectorContract.REQUIRED_ALIASES,
                         "Parameter Controller calculation order read");
                 modelGuard.requireCurrent(identity, model);
-                final List<CalculationOrderEntry> entries =
-                        parameterControllerBridge.calculationOrder(source);
+                final List<CalculationOrderEntry> entries = parameterControllerBridge.calculationOrder(source);
                 modelGuard.requireCurrent(identity, model);
                 return entries;
             }
@@ -485,8 +484,7 @@ final class EditorDocumentReadAccess implements AutoCloseable {
                 EditorParameterControllerReadSelectorContract.REQUIRED_ALIASES,
                 "Parameter Controller read access");
         modelGuard.requireCurrent(identity, model);
-        final List<ParameterControllerMarker> markers =
-                parameterControllerBridge.listControllers(source);
+        final List<ParameterControllerMarker> markers = parameterControllerBridge.listControllers(source);
         modelGuard.requireCurrent(identity, model);
         return markers;
     }

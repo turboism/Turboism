@@ -134,7 +134,8 @@ final class NativeParameterControllerCallSites implements AutoCloseable {
 
     private NativeParameterControllerCallSites(final VerifiedCallSiteBundle bundle) {
         this.bundle = bundle;
-        this.paramCtrlTrackSourceGroupSet = bundle.bindOptional("cubism.editor-model.param-ctrl-track-source.group-set");
+        this.paramCtrlTrackSourceGroupSet =
+                bundle.bindOptional("cubism.editor-model.param-ctrl-track-source.group-set");
         this.paramCtrlGroupSetClass = bundle.bindClassOptional("cubism.editor-model.param-ctrl-group-set.class");
         this.paramCtrlGroupSetMarkers = bundle.bindOptional("cubism.editor-model.param-ctrl-group-set.markers");
         this.paramCtrlMarkerClass = bundle.bindClassOptional("cubism.editor-model.param-ctrl-marker.class");
@@ -142,64 +143,105 @@ final class NativeParameterControllerCallSites implements AutoCloseable {
         this.paramCtrlMarkerName = bundle.bindOptional("cubism.editor-model.param-ctrl-marker.name");
         this.paramCtrlLineMarkerClass = bundle.bindClassOptional("cubism.editor-model.param-ctrl-line-marker.class");
         this.paramCtrlMarkerStandAlone = bundle.bindOptional("cubism.editor-model.param-ctrl-marker.stand-alone");
-        this.paramCtrlMarkerTargetAssessor = bundle.bindOptional("cubism.editor-model.param-ctrl-marker.target-assessor");
+        this.paramCtrlMarkerTargetAssessor =
+                bundle.bindOptional("cubism.editor-model.param-ctrl-marker.target-assessor");
         this.paramCtrlMarkerSelectLock = bundle.bindOptional("cubism.editor-model.param-ctrl-marker.select-lock");
         this.paramCtrlGroupSetPointList = bundle.bindOptional("cubism.editor-model.param-ctrl-group-set.point-list");
         this.paramCtrlGroupSetAddPoint = bundle.bindOptional("cubism.editor-model.param-ctrl-group-set.add-point");
         this.paramCtrlPointGuid = bundle.bindOptional("cubism.editor-model.param-ctrl-point.guid");
         this.paramCtrlGroupSetSetDirty = bundle.bindOptional("cubism.editor-model.param-ctrl-group-set.set-dirty");
-        this.artMeshParamCtrlPointClass = bundle.bindClassOptional("cubism.editor-model.art-mesh-param-ctrl-point.class");
+        this.artMeshParamCtrlPointClass =
+                bundle.bindClassOptional("cubism.editor-model.art-mesh-param-ctrl-point.class");
         this.instantDragEditPointClass = bundle.bindClassOptional("cubism.editor-model.instant-drag-edit-point.class");
-        this.artMeshParamCtrlPointSetOwnerArtMeshId = bundle.bindOptional("cubism.editor-model.art-mesh-param-ctrl-point.set-owner-art-mesh-id");
-        this.artMeshParamCtrlPointSetTriangle = bundle.bindOptional("cubism.editor-model.art-mesh-param-ctrl-point.set-triangle");
-        this.artMeshParamCtrlPointRecoveryPoint = bundle.bindOptional("cubism.editor-model.art-mesh-param-ctrl-point.recovery-point");
+        this.artMeshParamCtrlPointSetOwnerArtMeshId =
+                bundle.bindOptional("cubism.editor-model.art-mesh-param-ctrl-point.set-owner-art-mesh-id");
+        this.artMeshParamCtrlPointSetTriangle =
+                bundle.bindOptional("cubism.editor-model.art-mesh-param-ctrl-point.set-triangle");
+        this.artMeshParamCtrlPointRecoveryPoint =
+                bundle.bindOptional("cubism.editor-model.art-mesh-param-ctrl-point.recovery-point");
         this.vector2Set = bundle.bindOptional("cubism.editor-model.vector2.set");
-        this.instantDragEditPointCanvasPos = bundle.bindOptional("cubism.editor-model.instant-drag-edit-point.canvas-pos");
-        this.paramCtrlGroupSetRemovePoint = bundle.bindOptional("cubism.editor-model.param-ctrl-group-set.remove-point");
-        this.paramCtrlJsonSerializerExport = bundle.bindOptional("cubism.editor-model.param-ctrl-json-serializer.export");
+        this.instantDragEditPointCanvasPos =
+                bundle.bindOptional("cubism.editor-model.instant-drag-edit-point.canvas-pos");
+        this.paramCtrlGroupSetRemovePoint =
+                bundle.bindOptional("cubism.editor-model.param-ctrl-group-set.remove-point");
+        this.paramCtrlJsonSerializerExport =
+                bundle.bindOptional("cubism.editor-model.param-ctrl-json-serializer.export");
         this.trackSourceGuid = bundle.bindOptional("cubism.editor-model.track-source.guid");
         this.paramCtrlMarkerSetName = bundle.bindOptional("cubism.editor-model.param-ctrl-marker.set-name");
-        this.paramCtrlMarkerSetStandAlone = bundle.bindOptional("cubism.editor-model.param-ctrl-marker.set-stand-alone");
-        this.paramCtrlMarkerSetTargetAssessor = bundle.bindOptional("cubism.editor-model.param-ctrl-marker.set-target-assessor");
-        this.paramCtrlMarkerSetSelectLock = bundle.bindOptional("cubism.editor-model.param-ctrl-marker.set-select-lock");
-        this.paramCtrlJsonSerializerCompanion = bundle.bindStaticFieldOptional("cubism.editor-model.param-ctrl-json-serializer.companion");
-        this.paramCtrlSingleMarkerClass = bundle.bindClassOptional("cubism.editor-model.param-ctrl-single-marker.class");
+        this.paramCtrlMarkerSetStandAlone =
+                bundle.bindOptional("cubism.editor-model.param-ctrl-marker.set-stand-alone");
+        this.paramCtrlMarkerSetTargetAssessor =
+                bundle.bindOptional("cubism.editor-model.param-ctrl-marker.set-target-assessor");
+        this.paramCtrlMarkerSetSelectLock =
+                bundle.bindOptional("cubism.editor-model.param-ctrl-marker.set-select-lock");
+        this.paramCtrlJsonSerializerCompanion =
+                bundle.bindStaticFieldOptional("cubism.editor-model.param-ctrl-json-serializer.companion");
+        this.paramCtrlSingleMarkerClass =
+                bundle.bindClassOptional("cubism.editor-model.param-ctrl-single-marker.class");
         this.paramCtrlMarkerTrackGuid = bundle.bindOptional("cubism.editor-model.param-ctrl-marker.track-guid");
-        this.paramCtrlSingleMarkerPointGuid = bundle.bindOptional("cubism.editor-model.param-ctrl-single-marker.point-guid");
+        this.paramCtrlSingleMarkerPointGuid =
+                bundle.bindOptional("cubism.editor-model.param-ctrl-single-marker.point-guid");
         this.paramCtrlGroupSetPoint = bundle.bindOptional("cubism.editor-model.param-ctrl-group-set.point");
-        this.paramCtrlLineMarkerStartPointGuid = bundle.bindOptional("cubism.editor-model.param-ctrl-line-marker.start-point-guid");
-        this.paramCtrlLineMarkerEndPointGuid = bundle.bindOptional("cubism.editor-model.param-ctrl-line-marker.end-point-guid");
-        this.sceneSourceParamCtrlCalcOrderSet = bundle.bindOptional("cubism.editor-model.scene-source.param-ctrl-calc-order-set");
-        this.paramCtrlCalcOrderSetRefresh = bundle.bindOptional("cubism.editor-model.param-ctrl-calc-order-set.refresh");
+        this.paramCtrlLineMarkerStartPointGuid =
+                bundle.bindOptional("cubism.editor-model.param-ctrl-line-marker.start-point-guid");
+        this.paramCtrlLineMarkerEndPointGuid =
+                bundle.bindOptional("cubism.editor-model.param-ctrl-line-marker.end-point-guid");
+        this.sceneSourceParamCtrlCalcOrderSet =
+                bundle.bindOptional("cubism.editor-model.scene-source.param-ctrl-calc-order-set");
+        this.paramCtrlCalcOrderSetRefresh =
+                bundle.bindOptional("cubism.editor-model.param-ctrl-calc-order-set.refresh");
         this.paramCtrlCalcOrderSetList = bundle.bindOptional("cubism.editor-model.param-ctrl-calc-order-set.list");
-        this.paramCtrlCalcGroupInfoGroupFromScene = bundle.bindOptional("cubism.editor-model.param-ctrl-calc-group-info.group-from-scene");
+        this.paramCtrlCalcGroupInfoGroupFromScene =
+                bundle.bindOptional("cubism.editor-model.param-ctrl-calc-group-info.group-from-scene");
         this.paramCtrlGroupHeadGuid = bundle.bindOptional("cubism.editor-model.param-ctrl-group.head-guid");
         this.paramCtrlCalcOrderSetUndo = bundle.bindOptional("cubism.editor-model.param-ctrl-calc-order-set.undo");
-        this.paramCtrlCalcGroupInfoSetEnabled = bundle.bindOptional("cubism.editor-model.param-ctrl-calc-group-info.set-enabled");
-        this.paramCtrlCalcOrderSetSetList = bundle.bindOptional("cubism.editor-model.param-ctrl-calc-order-set.set-list");
-        this.paramCtrlBakeUtilsInstance = bundle.bindStaticFieldOptional("cubism.editor-model.param-ctrl-bake-utils.instance");
-        this.paramCtrlBakeUtilsBakeGroups = bundle.bindOptional("cubism.editor-model.param-ctrl-bake-utils.bake-groups");
-        this.paramCtrlBakeUtilsPreviewBake = bundle.bindOptional("cubism.editor-model.param-ctrl-bake-utils.preview-bake");
-        this.paramCtrlTrackSourceGroupEffect = bundle.bindOptional("cubism.editor-model.param-ctrl-track-source.group-effect");
-        this.paramCtrlGroupEffectRemoveMarkerAttrs = bundle.bindOptional("cubism.editor-model.param-ctrl-group-effect.remove-marker-attrs");
-        this.paramCtrlGroupSetRemoveMarker = bundle.bindOptional("cubism.editor-model.param-ctrl-group-set.remove-marker");
+        this.paramCtrlCalcGroupInfoSetEnabled =
+                bundle.bindOptional("cubism.editor-model.param-ctrl-calc-group-info.set-enabled");
+        this.paramCtrlCalcOrderSetSetList =
+                bundle.bindOptional("cubism.editor-model.param-ctrl-calc-order-set.set-list");
+        this.paramCtrlBakeUtilsInstance =
+                bundle.bindStaticFieldOptional("cubism.editor-model.param-ctrl-bake-utils.instance");
+        this.paramCtrlBakeUtilsBakeGroups =
+                bundle.bindOptional("cubism.editor-model.param-ctrl-bake-utils.bake-groups");
+        this.paramCtrlBakeUtilsPreviewBake =
+                bundle.bindOptional("cubism.editor-model.param-ctrl-bake-utils.preview-bake");
+        this.paramCtrlTrackSourceGroupEffect =
+                bundle.bindOptional("cubism.editor-model.param-ctrl-track-source.group-effect");
+        this.paramCtrlGroupEffectRemoveMarkerAttrs =
+                bundle.bindOptional("cubism.editor-model.param-ctrl-group-effect.remove-marker-attrs");
+        this.paramCtrlGroupSetRemoveMarker =
+                bundle.bindOptional("cubism.editor-model.param-ctrl-group-set.remove-marker");
         this.paramCtrlGroupSetAddMarker = bundle.bindOptional("cubism.editor-model.param-ctrl-group-set.add-marker");
-        this.paramCtrlTrackSourceOrAddGroupEffect = bundle.bindOptional("cubism.editor-model.param-ctrl-track-source.or-add-group-effect");
-        this.paramCtrlGroupEffectAddMarkerAttrs = bundle.bindOptional("cubism.editor-model.param-ctrl-group-effect.add-marker-attrs");
-        this.paramCtrlCalcGroupInfoTrackGuid = bundle.bindOptional("cubism.editor-model.param-ctrl-calc-group-info.track-guid");
-        this.paramCtrlCalcGroupInfoEnabled = bundle.bindOptional("cubism.editor-model.param-ctrl-calc-group-info.enabled");
+        this.paramCtrlTrackSourceOrAddGroupEffect =
+                bundle.bindOptional("cubism.editor-model.param-ctrl-track-source.or-add-group-effect");
+        this.paramCtrlGroupEffectAddMarkerAttrs =
+                bundle.bindOptional("cubism.editor-model.param-ctrl-group-effect.add-marker-attrs");
+        this.paramCtrlCalcGroupInfoTrackGuid =
+                bundle.bindOptional("cubism.editor-model.param-ctrl-calc-group-info.track-guid");
+        this.paramCtrlCalcGroupInfoEnabled =
+                bundle.bindOptional("cubism.editor-model.param-ctrl-calc-group-info.enabled");
         this.paramCtrlGroupMarkers = bundle.bindOptional("cubism.editor-model.param-ctrl-group.markers");
-        this.paramCtrlJsonSerializerImport = bundle.bindOptional("cubism.editor-model.param-ctrl-json-serializer.import");
-        this.paramCtrlTargetAssessorTargetMarkerGuid = bundle.bindOptional("cubism.editor-model.param-ctrl-target-assessor.target-marker-guid");
-        this.paramCtrlTargetAssessorTargetTrackGuid = bundle.bindOptional("cubism.editor-model.param-ctrl-target-assessor.target-track-guid");
-        this.paramCtrlSingleAssessorClass = bundle.bindClassOptional("cubism.editor-model.param-ctrl-single-assessor.class");
-        this.paramCtrlDirectionAssessorClass = bundle.bindClassOptional("cubism.editor-model.param-ctrl-direction-assessor.class");
+        this.paramCtrlJsonSerializerImport =
+                bundle.bindOptional("cubism.editor-model.param-ctrl-json-serializer.import");
+        this.paramCtrlTargetAssessorTargetMarkerGuid =
+                bundle.bindOptional("cubism.editor-model.param-ctrl-target-assessor.target-marker-guid");
+        this.paramCtrlTargetAssessorTargetTrackGuid =
+                bundle.bindOptional("cubism.editor-model.param-ctrl-target-assessor.target-track-guid");
+        this.paramCtrlSingleAssessorClass =
+                bundle.bindClassOptional("cubism.editor-model.param-ctrl-single-assessor.class");
+        this.paramCtrlDirectionAssessorClass =
+                bundle.bindClassOptional("cubism.editor-model.param-ctrl-direction-assessor.class");
         this.paramCtrlAimAssessorClass = bundle.bindClassOptional("cubism.editor-model.param-ctrl-aim-assessor.class");
-        this.paramCtrlAimAssessorEnablePreStartContact = bundle.bindOptional("cubism.editor-model.param-ctrl-aim-assessor.enable-pre-start-contact");
-        this.paramCtrlAimAssessorEnablePostEndContact = bundle.bindOptional("cubism.editor-model.param-ctrl-aim-assessor.enable-post-end-contact");
-        this.paramCtrlAreaAssessorClass = bundle.bindClassOptional("cubism.editor-model.param-ctrl-area-assessor.class");
-        this.paramCtrlAreaAssessorEnablePreStartContact = bundle.bindOptional("cubism.editor-model.param-ctrl-area-assessor.enable-pre-start-contact");
-        this.paramCtrlAreaAssessorEnablePostEndContact = bundle.bindOptional("cubism.editor-model.param-ctrl-area-assessor.enable-post-end-contact");
+        this.paramCtrlAimAssessorEnablePreStartContact =
+                bundle.bindOptional("cubism.editor-model.param-ctrl-aim-assessor.enable-pre-start-contact");
+        this.paramCtrlAimAssessorEnablePostEndContact =
+                bundle.bindOptional("cubism.editor-model.param-ctrl-aim-assessor.enable-post-end-contact");
+        this.paramCtrlAreaAssessorClass =
+                bundle.bindClassOptional("cubism.editor-model.param-ctrl-area-assessor.class");
+        this.paramCtrlAreaAssessorEnablePreStartContact =
+                bundle.bindOptional("cubism.editor-model.param-ctrl-area-assessor.enable-pre-start-contact");
+        this.paramCtrlAreaAssessorEnablePostEndContact =
+                bundle.bindOptional("cubism.editor-model.param-ctrl-area-assessor.enable-post-end-contact");
         this.paramCtrlMarkerPointColor = bundle.bindOptional("cubism.editor-model.param-ctrl-marker.point-color");
         this.floatColorRed = bundle.bindOptional("cubism.editor-model.float-color.red");
         this.floatColorGreen = bundle.bindOptional("cubism.editor-model.float-color.green");
@@ -209,15 +251,20 @@ final class NativeParameterControllerCallSites implements AutoCloseable {
         this.floatColorSetGreen = bundle.bindOptional("cubism.editor-model.float-color.set-green");
         this.floatColorSetBlue = bundle.bindOptional("cubism.editor-model.float-color.set-blue");
         this.floatColorSetAlpha = bundle.bindOptional("cubism.editor-model.float-color.set-alpha");
-        this.paramCtrlAimAssessorSetEnablePreStartContact = bundle.bindOptional("cubism.editor-model.param-ctrl-aim-assessor.set-enable-pre-start-contact");
-        this.paramCtrlAimAssessorSetEnablePostEndContact = bundle.bindOptional("cubism.editor-model.param-ctrl-aim-assessor.set-enable-post-end-contact");
-        this.paramCtrlAreaAssessorSetEnablePreStartContact = bundle.bindOptional("cubism.editor-model.param-ctrl-area-assessor.set-enable-pre-start-contact");
-        this.paramCtrlAreaAssessorSetEnablePostEndContact = bundle.bindOptional("cubism.editor-model.param-ctrl-area-assessor.set-enable-post-end-contact");
+        this.paramCtrlAimAssessorSetEnablePreStartContact =
+                bundle.bindOptional("cubism.editor-model.param-ctrl-aim-assessor.set-enable-pre-start-contact");
+        this.paramCtrlAimAssessorSetEnablePostEndContact =
+                bundle.bindOptional("cubism.editor-model.param-ctrl-aim-assessor.set-enable-post-end-contact");
+        this.paramCtrlAreaAssessorSetEnablePreStartContact =
+                bundle.bindOptional("cubism.editor-model.param-ctrl-area-assessor.set-enable-pre-start-contact");
+        this.paramCtrlAreaAssessorSetEnablePostEndContact =
+                bundle.bindOptional("cubism.editor-model.param-ctrl-area-assessor.set-enable-post-end-contact");
         this.sceneSourceRootTrack = bundle.bindOptional("cubism.editor-model.scene-source.root-track");
         this.paramCtrlTrackSourceClass = bundle.bindClassOptional("cubism.editor-model.param-ctrl-track-source.class");
         this.trackGroupClass = bundle.bindClassOptional("cubism.editor-model.track-group.class");
         this.trackGroupChildren = bundle.bindOptional("cubism.editor-model.track-group.children");
-        this.paramCtrlMarkerAddOrRemoveControlParam = bundle.bindOptional("cubism.editor-model.param-ctrl-marker.add-or-remove-control-param");
+        this.paramCtrlMarkerAddOrRemoveControlParam =
+                bundle.bindOptional("cubism.editor-model.param-ctrl-marker.add-or-remove-control-param");
         this.effectAttrs = bundle.bindOptional("cubism.editor-model.effect.attrs");
         this.attrId = bundle.bindOptional("cubism.editor-model.attr.id");
         this.attrSetValueAuto = bundle.bindOptional("cubism.editor-model.attr.set-value-auto");
@@ -228,16 +275,20 @@ final class NativeParameterControllerCallSites implements AutoCloseable {
         this.modelSourceGuid = bundle.bindOptional("cubism.editor-model.model-source.guid");
         this.projectChildren = bundle.bindOptional("cubism.editor-model.project.children");
         this.animationFileContentClass = bundle.bindClassOptional("cubism.editor-model.animation-file-content.class");
-        this.animationFileContentAnimation = bundle.bindOptional("cubism.editor-model.animation-file-content.animation");
+        this.animationFileContentAnimation =
+                bundle.bindOptional("cubism.editor-model.animation-file-content.animation");
         this.animationScenes = bundle.bindOptional("cubism.editor-model.animation.scenes");
         this.trackModelClass = bundle.bindClassOptional("cubism.editor-model.track-model.class");
         this.trackModelModel = bundle.bindOptional("cubism.editor-model.track-model.model");
         this.trackModelResourceRef = bundle.bindOptional("cubism.editor-model.track-model.resource-ref");
         this.resourceFileSrcFile = bundle.bindOptional("cubism.editor-model.resource-file.src-file");
         this.fileContentFile = bundle.bindOptional("cubism.editor-model.file-content.file");
-        this.paramCtrlPointCanUseEffector = bundle.bindOptional("cubism.editor-model.param-ctrl-point.can-use-effector");
-        this.artMeshParamCtrlPointOwnerArtMeshId = bundle.bindOptional("cubism.editor-model.art-mesh-param-ctrl-point.owner-art-mesh-id");
-        this.artMeshParamCtrlPointTriangle = bundle.bindOptional("cubism.editor-model.art-mesh-param-ctrl-point.triangle");
+        this.paramCtrlPointCanUseEffector =
+                bundle.bindOptional("cubism.editor-model.param-ctrl-point.can-use-effector");
+        this.artMeshParamCtrlPointOwnerArtMeshId =
+                bundle.bindOptional("cubism.editor-model.art-mesh-param-ctrl-point.owner-art-mesh-id");
+        this.artMeshParamCtrlPointTriangle =
+                bundle.bindOptional("cubism.editor-model.art-mesh-param-ctrl-point.triangle");
         this.pointInTrianglePtIndex1 = bundle.bindOptional("cubism.editor-model.point-in-triangle.pt-index-1");
         this.pointInTriangleWeight1 = bundle.bindOptional("cubism.editor-model.point-in-triangle.weight-1");
         this.pointInTrianglePtIndex2 = bundle.bindOptional("cubism.editor-model.point-in-triangle.pt-index-2");
@@ -246,10 +297,14 @@ final class NativeParameterControllerCallSites implements AutoCloseable {
         this.pointInTriangleWeight3 = bundle.bindOptional("cubism.editor-model.point-in-triangle.weight-3");
         this.vector2X = bundle.bindOptional("cubism.editor-model.vector2.x");
         this.vector2Y = bundle.bindOptional("cubism.editor-model.vector2.y");
-        this.paramCtrlLineMarkerSetStartPointGuid = bundle.bindOptional("cubism.editor-model.param-ctrl-line-marker.set-start-point-guid");
-        this.paramCtrlLineMarkerSetEndPointGuid = bundle.bindOptional("cubism.editor-model.param-ctrl-line-marker.set-end-point-guid");
-        this.paramCtrlSingleMarkerSetPointGuid = bundle.bindOptional("cubism.editor-model.param-ctrl-single-marker.set-point-guid");
-        this.paramCtrlMarkerControlParamIds = bundle.bindOptional("cubism.editor-model.param-ctrl-marker.control-param-ids");
+        this.paramCtrlLineMarkerSetStartPointGuid =
+                bundle.bindOptional("cubism.editor-model.param-ctrl-line-marker.set-start-point-guid");
+        this.paramCtrlLineMarkerSetEndPointGuid =
+                bundle.bindOptional("cubism.editor-model.param-ctrl-line-marker.set-end-point-guid");
+        this.paramCtrlSingleMarkerSetPointGuid =
+                bundle.bindOptional("cubism.editor-model.param-ctrl-single-marker.set-point-guid");
+        this.paramCtrlMarkerControlParamIds =
+                bundle.bindOptional("cubism.editor-model.param-ctrl-marker.control-param-ids");
         this.paramCtrlMarkerPointGuids = bundle.bindOptional("cubism.editor-model.param-ctrl-marker.point-guids");
         this.undoAdd = bundle.bindOptional("cubism.editor-model.undo.add");
         this.idValue = bundle.bindOptional("cubism.editor-model.id.value");
@@ -325,7 +380,9 @@ final class NativeParameterControllerCallSites implements AutoCloseable {
     }
 
     VerifiedMethodCallSite artMeshParamCtrlPointSetOwnerArtMeshId() {
-        return require(artMeshParamCtrlPointSetOwnerArtMeshId, "cubism.editor-model.art-mesh-param-ctrl-point.set-owner-art-mesh-id");
+        return require(
+                artMeshParamCtrlPointSetOwnerArtMeshId,
+                "cubism.editor-model.art-mesh-param-ctrl-point.set-owner-art-mesh-id");
     }
 
     VerifiedMethodCallSite artMeshParamCtrlPointSetTriangle() {
@@ -333,7 +390,8 @@ final class NativeParameterControllerCallSites implements AutoCloseable {
     }
 
     VerifiedMethodCallSite artMeshParamCtrlPointRecoveryPoint() {
-        return require(artMeshParamCtrlPointRecoveryPoint, "cubism.editor-model.art-mesh-param-ctrl-point.recovery-point");
+        return require(
+                artMeshParamCtrlPointRecoveryPoint, "cubism.editor-model.art-mesh-param-ctrl-point.recovery-point");
     }
 
     VerifiedMethodCallSite vector2Set() {
@@ -393,7 +451,8 @@ final class NativeParameterControllerCallSites implements AutoCloseable {
     }
 
     VerifiedMethodCallSite paramCtrlLineMarkerStartPointGuid() {
-        return require(paramCtrlLineMarkerStartPointGuid, "cubism.editor-model.param-ctrl-line-marker.start-point-guid");
+        return require(
+                paramCtrlLineMarkerStartPointGuid, "cubism.editor-model.param-ctrl-line-marker.start-point-guid");
     }
 
     VerifiedMethodCallSite paramCtrlLineMarkerEndPointGuid() {
@@ -413,7 +472,9 @@ final class NativeParameterControllerCallSites implements AutoCloseable {
     }
 
     VerifiedMethodCallSite paramCtrlCalcGroupInfoGroupFromScene() {
-        return require(paramCtrlCalcGroupInfoGroupFromScene, "cubism.editor-model.param-ctrl-calc-group-info.group-from-scene");
+        return require(
+                paramCtrlCalcGroupInfoGroupFromScene,
+                "cubism.editor-model.param-ctrl-calc-group-info.group-from-scene");
     }
 
     VerifiedMethodCallSite paramCtrlGroupHeadGuid() {
@@ -449,7 +510,9 @@ final class NativeParameterControllerCallSites implements AutoCloseable {
     }
 
     VerifiedMethodCallSite paramCtrlGroupEffectRemoveMarkerAttrs() {
-        return require(paramCtrlGroupEffectRemoveMarkerAttrs, "cubism.editor-model.param-ctrl-group-effect.remove-marker-attrs");
+        return require(
+                paramCtrlGroupEffectRemoveMarkerAttrs,
+                "cubism.editor-model.param-ctrl-group-effect.remove-marker-attrs");
     }
 
     VerifiedMethodCallSite paramCtrlGroupSetRemoveMarker() {
@@ -461,11 +524,14 @@ final class NativeParameterControllerCallSites implements AutoCloseable {
     }
 
     VerifiedMethodCallSite paramCtrlTrackSourceOrAddGroupEffect() {
-        return require(paramCtrlTrackSourceOrAddGroupEffect, "cubism.editor-model.param-ctrl-track-source.or-add-group-effect");
+        return require(
+                paramCtrlTrackSourceOrAddGroupEffect,
+                "cubism.editor-model.param-ctrl-track-source.or-add-group-effect");
     }
 
     VerifiedMethodCallSite paramCtrlGroupEffectAddMarkerAttrs() {
-        return require(paramCtrlGroupEffectAddMarkerAttrs, "cubism.editor-model.param-ctrl-group-effect.add-marker-attrs");
+        return require(
+                paramCtrlGroupEffectAddMarkerAttrs, "cubism.editor-model.param-ctrl-group-effect.add-marker-attrs");
     }
 
     VerifiedMethodCallSite paramCtrlCalcGroupInfoTrackGuid() {
@@ -485,11 +551,15 @@ final class NativeParameterControllerCallSites implements AutoCloseable {
     }
 
     VerifiedMethodCallSite paramCtrlTargetAssessorTargetMarkerGuid() {
-        return require(paramCtrlTargetAssessorTargetMarkerGuid, "cubism.editor-model.param-ctrl-target-assessor.target-marker-guid");
+        return require(
+                paramCtrlTargetAssessorTargetMarkerGuid,
+                "cubism.editor-model.param-ctrl-target-assessor.target-marker-guid");
     }
 
     VerifiedMethodCallSite paramCtrlTargetAssessorTargetTrackGuid() {
-        return require(paramCtrlTargetAssessorTargetTrackGuid, "cubism.editor-model.param-ctrl-target-assessor.target-track-guid");
+        return require(
+                paramCtrlTargetAssessorTargetTrackGuid,
+                "cubism.editor-model.param-ctrl-target-assessor.target-track-guid");
     }
 
     VerifiedClassCheck paramCtrlSingleAssessorClass() {
@@ -505,11 +575,15 @@ final class NativeParameterControllerCallSites implements AutoCloseable {
     }
 
     VerifiedMethodCallSite paramCtrlAimAssessorEnablePreStartContact() {
-        return require(paramCtrlAimAssessorEnablePreStartContact, "cubism.editor-model.param-ctrl-aim-assessor.enable-pre-start-contact");
+        return require(
+                paramCtrlAimAssessorEnablePreStartContact,
+                "cubism.editor-model.param-ctrl-aim-assessor.enable-pre-start-contact");
     }
 
     VerifiedMethodCallSite paramCtrlAimAssessorEnablePostEndContact() {
-        return require(paramCtrlAimAssessorEnablePostEndContact, "cubism.editor-model.param-ctrl-aim-assessor.enable-post-end-contact");
+        return require(
+                paramCtrlAimAssessorEnablePostEndContact,
+                "cubism.editor-model.param-ctrl-aim-assessor.enable-post-end-contact");
     }
 
     VerifiedClassCheck paramCtrlAreaAssessorClass() {
@@ -517,11 +591,15 @@ final class NativeParameterControllerCallSites implements AutoCloseable {
     }
 
     VerifiedMethodCallSite paramCtrlAreaAssessorEnablePreStartContact() {
-        return require(paramCtrlAreaAssessorEnablePreStartContact, "cubism.editor-model.param-ctrl-area-assessor.enable-pre-start-contact");
+        return require(
+                paramCtrlAreaAssessorEnablePreStartContact,
+                "cubism.editor-model.param-ctrl-area-assessor.enable-pre-start-contact");
     }
 
     VerifiedMethodCallSite paramCtrlAreaAssessorEnablePostEndContact() {
-        return require(paramCtrlAreaAssessorEnablePostEndContact, "cubism.editor-model.param-ctrl-area-assessor.enable-post-end-contact");
+        return require(
+                paramCtrlAreaAssessorEnablePostEndContact,
+                "cubism.editor-model.param-ctrl-area-assessor.enable-post-end-contact");
     }
 
     VerifiedMethodCallSite paramCtrlMarkerPointColor() {
@@ -561,19 +639,27 @@ final class NativeParameterControllerCallSites implements AutoCloseable {
     }
 
     VerifiedMethodCallSite paramCtrlAimAssessorSetEnablePreStartContact() {
-        return require(paramCtrlAimAssessorSetEnablePreStartContact, "cubism.editor-model.param-ctrl-aim-assessor.set-enable-pre-start-contact");
+        return require(
+                paramCtrlAimAssessorSetEnablePreStartContact,
+                "cubism.editor-model.param-ctrl-aim-assessor.set-enable-pre-start-contact");
     }
 
     VerifiedMethodCallSite paramCtrlAimAssessorSetEnablePostEndContact() {
-        return require(paramCtrlAimAssessorSetEnablePostEndContact, "cubism.editor-model.param-ctrl-aim-assessor.set-enable-post-end-contact");
+        return require(
+                paramCtrlAimAssessorSetEnablePostEndContact,
+                "cubism.editor-model.param-ctrl-aim-assessor.set-enable-post-end-contact");
     }
 
     VerifiedMethodCallSite paramCtrlAreaAssessorSetEnablePreStartContact() {
-        return require(paramCtrlAreaAssessorSetEnablePreStartContact, "cubism.editor-model.param-ctrl-area-assessor.set-enable-pre-start-contact");
+        return require(
+                paramCtrlAreaAssessorSetEnablePreStartContact,
+                "cubism.editor-model.param-ctrl-area-assessor.set-enable-pre-start-contact");
     }
 
     VerifiedMethodCallSite paramCtrlAreaAssessorSetEnablePostEndContact() {
-        return require(paramCtrlAreaAssessorSetEnablePostEndContact, "cubism.editor-model.param-ctrl-area-assessor.set-enable-post-end-contact");
+        return require(
+                paramCtrlAreaAssessorSetEnablePostEndContact,
+                "cubism.editor-model.param-ctrl-area-assessor.set-enable-post-end-contact");
     }
 
     VerifiedMethodCallSite sceneSourceRootTrack() {
@@ -593,7 +679,9 @@ final class NativeParameterControllerCallSites implements AutoCloseable {
     }
 
     VerifiedMethodCallSite paramCtrlMarkerAddOrRemoveControlParam() {
-        return require(paramCtrlMarkerAddOrRemoveControlParam, "cubism.editor-model.param-ctrl-marker.add-or-remove-control-param");
+        return require(
+                paramCtrlMarkerAddOrRemoveControlParam,
+                "cubism.editor-model.param-ctrl-marker.add-or-remove-control-param");
     }
 
     VerifiedMethodCallSite effectAttrs() {
@@ -669,7 +757,8 @@ final class NativeParameterControllerCallSites implements AutoCloseable {
     }
 
     VerifiedMethodCallSite artMeshParamCtrlPointOwnerArtMeshId() {
-        return require(artMeshParamCtrlPointOwnerArtMeshId, "cubism.editor-model.art-mesh-param-ctrl-point.owner-art-mesh-id");
+        return require(
+                artMeshParamCtrlPointOwnerArtMeshId, "cubism.editor-model.art-mesh-param-ctrl-point.owner-art-mesh-id");
     }
 
     VerifiedMethodCallSite artMeshParamCtrlPointTriangle() {
@@ -709,15 +798,19 @@ final class NativeParameterControllerCallSites implements AutoCloseable {
     }
 
     VerifiedMethodCallSite paramCtrlLineMarkerSetStartPointGuid() {
-        return require(paramCtrlLineMarkerSetStartPointGuid, "cubism.editor-model.param-ctrl-line-marker.set-start-point-guid");
+        return require(
+                paramCtrlLineMarkerSetStartPointGuid,
+                "cubism.editor-model.param-ctrl-line-marker.set-start-point-guid");
     }
 
     VerifiedMethodCallSite paramCtrlLineMarkerSetEndPointGuid() {
-        return require(paramCtrlLineMarkerSetEndPointGuid, "cubism.editor-model.param-ctrl-line-marker.set-end-point-guid");
+        return require(
+                paramCtrlLineMarkerSetEndPointGuid, "cubism.editor-model.param-ctrl-line-marker.set-end-point-guid");
     }
 
     VerifiedMethodCallSite paramCtrlSingleMarkerSetPointGuid() {
-        return require(paramCtrlSingleMarkerSetPointGuid, "cubism.editor-model.param-ctrl-single-marker.set-point-guid");
+        return require(
+                paramCtrlSingleMarkerSetPointGuid, "cubism.editor-model.param-ctrl-single-marker.set-point-guid");
     }
 
     VerifiedMethodCallSite paramCtrlMarkerControlParamIds() {

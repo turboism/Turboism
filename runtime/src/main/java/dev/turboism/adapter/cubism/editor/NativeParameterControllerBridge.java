@@ -421,7 +421,8 @@ final class NativeParameterControllerBridge implements AutoCloseable {
             final String startControllerGuid,
             final String endControllerGuid) {
         try (NativeParameterControllerBridge bridge = new NativeParameterControllerBridge(resolver)) {
-            return bridge.convertToLineController(modelGuard, authoringRuntime, identity, modelSource, model, startControllerGuid, endControllerGuid);
+            return bridge.convertToLineController(
+                    modelGuard, authoringRuntime, identity, modelSource, model, startControllerGuid, endControllerGuid);
         }
     }
 
@@ -434,7 +435,8 @@ final class NativeParameterControllerBridge implements AutoCloseable {
             final Object model,
             final String lineControllerGuid) {
         try (NativeParameterControllerBridge bridge = new NativeParameterControllerBridge(resolver)) {
-            return bridge.splitLineController(modelGuard, authoringRuntime, identity, modelSource, model, lineControllerGuid);
+            return bridge.splitLineController(
+                    modelGuard, authoringRuntime, identity, modelSource, model, lineControllerGuid);
         }
     }
 
@@ -447,7 +449,8 @@ final class NativeParameterControllerBridge implements AutoCloseable {
             final Object model,
             final String lineControllerGuid) {
         try (NativeParameterControllerBridge bridge = new NativeParameterControllerBridge(resolver)) {
-            return bridge.reverseLineControllerDirection(modelGuard, authoringRuntime, identity, modelSource, model, lineControllerGuid);
+            return bridge.reverseLineControllerDirection(
+                    modelGuard, authoringRuntime, identity, modelSource, model, lineControllerGuid);
         }
     }
 
@@ -484,7 +487,6 @@ final class NativeParameterControllerBridge implements AutoCloseable {
         }
     }
 
-
     List<ParameterControllerMarker> listControllers(final Object modelSource) {
         final Object track = findModelTrack(resolver, modelSource);
         if (track == null) {
@@ -503,13 +505,16 @@ final class NativeParameterControllerBridge implements AutoCloseable {
         final List<ParameterControllerMarker> out = new ArrayList<>();
         for (final Object marker : markers) {
             if (marker == null || !handles().paramCtrlMarkerClass().isInstance(marker)) continue;
-            final String guid = guidValue(resolver, handles().paramCtrlMarkerGuid().invoke(marker));
+            final String guid =
+                    guidValue(resolver, handles().paramCtrlMarkerGuid().invoke(marker));
             if (guid == null) continue;
             final String name = stringOrEmpty(handles().paramCtrlMarkerName().invoke(marker));
-            final ParameterControllerKind kind = handles().paramCtrlLineMarkerClass().isInstance(marker)
-                    ? ParameterControllerKind.DIRECTION
-                    : ParameterControllerKind.SINGLE_POINT;
-            final boolean standAlone = Boolean.TRUE.equals(handles().paramCtrlMarkerStandAlone().invoke(marker));
+            final ParameterControllerKind kind =
+                    handles().paramCtrlLineMarkerClass().isInstance(marker)
+                            ? ParameterControllerKind.DIRECTION
+                            : ParameterControllerKind.SINGLE_POINT;
+            final boolean standAlone =
+                    Boolean.TRUE.equals(handles().paramCtrlMarkerStandAlone().invoke(marker));
             final List<ParameterId> controlParams = readControlParamIds(resolver, marker);
             final List<String> pointIds = readPointGuids(resolver, marker);
             final Object assessor = handles().paramCtrlMarkerTargetAssessor().invoke(marker);
@@ -517,7 +522,8 @@ final class NativeParameterControllerBridge implements AutoCloseable {
                     readTargetTracking(resolver, assessor, resolveMarkerWeight(weights, guid));
             final Optional<Color> pointColor = readPointColor(resolver, marker);
             final Optional<Boolean> selectLock = canReadSelectLock
-                    ? Optional.of(Boolean.TRUE.equals(handles().paramCtrlMarkerSelectLock().invoke(marker)))
+                    ? Optional.of(Boolean.TRUE.equals(
+                            handles().paramCtrlMarkerSelectLock().invoke(marker)))
                     : Optional.empty();
             out.add(new MarkerRecord(
                     guid,
@@ -566,7 +572,13 @@ final class NativeParameterControllerBridge implements AutoCloseable {
         return List.copyOf(out);
     }
 
-    String upsertPoint(final EditorModelGuard modelGuard, final PhysicsAuthoringRuntime authoringRuntime, final String identity, final Object modelSource, final Object model, final ParameterControllers.PointSpec spec) {
+    String upsertPoint(
+            final EditorModelGuard modelGuard,
+            final PhysicsAuthoringRuntime authoringRuntime,
+            final String identity,
+            final Object modelSource,
+            final Object model,
+            final ParameterControllers.PointSpec spec) {
         Objects.requireNonNull(spec, "spec");
         if (authoringRuntime == null) {
             throw new UnsupportedOperationException(
@@ -603,10 +615,13 @@ final class NativeParameterControllerBridge implements AutoCloseable {
                                     admitUndoIfPresent(
                                             resolver,
                                             edit,
-                                            handles().paramCtrlGroupSetAddPoint().invoke(groupSet, point),
+                                            handles()
+                                                    .paramCtrlGroupSetAddPoint()
+                                                    .invoke(groupSet, point),
                                             transactionLabel);
                                 }
-                                resultGuid[0] = guidValue(resolver, handles().paramCtrlPointGuid().invoke(point));
+                                resultGuid[0] = guidValue(
+                                        resolver, handles().paramCtrlPointGuid().invoke(point));
                                 handles().paramCtrlGroupSetSetDirty().invoke(groupSet);
                             })
                             .mutate(() -> {})
@@ -620,7 +635,14 @@ final class NativeParameterControllerBridge implements AutoCloseable {
         });
     }
 
-    void movePoint(final EditorModelGuard modelGuard, final PhysicsAuthoringRuntime authoringRuntime, final String identity, final Object modelSource, final Object model, final String pointGuid, final ParameterControllers.PointPosition position) {
+    void movePoint(
+            final EditorModelGuard modelGuard,
+            final PhysicsAuthoringRuntime authoringRuntime,
+            final String identity,
+            final Object modelSource,
+            final Object model,
+            final String pointGuid,
+            final ParameterControllers.PointPosition position) {
         Objects.requireNonNull(pointGuid, "pointGuid");
         Objects.requireNonNull(position, "position");
         if (pointGuid.isBlank()) {
@@ -639,7 +661,8 @@ final class NativeParameterControllerBridge implements AutoCloseable {
                 throw new NoSuchElementException("Parameter controller point not found: " + pointGuid);
             }
             final boolean isArtMesh = handles().artMeshParamCtrlPointClass().isInstance(existing);
-            final boolean isInstantDrag = !isArtMesh && handles().instantDragEditPointClass().isInstance(existing);
+            final boolean isInstantDrag =
+                    !isArtMesh && handles().instantDragEditPointClass().isInstance(existing);
             if (!isArtMesh && !isInstantDrag) {
                 throw new UnsupportedOperationException(
                         "Cannot move unsupported Parameter Controller point subtype: " + pointGuid);
@@ -665,28 +688,44 @@ final class NativeParameterControllerBridge implements AutoCloseable {
                                     if (position.drawableId() != null) {
                                         final Object drawableIdObj =
                                                 resolver.construct(ALIAS_DRAWABLE_ID_CREATE, position.drawableId());
-                                        handles().artMeshParamCtrlPointSetOwnerArtMeshId().invoke(existing, drawableIdObj);
+                                        handles()
+                                                .artMeshParamCtrlPointSetOwnerArtMeshId()
+                                                .invoke(existing, drawableIdObj);
                                     }
                                     if (position.triangle() != null) {
                                         final Object triObj = createHostTriangle(resolver, position.triangle());
-                                        handles().artMeshParamCtrlPointSetTriangle().invoke(existing, triObj);
+                                        handles()
+                                                .artMeshParamCtrlPointSetTriangle()
+                                                .invoke(existing, triObj);
                                     }
                                     if (position.canvasPosition() != null) {
-                                        final Object recovery =
-                                                handles().artMeshParamCtrlPointRecoveryPoint().invoke(existing);
+                                        final Object recovery = handles()
+                                                .artMeshParamCtrlPointRecoveryPoint()
+                                                .invoke(existing);
                                         if (recovery != null) {
-                                            handles().vector2Set().invoke(recovery, Float.valueOf(position.canvasPosition()
-                                                            .x()), Float.valueOf(position.canvasPosition()
-                                                            .y()));
+                                            handles()
+                                                    .vector2Set()
+                                                    .invoke(
+                                                            recovery,
+                                                            Float.valueOf(position.canvasPosition()
+                                                                    .x()),
+                                                            Float.valueOf(position.canvasPosition()
+                                                                    .y()));
                                         }
                                     }
                                 } else {
-                                    final Object canvasPos =
-                                            handles().instantDragEditPointCanvasPos().invoke(existing);
+                                    final Object canvasPos = handles()
+                                            .instantDragEditPointCanvasPos()
+                                            .invoke(existing);
                                     if (canvasPos != null) {
-                                        handles().vector2Set().invoke(canvasPos, Float.valueOf(position.canvasPosition()
-                                                        .x()), Float.valueOf(position.canvasPosition()
-                                                        .y()));
+                                        handles()
+                                                .vector2Set()
+                                                .invoke(
+                                                        canvasPos,
+                                                        Float.valueOf(position.canvasPosition()
+                                                                .x()),
+                                                        Float.valueOf(position.canvasPosition()
+                                                                .y()));
                                     }
                                 }
                                 handles().paramCtrlGroupSetSetDirty().invoke(groupSet);
@@ -701,7 +740,13 @@ final class NativeParameterControllerBridge implements AutoCloseable {
         });
     }
 
-    void removePoint(final EditorModelGuard modelGuard, final PhysicsAuthoringRuntime authoringRuntime, final String identity, final Object modelSource, final Object model, final String pointGuid) {
+    void removePoint(
+            final EditorModelGuard modelGuard,
+            final PhysicsAuthoringRuntime authoringRuntime,
+            final String identity,
+            final Object modelSource,
+            final Object model,
+            final String pointGuid) {
         Objects.requireNonNull(pointGuid, "pointGuid");
         if (pointGuid.isBlank()) {
             throw new IllegalArgumentException("pointGuid must not be blank.");
@@ -761,7 +806,13 @@ final class NativeParameterControllerBridge implements AutoCloseable {
         return json;
     }
 
-    void upsertController(final EditorModelGuard modelGuard, final PhysicsAuthoringRuntime authoringRuntime, final String identity, final Object modelSource, final Object model, final ParameterControllers.ControllerSpec spec) {
+    void upsertController(
+            final EditorModelGuard modelGuard,
+            final PhysicsAuthoringRuntime authoringRuntime,
+            final String identity,
+            final Object modelSource,
+            final Object model,
+            final ParameterControllers.ControllerSpec spec) {
         Objects.requireNonNull(spec, "spec");
         if (authoringRuntime == null) {
             throw new UnsupportedOperationException(
@@ -839,7 +890,9 @@ final class NativeParameterControllerBridge implements AutoCloseable {
                                             admitUndoIfPresent(
                                                     resolver,
                                                     edit,
-                                                    handles().paramCtrlGroupSetAddPoint().invoke(groupSet, createdPt),
+                                                    handles()
+                                                            .paramCtrlGroupSetAddPoint()
+                                                            .invoke(groupSet, createdPt),
                                                     transactionLabel);
                                             boundPoints.add(createdPt);
                                         }
@@ -854,7 +907,8 @@ final class NativeParameterControllerBridge implements AutoCloseable {
                                     }
                                 } else {
                                     if (!boundPoints.isEmpty()) {
-                                        final Object trackGuid = handles().trackSourceGuid().invoke(track);
+                                        final Object trackGuid =
+                                                handles().trackSourceGuid().invoke(track);
                                         marker = spec.kind() == ParameterControllerKind.DIRECTION
                                                 ? resolver.construct(
                                                         ALIAS_PC_LINE_CREATE_WITH_POINTS,
@@ -875,13 +929,17 @@ final class NativeParameterControllerBridge implements AutoCloseable {
                                     addMarkerAndAttrs(resolver, edit, track, groupSet, marker, transactionLabel);
                                 }
                                 activeMarker[0] = marker;
-                                resultGuid[0] = guidValue(resolver, handles().paramCtrlMarkerGuid().invoke(marker));
+                                resultGuid[0] = guidValue(
+                                        resolver,
+                                        handles().paramCtrlMarkerGuid().invoke(marker));
 
                                 handles().paramCtrlMarkerSetName().invoke(marker, spec.name());
                                 admitUndoIfPresent(
                                         resolver,
                                         edit,
-                                        handles().paramCtrlMarkerSetStandAlone().invoke(marker, Boolean.valueOf(spec.standAlone())),
+                                        handles()
+                                                .paramCtrlMarkerSetStandAlone()
+                                                .invoke(marker, Boolean.valueOf(spec.standAlone())),
                                         transactionLabel);
 
                                 reconcileControlParameters(
@@ -892,7 +950,9 @@ final class NativeParameterControllerBridge implements AutoCloseable {
                                 admitUndoIfPresent(
                                         resolver,
                                         edit,
-                                        handles().paramCtrlMarkerSetTargetAssessor().invoke(marker, assessor),
+                                        handles()
+                                                .paramCtrlMarkerSetTargetAssessor()
+                                                .invoke(marker, assessor),
                                         transactionLabel);
 
                                 if (spec.pointColor() != null) {
@@ -934,7 +994,13 @@ final class NativeParameterControllerBridge implements AutoCloseable {
         });
     }
 
-    void removeController(final EditorModelGuard modelGuard, final PhysicsAuthoringRuntime authoringRuntime, final String identity, final Object modelSource, final Object model, final String markerId) {
+    void removeController(
+            final EditorModelGuard modelGuard,
+            final PhysicsAuthoringRuntime authoringRuntime,
+            final String identity,
+            final Object modelSource,
+            final Object model,
+            final String markerId) {
         Objects.requireNonNull(markerId, "markerId");
         if (markerId.isBlank()) {
             throw new IllegalArgumentException("markerId must not be blank.");
@@ -972,7 +1038,13 @@ final class NativeParameterControllerBridge implements AutoCloseable {
         });
     }
 
-    void importJson(final EditorModelGuard modelGuard, final PhysicsAuthoringRuntime authoringRuntime, final String identity, final Object modelSource, final Object model, final String json) {
+    void importJson(
+            final EditorModelGuard modelGuard,
+            final PhysicsAuthoringRuntime authoringRuntime,
+            final String identity,
+            final Object modelSource,
+            final Object model,
+            final String json) {
         Objects.requireNonNull(json, "json");
         if (json.isBlank()) {
             throw new IllegalArgumentException("Parameter controller JSON must not be blank.");
@@ -985,7 +1057,8 @@ final class NativeParameterControllerBridge implements AutoCloseable {
             modelGuard.requireCurrent(identity, model);
             final Object track = requireModelTrack(resolver, modelSource);
             final Object groupSet = requireGroupSet(resolver, track);
-            final Object companion = handles().paramCtrlJsonSerializerCompanion().readStatic();
+            final Object companion =
+                    handles().paramCtrlJsonSerializerCompanion().readStatic();
             if (companion == null) {
                 throw new IllegalStateException("Editor parameter controller JSON importer companion is unavailable.");
             }
@@ -1021,7 +1094,8 @@ final class NativeParameterControllerBridge implements AutoCloseable {
         final List<String> signatures = new ArrayList<>(markers.size());
         for (final Object marker : markers) {
             if (marker == null || !handles().paramCtrlMarkerClass().isInstance(marker)) continue;
-            final String guid = guidValue(resolver, handles().paramCtrlMarkerGuid().invoke(marker));
+            final String guid =
+                    guidValue(resolver, handles().paramCtrlMarkerGuid().invoke(marker));
             final String name = stringOrEmpty(handles().paramCtrlMarkerName().invoke(marker));
             signatures.add((guid == null ? "" : guid) + ":" + name);
         }
@@ -1058,7 +1132,14 @@ final class NativeParameterControllerBridge implements AutoCloseable {
         return false;
     }
 
-    String convertToLineController(final EditorModelGuard modelGuard, final PhysicsAuthoringRuntime authoringRuntime, final String identity, final Object modelSource, final Object model, final String startControllerGuid, final String endControllerGuid) {
+    String convertToLineController(
+            final EditorModelGuard modelGuard,
+            final PhysicsAuthoringRuntime authoringRuntime,
+            final String identity,
+            final Object modelSource,
+            final Object model,
+            final String startControllerGuid,
+            final String endControllerGuid) {
         Objects.requireNonNull(startControllerGuid, "startControllerGuid");
         Objects.requireNonNull(endControllerGuid, "endControllerGuid");
         if (startControllerGuid.isBlank() || endControllerGuid.isBlank()) {
@@ -1090,18 +1171,23 @@ final class NativeParameterControllerBridge implements AutoCloseable {
                         "Converting to a line controller requires two SINGLE_POINT controllers.");
             }
             final Object trackGuid = handles().paramCtrlMarkerTrackGuid().invoke(startMarker);
-            final Object startPointGuid = handles().paramCtrlSingleMarkerPointGuid().invoke(startMarker);
-            final Object endPointGuid = handles().paramCtrlSingleMarkerPointGuid().invoke(endMarker);
-            final Object startPoint =
-                    startPointGuid == null ? null : handles().paramCtrlGroupSetPoint().invoke(groupSet, startPointGuid);
-            final Object endPoint =
-                    endPointGuid == null ? null : handles().paramCtrlGroupSetPoint().invoke(groupSet, endPointGuid);
+            final Object startPointGuid =
+                    handles().paramCtrlSingleMarkerPointGuid().invoke(startMarker);
+            final Object endPointGuid =
+                    handles().paramCtrlSingleMarkerPointGuid().invoke(endMarker);
+            final Object startPoint = startPointGuid == null
+                    ? null
+                    : handles().paramCtrlGroupSetPoint().invoke(groupSet, startPointGuid);
+            final Object endPoint = endPointGuid == null
+                    ? null
+                    : handles().paramCtrlGroupSetPoint().invoke(groupSet, endPointGuid);
             if (startPoint == null || endPoint == null) {
                 throw new IllegalStateException(
                         "Unable to resolve native start/end controller points for line conversion.");
             }
             final String name = stringOrEmpty(handles().paramCtrlMarkerName().invoke(startMarker));
-            final boolean standAlone = Boolean.TRUE.equals(handles().paramCtrlMarkerStandAlone().invoke(startMarker));
+            final boolean standAlone =
+                    Boolean.TRUE.equals(handles().paramCtrlMarkerStandAlone().invoke(startMarker));
             final Set<ParameterId> mergedParams = new LinkedHashSet<>(readControlParamIds(resolver, startMarker));
             mergedParams.addAll(readControlParamIds(resolver, endMarker));
             final List<ParameterId> desiredParams = List.copyOf(mergedParams);
@@ -1124,11 +1210,15 @@ final class NativeParameterControllerBridge implements AutoCloseable {
                                 admitUndoIfPresent(
                                         resolver,
                                         edit,
-                                        handles().paramCtrlMarkerSetStandAlone().invoke(lineMarker, Boolean.valueOf(standAlone)),
+                                        handles()
+                                                .paramCtrlMarkerSetStandAlone()
+                                                .invoke(lineMarker, Boolean.valueOf(standAlone)),
                                         transactionLabel);
                                 reconcileControlParameters(resolver, edit, lineMarker, desiredParams, transactionLabel);
                                 refreshCalcOrderAndAdmitUndo(resolver, edit, st.scene(), transactionLabel);
-                                createdGuid[0] = guidValue(resolver, handles().paramCtrlMarkerGuid().invoke(lineMarker));
+                                createdGuid[0] = guidValue(
+                                        resolver,
+                                        handles().paramCtrlMarkerGuid().invoke(lineMarker));
                             })
                             .mutate(() -> {})
                             .verifyApplied(() -> createdGuid[0] != null
@@ -1143,7 +1233,13 @@ final class NativeParameterControllerBridge implements AutoCloseable {
         });
     }
 
-    List<String> splitLineController(final EditorModelGuard modelGuard, final PhysicsAuthoringRuntime authoringRuntime, final String identity, final Object modelSource, final Object model, final String lineControllerGuid) {
+    List<String> splitLineController(
+            final EditorModelGuard modelGuard,
+            final PhysicsAuthoringRuntime authoringRuntime,
+            final String identity,
+            final Object modelSource,
+            final Object model,
+            final String lineControllerGuid) {
         Objects.requireNonNull(lineControllerGuid, "lineControllerGuid");
         if (lineControllerGuid.isBlank()) {
             throw new IllegalArgumentException("lineControllerGuid must not be blank.");
@@ -1165,17 +1261,23 @@ final class NativeParameterControllerBridge implements AutoCloseable {
                         "Splitting requires a DIRECTION (line) parameter controller: " + lineControllerGuid);
             }
             final Object trackGuid = handles().paramCtrlMarkerTrackGuid().invoke(lineMarker);
-            final Object startPointGuid = handles().paramCtrlLineMarkerStartPointGuid().invoke(lineMarker);
-            final Object endPointGuid = handles().paramCtrlLineMarkerEndPointGuid().invoke(lineMarker);
-            final Object startPoint =
-                    startPointGuid == null ? null : handles().paramCtrlGroupSetPoint().invoke(groupSet, startPointGuid);
-            final Object endPoint =
-                    endPointGuid == null ? null : handles().paramCtrlGroupSetPoint().invoke(groupSet, endPointGuid);
+            final Object startPointGuid =
+                    handles().paramCtrlLineMarkerStartPointGuid().invoke(lineMarker);
+            final Object endPointGuid =
+                    handles().paramCtrlLineMarkerEndPointGuid().invoke(lineMarker);
+            final Object startPoint = startPointGuid == null
+                    ? null
+                    : handles().paramCtrlGroupSetPoint().invoke(groupSet, startPointGuid);
+            final Object endPoint = endPointGuid == null
+                    ? null
+                    : handles().paramCtrlGroupSetPoint().invoke(groupSet, endPointGuid);
             if (startPoint == null || endPoint == null) {
                 throw new IllegalStateException("Unable to resolve native start/end points for line controller split.");
             }
-            final String baseName = stringOrEmpty(handles().paramCtrlMarkerName().invoke(lineMarker));
-            final boolean standAlone = Boolean.TRUE.equals(handles().paramCtrlMarkerStandAlone().invoke(lineMarker));
+            final String baseName =
+                    stringOrEmpty(handles().paramCtrlMarkerName().invoke(lineMarker));
+            final boolean standAlone =
+                    Boolean.TRUE.equals(handles().paramCtrlMarkerStandAlone().invoke(lineMarker));
             final List<ParameterId> controlParams = readControlParamIds(resolver, lineMarker);
 
             final String[] createdGuids = new String[2];
@@ -1197,14 +1299,19 @@ final class NativeParameterControllerBridge implements AutoCloseable {
                                 admitUndoIfPresent(
                                         resolver,
                                         edit,
-                                        handles().paramCtrlMarkerSetStandAlone().invoke(startSingle, Boolean.valueOf(standAlone)),
+                                        handles()
+                                                .paramCtrlMarkerSetStandAlone()
+                                                .invoke(startSingle, Boolean.valueOf(standAlone)),
                                         transactionLabel);
                                 reconcileControlParameters(
                                         resolver, edit, startSingle, controlParams, transactionLabel);
                                 refreshCalcOrderAndAdmitUndo(resolver, edit, st.scene(), transactionLabel);
-                                createdGuids[0] =
-                                        guidValue(resolver, handles().paramCtrlMarkerGuid().invoke(startSingle));
-                                createdGuids[1] = guidValue(resolver, handles().paramCtrlMarkerGuid().invoke(endSingle));
+                                createdGuids[0] = guidValue(
+                                        resolver,
+                                        handles().paramCtrlMarkerGuid().invoke(startSingle));
+                                createdGuids[1] = guidValue(
+                                        resolver,
+                                        handles().paramCtrlMarkerGuid().invoke(endSingle));
                             })
                             .mutate(() -> {})
                             .verifyApplied(() -> createdGuids[0] != null
@@ -1220,7 +1327,13 @@ final class NativeParameterControllerBridge implements AutoCloseable {
         });
     }
 
-    String reverseLineControllerDirection(final EditorModelGuard modelGuard, final PhysicsAuthoringRuntime authoringRuntime, final String identity, final Object modelSource, final Object model, final String lineControllerGuid) {
+    String reverseLineControllerDirection(
+            final EditorModelGuard modelGuard,
+            final PhysicsAuthoringRuntime authoringRuntime,
+            final String identity,
+            final Object modelSource,
+            final Object model,
+            final String lineControllerGuid) {
         Objects.requireNonNull(lineControllerGuid, "lineControllerGuid");
         if (lineControllerGuid.isBlank()) {
             throw new IllegalArgumentException("lineControllerGuid must not be blank.");
@@ -1242,26 +1355,33 @@ final class NativeParameterControllerBridge implements AutoCloseable {
                         "Reversing direction requires a DIRECTION (line) parameter controller: " + lineControllerGuid);
             }
             final Object trackGuid = handles().paramCtrlMarkerTrackGuid().invoke(lineMarker);
-            final Object startPointGuid = handles().paramCtrlLineMarkerStartPointGuid().invoke(lineMarker);
-            final Object endPointGuid = handles().paramCtrlLineMarkerEndPointGuid().invoke(lineMarker);
-            final Object startPoint =
-                    startPointGuid == null ? null : handles().paramCtrlGroupSetPoint().invoke(groupSet, startPointGuid);
-            final Object endPoint =
-                    endPointGuid == null ? null : handles().paramCtrlGroupSetPoint().invoke(groupSet, endPointGuid);
+            final Object startPointGuid =
+                    handles().paramCtrlLineMarkerStartPointGuid().invoke(lineMarker);
+            final Object endPointGuid =
+                    handles().paramCtrlLineMarkerEndPointGuid().invoke(lineMarker);
+            final Object startPoint = startPointGuid == null
+                    ? null
+                    : handles().paramCtrlGroupSetPoint().invoke(groupSet, startPointGuid);
+            final Object endPoint = endPointGuid == null
+                    ? null
+                    : handles().paramCtrlGroupSetPoint().invoke(groupSet, endPointGuid);
             if (startPoint == null || endPoint == null) {
                 throw new IllegalStateException(
                         "Unable to resolve native start/end points for line direction reversal.");
             }
             final String name = stringOrEmpty(handles().paramCtrlMarkerName().invoke(lineMarker));
-            final boolean standAlone = Boolean.TRUE.equals(handles().paramCtrlMarkerStandAlone().invoke(lineMarker));
+            final boolean standAlone =
+                    Boolean.TRUE.equals(handles().paramCtrlMarkerStandAlone().invoke(lineMarker));
             final List<ParameterId> controlParams = readControlParamIds(resolver, lineMarker);
             final Optional<Color> pointColor = readPointColor(resolver, lineMarker);
             final boolean canSelectLock = supportsSelectLock(resolver);
             final Boolean selectLock = canSelectLock
-                    ? Boolean.valueOf(Boolean.TRUE.equals(handles().paramCtrlMarkerSelectLock().invoke(lineMarker)))
+                    ? Boolean.valueOf(Boolean.TRUE.equals(
+                            handles().paramCtrlMarkerSelectLock().invoke(lineMarker)))
                     : null;
             final Map<String, Double> weights = readGroupWeights(resolver, st.track());
-            final Object existingAssessor = handles().paramCtrlMarkerTargetAssessor().invoke(lineMarker);
+            final Object existingAssessor =
+                    handles().paramCtrlMarkerTargetAssessor().invoke(lineMarker);
             final ParameterControllerTargetTracking existingTracking =
                     readTargetTracking(resolver, existingAssessor, resolveMarkerWeight(weights, lineControllerGuid));
             final Object targetMarker = existingTracking == null
@@ -1289,7 +1409,9 @@ final class NativeParameterControllerBridge implements AutoCloseable {
                                 admitUndoIfPresent(
                                         resolver,
                                         edit,
-                                        handles().paramCtrlMarkerSetStandAlone().invoke(reversed, Boolean.valueOf(standAlone)),
+                                        handles()
+                                                .paramCtrlMarkerSetStandAlone()
+                                                .invoke(reversed, Boolean.valueOf(standAlone)),
                                         transactionLabel);
                                 reconcileControlParameters(resolver, edit, reversed, controlParams, transactionLabel);
                                 if (pointColor.isPresent()) {
@@ -1305,15 +1427,18 @@ final class NativeParameterControllerBridge implements AutoCloseable {
                                 if (selectLock != null) {
                                     handles().paramCtrlMarkerSetSelectLock().invoke(reversed, selectLock);
                                 }
-                                final String newGuid =
-                                        guidValue(resolver, handles().paramCtrlMarkerGuid().invoke(reversed));
+                                final String newGuid = guidValue(
+                                        resolver,
+                                        handles().paramCtrlMarkerGuid().invoke(reversed));
                                 if (targetMarker != null && existingTracking != null) {
                                     final Object assessor =
                                             buildTargetAssessor(resolver, reversed, targetMarker, existingTracking);
                                     admitUndoIfPresent(
                                             resolver,
                                             edit,
-                                            handles().paramCtrlMarkerSetTargetAssessor().invoke(reversed, assessor),
+                                            handles()
+                                                    .paramCtrlMarkerSetTargetAssessor()
+                                                    .invoke(reversed, assessor),
                                             transactionLabel);
                                     if (newGuid != null) {
                                         applyWeightAttribute(
@@ -1362,7 +1487,13 @@ final class NativeParameterControllerBridge implements AutoCloseable {
         return readCalculationOrderEntries(resolver, st.scene(), calcOrderSet);
     }
 
-    void setCalculationOrder(final EditorModelGuard modelGuard, final PhysicsAuthoringRuntime authoringRuntime, final String identity, final Object modelSource, final Object model, final List<ParameterControllers.CalculationOrderUpdate> order) {
+    void setCalculationOrder(
+            final EditorModelGuard modelGuard,
+            final PhysicsAuthoringRuntime authoringRuntime,
+            final String identity,
+            final Object modelSource,
+            final Object model,
+            final List<ParameterControllers.CalculationOrderUpdate> order) {
         Objects.requireNonNull(order, "order");
         final Set<String> seen = new HashSet<>();
         for (final ParameterControllers.CalculationOrderUpdate update : order) {
@@ -1379,7 +1510,8 @@ final class NativeParameterControllerBridge implements AutoCloseable {
         EditorHostThread.dispatch(CALC_ORDER_WRITE_LABEL, () -> {
             modelGuard.requireCurrent(identity, model);
             final SceneAndTrack st = requireModelSceneAndTrack(resolver, modelSource);
-            final Object calcOrderSet = handles().sceneSourceParamCtrlCalcOrderSet().invoke(st.scene());
+            final Object calcOrderSet =
+                    handles().sceneSourceParamCtrlCalcOrderSet().invoke(st.scene());
             if (calcOrderSet == null) {
                 throw new IllegalStateException("Editor ParamCtrlCalculationOrderSet is unavailable on the scene.");
             }
@@ -1391,9 +1523,11 @@ final class NativeParameterControllerBridge implements AutoCloseable {
             final Map<String, Object> byHeadGuid = new LinkedHashMap<>();
             for (final Object info : existingInfos) {
                 if (info == null) continue;
-                final Object group = handles().paramCtrlCalcGroupInfoGroupFromScene().invoke(info, st.scene());
-                final String headGuid =
-                        group == null ? null : guidValue(resolver, handles().paramCtrlGroupHeadGuid().invoke(group));
+                final Object group =
+                        handles().paramCtrlCalcGroupInfoGroupFromScene().invoke(info, st.scene());
+                final String headGuid = group == null
+                        ? null
+                        : guidValue(resolver, handles().paramCtrlGroupHeadGuid().invoke(group));
                 if (headGuid != null) {
                     byHeadGuid.put(headGuid, info);
                 }
@@ -1422,11 +1556,14 @@ final class NativeParameterControllerBridge implements AutoCloseable {
                             .subject(subjectId)
                             .refusalLabel(CALC_ORDER_REFUSAL_LABEL)
                             .admit((edit, transactionLabel) -> {
-                                final Object undo = handles().paramCtrlCalcOrderSetUndo().invoke(calcOrderSet);
+                                final Object undo =
+                                        handles().paramCtrlCalcOrderSetUndo().invoke(calcOrderSet);
                                 admitUndoIfPresent(resolver, edit, undo, transactionLabel);
                                 for (final ParameterControllers.CalculationOrderUpdate update : order) {
                                     final Object info = byHeadGuid.get(update.headControllerGuid());
-                                    handles().paramCtrlCalcGroupInfoSetEnabled().invoke(info, Boolean.valueOf(update.enabled()));
+                                    handles()
+                                            .paramCtrlCalcGroupInfoSetEnabled()
+                                            .invoke(info, Boolean.valueOf(update.enabled()));
                                 }
                                 final Object nativeList = resolver.construct(ALIAS_C_ARRAY_LIST_CREATE, reordered);
                                 handles().paramCtrlCalcOrderSetSetList().invoke(calcOrderSet, nativeList);
@@ -1456,7 +1593,13 @@ final class NativeParameterControllerBridge implements AutoCloseable {
         });
     }
 
-    ParameterControllers.PreviewBakeResult previewBake(final EditorModelGuard modelGuard, final EditorAuthoringTransactionCoordinator authoringCoordinator, final PhysicsAuthoringRuntime authoringRuntime, final String identity, final Object modelSource, final Object model) {
+    ParameterControllers.PreviewBakeResult previewBake(
+            final EditorModelGuard modelGuard,
+            final EditorAuthoringTransactionCoordinator authoringCoordinator,
+            final PhysicsAuthoringRuntime authoringRuntime,
+            final String identity,
+            final Object modelSource,
+            final Object model) {
         if (!resolver.authorizesFeature(
                 dev.turboism.mapping.verification.selector.EditorParameterControllerWriteSelectorContract
                         .ADAPTER_SLICE_ID,
@@ -1480,16 +1623,19 @@ final class NativeParameterControllerBridge implements AutoCloseable {
                     AnimationBakingBridge.enterBakeSession(st.scene(), AnimationBakingBridge.BakeKind.SCENE_BAKE);
             final ParameterControllers.PreviewBakeResult result;
             try {
-                final Object rawCalcGroups = handles().paramCtrlBakeUtilsBakeGroups().invoke(bakeUtils, st.scene());
+                final Object rawCalcGroups =
+                        handles().paramCtrlBakeUtilsBakeGroups().invoke(bakeUtils, st.scene());
                 final List<Object> groups = new ArrayList<>();
                 final List<String> headGuids = new ArrayList<>();
                 if (rawCalcGroups instanceof List<?> calcGroups) {
                     for (final Object info : calcGroups) {
                         if (info == null) continue;
-                        final Object group = handles().paramCtrlCalcGroupInfoGroupFromScene().invoke(info, st.scene());
+                        final Object group =
+                                handles().paramCtrlCalcGroupInfoGroupFromScene().invoke(info, st.scene());
                         if (group == null) continue;
                         groups.add(group);
-                        final String headGuid = guidValue(resolver, handles().paramCtrlGroupHeadGuid().invoke(group));
+                        final String headGuid = guidValue(
+                                resolver, handles().paramCtrlGroupHeadGuid().invoke(group));
                         if (headGuid != null) {
                             headGuids.add(headGuid);
                         }
@@ -1520,7 +1666,8 @@ final class NativeParameterControllerBridge implements AutoCloseable {
             final String transactionLabel) {
         final Object groupEffect = handles().paramCtrlTrackSourceGroupEffect().invoke(track);
         if (groupEffect != null) {
-            final Object attrUndo = handles().paramCtrlGroupEffectRemoveMarkerAttrs().invoke(groupEffect, marker);
+            final Object attrUndo =
+                    handles().paramCtrlGroupEffectRemoveMarkerAttrs().invoke(groupEffect, marker);
             admitUndoIfPresent(resolver, edit, attrUndo, transactionLabel);
         }
         final Object markerUndo = handles().paramCtrlGroupSetRemoveMarker().invoke(groupSet, marker);
@@ -1536,9 +1683,11 @@ final class NativeParameterControllerBridge implements AutoCloseable {
             final String transactionLabel) {
         final Object markerUndo = handles().paramCtrlGroupSetAddMarker().invoke(groupSet, marker);
         admitUndoIfPresent(resolver, edit, markerUndo, transactionLabel);
-        final Object groupEffect = handles().paramCtrlTrackSourceOrAddGroupEffect().invoke(track);
+        final Object groupEffect =
+                handles().paramCtrlTrackSourceOrAddGroupEffect().invoke(track);
         if (groupEffect != null) {
-            final Object attrUndo = handles().paramCtrlGroupEffectAddMarkerAttrs().invoke(groupEffect, marker);
+            final Object attrUndo =
+                    handles().paramCtrlGroupEffectAddMarkerAttrs().invoke(groupEffect, marker);
             admitUndoIfPresent(resolver, edit, attrUndo, transactionLabel);
         }
     }
@@ -1566,18 +1715,23 @@ final class NativeParameterControllerBridge implements AutoCloseable {
         final List<ParameterControllers.CalculationOrderEntry> entries = new ArrayList<>(infos.size());
         for (final Object info : infos) {
             if (info == null) continue;
-            final String trackGuid = guidValue(resolver, handles().paramCtrlCalcGroupInfoTrackGuid().invoke(info));
-            final boolean enabled = Boolean.TRUE.equals(handles().paramCtrlCalcGroupInfoEnabled().invoke(info));
-            final Object group = handles().paramCtrlCalcGroupInfoGroupFromScene().invoke(info, scene);
+            final String trackGuid = guidValue(
+                    resolver, handles().paramCtrlCalcGroupInfoTrackGuid().invoke(info));
+            final boolean enabled = Boolean.TRUE.equals(
+                    handles().paramCtrlCalcGroupInfoEnabled().invoke(info));
+            final Object group =
+                    handles().paramCtrlCalcGroupInfoGroupFromScene().invoke(info, scene);
             if (group == null) continue;
-            final String headGuid = guidValue(resolver, handles().paramCtrlGroupHeadGuid().invoke(group));
+            final String headGuid =
+                    guidValue(resolver, handles().paramCtrlGroupHeadGuid().invoke(group));
             if (trackGuid == null || headGuid == null) continue;
             final List<String> controllerGuids = new ArrayList<>();
             final Object rawMarkers = handles().paramCtrlGroupMarkers().invoke(group);
             if (rawMarkers instanceof List<?> markers) {
                 for (final Object marker : markers) {
                     if (marker == null) continue;
-                    final String guid = guidValue(resolver, handles().paramCtrlMarkerGuid().invoke(marker));
+                    final String guid =
+                            guidValue(resolver, handles().paramCtrlMarkerGuid().invoke(marker));
                     if (guid != null) {
                         controllerGuids.add(guid);
                     }
@@ -1664,12 +1818,13 @@ final class NativeParameterControllerBridge implements AutoCloseable {
         if (assessor == null) {
             return null;
         }
-        final String targetGuid = guidValue(resolver, handles().paramCtrlTargetAssessorTargetMarkerGuid().invoke(assessor));
+        final String targetGuid = guidValue(
+                resolver, handles().paramCtrlTargetAssessorTargetMarkerGuid().invoke(assessor));
         if (targetGuid == null) {
             return null;
         }
-        final String targetTrackGuid =
-                guidValue(resolver, handles().paramCtrlTargetAssessorTargetTrackGuid().invoke(assessor));
+        final String targetTrackGuid = guidValue(
+                resolver, handles().paramCtrlTargetAssessorTargetTrackGuid().invoke(assessor));
         final ParameterControllerAssessorMode mode;
         final boolean enablePreStartContact;
         final boolean enablePostEndContact;
@@ -1683,12 +1838,16 @@ final class NativeParameterControllerBridge implements AutoCloseable {
             enablePostEndContact = false;
         } else if (handles().paramCtrlAimAssessorClass().isInstance(assessor)) {
             mode = ParameterControllerAssessorMode.AIM;
-            enablePreStartContact = Boolean.TRUE.equals(handles().paramCtrlAimAssessorEnablePreStartContact().invoke(assessor));
-            enablePostEndContact = Boolean.TRUE.equals(handles().paramCtrlAimAssessorEnablePostEndContact().invoke(assessor));
+            enablePreStartContact = Boolean.TRUE.equals(
+                    handles().paramCtrlAimAssessorEnablePreStartContact().invoke(assessor));
+            enablePostEndContact = Boolean.TRUE.equals(
+                    handles().paramCtrlAimAssessorEnablePostEndContact().invoke(assessor));
         } else if (handles().paramCtrlAreaAssessorClass().isInstance(assessor)) {
             mode = ParameterControllerAssessorMode.AREA_POSITION;
-            enablePreStartContact = Boolean.TRUE.equals(handles().paramCtrlAreaAssessorEnablePreStartContact().invoke(assessor));
-            enablePostEndContact = Boolean.TRUE.equals(handles().paramCtrlAreaAssessorEnablePostEndContact().invoke(assessor));
+            enablePreStartContact = Boolean.TRUE.equals(
+                    handles().paramCtrlAreaAssessorEnablePreStartContact().invoke(assessor));
+            enablePostEndContact = Boolean.TRUE.equals(
+                    handles().paramCtrlAreaAssessorEnablePostEndContact().invoke(assessor));
         } else {
             mode = null;
             enablePreStartContact = false;
@@ -1748,14 +1907,22 @@ final class NativeParameterControllerBridge implements AutoCloseable {
             case DIRECTION -> resolver.construct(ALIAS_PC_DIRECTION_ASSESSOR_CREATE, ownerMarker, targetMarker);
             case AIM -> {
                 final Object assessor = resolver.construct(ALIAS_PC_AIM_ASSESSOR_CREATE, ownerMarker, targetMarker);
-                handles().paramCtrlAimAssessorSetEnablePreStartContact().invoke(assessor, Boolean.valueOf(tracking.enablePreStartContact()));
-                handles().paramCtrlAimAssessorSetEnablePostEndContact().invoke(assessor, Boolean.valueOf(tracking.enablePostEndContact()));
+                handles()
+                        .paramCtrlAimAssessorSetEnablePreStartContact()
+                        .invoke(assessor, Boolean.valueOf(tracking.enablePreStartContact()));
+                handles()
+                        .paramCtrlAimAssessorSetEnablePostEndContact()
+                        .invoke(assessor, Boolean.valueOf(tracking.enablePostEndContact()));
                 yield assessor;
             }
             case AREA_POSITION -> {
                 final Object assessor = resolver.construct(ALIAS_PC_AREA_ASSESSOR_CREATE, ownerMarker, targetMarker);
-                handles().paramCtrlAreaAssessorSetEnablePreStartContact().invoke(assessor, Boolean.valueOf(tracking.enablePreStartContact()));
-                handles().paramCtrlAreaAssessorSetEnablePostEndContact().invoke(assessor, Boolean.valueOf(tracking.enablePostEndContact()));
+                handles()
+                        .paramCtrlAreaAssessorSetEnablePreStartContact()
+                        .invoke(assessor, Boolean.valueOf(tracking.enablePreStartContact()));
+                handles()
+                        .paramCtrlAreaAssessorSetEnablePostEndContact()
+                        .invoke(assessor, Boolean.valueOf(tracking.enablePostEndContact()));
                 yield assessor;
             }
         };
@@ -1767,7 +1934,8 @@ final class NativeParameterControllerBridge implements AutoCloseable {
         if (currentTrack != null) {
             tracks.add(currentTrack);
         }
-        final Object rootTrack = scene == null ? null : handles().sceneSourceRootTrack().invoke(scene);
+        final Object rootTrack =
+                scene == null ? null : handles().sceneSourceRootTrack().invoke(scene);
         collectParamCtrlTracksRecursive(resolver, rootTrack, tracks);
         return tracks;
     }
@@ -1820,11 +1988,12 @@ final class NativeParameterControllerBridge implements AutoCloseable {
                 throw new NoSuchElementException(
                         "Target parameter controller track not found in scene: " + explicitTargetTrackGuid);
             }
-            final Object candidateGroupSet = handles().paramCtrlTrackSourceGroupSet().invoke(matchedTrack);
-            final Object found =
-                    candidateGroupSet == null || !handles().paramCtrlGroupSetClass().isInstance(candidateGroupSet)
-                            ? null
-                            : findMarkerByGuid(resolver, candidateGroupSet, targetMarkerGuid);
+            final Object candidateGroupSet =
+                    handles().paramCtrlTrackSourceGroupSet().invoke(matchedTrack);
+            final Object found = candidateGroupSet == null
+                            || !handles().paramCtrlGroupSetClass().isInstance(candidateGroupSet)
+                    ? null
+                    : findMarkerByGuid(resolver, candidateGroupSet, targetMarkerGuid);
             if (found == null) {
                 throw new NoSuchElementException("Target parameter controller marker not found on track '"
                         + explicitTargetTrackGuid
@@ -1836,7 +2005,8 @@ final class NativeParameterControllerBridge implements AutoCloseable {
 
         final List<Object> matches = new ArrayList<>();
         for (final Object candidateTrack : tracks) {
-            final Object candidateGroupSet = handles().paramCtrlTrackSourceGroupSet().invoke(candidateTrack);
+            final Object candidateGroupSet =
+                    handles().paramCtrlTrackSourceGroupSet().invoke(candidateTrack);
             if (candidateGroupSet == null || !handles().paramCtrlGroupSetClass().isInstance(candidateGroupSet)) {
                 continue;
             }
@@ -1886,14 +2056,16 @@ final class NativeParameterControllerBridge implements AutoCloseable {
         for (final String existing : currentIds) {
             if (!desiredIds.contains(existing)) {
                 final Object nativeId = resolver.construct(ALIAS_PARAMETER_ID_CREATE, existing);
-                final Object undo = handles().paramCtrlMarkerAddOrRemoveControlParam().invoke(marker, nativeId, Boolean.FALSE);
+                final Object undo =
+                        handles().paramCtrlMarkerAddOrRemoveControlParam().invoke(marker, nativeId, Boolean.FALSE);
                 admitUndoIfPresent(resolver, edit, undo, transactionLabel);
             }
         }
         for (final ParameterId id : desired) {
             if (!currentIds.contains(id.value())) {
                 final Object nativeId = resolver.construct(ALIAS_PARAMETER_ID_CREATE, id.value());
-                final Object undo = handles().paramCtrlMarkerAddOrRemoveControlParam().invoke(marker, nativeId, Boolean.TRUE);
+                final Object undo =
+                        handles().paramCtrlMarkerAddOrRemoveControlParam().invoke(marker, nativeId, Boolean.TRUE);
                 admitUndoIfPresent(resolver, edit, undo, transactionLabel);
             }
         }
@@ -1966,8 +2138,7 @@ final class NativeParameterControllerBridge implements AutoCloseable {
         return requireModelSceneAndTrack(resolver, modelSource).track();
     }
 
-    private SceneAndTrack requireModelSceneAndTrack(
-            final VerifiedMemberResolver resolver, final Object modelSource) {
+    private SceneAndTrack requireModelSceneAndTrack(final VerifiedMemberResolver resolver, final Object modelSource) {
         final SceneAndTrack st = findModelSceneAndTrack(resolver, modelSource);
         if (st == null) {
             throw new IllegalStateException(
@@ -1989,10 +2160,10 @@ final class NativeParameterControllerBridge implements AutoCloseable {
         return st == null ? null : st.track();
     }
 
-    private SceneAndTrack findModelSceneAndTrack(
-            final VerifiedMemberResolver resolver, final Object modelSource) {
+    private SceneAndTrack findModelSceneAndTrack(final VerifiedMemberResolver resolver, final Object modelSource) {
         final Object app = handles().appControllerInstance().invokeStatic();
-        final Object project = app == null ? null : handles().appControllerCurrentProject().invoke(app);
+        final Object project =
+                app == null ? null : handles().appControllerCurrentProject().invoke(app);
         if (project == null || !handles().projectClass().isInstance(project)) {
             return null;
         }
@@ -2004,7 +2175,8 @@ final class NativeParameterControllerBridge implements AutoCloseable {
         for (final Object child : children) {
             if (child == null || !handles().animationFileContentClass().isInstance(child)) continue;
             final Object animation = handles().animationFileContentAnimation().invoke(child);
-            final Object rawScenes = animation == null ? null : handles().animationScenes().invoke(animation);
+            final Object rawScenes =
+                    animation == null ? null : handles().animationScenes().invoke(animation);
             if (!(rawScenes instanceof List<?> scenes)) continue;
             for (final Object scene : scenes) {
                 if (scene == null) continue;
@@ -2028,20 +2200,23 @@ final class NativeParameterControllerBridge implements AutoCloseable {
         if (track == null) {
             return null;
         }
-        if (handles().trackModelClass().isInstance(track) && handles().paramCtrlTrackSourceClass().isInstance(track)) {
+        if (handles().trackModelClass().isInstance(track)
+                && handles().paramCtrlTrackSourceClass().isInstance(track)) {
             final Object linkedModel = handles().trackModelModel().invoke(track);
             if (linkedModel == modelSource) {
                 return track;
             }
             if (linkedModel != null && modelGuid != null) {
-                final String linkedGuid = guidValue(resolver, handles().modelSourceGuid().invoke(linkedModel));
+                final String linkedGuid =
+                        guidValue(resolver, handles().modelSourceGuid().invoke(linkedModel));
                 if (modelGuid.equals(linkedGuid)) {
                     return track;
                 }
             }
             // Also check resource-ref file path fallback when model source is unloaded.
             final Object resourceRef = handles().trackModelResourceRef().invoke(track);
-            final Object srcFile = resourceRef == null ? null : handles().resourceFileSrcFile().invoke(resourceRef);
+            final Object srcFile =
+                    resourceRef == null ? null : handles().resourceFileSrcFile().invoke(resourceRef);
             final Object modelFile = handles().fileContentFile().invoke(modelSource);
             if (srcFile != null && Objects.equals(srcFile, modelFile)) {
                 return track;
@@ -2069,7 +2244,8 @@ final class NativeParameterControllerBridge implements AutoCloseable {
         }
         for (final Object marker : markers) {
             if (marker == null || !handles().paramCtrlMarkerClass().isInstance(marker)) continue;
-            final String guid = guidValue(resolver, handles().paramCtrlMarkerGuid().invoke(marker));
+            final String guid =
+                    guidValue(resolver, handles().paramCtrlMarkerGuid().invoke(marker));
             if (markerGuid.equals(guid)) {
                 return marker;
             }
@@ -2085,7 +2261,8 @@ final class NativeParameterControllerBridge implements AutoCloseable {
         }
         for (final Object point : points) {
             if (point == null) continue;
-            final String guid = guidValue(resolver, handles().paramCtrlPointGuid().invoke(point));
+            final String guid =
+                    guidValue(resolver, handles().paramCtrlPointGuid().invoke(point));
             if (pointGuid.equals(guid)) {
                 return point;
             }
@@ -2114,18 +2291,22 @@ final class NativeParameterControllerBridge implements AutoCloseable {
         if (guid == null) {
             return null;
         }
-        final boolean canUseEffector = Boolean.TRUE.equals(handles().paramCtrlPointCanUseEffector().invoke(point));
+        final boolean canUseEffector =
+                Boolean.TRUE.equals(handles().paramCtrlPointCanUseEffector().invoke(point));
         if (handles().artMeshParamCtrlPointClass().isInstance(point)) {
-            final String drawableId = idValue(resolver, handles().artMeshParamCtrlPointOwnerArtMeshId().invoke(point));
+            final String drawableId = idValue(
+                    resolver, handles().artMeshParamCtrlPointOwnerArtMeshId().invoke(point));
             final Object rawTriangle = handles().artMeshParamCtrlPointTriangle().invoke(point);
             final ParameterControllerTrianglePoint triangle =
                     rawTriangle == null ? null : readTriangle(resolver, rawTriangle);
-            final Point2 recovery = readPoint2(resolver, handles().artMeshParamCtrlPointRecoveryPoint().invoke(point));
+            final Point2 recovery = readPoint2(
+                    resolver, handles().artMeshParamCtrlPointRecoveryPoint().invoke(point));
             return new ParameterControllerPoint(
                     guid, ParameterControllerPointKind.ART_MESH, canUseEffector, drawableId, triangle, recovery);
         }
         if (handles().instantDragEditPointClass().isInstance(point)) {
-            final Point2 canvasPos = readPoint2(resolver, handles().instantDragEditPointCanvasPos().invoke(point));
+            final Point2 canvasPos = readPoint2(
+                    resolver, handles().instantDragEditPointCanvasPos().invoke(point));
             return new ParameterControllerPoint(
                     guid, ParameterControllerPointKind.INSTANT_DRAG, canUseEffector, null, null, canvasPos);
         }
@@ -2164,8 +2345,7 @@ final class NativeParameterControllerBridge implements AutoCloseable {
                 Double.valueOf(triangle.weight3()));
     }
 
-    private Object createHostPoint(
-            final VerifiedMemberResolver resolver, final ParameterControllers.PointSpec spec) {
+    private Object createHostPoint(final VerifiedMemberResolver resolver, final ParameterControllers.PointSpec spec) {
         if (spec.kind() == ParameterControllerPointKind.ART_MESH) {
             final Object point = resolver.construct(ALIAS_ART_MESH_POINT_CREATE);
             applyPointSpecToHostPoint(resolver, point, spec);
@@ -2185,16 +2365,27 @@ final class NativeParameterControllerBridge implements AutoCloseable {
             handles().artMeshParamCtrlPointSetOwnerArtMeshId().invoke(point, drawableIdObj);
             handles().artMeshParamCtrlPointSetTriangle().invoke(point, createHostTriangle(resolver, spec.triangle()));
             if (spec.canvasPosition() != null) {
-                final Object recovery = handles().artMeshParamCtrlPointRecoveryPoint().invoke(point);
+                final Object recovery =
+                        handles().artMeshParamCtrlPointRecoveryPoint().invoke(point);
                 if (recovery != null) {
-                    handles().vector2Set().invoke(recovery, Float.valueOf(spec.canvasPosition().x()), Float.valueOf(spec.canvasPosition().y()));
+                    handles()
+                            .vector2Set()
+                            .invoke(
+                                    recovery,
+                                    Float.valueOf(spec.canvasPosition().x()),
+                                    Float.valueOf(spec.canvasPosition().y()));
                 }
             }
             return;
         }
         final Object canvasPos = handles().instantDragEditPointCanvasPos().invoke(point);
         if (canvasPos != null) {
-            handles().vector2Set().invoke(canvasPos, Float.valueOf(spec.canvasPosition().x()), Float.valueOf(spec.canvasPosition().y()));
+            handles()
+                    .vector2Set()
+                    .invoke(
+                            canvasPos,
+                            Float.valueOf(spec.canvasPosition().x()),
+                            Float.valueOf(spec.canvasPosition().y()));
         }
     }
 

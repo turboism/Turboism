@@ -159,10 +159,12 @@ final class EditorObjectHierarchyEditCallSites implements AutoCloseable {
         this.bundle = bundle;
         this.modelSourceRootPart = bundle.bindOptional("cubism.editor-model.model-source.root-part");
         this.partSourceClass = bundle.bindClassOptional("cubism.editor-model.part-source.class");
-        this.parameterControllableSourceSetLocalName = bundle.bindOptional("cubism.editor-model.parameter-controllable-source.set-local-name");
+        this.parameterControllableSourceSetLocalName =
+                bundle.bindOptional("cubism.editor-model.parameter-controllable-source.set-local-name");
         this.glueSourceClass = bundle.bindClassOptional("cubism.editor-model.glue-source.class");
         this.glueSourceSetLocalName = bundle.bindOptional("cubism.editor-model.glue-source.set-local-name");
-        this.parameterControllableSourceHandler = bundle.bindOptional("cubism.editor-model.parameter-controllable-source.handler");
+        this.parameterControllableSourceHandler =
+                bundle.bindOptional("cubism.editor-model.parameter-controllable-source.handler");
         this.partHandlerClass = bundle.bindClassOptional("cubism.editor-model.part-handler.class");
         this.modelSourceAllObjects = bundle.bindOptional("cubism.editor-model.model-source.all-objects");
         this.modelSourceParts = bundle.bindOptional("cubism.editor-model.model-source.parts");
@@ -174,20 +176,26 @@ final class EditorObjectHierarchyEditCallSites implements AutoCloseable {
         this.drawableFormSetDrawOrder = bundle.bindOptional("cubism.editor-model.drawable-form.set-draw-order");
         this.drawableFormSetOpacity = bundle.bindOptional("cubism.editor-model.drawable-form.set-opacity");
         this.textureInputExtensionClass = bundle.bindClassOptional("cubism.editor-model.texture-input-extension.class");
-        this.textureInputExtensionAddInput = bundle.bindOptional("cubism.editor-model.texture-input-extension.add-input");
-        this.textureInputExtensionSetCurrentInput = bundle.bindOptional("cubism.editor-model.texture-input-extension.set-current-input");
-        this.parameterControllableSourceAddExtension = bundle.bindOptional("cubism.editor-model.parameter-controllable-source.add-extension");
+        this.textureInputExtensionAddInput =
+                bundle.bindOptional("cubism.editor-model.texture-input-extension.add-input");
+        this.textureInputExtensionSetCurrentInput =
+                bundle.bindOptional("cubism.editor-model.texture-input-extension.set-current-input");
+        this.parameterControllableSourceAddExtension =
+                bundle.bindOptional("cubism.editor-model.parameter-controllable-source.add-extension");
         this.textureStateModelImage = bundle.bindStaticFieldOptional("cubism.editor-model.texture-state.model-image");
         this.appControllerInstance = bundle.bindStaticOptional("cubism.editor-model.app-controller.instance");
         this.modelSourceUpdateInstances = bundle.bindOptional("cubism.editor-model.model-source.update-instances");
         this.partHandlerAddPartChild = bundle.bindOptional("cubism.editor-model.part-handler.add-part-child");
         this.undoAddListener = bundle.bindOptional("cubism.editor-model.undo.add-listener");
         this.cachedImageParamDefault = bundle.bindOptional("cubism.editor-model.cached-image-param.default");
-        this.cachedImageParamCompanion = bundle.bindStaticFieldOptional("cubism.editor-model.cached-image-param.companion");
-        this.textureInputModelImageCachedImage = bundle.bindOptional("cubism.editor-model.texture-input-model-image.cached-image");
+        this.cachedImageParamCompanion =
+                bundle.bindStaticFieldOptional("cubism.editor-model.cached-image-param.companion");
+        this.textureInputModelImageCachedImage =
+                bundle.bindOptional("cubism.editor-model.texture-input-model-image.cached-image");
         this.cachedImageTexture = bundle.bindOptional("cubism.editor-model.cached-image.texture");
         this.artMeshSourceSetTexture = bundle.bindOptional("cubism.editor-model.art-mesh-source.set-texture");
-        this.artMeshSourceSetTextureState = bundle.bindOptional("cubism.editor-model.art-mesh-source.set-texture-state");
+        this.artMeshSourceSetTextureState =
+                bundle.bindOptional("cubism.editor-model.art-mesh-source.set-texture-state");
         this.undoExecuteUndo = bundle.bindOptional("cubism.editor-model.undo.execute-undo");
         this.modelSourceCanvas = bundle.bindOptional("cubism.editor-model.model-source.canvas");
         this.imageCanvasWidth = bundle.bindOptional("cubism.editor-model.image-canvas.width");
@@ -195,13 +203,17 @@ final class EditorObjectHierarchyEditCallSites implements AutoCloseable {
         this.textureManagerAllModelImages = bundle.bindOptional("cubism.editor-model.texture-manager.all-model-images");
         this.modelImageClass = bundle.bindClassOptional("cubism.editor-model.model-image.class");
         this.modelImageGuid = bundle.bindOptional("cubism.editor-model.model-image.guid");
-        this.textureManagerModelImageGroups = bundle.bindOptional("cubism.editor-model.texture-manager.model-image-groups");
+        this.textureManagerModelImageGroups =
+                bundle.bindOptional("cubism.editor-model.texture-manager.model-image-groups");
         this.modelImageGroupGroupName = bundle.bindOptional("cubism.editor-model.model-image-group.group-name");
         this.imageColorTypeIntArgb = bundle.bindStaticFieldOptional("cubism.editor-model.image-color-type.int-argb");
         this.imageResourceImage = bundle.bindOptional("cubism.editor-model.image-resource.image");
-        this.modelImageFilterEnvCompanion = bundle.bindStaticFieldOptional("cubism.editor-model.model-image-filter-env.companion");
-        this.modelImageFilterEnvOutputImage = bundle.bindOptional("cubism.editor-model.model-image-filter-env.output-image");
-        this.modelImageFilterEnvOutputTransform = bundle.bindOptional("cubism.editor-model.model-image-filter-env.output-transform");
+        this.modelImageFilterEnvCompanion =
+                bundle.bindStaticFieldOptional("cubism.editor-model.model-image-filter-env.companion");
+        this.modelImageFilterEnvOutputImage =
+                bundle.bindOptional("cubism.editor-model.model-image-filter-env.output-image");
+        this.modelImageFilterEnvOutputTransform =
+                bundle.bindOptional("cubism.editor-model.model-image-filter-env.output-transform");
         this.modelImageInputFilter = bundle.bindOptional("cubism.editor-model.model-image.input-filter");
         this.filterValueId = bundle.bindOptional("cubism.editor-model.filter-value.id");
         this.filterSetAddFilter = bundle.bindOptional("cubism.editor-model.filter-set.add-filter");
@@ -213,10 +225,14 @@ final class EditorObjectHierarchyEditCallSites implements AutoCloseable {
         this.guidValue = bundle.bindOptional("cubism.editor-model.guid.value");
         this.artPathSourceClass = bundle.bindClassOptional("cubism.editor-model.art-path-source.class");
         this.artPathSourceSetBrushGuid = bundle.bindOptional("cubism.editor-model.art-path-source.set-brush-guid");
-        this.artPathLineAlgorithmValueOf = bundle.bindStaticOptional("cubism.editor-model.art-path-line-algorithm.value-of");
-        this.artPathSourceSetLineAlgorithm = bundle.bindOptional("cubism.editor-model.art-path-source.set-line-algorithm");
-        this.artPathLineAlignmentValueOf = bundle.bindStaticOptional("cubism.editor-model.art-path-line-alignment.value-of");
-        this.artPathSourceSetLineAlignment = bundle.bindOptional("cubism.editor-model.art-path-source.set-line-alignment");
+        this.artPathLineAlgorithmValueOf =
+                bundle.bindStaticOptional("cubism.editor-model.art-path-line-algorithm.value-of");
+        this.artPathSourceSetLineAlgorithm =
+                bundle.bindOptional("cubism.editor-model.art-path-source.set-line-algorithm");
+        this.artPathLineAlignmentValueOf =
+                bundle.bindStaticOptional("cubism.editor-model.art-path-line-alignment.value-of");
+        this.artPathSourceSetLineAlignment =
+                bundle.bindOptional("cubism.editor-model.art-path-source.set-line-alignment");
         this.coordTypeCanvas = bundle.bindStaticOptional("cubism.editor-model.coord-type.canvas");
         this.artMeshSourceGuid = bundle.bindOptional("cubism.editor-model.art-mesh-source.guid");
         this.artPathPointCurvePosition = bundle.bindOptional("cubism.editor-model.art-path-point.curve-position");
@@ -234,10 +250,12 @@ final class EditorObjectHierarchyEditCallSites implements AutoCloseable {
         this.artPathSourceSetClosed = bundle.bindOptional("cubism.editor-model.art-path-source.set-closed");
         this.appControllerCurrentDocument = bundle.bindOptional("cubism.editor-model.app-controller.current-document");
         this.modelingDocumentSelector = bundle.bindOptional("cubism.editor-model.modeling-document.selector");
-        this.parameterControllableSourceSelection = bundle.bindOptional("cubism.editor-model.parameter-controllable-source.selection");
+        this.parameterControllableSourceSelection =
+                bundle.bindOptional("cubism.editor-model.parameter-controllable-source.selection");
         this.selectorReplaceSelected = bundle.bindOptional("cubism.editor-model.selector.replace-selected");
         this.selectorSelected = bundle.bindOptional("cubism.editor-model.selector.selected");
-        this.parameterControllableSourceGuid = bundle.bindOptional("cubism.editor-model.parameter-controllable-source.guid");
+        this.parameterControllableSourceGuid =
+                bundle.bindOptional("cubism.editor-model.parameter-controllable-source.guid");
         this.updateManagerSetSelection = bundle.bindOptional("cubism.editor-model.update-manager.set-selection");
         this.appControllerUpdateManager = bundle.bindOptional("cubism.editor-model.app-controller.update-manager");
         this.artMeshSourceSetPositions = bundle.bindOptional("cubism.editor-model.art-mesh-source.set-positions");
@@ -260,30 +278,40 @@ final class EditorObjectHierarchyEditCallSites implements AutoCloseable {
         this.rotationFormSetReflectX = bundle.bindOptional("cubism.editor-model.rotation-form.set-reflect-x");
         this.rotationFormSetReflectY = bundle.bindOptional("cubism.editor-model.rotation-form.set-reflect-y");
         this.formSetGuid = bundle.bindOptional("cubism.editor-model.form.set-guid");
-        this.keyformGridSourceImportCubism21 = bundle.bindOptional("cubism.editor-model.keyform-grid-source.import-cubism21");
-        this.parameterControllableSourceSetKeyformGridSource = bundle.bindOptional("cubism.editor-model.parameter-controllable-source.set-keyform-grid-source");
+        this.keyformGridSourceImportCubism21 =
+                bundle.bindOptional("cubism.editor-model.keyform-grid-source.import-cubism21");
+        this.parameterControllableSourceSetKeyformGridSource =
+                bundle.bindOptional("cubism.editor-model.parameter-controllable-source.set-keyform-grid-source");
         this.warpSourceClass = bundle.bindClassOptional("cubism.editor-model.warp-source.class");
-        this.parameterControllableSourceSetTargetDeformerGuid = bundle.bindOptional("cubism.editor-model.parameter-controllable-source.set-target-deformer-guid");
+        this.parameterControllableSourceSetTargetDeformerGuid =
+                bundle.bindOptional("cubism.editor-model.parameter-controllable-source.set-target-deformer-guid");
         this.rotationSourceClass = bundle.bindClassOptional("cubism.editor-model.rotation-source.class");
         this.partSourceAddChild = bundle.bindOptional("cubism.editor-model.part-source.add-child");
         this.appControllerCommandDelete = bundle.bindOptional("cubism.editor-model.app-controller.command-delete");
-        this.appControllerCommandDeleteDeformerAndSetParam = bundle.bindOptional("cubism.editor-model.app-controller.command-delete-deformer-and-set-param");
+        this.appControllerCommandDeleteDeformerAndSetParam =
+                bundle.bindOptional("cubism.editor-model.app-controller.command-delete-deformer-and-set-param");
         this.modelSourceAllDeformers = bundle.bindOptional("cubism.editor-model.model-source.all-deformers");
         this.modelingDocumentModelSource = bundle.bindOptional("cubism.editor-model.modeling-document.model-source");
         this.modelSourceCurrentInstance = bundle.bindOptional("cubism.editor-model.model-source.current-instance");
-        this.parameterControllableSourceLocalName = bundle.bindOptional("cubism.editor-model.parameter-controllable-source.local-name");
-        this.parameterControllableSourceTargetDeformerSource = bundle.bindOptional("cubism.editor-model.parameter-controllable-source.target-deformer-source");
+        this.parameterControllableSourceLocalName =
+                bundle.bindOptional("cubism.editor-model.parameter-controllable-source.local-name");
+        this.parameterControllableSourceTargetDeformerSource =
+                bundle.bindOptional("cubism.editor-model.parameter-controllable-source.target-deformer-source");
         this.partSourceParent = bundle.bindOptional("cubism.editor-model.part-source.parent");
-        this.parameterControllableSourceAllParentDeformers = bundle.bindOptional("cubism.editor-model.parameter-controllable-source.all-parent-deformers");
+        this.parameterControllableSourceAllParentDeformers =
+                bundle.bindOptional("cubism.editor-model.parameter-controllable-source.all-parent-deformers");
         this.partSourceHandler = bundle.bindOptional("cubism.editor-model.part-source.handler");
-        this.parameterControllableHandlerClass = bundle.bindClassOptional("cubism.editor-model.parameter-controllable-handler.class");
-        this.parameterControllableHandlerCreateUndoForAllEdit = bundle.bindOptional("cubism.editor-model.parameter-controllable-handler.create-undo-for-all-edit");
+        this.parameterControllableHandlerClass =
+                bundle.bindClassOptional("cubism.editor-model.parameter-controllable-handler.class");
+        this.parameterControllableHandlerCreateUndoForAllEdit =
+                bundle.bindOptional("cubism.editor-model.parameter-controllable-handler.create-undo-for-all-edit");
         this.modelSourceHandler = bundle.bindOptional("cubism.editor-model.model-source.handler");
         this.modelHandlerAddSourceUndo = bundle.bindOptional("cubism.editor-model.model-handler.add-source-undo");
         this.undoAdd = bundle.bindOptional("cubism.editor-model.undo.add");
         this.appControllerCompletePack = bundle.bindOptional("cubism.editor-model.app-controller.complete-pack");
         this.completePackRepaintCanvas = bundle.bindOptional("cubism.editor-model.complete-pack.repaint-canvas");
-        this.parameterControllableSourceId = bundle.bindOptional("cubism.editor-model.parameter-controllable-source.id");
+        this.parameterControllableSourceId =
+                bundle.bindOptional("cubism.editor-model.parameter-controllable-source.id");
         this.idValue = bundle.bindOptional("cubism.editor-model.id.value");
         this.artPathSourceKeyforms = bundle.bindOptional("cubism.editor-model.art-path-source.keyforms");
         this.partSourceKeyforms = bundle.bindOptional("cubism.editor-model.part-source.keyforms");
@@ -294,8 +322,10 @@ final class EditorObjectHierarchyEditCallSites implements AutoCloseable {
         this.modelSourceAllArtMeshes = bundle.bindOptional("cubism.editor-model.model-source.all-art-meshes");
         this.modelSourceAllArtPaths = bundle.bindOptional("cubism.editor-model.model-source.all-art-paths");
         this.modelSourceAllGlues = bundle.bindOptional("cubism.editor-model.model-source.all-glues");
-        this.completePackUpdatePartPalette = bundle.bindOptional("cubism.editor-model.complete-pack.update-part-palette");
-        this.completePackUpdateDeformerPalette = bundle.bindOptional("cubism.editor-model.complete-pack.update-deformer-palette");
+        this.completePackUpdatePartPalette =
+                bundle.bindOptional("cubism.editor-model.complete-pack.update-part-palette");
+        this.completePackUpdateDeformerPalette =
+                bundle.bindOptional("cubism.editor-model.complete-pack.update-deformer-palette");
         this.partSourceSetId = bundle.bindOptional("cubism.editor-model.part-source.set-id");
         this.drawableSourceSetId = bundle.bindOptional("cubism.editor-model.drawable-source.set-id");
         this.deformerSourceSetId = bundle.bindOptional("cubism.editor-model.deformer-source.set-id");
@@ -315,7 +345,9 @@ final class EditorObjectHierarchyEditCallSites implements AutoCloseable {
     }
 
     VerifiedMethodCallSite parameterControllableSourceSetLocalName() {
-        return require(parameterControllableSourceSetLocalName, "cubism.editor-model.parameter-controllable-source.set-local-name");
+        return require(
+                parameterControllableSourceSetLocalName,
+                "cubism.editor-model.parameter-controllable-source.set-local-name");
     }
 
     VerifiedClassCheck glueSourceClass() {
@@ -379,11 +411,14 @@ final class EditorObjectHierarchyEditCallSites implements AutoCloseable {
     }
 
     VerifiedMethodCallSite textureInputExtensionSetCurrentInput() {
-        return require(textureInputExtensionSetCurrentInput, "cubism.editor-model.texture-input-extension.set-current-input");
+        return require(
+                textureInputExtensionSetCurrentInput, "cubism.editor-model.texture-input-extension.set-current-input");
     }
 
     VerifiedMethodCallSite parameterControllableSourceAddExtension() {
-        return require(parameterControllableSourceAddExtension, "cubism.editor-model.parameter-controllable-source.add-extension");
+        return require(
+                parameterControllableSourceAddExtension,
+                "cubism.editor-model.parameter-controllable-source.add-extension");
     }
 
     VerifiedFieldHandle textureStateModelImage() {
@@ -483,7 +518,8 @@ final class EditorObjectHierarchyEditCallSites implements AutoCloseable {
     }
 
     VerifiedMethodCallSite modelImageFilterEnvOutputTransform() {
-        return require(modelImageFilterEnvOutputTransform, "cubism.editor-model.model-image-filter-env.output-transform");
+        return require(
+                modelImageFilterEnvOutputTransform, "cubism.editor-model.model-image-filter-env.output-transform");
     }
 
     VerifiedMethodCallSite modelImageInputFilter() {
@@ -615,7 +651,8 @@ final class EditorObjectHierarchyEditCallSites implements AutoCloseable {
     }
 
     VerifiedMethodCallSite parameterControllableSourceSelection() {
-        return require(parameterControllableSourceSelection, "cubism.editor-model.parameter-controllable-source.selection");
+        return require(
+                parameterControllableSourceSelection, "cubism.editor-model.parameter-controllable-source.selection");
     }
 
     VerifiedMethodCallSite selectorReplaceSelected() {
@@ -723,7 +760,9 @@ final class EditorObjectHierarchyEditCallSites implements AutoCloseable {
     }
 
     VerifiedMethodCallSite parameterControllableSourceSetKeyformGridSource() {
-        return require(parameterControllableSourceSetKeyformGridSource, "cubism.editor-model.parameter-controllable-source.set-keyform-grid-source");
+        return require(
+                parameterControllableSourceSetKeyformGridSource,
+                "cubism.editor-model.parameter-controllable-source.set-keyform-grid-source");
     }
 
     VerifiedClassCheck warpSourceClass() {
@@ -731,7 +770,9 @@ final class EditorObjectHierarchyEditCallSites implements AutoCloseable {
     }
 
     VerifiedMethodCallSite parameterControllableSourceSetTargetDeformerGuid() {
-        return require(parameterControllableSourceSetTargetDeformerGuid, "cubism.editor-model.parameter-controllable-source.set-target-deformer-guid");
+        return require(
+                parameterControllableSourceSetTargetDeformerGuid,
+                "cubism.editor-model.parameter-controllable-source.set-target-deformer-guid");
     }
 
     VerifiedClassCheck rotationSourceClass() {
@@ -747,7 +788,9 @@ final class EditorObjectHierarchyEditCallSites implements AutoCloseable {
     }
 
     VerifiedMethodCallSite appControllerCommandDeleteDeformerAndSetParam() {
-        return require(appControllerCommandDeleteDeformerAndSetParam, "cubism.editor-model.app-controller.command-delete-deformer-and-set-param");
+        return require(
+                appControllerCommandDeleteDeformerAndSetParam,
+                "cubism.editor-model.app-controller.command-delete-deformer-and-set-param");
     }
 
     VerifiedMethodCallSite modelSourceAllDeformers() {
@@ -763,11 +806,14 @@ final class EditorObjectHierarchyEditCallSites implements AutoCloseable {
     }
 
     VerifiedMethodCallSite parameterControllableSourceLocalName() {
-        return require(parameterControllableSourceLocalName, "cubism.editor-model.parameter-controllable-source.local-name");
+        return require(
+                parameterControllableSourceLocalName, "cubism.editor-model.parameter-controllable-source.local-name");
     }
 
     VerifiedMethodCallSite parameterControllableSourceTargetDeformerSource() {
-        return require(parameterControllableSourceTargetDeformerSource, "cubism.editor-model.parameter-controllable-source.target-deformer-source");
+        return require(
+                parameterControllableSourceTargetDeformerSource,
+                "cubism.editor-model.parameter-controllable-source.target-deformer-source");
     }
 
     VerifiedMethodCallSite partSourceParent() {
@@ -775,7 +821,9 @@ final class EditorObjectHierarchyEditCallSites implements AutoCloseable {
     }
 
     VerifiedMethodCallSite parameterControllableSourceAllParentDeformers() {
-        return require(parameterControllableSourceAllParentDeformers, "cubism.editor-model.parameter-controllable-source.all-parent-deformers");
+        return require(
+                parameterControllableSourceAllParentDeformers,
+                "cubism.editor-model.parameter-controllable-source.all-parent-deformers");
     }
 
     VerifiedMethodCallSite partSourceHandler() {
@@ -787,7 +835,9 @@ final class EditorObjectHierarchyEditCallSites implements AutoCloseable {
     }
 
     VerifiedMethodCallSite parameterControllableHandlerCreateUndoForAllEdit() {
-        return require(parameterControllableHandlerCreateUndoForAllEdit, "cubism.editor-model.parameter-controllable-handler.create-undo-for-all-edit");
+        return require(
+                parameterControllableHandlerCreateUndoForAllEdit,
+                "cubism.editor-model.parameter-controllable-handler.create-undo-for-all-edit");
     }
 
     VerifiedMethodCallSite modelSourceHandler() {
@@ -886,11 +936,12 @@ final class EditorObjectHierarchyEditCallSites implements AutoCloseable {
             case "cubism.editor-model.art-mesh-source.keyforms" -> artMeshSourceKeyforms();
             case "cubism.editor-model.warp-source.keyforms" -> warpSourceKeyforms();
             case "cubism.editor-model.rotation-source.keyforms" -> rotationSourceKeyforms();
-            default -> throw new VerifiedAccessException(
-                    alias,
-                    VerifiedAccessException.FailureKind.RESOLUTION,
-                    "Unsupported keyforms alias: " + alias,
-                    null);
+            default ->
+                throw new VerifiedAccessException(
+                        alias,
+                        VerifiedAccessException.FailureKind.RESOLUTION,
+                        "Unsupported keyforms alias: " + alias,
+                        null);
         };
     }
 
@@ -904,11 +955,12 @@ final class EditorObjectHierarchyEditCallSites implements AutoCloseable {
             case "cubism.editor-model.part-source.children" -> partSourceChildren();
             case "cubism.editor-model.texture-manager.model-image-groups" -> textureManagerModelImageGroups();
             case "cubism.editor-model.model-image-group.model-images" -> modelImageGroupModelImages();
-            default -> throw new VerifiedAccessException(
-                    alias,
-                    VerifiedAccessException.FailureKind.RESOLUTION,
-                    "Unsupported registered collection alias: " + alias,
-                    null);
+            default ->
+                throw new VerifiedAccessException(
+                        alias,
+                        VerifiedAccessException.FailureKind.RESOLUTION,
+                        "Unsupported registered collection alias: " + alias,
+                        null);
         };
     }
 
@@ -916,11 +968,12 @@ final class EditorObjectHierarchyEditCallSites implements AutoCloseable {
         return switch (alias) {
             case "cubism.editor-model.complete-pack.update-part-palette" -> completePackUpdatePartPalette();
             case "cubism.editor-model.complete-pack.update-deformer-palette" -> completePackUpdateDeformerPalette();
-            default -> throw new VerifiedAccessException(
-                    alias,
-                    VerifiedAccessException.FailureKind.RESOLUTION,
-                    "Unsupported palette refresh alias: " + alias,
-                    null);
+            default ->
+                throw new VerifiedAccessException(
+                        alias,
+                        VerifiedAccessException.FailureKind.RESOLUTION,
+                        "Unsupported palette refresh alias: " + alias,
+                        null);
         };
     }
 
@@ -930,11 +983,12 @@ final class EditorObjectHierarchyEditCallSites implements AutoCloseable {
             case "cubism.editor-model.drawable-source.set-id" -> drawableSourceSetId();
             case "cubism.editor-model.deformer-source.set-id" -> deformerSourceSetId();
             case "cubism.editor-model.glue-source.set-id" -> glueSourceSetId();
-            default -> throw new VerifiedAccessException(
-                    alias,
-                    VerifiedAccessException.FailureKind.RESOLUTION,
-                    "Unsupported object ID setter alias: " + alias,
-                    null);
+            default ->
+                throw new VerifiedAccessException(
+                        alias,
+                        VerifiedAccessException.FailureKind.RESOLUTION,
+                        "Unsupported object ID setter alias: " + alias,
+                        null);
         };
     }
 

@@ -345,10 +345,12 @@ final class EditorTimelineCallSites implements AutoCloseable {
         this.attrFSetValueCurve = bundle.bindOptional("cubism.editor-model.attr-f.set-value-curve");
         this.attrSetValueAuto = bundle.bindOptional("cubism.editor-model.attr.set-value-auto");
         this.mutableSequenceSetCurveType = bundle.bindOptional("cubism.editor-model.mutable-sequence.set-curve-type");
-        this.animationFileContentSceneDocs = bundle.bindOptional("cubism.editor-model.animation-file-content.scene-docs");
+        this.animationFileContentSceneDocs =
+                bundle.bindOptional("cubism.editor-model.animation-file-content.scene-docs");
         this.sceneDocumentClass = bundle.bindClassOptional("cubism.editor-model.scene-document.class");
         this.sceneDocumentSceneSource = bundle.bindOptional("cubism.editor-model.scene-document.scene-source");
-        this.animationFileContentCurrentSceneDoc = bundle.bindOptional("cubism.editor-model.animation-file-content.current-scene-doc");
+        this.animationFileContentCurrentSceneDoc =
+                bundle.bindOptional("cubism.editor-model.animation-file-content.current-scene-doc");
         this.sceneHandlerBasicUndo = bundle.bindOptional("cubism.editor-model.scene-handler.basic-undo");
         this.sceneDocumentCurrentEditMode = bundle.bindOptional("cubism.editor-model.scene-document.current-edit-mode");
         this.sceneDocumentCompletePack = bundle.bindOptional("cubism.editor-model.scene-document.complete-pack");
@@ -375,13 +377,17 @@ final class EditorTimelineCallSites implements AutoCloseable {
         this.sceneSourceSceneName = bundle.bindOptional("cubism.editor-model.scene-source.scene-name");
         this.sceneTimeFrame = bundle.bindOptional("cubism.editor-model.scene-time.frame");
         this.sceneTimeSetFrame = bundle.bindOptional("cubism.editor-model.scene-time.set-frame");
-        this.animationFileContentSetCurrentSceneDoc = bundle.bindOptional("cubism.editor-model.animation-file-content.set-current-scene-doc");
+        this.animationFileContentSetCurrentSceneDoc =
+                bundle.bindOptional("cubism.editor-model.animation-file-content.set-current-scene-doc");
         this.sceneDocumentAnimation = bundle.bindOptional("cubism.editor-model.scene-document.animation");
         this.animationSetCurrentScene = bundle.bindOptional("cubism.editor-model.animation.set-current-scene");
         this.sceneSourceDefaultCurveType = bundle.bindOptional("cubism.editor-model.scene-source.default-curve-type");
-        this.sceneSourceSetDefaultCurveType = bundle.bindOptional("cubism.editor-model.scene-source.set-default-curve-type");
-        this.sceneSourceDefaultPartCurveType = bundle.bindOptional("cubism.editor-model.scene-source.default-part-curve-type");
-        this.sceneSourceSetDefaultPartCurveType = bundle.bindOptional("cubism.editor-model.scene-source.set-default-part-curve-type");
+        this.sceneSourceSetDefaultCurveType =
+                bundle.bindOptional("cubism.editor-model.scene-source.set-default-curve-type");
+        this.sceneSourceDefaultPartCurveType =
+                bundle.bindOptional("cubism.editor-model.scene-source.default-part-curve-type");
+        this.sceneSourceSetDefaultPartCurveType =
+                bundle.bindOptional("cubism.editor-model.scene-source.set-default-part-curve-type");
         this.sceneSourceLockMarker = bundle.bindOptional("cubism.editor-model.scene-source.lock-marker");
         this.sceneSourceSetLockMarker = bundle.bindOptional("cubism.editor-model.scene-source.set-lock-marker");
         this.sceneSourceFreezeMode = bundle.bindOptional("cubism.editor-model.scene-source.freeze-mode");
@@ -391,9 +397,12 @@ final class EditorTimelineCallSites implements AutoCloseable {
         this.sceneSourceFixAspect = bundle.bindOptional("cubism.editor-model.scene-source.fix-aspect");
         this.sceneSourceSetFixAspect = bundle.bindOptional("cubism.editor-model.scene-source.set-fix-aspect");
         this.sceneSourceExportMotionFile = bundle.bindOptional("cubism.editor-model.scene-source.export-motion-file");
-        this.sceneSourceSetExportMotionFile = bundle.bindOptional("cubism.editor-model.scene-source.set-export-motion-file");
-        this.sceneSourceLoopMotionEditAssist = bundle.bindOptional("cubism.editor-model.scene-source.loop-motion-edit-assist");
-        this.sceneSourceSetLoopMotionEditAssist = bundle.bindOptional("cubism.editor-model.scene-source.set-loop-motion-edit-assist");
+        this.sceneSourceSetExportMotionFile =
+                bundle.bindOptional("cubism.editor-model.scene-source.set-export-motion-file");
+        this.sceneSourceLoopMotionEditAssist =
+                bundle.bindOptional("cubism.editor-model.scene-source.loop-motion-edit-assist");
+        this.sceneSourceSetLoopMotionEditAssist =
+                bundle.bindOptional("cubism.editor-model.scene-source.set-loop-motion-edit-assist");
         this.movieInfoSetStartFrame = bundle.bindOptional("cubism.editor-model.movie-info.set-start-frame");
         this.movieInfoStartFrame = bundle.bindOptional("cubism.editor-model.movie-info.start-frame");
         this.movieInfoSetDuration = bundle.bindOptional("cubism.editor-model.movie-info.set-duration");
@@ -431,10 +440,12 @@ final class EditorTimelineCallSites implements AutoCloseable {
         this.selectedAttrRowInfoValues = bundle.bindOptional("cubism.editor-model.selected-attr-row-info.values");
         this.selectedAttrRowInfoPoints = bundle.bindOptional("cubism.editor-model.selected-attr-row-info.points");
         this.selectedAttrRowInfoTypes = bundle.bindOptional("cubism.editor-model.selected-attr-row-info.types");
-        this.selectedAttrRowInfoBezierHandles = bundle.bindOptional("cubism.editor-model.selected-attr-row-info.bezier-handles");
+        this.selectedAttrRowInfoBezierHandles =
+                bundle.bindOptional("cubism.editor-model.selected-attr-row-info.bezier-handles");
         this.selectedAttrRowInfoRangeMin = bundle.bindOptional("cubism.editor-model.selected-attr-row-info.range-min");
         this.selectedAttrRowInfoRangeMax = bundle.bindOptional("cubism.editor-model.selected-attr-row-info.range-max");
-        this.selectedAttrRowInfoOrderNumber = bundle.bindOptional("cubism.editor-model.selected-attr-row-info.order-number");
+        this.selectedAttrRowInfoOrderNumber =
+                bundle.bindOptional("cubism.editor-model.selected-attr-row-info.order-number");
         this.attrRemoveValueAuto = bundle.bindOptional("cubism.editor-model.attr.remove-value-auto");
         this.attrPtSetValueAuto = bundle.bindOptional("cubism.editor-model.attr-pt.set-value-auto");
         this.attrISetValueAuto = bundle.bindOptional("cubism.editor-model.attr-i.set-value-auto");
@@ -479,29 +490,40 @@ final class EditorTimelineCallSites implements AutoCloseable {
         this.effectEyeBlinkRelative = bundle.bindWritableFieldOptional("cubism.editor-model.effect-eye-blink.relative");
         this.effectSetActive = bundle.bindOptional("cubism.editor-model.effect.set-active");
         this.effectEyeBlinkSetName = bundle.bindOptional("cubism.editor-model.effect-eye-blink.set-name");
-        this.effectEyeBlinkSetParamAttrIds = bundle.bindOptional("cubism.editor-model.effect-eye-blink.set-param-attr-ids");
+        this.effectEyeBlinkSetParamAttrIds =
+                bundle.bindOptional("cubism.editor-model.effect-eye-blink.set-param-attr-ids");
         this.trackModelLipSync = bundle.bindOptional("cubism.editor-model.track-model.lip-sync");
         this.effectLipSyncName = bundle.bindOptional("cubism.editor-model.effect-lip-sync.name");
         this.effectLipSyncParamAttrIds = bundle.bindOptional("cubism.editor-model.effect-lip-sync.param-attr-ids");
         this.effectLipSyncInvert = bundle.bindOptional("cubism.editor-model.effect-lip-sync.invert");
         this.effectLipSyncRelative = bundle.bindOptional("cubism.editor-model.effect-lip-sync.relative");
-        this.effectLipSyncSyncTrackGuid = bundle.bindWritableFieldOptional("cubism.editor-model.effect-lip-sync.sync-track-guid");
+        this.effectLipSyncSyncTrackGuid =
+                bundle.bindWritableFieldOptional("cubism.editor-model.effect-lip-sync.sync-track-guid");
         this.effectLipSyncSetName = bundle.bindOptional("cubism.editor-model.effect-lip-sync.set-name");
-        this.effectLipSyncSetParamAttrIds = bundle.bindOptional("cubism.editor-model.effect-lip-sync.set-param-attr-ids");
+        this.effectLipSyncSetParamAttrIds =
+                bundle.bindOptional("cubism.editor-model.effect-lip-sync.set-param-attr-ids");
         this.effectLipSyncSetInvert = bundle.bindOptional("cubism.editor-model.effect-lip-sync.set-invert");
         this.effectLipSyncSetRelative = bundle.bindOptional("cubism.editor-model.effect-lip-sync.set-relative");
         this.trackModelFormEdit = bundle.bindOptional("cubism.editor-model.track-model.form-edit");
-        this.effectFormEditApplyEditResult = bundle.bindOptional("cubism.editor-model.effect-form-edit.apply-edit-result");
-        this.effectFormEditLocalFormAnimation = bundle.bindOptional("cubism.editor-model.effect-form-edit.local-form-animation");
+        this.effectFormEditApplyEditResult =
+                bundle.bindOptional("cubism.editor-model.effect-form-edit.apply-edit-result");
+        this.effectFormEditLocalFormAnimation =
+                bundle.bindOptional("cubism.editor-model.effect-form-edit.local-form-animation");
         this.effectFormEditFlattenView = bundle.bindOptional("cubism.editor-model.effect-form-edit.flatten-view");
-        this.effectFormEditSetApplyEditResult = bundle.bindOptional("cubism.editor-model.effect-form-edit.set-apply-edit-result");
-        this.effectFormEditSetLocalFormAnimation = bundle.bindOptional("cubism.editor-model.effect-form-edit.set-local-form-animation");
-        this.effectFormEditSetFlattenView = bundle.bindOptional("cubism.editor-model.effect-form-edit.set-flatten-view");
+        this.effectFormEditSetApplyEditResult =
+                bundle.bindOptional("cubism.editor-model.effect-form-edit.set-apply-edit-result");
+        this.effectFormEditSetLocalFormAnimation =
+                bundle.bindOptional("cubism.editor-model.effect-form-edit.set-local-form-animation");
+        this.effectFormEditSetFlattenView =
+                bundle.bindOptional("cubism.editor-model.effect-form-edit.set-flatten-view");
         this.trackMotionExportableClass = bundle.bindClassOptional("cubism.editor-model.track-motion-exportable.class");
-        this.trackSceneSetWorkAreaReferenced = bundle.bindOptional("cubism.editor-model.track-scene.set-work-area-referenced");
+        this.trackSceneSetWorkAreaReferenced =
+                bundle.bindOptional("cubism.editor-model.track-scene.set-work-area-referenced");
         this.trackSceneWorkAreaReferenced = bundle.bindOptional("cubism.editor-model.track-scene.work-area-referenced");
-        this.trackSceneAddTimeRemapEffect = bundle.bindOptional("cubism.editor-model.track-scene.add-time-remap-effect");
-        this.trackSceneRemoveTimeRemapEffect = bundle.bindOptional("cubism.editor-model.track-scene.remove-time-remap-effect");
+        this.trackSceneAddTimeRemapEffect =
+                bundle.bindOptional("cubism.editor-model.track-scene.add-time-remap-effect");
+        this.trackSceneRemoveTimeRemapEffect =
+                bundle.bindOptional("cubism.editor-model.track-scene.remove-time-remap-effect");
         this.trackSceneTimeRemapped = bundle.bindOptional("cubism.editor-model.track-scene.time-remapped");
         this.trackTextClass = bundle.bindClassOptional("cubism.editor-model.track-text.class");
         this.trackSceneClass = bundle.bindClassOptional("cubism.editor-model.track-scene.class");
@@ -512,17 +534,23 @@ final class EditorTimelineCallSites implements AutoCloseable {
         this.formFramePos = bundle.bindOptional("cubism.editor-model.form-frame.pos");
         this.formFrameTargetForm = bundle.bindOptional("cubism.editor-model.form-frame.target-form");
         this.formFrameOriginalForm = bundle.bindOptional("cubism.editor-model.form-frame.original-form");
-        this.formKeyFormsParentDeformerGuid = bundle.bindOptional("cubism.editor-model.form-key-forms.parent-deformer-guid");
-        this.formAnimationSetIsSameTopology = bundle.bindOptional("cubism.editor-model.form-animation-set.is-same-topology");
+        this.formKeyFormsParentDeformerGuid =
+                bundle.bindOptional("cubism.editor-model.form-key-forms.parent-deformer-guid");
+        this.formAnimationSetIsSameTopology =
+                bundle.bindOptional("cubism.editor-model.form-animation-set.is-same-topology");
         this.formAllPointRef = bundle.bindOptional("cubism.editor-model.form.all-point-ref");
         this.pointRefPos = bundle.bindOptional("cubism.editor-model.point-ref.pos");
         this.formAnimationSetPrepareUndo = bundle.bindOptional("cubism.editor-model.form-animation-set.prepare-undo");
-        this.formAnimationSetCreateKeyframe = bundle.bindOptional("cubism.editor-model.form-animation-set.create-keyframe");
-        this.formAnimationSetUpdateTrackInstance = bundle.bindOptional("cubism.editor-model.form-animation-set.update-track-instance");
+        this.formAnimationSetCreateKeyframe =
+                bundle.bindOptional("cubism.editor-model.form-animation-set.create-keyframe");
+        this.formAnimationSetUpdateTrackInstance =
+                bundle.bindOptional("cubism.editor-model.form-animation-set.update-track-instance");
         this.pointRefMoveToLocal = bundle.bindOptional("cubism.editor-model.point-ref.move-to-local");
         this.formSetUpdated = bundle.bindOptional("cubism.editor-model.form.set-updated");
-        this.formAnimationSetRemoveKeyframe = bundle.bindOptional("cubism.editor-model.form-animation-set.remove-keyframe");
-        this.formAnimationSetResetKeyframe = bundle.bindOptional("cubism.editor-model.form-animation-set.reset-keyframe");
+        this.formAnimationSetRemoveKeyframe =
+                bundle.bindOptional("cubism.editor-model.form-animation-set.remove-keyframe");
+        this.formAnimationSetResetKeyframe =
+                bundle.bindOptional("cubism.editor-model.form-animation-set.reset-keyframe");
         this.formKeyFormsTimeRemapping = bundle.bindOptional("cubism.editor-model.form-key-forms.time-remapping");
         this.formKeyFormsInterpolatedForm = bundle.bindOptional("cubism.editor-model.form-key-forms.interpolated-form");
         this.sceneSourceGuid = bundle.bindOptional("cubism.editor-model.scene-source.guid");
@@ -533,8 +561,10 @@ final class EditorTimelineCallSites implements AutoCloseable {
         this.trackSourceVisualEffect = bundle.bindOptional("cubism.editor-model.track-source.visual-effect");
         this.trackImageSetImage = bundle.bindOptional("cubism.editor-model.track-image.set-image");
         this.trackImageReplaceResource = bundle.bindOptional("cubism.editor-model.track-image.replace-resource");
-        this.trackGuideImageSetGuideImages = bundle.bindOptional("cubism.editor-model.track-guide-image.set-guide-images");
-        this.trackGuideImageReplaceResource = bundle.bindOptional("cubism.editor-model.track-guide-image.replace-resource");
+        this.trackGuideImageSetGuideImages =
+                bundle.bindOptional("cubism.editor-model.track-guide-image.set-guide-images");
+        this.trackGuideImageReplaceResource =
+                bundle.bindOptional("cubism.editor-model.track-guide-image.replace-resource");
         this.trackModelSetModel = bundle.bindOptional("cubism.editor-model.track-model.set-model");
         this.trackMoc3SetMoc3 = bundle.bindOptional("cubism.editor-model.track-moc3.set-moc3");
         this.textLayerCreateSample = bundle.bindStaticOptional("cubism.editor-model.text-layer.create-sample");
@@ -551,7 +581,8 @@ final class EditorTimelineCallSites implements AutoCloseable {
         this.trackSoundClass = bundle.bindClassOptional("cubism.editor-model.track-sound.class");
         this.trackImageClass = bundle.bindClassOptional("cubism.editor-model.track-image.class");
         this.trackGuideImageClass = bundle.bindClassOptional("cubism.editor-model.track-guide-image.class");
-        this.trackGuideImageGuideImageEffect = bundle.bindOptional("cubism.editor-model.track-guide-image.guide-image-effect");
+        this.trackGuideImageGuideImageEffect =
+                bundle.bindOptional("cubism.editor-model.track-guide-image.guide-image-effect");
         this.textLayerSetFontSize = bundle.bindOptional("cubism.editor-model.text-layer.set-font-size");
         this.textLayerSetFont = bundle.bindOptional("cubism.editor-model.text-layer.set-font");
         this.textLayerSetFillColor = bundle.bindOptional("cubism.editor-model.text-layer.set-fill-color");
@@ -564,8 +595,10 @@ final class EditorTimelineCallSites implements AutoCloseable {
         this.textLayerSetJoin = bundle.bindOptional("cubism.editor-model.text-layer.set-join");
         this.textLayerSetMiterLimit = bundle.bindOptional("cubism.editor-model.text-layer.set-miter-limit");
         this.movieInfoCenter = bundle.bindOptional("cubism.editor-model.movie-info.center");
-        this.trackSourceSetupVisualHandler = bundle.bindOptional("cubism.editor-model.track-source.setup-visual-handler");
-        this.trackGuideImageSetGuideImageEffect = bundle.bindOptional("cubism.editor-model.track-guide-image.set-guide-image-effect");
+        this.trackSourceSetupVisualHandler =
+                bundle.bindOptional("cubism.editor-model.track-source.setup-visual-handler");
+        this.trackGuideImageSetGuideImageEffect =
+                bundle.bindOptional("cubism.editor-model.track-guide-image.set-guide-image-effect");
         this.trackSourceEffectManager = bundle.bindOptional("cubism.editor-model.track-source.effect-manager");
         this.effectManagerAddEffect = bundle.bindOptional("cubism.editor-model.effect-manager.add-effect");
         this.trackSourceSetupSoundHandler = bundle.bindOptional("cubism.editor-model.track-source.setup-sound-handler");
@@ -581,7 +614,8 @@ final class EditorTimelineCallSites implements AutoCloseable {
         this.sceneInstanceAllTracks = bundle.bindOptional("cubism.editor-model.scene-instance.all-tracks");
         this.trackModelInstanceClass = bundle.bindClassOptional("cubism.editor-model.track-model-instance.class");
         this.trackInstanceSource = bundle.bindOptional("cubism.editor-model.track-instance.source");
-        this.trackModelInstanceModelInstance = bundle.bindOptional("cubism.editor-model.track-model-instance.model-instance");
+        this.trackModelInstanceModelInstance =
+                bundle.bindOptional("cubism.editor-model.track-model-instance.model-instance");
         this.modelParameterSet = bundle.bindOptional("cubism.editor-model.model.parameter-set");
         this.parameterSetParameters = bundle.bindOptional("cubism.editor-model.parameter-set.parameters");
         this.parameterId = bundle.bindOptional("cubism.editor-model.parameter.id");
@@ -616,8 +650,10 @@ final class EditorTimelineCallSites implements AutoCloseable {
         this.curveTypeSmooth = bundle.bindStaticFieldOptional("cubism.editor-model.curve-type.smooth");
         this.curveTypeStep = bundle.bindStaticFieldOptional("cubism.editor-model.curve-type.step");
         this.curveTypeInverseStep = bundle.bindStaticFieldOptional("cubism.editor-model.curve-type.inverse-step");
-        this.attrOptionKeyFadeInMsec = bundle.bindStaticFieldOptional("cubism.editor-model.attr.option-key-fade-in-msec");
-        this.attrOptionKeyFadeOutMsec = bundle.bindStaticFieldOptional("cubism.editor-model.attr.option-key-fade-out-msec");
+        this.attrOptionKeyFadeInMsec =
+                bundle.bindStaticFieldOptional("cubism.editor-model.attr.option-key-fade-in-msec");
+        this.attrOptionKeyFadeOutMsec =
+                bundle.bindStaticFieldOptional("cubism.editor-model.attr.option-key-fade-out-msec");
         this.resourceManagerClass = bundle.bindClassOptional("cubism.editor-model.resource-manager.class");
         this.resourceGroupClass = bundle.bindClassOptional("cubism.editor-model.resource-group.class");
         this.drawableFormClass = bundle.bindClassOptional("cubism.editor-model.drawable-form.class");
@@ -700,7 +736,8 @@ final class EditorTimelineCallSites implements AutoCloseable {
     }
 
     VerifiedMethodCallSite animationFileContentCurrentSceneDoc() {
-        return require(animationFileContentCurrentSceneDoc, "cubism.editor-model.animation-file-content.current-scene-doc");
+        return require(
+                animationFileContentCurrentSceneDoc, "cubism.editor-model.animation-file-content.current-scene-doc");
     }
 
     VerifiedMethodCallSite sceneHandlerBasicUndo() {
@@ -808,7 +845,9 @@ final class EditorTimelineCallSites implements AutoCloseable {
     }
 
     VerifiedMethodCallSite animationFileContentSetCurrentSceneDoc() {
-        return require(animationFileContentSetCurrentSceneDoc, "cubism.editor-model.animation-file-content.set-current-scene-doc");
+        return require(
+                animationFileContentSetCurrentSceneDoc,
+                "cubism.editor-model.animation-file-content.set-current-scene-doc");
     }
 
     VerifiedMethodCallSite sceneDocumentAnimation() {
@@ -832,7 +871,8 @@ final class EditorTimelineCallSites implements AutoCloseable {
     }
 
     VerifiedMethodCallSite sceneSourceSetDefaultPartCurveType() {
-        return require(sceneSourceSetDefaultPartCurveType, "cubism.editor-model.scene-source.set-default-part-curve-type");
+        return require(
+                sceneSourceSetDefaultPartCurveType, "cubism.editor-model.scene-source.set-default-part-curve-type");
     }
 
     VerifiedMethodCallSite sceneSourceLockMarker() {
@@ -880,7 +920,8 @@ final class EditorTimelineCallSites implements AutoCloseable {
     }
 
     VerifiedMethodCallSite sceneSourceSetLoopMotionEditAssist() {
-        return require(sceneSourceSetLoopMotionEditAssist, "cubism.editor-model.scene-source.set-loop-motion-edit-assist");
+        return require(
+                sceneSourceSetLoopMotionEditAssist, "cubism.editor-model.scene-source.set-loop-motion-edit-assist");
     }
 
     VerifiedMethodCallSite movieInfoSetStartFrame() {
@@ -1288,7 +1329,8 @@ final class EditorTimelineCallSites implements AutoCloseable {
     }
 
     VerifiedMethodCallSite effectFormEditSetLocalFormAnimation() {
-        return require(effectFormEditSetLocalFormAnimation, "cubism.editor-model.effect-form-edit.set-local-form-animation");
+        return require(
+                effectFormEditSetLocalFormAnimation, "cubism.editor-model.effect-form-edit.set-local-form-animation");
     }
 
     VerifiedMethodCallSite effectFormEditSetFlattenView() {
@@ -1380,7 +1422,8 @@ final class EditorTimelineCallSites implements AutoCloseable {
     }
 
     VerifiedMethodCallSite formAnimationSetUpdateTrackInstance() {
-        return require(formAnimationSetUpdateTrackInstance, "cubism.editor-model.form-animation-set.update-track-instance");
+        return require(
+                formAnimationSetUpdateTrackInstance, "cubism.editor-model.form-animation-set.update-track-instance");
     }
 
     VerifiedMethodCallSite pointRefMoveToLocal() {
@@ -1568,7 +1611,8 @@ final class EditorTimelineCallSites implements AutoCloseable {
     }
 
     VerifiedMethodCallSite trackGuideImageSetGuideImageEffect() {
-        return require(trackGuideImageSetGuideImageEffect, "cubism.editor-model.track-guide-image.set-guide-image-effect");
+        return require(
+                trackGuideImageSetGuideImageEffect, "cubism.editor-model.track-guide-image.set-guide-image-effect");
     }
 
     VerifiedMethodCallSite trackSourceEffectManager() {
@@ -1796,11 +1840,12 @@ final class EditorTimelineCallSites implements AutoCloseable {
             case "cubism.editor-model.curve-type.linear" -> curveTypeLinear();
             case "cubism.editor-model.curve-type.smooth" -> curveTypeSmooth();
             case "cubism.editor-model.curve-type.step" -> curveTypeStep();
-            default -> throw new VerifiedAccessException(
-                    alias,
-                    VerifiedAccessException.FailureKind.RESOLUTION,
-                    "Unsupported timeline static field alias: " + alias,
-                    null);
+            default ->
+                throw new VerifiedAccessException(
+                        alias,
+                        VerifiedAccessException.FailureKind.RESOLUTION,
+                        "Unsupported timeline static field alias: " + alias,
+                        null);
         };
     }
 
@@ -2036,11 +2081,12 @@ final class EditorTimelineCallSites implements AutoCloseable {
             case "cubism.editor-model.track-group.class" -> trackGroupClass();
             case "cubism.editor-model.track-source.class" -> trackSourceClass();
             case "cubism.editor-model.vector2.class" -> vector2Class();
-            default -> throw new VerifiedAccessException(
-                    alias,
-                    VerifiedAccessException.FailureKind.RESOLUTION,
-                    "Unsupported timeline class check alias: " + alias,
-                    null);
+            default ->
+                throw new VerifiedAccessException(
+                        alias,
+                        VerifiedAccessException.FailureKind.RESOLUTION,
+                        "Unsupported timeline class check alias: " + alias,
+                        null);
         };
     }
 
@@ -2048,11 +2094,12 @@ final class EditorTimelineCallSites implements AutoCloseable {
         return switch (alias) {
             case "cubism.editor-model.attr.option-key-fade-in-msec" -> attrOptionKeyFadeInMsec();
             case "cubism.editor-model.attr.option-key-fade-out-msec" -> attrOptionKeyFadeOutMsec();
-            default -> throw new VerifiedAccessException(
-                    alias,
-                    VerifiedAccessException.FailureKind.RESOLUTION,
-                    "Unsupported fade option key alias: " + alias,
-                    null);
+            default ->
+                throw new VerifiedAccessException(
+                        alias,
+                        VerifiedAccessException.FailureKind.RESOLUTION,
+                        "Unsupported fade option key alias: " + alias,
+                        null);
         };
     }
 

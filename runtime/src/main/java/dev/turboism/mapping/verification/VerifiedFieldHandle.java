@@ -153,6 +153,9 @@ public final class VerifiedFieldHandle implements AutoCloseable {
     }
 
     /**
+     * Checks whether the given target is a valid receiver for this instance field handle.
+     *
+     * @param target candidate receiver object
      * @return whether {@code target} is a non-null instance of the verified declaring class on an
      *     open instance field handle
      */
@@ -281,7 +284,8 @@ public final class VerifiedFieldHandle implements AutoCloseable {
 
     private static Field freshDeclaredFieldCopy(final Field resolved) {
         for (final Field candidate : ReflectAccess.declaredFields(resolved.getDeclaringClass())) {
-            if (candidate.getName().equals(resolved.getName()) && candidate.getType().equals(resolved.getType())) {
+            if (candidate.getName().equals(resolved.getName())
+                    && candidate.getType().equals(resolved.getType())) {
                 return candidate;
             }
         }

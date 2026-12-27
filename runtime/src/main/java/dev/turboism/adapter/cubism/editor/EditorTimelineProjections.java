@@ -243,8 +243,7 @@ final class EditorTimelineProjections {
                     sceneSource,
                     "Turboism: Rename Animation Scene",
                     () -> core.handles().sceneSourceSetSceneName().invoke(sceneSource, newName),
-                    () -> newName.equals(
-                            core.handles().sceneSourceSceneName().invoke(sceneSource)));
+                    () -> newName.equals(core.handles().sceneSourceSceneName().invoke(sceneSource)));
         }
 
         @Override
@@ -252,8 +251,7 @@ final class EditorTimelineProjections {
             core.requirePlaybackAuthorization();
             core.requireCurrent();
             final Object time = currentTime(firstSceneInstance());
-            return core.intValue(
-                    core.handles().sceneTimeFrame().invoke(time), "Editor animation scene time");
+            return core.intValue(core.handles().sceneTimeFrame().invoke(time), "Editor animation scene time");
         }
 
         @Override
@@ -281,8 +279,7 @@ final class EditorTimelineProjections {
             final Object currentDoc =
                     core.handles().animationFileContentCurrentSceneDoc().invoke(fileContent);
             return currentDoc != null
-                    && core.handles().sceneDocumentSceneSource().invoke(currentDoc)
-                            == sceneSource;
+                    && core.handles().sceneDocumentSceneSource().invoke(currentDoc) == sceneSource;
         }
 
         @Override
@@ -298,8 +295,7 @@ final class EditorTimelineProjections {
             core.requireCurrent();
             final Object sceneDocument = core.sceneDocument(fileContent, sceneSource);
             core.handles().animationFileContentSetCurrentSceneDoc().invoke(fileContent, sceneDocument);
-            final Object animation =
-                    core.handles().sceneDocumentAnimation().invoke(sceneDocument);
+            final Object animation = core.handles().sceneDocumentAnimation().invoke(sceneDocument);
             core.handles().animationSetCurrentScene().invoke(animation, sceneSource);
             repaint(sceneDocument);
         }
@@ -308,8 +304,7 @@ final class EditorTimelineProjections {
         public AnimationCurveType defaultCurveType() {
             core.requireSceneEditAuthorization();
             core.requireCurrent();
-            return core.curveType(
-                    core.handles().sceneSourceDefaultCurveType().invoke(sceneSource));
+            return core.curveType(core.handles().sceneSourceDefaultCurveType().invoke(sceneSource));
         }
 
         @Override
@@ -331,8 +326,7 @@ final class EditorTimelineProjections {
                     sceneSource,
                     "Turboism: Set Default Curve Type",
                     () -> core.handles().sceneSourceSetDefaultCurveType().invoke(sceneSource, curveConstant),
-                    () -> core.handles().sceneSourceDefaultCurveType().invoke(sceneSource)
-                            == curveConstant);
+                    () -> core.handles().sceneSourceDefaultCurveType().invoke(sceneSource) == curveConstant);
         }
 
         @Override
@@ -350,7 +344,9 @@ final class EditorTimelineProjections {
             Objects.requireNonNull(curveType, "curveType");
             editSceneBasicData(
                     "Turboism: Set Default Part Curve Type",
-                    () -> core.handles().sceneSourceSetDefaultPartCurveType().invoke(sceneSource, core.curveTypeConstant(curveType)),
+                    () -> core.handles()
+                            .sceneSourceSetDefaultPartCurveType()
+                            .invoke(sceneSource, core.curveTypeConstant(curveType)),
                     () -> core.handles().sceneSourceDefaultPartCurveType().invoke(sceneSource)
                             == core.curveTypeConstant(curveType));
         }
@@ -453,8 +449,7 @@ final class EditorTimelineProjections {
                 core.requireSceneEditAuthorization();
                 core.requireCurrent();
                 return core.flag(
-                        core.handles().sceneSourceFixAspect().invoke(sceneSource),
-                        "Editor animation scene fix aspect");
+                        core.handles().sceneSourceFixAspect().invoke(sceneSource), "Editor animation scene fix aspect");
             });
         }
 
@@ -512,9 +507,13 @@ final class EditorTimelineProjections {
                         sceneDocument,
                         sceneSource,
                         "Turboism: Set Scene Loop Motion Edit Assist",
-                        () -> core.handles().sceneSourceSetLoopMotionEditAssist().invoke(sceneSource, loopMotionEditAssist),
+                        () -> core.handles()
+                                .sceneSourceSetLoopMotionEditAssist()
+                                .invoke(sceneSource, loopMotionEditAssist),
                         () -> core.flag(
-                                        core.handles().sceneSourceLoopMotionEditAssist().invoke(sceneSource),
+                                        core.handles()
+                                                .sceneSourceLoopMotionEditAssist()
+                                                .invoke(sceneSource),
                                         "Editor animation scene loop motion edit assist")
                                 == loopMotionEditAssist);
                 return null;
@@ -571,8 +570,7 @@ final class EditorTimelineProjections {
                     "Turboism: Set Scene Width",
                     () -> core.handles().movieInfoSetWidth().invoke(movieInfo(), newWidth),
                     () -> core.intValue(
-                                    core.handles().movieInfoWidth().invoke(movieInfo()),
-                                    "Editor animation scene width")
+                                    core.handles().movieInfoWidth().invoke(movieInfo()), "Editor animation scene width")
                             == newWidth);
         }
 
@@ -616,11 +614,15 @@ final class EditorTimelineProjections {
                     () -> {
                         final Object info = movieInfo();
                         return core.intValue(
-                                                core.handles().movieInfoWorkspaceStart().invoke(info),
+                                                core.handles()
+                                                        .movieInfoWorkspaceStart()
+                                                        .invoke(info),
                                                 "Editor animation scene workspace start")
                                         == newStartFrame
                                 && core.intValue(
-                                                core.handles().movieInfoWorkspaceEnd().invoke(info),
+                                                core.handles()
+                                                        .movieInfoWorkspaceEnd()
+                                                        .invoke(info),
                                                 "Editor animation scene workspace end")
                                         == newEndFrame;
                     });
@@ -634,8 +636,7 @@ final class EditorTimelineProjections {
                     () -> core.handles().sceneSourceSetTag().invoke(sceneSource, normalized),
                     () -> Objects.equals(
                             normalized,
-                            Objects.toString(
-                                    core.handles().sceneSourceTag().invoke(sceneSource), "")));
+                            Objects.toString(core.handles().sceneSourceTag().invoke(sceneSource), "")));
         }
 
         @Override
@@ -826,8 +827,7 @@ final class EditorTimelineProjections {
 
         private List<?> sceneInstances() {
             final List<?> instances = core.list(
-                    core.handles().sceneSourceSceneInstances().invoke(sceneSource),
-                    "Editor animation scene instances");
+                    core.handles().sceneSourceSceneInstances().invoke(sceneSource), "Editor animation scene instances");
             if (instances.isEmpty()) {
                 throw new IllegalStateException("Editor animation scene has no live instance.");
             }
@@ -854,7 +854,9 @@ final class EditorTimelineProjections {
 
         /** Repaints the canvas through the document's complete pack. */
         private void repaint(final Object sceneDocument) {
-            core.handles().completePackRepaintCanvas().invoke(core.handles().sceneDocumentCompletePack().invoke(sceneDocument), Boolean.TRUE);
+            core.handles()
+                    .completePackRepaintCanvas()
+                    .invoke(core.handles().sceneDocumentCompletePack().invoke(sceneDocument), Boolean.TRUE);
         }
 
         @Override
@@ -954,8 +956,7 @@ final class EditorTimelineProjections {
                     core.handles().animationTemplateDataEnd().read(templateData),
                     "Editor animation template end frame");
             final List<?> rawRows = core.list(
-                    core.handles().animationTemplateDataRows().read(templateData),
-                    "Editor animation template rows");
+                    core.handles().animationTemplateDataRows().read(templateData), "Editor animation template rows");
             final List<AnimationTemplateRow> rows = new ArrayList<>(rawRows.size());
             for (final Object rowInfo : rawRows) {
                 core.requireInstance(
@@ -964,18 +965,15 @@ final class EditorTimelineProjections {
                         "Editor animation template row is invalid.");
                 final Object attrIdObj =
                         core.handles().selectedAttrRowInfoAttrId().invoke(rowInfo);
-                final String attrId = core.text(
-                        core.handles().idValue().invoke(attrIdObj),
-                        "Editor animation template attribute id");
+                final String attrId =
+                        core.text(core.handles().idValue().invoke(attrIdObj), "Editor animation template attribute id");
                 final List<?> kfList = nullableList(
                         core.handles().selectedAttrRowInfoKeyframes().invoke(rowInfo),
                         "Editor animation template keyframes");
                 final List<?> valList = nullableList(
-                        core.handles().selectedAttrRowInfoValues().invoke(rowInfo),
-                        "Editor animation template values");
+                        core.handles().selectedAttrRowInfoValues().invoke(rowInfo), "Editor animation template values");
                 final List<?> ptList = nullableList(
-                        core.handles().selectedAttrRowInfoPoints().invoke(rowInfo),
-                        "Editor animation template points");
+                        core.handles().selectedAttrRowInfoPoints().invoke(rowInfo), "Editor animation template points");
                 final List<?> typeList = nullableList(
                         core.handles().selectedAttrRowInfoTypes().invoke(rowInfo),
                         "Editor animation template curve types");
@@ -1000,11 +998,9 @@ final class EditorTimelineProjections {
                     final Object rawPt = i < ptList.size() ? ptList.get(i) : null;
                     if (rawPt != null && core.handles().vector2Class().isInstance(rawPt)) {
                         final float px = core.floatValue(
-                                core.handles().vector2X().invoke(rawPt),
-                                "Editor animation template point X");
+                                core.handles().vector2X().invoke(rawPt), "Editor animation template point X");
                         final float py = core.floatValue(
-                                core.handles().vector2Y().invoke(rawPt),
-                                "Editor animation template point Y");
+                                core.handles().vector2Y().invoke(rawPt), "Editor animation template point Y");
                         keyframes.add(AnimationKeyframe.point(relFrame, px, py));
                     } else {
                         final double val = core.doubleValue(
@@ -1149,7 +1145,9 @@ final class EditorTimelineProjections {
                                         if (!keysWithHandles.isEmpty()) {
                                             pa.restoreHandles(keysWithHandles);
                                         }
-                                        core.handles().mutableSequenceForceUpdate().invoke(sequence);
+                                        core.handles()
+                                                .mutableSequenceForceUpdate()
+                                                .invoke(sequence);
                                     }
                                 }
                             }
@@ -1344,7 +1342,9 @@ final class EditorTimelineProjections {
                                         frame, value, setScalar.curveType().orElse(null));
                                 materialized[0]++;
                             } else if (op instanceof AnimationKeyframeBatchOperation.SetPoint setPoint) {
-                                core.handles().attrPtSetValueAuto().invoke(nativeAttr, setPoint.frame(), setPoint.x(), setPoint.y());
+                                core.handles()
+                                        .attrPtSetValueAuto()
+                                        .invoke(nativeAttr, setPoint.frame(), setPoint.x(), setPoint.y());
                                 exp.recordPoint(setPoint.frame(), new Point2(setPoint.x(), setPoint.y()));
                                 materialized[0]++;
                             } else if (op instanceof AnimationKeyframeBatchOperation.RemoveKeyframe remove) {
@@ -1355,7 +1355,12 @@ final class EditorTimelineProjections {
                                 materialized[0]++;
                             } else if (op instanceof AnimationKeyframeBatchOperation.SetCurveType setCurveType) {
                                 final Object sequence = mutableSequences.get(pa.guid());
-                                core.handles().mutableSequenceSetCurveType().invoke(sequence, setCurveType.frame(), core.curveTypeConstant(setCurveType.curveType()));
+                                core.handles()
+                                        .mutableSequenceSetCurveType()
+                                        .invoke(
+                                                sequence,
+                                                setCurveType.frame(),
+                                                core.curveTypeConstant(setCurveType.curveType()));
                                 sequencesToForceUpdate.add(sequence);
                                 exp.recordCurveType(setCurveType.frame(), setCurveType.curveType());
                                 materialized[0]++;
@@ -1380,7 +1385,12 @@ final class EditorTimelineProjections {
                                 final AnimationBezierHandlePair pair = applyEasing
                                         .preset()
                                         .mapHandles(applyEasing.startFrame(), startVal, applyEasing.endFrame(), endVal);
-                                core.handles().mutableSequenceSetCurveType().invoke(sequence, applyEasing.startFrame(), core.curveTypeConstant(AnimationCurveType.BEZIER));
+                                core.handles()
+                                        .mutableSequenceSetCurveType()
+                                        .invoke(
+                                                sequence,
+                                                applyEasing.startFrame(),
+                                                core.curveTypeConstant(AnimationCurveType.BEZIER));
                                 writeBezierHandlesOnSequence(
                                         pa, sequence, applyEasing.startFrame(), null, pair.outHandle());
                                 writeBezierHandlesOnSequence(
@@ -1410,7 +1420,9 @@ final class EditorTimelineProjections {
                                 final Object sequence = mutableSequences.get(pa.guid());
                                 final double startVal = core.scalarValue(nativeAttr, frameStep.startFrame());
                                 final double endVal = core.scalarValue(nativeAttr, frameStep.endFrame());
-                                final AnimationCurveType baseCurve = core.curveType(core.handles().mutableSequenceCurveType().invoke(sequence, frameStep.startFrame()));
+                                final AnimationCurveType baseCurve = core.curveType(core.handles()
+                                        .mutableSequenceCurveType()
+                                        .invoke(sequence, frameStep.startFrame()));
                                 final AnimationBezierHandle outHandle =
                                         readHandleOnSequence(sequence, frameStep.startFrame(), false);
                                 final AnimationBezierHandle inHandle =
@@ -1929,9 +1941,7 @@ final class EditorTimelineProjections {
             editTrack(
                     "Turboism: Set Track Mute",
                     () -> core.handles().trackSourceSetMute().invoke(trackSource, newMuted),
-                    () -> core.flag(
-                                    core.handles().trackSourceMute().invoke(trackSource),
-                                    "Editor animation track mute")
+                    () -> core.flag(core.handles().trackSourceMute().invoke(trackSource), "Editor animation track mute")
                             == newMuted);
         }
 
@@ -2061,7 +2071,9 @@ final class EditorTimelineProjections {
                         childKind == AnimationTrackKind.GROUP
                                 ? "Turboism: Add Child Group Track"
                                 : "Turboism: Add Child Animation Track",
-                        () -> core.handles().trackGroupAddChild().invoke(trackSource, created, insertIndex, Boolean.TRUE),
+                        () -> core.handles()
+                                .trackGroupAddChild()
+                                .invoke(trackSource, created, insertIndex, Boolean.TRUE),
                         () -> containsTrack(core, trackSource, created)
                                 && verifyTrackDefaultInvariants(core, created, childKind));
                 return projector.track(created, sceneSource, fileContent, 1);
@@ -2265,7 +2277,9 @@ final class EditorTimelineProjections {
                         () -> {
                             if (durationFrames.isPresent()
                                     && core.intValue(
-                                                    core.handles().trackSourceDuration().invoke(trackSource),
+                                                    core.handles()
+                                                            .trackSourceDuration()
+                                                            .invoke(trackSource),
                                                     "Editor animation track duration")
                                             != durationFrames.getAsInt()) {
                                 return false;
@@ -2337,19 +2351,16 @@ final class EditorTimelineProjections {
         }
 
         private AnimationEyeBlinkEffect readEyeBlinkEffectOnEdt(final Object effect) {
-            final boolean active = core.flag(
-                    core.handles().effectActive().invoke(effect),
-                    "Editor animation EyeBlink active flag");
+            final boolean active =
+                    core.flag(core.handles().effectActive().invoke(effect), "Editor animation EyeBlink active flag");
             final Object rawName = core.handles().effectEyeBlinkName().invoke(effect);
             final String effectName = rawName instanceof String s ? s : "";
             final List<ParameterId> paramIds = decodeEffectParameterIds(
                     core.handles().effectEyeBlinkParamAttrIds().invoke(effect));
             final boolean invert = core.flag(
-                    core.handles().effectEyeBlinkInvert().read(effect),
-                    "Editor animation EyeBlink invert flag");
+                    core.handles().effectEyeBlinkInvert().read(effect), "Editor animation EyeBlink invert flag");
             final boolean relative = core.flag(
-                    core.handles().effectEyeBlinkRelative().read(effect),
-                    "Editor animation EyeBlink relative flag");
+                    core.handles().effectEyeBlinkRelative().read(effect), "Editor animation EyeBlink relative flag");
             return new AnimationEyeBlinkEffect(active, effectName, paramIds, invert, relative);
         }
 
@@ -2360,8 +2371,7 @@ final class EditorTimelineProjections {
                 core.requireWriteAuthorization();
                 core.requireCurrent();
                 requireMotionExportableTrack();
-                final Object nativeEffect =
-                        core.handles().trackModelEyeBlink().invoke(trackSource);
+                final Object nativeEffect = core.handles().trackModelEyeBlink().invoke(trackSource);
                 if (nativeEffect == null) {
                     throw new IllegalStateException("Motion-exportable track has no EyeBlink effect: " + guid);
                 }
@@ -2407,19 +2417,16 @@ final class EditorTimelineProjections {
         }
 
         private AnimationLipSyncEffect readLipSyncEffectOnEdt(final Object effect) {
-            final boolean active = core.flag(
-                    core.handles().effectActive().invoke(effect),
-                    "Editor animation LipSync active flag");
+            final boolean active =
+                    core.flag(core.handles().effectActive().invoke(effect), "Editor animation LipSync active flag");
             final Object rawName = core.handles().effectLipSyncName().invoke(effect);
             final String effectName = rawName instanceof String s ? s : "";
             final List<ParameterId> paramIds = decodeEffectParameterIds(
                     core.handles().effectLipSyncParamAttrIds().invoke(effect));
             final boolean invert = core.flag(
-                    core.handles().effectLipSyncInvert().invoke(effect),
-                    "Editor animation LipSync invert flag");
+                    core.handles().effectLipSyncInvert().invoke(effect), "Editor animation LipSync invert flag");
             final boolean relative = core.flag(
-                    core.handles().effectLipSyncRelative().invoke(effect),
-                    "Editor animation LipSync relative flag");
+                    core.handles().effectLipSyncRelative().invoke(effect), "Editor animation LipSync relative flag");
             final Object rawSyncGuid =
                     core.handles().effectLipSyncSyncTrackGuid().read(effect);
             final Optional<String> syncGuid = rawSyncGuid == null
@@ -2448,8 +2455,7 @@ final class EditorTimelineProjections {
                 core.requireWriteAuthorization();
                 core.requireCurrent();
                 requireMotionExportableTrack();
-                final Object nativeEffect =
-                        core.handles().trackModelLipSync().invoke(trackSource);
+                final Object nativeEffect = core.handles().trackModelLipSync().invoke(trackSource);
                 if (nativeEffect == null) {
                     throw new IllegalStateException("Motion-exportable track has no LipSync effect: " + guid);
                 }
@@ -2518,8 +2524,7 @@ final class EditorTimelineProjections {
                 core.requireWriteAuthorization();
                 core.requireCurrent();
                 requireLive2dModelTrack();
-                final Object nativeEffect =
-                        core.handles().trackModelFormEdit().invoke(trackSource);
+                final Object nativeEffect = core.handles().trackModelFormEdit().invoke(trackSource);
                 if (nativeEffect == null) {
                     throw new IllegalStateException("Live2D model track has no FormEdit effect: " + guid);
                 }
@@ -2533,8 +2538,12 @@ final class EditorTimelineProjections {
                         nativeEffect,
                         "Turboism: Set FormEdit Effect",
                         () -> {
-                            core.handles().effectFormEditSetApplyEditResult().invoke(nativeEffect, effect.applyEditResult());
-                            core.handles().effectFormEditSetLocalFormAnimation().invoke(nativeEffect, effect.localFormAnimation());
+                            core.handles()
+                                    .effectFormEditSetApplyEditResult()
+                                    .invoke(nativeEffect, effect.applyEditResult());
+                            core.handles()
+                                    .effectFormEditSetLocalFormAnimation()
+                                    .invoke(nativeEffect, effect.localFormAnimation());
                             core.handles().effectFormEditSetFlattenView().invoke(nativeEffect, effect.flattenView());
                             AnimationBakingBridge.invalidateForFormAnimationMutation(trackSource);
                         },
@@ -2577,7 +2586,9 @@ final class EditorTimelineProjections {
                         "Turboism: Set Scene Track Work Area Reference",
                         () -> core.handles().trackSceneSetWorkAreaReferenced().invoke(trackSource, referenced),
                         () -> core.flag(
-                                        core.handles().trackSceneWorkAreaReferenced().invoke(trackSource),
+                                        core.handles()
+                                                .trackSceneWorkAreaReferenced()
+                                                .invoke(trackSource),
                                         "Editor animation scene track work-area reference flag")
                                 == referenced);
                 return null;
@@ -2647,8 +2658,7 @@ final class EditorTimelineProjections {
                     continue;
                 }
                 final String raw = core.text(
-                        core.handles().idValue().invoke(attrId),
-                        "Editor animation effect parameter attribute id");
+                        core.handles().idValue().invoke(attrId), "Editor animation effect parameter attribute id");
                 final String paramId = raw.startsWith("live2dParam_") ? raw.substring("live2dParam_".length()) : raw;
                 if (!paramId.isBlank()) {
                     result.add(new ParameterId(paramId));
@@ -2705,8 +2715,7 @@ final class EditorTimelineProjections {
 
         private void collectScopeTracks(final AnimationFormScope scope, final List<AnimationFormObjectTrack> output) {
             final boolean isLocal = scope == AnimationFormScope.LOCAL;
-            final Object rawMap =
-                    core.handles().formAnimationSetFormMap().invoke(formAnimationSet, isLocal);
+            final Object rawMap = core.handles().formAnimationSetFormMap().invoke(formAnimationSet, isLocal);
             if (!(rawMap instanceof Map<?, ?> map)) {
                 return;
             }
@@ -2720,18 +2729,17 @@ final class EditorTimelineProjections {
                 final String objectName = rawName instanceof String text ? text : "";
                 final Optional<String> parentDeformerGuid = readParentDeformerGuid(keyForms);
                 final Optional<Boolean> topologyMatched = readTopologyMatched(rawObjectGuid, isLocal);
-                final List<?> frameEntries = core.list(
-                        core.handles().formKeyFormsKeyframes().invoke(keyForms),
-                        "Form animation keyframes");
+                final List<?> frameEntries =
+                        core.list(core.handles().formKeyFormsKeyframes().invoke(keyForms), "Form animation keyframes");
                 final List<AnimationFormKeyframe> keyframes = new ArrayList<>(frameEntries.size());
                 for (Object entry : frameEntries) {
                     if (entry == null) {
                         continue;
                     }
-                    final int frame = core.intValue(
-                            core.handles().formFramePos().invoke(entry),
-                            "Form animation keyframe pos");
-                    final Object targetForm = core.handles().formFrameTargetForm().invoke(entry);
+                    final int frame =
+                            core.intValue(core.handles().formFramePos().invoke(entry), "Form animation keyframe pos");
+                    final Object targetForm =
+                            core.handles().formFrameTargetForm().invoke(entry);
                     final Object originalForm =
                             core.handles().formFrameOriginalForm().invoke(entry);
                     keyframes.add(projectKeyframe(frame, targetForm, originalForm));
@@ -2756,7 +2764,8 @@ final class EditorTimelineProjections {
             if (paramGuid == null) {
                 return Optional.empty();
             }
-            final Object rawResult = core.handles().formAnimationSetIsSameTopology().invoke(formAnimationSet, paramGuid, isLocal);
+            final Object rawResult =
+                    core.handles().formAnimationSetIsSameTopology().invoke(formAnimationSet, paramGuid, isLocal);
             return rawResult instanceof Boolean matched ? Optional.of(matched) : Optional.empty();
         }
 
@@ -2764,18 +2773,15 @@ final class EditorTimelineProjections {
             if (targetForm == null) {
                 return List.of();
             }
-            final List<?> pointRefs = core.list(
-                    core.handles().formAllPointRef().invoke(targetForm),
-                    "Form animation point references");
+            final List<?> pointRefs =
+                    core.list(core.handles().formAllPointRef().invoke(targetForm), "Form animation point references");
             final List<AnimationFormPoint> points = new ArrayList<>(pointRefs.size());
             for (Object pointRef : pointRefs) {
                 final Object pos = core.handles().pointRefPos().invoke(pointRef);
                 core.requireInstance(
                         "cubism.editor-model.vector2.class", pos, "Form animation point position is invalid.");
-                final float x = core.floatValue(
-                        core.handles().vector2X().invoke(pos), "Form animation point X");
-                final float y = core.floatValue(
-                        core.handles().vector2Y().invoke(pos), "Form animation point Y");
+                final float x = core.floatValue(core.handles().vector2X().invoke(pos), "Form animation point X");
+                final float y = core.floatValue(core.handles().vector2Y().invoke(pos), "Form animation point Y");
                 points.add(new AnimationFormPoint(x, y));
             }
             return List.copyOf(points);
@@ -2802,19 +2808,31 @@ final class EditorTimelineProjections {
                         "Turboism: Create Form Animation Keyframe",
                         () -> core.handles().formAnimationSetPrepareUndo().invoke(formAnimationSet),
                         () -> {
-                            final Object form = core.handles().formAnimationSetCreateKeyframe().invoke(formAnimationSet, paramGuid, frame, copyPreviousForm, isLocal, Boolean.TRUE, Boolean.FALSE);
+                            final Object form = core.handles()
+                                    .formAnimationSetCreateKeyframe()
+                                    .invoke(
+                                            formAnimationSet,
+                                            paramGuid,
+                                            frame,
+                                            copyPreviousForm,
+                                            isLocal,
+                                            Boolean.TRUE,
+                                            Boolean.FALSE);
                             if (form == null) {
                                 throw new IllegalStateException(
                                         "Cubism did not create a Form Animation keyframe for object: " + objectGuid);
                             }
                             createdForm[0] = form;
-                            core.handles().formAnimationSetUpdateTrackInstance().invoke(formAnimationSet, frame, Boolean.TRUE);
+                            core.handles()
+                                    .formAnimationSetUpdateTrackInstance()
+                                    .invoke(formAnimationSet, frame, Boolean.TRUE);
                             AnimationBakingBridge.invalidateForFormAnimationMutation(trackSource);
                         },
                         () -> hasFormKeyframe(objectGuid, scope, frame));
                 final Object entry = findKeyframeEntry(objectGuid, scope, frame);
                 final Object targetForm = core.handles().formFrameTargetForm().invoke(entry);
-                final Object originalForm = core.handles().formFrameOriginalForm().invoke(entry);
+                final Object originalForm =
+                        core.handles().formFrameOriginalForm().invoke(entry);
                 return projectKeyframe(frame, targetForm != null ? targetForm : createdForm[0], originalForm);
             });
         }
@@ -2852,21 +2870,16 @@ final class EditorTimelineProjections {
                 core.requireCurrent();
                 final Object sceneDocument = core.sceneDocument(fileContent, sceneSource);
                 final Object targetForm = findTargetForm(objectGuid, scope, frame);
-                final boolean isDrawable =
-                        core.handles().drawableFormClass().isInstance(targetForm);
-                final boolean isDeformer =
-                        core.handles().deformerFormClass().isInstance(targetForm);
-                final boolean isRotation =
-                        core.handles().rotationFormClass().isInstance(targetForm);
-                final boolean isArtPath =
-                        core.handles().artPathFormClass().isInstance(targetForm);
+                final boolean isDrawable = core.handles().drawableFormClass().isInstance(targetForm);
+                final boolean isDeformer = core.handles().deformerFormClass().isInstance(targetForm);
+                final boolean isRotation = core.handles().rotationFormClass().isInstance(targetForm);
+                final boolean isArtPath = core.handles().artPathFormClass().isInstance(targetForm);
                 validatePatchCompatibility(patch, isDrawable, isDeformer, isRotation, isArtPath);
 
                 final List<?> pointRefs;
                 if (patch.points().isPresent()) {
                     pointRefs = core.list(
-                            core.handles().formAllPointRef().invoke(targetForm),
-                            "Form animation point references");
+                            core.handles().formAllPointRef().invoke(targetForm), "Form animation point references");
                     final List<AnimationFormPoint> expectedPoints =
                             patch.points().orElseThrow();
                     if (pointRefs.size() != expectedPoints.size()) {
@@ -2910,9 +2923,7 @@ final class EditorTimelineProjections {
                                     final AnimationFormPoint pt = targetPoints.get(i);
                                     final Object vector = core.resolver.construct(
                                             "cubism.editor-model.vector2.create", (float) pt.x(), (float) pt.y());
-                                    core.handles()
-                                            .pointRefMoveToLocal()
-                                            .invoke(pointRefs.get(i), vector, 1.0f);
+                                    core.handles().pointRefMoveToLocal().invoke(pointRefs.get(i), vector, 1.0f);
                                 }
                             }
                             if (patch.drawOrder().isPresent()) {
@@ -2924,8 +2935,7 @@ final class EditorTimelineProjections {
                                 final var opacitySetter = isDrawable
                                         ? core.handles().drawableFormSetOpacity()
                                         : core.handles().deformerFormSetOpacity();
-                                opacitySetter.invoke(
-                                        targetForm, patch.opacity().orElseThrow());
+                                opacitySetter.invoke(targetForm, patch.opacity().orElseThrow());
                             }
                             if (patch.multiplyColor().isPresent()) {
                                 final var multiplyGetter = isDrawable
@@ -2954,7 +2964,9 @@ final class EditorTimelineProjections {
                                         patch.artPathPoints().orElseThrow());
                             }
                             core.handles().formSetUpdated().invoke(targetForm);
-                            core.handles().formAnimationSetUpdateTrackInstance().invoke(formAnimationSet, frame, Boolean.TRUE);
+                            core.handles()
+                                    .formAnimationSetUpdateTrackInstance()
+                                    .invoke(formAnimationSet, frame, Boolean.TRUE);
                             AnimationBakingBridge.invalidateForFormAnimationMutation(trackSource);
                         },
                         () -> matchesFormPatch(targetForm, patch));
@@ -2978,8 +2990,12 @@ final class EditorTimelineProjections {
                         "Turboism: Remove Form Animation Keyframe",
                         () -> core.handles().formAnimationSetPrepareUndo().invoke(formAnimationSet),
                         () -> {
-                            core.handles().formAnimationSetRemoveKeyframe().invoke(formAnimationSet, paramGuid, frame, isLocal);
-                            core.handles().formAnimationSetUpdateTrackInstance().invoke(formAnimationSet, frame, Boolean.TRUE);
+                            core.handles()
+                                    .formAnimationSetRemoveKeyframe()
+                                    .invoke(formAnimationSet, paramGuid, frame, isLocal);
+                            core.handles()
+                                    .formAnimationSetUpdateTrackInstance()
+                                    .invoke(formAnimationSet, frame, Boolean.TRUE);
                             AnimationBakingBridge.invalidateForFormAnimationMutation(trackSource);
                         },
                         () -> !hasFormKeyframe(objectGuid, scope, frame));
@@ -2996,7 +3012,8 @@ final class EditorTimelineProjections {
                 core.requireCurrent();
                 final Object sceneDocument = core.sceneDocument(fileContent, sceneSource);
                 final Object entry = findKeyframeEntry(objectGuid, scope, frame);
-                final Object originalForm = core.handles().formFrameOriginalForm().invoke(entry);
+                final Object originalForm =
+                        core.handles().formFrameOriginalForm().invoke(entry);
                 final Optional<AnimationFormState> expectedOriginal = readFormState(originalForm);
                 final Object paramGuid =
                         core.resolver.construct("cubism.editor-model.param-controllable-guid.create", uuid);
@@ -3006,8 +3023,12 @@ final class EditorTimelineProjections {
                         "Turboism: Reset Form Animation Keyframe",
                         () -> core.handles().formAnimationSetPrepareUndo().invoke(formAnimationSet),
                         () -> {
-                            core.handles().formAnimationSetResetKeyframe().invoke(formAnimationSet, paramGuid, frame, isLocal);
-                            core.handles().formAnimationSetUpdateTrackInstance().invoke(formAnimationSet, frame, Boolean.TRUE);
+                            core.handles()
+                                    .formAnimationSetResetKeyframe()
+                                    .invoke(formAnimationSet, paramGuid, frame, isLocal);
+                            core.handles()
+                                    .formAnimationSetUpdateTrackInstance()
+                                    .invoke(formAnimationSet, frame, Boolean.TRUE);
                             AnimationBakingBridge.invalidateForFormAnimationMutation(trackSource);
                         },
                         () -> {
@@ -3072,7 +3093,8 @@ final class EditorTimelineProjections {
                 if (keyForms == null) {
                     return Optional.empty();
                 }
-                final Object interpolated = core.handles().formKeyFormsInterpolatedForm().invoke(keyForms, frame, null);
+                final Object interpolated =
+                        core.handles().formKeyFormsInterpolatedForm().invoke(keyForms, frame, null);
                 if (interpolated == null) {
                     return Optional.empty();
                 }
@@ -3111,8 +3133,7 @@ final class EditorTimelineProjections {
 
             final Optional<Integer> drawOrder = isDrawable
                     ? Optional.of(core.intValue(
-                            core.handles().drawableFormDrawOrder().invoke(form),
-                            "Form animation drawOrder"))
+                            core.handles().drawableFormDrawOrder().invoke(form), "Form animation drawOrder"))
                     : Optional.empty();
 
             final Optional<Float> opacity;
@@ -3120,16 +3141,14 @@ final class EditorTimelineProjections {
             final Optional<Color> screenColor;
             if (isDrawable) {
                 opacity = Optional.of(clampUnitIfNear(core.floatValue(
-                        core.handles().drawableFormOpacity().invoke(form),
-                        "Form animation drawable opacity")));
+                        core.handles().drawableFormOpacity().invoke(form), "Form animation drawable opacity")));
                 multiplyColor = readOptionalFloatColor(
                         core.handles().drawableFormMultiplyColor().invoke(form));
                 screenColor = readOptionalFloatColor(
                         core.handles().drawableFormScreenColor().invoke(form));
             } else if (isDeformer) {
                 opacity = Optional.of(clampUnitIfNear(core.floatValue(
-                        core.handles().deformerFormOpacity().invoke(form),
-                        "Form animation deformer opacity")));
+                        core.handles().deformerFormOpacity().invoke(form), "Form animation deformer opacity")));
                 multiplyColor = readOptionalFloatColor(
                         core.handles().deformerFormMultiplyColor().invoke(form));
                 screenColor = readOptionalFloatColor(
@@ -3157,34 +3176,26 @@ final class EditorTimelineProjections {
         }
 
         private Color readFloatColor(final Object nativeColor) {
-            final float red = clampUnitIfNear(core.floatValue(
-                    core.handles().floatColorRed().invoke(nativeColor),
-                    "Form animation color red"));
+            final float red = clampUnitIfNear(
+                    core.floatValue(core.handles().floatColorRed().invoke(nativeColor), "Form animation color red"));
             final float green = clampUnitIfNear(core.floatValue(
-                    core.handles().floatColorGreen().invoke(nativeColor),
-                    "Form animation color green"));
-            final float blue = clampUnitIfNear(core.floatValue(
-                    core.handles().floatColorBlue().invoke(nativeColor),
-                    "Form animation color blue"));
+                    core.handles().floatColorGreen().invoke(nativeColor), "Form animation color green"));
+            final float blue = clampUnitIfNear(
+                    core.floatValue(core.handles().floatColorBlue().invoke(nativeColor), "Form animation color blue"));
             final float alpha = clampUnitIfNear(core.floatValue(
-                    core.handles().floatColorAlpha().invoke(nativeColor),
-                    "Form animation color alpha"));
+                    core.handles().floatColorAlpha().invoke(nativeColor), "Form animation color alpha"));
             return new Color(red, green, blue, alpha);
         }
 
         private RotationDeformerForm readRotationForm(final Object form) {
-            final float angle = core.floatValue(
-                    core.handles().rotationFormAngle().invoke(form),
-                    "Form animation rotation angle");
+            final float angle =
+                    core.floatValue(core.handles().rotationFormAngle().invoke(form), "Form animation rotation angle");
             final float originX = core.floatValue(
-                    core.handles().rotationFormOriginX().invoke(form),
-                    "Form animation rotation originX");
+                    core.handles().rotationFormOriginX().invoke(form), "Form animation rotation originX");
             final float originY = core.floatValue(
-                    core.handles().rotationFormOriginY().invoke(form),
-                    "Form animation rotation originY");
-            final float scale = core.floatValue(
-                    core.handles().rotationFormScale().invoke(form),
-                    "Form animation rotation scale");
+                    core.handles().rotationFormOriginY().invoke(form), "Form animation rotation originY");
+            final float scale =
+                    core.floatValue(core.handles().rotationFormScale().invoke(form), "Form animation rotation scale");
             final boolean reflectedX =
                     Boolean.TRUE.equals(core.handles().rotationFormReflectX().invoke(form));
             final boolean reflectedY =
@@ -3194,8 +3205,7 @@ final class EditorTimelineProjections {
 
         private List<ArtPathPoint> readArtPathPoints(final Object form) {
             final List<?> nativePoints = core.list(
-                    core.handles().artPathFormPositions().invoke(form),
-                    "Form animation ArtPath control points");
+                    core.handles().artPathFormPositions().invoke(form), "Form animation ArtPath control points");
             final List<ArtPathPoint> result = new ArrayList<>(nativePoints.size());
             for (Object nativePoint : nativePoints) {
                 core.requireInstance(
@@ -3217,10 +3227,8 @@ final class EditorTimelineProjections {
                 final Object curvePos =
                         core.handles().artPathPointCurvePosition().invoke(nativePoint);
                 final Object vec = core.handles().splineCurvePointPoint().invoke(curvePos);
-                final float x = core.floatValue(
-                        core.handles().vectorX().invoke(vec), "Form animation ArtPath point x");
-                final float y = core.floatValue(
-                        core.handles().vectorY().invoke(vec), "Form animation ArtPath point y");
+                final float x = core.floatValue(core.handles().vectorX().invoke(vec), "Form animation ArtPath point x");
+                final float y = core.floatValue(core.handles().vectorY().invoke(vec), "Form animation ArtPath point y");
                 final float width = Math.max(
                         0.0f,
                         core.floatValue(
@@ -3229,11 +3237,10 @@ final class EditorTimelineProjections {
                 final float opacity = clampUnitIfNear(core.floatValue(
                         core.handles().artPathPointOpacity().invoke(nativePoint),
                         "Form animation ArtPath point opacity"));
-                final Object nativeColor =
-                        core.handles().artPathPointColor().invoke(nativePoint);
+                final Object nativeColor = core.handles().artPathPointColor().invoke(nativePoint);
                 final Color color = readFloatColor(nativeColor);
-                final boolean corner = Boolean.TRUE.equals(
-                        core.handles().artPathPointCorner().invoke(nativePoint));
+                final boolean corner =
+                        Boolean.TRUE.equals(core.handles().artPathPointCorner().invoke(nativePoint));
                 result.add(new ArtPathPoint(pointId, new Point2(x, y), width, opacity, color, corner));
             }
             return List.copyOf(result);
@@ -3271,8 +3278,7 @@ final class EditorTimelineProjections {
                 core.handles().splineCurvePointSetPoint().invoke(curvePos, vec);
                 core.handles().artPathPointSetWidth().invoke(nativePoint, point.width());
                 core.handles().artPathPointSetOpacity().invoke(nativePoint, point.opacity());
-                final Object nativeColor =
-                        core.handles().artPathPointColor().invoke(nativePoint);
+                final Object nativeColor = core.handles().artPathPointColor().invoke(nativePoint);
                 writeFloatColor(nativeColor, point.color(), "artPathPoint.color");
                 core.handles().artPathPointSetCorner().invoke(nativePoint, point.corner());
             }
@@ -3499,8 +3505,7 @@ final class EditorTimelineProjections {
 
         private Object findKeyForms(final String objectGuid, final AnimationFormScope scope) {
             final boolean isLocal = scope == AnimationFormScope.LOCAL;
-            final Object rawMap =
-                    core.handles().formAnimationSetFormMap().invoke(formAnimationSet, isLocal);
+            final Object rawMap = core.handles().formAnimationSetFormMap().invoke(formAnimationSet, isLocal);
             if (!(rawMap instanceof Map<?, ?> map)) {
                 return null;
             }
@@ -3509,8 +3514,7 @@ final class EditorTimelineProjections {
                     continue;
                 }
                 final String candidateGuid = core.guidValue(
-                        core.handles().formKeyFormsGuid().invoke(keyForms),
-                        "Form animation object guid");
+                        core.handles().formKeyFormsGuid().invoke(keyForms), "Form animation object guid");
                 if (objectGuid.equals(candidateGuid)) {
                     return keyForms;
                 }
@@ -3522,14 +3526,12 @@ final class EditorTimelineProjections {
             final Object keyForms = findKeyForms(objectGuid, scope);
             if (keyForms != null) {
                 for (Object entry : core.list(
-                        core.handles().formKeyFormsKeyframes().invoke(keyForms),
-                        "Form animation keyframes")) {
+                        core.handles().formKeyFormsKeyframes().invoke(keyForms), "Form animation keyframes")) {
                     if (entry == null) {
                         continue;
                     }
-                    final int entryFrame = core.intValue(
-                            core.handles().formFramePos().invoke(entry),
-                            "Form animation keyframe pos");
+                    final int entryFrame =
+                            core.intValue(core.handles().formFramePos().invoke(entry), "Form animation keyframe pos");
                     if (entryFrame == frame) {
                         return entry;
                     }
@@ -3541,8 +3543,7 @@ final class EditorTimelineProjections {
 
         private boolean hasFormKeyframe(final String objectGuid, final AnimationFormScope scope, final int frame) {
             final boolean isLocal = scope == AnimationFormScope.LOCAL;
-            final Object rawMap =
-                    core.handles().formAnimationSetFormMap().invoke(formAnimationSet, isLocal);
+            final Object rawMap = core.handles().formAnimationSetFormMap().invoke(formAnimationSet, isLocal);
             if (!(rawMap instanceof Map<?, ?> map)) {
                 return false;
             }
@@ -3551,20 +3552,17 @@ final class EditorTimelineProjections {
                     continue;
                 }
                 final String candidateGuid = core.guidValue(
-                        core.handles().formKeyFormsGuid().invoke(keyForms),
-                        "Form animation object guid");
+                        core.handles().formKeyFormsGuid().invoke(keyForms), "Form animation object guid");
                 if (!objectGuid.equals(candidateGuid)) {
                     continue;
                 }
                 for (Object entry : core.list(
-                        core.handles().formKeyFormsKeyframes().invoke(keyForms),
-                        "Form animation keyframes")) {
+                        core.handles().formKeyFormsKeyframes().invoke(keyForms), "Form animation keyframes")) {
                     if (entry == null) {
                         continue;
                     }
-                    final int entryFrame = core.intValue(
-                            core.handles().formFramePos().invoke(entry),
-                            "Form animation keyframe pos");
+                    final int entryFrame =
+                            core.intValue(core.handles().formFramePos().invoke(entry), "Form animation keyframe pos");
                     if (entryFrame == frame) {
                         return core.handles().formFrameTargetForm().invoke(entry) != null;
                     }
@@ -3575,8 +3573,7 @@ final class EditorTimelineProjections {
 
         private Object findTargetForm(final String objectGuid, final AnimationFormScope scope, final int frame) {
             final boolean isLocal = scope == AnimationFormScope.LOCAL;
-            final Object rawMap =
-                    core.handles().formAnimationSetFormMap().invoke(formAnimationSet, isLocal);
+            final Object rawMap = core.handles().formAnimationSetFormMap().invoke(formAnimationSet, isLocal);
             if (!(rawMap instanceof Map<?, ?> map)) {
                 throw new IllegalArgumentException(
                         "Form animation keyframe not found for object " + objectGuid + " at frame " + frame);
@@ -3586,20 +3583,17 @@ final class EditorTimelineProjections {
                     continue;
                 }
                 final String candidateGuid = core.guidValue(
-                        core.handles().formKeyFormsGuid().invoke(keyForms),
-                        "Form animation object guid");
+                        core.handles().formKeyFormsGuid().invoke(keyForms), "Form animation object guid");
                 if (!objectGuid.equals(candidateGuid)) {
                     continue;
                 }
                 for (Object entry : core.list(
-                        core.handles().formKeyFormsKeyframes().invoke(keyForms),
-                        "Form animation keyframes")) {
+                        core.handles().formKeyFormsKeyframes().invoke(keyForms), "Form animation keyframes")) {
                     if (entry == null) {
                         continue;
                     }
-                    final int entryFrame = core.intValue(
-                            core.handles().formFramePos().invoke(entry),
-                            "Form animation keyframe pos");
+                    final int entryFrame =
+                            core.intValue(core.handles().formFramePos().invoke(entry), "Form animation keyframe pos");
                     if (entryFrame == frame) {
                         final Object targetForm =
                                 core.handles().formFrameTargetForm().invoke(entry);
@@ -3643,9 +3637,8 @@ final class EditorTimelineProjections {
             return;
         }
         final String targetSceneGuid = ref.sceneGuid();
-        final String ownerSceneGuid = core.guidValue(
-                core.handles().sceneSourceGuid().invoke(sceneSource),
-                "Editor animation scene guid");
+        final String ownerSceneGuid =
+                core.guidValue(core.handles().sceneSourceGuid().invoke(sceneSource), "Editor animation scene guid");
         if (targetSceneGuid.equals(ownerSceneGuid)) {
             throw new IllegalArgumentException(
                     "A nested scene track cannot reference its own scene: " + targetSceneGuid);
@@ -3656,14 +3649,12 @@ final class EditorTimelineProjections {
             if (!core.handles().sceneDocumentClass().isInstance(sceneDocument)) {
                 continue;
             }
-            final Object candidate =
-                    core.handles().sceneDocumentSceneSource().invoke(sceneDocument);
+            final Object candidate = core.handles().sceneDocumentSceneSource().invoke(sceneDocument);
             if (candidate == null) {
                 continue;
             }
-            final String candidateGuid = core.guidValue(
-                    core.handles().sceneSourceGuid().invoke(candidate),
-                    "Editor animation scene guid");
+            final String candidateGuid =
+                    core.guidValue(core.handles().sceneSourceGuid().invoke(candidate), "Editor animation scene guid");
             if (targetSceneGuid.equals(candidateGuid)) {
                 return;
             }
@@ -3719,13 +3710,13 @@ final class EditorTimelineProjections {
                 final Object resource =
                         core.resolver.construct("cubism.editor-model.resource-linked-sound.create", resolvedFile);
                 final Object movieInfo = sceneMovieInfo(core, sceneSource);
-                if (isInitialBinding
-                        || core.handles().trackSourceSoundEffect().invoke(trackSource) == null) {
+                if (isInitialBinding || core.handles().trackSourceSoundEffect().invoke(trackSource) == null) {
                     final Object center = sceneCenter(core, movieInfo);
                     core.handles().trackSoundSetMovie().invoke(trackSource, resource, movieInfo, center);
                 } else {
                     core.handles().trackSoundReplaceResource().invoke(trackSource, resource);
-                    final Object rawDuration = core.handles().trackSoundResourceDuration().invoke(trackSource, movieInfo);
+                    final Object rawDuration =
+                            core.handles().trackSoundResourceDuration().invoke(trackSource, movieInfo);
                     if (rawDuration instanceof Integer duration && duration > 0) {
                         core.handles().trackSourceSetDuration().invoke(trackSource, duration);
                     }
@@ -3734,9 +3725,7 @@ final class EditorTimelineProjections {
             case IMAGE -> {
                 final Object resource =
                         core.resolver.construct("cubism.editor-model.resource-linked-image.create", resolvedFile);
-                if (isInitialBinding
-                        || core.handles().trackSourceVisualEffect().invoke(trackSource)
-                                == null) {
+                if (isInitialBinding || core.handles().trackSourceVisualEffect().invoke(trackSource) == null) {
                     final Object movieInfo = sceneMovieInfo(core, sceneSource);
                     final Object center = sceneCenter(core, movieInfo);
                     core.handles().trackImageSetImage().invoke(trackSource, resource, movieInfo, center);
@@ -3747,9 +3736,7 @@ final class EditorTimelineProjections {
             case GUIDE_IMAGE -> {
                 final Object resource = core.resolver.construct(
                         "cubism.editor-model.resource-linked-guide-images.create", resolvedFile);
-                if (isInitialBinding
-                        || core.handles().trackSourceVisualEffect().invoke(trackSource)
-                                == null) {
+                if (isInitialBinding || core.handles().trackSourceVisualEffect().invoke(trackSource) == null) {
                     final Object movieInfo = sceneMovieInfo(core, sceneSource);
                     final Object center = sceneCenter(core, movieInfo);
                     core.handles().trackGuideImageSetGuideImages().invoke(trackSource, resource, movieInfo, center);
@@ -3771,13 +3758,11 @@ final class EditorTimelineProjections {
             case TEXT -> {
                 final AnimationTrackAssetBinding.TextAsset textAsset = (AnimationTrackAssetBinding.TextAsset) binding;
                 final String text = textAsset.text();
-                final Object existingLayer =
-                        core.handles().trackTextTextLayer().invoke(trackSource);
+                final Object existingLayer = core.handles().trackTextTextLayer().invoke(trackSource);
                 final boolean hasVisual =
                         core.handles().trackSourceVisualEffect().invoke(trackSource) != null;
                 if (isInitialBinding || existingLayer == null || !hasVisual) {
-                    final Object layer =
-                            core.handles().textLayerCreateSample().invokeStatic(text);
+                    final Object layer = core.handles().textLayerCreateSample().invokeStatic(text);
                     if (textAsset.style().isPresent()) {
                         applyTextStyleToLayer(core, layer, textAsset.style().get());
                     }
@@ -3855,8 +3840,7 @@ final class EditorTimelineProjections {
                 core.handles().trackGuideImageClass().isInstance(trackSource)
                         && core.handles().trackSourceGuid().invoke(trackSource) != null
                         && core.handles().trackSourceVisualEffect().invoke(trackSource) != null
-                        && core.handles().trackGuideImageGuideImageEffect().invoke(trackSource)
-                                != null;
+                        && core.handles().trackGuideImageGuideImageEffect().invoke(trackSource) != null;
             case GROUP, OTHER -> false;
         };
     }
@@ -3885,8 +3869,7 @@ final class EditorTimelineProjections {
                                 > 0;
             case GUIDE_IMAGE ->
                 core.handles().trackSourceVisualEffect().invoke(trackSource) != null
-                        && core.handles().trackGuideImageGuideImageEffect().invoke(trackSource)
-                                != null
+                        && core.handles().trackGuideImageGuideImageEffect().invoke(trackSource) != null
                         && core.intValue(
                                         core.handles().trackSourceDuration().invoke(trackSource),
                                         "Editor animation guide image track duration")
@@ -3906,7 +3889,9 @@ final class EditorTimelineProjections {
         core.handles().textLayerSetStrokeWidth().invoke(textLayer, style.strokeWidth());
         core.handles().textLayerSetLineFeed().invoke(textLayer, style.lineFeed());
         core.handles().textLayerSetVerticalLine().invoke(textLayer, style.verticalLine());
-        core.handles().textLayerSetTextAlign().invoke(textLayer, style.textAlign().hostCode());
+        core.handles()
+                .textLayerSetTextAlign()
+                .invoke(textLayer, style.textAlign().hostCode());
         core.handles().textLayerSetCap().invoke(textLayer, style.cap());
         core.handles().textLayerSetJoin().invoke(textLayer, style.join());
         core.handles().textLayerSetMiterLimit().invoke(textLayer, style.miterLimit());
@@ -3964,8 +3949,8 @@ final class EditorTimelineProjections {
     }
 
     private static int defaultTrackDurationFrames(final EditorTimelineAccessCore core, final Object movieInfo) {
-        final double fps = core.doubleValue(
-                core.handles().movieInfoFps().invoke(movieInfo), "Editor animation scene fps");
+        final double fps =
+                core.doubleValue(core.handles().movieInfoFps().invoke(movieInfo), "Editor animation scene fps");
         return Math.max(1, (int) Math.round(fps));
     }
 
@@ -3979,16 +3964,14 @@ final class EditorTimelineProjections {
     }
 
     private static void ensureGuideImageEffect(final EditorTimelineAccessCore core, final Object trackSource) {
-        final Object existing =
-                core.handles().trackGuideImageGuideImageEffect().invoke(trackSource);
+        final Object existing = core.handles().trackGuideImageGuideImageEffect().invoke(trackSource);
         if (existing != null) {
             return;
         }
         final Object effect =
                 core.resolver.construct("cubism.editor-model.effect-guide-image-default.create", trackSource);
         core.handles().trackGuideImageSetGuideImageEffect().invoke(trackSource, effect);
-        final Object effectManager =
-                core.handles().trackSourceEffectManager().invoke(trackSource);
+        final Object effectManager = core.handles().trackSourceEffectManager().invoke(trackSource);
         if (effectManager != null) {
             core.handles().effectManagerAddEffect().invoke(effectManager, effect);
         }
@@ -3996,9 +3979,8 @@ final class EditorTimelineProjections {
 
     private static boolean containsTrack(
             final EditorTimelineAccessCore core, final Object groupTrack, final Object targetTrack) {
-        final String targetGuid = core.guidValue(
-                core.handles().trackSourceGuid().invoke(targetTrack),
-                "Editor animation track guid");
+        final String targetGuid =
+                core.guidValue(core.handles().trackSourceGuid().invoke(targetTrack), "Editor animation track guid");
         return findDirectChildByGuid(core, groupTrack, targetGuid) != null;
     }
 
@@ -4023,7 +4005,9 @@ final class EditorTimelineProjections {
                         initializeSimpleTrack(core, sceneSource, "cubism.editor-model.track-image.create", trackName);
                 if (!forBoundCreation) {
                     setupDefaultVisualHandler(core, track, sceneSource);
-                    core.handles().trackSourceSetDuration().invoke(track, defaultTrackDurationFrames(core, sceneMovieInfo(core, sceneSource)));
+                    core.handles()
+                            .trackSourceSetDuration()
+                            .invoke(track, defaultTrackDurationFrames(core, sceneMovieInfo(core, sceneSource)));
                 }
                 yield track;
             }
@@ -4036,7 +4020,9 @@ final class EditorTimelineProjections {
                             core.resolver.construct("cubism.editor-model.resource-linked-guide-images.create-empty");
                     core.handles().trackGuideImageReplaceResource().invoke(track, emptyResource);
                     ensureGuideImageEffect(core, track);
-                    core.handles().trackSourceSetDuration().invoke(track, defaultTrackDurationFrames(core, sceneMovieInfo(core, sceneSource)));
+                    core.handles()
+                            .trackSourceSetDuration()
+                            .invoke(track, defaultTrackDurationFrames(core, sceneMovieInfo(core, sceneSource)));
                 }
                 yield track;
             }
@@ -4058,7 +4044,9 @@ final class EditorTimelineProjections {
                         initializeSimpleTrack(core, sceneSource, "cubism.editor-model.track-sound.create", trackName);
                 if (!forBoundCreation) {
                     core.handles().trackSourceSetupSoundHandler().invoke(track);
-                    core.handles().trackSourceSetDuration().invoke(track, defaultTrackDurationFrames(core, sceneMovieInfo(core, sceneSource)));
+                    core.handles()
+                            .trackSourceSetDuration()
+                            .invoke(track, defaultTrackDurationFrames(core, sceneMovieInfo(core, sceneSource)));
                 }
                 yield track;
             }
@@ -4082,11 +4070,9 @@ final class EditorTimelineProjections {
     private static Object findDirectChildByGuid(
             final EditorTimelineAccessCore core, final Object groupTrack, final String guid) {
         for (Object child : core.list(
-                core.handles().trackGroupChildren().invoke(groupTrack),
-                "Editor animation group track children")) {
-            final String childGuid = core.guidValue(
-                    core.handles().trackSourceGuid().invoke(child),
-                    "Editor animation track guid");
+                core.handles().trackGroupChildren().invoke(groupTrack), "Editor animation group track children")) {
+            final String childGuid =
+                    core.guidValue(core.handles().trackSourceGuid().invoke(child), "Editor animation track guid");
             if (guid.equals(childGuid)) {
                 return child;
             }
@@ -4097,11 +4083,9 @@ final class EditorTimelineProjections {
     private static Object findTrackByGuid(
             final EditorTimelineAccessCore core, final Object groupTrack, final String guid) {
         for (Object child : core.list(
-                core.handles().trackGroupChildren().invoke(groupTrack),
-                "Editor animation group track children")) {
-            final String childGuid = core.guidValue(
-                    core.handles().trackSourceGuid().invoke(child),
-                    "Editor animation track guid");
+                core.handles().trackGroupChildren().invoke(groupTrack), "Editor animation group track children")) {
+            final String childGuid =
+                    core.guidValue(core.handles().trackSourceGuid().invoke(child), "Editor animation track guid");
             if (guid.equals(childGuid)) {
                 return child;
             }
@@ -4123,15 +4107,13 @@ final class EditorTimelineProjections {
             final int targetIndex,
             final String label) {
         final List<?> children = core.list(
-                core.handles().trackGroupChildren().invoke(groupTrack),
-                "Editor animation group track children");
+                core.handles().trackGroupChildren().invoke(groupTrack), "Editor animation group track children");
         Object target = null;
         int currentIndex = -1;
         for (int i = 0; i < children.size(); i++) {
             final Object child = children.get(i);
-            final String childGuid = core.guidValue(
-                    core.handles().trackSourceGuid().invoke(child),
-                    "Editor animation track guid");
+            final String childGuid =
+                    core.guidValue(core.handles().trackSourceGuid().invoke(child), "Editor animation track guid");
             if (childTrackGuid.equals(childGuid)) {
                 target = child;
                 currentIndex = i;
@@ -4312,8 +4294,7 @@ final class EditorTimelineProjections {
                         sceneDocument,
                         attribute,
                         "Turboism: Set Animation Attribute Active",
-                        attributeMutation(
-                                () -> core.handles().attrSetActive().invoke(attribute, active)),
+                        attributeMutation(() -> core.handles().attrSetActive().invoke(attribute, active)),
                         () -> core.flag(
                                         core.handles().attrActive().invoke(attribute),
                                         "Editor animation attribute active")
@@ -4336,8 +4317,8 @@ final class EditorTimelineProjections {
                         sceneDocument,
                         attribute,
                         "Turboism: Set Animation Attribute Editable",
-                        attributeMutation(() ->
-                                core.handles().attrSetFreezeMode().invoke(attribute, !editable)),
+                        attributeMutation(
+                                () -> core.handles().attrSetFreezeMode().invoke(attribute, !editable)),
                         () -> core.flag(
                                         core.handles().attrEditable().invoke(attribute),
                                         "Editor animation attribute editable")
@@ -4369,8 +4350,7 @@ final class EditorTimelineProjections {
                     sceneDocument,
                     attribute,
                     "Turboism: Set Animation Keyframe",
-                    attributeMutation(() ->
-                            core.handles().attrSetValueAuto().invoke(attribute, frame, value)),
+                    attributeMutation(() -> core.handles().attrSetValueAuto().invoke(attribute, frame, value)),
                     () -> matchesScalarKeyframe(frame, value));
         }
 
@@ -4505,8 +4485,7 @@ final class EditorTimelineProjections {
                     sceneDocument,
                     attribute,
                     "Turboism: Set Animation Keyframe",
-                    attributeMutation(() ->
-                            core.handles().attrPtSetValueAuto().invoke(attribute, frame, x, y)),
+                    attributeMutation(() -> core.handles().attrPtSetValueAuto().invoke(attribute, frame, x, y)),
                     () -> matchesPointKeyframe(frame, x, y));
         }
 
@@ -4528,8 +4507,7 @@ final class EditorTimelineProjections {
                     sceneDocument,
                     attribute,
                     "Turboism: Remove Animation Keyframe",
-                    attributeMutation(
-                            () -> core.handles().attrRemoveValueAuto().invoke(attribute, frame)),
+                    attributeMutation(() -> core.handles().attrRemoveValueAuto().invoke(attribute, frame)),
                     () -> !core.keyframeFrames(attribute).contains(frame));
         }
 
@@ -4678,8 +4656,7 @@ final class EditorTimelineProjections {
             if (sequence == null) {
                 throw new IllegalStateException("Editor animation attribute sequence is not mutable.");
             }
-            final Object existingPoint =
-                    core.handles().mutableSequencePoint().invoke(sequence, frame);
+            final Object existingPoint = core.handles().mutableSequencePoint().invoke(sequence, frame);
             if (existingPoint == null) {
                 throw new IllegalArgumentException("No keyframe exists at frame " + frame);
             }
@@ -4763,14 +4740,13 @@ final class EditorTimelineProjections {
             requireWritableAttribute();
             final Object sceneInstance = firstSceneInstance();
             final Object parameterSet = modelParameterSet(sceneInstance);
-            final Object rootTrack =
-                    core.handles().sceneInstanceRootTrack().invoke(sceneInstance);
+            final Object rootTrack = core.handles().sceneInstanceRootTrack().invoke(sceneInstance);
             final Object time = currentTime(sceneInstance);
             final Object sceneDocument = core.sceneDocument(fileContent, sceneSource);
             final Object viewContext = viewContext(sceneDocument);
             final Object flags = core.resolver.construct("cubism.editor-model.eval-flags.create", Boolean.FALSE);
-            final int originalFrame = core.intValue(
-                    core.handles().sceneTimeFrame().invoke(time), "Editor animation scene time");
+            final int originalFrame =
+                    core.intValue(core.handles().sceneTimeFrame().invoke(time), "Editor animation scene time");
             final List<BakedSample> samples = new ArrayList<>();
             try {
                 for (long frame = fromFrame; frame <= toFrame; frame += stepFrames) {
@@ -4806,8 +4782,7 @@ final class EditorTimelineProjections {
         /** First live instance of the scene this attribute animates. */
         private Object firstSceneInstance() {
             final List<?> instances = core.list(
-                    core.handles().sceneSourceSceneInstances().invoke(sceneSource),
-                    "Editor animation scene instances");
+                    core.handles().sceneSourceSceneInstances().invoke(sceneSource), "Editor animation scene instances");
             for (Object instance : instances) {
                 if (core.handles().sceneInstanceClass().isInstance(instance)) {
                     return instance;
@@ -4840,7 +4815,8 @@ final class EditorTimelineProjections {
                     continue;
                 }
                 if (core.handles().trackInstanceSource().invoke(trackInstance) == trackSource) {
-                    final Object modelInstance = core.handles().trackModelInstanceModelInstance().invoke(trackInstance);
+                    final Object modelInstance =
+                            core.handles().trackModelInstanceModelInstance().invoke(trackInstance);
                     if (modelInstance == null) {
                         throw new IllegalStateException("Editor animation track has no live model instance.");
                     }
@@ -4858,11 +4834,9 @@ final class EditorTimelineProjections {
                     "Editor animation evaluated parameters")) {
                 final Object parameterIdValue = core.handles().parameterId().invoke(parameter);
                 if (wanted.equals(core.text(
-                        core.handles().idValue().invoke(parameterIdValue),
-                        "Editor animation parameter id"))) {
+                        core.handles().idValue().invoke(parameterIdValue), "Editor animation parameter id"))) {
                     return core.doubleValue(
-                            core.handles().parameterValue().invoke(parameter),
-                            "Editor animation parameter value");
+                            core.handles().parameterValue().invoke(parameter), "Editor animation parameter value");
                 }
             }
             throw new IllegalStateException("Editor animation parameter " + wanted + " is not evaluated.");
@@ -4936,8 +4910,7 @@ final class EditorTimelineProjections {
         }
 
         private boolean matchesCurveType(final Object sequence, final int frame, final Object expectedCurveConstant) {
-            return core.handles().mutableSequenceCurveType().invoke(sequence, frame)
-                    == expectedCurveConstant;
+            return core.handles().mutableSequenceCurveType().invoke(sequence, frame) == expectedCurveConstant;
         }
 
         private boolean matchesKeyFrames(final List<KeyData> expectedKeys, final boolean exactReplace) {
@@ -5023,8 +4996,7 @@ final class EditorTimelineProjections {
                         core.handles().attrSetValueAuto().invoke(attribute, key.frame(), key.value());
                     }
                 }
-                case INTEGER ->
-                    core.handles().attrISetValueAuto().invoke(attribute, key.frame(), key.value());
+                case INTEGER -> core.handles().attrISetValueAuto().invoke(attribute, key.frame(), key.value());
                 case POINT ->
                     core.handles().attrPtSetValueAuto().invoke(attribute, key.frame(), key.pointX(), key.pointY());
                 default ->
@@ -5043,8 +5015,7 @@ final class EditorTimelineProjections {
                 if (!key.hasHandles()) {
                     continue;
                 }
-                final Object point =
-                        core.handles().mutableSequencePoint().invoke(sequence, key.frame());
+                final Object point = core.handles().mutableSequencePoint().invoke(sequence, key.frame());
                 if (point == null) {
                     continue;
                 }
@@ -5088,8 +5059,7 @@ final class EditorTimelineProjections {
                 if (sequence != null) {
                     curveType = core.curveType(
                             core.handles().mutableSequenceCurveType().invoke(sequence, frame));
-                    final Object bezier =
-                            core.handles().mutableSequencePoint().invoke(sequence, frame);
+                    final Object bezier = core.handles().mutableSequencePoint().invoke(sequence, frame);
                     if (bezier == null) {
                         inHandle = null;
                         outHandle = null;
@@ -5098,10 +5068,10 @@ final class EditorTimelineProjections {
                                 "cubism.editor-model.bezier-point.class",
                                 bezier,
                                 "Editor animation bezier point is invalid.");
-                        inHandle =
-                                handleData(core, core.handles().bezierPointPrev().invoke(bezier));
-                        outHandle =
-                                handleData(core, core.handles().bezierPointNext().invoke(bezier));
+                        inHandle = handleData(
+                                core, core.handles().bezierPointPrev().invoke(bezier));
+                        outHandle = handleData(
+                                core, core.handles().bezierPointNext().invoke(bezier));
                     }
                 } else {
                     curveType = null;
@@ -5248,9 +5218,7 @@ final class EditorTimelineProjections {
             } else if (attrTrack != trackSource) {
                 throw new IllegalStateException("Editor animation attribute reference is stale for the active scene.");
             }
-            if (!core.flag(
-                    core.handles().attrEditable().invoke(attribute),
-                    "Editor animation attribute editability")) {
+            if (!core.flag(core.handles().attrEditable().invoke(attribute), "Editor animation attribute editability")) {
                 throw new IllegalStateException("Editor animation attribute is not editable.");
             }
             if (kind == AnimationAttributeKind.FLOAT

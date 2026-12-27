@@ -163,9 +163,8 @@ public final class EditorBackedCubismModelAccess
     @Override
     public void close() {
         RuntimeException first = null;
-        for (final AutoCloseable resource : new AutoCloseable[] {
-            objectReadAccess, hierarchyEditAccess, documentReadAccess
-        }) {
+        for (final AutoCloseable resource :
+                new AutoCloseable[] {objectReadAccess, hierarchyEditAccess, documentReadAccess}) {
             try {
                 resource.close();
             } catch (RuntimeException failure) {

@@ -227,8 +227,7 @@ final class EditorTimelineAccessCore implements AutoCloseable {
                 fileContent,
                 "Editor animation file content is invalid.");
         for (Object candidate : list(
-                handles().animationFileContentSceneDocs().invoke(fileContent),
-                "Editor animation scene documents")) {
+                handles().animationFileContentSceneDocs().invoke(fileContent), "Editor animation scene documents")) {
             if (handles().sceneDocumentClass().isInstance(candidate)
                     && handles().sceneDocumentSceneSource().invoke(candidate) == sceneSource) {
                 return candidate;
@@ -249,8 +248,7 @@ final class EditorTimelineAccessCore implements AutoCloseable {
             return currentDoc;
         }
         for (Object candidate : list(
-                handles().animationFileContentSceneDocs().invoke(fileContent),
-                "Editor animation scene documents")) {
+                handles().animationFileContentSceneDocs().invoke(fileContent), "Editor animation scene documents")) {
             if (handles().sceneDocumentClass().isInstance(candidate)) {
                 return candidate;
             }
@@ -305,7 +303,9 @@ final class EditorTimelineAccessCore implements AutoCloseable {
         write(
                 sceneDocument,
                 label,
-                () -> handles().sceneHandlerBasicUndo().invoke(resolver.construct("cubism.editor-model.scene-handler.create", sceneSource), label),
+                () -> handles()
+                        .sceneHandlerBasicUndo()
+                        .invoke(resolver.construct("cubism.editor-model.scene-handler.create", sceneSource), label),
                 mutation,
                 verifyApplied);
     }
@@ -486,15 +486,11 @@ final class EditorTimelineAccessCore implements AutoCloseable {
 
     Object mutableSequence(final Object attribute) {
         final Object sequence = handles().attrFValueData().invoke(attribute);
-        return sequence != null && handles().mutableSequenceClass().isInstance(sequence)
-                ? sequence
-                : null;
+        return sequence != null && handles().mutableSequenceClass().isInstance(sequence) ? sequence : null;
     }
 
     List<Integer> keyframeFrames(final Object attribute) {
-        return intArray(
-                handles().attrKeyFrames().invoke(attribute),
-                "Editor animation attribute keyframes");
+        return intArray(handles().attrKeyFrames().invoke(attribute), "Editor animation attribute keyframes");
     }
 
     Object curveTypeConstant(final AnimationCurveType curveType) {

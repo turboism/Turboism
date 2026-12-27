@@ -277,13 +277,16 @@ final class EditorObjectReadCore implements AutoCloseable {
             diagnose("the ArtMesh carries no texture-input extension");
             return Optional.empty();
         }
-        final Object input = handles().textureInputExtensionCurrentTextureInputData().invoke(extension);
+        final Object input =
+                handles().textureInputExtensionCurrentTextureInputData().invoke(extension);
         if (input == null) {
             diagnose("the texture-input extension carries no current input");
             return Optional.empty();
         }
         // The host declares the default parameter on the Kotlin companion object, so it is an instance call.
-        final Object parameter = handles().cachedImageParamDefault().invoke(handles().cachedImageParamCompanion().readStatic());
+        final Object parameter = handles()
+                .cachedImageParamDefault()
+                .invoke(handles().cachedImageParamCompanion().readStatic());
         final Object cached = handles().textureInputCachedImage().invoke(input, parameter);
         if (cached == null) {
             diagnose("the texture input exposes no cached image");
@@ -631,12 +634,10 @@ final class EditorObjectReadCore implements AutoCloseable {
         if (scope != null && scope.artMeshSnapshot != null) {
             return scope.artMeshSnapshot;
         }
-        final List<?> sources = list(
-                handles().modelSourceAllArtMeshes().invoke(source),
-                "Editor ArtMesh source collection");
-        final List<?> instances = list(
-                handles().modelAllArtMeshes().invoke(model),
-                "Editor ArtMesh instance collection");
+        final List<?> sources =
+                list(handles().modelSourceAllArtMeshes().invoke(source), "Editor ArtMesh source collection");
+        final List<?> instances =
+                list(handles().modelAllArtMeshes().invoke(model), "Editor ArtMesh instance collection");
         // Snapshot-local identity membership avoids a source scan per instance. Do not
         // retain this index across native updates: source/instance bindings can change.
         final IdentityHashMap<Object, Boolean> sourceIdentities = new IdentityHashMap<>();
@@ -678,12 +679,10 @@ final class EditorObjectReadCore implements AutoCloseable {
         if (scope != null && scope.deformerSnapshot != null) {
             return scope.deformerSnapshot;
         }
-        final List<?> sources = list(
-                handles().modelSourceAllDeformers().invoke(source),
-                "Editor Deformer source collection");
-        final List<?> instances = list(
-                handles().modelAllDeformers().invoke(model),
-                "Editor Deformer instance collection");
+        final List<?> sources =
+                list(handles().modelSourceAllDeformers().invoke(source), "Editor Deformer source collection");
+        final List<?> instances =
+                list(handles().modelAllDeformers().invoke(model), "Editor Deformer instance collection");
         // Match the ArtMesh projection: build a snapshot-local identity index rather
         // than scanning every source again for every deformer instance. No index survives
         // a native update, so source replacement and stale references still fail closed.
@@ -721,8 +720,7 @@ final class EditorObjectReadCore implements AutoCloseable {
         if (scope != null && scope.glueSnapshot != null) {
             return scope.glueSnapshot;
         }
-        final List<?> sources = list(
-                handles().modelSourceAllGlues().invoke(source), "Editor Glue source collection");
+        final List<?> sources = list(handles().modelSourceAllGlues().invoke(source), "Editor Glue source collection");
         final IdentityHashMap<Object, Boolean> seenSources = new IdentityHashMap<>();
         for (Object glueSource : sources) {
             if (!handles().glueSourceClass().isInstance(glueSource)) {
@@ -745,9 +743,8 @@ final class EditorObjectReadCore implements AutoCloseable {
         if (scope != null && scope.artPathSnapshot != null) {
             return scope.artPathSnapshot;
         }
-        final List<?> sources = list(
-                handles().modelSourceAllArtPaths().invoke(source),
-                "Editor ArtPath source collection");
+        final List<?> sources =
+                list(handles().modelSourceAllArtPaths().invoke(source), "Editor ArtPath source collection");
         final IdentityHashMap<Object, Integer> indexBySource = new IdentityHashMap<>();
         for (int index = 0; index < sources.size(); index++) {
             final Object artPathSource = sources.get(index);
@@ -809,8 +806,7 @@ final class EditorObjectReadCore implements AutoCloseable {
 
     int artPathControlPointCount(final Object model, final Object artPathSource) {
         final Object form = artPathForm(model, artPathSource);
-        final List<?> points = list(
-                handles().artPathFormPositions().invoke(form), "Editor ArtPath control points");
+        final List<?> points = list(handles().artPathFormPositions().invoke(form), "Editor ArtPath control points");
         for (Object point : points) {
             if (!handles().artPathPointClass().isInstance(point)) {
                 throw unavailable("Editor ArtPath control point type is invalid.");
@@ -832,8 +828,7 @@ final class EditorObjectReadCore implements AutoCloseable {
     List<ArtPathPoint> artPathControlPoints(final Object model, final Object artPathSource) {
         requireArtPathAuthoringAuthorized();
         final Object form = artPathForm(model, artPathSource);
-        final List<?> points = list(
-                handles().artPathFormPositions().invoke(form), "Editor ArtPath control points");
+        final List<?> points = list(handles().artPathFormPositions().invoke(form), "Editor ArtPath control points");
         final ArrayList<ArtPathPoint> result = new ArrayList<>(points.size());
         for (Object point : points) {
             if (!handles().artPathPointClass().isInstance(point)) {
@@ -847,10 +842,8 @@ final class EditorObjectReadCore implements AutoCloseable {
             final Object vec = handles().splineCurvePointPoint().invoke(curvePos);
             final float x = number(handles().vectorX().invoke(vec), "ArtPath point x");
             final float y = number(handles().vectorY().invoke(vec), "ArtPath point y");
-            final float width =
-                    number(handles().artPathPointWidth().invoke(point), "ArtPath point width");
-            final float opacity = number(
-                    handles().artPathPointOpacity().invoke(point), "ArtPath point opacity");
+            final float width = number(handles().artPathPointWidth().invoke(point), "ArtPath point width");
+            final float opacity = number(handles().artPathPointOpacity().invoke(point), "ArtPath point opacity");
             final Object nativeColor = handles().artPathPointColor().invoke(point);
             final Color color = new Color(
                     number(handles().floatColorRed().invoke(nativeColor), RED),
@@ -877,8 +870,7 @@ final class EditorObjectReadCore implements AutoCloseable {
 
     List<ArtPathBrushPreset> artPathBrushes(final Object modelSource) {
         requireArtPathBrushCatalogAuthorized();
-        final Object setting =
-                handles().modelSourceArtPathBrushesSetting().invoke(modelSource);
+        final Object setting = handles().modelSourceArtPathBrushesSetting().invoke(modelSource);
         if (setting == null) {
             return List.of();
         }
@@ -909,8 +901,7 @@ final class EditorObjectReadCore implements AutoCloseable {
         if (guidObj == null) {
             throw unavailable("Editor ArtPath brush GUID is missing.");
         }
-        final String guid =
-                string(handles().guidValue().invoke(guidObj), "Editor ArtPath brush GUID");
+        final String guid = string(handles().guidValue().invoke(guidObj), "Editor ArtPath brush GUID");
         final Object rawIdObj = handles().artPathBrushId().invoke(brush);
         Optional<String> id = Optional.empty();
         if (rawIdObj != null) {
@@ -931,8 +922,7 @@ final class EditorObjectReadCore implements AutoCloseable {
             }
         }
         final float widthCoefficient = number(
-                handles().artPathBrushWidthCoefficient().invoke(brush),
-                "Editor ArtPath brush width coefficient");
+                handles().artPathBrushWidthCoefficient().invoke(brush), "Editor ArtPath brush width coefficient");
         if (!detailsAuthorized) {
             return new ArtPathBrushPreset(guid, name, id, curveType, widthCoefficient);
         }
@@ -954,28 +944,14 @@ final class EditorObjectReadCore implements AutoCloseable {
         }
         return Optional.of(new ArtPathBrushPreset.TextureUvData(
                 number(handles().artPathTextureUvDataUp().invoke(uv), "TextureUvData.up"),
-                number(
-                        handles().artPathTextureUvDataUpInter().invoke(uv),
-                        "TextureUvData.upInter"),
-                number(
-                        handles().artPathTextureUvDataCenter().invoke(uv),
-                        "TextureUvData.center"),
-                number(
-                        handles().artPathTextureUvDataDownInter().invoke(uv),
-                        "TextureUvData.downInter"),
+                number(handles().artPathTextureUvDataUpInter().invoke(uv), "TextureUvData.upInter"),
+                number(handles().artPathTextureUvDataCenter().invoke(uv), "TextureUvData.center"),
+                number(handles().artPathTextureUvDataDownInter().invoke(uv), "TextureUvData.downInter"),
                 number(handles().artPathTextureUvDataDown().invoke(uv), "TextureUvData.down"),
-                number(
-                        handles().artPathTextureUvDataInStart().invoke(uv),
-                        "TextureUvData.inStart"),
-                number(
-                        handles().artPathTextureUvDataRepeatStart().invoke(uv),
-                        "TextureUvData.repeatStart"),
-                number(
-                        handles().artPathTextureUvDataRepeatEnd().invoke(uv),
-                        "TextureUvData.repeatEnd"),
-                number(
-                        handles().artPathTextureUvDataOutEnd().invoke(uv),
-                        "TextureUvData.outEnd")));
+                number(handles().artPathTextureUvDataInStart().invoke(uv), "TextureUvData.inStart"),
+                number(handles().artPathTextureUvDataRepeatStart().invoke(uv), "TextureUvData.repeatStart"),
+                number(handles().artPathTextureUvDataRepeatEnd().invoke(uv), "TextureUvData.repeatEnd"),
+                number(handles().artPathTextureUvDataOutEnd().invoke(uv), "TextureUvData.outEnd")));
     }
 
     private Optional<ArtPathBrushPreset.FixWidthData> readBrushFixWidthData(final Object brush) {
@@ -987,12 +963,8 @@ final class EditorObjectReadCore implements AutoCloseable {
             throw unavailable("Editor ArtPath brush FixWidthData type is invalid.");
         }
         return Optional.of(new ArtPathBrushPreset.FixWidthData(
-                number(
-                        handles().artPathFixWidthDataUpFixedWidth().invoke(fixWidth),
-                        "FixWidthData.upFixedWidth"),
-                number(
-                        handles().artPathFixWidthDataDownFixedWidth().invoke(fixWidth),
-                        "FixWidthData.downFixedWidth")));
+                number(handles().artPathFixWidthDataUpFixedWidth().invoke(fixWidth), "FixWidthData.upFixedWidth"),
+                number(handles().artPathFixWidthDataDownFixedWidth().invoke(fixWidth), "FixWidthData.downFixedWidth")));
     }
 
     private Optional<ArtPathBrushPreset.TextureInput> readBrushTextureInput(final Object brush) {
@@ -1011,7 +983,8 @@ final class EditorObjectReadCore implements AutoCloseable {
                     new ArtPathBrushPreset.TextureInput(ArtPathBrushPreset.TextureInput.KIND_MODEL_IMAGE, guid));
         }
         if (handles().textureInputTextureAtlasRegionClass().isInstance(currentInput)) {
-            final Object guidObj = handles().textureInputTextureAtlasRegionTextureAtlasGuid().invoke(currentInput);
+            final Object guidObj =
+                    handles().textureInputTextureAtlasRegionTextureAtlasGuid().invoke(currentInput);
             if (guidObj == null) {
                 return Optional.empty();
             }
@@ -1030,10 +1003,8 @@ final class EditorObjectReadCore implements AutoCloseable {
         if (!handles().artPathSpriteDataClass().isInstance(spriteData)) {
             throw unavailable("Editor ArtPath brush SpriteData type is invalid.");
         }
-        final float density = number(
-                handles().artPathSpriteDataDensity().invoke(spriteData), "SpriteData.density");
-        final Object rawAtlasSize =
-                handles().artPathSpriteDataAtlasSizeInfo().invoke(spriteData);
+        final float density = number(handles().artPathSpriteDataDensity().invoke(spriteData), "SpriteData.density");
+        final Object rawAtlasSize = handles().artPathSpriteDataAtlasSizeInfo().invoke(spriteData);
         final List<Integer> atlasSizeInfo;
         if (rawAtlasSize == null) {
             atlasSizeInfo = List.of();
@@ -1067,8 +1038,7 @@ final class EditorObjectReadCore implements AutoCloseable {
     }
 
     dev.turboism.sdk.cubism.model.BlendMode artPathBlendMode(final Object artPathSource) {
-        final Object composition =
-                handles().artPathSourceColorComposition().invoke(artPathSource);
+        final Object composition = handles().artPathSourceColorComposition().invoke(artPathSource);
         if (!(composition instanceof Enum<?> mode)) {
             return dev.turboism.sdk.cubism.model.BlendMode.UNKNOWN;
         }
@@ -1143,20 +1113,17 @@ final class EditorObjectReadCore implements AutoCloseable {
             throw unavailable("Editor ArtPath default brush holder is unavailable.");
         }
         final Object setting = handles().artPathDefaultBrushHolderSetting().invoke(holder);
-        if (setting == null
-                || !handles().artPathDefaultBrushSettingClass().isInstance(setting)) {
+        if (setting == null || !handles().artPathDefaultBrushSettingClass().isInstance(setting)) {
             throw unavailable("Editor ArtPath default brush setting is unavailable.");
         }
         return setting;
     }
 
     ArtPathDefaultBrushSetting readDefaultBrushSettingNative(final Object setting) {
-        final float width = number(
-                handles().artPathDefaultBrushSettingWidth().invoke(setting),
-                "ArtPathDefaultBrushSetting.width");
+        final float width =
+                number(handles().artPathDefaultBrushSettingWidth().invoke(setting), "ArtPathDefaultBrushSetting.width");
         final float opacity = number(
-                handles().artPathDefaultBrushSettingOpacity().invoke(setting),
-                "ArtPathDefaultBrushSetting.opacity");
+                handles().artPathDefaultBrushSettingOpacity().invoke(setting), "ArtPathDefaultBrushSetting.opacity");
         final Object nativeColor = handles().artPathDefaultBrushSettingColor().invoke(setting);
         if (nativeColor == null) {
             throw unavailable("Editor ArtPath default brush color is missing.");
@@ -1235,18 +1202,23 @@ final class EditorObjectReadCore implements AutoCloseable {
         final Object endVec = resolver.construct(
                 "cubism.editor-model.vector.create", Float.valueOf(endPoint.x()), Float.valueOf(endPoint.y()));
         final Object nativeParam = resolver.construct("cubism.editor-model.line-info-pick-param.create");
-        if (nativeParam == null
-                || !handles().lineInfoPickParamClass().isInstance(nativeParam)) {
+        if (nativeParam == null || !handles().lineInfoPickParamClass().isInstance(nativeParam)) {
             throw unavailable("Editor LineInfoPickParam construction is invalid.");
         }
-        handles().lineInfoPickParamSetColorDiffThreshold().invoke(nativeParam, Float.valueOf(param.colorDiffThreshold()));
+        handles()
+                .lineInfoPickParamSetColorDiffThreshold()
+                .invoke(nativeParam, Float.valueOf(param.colorDiffThreshold()));
         handles().lineInfoPickParamSetMaxLineWidth().invoke(nativeParam, Float.valueOf(param.maxLineWidth()));
         handles().lineInfoPickParamSetLineStep().invoke(nativeParam, Float.valueOf(param.lineStep()));
         handles().lineInfoPickParamSetAlphaThreshold().invoke(nativeParam, Float.valueOf(param.alphaThreshold()));
         handles().lineInfoPickParamSetSearchRange().invoke(nativeParam, Float.valueOf(param.searchRange()));
-        handles().lineInfoPickParamSetIgnoreInvisiblePoint().invoke(nativeParam, Boolean.valueOf(param.ignoreInvisiblePoint()));
-        final Object rawWidth = handles().artMeshHandlerPickLineWidth().invoke(handler, actionPack, startVec, endVec, nativeParam);
-        final Object rawCenter = handles().artMeshHandlerPickLineCenter().invoke(handler, actionPack, startVec, endVec, nativeParam);
+        handles()
+                .lineInfoPickParamSetIgnoreInvisiblePoint()
+                .invoke(nativeParam, Boolean.valueOf(param.ignoreInvisiblePoint()));
+        final Object rawWidth =
+                handles().artMeshHandlerPickLineWidth().invoke(handler, actionPack, startVec, endVec, nativeParam);
+        final Object rawCenter =
+                handles().artMeshHandlerPickLineCenter().invoke(handler, actionPack, startVec, endVec, nativeParam);
         final Optional<Float> lineWidth;
         if (rawWidth instanceof Number w && Float.isFinite(w.floatValue())) {
             lineWidth = Optional.of(w.floatValue());
@@ -1326,9 +1298,7 @@ final class EditorObjectReadCore implements AutoCloseable {
     int parentPartIndex(final Object modelSource, final Object objectSource) {
         final Object parent = parentPartSource(objectSource);
         if (parent == null) return -1;
-        final List<?> parts = list(
-                handles().modelSourceParts().invoke(modelSource),
-                "Editor Part source collection");
+        final List<?> parts = list(handles().modelSourceParts().invoke(modelSource), "Editor Part source collection");
         for (int index = 0; index < parts.size(); index++) {
             final Object candidate = parts.get(index);
             if (!handles().partSourceClass().isInstance(candidate)) {
@@ -1391,9 +1361,8 @@ final class EditorObjectReadCore implements AutoCloseable {
     List<ArtMeshId> maskIds(
             final String identity, final Object modelSource, final Object model, final Object artMeshSource) {
         currentGuard.requireCurrent(identity, model);
-        final List<?> masks = iterable(
-                handles().artMeshSourceClipGuidList().invoke(artMeshSource),
-                "Editor ArtMesh clipping masks");
+        final List<?> masks =
+                iterable(handles().artMeshSourceClipGuidList().invoke(artMeshSource), "Editor ArtMesh clipping masks");
         if (masks.isEmpty()) {
             return List.of();
         }
@@ -1434,18 +1403,16 @@ final class EditorObjectReadCore implements AutoCloseable {
 
     List<Integer> parameterIndices(final Object model, final List<ParameterId> ids) {
         final Object parameterSet = handles().modelParameterSet().invoke(model);
-        final List<?> parameters = list(
-                handles().parameterSetParameters().invoke(parameterSet),
-                "Editor parameter collection");
+        final List<?> parameters =
+                list(handles().parameterSetParameters().invoke(parameterSet), "Editor parameter collection");
         final java.util.HashMap<String, Integer> indices = new java.util.HashMap<>();
         for (int index = 0; index < parameters.size(); index++) {
             final Object parameter = parameters.get(index);
             if (!handles().parameterClass().isInstance(parameter)) {
                 throw unavailable("Editor parameter collection contains an invalid value.");
             }
-            final String id = text(
-                    handles().idValue().invoke(handles().parameterId().invoke(parameter)),
-                    "Editor parameter ID");
+            final String id =
+                    text(handles().idValue().invoke(handles().parameterId().invoke(parameter)), "Editor parameter ID");
             if (indices.put(id, index) != null) {
                 throw unavailable("Editor parameter identifiers are not unique.");
             }
@@ -1570,12 +1537,10 @@ final class EditorObjectReadCore implements AutoCloseable {
     }
 
     ArtMeshGeometry geometry(final Object source, final Object instance) {
-        final float[] positions = floats(
-                handles().artMeshFormPositions().invoke(artMeshForm(instance)),
-                "Editor ArtMesh positions");
+        final float[] positions =
+                floats(handles().artMeshFormPositions().invoke(artMeshForm(instance)), "Editor ArtMesh positions");
         final float[] uvs = floats(handles().artMeshSourceUvs().invoke(source), UV_LABEL);
-        final int[] indices =
-                ints(handles().artMeshSourceIndices().invoke(source), "Editor ArtMesh indices");
+        final int[] indices = ints(handles().artMeshSourceIndices().invoke(source), "Editor ArtMesh indices");
         final List<Point2> positionPoints = points(positions, "ArtMesh positions");
         final List<Point2> uvPoints = points(uvs, "ArtMesh UVs");
         if (positionPoints.size() != uvPoints.size()) {
@@ -1586,16 +1551,12 @@ final class EditorObjectReadCore implements AutoCloseable {
     }
 
     WarpGrid warpGrid(final Object source, final Object instance) {
-        final int rows =
-                integer(handles().warpSourceRow().invoke(source), "Editor Warp row count");
-        final int columns =
-                integer(handles().warpSourceCol().invoke(source), "Editor Warp column count");
-        final boolean quad = flag(
-                handles().warpSourceQuadTransform().invoke(source),
-                "Editor Warp quad-transform flag");
-        final float[] positions = floats(
-                handles().warpFormPositions().invoke(deformerForm(instance)),
-                "Editor Warp control points");
+        final int rows = integer(handles().warpSourceRow().invoke(source), "Editor Warp row count");
+        final int columns = integer(handles().warpSourceCol().invoke(source), "Editor Warp column count");
+        final boolean quad =
+                flag(handles().warpSourceQuadTransform().invoke(source), "Editor Warp quad-transform flag");
+        final float[] positions =
+                floats(handles().warpFormPositions().invoke(deformerForm(instance)), "Editor Warp control points");
         return new WarpGrid(rows, columns, quad, points(positions, "Warp control points"));
     }
 
@@ -1626,9 +1587,8 @@ final class EditorObjectReadCore implements AutoCloseable {
     Object deformerSourceById(
             final String identity, final Object modelSource, final Object model, final DeformerId id) {
         currentGuard.requireCurrent(identity, model);
-        final List<?> sources = list(
-                handles().modelSourceAllDeformers().invoke(modelSource),
-                "Editor Deformer source collection");
+        final List<?> sources =
+                list(handles().modelSourceAllDeformers().invoke(modelSource), "Editor Deformer source collection");
         for (Object source : sources) {
             if (id.value().equals(objectId(source))) {
                 return source;
@@ -1639,9 +1599,7 @@ final class EditorObjectReadCore implements AutoCloseable {
 
     void requireCurrentPartSource(final Object modelSource, final Object partSource) {
         if (partSource == null) return;
-        final List<?> parts = list(
-                handles().modelSourceParts().invoke(modelSource),
-                "Editor Part source collection");
+        final List<?> parts = list(handles().modelSourceParts().invoke(modelSource), "Editor Part source collection");
         for (Object candidate : parts) {
             if (candidate == partSource) return;
         }

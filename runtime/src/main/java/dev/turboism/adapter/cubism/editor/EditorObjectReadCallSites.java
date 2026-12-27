@@ -188,7 +188,8 @@ final class EditorObjectReadCallSites implements AutoCloseable {
         this.bundle = bundle;
         this.appControllerCompletePack = bundle.bindOptional("cubism.editor-model.app-controller.complete-pack");
         this.artMeshFormPositions = bundle.bindOptional("cubism.editor-model.art-mesh-form.positions");
-        this.artMeshHandlerPickLineCenter = bundle.bindOptional("cubism.editor-model.art-mesh-handler.pick-line-center");
+        this.artMeshHandlerPickLineCenter =
+                bundle.bindOptional("cubism.editor-model.art-mesh-handler.pick-line-center");
         this.artMeshHandlerPickLineWidth = bundle.bindOptional("cubism.editor-model.art-mesh-handler.pick-line-width");
         this.artMeshSourceClipGuidList = bundle.bindOptional("cubism.editor-model.art-mesh-source.clip-guid-list");
         this.artMeshSourceCulling = bundle.bindOptional("cubism.editor-model.art-mesh-source.culling");
@@ -196,13 +197,16 @@ final class EditorObjectReadCallSites implements AutoCloseable {
         this.artMeshSourceHandler = bundle.bindOptional("cubism.editor-model.art-mesh-source.handler");
         this.artMeshSourceIndices = bundle.bindOptional("cubism.editor-model.art-mesh-source.indices");
         this.artMeshSourceInvertedMask = bundle.bindOptional("cubism.editor-model.art-mesh-source.inverted-mask");
-        this.artMeshSourceTextureInputExtension = bundle.bindOptional("cubism.editor-model.art-mesh-source.texture-input-extension");
+        this.artMeshSourceTextureInputExtension =
+                bundle.bindOptional("cubism.editor-model.art-mesh-source.texture-input-extension");
         this.artMeshSourceUvs = bundle.bindOptional("cubism.editor-model.art-mesh-source.uvs");
         this.artMeshCurrentKeyform = bundle.bindOptional("cubism.editor-model.art-mesh.current-keyform");
         this.artMeshSource = bundle.bindOptional("cubism.editor-model.art-mesh.source");
         this.artPathBrushSettingBrushes = bundle.bindOptional("cubism.editor-model.art-path-brush-setting.brushes");
-        this.artPathBrushCurrentTextureInput = bundle.bindOptional("cubism.editor-model.art-path-brush.current-texture-input");
-        this.artPathBrushDrawingCurveType = bundle.bindOptional("cubism.editor-model.art-path-brush.drawing-curve-type");
+        this.artPathBrushCurrentTextureInput =
+                bundle.bindOptional("cubism.editor-model.art-path-brush.current-texture-input");
+        this.artPathBrushDrawingCurveType =
+                bundle.bindOptional("cubism.editor-model.art-path-brush.drawing-curve-type");
         this.artPathBrushFixWidthData = bundle.bindOptional("cubism.editor-model.art-path-brush.fix-width-data");
         this.artPathBrushGuid = bundle.bindOptional("cubism.editor-model.art-path-brush.guid");
         this.artPathBrushId = bundle.bindOptional("cubism.editor-model.art-path-brush.id");
@@ -210,13 +214,20 @@ final class EditorObjectReadCallSites implements AutoCloseable {
         this.artPathBrushSpriteData = bundle.bindOptional("cubism.editor-model.art-path-brush.sprite-data");
         this.artPathBrushTextureUvData = bundle.bindOptional("cubism.editor-model.art-path-brush.texture-uv-data");
         this.artPathBrushWidthCoefficient = bundle.bindOptional("cubism.editor-model.art-path-brush.width-coefficient");
-        this.artPathDefaultBrushHolderSetting = bundle.bindOptional("cubism.editor-model.art-path-default-brush-holder.setting");
-        this.artPathDefaultBrushSettingBrushGuid = bundle.bindOptional("cubism.editor-model.art-path-default-brush-setting.brush-guid");
-        this.artPathDefaultBrushSettingColor = bundle.bindOptional("cubism.editor-model.art-path-default-brush-setting.color");
-        this.artPathDefaultBrushSettingOpacity = bundle.bindOptional("cubism.editor-model.art-path-default-brush-setting.opacity");
-        this.artPathDefaultBrushSettingWidth = bundle.bindOptional("cubism.editor-model.art-path-default-brush-setting.width");
-        this.artPathFixWidthDataDownFixedWidth = bundle.bindOptional("cubism.editor-model.art-path-fix-width-data.down-fixed-width");
-        this.artPathFixWidthDataUpFixedWidth = bundle.bindOptional("cubism.editor-model.art-path-fix-width-data.up-fixed-width");
+        this.artPathDefaultBrushHolderSetting =
+                bundle.bindOptional("cubism.editor-model.art-path-default-brush-holder.setting");
+        this.artPathDefaultBrushSettingBrushGuid =
+                bundle.bindOptional("cubism.editor-model.art-path-default-brush-setting.brush-guid");
+        this.artPathDefaultBrushSettingColor =
+                bundle.bindOptional("cubism.editor-model.art-path-default-brush-setting.color");
+        this.artPathDefaultBrushSettingOpacity =
+                bundle.bindOptional("cubism.editor-model.art-path-default-brush-setting.opacity");
+        this.artPathDefaultBrushSettingWidth =
+                bundle.bindOptional("cubism.editor-model.art-path-default-brush-setting.width");
+        this.artPathFixWidthDataDownFixedWidth =
+                bundle.bindOptional("cubism.editor-model.art-path-fix-width-data.down-fixed-width");
+        this.artPathFixWidthDataUpFixedWidth =
+                bundle.bindOptional("cubism.editor-model.art-path-fix-width-data.up-fixed-width");
         this.artPathFormPositions = bundle.bindOptional("cubism.editor-model.art-path-form.positions");
         this.artPathPointColor = bundle.bindOptional("cubism.editor-model.art-path-point.color");
         this.artPathPointCorner = bundle.bindOptional("cubism.editor-model.art-path-point.corner");
@@ -229,22 +240,29 @@ final class EditorObjectReadCallSites implements AutoCloseable {
         this.artPathPointWidth = bundle.bindOptional("cubism.editor-model.art-path-point.width");
         this.artPathSourceBrushGuid = bundle.bindOptional("cubism.editor-model.art-path-source.brush-guid");
         this.artPathSourceClosed = bundle.bindOptional("cubism.editor-model.art-path-source.closed");
-        this.artPathSourceColorComposition = bundle.bindOptional("cubism.editor-model.art-path-source.color-composition");
+        this.artPathSourceColorComposition =
+                bundle.bindOptional("cubism.editor-model.art-path-source.color-composition");
         this.artPathSourceDefaultKeyForm = bundle.bindOptional("cubism.editor-model.art-path-source.default-key-form");
         this.artPathSourceLineAlgorithm = bundle.bindOptional("cubism.editor-model.art-path-source.line-algorithm");
         this.artPathSourceLineAlignment = bundle.bindOptional("cubism.editor-model.art-path-source.line-alignment");
         this.artPathSourceUserData = bundle.bindOptional("cubism.editor-model.art-path-source.user-data");
-        this.artPathSpriteDataAtlasSizeInfo = bundle.bindOptional("cubism.editor-model.art-path-sprite-data.atlas-size-info");
-        this.artPathSpriteDataAtlasUvInfo = bundle.bindOptional("cubism.editor-model.art-path-sprite-data.atlas-uv-info");
+        this.artPathSpriteDataAtlasSizeInfo =
+                bundle.bindOptional("cubism.editor-model.art-path-sprite-data.atlas-size-info");
+        this.artPathSpriteDataAtlasUvInfo =
+                bundle.bindOptional("cubism.editor-model.art-path-sprite-data.atlas-uv-info");
         this.artPathSpriteDataDensity = bundle.bindOptional("cubism.editor-model.art-path-sprite-data.density");
-        this.artPathSpriteDataUseTextureMagnification = bundle.bindOptional("cubism.editor-model.art-path-sprite-data.use-texture-magnification");
+        this.artPathSpriteDataUseTextureMagnification =
+                bundle.bindOptional("cubism.editor-model.art-path-sprite-data.use-texture-magnification");
         this.artPathTextureUvDataCenter = bundle.bindOptional("cubism.editor-model.art-path-texture-uv-data.center");
         this.artPathTextureUvDataDown = bundle.bindOptional("cubism.editor-model.art-path-texture-uv-data.down");
-        this.artPathTextureUvDataDownInter = bundle.bindOptional("cubism.editor-model.art-path-texture-uv-data.down-inter");
+        this.artPathTextureUvDataDownInter =
+                bundle.bindOptional("cubism.editor-model.art-path-texture-uv-data.down-inter");
         this.artPathTextureUvDataInStart = bundle.bindOptional("cubism.editor-model.art-path-texture-uv-data.in-start");
         this.artPathTextureUvDataOutEnd = bundle.bindOptional("cubism.editor-model.art-path-texture-uv-data.out-end");
-        this.artPathTextureUvDataRepeatEnd = bundle.bindOptional("cubism.editor-model.art-path-texture-uv-data.repeat-end");
-        this.artPathTextureUvDataRepeatStart = bundle.bindOptional("cubism.editor-model.art-path-texture-uv-data.repeat-start");
+        this.artPathTextureUvDataRepeatEnd =
+                bundle.bindOptional("cubism.editor-model.art-path-texture-uv-data.repeat-end");
+        this.artPathTextureUvDataRepeatStart =
+                bundle.bindOptional("cubism.editor-model.art-path-texture-uv-data.repeat-start");
         this.artPathTextureUvDataUp = bundle.bindOptional("cubism.editor-model.art-path-texture-uv-data.up");
         this.artPathTextureUvDataUpInter = bundle.bindOptional("cubism.editor-model.art-path-texture-uv-data.up-inter");
         this.artPathCurrentKeyform = bundle.bindOptional("cubism.editor-model.art-path.current-keyform");
@@ -257,7 +275,8 @@ final class EditorObjectReadCallSites implements AutoCloseable {
         this.colorBlue = bundle.bindOptional("cubism.editor-model.color.blue");
         this.colorGreen = bundle.bindOptional("cubism.editor-model.color.green");
         this.colorRed = bundle.bindOptional("cubism.editor-model.color.red");
-        this.completePackCurrentViewContext = bundle.bindOptional("cubism.editor-model.complete-pack.current-view-context");
+        this.completePackCurrentViewContext =
+                bundle.bindOptional("cubism.editor-model.complete-pack.current-view-context");
         this.csizeHeight = bundle.bindOptional("cubism.editor-model.csize.height");
         this.csizeWidth = bundle.bindOptional("cubism.editor-model.csize.width");
         this.deformerCurrentKeyform = bundle.bindOptional("cubism.editor-model.deformer.current-keyform");
@@ -277,29 +296,43 @@ final class EditorObjectReadCallSites implements AutoCloseable {
         this.guidValue = bundle.bindOptional("cubism.editor-model.guid.value");
         this.idValue = bundle.bindOptional("cubism.editor-model.id.value");
         this.imageResourceImage = bundle.bindOptional("cubism.editor-model.image-resource.image");
-        this.lineInfoPickParamSetAlphaThreshold = bundle.bindOptional("cubism.editor-model.line-info-pick-param.set-alpha-threshold");
-        this.lineInfoPickParamSetColorDiffThreshold = bundle.bindOptional("cubism.editor-model.line-info-pick-param.set-color-diff-threshold");
-        this.lineInfoPickParamSetIgnoreInvisiblePoint = bundle.bindOptional("cubism.editor-model.line-info-pick-param.set-ignore-invisible-point");
-        this.lineInfoPickParamSetLineStep = bundle.bindOptional("cubism.editor-model.line-info-pick-param.set-line-step");
-        this.lineInfoPickParamSetMaxLineWidth = bundle.bindOptional("cubism.editor-model.line-info-pick-param.set-max-line-width");
-        this.lineInfoPickParamSetSearchRange = bundle.bindOptional("cubism.editor-model.line-info-pick-param.set-search-range");
+        this.lineInfoPickParamSetAlphaThreshold =
+                bundle.bindOptional("cubism.editor-model.line-info-pick-param.set-alpha-threshold");
+        this.lineInfoPickParamSetColorDiffThreshold =
+                bundle.bindOptional("cubism.editor-model.line-info-pick-param.set-color-diff-threshold");
+        this.lineInfoPickParamSetIgnoreInvisiblePoint =
+                bundle.bindOptional("cubism.editor-model.line-info-pick-param.set-ignore-invisible-point");
+        this.lineInfoPickParamSetLineStep =
+                bundle.bindOptional("cubism.editor-model.line-info-pick-param.set-line-step");
+        this.lineInfoPickParamSetMaxLineWidth =
+                bundle.bindOptional("cubism.editor-model.line-info-pick-param.set-max-line-width");
+        this.lineInfoPickParamSetSearchRange =
+                bundle.bindOptional("cubism.editor-model.line-info-pick-param.set-search-range");
         this.modelSourceAllArtMeshes = bundle.bindOptional("cubism.editor-model.model-source.all-art-meshes");
         this.modelSourceAllArtPaths = bundle.bindOptional("cubism.editor-model.model-source.all-art-paths");
         this.modelSourceAllDeformers = bundle.bindOptional("cubism.editor-model.model-source.all-deformers");
         this.modelSourceAllGlues = bundle.bindOptional("cubism.editor-model.model-source.all-glues");
-        this.modelSourceArtPathBrushesSetting = bundle.bindOptional("cubism.editor-model.model-source.art-path-brushes-setting");
+        this.modelSourceArtPathBrushesSetting =
+                bundle.bindOptional("cubism.editor-model.model-source.art-path-brushes-setting");
         this.modelSourceParts = bundle.bindOptional("cubism.editor-model.model-source.parts");
         this.modelAllArtMeshes = bundle.bindOptional("cubism.editor-model.model.all-art-meshes");
         this.modelAllDeformers = bundle.bindOptional("cubism.editor-model.model.all-deformers");
         this.modelGetObject = bundle.bindOptional("cubism.editor-model.model.get-object");
         this.modelParameterSet = bundle.bindOptional("cubism.editor-model.model.parameter-set");
-        this.parameterControllableSourceId = bundle.bindOptional("cubism.editor-model.parameter-controllable-source.id");
-        this.parameterControllableSourceLocalName = bundle.bindOptional("cubism.editor-model.parameter-controllable-source.local-name");
-        this.parameterControllableSourceLocked = bundle.bindOptional("cubism.editor-model.parameter-controllable-source.locked");
-        this.parameterControllableSourceLockedInHierarchy = bundle.bindOptional("cubism.editor-model.parameter-controllable-source.locked-in-hierarchy");
-        this.parameterControllableSourceTargetDeformerSource = bundle.bindOptional("cubism.editor-model.parameter-controllable-source.target-deformer-source");
-        this.parameterControllableSourceVisible = bundle.bindOptional("cubism.editor-model.parameter-controllable-source.visible");
-        this.parameterControllableSourceVisibleInHierarchy = bundle.bindOptional("cubism.editor-model.parameter-controllable-source.visible-in-hierarchy");
+        this.parameterControllableSourceId =
+                bundle.bindOptional("cubism.editor-model.parameter-controllable-source.id");
+        this.parameterControllableSourceLocalName =
+                bundle.bindOptional("cubism.editor-model.parameter-controllable-source.local-name");
+        this.parameterControllableSourceLocked =
+                bundle.bindOptional("cubism.editor-model.parameter-controllable-source.locked");
+        this.parameterControllableSourceLockedInHierarchy =
+                bundle.bindOptional("cubism.editor-model.parameter-controllable-source.locked-in-hierarchy");
+        this.parameterControllableSourceTargetDeformerSource =
+                bundle.bindOptional("cubism.editor-model.parameter-controllable-source.target-deformer-source");
+        this.parameterControllableSourceVisible =
+                bundle.bindOptional("cubism.editor-model.parameter-controllable-source.visible");
+        this.parameterControllableSourceVisibleInHierarchy =
+                bundle.bindOptional("cubism.editor-model.parameter-controllable-source.visible-in-hierarchy");
         this.parameterSetParameters = bundle.bindOptional("cubism.editor-model.parameter-set.parameters");
         this.parameterId = bundle.bindOptional("cubism.editor-model.parameter.id");
         this.partIdValue = bundle.bindOptional("cubism.editor-model.part-id.value");
@@ -313,9 +346,12 @@ final class EditorObjectReadCallSites implements AutoCloseable {
         this.rotationFormScale = bundle.bindOptional("cubism.editor-model.rotation-form.scale");
         this.splineCurvePointPoint = bundle.bindOptional("cubism.editor-model.spline-curve-point.point");
         this.splineCurvePointSetPoint = bundle.bindOptional("cubism.editor-model.spline-curve-point.set-point");
-        this.textureInputExtensionCurrentTextureInputData = bundle.bindOptional("cubism.editor-model.texture-input-extension.current-texture-input-data");
-        this.textureInputModelImageModelImageGuid = bundle.bindOptional("cubism.editor-model.texture-input-model-image.model-image-guid");
-        this.textureInputTextureAtlasRegionTextureAtlasGuid = bundle.bindOptional("cubism.editor-model.texture-input-texture-atlas-region.texture-atlas-guid");
+        this.textureInputExtensionCurrentTextureInputData =
+                bundle.bindOptional("cubism.editor-model.texture-input-extension.current-texture-input-data");
+        this.textureInputModelImageModelImageGuid =
+                bundle.bindOptional("cubism.editor-model.texture-input-model-image.model-image-guid");
+        this.textureInputTextureAtlasRegionTextureAtlasGuid =
+                bundle.bindOptional("cubism.editor-model.texture-input-texture-atlas-region.texture-atlas-guid");
         this.textureInputCachedImage = bundle.bindOptional("cubism.editor-model.texture-input.cached-image");
         this.vectorX = bundle.bindOptional("cubism.editor-model.vector.x");
         this.vectorY = bundle.bindOptional("cubism.editor-model.vector.y");
@@ -329,17 +365,23 @@ final class EditorObjectReadCallSites implements AutoCloseable {
         this.writableImageJbuffered = bundle.bindOptional("cubism.editor-model.writable-image.jbuffered");
         this.writableImageWidth = bundle.bindOptional("cubism.editor-model.writable-image.width");
         this.appControllerInstance = bundle.bindStaticOptional("cubism.editor-model.app-controller.instance");
-        this.artPathLineAlgorithmValueOf = bundle.bindStaticOptional("cubism.editor-model.art-path-line-algorithm.value-of");
-        this.artPathLineAlignmentValueOf = bundle.bindStaticOptional("cubism.editor-model.art-path-line-alignment.value-of");
-        this.artPathDefaultBrushHolderInstance = bundle.bindStaticFieldOptional("cubism.editor-model.art-path-default-brush-holder.instance");
-        this.cachedImageParamCompanion = bundle.bindStaticFieldOptional("cubism.editor-model.cached-image-param.companion");
+        this.artPathLineAlgorithmValueOf =
+                bundle.bindStaticOptional("cubism.editor-model.art-path-line-algorithm.value-of");
+        this.artPathLineAlignmentValueOf =
+                bundle.bindStaticOptional("cubism.editor-model.art-path-line-alignment.value-of");
+        this.artPathDefaultBrushHolderInstance =
+                bundle.bindStaticFieldOptional("cubism.editor-model.art-path-default-brush-holder.instance");
+        this.cachedImageParamCompanion =
+                bundle.bindStaticFieldOptional("cubism.editor-model.cached-image-param.companion");
         this.artMeshHandlerClass = bundle.bindClassOptional("cubism.editor-model.art-mesh-handler.class");
         this.artMeshSourceClass = bundle.bindClassOptional("cubism.editor-model.art-mesh-source.class");
         this.artMeshClass = bundle.bindClassOptional("cubism.editor-model.art-mesh.class");
         this.artPathBrushSettingClass = bundle.bindClassOptional("cubism.editor-model.art-path-brush-setting.class");
         this.artPathBrushClass = bundle.bindClassOptional("cubism.editor-model.art-path-brush.class");
-        this.artPathDefaultBrushHolderClass = bundle.bindClassOptional("cubism.editor-model.art-path-default-brush-holder.class");
-        this.artPathDefaultBrushSettingClass = bundle.bindClassOptional("cubism.editor-model.art-path-default-brush-setting.class");
+        this.artPathDefaultBrushHolderClass =
+                bundle.bindClassOptional("cubism.editor-model.art-path-default-brush-holder.class");
+        this.artPathDefaultBrushSettingClass =
+                bundle.bindClassOptional("cubism.editor-model.art-path-default-brush-setting.class");
         this.artPathFixWidthDataClass = bundle.bindClassOptional("cubism.editor-model.art-path-fix-width-data.class");
         this.artPathFormClass = bundle.bindClassOptional("cubism.editor-model.art-path-form.class");
         this.artPathPointClass = bundle.bindClassOptional("cubism.editor-model.art-path-point.class");
@@ -354,8 +396,10 @@ final class EditorObjectReadCallSites implements AutoCloseable {
         this.partSourceClass = bundle.bindClassOptional("cubism.editor-model.part-source.class");
         this.rotationSourceClass = bundle.bindClassOptional("cubism.editor-model.rotation-source.class");
         this.rotationClass = bundle.bindClassOptional("cubism.editor-model.rotation.class");
-        this.textureInputModelImageClass = bundle.bindClassOptional("cubism.editor-model.texture-input-model-image.class");
-        this.textureInputTextureAtlasRegionClass = bundle.bindClassOptional("cubism.editor-model.texture-input-texture-atlas-region.class");
+        this.textureInputModelImageClass =
+                bundle.bindClassOptional("cubism.editor-model.texture-input-model-image.class");
+        this.textureInputTextureAtlasRegionClass =
+                bundle.bindClassOptional("cubism.editor-model.texture-input-texture-atlas-region.class");
         this.warpSourceClass = bundle.bindClassOptional("cubism.editor-model.warp-source.class");
         this.warpClass = bundle.bindClassOptional("cubism.editor-model.warp.class");
     }
@@ -405,7 +449,8 @@ final class EditorObjectReadCallSites implements AutoCloseable {
     }
 
     VerifiedMethodCallSite artMeshSourceTextureInputExtension() {
-        return require(artMeshSourceTextureInputExtension, "cubism.editor-model.art-mesh-source.texture-input-extension");
+        return require(
+                artMeshSourceTextureInputExtension, "cubism.editor-model.art-mesh-source.texture-input-extension");
     }
 
     VerifiedMethodCallSite artMeshSourceUvs() {
@@ -465,7 +510,8 @@ final class EditorObjectReadCallSites implements AutoCloseable {
     }
 
     VerifiedMethodCallSite artPathDefaultBrushSettingBrushGuid() {
-        return require(artPathDefaultBrushSettingBrushGuid, "cubism.editor-model.art-path-default-brush-setting.brush-guid");
+        return require(
+                artPathDefaultBrushSettingBrushGuid, "cubism.editor-model.art-path-default-brush-setting.brush-guid");
     }
 
     VerifiedMethodCallSite artPathDefaultBrushSettingColor() {
@@ -481,7 +527,8 @@ final class EditorObjectReadCallSites implements AutoCloseable {
     }
 
     VerifiedMethodCallSite artPathFixWidthDataDownFixedWidth() {
-        return require(artPathFixWidthDataDownFixedWidth, "cubism.editor-model.art-path-fix-width-data.down-fixed-width");
+        return require(
+                artPathFixWidthDataDownFixedWidth, "cubism.editor-model.art-path-fix-width-data.down-fixed-width");
     }
 
     VerifiedMethodCallSite artPathFixWidthDataUpFixedWidth() {
@@ -569,7 +616,9 @@ final class EditorObjectReadCallSites implements AutoCloseable {
     }
 
     VerifiedMethodCallSite artPathSpriteDataUseTextureMagnification() {
-        return require(artPathSpriteDataUseTextureMagnification, "cubism.editor-model.art-path-sprite-data.use-texture-magnification");
+        return require(
+                artPathSpriteDataUseTextureMagnification,
+                "cubism.editor-model.art-path-sprite-data.use-texture-magnification");
     }
 
     VerifiedMethodCallSite artPathTextureUvDataCenter() {
@@ -729,15 +778,20 @@ final class EditorObjectReadCallSites implements AutoCloseable {
     }
 
     VerifiedMethodCallSite lineInfoPickParamSetAlphaThreshold() {
-        return require(lineInfoPickParamSetAlphaThreshold, "cubism.editor-model.line-info-pick-param.set-alpha-threshold");
+        return require(
+                lineInfoPickParamSetAlphaThreshold, "cubism.editor-model.line-info-pick-param.set-alpha-threshold");
     }
 
     VerifiedMethodCallSite lineInfoPickParamSetColorDiffThreshold() {
-        return require(lineInfoPickParamSetColorDiffThreshold, "cubism.editor-model.line-info-pick-param.set-color-diff-threshold");
+        return require(
+                lineInfoPickParamSetColorDiffThreshold,
+                "cubism.editor-model.line-info-pick-param.set-color-diff-threshold");
     }
 
     VerifiedMethodCallSite lineInfoPickParamSetIgnoreInvisiblePoint() {
-        return require(lineInfoPickParamSetIgnoreInvisiblePoint, "cubism.editor-model.line-info-pick-param.set-ignore-invisible-point");
+        return require(
+                lineInfoPickParamSetIgnoreInvisiblePoint,
+                "cubism.editor-model.line-info-pick-param.set-ignore-invisible-point");
     }
 
     VerifiedMethodCallSite lineInfoPickParamSetLineStep() {
@@ -797,7 +851,8 @@ final class EditorObjectReadCallSites implements AutoCloseable {
     }
 
     VerifiedMethodCallSite parameterControllableSourceLocalName() {
-        return require(parameterControllableSourceLocalName, "cubism.editor-model.parameter-controllable-source.local-name");
+        return require(
+                parameterControllableSourceLocalName, "cubism.editor-model.parameter-controllable-source.local-name");
     }
 
     VerifiedMethodCallSite parameterControllableSourceLocked() {
@@ -805,11 +860,15 @@ final class EditorObjectReadCallSites implements AutoCloseable {
     }
 
     VerifiedMethodCallSite parameterControllableSourceLockedInHierarchy() {
-        return require(parameterControllableSourceLockedInHierarchy, "cubism.editor-model.parameter-controllable-source.locked-in-hierarchy");
+        return require(
+                parameterControllableSourceLockedInHierarchy,
+                "cubism.editor-model.parameter-controllable-source.locked-in-hierarchy");
     }
 
     VerifiedMethodCallSite parameterControllableSourceTargetDeformerSource() {
-        return require(parameterControllableSourceTargetDeformerSource, "cubism.editor-model.parameter-controllable-source.target-deformer-source");
+        return require(
+                parameterControllableSourceTargetDeformerSource,
+                "cubism.editor-model.parameter-controllable-source.target-deformer-source");
     }
 
     VerifiedMethodCallSite parameterControllableSourceVisible() {
@@ -817,7 +876,9 @@ final class EditorObjectReadCallSites implements AutoCloseable {
     }
 
     VerifiedMethodCallSite parameterControllableSourceVisibleInHierarchy() {
-        return require(parameterControllableSourceVisibleInHierarchy, "cubism.editor-model.parameter-controllable-source.visible-in-hierarchy");
+        return require(
+                parameterControllableSourceVisibleInHierarchy,
+                "cubism.editor-model.parameter-controllable-source.visible-in-hierarchy");
     }
 
     VerifiedMethodCallSite parameterSetParameters() {
@@ -873,15 +934,20 @@ final class EditorObjectReadCallSites implements AutoCloseable {
     }
 
     VerifiedMethodCallSite textureInputExtensionCurrentTextureInputData() {
-        return require(textureInputExtensionCurrentTextureInputData, "cubism.editor-model.texture-input-extension.current-texture-input-data");
+        return require(
+                textureInputExtensionCurrentTextureInputData,
+                "cubism.editor-model.texture-input-extension.current-texture-input-data");
     }
 
     VerifiedMethodCallSite textureInputModelImageModelImageGuid() {
-        return require(textureInputModelImageModelImageGuid, "cubism.editor-model.texture-input-model-image.model-image-guid");
+        return require(
+                textureInputModelImageModelImageGuid, "cubism.editor-model.texture-input-model-image.model-image-guid");
     }
 
     VerifiedMethodCallSite textureInputTextureAtlasRegionTextureAtlasGuid() {
-        return require(textureInputTextureAtlasRegionTextureAtlasGuid, "cubism.editor-model.texture-input-texture-atlas-region.texture-atlas-guid");
+        return require(
+                textureInputTextureAtlasRegionTextureAtlasGuid,
+                "cubism.editor-model.texture-input-texture-atlas-region.texture-atlas-guid");
     }
 
     VerifiedMethodCallSite textureInputCachedImage() {
@@ -1041,7 +1107,8 @@ final class EditorObjectReadCallSites implements AutoCloseable {
     }
 
     VerifiedClassCheck textureInputTextureAtlasRegionClass() {
-        return require(textureInputTextureAtlasRegionClass, "cubism.editor-model.texture-input-texture-atlas-region.class");
+        return require(
+                textureInputTextureAtlasRegionClass, "cubism.editor-model.texture-input-texture-atlas-region.class");
     }
 
     VerifiedClassCheck warpSourceClass() {
@@ -1056,15 +1123,18 @@ final class EditorObjectReadCallSites implements AutoCloseable {
         return switch (alias) {
             case "cubism.editor-model.parameter-controllable-source.visible" -> parameterControllableSourceVisible();
             case "cubism.editor-model.parameter-controllable-source.locked" -> parameterControllableSourceLocked();
-            case "cubism.editor-model.parameter-controllable-source.visible-in-hierarchy" -> parameterControllableSourceVisibleInHierarchy();
-            case "cubism.editor-model.parameter-controllable-source.locked-in-hierarchy" -> parameterControllableSourceLockedInHierarchy();
+            case "cubism.editor-model.parameter-controllable-source.visible-in-hierarchy" ->
+                parameterControllableSourceVisibleInHierarchy();
+            case "cubism.editor-model.parameter-controllable-source.locked-in-hierarchy" ->
+                parameterControllableSourceLockedInHierarchy();
             case "cubism.editor-model.art-mesh-source.inverted-mask" -> artMeshSourceInvertedMask();
             case "cubism.editor-model.art-mesh-source.culling" -> artMeshSourceCulling();
-            default -> throw new VerifiedAccessException(
-                    alias,
-                    VerifiedAccessException.FailureKind.RESOLUTION,
-                    "Verified host selector is unavailable in the access plan.",
-                    null);
+            default ->
+                throw new VerifiedAccessException(
+                        alias,
+                        VerifiedAccessException.FailureKind.RESOLUTION,
+                        "Verified host selector is unavailable in the access plan.",
+                        null);
         };
     }
 
@@ -1072,11 +1142,12 @@ final class EditorObjectReadCallSites implements AutoCloseable {
         return switch (alias) {
             case "cubism.editor-model.glue-source.target-art-mesh-a" -> glueSourceTargetArtMeshA();
             case "cubism.editor-model.glue-source.target-art-mesh-b" -> glueSourceTargetArtMeshB();
-            default -> throw new VerifiedAccessException(
-                    alias,
-                    VerifiedAccessException.FailureKind.RESOLUTION,
-                    "Verified host selector is unavailable in the access plan.",
-                    null);
+            default ->
+                throw new VerifiedAccessException(
+                        alias,
+                        VerifiedAccessException.FailureKind.RESOLUTION,
+                        "Verified host selector is unavailable in the access plan.",
+                        null);
         };
     }
 

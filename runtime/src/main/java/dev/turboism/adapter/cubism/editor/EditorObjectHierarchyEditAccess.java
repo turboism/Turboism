@@ -303,19 +303,17 @@ final class EditorObjectHierarchyEditAccess implements AutoCloseable {
             throw unavailable("Editor batch Part insertion is not verified.");
         }
         if (names.isEmpty()) return List.of();
-        final Object parent = parentSource == null
-                ? handles().modelSourceRootPart().invoke(modelSource)
-                : parentSource;
-        if (!handles().partSourceClass().isInstance(parent))
-            throw unavailable("Editor parent Part is unavailable.");
+        final Object parent =
+                parentSource == null ? handles().modelSourceRootPart().invoke(modelSource) : parentSource;
+        if (!handles().partSourceClass().isInstance(parent)) throw unavailable("Editor parent Part is unavailable.");
         final Object parentHandler =
                 handles().parameterControllableSourceHandler().invoke(parent);
         if (!handles().partHandlerClass().isInstance(parentHandler))
             throw unavailable("Editor Part attachment Undo handler is unavailable.");
         final Set<String> reserved = new HashSet<>();
-        for (Object source : iterable(
-                handles().modelSourceAllObjects().invoke(modelSource),
-                "Editor object collection")) reserved.add(objectId(source));
+        for (Object source :
+                iterable(handles().modelSourceAllObjects().invoke(modelSource), "Editor object collection"))
+            reserved.add(objectId(source));
         final List<CreatedSource> created = new ArrayList<>();
         for (String name : names) {
             final Object source = resolver.construct("cubism.editor-model.part-source.create", modelSource);
@@ -374,8 +372,7 @@ final class EditorObjectHierarchyEditAccess implements AutoCloseable {
             parents.add(parent);
         }
         final Set<String> reserved = new HashSet<>();
-        for (Object item :
-                iterable(handles().modelSourceAllObjects().invoke(modelSource), "Objects"))
+        for (Object item : iterable(handles().modelSourceAllObjects().invoke(modelSource), "Objects"))
             reserved.add(objectId(item));
         final var created = new ArrayList<CreatedSource>();
         for (int index = 0; index < requests.size(); index++) {
@@ -523,8 +520,7 @@ final class EditorObjectHierarchyEditAccess implements AutoCloseable {
         }
 
         final Set<String> reserved = new HashSet<>();
-        for (Object item :
-                iterable(handles().modelSourceAllObjects().invoke(modelSource), "Objects")) {
+        for (Object item : iterable(handles().modelSourceAllObjects().invoke(modelSource), "Objects")) {
             reserved.add(objectId(item));
         }
         final String id;
@@ -590,7 +586,9 @@ final class EditorObjectHierarchyEditAccess implements AutoCloseable {
                 "cubism.editor-model.texture-input-model-image.create", textureInputExtension, emptyModelImage);
         handles().textureInputExtensionAddInput().invoke(textureInputExtension, textureInput);
         handles().textureInputExtensionSetCurrentInput().invoke(textureInputExtension, textureInput);
-        handles().parameterControllableSourceAddExtension().invoke(created, textureInputExtension, Integer.valueOf(APPEND_EXTENSION_INDEX));
+        handles()
+                .parameterControllableSourceAddExtension()
+                .invoke(created, textureInputExtension, Integer.valueOf(APPEND_EXTENSION_INDEX));
         final Object modelImageTextureState = handles().textureStateModelImage().readStatic();
 
         final EditorAuthoringTransactionCoordinator.Binding binding =
@@ -628,17 +626,24 @@ final class EditorObjectHierarchyEditAccess implements AutoCloseable {
                             binding.modelIdentity() + ":hit-test-art-mesh:" + id,
                             CREATE_HIT_TEST_ART_MESH_ACTION,
                             (edit, transactionLabel) -> {
-                                final Object addUndo = handles().partHandlerAddPartChild().invoke(parentHandler, created, Integer.valueOf(insertIndex));
+                                final Object addUndo = handles()
+                                        .partHandlerAddPartChild()
+                                        .invoke(parentHandler, created, Integer.valueOf(insertIndex));
                                 admittedUndo[0] = addUndo;
                                 requireUndoAccepted(edit, addUndo, "Hit-Test ArtMesh creation");
                                 handles().undoAddListener().invoke(addUndo, undoListener);
                             },
                             () -> {
-                                final Object defaultParam = handles().cachedImageParamDefault().invoke(handles().cachedImageParamCompanion().readStatic());
-                                final Object cachedImage = handles().textureInputModelImageCachedImage().invoke(textureInput, defaultParam);
+                                final Object defaultParam = handles()
+                                        .cachedImageParamDefault()
+                                        .invoke(handles()
+                                                .cachedImageParamCompanion()
+                                                .readStatic());
+                                final Object cachedImage = handles()
+                                        .textureInputModelImageCachedImage()
+                                        .invoke(textureInput, defaultParam);
                                 final Object texture = Objects.requireNonNull(
-                                        handles().cachedImageTexture().invoke(cachedImage),
-                                        "hit-test bound texture");
+                                        handles().cachedImageTexture().invoke(cachedImage), "hit-test bound texture");
                                 handles().artMeshSourceSetTexture().invoke(created, texture);
                                 handles().artMeshSourceSetTextureState().invoke(created, modelImageTextureState);
                             },
@@ -697,8 +702,7 @@ final class EditorObjectHierarchyEditAccess implements AutoCloseable {
         if (request.parentPartId().isPresent()) {
             final String targetPartId = request.parentPartId().orElseThrow().value();
             Object found = null;
-            for (Object part :
-                    iterable(handles().modelSourceParts().invoke(modelSource), "Parts")) {
+            for (Object part : iterable(handles().modelSourceParts().invoke(modelSource), "Parts")) {
                 if (targetPartId.equals(objectId(part))) {
                     found = part;
                     break;
@@ -759,9 +763,7 @@ final class EditorObjectHierarchyEditAccess implements AutoCloseable {
     }
 
     private Object findModelImageByGuid(final Object textureManager, final String targetGuid) {
-        for (Object image : iterable(
-                handles().textureManagerAllModelImages().invoke(textureManager),
-                "Model images")) {
+        for (Object image : iterable(handles().textureManagerAllModelImages().invoke(textureManager), "Model images")) {
             if (!handles().modelImageClass().isInstance(image)) {
                 continue;
             }
@@ -774,9 +776,8 @@ final class EditorObjectHierarchyEditAccess implements AutoCloseable {
     }
 
     private Object findModelImageGroupByName(final Object textureManager, final String groupName) {
-        for (Object group : iterable(
-                handles().textureManagerModelImageGroups().invoke(textureManager),
-                "Model image groups")) {
+        for (Object group :
+                iterable(handles().textureManagerModelImageGroups().invoke(textureManager), "Model image groups")) {
             if (!handles().modelImageGroupClass().isInstance(group)) {
                 continue;
             }
@@ -802,8 +803,7 @@ final class EditorObjectHierarchyEditAccess implements AutoCloseable {
             throw unavailable("Editor empty model-image construction is invalid.");
         }
         final Object companion = handles().modelImageFilterEnvCompanion().readStatic();
-        final Object imageOutput =
-                handles().modelImageFilterEnvOutputImage().invoke(companion);
+        final Object imageOutput = handles().modelImageFilterEnvOutputImage().invoke(companion);
         final Object transformOutput =
                 handles().modelImageFilterEnvOutputTransform().invoke(companion);
         final Object filter = handles().modelImageInputFilter().invoke(modelImage);
@@ -812,20 +812,36 @@ final class EditorObjectHierarchyEditAccess implements AutoCloseable {
                 FILTER_VALUE_IMAGE_NAME,
                 handles().filterValueId().invoke(imageOutput),
                 null);
-        final Object imageInstance = handles().filterSetAddFilter().invoke(filter, resolver.construct("cubism.editor-model.empty-filter.create", imageValue), null);
-        handles().filterInstanceSetInput().invoke(imageInstance, imageValue, resolver.construct("cubism.editor-model.const-value-connector.create", resource));
+        final Object imageInstance = handles()
+                .filterSetAddFilter()
+                .invoke(filter, resolver.construct("cubism.editor-model.empty-filter.create", imageValue), null);
+        handles()
+                .filterInstanceSetInput()
+                .invoke(
+                        imageInstance,
+                        imageValue,
+                        resolver.construct("cubism.editor-model.const-value-connector.create", resource));
         handles().filterSetConnectEnvOutput().invoke(filter, imageInstance, imageValue, imageOutput);
         final Object transformValue = resolver.construct(
                 "cubism.editor-model.filter-value.create",
                 FILTER_VALUE_TRANSFORM_NAME,
                 handles().filterValueId().invoke(transformOutput),
                 null);
-        final Object transformInstance = handles().filterSetAddFilter().invoke(filter, resolver.construct("cubism.editor-model.empty-filter.create", transformValue), null);
-        handles().filterInstanceSetInput().invoke(transformInstance, transformValue, resolver.construct(
-                        "cubism.editor-model.const-value-connector.create",
-                        resolver.construct("cubism.editor-model.caffine.create")));
+        final Object transformInstance = handles()
+                .filterSetAddFilter()
+                .invoke(filter, resolver.construct("cubism.editor-model.empty-filter.create", transformValue), null);
+        handles()
+                .filterInstanceSetInput()
+                .invoke(
+                        transformInstance,
+                        transformValue,
+                        resolver.construct(
+                                "cubism.editor-model.const-value-connector.create",
+                                resolver.construct("cubism.editor-model.caffine.create")));
         handles().filterSetConnectEnvOutput().invoke(filter, transformInstance, transformValue, transformOutput);
-        handles().filterSetVerify().invoke(filter, Boolean.TRUE, resolver.construct("cubism.editor-model.verify-collector.create"));
+        handles()
+                .filterSetVerify()
+                .invoke(filter, Boolean.TRUE, resolver.construct("cubism.editor-model.verify-collector.create"));
         return modelImage;
     }
 
@@ -858,8 +874,7 @@ final class EditorObjectHierarchyEditAccess implements AutoCloseable {
                         requireUndoAccepted(edit, groupUndo, "Hit-Test System group creation");
                     }
                     final int imageIndex = iterableSize(
-                            handles().modelImageGroupModelImages().invoke(systemGroup),
-                            "System group model images");
+                            handles().modelImageGroupModelImages().invoke(systemGroup), "System group model images");
                     final Object imageUndo = resolver.construct(
                             "cubism.editor-model.undo-add-remove-model-image.create",
                             systemGroup,
@@ -1004,14 +1019,18 @@ final class EditorObjectHierarchyEditAccess implements AutoCloseable {
             final String requestedCurve = geometry.curveType().orElseThrow().trim();
             final Object algorithm;
             try {
-                algorithm = handles().artPathLineAlgorithmValueOf().invokeStatic(requestedCurve.toUpperCase(java.util.Locale.ROOT));
+                algorithm = handles()
+                        .artPathLineAlgorithmValueOf()
+                        .invokeStatic(requestedCurve.toUpperCase(java.util.Locale.ROOT));
             } catch (RuntimeException exception) {
                 throw new IllegalArgumentException("Unsupported ArtPath curveType: " + requestedCurve);
             }
             handles().artPathSourceSetLineAlgorithm().invoke(source, algorithm);
         }
         if (geometry.lineAlignment().isPresent()) {
-            final Object nativeAlignment = handles().artPathLineAlignmentValueOf().invokeStatic(geometry.lineAlignment().orElseThrow().name());
+            final Object nativeAlignment = handles()
+                    .artPathLineAlignmentValueOf()
+                    .invokeStatic(geometry.lineAlignment().orElseThrow().name());
             handles().artPathSourceSetLineAlignment().invoke(source, nativeAlignment);
         }
         final Object form = resolver.construct(
@@ -1032,10 +1051,18 @@ final class EditorObjectHierarchyEditAccess implements AutoCloseable {
             handles().artPathPointSetWidth().invoke(nativePoint, Float.valueOf(point.width()));
             handles().artPathPointSetOpacity().invoke(nativePoint, Float.valueOf(point.opacity()));
             final Object color = handles().artPathPointColor().invoke(nativePoint);
-            handles().floatColorSetRed().invoke(color, Float.valueOf(point.color().red()));
-            handles().floatColorSetGreen().invoke(color, Float.valueOf(point.color().green()));
-            handles().floatColorSetBlue().invoke(color, Float.valueOf(point.color().blue()));
-            handles().floatColorSetAlpha().invoke(color, Float.valueOf(point.color().alpha()));
+            handles()
+                    .floatColorSetRed()
+                    .invoke(color, Float.valueOf(point.color().red()));
+            handles()
+                    .floatColorSetGreen()
+                    .invoke(color, Float.valueOf(point.color().green()));
+            handles()
+                    .floatColorSetBlue()
+                    .invoke(color, Float.valueOf(point.color().blue()));
+            handles()
+                    .floatColorSetAlpha()
+                    .invoke(color, Float.valueOf(point.color().alpha()));
             handles().artPathPointSetCorner().invoke(nativePoint, Boolean.valueOf(point.corner()));
             handles().cArrayListAdd().invoke(nativePoints, nativePoint);
         }
@@ -1077,7 +1104,14 @@ final class EditorObjectHierarchyEditAccess implements AutoCloseable {
                 .map(source -> handles().parameterControllableSourceGuid().invoke(source))
                 .toList();
         // The first boolean publishes native selector notifications; it is not append.
-        handles().updateManagerSetSelection().invoke(handles().appControllerUpdateManager().invoke(app), document, guids, Boolean.TRUE, Boolean.TRUE);
+        handles()
+                .updateManagerSetSelection()
+                .invoke(
+                        handles().appControllerUpdateManager().invoke(app),
+                        document,
+                        guids,
+                        Boolean.TRUE,
+                        Boolean.TRUE);
     }
 
     private void initializePart(final Object source, final Object modelSource) {
@@ -1112,7 +1146,13 @@ final class EditorObjectHierarchyEditAccess implements AutoCloseable {
                             handles().editableMeshExtensionLocked().invoke(extension))) {
                 throw unavailable("Editor editable mesh extension construction is invalid.");
             }
-            handles().editableMeshInitByIndices().invoke(handles().editableMeshExtensionMesh().invoke(extension), positions.clone(), indices.clone(), handles().coordTypeCanvas().invokeStatic());
+            handles()
+                    .editableMeshInitByIndices()
+                    .invoke(
+                            handles().editableMeshExtensionMesh().invoke(extension),
+                            positions.clone(),
+                            indices.clone(),
+                            handles().coordTypeCanvas().invokeStatic());
             handles().parameterControllableSourceAddExtension().invoke(source, extension, Integer.valueOf(-1));
         }
         final Object form = resolver.construct(
@@ -1163,7 +1203,9 @@ final class EditorObjectHierarchyEditAccess implements AutoCloseable {
         final Object keyforms = handles().keyformsSite(keyformsAlias).invoke(source);
         handles().cArrayListAdd().invoke(keyforms, form);
         final Object keyformGrid = resolver.construct("cubism.editor-model.keyform-grid-source.create", source);
-        handles().keyformGridSourceImportCubism21().invoke(keyformGrid, modelSource, List.of(), List.of(formGuid), null);
+        handles()
+                .keyformGridSourceImportCubism21()
+                .invoke(keyformGrid, modelSource, List.of(), List.of(formGuid), null);
         handles().parameterControllableSourceSetKeyformGridSource().invoke(source, keyformGrid);
     }
 
@@ -1380,7 +1422,9 @@ final class EditorObjectHierarchyEditAccess implements AutoCloseable {
         } else {
             final Object guid = handles().parameterControllableSourceGuid().invoke(nodeSource);
             final Object updateManager = handles().appControllerUpdateManager().invoke(app);
-            handles().updateManagerSetSelection().invoke(updateManager, document, List.of(guid), Boolean.FALSE, Boolean.TRUE);
+            handles()
+                    .updateManagerSetSelection()
+                    .invoke(updateManager, document, List.of(guid), Boolean.FALSE, Boolean.TRUE);
         }
         handles().appControllerCommandDelete().invoke(app);
     }
@@ -1405,7 +1449,9 @@ final class EditorObjectHierarchyEditAccess implements AutoCloseable {
         final String targetGuidValue =
                 requireValidGuidValue(handles().guidValue().invoke(guid), "Target Deformer");
         final Object updateManager = handles().appControllerUpdateManager().invoke(app);
-        handles().updateManagerSetSelection().invoke(updateManager, document, List.of(guid), Boolean.FALSE, Boolean.TRUE);
+        handles()
+                .updateManagerSetSelection()
+                .invoke(updateManager, document, List.of(guid), Boolean.FALSE, Boolean.TRUE);
         // sendEvent=true may synchronously re-enter the host; re-run the caller's exact source and
         // identity guard before using the one-shot native command.
         checkedCurrentDeformer.run();
@@ -1417,8 +1463,7 @@ final class EditorObjectHierarchyEditAccess implements AutoCloseable {
 
     private void requireRemovedByGuid(final Object modelSource, final String targetGuidValue) {
         for (Object candidate : iterable(
-                handles().modelSourceAllDeformers().invoke(modelSource),
-                "Editor Deformer source collection")) {
+                handles().modelSourceAllDeformers().invoke(modelSource), "Editor Deformer source collection")) {
             final Object guid = handles().parameterControllableSourceGuid().invoke(candidate);
             final String candidateGuidValue =
                     requireValidGuidValue(handles().guidValue().invoke(guid), "Deformer");
@@ -1437,8 +1482,7 @@ final class EditorObjectHierarchyEditAccess implements AutoCloseable {
             final Object expectedNodeSource,
             final String targetGuidValue) {
         final Object currentApp = handles().appControllerInstance().invokeStatic();
-        final Object currentDocument =
-                handles().appControllerCurrentDocument().invoke(currentApp);
+        final Object currentDocument = handles().appControllerCurrentDocument().invoke(currentApp);
         if (currentDocument != expectedDocument) {
             throw new IllegalStateException("Cubism active document changed during apply-to-children selection.");
         }
@@ -1447,8 +1491,7 @@ final class EditorObjectHierarchyEditAccess implements AutoCloseable {
         if (currentModelSource != expectedModelSource) {
             throw new IllegalStateException("Cubism active model source changed during apply-to-children selection.");
         }
-        final Object currentModel =
-                handles().modelSourceCurrentInstance().invoke(currentModelSource);
+        final Object currentModel = handles().modelSourceCurrentInstance().invoke(currentModelSource);
         if (currentModel != expectedModel) {
             throw new IllegalStateException("Cubism active model changed during apply-to-children selection.");
         }
@@ -1462,8 +1505,7 @@ final class EditorObjectHierarchyEditAccess implements AutoCloseable {
         boolean targetInstancePresent = false;
         int matchingGuidCount = 0;
         for (Object candidate : iterable(
-                handles().modelSourceAllDeformers().invoke(modelSource),
-                "Editor Deformer source collection")) {
+                handles().modelSourceAllDeformers().invoke(modelSource), "Editor Deformer source collection")) {
             final Object guid = handles().parameterControllableSourceGuid().invoke(candidate);
             final String candidateGuidValue =
                     requireValidGuidValue(handles().guidValue().invoke(guid), "Deformer");
@@ -1566,7 +1608,9 @@ final class EditorObjectHierarchyEditAccess implements AutoCloseable {
                 SET_NAME_ACTION + kindLabel + " Batch",
                 () -> {
                     for (RenameTarget target : pending) {
-                        handles().parameterControllableSourceSetLocalName().invoke(target.source(), target.replacementName());
+                        handles()
+                                .parameterControllableSourceSetLocalName()
+                                .invoke(target.source(), target.replacementName());
                     }
                 },
                 () -> {
@@ -1598,8 +1642,7 @@ final class EditorObjectHierarchyEditAccess implements AutoCloseable {
     }
 
     private String localName(final Object nodeSource, final String kindLabel) {
-        final Object value =
-                handles().parameterControllableSourceLocalName().invoke(nodeSource);
+        final Object value = handles().parameterControllableSourceLocalName().invoke(nodeSource);
         if (value == null) return "";
         if (!(value instanceof String name)) {
             throw unavailable("Editor " + kindLabel + " display name is invalid.");
@@ -1722,7 +1765,8 @@ final class EditorObjectHierarchyEditAccess implements AutoCloseable {
                     return;
                 }
                 final Object app = handles().appControllerInstance().invokeStatic();
-                final Object updateManager = handles().appControllerUpdateManager().invoke(app);
+                final Object updateManager =
+                        handles().appControllerUpdateManager().invoke(app);
                 if (updateManager == null) {
                     return;
                 }
@@ -1757,14 +1801,18 @@ final class EditorObjectHierarchyEditAccess implements AutoCloseable {
                             NativeDeformerReparentBridge.reparentPreservingWorldSpace(
                                     model, nodeSource, parentGuid, null);
                         } else {
-                            handles().parameterControllableSourceSetTargetDeformerGuid().invoke(nodeSource, parentGuid);
+                            handles()
+                                    .parameterControllableSourceSetTargetDeformerGuid()
+                                    .invoke(nodeSource, parentGuid);
                         }
                     } else {
                         handles().partSourceAddChild().invoke(parentSource, nodeSource, Integer.valueOf(index));
                     }
                 },
                 () -> parentIsDeformer
-                        ? handles().parameterControllableSourceTargetDeformerSource().invoke(nodeSource)
+                        ? handles()
+                                        .parameterControllableSourceTargetDeformerSource()
+                                        .invoke(nodeSource)
                                 == parentSource
                         : handles().partSourceParent().invoke(nodeSource) == parentSource);
     }
@@ -1794,11 +1842,14 @@ final class EditorObjectHierarchyEditAccess implements AutoCloseable {
         while (current != null && !visited.containsKey(current)) {
             visited.put(current, Boolean.TRUE);
             if (current == nodeSource) throw cycle(parentSource);
-            final Object targetDeformer = handles().parameterControllableSourceTargetDeformerSource().invoke(current);
+            final Object targetDeformer =
+                    handles().parameterControllableSourceTargetDeformerSource().invoke(current);
             if (targetDeformer != null) {
                 if (targetDeformer == nodeSource) throw cycle(parentSource);
                 for (Object ancestor : iterable(
-                        handles().parameterControllableSourceAllParentDeformers().invoke(targetDeformer),
+                        handles()
+                                .parameterControllableSourceAllParentDeformers()
+                                .invoke(targetDeformer),
                         "Editor Deformer ancestor chain")) {
                     if (ancestor == nodeSource) throw cycle(parentSource);
                 }
@@ -1889,7 +1940,9 @@ final class EditorObjectHierarchyEditAccess implements AutoCloseable {
         if (!handles().partHandlerClass().isInstance(parentHandler)) {
             throw unavailable("Editor Part Undo handler is unavailable.");
         }
-        final Object attachUndo = handles().partHandlerAddPartChild().invoke(parentHandler, childSource, Integer.valueOf(plan.requestedIndex()));
+        final Object attachUndo = handles()
+                .partHandlerAddPartChild()
+                .invoke(parentHandler, childSource, Integer.valueOf(plan.requestedIndex()));
         requireUndoAccepted(edit, attachUndo, kindLabel + " hierarchy");
         registerUndoListener(attachUndo, modelSource, palette);
     }
@@ -1918,12 +1971,12 @@ final class EditorObjectHierarchyEditAccess implements AutoCloseable {
             final String transactionLabel,
             final String paletteAlias,
             final String operation) {
-        final Object handler =
-                handles().parameterControllableSourceHandler().invoke(objectSource);
+        final Object handler = handles().parameterControllableSourceHandler().invoke(objectSource);
         if (!handles().parameterControllableHandlerClass().isInstance(handler)) {
             throw unavailable("Editor object Undo handler is unavailable.");
         }
-        final Object objectUndo = handles().parameterControllableHandlerCreateUndoForAllEdit().invoke(handler, transactionLabel);
+        final Object objectUndo =
+                handles().parameterControllableHandlerCreateUndoForAllEdit().invoke(handler, transactionLabel);
         requireUndoAccepted(edit, objectUndo, operation);
         return objectUndo;
     }
@@ -2072,8 +2125,12 @@ final class EditorObjectHierarchyEditAccess implements AutoCloseable {
                         action,
                         (edit, transactionLabel) -> {
                             final Object addUndo = nativePartAttachment
-                                    ? handles().partHandlerAddPartChild().invoke(parentHandler, objectSource, Integer.valueOf(index))
-                                    : handles().modelHandlerAddSourceUndo().invoke(modelHandler, objectSource, Integer.valueOf(index));
+                                    ? handles()
+                                            .partHandlerAddPartChild()
+                                            .invoke(parentHandler, objectSource, Integer.valueOf(index))
+                                    : handles()
+                                            .modelHandlerAddSourceUndo()
+                                            .invoke(modelHandler, objectSource, Integer.valueOf(index));
                             admittedUndo[0] = addUndo;
                             // The scope already owns this contribution: a rejected
                             // admission is reverted by recovery (compensation below),
@@ -2085,7 +2142,9 @@ final class EditorObjectHierarchyEditAccess implements AutoCloseable {
                                         model, objectSource, nativeReparentTargetGuid, edit);
                             }
                             if (!nativePartAttachment && parentHandler != null) {
-                                final Object parentUndo = handles().parameterControllableHandlerCreateUndoForAllEdit().invoke(parentHandler, action);
+                                final Object parentUndo = handles()
+                                        .parameterControllableHandlerCreateUndoForAllEdit()
+                                        .invoke(parentHandler, action);
                                 admittedUndo[1] = parentUndo;
                                 requireUndoAccepted(edit, parentUndo, operation + " parent attachment");
                             }
@@ -2182,7 +2241,9 @@ final class EditorObjectHierarchyEditAccess implements AutoCloseable {
                         (edit, label) -> {
                             for (int index = 0; index < created.size(); index++) {
                                 var item = created.get(index);
-                                final Object undo = handles().partHandlerAddPartChild().invoke(handlers.get(parents.get(index)), item.source(), Integer.valueOf(-1));
+                                final Object undo = handles()
+                                        .partHandlerAddPartChild()
+                                        .invoke(handlers.get(parents.get(index)), item.source(), Integer.valueOf(-1));
                                 // Own eager insertion even if Undo admission rejects this item.
                                 admitted.add(undo);
                                 requireUndoAccepted(edit, undo, "Batch " + family + " creation");
@@ -2191,7 +2252,9 @@ final class EditorObjectHierarchyEditAccess implements AutoCloseable {
                                     binding, edit, "hierarchy.create-many.refresh")) {
                                 final Object listener = resolver.createFunctionalProxy(
                                         "cubism.editor-model.undo-listener.class", ignored -> {
-                                            handles().modelSourceUpdateInstances().invoke(modelSource);
+                                            handles()
+                                                    .modelSourceUpdateInstances()
+                                                    .invoke(modelSource);
                                             refresh(app, "cubism.editor-model.complete-pack.update-part-palette");
                                             return null;
                                         });
@@ -2233,14 +2296,14 @@ final class EditorObjectHierarchyEditAccess implements AutoCloseable {
             final String registeredAlias,
             final boolean present) {
         final Set<Object> sources = java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<>());
-        for (Object item : iterable(handles().registeredSite(registeredAlias).invoke(modelSource), "Created source set"))
+        for (Object item :
+                iterable(handles().registeredSite(registeredAlias).invoke(modelSource), "Created source set"))
             sources.add(item);
         final var children = new java.util.IdentityHashMap<Object, Set<Object>>();
         for (Object parent : parents) {
             if (children.containsKey(parent)) continue;
             final Set<Object> items = java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<>());
-            for (Object item :
-                    iterable(handles().partSourceChildren().invoke(parent), "Part children"))
+            for (Object item : iterable(handles().partSourceChildren().invoke(parent), "Part children"))
                 items.add(item);
             children.put(parent, items);
         }
@@ -2253,7 +2316,8 @@ final class EditorObjectHierarchyEditAccess implements AutoCloseable {
     }
 
     private boolean registered(final String alias, final Object modelSource, final Object objectSource) {
-        for (Object existing : iterable(handles().registeredSite(alias).invoke(modelSource), "Editor source collection")) {
+        for (Object existing :
+                iterable(handles().registeredSite(alias).invoke(modelSource), "Editor source collection")) {
             if (existing == objectSource) return true;
         }
         return false;
@@ -2431,9 +2495,8 @@ final class EditorObjectHierarchyEditAccess implements AutoCloseable {
 
     private String nextObjectId(final Object modelSource, final String prefix, final String name) {
         final Set<String> existing = new HashSet<>();
-        for (Object source : iterable(
-                handles().modelSourceAllObjects().invoke(modelSource),
-                "Editor object collection")) {
+        for (Object source :
+                iterable(handles().modelSourceAllObjects().invoke(modelSource), "Editor object collection")) {
             existing.add(objectId(source));
         }
         return nextObjectId(existing, prefix, name);

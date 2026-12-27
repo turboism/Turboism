@@ -168,20 +168,15 @@ final class EditorObjectWriteAccess implements AutoCloseable {
         if (geometry.equals(core.geometry(value.source(), value.instance()))) return;
         final Object form = core.artMeshForm(value.instance());
         final float[] originalSourcePositions = floats(
-                        handles().artMeshSourcePositions().invoke(value.source()),
-                        "Editor ArtMesh source positions")
+                        handles().artMeshSourcePositions().invoke(value.source()), "Editor ArtMesh source positions")
                 .clone();
         final float[] originalFormPositions = floats(
-                        handles().artMeshFormPositions().invoke(form),
-                        "Editor ArtMesh form positions")
+                        handles().artMeshFormPositions().invoke(form), "Editor ArtMesh form positions")
                 .clone();
-        final float[] originalUvs = floats(
-                        handles().artMeshSourceUvs().invoke(value.source()),
-                        "Editor ArtMesh UVs")
+        final float[] originalUvs = floats(handles().artMeshSourceUvs().invoke(value.source()), "Editor ArtMesh UVs")
                 .clone();
         final int[] originalIndices = ints(
-                        handles().artMeshSourceIndices().invoke(value.source()),
-                        "Editor ArtMesh indices")
+                        handles().artMeshSourceIndices().invoke(value.source()), "Editor ArtMesh indices")
                 .clone();
         final float[] positions = flattenArray(geometry.positions());
         final float[] uvs = flattenArray(geometry.uvs());
@@ -206,7 +201,9 @@ final class EditorObjectWriteAccess implements AutoCloseable {
                                 "ArtMesh geometry",
                                 failure,
                                 () -> {
-                                    handles().artMeshSourceSetPositions().invoke(value.source(), originalSourcePositions.clone());
+                                    handles()
+                                            .artMeshSourceSetPositions()
+                                            .invoke(value.source(), originalSourcePositions.clone());
                                     handles().artMeshSourceSetUvs().invoke(value.source(), originalUvs.clone());
                                     handles().artMeshSourceSetIndices().invoke(value.source(), originalIndices.clone());
                                     handles().artMeshFormSetPositions().invoke(form, originalFormPositions.clone());
@@ -214,22 +211,30 @@ final class EditorObjectWriteAccess implements AutoCloseable {
                                 () -> java.util.Arrays.equals(
                                                 originalSourcePositions,
                                                 floats(
-                                                        handles().artMeshSourcePositions().invoke(value.source()),
+                                                        handles()
+                                                                .artMeshSourcePositions()
+                                                                .invoke(value.source()),
                                                         "Editor ArtMesh source positions"))
                                         && java.util.Arrays.equals(
                                                 originalUvs,
                                                 floats(
-                                                        handles().artMeshSourceUvs().invoke(value.source()),
+                                                        handles()
+                                                                .artMeshSourceUvs()
+                                                                .invoke(value.source()),
                                                         "Editor ArtMesh UVs"))
                                         && java.util.Arrays.equals(
                                                 originalIndices,
                                                 ints(
-                                                        handles().artMeshSourceIndices().invoke(value.source()),
+                                                        handles()
+                                                                .artMeshSourceIndices()
+                                                                .invoke(value.source()),
                                                         "Editor ArtMesh indices"))
                                         && java.util.Arrays.equals(
                                                 originalFormPositions,
                                                 floats(
-                                                        handles().artMeshFormPositions().invoke(form),
+                                                        handles()
+                                                                .artMeshFormPositions()
+                                                                .invoke(form),
                                                         "Editor ArtMesh form positions")));
                     }
                 },
@@ -239,10 +244,7 @@ final class EditorObjectWriteAccess implements AutoCloseable {
                                         handles().artMeshSourcePositions().invoke(value.source()),
                                         "Editor ArtMesh source positions"))
                         && java.util.Arrays.equals(
-                                uvs,
-                                floats(
-                                        handles().artMeshSourceUvs().invoke(value.source()),
-                                        "Editor ArtMesh UVs"))
+                                uvs, floats(handles().artMeshSourceUvs().invoke(value.source()), "Editor ArtMesh UVs"))
                         && java.util.Arrays.equals(
                                 indices,
                                 ints(
@@ -276,12 +278,16 @@ final class EditorObjectWriteAccess implements AutoCloseable {
                 },
                 () -> !generated[0]
                         || (floats(
-                                                        handles().artMeshSourcePositions().invoke(value.source()),
+                                                        handles()
+                                                                .artMeshSourcePositions()
+                                                                .invoke(value.source()),
                                                         "Editor ArtMesh source positions")
                                                 .length
                                         > 0
                                 && ints(
-                                                        handles().artMeshSourceIndices().invoke(value.source()),
+                                                        handles()
+                                                                .artMeshSourceIndices()
+                                                                .invoke(value.source()),
                                                         "Editor ArtMesh indices")
                                                 .length
                                         > 0));
@@ -383,8 +389,7 @@ final class EditorObjectWriteAccess implements AutoCloseable {
             return;
         }
         final float[] originalSourcePositions = floats(
-                        handles().artMeshSourcePositions().invoke(value.source()),
-                        "Editor ArtMesh source positions")
+                        handles().artMeshSourcePositions().invoke(value.source()), "Editor ArtMesh source positions")
                 .clone();
         final float[] scaledSourcePositions = scaleXY(originalSourcePositions, scaleX, scaleY, anchor);
 
@@ -395,8 +400,7 @@ final class EditorObjectWriteAccess implements AutoCloseable {
             for (final Object form : iterable) {
                 if (form != null && !originalFormPositions.containsKey(form)) {
                     final float[] pos = floats(
-                                    handles().artMeshFormPositions().invoke(form),
-                                    "Editor ArtMesh keyform positions")
+                                    handles().artMeshFormPositions().invoke(form), "Editor ArtMesh keyform positions")
                             .clone();
                     originalFormPositions.put(form, pos);
                     orderedForms.add(form);
@@ -406,8 +410,7 @@ final class EditorObjectWriteAccess implements AutoCloseable {
         final Object currentForm = core.artMeshForm(value.instance());
         if (currentForm != null && !originalFormPositions.containsKey(currentForm)) {
             final float[] pos = floats(
-                            handles().artMeshFormPositions().invoke(currentForm),
-                            "Editor ArtMesh form positions")
+                            handles().artMeshFormPositions().invoke(currentForm), "Editor ArtMesh form positions")
                     .clone();
             originalFormPositions.put(currentForm, pos);
             orderedForms.add(currentForm);
@@ -425,23 +428,37 @@ final class EditorObjectWriteAccess implements AutoCloseable {
                     try {
                         handles().artMeshSourceSetPositions().invoke(value.source(), scaledSourcePositions.clone());
                         for (int i = 0; i < orderedForms.size(); i++) {
-                            handles().artMeshFormSetPositions().invoke(orderedForms.get(i), scaledFormPositions.get(i).clone());
+                            handles()
+                                    .artMeshFormSetPositions()
+                                    .invoke(
+                                            orderedForms.get(i),
+                                            scaledFormPositions.get(i).clone());
                         }
                     } catch (RuntimeException failure) {
                         compensate(
                                 "ArtMesh resize",
                                 failure,
                                 () -> {
-                                    handles().artMeshSourceSetPositions().invoke(value.source(), originalSourcePositions.clone());
+                                    handles()
+                                            .artMeshSourceSetPositions()
+                                            .invoke(value.source(), originalSourcePositions.clone());
                                     for (final Object form : orderedForms) {
-                                        handles().artMeshFormSetPositions().invoke(form, originalFormPositions.get(form).clone());
+                                        handles()
+                                                .artMeshFormSetPositions()
+                                                .invoke(
+                                                        form,
+                                                        originalFormPositions
+                                                                .get(form)
+                                                                .clone());
                                     }
                                 },
                                 () -> {
                                     if (!java.util.Arrays.equals(
                                             originalSourcePositions,
                                             floats(
-                                                    handles().artMeshSourcePositions().invoke(value.source()),
+                                                    handles()
+                                                            .artMeshSourcePositions()
+                                                            .invoke(value.source()),
                                                     "Editor ArtMesh source positions"))) {
                                         return false;
                                     }
@@ -449,7 +466,9 @@ final class EditorObjectWriteAccess implements AutoCloseable {
                                         if (!java.util.Arrays.equals(
                                                 originalFormPositions.get(form),
                                                 floats(
-                                                        handles().artMeshFormPositions().invoke(form),
+                                                        handles()
+                                                                .artMeshFormPositions()
+                                                                .invoke(form),
                                                         "Editor ArtMesh form positions"))) {
                                             return false;
                                         }
@@ -510,12 +529,16 @@ final class EditorObjectWriteAccess implements AutoCloseable {
                 },
                 () -> !updated[0]
                         || (floats(
-                                                        handles().artMeshSourcePositions().invoke(value.source()),
+                                                        handles()
+                                                                .artMeshSourcePositions()
+                                                                .invoke(value.source()),
                                                         "Editor ArtMesh source positions")
                                                 .length
                                         > 0
                                 && ints(
-                                                        handles().artMeshSourceIndices().invoke(value.source()),
+                                                        handles()
+                                                                .artMeshSourceIndices()
+                                                                .invoke(value.source()),
                                                         "Editor ArtMesh indices")
                                                 .length
                                         > 0));
@@ -539,12 +562,16 @@ final class EditorObjectWriteAccess implements AutoCloseable {
                 },
                 () -> !updated[0]
                         || (floats(
-                                                        handles().artMeshSourcePositions().invoke(value.source()),
+                                                        handles()
+                                                                .artMeshSourcePositions()
+                                                                .invoke(value.source()),
                                                         "Editor ArtMesh source positions")
                                                 .length
                                         > 0
                                 && ints(
-                                                        handles().artMeshSourceIndices().invoke(value.source()),
+                                                        handles()
+                                                                .artMeshSourceIndices()
+                                                                .invoke(value.source()),
                                                         "Editor ArtMesh indices")
                                                 .length
                                         > 0));
@@ -563,20 +590,15 @@ final class EditorObjectWriteAccess implements AutoCloseable {
         }
         final Object form = core.artMeshForm(value.instance());
         final float[] originalSourcePositions = floats(
-                        handles().artMeshSourcePositions().invoke(value.source()),
-                        "Editor ArtMesh source positions")
+                        handles().artMeshSourcePositions().invoke(value.source()), "Editor ArtMesh source positions")
                 .clone();
-        final float[] originalUvs = floats(
-                        handles().artMeshSourceUvs().invoke(value.source()),
-                        "Editor ArtMesh UVs")
+        final float[] originalUvs = floats(handles().artMeshSourceUvs().invoke(value.source()), "Editor ArtMesh UVs")
                 .clone();
         final int[] originalIndices = ints(
-                        handles().artMeshSourceIndices().invoke(value.source()),
-                        "Editor ArtMesh indices")
+                        handles().artMeshSourceIndices().invoke(value.source()), "Editor ArtMesh indices")
                 .clone();
         final float[] originalFormPositions = floats(
-                        handles().artMeshFormPositions().invoke(form),
-                        "Editor ArtMesh form positions")
+                        handles().artMeshFormPositions().invoke(form), "Editor ArtMesh form positions")
                 .clone();
         write(
                 Kind.ART_MESH,
@@ -589,16 +611,26 @@ final class EditorObjectWriteAccess implements AutoCloseable {
                         return;
                     }
                     try {
-                        handles().artMeshSourceSetPositions().invoke(value.source(), quad.positions().clone());
-                        handles().artMeshSourceSetUvs().invoke(value.source(), quad.uvs().clone());
-                        handles().artMeshSourceSetIndices().invoke(value.source(), quad.indices().clone());
-                        handles().artMeshFormSetPositions().invoke(form, quad.positions().clone());
+                        handles()
+                                .artMeshSourceSetPositions()
+                                .invoke(value.source(), quad.positions().clone());
+                        handles()
+                                .artMeshSourceSetUvs()
+                                .invoke(value.source(), quad.uvs().clone());
+                        handles()
+                                .artMeshSourceSetIndices()
+                                .invoke(value.source(), quad.indices().clone());
+                        handles()
+                                .artMeshFormSetPositions()
+                                .invoke(form, quad.positions().clone());
                     } catch (RuntimeException failure) {
                         compensate(
                                 "ArtMesh reset",
                                 failure,
                                 () -> {
-                                    handles().artMeshSourceSetPositions().invoke(value.source(), originalSourcePositions.clone());
+                                    handles()
+                                            .artMeshSourceSetPositions()
+                                            .invoke(value.source(), originalSourcePositions.clone());
                                     handles().artMeshSourceSetUvs().invoke(value.source(), originalUvs.clone());
                                     handles().artMeshSourceSetIndices().invoke(value.source(), originalIndices.clone());
                                     handles().artMeshFormSetPositions().invoke(form, originalFormPositions.clone());
@@ -606,22 +638,30 @@ final class EditorObjectWriteAccess implements AutoCloseable {
                                 () -> java.util.Arrays.equals(
                                                 originalSourcePositions,
                                                 floats(
-                                                        handles().artMeshSourcePositions().invoke(value.source()),
+                                                        handles()
+                                                                .artMeshSourcePositions()
+                                                                .invoke(value.source()),
                                                         "Editor ArtMesh source positions"))
                                         && java.util.Arrays.equals(
                                                 originalUvs,
                                                 floats(
-                                                        handles().artMeshSourceUvs().invoke(value.source()),
+                                                        handles()
+                                                                .artMeshSourceUvs()
+                                                                .invoke(value.source()),
                                                         "Editor ArtMesh UVs"))
                                         && java.util.Arrays.equals(
                                                 originalIndices,
                                                 ints(
-                                                        handles().artMeshSourceIndices().invoke(value.source()),
+                                                        handles()
+                                                                .artMeshSourceIndices()
+                                                                .invoke(value.source()),
                                                         "Editor ArtMesh indices"))
                                         && java.util.Arrays.equals(
                                                 originalFormPositions,
                                                 floats(
-                                                        handles().artMeshFormPositions().invoke(form),
+                                                        handles()
+                                                                .artMeshFormPositions()
+                                                                .invoke(form),
                                                         "Editor ArtMesh form positions")));
                     }
                 },
@@ -632,9 +672,7 @@ final class EditorObjectWriteAccess implements AutoCloseable {
                                         "Editor ArtMesh source positions"))
                         && java.util.Arrays.equals(
                                 quad.uvs(),
-                                floats(
-                                        handles().artMeshSourceUvs().invoke(value.source()),
-                                        "Editor ArtMesh UVs"))
+                                floats(handles().artMeshSourceUvs().invoke(value.source()), "Editor ArtMesh UVs"))
                         && java.util.Arrays.equals(
                                 quad.indices(),
                                 ints(
@@ -655,13 +693,11 @@ final class EditorObjectWriteAccess implements AutoCloseable {
         requireWriteAuthorized(Kind.WARP);
         if (grid.equals(core.warpGrid(value.source(), value.instance()))) return;
         final Object form = core.deformerForm(value.instance());
-        final int originalRows = integer(
-                handles().warpSourceRow().invoke(value.source()), "Editor Warp row count");
-        final int originalColumns = integer(
-                handles().warpSourceCol().invoke(value.source()), "Editor Warp column count");
-        final boolean originalQuad = flag(
-                handles().warpSourceQuadTransform().invoke(value.source()),
-                "Editor Warp quad-transform flag");
+        final int originalRows = integer(handles().warpSourceRow().invoke(value.source()), "Editor Warp row count");
+        final int originalColumns =
+                integer(handles().warpSourceCol().invoke(value.source()), "Editor Warp column count");
+        final boolean originalQuad =
+                flag(handles().warpSourceQuadTransform().invoke(value.source()), "Editor Warp quad-transform flag");
         final float[] originalPositions = floats(
                         handles().warpFormPositions().invoke(form), "Editor Warp control points")
                 .clone();
@@ -707,7 +743,9 @@ final class EditorObjectWriteAccess implements AutoCloseable {
                     try {
                         handles().warpSourceSetRow().invoke(value.source(), Integer.valueOf(grid.rows()));
                         handles().warpSourceSetCol().invoke(value.source(), Integer.valueOf(grid.columns()));
-                        handles().warpSourceSetQuadTransform().invoke(value.source(), Boolean.valueOf(grid.quadTransform()));
+                        handles()
+                                .warpSourceSetQuadTransform()
+                                .invoke(value.source(), Boolean.valueOf(grid.quadTransform()));
                         applyWarpFormResizes(value.source(), formResizes, true);
                     } catch (RuntimeException failure) {
                         compensate(
@@ -715,8 +753,12 @@ final class EditorObjectWriteAccess implements AutoCloseable {
                                 failure,
                                 () -> {
                                     handles().warpSourceSetRow().invoke(value.source(), Integer.valueOf(originalRows));
-                                    handles().warpSourceSetCol().invoke(value.source(), Integer.valueOf(originalColumns));
-                                    handles().warpSourceSetQuadTransform().invoke(value.source(), Boolean.valueOf(originalQuad));
+                                    handles()
+                                            .warpSourceSetCol()
+                                            .invoke(value.source(), Integer.valueOf(originalColumns));
+                                    handles()
+                                            .warpSourceSetQuadTransform()
+                                            .invoke(value.source(), Boolean.valueOf(originalQuad));
                                     applyWarpFormResizes(value.source(), formResizes, false);
                                 },
                                 () -> matchesWarpGrid(
@@ -755,8 +797,7 @@ final class EditorObjectWriteAccess implements AutoCloseable {
         final List<WarpFormResize> resizes = new ArrayList<>(storedForms.size() + 1);
         boolean activeIncluded = false;
         for (Object stored : storedForms) {
-            final float[] oldPos = floats(
-                            handles().warpFormPositions().invoke(stored), "Warp stored positions")
+            final float[] oldPos = floats(handles().warpFormPositions().invoke(stored), "Warp stored positions")
                     .clone();
             if (oldPos.length != expectedOldLength) {
                 throw new IllegalStateException("Stored Warp keyform length does not match source grid dimensions");
@@ -857,10 +898,7 @@ final class EditorObjectWriteAccess implements AutoCloseable {
             final List<WarpFormResize> resizes,
             final boolean useNext) {
         if (rows != integer(handles().warpSourceRow().invoke(source), "Editor Warp row count")
-                || columns
-                        != integer(
-                                handles().warpSourceCol().invoke(source),
-                                "Editor Warp column count")
+                || columns != integer(handles().warpSourceCol().invoke(source), "Editor Warp column count")
                 || quad
                         != flag(
                                 handles().warpSourceQuadTransform().invoke(source),
@@ -871,9 +909,7 @@ final class EditorObjectWriteAccess implements AutoCloseable {
             final float[] expected = useNext ? entry.nextPositions() : entry.originalPositions();
             if (!java.util.Arrays.equals(
                     expected,
-                    floats(
-                            handles().warpFormPositions().invoke(entry.form()),
-                            "Editor Warp control points"))) {
+                    floats(handles().warpFormPositions().invoke(entry.form()), "Editor Warp control points"))) {
                 return false;
             }
         }
@@ -952,11 +988,12 @@ final class EditorObjectWriteAccess implements AutoCloseable {
                             if (extension.isPresent()) {
                                 undo = resolver.construct(EXTENSION_UNDO, transactionLabel, extension.get(), null);
                             } else {
-                                final Object handler = handles().parameterControllableSourceHandler().invoke(source);
+                                final Object handler = handles()
+                                        .parameterControllableSourceHandler()
+                                        .invoke(source);
                                 undo = handles().undoSite(UndoKind.ALL_EDIT).invoke(handler, transactionLabel);
                             }
-                            if (!Boolean.TRUE.equals(
-                                    handles().undoAdd().invoke(edit, undo, Boolean.TRUE))) {
+                            if (!Boolean.TRUE.equals(handles().undoAdd().invoke(edit, undo, Boolean.TRUE))) {
                                 throw new IllegalStateException("Warp grid Undo admission failed");
                             }
                             final Object listener = resolver.createFunctionalProxy(
@@ -1061,11 +1098,12 @@ final class EditorObjectWriteAccess implements AutoCloseable {
                         binding.modelIdentity() + ":rotation:" + core.objectId(source),
                         label,
                         (edit, transactionLabel) -> {
-                            final Object handler = handles().parameterControllableSourceHandler().invoke(source);
+                            final Object handler = handles()
+                                    .parameterControllableSourceHandler()
+                                    .invoke(source);
                             final Object undo =
                                     handles().undoSite(UndoKind.ALL_EDIT).invoke(handler, transactionLabel);
-                            if (!Boolean.TRUE.equals(
-                                    handles().undoAdd().invoke(edit, undo, Boolean.TRUE))) {
+                            if (!Boolean.TRUE.equals(handles().undoAdd().invoke(edit, undo, Boolean.TRUE))) {
                                 throw new IllegalStateException("Rotation form Undo admission failed");
                             }
                             final Object listener = resolver.createFunctionalProxy(
@@ -1244,8 +1282,11 @@ final class EditorObjectWriteAccess implements AutoCloseable {
                                 binding.modelIdentity() + ":artmesh:" + core.objectId(objectSource),
                                 label,
                                 (edit, transactionLabel) -> {
-                                    final Object handler = handles().parameterControllableSourceHandler().invoke(objectSource);
-                                    final Object undo = handles().undoSite(undoKind).invoke(handler, transactionLabel);
+                                    final Object handler = handles()
+                                            .parameterControllableSourceHandler()
+                                            .invoke(objectSource);
+                                    final Object undo =
+                                            handles().undoSite(undoKind).invoke(handler, transactionLabel);
                                     if (!Boolean.TRUE.equals(handles().undoAdd().invoke(edit, undo, Boolean.TRUE))) {
                                         throw new IllegalStateException("Artmesh Undo admission failed");
                                     }
@@ -1262,7 +1303,9 @@ final class EditorObjectWriteAccess implements AutoCloseable {
                                         authoringCoordinator.evaluateStoredSource(
                                                 binding,
                                                 modelSource,
-                                                () -> handles().modelSourceUpdateInstances().invoke(modelSource));
+                                                () -> handles()
+                                                        .modelSourceUpdateInstances()
+                                                        .invoke(modelSource));
                                     else update.run();
                                 },
                                 applied,
@@ -1350,10 +1393,11 @@ final class EditorObjectWriteAccess implements AutoCloseable {
                         binding.modelIdentity() + ":artpath:" + core.objectId(objectSource),
                         label,
                         (edit, transactionLabel) -> {
-                            final Object handler = handles().parameterControllableSourceHandler().invoke(objectSource);
+                            final Object handler = handles()
+                                    .parameterControllableSourceHandler()
+                                    .invoke(objectSource);
                             final Object undo = handles().undoSite(undoKind).invoke(handler, transactionLabel);
-                            if (!Boolean.TRUE.equals(
-                                    handles().undoAdd().invoke(edit, undo, Boolean.TRUE))) {
+                            if (!Boolean.TRUE.equals(handles().undoAdd().invoke(edit, undo, Boolean.TRUE))) {
                                 throw new IllegalStateException("ArtPath Undo admission failed");
                             }
                             final Object listener = resolver.createFunctionalProxy(
@@ -1369,7 +1413,9 @@ final class EditorObjectWriteAccess implements AutoCloseable {
                                 authoringCoordinator.evaluateStoredSource(
                                         binding,
                                         modelSource,
-                                        () -> handles().modelSourceUpdateInstances().invoke(modelSource));
+                                        () -> handles()
+                                                .modelSourceUpdateInstances()
+                                                .invoke(modelSource));
                             else update.run();
                         },
                         applied,
@@ -1438,10 +1484,11 @@ final class EditorObjectWriteAccess implements AutoCloseable {
                         binding.modelIdentity() + ":glue:" + core.objectId(objectSource),
                         label,
                         (edit, transactionLabel) -> {
-                            final Object handler = handles().parameterControllableSourceHandler().invoke(objectSource);
+                            final Object handler = handles()
+                                    .parameterControllableSourceHandler()
+                                    .invoke(objectSource);
                             final Object undo = handles().undoSite(undoKind).invoke(handler, transactionLabel);
-                            if (!Boolean.TRUE.equals(
-                                    handles().undoAdd().invoke(edit, undo, Boolean.TRUE))) {
+                            if (!Boolean.TRUE.equals(handles().undoAdd().invoke(edit, undo, Boolean.TRUE))) {
                                 throw new IllegalStateException("Glue Undo admission failed");
                             }
                             final Object listener = resolver.createFunctionalProxy(
@@ -1457,7 +1504,9 @@ final class EditorObjectWriteAccess implements AutoCloseable {
                                 authoringCoordinator.evaluateStoredSource(
                                         binding,
                                         modelSource,
-                                        () -> handles().modelSourceUpdateInstances().invoke(modelSource));
+                                        () -> handles()
+                                                .modelSourceUpdateInstances()
+                                                .invoke(modelSource));
                             else update.run();
                         },
                         applied,
@@ -1510,10 +1559,13 @@ final class EditorObjectWriteAccess implements AutoCloseable {
                         binding.modelIdentity() + ":warp:" + core.objectId(objectSource),
                         label,
                         (edit, transactionLabel) -> {
-                            final Object handler = handles().parameterControllableSourceHandler().invoke(objectSource);
-                            final Object undo = handles().parameterControllableHandlerCreateUndoForKeyformEdit().invoke(handler, transactionLabel);
-                            if (!Boolean.TRUE.equals(
-                                    handles().undoAdd().invoke(edit, undo, Boolean.TRUE)))
+                            final Object handler = handles()
+                                    .parameterControllableSourceHandler()
+                                    .invoke(objectSource);
+                            final Object undo = handles()
+                                    .parameterControllableHandlerCreateUndoForKeyformEdit()
+                                    .invoke(handler, transactionLabel);
+                            if (!Boolean.TRUE.equals(handles().undoAdd().invoke(edit, undo, Boolean.TRUE)))
                                 throw new IllegalStateException("Warp Undo admission failed");
                             final Object listener = resolver.createFunctionalProxy(
                                     "cubism.editor-model.undo-listener.class", ignored -> {
@@ -1587,10 +1639,13 @@ final class EditorObjectWriteAccess implements AutoCloseable {
                         binding.modelIdentity() + ":rotation:" + core.objectId(objectSource),
                         label,
                         (edit, transactionLabel) -> {
-                            final Object handler = handles().parameterControllableSourceHandler().invoke(objectSource);
-                            final Object undo = handles().parameterControllableHandlerCreateUndoForKeyformEdit().invoke(handler, transactionLabel);
-                            if (!Boolean.TRUE.equals(
-                                    handles().undoAdd().invoke(edit, undo, Boolean.TRUE)))
+                            final Object handler = handles()
+                                    .parameterControllableSourceHandler()
+                                    .invoke(objectSource);
+                            final Object undo = handles()
+                                    .parameterControllableHandlerCreateUndoForKeyformEdit()
+                                    .invoke(handler, transactionLabel);
+                            if (!Boolean.TRUE.equals(handles().undoAdd().invoke(edit, undo, Boolean.TRUE)))
                                 throw new IllegalStateException("Rotation Undo admission failed");
                             final Object listener = resolver.createFunctionalProxy(
                                     "cubism.editor-model.undo-listener.class", ignored -> {
@@ -1648,14 +1703,15 @@ final class EditorObjectWriteAccess implements AutoCloseable {
                     .admit((edit, transactionLabel) -> {
                         Object objectUndo = null;
                         for (Object undoObjectSource : undoObjectSources) {
-                            final Object handler = handles().parameterControllableSourceHandler().invoke(undoObjectSource);
+                            final Object handler = handles()
+                                    .parameterControllableSourceHandler()
+                                    .invoke(undoObjectSource);
                             if (!handles().parameterControllableHandlerClass().isInstance(handler)) {
                                 throw unavailable("Editor object Undo handler is unavailable.");
                             }
                             objectUndo = handles().undoSite(undoKind).invoke(handler, action);
                             EditorAuthoringWrite.requireUndoAccepted(
-                                    handles().undoAdd().invoke(edit, objectUndo, Boolean.TRUE),
-                                    "Editor object");
+                                    handles().undoAdd().invoke(edit, objectUndo, Boolean.TRUE), "Editor object");
                             EditorObjectValidationTrace.event(
                                     trace,
                                     "undo-admitted",
@@ -1811,8 +1867,7 @@ final class EditorObjectWriteAccess implements AutoCloseable {
 
     private int targetVersionNumber(final Object modelSource) {
         final Object version = handles().modelSourceTargetVersion().invoke(modelSource);
-        return integer(
-                handles().targetVersionNumber().invoke(version), "Editor model target version");
+        return integer(handles().targetVersionNumber().invoke(version), "Editor model target version");
     }
 
     void setId(final Object modelSource, final Object objectSource, final String id) {
@@ -1850,7 +1905,9 @@ final class EditorObjectWriteAccess implements AutoCloseable {
                 () -> {
                     final Object drawableId = resolver.construct("cubism.editor-model.drawable-id.create", id);
                     handles().drawableSourceSetId().invoke(objectSource, drawableId);
-                    handles().modelSourceVerify().invokeStatic(modelSource, Boolean.TRUE, null, Integer.valueOf(2), null);
+                    handles()
+                            .modelSourceVerify()
+                            .invokeStatic(modelSource, Boolean.TRUE, null, Integer.valueOf(2), null);
                     final Object app = handles().appControllerInstance().invokeStatic();
                     final Object completePack =
                             handles().appControllerCompletePack().invoke(app);
@@ -1923,7 +1980,8 @@ final class EditorObjectWriteAccess implements AutoCloseable {
                 .subject("art-mesh:" + core.objectId(current.source()) + ":target-deformer")
                 .refusalLabel("ArtMesh.setTargetDeformer")
                 .admit((edit, transactionLabel) -> {
-                    final Object handler = handles().parameterControllableSourceHandler().invoke(current.source());
+                    final Object handler =
+                            handles().parameterControllableSourceHandler().invoke(current.source());
                     if (!handles().parameterControllableHandlerClass().isInstance(handler)) {
                         throw unavailable("Editor object Undo handler is unavailable.");
                     }
@@ -1933,13 +1991,16 @@ final class EditorObjectWriteAccess implements AutoCloseable {
                         final Object companion =
                                 handles().deformerGuidCompanion().readStatic();
                         final Object rootGuid = handles().deformerGuidRoot().invoke(companion);
-                        changeUndo = handles().parameterControllableHandlerChangeTargetDeformerGuid().invoke(handler, model, rootGuid, Boolean.FALSE);
+                        changeUndo = handles()
+                                .parameterControllableHandlerChangeTargetDeformerGuid()
+                                .invoke(handler, model, rootGuid, Boolean.FALSE);
                     } else {
-                        changeUndo = handles().parameterControllableHandlerChangeTargetDeformer().invoke(handler, model, target);
+                        changeUndo = handles()
+                                .parameterControllableHandlerChangeTargetDeformer()
+                                .invoke(handler, model, target);
                     }
                     EditorAuthoringWrite.requireUndoAccepted(
-                            handles().undoAdd().invoke(edit, changeUndo, Boolean.TRUE),
-                            "target Deformer");
+                            handles().undoAdd().invoke(edit, changeUndo, Boolean.TRUE), "target Deformer");
                     final Object listener =
                             resolver.createFunctionalProxy("cubism.editor-model.undo-listener.class", ignored -> {
                                 handles().modelSourceUpdateInstances().invoke(modelSource);
@@ -1949,7 +2010,9 @@ final class EditorObjectWriteAccess implements AutoCloseable {
                     handles().undoAddListener().invoke(changeUndo, listener);
                 })
                 .mutate(() -> {})
-                .verifyApplied(() -> handles().parameterControllableSourceTargetDeformerSource().invoke(current.source())
+                .verifyApplied(() -> handles()
+                                .parameterControllableSourceTargetDeformerSource()
+                                .invoke(current.source())
                         == targetSource)
                 .refresh(EnumSet.of(
                         EditorRefreshRequirement.MODEL_INSTANCES,
@@ -1995,7 +2058,9 @@ final class EditorObjectWriteAccess implements AutoCloseable {
                         binding.modelIdentity() + ":artmesh:" + core.objectId(source),
                         label,
                         (edit, transactionLabel) -> {
-                            final Object handler = handles().parameterControllableSourceHandler().invoke(source);
+                            final Object handler = handles()
+                                    .parameterControllableSourceHandler()
+                                    .invoke(source);
                             if (!handles().parameterControllableHandlerClass().isInstance(handler)) {
                                 throw unavailable("Editor object Undo handler is unavailable.");
                             }
@@ -2003,10 +2068,21 @@ final class EditorObjectWriteAccess implements AutoCloseable {
                             // coordinator registers compensation before admission, including when
                             // undo.add rejects.
                             final Object undo = target == null
-                                    ? handles().parameterControllableHandlerChangeTargetDeformerGuid().invoke(handler, model, handles().deformerGuidRoot().invoke(handles().deformerGuidCompanion().readStatic()), Boolean.FALSE)
-                                    : handles().parameterControllableHandlerChangeTargetDeformer().invoke(handler, model, target);
-                            if (!Boolean.TRUE.equals(
-                                    handles().undoAdd().invoke(edit, undo, Boolean.TRUE))) {
+                                    ? handles()
+                                            .parameterControllableHandlerChangeTargetDeformerGuid()
+                                            .invoke(
+                                                    handler,
+                                                    model,
+                                                    handles()
+                                                            .deformerGuidRoot()
+                                                            .invoke(handles()
+                                                                    .deformerGuidCompanion()
+                                                                    .readStatic()),
+                                                    Boolean.FALSE)
+                                    : handles()
+                                            .parameterControllableHandlerChangeTargetDeformer()
+                                            .invoke(handler, model, target);
+                            if (!Boolean.TRUE.equals(handles().undoAdd().invoke(edit, undo, Boolean.TRUE))) {
                                 throw new IllegalStateException("ArtMesh parent Undo admission failed");
                             }
                             final Object listener = resolver.createFunctionalProxy(
@@ -2052,10 +2128,12 @@ final class EditorObjectWriteAccess implements AutoCloseable {
         final ArrayList<Object> resolved = new ArrayList<>(maskIds.size());
         for (ArtMeshId maskId : maskIds) {
             if (maskId == null) throw new IllegalArgumentException("mask IDs must not contain null");
-            final Object object =
-                    handles().modelSourceGetObject().invoke(modelSource, maskId.value());
+            final Object object = handles().modelSourceGetObject().invoke(modelSource, maskId.value());
             if (object == null
-                    || !handles().drawableGuidClass().isInstance(handles().parameterControllableSourceGuid().invoke(object))) {
+                    || !handles()
+                            .drawableGuidClass()
+                            .isInstance(
+                                    handles().parameterControllableSourceGuid().invoke(object))) {
                 throw new IllegalArgumentException(
                         "clipping mask ID does not resolve to a Drawable: " + maskId.value());
             }
@@ -2132,8 +2210,7 @@ final class EditorObjectWriteAccess implements AutoCloseable {
         }
         requireInspectorWriteAuthorized();
         final int clamped = Math.max(0, Math.min(1000, value));
-        final int original =
-                integer(handles().drawableFormDrawOrder().invoke(form), "draw order");
+        final int original = integer(handles().drawableFormDrawOrder().invoke(form), "draw order");
         if (original == clamped) return;
         writeArtMeshProperty(
                 UndoKind.KEYFORM_EDIT,
@@ -2143,11 +2220,9 @@ final class EditorObjectWriteAccess implements AutoCloseable {
                 "drawOrder",
                 "Set ArtMesh draw order",
                 () -> handles().drawableFormSetDrawOrder().invoke(form, Integer.valueOf(clamped)),
-                () -> integer(handles().drawableFormDrawOrder().invoke(form), "draw order")
-                        == clamped,
+                () -> integer(handles().drawableFormDrawOrder().invoke(form), "draw order") == clamped,
                 () -> handles().drawableFormSetDrawOrder().invoke(form, Integer.valueOf(original)),
-                () -> integer(handles().drawableFormDrawOrder().invoke(form), "draw order")
-                        == original);
+                () -> integer(handles().drawableFormDrawOrder().invoke(form), "draw order") == original);
     }
 
     record DrawOrderShiftTarget(Object objectSource, Object form, int originalDrawOrder, int targetDrawOrder) {}
@@ -2181,7 +2256,9 @@ final class EditorObjectWriteAccess implements AutoCloseable {
                 () -> {
                     try {
                         for (final DrawOrderShiftTarget target : changed) {
-                            handles().drawableFormSetDrawOrder().invoke(target.form(), Integer.valueOf(target.targetDrawOrder()));
+                            handles()
+                                    .drawableFormSetDrawOrder()
+                                    .invoke(target.form(), Integer.valueOf(target.targetDrawOrder()));
                         }
                     } catch (RuntimeException failure) {
                         compensate(
@@ -2189,13 +2266,17 @@ final class EditorObjectWriteAccess implements AutoCloseable {
                                 failure,
                                 () -> {
                                     for (final DrawOrderShiftTarget target : changed) {
-                                        handles().drawableFormSetDrawOrder().invoke(target.form(), Integer.valueOf(target.originalDrawOrder()));
+                                        handles()
+                                                .drawableFormSetDrawOrder()
+                                                .invoke(target.form(), Integer.valueOf(target.originalDrawOrder()));
                                     }
                                 },
                                 () -> {
                                     for (final DrawOrderShiftTarget target : changed) {
                                         if (integer(
-                                                        handles().drawableFormDrawOrder().invoke(target.form()),
+                                                        handles()
+                                                                .drawableFormDrawOrder()
+                                                                .invoke(target.form()),
                                                         "draw order")
                                                 != target.originalDrawOrder()) {
                                             return false;
@@ -2207,9 +2288,7 @@ final class EditorObjectWriteAccess implements AutoCloseable {
                 },
                 () -> {
                     for (final DrawOrderShiftTarget target : changed) {
-                        if (integer(
-                                        handles().drawableFormDrawOrder().invoke(target.form()),
-                                        "draw order")
+                        if (integer(handles().drawableFormDrawOrder().invoke(target.form()), "draw order")
                                 != target.targetDrawOrder()) {
                             return false;
                         }
@@ -2267,14 +2346,10 @@ final class EditorObjectWriteAccess implements AutoCloseable {
     }
 
     private boolean equalsColor(final Object hostColor, final Color color) {
-        final float red =
-                number(handles().floatColorRed().invoke(hostColor), "ArtMesh color red");
-        final float green =
-                number(handles().floatColorGreen().invoke(hostColor), "ArtMesh color green");
-        final float blue =
-                number(handles().floatColorBlue().invoke(hostColor), "ArtMesh color blue");
-        final float alpha =
-                number(handles().floatColorAlpha().invoke(hostColor), "ArtMesh color alpha");
+        final float red = number(handles().floatColorRed().invoke(hostColor), "ArtMesh color red");
+        final float green = number(handles().floatColorGreen().invoke(hostColor), "ArtMesh color green");
+        final float blue = number(handles().floatColorBlue().invoke(hostColor), "ArtMesh color blue");
+        final float alpha = number(handles().floatColorAlpha().invoke(hostColor), "ArtMesh color alpha");
         return Float.compare(red, color.red()) == 0
                 && Float.compare(green, color.green()) == 0
                 && Float.compare(blue, color.blue()) == 0
@@ -2290,16 +2365,15 @@ final class EditorObjectWriteAccess implements AutoCloseable {
             return;
         }
         requireInspectorWriteAuthorized();
-        final Object hostValue = hostEnumValue(
-                handles().colorCompositionValues(), "Color composition", composition.name());
+        final Object hostValue =
+                hostEnumValue(handles().colorCompositionValues(), "Color composition", composition.name());
         writeInspector(
                 UndoKind.BASIC_SETTING,
                 modelSource,
                 objectSource,
                 "Set ArtMesh color composition",
                 () -> handles().artMeshSourceSetColorComposition().invoke(objectSource, hostValue),
-                () -> handles().artMeshSourceColorComposition().invoke(objectSource)
-                        == hostValue);
+                () -> handles().artMeshSourceColorComposition().invoke(objectSource) == hostValue);
     }
 
     void setAlphaComposition(final Object modelSource, final Object objectSource, final AlphaComposition composition) {
@@ -2316,16 +2390,15 @@ final class EditorObjectWriteAccess implements AutoCloseable {
                             + " AlphaComposition member family).");
         }
         requireInspectorWriteAuthorized();
-        final Object hostValue = hostEnumValue(
-                handles().alphaCompositionValues(), "Alpha composition", composition.name());
+        final Object hostValue =
+                hostEnumValue(handles().alphaCompositionValues(), "Alpha composition", composition.name());
         writeInspector(
                 UndoKind.BASIC_SETTING,
                 modelSource,
                 objectSource,
                 "Set ArtMesh alpha composition",
                 () -> handles().artMeshSourceSetAlphaComposition().invoke(objectSource, hostValue),
-                () -> handles().artMeshSourceAlphaComposition().invoke(objectSource)
-                        == hostValue);
+                () -> handles().artMeshSourceAlphaComposition().invoke(objectSource) == hostValue);
     }
 
     private Object hostEnumValue(final VerifiedMethodCallSite valuesSite, final String label, final String name) {

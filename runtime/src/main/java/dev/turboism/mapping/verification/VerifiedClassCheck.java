@@ -17,8 +17,7 @@ public final class VerifiedClassCheck implements AutoCloseable {
     private volatile Class<?> targetClass;
     private volatile ClassLoader hostClassLoader;
 
-    VerifiedClassCheck(
-            final StaticSelector selector, final Class<?> targetClass, final ClassLoader hostClassLoader) {
+    VerifiedClassCheck(final StaticSelector selector, final Class<?> targetClass, final ClassLoader hostClassLoader) {
         this.alias = Objects.requireNonNull(selector, "selector").alias();
         this.targetClass = Objects.requireNonNull(targetClass, "targetClass");
         this.hostClassLoader = Objects.requireNonNull(hostClassLoader, "hostClassLoader");
