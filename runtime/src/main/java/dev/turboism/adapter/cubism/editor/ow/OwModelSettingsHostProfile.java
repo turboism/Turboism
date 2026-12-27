@@ -43,6 +43,24 @@ final class OwModelSettingsHostProfile {
     private final String v1PhysicsSetGetter;
     private final String v1PhysicsSetFpsGetter;
     private final String v1PhysicsSetSourcesGetter;
+    private final String v1PhysicsSetGravityGetter;
+    private final String v1PhysicsSetWindGetter;
+    private final String v1PhysicsSetModelSourceSetter;
+    private final String v1PhysicsControllerClass;
+    private final String v1PhysicsControllerStepMethod;
+    private final String v1PhysicsSolverClass;
+    private final String v1CopyableHelperClass;
+    private final String v1CopyableDeepCopyMethod;
+    private final String v1PreviewWidgetClass;
+    private final String v1PreviewPhysicsControllerField;
+    private final String v1ModelCModelGetter;
+    private final String v1ModelSourceGetter;
+    private final String v1CModelClass;
+    private final String v1CModelParameterSetGetter;
+    private final String v1ModelPhysicsSettingCopyGetter;
+    private final String v1ModelSetParamFloatMethod;
+    private final String v1ParameterIdClass;
+    private final String v1ParameterIdStringGetter;
     private final String modelBaseClass;
     private final String modelSdkClass;
     private final String modelSdkForJavaModelGetter;
@@ -95,6 +113,24 @@ final class OwModelSettingsHostProfile {
         this.v1PhysicsSetGetter = all.get("v1PhysicsSetGetter");
         this.v1PhysicsSetFpsGetter = all.get("v1PhysicsSetFpsGetter");
         this.v1PhysicsSetSourcesGetter = all.get("v1PhysicsSetSourcesGetter");
+        this.v1PhysicsSetGravityGetter = all.get("v1PhysicsSetGravityGetter");
+        this.v1PhysicsSetWindGetter = all.get("v1PhysicsSetWindGetter");
+        this.v1PhysicsSetModelSourceSetter = all.get("v1PhysicsSetModelSourceSetter");
+        this.v1PhysicsControllerClass = all.get("v1PhysicsControllerClass");
+        this.v1PhysicsControllerStepMethod = all.get("v1PhysicsControllerStepMethod");
+        this.v1PhysicsSolverClass = all.get("v1PhysicsSolverClass");
+        this.v1CopyableHelperClass = all.get("v1CopyableHelperClass");
+        this.v1CopyableDeepCopyMethod = all.get("v1CopyableDeepCopyMethod");
+        this.v1PreviewWidgetClass = all.get("v1PreviewWidgetClass");
+        this.v1PreviewPhysicsControllerField = all.get("v1PreviewPhysicsControllerField");
+        this.v1ModelCModelGetter = all.get("v1ModelCModelGetter");
+        this.v1ModelSourceGetter = all.get("v1ModelSourceGetter");
+        this.v1CModelClass = all.get("v1CModelClass");
+        this.v1CModelParameterSetGetter = all.get("v1CModelParameterSetGetter");
+        this.v1ModelPhysicsSettingCopyGetter = all.get("v1ModelPhysicsSettingCopyGetter");
+        this.v1ModelSetParamFloatMethod = all.get("v1ModelSetParamFloatMethod");
+        this.v1ParameterIdClass = all.get("v1ParameterIdClass");
+        this.v1ParameterIdStringGetter = all.get("v1ParameterIdStringGetter");
         this.modelBaseClass = facts.value("modelBaseClass");
         this.modelSdkClass = facts.value("modelSdkClass");
         this.modelSdkForJavaModelGetter = all.get("modelSdkForJavaModelGetter");
@@ -120,6 +156,39 @@ final class OwModelSettingsHostProfile {
         this.modelSettingClass = facts.value("modelSettingClass");
         this.partSettingWidgetClass = facts.value("partSettingWidgetClass");
         this.textureSettingWidgetClass = all.get("textureSettingWidgetClass");
+        if (GEN_V1.equals(this.generation)) {
+            requireNonBlank("v1ProjectPhysicsGetter", this.v1ProjectPhysicsGetter);
+            requireNonBlank("v1PhysicsClass", this.v1PhysicsClass);
+            requireNonBlank("v1PhysicsFilePathGetter", this.v1PhysicsFilePathGetter);
+            requireNonBlank("v1PhysicsSetGetter", this.v1PhysicsSetGetter);
+            requireNonBlank("v1PhysicsSetFpsGetter", this.v1PhysicsSetFpsGetter);
+            requireNonBlank("v1PhysicsSetSourcesGetter", this.v1PhysicsSetSourcesGetter);
+            requireNonBlank("v1PhysicsSetGravityGetter", this.v1PhysicsSetGravityGetter);
+            requireNonBlank("v1PhysicsSetWindGetter", this.v1PhysicsSetWindGetter);
+            requireNonBlank("v1PhysicsSetModelSourceSetter", this.v1PhysicsSetModelSourceSetter);
+            requireNonBlank("v1PhysicsControllerClass", this.v1PhysicsControllerClass);
+            requireNonBlank("v1PhysicsControllerStepMethod", this.v1PhysicsControllerStepMethod);
+            requireNonBlank("v1PhysicsSolverClass", this.v1PhysicsSolverClass);
+            requireNonBlank("v1CopyableHelperClass", this.v1CopyableHelperClass);
+            requireNonBlank("v1CopyableDeepCopyMethod", this.v1CopyableDeepCopyMethod);
+            requireNonBlank("v1PreviewWidgetClass", this.v1PreviewWidgetClass);
+            requireNonBlank("v1PreviewPhysicsControllerField", this.v1PreviewPhysicsControllerField);
+            requireNonBlank("v1ModelCModelGetter", this.v1ModelCModelGetter);
+            requireNonBlank("v1ModelSourceGetter", this.v1ModelSourceGetter);
+            requireNonBlank("v1CModelClass", this.v1CModelClass);
+            requireNonBlank("v1CModelParameterSetGetter", this.v1CModelParameterSetGetter);
+            requireNonBlank("v1ModelPhysicsSettingCopyGetter", this.v1ModelPhysicsSettingCopyGetter);
+            requireNonBlank("v1ModelSetParamFloatMethod", this.v1ModelSetParamFloatMethod);
+            requireNonBlank("v1ParameterIdClass", this.v1ParameterIdClass);
+            requireNonBlank("v1ParameterIdStringGetter", this.v1ParameterIdStringGetter);
+        }
+    }
+
+    private void requireNonBlank(final String key, final String value) {
+        if (value == null || value.isBlank()) {
+            throw new IllegalStateException(
+                    "Missing required V1 host mapping '" + key + "' in " + TABLE + " for version " + version);
+        }
     }
 
     static Optional<OwModelSettingsHostProfile> forVersion(final String version) {
@@ -234,6 +303,78 @@ final class OwModelSettingsHostProfile {
 
     String v1PhysicsSetSourcesGetter() {
         return v1PhysicsSetSourcesGetter;
+    }
+
+    String v1PhysicsSetGravityGetter() {
+        return v1PhysicsSetGravityGetter;
+    }
+
+    String v1PhysicsSetWindGetter() {
+        return v1PhysicsSetWindGetter;
+    }
+
+    String v1PhysicsSetModelSourceSetter() {
+        return v1PhysicsSetModelSourceSetter;
+    }
+
+    String v1PhysicsControllerClass() {
+        return v1PhysicsControllerClass;
+    }
+
+    String v1PhysicsControllerStepMethod() {
+        return v1PhysicsControllerStepMethod;
+    }
+
+    String v1PhysicsSolverClass() {
+        return v1PhysicsSolverClass;
+    }
+
+    String v1CopyableHelperClass() {
+        return v1CopyableHelperClass;
+    }
+
+    String v1CopyableDeepCopyMethod() {
+        return v1CopyableDeepCopyMethod;
+    }
+
+    String v1PreviewWidgetClass() {
+        return v1PreviewWidgetClass;
+    }
+
+    String v1PreviewPhysicsControllerField() {
+        return v1PreviewPhysicsControllerField;
+    }
+
+    String v1ModelCModelGetter() {
+        return v1ModelCModelGetter;
+    }
+
+    String v1ModelSourceGetter() {
+        return v1ModelSourceGetter;
+    }
+
+    String v1CModelClass() {
+        return v1CModelClass;
+    }
+
+    String v1CModelParameterSetGetter() {
+        return v1CModelParameterSetGetter;
+    }
+
+    String v1ModelPhysicsSettingCopyGetter() {
+        return v1ModelPhysicsSettingCopyGetter;
+    }
+
+    String v1ModelSetParamFloatMethod() {
+        return v1ModelSetParamFloatMethod;
+    }
+
+    String v1ParameterIdClass() {
+        return v1ParameterIdClass;
+    }
+
+    String v1ParameterIdStringGetter() {
+        return v1ParameterIdStringGetter;
     }
 
     String modelBaseClass() {

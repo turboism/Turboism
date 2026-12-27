@@ -392,6 +392,126 @@
         "forbiddenAccessFlags",
         "status"
       ]
+    },
+    {
+      "base": {
+        "alias": "ow.model-settings.v1.physics.controller.class",
+        "kind": "class",
+        "ownerInternalName": "com/live2d/cubism/doc/gameData/physics/b",
+        "memberName": null,
+        "descriptor": null,
+        "requiredAccessFlags": 1,
+        "forbiddenAccessFlags": 0,
+        "status": "VERIFIED_STATIC"
+      },
+      "versions": "5.0.00-5.1.03",
+      "mappingId": [
+        {
+          "versions": "5.0.00-5.1.03",
+          "id": "cubism.mapping.ow_model_settings.12"
+        }
+      ],
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ]
+    },
+    {
+      "base": {
+        "alias": "ow.model-settings.v1.physics.controller.step",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/doc/gameData/physics/b",
+        "memberName": "a",
+        "descriptor": "(Lcom/live2d/cubism/doc/gameData/physics/b;Lcom/live2d/cubism/doc/gameData/physics/d;Lcom/live2d/cubism/doc/gameData/physics/CPhysicsSettingsSourceSet;Lcom/live2d/cubism/doc/model/param/CParameterSet;Lcom/live2d/graphics3d/type/GVector2;Lcom/live2d/graphics3d/type/GVector2;FLkotlin/jvm/functions/Function1;ZLjava/util/HashMap;Lcom/live2d/cubism/doc/modeling/ui/viewer/c;ILjava/lang/Object;)V",
+        "requiredAccessFlags": 9,
+        "forbiddenAccessFlags": 0,
+        "status": "VERIFIED_STATIC"
+      },
+      "versions": "5.0.00-5.1.03",
+      "mappingId": [
+        {
+          "versions": "5.0.00-5.1.03",
+          "id": "cubism.mapping.ow_model_settings.13"
+        }
+      ],
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ]
+    },
+    {
+      "base": {
+        "alias": "ow.model-settings.v1.physics.solver.class",
+        "kind": "class",
+        "ownerInternalName": "com/live2d/cubism/doc/gameData/physics/d",
+        "memberName": null,
+        "descriptor": null,
+        "requiredAccessFlags": 1,
+        "forbiddenAccessFlags": 0,
+        "status": "VERIFIED_STATIC"
+      },
+      "versions": "5.0.00-5.1.03",
+      "mappingId": [
+        {
+          "versions": "5.0.00-5.1.03",
+          "id": "cubism.mapping.ow_model_settings.14"
+        }
+      ],
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ]
+    },
+    {
+      "base": {
+        "alias": "ow.model-settings.v1.preview.physics-controller",
+        "kind": "field",
+        "ownerInternalName": "com/live2d/cubism/doc/modeling/ui/viewerForOriginalWorkflow/preview/OWPreviewWidget",
+        "memberName": "physicsController",
+        "descriptor": "Lcom/live2d/cubism/doc/gameData/physics/b;",
+        "requiredAccessFlags": 2,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "versions": "5.0.00-5.1.03",
+      "mappingId": [
+        {
+          "versions": "5.0.00-5.1.03",
+          "id": "cubism.mapping.ow_model_settings.15"
+        }
+      ],
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ]
     }
   ],
   "selectorOrder": [
@@ -404,7 +524,11 @@
         3,
         4,
         6,
-        7
+        7,
+        12,
+        13,
+        14,
+        15
       ]
     },
     {
@@ -417,7 +541,11 @@
         4,
         5,
         6,
-        7
+        7,
+        12,
+        13,
+        14,
+        15
       ]
     },
     {

@@ -4,9 +4,13 @@ import dev.turboism.sdk.cubism.owmodelsettings.OwModelSettingsService;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Collections;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.WeakHashMap;
 import java.util.function.Supplier;
 
 /**
@@ -31,6 +35,18 @@ public final class NativeOwModelSettingsBridge implements OwModelSettingsService
     private static final String OP_UPDATE_TEXTURE = "owModelSettings.updateTexture";
     private static final String TEXTURE_UNSUPPORTED_REASON =
             "OWTextureSettingWidget is not available in this Cubism Editor release.";
+    private static final int ICOPYABLE_DEEP_COPY_DEFAULT_MASK = 1;
+    private static final int V1_PHYSICS_STEP_DEFAULT_MASK = (1 << 6) | (1 << 7) | (1 << 9);
+    private static final float V1_PHYSICS_PARAM_WEIGHT = 1.0f;
+
+    /**
+     * Weakly keyed fallback cache mapping live V1 {@code OWData_Physics} instances to lazily
+     * constructed native physics controllers when {@code OWPreviewWidget} or its
+     * {@code physicsController} field is unavailable. Entries are automatically reclaimed when the
+     * host physics asset is unloaded.
+     */
+    private static final Map<Object, Object> V1_FALLBACK_PHYSICS_CONTROLLERS =
+            Collections.synchronizedMap(new WeakHashMap<>());
 
     private final Supplier<NativeOwWindowController.LiveOwSession> sessionSupplier;
     private final OwModelSettingsHostProfile profile;
@@ -199,13 +215,7 @@ public final class NativeOwModelSettingsBridge implements OwModelSettingsService
                 OwViewerSessionKernel.notifyLifecycleWaiters();
                 return new PhysicsApplyResult(true, deltaTimeSeconds, fps);
             }
-            final PhysicsSettingsSnapshot v1 = readV1Physics(session.project());
-            if (!v1.loaded()) {
-                return new PhysicsApplyResult(false, deltaTimeSeconds, null);
-            }
-            OwViewerSessionKernel.invokeZeroArgOrNull(model, profile.modelUpdateMethod());
-            OwViewerSessionKernel.notifyLifecycleWaiters();
-            return new PhysicsApplyResult(true, deltaTimeSeconds, v1.fps());
+            return applyV1Physics(session, model, deltaTimeSeconds);
         });
     }
 
@@ -407,6 +417,133 @@ public final class NativeOwModelSettingsBridge implements OwModelSettingsService
             }
         }
         return new PhysicsSettingsSnapshot(true, filePath, fps, settingIds.size(), settingIds);
+    }
+
+    private PhysicsApplyResult applyV1Physics(
+            final NativeOwWindowController.LiveOwSession session, final Object model, final float deltaTimeSeconds) {
+        final Object physics =
+                OwViewerSessionKernel.invokeZeroArgOrNull(session.project(), profile.v1ProjectPhysicsGetter());
+        if (physics == null) {
+            return new PhysicsApplyResult(false, deltaTimeSeconds, null);
+        }
+        final Object physicsSet = OwViewerSessionKernel.invokeZeroArgOrNull(physics, profile.v1PhysicsSetGetter());
+        if (physicsSet == null) {
+            return new PhysicsApplyResult(false, deltaTimeSeconds, null);
+        }
+        final Integer fps = OwViewerSessionKernel.asInteger(
+                OwViewerSessionKernel.invokeZeroArgOrNull(physicsSet, profile.v1PhysicsSetFpsGetter()));
+        final Object modelSettingsCopy =
+                OwViewerSessionKernel.invokeZeroArgOrNull(model, profile.v1ModelPhysicsSettingCopyGetter());
+        final Object settingsCopy = modelSettingsCopy != null ? modelSettingsCopy : physicsSet;
+
+        final Class<?> controllerClass =
+                OwViewerSessionKernel.loadHostClass(hostLoader, profile.v1PhysicsControllerClass());
+        final Object controller = resolveV1PhysicsController(session, model, physics, settingsCopy, controllerClass);
+
+        final Object cModel = OwViewerSessionKernel.invokeZeroArgOrNull(model, profile.v1ModelCModelGetter());
+        if (cModel == null) {
+            throw new IllegalStateException("OW V1 CModel is unavailable for applyPhysicsToModel.");
+        }
+        final Object rawParamSet =
+                OwViewerSessionKernel.invokeZeroArgOrNull(cModel, profile.v1CModelParameterSetGetter());
+        if (rawParamSet == null) {
+            throw new IllegalStateException("OW V1 CParameterSet is unavailable for applyPhysicsToModel.");
+        }
+        final Class<?> copyableHelperClass =
+                OwViewerSessionKernel.loadHostClass(hostLoader, profile.v1CopyableHelperClass());
+        final Object copiedParamSet = OwViewerSessionKernel.invokeStaticMatching(
+                copyableHelperClass,
+                profile.v1CopyableDeepCopyMethod(),
+                new Object[] {rawParamSet, null, ICOPYABLE_DEEP_COPY_DEFAULT_MASK, null});
+        if (copiedParamSet == null) {
+            throw new IllegalStateException("OW V1 CParameterSet copy returned null during applyPhysicsToModel.");
+        }
+
+        final Object gravity =
+                OwViewerSessionKernel.invokeZeroArgOrNull(physicsSet, profile.v1PhysicsSetGravityGetter());
+        final Object wind = OwViewerSessionKernel.invokeZeroArgOrNull(physicsSet, profile.v1PhysicsSetWindGetter());
+        final Class<?> solverClass = OwViewerSessionKernel.loadHostClass(hostLoader, profile.v1PhysicsSolverClass());
+        final Object solver = OwViewerSessionKernel.newInstanceZeroArg(solverClass);
+
+        final HashMap<Object, Float> outputParams = new HashMap<>();
+        OwViewerSessionKernel.invokeStaticMatching(
+                controllerClass, profile.v1PhysicsControllerStepMethod(), new Object[] {
+                    controller,
+                    solver,
+                    settingsCopy,
+                    copiedParamSet,
+                    gravity,
+                    wind,
+                    deltaTimeSeconds,
+                    null,
+                    Boolean.FALSE,
+                    outputParams,
+                    null,
+                    V1_PHYSICS_STEP_DEFAULT_MASK,
+                    null
+                });
+
+        for (final Map.Entry<Object, Float> entry : outputParams.entrySet()) {
+            final String paramId = resolveV1ParameterId(entry.getKey());
+            final Float value = entry.getValue();
+            if (paramId == null || paramId.isBlank() || value == null) {
+                continue;
+            }
+            OwViewerSessionKernel.invokeRequired(
+                    model,
+                    profile.v1ModelSetParamFloatMethod(),
+                    new Class<?>[] {String.class, float.class, float.class},
+                    new Object[] {paramId, value, V1_PHYSICS_PARAM_WEIGHT});
+        }
+
+        OwViewerSessionKernel.invokeZeroArgOrNull(model, profile.modelUpdateMethod());
+        OwViewerSessionKernel.notifyLifecycleWaiters();
+        return new PhysicsApplyResult(true, deltaTimeSeconds, fps);
+    }
+
+    private Object resolveV1PhysicsController(
+            final NativeOwWindowController.LiveOwSession session,
+            final Object model,
+            final Object physics,
+            final Object settingsCopy,
+            final Class<?> controllerClass) {
+        final Object previewWidget = session.previewWidget();
+        if (previewWidget != null) {
+            final Object previewController =
+                    OwViewerSessionKernel.readFieldOrNull(previewWidget, profile.v1PreviewPhysicsControllerField());
+            if (previewController != null) {
+                return previewController;
+            }
+        }
+        synchronized (V1_FALLBACK_PHYSICS_CONTROLLERS) {
+            final Object cached = V1_FALLBACK_PHYSICS_CONTROLLERS.get(physics);
+            if (cached != null) {
+                return cached;
+            }
+            final Object modelSource = OwViewerSessionKernel.invokeZeroArgOrNull(model, profile.v1ModelSourceGetter());
+            if (modelSource != null) {
+                OwViewerSessionKernel.invokeOptional(
+                        settingsCopy,
+                        profile.v1PhysicsSetModelSourceSetter(),
+                        new Class<?>[] {modelSource.getClass()},
+                        new Object[] {modelSource});
+            }
+            final Object created = OwViewerSessionKernel.newInstanceSingleArg(controllerClass, settingsCopy);
+            V1_FALLBACK_PHYSICS_CONTROLLERS.put(physics, created);
+            return created;
+        }
+    }
+
+    private String resolveV1ParameterId(final Object rawParamId) {
+        if (rawParamId == null) {
+            return null;
+        }
+        if (rawParamId instanceof String idString) {
+            return idString;
+        }
+        final Object resolved =
+                OwViewerSessionKernel.invokeZeroArgOrNull(rawParamId, profile.v1ParameterIdStringGetter());
+        return resolved == null ? rawParamId.toString() : resolved.toString();
     }
 
     private ModelSettingsSnapshot snapshotOfModel(final Object model) {

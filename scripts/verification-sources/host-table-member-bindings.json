@@ -8413,6 +8413,51 @@
       "textureSettingsSupported": {
         "kind": "literal"
       },
+      "v1CModelParameterSetGetter": {
+        "owner": "@value:v1CModelClass",
+        "memberKind": "method",
+        "descriptor": "()Lcom/live2d/cubism/doc/model/param/CParameterSet;"
+      },
+      "v1CopyableDeepCopyMethod": {
+        "owner": "@value:v1CopyableHelperClass",
+        "memberKind": "method",
+        "descriptor": "(Lcom/live2d/core/ICopyable;Lcom/live2d/core/a;ILjava/lang/Object;)Lcom/live2d/core/ICopyable;"
+      },
+      "v1ModelCModelGetter": {
+        "owner": "@value:modelBaseClass",
+        "memberKind": "method",
+        "descriptor": "()Lcom/live2d/cubism/doc/model/CModel;"
+      },
+      "v1ModelPhysicsSettingCopyGetter": {
+        "owner": "@value:modelBaseClass",
+        "memberKind": "method",
+        "descriptor": "()Lcom/live2d/cubism/doc/gameData/physics/CPhysicsSettingsSourceSet;"
+      },
+      "v1ModelSetParamFloatMethod": {
+        "owner": "@value:modelBaseClass",
+        "memberKind": "method",
+        "descriptor": "(Ljava/lang/String;FF)V"
+      },
+      "v1ModelSourceGetter": {
+        "owner": "@value:modelBaseClass",
+        "memberKind": "method",
+        "descriptor": "()Lcom/live2d/cubism/doc/model/CModelSource;"
+      },
+      "v1ParameterIdStringGetter": {
+        "owner": "@value:v1ParameterIdClass",
+        "memberKind": "method",
+        "descriptor": "()Ljava/lang/String;"
+      },
+      "v1PhysicsControllerClass": {
+        "kind": "class",
+        "expectedSuperName": "java/lang/Object",
+        "requiredConstructors": [ "(Lcom/live2d/cubism/doc/gameData/physics/CPhysicsSettingsSourceSet;)V" ]
+      },
+      "v1PhysicsControllerStepMethod": {
+        "owner": "@value:v1PhysicsControllerClass",
+        "memberKind": "method",
+        "descriptor": "(Lcom/live2d/cubism/doc/gameData/physics/b;Lcom/live2d/cubism/doc/gameData/physics/d;Lcom/live2d/cubism/doc/gameData/physics/CPhysicsSettingsSourceSet;Lcom/live2d/cubism/doc/model/param/CParameterSet;Lcom/live2d/graphics3d/type/GVector2;Lcom/live2d/graphics3d/type/GVector2;FLkotlin/jvm/functions/Function1;ZLjava/util/HashMap;Lcom/live2d/cubism/doc/modeling/ui/viewer/c;ILjava/lang/Object;)V"
+      },
       "v1PhysicsFilePathGetter": {
         "owner": "@value:v1PhysicsClass",
         "memberKind": "method",
@@ -8428,10 +8473,35 @@
         "memberKind": "method",
         "descriptor": "()Lcom/live2d/cubism/doc/gameData/physics/CPhysicsSettingsSourceSet;"
       },
+      "v1PhysicsSetGravityGetter": {
+        "owner": "com/live2d/cubism/doc/gameData/physics/CPhysicsSettingsSourceSet",
+        "memberKind": "method",
+        "descriptor": "()Lcom/live2d/graphics3d/type/GVector2;"
+      },
+      "v1PhysicsSetModelSourceSetter": {
+        "owner": "com/live2d/cubism/doc/gameData/physics/CPhysicsSettingsSourceSet",
+        "memberKind": "method",
+        "descriptor": "(Lcom/live2d/cubism/doc/model/CModelSource;)V"
+      },
       "v1PhysicsSetSourcesGetter": {
         "owner": "com/live2d/cubism/doc/gameData/physics/CPhysicsSettingsSourceSet",
         "memberKind": "method",
         "descriptor": "()Ljava/util/List;"
+      },
+      "v1PhysicsSetWindGetter": {
+        "owner": "com/live2d/cubism/doc/gameData/physics/CPhysicsSettingsSourceSet",
+        "memberKind": "method",
+        "descriptor": "()Lcom/live2d/graphics3d/type/GVector2;"
+      },
+      "v1PhysicsSolverClass": {
+        "kind": "class",
+        "expectedSuperName": "java/lang/Object",
+        "requiredConstructors": [ "()V" ]
+      },
+      "v1PreviewPhysicsControllerField": {
+        "owner": "@value:v1PreviewWidgetClass",
+        "memberKind": "field",
+        "descriptor": "Lcom/live2d/cubism/doc/gameData/physics/b;"
       },
       "v1ProjectPhysicsGetter": {
         "owner": "@value:projectClass",
