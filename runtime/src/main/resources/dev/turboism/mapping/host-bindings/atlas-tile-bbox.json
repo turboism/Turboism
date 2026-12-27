@@ -1,0 +1,81 @@
+{
+  "format": "turboism.host-bindings/v1",
+  "schemaVersion": 1,
+  "supportedSince": "5.0.00",
+  "classes": {
+    "pool": {
+      "default": "jp/noids/util/UtCache"
+    },
+    "raster": {
+      "default": "jp/noids/graphics/f"
+    },
+    "edge": {
+      "default": "jp/noids/graphics/h"
+    },
+    "hints": {
+      "default": "jp/noids/graphics/i"
+    }
+  },
+  "bindings": {
+    "poolGet": {
+      "owner": "@class:pool",
+      "kind": "staticCall",
+      "member": "getBufferedImage",
+      "descriptor": "(III)Ljava/awt/image/BufferedImage;"
+    },
+    "poolRelease": {
+      "owner": "@class:pool",
+      "kind": "staticCall",
+      "member": "release",
+      "descriptor": "(Ljava/lang/Object;)V"
+    },
+    "rasterCopy": {
+      "owner": "@class:raster",
+      "kind": "staticCall",
+      "member": "a",
+      "descriptor": "(Ljava/awt/image/BufferedImage;Ljava/awt/image/BufferedImage;I)V"
+    },
+    "rasterFill": {
+      "owner": "@class:raster",
+      "kind": "staticCall",
+      "member": "a",
+      "descriptor": "(Ljava/awt/image/BufferedImage;I)V"
+    },
+    "rasterInt": {
+      "owner": "@class:raster",
+      "kind": "staticCall",
+      "member": "c",
+      "descriptor": "(Ljava/awt/image/BufferedImage;)[I"
+    },
+    "rasterByte": {
+      "owner": "@class:raster",
+      "kind": "staticCall",
+      "member": "f",
+      "descriptor": "(Ljava/awt/image/BufferedImage;)[B"
+    },
+    "edgeFill": {
+      "owner": "@class:edge",
+      "kind": "staticCall",
+      "member": "a",
+      "descriptor": "(Ljava/awt/image/BufferedImage;I)V"
+    },
+    "hintsQuality": {
+      "owner": "@class:hints",
+      "kind": "staticCall",
+      "member": "a",
+      "descriptor": "(Ljava/awt/Graphics;)V"
+    },
+    "hintsSpeed": {
+      "owner": "@class:hints",
+      "kind": "staticCall",
+      "member": "b",
+      "descriptor": "(Ljava/awt/Graphics;)V"
+    },
+    "hintsMask": {
+      "owner": "@class:hints",
+      "kind": "staticCall",
+      "member": "c",
+      "descriptor": "(Ljava/awt/Graphics;)V"
+    }
+  }
+}

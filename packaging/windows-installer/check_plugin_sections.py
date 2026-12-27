@@ -48,7 +48,6 @@ SYNTHETIC_STAGE_FILES = (
     "install-jar-payload.ps1",
     "launch-cubism-turboism.bat",
     "launch-cubism-turboism.ps1",
-    "open-turboism-protocol.ps1",
     "configure_turboism.ps1",
     "cubism-launch-common.ps1",
     "install-managed-graal.ps1",

@@ -239,7 +239,7 @@
   }, {
     "type": "MODEL_IMAGE_GROUP",
     "category": "ADD_REMOVE",
-    "operations": [ "ADD", "REMOVE" ],
+    "operations": [ "ADD", "REMOVE", "SET" ],
     "i18nKey": "history.target.model-image-group"
   }, {
     "type": "RAW_IMAGE",
@@ -562,6 +562,26 @@
     "category": "CORE",
     "operations": [ "SET" ],
     "i18nKey": "history.property.control-point-positions"
+  }, {
+    "name": "controlPointWidths",
+    "category": "CORE",
+    "operations": [ "SET" ],
+    "i18nKey": "history.property.control-point-widths"
+  }, {
+    "name": "controlPointOpacities",
+    "category": "CORE",
+    "operations": [ "SET" ],
+    "i18nKey": "history.property.control-point-opacities"
+  }, {
+    "name": "controlPointColors",
+    "category": "CORE",
+    "operations": [ "SET" ],
+    "i18nKey": "history.property.control-point-colors"
+  }, {
+    "name": "controlPointCorners",
+    "category": "CORE",
+    "operations": [ "SET" ],
+    "i18nKey": "history.property.control-point-corners"
   }, {
     "name": "angle",
     "category": "CORE",
@@ -1252,6 +1272,11 @@
     "category": "DOMAIN",
     "operations": [ "SET" ],
     "i18nKey": "history.property.texture-image"
+  }, {
+    "name": "memo",
+    "category": "DOMAIN",
+    "operations": [ "SET" ],
+    "i18nKey": "history.property.memo"
   }, {
     "name": "textureInputBinding",
     "category": "DOMAIN",

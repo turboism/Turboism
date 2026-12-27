@@ -1,0 +1,304 @@
+{
+  "format": "turboism.host-bindings/v1",
+  "schemaVersion": 1,
+  "supportedSince": "5.0.00",
+  "classes": {
+    "bufferBase": {
+      "default": "com/live2d/graphics3d/mesh/a/a"
+    },
+    "entity": {
+      "default": "com/live2d/graphics3d/entity/GEntity"
+    },
+    "entities": {
+      "default": "com/live2d/graphics3d/entity/Entities"
+    },
+    "components": {
+      "default": "com/live2d/graphics3d/entity/Components"
+    },
+    "meshRenderer": {
+      "default": "com/live2d/graphics3d/component/GMeshRenderer"
+    },
+    "meshContainer": {
+      "default": "com/live2d/graphics3d/component/GMeshContainer"
+    },
+    "gTexture": {
+      "default": "com/live2d/graphics3d/texture/GTexture"
+    },
+    "gTexture2D": {
+      "default": "com/live2d/graphics3d/texture/GTexture2D"
+    },
+    "renderingCache": {
+      "default": "com/live2d/graphics3d/rendering/b",
+      "overrides": {
+        "5.0.00..5.2.03": {
+          "default": "com/live2d/graphics3d/rendering/a"
+        }
+      }
+    },
+    "glWrapper": {
+      "default": "com/live2d/graphics3d/view/glWrapper/a"
+    },
+    "glAutoDrawable": {
+      "default": "com/jogamp/opengl/GLAutoDrawable",
+      "external": true
+    },
+    "gl": {
+      "default": "com/jogamp/opengl/GL",
+      "external": true
+    },
+    "gl2es2": {
+      "default": "com/jogamp/opengl/GL2ES2",
+      "external": true
+    },
+    "gl3": {
+      "default": "com/jogamp/opengl/GL3",
+      "external": true
+    },
+    "glContext": {
+      "default": "com/jogamp/opengl/GLContext",
+      "external": true
+    }
+  },
+  "bindings": {
+    "bufGetGl": {
+      "owner": "@class:bufferBase",
+      "kind": "virtual",
+      "member": "h",
+      "descriptor": "()Lcom/jogamp/opengl/GL2ES2;"
+    },
+    "bufSetGl": {
+      "owner": "@class:bufferBase",
+      "kind": "virtual",
+      "member": "a",
+      "descriptor": "(Lcom/jogamp/opengl/GL2ES2;)V"
+    },
+    "bufGetIntBuffer": {
+      "owner": "@class:bufferBase",
+      "kind": "virtual",
+      "member": "i",
+      "descriptor": "()Ljava/nio/IntBuffer;"
+    },
+    "bufSetReinit": {
+      "owner": "@class:bufferBase",
+      "kind": "virtual",
+      "member": "c",
+      "descriptor": "(Z)V"
+    },
+    "bufSetDirty": {
+      "owner": "@class:bufferBase",
+      "kind": "virtual",
+      "member": "d",
+      "descriptor": "(Z)V"
+    },
+    "entityGetChildren": {
+      "owner": "@class:entity",
+      "kind": "virtual",
+      "member": "getChildren",
+      "descriptor": "()Lcom/live2d/graphics3d/entity/Entities;"
+    },
+    "entityGetComponents": {
+      "owner": "@class:entity",
+      "kind": "virtual",
+      "member": "getComponents",
+      "descriptor": "()Lcom/live2d/graphics3d/entity/Components;"
+    },
+    "entitiesGetList": {
+      "owner": "@class:entities",
+      "kind": "virtual",
+      "member": "getList",
+      "descriptor": "()Ljava/util/List;",
+      "optional": true
+    },
+    "componentsGetList": {
+      "owner": "@class:components",
+      "kind": "virtual",
+      "member": "a",
+      "descriptor": "()Ljava/util/List;",
+      "optional": true
+    },
+    "meshRendererGetContainer": {
+      "owner": "@class:meshRenderer",
+      "kind": "virtual",
+      "member": "getMeshContainer",
+      "descriptor": "()Lcom/live2d/graphics3d/component/GMeshContainer;"
+    },
+    "containerGetMesh": {
+      "owner": "@class:meshContainer",
+      "kind": "virtual",
+      "member": "getMesh",
+      "descriptor": "()Lcom/live2d/graphics3d/mesh/a;"
+    },
+    "texNameField": {
+      "owner": "@class:gTexture",
+      "kind": "field",
+      "member": "glTextureName",
+      "descriptor": "I"
+    },
+    "samplerNameField": {
+      "owner": "@class:gTexture",
+      "kind": "field",
+      "member": "glSamplerName",
+      "descriptor": "I"
+    },
+    "texNameIntGetter": {
+      "owner": "@class:gTexture",
+      "kind": "getter",
+      "member": "glTextureName",
+      "descriptor": "I"
+    },
+    "samplerNameIntGetter": {
+      "owner": "@class:gTexture",
+      "kind": "getter",
+      "member": "glSamplerName",
+      "descriptor": "I"
+    },
+    "reinitTexField": {
+      "owner": "@class:gTexture",
+      "kind": "field",
+      "member": "reinitTextureLater",
+      "descriptor": "Z"
+    },
+    "reinitSamplerField": {
+      "owner": "@class:gTexture",
+      "kind": "field",
+      "member": "reinitSamplerLater",
+      "descriptor": "Z"
+    },
+    "initializedGlField": {
+      "owner": "@class:gTexture2D",
+      "kind": "field",
+      "member": "initializedGl",
+      "descriptor": "Lcom/jogamp/opengl/GL3;"
+    },
+    "preBufferField": {
+      "owner": "@class:gTexture2D",
+      "kind": "field",
+      "member": "_preBuffer",
+      "descriptor": "Ljava/nio/IntBuffer;"
+    },
+    "srcImageResourceField": {
+      "owner": "@class:gTexture2D",
+      "kind": "field",
+      "member": "srcImageResource",
+      "descriptor": "Lcom/live2d/graphics/CImageResource;"
+    },
+    "renderingCacheLock": {
+      "owner": "@class:renderingCache",
+      "kind": "field",
+      "member": "b",
+      "descriptor": "Ljava/lang/Object;"
+    },
+    "renderingCacheMap": {
+      "owner": "@class:renderingCache",
+      "kind": "field",
+      "member": "c",
+      "descriptor": "Ljava/util/HashMap;"
+    },
+    "wrapperCallbacksField": {
+      "owner": "@class:glWrapper",
+      "kind": "field",
+      "member": "k",
+      "descriptor": "Ljava/util/ArrayList;"
+    },
+    "wrapperImageField": {
+      "owner": "@class:glWrapper",
+      "kind": "field",
+      "member": "o",
+      "descriptor": "Lcom/live2d/graphics/CWritableImage;"
+    },
+    "drawableGetGl": {
+      "owner": "@class:glAutoDrawable",
+      "kind": "virtual",
+      "member": "getGL",
+      "descriptor": "()Lcom/jogamp/opengl/GL;"
+    },
+    "glGetContext": {
+      "owner": "@class:gl",
+      "kind": "virtual",
+      "member": "getContext",
+      "descriptor": "()Lcom/jogamp/opengl/GLContext;"
+    },
+    "glGetRootGl": {
+      "owner": "@class:gl",
+      "kind": "virtual",
+      "member": "getRootGL",
+      "descriptor": "()Lcom/jogamp/opengl/GL;"
+    },
+    "glIsGl3": {
+      "owner": "@class:gl",
+      "kind": "virtual",
+      "member": "isGL3",
+      "descriptor": "()Z"
+    },
+    "glGetGl3": {
+      "owner": "@class:gl",
+      "kind": "virtual",
+      "member": "getGL3",
+      "descriptor": "()Lcom/jogamp/opengl/GL3;"
+    },
+    "contextGetCurrent": {
+      "owner": "@class:glContext",
+      "kind": "staticCall",
+      "member": "getCurrent",
+      "descriptor": "()Lcom/jogamp/opengl/GLContext;"
+    },
+    "contextIsCreated": {
+      "owner": "@class:glContext",
+      "kind": "virtual",
+      "member": "isCreated",
+      "descriptor": "()Z"
+    },
+    "contextIsShared": {
+      "owner": "@class:glContext",
+      "kind": "virtual",
+      "member": "isShared",
+      "descriptor": "()Z",
+      "optional": true
+    },
+    "contextSharedMaster": {
+      "owner": "@class:glContext",
+      "kind": "virtual",
+      "member": "getSharedMaster",
+      "descriptor": "()Lcom/jogamp/opengl/GLContext;",
+      "optional": true
+    },
+    "contextCreatedShares": {
+      "owner": "@class:glContext",
+      "kind": "virtual",
+      "member": "getCreatedShares",
+      "descriptor": "()Ljava/util/List;",
+      "optional": true
+    },
+    "contextDestroyedShares": {
+      "owner": "@class:glContext",
+      "kind": "virtual",
+      "member": "getDestroyedShares",
+      "descriptor": "()Ljava/util/List;",
+      "optional": true
+    },
+    "glDeleteBuffers": {
+      "owner": "@class:gl2es2",
+      "kind": "virtual",
+      "member": "glDeleteBuffers",
+      "descriptor": "(I[II)V"
+    },
+    "glGenBuffers": {
+      "owner": "@class:gl2es2",
+      "kind": "virtual",
+      "member": "glGenBuffers",
+      "descriptor": "(I[II)V"
+    },
+    "glDeleteTextures": {
+      "owner": "@class:gl",
+      "kind": "virtual",
+      "member": "glDeleteTextures",
+      "descriptor": "(I[II)V"
+    },
+    "glDeleteSamplers": {
+      "owner": "@class:gl3",
+      "kind": "virtual",
+      "member": "glDeleteSamplers",
+      "descriptor": "(I[II)V"
+    }
+  }
+}

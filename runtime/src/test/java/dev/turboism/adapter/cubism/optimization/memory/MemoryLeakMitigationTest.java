@@ -1375,7 +1375,7 @@ class MemoryLeakMitigationTest {
             tex2d.getClass().getField("glTextureName").setInt(tex2d, 77);
             tex2d.getClass().getField("glSamplerName").setInt(tex2d, 88);
             tex2d.getClass().getField("initializedGl").set(tex2d, gl1);
-            tex2d.getClass().getField("_preBuffer").set(tex2d, new byte[16]);
+            tex2d.getClass().getField("_preBuffer").set(tex2d, IntBuffer.allocate(4));
             tex2d.getClass().getMethod("setup_exe", graphicsA.getClass()).invoke(tex2d, graphicsA);
             tex2d.getClass().getMethod("dispose").invoke(tex2d);
             assertTrue(res.getClass().getField("releasedCalls").getInt(res) >= 1);
@@ -1397,7 +1397,13 @@ class MemoryLeakMitigationTest {
                     .getConstructor()
                     .newInstance();
             ((List<Object>) wrapper.getClass().getField("k").get(wrapper)).add("callback");
-            wrapper.getClass().getField("o").set(wrapper, new Object());
+            wrapper.getClass()
+                    .getField("o")
+                    .set(
+                            wrapper,
+                            host.load(MemoryLeakMitigationTarget.WRITABLE_IMAGE_OWNER)
+                                    .getConstructor(java.awt.Image.class)
+                                    .newInstance(new Object[] {null}));
             final Object listener = host.load(MemoryLeakMitigationTarget.GL_WRAPPER_LISTENER_OWNER)
                     .getConstructor(wrapper.getClass())
                     .newInstance(wrapper);
@@ -3792,6 +3798,13 @@ class MemoryLeakMitigationTest {
             rawClasses.put(MemoryLeakMitigationTarget.CVBOX_OWNER, vbox.toByteArray());
 
             // CTreeTable extends CWidget
+            // com/live2d/ui/treeTable/g (subclass of javax/swing/JTree)
+            final ClassWriter ttg = new ClassWriter(ClassWriter.COMPUTE_FRAMES | ClassWriter.COMPUTE_MAXS);
+            ttg.visit(V17, ACC_PUBLIC, "com/live2d/ui/treeTable/g", null, "javax/swing/JTree", null);
+            emitDefaultCtor(ttg, "javax/swing/JTree");
+            ttg.visitEnd();
+            rawClasses.put("com/live2d/ui/treeTable/g", ttg.toByteArray());
+
             final ClassWriter tt = new ClassWriter(ClassWriter.COMPUTE_FRAMES | ClassWriter.COMPUTE_MAXS);
             tt.visit(
                     V17,
@@ -3800,7 +3813,7 @@ class MemoryLeakMitigationTest {
                     null,
                     MemoryLeakMitigationTarget.C_WIDGET_OWNER,
                     null);
-            tt.visitField(ACC_PUBLIC, "jTree", "Ljavax/swing/JTree;", null, null)
+            tt.visitField(ACC_PUBLIC, "jTree", "Lcom/live2d/ui/treeTable/g;", null, null)
                     .visitEnd();
             tt.visitField(ACC_PUBLIC, "table", "Ljavax/swing/JTable;", null, null)
                     .visitEnd();
@@ -3809,10 +3822,11 @@ class MemoryLeakMitigationTest {
             ttc.visitVarInsn(ALOAD, 0);
             ttc.visitMethodInsn(INVOKESPECIAL, MemoryLeakMitigationTarget.C_WIDGET_OWNER, "<init>", "()V", false);
             ttc.visitVarInsn(ALOAD, 0);
-            ttc.visitTypeInsn(NEW, "javax/swing/JTree");
+            ttc.visitTypeInsn(NEW, "com/live2d/ui/treeTable/g");
             ttc.visitInsn(DUP);
-            ttc.visitMethodInsn(INVOKESPECIAL, "javax/swing/JTree", "<init>", "()V", false);
-            ttc.visitFieldInsn(PUTFIELD, MemoryLeakMitigationTarget.TREE_TABLE_OWNER, "jTree", "Ljavax/swing/JTree;");
+            ttc.visitMethodInsn(INVOKESPECIAL, "com/live2d/ui/treeTable/g", "<init>", "()V", false);
+            ttc.visitFieldInsn(
+                    PUTFIELD, MemoryLeakMitigationTarget.TREE_TABLE_OWNER, "jTree", "Lcom/live2d/ui/treeTable/g;");
             ttc.visitVarInsn(ALOAD, 0);
             ttc.visitTypeInsn(NEW, "javax/swing/JTable");
             ttc.visitInsn(DUP);
@@ -4828,9 +4842,9 @@ class MemoryLeakMitigationTest {
                     null,
                     MemoryLeakMitigationTarget.G_TEXTURE_OWNER,
                     new String[] {"com/live2d/graphics/ICImageResourceUser"});
-            g2.visitField(ACC_PUBLIC, "initializedGl", "Lcom/jogamp/opengl/GL;", null, null)
+            g2.visitField(ACC_PUBLIC, "initializedGl", "Lcom/jogamp/opengl/GL3;", null, null)
                     .visitEnd();
-            g2.visitField(ACC_PUBLIC, "_preBuffer", "Ljava/lang/Object;", null, null)
+            g2.visitField(ACC_PUBLIC, "_preBuffer", "Ljava/nio/IntBuffer;", null, null)
                     .visitEnd();
             g2.visitField(
                             ACC_PUBLIC,
@@ -4892,7 +4906,8 @@ class MemoryLeakMitigationTest {
             final ClassWriter gw = new ClassWriter(ClassWriter.COMPUTE_FRAMES | ClassWriter.COMPUTE_MAXS);
             gw.visit(V17, ACC_PUBLIC, MemoryLeakMitigationTarget.GL_WRAPPER_OWNER, null, "java/lang/Object", null);
             gw.visitField(ACC_PUBLIC, "k", "Ljava/util/ArrayList;", null, null).visitEnd();
-            gw.visitField(ACC_PUBLIC, "o", "Ljava/lang/Object;", null, null).visitEnd();
+            gw.visitField(ACC_PUBLIC, "o", "Lcom/live2d/graphics/CWritableImage;", null, null)
+                    .visitEnd();
             final MethodVisitor gwc = gw.visitMethod(ACC_PUBLIC, "<init>", "()V", null, null);
             gwc.visitCode();
             gwc.visitVarInsn(ALOAD, 0);
@@ -5619,7 +5634,7 @@ class MemoryLeakMitigationTest {
             id.visit(V17, ACC_PUBLIC, MemoryLeakMitigationTarget.INSPECTOR_CTRL_OWNER, null, "java/lang/Object", null);
             id.visitField(ACC_PUBLIC, "h", "Ljava/lang/Class;", null, null).visitEnd();
             id.visitField(ACC_PUBLIC, "i", "Ljava/util/List;", null, null).visitEnd();
-            id.visitField(ACC_PUBLIC, "j", "Ljava/util/Map;", null, null).visitEnd();
+            id.visitField(ACC_PUBLIC, "j", "Ljava/util/HashMap;", null, null).visitEnd();
             final MethodVisitor idc = id.visitMethod(ACC_PUBLIC, "<init>", "()V", null, null);
             idc.visitCode();
             idc.visitVarInsn(ALOAD, 0);
@@ -5628,7 +5643,7 @@ class MemoryLeakMitigationTest {
             idc.visitTypeInsn(NEW, "java/util/HashMap");
             idc.visitInsn(DUP);
             idc.visitMethodInsn(INVOKESPECIAL, "java/util/HashMap", "<init>", "()V", false);
-            idc.visitFieldInsn(PUTFIELD, MemoryLeakMitigationTarget.INSPECTOR_CTRL_OWNER, "j", "Ljava/util/Map;");
+            idc.visitFieldInsn(PUTFIELD, MemoryLeakMitigationTarget.INSPECTOR_CTRL_OWNER, "j", "Ljava/util/HashMap;");
             idc.visitInsn(RETURN);
             idc.visitMaxs(0, 0);
             idc.visitEnd();

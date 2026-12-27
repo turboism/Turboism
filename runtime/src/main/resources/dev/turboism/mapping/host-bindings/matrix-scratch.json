@@ -1,0 +1,129 @@
+{
+  "format": "turboism.host-bindings/v1",
+  "schemaVersion": 1,
+  "classes": {
+    "transform": "com/live2d/graphics3d/component/GTransform",
+    "entity": "com/live2d/graphics3d/entity/GEntity",
+    "vector3": "com/live2d/graphics3d/type/GVector3",
+    "matrix": "com/live2d/graphics3d/type/GMatrix44",
+    "meshRenderer": "com/live2d/graphics3d/component/GMeshRenderer",
+    "meshContainer": "com/live2d/graphics3d/component/GMeshContainer",
+    "mesh": "com/live2d/graphics3d/mesh/a",
+    "camera": "com/live2d/graphics3d/GCamera"
+  },
+  "bindings": {
+    "transformGetEntity": {
+      "owner": "@class:transform",
+      "member": "getEntity",
+      "descriptor": "()Lcom/live2d/graphics3d/entity/GEntity;",
+      "kind": "virtual"
+    },
+    "entityGetParent": {
+      "owner": "@class:entity",
+      "member": "getParentEntity",
+      "descriptor": "()Lcom/live2d/graphics3d/entity/GEntity;",
+      "kind": "virtual"
+    },
+    "entityGetTransform": {
+      "owner": "@class:entity",
+      "member": "getTransform",
+      "descriptor": "()Lcom/live2d/graphics3d/component/GTransform;",
+      "kind": "virtual"
+    },
+    "transformGetPosition": {
+      "owner": "@class:transform",
+      "member": "getPosition",
+      "descriptor": "()Lcom/live2d/graphics3d/type/GVector3;",
+      "kind": "virtual"
+    },
+    "transformGetEulerAngles": {
+      "owner": "@class:transform",
+      "member": "getEulerAngles",
+      "descriptor": "()Lcom/live2d/graphics3d/type/GVector3;",
+      "kind": "virtual"
+    },
+    "transformGetScale": {
+      "owner": "@class:transform",
+      "member": "getScale",
+      "descriptor": "()Lcom/live2d/graphics3d/type/GVector3;",
+      "kind": "virtual"
+    },
+    "vectorGetX": {
+      "owner": "@class:vector3",
+      "member": "getX",
+      "descriptor": "()F",
+      "kind": "virtual"
+    },
+    "vectorGetY": {
+      "owner": "@class:vector3",
+      "member": "getY",
+      "descriptor": "()F",
+      "kind": "virtual"
+    },
+    "vectorGetZ": {
+      "owner": "@class:vector3",
+      "member": "getZ",
+      "descriptor": "()F",
+      "kind": "virtual"
+    },
+    "matrixCtor": {
+      "owner": "@class:matrix",
+      "descriptor": "()V",
+      "kind": "construct"
+    },
+    "matrixGetData": {
+      "owner": "@class:matrix",
+      "member": "a",
+      "descriptor": "()[F",
+      "kind": "virtual"
+    },
+    "matrixInvert": {
+      "owner": "@class:matrix",
+      "member": "b",
+      "descriptor": "(Lcom/live2d/graphics3d/type/GMatrix44;)Lcom/live2d/graphics3d/type/GMatrix44;",
+      "kind": "virtual"
+    },
+    "transformStaticMatrixGetter": {
+      "owner": "@class:transform",
+      "member": "internalStaticMatrixLocalToParent",
+      "descriptor": "Lcom/live2d/graphics3d/type/GMatrix44;",
+      "kind": "getter"
+    },
+    "meshRendererGetContainer": {
+      "owner": "@class:meshRenderer",
+      "member": "getMeshContainer",
+      "descriptor": "()Lcom/live2d/graphics3d/component/GMeshContainer;",
+      "kind": "virtual"
+    },
+    "containerGetMesh": {
+      "owner": "@class:meshContainer",
+      "member": "getMesh",
+      "descriptor": "()Lcom/live2d/graphics3d/mesh/a;",
+      "kind": "virtual"
+    },
+    "meshGetPositions": {
+      "owner": "@class:mesh",
+      "member": "getPositions",
+      "descriptor": "()[F",
+      "kind": "virtual"
+    },
+    "meshGetStep": {
+      "owner": "@class:mesh",
+      "member": "getStep",
+      "descriptor": "()I",
+      "kind": "virtual"
+    },
+    "meshRendererGetEntity": {
+      "owner": "@class:meshRenderer",
+      "member": "getEntity",
+      "descriptor": "()Lcom/live2d/graphics3d/entity/GEntity;",
+      "kind": "virtual"
+    },
+    "cameraGetTransform": {
+      "owner": "@class:camera",
+      "member": "getTransform",
+      "descriptor": "()Lcom/live2d/graphics3d/component/GTransform;",
+      "kind": "virtual"
+    }
+  }
+}

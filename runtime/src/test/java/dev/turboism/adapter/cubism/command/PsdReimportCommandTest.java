@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.turboism.mapping.verification.StaticSelector;
@@ -106,8 +107,326 @@ class PsdReimportCommandTest {
             assertEquals(EditorCommandResult.Status.FAILED, failedResult.status());
             assertEquals(1, host.beginEditCount());
             assertEquals(1, host.endEditCount());
+            assertEquals(1, host.lastGroupUndoCount(), "failed import must invoke groupUndo.undo() before endEdit");
+            assertEquals(
+                    List.of("import", "groupUndo.undo", "endEdit(cancel=true)", "updateModelInstances"),
+                    host.events(),
+                    "groupUndo.undo() must execute before endEdit(true, null), followed by updateModelInstances");
             assertTrue(host.lastEndEditCancelled(), "failed import must abort GroupUndo");
+            assertFalse(host.isEditing(), "edit mode must be closed after rollback");
+            assertEquals(0, host.importedLayerCount(), "partial import mutations must be rewound by groupUndo.undo()");
+            assertEquals(1, host.updateModelInstancesCount(), "rollback must resync derived model instances");
+            assertEquals(0, host.lastSyncedLayerCount(), "resync must observe rewound layer count");
+            assertTrue(host.completePackRefreshed(), "rollback must refresh editor palettes and repaint canvas");
+            assertEquals(0, host.undoPos(), "failed import must not advance native Undo stack");
             assertFalse(host.documentDirty(), "failed import must not mark document dirty");
+        }
+    }
+
+    @Test
+    void useCanvasTxBranchCommitsWithMaskTwoAndRollsBackGroupUndoBeforeCancelOnFailure() throws Exception {
+        final SyntheticCubismHost host = compileSyntheticHost(tempDir.resolve("host-classes-canvas-tx"));
+        try (URLClassLoader ignored = host.loader) {
+            final Path psd = tempDir.resolve("canvas-tx.psd");
+            Files.writeString(psd, "8BPS-canvas-tx-data");
+
+            final VerifiedTypedEditorCommandOperations ops = host.canvasOnlyOperations("5.3.05", true);
+
+            // Failure path: groupUndo.undo() must run before CANVAS_END_EDIT_DEFAULT(..., true, null, 2, null)
+            host.setFailNextImport(true);
+            final EditorCommandResult failedResult = ops.execute(new ResolvedEditorFileCommand(
+                    EditorFileCommand.REIMPORT_PSD,
+                    psd,
+                    EditorOverwritePolicy.REJECT_EXISTING,
+                    false,
+                    Optional.of(EditorPsdReimportOptions.addAsNewLayeredImage())));
+
+            assertEquals(EditorCommandResult.Status.FAILED, failedResult.status());
+            assertEquals(1, host.beginEditCount());
+            assertEquals(1, host.endEditCount());
+            assertEquals(1, host.lastGroupUndoCount(), "canvas branch must invoke groupUndo.undo() before endEdit");
+            assertEquals(2, host.lastDefaultMask(), "CANVAS_END_EDIT_DEFAULT must pass mask 2 to preserve isCancel");
+            assertTrue(host.lastEndEditCancelled(), "real IEditMode$b.a mask 2 must keep isCancel=true");
+            assertEquals(
+                    List.of("import", "groupUndo.undo", "endEdit(cancel=true)"),
+                    host.events(),
+                    "canvas branch must undo group before closing edit");
+            assertFalse(host.isEditing(), "edit mode must be closed after canvas rollback");
+            assertEquals(0, host.importedLayerCount(), "partial import mutations must be rewound on canvas branch");
+            assertEquals(0, host.undoPos(), "cancelled canvas import must not push entry onto native Undo stack");
+            assertFalse(host.documentDirty(), "failed canvas import must not mark document dirty");
+
+            // Success path: mask 2 must commit with isCancel=false and advance Undo stack
+            host.setFailNextImport(false);
+            final EditorCommandResult successResult = ops.execute(new ResolvedEditorFileCommand(
+                    EditorFileCommand.REIMPORT_PSD,
+                    psd,
+                    EditorOverwritePolicy.REJECT_EXISTING,
+                    false,
+                    Optional.of(EditorPsdReimportOptions.addAsNewLayeredImage())));
+
+            assertEquals(EditorCommandResult.Status.EXECUTED, successResult.status());
+            assertEquals(2, host.lastDefaultMask(), "success path must also pass mask 2 to CANVAS_END_EDIT_DEFAULT");
+            assertFalse(host.lastEndEditCancelled(), "success path must commit with isCancel=false");
+            assertFalse(host.isEditing(), "edit mode must be closed after commit");
+            assertEquals(1, host.importedLayerCount(), "successful import must retain imported layer");
+            assertEquals(1, host.undoPos(), "successful import must commit one Undo entry");
+            assertTrue(host.documentDirty(), "successful import must mark document dirty");
+        }
+    }
+
+    @Test
+    void addAsNewLayeredImageReturnsUnavailableBeforeBeginEditWhenGroupUndoAliasMissing() throws Exception {
+        final SyntheticCubismHost host = compileSyntheticHost(tempDir.resolve("host-classes-no-undo-alias"));
+        try (URLClassLoader ignored = host.loader) {
+            final Path psd = tempDir.resolve("missing-undo.psd");
+            Files.writeString(psd, "8BPS-missing-undo-data");
+
+            // Case 1: editorModelTx missing cubism.editor-model.undo.group-undo and no canvas fallback
+            final VerifiedTypedEditorCommandOperations editorModelMissingUndo =
+                    host.editorModelOperationsWithoutGroupUndo("5.3.05");
+            final EditorCommandResult editorModelResult = editorModelMissingUndo.execute(new ResolvedEditorFileCommand(
+                    EditorFileCommand.REIMPORT_PSD,
+                    psd,
+                    EditorOverwritePolicy.REJECT_EXISTING,
+                    false,
+                    Optional.of(EditorPsdReimportOptions.addAsNewLayeredImage())));
+            assertEquals(EditorCommandResult.Status.UNAVAILABLE, editorModelResult.status());
+
+            // Case 2: canvasTx missing cubism.editor-command.canvas.group-undo
+            final VerifiedTypedEditorCommandOperations canvasMissingUndo = host.canvasOnlyOperations("5.3.05", false);
+            final EditorCommandResult canvasResult = canvasMissingUndo.execute(new ResolvedEditorFileCommand(
+                    EditorFileCommand.REIMPORT_PSD,
+                    psd,
+                    EditorOverwritePolicy.REJECT_EXISTING,
+                    false,
+                    Optional.of(EditorPsdReimportOptions.addAsNewLayeredImage())));
+            assertEquals(EditorCommandResult.Status.UNAVAILABLE, canvasResult.status());
+
+            assertEquals(0, host.beginEditCount(), "beginEdit must never be invoked when group-undo alias is missing");
+            assertEquals(0, host.importCallCount(), "import must never be invoked when group-undo alias is missing");
+        }
+    }
+
+    @Test
+    void addAsNewLayeredImageConvergesRollbackFailuresAndPrioritizesFatalErrors() throws Exception {
+        final SyntheticCubismHost host = compileSyntheticHost(tempDir.resolve("host-classes-rollback-errors"));
+        try (URLClassLoader ignored = host.loader) {
+            final Path psd = tempDir.resolve("rollback-error.psd");
+            Files.writeString(psd, "8BPS-rollback-error-data");
+
+            final VerifiedTypedEditorCommandOperations ops = host.canvasOnlyOperations("5.3.05", true);
+
+            // Case 1: non-fatal RuntimeException in groupUndo.undo() still attempts endEdit(true) and throws
+            // RollbackFailed
+            host.setFailNextImport(true);
+            host.setNextGroupUndoFailure(new RuntimeException("simulated groupUndo failure"));
+            final VerifiedTypedEditorCommandOperations.RollbackFailed rollbackFailed = assertThrows(
+                    VerifiedTypedEditorCommandOperations.RollbackFailed.class,
+                    () -> ops.execute(new ResolvedEditorFileCommand(
+                            EditorFileCommand.REIMPORT_PSD,
+                            psd,
+                            EditorOverwritePolicy.REJECT_EXISTING,
+                            false,
+                            Optional.of(EditorPsdReimportOptions.addAsNewLayeredImage()))));
+            assertEquals(1, host.endEditCount(), "endEdit(true) must still be attempted when groupUndo.undo() throws");
+            assertTrue(host.lastEndEditCancelled(), "endEdit must still cancel when groupUndo.undo() throws");
+            assertFalse(host.isEditing(), "edit mode must be closed");
+            assertNotNull(rollbackFailed.getCause(), "RollbackFailed must preserve cleanup failure cause");
+
+            // Case 2: fatal JVM Error in groupUndo.undo() still attempts endEdit(true) and propagates fatal Error
+            final OutOfMemoryError fatalUndoError = new OutOfMemoryError("simulated fatal undo error");
+            host.setNextGroupUndoFailure(fatalUndoError);
+            final OutOfMemoryError thrown = assertThrows(
+                    OutOfMemoryError.class,
+                    () -> ops.execute(new ResolvedEditorFileCommand(
+                            EditorFileCommand.REIMPORT_PSD,
+                            psd,
+                            EditorOverwritePolicy.REJECT_EXISTING,
+                            false,
+                            Optional.of(EditorPsdReimportOptions.addAsNewLayeredImage()))));
+            assertSame(fatalUndoError, thrown, "fatal Error during rollback must propagate directly");
+            assertEquals(2, host.endEditCount(), "endEdit(true) must still be attempted before rethrowing fatal Error");
+            assertTrue(
+                    thrown.getSuppressed().length >= 1,
+                    "primary import failure must be suppressed onto prioritized fatal Error");
+
+            // Case 3: readback verification detects edit mode still open after rollback and throws RollbackFailed
+            host.setNextGroupUndoFailure(null);
+            host.setLeaveEditingTrueOnEnd(true);
+            assertThrows(
+                    VerifiedTypedEditorCommandOperations.RollbackFailed.class,
+                    () -> ops.execute(new ResolvedEditorFileCommand(
+                            EditorFileCommand.REIMPORT_PSD,
+                            psd,
+                            EditorOverwritePolicy.REJECT_EXISTING,
+                            false,
+                            Optional.of(EditorPsdReimportOptions.addAsNewLayeredImage()))));
+        }
+    }
+
+    @Test
+    void productionSplitResolversVerifyUndoPositionResyncAndFailClosedOnMismatch() throws Exception {
+        final SyntheticCubismHost host = compileSyntheticHost(tempDir.resolve("host-classes-prod-split"));
+        try (URLClassLoader ignored = host.loader) {
+            final Path psd = tempDir.resolve("prod-split.psd");
+            Files.writeString(psd, "8BPS-prod-split-data");
+
+            // Production-shaped wiring: fileCommandResolver has only file-command selectors (no canvas.undo-*),
+            // editorModelResolver has only editor-model/editor-history selectors (no canvas.undo-*).
+            final VerifiedTypedEditorCommandOperations ops = host.productionSplitOperations("5.3.05");
+
+            // Case 1: clean rollback verifies undo position via editor-history aliases and resyncs model + UI
+            host.setFailNextImport(true);
+            final EditorCommandResult failed = ops.execute(new ResolvedEditorFileCommand(
+                    EditorFileCommand.REIMPORT_PSD,
+                    psd,
+                    EditorOverwritePolicy.REJECT_EXISTING,
+                    false,
+                    Optional.of(EditorPsdReimportOptions.addAsNewLayeredImage())));
+            assertEquals(EditorCommandResult.Status.FAILED, failed.status());
+            assertEquals(
+                    List.of("import", "groupUndo.undo", "endEdit(cancel=true)", "updateModelInstances"), host.events());
+            assertEquals(0, host.importedLayerCount());
+            assertEquals(1, host.updateModelInstancesCount());
+            assertEquals(0, host.lastSyncedLayerCount());
+            assertTrue(host.completePackRefreshed(), "completePack palettes and canvas repaint must run on rollback");
+            assertTrue(host.palettesRefreshed(), "UpdateManager palettes must also refresh on rollback");
+            assertEquals(0, host.undoPos());
+            assertFalse(host.isEditing());
+            assertFalse(host.documentDirty());
+
+            // Case 2: undo-position mismatch on the production split path must fail closed with RollbackFailed
+            host.setIncrementUndoPosOnCancel(true);
+            final VerifiedTypedEditorCommandOperations.RollbackFailed mismatch = assertThrows(
+                    VerifiedTypedEditorCommandOperations.RollbackFailed.class,
+                    () -> ops.execute(new ResolvedEditorFileCommand(
+                            EditorFileCommand.REIMPORT_PSD,
+                            psd,
+                            EditorOverwritePolicy.REJECT_EXISTING,
+                            false,
+                            Optional.of(EditorPsdReimportOptions.addAsNewLayeredImage()))));
+            assertTrue(
+                    mismatch.getMessage().contains("undoPosRestored=false"),
+                    "RollbackFailed must report undoPosRestored=false on production split path");
+        }
+    }
+
+    @Test
+    void rollbackFailsClosedWhenBracketDisplacedOrClosedWithoutTouchingForeignGroup() throws Exception {
+        final SyntheticCubismHost host = compileSyntheticHost(tempDir.resolve("host-classes-bracket-ownership"));
+        try (URLClassLoader ignored = host.loader) {
+            final Path psd = tempDir.resolve("ownership.psd");
+            Files.writeString(psd, "8BPS-ownership-data");
+
+            final VerifiedTypedEditorCommandOperations ops = host.productionSplitOperations("5.3.05");
+            host.setFailNextImport(true);
+
+            // Case 1: foreign GroupUndo displaces session bracket mid-import -> must NOT undo or cancel foreign group
+            final Object foreignGroup = host.newGroupUndo("Foreign Edit");
+            host.setOnImportHook(() -> host.setCurrentUndo(foreignGroup));
+            final VerifiedTypedEditorCommandOperations.RollbackFailed displaced = assertThrows(
+                    VerifiedTypedEditorCommandOperations.RollbackFailed.class,
+                    () -> ops.execute(new ResolvedEditorFileCommand(
+                            EditorFileCommand.REIMPORT_PSD,
+                            psd,
+                            EditorOverwritePolicy.REJECT_EXISTING,
+                            false,
+                            Optional.of(EditorPsdReimportOptions.addAsNewLayeredImage()))));
+            assertTrue(displaced.getMessage().contains("bracketOwned=false"));
+            assertEquals(0, host.lastGroupUndoCount(), "displaced session group must not be undone blindly");
+            assertEquals(0, host.endEditCount(), "endEdit(true) must NOT be called on a displaced foreign group");
+            assertSame(foreignGroup, host.currentUndo(), "foreign group must remain untouched");
+            assertTrue(host.isEditing(), "foreign bracket must remain open");
+
+            // Reset edit mode for Case 2: native import already closed the bracket before throwing
+            host.setEditing(false);
+            host.setCurrentUndo(null);
+            host.setOnImportHook(() -> {
+                host.setEditingUnchecked(false);
+                host.setCurrentUndo(null);
+            });
+            final VerifiedTypedEditorCommandOperations.RollbackFailed closed = assertThrows(
+                    VerifiedTypedEditorCommandOperations.RollbackFailed.class,
+                    () -> ops.execute(new ResolvedEditorFileCommand(
+                            EditorFileCommand.REIMPORT_PSD,
+                            psd,
+                            EditorOverwritePolicy.REJECT_EXISTING,
+                            false,
+                            Optional.of(EditorPsdReimportOptions.addAsNewLayeredImage()))));
+            assertTrue(closed.getMessage().contains("bracketOwned=false"));
+            assertEquals(0, host.lastGroupUndoCount(), "already-closed bracket must not double-undo");
+            assertEquals(0, host.endEditCount(), "already-closed bracket must not call endEdit(true)");
+
+            // Case 3: ownership check itself throws -> fails closed without calling groupUndo.undo() or endEdit(true)
+            host.setOnImportHook(null);
+            host.setNextGetCurrentUndoFailure(new RuntimeException("simulated currentUndo read failure"));
+            assertThrows(
+                    VerifiedTypedEditorCommandOperations.RollbackFailed.class,
+                    () -> ops.execute(new ResolvedEditorFileCommand(
+                            EditorFileCommand.REIMPORT_PSD,
+                            psd,
+                            EditorOverwritePolicy.REJECT_EXISTING,
+                            false,
+                            Optional.of(EditorPsdReimportOptions.addAsNewLayeredImage()))));
+            assertEquals(0, host.lastGroupUndoCount(), "unconfirmed ownership must not call groupUndo.undo()");
+            assertEquals(0, host.endEditCount(), "unconfirmed ownership must not call endEdit(true)");
+        }
+    }
+
+    @Test
+    void rollbackFailsClosedOnEndEditAndReadbackFailuresAndHandlesSuccessPathEndEditFailure() throws Exception {
+        final SyntheticCubismHost host = compileSyntheticHost(tempDir.resolve("host-classes-end-readback-failures"));
+        try (URLClassLoader ignored = host.loader) {
+            final Path psd = tempDir.resolve("end-readback.psd");
+            Files.writeString(psd, "8BPS-end-readback-data");
+
+            final VerifiedTypedEditorCommandOperations ops = host.productionSplitOperations("5.3.05");
+
+            // Case 1: endEdit(true) throws during rollback -> fails closed with RollbackFailed
+            host.setFailNextImport(true);
+            host.setNextEndEditFailure(new RuntimeException("simulated endEdit(true) failure"));
+            final VerifiedTypedEditorCommandOperations.RollbackFailed endFailed = assertThrows(
+                    VerifiedTypedEditorCommandOperations.RollbackFailed.class,
+                    () -> ops.execute(new ResolvedEditorFileCommand(
+                            EditorFileCommand.REIMPORT_PSD,
+                            psd,
+                            EditorOverwritePolicy.REJECT_EXISTING,
+                            false,
+                            Optional.of(EditorPsdReimportOptions.addAsNewLayeredImage()))));
+            assertNotNull(endFailed.getCause());
+            assertEquals(1, host.lastGroupUndoCount());
+            host.setEditing(false);
+            host.setCurrentUndo(null);
+            host.setNextEndEditFailure(null);
+
+            // Case 2: undo-position readback throws during rollback -> fails closed with RollbackFailed
+            host.setFailUndoPosOnCall(2, new RuntimeException("simulated undoPos readback failure"));
+            final VerifiedTypedEditorCommandOperations.RollbackFailed readbackFailed = assertThrows(
+                    VerifiedTypedEditorCommandOperations.RollbackFailed.class,
+                    () -> ops.execute(new ResolvedEditorFileCommand(
+                            EditorFileCommand.REIMPORT_PSD,
+                            psd,
+                            EditorOverwritePolicy.REJECT_EXISTING,
+                            false,
+                            Optional.of(EditorPsdReimportOptions.addAsNewLayeredImage()))));
+            assertNotNull(readbackFailed.getCause());
+            host.clearUndoPosFailure();
+
+            // Case 3: endEdit(false) throws on the success path while bracket is still open -> rolls back cleanly
+            host.setFailNextImport(false);
+            host.setNextEndEditFailureOnce(new RuntimeException("simulated endEdit(false) commit failure"));
+            final int layersBefore = host.importedLayerCount();
+            final EditorCommandResult commitFailureResult = ops.execute(new ResolvedEditorFileCommand(
+                    EditorFileCommand.REIMPORT_PSD,
+                    psd,
+                    EditorOverwritePolicy.REJECT_EXISTING,
+                    false,
+                    Optional.of(EditorPsdReimportOptions.addAsNewLayeredImage())));
+            assertEquals(EditorCommandResult.Status.FAILED, commitFailureResult.status());
+            assertEquals(layersBefore, host.importedLayerCount(), "failed endEdit(false) must rewind imported layer");
+            assertFalse(host.isEditing(), "edit bracket must be closed after endEdit(false) rollback");
+            assertFalse(host.documentDirty(), "failed endEdit(false) must not mark document dirty");
         }
     }
 
@@ -397,17 +716,57 @@ class PsdReimportCommandTest {
                 """);
         sources.put("com/live2d/cubism/doc/model/CModelSource.java", """
                 package com.live2d.cubism.doc.model;
+                import java.util.List;
                 public class CModelSource {
                     public final String name;
+                    public int importedLayerCount;
+                    public int updateModelInstancesCount;
+                    public int lastSyncedLayerCount = -1;
+                    public List<String> events;
                     public CModelSource(String name) { this.name = name; }
+                    public void updateModelInstances() {
+                        updateModelInstancesCount++;
+                        lastSyncedLayerCount = importedLayerCount;
+                        if (events != null) {
+                            events.add("updateModelInstances");
+                        }
+                    }
                 }
                 """);
         sources.put("com/live2d/undo/GroupUndo.java", """
                 package com.live2d.undo;
+                import java.util.List;
+                import javax.swing.SwingUtilities;
                 public class GroupUndo {
+                    public static volatile Throwable nextUndoFailure;
                     public final String label;
-                    public GroupUndo() { this(""); }
-                    public GroupUndo(String label) { this.label = label; }
+                    public final List<String> events;
+                    public int undoCount;
+                    public boolean undoOnEdt;
+                    public Runnable undoAction;
+                    public GroupUndo() { this("", null); }
+                    public GroupUndo(String label) { this(label, null); }
+                    public GroupUndo(String label, List<String> events) {
+                        this.label = label;
+                        this.events = events;
+                    }
+                    public void undo() {
+                        undoCount++;
+                        undoOnEdt = SwingUtilities.isEventDispatchThread();
+                        if (events != null) {
+                            events.add("groupUndo.undo");
+                        }
+                        final Throwable failure = nextUndoFailure;
+                        if (failure instanceof Error error) {
+                            throw error;
+                        }
+                        if (failure instanceof RuntimeException runtime) {
+                            throw runtime;
+                        }
+                        if (undoAction != null) {
+                            undoAction.run();
+                        }
+                    }
                 }
                 """);
         sources.put("com/live2d/cubism/process/psd/CEPsdImport_Import.java", """
@@ -424,11 +783,21 @@ class PsdReimportCommandTest {
                     public static Object lastGroupUndo;
                     public static boolean failNext;
                     public static boolean importOnEdt;
+                    public static volatile Runnable onImportHook;
                     public void a(CModelSource src, File f, CLayeredImage img, GroupUndo undo) {
                         callCount++;
                         importOnEdt = SwingUtilities.isEventDispatchThread();
                         lastModelSource = src;
                         lastGroupUndo = undo;
+                        if (undo.events != null) {
+                            undo.events.add("import");
+                        }
+                        src.importedLayerCount++;
+                        undo.undoAction = () -> src.importedLayerCount--;
+                        final Runnable hook = onImportHook;
+                        if (hook != null) {
+                            hook.run();
+                        }
                         if (failNext) {
                             throw new RuntimeException("simulated psd import failure");
                         }
@@ -440,18 +809,32 @@ class PsdReimportCommandTest {
                 import com.live2d.cubism.doc.model.CModelSource;
                 import com.live2d.undo.GroupUndo;
                 import java.io.File;
+                import java.util.ArrayList;
+                import java.util.List;
                 import javax.swing.SwingUtilities;
                 public class SyntheticHostApp {
                     public static SyntheticHostApp INSTANCE;
                     public volatile SyntheticViewContext viewContext;
                     public final SyntheticUpdateManager updateManager = new SyntheticUpdateManager();
+                    public final SyntheticCompletePack completePack = new SyntheticCompletePack();
                     public int openModelDocumentCount;
                     public SyntheticHostApp(SyntheticViewContext vc) { this.viewContext = vc; }
                     public static SyntheticHostApp instance() { return INSTANCE; }
                     public SyntheticViewContext currentViewContext() { return viewContext; }
                     public SyntheticUpdateManager getUpdateManager() { return updateManager; }
+                    public SyntheticCompletePack getCompletePack() { return completePack; }
                     public void openModelDocument(String n, CModelSource s, File f, boolean b, Object p) {
                         openModelDocumentCount++;
+                    }
+                    public static class SyntheticCompletePack {
+                        public boolean parameterUpdated;
+                        public boolean partPaletteUpdated;
+                        public boolean deformerPaletteUpdated;
+                        public boolean canvasRepainted;
+                        public void updateParameter(boolean b) { parameterUpdated = true; }
+                        public void updatePartPalette(boolean b) { partPaletteUpdated = true; }
+                        public void updateDeformerPalette(boolean b) { deformerPaletteUpdated = true; }
+                        public void repaintCanvas(boolean b) { canvasRepainted = true; }
                     }
                     public static class SyntheticUpdateManager {
                         public boolean projectUpdated;
@@ -475,35 +858,115 @@ class PsdReimportCommandTest {
                         public final SyntheticEditMode editMode = new SyntheticEditMode();
                         public boolean dirty;
                         public boolean markDirtyOnEdt;
-                        public SyntheticDocument(CModelSource s) { this.modelSource = s; }
+                        public SyntheticDocument(CModelSource s) {
+                            this.modelSource = s;
+                            s.events = editMode.events;
+                        }
                         public CModelSource modelSource() { return modelSource; }
                         public SyntheticEditMode editMode() { return editMode; }
+                        public SyntheticUndoManager getUndoManager() { return editMode.undoManager; }
                         public void markDirty() {
                             dirty = true;
                             markDirtyOnEdt = SwingUtilities.isEventDispatchThread();
                         }
                     }
+                    public static class SyntheticUndoManager {
+                        public int pos;
+                        public int getPosCalls;
+                        public int failGetPosOnCall;
+                        public RuntimeException failGetPosError;
+                        public int getPos() {
+                            getPosCalls++;
+                            if (failGetPosError != null && getPosCalls == failGetPosOnCall) {
+                                throw failGetPosError;
+                            }
+                            return pos;
+                        }
+                    }
                     public static class SyntheticEditMode {
+                        public final SyntheticUndoManager undoManager = new SyntheticUndoManager();
+                        public final List<String> events = new ArrayList<>();
                         public volatile boolean editing;
+                        public boolean leaveEditingTrueOnEnd;
+                        public boolean incrementUndoPosOnCancel;
+                        public Throwable nextGetCurrentUndoFailure;
+                        public Throwable nextEndEditFailure;
+                        public boolean clearEndEditFailureAfterThrow;
                         public int beginCount;
                         public int endCount;
+                        public int lastDefaultMask = -1;
                         public boolean lastEndCancelled;
                         public GroupUndo lastGroupUndo;
+                        public GroupUndo currentUndo;
                         public boolean beginEditOnEdt;
                         public boolean endEditOnEdt;
+                        public SyntheticUndoManager getUndoManager() { return undoManager; }
                         public boolean isEditing() { return editing; }
+                        public GroupUndo getCurrentUndo() {
+                            final Throwable failure = nextGetCurrentUndoFailure;
+                            if (failure instanceof Error error) {
+                                throw error;
+                            }
+                            if (failure instanceof RuntimeException runtime) {
+                                throw runtime;
+                            }
+                            return currentUndo;
+                        }
                         public GroupUndo beginEdit(String label) {
                             beginCount++;
                             beginEditOnEdt = SwingUtilities.isEventDispatchThread();
                             editing = true;
-                            lastGroupUndo = new GroupUndo(label);
+                            lastGroupUndo = new GroupUndo(label, events);
+                            currentUndo = lastGroupUndo;
                             return lastGroupUndo;
                         }
                         public void endEdit(boolean cancel, Object unused) {
+                            final Throwable failure = nextEndEditFailure;
+                            if (failure != null) {
+                                if (clearEndEditFailureAfterThrow) {
+                                    nextEndEditFailure = null;
+                                    clearEndEditFailureAfterThrow = false;
+                                }
+                                if (failure instanceof Error error) {
+                                    throw error;
+                                }
+                                if (failure instanceof RuntimeException runtime) {
+                                    throw runtime;
+                                }
+                            }
                             endCount++;
                             endEditOnEdt = SwingUtilities.isEventDispatchThread();
                             lastEndCancelled = cancel;
-                            editing = false;
+                            events.add("endEdit(cancel=" + cancel + ")");
+                            // Real ACEditMode.endEdit(true, null) discards the bracket without invoking undo(),
+                            // while endEdit(false, null) commits the GroupUndo onto the native Undo stack.
+                            if (!cancel || incrementUndoPosOnCancel) {
+                                undoManager.pos++;
+                            }
+                            editing = leaveEditingTrueOnEnd;
+                            if (!editing) {
+                                currentUndo = null;
+                            }
+                        }
+                    }
+                    public static class SyntheticEditModeDefaults {
+                        // Faithfully models Kotlin IEditMode$b.a default-parameter bitmask semantics:
+                        // bit 0 (1) resets isCancel to false; bit 1 (2) defaults Function1 callback to null.
+                        public static boolean a(
+                                SyntheticEditMode editMode,
+                                boolean isCancel,
+                                Object callback,
+                                int mask,
+                                Object marker) {
+                            editMode.lastDefaultMask = mask;
+                            if ((mask & 1) != 0) {
+                                isCancel = false;
+                            }
+                            if ((mask & 2) != 0) {
+                                callback = null;
+                            }
+                            editMode.endEdit(isCancel, callback);
+                            return true;
                         }
                     }
                 }
@@ -532,9 +995,12 @@ class PsdReimportCommandTest {
     private static final class SyntheticCubismHost {
         final URLClassLoader loader;
         final Class<?> appClass;
+        final Class<?> completePackClass;
         final Class<?> viewClass;
         final Class<?> docClass;
         final Class<?> editModeClass;
+        final Class<?> editModeDefaultsClass;
+        final Class<?> undoManagerClass;
         final Class<?> modelSourceClass;
         final Class<?> groupUndoClass;
         final Class<?> importClass;
@@ -549,9 +1015,14 @@ class PsdReimportCommandTest {
         SyntheticCubismHost(final URLClassLoader loader) throws Exception {
             this.loader = loader;
             this.appClass = loader.loadClass("com.live2d.cubism.appCtrl.SyntheticHostApp");
+            this.completePackClass =
+                    loader.loadClass("com.live2d.cubism.appCtrl.SyntheticHostApp$SyntheticCompletePack");
             this.viewClass = loader.loadClass("com.live2d.cubism.appCtrl.SyntheticHostApp$SyntheticViewContext");
             this.docClass = loader.loadClass("com.live2d.cubism.appCtrl.SyntheticHostApp$SyntheticDocument");
             this.editModeClass = loader.loadClass("com.live2d.cubism.appCtrl.SyntheticHostApp$SyntheticEditMode");
+            this.editModeDefaultsClass =
+                    loader.loadClass("com.live2d.cubism.appCtrl.SyntheticHostApp$SyntheticEditModeDefaults");
+            this.undoManagerClass = loader.loadClass("com.live2d.cubism.appCtrl.SyntheticHostApp$SyntheticUndoManager");
             this.modelSourceClass = loader.loadClass("com.live2d.cubism.doc.model.CModelSource");
             this.groupUndoClass = loader.loadClass("com.live2d.undo.GroupUndo");
             this.importClass = loader.loadClass("com.live2d.cubism.process.psd.CEPsdImport_Import");
@@ -566,13 +1037,255 @@ class PsdReimportCommandTest {
         }
 
         VerifiedMemberResolver resolver(final String version) {
+            return editorModelResolver(version, true);
+        }
+
+        VerifiedMemberResolver editorModelResolver(final String version, final boolean includeGroupUndo) {
+            final Map<String, StaticSelector> selectors = baseSelectors();
+            addEditorModelSelectors(selectors, includeGroupUndo);
+            return TestVerifiedResolvers.create(
+                    version,
+                    "editor-file-commands",
+                    Set.of("test.capability"),
+                    List.copyOf(selectors.values()),
+                    loader);
+        }
+
+        VerifiedMemberResolver productionFileCommandResolver(final String version) {
+            return TestVerifiedResolvers.create(
+                    version,
+                    "editor-file-commands",
+                    Set.of("test.capability"),
+                    List.copyOf(baseSelectors().values()),
+                    loader);
+        }
+
+        VerifiedMemberResolver productionEditorModelResolver(final String version) {
+            final Map<String, StaticSelector> selectors = new LinkedHashMap<>();
+            addEditorModelSelectors(selectors, true);
+            return TestVerifiedResolvers.create(
+                    version, "editor-model", Set.of("test.capability"), List.copyOf(selectors.values()), loader);
+        }
+
+        private void addEditorModelSelectors(
+                final Map<String, StaticSelector> selectors, final boolean includeGroupUndo) {
+            final String appInternal = appClass.getName().replace('.', '/');
+            final String completePackInternal = completePackClass.getName().replace('.', '/');
+            final String docInternal = docClass.getName().replace('.', '/');
+            final String srcInternal = modelSourceClass.getName().replace('.', '/');
+            final String editInternal = editModeClass.getName().replace('.', '/');
+            final String undoManagerInternal = undoManagerClass.getName().replace('.', '/');
+            final String undoInternal = groupUndoClass.getName().replace('.', '/');
+
+            selectors.put(
+                    "cubism.editor-model.modeling-document.edit-mode",
+                    StaticSelector.method(
+                            "cubism.editor-model.modeling-document.edit-mode",
+                            docInternal,
+                            "editMode",
+                            "()L" + editInternal + ";",
+                            StaticSelector.ACCESS_PUBLIC));
+            selectors.put(
+                    VerifiedTypedEditorCommandOperations.Aliases.CANVAS_IS_EDITING,
+                    StaticSelector.method(
+                            VerifiedTypedEditorCommandOperations.Aliases.CANVAS_IS_EDITING,
+                            editInternal,
+                            "isEditing",
+                            "()Z",
+                            StaticSelector.ACCESS_PUBLIC));
+            selectors.put(
+                    "cubism.editor-history.document.undo-manager",
+                    StaticSelector.method(
+                            "cubism.editor-history.document.undo-manager",
+                            docInternal,
+                            "getUndoManager",
+                            "()L" + undoManagerInternal + ";",
+                            StaticSelector.ACCESS_PUBLIC));
+            selectors.put(
+                    "cubism.editor-history.manager.position",
+                    StaticSelector.method(
+                            "cubism.editor-history.manager.position",
+                            undoManagerInternal,
+                            "getPos",
+                            "()I",
+                            StaticSelector.ACCESS_PUBLIC));
+            selectors.put(
+                    "cubism.editor-model.edit-mode.begin",
+                    StaticSelector.method(
+                            "cubism.editor-model.edit-mode.begin",
+                            editInternal,
+                            "beginEdit",
+                            "(Ljava/lang/String;)L" + undoInternal + ";",
+                            StaticSelector.ACCESS_PUBLIC));
+            selectors.put(
+                    "cubism.editor-model.edit-mode.end",
+                    StaticSelector.method(
+                            "cubism.editor-model.edit-mode.end",
+                            editInternal,
+                            "endEdit",
+                            "(ZLjava/lang/Object;)V",
+                            StaticSelector.ACCESS_PUBLIC));
+            selectors.put(
+                    "cubism.editor-model.edit-mode.current-undo",
+                    StaticSelector.method(
+                            "cubism.editor-model.edit-mode.current-undo",
+                            editInternal,
+                            "getCurrentUndo",
+                            "()L" + undoInternal + ";",
+                            StaticSelector.ACCESS_PUBLIC));
+            if (includeGroupUndo) {
+                selectors.put(
+                        "cubism.editor-model.undo.group-undo",
+                        StaticSelector.method(
+                                "cubism.editor-model.undo.group-undo",
+                                undoInternal,
+                                "undo",
+                                "()V",
+                                StaticSelector.ACCESS_PUBLIC));
+            }
+            selectors.put(
+                    "cubism.editor-model.modeling-document.mark-dirty",
+                    StaticSelector.method(
+                            "cubism.editor-model.modeling-document.mark-dirty",
+                            docInternal,
+                            "markDirty",
+                            "()V",
+                            StaticSelector.ACCESS_PUBLIC));
+            selectors.put(
+                    "cubism.editor-model.model-source.update-instances",
+                    StaticSelector.method(
+                            "cubism.editor-model.model-source.update-instances",
+                            srcInternal,
+                            "updateModelInstances",
+                            "()V",
+                            StaticSelector.ACCESS_PUBLIC));
+            selectors.put(
+                    "cubism.editor-model.app-controller.complete-pack",
+                    StaticSelector.method(
+                            "cubism.editor-model.app-controller.complete-pack",
+                            appInternal,
+                            "getCompletePack",
+                            "()L" + completePackInternal + ";",
+                            StaticSelector.ACCESS_PUBLIC));
+            selectors.put(
+                    "cubism.editor-model.complete-pack.update-parameter",
+                    StaticSelector.method(
+                            "cubism.editor-model.complete-pack.update-parameter",
+                            completePackInternal,
+                            "updateParameter",
+                            "(Z)V",
+                            StaticSelector.ACCESS_PUBLIC));
+            selectors.put(
+                    "cubism.editor-model.complete-pack.update-part-palette",
+                    StaticSelector.method(
+                            "cubism.editor-model.complete-pack.update-part-palette",
+                            completePackInternal,
+                            "updatePartPalette",
+                            "(Z)V",
+                            StaticSelector.ACCESS_PUBLIC));
+            selectors.put(
+                    "cubism.editor-model.complete-pack.update-deformer-palette",
+                    StaticSelector.method(
+                            "cubism.editor-model.complete-pack.update-deformer-palette",
+                            completePackInternal,
+                            "updateDeformerPalette",
+                            "(Z)V",
+                            StaticSelector.ACCESS_PUBLIC));
+            selectors.put(
+                    "cubism.editor-model.complete-pack.repaint-canvas",
+                    StaticSelector.method(
+                            "cubism.editor-model.complete-pack.repaint-canvas",
+                            completePackInternal,
+                            "repaintCanvas",
+                            "(Z)V",
+                            StaticSelector.ACCESS_PUBLIC));
+        }
+
+        VerifiedMemberResolver canvasOnlyResolver(final String version, final boolean includeGroupUndo) {
+            final Map<String, StaticSelector> selectors = baseSelectors();
+            final String docInternal = docClass.getName().replace('.', '/');
+            final String editInternal = editModeClass.getName().replace('.', '/');
+            final String defaultsInternal = editModeDefaultsClass.getName().replace('.', '/');
+            final String undoManagerInternal = undoManagerClass.getName().replace('.', '/');
+            final String undoInternal = groupUndoClass.getName().replace('.', '/');
+
+            selectors.put(
+                    VerifiedTypedEditorCommandOperations.Aliases.CANVAS_EDIT_MODE,
+                    StaticSelector.method(
+                            VerifiedTypedEditorCommandOperations.Aliases.CANVAS_EDIT_MODE,
+                            docInternal,
+                            "editMode",
+                            "()L" + editInternal + ";",
+                            StaticSelector.ACCESS_PUBLIC));
+            selectors.put(
+                    VerifiedTypedEditorCommandOperations.Aliases.CANVAS_IS_EDITING,
+                    StaticSelector.method(
+                            VerifiedTypedEditorCommandOperations.Aliases.CANVAS_IS_EDITING,
+                            editInternal,
+                            "isEditing",
+                            "()Z",
+                            StaticSelector.ACCESS_PUBLIC));
+            selectors.put(
+                    VerifiedTypedEditorCommandOperations.Aliases.CANVAS_UNDO_MANAGER,
+                    StaticSelector.method(
+                            VerifiedTypedEditorCommandOperations.Aliases.CANVAS_UNDO_MANAGER,
+                            editInternal,
+                            "getUndoManager",
+                            "()L" + undoManagerInternal + ";",
+                            StaticSelector.ACCESS_PUBLIC));
+            selectors.put(
+                    VerifiedTypedEditorCommandOperations.Aliases.CANVAS_UNDO_POS,
+                    StaticSelector.method(
+                            VerifiedTypedEditorCommandOperations.Aliases.CANVAS_UNDO_POS,
+                            undoManagerInternal,
+                            "getPos",
+                            "()I",
+                            StaticSelector.ACCESS_PUBLIC));
+            selectors.put(
+                    VerifiedTypedEditorCommandOperations.Aliases.CANVAS_BEGIN_EDIT,
+                    StaticSelector.method(
+                            VerifiedTypedEditorCommandOperations.Aliases.CANVAS_BEGIN_EDIT,
+                            editInternal,
+                            "beginEdit",
+                            "(Ljava/lang/String;)L" + undoInternal + ";",
+                            StaticSelector.ACCESS_PUBLIC));
+            selectors.put(
+                    VerifiedTypedEditorCommandOperations.Aliases.CANVAS_END_EDIT_DEFAULT,
+                    StaticSelector.staticMethod(
+                            VerifiedTypedEditorCommandOperations.Aliases.CANVAS_END_EDIT_DEFAULT,
+                            defaultsInternal,
+                            "a",
+                            "(L" + editInternal + ";ZLjava/lang/Object;ILjava/lang/Object;)Z",
+                            StaticSelector.ACCESS_PUBLIC | StaticSelector.ACCESS_STATIC));
+            if (includeGroupUndo) {
+                selectors.put(
+                        VerifiedTypedEditorCommandOperations.Aliases.CANVAS_GROUP_UNDO,
+                        StaticSelector.method(
+                                VerifiedTypedEditorCommandOperations.Aliases.CANVAS_GROUP_UNDO,
+                                undoInternal,
+                                "undo",
+                                "()V",
+                                StaticSelector.ACCESS_PUBLIC));
+            }
+            selectors.put(
+                    VerifiedTypedEditorCommandOperations.Aliases.CANVAS_MARK_DIRTY,
+                    StaticSelector.method(
+                            VerifiedTypedEditorCommandOperations.Aliases.CANVAS_MARK_DIRTY,
+                            docInternal,
+                            "markDirty",
+                            "()V",
+                            StaticSelector.ACCESS_PUBLIC));
+
+            return TestVerifiedResolvers.create(
+                    version, "ui-top-menu", Set.of("test.capability"), List.copyOf(selectors.values()), loader);
+        }
+
+        private Map<String, StaticSelector> baseSelectors() {
             final Map<String, StaticSelector> selectors = new LinkedHashMap<>();
             final String appInternal = appClass.getName().replace('.', '/');
             final String viewInternal = viewClass.getName().replace('.', '/');
             final String docInternal = docClass.getName().replace('.', '/');
-            final String editInternal = editModeClass.getName().replace('.', '/');
             final String srcInternal = modelSourceClass.getName().replace('.', '/');
-            final String undoInternal = groupUndoClass.getName().replace('.', '/');
 
             selectors.put(
                     VerifiedTypedEditorCommandOperations.Aliases.FILE_APP_INSTANCE,
@@ -610,59 +1323,33 @@ class PsdReimportCommandTest {
                             "modelSource",
                             "()L" + srcInternal + ";",
                             StaticSelector.ACCESS_PUBLIC));
-            selectors.put(
-                    "cubism.editor-model.modeling-document.edit-mode",
-                    StaticSelector.method(
-                            "cubism.editor-model.modeling-document.edit-mode",
-                            docInternal,
-                            "editMode",
-                            "()L" + editInternal + ";",
-                            StaticSelector.ACCESS_PUBLIC));
-            selectors.put(
-                    VerifiedTypedEditorCommandOperations.Aliases.CANVAS_IS_EDITING,
-                    StaticSelector.method(
-                            VerifiedTypedEditorCommandOperations.Aliases.CANVAS_IS_EDITING,
-                            editInternal,
-                            "isEditing",
-                            "()Z",
-                            StaticSelector.ACCESS_PUBLIC));
-            selectors.put(
-                    "cubism.editor-model.edit-mode.begin",
-                    StaticSelector.method(
-                            "cubism.editor-model.edit-mode.begin",
-                            editInternal,
-                            "beginEdit",
-                            "(Ljava/lang/String;)L" + undoInternal + ";",
-                            StaticSelector.ACCESS_PUBLIC));
-            selectors.put(
-                    "cubism.editor-model.edit-mode.end",
-                    StaticSelector.method(
-                            "cubism.editor-model.edit-mode.end",
-                            editInternal,
-                            "endEdit",
-                            "(ZLjava/lang/Object;)V",
-                            StaticSelector.ACCESS_PUBLIC));
-            selectors.put(
-                    "cubism.editor-model.modeling-document.mark-dirty",
-                    StaticSelector.method(
-                            "cubism.editor-model.modeling-document.mark-dirty",
-                            docInternal,
-                            "markDirty",
-                            "()V",
-                            StaticSelector.ACCESS_PUBLIC));
-
-            return TestVerifiedResolvers.create(
-                    version,
-                    "editor-file-commands",
-                    Set.of("test.capability"),
-                    List.copyOf(selectors.values()),
-                    loader);
+            return selectors;
         }
 
         VerifiedTypedEditorCommandOperations operations(final String version) {
             final VerifiedMemberResolver resolver = resolver(version);
             return new VerifiedTypedEditorCommandOperations(
                     resolver, resolver, VerifiedTypedEditorCommandOperations.Aliases.FILE_APP_INSTANCE);
+        }
+
+        VerifiedTypedEditorCommandOperations productionSplitOperations(final String version) {
+            return new VerifiedTypedEditorCommandOperations(
+                    productionFileCommandResolver(version),
+                    productionEditorModelResolver(version),
+                    VerifiedTypedEditorCommandOperations.Aliases.FILE_APP_INSTANCE);
+        }
+
+        VerifiedTypedEditorCommandOperations editorModelOperationsWithoutGroupUndo(final String version) {
+            final VerifiedMemberResolver resolver = editorModelResolver(version, false);
+            return new VerifiedTypedEditorCommandOperations(
+                    resolver, resolver, VerifiedTypedEditorCommandOperations.Aliases.FILE_APP_INSTANCE);
+        }
+
+        VerifiedTypedEditorCommandOperations canvasOnlyOperations(
+                final String version, final boolean includeGroupUndo) {
+            final VerifiedMemberResolver canvasResolver = canvasOnlyResolver(version, includeGroupUndo);
+            return new VerifiedTypedEditorCommandOperations(
+                    canvasResolver, null, VerifiedTypedEditorCommandOperations.Aliases.FILE_APP_INSTANCE);
         }
 
         VerifiedEditorCommandAdapter adapter(final String version) {
@@ -744,6 +1431,18 @@ class PsdReimportCommandTest {
             editModeClass.getField("editing").setBoolean(editMode, editing);
         }
 
+        boolean isEditing() throws Exception {
+            return editModeClass.getField("editing").getBoolean(editMode);
+        }
+
+        void setLeaveEditingTrueOnEnd(final boolean leaveOpen) throws Exception {
+            editModeClass.getField("leaveEditingTrueOnEnd").setBoolean(editMode, leaveOpen);
+        }
+
+        void setNextGroupUndoFailure(final Throwable failure) throws Exception {
+            groupUndoClass.getField("nextUndoFailure").set(null, failure);
+        }
+
         int beginEditCount() throws Exception {
             return editModeClass.getField("beginCount").getInt(editMode);
         }
@@ -752,12 +1451,35 @@ class PsdReimportCommandTest {
             return editModeClass.getField("endCount").getInt(editMode);
         }
 
+        int lastDefaultMask() throws Exception {
+            return editModeClass.getField("lastDefaultMask").getInt(editMode);
+        }
+
         boolean lastEndEditCancelled() throws Exception {
             return editModeClass.getField("lastEndCancelled").getBoolean(editMode);
         }
 
         Object lastGroupUndo() throws Exception {
             return editModeClass.getField("lastGroupUndo").get(editMode);
+        }
+
+        int lastGroupUndoCount() throws Exception {
+            final Object undo = lastGroupUndo();
+            return undo == null ? 0 : groupUndoClass.getField("undoCount").getInt(undo);
+        }
+
+        int importedLayerCount() throws Exception {
+            return modelSourceClass.getField("importedLayerCount").getInt(modelSource);
+        }
+
+        int undoPos() throws Exception {
+            final Object undoManager = editModeClass.getField("undoManager").get(editMode);
+            return undoManagerClass.getField("pos").getInt(undoManager);
+        }
+
+        @SuppressWarnings("unchecked")
+        List<String> events() throws Exception {
+            return List.copyOf((List<String>) editModeClass.getField("events").get(editMode));
         }
 
         boolean documentDirty() throws Exception {
@@ -770,6 +1492,82 @@ class PsdReimportCommandTest {
             return umClass.getField("projectUpdated").getBoolean(um)
                     && umClass.getField("partUpdated").getBoolean(um)
                     && umClass.getField("deformerUpdated").getBoolean(um);
+        }
+
+        boolean completePackRefreshed() throws Exception {
+            final Object cp = appClass.getMethod("getCompletePack").invoke(app);
+            final Class<?> cpClass = cp.getClass();
+            return cpClass.getField("parameterUpdated").getBoolean(cp)
+                    && cpClass.getField("partPaletteUpdated").getBoolean(cp)
+                    && cpClass.getField("deformerPaletteUpdated").getBoolean(cp)
+                    && cpClass.getField("canvasRepainted").getBoolean(cp);
+        }
+
+        int updateModelInstancesCount() throws Exception {
+            return modelSourceClass.getField("updateModelInstancesCount").getInt(modelSource);
+        }
+
+        int lastSyncedLayerCount() throws Exception {
+            return modelSourceClass.getField("lastSyncedLayerCount").getInt(modelSource);
+        }
+
+        Object newGroupUndo(final String label) throws Exception {
+            return groupUndoClass.getConstructor(String.class).newInstance(label);
+        }
+
+        void setOnImportHook(final Runnable hook) throws Exception {
+            importClass.getField("onImportHook").set(null, hook);
+        }
+
+        void setCurrentUndo(final Object groupUndo) {
+            try {
+                editModeClass.getField("currentUndo").set(editMode, groupUndo);
+            } catch (Exception failure) {
+                throw new RuntimeException(failure);
+            }
+        }
+
+        Object currentUndo() throws Exception {
+            return editModeClass.getField("currentUndo").get(editMode);
+        }
+
+        void setEditingUnchecked(final boolean editing) {
+            try {
+                setEditing(editing);
+            } catch (Exception failure) {
+                throw new RuntimeException(failure);
+            }
+        }
+
+        void setIncrementUndoPosOnCancel(final boolean increment) throws Exception {
+            editModeClass.getField("incrementUndoPosOnCancel").setBoolean(editMode, increment);
+        }
+
+        void setNextGetCurrentUndoFailure(final Throwable failure) throws Exception {
+            editModeClass.getField("nextGetCurrentUndoFailure").set(editMode, failure);
+        }
+
+        void setNextEndEditFailure(final Throwable failure) throws Exception {
+            editModeClass.getField("nextEndEditFailure").set(editMode, failure);
+            editModeClass.getField("clearEndEditFailureAfterThrow").setBoolean(editMode, false);
+        }
+
+        void setNextEndEditFailureOnce(final Throwable failure) throws Exception {
+            editModeClass.getField("nextEndEditFailure").set(editMode, failure);
+            editModeClass.getField("clearEndEditFailureAfterThrow").setBoolean(editMode, true);
+        }
+
+        void setFailUndoPosOnCall(final int callNumber, final RuntimeException failure) throws Exception {
+            final Object undoManager = editModeClass.getField("undoManager").get(editMode);
+            undoManagerClass.getField("getPosCalls").setInt(undoManager, 0);
+            undoManagerClass.getField("failGetPosOnCall").setInt(undoManager, callNumber);
+            undoManagerClass.getField("failGetPosError").set(undoManager, failure);
+        }
+
+        void clearUndoPosFailure() throws Exception {
+            final Object undoManager = editModeClass.getField("undoManager").get(editMode);
+            undoManagerClass.getField("failGetPosOnCall").setInt(undoManager, 0);
+            undoManagerClass.getField("failGetPosError").set(undoManager, null);
         }
     }
 }

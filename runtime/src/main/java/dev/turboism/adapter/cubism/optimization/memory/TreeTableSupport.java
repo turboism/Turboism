@@ -4,6 +4,7 @@ import dev.turboism.adapter.cubism.optimization.HashMix64;
 import dev.turboism.core.reflect.HostHandles;
 import dev.turboism.core.reflect.MethodHandleCache;
 import dev.turboism.core.runtime.work.FatalErrors;
+import dev.turboism.mapping.verification.HostHandleBinder;
 import java.awt.Toolkit;
 import java.awt.event.AWTEventListener;
 import java.awt.event.FocusListener;
@@ -42,11 +43,8 @@ import javax.swing.tree.TreePath;
 final class TreeTableSupport {
 
     static final long FNV_OFFSET_BASIS = HashMix64.FNV_OFFSET_BASIS;
+    private static final String HOST_BINDINGS = "tree-table-support";
     private static final String KOTLIN_FUNCTION_PREFIX = "kotlin.jvm.functions.";
-    private static final String TREE_TABLE_JTREE_FIELD = "jTree";
-    private static final String TREE_TABLE_GET_JTABLE_METHOD = "getJTable";
-    private static final String WIDGET_EVENT_IMPL_FIELD = "eventImpl";
-    private static final String WIDGET_GET_JCOMPONENT_METHOD = "getJComponent";
     private static final String KEY_REGISTRY_ERROR = "Cannot read KeyRegistry map";
     private static final long NULL_HASH = 0L;
     private static final long EMPTY_LIST_HASH = -1L;
@@ -69,9 +67,8 @@ final class TreeTableSupport {
             Objects.requireNonNull(loader, "loader");
             Objects.requireNonNull(target, "target");
 
-            final Class<?> keyRegistryClass = HostHandles.load(loader, target.keyRegistryOwner());
-            final HostHandles.HostField mapField =
-                    HostHandles.field(keyRegistryClass, MemoryLeakMitigationTarget.KEY_REGISTRY_MAP_FIELD);
+            final HostHandleBinder binder = HostHandleBinder.forVersion(HOST_BINDINGS, target.version(), loader);
+            final HostHandles.HostField mapField = binder.field("keyRegistryMap");
             try {
                 keyRegistryMap = (Map<?, ?>) mapField.get(null);
             } catch (final Throwable failure) {
@@ -79,17 +76,19 @@ final class TreeTableSupport {
                 throw new ReflectiveOperationException(KEY_REGISTRY_ERROR, failure);
             }
 
-            final Class<?> treeTableClass = HostHandles.load(loader, MemoryLeakMitigationTarget.TREE_TABLE_OWNER);
-            treeTableJTreeField = HostHandles.field(treeTableClass, TREE_TABLE_JTREE_FIELD);
-            final Method getJTableMethod = findNoArgMethod(treeTableClass, TREE_TABLE_GET_JTABLE_METHOD);
-            treeTableGetJTable =
-                    HostHandles.unreflect(getJTableMethod).asType(MethodType.methodType(JTable.class, Object.class));
+            treeTableJTreeField = binder.field("treeTableJTree");
+            final MethodHandle boundGetJTable =
+                    binder.optionalVirtual("treeTableGetJTable", MethodType.methodType(JTable.class, Object.class));
+            treeTableGetJTable = boundGetJTable != null
+                    ? boundGetJTable
+                    : HostHandles.virtual(
+                            findNoArgMethod(binder.loadClass("treeTable"), "getJTable"),
+                            MethodType.methodType(JTable.class, Object.class));
 
-            final Class<?> widgetClass = HostHandles.load(loader, MemoryLeakMitigationTarget.C_WIDGET_OWNER);
-            final Class<?> uiHandlerClass = HostHandles.load(loader, MemoryLeakMitigationTarget.UI_EVENT_HANDLER_OWNER);
-            widgetEventImplField = HostHandles.field(widgetClass, WIDGET_EVENT_IMPL_FIELD);
-            widgetGetJComponent = HostHandles.unreflect(findNoArgMethod(widgetClass, WIDGET_GET_JCOMPONENT_METHOD))
-                    .asType(MethodType.methodType(JComponent.class, Object.class));
+            final Class<?> uiHandlerClass = binder.loadClass("uiEventHandler");
+            widgetEventImplField = binder.field("widgetEventImpl");
+            widgetGetJComponent =
+                    binder.virtual("widgetGetJComponent", MethodType.methodType(JComponent.class, Object.class));
 
             handlerKeyListenerField = findUniqueFieldByAssignableType(uiHandlerClass, KeyListener.class);
             handlerFocusListenerField = findUniqueFieldByAssignableType(uiHandlerClass, FocusListener.class);
@@ -97,7 +96,7 @@ final class TreeTableSupport {
             for (final Field f : uiHandlerClass.getDeclaredFields()) {
                 if (!Modifier.isStatic(f.getModifiers())
                         && f.getType().getName().startsWith(KOTLIN_FUNCTION_PREFIX)) {
-                    clearables.add(HostHandles.field(uiHandlerClass, f.getName()));
+                    clearables.add(HostHandles.field(f));
                 }
             }
             handlerClearableFields = List.copyOf(clearables);
@@ -325,16 +324,16 @@ final class TreeTableSupport {
     /** Finds the unique non-static field assignable to {@code targetType}, or {@code null} when absent or ambiguous. */
     static HostHandles.HostField findOptionalUniqueFieldByAssignableType(
             final Class<?> owner, final Class<?> targetType) throws ReflectiveOperationException {
-        String match = null;
+        Field match = null;
         for (final Field f : owner.getDeclaredFields()) {
             if (!Modifier.isStatic(f.getModifiers()) && targetType.isAssignableFrom(f.getType())) {
                 if (match != null) {
                     return null;
                 }
-                match = f.getName();
+                match = f;
             }
         }
-        return match == null ? null : HostHandles.field(owner, match);
+        return match == null ? null : HostHandles.field(match);
     }
 
     /** Replaces the handler's cached selection list with nodes currently selected in {@code jTree}. */
@@ -376,20 +375,20 @@ final class TreeTableSupport {
     /** Finds the unique non-static field assignable to {@code targetType}. */
     static HostHandles.HostField findUniqueFieldByAssignableType(final Class<?> owner, final Class<?> targetType)
             throws ReflectiveOperationException {
-        String match = null;
+        Field match = null;
         for (final Field f : owner.getDeclaredFields()) {
             if (!Modifier.isStatic(f.getModifiers()) && targetType.isAssignableFrom(f.getType())) {
                 if (match != null) {
                     throw new NoSuchFieldException(
                             "Ambiguous field of type " + targetType.getName() + " on " + owner.getName());
                 }
-                match = f.getName();
+                match = f;
             }
         }
         if (match == null) {
             throw new NoSuchFieldException("No field of type " + targetType.getName() + " on " + owner.getName());
         }
-        return HostHandles.field(owner, match);
+        return HostHandles.field(match);
     }
 
     /** Resolves the last mutable instance {@code boolean} field tracking Kotlin panel initialization. */

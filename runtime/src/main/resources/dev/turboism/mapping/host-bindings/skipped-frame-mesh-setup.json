@@ -1,0 +1,122 @@
+{
+  "format": "turboism.host-bindings/v1",
+  "schemaVersion": 1,
+  "supportedSince": "5.0.00",
+  "classes": {
+    "mesh": {
+      "default": "com/live2d/graphics3d/mesh/GMesh2"
+    },
+    "bufferBase": {
+      "default": "com/live2d/graphics3d/mesh/a/a"
+    },
+    "frame": {
+      "default": "com/live2d/graphics3d/a"
+    },
+    "gl": {
+      "default": "com/jogamp/opengl/GL",
+      "external": true
+    },
+    "glContext": {
+      "default": "com/jogamp/opengl/GLContext",
+      "external": true
+    }
+  },
+  "bindings": {
+    "getPositionsBuffer": {
+      "owner": "@class:mesh",
+      "kind": "virtual",
+      "member": "getPositionsBuffer",
+      "descriptor": "()Lcom/live2d/graphics3d/mesh/a/b;"
+    },
+    "getNormalsBuffer": {
+      "owner": "@class:mesh",
+      "kind": "virtual",
+      "member": "getNormalsBuffer",
+      "descriptor": "()Lcom/live2d/graphics3d/mesh/a/b;"
+    },
+    "getUvsBuffer": {
+      "owner": "@class:mesh",
+      "kind": "virtual",
+      "member": "getUvsBuffer",
+      "descriptor": "()Lcom/live2d/graphics3d/mesh/a/b;"
+    },
+    "getUvs2Buffer": {
+      "owner": "@class:mesh",
+      "kind": "virtual",
+      "member": "getUvs2Buffer",
+      "descriptor": "()Lcom/live2d/graphics3d/mesh/a/b;"
+    },
+    "getUvs3Buffer": {
+      "owner": "@class:mesh",
+      "kind": "virtual",
+      "member": "getUvs3Buffer",
+      "descriptor": "()Lcom/live2d/graphics3d/mesh/a/b;"
+    },
+    "getColors32Buffer": {
+      "owner": "@class:mesh",
+      "kind": "virtual",
+      "member": "getColors32Buffer",
+      "descriptor": "()Lcom/live2d/graphics3d/mesh/a/c;"
+    },
+    "getColorsBuffer": {
+      "owner": "@class:mesh",
+      "kind": "virtual",
+      "member": "getColorsBuffer",
+      "descriptor": "()Lcom/live2d/graphics3d/mesh/a/b;"
+    },
+    "getAlphaBuffer": {
+      "owner": "@class:mesh",
+      "kind": "virtual",
+      "member": "getAlphaBuffer",
+      "descriptor": "()Lcom/live2d/graphics3d/mesh/a/b;"
+    },
+    "getIndicesBuffer": {
+      "owner": "@class:mesh",
+      "kind": "virtual",
+      "member": "getIndicesBuffer",
+      "descriptor": "()Lcom/live2d/graphics3d/mesh/a/c;"
+    },
+    "bufferName": {
+      "owner": "@class:bufferBase",
+      "kind": "virtual",
+      "member": "i",
+      "descriptor": "()Ljava/nio/IntBuffer;"
+    },
+    "bufferDirty": {
+      "owner": "@class:bufferBase",
+      "kind": "virtual",
+      "member": "k",
+      "descriptor": "()Z"
+    },
+    "frameGl": {
+      "owner": "@class:frame",
+      "kind": "virtual",
+      "member": "a",
+      "descriptor": "()Lcom/jogamp/opengl/GL3;"
+    },
+    "glContext": {
+      "owner": "@class:gl",
+      "kind": "virtual",
+      "member": "getContext",
+      "descriptor": "()Lcom/jogamp/opengl/GLContext;"
+    },
+    "currentContext": {
+      "owner": "@class:glContext",
+      "kind": "staticCall",
+      "member": "getCurrent",
+      "descriptor": "()Lcom/jogamp/opengl/GLContext;"
+    },
+    "contextCreated": {
+      "owner": "@class:glContext",
+      "kind": "virtual",
+      "member": "isCreated",
+      "descriptor": "()Z"
+    },
+    "contextHandle": {
+      "owner": "@class:glContext",
+      "kind": "virtual",
+      "member": "getHandle",
+      "descriptor": "()J"
+    }
+  }
+}

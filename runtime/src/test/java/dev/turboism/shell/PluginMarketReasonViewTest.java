@@ -243,12 +243,6 @@ class PluginMarketReasonViewTest {
                 "market.permission.name.file-read",
                 "market.permission.name.file-write",
                 "market.permission.name.network-fetch",
-                "market.deeplink.banner.title.install",
-                "market.deeplink.banner.title.update",
-                "market.deeplink.banner.message.install",
-                "market.deeplink.banner.message.update",
-                "market.deeplink.banner.confirm.install",
-                "market.deeplink.banner.confirm.update",
                 "market.rollback.checking-dependents",
                 "market.rollback.check-failed",
                 "market.readme.operation-in-progress");
