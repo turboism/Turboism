@@ -9,6 +9,7 @@ import dev.turboism.sdk.cubism.history.HistoryEntryDetail;
 import dev.turboism.sdk.cubism.history.HistoryOrigin;
 import dev.turboism.sdk.cubism.history.HistoryParameterCoordinate;
 import dev.turboism.sdk.cubism.history.HistoryTarget;
+import dev.turboism.sdk.cubism.history.HistoryVocabulary;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -890,7 +891,11 @@ final class ListUndoDecoder implements NativeHistoryDecoder {
             return "";
         }
         changes.add(change(
-                property, "points=" + left.length / 2, "points=" + right.length / 2 + ";changed=" + changed, context));
+                property,
+                HistoryVocabulary.encodeValueToken("POINTS_COUNT", Integer.toString(left.length / POINT_DIMENSIONS)),
+                HistoryVocabulary.encodeValueToken(
+                        "POINTS_CHANGED", Integer.toString(right.length / POINT_DIMENSIONS), Integer.toString(changed)),
+                context));
         return "";
     }
 
