@@ -5,16 +5,66 @@ import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.sdk.cubism.event.MeshEditLifecycleEvent;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.function.Supplier;
 
 /**
- * Publishes {@link MeshEditLifecycleEvent} states for {@link RuntimeMeshEditService}.
+ * Publishes {@link MeshEditLifecycleEvent} states for {@link RuntimeMeshEditService} and direct
+ * mesh-edit write boundaries.
  *
  * <p>When no broker is attached, publication is a no-op so unit-level mesh edit services stay
  * usable without a session event bus. Publication failures are contained.</p>
  */
 public final class MeshEditLifecycleEvents {
 
+    private static final ThreadLocal<Integer> ACTIVE_DEPTH = ThreadLocal.withInitial(() -> 0);
+
     private volatile RuntimeEventBroker eventBroker;
+
+    /**
+     * Returns whether the current thread is already inside an outer mesh-edit lifecycle scope.
+     *
+     * @return {@code true} when an outer lifecycle publication scope is active on this thread
+     */
+    public boolean isActiveOnCurrentThread() {
+        return ACTIVE_DEPTH.get() > 0;
+    }
+
+    /**
+     * Runs {@code action} inside an active lifecycle scope on the current thread so nested write
+     * boundaries do not double-publish {@link MeshEditLifecycleEvent} phases.
+     *
+     * @param action the work to execute
+     * @param <T> the return type
+     * @return the value returned by {@code action}
+     */
+    public <T> T runWithinActiveScope(final Supplier<T> action) {
+        Objects.requireNonNull(action, "action");
+        final int previous = ACTIVE_DEPTH.get();
+        ACTIVE_DEPTH.set(previous + 1);
+        try {
+            return action.get();
+        } finally {
+            if (previous == 0) {
+                ACTIVE_DEPTH.remove();
+            } else {
+                ACTIVE_DEPTH.set(previous);
+            }
+        }
+    }
+
+    /**
+     * Runs {@code action} inside an active lifecycle scope on the current thread so nested write
+     * boundaries do not double-publish {@link MeshEditLifecycleEvent} phases.
+     *
+     * @param action the work to execute
+     */
+    public void runWithinActiveScope(final Runnable action) {
+        Objects.requireNonNull(action, "action");
+        runWithinActiveScope(() -> {
+            action.run();
+            return null;
+        });
+    }
 
     /**
      * Attaches the session broker used for runtime-owned mesh-edit observations and vetoes.

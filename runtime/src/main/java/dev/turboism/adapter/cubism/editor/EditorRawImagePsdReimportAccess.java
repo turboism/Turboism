@@ -5,6 +5,7 @@ import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import dev.turboism.mapping.verification.selector.EditorRawImagePsdReplaceSelectorContract;
 import dev.turboism.mapping.verification.selector.EditorRawImagePsdSelectorContract;
 import dev.turboism.sdk.cubism.command.EditorCommandResult;
+import dev.turboism.sdk.cubism.event.PsdTextureReplaceLifecycleEvent;
 import dev.turboism.sdk.cubism.id.RawImageId;
 import java.io.IOException;
 import java.nio.ByteBuffer;
@@ -18,6 +19,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 
 /**
@@ -78,7 +80,43 @@ public final class EditorRawImagePsdReimportAccess {
                 targetRawImageIds,
                 grantedPsdFile,
                 commandId,
-                MAX_STAGE_BYTES);
+                MAX_STAGE_BYTES,
+                null);
+    }
+
+    /**
+     * Replaces one or more existing raw images in the active model using an authorized external PSD,
+     * publishing {@link PsdTextureReplaceLifecycleEvent} phases through {@code lifecycleEvents}.
+     *
+     * @param editorModelResolver verified editor-model resolver
+     * @param appController active native CEAppCtrl instance
+     * @param document active native CModelingDocument instance
+     * @param modelSource active native CModelSource instance
+     * @param targetRawImageIds non-empty, duplicate-free target raw image identifiers
+     * @param grantedPsdFile verified readable `.psd` file path from a consumed READ grant
+     * @param commandId command identifier for the returned {@link EditorCommandResult}
+     * @param lifecycleEvents optional session PSD texture replace lifecycle publisher
+     * @return sanitized {@link EditorCommandResult}
+     */
+    public static EditorCommandResult replaceRawImages(
+            final VerifiedMemberResolver editorModelResolver,
+            final Object appController,
+            final Object document,
+            final Object modelSource,
+            final List<RawImageId> targetRawImageIds,
+            final Path grantedPsdFile,
+            final String commandId,
+            final PsdTextureReplaceLifecycleEvents lifecycleEvents) {
+        return replaceRawImages(
+                editorModelResolver,
+                appController,
+                document,
+                modelSource,
+                targetRawImageIds,
+                grantedPsdFile,
+                commandId,
+                MAX_STAGE_BYTES,
+                lifecycleEvents);
     }
 
     /** Package-private overload with an explicit stage-size bound for deterministic tests. */
@@ -91,6 +129,29 @@ public final class EditorRawImagePsdReimportAccess {
             final Path grantedPsdFile,
             final String commandId,
             final long maxStageBytes) {
+        return replaceRawImages(
+                editorModelResolver,
+                appController,
+                document,
+                modelSource,
+                targetRawImageIds,
+                grantedPsdFile,
+                commandId,
+                maxStageBytes,
+                null);
+    }
+
+    /** Package-private overload with explicit stage-size bound and lifecycle publisher for tests. */
+    static EditorCommandResult replaceRawImages(
+            final VerifiedMemberResolver editorModelResolver,
+            final Object appController,
+            final Object document,
+            final Object modelSource,
+            final List<RawImageId> targetRawImageIds,
+            final Path grantedPsdFile,
+            final String commandId,
+            final long maxStageBytes,
+            final PsdTextureReplaceLifecycleEvents lifecycleEvents) {
         Objects.requireNonNull(editorModelResolver, "editorModelResolver");
         Objects.requireNonNull(appController, "appController");
         Objects.requireNonNull(document, "document");
@@ -126,6 +187,75 @@ public final class EditorRawImagePsdReimportAccess {
             return new EditorCommandResult(EditorCommandResult.Status.UNAVAILABLE, commandId);
         }
 
+        final Path fileNamePath = grantedPsdFile.getFileName();
+        final String rawFileName = fileNamePath == null ? "reimport.psd" : fileNamePath.toString();
+        final String fileName = rawFileName.isBlank() ? "reimport.psd" : rawFileName;
+
+        if (lifecycleEvents == null || lifecycleEvents.isActiveOnCurrentThread()) {
+            return executeReplaceRawImages(
+                    editorModelResolver,
+                    appController,
+                    document,
+                    modelSource,
+                    targetRawImageIds,
+                    grantedPsdFile,
+                    fileName,
+                    commandId,
+                    maxStageBytes);
+        }
+
+        final String modelIdentity = "editor-model:" + Integer.toHexString(System.identityHashCode(modelSource));
+        final PsdTextureReplaceLifecycleEvent.Operation operation =
+                PsdTextureReplaceLifecycleEvent.Operation.REIMPORT_PSD_REPLACE_RAW_IMAGES;
+        for (final RawImageId targetId : targetRawImageIds) {
+            final Optional<String> vetoReason = lifecycleEvents.veto(operation, modelIdentity, targetId, fileName);
+            if (vetoReason.isPresent()) {
+                return new EditorCommandResult(EditorCommandResult.Status.REJECTED, commandId);
+            }
+        }
+        for (final RawImageId targetId : targetRawImageIds) {
+            lifecycleEvents.before(operation, modelIdentity, targetId, fileName);
+        }
+        boolean succeeded = false;
+        String statusCode = EditorCommandResult.Status.FAILED.name();
+        try {
+            final EditorCommandResult result = lifecycleEvents.runWithinActiveScope(() -> executeReplaceRawImages(
+                    editorModelResolver,
+                    appController,
+                    document,
+                    modelSource,
+                    targetRawImageIds,
+                    grantedPsdFile,
+                    fileName,
+                    commandId,
+                    maxStageBytes));
+            if (result != null) {
+                statusCode = result.status().name();
+                succeeded = result.executed();
+            }
+            if (succeeded) {
+                for (final RawImageId targetId : targetRawImageIds) {
+                    lifecycleEvents.on(operation, modelIdentity, targetId, fileName, Optional.of(targetId));
+                }
+            }
+            return result;
+        } finally {
+            for (final RawImageId targetId : targetRawImageIds) {
+                lifecycleEvents.after(operation, modelIdentity, targetId, fileName, succeeded, statusCode);
+            }
+        }
+    }
+
+    private static EditorCommandResult executeReplaceRawImages(
+            final VerifiedMemberResolver editorModelResolver,
+            final Object appController,
+            final Object document,
+            final Object modelSource,
+            final List<RawImageId> targetRawImageIds,
+            final Path grantedPsdFile,
+            final String fileName,
+            final String commandId,
+            final long maxStageBytes) {
         final EditorObjectReadAccess.CurrentGuard currentGuard = (identity, model) -> {
             if (editorModelResolver.hasAlias(CURRENT_DOCUMENT_ALIAS)) {
                 final Object currentDoc = editorModelResolver.invoke(CURRENT_DOCUMENT_ALIAS, appController);
@@ -175,8 +305,6 @@ public final class EditorRawImagePsdReimportAccess {
             }
 
             final EditorRawImagePsdAccess psdAccess = new EditorRawImagePsdAccess(editorModelResolver, currentGuard);
-            final Path fileNamePath = grantedPsdFile.getFileName();
-            final String fileName = fileNamePath == null ? "reimport.psd" : fileNamePath.toString();
             final Object incomingLayeredImage;
             try {
                 incomingLayeredImage = psdAccess.parseStage(stagedFile, fileName);

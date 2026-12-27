@@ -48,7 +48,17 @@ public sealed interface MeshEditLifecycleEvent extends TurboismEvent
         /** Adding edges to the active mesh. */
         ADD_EDGES,
         /** Deleting edges from the active mesh. */
-        DELETE_EDGES
+        DELETE_EDGES,
+        /** Resizing one or more ArtMeshes with an explicit scale and anchor. */
+        RESIZE_WITH_SCALE,
+        /** Fitting an ArtMesh mesh to its image contour. */
+        FIT_CONTOUR,
+        /** Auto-connecting an ArtMesh mesh topology. */
+        AUTO_CONNECT,
+        /** Resetting an ArtMesh mesh topology to its default state. */
+        RESET_MESH,
+        /** Auto-generating mesh topology for selected ArtMeshes. */
+        GENERATE_MESH
     }
 
     /**

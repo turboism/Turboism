@@ -10,13 +10,19 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import dev.turboism.core.event.PluginEventBus;
+import dev.turboism.core.event.RuntimeEventBroker;
+import dev.turboism.core.runtime.RuntimeScheduler;
 import dev.turboism.mapping.verification.StaticSelector;
 import dev.turboism.mapping.verification.TestVerifiedResolvers;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import dev.turboism.mapping.verification.selector.EditorRawImagePsdReplaceSelectorContract;
 import dev.turboism.mapping.verification.selector.EditorRawImagePsdSelectorContract;
+import dev.turboism.permissions.PermissionChecker;
 import dev.turboism.sdk.cubism.command.EditorCommandResult;
+import dev.turboism.sdk.cubism.event.PsdTextureReplaceLifecycleEvent;
 import dev.turboism.sdk.cubism.id.RawImageId;
+import dev.turboism.testkit.RuntimeTestKit;
 import java.io.File;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -24,6 +30,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -76,6 +83,166 @@ public class EditorRawImagePsdReimportAccessTest {
                 SyntheticReplaceProcess.lastStage.exists(),
                 "temporary staged PSD must be deleted after native replace completes");
         assertEquals(1, SyntheticReplaceProcess.callCount);
+    }
+
+    @Test
+    void publishesPsdTextureReplaceLifecycleEventsForSingleAndMultiTargetReimport(@TempDir final Path temp)
+            throws Exception {
+        final Path psd = temp.resolve("lifecycle-reimport.psd");
+        Files.writeString(psd, "8BPS-fake-psd-payload");
+
+        final RuntimeScheduler scheduler = RuntimeTestKit.scheduler();
+        try {
+            final RuntimeEventBroker broker = new RuntimeEventBroker(scheduler);
+            final RuntimeEventBroker.Owner owner = broker.admit("test.psd-reimport.lifecycle");
+            owner.activate();
+            final PluginEventBus bus = new PluginEventBus(broker, owner.key(), PermissionChecker.allowAll());
+            final List<PsdTextureReplaceLifecycleEvent> recorded = new CopyOnWriteArrayList<>();
+            final CountDownLatch afterLatch = new CountDownLatch(3);
+
+            bus.subscribe(PsdTextureReplaceLifecycleEvent.BeforeVeto.class, recorded::add);
+            bus.subscribe(PsdTextureReplaceLifecycleEvent.Before.class, recorded::add);
+            bus.subscribe(PsdTextureReplaceLifecycleEvent.On.class, recorded::add);
+            bus.subscribe(PsdTextureReplaceLifecycleEvent.After.class, e -> {
+                recorded.add(e);
+                afterLatch.countDown();
+            });
+
+            final PsdTextureReplaceLifecycleEvents lifecycleEvents = new PsdTextureReplaceLifecycleEvents();
+            lifecycleEvents.attachEventBroker(broker);
+
+            final var app = new EditorRawImagePsdReplaceNativeFixture.SyntheticAppController();
+            final var document = new EditorRawImagePsdReplaceNativeFixture.SyntheticDocument(
+                    new EditorRawImagePsdReplaceNativeFixture.SyntheticEditMode(false));
+            final var target1 = new SyntheticRawLayeredImage("raw-1", "Body.psd");
+            final var target2 = new SyntheticRawLayeredImage("raw-2", "Outfit.psd");
+            final var modelSource = new SyntheticModelSource(
+                    new SyntheticTextureManager(List.of(new SyntheticWrapper(target1), new SyntheticWrapper(target2))));
+
+            // Single-target re-import
+            final EditorCommandResult single = EditorRawImagePsdReimportAccess.replaceRawImages(
+                    resolver("5.3.05"),
+                    app,
+                    document,
+                    modelSource,
+                    List.of(new RawImageId("raw-1")),
+                    psd,
+                    "reimport.psd",
+                    lifecycleEvents);
+            assertEquals(EditorCommandResult.Status.EXECUTED, single.status());
+            assertFalse(lifecycleEvents.isActiveOnCurrentThread());
+
+            // Multi-target re-import
+            final EditorCommandResult multi = EditorRawImagePsdReimportAccess.replaceRawImages(
+                    resolver("5.3.05"),
+                    app,
+                    document,
+                    modelSource,
+                    List.of(new RawImageId("raw-1"), new RawImageId("raw-2")),
+                    psd,
+                    "reimport.psd",
+                    lifecycleEvents);
+            assertEquals(EditorCommandResult.Status.EXECUTED, multi.status());
+            assertFalse(lifecycleEvents.isActiveOnCurrentThread());
+
+            assertTrue(afterLatch.await(5, TimeUnit.SECONDS));
+            assertEquals(
+                    3,
+                    recorded.stream()
+                            .filter(PsdTextureReplaceLifecycleEvent.BeforeVeto.class::isInstance)
+                            .count());
+            assertEquals(
+                    3,
+                    recorded.stream()
+                            .filter(PsdTextureReplaceLifecycleEvent.Before.class::isInstance)
+                            .count());
+            assertEquals(
+                    3,
+                    recorded.stream()
+                            .filter(PsdTextureReplaceLifecycleEvent.On.class::isInstance)
+                            .count());
+            final List<PsdTextureReplaceLifecycleEvent.After> afters = recorded.stream()
+                    .filter(PsdTextureReplaceLifecycleEvent.After.class::isInstance)
+                    .map(PsdTextureReplaceLifecycleEvent.After.class::cast)
+                    .toList();
+            assertEquals(3, afters.size());
+            assertTrue(afters.stream().allMatch(PsdTextureReplaceLifecycleEvent.After::succeeded));
+            assertTrue(afters.stream()
+                    .allMatch(e -> e.operation()
+                            == PsdTextureReplaceLifecycleEvent.Operation.REIMPORT_PSD_REPLACE_RAW_IMAGES));
+
+            // Active outer scope suppresses duplicate publication.
+            recorded.clear();
+            final EditorCommandResult suppressed = lifecycleEvents.runWithinActiveScope(
+                    () -> EditorRawImagePsdReimportAccess.replaceRawImages(
+                            resolver("5.3.05"),
+                            app,
+                            document,
+                            modelSource,
+                            List.of(new RawImageId("raw-1")),
+                            psd,
+                            "reimport.psd",
+                            lifecycleEvents));
+            assertEquals(EditorCommandResult.Status.EXECUTED, suppressed.status());
+            assertTrue(recorded.isEmpty(), "nested active scope must not double-publish PSD lifecycle events");
+        } finally {
+            scheduler.shutdown();
+        }
+    }
+
+    @Test
+    void beforeVetoOnPsdReimportAbortsWithRejectedBeforeStagingOrHostMutation(@TempDir final Path temp)
+            throws Exception {
+        final Path psd = temp.resolve("vetoed-reimport.psd");
+        Files.writeString(psd, "8BPS-fake-psd-payload");
+
+        final RuntimeScheduler scheduler = RuntimeTestKit.scheduler();
+        try {
+            final RuntimeEventBroker broker = new RuntimeEventBroker(scheduler);
+            final RuntimeEventBroker.Owner owner = broker.admit("test.psd-reimport.veto");
+            owner.activate();
+            final PluginEventBus bus = new PluginEventBus(broker, owner.key(), PermissionChecker.allowAll());
+            final List<PsdTextureReplaceLifecycleEvent> recorded = new CopyOnWriteArrayList<>();
+
+            bus.subscribe(PsdTextureReplaceLifecycleEvent.BeforeVeto.class, e -> {
+                recorded.add(e);
+                if (e.targetRawImage().equals(new RawImageId("raw-2"))) {
+                    e.cancel("raw-2-locked");
+                }
+            });
+            bus.subscribe(PsdTextureReplaceLifecycleEvent.Before.class, recorded::add);
+            bus.subscribe(PsdTextureReplaceLifecycleEvent.On.class, recorded::add);
+            bus.subscribe(PsdTextureReplaceLifecycleEvent.After.class, recorded::add);
+
+            final PsdTextureReplaceLifecycleEvents lifecycleEvents = new PsdTextureReplaceLifecycleEvents();
+            lifecycleEvents.attachEventBroker(broker);
+
+            final var app = new EditorRawImagePsdReplaceNativeFixture.SyntheticAppController();
+            final var document = new EditorRawImagePsdReplaceNativeFixture.SyntheticDocument(
+                    new EditorRawImagePsdReplaceNativeFixture.SyntheticEditMode(false));
+            final var target1 = new SyntheticRawLayeredImage("raw-1", "Body.psd");
+            final var target2 = new SyntheticRawLayeredImage("raw-2", "Outfit.psd");
+            final var modelSource = new SyntheticModelSource(
+                    new SyntheticTextureManager(List.of(new SyntheticWrapper(target1), new SyntheticWrapper(target2))));
+
+            final EditorCommandResult result = EditorRawImagePsdReimportAccess.replaceRawImages(
+                    resolver("5.3.05"),
+                    app,
+                    document,
+                    modelSource,
+                    List.of(new RawImageId("raw-1"), new RawImageId("raw-2")),
+                    psd,
+                    "reimport.psd",
+                    lifecycleEvents);
+
+            assertEquals(EditorCommandResult.Status.REJECTED, result.status());
+            assertEquals(0, SyntheticReplaceProcess.callCount, "veto must prevent native replace");
+            assertNull(SyntheticPsdParser.lastParsedFile, "veto must happen before staging or parsing");
+            assertEquals(2, recorded.size());
+            assertTrue(recorded.stream().allMatch(PsdTextureReplaceLifecycleEvent.BeforeVeto.class::isInstance));
+        } finally {
+            scheduler.shutdown();
+        }
     }
 
     @Test

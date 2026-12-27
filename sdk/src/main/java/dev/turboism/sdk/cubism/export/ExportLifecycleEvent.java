@@ -65,7 +65,9 @@ public sealed interface ExportLifecycleEvent extends TurboismEvent
         /** Parameter values CSV export. */
         CSV_PARAMETER_VALUES,
         /** Raw texture image PSD export. */
-        TEXTURE_PSD
+        TEXTURE_PSD,
+        /** Model part package (.cmp3) export. */
+        MODEL_PART_PACKAGE
     }
 
     /** Runtime entry point that initiated the export operation. */

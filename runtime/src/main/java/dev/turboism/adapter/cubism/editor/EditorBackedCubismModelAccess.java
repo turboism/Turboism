@@ -347,6 +347,29 @@ public final class EditorBackedCubismModelAccess
         this.textureAccess.bindPsdTextureReplaceLifecycleEvents(events);
     }
 
+    /**
+     * Binds the session lifecycle event publisher for direct model-object structural writes.
+     *
+     * @param events the lifecycle event publisher owned by the host session
+     */
+    public void bindModelObjectLifecycleEvents(
+            final dev.turboism.adapter.cubism.model.ModelObjectLifecycleEvents events) {
+        final dev.turboism.adapter.cubism.model.ModelObjectLifecycleEvents checked =
+                Objects.requireNonNull(events, "events");
+        this.objectReadAccess.bindModelObjectLifecycleEvents(checked);
+        this.partOpacityAccess.bindModelObjectLifecycleEvents(checked);
+        this.aliasAccess.bindModelObjectLifecycleEvents(checked);
+    }
+
+    /**
+     * Binds the session lifecycle event publisher for direct drawable mesh-edit operations.
+     *
+     * @param events the lifecycle event publisher owned by the host session
+     */
+    public void bindMeshEditLifecycleEvents(final dev.turboism.adapter.cubism.mesh.MeshEditLifecycleEvents events) {
+        this.objectReadAccess.bindMeshEditLifecycleEvents(Objects.requireNonNull(events, "events"));
+    }
+
     /** Returns the authoring runtime shared with host-scoped physics simulator mutations. */
     public PhysicsAuthoringRuntime physicsAuthoringRuntime() {
         return physicsAuthoringRuntime;

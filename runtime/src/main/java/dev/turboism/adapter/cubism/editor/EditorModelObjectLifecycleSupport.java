@@ -1,0 +1,474 @@
+package dev.turboism.adapter.cubism.editor;
+
+import dev.turboism.adapter.cubism.mesh.MeshEditLifecycleEvents;
+import dev.turboism.adapter.cubism.model.ModelObjectLifecycleEvents;
+import dev.turboism.sdk.cubism.event.MeshEditLifecycleEvent;
+import dev.turboism.sdk.cubism.event.ModelObjectLifecycleEvent;
+import dev.turboism.sdk.cubism.model.Deformer;
+import dev.turboism.sdk.cubism.model.ModelObjectDeletePolicy;
+import dev.turboism.sdk.cubism.model.ModelObjectKind;
+import dev.turboism.sdk.cubism.model.ModelObjectOperationException;
+import dev.turboism.sdk.cubism.model.ModelObjectReference;
+import dev.turboism.sdk.cubism.model.Part;
+import dev.turboism.sdk.cubism.model.RotationDeformer;
+import java.util.List;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.function.Function;
+import java.util.function.Predicate;
+import java.util.function.Supplier;
+
+/**
+ * Shared package-private helper for emitting {@link ModelObjectLifecycleEvent} and
+ * {@link MeshEditLifecycleEvent} phases at direct Editor write boundaries.
+ *
+ * <p>Every helper checks {@code isActiveOnCurrentThread()} first so calls originating from an
+ * outer high-level service (such as {@code RuntimeModelObjectService} or
+ * {@code RuntimeMeshEditService}) do not double-publish.</p>
+ */
+final class EditorModelObjectLifecycleSupport {
+
+    private EditorModelObjectLifecycleSupport() {}
+
+    static Optional<ModelObjectReference> parentRef(final Part parent) {
+        return parent == null
+                ? Optional.empty()
+                : Optional.of(new ModelObjectReference(
+                        ModelObjectKind.PART, parent.id().value()));
+    }
+
+    static Optional<ModelObjectReference> parentRef(final Deformer parent) {
+        return parent == null
+                ? Optional.empty()
+                : Optional.of(new ModelObjectReference(
+                        deformerKind(parent), parent.id().value()));
+    }
+
+    static ModelObjectKind deformerKind(final Deformer deformer) {
+        return deformer instanceof RotationDeformer
+                ? ModelObjectKind.ROTATION_DEFORMER
+                : ModelObjectKind.WARP_DEFORMER;
+    }
+
+    static Optional<String> nonBlankName(final String name) {
+        if (name == null) {
+            return Optional.empty();
+        }
+        final String trimmed = name.trim();
+        return trimmed.isEmpty() ? Optional.empty() : Optional.of(trimmed);
+    }
+
+    static <T> T runCreate(
+            final ModelObjectLifecycleEvents events,
+            final ModelObjectKind kind,
+            final Optional<ModelObjectReference> parent,
+            final Optional<String> requestedName,
+            final Supplier<T> action,
+            final Function<T, ModelObjectReference> referenceExtractor,
+            final Function<T, String> nameExtractor) {
+        Objects.requireNonNull(kind, "kind");
+        Objects.requireNonNull(parent, "parent");
+        Objects.requireNonNull(requestedName, "requestedName");
+        Objects.requireNonNull(action, "action");
+        if (events == null || events.isActiveOnCurrentThread()) {
+            return action.get();
+        }
+        final Optional<String> vetoReason = events.veto(
+                ModelObjectLifecycleEvent.Operation.CREATE,
+                kind,
+                Optional.empty(),
+                parent,
+                Optional.empty(),
+                requestedName);
+        if (vetoReason.isPresent()) {
+            throw vetoed("Create model object", vetoReason.orElseThrow());
+        }
+        events.before(
+                ModelObjectLifecycleEvent.Operation.CREATE,
+                kind,
+                Optional.empty(),
+                parent,
+                Optional.empty(),
+                requestedName);
+        boolean succeeded = false;
+        Optional<ModelObjectReference> createdRef = Optional.empty();
+        String summary = null;
+        try {
+            final T result = events.runWithinActiveScope(action);
+            succeeded = true;
+            if (result != null) {
+                createdRef = Optional.ofNullable(referenceExtractor.apply(result));
+                summary = nameExtractor.apply(result);
+            }
+            events.on(
+                    ModelObjectLifecycleEvent.Operation.CREATE,
+                    kind,
+                    createdRef,
+                    parent,
+                    Optional.empty(),
+                    nonBlankName(summary));
+            return result;
+        } catch (RuntimeException failure) {
+            summary = failure.getMessage();
+            throw failure;
+        } finally {
+            events.after(
+                    ModelObjectLifecycleEvent.Operation.CREATE,
+                    kind,
+                    createdRef,
+                    parent,
+                    Optional.empty(),
+                    succeeded,
+                    nonBlankName(summary));
+        }
+    }
+
+    static <T> List<T> runCreateMany(
+            final ModelObjectLifecycleEvents events,
+            final ModelObjectKind kind,
+            final List<Optional<ModelObjectReference>> parents,
+            final List<Optional<String>> requestedNames,
+            final Supplier<List<T>> action,
+            final Function<T, ModelObjectReference> referenceExtractor,
+            final Function<T, String> nameExtractor) {
+        Objects.requireNonNull(kind, "kind");
+        Objects.requireNonNull(parents, "parents");
+        Objects.requireNonNull(requestedNames, "requestedNames");
+        Objects.requireNonNull(action, "action");
+        if (events == null || events.isActiveOnCurrentThread() || requestedNames.isEmpty()) {
+            return action.get();
+        }
+        final int count = requestedNames.size();
+        for (int i = 0; i < count; i++) {
+            final Optional<ModelObjectReference> parent = i < parents.size() ? parents.get(i) : Optional.empty();
+            final Optional<String> vetoReason = events.veto(
+                    ModelObjectLifecycleEvent.Operation.CREATE,
+                    kind,
+                    Optional.empty(),
+                    parent,
+                    Optional.empty(),
+                    requestedNames.get(i));
+            if (vetoReason.isPresent()) {
+                throw vetoed("Create model object", vetoReason.orElseThrow());
+            }
+        }
+        for (int i = 0; i < count; i++) {
+            final Optional<ModelObjectReference> parent = i < parents.size() ? parents.get(i) : Optional.empty();
+            events.before(
+                    ModelObjectLifecycleEvent.Operation.CREATE,
+                    kind,
+                    Optional.empty(),
+                    parent,
+                    Optional.empty(),
+                    requestedNames.get(i));
+        }
+        boolean succeeded = false;
+        List<T> created = List.of();
+        String failureSummary = null;
+        try {
+            created = events.runWithinActiveScope(action);
+            succeeded = true;
+            for (int i = 0; i < count; i++) {
+                final Optional<ModelObjectReference> parent = i < parents.size() ? parents.get(i) : Optional.empty();
+                final T item = created != null && i < created.size() ? created.get(i) : null;
+                final Optional<ModelObjectReference> ref =
+                        item == null ? Optional.empty() : Optional.ofNullable(referenceExtractor.apply(item));
+                final Optional<String> summary =
+                        item == null ? Optional.empty() : nonBlankName(nameExtractor.apply(item));
+                events.on(ModelObjectLifecycleEvent.Operation.CREATE, kind, ref, parent, Optional.empty(), summary);
+            }
+            return created;
+        } catch (RuntimeException failure) {
+            failureSummary = failure.getMessage();
+            throw failure;
+        } finally {
+            for (int i = 0; i < count; i++) {
+                final Optional<ModelObjectReference> parent = i < parents.size() ? parents.get(i) : Optional.empty();
+                final T item = succeeded && created != null && i < created.size() ? created.get(i) : null;
+                final Optional<ModelObjectReference> ref =
+                        item == null ? Optional.empty() : Optional.ofNullable(referenceExtractor.apply(item));
+                final Optional<String> summary = succeeded
+                        ? (item == null ? Optional.empty() : nonBlankName(nameExtractor.apply(item)))
+                        : nonBlankName(failureSummary);
+                events.after(
+                        ModelObjectLifecycleEvent.Operation.CREATE,
+                        kind,
+                        ref,
+                        parent,
+                        Optional.empty(),
+                        succeeded,
+                        summary);
+            }
+        }
+    }
+
+    static void runRename(
+            final ModelObjectLifecycleEvents events,
+            final ModelObjectKind kind,
+            final ModelObjectReference target,
+            final String requestedName,
+            final Runnable action) {
+        Objects.requireNonNull(kind, "kind");
+        Objects.requireNonNull(target, "target");
+        Objects.requireNonNull(action, "action");
+        if (events == null || events.isActiveOnCurrentThread()) {
+            action.run();
+            return;
+        }
+        final Optional<ModelObjectReference> targetOpt = Optional.of(target);
+        final Optional<String> nameOpt = nonBlankName(requestedName);
+        final Optional<String> vetoReason = events.veto(
+                ModelObjectLifecycleEvent.Operation.RENAME,
+                kind,
+                targetOpt,
+                Optional.empty(),
+                Optional.empty(),
+                nameOpt);
+        if (vetoReason.isPresent()) {
+            throw vetoed("Rename model object", vetoReason.orElseThrow());
+        }
+        events.before(
+                ModelObjectLifecycleEvent.Operation.RENAME,
+                kind,
+                targetOpt,
+                Optional.empty(),
+                Optional.empty(),
+                nameOpt);
+        boolean succeeded = false;
+        String summary = null;
+        try {
+            events.runWithinActiveScope(action);
+            succeeded = true;
+            summary = nameOpt.orElse(null);
+            events.on(
+                    ModelObjectLifecycleEvent.Operation.RENAME,
+                    kind,
+                    targetOpt,
+                    Optional.empty(),
+                    Optional.empty(),
+                    nonBlankName(summary));
+        } catch (RuntimeException failure) {
+            summary = failure.getMessage();
+            throw failure;
+        } finally {
+            events.after(
+                    ModelObjectLifecycleEvent.Operation.RENAME,
+                    kind,
+                    targetOpt,
+                    Optional.empty(),
+                    Optional.empty(),
+                    succeeded,
+                    nonBlankName(summary));
+        }
+    }
+
+    static void runReparent(
+            final ModelObjectLifecycleEvents events,
+            final ModelObjectKind kind,
+            final ModelObjectReference target,
+            final Optional<ModelObjectReference> parent,
+            final Runnable action) {
+        Objects.requireNonNull(kind, "kind");
+        Objects.requireNonNull(target, "target");
+        Objects.requireNonNull(parent, "parent");
+        Objects.requireNonNull(action, "action");
+        if (events == null || events.isActiveOnCurrentThread()) {
+            action.run();
+            return;
+        }
+        final Optional<ModelObjectReference> targetOpt = Optional.of(target);
+        final Optional<String> vetoReason = events.veto(
+                ModelObjectLifecycleEvent.Operation.REPARENT,
+                kind,
+                targetOpt,
+                parent,
+                Optional.empty(),
+                Optional.empty());
+        if (vetoReason.isPresent()) {
+            throw vetoed("Reparent model object", vetoReason.orElseThrow());
+        }
+        events.before(
+                ModelObjectLifecycleEvent.Operation.REPARENT,
+                kind,
+                targetOpt,
+                parent,
+                Optional.empty(),
+                Optional.empty());
+        boolean succeeded = false;
+        String summary = null;
+        try {
+            events.runWithinActiveScope(action);
+            succeeded = true;
+            events.on(
+                    ModelObjectLifecycleEvent.Operation.REPARENT,
+                    kind,
+                    targetOpt,
+                    parent,
+                    Optional.empty(),
+                    Optional.empty());
+        } catch (RuntimeException failure) {
+            summary = failure.getMessage();
+            throw failure;
+        } finally {
+            events.after(
+                    ModelObjectLifecycleEvent.Operation.REPARENT,
+                    kind,
+                    targetOpt,
+                    parent,
+                    Optional.empty(),
+                    succeeded,
+                    nonBlankName(summary));
+        }
+    }
+
+    static void runDelete(
+            final ModelObjectLifecycleEvents events,
+            final ModelObjectKind kind,
+            final ModelObjectReference target,
+            final Runnable action) {
+        Objects.requireNonNull(kind, "kind");
+        Objects.requireNonNull(target, "target");
+        Objects.requireNonNull(action, "action");
+        if (events == null || events.isActiveOnCurrentThread()) {
+            action.run();
+            return;
+        }
+        final Optional<ModelObjectReference> targetOpt = Optional.of(target);
+        final Optional<ModelObjectDeletePolicy> policyOpt = Optional.of(ModelObjectDeletePolicy.CASCADE);
+        final Optional<String> vetoReason = events.veto(
+                ModelObjectLifecycleEvent.Operation.DELETE,
+                kind,
+                targetOpt,
+                Optional.empty(),
+                policyOpt,
+                Optional.empty());
+        if (vetoReason.isPresent()) {
+            throw vetoed("Delete model object", vetoReason.orElseThrow());
+        }
+        events.before(
+                ModelObjectLifecycleEvent.Operation.DELETE,
+                kind,
+                targetOpt,
+                Optional.empty(),
+                policyOpt,
+                Optional.empty());
+        boolean succeeded = false;
+        String summary = null;
+        try {
+            events.runWithinActiveScope(action);
+            succeeded = true;
+            events.on(
+                    ModelObjectLifecycleEvent.Operation.DELETE,
+                    kind,
+                    targetOpt,
+                    Optional.empty(),
+                    policyOpt,
+                    Optional.empty());
+        } catch (RuntimeException failure) {
+            summary = failure.getMessage();
+            throw failure;
+        } finally {
+            events.after(
+                    ModelObjectLifecycleEvent.Operation.DELETE,
+                    kind,
+                    targetOpt,
+                    Optional.empty(),
+                    policyOpt,
+                    succeeded,
+                    nonBlankName(summary));
+        }
+    }
+
+    static <T> T runDeleteAndReflect(
+            final ModelObjectLifecycleEvents events,
+            final ModelObjectKind kind,
+            final ModelObjectReference target,
+            final Supplier<T> action) {
+        Objects.requireNonNull(kind, "kind");
+        Objects.requireNonNull(target, "target");
+        Objects.requireNonNull(action, "action");
+        if (events == null || events.isActiveOnCurrentThread()) {
+            return action.get();
+        }
+        final Optional<ModelObjectReference> targetOpt = Optional.of(target);
+        final Optional<ModelObjectDeletePolicy> policyOpt = Optional.of(ModelObjectDeletePolicy.REFLECT_TO_CHILDREN);
+        final Optional<String> vetoReason = events.veto(
+                ModelObjectLifecycleEvent.Operation.DELETE_AND_REFLECT_TO_CHILDREN,
+                kind,
+                targetOpt,
+                Optional.empty(),
+                policyOpt,
+                Optional.empty());
+        if (vetoReason.isPresent()) {
+            throw vetoed("Delete model object", vetoReason.orElseThrow());
+        }
+        events.before(
+                ModelObjectLifecycleEvent.Operation.DELETE_AND_REFLECT_TO_CHILDREN,
+                kind,
+                targetOpt,
+                Optional.empty(),
+                policyOpt,
+                Optional.empty());
+        boolean succeeded = false;
+        String summary = null;
+        try {
+            final T result = events.runWithinActiveScope(action);
+            succeeded = true;
+            events.on(
+                    ModelObjectLifecycleEvent.Operation.DELETE_AND_REFLECT_TO_CHILDREN,
+                    kind,
+                    targetOpt,
+                    Optional.empty(),
+                    policyOpt,
+                    Optional.empty());
+            return result;
+        } catch (RuntimeException failure) {
+            summary = failure.getMessage();
+            throw failure;
+        } finally {
+            events.after(
+                    ModelObjectLifecycleEvent.Operation.DELETE_AND_REFLECT_TO_CHILDREN,
+                    kind,
+                    targetOpt,
+                    Optional.empty(),
+                    policyOpt,
+                    succeeded,
+                    nonBlankName(summary));
+        }
+    }
+
+    static <T> T runMeshEdit(
+            final MeshEditLifecycleEvents events,
+            final MeshEditLifecycleEvent.Operation operation,
+            final int requestedCount,
+            final Supplier<T> action,
+            final Predicate<T> succeededPredicate) {
+        Objects.requireNonNull(operation, "operation");
+        Objects.requireNonNull(action, "action");
+        Objects.requireNonNull(succeededPredicate, "succeededPredicate");
+        if (events == null || events.isActiveOnCurrentThread()) {
+            return action.get();
+        }
+        final Optional<String> vetoReason = events.veto(operation, requestedCount);
+        if (vetoReason.isPresent()) {
+            throw new IllegalStateException("Mesh edit was vetoed: " + vetoReason.orElseThrow());
+        }
+        events.before(operation, requestedCount);
+        boolean succeeded = false;
+        try {
+            final T result = events.runWithinActiveScope(action);
+            succeeded = succeededPredicate.test(result);
+            if (succeeded) {
+                events.on(operation, requestedCount, false);
+            }
+            return result;
+        } finally {
+            events.after(operation, requestedCount, succeeded, false);
+        }
+    }
+
+    private static ModelObjectOperationException vetoed(final String operation, final String reason) {
+        return new ModelObjectOperationException(
+                ModelObjectOperationException.Code.CONFLICT, operation + " was vetoed: " + reason);
+    }
+}

@@ -5,6 +5,7 @@ import dev.turboism.adapter.cubism.editor.host.EditorModelGuard;
 import dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringWrite;
 import dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringWriter;
 import dev.turboism.adapter.cubism.editor.transaction.EditorRefreshRequirement;
+import dev.turboism.adapter.cubism.model.ModelObjectLifecycleEvents;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import dev.turboism.mapping.verification.selector.EditorEditPartObjectSelectorContract;
 import dev.turboism.mapping.verification.selector.EditorObjectReadSelectorContract;
@@ -21,6 +22,8 @@ import dev.turboism.sdk.cubism.model.AlphaComposition;
 import dev.turboism.sdk.cubism.model.BlendMode;
 import dev.turboism.sdk.cubism.model.Color;
 import dev.turboism.sdk.cubism.model.ColorComposition;
+import dev.turboism.sdk.cubism.model.ModelObjectKind;
+import dev.turboism.sdk.cubism.model.ModelObjectReference;
 import dev.turboism.sdk.cubism.model.MorphTargets;
 import dev.turboism.sdk.cubism.model.OrdinaryKeyformWriteSupport;
 import dev.turboism.sdk.cubism.model.ParameterBinding;
@@ -71,6 +74,11 @@ final class EditorPartOpacityAccess {
     private final EditorObjectHierarchyEditAccess hierarchyEditAccess;
     private final EditorAuthoringWriter authoringWriter;
     private final EditorObjectBindingReadAccess bindingReads;
+    private volatile ModelObjectLifecycleEvents modelObjectLifecycleEvents;
+
+    void bindModelObjectLifecycleEvents(final ModelObjectLifecycleEvents events) {
+        this.modelObjectLifecycleEvents = events;
+    }
 
     EditorPartOpacityAccess(
             final VerifiedMemberResolver resolver,
@@ -1246,49 +1254,85 @@ final class EditorPartOpacityAccess {
 
         @Override
         public Part copy(final PartId id) {
-            return EditorHostThread.dispatch("Cubism Parts", () -> {
-                modelGuard.requireCurrent(identity, model);
-                final PartId copied = structureAccess.copy(identity, source, model, id);
-                final PartBinding value = binding(source, model, copied);
-                return new EditorPart(identity, source, model, value.id(), value.source(), value.part());
-            });
+            Objects.requireNonNull(id, "id");
+            return EditorModelObjectLifecycleSupport.runCreate(
+                    modelObjectLifecycleEvents,
+                    ModelObjectKind.PART,
+                    Optional.empty(),
+                    Optional.of(id.value()),
+                    () -> EditorHostThread.dispatch("Cubism Parts", () -> {
+                        modelGuard.requireCurrent(identity, model);
+                        final PartId copied = structureAccess.copy(identity, source, model, id);
+                        final PartBinding value = binding(source, model, copied);
+                        return new EditorPart(identity, source, model, value.id(), value.source(), value.part());
+                    }),
+                    created -> new ModelObjectReference(
+                            ModelObjectKind.PART, created.id().value()),
+                    Part::name);
         }
 
         @Override
         public void remove(final PartId id) {
-            EditorHostThread.dispatch("Cubism Parts", () -> {
-                modelGuard.requireCurrent(identity, model);
-                structureAccess.remove(identity, source, model, id);
-                return null;
-            });
+            Objects.requireNonNull(id, "id");
+            EditorModelObjectLifecycleSupport.runDelete(
+                    modelObjectLifecycleEvents,
+                    ModelObjectKind.PART,
+                    new ModelObjectReference(ModelObjectKind.PART, id.value()),
+                    () -> EditorHostThread.dispatch("Cubism Parts", () -> {
+                        modelGuard.requireCurrent(identity, model);
+                        structureAccess.remove(identity, source, model, id);
+                        return null;
+                    }));
         }
 
         @Override
         public Part create(final String name, final Part parent, final int index) {
-            return EditorHostThread.dispatch("Cubism Parts", () -> createOnEdt(name, parent, index));
+            return EditorModelObjectLifecycleSupport.runCreate(
+                    modelObjectLifecycleEvents,
+                    ModelObjectKind.PART,
+                    EditorModelObjectLifecycleSupport.parentRef(parent),
+                    EditorModelObjectLifecycleSupport.nonBlankName(name),
+                    () -> EditorHostThread.dispatch("Cubism Parts", () -> createOnEdt(name, parent, index)),
+                    created -> new ModelObjectReference(
+                            ModelObjectKind.PART, created.id().value()),
+                    Part::name);
         }
 
         @Override
         public List<Part> createMany(final List<String> names, final Part parent) {
             final List<String> checked = List.copyOf(names);
-            return EditorHostThread.dispatch("Create sibling Parts", () -> {
-                modelGuard.requireCurrent(identity, model);
-                final Object parentSource = EditorNativeSources.nativeSourceOf(parent, "Part parent");
-                requirePartSourceCurrent(source, model, parentSource);
-                final var created =
-                        hierarchyEditAccess.createPartSources(identity, source, model, checked, parentSource);
-                final var current = new IdentityHashMap<Object, PartBinding>();
-                for (var value : bindings(source, model)) current.put(value.source(), value);
-                return created.stream()
-                        .map(item -> {
-                            final PartBinding value = current.get(item.source());
-                            if (value == null)
-                                throw unavailable("Created Part is absent after the batch instance update.");
-                            return (Part)
-                                    new EditorPart(identity, source, model, value.id(), value.source(), value.part());
-                        })
-                        .toList();
-            });
+            final Optional<ModelObjectReference> parentRef = EditorModelObjectLifecycleSupport.parentRef(parent);
+            final List<Optional<ModelObjectReference>> parents =
+                    checked.stream().map(ignored -> parentRef).toList();
+            final List<Optional<String>> requestedNames = checked.stream()
+                    .map(EditorModelObjectLifecycleSupport::nonBlankName)
+                    .toList();
+            return EditorModelObjectLifecycleSupport.runCreateMany(
+                    modelObjectLifecycleEvents,
+                    ModelObjectKind.PART,
+                    parents,
+                    requestedNames,
+                    () -> EditorHostThread.dispatch("Create sibling Parts", () -> {
+                        modelGuard.requireCurrent(identity, model);
+                        final Object parentSource = EditorNativeSources.nativeSourceOf(parent, "Part parent");
+                        requirePartSourceCurrent(source, model, parentSource);
+                        final var created =
+                                hierarchyEditAccess.createPartSources(identity, source, model, checked, parentSource);
+                        final var current = new IdentityHashMap<Object, PartBinding>();
+                        for (var value : bindings(source, model)) current.put(value.source(), value);
+                        return created.stream()
+                                .map(item -> {
+                                    final PartBinding value = current.get(item.source());
+                                    if (value == null)
+                                        throw unavailable("Created Part is absent after the batch instance update.");
+                                    return (Part) new EditorPart(
+                                            identity, source, model, value.id(), value.source(), value.part());
+                                })
+                                .toList();
+                    }),
+                    created -> new ModelObjectReference(
+                            ModelObjectKind.PART, created.id().value()),
+                    Part::name);
         }
 
         private Part createOnEdt(final String name, final Part parent, final int index) {
@@ -1307,10 +1351,15 @@ final class EditorPartOpacityAccess {
 
         @Override
         public void remove(final Part part) {
-            EditorHostThread.dispatch("Cubism Parts", () -> {
-                removeOnEdt(part);
-                return null;
-            });
+            Objects.requireNonNull(part, "part");
+            EditorModelObjectLifecycleSupport.runDelete(
+                    modelObjectLifecycleEvents,
+                    ModelObjectKind.PART,
+                    new ModelObjectReference(ModelObjectKind.PART, part.id().value()),
+                    () -> EditorHostThread.dispatch("Cubism Parts", () -> {
+                        removeOnEdt(part);
+                        return null;
+                    }));
         }
 
         private void removeOnEdt(final Part part) {
@@ -1659,7 +1708,13 @@ final class EditorPartOpacityAccess {
 
         @Override
         public void setName(final String name) {
-            EditorPartOpacityAccess.this.setName(identity, source, model, id, expectedSource, expectedPart, name);
+            EditorModelObjectLifecycleSupport.runRename(
+                    modelObjectLifecycleEvents,
+                    ModelObjectKind.PART,
+                    new ModelObjectReference(ModelObjectKind.PART, id.value()),
+                    name,
+                    () -> EditorPartOpacityAccess.this.setName(
+                            identity, source, model, id, expectedSource, expectedPart, name));
         }
 
         @Override
@@ -1698,10 +1753,15 @@ final class EditorPartOpacityAccess {
 
         @Override
         public void setParent(final Part parent, final int index) {
-            EditorHostThread.dispatch("Cubism Part write", () -> {
-                setParentOnEdt(parent, index);
-                return null;
-            });
+            EditorModelObjectLifecycleSupport.runReparent(
+                    modelObjectLifecycleEvents,
+                    ModelObjectKind.PART,
+                    new ModelObjectReference(ModelObjectKind.PART, id.value()),
+                    EditorModelObjectLifecycleSupport.parentRef(parent),
+                    () -> EditorHostThread.dispatch("Cubism Part write", () -> {
+                        setParentOnEdt(parent, index);
+                        return null;
+                    }));
         }
 
         private void setParentOnEdt(final Part parent, final int index) {

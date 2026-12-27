@@ -1,7 +1,9 @@
 package dev.turboism.adapter.cubism.command;
 
 import dev.turboism.adapter.cubism.editor.EditorRawImagePsdReimportAccess;
+import dev.turboism.adapter.cubism.editor.PsdTextureReplaceLifecycleEvents;
 import dev.turboism.adapter.cubism.editor.model.NativeModelTemplateBridge;
+import dev.turboism.adapter.cubism.mesh.MeshEditLifecycleEvents;
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import dev.turboism.sdk.cubism.command.EditorCommandResult;
@@ -664,10 +666,13 @@ final class VerifiedTypedEditorCommandOperations {
     private final String appInstanceAlias;
     private final VerifiedCommandSupport support;
     private final VerifiedValidationAndToolsCommandExecutor validationAndToolsExecutor;
+    private final VerifiedModelingMeshCommandExecutor modelingMeshExecutor;
     private final Map<EditorParameterizedCommand, VerifiedParameterizedCommandExecutor> parameterizedExecutors;
     private final dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringWriter authoringWriter;
     private final java.util.function.Consumer<File> templateApplier;
     private final java.util.function.Consumer<NativeModelTemplateBridge.ExportTarget> templateExporter;
+    private volatile PsdTextureReplaceLifecycleEvents psdTextureReplaceLifecycleEvents =
+            new PsdTextureReplaceLifecycleEvents();
 
     VerifiedTypedEditorCommandOperations(final VerifiedMemberResolver resolver) {
         this(resolver, resolver);
@@ -873,12 +878,13 @@ final class VerifiedTypedEditorCommandOperations {
                 extendedCommandResolver,
                 activeModelSupplier,
                 headlessChecker == null ? GraphicsEnvironment::isHeadless : headlessChecker);
+        this.modelingMeshExecutor = new VerifiedModelingMeshCommandExecutor(support, modelingCommandResolver);
         this.parameterizedExecutors = registerExecutors(List.of(
                 new VerifiedExternalAppCommandExecutor(support, externalAppResolver),
                 new VerifiedGridSettingsCommandExecutor(support),
                 new VerifiedParamControllerDisplaySettingsCommandExecutor(support),
                 new VerifiedModelingCommandExecutor(support, editorModelResolver, modelingCommandResolver),
-                new VerifiedModelingMeshCommandExecutor(support, modelingCommandResolver),
+                modelingMeshExecutor,
                 new VerifiedModelingKeyformCommandExecutor(support, modelingCommandResolver, autoDeformerCreator),
                 new VerifiedAnimationCommandExecutor(support, animationCommandResolver),
                 new VerifiedAnimationEffectCommandExecutor(support, animationCommandResolver),
@@ -887,6 +893,24 @@ final class VerifiedTypedEditorCommandOperations {
                         support, extendedCommandResolver, modelingCommandResolver, autoYureApplier),
                 new VerifiedParameterSettingsCommandExecutor(support, extendedCommandResolver, modelingCommandResolver),
                 validationAndToolsExecutor));
+    }
+
+    /**
+     * Binds the session-owned {@link PsdTextureReplaceLifecycleEvents} publisher for PSD re-import.
+     *
+     * @param events the session PSD texture replace lifecycle publisher
+     */
+    void bindPsdTextureReplaceLifecycleEvents(final PsdTextureReplaceLifecycleEvents events) {
+        this.psdTextureReplaceLifecycleEvents = Objects.requireNonNull(events, "events");
+    }
+
+    /**
+     * Binds the session-owned {@link MeshEditLifecycleEvents} publisher for parameterized mesh commands.
+     *
+     * @param events the session mesh-edit lifecycle publisher
+     */
+    void bindMeshEditLifecycleEvents(final MeshEditLifecycleEvents events) {
+        this.modelingMeshExecutor.bindMeshEditLifecycleEvents(Objects.requireNonNull(events, "events"));
     }
 
     private static Map<EditorParameterizedCommand, VerifiedParameterizedCommandExecutor> registerExecutors(
@@ -1127,7 +1151,8 @@ final class VerifiedTypedEditorCommandOperations {
                 modelSource,
                 options.targetRawImageIds(),
                 command.file(),
-                command.commandId());
+                command.commandId(),
+                psdTextureReplaceLifecycleEvents);
         if (result.executed()) {
             EdtDispatch.call("Cubism PSD re-import palette refresh", () -> {
                 PsdModelImporter.refreshEditorPalettes(app);

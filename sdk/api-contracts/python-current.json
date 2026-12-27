@@ -27703,6 +27703,15 @@
                 "ADD_POINTS"
               ]
             },
+            "AUTO_CONNECT": {
+              "annotation": "MeshEditLifecycleEvent.Operation",
+              "has_default": false,
+              "order": 7,
+              "value": [
+                "dev.turboism.sdk.cubism.event.MeshEditLifecycleEvent$Operation",
+                "AUTO_CONNECT"
+              ]
+            },
             "DELETE_EDGES": {
               "annotation": "MeshEditLifecycleEvent.Operation",
               "has_default": false,
@@ -27721,6 +27730,24 @@
                 "DELETE_POINTS"
               ]
             },
+            "FIT_CONTOUR": {
+              "annotation": "MeshEditLifecycleEvent.Operation",
+              "has_default": false,
+              "order": 6,
+              "value": [
+                "dev.turboism.sdk.cubism.event.MeshEditLifecycleEvent$Operation",
+                "FIT_CONTOUR"
+              ]
+            },
+            "GENERATE_MESH": {
+              "annotation": "MeshEditLifecycleEvent.Operation",
+              "has_default": false,
+              "order": 9,
+              "value": [
+                "dev.turboism.sdk.cubism.event.MeshEditLifecycleEvent$Operation",
+                "GENERATE_MESH"
+              ]
+            },
             "MOVE_POINTS": {
               "annotation": "MeshEditLifecycleEvent.Operation",
               "has_default": false,
@@ -27728,6 +27755,24 @@
               "value": [
                 "dev.turboism.sdk.cubism.event.MeshEditLifecycleEvent$Operation",
                 "MOVE_POINTS"
+              ]
+            },
+            "RESET_MESH": {
+              "annotation": "MeshEditLifecycleEvent.Operation",
+              "has_default": false,
+              "order": 8,
+              "value": [
+                "dev.turboism.sdk.cubism.event.MeshEditLifecycleEvent$Operation",
+                "RESET_MESH"
+              ]
+            },
+            "RESIZE_WITH_SCALE": {
+              "annotation": "MeshEditLifecycleEvent.Operation",
+              "has_default": false,
+              "order": 5,
+              "value": [
+                "dev.turboism.sdk.cubism.event.MeshEditLifecycleEvent$Operation",
+                "RESIZE_WITH_SCALE"
               ]
             }
           },
@@ -30773,6 +30818,15 @@
             "SdkEnum"
           ],
           "fields": {
+            "REIMPORT_PSD_REPLACE_RAW_IMAGES": {
+              "annotation": "PsdTextureReplaceLifecycleEvent.Operation",
+              "has_default": false,
+              "order": 1,
+              "value": [
+                "dev.turboism.sdk.cubism.event.PsdTextureReplaceLifecycleEvent$Operation",
+                "REIMPORT_PSD_REPLACE_RAW_IMAGES"
+              ]
+            },
             "REPLACE_WITH_STAGED_PSD": {
               "annotation": "PsdTextureReplaceLifecycleEvent.Operation",
               "has_default": false,
@@ -32565,6 +32619,15 @@
               "value": [
                 "dev.turboism.sdk.cubism.export.ExportLifecycleEvent$Kind",
                 "EMBEDDED_MODEL"
+              ]
+            },
+            "MODEL_PART_PACKAGE": {
+              "annotation": "ExportLifecycleEvent.Kind",
+              "has_default": false,
+              "order": 14,
+              "value": [
+                "dev.turboism.sdk.cubism.export.ExportLifecycleEvent$Kind",
+                "MODEL_PART_PACKAGE"
               ]
             },
             "MODEL_PNG": {

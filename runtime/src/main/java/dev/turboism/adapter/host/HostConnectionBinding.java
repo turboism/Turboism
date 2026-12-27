@@ -108,11 +108,16 @@ final class HostConnectionBinding {
         bindNativeEditIngress(editorUiGeneration, candidate);
         bindSwingUndoIngress(editorUiGeneration, candidate);
         candidate.textureAtlasLayoutProvider().ifPresent(coordinators.textureAtlasLayouts()::connect);
-        coordinators.dynamicEditorCommands().connect(candidate.editorCommands());
+        final var editorCommands = candidate.editorCommands();
+        if (editorCommands instanceof dev.turboism.adapter.cubism.command.VerifiedEditorCommandAdapter verifiedCommands) {
+            verifiedCommands.bindPsdTextureReplaceLifecycleEvents(coordinators.psdTextureReplaceLifecycleEvents());
+            verifiedCommands.bindMeshEditLifecycleEvents(coordinators.meshEditLifecycleEvents());
+        }
+        coordinators.dynamicEditorCommands().connect(editorCommands);
         coordinators
                 .editorObjectLifecycle()
                 .clipboardEvents()
-                .connect(candidate.editorCommands().available());
+                .connect(editorCommands.available());
         coordinators.editorUiLifecycle().connected(editorUiGeneration);
         bindEditorUiResolverWithdrawals(candidate);
         bindParameterSurfaces(candidate);
@@ -256,6 +261,8 @@ final class HostConnectionBinding {
             editorAccess.bindPhysicsBakeLifecycleEvents(coordinators.physicsBakeLifecycleEvents());
             editorAccess.bindModelTemplateLifecycleEvents(coordinators.modelTemplateLifecycleEvents());
             editorAccess.bindPsdTextureReplaceLifecycleEvents(coordinators.psdTextureReplaceLifecycleEvents());
+            editorAccess.bindModelObjectLifecycleEvents(coordinators.modelObjectLifecycleEvents());
+            editorAccess.bindMeshEditLifecycleEvents(coordinators.meshEditLifecycleEvents());
             final var resolver = candidate.editorModelResolver();
             dev.turboism.adapter.cubism.editor.physics.NativePhysicsSimulatorBridge.setHostCubismVersion(
                     resolver != null ? resolver.admittedCubismVersion() : null);

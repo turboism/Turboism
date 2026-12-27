@@ -1,6 +1,8 @@
 package dev.turboism.adapter.cubism.command;
 
+import dev.turboism.adapter.cubism.editor.PsdTextureReplaceLifecycleEvents;
 import dev.turboism.adapter.cubism.editor.model.NativeModelTemplateBridge;
+import dev.turboism.adapter.cubism.mesh.MeshEditLifecycleEvents;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import dev.turboism.sdk.cubism.command.EditorCommand;
 import dev.turboism.sdk.cubism.command.EditorCommandResult;
@@ -572,6 +574,36 @@ public final class VerifiedEditorCommandAdapter implements EditorCommandAdapter 
             }
         }
         this.supported = Set.copyOf(commands);
+    }
+
+    /**
+     * Binds the session-owned {@link PsdTextureReplaceLifecycleEvents} publisher for PSD re-import.
+     *
+     * @param events the session PSD texture replace lifecycle publisher
+     */
+    public void bindPsdTextureReplaceLifecycleEvents(final PsdTextureReplaceLifecycleEvents events) {
+        Objects.requireNonNull(events, "events");
+        if (typed != null) {
+            typed.bindPsdTextureReplaceLifecycleEvents(events);
+        }
+        if (typedFileCommands != null) {
+            typedFileCommands.bindPsdTextureReplaceLifecycleEvents(events);
+        }
+    }
+
+    /**
+     * Binds the session-owned {@link MeshEditLifecycleEvents} publisher for parameterized mesh commands.
+     *
+     * @param events the session mesh-edit lifecycle publisher
+     */
+    public void bindMeshEditLifecycleEvents(final MeshEditLifecycleEvents events) {
+        Objects.requireNonNull(events, "events");
+        if (typed != null) {
+            typed.bindMeshEditLifecycleEvents(events);
+        }
+        if (typedFileCommands != null) {
+            typedFileCommands.bindMeshEditLifecycleEvents(events);
+        }
     }
 
     @Override

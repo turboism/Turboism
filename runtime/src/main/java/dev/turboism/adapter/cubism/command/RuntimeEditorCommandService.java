@@ -476,7 +476,7 @@ public final class RuntimeEditorCommandService implements EditorCommandService {
         }
     }
 
-    private static ExportLifecycleEvent.Kind exportKindOf(final EditorFileCommand command) {
+    static ExportLifecycleEvent.Kind exportKindOf(final EditorFileCommand command) {
         return switch (command) {
             case EXPORT_EMBEDDED_MODEL -> ExportLifecycleEvent.Kind.EMBEDDED_MODEL;
             case EXPORT_AS_TEMPLATE -> ExportLifecycleEvent.Kind.TEMPLATE;
@@ -488,11 +488,12 @@ public final class RuntimeEditorCommandService implements EditorCommandService {
             case EXPORT_COLLECTED_ANIMATION -> ExportLifecycleEvent.Kind.COLLECTED_ANIMATION;
             case CSV_EXPORT_MODEL_IDS -> ExportLifecycleEvent.Kind.CSV_MODEL_IDS;
             case CSV_EXPORT_MODEL_IDS_PARAMETER -> ExportLifecycleEvent.Kind.CSV_PARAMETER_VALUES;
+            case EXPORT_MODEL_PART_PACKAGE -> ExportLifecycleEvent.Kind.MODEL_PART_PACKAGE;
             default -> null;
         };
     }
 
-    private static ExportLifecycleEvent.Kind exportKindOf(final EditorParameterizedCommand command) {
+    static ExportLifecycleEvent.Kind exportKindOf(final EditorParameterizedCommand command) {
         return switch (command) {
             case EXPORT_MODEL_AS_PNG -> ExportLifecycleEvent.Kind.MODEL_PNG;
             case EXPORT_MODEL_AS_PSD -> ExportLifecycleEvent.Kind.MODEL_PSD;

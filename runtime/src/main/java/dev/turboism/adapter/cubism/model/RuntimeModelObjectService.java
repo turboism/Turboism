@@ -112,32 +112,41 @@ public final class RuntimeModelObjectService implements ModelObjectService {
         boolean succeeded = false;
         String summary = null;
         try {
-            final ModelObjectDescriptor descriptor = translate("Rename model object", () -> {
-                final CubismModel model = activeModel();
-                switch (checkedTarget.kind()) {
-                    case PART ->
-                        model.parts().find(new PartId(checkedTarget.id())).setName(checkedName);
-                    case ART_MESH ->
-                        model.drawables()
-                                .find(new ArtMeshId(checkedTarget.id()))
-                                .setName(checkedName);
-                    case WARP_DEFORMER ->
-                        model.warpDeformers()
-                                .find(new DeformerId(checkedTarget.id()))
-                                .setName(checkedName);
-                    case ROTATION_DEFORMER ->
-                        model.rotationDeformers()
-                                .find(new DeformerId(checkedTarget.id()))
-                                .setName(checkedName);
-                    case GLUE ->
-                        model.glues().find(new GlueId(checkedTarget.id())).setName(checkedName);
-                    case ART_PATH ->
-                        model.artPaths().find(new ArtPathId(checkedTarget.id())).setName(checkedName);
-                    case ALIAS ->
-                        model.aliases().find(new AliasId(checkedTarget.id())).setName(checkedName);
-                }
-                return describe(model, checkedTarget);
-            });
+            final ModelObjectDescriptor descriptor = lifecycleEvents.runWithinActiveScope(() -> translate(
+                    "Rename model object", () -> {
+                        final CubismModel model = activeModel();
+                        switch (checkedTarget.kind()) {
+                            case PART ->
+                                model.parts()
+                                        .find(new PartId(checkedTarget.id()))
+                                        .setName(checkedName);
+                            case ART_MESH ->
+                                model.drawables()
+                                        .find(new ArtMeshId(checkedTarget.id()))
+                                        .setName(checkedName);
+                            case WARP_DEFORMER ->
+                                model.warpDeformers()
+                                        .find(new DeformerId(checkedTarget.id()))
+                                        .setName(checkedName);
+                            case ROTATION_DEFORMER ->
+                                model.rotationDeformers()
+                                        .find(new DeformerId(checkedTarget.id()))
+                                        .setName(checkedName);
+                            case GLUE ->
+                                model.glues()
+                                        .find(new GlueId(checkedTarget.id()))
+                                        .setName(checkedName);
+                            case ART_PATH ->
+                                model.artPaths()
+                                        .find(new ArtPathId(checkedTarget.id()))
+                                        .setName(checkedName);
+                            case ALIAS ->
+                                model.aliases()
+                                        .find(new AliasId(checkedTarget.id()))
+                                        .setName(checkedName);
+                        }
+                        return describe(model, checkedTarget);
+                    }));
             succeeded = true;
             summary = descriptor.name();
             lifecycleEvents.on(
@@ -191,8 +200,8 @@ public final class RuntimeModelObjectService implements ModelObjectService {
         boolean succeeded = false;
         String summary = null;
         try {
-            final ModelObjectDescriptor descriptor = translate(
-                    "Reparent model object", () -> reparent(activeModel(), checkedTarget, checkedParent, index));
+            final ModelObjectDescriptor descriptor = lifecycleEvents.runWithinActiveScope(() -> translate(
+                    "Reparent model object", () -> reparent(activeModel(), checkedTarget, checkedParent, index)));
             succeeded = true;
             summary = descriptor.name();
             lifecycleEvents.on(
@@ -245,12 +254,13 @@ public final class RuntimeModelObjectService implements ModelObjectService {
         Optional<ModelObjectReference> settledParent = checked.parent();
         String summary = null;
         try {
-            final ModelObjectDescriptor descriptor = translate("Create model object", () -> {
-                if (createProvider != null) {
-                    createProvider.requireCreateSupported(checked);
-                }
-                return create(activeModel(), checked);
-            });
+            final ModelObjectDescriptor descriptor = lifecycleEvents.runWithinActiveScope(() -> translate(
+                    "Create model object", () -> {
+                        if (createProvider != null) {
+                            createProvider.requireCreateSupported(checked);
+                        }
+                        return create(activeModel(), checked);
+                    }));
             succeeded = true;
             createdRef = Optional.of(descriptor.reference());
             settledParent = descriptor.parent();
@@ -299,7 +309,7 @@ public final class RuntimeModelObjectService implements ModelObjectService {
         boolean succeeded = false;
         String summary = null;
         try {
-            translate("Delete model object", () -> {
+            lifecycleEvents.runWithinActiveScope(() -> translate("Delete model object", () -> {
                 final CubismModel model = activeModel();
                 if (checkedPolicy == ModelObjectDeletePolicy.REFLECT_TO_CHILDREN) {
                     switch (checkedTarget.kind()) {
@@ -353,7 +363,7 @@ public final class RuntimeModelObjectService implements ModelObjectService {
                     }
                 }
                 return null;
-            });
+            }));
             succeeded = true;
             lifecycleEvents.on(
                     operation, checkedTarget.kind(), targetOpt, Optional.empty(), policyOpt, Optional.empty());

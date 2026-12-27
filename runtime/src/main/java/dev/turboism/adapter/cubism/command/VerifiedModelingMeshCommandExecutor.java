@@ -1,6 +1,7 @@
 package dev.turboism.adapter.cubism.command;
 
 import dev.turboism.adapter.cubism.command.VerifiedTypedEditorCommandOperations.Aliases;
+import dev.turboism.adapter.cubism.mesh.MeshEditLifecycleEvents;
 import dev.turboism.mapping.verification.EditorCommandModelingVerificationManifest;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import dev.turboism.sdk.cubism.command.EditorChangeAllMeshDrawOrderRequest;
@@ -11,6 +12,7 @@ import dev.turboism.sdk.cubism.command.EditorGenerateMeshInModelingModeRequest;
 import dev.turboism.sdk.cubism.command.EditorParameterizedCommand;
 import dev.turboism.sdk.cubism.command.EditorParameterizedRequest;
 import dev.turboism.sdk.cubism.command.EditorResizeArtMeshWithScaleRequest;
+import dev.turboism.sdk.cubism.event.MeshEditLifecycleEvent;
 import java.lang.reflect.Field;
 import java.lang.reflect.Proxy;
 import java.nio.file.Path;
@@ -18,7 +20,9 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
+import java.util.function.Supplier;
 
 /**
  * Domain-scoped executor for modeling ArtMesh scaling, mesh generation, and draw-order commands.
@@ -41,11 +45,21 @@ final class VerifiedModelingMeshCommandExecutor implements VerifiedParameterized
 
     private final VerifiedCommandSupport support;
     private final VerifiedMemberResolver modelingCommandResolver;
+    private volatile MeshEditLifecycleEvents meshEditLifecycleEvents = new MeshEditLifecycleEvents();
 
     VerifiedModelingMeshCommandExecutor(
             final VerifiedCommandSupport support, final VerifiedMemberResolver modelingCommandResolver) {
         this.support = Objects.requireNonNull(support, "support");
         this.modelingCommandResolver = modelingCommandResolver;
+    }
+
+    /**
+     * Binds the session-owned {@link MeshEditLifecycleEvents} publisher used for mesh commands.
+     *
+     * @param events the session mesh-edit lifecycle publisher
+     */
+    void bindMeshEditLifecycleEvents(final MeshEditLifecycleEvents events) {
+        this.meshEditLifecycleEvents = Objects.requireNonNull(events, "events");
     }
 
     @Override
@@ -60,29 +74,65 @@ final class VerifiedModelingMeshCommandExecutor implements VerifiedParameterized
             return gate;
         }
         return switch (request.command()) {
-            case RESIZE_ARTMESH_WITH_SCALE -> resizeArtMeshWithScale((EditorResizeArtMeshWithScaleRequest) request);
+            case RESIZE_ARTMESH_WITH_SCALE ->
+                executeWithMeshLifecycle(
+                        MeshEditLifecycleEvent.Operation.RESIZE_WITH_SCALE,
+                        request.commandId(),
+                        () -> resizeArtMeshWithScale((EditorResizeArtMeshWithScaleRequest) request));
             case GENERATE_MESH_IN_MODELING_MODE ->
-                generateMesh(
+                executeWithMeshLifecycle(
+                        MeshEditLifecycleEvent.Operation.GENERATE_MESH,
                         request.commandId(),
-                        ((EditorGenerateMeshInModelingModeRequest) request).outerDensity(),
-                        ((EditorGenerateMeshInModelingModeRequest) request).innerDensity(),
-                        ((EditorGenerateMeshInModelingModeRequest) request).margin(),
-                        false,
-                        "Generate Mesh");
+                        () -> generateMesh(
+                                request.commandId(),
+                                ((EditorGenerateMeshInModelingModeRequest) request).outerDensity(),
+                                ((EditorGenerateMeshInModelingModeRequest) request).innerDensity(),
+                                ((EditorGenerateMeshInModelingModeRequest) request).margin(),
+                                false,
+                                "Generate Mesh"));
             case GENERATE_MESH_IN_MESH_EDITOR_MODE ->
-                generateMesh(
+                executeWithMeshLifecycle(
+                        MeshEditLifecycleEvent.Operation.GENERATE_MESH,
                         request.commandId(),
-                        ((EditorGenerateMeshInMeshEditorModeRequest) request).outerDensity(),
-                        ((EditorGenerateMeshInMeshEditorModeRequest) request).innerDensity(),
-                        ((EditorGenerateMeshInMeshEditorModeRequest) request).margin(),
-                        true,
-                        "Generate Mesh (Mesh Editor)");
+                        () -> generateMesh(
+                                request.commandId(),
+                                ((EditorGenerateMeshInMeshEditorModeRequest) request).outerDensity(),
+                                ((EditorGenerateMeshInMeshEditorModeRequest) request).innerDensity(),
+                                ((EditorGenerateMeshInMeshEditorModeRequest) request).margin(),
+                                true,
+                                "Generate Mesh (Mesh Editor)"));
             case CHANGE_MESH_DRAW_ORDER ->
                 changeDrawOrder(request.commandId(), ((EditorChangeMeshDrawOrderRequest) request).drawOrder(), false);
             case CHANGE_ALL_MESH_DRAW_ORDER ->
                 changeDrawOrder(request.commandId(), ((EditorChangeAllMeshDrawOrderRequest) request).drawOrder(), true);
             default -> new EditorCommandResult(EditorCommandResult.Status.UNAVAILABLE, request.commandId());
         };
+    }
+
+    private EditorCommandResult executeWithMeshLifecycle(
+            final MeshEditLifecycleEvent.Operation operation,
+            final String commandId,
+            final Supplier<EditorCommandResult> action) {
+        final MeshEditLifecycleEvents events = this.meshEditLifecycleEvents;
+        if (events == null || events.isActiveOnCurrentThread()) {
+            return action.get();
+        }
+        final Optional<String> vetoReason = events.veto(operation, 1);
+        if (vetoReason.isPresent()) {
+            return new EditorCommandResult(EditorCommandResult.Status.REJECTED, commandId);
+        }
+        events.before(operation, 1);
+        boolean succeeded = false;
+        try {
+            final EditorCommandResult result = events.runWithinActiveScope(action);
+            succeeded = result != null && result.executed();
+            if (succeeded) {
+                events.on(operation, 1, false);
+            }
+            return result;
+        } finally {
+            events.after(operation, 1, succeeded, false);
+        }
     }
 
     private EditorCommandResult resizeArtMeshWithScale(final EditorResizeArtMeshWithScaleRequest request) {

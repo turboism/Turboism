@@ -56,7 +56,9 @@ public sealed interface PsdTextureReplaceLifecycleEvent extends TurboismEvent
     /** The PSD texture replacement operation identity. */
     enum Operation {
         /** Replacing a model raw image with a staged PSD document. */
-        REPLACE_WITH_STAGED_PSD
+        REPLACE_WITH_STAGED_PSD,
+        /** Replacing one or more model raw images via PSD re-import. */
+        REIMPORT_PSD_REPLACE_RAW_IMAGES
     }
 
     /**
