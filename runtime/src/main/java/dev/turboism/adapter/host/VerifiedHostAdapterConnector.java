@@ -1258,14 +1258,25 @@ final class VerifiedHostAdapterConnector implements HostAdapterConnector {
                                             dev.turboism.sdk.cubism.id.ArtMeshId,
                                             dev.turboism.sdk.cubism.model.AutoDeformerSlot>,
                                     dev.turboism.sdk.cubism.model.AutoCreateDeformersResult>
-                            autoDeformerCreator = modelAccess instanceof EditorBackedCubismModelAccess
-                                    ? assignments ->
-                                            modelAccess.active().deformers().autoCreate(assignments)
-                                    : null;
+                            autoDeformerCreator = modelAccess == null
+                                    ? null
+                                    : assignments -> {
+                                        if (!modelAccess.isAvailable()) {
+                                            throw new UnsupportedOperationException(
+                                                    "Cubism model access is unavailable");
+                                        }
+                                        return modelAccess.active().deformers().autoCreate(assignments);
+                                    };
                     final java.util.function.Consumer<dev.turboism.sdk.cubism.model.AutoYure.BindingSpec>
-                            autoYureApplier = modelAccess instanceof EditorBackedCubismModelAccess
-                                    ? binding -> modelAccess.active().autoYure().applyBinding(binding)
-                                    : null;
+                            autoYureApplier = modelAccess == null
+                                    ? null
+                                    : binding -> {
+                                        if (!modelAccess.isAvailable()) {
+                                            throw new UnsupportedOperationException(
+                                                    "Cubism model access is unavailable");
+                                        }
+                                        modelAccess.active().autoYure().applyBinding(binding);
+                                    };
                     return new dev.turboism.adapter.cubism.command.VerifiedEditorCommandAdapter(
                             topMenu == null ? null : topMenu.resolver(),
                             resolver,
