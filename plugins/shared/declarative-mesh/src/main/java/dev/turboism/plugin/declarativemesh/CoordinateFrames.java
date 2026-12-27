@@ -161,49 +161,93 @@ public final class CoordinateFrames {
         return new CroppedAlphaContext(frames, cropArgb, alphaMask);
     }
 
-    /** Returns the full source texture raster width in pixels. */
+    /**
+     * Returns the full source texture raster width in pixels.
+     *
+     * @return texture raster width in pixels
+     */
     public int rasterWidth() {
         return rasterWidth;
     }
 
-    /** Returns the full source texture raster height in pixels. */
+    /**
+     * Returns the full source texture raster height in pixels.
+     *
+     * @return texture raster height in pixels
+     */
     public int rasterHeight() {
         return rasterHeight;
     }
 
-    /** Returns the Level 1 padded crop rectangle in source raster pixel coordinates. */
+    /**
+     * Returns the Level 1 padded crop rectangle in source raster pixel coordinates.
+     *
+     * @return padded crop rectangle
+     */
     public CropRect cropRect() {
         return cropRect;
     }
 
-    /** Returns the tight non-zero alpha bounding rectangle in source raster pixel coordinates. */
+    /**
+     * Returns the tight non-zero alpha bounding rectangle in source raster pixel coordinates.
+     *
+     * @return tight opaque bounding rectangle
+     */
     public CropRect tightAlphaRect() {
         return tightAlphaRect;
     }
 
-    /** Returns the determinant of the linear pixel-to-model mapping for winding parity detection. */
+    /**
+     * Returns the determinant of the linear pixel-to-model mapping for winding parity detection.
+     *
+     * @return signed 2x2 determinant of the pixel-to-model linear transform
+     */
     public double pixelToModelDeterminant() {
         return pixelToModelDeterminant;
     }
 
-    /** Projects a Level 1 Crop UV coordinate {@code (u, v) in [0, 1]^2} to Level 3 raster pixel space. */
+    /**
+     * Projects a Level 1 Crop UV coordinate {@code (u, v) in [0, 1]^2} to Level 3 raster pixel space.
+     *
+     * @param u horizontal normalized crop coordinate
+     * @param v vertical normalized crop coordinate
+     * @return corresponding point in source raster pixel coordinates
+     */
     public Point2 cropUvToRasterPixel(final double u, final double v) {
         final double px = cropRect.x() + u * cropRect.width();
         final double py = cropRect.y() + v * cropRect.height();
         return new Point2((float) px, (float) py);
     }
 
-    /** Projects a Level 1 Crop UV coordinate to crop-local pixel coordinates {@code [0, cropW] x [0, cropH]}. */
+    /**
+     * Projects a Level 1 Crop UV coordinate to crop-local pixel coordinates {@code [0, cropW] x [0, cropH]}.
+     *
+     * @param u horizontal normalized crop coordinate
+     * @param v vertical normalized crop coordinate
+     * @return corresponding point in crop-local pixel coordinates
+     */
     public Point2 cropUvToCropLocal(final double u, final double v) {
         return new Point2((float) (u * cropRect.width()), (float) (v * cropRect.height()));
     }
 
-    /** Projects a crop-local pixel coordinate to Level 1 Crop UV space {@code [0, 1]^2}. */
+    /**
+     * Projects a crop-local pixel coordinate to Level 1 Crop UV space {@code [0, 1]^2}.
+     *
+     * @param localX horizontal crop-local pixel coordinate
+     * @param localY vertical crop-local pixel coordinate
+     * @return corresponding point in normalized Crop UV coordinates
+     */
     public Point2 cropLocalToCropUv(final double localX, final double localY) {
         return new Point2((float) (localX / cropRect.width()), (float) (localY / cropRect.height()));
     }
 
-    /** Projects a crop-local pixel coordinate to Level 3 source raster pixel space. */
+    /**
+     * Projects a crop-local pixel coordinate to Level 3 source raster pixel space.
+     *
+     * @param localX horizontal crop-local pixel coordinate
+     * @param localY vertical crop-local pixel coordinate
+     * @return corresponding point in source raster pixel coordinates
+     */
     public Point2 cropLocalToRasterPixel(final double localX, final double localY) {
         return new Point2((float) (cropRect.x() + localX), (float) (cropRect.y() + localY));
     }
@@ -211,6 +255,10 @@ public final class CoordinateFrames {
     /**
      * Projects a Level 3 source raster pixel coordinate to Level 4 normalized texture UV, clamped
      * safely to the valid raster boundary.
+     *
+     * @param rasterX horizontal source raster pixel coordinate
+     * @param rasterY vertical source raster pixel coordinate
+     * @return clamped normalized texture UV coordinate in {@code [0, 1]^2}
      */
     public Point2 rasterPixelToUv(final double rasterX, final double rasterY) {
         final double clampedX = Math.max(0.0, Math.min(rasterWidth, rasterX));
@@ -220,7 +268,13 @@ public final class CoordinateFrames {
                 Math.max(UV_MIN, Math.min(UV_MAX, raw.y())));
     }
 
-    /** Projects a Level 4 texture UV coordinate to Cubism model/canvas position space. */
+    /**
+     * Projects a Level 4 texture UV coordinate to Cubism model/canvas position space.
+     *
+     * @param u horizontal normalized texture UV coordinate
+     * @param v vertical normalized texture UV coordinate
+     * @return corresponding position in Cubism model space
+     */
     public Point2 uvToModelPosition(final double u, final double v) {
         return uvToModel.map(u, v);
     }
@@ -250,7 +304,13 @@ public final class CoordinateFrames {
         return new ArtMeshGeometry(positions, uvs, oriented);
     }
 
-    /** Maps a Level 4 texture UV to source raster pixel coordinates. */
+    /**
+     * Maps a Level 4 texture UV to source raster pixel coordinates.
+     *
+     * @param u horizontal normalized texture UV coordinate
+     * @param v vertical normalized texture UV coordinate
+     * @return corresponding point in source raster pixel coordinates
+     */
     public Point2 uvToRasterPixel(final double u, final double v) {
         return uvToRasterPixel.map(u, v);
     }
@@ -385,51 +445,109 @@ public final class CoordinateFrames {
         return Math.max(min, Math.min(max, value));
     }
 
-    /** Integer pixel crop rectangle in source raster coordinates. */
+    /**
+     * Integer pixel crop rectangle in source raster coordinates.
+     *
+     * @param x inclusive left x coordinate in source raster pixels
+     * @param y inclusive top y coordinate in source raster pixels
+     * @param width rectangle width in pixels
+     * @param height rectangle height in pixels
+     */
     public record CropRect(int x, int y, int width, int height) {
-        /** Returns the exclusive right x coordinate. */
+        /**
+         * Returns the exclusive right x coordinate.
+         *
+         * @return {@code x + width}
+         */
         public int right() {
             return x + width;
         }
 
-        /** Returns the exclusive bottom y coordinate. */
+        /**
+         * Returns the exclusive bottom y coordinate.
+         *
+         * @return {@code y + height}
+         */
         public int bottom() {
             return y + height;
         }
 
-        /** Returns the width-to-height aspect ratio. */
+        /**
+         * Returns the width-to-height aspect ratio.
+         *
+         * @return {@code (double) width / height}
+         */
         public double aspectRatio() {
             return (double) width / height;
         }
     }
 
-    /** Isolated cropped ARGB raster, alpha mask, and four-level coordinate chain for one ArtMesh. */
+    /**
+     * Isolated cropped ARGB raster, alpha mask, and four-level coordinate chain for one ArtMesh.
+     *
+     * @param frames four-level coordinate transform chain for the cropped region
+     * @param cropArgb row-major ARGB pixels within {@code frames.cropRect()}
+     * @param alphaMask row-major boolean opacity mask within {@code frames.cropRect()}
+     */
     public record CroppedAlphaContext(CoordinateFrames frames, int[] cropArgb, boolean[] alphaMask) {
-        /** Returns the crop width in pixels. */
+        /**
+         * Returns the crop width in pixels.
+         *
+         * @return crop width in pixels
+         */
         public int width() {
             return frames.cropRect().width();
         }
 
-        /** Returns the crop height in pixels. */
+        /**
+         * Returns the crop height in pixels.
+         *
+         * @return crop height in pixels
+         */
         public int height() {
             return frames.cropRect().height();
         }
     }
 
-    /** Immutable 2D affine matrix in row-major order. */
+    /**
+     * Immutable 2D affine matrix in row-major order.
+     *
+     * @param m00 scale-x matrix element
+     * @param m01 shear-x matrix element
+     * @param m02 translation-x matrix element
+     * @param m10 shear-y matrix element
+     * @param m11 scale-y matrix element
+     * @param m12 translation-y matrix element
+     */
     public record Affine2x3(double m00, double m01, double m02, double m10, double m11, double m12) {
 
-        /** Applies this affine transform to {@code (x, y)}. */
+        /**
+         * Applies this affine transform to {@code (x, y)}.
+         *
+         * @param x input x coordinate
+         * @param y input y coordinate
+         * @return transformed 2D point
+         */
         public Point2 map(final double x, final double y) {
             return new Point2((float) (m00 * x + m01 * y + m02), (float) (m10 * x + m11 * y + m12));
         }
 
-        /** Returns the linear 2x2 determinant. */
+        /**
+         * Returns the linear 2x2 determinant.
+         *
+         * @return {@code m00 * m11 - m01 * m10}
+         */
         public double determinant() {
             return m00 * m11 - m01 * m10;
         }
 
-        /** Inverts this affine transform, falling back to normalized raster scaling if singular. */
+        /**
+         * Inverts this affine transform, falling back to normalized raster scaling if singular.
+         *
+         * @param fallbackWidth raster width used to build a fallback reciprocal scale when singular
+         * @param fallbackHeight raster height used to build a fallback reciprocal scale when singular
+         * @return inverse affine transform, or fallback scaling transform if singular
+         */
         public Affine2x3 invertOrFallback(final int fallbackWidth, final int fallbackHeight) {
             final double det = determinant();
             if (!(Math.abs(det) > SINGULAR_DETERMINANT)) {
@@ -444,7 +562,13 @@ public final class CoordinateFrames {
             return new Affine2x3(i00, i01, i02, i10, i11, i12);
         }
 
-        /** Composes {@code outer(inner(p))}. */
+        /**
+         * Composes {@code outer(inner(p))}.
+         *
+         * @param outer transform applied second
+         * @param inner transform applied first
+         * @return composed 2D affine transform
+         */
         public static Affine2x3 compose(final Affine2x3 outer, final Affine2x3 inner) {
             return new Affine2x3(
                     outer.m00 * inner.m00 + outer.m01 * inner.m10,

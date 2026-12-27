@@ -39,7 +39,11 @@ public final class DeclarativeMeshEngine {
             QualityReport quality,
             DeclarativeMeshRecipe recipe) {
 
-        /** Reports whether every manifold quality gate passed and the geometry is safe to commit. */
+        /**
+         * Reports whether every manifold quality gate passed and the geometry is safe to commit.
+         *
+         * @return {@code true} when {@link #quality()} reports zero violations
+         */
         public boolean isWritable() {
             return quality.passed();
         }
