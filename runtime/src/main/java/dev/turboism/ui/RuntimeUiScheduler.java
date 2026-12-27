@@ -20,6 +20,7 @@ import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.ThreadFactory;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.function.Supplier;
 import javax.swing.SwingUtilities;
 
 /**
@@ -76,6 +77,25 @@ public final class RuntimeUiScheduler implements UiScheduler, AutoCloseable {
             cancelled.set(true);
             scheduled.cancel(false);
         };
+    }
+
+    /**
+     * Runs {@code work} synchronously on the EDT through {@link EdtDispatch#call}, bounding how
+     * long the caller waits for the EDT to start the task. Runs inline on the EDT; when called off
+     * the EDT, acceptance timeout or caller interrupt abandons the queued task without executing
+     * it.
+     */
+    @Override
+    public <T> T callOnUiThread(final Supplier<T> work, final Duration timeout) {
+        Objects.requireNonNull(work, "work");
+        Objects.requireNonNull(timeout, "timeout");
+        if (timeout.isZero() || timeout.isNegative()) {
+            throw new IllegalArgumentException("timeout must be positive");
+        }
+        if (closed.get()) {
+            throw new IllegalStateException("UI_SCHEDULER_CLOSED");
+        }
+        return EdtDispatch.call(pluginId + " ui call", timeout, work::get);
     }
 
     /**

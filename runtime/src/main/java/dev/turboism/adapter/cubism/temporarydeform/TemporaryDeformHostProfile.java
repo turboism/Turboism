@@ -34,7 +34,8 @@ public record TemporaryDeformHostProfile(
         String shiftMethodName,
         String ctrlMethodName,
         String hitRadiusMethodName,
-        boolean hasHandlerTypeMethod) {
+        boolean hasHandlerTypeMethod,
+        String bezierCacheKeyClassName) {
 
     private static final String TABLE = "temporary-deform";
 
@@ -53,6 +54,7 @@ public record TemporaryDeformHostProfile(
     private static final String CTRL = "ctrlMethodName";
     private static final String HIT_RADIUS = "hitRadiusMethodName";
     private static final String HAS_HANDLER_TYPE = "hasHandlerTypeMethod";
+    private static final String BEZIER_CACHE_KEY_INTERNAL_NAME = "bezierCacheKeyInternalName";
 
     /** Hover-cursor accessor every reviewed generation declares under this name. */
     private static final String HOVER_CURSOR_METHOD = hostSymbol("hoverCursorMethod");
@@ -77,6 +79,7 @@ public record TemporaryDeformHostProfile(
         Objects.requireNonNull(shiftMethodName, "shiftMethodName");
         Objects.requireNonNull(ctrlMethodName, "ctrlMethodName");
         Objects.requireNonNull(hitRadiusMethodName, "hitRadiusMethodName");
+        Objects.requireNonNull(bezierCacheKeyClassName, "bezierCacheKeyClassName");
     }
 
     /** Returns the verified host profile for an exact Cubism Editor version, if supported. */
@@ -119,7 +122,9 @@ public record TemporaryDeformHostProfile(
                 TargetClassTable.value(TABLE, version, SHIFT),
                 TargetClassTable.value(TABLE, version, CTRL),
                 TargetClassTable.value(TABLE, version, HIT_RADIUS),
-                TargetClassTable.flag(TABLE, version, HAS_HANDLER_TYPE));
+                TargetClassTable.flag(TABLE, version, HAS_HANDLER_TYPE),
+                TargetClassTable.value(TABLE, version, BEZIER_CACHE_KEY_INTERNAL_NAME)
+                        .replace('/', '.'));
         final Set<String> declared = profile.targetClassNames();
         final Set<String> named = Set.of(profile.managerInternalName(), profile.toolDetailInternalName());
         if (!declared.equals(named)) {

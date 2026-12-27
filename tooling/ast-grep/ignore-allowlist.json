@@ -1,0 +1,84 @@
+{
+  "schemaVersion": 1,
+  "entries": [ {
+    "file": "bootstrap/src/main/java/dev/turboism/bootstrap/VerifiedPerformanceProbeInstaller.java",
+    "rule": "no-sleep-polling-loop",
+    "count": 1,
+    "rationale": "deadline-bounded probe target admission wait"
+  }, {
+    "file": "plugins/acp/src/main/java/dev/turboism/plugin/acp/AcpMotion.java",
+    "rule": "no-repeating-swing-timer",
+    "count": 1,
+    "rationale": "UI motion frame interpolation timer"
+  }, {
+    "file": "plugins/acp/src/main/java/dev/turboism/plugin/acp/TaskbarAttention.java",
+    "rule": "no-repeating-swing-timer",
+    "count": 1,
+    "rationale": "taskbar attention flash interval animation"
+  }, {
+    "file": "runtime/src/main/java/dev/turboism/adapter/cubism/optimization/modelopen/DirectTextureUploadBridge.java",
+    "rule": "no-sleep-polling-loop",
+    "count": 1,
+    "rationale": "deadline-bounded GL upload idle wait"
+  }, {
+    "file": "runtime/src/main/java/dev/turboism/adapter/cubism/service/log/CubismLogServiceHost.java",
+    "rule": "no-fixed-delay-polling",
+    "count": 1,
+    "rationale": "coalesced batch-flush delay for log event bursts"
+  }, {
+    "file": "runtime/src/main/java/dev/turboism/adapter/cubism/warpalt/ArtMeshMirrorAxisStore.java",
+    "rule": "no-sleep-polling-loop",
+    "count": 1,
+    "rationale": "deadline-bounded mirror axis persistence flush wait"
+  }, {
+    "file": "runtime/src/main/java/dev/turboism/core/event/EventOwnerGenerations.java",
+    "rule": "no-sleep-polling-loop",
+    "count": 1,
+    "rationale": "deadline-bounded quiescence wait"
+  }, {
+    "file": "runtime/src/main/java/dev/turboism/core/runtime/work/PluginLongLane.java",
+    "rule": "no-fixed-delay-polling",
+    "count": 1,
+    "rationale": "long-running plugin lane stall watchdog monitor"
+  }, {
+    "file": "runtime/src/main/java/dev/turboism/exportsettings/RuntimeExportSettingsContributionRegistry.java",
+    "rule": "no-sleep-polling-loop",
+    "count": 1,
+    "rationale": "deadline-bounded callback drain wait on close"
+  }, {
+    "file": "runtime/src/main/java/dev/turboism/kernel/KernelLog.java",
+    "rule": "no-sleep-polling-loop",
+    "count": 2,
+    "rationale": "bounded log writer idle wait; deadline-bounded log drain wait"
+  }, {
+    "file": "runtime/src/main/java/dev/turboism/performance/RuntimePerformanceProbeService.java",
+    "rule": "no-fixed-delay-polling",
+    "count": 1,
+    "rationale": "user-enabled performance probe frame-rate sampling"
+  }, {
+    "file": "runtime/src/main/java/dev/turboism/task/RuntimeTaskCompletionDispatcher.java",
+    "rule": "no-fixed-delay-polling",
+    "count": 1,
+    "rationale": "bounded retry schedule for task completion backpressure"
+  }, {
+    "file": "runtime/src/main/java/dev/turboism/ui/RuntimeUiScheduler.java",
+    "rule": "no-sleep-polling-loop",
+    "count": 1,
+    "rationale": "slow-EDT watchdog diagnostic wait"
+  }, {
+    "file": "runtime/src/main/java/dev/turboism/update/FrameworkUpdateHealth.java",
+    "rule": "no-sleep-polling-loop",
+    "count": 1,
+    "rationale": "bounded local update lock acquisition retry"
+  }, {
+    "file": "runtime/src/main/java/dev/turboism/update/FrameworkUpdateHelper.java",
+    "rule": "no-sleep-polling-loop",
+    "count": 1,
+    "rationale": "bounded wait for parent process exit during self-update"
+  }, {
+    "file": "sdk/src/main/java/dev/turboism/sdk/cubism/CubismPlugin.java",
+    "rule": "core-no-class-suppress-warnings",
+    "count": 1,
+    "rationale": "extends-clause deprecation cannot be narrowed"
+  } ]
+}

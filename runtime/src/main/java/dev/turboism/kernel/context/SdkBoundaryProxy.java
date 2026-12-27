@@ -7,6 +7,7 @@ import dev.turboism.permissions.SdkBoundaryProxyHandle;
 import dev.turboism.permissions.ServiceGate;
 import dev.turboism.permissions.ServiceGateInstaller;
 import dev.turboism.sdk.CubismEditor;
+import dev.turboism.sdk.cubism.CubismFacade;
 import dev.turboism.sdk.event.EventBus;
 import dev.turboism.sdk.plugin.PluginContext;
 import dev.turboism.sdk.plugin.PluginService;
@@ -491,6 +492,14 @@ public final class SdkBoundaryProxy {
                         && "eventBus".equals(method.getName())
                         && result instanceof EventBus eventBus) {
                     result = narrowing.narrowEventBus(eventBus);
+                }
+                if (narrowing != null
+                        && dispatch.pluginContextNoArg
+                        && "cubism".equals(method.getName())
+                        && result instanceof CubismFacade cubismFacade) {
+                    final Object unwrappedCubism = unwrap(cubismFacade);
+                    result = narrowing.narrowCubismFacade(
+                            unwrappedCubism instanceof CubismFacade rawCubism ? rawCubism : cubismFacade);
                 }
                 return wrapInvocationResult(dispatch, method, arguments, result);
             } finally {

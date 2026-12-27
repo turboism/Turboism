@@ -24,6 +24,7 @@
       "ctrlMethodName": "aC",
       "hitRadiusMethodName": "aP",
       "hasHandlerTypeMethod": "true",
+      "bezierCacheKeyInternalName": "com/live2d/cubism/doc/model/extension/warpBezier/d",
       "switchDescriptor": "(Lcom/live2d/cubism/view/context/temporaryHandler/TemporaryHandlerType;Lcom/live2d/cubism/view/context/actionManager/aG;)V",
       "toolDetailInitDescriptor": "(Lcom/live2d/cubism/pack/CECompletePack;)V",
       "toolDetailRefreshDescriptor": "(Lcom/live2d/cubism/view/context/CEViewContext_ModelingView;)V"
@@ -43,9 +44,10 @@
         "ctrlMethodName": "az",
         "hitRadiusMethodName": "aM",
         "hasHandlerTypeMethod": "false",
+        "bezierCacheKeyInternalName": "com/live2d/cubism/doc/model/extension/warpBezier/a",
         "switchDescriptor": "(Lcom/live2d/cubism/view/context/temporaryHandler/TemporaryHandlerManager$Type;Lcom/live2d/cubism/view/context/actionManager/aG;)V"
       },
-      "5.1.00..5.1.03": {
+      "5.1.00..5.1.01": {
         "managerInternalName": "com/live2d/cubism/view/context/temporaryHandler/TemporaryHandlerManager",
         "snapshotInternalName": "ad",
         "enumInternalName": "com/live2d/cubism/view/context/temporaryHandler/TemporaryHandlerManager$Type",
@@ -59,6 +61,24 @@
         "ctrlMethodName": "az",
         "hitRadiusMethodName": "aM",
         "hasHandlerTypeMethod": "false",
+        "bezierCacheKeyInternalName": "com/live2d/cubism/doc/model/extension/warpBezier/a",
+        "switchDescriptor": "(Lcom/live2d/cubism/view/context/temporaryHandler/TemporaryHandlerManager$Type;Lcom/live2d/cubism/view/context/actionManager/aG;)V"
+      },
+      "5.1.02..5.1.03": {
+        "managerInternalName": "com/live2d/cubism/view/context/temporaryHandler/TemporaryHandlerManager",
+        "snapshotInternalName": "ad",
+        "enumInternalName": "com/live2d/cubism/view/context/temporaryHandler/TemporaryHandlerManager$Type",
+        "toolDetailInternalName": "af",
+        "lockMethodName": "c",
+        "unlockMethodName": "d",
+        "pointShaderClassName": "com.live2d.cubism.setting.eb",
+        "pointShaderMethodName": "j",
+        "cursorClassName": "com.live2d.cubism.setting.P",
+        "shiftMethodName": "aB",
+        "ctrlMethodName": "az",
+        "hitRadiusMethodName": "aM",
+        "hasHandlerTypeMethod": "false",
+        "bezierCacheKeyInternalName": "com/live2d/cubism/doc/model/extension/warpBezier/c",
         "switchDescriptor": "(Lcom/live2d/cubism/view/context/temporaryHandler/TemporaryHandlerManager$Type;Lcom/live2d/cubism/view/context/actionManager/aG;)V"
       },
       "5.2.00..5.2.03": {
@@ -75,6 +95,7 @@
         "ctrlMethodName": "az",
         "hitRadiusMethodName": "aM",
         "hasHandlerTypeMethod": "false",
+        "bezierCacheKeyInternalName": "com/live2d/cubism/doc/model/extension/warpBezier/c",
         "switchDescriptor": "(Lcom/live2d/cubism/view/context/temporaryHandler/TemporaryHandlerManager$Type;Lcom/live2d/cubism/view/context/actionManager/aG;)V"
       },
       "5.3.00..5.3.01": {
