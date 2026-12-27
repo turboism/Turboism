@@ -530,6 +530,85 @@ class VerifiedRecentPreviewPopupHostOperationsTest {
         }
     }
 
+    @Test
+    void isDarkModeDelegatesToTurboismThemeTokens() {
+        final Object lafPanel = javax.swing.UIManager.getLookAndFeelDefaults().get("Panel.background");
+        final Object previousPanel = javax.swing.UIManager.get("Panel.background");
+        final Object restorePanel = java.util.Objects.equals(previousPanel, lafPanel) ? null : previousPanel;
+        try {
+            javax.swing.UIManager.put("Panel.background", new java.awt.Color(28, 30, 34));
+            assertTrue(VerifiedRecentPreviewPopupHostOperations.isDarkMode());
+
+            javax.swing.UIManager.put("Panel.background", new java.awt.Color(246, 247, 249));
+            assertFalse(VerifiedRecentPreviewPopupHostOperations.isDarkMode());
+
+            javax.swing.UIManager.put("Panel.background", new java.awt.Color(127, 127, 127));
+            assertTrue(VerifiedRecentPreviewPopupHostOperations.isDarkMode());
+
+            javax.swing.UIManager.put("Panel.background", new java.awt.Color(128, 128, 128));
+            assertFalse(VerifiedRecentPreviewPopupHostOperations.isDarkMode());
+        } finally {
+            javax.swing.UIManager.put("Panel.background", restorePanel);
+        }
+    }
+
+    @Test
+    void isDarkModeFallsBackToLegacyDarkLookAndFeelNameHeuristic() {
+        final Object lafPanel = javax.swing.UIManager.getLookAndFeelDefaults().get("Panel.background");
+        final Object previousPanel = javax.swing.UIManager.get("Panel.background");
+        final Object restorePanel = java.util.Objects.equals(previousPanel, lafPanel) ? null : previousPanel;
+        try {
+            javax.swing.UIManager.put("Panel.background", new java.awt.Color(246, 247, 249));
+            assertTrue(VerifiedRecentPreviewPopupHostOperations.isDarkMode(new NamedLookAndFeel("ThirdParty Dark")));
+            assertTrue(VerifiedRecentPreviewPopupHostOperations.isDarkMode(new NamedLookAndFeel("Darcula")));
+            assertTrue(VerifiedRecentPreviewPopupHostOperations.isDarkMode(new NamedLookAndFeel("Darcular")));
+            assertTrue(VerifiedRecentPreviewPopupHostOperations.isDarkMode(new NamedLookAndFeel("Moonlight")));
+            assertTrue(VerifiedRecentPreviewPopupHostOperations.isDarkMode(new NamedLookAndFeel("Tokyo Night")));
+            assertFalse(VerifiedRecentPreviewPopupHostOperations.isDarkMode(new NamedLookAndFeel("ThirdParty Light")));
+            assertFalse(VerifiedRecentPreviewPopupHostOperations.isDarkMode(null));
+        } finally {
+            javax.swing.UIManager.put("Panel.background", restorePanel);
+        }
+    }
+
+    private static final class NamedLookAndFeel extends javax.swing.LookAndFeel {
+        private final String name;
+
+        private NamedLookAndFeel(final String name) {
+            this.name = name;
+        }
+
+        @Override
+        public String getName() {
+            return name;
+        }
+
+        @Override
+        public String getID() {
+            return name;
+        }
+
+        @Override
+        public String getDescription() {
+            return name;
+        }
+
+        @Override
+        public boolean isNativeLookAndFeel() {
+            return false;
+        }
+
+        @Override
+        public boolean isSupportedLookAndFeel() {
+            return true;
+        }
+
+        @Override
+        public javax.swing.UIDefaults getDefaults() {
+            return new javax.swing.UIDefaults();
+        }
+    }
+
     private static RecentPreviewRenderer renderer(final String text, final byte[] png) {
         return summary -> Optional.of(new RecentPreviewContent(
                 summary.id(), PanelView.column(PanelView.image(png, "thumb"), PanelView.text(text))));
