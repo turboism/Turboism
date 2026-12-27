@@ -23,10 +23,10 @@ final class TextureAtlasAuthoringOutlines {
      * Resolves the texture manager's drawable-uses map once per projection so per-image outline
      * reads do not repeat host handler lookups.
      */
-    static Map<?, ?> drawableUses(VerifiedMemberResolver resolver, Object manager) {
+    static Map<?, ?> drawableUses(final VerifiedMemberResolver resolver, final Object manager) {
         try {
-            Object handler = resolver.invoke("cubism.editor-model.texture-manager.handler", manager);
-            Object uses = resolver.invoke("cubism.texture-atlas.texture-manager-handler.drawable-uses", handler);
+            final Object handler = resolver.invoke("cubism.editor-model.texture-manager.handler", manager);
+            final Object uses = resolver.invoke("cubism.texture-atlas.texture-manager-handler.drawable-uses", handler);
             return uses instanceof Map<?, ?> map ? map : null;
         } catch (RuntimeException unavailable) {
             return null;
@@ -34,20 +34,45 @@ final class TextureAtlasAuthoringOutlines {
     }
 
     /** Missing selectors, unsupported drawable kinds and degenerate geometry use full image bounds. */
-    static TextureAtlasOutline read(VerifiedMemberResolver resolver, Object manager, Object image) {
+    static TextureAtlasOutline read(final VerifiedMemberResolver resolver, final Object manager, final Object image) {
         return read(resolver, drawableUses(resolver, manager), image);
     }
 
     /** Reads one image outline using a pre-resolved {@code drawable-uses} map. */
-    static TextureAtlasOutline read(VerifiedMemberResolver resolver, Map<?, ?> drawableUses, Object image) {
+    static TextureAtlasOutline read(
+            final VerifiedMemberResolver resolver, final Map<?, ?> drawableUses, final Object image) {
         try {
-            int width = ((Number) resolver.invoke("cubism.texture-atlas.image.width", image)).intValue();
-            int height = ((Number) resolver.invoke("cubism.texture-atlas.image.height", image)).intValue();
-            OutlineInputs inputs = inspect(resolver, drawableUses, image, width, height);
-            return inputs == null ? null : extract(inputs);
+            final int width = ((Number) resolver.invoke("cubism.texture-atlas.image.width", image)).intValue();
+            final int height = ((Number) resolver.invoke("cubism.texture-atlas.image.height", image)).intValue();
+            return read(resolver, drawableUses, image, width, height, true);
         } catch (RuntimeException unavailable) {
             return null;
         }
+    }
+
+    /**
+     * Reads the authoring outline for one image using a pre-resolved drawable-use map and
+     * pre-read image dimensions.
+     */
+    static TextureAtlasOutline read(
+            final VerifiedMemberResolver resolver,
+            final Map<?, ?> drawableUses,
+            final Object image,
+            final int width,
+            final int height) {
+        return read(resolver, drawableUses, image, width, height, true);
+    }
+
+    /** Package-private entry point allowing tests to compare fast half-edge extraction against Area CSG. */
+    static TextureAtlasOutline read(
+            final VerifiedMemberResolver resolver,
+            final Map<?, ?> drawableUses,
+            final Object image,
+            final int width,
+            final int height,
+            final boolean useFastPath) {
+        final OutlineInputs inputs = inspect(resolver, drawableUses, image, width, height);
+        return inputs == null ? null : extract(inputs, useFastPath);
     }
 
     /**
@@ -55,21 +80,41 @@ final class TextureAtlasAuthoringOutlines {
      * a single pass over its referencing ArtMesh sources.
      */
     static OutlineInputs inspect(
-            VerifiedMemberResolver resolver, Map<?, ?> drawableUses, Object image, int width, int height) {
+            final VerifiedMemberResolver resolver,
+            final Map<?, ?> drawableUses,
+            final Object image,
+            final int width,
+            final int height) {
         if (drawableUses == null || width <= 0 || height <= 0) return null;
         try {
-            Object guid = resolver.invoke("cubism.texture-atlas.image.guid", image);
+            final Object guid = resolver.invoke("cubism.texture-atlas.image.guid", image);
+            return inspectWithGuid(resolver, drawableUses, image, guid, width, height);
+        } catch (RuntimeException unavailable) {
+            return null;
+        }
+    }
+
+    /** Overload avoiding a repeat {@code image.guid} lookup when the caller already resolved it. */
+    static OutlineInputs inspectWithGuid(
+            final VerifiedMemberResolver resolver,
+            final Map<?, ?> drawableUses,
+            final Object image,
+            final Object guid,
+            final int width,
+            final int height) {
+        if (drawableUses == null || width <= 0 || height <= 0) return null;
+        try {
             if (!(drawableUses.get(guid) instanceof Iterable<?> sources)) return null;
-            Object raw = resolver.invoke("cubism.texture-atlas.image.local-to-canvas", image);
+            final Object raw = resolver.invoke("cubism.texture-atlas.image.local-to-canvas", image);
             if (!(raw instanceof AffineTransform transform)) return null;
-            double[] matrix = new double[6];
+            final double[] matrix = new double[6];
             transform.getMatrix(matrix);
-            long m0 = Double.doubleToLongBits(matrix[0]);
-            long m1 = Double.doubleToLongBits(matrix[1]);
-            long m2 = Double.doubleToLongBits(matrix[2]);
-            long m3 = Double.doubleToLongBits(matrix[3]);
-            long m4 = Double.doubleToLongBits(matrix[4]);
-            long m5 = Double.doubleToLongBits(matrix[5]);
+            final long m0 = Double.doubleToLongBits(matrix[0]);
+            final long m1 = Double.doubleToLongBits(matrix[1]);
+            final long m2 = Double.doubleToLongBits(matrix[2]);
+            final long m3 = Double.doubleToLongBits(matrix[3]);
+            final long m4 = Double.doubleToLongBits(matrix[4]);
+            final long m5 = Double.doubleToLongBits(matrix[5]);
 
             long hashA = mixA(HASH_SEED_A, width);
             hashA = mixA(hashA, height);
@@ -92,11 +137,11 @@ final class TextureAtlasAuthoringOutlines {
             int sourceCount = 0;
             long totalPositions = 0L;
             long totalIndices = 0L;
-            List<MeshData> meshes = new ArrayList<>();
+            final List<MeshData> meshes = new ArrayList<>();
             for (Object source : sources) {
                 if (!resolver.isInstance("cubism.editor-model.art-mesh-source.class", source)) return null;
-                Object positions = resolver.invoke("cubism.editor-model.art-mesh-source.positions", source);
-                Object indices = resolver.invoke("cubism.editor-model.art-mesh-source.indices", source);
+                final Object positions = resolver.invoke("cubism.editor-model.art-mesh-source.positions", source);
+                final Object indices = resolver.invoke("cubism.editor-model.art-mesh-source.indices", source);
                 if (!(positions instanceof float[] xy)
                         || !(indices instanceof int[] triangles)
                         || xy.length % 2 != 0
@@ -108,20 +153,23 @@ final class TextureAtlasAuthoringOutlines {
                 hashA = mixA(hashA, xy.length);
                 hashB = mixB(hashB, sourceCount);
                 hashB = mixB(hashB, xy.length);
-                for (float value : xy) {
-                    int bits = Float.floatToRawIntBits(value);
-                    hashA = mixA(hashA, bits);
-                    hashB = mixB(hashB, bits);
+                for (int i = 0; i < xy.length; i++) {
+                    final int bits = Float.floatToRawIntBits(xy[i]);
+                    hashA = hashA * 0x9E3779B97F4A7C15L + bits;
+                    hashB = hashB * 0xBF58476D1CE4E5B9L + (bits ^ i);
                 }
                 hashA = mixA(hashA, triangles.length);
                 hashB = mixB(hashB, triangles.length);
-                for (int index : triangles) {
-                    hashA = mixA(hashA, index);
-                    hashB = mixB(hashB, index);
+                for (int i = 0; i < triangles.length; i++) {
+                    final int index = triangles[i];
+                    hashA = hashA * 0x9E3779B97F4A7C15L + index;
+                    hashB = hashB * 0xBF58476D1CE4E5B9L + (index ^ i);
                 }
+                hashA = mixA(hashA, totalPositions);
+                hashB = mixB(hashB, totalIndices);
                 meshes.add(new MeshData(xy, triangles));
             }
-            OutlineFingerprint fingerprint = new OutlineFingerprint(
+            final OutlineFingerprint fingerprint = new OutlineFingerprint(
                     width, height, m0, m1, m2, m3, m4, m5, sourceCount, hashA, hashB, totalPositions, totalIndices);
             return new OutlineInputs(fingerprint, transform, width, height, meshes);
         } catch (RuntimeException unavailable) {
@@ -130,58 +178,197 @@ final class TextureAtlasAuthoringOutlines {
     }
 
     /** Builds the material-local outline from previously inspected geometry inputs. */
-    static TextureAtlasOutline extract(OutlineInputs inputs) {
+    static TextureAtlasOutline extract(final OutlineInputs inputs) {
+        return extract(inputs, true);
+    }
+
+    private static TextureAtlasOutline extract(final OutlineInputs inputs, final boolean useFastPath) {
         try {
-            AffineTransform inverse = inputs.transform().createInverse();
-            int width = inputs.width();
-            int height = inputs.height();
-            var shapes = new ArrayList<Shape>();
-            double[] src = new double[6];
-            double[] dst = new double[6];
-            for (MeshData mesh : inputs.meshes()) {
-                float[] xy = mesh.positions();
-                int[] triangles = mesh.indices();
-                for (int i = 0; i < triangles.length; i += 3) {
-                    for (int j = 0; j < 3; j++) {
-                        int at = Math.multiplyExact(triangles[i + j], 2);
-                        if (at < 0 || at + 1 >= xy.length || !Float.isFinite(xy[at]) || !Float.isFinite(xy[at + 1]))
-                            return null;
-                        src[j * 2] = xy[at];
-                        src[j * 2 + 1] = xy[at + 1];
+            final AffineTransform inverse = inputs.transform().createInverse();
+            final int width = inputs.width();
+            final int height = inputs.height();
+            final List<PreparedMesh> prepared = new ArrayList<>(inputs.meshes().size());
+            for (final MeshData mesh : inputs.meshes()) {
+                final float[] xy = mesh.positions();
+                final int[] triangles = mesh.indices();
+                final int vertexCount = xy.length / 2;
+                // Validate every referenced vertex index and finiteness up front, even for
+                // triangles that will be culled outside image bounds.
+                for (int i = 0; i < triangles.length; i++) {
+                    final int at = Math.multiplyExact(triangles[i], 2);
+                    if (at < 0 || at + 1 >= xy.length || !Float.isFinite(xy[at]) || !Float.isFinite(xy[at + 1])) {
+                        return null;
                     }
-                    inverse.transform(src, 0, dst, 0, 3);
-                    double minX = Math.min(dst[0], Math.min(dst[2], dst[4]));
-                    double maxX = Math.max(dst[0], Math.max(dst[2], dst[4]));
-                    double minY = Math.min(dst[1], Math.min(dst[3], dst[5]));
-                    double maxY = Math.max(dst[1], Math.max(dst[3], dst[5]));
-                    if (maxX <= 0.0 || minX >= width || maxY <= 0.0 || minY >= height) continue;
-                    Path2D.Double triangle = new Path2D.Double(Path2D.WIND_NON_ZERO, 4);
-                    triangle.moveTo(dst[0], dst[1]);
-                    triangle.lineTo(dst[2], dst[3]);
-                    triangle.lineTo(dst[4], dst[5]);
-                    triangle.closePath();
-                    shapes.add(triangle);
                 }
+                if (triangles.length == 0) continue;
+                final double[] localXy = new double[xy.length];
+                inverse.transform(xy, 0, localXy, 0, vertexCount);
+                prepared.add(new PreparedMesh(localXy, triangles));
             }
-            // ArtMesh vertices may overhang the PSD layer. Only pixels inside
-            // the source bitmap belong to the atlas image being packed.
-            Area union = TextureAtlasOutlineExtractor.union(shapes);
-            if (union == null || union.isEmpty()) return null;
-            union.intersect(new Area(new Rectangle2D.Double(0, 0, width, height)));
-            var extraction = TextureAtlasOutlineExtractor.extractFromArea(union);
-            return extraction == null ? null : extraction.outline();
+            if (prepared.isEmpty()) return null;
+
+            TextureAtlasOutlineExtractor.recordOutlineComputation();
+            if (!useFastPath) {
+                return extractWithAreaFallback(prepared, width, height);
+            }
+            return extractFast(prepared, width, height);
         } catch (RuntimeException | NoninvertibleTransformException unavailable) {
             return null;
         }
     }
 
-    private static long mixA(long state, long value) {
+    private static TextureAtlasOutline extractFast(
+            final List<PreparedMesh> prepared, final int width, final int height) {
+        final List<TriangleMeshBoundaryExtractor.MeshBoundary> fastBoundaries = new ArrayList<>(prepared.size());
+        final List<Area> fallbackAreas = new ArrayList<>();
+
+        for (final PreparedMesh mesh : prepared) {
+            final TriangleMeshBoundaryExtractor.MeshBoundary boundary =
+                    TriangleMeshBoundaryExtractor.extractIndexed(mesh.localXy(), mesh.triangles(), width, height);
+            if (boundary == null) {
+                final Area area = buildMeshArea(mesh, width, height);
+                if (area != null && !area.isEmpty()) {
+                    fallbackAreas.add(area);
+                }
+            } else if (!boundary.outerRings().isEmpty()) {
+                fastBoundaries.add(boundary);
+            }
+        }
+
+        if (fastBoundaries.isEmpty() && fallbackAreas.isEmpty()) {
+            return null;
+        }
+
+        // Fast path: all meshes extracted cleanly and have pairwise disjoint AABBs.
+        if (fallbackAreas.isEmpty() && !hasOverlappingAabbs(fastBoundaries)) {
+            final List<double[][]> allRings = new ArrayList<>();
+            for (final TriangleMeshBoundaryExtractor.MeshBoundary boundary : fastBoundaries) {
+                if (boundary.isWithinBounds(width, height)) {
+                    allRings.addAll(boundary.allRings());
+                } else if (!boundary.hasHoles() && boundary.outerRings().size() == 1) {
+                    final double[][] clipped = TriangleMeshBoundaryExtractor.clipSimpleRingToRect(
+                            boundary.outerRings().get(0), width, height);
+                    if (clipped != null) {
+                        if (clipped.length >= 3) {
+                            allRings.add(clipped);
+                        }
+                    } else {
+                        final Area clippedArea =
+                                TriangleMeshBoundaryExtractor.clipBoundaryWithArea(boundary, width, height);
+                        final var extracted = TextureAtlasOutlineExtractor.extractFromArea(clippedArea);
+                        if (extracted != null) {
+                            allRings.addAll(extracted.outline().rings());
+                        }
+                    }
+                } else {
+                    final Area clippedArea =
+                            TriangleMeshBoundaryExtractor.clipBoundaryWithArea(boundary, width, height);
+                    final var extracted = TextureAtlasOutlineExtractor.extractFromArea(clippedArea);
+                    if (extracted != null) {
+                        allRings.addAll(extracted.outline().rings());
+                    }
+                }
+            }
+            final var extraction = TextureAtlasOutlineExtractor.extractFromRings(allRings);
+            return extraction == null ? null : extraction.outline();
+        }
+
+        // Overlapping meshes or non-manifold fallback: union the compact extracted boundary Areas
+        // (1 Area per fast mesh) alongside any fallback Areas, then clip once to image bounds.
+        final List<Shape> areasToUnion = new ArrayList<>(fastBoundaries.size() + fallbackAreas.size());
+        boolean anyOverhang = !fallbackAreas.isEmpty();
+        for (final TriangleMeshBoundaryExtractor.MeshBoundary boundary : fastBoundaries) {
+            if (!boundary.isWithinBounds(width, height)) {
+                anyOverhang = true;
+            }
+            final Area area = boundary.toArea();
+            if (!area.isEmpty()) {
+                areasToUnion.add(area);
+            }
+        }
+        areasToUnion.addAll(fallbackAreas);
+        final Area union = TextureAtlasOutlineExtractor.unionAreas(areasToUnion);
+        if (union == null || union.isEmpty()) return null;
+        if (anyOverhang) {
+            union.intersect(new Area(new Rectangle2D.Double(0, 0, width, height)));
+        }
+        final var extraction = TextureAtlasOutlineExtractor.extractFromArea(union);
+        return extraction == null ? null : extraction.outline();
+    }
+
+    private static TextureAtlasOutline extractWithAreaFallback(
+            final List<PreparedMesh> prepared, final int width, final int height) {
+        final List<Shape> shapes = new ArrayList<>();
+        for (final PreparedMesh mesh : prepared) {
+            appendInBoundsTriangles(mesh, width, height, shapes);
+        }
+        // ArtMesh vertices may overhang the PSD layer. Only pixels inside
+        // the source bitmap belong to the atlas image being packed.
+        final Area union = TextureAtlasOutlineExtractor.unionAreas(shapes);
+        if (union == null || union.isEmpty()) return null;
+        union.intersect(new Area(new Rectangle2D.Double(0, 0, width, height)));
+        final var extraction = TextureAtlasOutlineExtractor.extractFromArea(union);
+        return extraction == null ? null : extraction.outline();
+    }
+
+    private static Area buildMeshArea(final PreparedMesh mesh, final int width, final int height) {
+        final List<Shape> shapes = new ArrayList<>(mesh.triangles().length / 3);
+        appendInBoundsTriangles(mesh, width, height, shapes);
+        return TextureAtlasOutlineExtractor.unionAreas(shapes);
+    }
+
+    private static void appendInBoundsTriangles(
+            final PreparedMesh mesh, final int width, final int height, final List<Shape> shapes) {
+        final double[] localXy = mesh.localXy();
+        final int[] triangles = mesh.triangles();
+        for (int i = 0; i < triangles.length; i += 3) {
+            final int i0 = triangles[i] * 2;
+            final int i1 = triangles[i + 1] * 2;
+            final int i2 = triangles[i + 2] * 2;
+            final double x0 = localXy[i0];
+            final double y0 = localXy[i0 + 1];
+            final double x1 = localXy[i1];
+            final double y1 = localXy[i1 + 1];
+            final double x2 = localXy[i2];
+            final double y2 = localXy[i2 + 1];
+            final double minX = Math.min(x0, Math.min(x1, x2));
+            final double maxX = Math.max(x0, Math.max(x1, x2));
+            final double minY = Math.min(y0, Math.min(y1, y2));
+            final double maxY = Math.max(y0, Math.max(y1, y2));
+            if (maxX <= 0.0 || minX >= width || maxY <= 0.0 || minY >= height) continue;
+            final Path2D.Double triangle = new Path2D.Double(Path2D.WIND_NON_ZERO, 4);
+            triangle.moveTo(x0, y0);
+            triangle.lineTo(x1, y1);
+            triangle.lineTo(x2, y2);
+            triangle.closePath();
+            shapes.add(triangle);
+        }
+    }
+
+    private static boolean hasOverlappingAabbs(final List<TriangleMeshBoundaryExtractor.MeshBoundary> boundaries) {
+        final int n = boundaries.size();
+        if (n <= 1) return false;
+        for (int i = 0; i < n; i++) {
+            final var a = boundaries.get(i);
+            for (int j = i + 1; j < n; j++) {
+                final var b = boundaries.get(j);
+                if (a.minX() <= b.maxX() && a.maxX() >= b.minX() && a.minY() <= b.maxY() && a.maxY() >= b.minY()) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    private record PreparedMesh(double[] localXy, int[] triangles) {}
+
+    private static long mixA(final long state, final long value) {
         long z = state ^ (value + 0x9E3779B97F4A7C15L);
         z = (z ^ (z >>> 30)) * 0xBF58476D1CE4E5B9L;
         return z ^ (z >>> 27);
     }
 
-    private static long mixB(long state, long value) {
+    private static long mixB(final long state, final long value) {
         long z = (state * 0x94D049BB133111EBL) ^ value;
         z = (z ^ (z >>> 33)) * 0xFF51AFD7ED558CCDL;
         return z ^ (z >>> 33);

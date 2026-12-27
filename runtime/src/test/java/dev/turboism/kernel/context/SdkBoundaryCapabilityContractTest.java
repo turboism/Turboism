@@ -42,6 +42,38 @@ final class SdkBoundaryCapabilityContractTest {
     }
 
     @Test
+    void acceptsNullClassLoaderForBootstrapLoadedAgent() throws Exception {
+        final String bootstrapContract = """
+                {
+                  "format": "turboism.sdk-boundary-capabilities/v1",
+                  "schemaVersion": 1,
+                  "requiredCapabilities": {
+                    "java.lang.CharSequence": ["bootstrap.read"]
+                  },
+                  "methodCapabilities": [
+                    {
+                      "owner": "java.lang.CharSequence",
+                      "method": "length",
+                      "parameterTypes": [],
+                      "capabilities": []
+                    }
+                  ],
+                  "textureWrite": {
+                    "owner": "java.lang.String",
+                    "capability": "bootstrap.write",
+                    "methods": ["concat"]
+                  }
+                }
+                """;
+        final SdkBoundaryCapabilityContract contract = SdkBoundaryCapabilityContract.parse(
+                new ByteArrayInputStream(bootstrapContract.getBytes(StandardCharsets.UTF_8)), null);
+        assertEquals(Set.of("bootstrap.read"), contract.requiredCapabilities().get(CharSequence.class));
+        assertEquals(Set.of(), contract.methodCapabilities().get(CharSequence.class.getMethod("length")));
+        assertEquals(String.class, contract.textureWriteOwner());
+        assertEquals(Set.of("concat"), contract.textureWriteMethods());
+    }
+
+    @Test
     void rejectsMissingStreamAndMalformedJson() {
         assertThrows(
                 IllegalStateException.class,
