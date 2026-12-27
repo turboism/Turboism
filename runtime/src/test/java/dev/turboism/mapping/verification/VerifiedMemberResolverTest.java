@@ -941,4 +941,199 @@ class VerifiedMemberResolverTest {
                 () -> resolver.authorizesFeature(
                         "adapter.project-workspace.readonly", "cubism.project.read", setWithNull));
     }
+
+    /** Abstract host used to verify constructor binding fails closed on abstract types. */
+    public abstract static class AbstractHost {
+        protected AbstractHost() {}
+    }
+
+    /** Multi-arity host exercising 0..5-arg methods and constructors. */
+    public static final class MultiArityHost {
+        final String summary;
+
+        public MultiArityHost() {
+            this.summary = "c0";
+        }
+
+        public MultiArityHost(final String a) {
+            this.summary = "c1:" + a;
+        }
+
+        public MultiArityHost(final String a, final String b) {
+            this.summary = "c2:" + a + "," + b;
+        }
+
+        public MultiArityHost(final String a, final String b, final String c) {
+            this.summary = "c3:" + a + "," + b + "," + c;
+        }
+
+        public MultiArityHost(final String a, final String b, final String c, final String d) {
+            this.summary = "c4:" + a + "," + b + "," + c + "," + d;
+        }
+
+        public MultiArityHost(final String a, final String b, final String c, final String d, final String e) {
+            this.summary = "c5:" + a + "," + b + "," + c + "," + d + "," + e;
+        }
+
+        public static String s4(final String a, final String b, final String c, final String d) {
+            return "ok";
+        }
+
+        public static String s5(final String a, final String b, final String c, final String d, final String e) {
+            return "ok5";
+        }
+
+        public String i4(final String a, final String b, final String c, final String d) {
+            return "ok";
+        }
+
+        public String i5(final String a, final String b, final String c, final String d, final String e) {
+            return "ok5";
+        }
+    }
+
+    @Test
+    void fixedArityInvokeInvokeStaticAndConstructSupportZeroThroughFiveArgsAndRejectAbstractClass() {
+        final String owner = internalName(MultiArityHost.class);
+        final String abstractOwner = internalName(AbstractHost.class);
+        final VerifiedMemberResolver resolver = new VerifiedMemberResolver(
+                plan(
+                        StaticSelector.constructor("fixture.c0", owner, "()V", StaticSelector.ACCESS_PUBLIC),
+                        StaticSelector.constructor(
+                                "fixture.c1", owner, "(Ljava/lang/String;)V", StaticSelector.ACCESS_PUBLIC),
+                        StaticSelector.constructor(
+                                "fixture.c2",
+                                owner,
+                                "(Ljava/lang/String;Ljava/lang/String;)V",
+                                StaticSelector.ACCESS_PUBLIC),
+                        StaticSelector.constructor(
+                                "fixture.c3",
+                                owner,
+                                "(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)V",
+                                StaticSelector.ACCESS_PUBLIC),
+                        StaticSelector.constructor(
+                                "fixture.c4",
+                                owner,
+                                "(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)V",
+                                StaticSelector.ACCESS_PUBLIC),
+                        StaticSelector.constructor(
+                                "fixture.c5",
+                                owner,
+                                "(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)V",
+                                StaticSelector.ACCESS_PUBLIC),
+                        StaticSelector.constructor("fixture.abstract", abstractOwner, "()V", 0),
+                        StaticSelector.staticMethod(
+                                "fixture.s4",
+                                owner,
+                                "s4",
+                                "(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;",
+                                StaticSelector.ACCESS_PUBLIC),
+                        StaticSelector.staticMethod(
+                                "fixture.s5",
+                                owner,
+                                "s5",
+                                "(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;",
+                                StaticSelector.ACCESS_PUBLIC),
+                        StaticSelector.method(
+                                "fixture.i4",
+                                owner,
+                                "i4",
+                                "(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;",
+                                StaticSelector.ACCESS_PUBLIC),
+                        StaticSelector.method(
+                                "fixture.i5",
+                                owner,
+                                "i5",
+                                "(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;",
+                                StaticSelector.ACCESS_PUBLIC)),
+                MultiArityHost.class.getClassLoader());
+
+        assertEquals("c0", ((MultiArityHost) resolver.construct("fixture.c0")).summary);
+        assertEquals("c1:a", ((MultiArityHost) resolver.construct("fixture.c1", "a")).summary);
+        assertEquals("c2:a,b", ((MultiArityHost) resolver.construct("fixture.c2", "a", "b")).summary);
+        assertEquals("c3:a,b,c", ((MultiArityHost) resolver.construct("fixture.c3", "a", "b", "c")).summary);
+        assertEquals("c4:a,b,c,d", ((MultiArityHost) resolver.construct("fixture.c4", "a", "b", "c", "d")).summary);
+        assertEquals(
+                "c5:a,b,c,d,e", ((MultiArityHost) resolver.construct("fixture.c5", "a", "b", "c", "d", "e")).summary);
+        assertEquals(
+                "c4:a,b,c,d",
+                ((MultiArityHost) resolver.construct("fixture.c4", new Object[] {"a", "b", "c", "d"})).summary);
+
+        final MultiArityHost target = new MultiArityHost();
+        assertEquals("ok", resolver.invokeStatic("fixture.s4", "a", "b", "c", "d"));
+        assertEquals("ok5", resolver.invokeStatic("fixture.s5", "a", "b", "c", "d", "e"));
+        assertEquals("ok", resolver.invoke("fixture.i4", target, "a", "b", "c", "d"));
+        assertEquals("ok5", resolver.invoke("fixture.i5", target, "a", "b", "c", "d", "e"));
+
+        final VerifiedAccessException abstractFailure =
+                assertThrows(VerifiedAccessException.class, () -> resolver.construct("fixture.abstract"));
+        assertEquals(VerifiedAccessException.FailureKind.RESOLUTION, abstractFailure.failureKind());
+        assertEquals(
+                VerifiedAccessException.FailureKind.RESOLUTION,
+                assertThrows(VerifiedAccessException.class, () -> resolver.construct("fixture.c4", "a", "b"))
+                        .failureKind());
+    }
+
+    @Test
+    void fixedArityResolverInvokeStaticConstructAndFunctionalArgumentStayAllocationFreeAfterWarmup() {
+        final var bean = java.lang.management.ManagementFactory.getThreadMXBean();
+        org.junit.jupiter.api.Assumptions.assumeTrue(bean instanceof com.sun.management.ThreadMXBean);
+        final var allocations = (com.sun.management.ThreadMXBean) bean;
+        org.junit.jupiter.api.Assumptions.assumeTrue(allocations.isThreadAllocatedMemorySupported());
+        allocations.setThreadAllocatedMemoryEnabled(true);
+
+        final String owner = internalName(MultiArityHost.class);
+        final String hostOwner = internalName(SyntheticHost.class);
+        final VerifiedMemberResolver resolver = new VerifiedMemberResolver(
+                plan(
+                        StaticSelector.constructor("fixture.c0", owner, "()V", StaticSelector.ACCESS_PUBLIC),
+                        StaticSelector.staticMethod(
+                                "fixture.s4",
+                                owner,
+                                "s4",
+                                "(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;",
+                                StaticSelector.ACCESS_PUBLIC),
+                        StaticSelector.method(
+                                "fixture.i4",
+                                owner,
+                                "i4",
+                                "(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;",
+                                StaticSelector.ACCESS_PUBLIC),
+                        StaticSelector.staticMethod(
+                                "fixture.callback-consumer",
+                                hostOwner,
+                                "callCallback",
+                                "(L" + internalName(SyntheticZeroCallback.class) + ";)Ljava/lang/Object;",
+                                StaticSelector.ACCESS_PUBLIC)),
+                MultiArityHost.class.getClassLoader());
+
+        final MultiArityHost target = new MultiArityHost();
+        final SyntheticZeroCallback zeroCallback = () -> "ok";
+        for (int i = 0; i < 10_000; i++) {
+            allocationSink = resolver.invoke("fixture.i4", target, "a", "b", "c", "d");
+            allocationSink = resolver.invokeStatic("fixture.s4", "a", "b", "c", "d");
+            allocationSink = resolver.invokeFunctionalArgument("fixture.callback-consumer", 0, zeroCallback);
+            allocationSink = resolver.construct("fixture.c0");
+        }
+
+        final long threadId = Thread.currentThread().getId();
+        final long beforeInvoke = allocations.getThreadAllocatedBytes(threadId);
+        for (int i = 0; i < 1_000; i++) {
+            allocationSink = resolver.invoke("fixture.i4", target, "a", "b", "c", "d");
+            allocationSink = resolver.invokeStatic("fixture.s4", "a", "b", "c", "d");
+            allocationSink = resolver.invokeFunctionalArgument("fixture.callback-consumer", 0, zeroCallback);
+        }
+        final long invokeBytes = allocations.getThreadAllocatedBytes(threadId) - beforeInvoke;
+        assertEquals("ok", allocationSink);
+        assertEquals(0L, invokeBytes, "Fixed-arity invoke/invokeStatic/invokeFunctionalArgument must allocate 0 bytes");
+
+        final long beforeConstruct = allocations.getThreadAllocatedBytes(threadId);
+        for (int i = 0; i < 1_000; i++) {
+            allocationSink = resolver.construct("fixture.c0");
+        }
+        final long constructBytes = allocations.getThreadAllocatedBytes(threadId) - beforeConstruct;
+        assertTrue(
+                constructBytes <= 48L * 1_000,
+                "Cached MethodHandle construct should only allocate the target instance, got: " + constructBytes);
+    }
 }

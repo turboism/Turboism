@@ -159,6 +159,99 @@ class VerifiedMethodCallSiteTest {
         assertNull(failure.getCause());
     }
 
+    private static volatile Object allocationSink;
+
+    @Test
+    void specializedMaxArityIsFourAndSupportsZeroThroughFiveArgsAndExplicitArrays() {
+        assertEquals(4, VerifiedMethodCallSite.SPECIALIZED_MAX_ARITY);
+        final VerifiedMemberResolver resolver = resolver();
+        final FixtureHost host = new FixtureHost("base");
+
+        final VerifiedMethodCallSite s0 = resolver.bindStatic("fixture.host.s0");
+        final VerifiedMethodCallSite s1 = resolver.bindStatic("fixture.host.s1");
+        final VerifiedMethodCallSite s2 = resolver.bindStatic("fixture.host.s2");
+        final VerifiedMethodCallSite s3 = resolver.bindStatic("fixture.host.s3");
+        final VerifiedMethodCallSite s4 = resolver.bindStatic("fixture.host.s4");
+        final VerifiedMethodCallSite s5 = resolver.bindStatic("fixture.host.s5");
+        final VerifiedMethodCallSite sArr = resolver.bindStatic("fixture.host.sArr");
+
+        assertEquals("s0", s0.invokeStatic());
+        assertEquals("s1:a", s1.invokeStatic("a"));
+        assertEquals("s2:a,b", s2.invokeStatic("a", "b"));
+        assertEquals("s3:a,b,c", s3.invokeStatic("a", "b", "c"));
+        assertEquals("s4:a,b,c,d", s4.invokeStatic("a", "b", "c", "d"));
+        assertEquals("s5:a,b,c,d,e", s5.invokeStatic("a", "b", "c", "d", "e"));
+        assertEquals("s4:a,b,c,d", s4.invokeStatic(new Object[] {"a", "b", "c", "d"}));
+        assertEquals("sArr:2", sArr.invokeStatic((Object) new Object[] {"x", "y"}));
+        assertEquals("sArr:2", sArr.invokeStatic(new Object[] {new Object[] {"x", "y"}}));
+
+        final VerifiedMethodCallSite i0 = resolver.bind("fixture.host.i0");
+        final VerifiedMethodCallSite i1 = resolver.bind("fixture.host.i1");
+        final VerifiedMethodCallSite i2 = resolver.bind("fixture.host.i2");
+        final VerifiedMethodCallSite i3 = resolver.bind("fixture.host.i3");
+        final VerifiedMethodCallSite i4 = resolver.bind("fixture.host.i4");
+        final VerifiedMethodCallSite i5 = resolver.bind("fixture.host.i5");
+
+        assertEquals("i0", i0.invoke(host));
+        assertEquals("i1:a", i1.invoke(host, "a"));
+        assertEquals("i2:a,b", i2.invoke(host, "a", "b"));
+        assertEquals("i3:a,b,c", i3.invoke(host, "a", "b", "c"));
+        assertEquals("i4:a,b,c,d", i4.invoke(host, "a", "b", "c", "d"));
+        assertEquals("i5:a,b,c,d,e", i5.invoke(host, "a", "b", "c", "d", "e"));
+        assertEquals("i4:a,b,c,d", i4.invoke(host, new Object[] {"a", "b", "c", "d"}));
+
+        assertEquals(
+                VerifiedAccessException.FailureKind.RESOLUTION,
+                assertThrows(VerifiedAccessException.class, () -> i4.invoke(host, "a", "b", "c"))
+                        .failureKind());
+        i4.close();
+        assertEquals(
+                VerifiedAccessException.FailureKind.RESOLUTION,
+                assertThrows(VerifiedAccessException.class, () -> i4.invoke(host, "a", "b", "c", "d"))
+                        .failureKind());
+    }
+
+    @Test
+    void fixedArityZeroThroughFourInvocationsAllocateZeroBytesAfterWarmup() {
+        final var bean = java.lang.management.ManagementFactory.getThreadMXBean();
+        org.junit.jupiter.api.Assumptions.assumeTrue(bean instanceof com.sun.management.ThreadMXBean);
+        final var allocations = (com.sun.management.ThreadMXBean) bean;
+        org.junit.jupiter.api.Assumptions.assumeTrue(allocations.isThreadAllocatedMemorySupported());
+        allocations.setThreadAllocatedMemoryEnabled(true);
+
+        final VerifiedMemberResolver resolver = resolver();
+        final FixtureHost host = new FixtureHost("base");
+        final VerifiedMethodCallSite i0 = resolver.bind("fixture.host.const0");
+        final VerifiedMethodCallSite i1 = resolver.bind("fixture.host.const1");
+        final VerifiedMethodCallSite i2 = resolver.bind("fixture.host.const2");
+        final VerifiedMethodCallSite i3 = resolver.bind("fixture.host.const3");
+        final VerifiedMethodCallSite i4 = resolver.bind("fixture.host.const4");
+        final VerifiedMethodCallSite s4 = resolver.bindStatic("fixture.host.sconst4");
+
+        for (int i = 0; i < 10_000; i++) {
+            allocationSink = i0.invoke(host);
+            allocationSink = i1.invoke(host, "a");
+            allocationSink = i2.invoke(host, "a", "b");
+            allocationSink = i3.invoke(host, "a", "b", "c");
+            allocationSink = i4.invoke(host, "a", "b", "c", "d");
+            allocationSink = s4.invokeStatic("a", "b", "c", "d");
+        }
+
+        final long threadId = Thread.currentThread().getId();
+        final long before = allocations.getThreadAllocatedBytes(threadId);
+        for (int i = 0; i < 1_000; i++) {
+            allocationSink = i0.invoke(host);
+            allocationSink = i1.invoke(host, "a");
+            allocationSink = i2.invoke(host, "a", "b");
+            allocationSink = i3.invoke(host, "a", "b", "c");
+            allocationSink = i4.invoke(host, "a", "b", "c", "d");
+            allocationSink = s4.invokeStatic("a", "b", "c", "d");
+        }
+        final long bytes = allocations.getThreadAllocatedBytes(threadId) - before;
+        assertEquals("ok", allocationSink);
+        assertEquals(0L, bytes, "0..4-arg VerifiedMethodCallSite invocations must allocate zero bytes after warmup");
+    }
+
     private static VerifiedMemberResolver resolver() {
         final String owner = FixtureHost.class.getName().replace('.', '/');
         final String packagePrivateOwner =
@@ -229,7 +322,113 @@ class VerifiedMethodCallSiteTest {
                                 "(Ljava/lang/String;)Ljava/lang/String;",
                                 0),
                         StaticSelector.method(
-                                "fixture.host.bad-descriptor", owner, "value", "()I", StaticSelector.ACCESS_PUBLIC)),
+                                "fixture.host.bad-descriptor", owner, "value", "()I", StaticSelector.ACCESS_PUBLIC),
+                        StaticSelector.staticMethod(
+                                "fixture.host.s0", owner, "s0", "()Ljava/lang/String;", StaticSelector.ACCESS_PUBLIC),
+                        StaticSelector.staticMethod(
+                                "fixture.host.s1",
+                                owner,
+                                "s1",
+                                "(Ljava/lang/String;)Ljava/lang/String;",
+                                StaticSelector.ACCESS_PUBLIC),
+                        StaticSelector.staticMethod(
+                                "fixture.host.s2",
+                                owner,
+                                "s2",
+                                "(Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;",
+                                StaticSelector.ACCESS_PUBLIC),
+                        StaticSelector.staticMethod(
+                                "fixture.host.s3",
+                                owner,
+                                "s3",
+                                "(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;",
+                                StaticSelector.ACCESS_PUBLIC),
+                        StaticSelector.staticMethod(
+                                "fixture.host.s4",
+                                owner,
+                                "s4",
+                                "(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;",
+                                StaticSelector.ACCESS_PUBLIC),
+                        StaticSelector.staticMethod(
+                                "fixture.host.s5",
+                                owner,
+                                "s5",
+                                "(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;",
+                                StaticSelector.ACCESS_PUBLIC),
+                        StaticSelector.staticMethod(
+                                "fixture.host.sArr",
+                                owner,
+                                "sArr",
+                                "([Ljava/lang/Object;)Ljava/lang/String;",
+                                StaticSelector.ACCESS_PUBLIC),
+                        StaticSelector.method(
+                                "fixture.host.i0", owner, "i0", "()Ljava/lang/String;", StaticSelector.ACCESS_PUBLIC),
+                        StaticSelector.method(
+                                "fixture.host.i1",
+                                owner,
+                                "i1",
+                                "(Ljava/lang/String;)Ljava/lang/String;",
+                                StaticSelector.ACCESS_PUBLIC),
+                        StaticSelector.method(
+                                "fixture.host.i2",
+                                owner,
+                                "i2",
+                                "(Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;",
+                                StaticSelector.ACCESS_PUBLIC),
+                        StaticSelector.method(
+                                "fixture.host.i3",
+                                owner,
+                                "i3",
+                                "(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;",
+                                StaticSelector.ACCESS_PUBLIC),
+                        StaticSelector.method(
+                                "fixture.host.i4",
+                                owner,
+                                "i4",
+                                "(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;",
+                                StaticSelector.ACCESS_PUBLIC),
+                        StaticSelector.method(
+                                "fixture.host.i5",
+                                owner,
+                                "i5",
+                                "(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;",
+                                StaticSelector.ACCESS_PUBLIC),
+                        StaticSelector.method(
+                                "fixture.host.const0",
+                                owner,
+                                "const0",
+                                "()Ljava/lang/String;",
+                                StaticSelector.ACCESS_PUBLIC),
+                        StaticSelector.method(
+                                "fixture.host.const1",
+                                owner,
+                                "const1",
+                                "(Ljava/lang/String;)Ljava/lang/String;",
+                                StaticSelector.ACCESS_PUBLIC),
+                        StaticSelector.method(
+                                "fixture.host.const2",
+                                owner,
+                                "const2",
+                                "(Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;",
+                                StaticSelector.ACCESS_PUBLIC),
+                        StaticSelector.method(
+                                "fixture.host.const3",
+                                owner,
+                                "const3",
+                                "(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;",
+                                StaticSelector.ACCESS_PUBLIC),
+                        StaticSelector.method(
+                                "fixture.host.const4",
+                                owner,
+                                "const4",
+                                "(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;",
+                                StaticSelector.ACCESS_PUBLIC),
+                        StaticSelector.staticMethod(
+                                "fixture.host.sconst4",
+                                owner,
+                                "sconst4",
+                                "(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;",
+                                StaticSelector.ACCESS_PUBLIC)),
                 FixtureHost.class.getClassLoader());
     }
 
@@ -243,6 +442,82 @@ class VerifiedMethodCallSiteTest {
 
         public static String echo(final int value) {
             return "int:" + value;
+        }
+
+        public static String s0() {
+            return "s0";
+        }
+
+        public static String s1(final String a) {
+            return "s1:" + a;
+        }
+
+        public static String s2(final String a, final String b) {
+            return "s2:" + a + "," + b;
+        }
+
+        public static String s3(final String a, final String b, final String c) {
+            return "s3:" + a + "," + b + "," + c;
+        }
+
+        public static String s4(final String a, final String b, final String c, final String d) {
+            return "s4:" + a + "," + b + "," + c + "," + d;
+        }
+
+        public static String s5(final String a, final String b, final String c, final String d, final String e) {
+            return "s5:" + a + "," + b + "," + c + "," + d + "," + e;
+        }
+
+        public static String sArr(final Object[] items) {
+            return "sArr:" + items.length;
+        }
+
+        public static String sconst4(final String a, final String b, final String c, final String d) {
+            return "ok";
+        }
+
+        public String i0() {
+            return "i0";
+        }
+
+        public String i1(final String a) {
+            return "i1:" + a;
+        }
+
+        public String i2(final String a, final String b) {
+            return "i2:" + a + "," + b;
+        }
+
+        public String i3(final String a, final String b, final String c) {
+            return "i3:" + a + "," + b + "," + c;
+        }
+
+        public String i4(final String a, final String b, final String c, final String d) {
+            return "i4:" + a + "," + b + "," + c + "," + d;
+        }
+
+        public String i5(final String a, final String b, final String c, final String d, final String e) {
+            return "i5:" + a + "," + b + "," + c + "," + d + "," + e;
+        }
+
+        public String const0() {
+            return "ok";
+        }
+
+        public String const1(final String a) {
+            return "ok";
+        }
+
+        public String const2(final String a, final String b) {
+            return "ok";
+        }
+
+        public String const3(final String a, final String b, final String c) {
+            return "ok";
+        }
+
+        public String const4(final String a, final String b, final String c, final String d) {
+            return "ok";
         }
 
         public void fail() {

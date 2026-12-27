@@ -1,5 +1,6 @@
 package dev.turboism.mapping.verification;
 
+import dev.turboism.core.reflect.ReflectAccess;
 import java.lang.invoke.MethodHandle;
 import java.lang.invoke.MethodHandles;
 import java.lang.invoke.MethodType;
@@ -35,13 +36,19 @@ public final class VerifiedMemberResolver {
             new java.util.concurrent.ConcurrentHashMap<>();
     private final java.util.concurrent.ConcurrentMap<String, FieldWriteBinding> fieldWriters =
             new java.util.concurrent.ConcurrentHashMap<>();
-    private final java.util.concurrent.ConcurrentMap<String, Constructor<?>> invocationConstructors =
+    private final java.util.concurrent.ConcurrentMap<String, ConstructorCallSite> constructorCallSites =
             new java.util.concurrent.ConcurrentHashMap<>();
     private final java.util.concurrent.ConcurrentMap<String, Class<?>> ownerClasses =
             new java.util.concurrent.ConcurrentHashMap<>();
     private final java.util.concurrent.ConcurrentMap<String, String> ownerBinaryNames =
             new java.util.concurrent.ConcurrentHashMap<>();
-    private final java.util.concurrent.ConcurrentMap<CallbackProxyKey, CallbackProxyMetadata> callbackProxies =
+    private final java.util.concurrent.ConcurrentMap<String, MethodType> descriptorTypes =
+            new java.util.concurrent.ConcurrentHashMap<>();
+    private final java.util.concurrent.ConcurrentMap<Class<?>, java.util.List<Method>> declaredMethodsByOwner =
+            new java.util.concurrent.ConcurrentHashMap<>();
+    private final java.util.concurrent.ConcurrentMap<Class<?>, CallbackProxyMetadata> unaryCallbackProxies =
+            new java.util.concurrent.ConcurrentHashMap<>();
+    private final java.util.concurrent.ConcurrentMap<Class<?>, CallbackProxyMetadata> binaryCallbackProxies =
             new java.util.concurrent.ConcurrentHashMap<>();
 
     VerifiedMemberResolver(final VerifiedAccessPlan accessPlan, final ClassLoader hostClassLoader) {
@@ -270,6 +277,72 @@ public final class VerifiedMemberResolver {
     }
 
     /**
+     * Invokes a verified zero-argument static method once without allocating an argument array.
+     *
+     * @param alias the verified selector alias
+     * @return the call's result, or null for a void method
+     * @throws VerifiedAccessException when the alias is unknown, is not static, or the call fails
+     */
+    public Object invokeStatic(final String alias) {
+        return resolveStaticCallSite(alias).invokeStatic();
+    }
+
+    /**
+     * Invokes a verified single-argument static method once without allocating an argument array.
+     *
+     * @param alias the verified selector alias
+     * @param arg0 first argument matching the verified descriptor
+     * @return the call's result, or null for a void method
+     * @throws VerifiedAccessException when the alias is unknown, is not static, or the call fails
+     */
+    public Object invokeStatic(final String alias, final Object arg0) {
+        return resolveStaticCallSite(alias).invokeStatic(arg0);
+    }
+
+    /**
+     * Invokes a verified two-argument static method once without allocating an argument array.
+     *
+     * @param alias the verified selector alias
+     * @param arg0 first argument matching the verified descriptor
+     * @param arg1 second argument matching the verified descriptor
+     * @return the call's result, or null for a void method
+     * @throws VerifiedAccessException when the alias is unknown, is not static, or the call fails
+     */
+    public Object invokeStatic(final String alias, final Object arg0, final Object arg1) {
+        return resolveStaticCallSite(alias).invokeStatic(arg0, arg1);
+    }
+
+    /**
+     * Invokes a verified three-argument static method once without allocating an argument array.
+     *
+     * @param alias the verified selector alias
+     * @param arg0 first argument matching the verified descriptor
+     * @param arg1 second argument matching the verified descriptor
+     * @param arg2 third argument matching the verified descriptor
+     * @return the call's result, or null for a void method
+     * @throws VerifiedAccessException when the alias is unknown, is not static, or the call fails
+     */
+    public Object invokeStatic(final String alias, final Object arg0, final Object arg1, final Object arg2) {
+        return resolveStaticCallSite(alias).invokeStatic(arg0, arg1, arg2);
+    }
+
+    /**
+     * Invokes a verified four-argument static method once without allocating an argument array.
+     *
+     * @param alias the verified selector alias
+     * @param arg0 first argument matching the verified descriptor
+     * @param arg1 second argument matching the verified descriptor
+     * @param arg2 third argument matching the verified descriptor
+     * @param arg3 fourth argument matching the verified descriptor
+     * @return the call's result, or null for a void method
+     * @throws VerifiedAccessException when the alias is unknown, is not static, or the call fails
+     */
+    public Object invokeStatic(
+            final String alias, final Object arg0, final Object arg1, final Object arg2, final Object arg3) {
+        return resolveStaticCallSite(alias).invokeStatic(arg0, arg1, arg2, arg3);
+    }
+
+    /**
      * Invokes a verified static method once.
      *
      * @param alias the verified selector alias
@@ -278,11 +351,15 @@ public final class VerifiedMemberResolver {
      * @throws VerifiedAccessException when the alias is unknown, is not static, or the call fails
      */
     public Object invokeStatic(final String alias, final Object... arguments) {
+        return resolveStaticCallSite(alias).invokeStatic(arguments);
+    }
+
+    private VerifiedMethodCallSite resolveStaticCallSite(final String alias) {
         final StaticSelector selector = methodSelector(alias);
         if ((selector.requiredAccessFlags() & StaticSelector.ACCESS_STATIC) == 0) {
             throw resolutionFailure(alias, "Verified alias is not a static method.");
         }
-        return invokeResolved(selector, null, arguments);
+        return resolveInvocationCallSite(selector);
     }
 
     /**
@@ -310,6 +387,125 @@ public final class VerifiedMemberResolver {
     }
 
     /**
+     * Invokes a verified zero-argument constructor without allocating an argument array.
+     *
+     * @param alias the verified selector alias
+     * @return the constructed instance
+     * @throws VerifiedAccessException when the alias is unknown or construction fails
+     */
+    public Object construct(final String alias) {
+        final ConstructorCallSite site = resolveConstructorCallSite(constructorSelector(alias));
+        if (site.parameterCount() != 0) {
+            throw resolutionFailure(alias, "Verified host constructor resolution failed safely.");
+        }
+        try {
+            return site.handle().invokeExact();
+        } catch (InvocationTargetException exception) {
+            throw handleConstructorInvocationFailure(alias, exception);
+        } catch (Throwable failure) {
+            throw handleConstructorResolutionFailure(alias, failure);
+        }
+    }
+
+    /**
+     * Invokes a verified single-argument constructor without allocating an argument array.
+     *
+     * @param alias the verified selector alias
+     * @param arg0 first argument matching the verified descriptor
+     * @return the constructed instance
+     * @throws VerifiedAccessException when the alias is unknown or construction fails
+     */
+    public Object construct(final String alias, final Object arg0) {
+        final ConstructorCallSite site = resolveConstructorCallSite(constructorSelector(alias));
+        if (site.shouldUnpackVarargsArray(arg0)) {
+            return constructWithArray(site, alias, (Object[]) arg0);
+        }
+        if (site.parameterCount() != 1) {
+            throw resolutionFailure(alias, "Verified host constructor resolution failed safely.");
+        }
+        try {
+            return site.handle().invokeExact(arg0);
+        } catch (InvocationTargetException exception) {
+            throw handleConstructorInvocationFailure(alias, exception);
+        } catch (Throwable failure) {
+            throw handleConstructorResolutionFailure(alias, failure);
+        }
+    }
+
+    /**
+     * Invokes a verified two-argument constructor without allocating an argument array.
+     *
+     * @param alias the verified selector alias
+     * @param arg0 first argument matching the verified descriptor
+     * @param arg1 second argument matching the verified descriptor
+     * @return the constructed instance
+     * @throws VerifiedAccessException when the alias is unknown or construction fails
+     */
+    public Object construct(final String alias, final Object arg0, final Object arg1) {
+        final ConstructorCallSite site = resolveConstructorCallSite(constructorSelector(alias));
+        if (site.parameterCount() != 2) {
+            throw resolutionFailure(alias, "Verified host constructor resolution failed safely.");
+        }
+        try {
+            return site.handle().invokeExact(arg0, arg1);
+        } catch (InvocationTargetException exception) {
+            throw handleConstructorInvocationFailure(alias, exception);
+        } catch (Throwable failure) {
+            throw handleConstructorResolutionFailure(alias, failure);
+        }
+    }
+
+    /**
+     * Invokes a verified three-argument constructor without allocating an argument array.
+     *
+     * @param alias the verified selector alias
+     * @param arg0 first argument matching the verified descriptor
+     * @param arg1 second argument matching the verified descriptor
+     * @param arg2 third argument matching the verified descriptor
+     * @return the constructed instance
+     * @throws VerifiedAccessException when the alias is unknown or construction fails
+     */
+    public Object construct(final String alias, final Object arg0, final Object arg1, final Object arg2) {
+        final ConstructorCallSite site = resolveConstructorCallSite(constructorSelector(alias));
+        if (site.parameterCount() != 3) {
+            throw resolutionFailure(alias, "Verified host constructor resolution failed safely.");
+        }
+        try {
+            return site.handle().invokeExact(arg0, arg1, arg2);
+        } catch (InvocationTargetException exception) {
+            throw handleConstructorInvocationFailure(alias, exception);
+        } catch (Throwable failure) {
+            throw handleConstructorResolutionFailure(alias, failure);
+        }
+    }
+
+    /**
+     * Invokes a verified four-argument constructor without allocating an argument array.
+     *
+     * @param alias the verified selector alias
+     * @param arg0 first argument matching the verified descriptor
+     * @param arg1 second argument matching the verified descriptor
+     * @param arg2 third argument matching the verified descriptor
+     * @param arg3 fourth argument matching the verified descriptor
+     * @return the constructed instance
+     * @throws VerifiedAccessException when the alias is unknown or construction fails
+     */
+    public Object construct(
+            final String alias, final Object arg0, final Object arg1, final Object arg2, final Object arg3) {
+        final ConstructorCallSite site = resolveConstructorCallSite(constructorSelector(alias));
+        if (site.parameterCount() != 4) {
+            throw resolutionFailure(alias, "Verified host constructor resolution failed safely.");
+        }
+        try {
+            return site.handle().invokeExact(arg0, arg1, arg2, arg3);
+        } catch (InvocationTargetException exception) {
+            throw handleConstructorInvocationFailure(alias, exception);
+        } catch (Throwable failure) {
+            throw handleConstructorResolutionFailure(alias, failure);
+        }
+    }
+
+    /**
      * Invokes a verified constructor.
      *
      * @param alias the verified selector alias
@@ -318,32 +514,43 @@ public final class VerifiedMemberResolver {
      * @throws VerifiedAccessException when the alias is unknown or construction fails
      */
     public Object construct(final String alias, final Object... arguments) {
-        final StaticSelector selector = constructorSelector(alias);
-        try {
-            final Constructor<?> constructor = resolveConstructor(selector);
-            if (!constructor.canAccess(null)) {
-                final int constructorModifiers = constructor.getModifiers();
-                final boolean packagePrivateConstructor = !Modifier.isPublic(constructorModifiers)
-                        && !Modifier.isProtected(constructorModifiers)
-                        && !Modifier.isPrivate(constructorModifiers);
-                if (!packagePrivateConstructor || !constructor.trySetAccessible()) {
-                    throw resolutionFailure(alias, "Verified host constructor is not accessible.");
-                }
-            }
-            return constructor.newInstance(arguments == null ? new Object[0] : arguments);
-        } catch (VerifiedAccessException exception) {
-            throw exception;
-        } catch (InvocationTargetException exception) {
-            dev.turboism.core.runtime.work.FatalErrors.rethrowIfFatal(exception.getCause());
-            throw VerifiedAccessException.invocationFailure(
-                    alias, "Verified host constructor execution failed safely.", exception.getCause());
-        } catch (InstantiationException
-                | IllegalAccessException
-                | IllegalArgumentException
-                | LinkageError
-                | SecurityException exception) {
+        final ConstructorCallSite site = resolveConstructorCallSite(constructorSelector(alias));
+        return constructWithArray(site, alias, arguments);
+    }
+
+    private Object constructWithArray(final ConstructorCallSite site, final String alias, final Object[] arguments) {
+        final int count = arguments == null ? 0 : arguments.length;
+        if (count != site.parameterCount()) {
             throw resolutionFailure(alias, "Verified host constructor resolution failed safely.");
         }
+        final MethodHandle handle = site.handle();
+        try {
+            return switch (count) {
+                case 0 -> handle.invokeExact();
+                case 1 -> handle.invokeExact(arguments[0]);
+                case 2 -> handle.invokeExact(arguments[0], arguments[1]);
+                case 3 -> handle.invokeExact(arguments[0], arguments[1], arguments[2]);
+                case 4 -> handle.invokeExact(arguments[0], arguments[1], arguments[2], arguments[3]);
+                default -> handle.invokeExact(arguments);
+            };
+        } catch (InvocationTargetException exception) {
+            throw handleConstructorInvocationFailure(alias, exception);
+        } catch (Throwable failure) {
+            throw handleConstructorResolutionFailure(alias, failure);
+        }
+    }
+
+    private static VerifiedAccessException handleConstructorInvocationFailure(
+            final String alias, final InvocationTargetException exception) {
+        dev.turboism.core.runtime.work.FatalErrors.rethrowIfFatal(exception.getCause());
+        return VerifiedAccessException.invocationFailure(
+                alias, "Verified host constructor execution failed safely.", exception.getCause());
+    }
+
+    private static VerifiedAccessException handleConstructorResolutionFailure(
+            final String alias, final Throwable failure) {
+        dev.turboism.core.runtime.work.FatalErrors.rethrowIfFatal(failure);
+        return resolutionFailure(alias, "Verified host constructor resolution failed safely.");
     }
 
     /**
@@ -461,21 +668,23 @@ public final class VerifiedMemberResolver {
         }
         final StaticSelector selector = methodSelector(methodAlias);
         try {
-            final MethodType type = MethodType.fromMethodDescriptorString(selector.descriptor(), hostClassLoader);
-            final Class<?>[] parameterTypes = type.parameterArray();
-            if (parameterIndex < 0 || parameterIndex >= parameterTypes.length) {
+            final MethodType type = resolveDescriptor(selector.descriptor());
+            if (parameterIndex < 0 || parameterIndex >= type.parameterCount()) {
                 throw resolutionFailure(methodAlias, "Verified host callback parameter index is out of range.");
             }
-            final Class<?> callbackType = parameterTypes[parameterIndex];
+            final Class<?> callbackType = type.parameterType(parameterIndex);
             if (!callbackType.isInstance(callbackTarget)) {
                 throw resolutionFailure(methodAlias, "Existing host callback does not match verified parameter type.");
             }
             final CallbackProxyMetadata metadata = resolveCallbackProxyMetadata(methodAlias, callbackType, 1);
-            final Method functionalMethod = metadata.functionalMethod();
-            if (functionalMethod.getParameterCount() != 0) {
+            if (metadata.functionalMethod().getParameterCount() != 0) {
                 throw resolutionFailure(methodAlias, "Verified host callback is not zero-argument.");
             }
-            return functionalMethod.invoke(callbackTarget);
+            final MethodHandle zeroArgHandle = metadata.zeroArgHandle();
+            if (zeroArgHandle == null) {
+                throw resolutionFailure(methodAlias, "Chained host callback resolution failed safely.");
+            }
+            return zeroArgHandle.invokeExact(callbackTarget);
         } catch (InvocationTargetException failure) {
             dev.turboism.core.runtime.work.FatalErrors.rethrowIfFatal(failure.getCause());
             if (failure.getCause() instanceof RuntimeException runtime) {
@@ -484,7 +693,8 @@ public final class VerifiedMemberResolver {
             throw resolutionFailure(methodAlias, "Chained host callback invocation failed.");
         } catch (VerifiedAccessException exception) {
             throw exception;
-        } catch (IllegalAccessException | IllegalArgumentException | LinkageError exception) {
+        } catch (Throwable exception) {
+            dev.turboism.core.runtime.work.FatalErrors.rethrowIfFatal(exception);
             throw resolutionFailure(methodAlias, "Chained host callback resolution failed safely.");
         }
     }
@@ -505,12 +715,11 @@ public final class VerifiedMemberResolver {
             final Function<Object, Object> callback) {
         Objects.requireNonNull(callback, "callback");
         try {
-            final MethodType type = MethodType.fromMethodDescriptorString(selector.descriptor(), hostClassLoader);
-            final Class<?>[] parameterTypes = type.parameterArray();
-            if (parameterIndex < 0 || parameterIndex >= parameterTypes.length) {
+            final MethodType type = resolveDescriptor(selector.descriptor());
+            if (parameterIndex < 0 || parameterIndex >= type.parameterCount()) {
                 throw resolutionFailure(alias, "Verified host callback parameter index is out of range.");
             }
-            return createFunctionalProxy(alias, parameterTypes[parameterIndex], callback);
+            return createFunctionalProxy(alias, type.parameterType(parameterIndex), callback);
         } catch (VerifiedAccessException exception) {
             throw exception;
         } catch (IllegalArgumentException | LinkageError exception) {
@@ -545,7 +754,7 @@ public final class VerifiedMemberResolver {
             final String alias, final java.util.function.BiFunction<Object, Object, Object> callback) {
         Objects.requireNonNull(callback, "callback");
         final StaticSelector selector = methodSelector(alias);
-        final MethodType descriptor = MethodType.fromMethodDescriptorString(selector.descriptor(), hostClassLoader);
+        final MethodType descriptor = resolveDescriptor(selector.descriptor());
         final Method getter = resolveInvocationMethod(selector);
         if (!matchesAccess(getter, selector)
                 || descriptor.parameterCount() != 0
@@ -595,8 +804,9 @@ public final class VerifiedMemberResolver {
 
     private CallbackProxyMetadata resolveCallbackProxyMetadata(
             final String alias, final Class<?> type, final int arity) {
-        final CallbackProxyKey key = new CallbackProxyKey(type, arity);
-        final CallbackProxyMetadata cached = callbackProxies.get(key);
+        final java.util.concurrent.ConcurrentMap<Class<?>, CallbackProxyMetadata> cache =
+                arity == 1 ? unaryCallbackProxies : binaryCallbackProxies;
+        final CallbackProxyMetadata cached = cache.get(type);
         if (cached != null) {
             return cached;
         }
@@ -624,10 +834,31 @@ public final class VerifiedMemberResolver {
         if (functionalMethod.getParameterCount() > arity || (arity == 2 && functionalMethod.getParameterCount() != 2)) {
             throw resolutionFailure(alias, "Verified host callback method accepts too many arguments.");
         }
+        final MethodHandle zeroArgHandle =
+                functionalMethod.getParameterCount() == 0 ? resolveZeroArgCallbackHandle(functionalMethod) : null;
         final Constructor<?> proxyConstructor = resolveCallbackProxyConstructor(type);
-        final CallbackProxyMetadata resolved = new CallbackProxyMetadata(functionalMethod, proxyConstructor);
-        final CallbackProxyMetadata existing = callbackProxies.putIfAbsent(key, resolved);
+        final CallbackProxyMetadata resolved =
+                new CallbackProxyMetadata(functionalMethod, zeroArgHandle, proxyConstructor);
+        final CallbackProxyMetadata existing = cache.putIfAbsent(type, resolved);
         return existing == null ? resolved : existing;
+    }
+
+    private static MethodHandle resolveZeroArgCallbackHandle(final Method functionalMethod) {
+        try {
+            if (!Modifier.isPublic(functionalMethod.getDeclaringClass().getModifiers())
+                    || !Modifier.isPublic(functionalMethod.getModifiers())) {
+                functionalMethod.trySetAccessible();
+            }
+            final MethodHandle unreflected = MethodHandles.lookup().unreflect(functionalMethod);
+            final MethodHandle guarded = MethodHandles.catchException(
+                    unreflected,
+                    Throwable.class,
+                    VerifiedMethodCallSite.hostFailureWrapperFor(
+                            unreflected.type().returnType()));
+            return guarded.asType(MethodType.methodType(Object.class, Object.class));
+        } catch (IllegalAccessException | LinkageError | RuntimeException unavailable) {
+            return null;
+        }
     }
 
     private Constructor<?> resolveCallbackProxyConstructor(final Class<?> type) {
@@ -635,7 +866,7 @@ public final class VerifiedMemberResolver {
             final Class<?> proxyClass = Proxy.newProxyInstance(
                             hostClassLoader, new Class<?>[] {type}, (proxy, method, arguments) -> null)
                     .getClass();
-            final Constructor<?> constructor = proxyClass.getConstructor(InvocationHandler.class);
+            final Constructor<?> constructor = ReflectAccess.publicConstructor(proxyClass, InvocationHandler.class);
             if (!constructor.canAccess(null) && !constructor.trySetAccessible()) {
                 return null;
             }
@@ -645,9 +876,8 @@ public final class VerifiedMemberResolver {
         }
     }
 
-    private record CallbackProxyKey(Class<?> type, int arity) {}
-
-    private record CallbackProxyMetadata(Method functionalMethod, Constructor<?> proxyConstructor) {}
+    private record CallbackProxyMetadata(
+            Method functionalMethod, MethodHandle zeroArgHandle, Constructor<?> proxyConstructor) {}
 
     /** Checks a value only against the exact owner named by a verified class alias. */
     public boolean isInstance(final String alias, final Object value) {
@@ -672,6 +902,88 @@ public final class VerifiedMemberResolver {
     }
 
     /**
+     * Invokes a verified zero-argument instance method once without allocating an argument array.
+     *
+     * @param alias the verified selector alias
+     * @param target the instance to invoke on
+     * @return the call's result, or null for a void method
+     * @throws VerifiedAccessException when the alias is unknown, is not an instance method, or
+     *     the call fails
+     */
+    public Object invoke(final String alias, final Object target) {
+        return resolveInstanceCallSite(alias, target).invoke(target);
+    }
+
+    /**
+     * Invokes a verified single-argument instance method once without allocating an argument array.
+     *
+     * @param alias the verified selector alias
+     * @param target the instance to invoke on
+     * @param arg0 first argument matching the verified descriptor
+     * @return the call's result, or null for a void method
+     * @throws VerifiedAccessException when the alias is unknown, is not an instance method, or
+     *     the call fails
+     */
+    public Object invoke(final String alias, final Object target, final Object arg0) {
+        return resolveInstanceCallSite(alias, target).invoke(target, arg0);
+    }
+
+    /**
+     * Invokes a verified two-argument instance method once without allocating an argument array.
+     *
+     * @param alias the verified selector alias
+     * @param target the instance to invoke on
+     * @param arg0 first argument matching the verified descriptor
+     * @param arg1 second argument matching the verified descriptor
+     * @return the call's result, or null for a void method
+     * @throws VerifiedAccessException when the alias is unknown, is not an instance method, or
+     *     the call fails
+     */
+    public Object invoke(final String alias, final Object target, final Object arg0, final Object arg1) {
+        return resolveInstanceCallSite(alias, target).invoke(target, arg0, arg1);
+    }
+
+    /**
+     * Invokes a verified three-argument instance method once without allocating an argument array.
+     *
+     * @param alias the verified selector alias
+     * @param target the instance to invoke on
+     * @param arg0 first argument matching the verified descriptor
+     * @param arg1 second argument matching the verified descriptor
+     * @param arg2 third argument matching the verified descriptor
+     * @return the call's result, or null for a void method
+     * @throws VerifiedAccessException when the alias is unknown, is not an instance method, or
+     *     the call fails
+     */
+    public Object invoke(
+            final String alias, final Object target, final Object arg0, final Object arg1, final Object arg2) {
+        return resolveInstanceCallSite(alias, target).invoke(target, arg0, arg1, arg2);
+    }
+
+    /**
+     * Invokes a verified four-argument instance method once without allocating an argument array.
+     *
+     * @param alias the verified selector alias
+     * @param target the instance to invoke on
+     * @param arg0 first argument matching the verified descriptor
+     * @param arg1 second argument matching the verified descriptor
+     * @param arg2 third argument matching the verified descriptor
+     * @param arg3 fourth argument matching the verified descriptor
+     * @return the call's result, or null for a void method
+     * @throws VerifiedAccessException when the alias is unknown, is not an instance method, or
+     *     the call fails
+     */
+    public Object invoke(
+            final String alias,
+            final Object target,
+            final Object arg0,
+            final Object arg1,
+            final Object arg2,
+            final Object arg3) {
+        return resolveInstanceCallSite(alias, target).invoke(target, arg0, arg1, arg2, arg3);
+    }
+
+    /**
      * Invokes a verified instance method once.
      *
      * @param alias the verified selector alias
@@ -682,6 +994,10 @@ public final class VerifiedMemberResolver {
      *     the call fails
      */
     public Object invoke(final String alias, final Object target, final Object... arguments) {
+        return resolveInstanceCallSite(alias, target).invoke(target, arguments);
+    }
+
+    private VerifiedMethodCallSite resolveInstanceCallSite(final String alias, final Object target) {
         final StaticSelector selector = methodSelector(alias);
         if ((selector.forbiddenAccessFlags() & StaticSelector.ACCESS_STATIC) == 0) {
             throw resolutionFailure(alias, "Verified alias is not an instance method.");
@@ -689,7 +1005,7 @@ public final class VerifiedMemberResolver {
         if (target == null) {
             throw resolutionFailure(alias, "Verified instance selector target is unavailable.");
         }
-        return invokeResolved(selector, target, arguments);
+        return resolveInvocationCallSite(selector);
     }
 
     private StaticSelector methodSelector(final String alias) {
@@ -734,12 +1050,8 @@ public final class VerifiedMemberResolver {
 
     private VerifiedMethodCallSite bindResolved(final StaticSelector selector) {
         try {
-            final Class<?> owner =
-                    Class.forName(selector.ownerInternalName().replace('/', '.'), false, hostClassLoader);
-            if (owner.getClassLoader() != hostClassLoader) {
-                throw resolutionFailure(selector.alias(), "Verified host classloader attestation no longer matches.");
-            }
-            final MethodType type = MethodType.fromMethodDescriptorString(selector.descriptor(), hostClassLoader);
+            final Class<?> owner = resolveOwnerClass(selector);
+            final MethodType type = resolveDescriptor(selector.descriptor());
             final Method method = declaredMethodFor(owner, selector, type);
             if (!method.getDeclaringClass().equals(owner)
                     || !method.getReturnType().equals(type.returnType())
@@ -750,20 +1062,15 @@ public final class VerifiedMemberResolver {
             return new VerifiedMethodCallSite(selector, method);
         } catch (VerifiedAccessException exception) {
             throw exception;
-        } catch (ClassNotFoundException
-                | NoSuchMethodException
-                | IllegalArgumentException
-                | LinkageError
-                | SecurityException exception) {
+        } catch (NoSuchMethodException | IllegalArgumentException | LinkageError | SecurityException exception) {
             throw resolutionFailure(selector.alias(), "Verified host selector binding failed safely.");
         }
     }
 
     private Method resolveInvocationMethod(final StaticSelector selector) {
         try {
-            final Class<?> owner =
-                    Class.forName(selector.ownerInternalName().replace('/', '.'), false, hostClassLoader);
-            final MethodType type = MethodType.fromMethodDescriptorString(selector.descriptor(), hostClassLoader);
+            final Class<?> owner = resolveInvocationOwnerClass(selector);
+            final MethodType type = resolveDescriptor(selector.descriptor());
             final Method method = declaredMethodFor(owner, selector, type);
             if (!method.getDeclaringClass().equals(owner)
                     || !method.getReturnType().equals(type.returnType())
@@ -772,29 +1079,56 @@ public final class VerifiedMemberResolver {
                         selector.alias(), "Verified host selector no longer matches its runtime member.");
             }
             return method;
-        } catch (ClassNotFoundException
-                | NoSuchMethodException
-                | IllegalArgumentException
-                | LinkageError
-                | SecurityException failure) {
+        } catch (VerifiedAccessException exception) {
+            throw exception;
+        } catch (NoSuchMethodException | IllegalArgumentException | LinkageError | SecurityException failure) {
             throw resolutionFailure(selector.alias(), "Verified host selector resolution failed safely.");
         }
     }
 
     /** Resolves full JVM identity, including covariant returns and compiler bridges. */
-    private static Method declaredMethodFor(final Class<?> owner, final StaticSelector selector, final MethodType type)
+    private Method declaredMethodFor(final Class<?> owner, final StaticSelector selector, final MethodType type)
             throws NoSuchMethodException {
-        for (final Method method : owner.getDeclaredMethods()) {
-            if (method.getName().equals(selector.memberName())
-                    && Arrays.equals(method.getParameterTypes(), type.parameterArray())
-                    && method.getReturnType().equals(type.returnType())) {
+        final java.util.List<Method> declared =
+                declaredMethodsByOwner.computeIfAbsent(owner, key -> java.util.List.of(key.getDeclaredMethods()));
+        final int expectedCount = type.parameterCount();
+        final Class<?> expectedReturn = type.returnType();
+        final String expectedName = selector.memberName();
+        for (int i = 0, size = declared.size(); i < size; i++) {
+            final Method method = declared.get(i);
+            if (method.getParameterCount() == expectedCount
+                    && method.getName().equals(expectedName)
+                    && method.getReturnType().equals(expectedReturn)
+                    && parametersMatch(method.getParameterTypes(), type)) {
                 return method;
             }
         }
         throw new NoSuchMethodException("no declared member matches the verified descriptor");
     }
 
+    private static boolean parametersMatch(final Class<?>[] actual, final MethodType expected) {
+        for (int i = 0; i < actual.length; i++) {
+            if (!actual[i].equals(expected.parameterType(i))) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private MethodType resolveDescriptor(final String descriptor) {
+        final MethodType cached = descriptorTypes.get(descriptor);
+        if (cached != null) {
+            return cached;
+        }
+        return descriptorTypes.computeIfAbsent(
+                descriptor, value -> MethodType.fromMethodDescriptorString(value, hostClassLoader));
+    }
+
     private Field resolveField(final StaticSelector selector) {
+        final Field cached = invocationFields.get(selector.alias());
+        if (cached != null) {
+            return cached;
+        }
         return invocationFields.computeIfAbsent(selector.alias(), ignored -> resolveFieldUncached(selector));
     }
 
@@ -874,10 +1208,18 @@ public final class VerifiedMemberResolver {
     private Field resolveFieldUncached(final StaticSelector selector) {
         try {
             final Class<?> owner = resolveOwnerClass(selector);
-            final Class<?> fieldType = MethodType.fromMethodDescriptorString(
-                            "()" + selector.descriptor(), hostClassLoader)
-                    .returnType();
-            final Field field = owner.getDeclaredField(selector.memberName());
+            final Class<?> fieldType =
+                    resolveDescriptor("()" + selector.descriptor()).returnType();
+            Field field = null;
+            for (final Field candidate : ReflectAccess.declaredFields(owner)) {
+                if (candidate.getName().equals(selector.memberName())) {
+                    field = candidate;
+                    break;
+                }
+            }
+            if (field == null) {
+                throw new NoSuchFieldException(selector.memberName());
+            }
             if (!field.getDeclaringClass().equals(owner)
                     || !field.getType().equals(fieldType)
                     || !matchesAccess(field.getModifiers(), selector)) {
@@ -891,28 +1233,87 @@ public final class VerifiedMemberResolver {
         }
     }
 
-    private Constructor<?> resolveConstructor(final StaticSelector selector) {
-        return invocationConstructors.computeIfAbsent(
-                selector.alias(), ignored -> resolveConstructorUncached(selector));
+    private ConstructorCallSite resolveConstructorCallSite(final StaticSelector selector) {
+        final ConstructorCallSite cached = constructorCallSites.get(selector.alias());
+        if (cached != null) {
+            return cached;
+        }
+        return constructorCallSites.computeIfAbsent(
+                selector.alias(), ignored -> resolveConstructorCallSiteUncached(selector));
     }
 
-    private Constructor<?> resolveConstructorUncached(final StaticSelector selector) {
+    private ConstructorCallSite resolveConstructorCallSiteUncached(final StaticSelector selector) {
         try {
             final Class<?> owner = resolveOwnerClass(selector);
-            final MethodType type = MethodType.fromMethodDescriptorString(selector.descriptor(), hostClassLoader);
+            final MethodType type = resolveDescriptor(selector.descriptor());
             if (!type.returnType().equals(void.class)) {
                 throw resolutionFailure(selector.alias(), "Verified constructor descriptor must return void.");
             }
-            final Constructor<?> constructor = owner.getDeclaredConstructor(type.parameterArray());
+            Constructor<?> constructor = null;
+            final int expectedCount = type.parameterCount();
+            for (final Constructor<?> candidate : ReflectAccess.declaredConstructors(owner)) {
+                if (candidate.getParameterCount() == expectedCount
+                        && parametersMatch(candidate.getParameterTypes(), type)) {
+                    constructor = candidate;
+                    break;
+                }
+            }
+            if (constructor == null) {
+                throw new NoSuchMethodException("<init>");
+            }
             if (!constructor.getDeclaringClass().equals(owner)
                     || !matchesAccess(constructor.getModifiers(), selector)) {
                 throw resolutionFailure(selector.alias(), "Verified host constructor no longer matches.");
             }
-            return constructor;
+            if (!constructor.canAccess(null)) {
+                final int constructorModifiers = constructor.getModifiers();
+                final boolean packagePrivateConstructor = !Modifier.isPublic(constructorModifiers)
+                        && !Modifier.isProtected(constructorModifiers)
+                        && !Modifier.isPrivate(constructorModifiers);
+                if (!packagePrivateConstructor || !constructor.trySetAccessible()) {
+                    throw resolutionFailure(selector.alias(), "Verified host constructor is not accessible.");
+                }
+            }
+            if (Modifier.isAbstract(owner.getModifiers())) {
+                throw resolutionFailure(selector.alias(), "Verified host constructor resolution failed safely.");
+            }
+            final MethodHandle unreflected = MethodHandles.lookup().unreflectConstructor(constructor);
+            final MethodHandle guarded = MethodHandles.catchException(
+                    unreflected,
+                    Throwable.class,
+                    VerifiedMethodCallSite.hostFailureWrapperFor(
+                            unreflected.type().returnType()));
+            final MethodHandle adapted;
+            if (expectedCount <= VerifiedMethodCallSite.SPECIALIZED_MAX_ARITY) {
+                adapted = guarded.asType(MethodType.genericMethodType(expectedCount));
+            } else {
+                adapted = guarded.asSpreader(Object[].class, expectedCount)
+                        .asType(MethodType.methodType(Object.class, Object[].class));
+            }
+            final boolean singleObjectArrayParameter = expectedCount == 1 && type.parameterType(0) == Object[].class;
+            return new ConstructorCallSite(adapted, expectedCount, singleObjectArrayParameter);
         } catch (VerifiedAccessException exception) {
             throw exception;
-        } catch (NoSuchMethodException | IllegalArgumentException | LinkageError | SecurityException exception) {
+        } catch (NoSuchMethodException
+                | IllegalAccessException
+                | IllegalArgumentException
+                | LinkageError
+                | SecurityException exception) {
             throw resolutionFailure(selector.alias(), "Verified host constructor resolution failed safely.");
+        }
+    }
+
+    private record ConstructorCallSite(MethodHandle handle, int parameterCount, boolean singleObjectArrayParameter) {
+
+        private boolean shouldUnpackVarargsArray(final Object arg0) {
+            if (arg0 == null || arg0.getClass() != Object[].class) {
+                return false;
+            }
+            if (!singleObjectArrayParameter) {
+                return true;
+            }
+            final Object[] array = (Object[]) arg0;
+            return array.length == 1 && array[0] instanceof Object[];
         }
     }
 
@@ -920,7 +1321,28 @@ public final class VerifiedMemberResolver {
         return ownerBinaryNames.computeIfAbsent(selector.ownerInternalName(), name -> name.replace('/', '.'));
     }
 
+    private Class<?> resolveInvocationOwnerClass(final StaticSelector selector) {
+        final String ownerInternalName = selector.ownerInternalName();
+        final Class<?> cached = ownerClasses.get(ownerInternalName);
+        if (cached != null) {
+            return cached;
+        }
+        try {
+            final Class<?> owner = Class.forName(ownerBinaryName(selector), false, hostClassLoader);
+            if (owner.getClassLoader() == hostClassLoader) {
+                ownerClasses.putIfAbsent(ownerInternalName, owner);
+            }
+            return owner;
+        } catch (ClassNotFoundException | LinkageError | SecurityException exception) {
+            throw resolutionFailure(selector.alias(), "Verified host selector resolution failed safely.");
+        }
+    }
+
     private Class<?> resolveOwnerClass(final StaticSelector selector) {
+        final Class<?> cached = ownerClasses.get(selector.ownerInternalName());
+        if (cached != null) {
+            return cached;
+        }
         return ownerClasses.computeIfAbsent(
                 selector.ownerInternalName(), ignored -> resolveOwnerClassUncached(selector));
     }
@@ -939,12 +1361,15 @@ public final class VerifiedMemberResolver {
         }
     }
 
-    private Object invokeResolved(final StaticSelector selector, final Object target, final Object[] arguments) {
+    private VerifiedMethodCallSite resolveInvocationCallSite(final StaticSelector selector) {
+        final VerifiedMethodCallSite cached = invocationCallSites.get(selector.alias());
+        if (cached != null) {
+            return cached;
+        }
         try {
-            final VerifiedMethodCallSite callSite = invocationCallSites.computeIfAbsent(
+            return invocationCallSites.computeIfAbsent(
                     selector.alias(),
                     ignored -> VerifiedMethodCallSite.forResolver(selector, resolveInvocationMethod(selector)));
-            return target == null ? callSite.invokeStatic(arguments) : callSite.invoke(target, arguments);
         } catch (VerifiedAccessException exception) {
             throw exception;
         } catch (IllegalArgumentException | LinkageError | SecurityException exception) {

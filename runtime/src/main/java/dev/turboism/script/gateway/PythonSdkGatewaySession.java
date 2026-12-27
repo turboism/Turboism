@@ -2,6 +2,7 @@ package dev.turboism.script.gateway;
 
 import dev.turboism.core.event.PluginEventBus;
 import dev.turboism.core.event.RuntimeEventContractCatalog;
+import dev.turboism.core.reflect.ReflectAccess;
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.permissions.PermissionChecker;
 import dev.turboism.script.shm.SharedMemoryArena;
@@ -1998,7 +1999,8 @@ public final class PythonSdkGatewaySession implements SdkValueBridge {
             return targetType.cast(new RuntimeException(message));
         }
         try {
-            return targetType.getConstructor(String.class).newInstance(message);
+            return targetType.cast(
+                    ReflectAccess.publicConstructor(targetType, String.class).newInstance(message));
         } catch (NoSuchMethodException noStringCtor) {
             throw new IllegalArgumentException(
                     "Cannot construct Throwable subtype " + targetType.getName(), noStringCtor);
@@ -2586,16 +2588,31 @@ public final class PythonSdkGatewaySession implements SdkValueBridge {
     public Object invokeHookCallback(final Method method, final int callbackId, final Object[] methodArgs)
             throws Exception {
         final List<Object> encodedArgs = encodeArgs(methodArgs);
+        final CubismHookDispatchCatalog.HookDispatchMetadata metadata = CubismHookDispatchCatalog.metadata(method);
+        if (metadata != null) {
+            return switch (metadata.mode()) {
+                case SYNC_VOID -> {
+                    dispatchSyncCallback(
+                            method.getDeclaringClass(), method, callbackId, method.getName(), methodArgs, encodedArgs);
+                    yield null;
+                }
+                case ASYNC_OBSERVE -> {
+                    sendAsyncCallbackWithTelemetry(
+                            callbackId, method.getName(), encodedArgs, metadata.diagnosticName());
+                    yield null;
+                }
+                case SYNC_TRANSFORM -> {
+                    final Object wireResult = dispatchSyncCallback(
+                            method.getDeclaringClass(), method, callbackId, method.getName(), methodArgs, encodedArgs);
+                    yield fromWire(wireResult, CallbackReturnTypeResolver.resolve(method));
+                }
+            };
+        }
         final Class<?> returnType = method.getReturnType();
         final boolean isVoid = returnType == void.class || returnType == Void.class;
         if (isVoid) {
-            if (CubismHookDispatchCatalog.isSynchronousVoidHook(method)) {
-                dispatchSyncCallback(
-                        method.getDeclaringClass(), method, callbackId, method.getName(), methodArgs, encodedArgs);
-            } else {
-                sendAsyncCallbackWithTelemetry(
-                        callbackId, method.getName(), encodedArgs, CubismHookDispatchCatalog.diagnosticName(method));
-            }
+            sendAsyncCallbackWithTelemetry(
+                    callbackId, method.getName(), encodedArgs, CubismHookDispatchCatalog.diagnosticName(method));
             return null;
         }
         final Object wireResult = dispatchSyncCallback(

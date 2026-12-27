@@ -1,5 +1,6 @@
 package dev.turboism.core.event;
 
+import dev.turboism.core.reflect.ReflectCaches;
 import dev.turboism.sdk.action.ActionInvocationEvent;
 import dev.turboism.sdk.appearance.AppearanceChangedEvent;
 import dev.turboism.sdk.config.PluginConfigChangedEvent;
@@ -82,29 +83,23 @@ public final class RuntimeEventContractCatalog {
     private static final List<Class<? extends EventBus.TurboismEvent>> COALESCED_SNAPSHOT_FAMILIES =
             List.of(SelectionChangedEvent.class, SceneTableSnapshotEvent.class);
 
-    private static final ClassValue<DeliveryLane> DELIVERY_LANE_CACHE = new ClassValue<>() {
-        @Override
-        protected DeliveryLane computeValue(final Class<?> eventType) {
-            for (Class<? extends EventBus.TurboismEvent> family : CRITICAL_LIFECYCLE_FAMILIES) {
-                if (family.isAssignableFrom(eventType)) {
-                    return DeliveryLane.CRITICAL;
+    private static final ReflectCaches.PerClassCache<DeliveryLane> DELIVERY_LANE_CACHE =
+            ReflectCaches.perClass(eventType -> {
+                for (Class<? extends EventBus.TurboismEvent> family : CRITICAL_LIFECYCLE_FAMILIES) {
+                    if (family.isAssignableFrom(eventType)) {
+                        return DeliveryLane.CRITICAL;
+                    }
                 }
-            }
-            for (Class<? extends EventBus.TurboismEvent> family : COALESCED_SNAPSHOT_FAMILIES) {
-                if (family.isAssignableFrom(eventType)) {
-                    return DeliveryLane.COALESCED;
+                for (Class<? extends EventBus.TurboismEvent> family : COALESCED_SNAPSHOT_FAMILIES) {
+                    if (family.isAssignableFrom(eventType)) {
+                        return DeliveryLane.COALESCED;
+                    }
                 }
-            }
-            return DeliveryLane.NORMAL;
-        }
-    };
+                return DeliveryLane.NORMAL;
+            });
 
-    private static final ClassValue<Boolean> SYNCHRONOUS_CONTRACT_CACHE = new ClassValue<>() {
-        @Override
-        protected Boolean computeValue(final Class<?> eventType) {
-            return isSynchronousEventType(eventType);
-        }
-    };
+    private static final ReflectCaches.PerClassCache<Boolean> SYNCHRONOUS_CONTRACT_CACHE =
+            ReflectCaches.perClass(RuntimeEventContractCatalog::isSynchronousEventType);
 
     private static final List<Class<? extends EventBus.TurboismEvent>> RUNTIME_OWNED_FAMILIES = List.of(
             ParameterValueEvent.class,

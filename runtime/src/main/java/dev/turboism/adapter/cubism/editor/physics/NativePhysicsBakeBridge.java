@@ -47,7 +47,6 @@ public final class NativePhysicsBakeBridge {
     private static final int MAX_TRACK_DEPTH = 64;
     private static final float STEP_EPSILON = 1e-6f;
     private static final int BAKE_WORKER_QUEUE_CAPACITY = 16;
-    private static final Object[] EMPTY_ARGS = new Object[0];
 
     private static final String ALIAS_APP_INSTANCE = "cubism.editor-model.app-controller.instance";
     private static final String ALIAS_CURRENT_PROJECT = "cubism.editor-model.app-controller.current-project";
@@ -510,7 +509,6 @@ public final class NativePhysicsBakeBridge {
         final int frameCount = toFrame - fromFrame + 1;
         final List<PreSampledInput> inputs = new ArrayList<>();
         try (VerifiedMethodCallSite seqDoubleValueSite = resolver.bind(ALIAS_SEQ_DOUBLE_VALUE)) {
-            final Object[] frameArg = new Object[1];
             for (final Map.Entry<ParameterId, Object> entry : paramIndex.byId.entrySet()) {
                 final ParameterId paramId = entry.getKey();
                 final Object nativeParam = entry.getValue();
@@ -526,9 +524,8 @@ public final class NativePhysicsBakeBridge {
                             AnimationBakingBridge.resolveCurveBuilder(trackAttrs, binding.attr, () -> binding.sequence);
                     final float[] samples = new float[frameCount];
                     for (int i = 0; i < frameCount; i++) {
-                        frameArg[0] = fromFrame + i;
                         final double evaluated =
-                                doubleValue(seqDoubleValueSite.invoke(sequence, frameArg), "param value");
+                                doubleValue(seqDoubleValueSite.invoke(sequence, fromFrame + i), "param value");
                         samples[i] = (float) evaluated;
                     }
                     inputs.add(new PreSampledInput(nativeParam, 0.0f, samples));
@@ -655,7 +652,6 @@ public final class NativePhysicsBakeBridge {
             outputMap,
             null
         };
-        final Object[] setValueArg = new Object[1];
         final List<PreSampledInput> inputs = snapshot.preSampledInputs();
         final float[] inputValues = new float[inputs.size()];
         final boolean[] alwaysApply = buildAlwaysApplyMask(inputs, snapshot.outputParams(), snapshot.paramIndex());
@@ -667,13 +663,7 @@ public final class NativePhysicsBakeBridge {
         for (int frame = fromFrame; frame <= settleEnd; frame++) {
             final int sampleOffset = (!snapshot.loopMotion() && frame > toFrame) ? 0 : frame - fromFrame;
             applyPreSampledInputs(
-                    paramSetValueSite,
-                    setValueArg,
-                    snapshot.simModel(),
-                    inputs,
-                    inputValues,
-                    alwaysApply,
-                    sampleOffset);
+                    paramSetValueSite, snapshot.simModel(), inputs, inputValues, alwaysApply, sampleOffset);
             tScene += dtScene;
             while (tPhysics + dtPhysics <= tScene + STEP_EPSILON) {
                 tPhysics += dtPhysics;
@@ -686,8 +676,7 @@ public final class NativePhysicsBakeBridge {
         tPhysics = 0.0f;
         for (int frame = fromFrame; frame <= toFrame; frame++) {
             final int index = frame - fromFrame;
-            applyPreSampledInputs(
-                    paramSetValueSite, setValueArg, snapshot.simModel(), inputs, inputValues, alwaysApply, index);
+            applyPreSampledInputs(paramSetValueSite, snapshot.simModel(), inputs, inputValues, alwaysApply, index);
             tScene += dtScene;
             while (tPhysics + dtPhysics <= tScene + STEP_EPSILON) {
                 tPhysics += dtPhysics;
@@ -697,7 +686,7 @@ public final class NativePhysicsBakeBridge {
                 final Object nativeParam = outputNativeParams[i];
                 final double value = nativeParam == null
                         ? 0.0
-                        : doubleValue(paramValueSite.invoke(nativeParam, EMPTY_ARGS), "physics output value");
+                        : doubleValue(paramValueSite.invoke(nativeParam), "physics output value");
                 outputBuffers[i][index] = value;
             }
         }
@@ -726,7 +715,6 @@ public final class NativePhysicsBakeBridge {
 
     private static void applyPreSampledInputs(
             final VerifiedMethodCallSite paramSetValueSite,
-            final Object[] setValueArg,
             final Object modelKey,
             final List<PreSampledInput> inputs,
             final float[] inputValues,
@@ -743,19 +731,16 @@ public final class NativePhysicsBakeBridge {
         final int[] dirty = AnimationBakingBridge.computeDirtyFloatParameters(modelKey, inputValues, 0L, false);
         if (dirty == null) {
             for (int i = 0; i < count; i++) {
-                setValueArg[0] = inputValues[i];
-                paramSetValueSite.invoke(inputs.get(i).nativeParam(), setValueArg);
+                paramSetValueSite.invoke(inputs.get(i).nativeParam(), inputValues[i]);
             }
             return;
         }
         for (final int idx : dirty) {
-            setValueArg[0] = inputValues[idx];
-            paramSetValueSite.invoke(inputs.get(idx).nativeParam(), setValueArg);
+            paramSetValueSite.invoke(inputs.get(idx).nativeParam(), inputValues[idx]);
         }
         for (int i = 0; i < count; i++) {
             if (alwaysApply[i] && !containsIndex(dirty, i)) {
-                setValueArg[0] = inputValues[i];
-                paramSetValueSite.invoke(inputs.get(i).nativeParam(), setValueArg);
+                paramSetValueSite.invoke(inputs.get(i).nativeParam(), inputValues[i]);
             }
         }
     }
@@ -946,8 +931,7 @@ public final class NativePhysicsBakeBridge {
             if (hasOutOfRangeBefore || hasOutOfRangeAfter) {
                 for (final int frame : existingFrames) {
                     if (frame >= fromFrame && frame <= toFrame) {
-                        callSites.oneArg[0] = frame;
-                        callSites.attrRemoveValueAuto.invoke(binding.attr, callSites.oneArg);
+                        callSites.attrRemoveValueAuto.invoke(binding.attr, frame);
                     }
                 }
                 if (curveMode == PhysicsSettings.CurveMode.OPTIMAL_CURVE) {
@@ -964,9 +948,7 @@ public final class NativePhysicsBakeBridge {
                             preservedOutOfRangeFrames);
                 }
                 for (int i = 0; i < values.length; i++) {
-                    callSites.twoArgs[0] = fromFrame + i;
-                    callSites.twoArgs[1] = values[i];
-                    callSites.seqSetDoubleAuto.invoke(binding.sequence, callSites.twoArgs);
+                    callSites.seqSetDoubleAuto.invoke(binding.sequence, fromFrame + i, values[i]);
                 }
                 resolver.invoke(ALIAS_SEQ_FORCE_UPDATE, binding.sequence);
                 return verifyBakedParameterRange(
@@ -975,9 +957,7 @@ public final class NativePhysicsBakeBridge {
         }
         resolver.invoke(ALIAS_SEQ_CLEAR, binding.sequence);
         for (int i = 0; i < values.length; i++) {
-            callSites.twoArgs[0] = fromFrame + i;
-            callSites.twoArgs[1] = values[i];
-            callSites.seqSetDoubleAuto.invoke(binding.sequence, callSites.twoArgs);
+            callSites.seqSetDoubleAuto.invoke(binding.sequence, fromFrame + i, values[i]);
         }
         if (curveMode == PhysicsSettings.CurveMode.OPTIMAL_CURVE) {
             resolver.invoke(ALIAS_SEQ_OPTIMIZE, seqCompanion, binding.sequence, null);
@@ -1000,9 +980,7 @@ public final class NativePhysicsBakeBridge {
         final double baseValue = values.length > 0 ? values[0] : 0.0;
         final Object tempSequence = resolver.construct(ALIAS_SEQ_CREATE, binding.attr, baseValue);
         for (int i = 0; i < values.length; i++) {
-            callSites.twoArgs[0] = fromFrame + i;
-            callSites.twoArgs[1] = values[i];
-            callSites.seqSetDoubleAuto.invoke(tempSequence, callSites.twoArgs);
+            callSites.seqSetDoubleAuto.invoke(tempSequence, fromFrame + i, values[i]);
         }
         resolver.invoke(ALIAS_SEQ_OPTIMIZE, seqCompanion, tempSequence, null);
         final Object rawPoints = resolver.invoke(ALIAS_SEQ_POINTS, tempSequence);
@@ -1012,22 +990,16 @@ public final class NativePhysicsBakeBridge {
                 if (point == null) {
                     continue;
                 }
-                final int frame = intValue(callSites.bezierPtPos.invoke(point, EMPTY_ARGS), "optimized keyframe frame");
+                final int frame = intValue(callSites.bezierPtPos.invoke(point), "optimized keyframe frame");
                 if (frame < fromFrame || frame > toFrame) {
                     continue;
                 }
-                final double value =
-                        doubleValue(callSites.bezierPtValue.invoke(point, EMPTY_ARGS), "optimized keyframe value");
-                callSites.twoArgs[0] = frame;
-                callSites.twoArgs[1] = value;
-                callSites.seqSetDoubleAuto.invoke(binding.sequence, callSites.twoArgs);
+                final double value = doubleValue(callSites.bezierPtValue.invoke(point), "optimized keyframe value");
+                callSites.seqSetDoubleAuto.invoke(binding.sequence, frame, value);
                 if (frame < toFrame) {
-                    callSites.oneArg[0] = frame;
-                    final Object curveType = callSites.seqCurveType.invoke(tempSequence, callSites.oneArg);
+                    final Object curveType = callSites.seqCurveType.invoke(tempSequence, frame);
                     if (curveType != null) {
-                        callSites.twoArgs[0] = frame;
-                        callSites.twoArgs[1] = curveType;
-                        callSites.seqSetCurveType.invoke(binding.sequence, callSites.twoArgs);
+                        callSites.seqSetCurveType.invoke(binding.sequence, frame, curveType);
                     }
                 }
                 splicedPoints.add(new SplicedBezierPoint(frame, point));
@@ -1036,8 +1008,7 @@ public final class NativePhysicsBakeBridge {
             // so auto-tangent recalculation does not clobber adjacent handles. At range boundaries with
             // out-of-range neighbors, copy only the inward-facing handle to preserve neighbor geometry.
             for (final SplicedBezierPoint spliced : splicedPoints) {
-                callSites.oneArg[0] = spliced.frame();
-                final Object targetPoint = callSites.seqPoint.invoke(binding.sequence, callSites.oneArg);
+                final Object targetPoint = callSites.seqPoint.invoke(binding.sequence, spliced.frame());
                 if (targetPoint == null) {
                     continue;
                 }
@@ -1046,21 +1017,19 @@ public final class NativePhysicsBakeBridge {
                 if (copyPrev) {
                     copyBezierHandle(
                             callSites,
-                            callSites.bezierPtPrev.invoke(spliced.sourcePoint(), EMPTY_ARGS),
-                            callSites.bezierPtPrev.invoke(targetPoint, EMPTY_ARGS));
+                            callSites.bezierPtPrev.invoke(spliced.sourcePoint()),
+                            callSites.bezierPtPrev.invoke(targetPoint));
                 }
                 if (copyNext) {
                     copyBezierHandle(
                             callSites,
-                            callSites.bezierPtNext.invoke(spliced.sourcePoint(), EMPTY_ARGS),
-                            callSites.bezierPtNext.invoke(targetPoint, EMPTY_ARGS));
+                            callSites.bezierPtNext.invoke(spliced.sourcePoint()),
+                            callSites.bezierPtNext.invoke(targetPoint));
                 }
             }
         } else {
             for (int i = 0; i < values.length; i++) {
-                callSites.twoArgs[0] = fromFrame + i;
-                callSites.twoArgs[1] = values[i];
-                callSites.seqSetDoubleAuto.invoke(binding.sequence, callSites.twoArgs);
+                callSites.seqSetDoubleAuto.invoke(binding.sequence, fromFrame + i, values[i]);
             }
         }
         resolver.invoke(ALIAS_SEQ_FORCE_UPDATE, binding.sequence);
@@ -1161,17 +1130,12 @@ public final class NativePhysicsBakeBridge {
         if (sourceCtrlPoint == null || targetCtrlPoint == null) {
             return;
         }
-        final float pos = floatValue(callSites.bezierCtrlPos.invoke(sourceCtrlPoint, EMPTY_ARGS), "bezier handle pos");
-        final double value =
-                doubleValue(callSites.bezierCtrlValue.invoke(sourceCtrlPoint, EMPTY_ARGS), "bezier handle value");
-        final boolean corner =
-                flag(callSites.bezierCtrlCorner.invoke(sourceCtrlPoint, EMPTY_ARGS), "bezier handle corner");
-        callSites.oneArg[0] = pos;
-        callSites.bezierCtrlSetPos.invoke(targetCtrlPoint, callSites.oneArg);
-        callSites.oneArg[0] = value;
-        callSites.bezierCtrlSetValue.invoke(targetCtrlPoint, callSites.oneArg);
-        callSites.oneArg[0] = corner;
-        callSites.bezierCtrlSetCorner.invoke(targetCtrlPoint, callSites.oneArg);
+        final float pos = floatValue(callSites.bezierCtrlPos.invoke(sourceCtrlPoint), "bezier handle pos");
+        final double value = doubleValue(callSites.bezierCtrlValue.invoke(sourceCtrlPoint), "bezier handle value");
+        final boolean corner = flag(callSites.bezierCtrlCorner.invoke(sourceCtrlPoint), "bezier handle corner");
+        callSites.bezierCtrlSetPos.invoke(targetCtrlPoint, pos);
+        callSites.bezierCtrlSetValue.invoke(targetCtrlPoint, value);
+        callSites.bezierCtrlSetCorner.invoke(targetCtrlPoint, corner);
     }
 
     private static int[] existingKeyframeFrames(final VerifiedMemberResolver resolver, final Object attr) {
@@ -1523,8 +1487,6 @@ public final class NativePhysicsBakeBridge {
         final VerifiedMethodCallSite bezierCtrlSetPos;
         final VerifiedMethodCallSite bezierCtrlSetValue;
         final VerifiedMethodCallSite bezierCtrlSetCorner;
-        final Object[] oneArg = new Object[1];
-        final Object[] twoArgs = new Object[2];
 
         private final List<VerifiedMethodCallSite> boundSites;
 
