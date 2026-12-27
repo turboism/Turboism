@@ -119,17 +119,29 @@ final class HostTableJarVerifier {
         }
     }
 
-    /** Declared field and method descriptors plus method access flags parsed from a class file via ASM. */
+    /** Declared field and method descriptors plus method access flags and supertypes parsed from a class file via ASM. */
     record ClassMembers(
-            Map<String, Set<String>> fields, Map<String, Set<String>> methods, Map<MethodKey, Integer> methodAccess) {
+            Map<String, Set<String>> fields,
+            Map<String, Set<String>> methods,
+            Map<MethodKey, Integer> methodAccess,
+            String superName,
+            List<String> interfaces) {
 
         ClassMembers {
             methodAccess =
                     methodAccess == null ? Map.of() : Collections.unmodifiableMap(new LinkedHashMap<>(methodAccess));
+            interfaces = interfaces == null ? List.of() : List.copyOf(interfaces);
         }
 
         ClassMembers(final Map<String, Set<String>> fields, final Map<String, Set<String>> methods) {
-            this(fields, methods, Map.of());
+            this(fields, methods, Map.of(), null, List.of());
+        }
+
+        ClassMembers(
+                final Map<String, Set<String>> fields,
+                final Map<String, Set<String>> methods,
+                final Map<MethodKey, Integer> methodAccess) {
+            this(fields, methods, methodAccess, null, List.of());
         }
 
         boolean hasField(final String name, final String expectedDescriptor) {
@@ -390,7 +402,7 @@ final class HostTableJarVerifier {
             return structure == null ? null : structure.access();
         }
 
-        private byte[] readClassBytes(final String internalClassName) throws IOException {
+        byte[] readClassBytes(final String internalClassName) throws IOException {
             final byte[] synthetic = syntheticBytecode.get(internalClassName);
             if (synthetic != null) {
                 return synthetic;
@@ -501,10 +513,10 @@ final class HostTableJarVerifier {
                 classSuperName[0],
                 classInterfaces,
                 constructors,
-                new ClassMembers(fields, methods, methodAccess));
+                new ClassMembers(fields, methods, methodAccess, classSuperName[0], List.copyOf(classInterfaces)));
     }
 
-    /** Parses declared field and method descriptors and method access flags from raw class bytecode using ASM9. */
+    /** Parses declared field and method descriptors, method access flags, and supertypes from raw class bytecode using ASM9. */
     static ClassMembers parseClassMembers(final byte[] bytecode) {
         return parseClassStructure(bytecode).members();
     }

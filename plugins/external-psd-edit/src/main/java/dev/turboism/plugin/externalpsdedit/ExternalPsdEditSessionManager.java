@@ -43,6 +43,7 @@ import java.awt.GraphicsEnvironment;
 import java.awt.Window;
 import java.awt.event.WindowAdapter;
 import java.awt.event.WindowEvent;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
@@ -336,23 +337,23 @@ final class ExternalPsdEditSessionManager {
         }
     }
 
+    private static final Duration PROGRESS_DIALOG_CREATE_TIMEOUT = Duration.ofSeconds(30);
+
     /** Creates the progress dialog on the EDT so Swing hierarchy construction stays thread-safe. */
-    private JDialog createExportProgressDialog(final int count) {
+    JDialog createExportProgressDialog(final int count) {
         if (SwingUtilities.isEventDispatchThread()) {
             return newExportProgressDialog(count);
         }
-        final java.util.concurrent.atomic.AtomicReference<JDialog> holder =
-                new java.util.concurrent.atomic.AtomicReference<>();
         try {
-            SwingUtilities.invokeAndWait(() -> holder.set(newExportProgressDialog(count)));
-        } catch (InterruptedException interrupted) {
-            Thread.currentThread().interrupt();
-            return null;
-        } catch (java.lang.reflect.InvocationTargetException creationFailure) {
-            context.logger().error("Failed to create external PSD export progress dialog", creationFailure.getCause());
+            return context.uiScheduler()
+                    .callOnUiThread(() -> newExportProgressDialog(count), PROGRESS_DIALOG_CREATE_TIMEOUT);
+        } catch (RuntimeException creationFailure) {
+            if (Thread.currentThread().isInterrupted()) {
+                return null;
+            }
+            context.logger().error("Failed to create external PSD export progress dialog", creationFailure);
             return null;
         }
-        return holder.get();
     }
 
     private JDialog newExportProgressDialog(final int count) {

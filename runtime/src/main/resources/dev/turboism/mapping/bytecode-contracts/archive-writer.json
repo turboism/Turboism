@@ -20,7 +20,37 @@
         "budget": 3,
         "safetyMargin": 0,
         "names": [ "freePath", "obfuscate", "info" ]
-      }
+      },
+      "referencedCallees": [ {
+        "owner": "com/live2d/serialize/archiver/ArchiveFormat$b",
+        "method": "<init>",
+        "descriptor": "(Ljava/lang/String;Ljava/lang/String;JIZLcom/live2d/serialize/CompressOption;)V"
+      }, {
+        "owner": "com/live2d/serialize/archiver/ArchiveFormat$b",
+        "method": "a",
+        "descriptor": "([B)V"
+      }, {
+        "owner": "com/live2d/serialize/archiver/ArchiveFormat$c",
+        "method": "e",
+        "descriptor": "()I"
+      }, {
+        "owner": "com/live2d/serialize/archiver/ArchiveWriter",
+        "method": "getFreeFilePath",
+        "descriptor": "(Ljava/lang/String;)Ljava/lang/String;"
+      } ],
+      "referencedFields": [ {
+        "owner": "com/live2d/serialize/archiver/ArchiveWriter",
+        "name": "fileNameSet",
+        "descriptor": "Ljava/util/HashSet;"
+      }, {
+        "owner": "com/live2d/serialize/archiver/ArchiveWriter",
+        "name": "filePathToFileInfoMap",
+        "descriptor": "Ljava/util/LinkedHashMap;"
+      }, {
+        "owner": "com/live2d/serialize/archiver/ArchiveWriter",
+        "name": "header",
+        "descriptor": "Lcom/live2d/serialize/archiver/ArchiveFormat$c;"
+      } ]
     },
     "addFileEntryExe": {
       "owner": "com/live2d/serialize/archiver/ArchiveWriter",

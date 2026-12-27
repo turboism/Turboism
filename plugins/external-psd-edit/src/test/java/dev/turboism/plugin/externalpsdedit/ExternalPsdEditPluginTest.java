@@ -2014,4 +2014,110 @@ class ExternalPsdEditPluginTest {
             assertTrue(file.stopped.get(), "a failed open must still stop the file handle");
         }
     }
+
+    @Test
+    void createExportProgressDialogHandlesTimeoutSafelyOffEdt() {
+        final TestPluginLogger logger = new TestPluginLogger();
+        final RecordingPluginContext context = new RecordingPluginContext(logger);
+        final java.util.concurrent.atomic.AtomicInteger calls = new java.util.concurrent.atomic.AtomicInteger();
+        context.uiSchedulerOverride = new dev.turboism.sdk.ui.UiScheduler() {
+            @Override
+            public dev.turboism.sdk.plugin.Registration runOnUiThread(final Runnable work) {
+                return () -> {};
+            }
+
+            @Override
+            public dev.turboism.sdk.plugin.Registration runOnUiThreadLater(
+                    final Runnable work, final java.time.Duration delay) {
+                return () -> {};
+            }
+
+            @Override
+            public <T> T callOnUiThread(final java.util.function.Supplier<T> work, final java.time.Duration timeout) {
+                calls.incrementAndGet();
+                throw new IllegalStateException("UI work was not accepted within " + timeout.toMillis() + "ms");
+            }
+        };
+        final ExternalPsdEditSessionManager manager =
+                new ExternalPsdEditSessionManager(context, context.localization());
+
+        assertNull(manager.createExportProgressDialog(2));
+        assertEquals(1, calls.get());
+        assertFalse(Thread.currentThread().isInterrupted());
+    }
+
+    @Test
+    void createExportProgressDialogPreservesInterruptStatusOffEdt() {
+        final TestPluginLogger logger = new TestPluginLogger();
+        final RecordingPluginContext context = new RecordingPluginContext(logger);
+        context.uiSchedulerOverride = new dev.turboism.sdk.ui.UiScheduler() {
+            @Override
+            public dev.turboism.sdk.plugin.Registration runOnUiThread(final Runnable work) {
+                return () -> {};
+            }
+
+            @Override
+            public dev.turboism.sdk.plugin.Registration runOnUiThreadLater(
+                    final Runnable work, final java.time.Duration delay) {
+                return () -> {};
+            }
+
+            @Override
+            public <T> T callOnUiThread(final java.util.function.Supplier<T> work, final java.time.Duration timeout) {
+                Thread.currentThread().interrupt();
+                throw new IllegalStateException("UI work was interrupted while queued");
+            }
+        };
+        final ExternalPsdEditSessionManager manager =
+                new ExternalPsdEditSessionManager(context, context.localization());
+
+        try {
+            assertNull(manager.createExportProgressDialog(2));
+            assertTrue(Thread.currentThread().isInterrupted(), "interrupt status must be preserved");
+        } finally {
+            Thread.interrupted();
+        }
+    }
+
+    @Test
+    void createExportProgressDialogRunsInlineWhenAlreadyOnEdt() throws Exception {
+        org.junit.jupiter.api.Assumptions.assumeFalse(
+                java.awt.GraphicsEnvironment.isHeadless(), "Swing JDialog construction requires a display");
+        final TestPluginLogger logger = new TestPluginLogger();
+        final RecordingPluginContext context = new RecordingPluginContext(logger);
+        final java.util.concurrent.atomic.AtomicInteger schedulerCalls =
+                new java.util.concurrent.atomic.AtomicInteger();
+        context.uiSchedulerOverride = new dev.turboism.sdk.ui.UiScheduler() {
+            @Override
+            public dev.turboism.sdk.plugin.Registration runOnUiThread(final Runnable work) {
+                return () -> {};
+            }
+
+            @Override
+            public dev.turboism.sdk.plugin.Registration runOnUiThreadLater(
+                    final Runnable work, final java.time.Duration delay) {
+                return () -> {};
+            }
+
+            @Override
+            public <T> T callOnUiThread(final java.util.function.Supplier<T> work, final java.time.Duration timeout) {
+                schedulerCalls.incrementAndGet();
+                return work.get();
+            }
+        };
+        final ExternalPsdEditSessionManager manager =
+                new ExternalPsdEditSessionManager(context, context.localization());
+        final AtomicReference<javax.swing.JDialog> created = new AtomicReference<>();
+
+        javax.swing.SwingUtilities.invokeAndWait(() -> {
+            final javax.swing.JDialog dialog = manager.createExportProgressDialog(1);
+            created.set(dialog);
+            if (dialog != null) {
+                dialog.dispose();
+            }
+        });
+
+        assertNotNull(created.get());
+        assertEquals(0, schedulerCalls.get(), "EDT reentrancy must construct inline without re-queuing");
+    }
 }

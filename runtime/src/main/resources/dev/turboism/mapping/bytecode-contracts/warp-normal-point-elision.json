@@ -12,6 +12,24 @@
       "scratchSlots": {
         "budget": 0,
         "safetyMargin": 0
+      },
+      "referencedFields": [ {
+        "owner": "com/live2d/cubism/doc/model/deformer/warp/WarpDeformer_Draw",
+        "name": "eWarpGridNormalPointOutSideOfParent",
+        "descriptor": "Lcom/live2d/graphics3d/geometry/GSimplePointsEntity;"
+      }, {
+        "owner": "com/live2d/cubism/doc/model/deformer/warp/WarpDeformer_Draw",
+        "name": "selectOutSideOfParentPoint",
+        "descriptor": "Lcom/live2d/graphics3d/geometry/GSimplePointsEntity;"
+      } ],
+      "overrides": {
+        "5.0.00..5.0.05": {
+          "referencedFields": [ {
+            "owner": "com/live2d/cubism/doc/model/deformer/warp/WarpDeformer_Draw",
+            "name": "eWarpGridNormalPointOutSideOfParent",
+            "descriptor": "Lcom/live2d/graphics3d/geometry/GSimplePointsEntity;"
+          } ]
+        }
       }
     }
   },

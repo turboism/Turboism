@@ -103,6 +103,8 @@ interface: swing
 | 기능 | 사용자 효과 |
 |---|---|
 | `automation.agent.acp` | Agent Client Protocol v1을 통해 사용자가 설치한 ACP 호환 에이전트를 연결합니다. |
+| `cubism.editor-history.move` | 턴 체크포인트 롤백 또는 다시 실행 시 활성 문서의 네이티브 Undo 커서를 이동합니다. |
+| `cubism.editor-history.read` | 턴별 체크포인트를 기록하고 검증하기 위해 활성 문서의 네이티브 Undo 이력 스냅샷을 읽습니다. |
 | `mcp.client` | 자격 증명이 없는 stdio 브리지(및 HTTP 읽기 전용 폴백)를 통해 로컬 Turboism MCP 서버를 에이전트 세션에 연결합니다. |
 | `ui.window` | 에이전트 대화 창과 에이전트 설정 창을 엽니다. |
 
@@ -118,11 +120,11 @@ interface: swing
 | `turboism.file.write` | `application` | 로컬 세션 인덱스, 네이티브 Pi 세션 및 임시 MCP 설정/확장 파일을 저장합니다. |
 | `turboism.process.run` | `application` | 선택한 에이전트 실행 파일을 실행하고 감독합니다. |
 | `turboism.mcp.connection.read` | `application` | 자격 증명이 없는 stdio 실행 디스크립터를 포함한 현재 MCP 연결 스냅샷을 읽고 엔드포인트 변경을 구독합니다. |
-| `turboism.event.subscribe` | `application` | 활성 프로젝트 및 문서 수명 주기 이벤트를 구독하여 대상 프로젝트 레이블을 최신 상태로 유지합니다. |
+| `turboism.event.subscribe` | `application` | 활성 프로젝트, 문서 및 네이티브 Undo 이력 수명 주기 이벤트를 구독하여 대상 프로젝트 레이블과 턴 체크포인트를 최신 상태로 유지합니다. |
 | `turboism.cubism.project.read` | `application` | 에이전트 창 상단에 표시할 활성 Cubism 프로젝트 및 문서 이름을 읽습니다. |
-| `turboism.cubism.model.observe` | `application` | 모델 설정 완료 이벤트를 관찰하여 폴링 없이 Target SDK 선택기를 갱신합니다. |
-| `turboism.cubism.model.read` | `application` | 활성 Cubism 모델의 Target SDK 버전과 호스트 지원 대상 버전을 읽습니다. |
-| `turboism.cubism.model.write` | `application` | 사용자가 ACP에서 Target SDK를 변경할 때 활성 모델의 Target SDK 버전을 갱신하고 도구 모음을 새로 고칩니다. |
+| `turboism.cubism.model.observe` | `application` | 모델 설정 완료 및 네이티브 Undo 이력 수명 주기 이벤트를 관찰하여 폴링 없이 Target SDK 선택기와 턴 체크포인트를 갱신합니다. |
+| `turboism.cubism.model.read` | `application` | 활성 Cubism 모델의 Target SDK 버전, 호스트 지원 대상 버전 및 턴 체크포인트용 네이티브 Undo 이력 스냅샷을 읽습니다. |
+| `turboism.cubism.model.write` | `application` | 사용자가 ACP에서 Target SDK를 변경할 때 활성 모델의 Target SDK 버전을 갱신하고, 턴 체크포인트를 롤백하거나 다시 실행할 때 네이티브 Undo 커서를 이동합니다. |
 
 ## 개인정보 및 데이터
 
