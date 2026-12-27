@@ -93,6 +93,10 @@ final class McpOwMotionTools {
     }
 
     McpToolCatalog tools() {
+        final List<String> versions = McpVersionMatrix.capability("cubism.ow.motion");
+        final List<String> coreVersions = McpVersionMatrix.operationStep("ow.motion.core");
+        final List<String> playVersions = McpVersionMatrix.operationStep("ow.motion.preview_play");
+        final List<String> eventVersions = McpVersionMatrix.operationStep("ow.motion.events");
         return McpToolCatalog.of(List.of(McpRegisteredTool.typed(
                 McpPhysicsDomain.toolDefinition(
                         TOOL,
@@ -106,6 +110,101 @@ final class McpOwMotionTools {
                 McpOperationEffect.EXTERNAL_SIDE_EFFECT,
                 McpExecutionAffinity.DIRECT,
                 false,
+                McpVersionSupport.exact(
+                        "cubism.ow.motion",
+                        versions,
+                        List.of(
+                                McpVersionSupport.OperationSupport.available(
+                                        ACTION_LIST_GROUPS,
+                                        McpOperationEffect.READ,
+                                        false,
+                                        McpVersionSupport.UndoVerification.NOT_APPLICABLE,
+                                        coreVersions,
+                                        "Lists motion groups in Original Workflow Viewer."),
+                                McpVersionSupport.OperationSupport.available(
+                                        ACTION_LIST,
+                                        McpOperationEffect.READ,
+                                        false,
+                                        McpVersionSupport.UndoVerification.NOT_APPLICABLE,
+                                        coreVersions,
+                                        "Lists loaded motions in Original Workflow Viewer."),
+                                McpVersionSupport.OperationSupport.available(
+                                        ACTION_GET,
+                                        McpOperationEffect.READ,
+                                        false,
+                                        McpVersionSupport.UndoVerification.NOT_APPLICABLE,
+                                        coreVersions,
+                                        "Inspects one motion entry in Original Workflow Viewer."),
+                                McpVersionSupport.OperationSupport.available(
+                                        ACTION_IMPORT,
+                                        McpOperationEffect.EXTERNAL_SIDE_EFFECT,
+                                        false,
+                                        McpVersionSupport.UndoVerification.NOT_APPLICABLE,
+                                        coreVersions,
+                                        "Imports a motion3.json asset through a user-authorized file grant."),
+                                McpVersionSupport.OperationSupport.available(
+                                        ACTION_ASSIGN_GROUP,
+                                        McpOperationEffect.EXTERNAL_SIDE_EFFECT,
+                                        false,
+                                        McpVersionSupport.UndoVerification.NOT_APPLICABLE,
+                                        coreVersions,
+                                        "Assigns a motion to a motion group."),
+                                McpVersionSupport.OperationSupport.available(
+                                        ACTION_UPDATE_SETTINGS,
+                                        McpOperationEffect.EXTERNAL_SIDE_EFFECT,
+                                        false,
+                                        McpVersionSupport.UndoVerification.NOT_APPLICABLE,
+                                        coreVersions,
+                                        "Updates motion fade and loop settings."),
+                                McpVersionSupport.OperationSupport.available(
+                                        ACTION_BIND_AUDIO,
+                                        McpOperationEffect.EXTERNAL_SIDE_EFFECT,
+                                        false,
+                                        McpVersionSupport.UndoVerification.NOT_APPLICABLE,
+                                        coreVersions,
+                                        "Binds an authorized audio file to a motion."),
+                                McpVersionSupport.OperationSupport.available(
+                                        ACTION_CLEAR_AUDIO,
+                                        McpOperationEffect.EXTERNAL_SIDE_EFFECT,
+                                        false,
+                                        McpVersionSupport.UndoVerification.NOT_APPLICABLE,
+                                        coreVersions,
+                                        "Clears the bound audio file from a motion."),
+                                McpVersionSupport.OperationSupport.available(
+                                        ACTION_DELETE,
+                                        McpOperationEffect.EXTERNAL_SIDE_EFFECT,
+                                        false,
+                                        McpVersionSupport.UndoVerification.NOT_APPLICABLE,
+                                        coreVersions,
+                                        "Deletes a motion from Original Workflow Viewer."),
+                                McpVersionSupport.OperationSupport.available(
+                                        ACTION_PREVIEW_PLAY,
+                                        McpOperationEffect.EXTERNAL_SIDE_EFFECT,
+                                        false,
+                                        McpVersionSupport.UndoVerification.NOT_APPLICABLE,
+                                        playVersions,
+                                        "Starts motion preview playback (v1 widget on 5.0..5.1, preview controller on 5.2+)."),
+                                McpVersionSupport.OperationSupport.available(
+                                        ACTION_PREVIEW_STOP,
+                                        McpOperationEffect.EXTERNAL_SIDE_EFFECT,
+                                        false,
+                                        McpVersionSupport.UndoVerification.NOT_APPLICABLE,
+                                        playVersions,
+                                        "Stops active motion preview playback."),
+                                McpVersionSupport.OperationSupport.available(
+                                        ACTION_LIST_EVENTS,
+                                        McpOperationEffect.READ,
+                                        false,
+                                        McpVersionSupport.UndoVerification.NOT_APPLICABLE,
+                                        eventVersions,
+                                        "Lists motion UserData events."),
+                                McpVersionSupport.OperationSupport.available(
+                                        ACTION_RECENT_EVENT_MESSAGES,
+                                        McpOperationEffect.READ,
+                                        false,
+                                        McpVersionSupport.UndoVerification.NOT_APPLICABLE,
+                                        eventVersions,
+                                        "Reads recent fired motion event messages."))),
                 execution,
                 this::dispatch)));
     }

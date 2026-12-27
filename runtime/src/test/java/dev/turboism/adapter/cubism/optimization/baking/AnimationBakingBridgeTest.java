@@ -7,6 +7,11 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.lang.ref.WeakReference;
+import java.net.URL;
+import java.net.URLClassLoader;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -21,6 +26,10 @@ import java.util.concurrent.atomic.AtomicLong;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+import org.objectweb.asm.ClassWriter;
+import org.objectweb.asm.MethodVisitor;
+import org.objectweb.asm.Opcodes;
 
 final class AnimationBakingBridgeTest {
 
@@ -945,5 +954,70 @@ final class AnimationBakingBridgeTest {
         }
 
         assertEquals(0L, AnimationBakingBridge.snapshot().get("bridgeFailures"));
+    }
+
+    @Test
+    void repaintMethodCacheAllowsDynamicComponentClassAndLoaderGarbageCollection(@TempDir final Path tempDir)
+            throws Exception {
+        final String className = "dev.turboism.test.TransientRepaintComponent";
+        final String internalName = className.replace('.', '/');
+        final ClassWriter cw = new ClassWriter(ClassWriter.COMPUTE_MAXS | ClassWriter.COMPUTE_FRAMES);
+        cw.visit(Opcodes.V17, Opcodes.ACC_PUBLIC, internalName, null, "java/lang/Object", null);
+
+        final MethodVisitor ctor = cw.visitMethod(Opcodes.ACC_PUBLIC, "<init>", "()V", null, null);
+        ctor.visitCode();
+        ctor.visitVarInsn(Opcodes.ALOAD, 0);
+        ctor.visitMethodInsn(Opcodes.INVOKESPECIAL, "java/lang/Object", "<init>", "()V", false);
+        ctor.visitInsn(Opcodes.RETURN);
+        ctor.visitMaxs(1, 1);
+        ctor.visitEnd();
+
+        final MethodVisitor repaint = cw.visitMethod(Opcodes.ACC_PUBLIC, "repaint", "()V", null, null);
+        repaint.visitCode();
+        repaint.visitInsn(Opcodes.RETURN);
+        repaint.visitMaxs(0, 1);
+        repaint.visitEnd();
+
+        cw.visitEnd();
+        final Path classFile = tempDir.resolve(internalName + ".class");
+        Files.createDirectories(classFile.getParent());
+        Files.write(classFile, cw.toByteArray());
+
+        WeakReference<ClassLoader> loaderRef;
+        WeakReference<Class<?>> classRef;
+        {
+            URLClassLoader transientLoader =
+                    new URLClassLoader(new URL[] {tempDir.toUri().toURL()}, null);
+            Class<?> componentClass = transientLoader.loadClass(className);
+            Object component = componentClass.getDeclaredConstructor().newInstance();
+            loaderRef = new WeakReference<>(transientLoader);
+            classRef = new WeakReference<>(componentClass);
+
+            final AnimationBakingBridge.SessionToken token =
+                    AnimationBakingBridge.enterBakeSession("gc-check", AnimationBakingBridge.BakeKind.SCENE_BAKE);
+            try {
+                assertTrue(AnimationBakingBridge.shouldSuppressRepaint(component));
+            } finally {
+                AnimationBakingBridge.exitBakeSession(token);
+            }
+            assertEquals(1L, AnimationBakingBridge.snapshot().get("repaintsFlushed"));
+            assertEquals(0L, AnimationBakingBridge.snapshot().get("bridgeFailures"));
+
+            component = null;
+            componentClass = null;
+            transientLoader.close();
+            transientLoader = null;
+        }
+
+        boolean collected = false;
+        for (int attempt = 0; attempt < 40; attempt++) {
+            System.gc();
+            if (classRef.get() == null && loaderRef.get() == null) {
+                collected = true;
+                break;
+            }
+            Thread.sleep(25);
+        }
+        assertTrue(collected, "REPAINT_METHOD_CACHE must not strongly retain transient component classes or loaders");
     }
 }

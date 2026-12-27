@@ -1,13 +1,19 @@
 package dev.turboism.plugin.mcp;
 
+import static dev.turboism.plugin.mcp.McpHttpServerTestFixtures.CapturingLogger;
+import static dev.turboism.plugin.mcp.McpHttpServerTestFixtures.FakeReadServices;
+import static dev.turboism.plugin.mcp.McpHttpServerTestFixtures.MutableObjects;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.turboism.sdk.cubism.CubismFacade;
+import dev.turboism.sdk.cubism.command.EditorFileCommand;
 import dev.turboism.sdk.json.Json;
 import dev.turboism.sdk.ui.UserFileAccessService;
+import dev.turboism.test.ui.FakeDirectUiScheduler;
 import java.io.IOException;
 import java.io.InputStream;
 import java.lang.reflect.Method;
@@ -171,6 +177,8 @@ final class McpSdkCoverageGuardTest {
                                 Set.of(McpMirrorDomain.OP_DUPLICATE_MIRRORED, McpMirrorDomain.OP_SYNC_NOW)),
                         Map.entry(McpEffectParameterGroupsDomain.APPLY, Set.of("replace")),
                         Map.entry(McpMotionSyncDomain.APPLY, Set.of("replace")),
+                        Map.entry(McpMotionSyncDomain.IO, Set.of("import_json")),
+                        Map.entry(McpDeformPathDomain.APPLY, Set.of("deform_paths_apply")),
                         Map.entry(
                                 McpRotate3DDomain.APPLY,
                                 Set.of(McpRotate3DDomain.OP_APPLY_BINDING, McpRotate3DDomain.OP_REMOVE_BINDING)),
@@ -252,7 +260,15 @@ final class McpSdkCoverageGuardTest {
                         McpMotionSyncDomain.APPLY,
                         Set.of("bake"),
                         McpAnimationDomain.BAKE,
-                        Set.of("animation_physics_bake"));
+                        Set.of("animation_physics_bake"),
+                        McpSkinningDomain.APPLY,
+                        Set.of("apply"),
+                        McpSkinningDomain.APPLY_FROM_DEFORM_PATH,
+                        Set.of("apply_from_deform_path"),
+                        McpSkinningDomain.APPLY_MULTI,
+                        Set.of("apply_multi"),
+                        McpModelTemplateDomain.APPLY,
+                        Set.of("apply"));
                 final Set<String> ops = allowedStandalone.get(row.get("endpoint"));
                 assertNotNull(ops, "Unexpected MCP_WRITE_STANDALONE_UNDO endpoint: " + row.get("endpoint"));
                 assertTrue(
@@ -394,6 +410,323 @@ final class McpSdkCoverageGuardTest {
             assertNotNull(row, "missing mirror exclusion entry: " + excludedMirror);
             assertEquals("EXCLUDED_WITH_REASON", row.get("classification"));
         }
+    }
+
+    @Test
+    void productionToolCatalogEnforcesExactMatrixVersionScopingAndKnownBoundaries() {
+        final McpToolCatalog catalog = buildProductionCatalog();
+        final List<String> all21 = McpVersionMatrix.reviewedVersions();
+        assertEquals(21, all21.size());
+        assertEquals("5.0.00", all21.get(0));
+        assertEquals("5.3.05", all21.get(all21.size() - 1));
+
+        final Set<String> allowUnscoped =
+                Set.of(McpTransactionDomain.TRANSACTION_EXECUTE, McpCapabilitiesDomain.CAPABILITIES_READ);
+        validateCatalogVersionConsistency(catalog.registrations(), allowUnscoped, Set.copyOf(all21));
+
+        final List<String> template14 = McpVersionMatrix.capability("cubism.editor-model.template.write");
+        assertEquals(14, template14.size());
+        assertEquals("5.1.00", template14.get(0));
+        assertEquals("5.3.05", template14.get(template14.size() - 1));
+
+        // Key version boundary assertions on production tools & operations
+        assertToolVersions(catalog, McpDocumentFileDomain.APPLY_MODELING_TEMPLATE, template14);
+        assertToolVersions(catalog, McpReferenceTransfers.RIGGING, template14);
+        for (String templateTool : List.of(
+                McpModelTemplateDomain.LIST,
+                McpModelTemplateDomain.CREATE,
+                McpModelTemplateDomain.IMPORT,
+                McpModelTemplateDomain.DELETE,
+                McpModelTemplateDomain.PREVIEW,
+                McpModelTemplateDomain.APPLY)) {
+            assertToolVersions(catalog, templateTool, template14);
+        }
+
+        final List<String> cubism53 = List.of("5.3.00", "5.3.01", "5.3.02", "5.3.03", "5.3.04", "5.3.05");
+        assertToolVersions(catalog, McpReferenceDomain.ACTIVATE, cubism53);
+        assertToolVersions(catalog, McpReferenceDomain.CLOSE, cubism53);
+        assertToolVersions(catalog, McpHistoryCommandDomain.EDITOR_COMMANDS_EXECUTE, all21);
+
+        assertOperationVersions(catalog, McpOwPreviewTools.TOOL, "get_camera_scale", List.of("5.3.05"));
+        assertOperationVersions(
+                catalog,
+                McpOwPreviewTools.TOOL,
+                "show_full_model",
+                McpVersionMatrix.operationStep("ow.preview.show_full_model"));
+        assertOperationVersions(
+                catalog, McpOwPreviewTools.TOOL, "set_fps", McpVersionMatrix.operationStep("ow.preview.set_fps"));
+        assertOperationVersions(catalog, McpOwDiagnosticsTools.TOOL, "read_render_order", cubism53);
+        assertOperationVersions(
+                catalog,
+                McpOwModelSettingsTools.TOOL,
+                "read_textures",
+                McpVersionMatrix.operationStep("ow.model_settings.texture_settings"));
+        assertOperationVersions(
+                catalog,
+                McpOwModelSettingsTools.TOOL,
+                "update_textures",
+                McpVersionMatrix.operationStep("ow.model_settings.texture_settings"));
+        assertOperationVersions(
+                catalog,
+                McpPhysicsSimulatorTools.WINDOW,
+                "configure_fps",
+                McpVersionMatrix.operationStep("physics.window.fps_apply"));
+        assertOperationVersions(
+                catalog,
+                McpMotionSyncDomain.OW_PREVIEW,
+                "analyzed_result",
+                McpVersionMatrix.operationStep("motionsync.ow_analyzed_result"));
+    }
+
+    @Test
+    void editorFileCommandAndEditorCommandServiceMatchVersionMatrix() throws Exception {
+        final List<String> all21 = McpVersionMatrix.reviewedVersions();
+        final List<String> template14 = McpVersionMatrix.capability("cubism.editor-model.template.write");
+
+        assertEquals(Set.copyOf(template14), EditorFileCommand.MODELING_TEMPLATE.supportedVersions());
+        assertFalse(EditorFileCommand.MODELING_TEMPLATE.supports("5.0.00"));
+        assertFalse(EditorFileCommand.MODELING_TEMPLATE.supports("5.0.06"));
+        assertTrue(EditorFileCommand.MODELING_TEMPLATE.supports("5.1.00"));
+        assertTrue(EditorFileCommand.MODELING_TEMPLATE.supports("5.3.05"));
+
+        final Map<String, Map<String, Object>> byMethod = new LinkedHashMap<>();
+        for (Map<String, Object> row : objects(ledger().get("entries"))) {
+            if (row.get("sdkMethod") instanceof String method) {
+                byMethod.put(method, row);
+            }
+        }
+        for (String coreMethod : List.of(
+                "dev.turboism.sdk.cubism.command.EditorCommandService#available()Ljava/util/Set;",
+                "dev.turboism.sdk.cubism.command.EditorCommandService#execute(Ldev/turboism/sdk/cubism/command/EditorCommand;)Ldev/turboism/sdk/cubism/command/EditorCommandResult;",
+                "dev.turboism.sdk.cubism.command.EditorCommandService#execute(Ldev/turboism/sdk/cubism/command/EditorParameterizedRequest;)Ldev/turboism/sdk/cubism/command/EditorCommandResult;",
+                "dev.turboism.sdk.cubism.command.EditorCommandService#execute(Ldev/turboism/sdk/cubism/command/EditorFileCommandRequest;)Ldev/turboism/sdk/cubism/command/EditorCommandResult;")) {
+            final Map<String, Object> row = byMethod.get(coreMethod);
+            assertNotNull(row, "missing EditorCommandService core method: " + coreMethod);
+            assertEquals(all21, strings(row.get("supportedVersions")), "Expected 21/21 for " + coreMethod);
+        }
+    }
+
+    @Test
+    void ledgerActiveEndpointsMatchProductionCatalogAndMatrixWithNoObfuscatedLeaks() throws Exception {
+        final McpToolCatalog catalog = buildProductionCatalog();
+        final Map<String, McpRegisteredTool> byName = new LinkedHashMap<>();
+        for (McpRegisteredTool tool : catalog.registrations()) {
+            byName.put(tool.name(), tool);
+        }
+        final Set<String> all21 = Set.copyOf(McpVersionMatrix.reviewedVersions());
+        final List<Map<String, Object>> entries = objects(ledger().get("entries"));
+        validateLedgerAgainstCatalog(entries, byName, all21);
+
+        try (InputStream ledgerStream =
+                        McpSdkCoverageGuardTest.class.getClassLoader().getResourceAsStream(RESOURCE);
+                InputStream matrixStream = McpSdkCoverageGuardTest.class
+                        .getClassLoader()
+                        .getResourceAsStream("META-INF/turboism/mcp-version-matrix.json")) {
+            assertNotNull(ledgerStream);
+            assertNotNull(matrixStream);
+            assertFalse(new String(ledgerStream.readAllBytes()).contains("com.live2d"));
+            assertFalse(new String(matrixStream.readAllBytes()).contains("com.live2d"));
+        }
+    }
+
+    @Test
+    void consistencyValidatorsRejectTamperedUnscopedToolOrMismatchedVersions() {
+        final Set<String> all21 = Set.copyOf(McpVersionMatrix.reviewedVersions());
+        final Set<String> allowUnscoped =
+                Set.of(McpTransactionDomain.TRANSACTION_EXECUTE, McpCapabilitiesDomain.CAPABILITIES_READ);
+        final McpExecutionBridge execution =
+                new McpExecutionBridge(FakeDirectUiScheduler.immediateWithUnsupportedLater());
+
+        final McpRegisteredTool unscopedBusinessTool =
+                syntheticTool("turboism.tampered.unscoped", McpVersionSupport.unscoped(), execution);
+        assertThrows(
+                AssertionError.class,
+                () -> validateCatalogVersionConsistency(List.of(unscopedBusinessTool), allowUnscoped, all21));
+
+        final McpRegisteredTool unknownVersionTool = syntheticTool(
+                "turboism.tampered.unknown_version",
+                McpVersionSupport.exact("tampered.capability", List.of("5.9.99")),
+                execution);
+        assertThrows(
+                AssertionError.class,
+                () -> validateCatalogVersionConsistency(List.of(unknownVersionTool), allowUnscoped, all21));
+
+        final McpRegisteredTool templateScoped = syntheticTool(
+                "turboism.tampered.template",
+                McpVersionSupport.exact(
+                        "cubism.editor-model.template.read",
+                        McpVersionMatrix.capability("cubism.editor-model.template.write")),
+                execution);
+        final Map<String, Object> mismatchedLedgerRow = Map.of(
+                "sdkMethod",
+                "dev.turboism.sdk.cubism.template.ModelTemplateService#list()V",
+                "classification",
+                "MCP_READ",
+                "endpoint",
+                "turboism.tampered.template",
+                "supportedVersions",
+                List.of("5.0.00"));
+        assertThrows(
+                AssertionError.class,
+                () -> validateLedgerAgainstCatalog(
+                        List.of(mismatchedLedgerRow), Map.of(templateScoped.name(), templateScoped), all21));
+    }
+
+    private static McpRegisteredTool syntheticTool(
+            final String name, final McpVersionSupport support, final McpExecutionBridge execution) {
+        return McpRegisteredTool.typed(
+                Map.of(
+                        "name",
+                        name,
+                        "title",
+                        "Tampered",
+                        "description",
+                        "Tampered synthetic test tool.",
+                        "inputSchema",
+                        Map.of("type", "object", "properties", Map.of(), "additionalProperties", false),
+                        "outputSchema",
+                        Map.of(
+                                "type",
+                                "object",
+                                "properties",
+                                Map.of("ok", Map.of("type", "boolean")),
+                                "required",
+                                List.of("ok"),
+                                "additionalProperties",
+                                false),
+                        "annotations",
+                        Map.of("readOnlyHint", true)),
+                McpOperationEffect.READ,
+                McpExecutionAffinity.DIRECT,
+                true,
+                support,
+                execution,
+                args -> Map.of("ok", true));
+    }
+
+    private static McpToolCatalog buildProductionCatalog() {
+        final FakeReadServices reads = new FakeReadServices();
+        final McpHttpServer.Dependencies deps = new McpHttpServer.Dependencies(
+                new CapturingLogger(),
+                new MutableObjects(),
+                reads.hierarchy,
+                reads.selection,
+                reads.read,
+                reads.clipMasks,
+                FakeDirectUiScheduler.immediateWithUnsupportedLater(),
+                Path.of(System.getProperty("java.io.tmpdir")),
+                0,
+                1000);
+        return McpHttpServer.productionToolCatalog(deps);
+    }
+
+    private static void validateCatalogVersionConsistency(
+            final List<McpRegisteredTool> tools, final Set<String> allowUnscoped, final Set<String> reviewedVersions) {
+        assertFalse(tools.isEmpty(), "production tool catalog must not be empty");
+        for (McpRegisteredTool tool : tools) {
+            final McpVersionSupport support = tool.versionSupport();
+            if (allowUnscoped.contains(tool.name())) {
+                continue;
+            }
+            assertTrue(
+                    support.scoped(),
+                    "Business MCP tool must declare explicit McpVersionSupport.exact(...): " + tool.name());
+            final List<String> toolVersions = support.supportedVersions();
+            assertFalse(toolVersions.isEmpty(), "Scoped tool must support at least one version: " + tool.name());
+            assertTrue(
+                    reviewedVersions.containsAll(toolVersions),
+                    "Scoped tool declares unreviewed version(s) for " + tool.name() + ": " + toolVersions);
+            for (McpVersionSupport.OperationSupport op : support.operations()) {
+                assertFalse(
+                        op.supportedVersions().isEmpty(),
+                        "Operation support must not be empty: " + tool.name() + "#" + op.operation());
+                assertTrue(
+                        toolVersions.containsAll(op.supportedVersions()),
+                        "Operation " + tool.name() + "#" + op.operation()
+                                + " declares versions outside parent tool supportedVersions");
+            }
+        }
+    }
+
+    private static final Set<String> AUDITED_SERVICE_PREFIXES = Set.of(
+            "dev.turboism.sdk.cubism.command.EditorCommandService#",
+            "dev.turboism.sdk.cubism.owdiagnostics.OwDiagnosticsService#",
+            "dev.turboism.sdk.cubism.owhitarea.OwHitAreaService#",
+            "dev.turboism.sdk.cubism.owmodelsettings.OwModelSettingsService#",
+            "dev.turboism.sdk.cubism.owmotion.OwMotionService#",
+            "dev.turboism.sdk.cubism.owpreview.OwPreviewService#",
+            "dev.turboism.sdk.cubism.owproject.OwProjectService#",
+            "dev.turboism.sdk.cubism.owuserdata.OwUserDataService#",
+            "dev.turboism.sdk.cubism.physics.PhysicsSimulatorService#",
+            "dev.turboism.sdk.cubism.skinning.SkinningService#",
+            "dev.turboism.sdk.cubism.motionsync.MotionSyncService#",
+            "dev.turboism.sdk.cubism.template.ModelTemplateService#",
+            "dev.turboism.sdk.cubism.deformpath.DeformPathService#",
+            "dev.turboism.sdk.cubism.service.read.CubismReadCapabilityService#",
+            "dev.turboism.sdk.cubism.service.query.ModelHierarchyQueryService#",
+            "dev.turboism.sdk.cubism.physics.PhysicsEditorService#",
+            "dev.turboism.sdk.cubism.service.clipmask.CubismClipMaskService#");
+
+    private static void validateLedgerAgainstCatalog(
+            final List<Map<String, Object>> entries,
+            final Map<String, McpRegisteredTool> catalogByName,
+            final Set<String> reviewedVersions) {
+        for (Map<String, Object> row : entries) {
+            final List<String> versions = strings(row.get("supportedVersions"));
+            assertTrue(
+                    reviewedVersions.containsAll(versions),
+                    "Ledger entry declares unreviewed version(s): " + row.get("sdkMethod") + " -> " + versions);
+            final String classification = text(row.get("classification"));
+            if (Set.of("EXCLUDED_WITH_REASON", "RUNTIME_UNAVAILABLE").contains(classification)) {
+                continue;
+            }
+            if (!(row.get("endpoint") instanceof String endpoint) || !endpoint.startsWith("turboism.")) {
+                continue;
+            }
+            final String sdkMethod = row.get("sdkMethod") instanceof String s ? s : "";
+            final boolean isAuditedService = AUDITED_SERVICE_PREFIXES.stream().anyMatch(sdkMethod::startsWith);
+            final McpRegisteredTool tool = catalogByName.get(endpoint);
+            if (isAuditedService) {
+                assertNotNull(tool, "Audited service ledger entry references unknown MCP tool endpoint: " + endpoint);
+                assertFalse(versions.isEmpty(), "Audited active ledger entry must declare supportedVersions: " + row);
+            }
+            if (tool == null) {
+                continue;
+            }
+            if (tool.versionSupport().scoped()) {
+                assertTrue(
+                        tool.versionSupport().supportedVersions().containsAll(versions),
+                        "Ledger entry " + sdkMethod + " claims versions " + versions
+                                + " outside tool " + endpoint + " supportedVersions "
+                                + tool.versionSupport().supportedVersions());
+            }
+        }
+    }
+
+    private static void assertToolVersions(
+            final McpToolCatalog catalog, final String toolName, final List<String> expectedVersions) {
+        final McpRegisteredTool tool = catalog.registration(toolName);
+        assertNotNull(tool, "Missing expected production tool: " + toolName);
+        assertTrue(tool.versionSupport().scoped(), "Expected scoped tool: " + toolName);
+        assertEquals(expectedVersions, tool.versionSupport().supportedVersions(), "Version mismatch for " + toolName);
+    }
+
+    private static void assertOperationVersions(
+            final McpToolCatalog catalog,
+            final String toolName,
+            final String operation,
+            final List<String> expectedVersions) {
+        final McpRegisteredTool tool = catalog.registration(toolName);
+        assertNotNull(tool, "Missing expected production tool: " + toolName);
+        final McpVersionSupport.OperationSupport op = tool.versionSupport().operations().stream()
+                .filter(candidate -> operation.equals(candidate.operation()))
+                .findFirst()
+                .orElse(null);
+        assertNotNull(op, "Missing expected OperationSupport " + toolName + "#" + operation);
+        assertEquals(
+                expectedVersions,
+                op.supportedVersions(),
+                "Operation version mismatch for " + toolName + "#" + operation);
     }
 
     private static List<Class<?>> discoverRequiredOwners() {

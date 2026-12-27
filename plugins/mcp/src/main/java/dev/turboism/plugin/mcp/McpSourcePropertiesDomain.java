@@ -72,12 +72,23 @@ final class McpSourcePropertiesDomain {
     McpToolCatalog tools() {
         final List<String> versions =
                 ReviewedVersions.since("5.0.00").stream().sorted().toList();
+        final List<String> readVersions = McpVersionMatrix.capability("cubism.editor-model.objects.read");
         return McpToolCatalog.of(List.of(
                 McpRegisteredTool.typed(
                         McpSourcePropertiesSchemas.readDefinition(),
                         McpOperationEffect.READ,
                         McpExecutionAffinity.UI_THREAD,
                         true,
+                        McpVersionSupport.exact(
+                                "cubism.editor-model.objects.read",
+                                readVersions,
+                                List.of(McpVersionSupport.OperationSupport.available(
+                                        "source_properties_read",
+                                        McpOperationEffect.READ,
+                                        true,
+                                        McpVersionSupport.UndoVerification.NOT_APPLICABLE,
+                                        readVersions,
+                                        "Reads ArtMesh and Deformer source properties and appearance metadata"))),
                         execution,
                         this::read),
                 McpRegisteredTool.typed(

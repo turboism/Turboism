@@ -38,6 +38,7 @@ public final class EditorHistoryPort implements AuthoringHistoryPort {
     @Override
     public void registerTransaction(final Object nativeEntry, final String transactionId) {
         EditorHistoryMetadataRegistry.registerTransaction(nativeEntry, transactionId);
+        history.markPrimaryDirty();
     }
 
     @Override
@@ -47,6 +48,7 @@ public final class EditorHistoryPort implements AuthoringHistoryPort {
             final HistoryEntryDetail detail,
             final Optional<HistoryAction> action) {
         EditorHistoryMetadataRegistry.registerTransaction(nativeEntry, transactionId, detail, action);
+        history.markPrimaryDirty();
     }
 
     @Override
@@ -55,7 +57,10 @@ public final class EditorHistoryPort implements AuthoringHistoryPort {
             final String transactionId,
             final HistoryEntryDetail detail,
             final Optional<HistoryAction> action) {
-        return EditorHistoryMetadataRegistry.prepareTransaction(nativeEntry, transactionId, detail, action)
+        final String entryId = EditorHistoryMetadataRegistry.prepareTransaction(
+                        nativeEntry, transactionId, detail, action)
                 .value();
+        history.markPrimaryDirty();
+        return entryId;
     }
 }

@@ -93,6 +93,7 @@ final class McpTransactionDomain {
                 McpOperationEffect.TRANSACTION_CONTROL,
                 McpExecutionAffinity.UI_THREAD,
                 false,
+                McpVersionSupport.unscoped(),
                 Objects.requireNonNull(execution, "execution"),
                 arguments -> call(TRANSACTION_EXECUTE, arguments))));
     }

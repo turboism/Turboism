@@ -101,6 +101,7 @@ final class McpHttpServerJobAwaitPoolTest {
                     McpOperationEffect.READ,
                     McpExecutionAffinity.DIRECT,
                     false,
+                    McpVersionSupport.unscoped(),
                     new McpExecutionBridge(FakeDirectUiScheduler.direct()),
                     args -> Map.of());
             assertTrue(imageResultTool.supportsJobAwait(), McpImageRegistrationDomain.RESULT + " must support await");

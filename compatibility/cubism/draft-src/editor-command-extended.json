@@ -50,6 +50,12 @@
         "template": 1
       }
     ],
+    "cubism.editor-command.extended.app-ctrl.show-viewer": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
     "cubism.editor-command.extended.app-setting.animation": [
       {
         "versions": "5.0.00-5.3.05",
@@ -206,6 +212,18 @@
         "template": 1
       }
     ],
+    "cubism.editor-command.extended.controllable-instance.get-calculated-form": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-command.extended.controllable-instance.get-current-keyform": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
     "cubism.editor-command.extended.controllable.add-extension": [
       {
         "versions": "5.1.00-5.3.05",
@@ -218,6 +236,12 @@
         "template": 1
       }
     ],
+    "cubism.editor-command.extended.controllable.get-guid": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
     "cubism.editor-command.extended.convert-id-model": [
       {
         "versions": "5.0.00-5.3.05",
@@ -225,6 +249,30 @@
       }
     ],
     "cubism.editor-command.extended.convert-id-model.instance": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-command.extended.form.interpolate": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-command.extended.id-converter.engine.convert-parameter-id": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-command.extended.id-converter.engine.convert-part-id": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-command.extended.id-converter.engine.instance": [
       {
         "versions": "5.0.00-5.3.05",
         "template": 1
@@ -243,6 +291,12 @@
       }
     ],
     "cubism.editor-command.extended.model-source.get-all-parameters": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-command.extended.model-source.get-all-parts": [
       {
         "versions": "5.0.00-5.3.05",
         "template": 1
@@ -269,6 +323,12 @@
     "cubism.editor-command.extended.model-source.update-instances": [
       {
         "versions": "5.1.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-command.extended.model.get-object": [
+      {
+        "versions": "5.0.00-5.3.05",
         "template": 1
       }
     ],
@@ -374,6 +434,12 @@
         "template": 1
       }
     ],
+    "cubism.editor-command.extended.parameter-id.ctor": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
     "cubism.editor-command.extended.parameter.get-default": [
       {
         "versions": "5.0.00-5.3.05",
@@ -422,6 +488,12 @@
         "template": 1
       }
     ],
+    "cubism.editor-command.extended.parameter.set-id": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
     "cubism.editor-command.extended.parameter.set-max": [
       {
         "versions": "5.0.00-5.3.05",
@@ -441,6 +513,24 @@
       }
     ],
     "cubism.editor-command.extended.parameter.set-repeat": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-command.extended.part-id.ctor": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-command.extended.part.get-id": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-command.extended.part.set-id": [
       {
         "versions": "5.0.00-5.3.05",
         "template": 1
@@ -636,6 +726,12 @@
       {
         "versions": "5.0.00-5.3.05",
         "template": 1
+      }
+    ],
+    "cubism.editor-command.extended.view-context.form-animation-view": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 0
       }
     ],
     "cubism.editor-command.extended.viewer-setting.reorganize": [

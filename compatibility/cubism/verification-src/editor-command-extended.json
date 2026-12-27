@@ -2874,6 +2874,486 @@
     },
     {
       "base": {
+        "alias": "cubism.editor-command.extended.id-converter.engine.instance",
+        "kind": "field",
+        "ownerInternalName": "com/live2d/cubism/doc/model/io/IdConverter/d",
+        "memberName": "a",
+        "descriptor": "Lcom/live2d/cubism/doc/model/io/IdConverter/d;",
+        "requiredAccessFlags": 25,
+        "forbiddenAccessFlags": 0,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-",
+      "mappingId": [
+        {
+          "versions": "5.0.00-",
+          "id": "cubism.mapping.editor_command_extended.82"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-command.extended.id-converter.engine.convert-parameter-id",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/doc/model/io/IdConverter/d",
+        "memberName": "a",
+        "descriptor": "(Ljava/lang/String;Z)Ljava/lang/String;",
+        "requiredAccessFlags": 17,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-",
+      "mappingId": [
+        {
+          "versions": "5.0.00-",
+          "id": "cubism.mapping.editor_command_extended.83"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-command.extended.id-converter.engine.convert-part-id",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/doc/model/io/IdConverter/d",
+        "memberName": "b",
+        "descriptor": "(Ljava/lang/String;Z)Ljava/lang/String;",
+        "requiredAccessFlags": 17,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-",
+      "mappingId": [
+        {
+          "versions": "5.0.00-",
+          "id": "cubism.mapping.editor_command_extended.84"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-command.extended.model-source.get-all-parts",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/doc/model/CModelSource",
+        "memberName": "getAllParts",
+        "descriptor": "()Ljava/util/List;",
+        "requiredAccessFlags": 17,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-",
+      "mappingId": [
+        {
+          "versions": "5.0.00-",
+          "id": "cubism.mapping.editor_command_extended.85"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-command.extended.parameter.set-id",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/doc/model/param/CParameterSource",
+        "memberName": "setId",
+        "descriptor": "(Lcom/live2d/cubism/doc/model/id/CParameterId;)V",
+        "requiredAccessFlags": 17,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-",
+      "mappingId": [
+        {
+          "versions": "5.0.00-",
+          "id": "cubism.mapping.editor_command_extended.86"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-command.extended.parameter-id.ctor",
+        "kind": "constructor",
+        "ownerInternalName": "com/live2d/cubism/doc/model/id/CParameterId",
+        "memberName": "<init>",
+        "descriptor": "(Ljava/lang/String;)V",
+        "requiredAccessFlags": 1,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-",
+      "mappingId": [
+        {
+          "versions": "5.0.00-",
+          "id": "cubism.mapping.editor_command_extended.87"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-command.extended.part.get-id",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/doc/model/parts/CPartSource",
+        "memberName": "getId",
+        "descriptor": "()Lcom/live2d/cubism/doc/model/id/CPartId;",
+        "requiredAccessFlags": 1,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-",
+      "mappingId": [
+        {
+          "versions": "5.0.00-",
+          "id": "cubism.mapping.editor_command_extended.88"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-command.extended.part.set-id",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/doc/model/parts/CPartSource",
+        "memberName": "setId",
+        "descriptor": "(Lcom/live2d/cubism/doc/model/id/CPartId;)V",
+        "requiredAccessFlags": 1,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-",
+      "mappingId": [
+        {
+          "versions": "5.0.00-",
+          "id": "cubism.mapping.editor_command_extended.89"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-command.extended.part-id.ctor",
+        "kind": "constructor",
+        "ownerInternalName": "com/live2d/cubism/doc/model/id/CPartId",
+        "memberName": "<init>",
+        "descriptor": "(Ljava/lang/String;)V",
+        "requiredAccessFlags": 1,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-",
+      "mappingId": [
+        {
+          "versions": "5.0.00-",
+          "id": "cubism.mapping.editor_command_extended.90"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-command.extended.app-ctrl.show-viewer",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/CEAppCtrl",
+        "memberName": "command_showViewer",
+        "descriptor": "()V",
+        "requiredAccessFlags": 17,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-",
+      "mappingId": [
+        {
+          "versions": "5.0.00-",
+          "id": "cubism.mapping.editor_command_extended.91"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-command.extended.view-context.form-animation-view",
+        "kind": "class",
+        "ownerInternalName": "com/live2d/cubism/view/context/CEViewContext_FormAnimationView",
+        "memberName": null,
+        "descriptor": null,
+        "requiredAccessFlags": 49,
+        "forbiddenAccessFlags": 0,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-",
+      "mappingId": [
+        {
+          "versions": "5.0.00-",
+          "id": "cubism.mapping.editor_command_extended.92"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-command.extended.controllable.get-guid",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/doc/model/ACParameterControllableSource",
+        "memberName": "getGuid",
+        "descriptor": "()Lcom/live2d/type/CParameterControllableGuid;",
+        "requiredAccessFlags": 1,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-",
+      "mappingId": [
+        {
+          "versions": "5.0.00-",
+          "id": "cubism.mapping.editor_command_extended.93"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-command.extended.model.get-object",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/doc/model/CModel",
+        "memberName": "getObject",
+        "descriptor": "(Lcom/live2d/type/Guid;)Lcom/live2d/cubism/doc/model/ACParameterControllable;",
+        "requiredAccessFlags": 17,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-",
+      "mappingId": [
+        {
+          "versions": "5.0.00-",
+          "id": "cubism.mapping.editor_command_extended.94"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-command.extended.controllable-instance.get-current-keyform",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/doc/model/ACParameterControllable",
+        "memberName": "getCurrentKeyform",
+        "descriptor": "()Lcom/live2d/cubism/doc/model/ACForm;",
+        "requiredAccessFlags": 1,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-",
+      "mappingId": [
+        {
+          "versions": "5.0.00-",
+          "id": "cubism.mapping.editor_command_extended.95"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-command.extended.controllable-instance.get-calculated-form",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/doc/model/ACParameterControllable",
+        "memberName": "getCalculatedForm",
+        "descriptor": "()Lcom/live2d/cubism/doc/model/ACForm;",
+        "requiredAccessFlags": 1,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-",
+      "mappingId": [
+        {
+          "versions": "5.0.00-",
+          "id": "cubism.mapping.editor_command_extended.96"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-command.extended.form.interpolate",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/doc/model/ACForm",
+        "memberName": "interpolate",
+        "descriptor": "(Lcom/live2d/core/IBlendable;F)V",
+        "requiredAccessFlags": 1,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-",
+      "mappingId": [
+        {
+          "versions": "5.0.00-",
+          "id": "cubism.mapping.editor_command_extended.97"
+        }
+      ]
+    },
+    {
+      "base": {
         "alias": "cubism.editor-command.extended.paste-blend.v50.setting-class",
         "kind": "class",
         "ownerInternalName": "com/live2d/cubism/doc/modeling/util/ModelingUtil_CopyAndPaste$BlendShapeSetting",
@@ -2898,7 +3378,7 @@
       "mappingId": [
         {
           "versions": "5.0.00-5.1.03",
-          "id": "cubism.mapping.editor_command_extended.82"
+          "id": "cubism.mapping.editor_command_extended.98"
         }
       ]
     },
@@ -2928,7 +3408,7 @@
       "mappingId": [
         {
           "versions": "5.0.00-5.1.03",
-          "id": "cubism.mapping.editor_command_extended.83"
+          "id": "cubism.mapping.editor_command_extended.99"
         }
       ]
     },
@@ -2958,7 +3438,7 @@
       "mappingId": [
         {
           "versions": "5.0.00-5.1.03",
-          "id": "cubism.mapping.editor_command_extended.84"
+          "id": "cubism.mapping.editor_command_extended.100"
         }
       ]
     },
@@ -2988,7 +3468,7 @@
       "mappingId": [
         {
           "versions": "5.0.00-5.1.03",
-          "id": "cubism.mapping.editor_command_extended.85"
+          "id": "cubism.mapping.editor_command_extended.101"
         }
       ]
     },
@@ -3018,7 +3498,7 @@
       "mappingId": [
         {
           "versions": "5.0.00-5.1.03",
-          "id": "cubism.mapping.editor_command_extended.86"
+          "id": "cubism.mapping.editor_command_extended.102"
         }
       ]
     },
@@ -3048,7 +3528,7 @@
       "mappingId": [
         {
           "versions": "5.0.00-5.1.03",
-          "id": "cubism.mapping.editor_command_extended.87"
+          "id": "cubism.mapping.editor_command_extended.103"
         }
       ]
     },
@@ -3078,7 +3558,7 @@
       "mappingId": [
         {
           "versions": "5.0.00-5.1.03",
-          "id": "cubism.mapping.editor_command_extended.88"
+          "id": "cubism.mapping.editor_command_extended.104"
         }
       ]
     },
@@ -3108,7 +3588,7 @@
       "mappingId": [
         {
           "versions": "5.0.00-5.1.03",
-          "id": "cubism.mapping.editor_command_extended.89"
+          "id": "cubism.mapping.editor_command_extended.105"
         }
       ]
     },
@@ -3138,7 +3618,7 @@
       "mappingId": [
         {
           "versions": "5.0.00-5.1.03",
-          "id": "cubism.mapping.editor_command_extended.90"
+          "id": "cubism.mapping.editor_command_extended.106"
         }
       ]
     },
@@ -3168,7 +3648,7 @@
       "mappingId": [
         {
           "versions": "5.0.00-5.1.03",
-          "id": "cubism.mapping.editor_command_extended.91"
+          "id": "cubism.mapping.editor_command_extended.107"
         }
       ]
     },
@@ -3198,7 +3678,7 @@
       "mappingId": [
         {
           "versions": "5.0.00-5.1.03",
-          "id": "cubism.mapping.editor_command_extended.92"
+          "id": "cubism.mapping.editor_command_extended.108"
         }
       ]
     },
@@ -3228,7 +3708,7 @@
       "mappingId": [
         {
           "versions": "5.2.00-5.2.02",
-          "id": "cubism.mapping.editor_command_extended.93"
+          "id": "cubism.mapping.editor_command_extended.109"
         }
       ]
     },
@@ -3258,7 +3738,7 @@
       "mappingId": [
         {
           "versions": "5.2.00-5.2.02",
-          "id": "cubism.mapping.editor_command_extended.94"
+          "id": "cubism.mapping.editor_command_extended.110"
         }
       ]
     },
@@ -3288,7 +3768,7 @@
       "mappingId": [
         {
           "versions": "5.2.00-5.2.02",
-          "id": "cubism.mapping.editor_command_extended.95"
+          "id": "cubism.mapping.editor_command_extended.111"
         }
       ]
     },
@@ -3318,7 +3798,7 @@
       "mappingId": [
         {
           "versions": "5.2.00-5.2.02",
-          "id": "cubism.mapping.editor_command_extended.96"
+          "id": "cubism.mapping.editor_command_extended.112"
         }
       ]
     },
@@ -3348,7 +3828,7 @@
       "mappingId": [
         {
           "versions": "5.2.00-5.2.02",
-          "id": "cubism.mapping.editor_command_extended.97"
+          "id": "cubism.mapping.editor_command_extended.113"
         }
       ]
     },
@@ -3378,7 +3858,7 @@
       "mappingId": [
         {
           "versions": "5.2.00-5.2.02",
-          "id": "cubism.mapping.editor_command_extended.98"
+          "id": "cubism.mapping.editor_command_extended.114"
         }
       ]
     },
@@ -3408,7 +3888,7 @@
       "mappingId": [
         {
           "versions": "5.2.00-5.2.02",
-          "id": "cubism.mapping.editor_command_extended.99"
+          "id": "cubism.mapping.editor_command_extended.115"
         }
       ]
     },
@@ -3438,7 +3918,7 @@
       "mappingId": [
         {
           "versions": "5.2.00-5.2.02",
-          "id": "cubism.mapping.editor_command_extended.100"
+          "id": "cubism.mapping.editor_command_extended.116"
         }
       ]
     },
@@ -3468,7 +3948,7 @@
       "mappingId": [
         {
           "versions": "5.2.00-5.2.02",
-          "id": "cubism.mapping.editor_command_extended.101"
+          "id": "cubism.mapping.editor_command_extended.117"
         }
       ]
     },
@@ -3498,7 +3978,7 @@
       "mappingId": [
         {
           "versions": "5.2.00-5.2.02",
-          "id": "cubism.mapping.editor_command_extended.102"
+          "id": "cubism.mapping.editor_command_extended.118"
         }
       ]
     },
@@ -3528,7 +4008,7 @@
       "mappingId": [
         {
           "versions": "5.2.00-5.2.02",
-          "id": "cubism.mapping.editor_command_extended.103"
+          "id": "cubism.mapping.editor_command_extended.119"
         }
       ]
     },
@@ -3558,7 +4038,7 @@
       "mappingId": [
         {
           "versions": "5.2.03-5.2.03",
-          "id": "cubism.mapping.editor_command_extended.93"
+          "id": "cubism.mapping.editor_command_extended.109"
         }
       ]
     },
@@ -3588,7 +4068,7 @@
       "mappingId": [
         {
           "versions": "5.2.03-5.2.03",
-          "id": "cubism.mapping.editor_command_extended.94"
+          "id": "cubism.mapping.editor_command_extended.110"
         }
       ]
     },
@@ -3618,7 +4098,7 @@
       "mappingId": [
         {
           "versions": "5.2.03-5.2.03",
-          "id": "cubism.mapping.editor_command_extended.95"
+          "id": "cubism.mapping.editor_command_extended.111"
         }
       ]
     },
@@ -3648,7 +4128,7 @@
       "mappingId": [
         {
           "versions": "5.2.03-5.2.03",
-          "id": "cubism.mapping.editor_command_extended.96"
+          "id": "cubism.mapping.editor_command_extended.112"
         }
       ]
     },
@@ -3678,7 +4158,7 @@
       "mappingId": [
         {
           "versions": "5.2.03-5.2.03",
-          "id": "cubism.mapping.editor_command_extended.97"
+          "id": "cubism.mapping.editor_command_extended.113"
         }
       ]
     },
@@ -3708,7 +4188,7 @@
       "mappingId": [
         {
           "versions": "5.2.03-5.2.03",
-          "id": "cubism.mapping.editor_command_extended.98"
+          "id": "cubism.mapping.editor_command_extended.114"
         }
       ]
     },
@@ -3738,7 +4218,7 @@
       "mappingId": [
         {
           "versions": "5.2.03-5.2.03",
-          "id": "cubism.mapping.editor_command_extended.99"
+          "id": "cubism.mapping.editor_command_extended.115"
         }
       ]
     },
@@ -3768,7 +4248,7 @@
       "mappingId": [
         {
           "versions": "5.2.03-5.2.03",
-          "id": "cubism.mapping.editor_command_extended.100"
+          "id": "cubism.mapping.editor_command_extended.116"
         }
       ]
     },
@@ -3798,7 +4278,7 @@
       "mappingId": [
         {
           "versions": "5.2.03-5.2.03",
-          "id": "cubism.mapping.editor_command_extended.101"
+          "id": "cubism.mapping.editor_command_extended.117"
         }
       ]
     },
@@ -3828,7 +4308,7 @@
       "mappingId": [
         {
           "versions": "5.2.03-5.2.03",
-          "id": "cubism.mapping.editor_command_extended.102"
+          "id": "cubism.mapping.editor_command_extended.118"
         }
       ]
     },
@@ -3858,7 +4338,7 @@
       "mappingId": [
         {
           "versions": "5.2.03-5.2.03",
-          "id": "cubism.mapping.editor_command_extended.103"
+          "id": "cubism.mapping.editor_command_extended.119"
         }
       ]
     },
@@ -3888,7 +4368,7 @@
       "mappingId": [
         {
           "versions": "5.3.00-5.3.03",
-          "id": "cubism.mapping.editor_command_extended.93"
+          "id": "cubism.mapping.editor_command_extended.109"
         }
       ]
     },
@@ -3918,7 +4398,7 @@
       "mappingId": [
         {
           "versions": "5.3.00-5.3.03",
-          "id": "cubism.mapping.editor_command_extended.94"
+          "id": "cubism.mapping.editor_command_extended.110"
         }
       ]
     },
@@ -3948,7 +4428,7 @@
       "mappingId": [
         {
           "versions": "5.3.00-5.3.03",
-          "id": "cubism.mapping.editor_command_extended.95"
+          "id": "cubism.mapping.editor_command_extended.111"
         }
       ]
     },
@@ -3978,7 +4458,7 @@
       "mappingId": [
         {
           "versions": "5.3.00-5.3.03",
-          "id": "cubism.mapping.editor_command_extended.96"
+          "id": "cubism.mapping.editor_command_extended.112"
         }
       ]
     },
@@ -4008,7 +4488,7 @@
       "mappingId": [
         {
           "versions": "5.3.00-5.3.03",
-          "id": "cubism.mapping.editor_command_extended.97"
+          "id": "cubism.mapping.editor_command_extended.113"
         }
       ]
     },
@@ -4038,7 +4518,7 @@
       "mappingId": [
         {
           "versions": "5.3.00-5.3.03",
-          "id": "cubism.mapping.editor_command_extended.98"
+          "id": "cubism.mapping.editor_command_extended.114"
         }
       ]
     },
@@ -4068,7 +4548,7 @@
       "mappingId": [
         {
           "versions": "5.3.00-5.3.03",
-          "id": "cubism.mapping.editor_command_extended.99"
+          "id": "cubism.mapping.editor_command_extended.115"
         }
       ]
     },
@@ -4098,7 +4578,7 @@
       "mappingId": [
         {
           "versions": "5.3.00-5.3.03",
-          "id": "cubism.mapping.editor_command_extended.100"
+          "id": "cubism.mapping.editor_command_extended.116"
         }
       ]
     },
@@ -4128,7 +4608,7 @@
       "mappingId": [
         {
           "versions": "5.3.00-5.3.03",
-          "id": "cubism.mapping.editor_command_extended.101"
+          "id": "cubism.mapping.editor_command_extended.117"
         }
       ]
     },
@@ -4158,7 +4638,7 @@
       "mappingId": [
         {
           "versions": "5.3.00-5.3.03",
-          "id": "cubism.mapping.editor_command_extended.102"
+          "id": "cubism.mapping.editor_command_extended.118"
         }
       ]
     },
@@ -4188,7 +4668,7 @@
       "mappingId": [
         {
           "versions": "5.3.00-5.3.03",
-          "id": "cubism.mapping.editor_command_extended.103"
+          "id": "cubism.mapping.editor_command_extended.119"
         }
       ]
     },
@@ -4218,7 +4698,7 @@
       "mappingId": [
         {
           "versions": "5.3.04-5.3.04",
-          "id": "cubism.mapping.editor_command_extended.93"
+          "id": "cubism.mapping.editor_command_extended.109"
         }
       ]
     },
@@ -4248,7 +4728,7 @@
       "mappingId": [
         {
           "versions": "5.3.04-5.3.04",
-          "id": "cubism.mapping.editor_command_extended.94"
+          "id": "cubism.mapping.editor_command_extended.110"
         }
       ]
     },
@@ -4278,7 +4758,7 @@
       "mappingId": [
         {
           "versions": "5.3.04-5.3.04",
-          "id": "cubism.mapping.editor_command_extended.95"
+          "id": "cubism.mapping.editor_command_extended.111"
         }
       ]
     },
@@ -4308,7 +4788,7 @@
       "mappingId": [
         {
           "versions": "5.3.04-5.3.04",
-          "id": "cubism.mapping.editor_command_extended.96"
+          "id": "cubism.mapping.editor_command_extended.112"
         }
       ]
     },
@@ -4338,7 +4818,7 @@
       "mappingId": [
         {
           "versions": "5.3.04-5.3.04",
-          "id": "cubism.mapping.editor_command_extended.97"
+          "id": "cubism.mapping.editor_command_extended.113"
         }
       ]
     },
@@ -4368,7 +4848,7 @@
       "mappingId": [
         {
           "versions": "5.3.04-5.3.04",
-          "id": "cubism.mapping.editor_command_extended.98"
+          "id": "cubism.mapping.editor_command_extended.114"
         }
       ]
     },
@@ -4398,7 +4878,7 @@
       "mappingId": [
         {
           "versions": "5.3.04-5.3.04",
-          "id": "cubism.mapping.editor_command_extended.99"
+          "id": "cubism.mapping.editor_command_extended.115"
         }
       ]
     },
@@ -4428,7 +4908,7 @@
       "mappingId": [
         {
           "versions": "5.3.04-5.3.04",
-          "id": "cubism.mapping.editor_command_extended.100"
+          "id": "cubism.mapping.editor_command_extended.116"
         }
       ]
     },
@@ -4458,7 +4938,7 @@
       "mappingId": [
         {
           "versions": "5.3.04-5.3.04",
-          "id": "cubism.mapping.editor_command_extended.101"
+          "id": "cubism.mapping.editor_command_extended.117"
         }
       ]
     },
@@ -4488,7 +4968,7 @@
       "mappingId": [
         {
           "versions": "5.3.04-5.3.04",
-          "id": "cubism.mapping.editor_command_extended.102"
+          "id": "cubism.mapping.editor_command_extended.118"
         }
       ]
     },
@@ -4518,7 +4998,7 @@
       "mappingId": [
         {
           "versions": "5.3.04-5.3.04",
-          "id": "cubism.mapping.editor_command_extended.103"
+          "id": "cubism.mapping.editor_command_extended.119"
         }
       ]
     },
@@ -4548,7 +5028,7 @@
       "mappingId": [
         {
           "versions": "5.3.05-5.3.05",
-          "id": "cubism.mapping.editor_command_extended.93"
+          "id": "cubism.mapping.editor_command_extended.109"
         }
       ]
     },
@@ -4578,7 +5058,7 @@
       "mappingId": [
         {
           "versions": "5.3.05-5.3.05",
-          "id": "cubism.mapping.editor_command_extended.94"
+          "id": "cubism.mapping.editor_command_extended.110"
         }
       ]
     },
@@ -4608,7 +5088,7 @@
       "mappingId": [
         {
           "versions": "5.3.05-5.3.05",
-          "id": "cubism.mapping.editor_command_extended.95"
+          "id": "cubism.mapping.editor_command_extended.111"
         }
       ]
     },
@@ -4638,7 +5118,7 @@
       "mappingId": [
         {
           "versions": "5.3.05-5.3.05",
-          "id": "cubism.mapping.editor_command_extended.96"
+          "id": "cubism.mapping.editor_command_extended.112"
         }
       ]
     },
@@ -4668,7 +5148,7 @@
       "mappingId": [
         {
           "versions": "5.3.05-5.3.05",
-          "id": "cubism.mapping.editor_command_extended.97"
+          "id": "cubism.mapping.editor_command_extended.113"
         }
       ]
     },
@@ -4698,7 +5178,7 @@
       "mappingId": [
         {
           "versions": "5.3.05-5.3.05",
-          "id": "cubism.mapping.editor_command_extended.98"
+          "id": "cubism.mapping.editor_command_extended.114"
         }
       ]
     },
@@ -4728,7 +5208,7 @@
       "mappingId": [
         {
           "versions": "5.3.05-5.3.05",
-          "id": "cubism.mapping.editor_command_extended.99"
+          "id": "cubism.mapping.editor_command_extended.115"
         }
       ]
     },
@@ -4758,7 +5238,7 @@
       "mappingId": [
         {
           "versions": "5.3.05-5.3.05",
-          "id": "cubism.mapping.editor_command_extended.100"
+          "id": "cubism.mapping.editor_command_extended.116"
         }
       ]
     },
@@ -4788,7 +5268,7 @@
       "mappingId": [
         {
           "versions": "5.3.05-5.3.05",
-          "id": "cubism.mapping.editor_command_extended.101"
+          "id": "cubism.mapping.editor_command_extended.117"
         }
       ]
     },
@@ -4818,7 +5298,7 @@
       "mappingId": [
         {
           "versions": "5.3.05-5.3.05",
-          "id": "cubism.mapping.editor_command_extended.102"
+          "id": "cubism.mapping.editor_command_extended.118"
         }
       ]
     },
@@ -4848,7 +5328,7 @@
       "mappingId": [
         {
           "versions": "5.3.05-5.3.05",
-          "id": "cubism.mapping.editor_command_extended.103"
+          "id": "cubism.mapping.editor_command_extended.119"
         }
       ]
     }
@@ -4930,7 +5410,23 @@
         102,
         103,
         104,
-        105
+        105,
+        106,
+        107,
+        108,
+        109,
+        110,
+        111,
+        112,
+        113,
+        114,
+        115,
+        116,
+        117,
+        118,
+        119,
+        120,
+        121
       ]
     },
     {
@@ -5009,7 +5505,23 @@
         102,
         103,
         104,
-        105
+        105,
+        106,
+        107,
+        108,
+        109,
+        110,
+        111,
+        112,
+        113,
+        114,
+        115,
+        116,
+        117,
+        118,
+        119,
+        120,
+        121
       ]
     },
     {
@@ -5103,7 +5615,23 @@
         102,
         103,
         104,
-        105
+        105,
+        106,
+        107,
+        108,
+        109,
+        110,
+        111,
+        112,
+        113,
+        114,
+        115,
+        116,
+        117,
+        118,
+        119,
+        120,
+        121
       ]
     },
     {
@@ -5190,17 +5718,33 @@
         92,
         93,
         94,
+        95,
+        96,
+        97,
+        98,
+        99,
+        100,
+        101,
+        102,
+        103,
+        104,
+        105,
         106,
         107,
         108,
         109,
         110,
-        111,
-        112,
-        113,
-        114,
-        115,
-        116
+        122,
+        123,
+        124,
+        125,
+        126,
+        127,
+        128,
+        129,
+        130,
+        131,
+        132
       ]
     },
     {
@@ -5287,17 +5831,33 @@
         92,
         93,
         94,
-        117,
-        118,
-        119,
-        120,
-        121,
-        122,
-        123,
-        124,
-        125,
-        126,
-        127
+        95,
+        96,
+        97,
+        98,
+        99,
+        100,
+        101,
+        102,
+        103,
+        104,
+        105,
+        106,
+        107,
+        108,
+        109,
+        110,
+        133,
+        134,
+        135,
+        136,
+        137,
+        138,
+        139,
+        140,
+        141,
+        142,
+        143
       ]
     },
     {
@@ -5384,17 +5944,33 @@
         92,
         93,
         94,
-        128,
-        129,
-        130,
-        131,
-        132,
-        133,
-        134,
-        135,
-        136,
-        137,
-        138
+        95,
+        96,
+        97,
+        98,
+        99,
+        100,
+        101,
+        102,
+        103,
+        104,
+        105,
+        106,
+        107,
+        108,
+        109,
+        110,
+        144,
+        145,
+        146,
+        147,
+        148,
+        149,
+        150,
+        151,
+        152,
+        153,
+        154
       ]
     },
     {
@@ -5481,17 +6057,33 @@
         92,
         93,
         94,
-        128,
-        129,
-        130,
-        131,
-        132,
-        133,
-        134,
-        135,
-        136,
-        137,
-        138
+        95,
+        96,
+        97,
+        98,
+        99,
+        100,
+        101,
+        102,
+        103,
+        104,
+        105,
+        106,
+        107,
+        108,
+        109,
+        110,
+        144,
+        145,
+        146,
+        147,
+        148,
+        149,
+        150,
+        151,
+        152,
+        153,
+        154
       ]
     },
     {
@@ -5578,17 +6170,33 @@
         92,
         93,
         94,
-        139,
-        140,
-        141,
-        142,
-        143,
-        144,
-        145,
-        146,
-        147,
-        148,
-        149
+        95,
+        96,
+        97,
+        98,
+        99,
+        100,
+        101,
+        102,
+        103,
+        104,
+        105,
+        106,
+        107,
+        108,
+        109,
+        110,
+        155,
+        156,
+        157,
+        158,
+        159,
+        160,
+        161,
+        162,
+        163,
+        164,
+        165
       ]
     },
     {
@@ -5675,17 +6283,33 @@
         92,
         93,
         94,
-        150,
-        151,
-        152,
-        153,
-        154,
-        155,
-        156,
-        157,
-        158,
-        159,
-        160
+        95,
+        96,
+        97,
+        98,
+        99,
+        100,
+        101,
+        102,
+        103,
+        104,
+        105,
+        106,
+        107,
+        108,
+        109,
+        110,
+        166,
+        167,
+        168,
+        169,
+        170,
+        171,
+        172,
+        173,
+        174,
+        175,
+        176
       ]
     }
   ],

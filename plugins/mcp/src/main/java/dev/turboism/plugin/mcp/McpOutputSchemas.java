@@ -116,8 +116,117 @@ final class McpOutputSchemas {
                                                 entry("overwriteKeyform", booleanSchema()),
                                                 entry("blendWeight", numberSchema()),
                                                 entry("readbackVerified", booleanSchema())),
-                                        List.of("overwriteKeyform", "blendWeight", "readbackVerified")))),
+                                        List.of("overwriteKeyform", "blendWeight", "readbackVerified"))),
+                        entry("statistics", modelStatisticsSchema()),
+                        entry("deformerValidation", deformerValidationReportSchema()),
+                        entry("parameterMappingValidation", parameterMappingReportSchema())),
                 List.of("ok", "status", "commandId", "executed")));
+    }
+
+    private static Map<String, Object> modelStatisticsSchema() {
+        return object(
+                properties(
+                        entry("parameterCount", nonNegativeInteger()),
+                        entry("partCount", nonNegativeInteger()),
+                        entry("drawableCount", nonNegativeInteger()),
+                        entry("artMeshCount", nonNegativeInteger()),
+                        entry("deformerCount", nonNegativeInteger()),
+                        entry("vertexCount", nonNegativeInteger()),
+                        entry("triangleCount", nonNegativeInteger()),
+                        entry("textureCount", nonNegativeInteger()),
+                        entry("maskedDrawableCount", nonNegativeInteger()),
+                        entry("maskGroupCount", nonNegativeInteger()),
+                        entry("offscreenRenderingCount", nullableNonNegativeInteger()),
+                        entry("maxOffscreenDepth", nullableNonNegativeInteger())),
+                List.of(
+                        "parameterCount",
+                        "partCount",
+                        "drawableCount",
+                        "artMeshCount",
+                        "deformerCount",
+                        "vertexCount",
+                        "triangleCount",
+                        "textureCount",
+                        "maskedDrawableCount",
+                        "maskGroupCount",
+                        "offscreenRenderingCount",
+                        "maxOffscreenDepth"));
+    }
+
+    private static Map<String, Object> deformerValidationReportSchema() {
+        final Map<String, Object> violation = object(
+                properties(
+                        entry("childKind", stringSchema()),
+                        entry("childId", stringSchema()),
+                        entry("vertexIndex", nonNegativeInteger()),
+                        entry("x", numberSchema()),
+                        entry("y", numberSchema()),
+                        entry("distanceOutside", numberSchema())),
+                List.of("childKind", "childId", "vertexIndex", "x", "y", "distanceOutside"));
+        final Map<String, Object> containment = object(
+                properties(
+                        entry("parentDeformerId", stringSchema()),
+                        entry("contained", booleanSchema()),
+                        entry("checkedChildCount", nonNegativeInteger()),
+                        entry("checkedVertexCount", nonNegativeInteger()),
+                        entry("outOfBoundsVertexCount", nonNegativeInteger()),
+                        entry("violations", array(violation))),
+                List.of(
+                        "parentDeformerId",
+                        "contained",
+                        "checkedChildCount",
+                        "checkedVertexCount",
+                        "outOfBoundsVertexCount",
+                        "violations"));
+        final Map<String, Object> hierarchyIssue = object(
+                properties(
+                        entry(
+                                "kind",
+                                enumSchema(List.of(
+                                        "MISSING_PARENT", "PARENT_CYCLE", "EXCESSIVE_DEPTH", "INVALID_WARP_GRID"))),
+                        entry("deformerId", stringSchema()),
+                        entry("relatedDeformerId", nullableString()),
+                        entry("detail", stringSchema())),
+                List.of("kind", "deformerId", "relatedDeformerId", "detail"));
+        return object(
+                properties(
+                        entry("valid", booleanSchema()),
+                        entry("checkedDeformerCount", nonNegativeInteger()),
+                        entry("totalIssueCount", nonNegativeInteger()),
+                        entry("totalOutOfBoundsVertexCount", nonNegativeInteger()),
+                        entry("containmentReports", array(containment)),
+                        entry("hierarchyIssues", array(hierarchyIssue))),
+                List.of(
+                        "valid",
+                        "checkedDeformerCount",
+                        "totalIssueCount",
+                        "totalOutOfBoundsVertexCount",
+                        "containmentReports",
+                        "hierarchyIssues"));
+    }
+
+    private static Map<String, Object> parameterMappingReportSchema() {
+        final Map<String, Object> issue = object(
+                properties(
+                        entry(
+                                "kind",
+                                enumSchema(List.of(
+                                        "EXCESSIVE_PARAMETER_BINDINGS",
+                                        "UNKNOWN_PARAMETER_REFERENCE",
+                                        "DUPLICATE_PARAMETER_BINDING"))),
+                        entry("objectKind", stringSchema()),
+                        entry("objectId", stringSchema()),
+                        entry("boundParameterIds", array(stringSchema())),
+                        entry("detail", stringSchema())),
+                List.of("kind", "objectKind", "objectId", "boundParameterIds", "detail"));
+        return object(
+                properties(
+                        entry("valid", booleanSchema()),
+                        entry("checkedObjectCount", nonNegativeInteger()),
+                        entry("maxRecommendedParameters", nonNegativeInteger()),
+                        entry("issueCount", nonNegativeInteger()),
+                        entry("issues", array(issue))),
+                List.of("valid", "checkedObjectCount", "maxRecommendedParameters", "issueCount", "issues"));
     }
 
     private static Map<String, Object> modelObjectOperationResult() {
