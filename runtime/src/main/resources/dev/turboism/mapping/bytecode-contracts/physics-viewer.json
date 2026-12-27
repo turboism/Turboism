@@ -35,7 +35,12 @@
         "5.1.03": {
           "method": "A"
         }
-      }
+      },
+      "referencedCallees": [ {
+        "owner": "com/live2d/ui/container/CBorderPane",
+        "method": "repaint",
+        "descriptor": "()V"
+      } ]
     },
     "attributePanelParameterMap": {
       "owner": "com/live2d/cubism/view/palette/timeline/insidePanel/attribute/a/c",
