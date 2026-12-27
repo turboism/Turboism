@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.mcp
-version: 0.68.40
+version: 0.68.41
 kind: feature
 status: preview
 delivery: store-candidate
@@ -20,7 +20,7 @@ interface: swing
 
 | 詳細 | 値 |
 |---|---|
-| バージョン | `0.68.40` |
+| バージョン | `0.68.41` |
 | プラグイン ID | `dev.turboism.plugin.mcp` |
 | 公開カタログ | 207 ツール · 24 リソース · 2 テンプレート · 11 プロンプト |
 | Cubism が必要 | はい |
@@ -382,6 +382,10 @@ url = "http://127.0.0.1:43123/mcp"
 | リソースが権限拒否を返す | プラグインディスクリプターの許可と、上記で指定した特定のランタイム権限を確認します。 |
 
 ## 変更履歴
+
+### 0.68.41
+
+- `ExternalAppLinkStateChangedEvent` とあわせて `ExternalAppLinkLifecycleEvent.After` を購読し、外部アプリケーション連携のライフサイクル変更時に MCP リソース更新通知をプッシュするようにしました。
 
 ### 0.68.40
 

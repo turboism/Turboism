@@ -52,11 +52,11 @@ class HostClassCatalogSnapshotTest {
                     .toList();
         }
         assertEquals(
-                76,
+                77,
                 tableNames.size(),
-                "Expected 76 target-classes tables (59 prior + ow-hitarea + ow-motion + ow-userdata"
+                "Expected 77 target-classes tables (59 prior + ow-hitarea + ow-motion + ow-userdata"
                         + " + ow-model-settings + motion-import + ui-host-readiness + ow-preview-diagnostics"
-                        + " + animation-parameter-bookmark + deformer-color + mirror-sync"
+                        + " + animation-parameter-bookmark + deformer-color + mirror-sync + external-app-callback"
                         + " + 7 from splitting optimization-host-names into 8 domain tables)");
         assertTrue(tableNames.contains("host-conflict-polygons"), "Expected host-conflict-polygons table");
         assertTrue(tableNames.contains("motionsync-presets-ow"), "Expected motionsync-presets-ow table");
@@ -70,6 +70,7 @@ class HostClassCatalogSnapshotTest {
         assertTrue(tableNames.contains("animation-parameter-bookmark"), "Expected animation-parameter-bookmark table");
         assertTrue(tableNames.contains("deformer-color"), "Expected deformer-color table");
         assertTrue(tableNames.contains("mirror-sync"), "Expected mirror-sync table");
+        assertTrue(tableNames.contains("external-app-callback"), "Expected external-app-callback table");
         assertTrue(
                 tableNames.contains("optimization-animation-host-names"),
                 "Expected optimization-animation-host-names table");
@@ -102,7 +103,8 @@ class HostClassCatalogSnapshotTest {
                     && !"ui-host-readiness".equals(name)
                     && !"ow-preview-diagnostics".equals(name)
                     && !"deformer-color".equals(name)
-                    && !"mirror-sync".equals(name)) {
+                    && !"mirror-sync".equals(name)
+                    && !"external-app-callback".equals(name)) {
                 final Map<String, List<String>> sortedVersions = new TreeMap<>(loaded);
                 resolved.put(name, sortedVersions);
             }

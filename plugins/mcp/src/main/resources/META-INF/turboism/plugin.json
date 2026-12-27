@@ -3,7 +3,7 @@
   "schemaVersion": 3,
   "id": "dev.turboism.plugin.mcp",
   "name": "Turboism MCP Server",
-  "version": "0.68.40",
+  "version": "0.68.41",
   "description": "Loopback Model Context Protocol server exposing typed Cubism inspection, editing, history, and Editor-command workflows.",
   "entrypoints": [ "dev.turboism.plugin.mcp.McpPlugin" ],
   "turboismApi": "[0.70.20,)",
@@ -83,13 +83,9 @@
     "scope": "application",
     "reason": "Allows direct Editor SAVE and typed model SAVE_AS to a user-chosen one-use WRITE grant requested through MCP, and writes the owner-only loopback connection file under the MCP state directory. Atomically replaces a user-authorized ZIP target with a bounded official MOC/PNG/static-model3/manifest package using an explicit byte budget."
   }, {
-    "id": "turboism.network",
-    "scope": "application",
-    "reason": "Observes Cubism external-application WebSocket link state and lifecycle events to push MCP resource subscription notifications over SSE without polling."
-  }, {
     "id": "turboism.network.fetch",
     "scope": "application",
-    "reason": "Allows the typed external-application settings command requested through MCP and binds the Origin-guarded loopback HTTP transport."
+    "reason": "Allows the typed external-application settings command requested through MCP, observes Cubism external-application WebSocket link state and lifecycle events to push MCP resource subscription notifications over SSE without polling, and binds the Origin-guarded loopback HTTP transport."
   }, {
     "id": "turboism.cubism.model.observe",
     "scope": "application",

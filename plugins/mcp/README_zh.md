@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.mcp
-version: 0.68.40
+version: 0.68.41
 kind: feature
 status: preview
 delivery: store-candidate
@@ -20,7 +20,7 @@ interface: swing
 
 | 详情 | 值 |
 |---|---|
-| 版本 | `0.68.40` |
+| 版本 | `0.68.41` |
 | 插件 ID | `dev.turboism.plugin.mcp` |
 | 公开目录 | 207 个工具 · 24 个资源 · 2 个模板 · 11 个提示词 |
 | 需要 Cubism | 是 |
@@ -393,6 +393,10 @@ url = "http://127.0.0.1:43123/mcp"
 | 资源返回权限被拒绝 | 检查插件描述符授权以及上文命名的特定运行时权限。 |
 
 ## 更新日志
+
+### 0.68.41
+
+- 与 `ExternalAppLinkStateChangedEvent` 一同订阅 `ExternalAppLinkLifecycleEvent.After`，在外部应用程序链接生命周期变更时推送 MCP 资源更新通知。
 
 ### 0.68.40
 
