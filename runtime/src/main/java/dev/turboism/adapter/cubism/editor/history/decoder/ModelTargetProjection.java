@@ -229,10 +229,7 @@ public final class ModelTargetProjection {
             return "";
         }
         final String normalized = text.strip();
-        if (normalized.isEmpty()
-                || normalized
-                        .codePoints()
-                        .anyMatch(codePoint -> Character.isISOControl(codePoint) && codePoint != '\t')) {
+        if (normalized.isEmpty() || normalized.codePoints().anyMatch(Character::isISOControl)) {
             return "";
         }
         return normalized

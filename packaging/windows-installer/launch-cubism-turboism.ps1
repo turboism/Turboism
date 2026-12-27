@@ -1,34 +1,20 @@
 ﻿# -*- coding: utf-8 -*-
-[CmdletBinding(DefaultParameterSetName = "Default", PositionalBinding = $false)]
+[CmdletBinding(PositionalBinding = $false)]
 param(
-    [Parameter(ParameterSetName = "Default")]
     [Alias("Home")]
     [string]$HomePath = "",
-    [Parameter(ParameterSetName = "Default")]
     [string]$CubismRoot = "",
-    [Parameter(ParameterSetName = "Default")]
     [string]$CubismJava = "",
-    [Parameter(ParameterSetName = "Default")]
     [string]$ProjectPath = "",
-    [Parameter(ParameterSetName = "Protocol", Mandatory = $true)]
-    [string]$ProtocolUri = "",
-    [Parameter(ParameterSetName = "Default")]
     [ValidateSet("normal", "d3d")]
     [string]$Variant = "normal",
-    [Parameter(ParameterSetName = "Default")]
     [switch]$ProbeOnly,
-    [Parameter(ParameterSetName = "Default")]
-    [Parameter(ParameterSetName = "Protocol")]
     [switch]$Gui,
-    [Parameter(ParameterSetName = "Default")]
     [switch]$NoGui,
-    [Parameter(ParameterSetName = "Default")]
     [switch]$ShowLauncher,
-    [Parameter(ParameterSetName = "Default")]
     [switch]$SafeMode,
-    [Parameter(ParameterSetName = "Default")]
     [switch]$SkipAutoDiscovery,
-    [Parameter(ParameterSetName = "Default", ValueFromRemainingArguments = $true)]
+    [Parameter(ValueFromRemainingArguments = $true)]
     [string[]]$CubismArguments = @()
 )
 
@@ -38,29 +24,6 @@ $ErrorActionPreference = "Stop"
 $scriptDir = Split-Path -Parent $MyInvocation.MyCommand.Path
 . (Join-Path $scriptDir "cubism-launch-common.ps1")
 Set-StrictMode -Version 3.0
-
-if ($PSCmdlet.ParameterSetName -eq "Protocol" -or -not [string]::IsNullOrWhiteSpace($ProtocolUri)) {
-    if ($PSCmdlet.ParameterSetName -ne "Protocol") {
-        throw "Protocol launch cannot be combined with launcher override parameters."
-    }
-    $forbiddenProtocolParams = @(
-        "HomePath", "CubismRoot", "CubismJava", "ProjectPath", "Variant",
-        "ProbeOnly", "NoGui", "ShowLauncher", "SafeMode", "SkipAutoDiscovery", "CubismArguments"
-    )
-    foreach ($paramName in $forbiddenProtocolParams) {
-        if ($PSBoundParameters.ContainsKey($paramName)) {
-            throw "Protocol launch cannot be combined with -$paramName."
-        }
-    }
-    if (-not [string]::IsNullOrWhiteSpace($HomePath) -or
-        -not [string]::IsNullOrWhiteSpace($CubismRoot) -or
-        -not [string]::IsNullOrWhiteSpace($CubismJava) -or
-        -not [string]::IsNullOrWhiteSpace($ProjectPath) -or
-        $ProbeOnly -or $NoGui -or $ShowLauncher -or $SafeMode -or $SkipAutoDiscovery -or
-        ($null -ne $CubismArguments -and $CubismArguments.Count -gt 0)) {
-        throw "Protocol launch cannot be combined with override parameters or extra arguments."
-    }
-}
 
 $uiLang = [System.Threading.Thread]::CurrentThread.CurrentUICulture.TwoLetterISOLanguageName
 $messages = @{
@@ -98,8 +61,6 @@ $messages = @{
         SafeModeOption = "Launch in Safe Mode (disable third-party plugins for this session)"
         CrashRecoveryNotice = "The previous startup did not finish cleanly. Safe Mode has been pre-selected to help recover."
         LaunchCanceled = "Launch canceled."
-        ProtocolUriInvalid = "Invalid Turboism protocol link: {0}. Expected turboism://plugin/<plugin-id>."
-        ProtocolForwarded = "Opened plugin '{0}' in the running Turboism instance."
         ProjectContextLabel = "Project: {0}"
         ProjectPinnedNotice = "Pinned to Cubism {0} ({1})."
         ProjectPinMissingNotice = "Pinned Cubism {0} ({1}) is no longer installed. Choose a Cubism version to continue."
@@ -150,8 +111,6 @@ $messages = @{
         SafeModeOption = "以安全模式启动（本次会话禁用第三方插件）"
         CrashRecoveryNotice = "上次启动未能正常完成，已为您预先勾选安全模式以便排查恢复。"
         LaunchCanceled = "已取消启动。"
-        ProtocolUriInvalid = "无效的 Turboism 协议链接：{0}。格式应为 turboism://plugin/<plugin-id>。"
-        ProtocolForwarded = "已在运行中的 Turboism 实例中打开插件「{0}」。"
         ProjectContextLabel = "当前工程：{0}"
         ProjectPinnedNotice = "已锁定为 Cubism {0}（{1}）。"
         ProjectPinMissingNotice = "此工程锁定的 Cubism {0}（{1}）已卸载或不在托管列表中。请重新选择要使用的 Cubism 版本。"
@@ -202,8 +161,6 @@ $messages = @{
         SafeModeOption = "セーフモードで起動（このセッションではサードパーティプラグインを無効化）"
         CrashRecoveryNotice = "前回の起動が正常に完了しませんでした。復旧のためセーフモードをあらかじめ選択しています。"
         LaunchCanceled = "起動をキャンセルしました。"
-        ProtocolUriInvalid = "無効な Turboism プロトコルリンクです：{0}。turboism://plugin/<plugin-id> 形式で指定してください。"
-        ProtocolForwarded = "実行中の Turboism インスタンスでプラグイン「{0}」を開きました。"
         ProjectContextLabel = "プロジェクト：{0}"
         ProjectPinnedNotice = "Cubism {0} に固定されています（{1}）。"
         ProjectPinMissingNotice = "このプロジェクトに固定された Cubism {0}（{1}）は管理対象インストールに見つかりません。続行する Cubism バージョンを選択してください。"
@@ -254,8 +211,6 @@ $messages = @{
         SafeModeOption = "안전 모드로 시작(이 세션에서 서드파티 플러그인 비활성화)"
         CrashRecoveryNotice = "이전 시작이 정상적으로 완료되지 않았습니다. 복구를 돕기 위해 안전 모드가 미리 선택되었습니다."
         LaunchCanceled = "시작이 취소되었습니다."
-        ProtocolUriInvalid = "유효하지 않은 Turboism 프로토콜 링크입니다: {0}. turboism://plugin/<plugin-id> 형식이어야 합니다."
-        ProtocolForwarded = "실행 중인 Turboism 인스턴스에서 '{0}' 플러그인을 열었습니다."
         ProjectContextLabel = "프로젝트: {0}"
         ProjectPinnedNotice = "Cubism {0}에 고정됨 ({1})."
         ProjectPinMissingNotice = "이 프로젝트에 고정된 Cubism {0}({1})이(가) 관리형 설치 목록에 없습니다. 계속할 Cubism 버전을 선택하세요."
@@ -301,21 +256,6 @@ if (-not (Test-Path -LiteralPath $turboismHome -PathType Container)) { throw ($M
 $agent = Join-Path $turboismHome "turboism-agent.jar"
 if (-not (Test-Path -LiteralPath $agent -PathType Leaf)) { throw ($M.AgentMissing -f $agent) }
 $statePath = Join-Path $turboismHome "cubism-installations.json"
-
-$protocolPluginId = $null
-if (-not [string]::IsNullOrWhiteSpace($ProtocolUri)) {
-    $protocolPluginId = Resolve-TurboismProtocolPluginId -ProtocolUri $ProtocolUri
-    if ([string]::IsNullOrWhiteSpace($protocolPluginId)) {
-        throw ($M.ProtocolUriInvalid -f $ProtocolUri)
-    }
-    if (Send-TurboismProtocolPluginToRunningInstance -TurboismHome $turboismHome -PluginId $protocolPluginId) {
-        Write-Host ($M.ProtocolForwarded -f $protocolPluginId)
-        exit 0
-    }
-    if (-not $ProbeOnly) {
-        Write-TurboismPendingProtocolPlugin -TurboismHome $turboismHome -PluginId $protocolPluginId | Out-Null
-    }
-}
 
 function Get-TurboismLauncherVersion {
     $readme = Join-Path $turboismHome "README.txt"

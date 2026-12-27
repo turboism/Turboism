@@ -3069,6 +3069,40 @@
           "id": "cubism.mapping.v5_2_03.ui_top_menu.typed_canvas_scene-view"
         }
       ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-command.canvas.group-undo",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/undo/GroupUndo",
+        "memberName": "undo",
+        "descriptor": "()V",
+        "requiredAccessFlags": 1,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-",
+      "mappingId": [
+        {
+          "versions": "5.0.00-5.2.02,5.3.00-",
+          "id": "cubism.mapping.v5_3_02.ui_top_menu.typed_canvas_group-undo"
+        },
+        {
+          "versions": "5.2.03",
+          "id": "cubism.mapping.v5_2_03.ui_top_menu.typed_canvas_group-undo"
+        }
+      ]
     }
   ],
   "selectorOrder": [
@@ -3148,7 +3182,8 @@
         70,
         71,
         88,
-        89
+        89,
+        90
       ]
     },
     {
@@ -3227,7 +3262,8 @@
         70,
         71,
         88,
-        89
+        89,
+        90
       ]
     },
     {
@@ -3319,7 +3355,8 @@
         86,
         87,
         88,
-        89
+        89,
+        90
       ]
     },
     {
@@ -3412,7 +3449,8 @@
         86,
         87,
         88,
-        89
+        89,
+        90
       ]
     }
   ],

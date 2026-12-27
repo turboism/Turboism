@@ -110,6 +110,12 @@
         "template": 1
       }
     ],
+    "cubism.editor-command.canvas.group-undo": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
     "cubism.editor-command.canvas.handler": [
       {
         "versions": "5.0.00-5.3.05",

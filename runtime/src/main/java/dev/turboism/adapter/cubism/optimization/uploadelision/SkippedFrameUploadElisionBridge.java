@@ -1,20 +1,17 @@
 package dev.turboism.adapter.cubism.optimization.uploadelision;
 
 import dev.turboism.adapter.cubism.optimization.GlFrameLifecycleHooks;
-import dev.turboism.adapter.cubism.optimization.OptimizationCommonHostNames;
 import dev.turboism.adapter.cubism.optimization.OptimizationProperties;
 import dev.turboism.adapter.cubism.optimization.uploadelision.SkippedFrameUploadTracker.ClearKind;
 import dev.turboism.adapter.cubism.optimization.uploadelision.SkippedFrameUploadTracker.Compare;
 import dev.turboism.adapter.cubism.optimization.uploadelision.SkippedFrameUploadTracker.Kind;
-import dev.turboism.core.reflect.HostHandles;
 import dev.turboism.core.reflect.HostSlotRegistry;
-import dev.turboism.core.reflect.ReflectAccess;
 import dev.turboism.core.reflect.ReflectCaches;
 import dev.turboism.core.runtime.work.FatalErrors;
+import dev.turboism.mapping.verification.HostHandleBinder;
 import java.lang.invoke.MethodHandle;
 import java.lang.invoke.MethodType;
 import java.lang.ref.WeakReference;
-import java.lang.reflect.Method;
 import java.nio.Buffer;
 import java.nio.IntBuffer;
 import java.util.Map;
@@ -35,7 +32,7 @@ import java.util.function.Supplier;
  * Turboism class is referenced by the rewritten wrappers. The predicate slot
  * receives {@code (wrapper, gl)}; the wrapper's name-holder, payload buffer and
  * the reviewed {@code shader/A.a(Buffer)J} size are resolved once through
- * {@link HostHandles} (the host JAR lives in the unnamed module, so it is open to that
+ * {@link HostHandleBinder} (the host JAR lives in the unnamed module, so it is open to that
  * lookup). Signature extraction failures are counted and fall back to the native upload —
  * see {@link SkippedFrameUploadTracker} for the elision rules.</p>
  */
@@ -70,9 +67,6 @@ public final class SkippedFrameUploadElisionBridge implements AutoCloseable {
     /** Retained-payload ceiling in bytes for content mode. */
     public static final String SNAPSHOT_BUDGET_PROPERTY = "turboism.optimization.uploadElision.snapshotBudget";
 
-    /** {@code getContext()} and {@code static getCurrent()} both answer {@code GLContext}. */
-    private static final String GL_CONTEXT_DESCRIPTOR = "()Lcom/jogamp/opengl/GLContext;";
-
     private static final int MAX_KNOWN_SHARED_CONTEXTS = 16;
     private static final long NO_CONTEXT_HANDLE = 0L;
     private static final WeakReference<Object> NO_REF = new WeakReference<>(null);
@@ -90,15 +84,12 @@ public final class SkippedFrameUploadElisionBridge implements AutoCloseable {
                     return null;
                 }
                 try {
-                    final Method method =
-                            ReflectAccess.publicMethod(type, SkippedFrameUploadElisionTarget.PAYLOAD_BUFFER_METHOD);
-                    if (!Buffer.class.isAssignableFrom(method.getReturnType())) {
-                        return null;
-                    }
-                    final MethodHandle handle = HostHandles.virtual(method, BUFFER_GET_TYPE);
-                    final Kind kind =
-                            internalName.equals(SkippedFrameUploadElisionTarget.INDEX_OWNER) ? Kind.INDEX : Kind.FLOAT;
-                    return new WrapperMetadata(handle, kind);
+                    final boolean isIndex = internalName.equals(SkippedFrameUploadElisionTarget.INDEX_OWNER);
+                    final HostHandleBinder binder =
+                            HostHandleBinder.forLoader("skipped-frame-upload", type.getClassLoader());
+                    final MethodHandle handle = binder.virtual(
+                            type, isIndex ? "indexPayloadBuffer" : "floatPayloadBuffer", BUFFER_GET_TYPE);
+                    return new WrapperMetadata(handle, isIndex ? Kind.INDEX : Kind.FLOAT);
                 } catch (Throwable failure) {
                     FatalErrors.rethrowIfFatal(failure);
                     return null;
@@ -163,35 +154,26 @@ public final class SkippedFrameUploadElisionBridge implements AutoCloseable {
      */
     public SkippedFrameUploadElisionBridge(final ClassLoader loader, final boolean production, final String sizeOwner)
             throws ReflectiveOperationException {
-        final Class<?> base = HostHandles.load(loader, SkippedFrameUploadElisionTarget.BASE_OWNER);
-        nameHandle = HostHandles.virtual(
-                base,
-                SkippedFrameUploadElisionTarget.BUFFER_NAME_METHOD,
-                "()Ljava/nio/IntBuffer;",
-                MethodType.methodType(IntBuffer.class, Object.class));
-        final Class<?> helper = HostHandles.load(loader, sizeOwner);
-        final Object singleton = ReflectAccess.publicField(helper, OptimizationCommonHostNames.SINGLETON)
-                .get(null);
-        // The reviewed size entry is pinned by its Buffer parameter; the helper declares it with a
-        // primitive return, so it is discovered by name and parameter type, opened on the discovered
-        // descriptor, adapted to an exact (Object, Buffer)long shape, and bound to the shader singleton.
-        sizeHandle = HostHandles.virtual(
-                        ReflectAccess.publicMethod(
-                                helper, SkippedFrameUploadElisionTarget.PAYLOAD_SIZE_METHOD, Buffer.class),
-                        PAYLOAD_SIZE_TYPE)
-                .bindTo(singleton);
-        final Class<?> gl = HostHandles.load(loader, "com/jogamp/opengl/GL");
-        final Class<?> context = HostHandles.load(loader, "com/jogamp/opengl/GLContext");
-        glContext = HostHandles.virtual(
-                gl, "getContext", GL_CONTEXT_DESCRIPTOR, MethodType.methodType(Object.class, Object.class));
-        currentContext = HostHandles.staticCall(
-                context, "getCurrent", GL_CONTEXT_DESCRIPTOR, MethodType.methodType(Object.class));
-        contextCreated =
-                HostHandles.virtual(context, "isCreated", "()Z", MethodType.methodType(boolean.class, Object.class));
-        contextShared =
-                HostHandles.virtual(context, "isShared", "()Z", MethodType.methodType(boolean.class, Object.class));
-        contextHandle =
-                HostHandles.virtual(context, "getHandle", "()J", MethodType.methodType(long.class, Object.class));
+        final HostHandleBinder binder = HostHandleBinder.forLoader("skipped-frame-upload", loader);
+        nameHandle = binder.virtual("bufferName", MethodType.methodType(IntBuffer.class, Object.class));
+        final Class<?> helper = binder.loadClass("sizeHelper");
+        if (!helper.getName().replace('.', '/').equals(sizeOwner)) {
+            throw new ClassNotFoundException(
+                    "Declared sizeHelper " + helper.getName() + " does not match target " + sizeOwner);
+        }
+        final Object singleton;
+        try {
+            singleton = binder.field(helper, "sizeHelperSingleton").get(null);
+        } catch (Throwable failure) {
+            FatalErrors.rethrowIfFatal(failure);
+            throw new ReflectiveOperationException("shader helper singleton unavailable", failure);
+        }
+        sizeHandle = binder.virtual(helper, "payloadSize", PAYLOAD_SIZE_TYPE).bindTo(singleton);
+        glContext = binder.virtual("glContext", MethodType.methodType(Object.class, Object.class));
+        currentContext = binder.staticCall("currentContext", MethodType.methodType(Object.class));
+        contextCreated = binder.virtual("contextCreated", MethodType.methodType(boolean.class, Object.class));
+        contextShared = binder.virtual("contextShared", MethodType.methodType(boolean.class, Object.class));
+        contextHandle = binder.virtual("contextHandle", MethodType.methodType(long.class, Object.class));
         tracker = new SkippedFrameUploadTracker(
                 production || "content".equals(System.getProperty(COMPARE_PROPERTY, "identity"))
                         ? Compare.CONTENT

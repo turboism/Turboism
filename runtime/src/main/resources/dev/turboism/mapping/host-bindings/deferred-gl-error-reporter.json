@@ -1,0 +1,56 @@
+{
+  "format": "turboism.host-bindings/v1",
+  "schemaVersion": 1,
+  "supportedSince": "5.0.00",
+  "classes": {
+    "frame": {
+      "default": "com/live2d/graphics3d/a"
+    },
+    "gl": {
+      "default": "com/jogamp/opengl/GL",
+      "external": true
+    },
+    "glContext": {
+      "default": "com/jogamp/opengl/GLContext",
+      "external": true
+    }
+  },
+  "bindings": {
+    "frameToGl": {
+      "owner": "@class:frame",
+      "kind": "virtual",
+      "member": "a",
+      "descriptor": "()Lcom/jogamp/opengl/GL3;"
+    },
+    "glToContext": {
+      "owner": "@class:gl",
+      "kind": "virtual",
+      "member": "getContext",
+      "descriptor": "()Lcom/jogamp/opengl/GLContext;"
+    },
+    "currentContext": {
+      "owner": "@class:glContext",
+      "kind": "staticCall",
+      "member": "getCurrent",
+      "descriptor": "()Lcom/jogamp/opengl/GLContext;"
+    },
+    "contextShared": {
+      "owner": "@class:glContext",
+      "kind": "virtual",
+      "member": "isShared",
+      "descriptor": "()Z"
+    },
+    "contextCreated": {
+      "owner": "@class:glContext",
+      "kind": "virtual",
+      "member": "isCreated",
+      "descriptor": "()Z"
+    },
+    "contextHandle": {
+      "owner": "@class:glContext",
+      "kind": "virtual",
+      "member": "getHandle",
+      "descriptor": "()J"
+    }
+  }
+}

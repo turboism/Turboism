@@ -1,0 +1,105 @@
+{
+  "format": "turboism.host-bindings/v1",
+  "schemaVersion": 1,
+  "supportedSince": "5.0.00",
+  "classes": {
+    "bufferBase": {
+      "default": "com/live2d/graphics3d/mesh/a/a"
+    },
+    "floatBuffer": {
+      "default": "com/live2d/graphics3d/mesh/a/b"
+    },
+    "indexBuffer": {
+      "default": "com/live2d/graphics3d/mesh/a/c"
+    },
+    "sizeHelper": {
+      "default": "com/live2d/graphics3d/shader/A",
+      "overrides": {
+        "5.0.00..5.1.03": {
+          "default": "com/live2d/graphics3d/shader/w"
+        },
+        "5.2.00..5.2.03": {
+          "default": "com/live2d/graphics3d/shader/y"
+        }
+      }
+    },
+    "gl": {
+      "default": "com/jogamp/opengl/GL",
+      "external": true
+    },
+    "glContext": {
+      "default": "com/jogamp/opengl/GLContext",
+      "external": true
+    }
+  },
+  "bindings": {
+    "bufferName": {
+      "owner": "@class:bufferBase",
+      "kind": "virtual",
+      "member": "i",
+      "descriptor": "()Ljava/nio/IntBuffer;"
+    },
+    "floatPayloadBuffer": {
+      "owner": "@class:floatBuffer",
+      "kind": "virtual",
+      "member": "b",
+      "descriptor": "()Ljava/nio/Buffer;"
+    },
+    "indexPayloadBuffer": {
+      "owner": "@class:indexBuffer",
+      "kind": "virtual",
+      "member": "b",
+      "descriptor": "()Ljava/nio/Buffer;"
+    },
+    "sizeHelperSingleton": {
+      "owner": "@class:sizeHelper",
+      "kind": "field",
+      "member": "a",
+      "descriptor": "Lcom/live2d/graphics3d/shader/A;",
+      "overrides": {
+        "5.0.00..5.1.03": {
+          "descriptor": "Lcom/live2d/graphics3d/shader/w;"
+        },
+        "5.2.00..5.2.03": {
+          "descriptor": "Lcom/live2d/graphics3d/shader/y;"
+        }
+      }
+    },
+    "payloadSize": {
+      "owner": "@class:sizeHelper",
+      "kind": "virtual",
+      "member": "a",
+      "descriptor": "(Ljava/nio/Buffer;)J"
+    },
+    "glContext": {
+      "owner": "@class:gl",
+      "kind": "virtual",
+      "member": "getContext",
+      "descriptor": "()Lcom/jogamp/opengl/GLContext;"
+    },
+    "currentContext": {
+      "owner": "@class:glContext",
+      "kind": "staticCall",
+      "member": "getCurrent",
+      "descriptor": "()Lcom/jogamp/opengl/GLContext;"
+    },
+    "contextCreated": {
+      "owner": "@class:glContext",
+      "kind": "virtual",
+      "member": "isCreated",
+      "descriptor": "()Z"
+    },
+    "contextShared": {
+      "owner": "@class:glContext",
+      "kind": "virtual",
+      "member": "isShared",
+      "descriptor": "()Z"
+    },
+    "contextHandle": {
+      "owner": "@class:glContext",
+      "kind": "virtual",
+      "member": "getHandle",
+      "descriptor": "()J"
+    }
+  }
+}

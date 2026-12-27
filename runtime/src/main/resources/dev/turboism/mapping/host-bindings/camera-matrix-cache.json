@@ -1,0 +1,87 @@
+{
+  "format": "turboism.host-bindings/v1",
+  "schemaVersion": 1,
+  "supportedSince": "5.0.00",
+  "classes": {
+    "camera": {
+      "default": "com/live2d/graphics3d/GCamera"
+    },
+    "transform": {
+      "default": "com/live2d/graphics3d/component/GTransform"
+    },
+    "entity": {
+      "default": "com/live2d/graphics3d/entity/GEntity"
+    },
+    "vector3": {
+      "default": "com/live2d/graphics3d/type/GVector3"
+    }
+  },
+  "bindings": {
+    "cameraGetTransform": {
+      "owner": "@class:camera",
+      "kind": "virtual",
+      "member": "getTransform",
+      "descriptor": "()Lcom/live2d/graphics3d/component/GTransform;"
+    },
+    "transformGetEntity": {
+      "owner": "@class:transform",
+      "kind": "virtual",
+      "member": "getEntity",
+      "descriptor": "()Lcom/live2d/graphics3d/entity/GEntity;"
+    },
+    "entityGetParentEntity": {
+      "owner": "@class:entity",
+      "kind": "virtual",
+      "member": "getParentEntity",
+      "descriptor": "()Lcom/live2d/graphics3d/entity/GEntity;"
+    },
+    "entityGetTransform": {
+      "owner": "@class:entity",
+      "kind": "virtual",
+      "member": "getTransform",
+      "descriptor": "()Lcom/live2d/graphics3d/component/GTransform;"
+    },
+    "transformStaticMatrix": {
+      "owner": "@class:transform",
+      "kind": "getter",
+      "member": "internalStaticMatrixLocalToParent",
+      "descriptor": "Lcom/live2d/graphics3d/type/GMatrix44;"
+    },
+    "transformGetPosition": {
+      "owner": "@class:transform",
+      "kind": "virtual",
+      "member": "getPosition",
+      "descriptor": "()Lcom/live2d/graphics3d/type/GVector3;"
+    },
+    "transformGetEulerAngles": {
+      "owner": "@class:transform",
+      "kind": "virtual",
+      "member": "getEulerAngles",
+      "descriptor": "()Lcom/live2d/graphics3d/type/GVector3;"
+    },
+    "transformGetScale": {
+      "owner": "@class:transform",
+      "kind": "virtual",
+      "member": "getScale",
+      "descriptor": "()Lcom/live2d/graphics3d/type/GVector3;"
+    },
+    "vector3GetX": {
+      "owner": "@class:vector3",
+      "kind": "virtual",
+      "member": "getX",
+      "descriptor": "()F"
+    },
+    "vector3GetY": {
+      "owner": "@class:vector3",
+      "kind": "virtual",
+      "member": "getY",
+      "descriptor": "()F"
+    },
+    "vector3GetZ": {
+      "owner": "@class:vector3",
+      "kind": "virtual",
+      "member": "getZ",
+      "descriptor": "()F"
+    }
+  }
+}

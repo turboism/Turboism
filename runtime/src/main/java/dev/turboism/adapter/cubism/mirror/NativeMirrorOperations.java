@@ -1455,7 +1455,15 @@ final class NativeMirrorOperations {
                 if (current != null) {
                     final float mapped =
                             MirrorParameterMapper.mapKeyValue(current, srcMin, srcMax, dstMin, dstMax, true);
-                    handles.morphTargetSetParamAndKey.invokeExact(target, dstGuidObj, Float.valueOf(mapped));
+                    if (handles.morphTargetSetParamAndKey != null) {
+                        handles.morphTargetSetParamAndKey.invokeExact(target, dstGuidObj, Float.valueOf(mapped));
+                    } else if (handles.morphTargetBind5000 != null) {
+                        final Object keyform = handles.morphTargetGetKeyform.invokeExact(target);
+                        handles.morphTargetBind5000.invokeExact(target, dstGuidObj, Float.valueOf(mapped), keyform);
+                    } else {
+                        throw new IllegalStateException(
+                                "Neither morphTargetSetParamAndKey nor morphTargetBind5000 is bound");
+                    }
                 }
             }
         }

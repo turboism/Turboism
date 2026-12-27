@@ -1,8 +1,7 @@
 package dev.turboism.adapter.cubism.optimization.atlas.interactive;
 
-import dev.turboism.adapter.cubism.optimization.OptimizationAtlasHostNames;
-import dev.turboism.core.reflect.HostHandles;
 import dev.turboism.core.runtime.work.FatalErrors;
+import dev.turboism.mapping.verification.HostHandleBinder;
 import java.awt.Color;
 import java.awt.Point;
 import java.lang.invoke.MethodHandle;
@@ -13,7 +12,7 @@ import javax.swing.JComponent;
 import javax.swing.JScrollPane;
 
 /**
- * Resolves reviewed atlas-editor host members once via {@link HostHandles} so runtime callbacks
+ * Resolves reviewed atlas-editor host members once via {@link HostHandleBinder} so runtime callbacks
  * read overlay geometry, drag state, and camera viewports with exact contract verification.
  */
 final class AtlasInteractiveRenderHostAccess {
@@ -41,38 +40,22 @@ final class AtlasInteractiveRenderHostAccess {
         Objects.requireNonNull(target, "target");
 
         final AtlasInteractiveRenderTarget.Generation gen = target.generation();
-        this.editLayerClass = Class.forName(toBinary(AtlasInteractiveRenderTarget.EDIT_LAYER_OWNER), false, loader);
-        final Class<?> eventClass =
-                Class.forName(toBinary(AtlasInteractiveRenderTarget.LAYER_UPDATE_EVENT_OWNER), false, loader);
-        final Class<?> cameraClass = Class.forName(toBinary(gen.cameraOwner()), false, loader);
-        final Class<?> viewportClass =
-                Class.forName(toBinary(AtlasInteractiveRenderTarget.VIEWPORT_CANVAS_OWNER), false, loader);
+        final HostHandleBinder binder =
+                HostHandleBinder.forVersion("atlas-interactive-render", target.version(), loader);
+        this.editLayerClass = binder.loadClass("editLayer");
+        final Class<?> cameraClass = binder.optionalClass("camera") != null
+                ? binder.loadClass("camera")
+                : HostHandleBinder.forLoader("atlas-interactive-render", loader).loadClass("camera");
 
-        this.drawDataShapesGetter = HostHandles.getter(
-                editLayerClass,
-                AtlasInteractiveRenderTarget.DRAW_DATA_SHAPES_FIELD,
-                AtlasInteractiveRenderTarget.ARRAY_LIST_DESCRIPTOR,
-                MethodType.methodType(ArrayList.class, Object.class));
-        this.eventDraggingGetter = HostHandles.getter(
-                eventClass,
-                AtlasInteractiveRenderTarget.EVENT_DRAGGING_FIELD,
-                AtlasInteractiveRenderTarget.BOOLEAN_DESCRIPTOR,
-                MethodType.methodType(boolean.class, Object.class));
-        this.cameraScrollPaneGetter = HostHandles.virtual(
-                cameraClass,
-                AtlasInteractiveRenderTarget.SCROLL_PANE_GETTER_METHOD,
-                AtlasInteractiveRenderTarget.SCROLL_PANE_GETTER_DESCRIPTOR,
-                MethodType.methodType(JScrollPane.class, Object.class));
-        this.cameraViewportCanvasGetter = HostHandles.virtual(
-                cameraClass,
-                AtlasInteractiveRenderTarget.VIEWPORT_CANVAS_GETTER_METHOD,
-                AtlasInteractiveRenderTarget.VIEWPORT_CANVAS_GETTER_DESCRIPTOR,
-                MethodType.methodType(JComponent.class, Object.class));
-        this.viewportSetZoom = HostHandles.virtual(
-                viewportClass,
-                AtlasInteractiveRenderTarget.VIEWPORT_SET_ZOOM_METHOD,
-                AtlasInteractiveRenderTarget.VIEWPORT_SET_ZOOM_DESCRIPTOR,
-                MethodType.methodType(double.class, Object.class, Point.class, double.class));
+        this.drawDataShapesGetter =
+                binder.getter(editLayerClass, "drawDataShapes", MethodType.methodType(ArrayList.class, Object.class));
+        this.eventDraggingGetter = binder.getter("eventDragging", MethodType.methodType(boolean.class, Object.class));
+        this.cameraScrollPaneGetter =
+                binder.virtual(cameraClass, "cameraScrollPane", MethodType.methodType(JScrollPane.class, Object.class));
+        this.cameraViewportCanvasGetter = binder.virtual(
+                cameraClass, "cameraViewportCanvas", MethodType.methodType(JComponent.class, Object.class));
+        this.viewportSetZoom = binder.virtual(
+                "viewportSetZoom", MethodType.methodType(double.class, Object.class, Point.class, double.class));
 
         if (gen.staticOverlayColors()) {
             this.texRelocModelGetter = null;
@@ -82,46 +65,21 @@ final class AtlasInteractiveRenderHostAccess {
             this.defaultFillColor = LEGACY_FILL_COLOR;
             this.defaultStrokeColor = LEGACY_STROKE_COLOR;
         } else {
-            final Class<?> dataModelClass =
-                    Class.forName(toBinary(AtlasInteractiveRenderTarget.DATA_MODEL_OWNER), false, loader);
-            final Class<?> companionClass =
-                    Class.forName(toBinary(AtlasInteractiveRenderTarget.DATA_MODEL_COMPANION_OWNER), false, loader);
-            final Class<?> colorClass =
-                    Class.forName(toBinary(AtlasInteractiveRenderTarget.COLOR_OWNER), false, loader);
-            final String colorDescriptor = "L" + AtlasInteractiveRenderTarget.COLOR_OWNER + ";";
-            final String colorGetterDescriptor = "()" + colorDescriptor;
-
-            this.texRelocModelGetter = HostHandles.getter(
-                    editLayerClass,
-                    AtlasInteractiveRenderTarget.TEX_RELOC_MODEL_FIELD,
-                    AtlasInteractiveRenderTarget.TEX_RELOC_MODEL_DESCRIPTOR,
-                    MethodType.methodType(Object.class, Object.class));
-            this.dataModelFillColorGetter = HostHandles.virtual(
-                    dataModelClass,
-                    OptimizationAtlasHostNames.DATA_MODEL_FILL_COLOR_GETTER,
-                    colorGetterDescriptor,
-                    MethodType.methodType(Object.class, Object.class));
-            this.dataModelStrokeColorGetter = HostHandles.virtual(
-                    dataModelClass,
-                    OptimizationAtlasHostNames.DATA_MODEL_STROKE_COLOR_GETTER,
-                    colorGetterDescriptor,
-                    MethodType.methodType(Object.class, Object.class));
-            this.colorJColorGetter = HostHandles.virtual(
-                    colorClass, "getJColor", "()Ljava/awt/Color;", MethodType.methodType(Color.class, Object.class));
+            this.texRelocModelGetter = binder.optionalGetter(
+                    editLayerClass, "texRelocModel", MethodType.methodType(Object.class, Object.class));
+            this.dataModelFillColorGetter =
+                    binder.optionalVirtual("dataModelFillColor", MethodType.methodType(Object.class, Object.class));
+            this.dataModelStrokeColorGetter =
+                    binder.optionalVirtual("dataModelStrokeColor", MethodType.methodType(Object.class, Object.class));
+            this.colorJColorGetter = binder.virtual("colorGetJColor", MethodType.methodType(Color.class, Object.class));
 
             try {
-                final Object companion = HostHandles.field(dataModelClass, OptimizationAtlasHostNames.COMPANION)
-                        .get(null);
-                final MethodHandle companionFill = HostHandles.virtual(
-                        companionClass,
-                        OptimizationAtlasHostNames.COMPANION_FILL,
-                        colorGetterDescriptor,
-                        MethodType.methodType(Object.class, Object.class));
-                final MethodHandle companionStroke = HostHandles.virtual(
-                        companionClass,
-                        OptimizationAtlasHostNames.COMPANION_STROKE,
-                        colorGetterDescriptor,
-                        MethodType.methodType(Object.class, Object.class));
+                final Object companion =
+                        binder.optionalField("dataModelCompanion").get(null);
+                final MethodHandle companionFill =
+                        binder.optionalVirtual("companionFillColor", MethodType.methodType(Object.class, Object.class));
+                final MethodHandle companionStroke = binder.optionalVirtual(
+                        "companionStrokeColor", MethodType.methodType(Object.class, Object.class));
                 this.defaultFillColor = toJColor(companionFill.invoke(companion));
                 this.defaultStrokeColor = toJColor(companionStroke.invoke(companion));
             } catch (final Throwable t) {
@@ -226,9 +184,5 @@ final class AtlasInteractiveRenderHostAccess {
             return null;
         }
         return (Color) colorJColorGetter.invoke(cColor);
-    }
-
-    private static String toBinary(final String internalName) {
-        return internalName.replace('/', '.');
     }
 }

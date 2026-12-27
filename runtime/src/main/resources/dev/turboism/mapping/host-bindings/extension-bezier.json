@@ -1,0 +1,108 @@
+{
+  "format": "turboism.host-bindings/v1",
+  "schemaVersion": 1,
+  "supportedSince": "5.3.00",
+  "classes": {
+    "extC": "com/live2d/cubism/doc/model/extension/a/c",
+    "extD": "com/live2d/cubism/doc/model/extension/a/d",
+    "extI": "com/live2d/cubism/doc/model/extension/a/i",
+    "extJ": "com/live2d/cubism/doc/model/extension/a/j",
+    "extK": "com/live2d/cubism/doc/model/extension/a/k",
+    "vec2": "com/live2d/graphics3d/type/GVector2"
+  },
+  "bindings": {
+    "vec2CtorFloats": {
+      "owner": "@class:vec2",
+      "descriptor": "(FF)V",
+      "kind": "construct"
+    },
+    "extCGetAnchor": {
+      "owner": "@class:extC",
+      "member": "a",
+      "descriptor": "()Lcom/live2d/graphics3d/type/GVector2;",
+      "kind": "virtual"
+    },
+    "extCGetCn": {
+      "owner": "@class:extC",
+      "member": "b",
+      "descriptor": "()Lcom/live2d/graphics3d/type/GVector2;",
+      "kind": "virtual"
+    },
+    "extCGetCs": {
+      "owner": "@class:extC",
+      "member": "c",
+      "descriptor": "()Lcom/live2d/graphics3d/type/GVector2;",
+      "kind": "virtual"
+    },
+    "extCGetCw": {
+      "owner": "@class:extC",
+      "member": "d",
+      "descriptor": "()Lcom/live2d/graphics3d/type/GVector2;",
+      "kind": "virtual"
+    },
+    "extCGetCe": {
+      "owner": "@class:extC",
+      "member": "e",
+      "descriptor": "()Lcom/live2d/graphics3d/type/GVector2;",
+      "kind": "virtual"
+    },
+    "extDGetCol": {
+      "owner": "@class:extD",
+      "member": "b",
+      "descriptor": "I",
+      "kind": "getter"
+    },
+    "extDGetRow": {
+      "owner": "@class:extD",
+      "member": "c",
+      "descriptor": "I",
+      "kind": "getter"
+    },
+    "extDGetNodes": {
+      "owner": "@class:extD",
+      "member": "d",
+      "descriptor": "Ljava/util/List;",
+      "kind": "getter"
+    },
+    "extIGetParams": {
+      "owner": "@class:extI",
+      "member": "a",
+      "descriptor": "()Ljava/util/List;",
+      "kind": "virtual"
+    },
+    "extKGetU": {
+      "owner": "@class:extK",
+      "member": "a",
+      "descriptor": "()F",
+      "kind": "virtual"
+    },
+    "extKGetV": {
+      "owner": "@class:extK",
+      "member": "b",
+      "descriptor": "()F",
+      "kind": "virtual"
+    },
+    "extKSetU": {
+      "owner": "@class:extK",
+      "member": "a",
+      "descriptor": "(F)V",
+      "kind": "virtual"
+    },
+    "extKSetV": {
+      "owner": "@class:extK",
+      "member": "b",
+      "descriptor": "(F)V",
+      "kind": "virtual"
+    },
+    "extKCtor": {
+      "owner": "@class:extK",
+      "descriptor": "(FF)V",
+      "kind": "construct"
+    },
+    "extJCtor": {
+      "owner": "@class:extJ",
+      "descriptor": "(Lcom/live2d/cubism/doc/model/extension/a/k;Lcom/live2d/graphics3d/type/GVector2;)V",
+      "kind": "construct"
+    }
+  }
+}

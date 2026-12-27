@@ -586,6 +586,7 @@ final class FrameworkInstallationReceiptLoaderTest {
             if (i == 1) {
                 assertFalse(Files.exists(f.root.resolve("graal/lib/graal-host-1.0.0-all.jar")));
                 assertFalse(Files.exists(f.root.resolve("install-script-engine.ps1")));
+                assertFalse(Files.exists(f.root.resolve("open-turboism-protocol.ps1")));
                 assertFalse(Files.exists(f.root.resolve("script-engine.json")));
             }
             assertTrue(applier.confirmHealthy(version, f.root.resolve("turboism-agent.jar")));
@@ -1131,6 +1132,7 @@ final class FrameworkInstallationReceiptLoaderTest {
             paths.add("graal/lib/sdk-1.0.0.jar");
             paths.add("graal/lib/graal-host-1.0.0-all.jar");
             paths.add("install-script-engine.ps1");
+            paths.add("open-turboism-protocol.ps1");
             paths.add("script-engine.json");
             for (final String path : paths) {
                 final byte[] bytes = ("old:" + path).getBytes(java.nio.charset.StandardCharsets.UTF_8);

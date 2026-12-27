@@ -1,0 +1,51 @@
+{
+  "format": "turboism.host-bindings/v1",
+  "schemaVersion": 1,
+  "supportedSince": "5.0.00",
+  "classes": {
+    "renderer": {
+      "default": "com/live2d/graphics3d/component/GLineRenderer"
+    },
+    "bufferBase": {
+      "default": "com/live2d/graphics3d/mesh/a/a"
+    }
+  },
+  "bindings": {
+    "getPositionsBuffer": {
+      "owner": "@class:renderer",
+      "kind": "virtual",
+      "member": "getPositionsBuffer",
+      "descriptor": "()Lcom/live2d/graphics3d/mesh/a/b;"
+    },
+    "getColorsBuffer": {
+      "owner": "@class:renderer",
+      "kind": "virtual",
+      "member": "getColorsBuffer",
+      "descriptor": "()Lcom/live2d/graphics3d/mesh/a/b;"
+    },
+    "getIndicesBuffer": {
+      "owner": "@class:renderer",
+      "kind": "virtual",
+      "member": "getIndicesBuffer",
+      "descriptor": "()Lcom/live2d/graphics3d/mesh/a/c;"
+    },
+    "getColors": {
+      "owner": "@class:renderer",
+      "kind": "virtual",
+      "member": "getColors",
+      "descriptor": "()[F"
+    },
+    "getIndices": {
+      "owner": "@class:renderer",
+      "kind": "virtual",
+      "member": "getIndices",
+      "descriptor": "()[I"
+    },
+    "markDirty": {
+      "owner": "@class:bufferBase",
+      "kind": "virtual",
+      "member": "l",
+      "descriptor": "()V"
+    }
+  }
+}

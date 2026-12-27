@@ -1,10 +1,9 @@
 package dev.turboism.adapter.cubism.optimization.lineupload;
 
 import dev.turboism.adapter.cubism.optimization.WeakIdentityMap;
-import dev.turboism.adapter.cubism.optimization.lineupload.LineRendererUploadSplitTarget.Dep;
-import dev.turboism.core.reflect.HostHandles;
 import dev.turboism.core.reflect.HostSlotRegistry;
 import dev.turboism.core.runtime.work.FatalErrors;
+import dev.turboism.mapping.verification.HostHandleBinder;
 import java.lang.invoke.MethodHandle;
 import java.lang.invoke.MethodType;
 import java.lang.ref.WeakReference;
@@ -78,33 +77,13 @@ public final class LineRendererUploadSplitBridge implements AutoCloseable {
      * @throws ReflectiveOperationException when a reviewed member is absent
      */
     public LineRendererUploadSplitBridge(final ClassLoader loader) throws ReflectiveOperationException {
-        final Class<?> renderer = HostHandles.load(loader, LineRendererUploadSplitTarget.OWNER);
-        final Class<?> base = HostHandles.load(loader, LineRendererUploadSplitTarget.BUFFER_BASE_OWNER);
-        positionsBuffer = reviewed(renderer, "getPositionsBuffer", MethodType.methodType(Object.class, Object.class));
-        colorsBuffer = reviewed(renderer, "getColorsBuffer", MethodType.methodType(Object.class, Object.class));
-        indicesBuffer = reviewed(renderer, "getIndicesBuffer", MethodType.methodType(Object.class, Object.class));
-        colors = reviewed(renderer, "getColors", MethodType.methodType(float[].class, Object.class));
-        indices = reviewed(renderer, "getIndices", MethodType.methodType(int[].class, Object.class));
-        dirty = reviewed(
-                base, LineRendererUploadSplitTarget.DIRTY_METHOD, MethodType.methodType(void.class, Object.class));
-    }
-
-    /**
-     * Resolves one reviewed dependency by the exact descriptor its target table declares.
-     *
-     * <p>The table is the same one the verified installer attests against the official artifact, so the
-     * bridge, the admission gate and the body check cannot disagree about which member is bound.</p>
-     *
-     * @throws NoSuchMethodException when the dependency is not in the reviewed table
-     */
-    private static MethodHandle reviewed(final Class<?> owner, final String name, final MethodType shape)
-            throws ReflectiveOperationException {
-        for (final Dep dep : LineRendererUploadSplitTarget.DEPENDENCIES) {
-            if (dep.name().equals(name) && dep.owner().equals(owner.getName().replace('.', '/'))) {
-                return HostHandles.virtual(owner, dep.name(), dep.descriptor(), shape);
-            }
-        }
-        throw new NoSuchMethodException(owner.getName() + "." + name + " is not a reviewed dependency");
+        final HostHandleBinder binder = HostHandleBinder.forLoader("line-renderer-upload-split", loader);
+        positionsBuffer = binder.virtual("getPositionsBuffer", MethodType.methodType(Object.class, Object.class));
+        colorsBuffer = binder.virtual("getColorsBuffer", MethodType.methodType(Object.class, Object.class));
+        indicesBuffer = binder.virtual("getIndicesBuffer", MethodType.methodType(Object.class, Object.class));
+        colors = binder.virtual("getColors", MethodType.methodType(float[].class, Object.class));
+        indices = binder.virtual("getIndices", MethodType.methodType(int[].class, Object.class));
+        dirty = binder.virtual("markDirty", MethodType.methodType(void.class, Object.class));
     }
 
     /** Occupies the predicate/statistics slots; refuses another installation. */

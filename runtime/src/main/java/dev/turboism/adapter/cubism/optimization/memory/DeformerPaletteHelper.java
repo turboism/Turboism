@@ -6,6 +6,7 @@ import dev.turboism.adapter.cubism.optimization.WeakIdentityMap;
 import dev.turboism.core.reflect.HostHandles;
 import dev.turboism.core.reflect.ReflectAccess;
 import dev.turboism.core.runtime.work.FatalErrors;
+import dev.turboism.mapping.verification.HostHandleBinder;
 import java.lang.invoke.MethodHandle;
 import java.lang.invoke.MethodType;
 import java.lang.reflect.Field;
@@ -24,27 +25,12 @@ import javax.swing.JTree;
  */
 final class DeformerPaletteHelper {
 
-    private static final String MODEL_DOC_CLASS = "com/live2d/cubism/doc/modeling/CModelingDocument";
-    private static final String CMODEL_CLASS = "com/live2d/cubism/doc/model/CModel";
-    private static final String MODEL_SOURCE_CLASS = "com/live2d/cubism/doc/model/CModelSource";
-    private static final String CONTROLLABLE_CLASS = "com/live2d/cubism/doc/model/ACParameterControllable";
-    private static final String CONTROLLABLE_SOURCE_CLASS = "com/live2d/cubism/doc/model/ACParameterControllableSource";
-    private static final String PART_SOURCE_CLASS = "com/live2d/cubism/doc/model/parts/CPartSource";
-    private static final String VIEW_CONTEXT_CLASS = "com/live2d/cubism/view/context/CEViewContext";
-    private static final String MODELING_VIEW_CONTEXT_CLASS =
-            "com/live2d/cubism/view/context/CEViewContext_ModelingView";
-    private static final String COMPLETE_PACK_CLASS = "com/live2d/cubism/pack/CECompletePack";
-    private static final String UPDATE_MANAGER_CLASS = "com/live2d/cubism/CEUpdateManager";
-    private static final String REPAINT_TYPE_CLASS = OptimizationPersistenceHostNames.REPAINT_TYPE_CLASS;
-    private static final String DEFORMER_HANDLER_FIELD = OptimizationPersistenceHostNames.DEFORMER_HANDLER_FIELD;
+    private static final String HOST_BINDINGS = "deformer-palette";
     private static final String GET_SOURCE_METHOD = "get_source";
     private static final String GET_SOURCE_FALLBACK_METHOD = "getSource";
     private static final String EXPAND_DEFORMER_METHOD = "expandByObjectGuidDeformerPalette";
     private static final String HANDLER_FULL_SYNC_METHOD = OptimizationPersistenceHostNames.HANDLER_FULL_SYNC_METHOD;
     private static final String HANDLER_TREE_SYNC_METHOD = OptimizationPersistenceHostNames.HANDLER_TREE_SYNC_METHOD;
-    private static final String DEFORMER_NODE_CLASS = OptimizationPersistenceHostNames.DEFORMER_NODE_CLASS;
-    private static final String REPAINT_FLAG_DEFAULT_FIELD =
-            OptimizationPersistenceHostNames.REPAINT_FLAG_DEFAULT_FIELD;
     private static final String REPAINT_FLAG_ERROR = OptimizationPersistenceHostNames.REPAINT_FLAG_ERROR;
 
     private final WeakIdentityMap<Object, TreeTableSupport.CachedPanelState> cachedStates = new WeakIdentityMap<>();
@@ -111,27 +97,31 @@ final class DeformerPaletteHelper {
         this.detacher = Objects.requireNonNull(detacher, "detacher");
         this.statsListener = Objects.requireNonNull(listener, "listener");
 
-        final Class<?> panelClass = HostHandles.load(loader, target.deformerPanelOwner());
-        final Class<?> handlerClass = HostHandles.load(loader, MemoryLeakMitigationTarget.DEFORMER_HANDLER_OWNER);
-        final Class<?> completePackClass = HostHandles.load(loader, COMPLETE_PACK_CLASS);
-        final Class<?> modelingDocClass = HostHandles.load(loader, MODEL_DOC_CLASS);
-        final Class<?> cModelClass = HostHandles.load(loader, CMODEL_CLASS);
-        final Class<?> modelSourceClass = HostHandles.load(loader, MODEL_SOURCE_CLASS);
-        final Class<?> viewContextClass = HostHandles.load(loader, VIEW_CONTEXT_CLASS);
-        modelingViewContextClass = HostHandles.load(loader, MODELING_VIEW_CONTEXT_CLASS);
+        final HostHandleBinder binder = HostHandleBinder.forVersion(HOST_BINDINGS, target.version(), loader);
+
+        final Class<?> panelClass = binder.loadClass("deformerPanel");
+        final Class<?> handlerClass = binder.loadClass("deformerHandler");
+        final Class<?> completePackClass = binder.loadClass("completePack");
+        final Class<?> modelingDocClass = binder.loadClass("modelingDoc");
+        final Class<?> cModelClass = binder.loadClass("model");
+        final Class<?> modelSourceClass = binder.loadClass("modelSource");
+        final Class<?> viewContextClass = binder.loadClass("viewContext");
+        modelingViewContextClass = binder.loadClass("modelingViewContext");
 
         panelCompletePackField = TreeTableSupport.findUniqueFieldByAssignableType(panelClass, completePackClass);
-        panelTreeTableField = HostHandles.field(panelClass, MemoryLeakMitigationTarget.TREE_TABLE_FIELD);
-        panelHandlerField = HostHandles.field(panelClass, DEFORMER_HANDLER_FIELD);
-        final String initFlagName = resolveInitFlagFieldName(panelClass, target.deformerInitFlagField());
-        panelInitFlagField = initFlagName == null ? null : HostHandles.field(panelClass, initFlagName);
+        panelTreeTableField = binder.field("panelTreeTable");
+        panelHandlerField = binder.field("panelHandler");
+        final Field initFlagField = resolveInitFlagField(panelClass, target.deformerInitFlagField());
+        final String initFlagName = initFlagField == null ? null : initFlagField.getName();
+        panelInitFlagField =
+                initFlagField == null ? binder.optionalField("panelInitFlag") : HostHandles.field(initFlagField);
 
         final List<HostHandles.HostField> bools = new java.util.ArrayList<>();
         for (final Field f : panelClass.getDeclaredFields()) {
             if (!Modifier.isStatic(f.getModifiers())
                     && f.getType() == boolean.class
                     && !f.getName().equals(initFlagName)) {
-                bools.add(HostHandles.field(panelClass, f.getName()));
+                bools.add(HostHandles.field(f));
             }
         }
         panelBoolFilterFields = List.copyOf(bools);
@@ -165,7 +155,7 @@ final class DeformerPaletteHelper {
                     : HostHandles.unreflect(treeSyncMethod).asType(MethodType.methodType(void.class, Object.class));
             handlerSelectionListField =
                     TreeTableSupport.findOptionalUniqueFieldByAssignableType(handlerClass, ArrayList.class);
-            deformerNodeClass = loadOptionalClass(loader, DEFORMER_NODE_CLASS);
+            deformerNodeClass = binder.optionalClass("deformerNode");
         }
         final List<HostHandles.HostField> clearables = new java.util.ArrayList<>();
         for (final Field f : handlerClass.getDeclaredFields()) {
@@ -173,57 +163,42 @@ final class DeformerPaletteHelper {
                     && !Modifier.isFinal(f.getModifiers())
                     && !f.getType().isPrimitive()
                     && Collection.class.isAssignableFrom(f.getType())) {
-                clearables.add(HostHandles.field(handlerClass, f.getName()));
+                clearables.add(HostHandles.field(f));
             }
         }
         handlerClearFields = List.copyOf(clearables);
 
-        final Class<?> updateMgrClass = HostHandles.load(loader, UPDATE_MANAGER_CLASS);
-        final Class<?> repaintEnumClass = HostHandles.load(loader, REPAINT_TYPE_CLASS);
-        packGetUpdateManager = HostHandles.virtual(
-                completePackClass,
-                "getUpdateManager",
-                "()L" + UPDATE_MANAGER_CLASS + ";",
-                MethodType.methodType(Object.class, Object.class));
-        packRepaintCanvas = HostHandles.virtual(
-                completePackClass,
-                "repaintCanvas",
-                "(L" + REPAINT_TYPE_CLASS + ";)V",
-                MethodType.methodType(void.class, Object.class, Object.class));
+        final Class<?> updateMgrClass = binder.loadClass("updateManager");
+        packGetUpdateManager =
+                binder.virtual("packGetUpdateManager", MethodType.methodType(Object.class, Object.class));
+        packRepaintCanvas =
+                binder.virtual("packRepaintCanvas", MethodType.methodType(void.class, Object.class, Object.class));
         try {
-            repaintCanvasDefaultFlag = HostHandles.field(repaintEnumClass, REPAINT_FLAG_DEFAULT_FIELD)
-                    .get(null);
+            repaintCanvasDefaultFlag = binder.field("repaintCanvasDefaultFlag").get(null);
         } catch (final Throwable failure) {
             FatalErrors.rethrowIfFatal(failure);
             throw new ReflectiveOperationException(REPAINT_FLAG_ERROR, failure);
         }
-        updateMgrSelectionGuids = HostHandles.virtual(
-                updateMgrClass,
-                "getSelectionGuidList",
-                "()Ljava/util/List;",
-                MethodType.methodType(List.class, Object.class));
+        updateMgrSelectionGuids =
+                binder.virtual("updateMgrSelectionGuids", MethodType.methodType(List.class, Object.class));
         final Method expandMethod = resolveOptionalMethod(updateMgrClass, EXPAND_DEFORMER_METHOD, List.class);
         updateMgrExpandDeformer = expandMethod == null
                 ? null
                 : HostHandles.unreflect(expandMethod)
                         .asType(MethodType.methodType(void.class, Object.class, List.class));
 
-        modelGetAllDeformers = HostHandles.virtual(
-                cModelClass, "getAllDeformers", "()Ljava/util/List;", MethodType.methodType(List.class, Object.class));
-        modelGetAllArtMeshes = HostHandles.virtual(
-                cModelClass, "getAllArtMeshes", "()Ljava/util/List;", MethodType.methodType(List.class, Object.class));
-        modelGetAllArtPaths = HostHandles.virtual(
-                cModelClass, "getAllArtPaths", "()Ljava/util/List;", MethodType.methodType(List.class, Object.class));
-        modelSourceGetAllParts = HostHandles.virtual(
-                modelSourceClass, "getAllParts", "()Ljava/util/List;", MethodType.methodType(List.class, Object.class));
+        modelGetAllDeformers = binder.virtual("modelGetAllDeformers", MethodType.methodType(List.class, Object.class));
+        modelGetAllArtMeshes = binder.virtual("modelGetAllArtMeshes", MethodType.methodType(List.class, Object.class));
+        modelGetAllArtPaths = binder.virtual("modelGetAllArtPaths", MethodType.methodType(List.class, Object.class));
+        modelSourceGetAllParts =
+                binder.virtual("modelSourceGetAllParts", MethodType.methodType(List.class, Object.class));
         final Method getRootPartMethod = TreeTableSupport.findOptionalNoArgMethod(modelSourceClass, "getRootPart");
         modelSourceGetRootPart = getRootPartMethod == null
                 ? null
                 : HostHandles.unreflect(getRootPartMethod).asType(MethodType.methodType(Object.class, Object.class));
 
-        final Class<?> objClass = HostHandles.load(loader, CONTROLLABLE_CLASS);
-        final Class<?> sourceClass = HostHandles.load(loader, CONTROLLABLE_SOURCE_CLASS);
-        final Class<?> partSourceClass = HostHandles.load(loader, PART_SOURCE_CLASS);
+        final Class<?> objClass = binder.loadClass("controllable");
+        final Class<?> sourceClass = binder.loadClass("controllableSource");
 
         Method getSourceMethod = TreeTableSupport.findOptionalNoArgMethod(objClass, GET_SOURCE_METHOD);
         if (getSourceMethod == null) {
@@ -238,19 +213,12 @@ final class DeformerPaletteHelper {
                 .asType(MethodType.methodType(Object.class, Object.class));
         sourceGetId = HostHandles.unreflect(TreeTableSupport.findNoArgMethod(sourceClass, "getId"))
                 .asType(MethodType.methodType(Object.class, Object.class));
-        sourceGetLocalName = HostHandles.virtual(
-                sourceClass, "getLocalName", "()Ljava/lang/String;", MethodType.methodType(String.class, Object.class));
-        sourceIsVisible = HostHandles.virtual(
-                sourceClass, "isVisible", "()Z", MethodType.methodType(boolean.class, Object.class));
-        sourceIsLocked =
-                HostHandles.virtual(sourceClass, "isLocked", "()Z", MethodType.methodType(boolean.class, Object.class));
-        sourceIsLockedInHierarchy = HostHandles.virtual(
-                sourceClass, "isLockedInHierarchy", "()Z", MethodType.methodType(boolean.class, Object.class));
-        partGetChildGuids = HostHandles.virtual(
-                partSourceClass,
-                "getChildGuids",
-                "()Ljava/util/List;",
-                MethodType.methodType(List.class, Object.class));
+        sourceGetLocalName = binder.virtual("sourceGetLocalName", MethodType.methodType(String.class, Object.class));
+        sourceIsVisible = binder.virtual("sourceIsVisible", MethodType.methodType(boolean.class, Object.class));
+        sourceIsLocked = binder.virtual("sourceIsLocked", MethodType.methodType(boolean.class, Object.class));
+        sourceIsLockedInHierarchy =
+                binder.virtual("sourceIsLockedInHierarchy", MethodType.methodType(boolean.class, Object.class));
+        partGetChildGuids = binder.virtual("partGetChildGuids", MethodType.methodType(List.class, Object.class));
     }
 
     /** Detaches obsolete {@code CDeformerTreeTable} references before installing {@code nextTree}. */
@@ -502,29 +470,25 @@ final class DeformerPaletteHelper {
         return h;
     }
 
-    private static String resolveInitFlagFieldName(final Class<?> panelClass, final String configuredName) {
+    private static Field resolveInitFlagField(final Class<?> panelClass, final String configuredName) {
+        Field lastMutableBool = null;
         for (final Field f : panelClass.getDeclaredFields()) {
-            if (!Modifier.isStatic(f.getModifiers())
-                    && f.getType() == boolean.class
-                    && f.getName().equals(configuredName)) {
-                return configuredName;
+            if (!Modifier.isStatic(f.getModifiers()) && f.getType() == boolean.class) {
+                if (f.getName().equals(configuredName)) {
+                    return f;
+                }
+                if (!Modifier.isFinal(f.getModifiers())) {
+                    lastMutableBool = f;
+                }
             }
         }
-        return TreeTableSupport.resolveLastMutableBooleanFieldName(panelClass);
+        return lastMutableBool;
     }
 
     private static Method resolveOptionalMethod(final Class<?> owner, final String name, final Class<?> paramType) {
         try {
             return ReflectAccess.publicMethod(owner, name, paramType);
         } catch (final NoSuchMethodException missing) {
-            return null;
-        }
-    }
-
-    private static Class<?> loadOptionalClass(final ClassLoader loader, final String internalName) {
-        try {
-            return HostHandles.load(loader, internalName);
-        } catch (final ReflectiveOperationException ignored) {
             return null;
         }
     }

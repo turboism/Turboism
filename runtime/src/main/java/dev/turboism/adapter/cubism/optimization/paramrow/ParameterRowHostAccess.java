@@ -1,6 +1,6 @@
 package dev.turboism.adapter.cubism.optimization.paramrow;
 
-import dev.turboism.core.reflect.HostHandles;
+import dev.turboism.mapping.verification.HostHandleBinder;
 import java.awt.Color;
 import java.lang.invoke.MethodHandle;
 import java.lang.invoke.MethodType;
@@ -18,9 +18,10 @@ import javax.swing.JComponent;
  * perform the reviewed {@code CHECKCAST} on the receiver and arguments.</p>
  *
  * <p>Resolution is the whole admission test: the constructor either resolves every member the
- * bridge calls or throws {@link HostHandles.HostMemberRefused}, so a constructed access object
- * cannot fail later on a missing member. The reviewed {@code CModelingEditMode_Base} superclass
- * relation is the one structural contract a member lookup cannot see, so it is checked here.</p>
+ * bridge calls or throws {@link dev.turboism.core.reflect.HostHandles.HostMemberRefused}, so a
+ * constructed access object cannot fail later on a missing member. The reviewed
+ * {@code CModelingEditMode_Base} superclass relation is the one structural contract a member
+ * lookup cannot see, so it is checked here.</p>
  */
 final class ParameterRowHostAccess {
 
@@ -50,6 +51,7 @@ final class ParameterRowHostAccess {
     private static final MethodType VOID_CALL = MethodType.methodType(void.class, Object.class);
     private static final MethodType KEYED_GETTER = MethodType.methodType(Object.class, Object.class, Object.class);
 
+    private static final String BINDING_TABLE = "parameter-row-host-access";
     private static final int NULL_COLOR_ARGB = 0;
     private static final String EXTENDS_ERROR_INFIX = " does not extend ";
 
@@ -153,404 +155,106 @@ final class ParameterRowHostAccess {
     ParameterRowHostAccess(final ClassLoader loader, final ParameterRowRepaintTarget target)
             throws ReflectiveOperationException {
         Objects.requireNonNull(target, "target");
+        final HostHandleBinder binder = HostHandleBinder.forVersion(BINDING_TABLE, target.version(), loader);
 
-        final Class<?> controllerClass = HostHandles.load(loader, target.controllerOwner());
-        final Class<?> highlightClass = HostHandles.load(loader, target.highlightInnerOwner());
-        final Class<?> rowLayoutClass = HostHandles.load(loader, ParameterRowRepaintTarget.ROW_LAYOUT_OWNER);
-        parameterRowClass = HostHandles.load(loader, ParameterRowRepaintTarget.PARAM_ROW_INTERFACE);
-        singleRowClass = HostHandles.load(loader, ParameterRowRepaintTarget.SINGLE_ROW_OWNER);
-        doubleRowClass = HostHandles.load(loader, ParameterRowRepaintTarget.DOUBLE_ROW_OWNER);
-        groupRowClass = HostHandles.load(loader, ParameterRowRepaintTarget.GROUP_ROW_OWNER);
-        widgetClass = HostHandles.load(loader, ParameterRowRepaintTarget.WIDGET_OWNER);
-        final Class<?> foldingPaneClass = HostHandles.load(loader, ParameterRowRepaintTarget.FOLDING_PANE_OWNER);
-        final Class<?> blockerClass = HostHandles.load(loader, ParameterRowRepaintTarget.BLOCKER_OWNER);
-        final Class<?> colorClass = HostHandles.load(loader, ParameterRowRepaintTarget.COLOR_OWNER);
-        final Class<?> parameterGroupClass = HostHandles.load(loader, ParameterRowRepaintTarget.PARAMETER_GROUP_OWNER);
-        modelClass = HostHandles.load(loader, ParameterRowRepaintTarget.MODEL_OWNER);
-        final Class<?> parameterSetClass = HostHandles.load(loader, ParameterRowRepaintTarget.PARAMETER_SET_OWNER);
-        final Class<?> parameterClass = HostHandles.load(loader, ParameterRowRepaintTarget.PARAMETER_OWNER);
-        final Class<?> sourceClass = HostHandles.load(loader, ParameterRowRepaintTarget.PARAMETER_SOURCE_OWNER);
-        controllableClass = HostHandles.load(loader, ParameterRowRepaintTarget.CONTROLLABLE_INTERFACE);
-        final Class<?> controllableSourceClass =
-                HostHandles.load(loader, ParameterRowRepaintTarget.CONTROLLABLE_SOURCE_OWNER);
-        final Class<?> gridClass = HostHandles.load(loader, ParameterRowRepaintTarget.KEYFORM_GRID_SOURCE_OWNER);
-        final Class<?> bindingClass = HostHandles.load(loader, ParameterRowRepaintTarget.KEYFORM_BINDING_SOURCE_OWNER);
-        final Class<?> morphSetClass = HostHandles.load(loader, ParameterRowRepaintTarget.MORPH_TARGET_SET_OWNER);
-        final Class<?> morphTargetClass = HostHandles.load(loader, ParameterRowRepaintTarget.MORPH_TARGET_OWNER);
-        modelingDocumentClass = HostHandles.load(loader, ParameterRowRepaintTarget.MODELING_DOCUMENT_OWNER);
-        final Class<?> editModeBaseClass = HostHandles.load(loader, ParameterRowRepaintTarget.EDIT_MODE_BASE_OWNER);
-        editModeClass = HostHandles.load(loader, ParameterRowRepaintTarget.EDIT_MODE_OWNER);
-        final Class<?> undoManagerClass = HostHandles.load(loader, ParameterRowRepaintTarget.UNDO_MANAGER_OWNER);
+        parameterRowClass = binder.loadClass("parameterRow");
+        singleRowClass = binder.loadClass("singleRow");
+        doubleRowClass = binder.loadClass("doubleRow");
+        groupRowClass = binder.loadClass("groupRow");
+        widgetClass = binder.loadClass("widget");
+        modelClass = binder.loadClass("model");
+        controllableClass = binder.loadClass("controllable");
+        modelingDocumentClass = binder.loadClass("modelingDocument");
+        final Class<?> editModeBaseClass = binder.loadClass("editModeBase");
+        editModeClass = binder.loadClass("editMode");
         // The undo cursor's top entry is typed by the reviewed GroupUndo owner, so it must load too.
-        HostHandles.load(loader, ParameterRowRepaintTarget.GROUP_UNDO_OWNER);
+        binder.loadClass("groupUndo");
         if (!editModeClass.isAssignableFrom(editModeBaseClass)) {
             throw new ReflectiveOperationException(
                     editModeBaseClass.getName() + EXTENDS_ERROR_INFIX + editModeClass.getName());
         }
 
-        childrenBoxGetter = HostHandles.getter(
-                controllerClass,
-                ParameterRowRepaintTarget.CHILDREN_BOX_FIELD,
-                ParameterRowRepaintTarget.CHILDREN_BOX_DESCRIPTOR,
-                OBJECT_GETTER);
-        rowListGetter = HostHandles.getter(
-                controllerClass,
-                ParameterRowRepaintTarget.ROW_LIST_FIELD,
-                ParameterRowRepaintTarget.ROW_LIST_DESCRIPTOR,
-                OBJECT_GETTER);
-        selectedObjectsGetter = HostHandles.getter(
-                controllerClass,
-                ParameterRowRepaintTarget.SELECTED_OBJECTS_FIELD,
-                ParameterRowRepaintTarget.SELECTED_OBJECTS_DESCRIPTOR,
-                OBJECT_GETTER);
-        highlightGetter = HostHandles.getter(
-                controllerClass, target.highlightField(), target.highlightFieldDescriptor(), OBJECT_GETTER);
-        highlightSetter = HostHandles.setter(
-                controllerClass, target.highlightField(), target.highlightFieldDescriptor(), OBJECT_SETTER);
-        highlightGuidGetter = HostHandles.virtual(
-                highlightClass,
-                ParameterRowRepaintTarget.HIGHLIGHT_GUID_METHOD,
-                ParameterRowRepaintTarget.PARAM_GUID_GETTER_DESCRIPTOR,
-                OBJECT_GETTER);
-        selectedRowsGetter = HostHandles.virtual(
-                controllerClass,
-                ParameterRowRepaintTarget.GET_SELECTED_ROWS_METHOD,
-                ParameterRowRepaintTarget.LIST_GETTER_DESCRIPTOR,
-                OBJECT_GETTER);
-        showKeyformsGetter = HostHandles.virtual(
-                controllerClass,
-                target.showKeyformsMethod(),
-                ParameterRowRepaintTarget.BOOLEAN_GETTER_DESCRIPTOR,
-                BOOLEAN_GETTER);
-        rowLayoutChildrenGetter = HostHandles.virtual(
-                rowLayoutClass,
-                ParameterRowRepaintTarget.GET_CHILDREN_METHOD,
-                ParameterRowRepaintTarget.LIST_GETTER_DESCRIPTOR,
-                OBJECT_GETTER);
+        childrenBoxGetter = binder.getter("childrenBoxGetter", OBJECT_GETTER);
+        rowListGetter = binder.getter("rowListGetter", OBJECT_GETTER);
+        selectedObjectsGetter = binder.getter("selectedObjectsGetter", OBJECT_GETTER);
+        highlightGetter = binder.getter("highlightGetter", OBJECT_GETTER);
+        highlightSetter = binder.setter("highlightSetter", OBJECT_SETTER);
+        highlightGuidGetter = binder.virtual("highlightGuidGetter", OBJECT_GETTER);
+        selectedRowsGetter = binder.virtual("selectedRowsGetter", OBJECT_GETTER);
+        showKeyformsGetter = binder.virtual("showKeyformsGetter", BOOLEAN_GETTER);
+        rowLayoutChildrenGetter = binder.virtual("rowLayoutChildrenGetter", OBJECT_GETTER);
 
-        parameterRowIdGetter = HostHandles.virtual(
-                parameterRowClass,
-                ParameterRowRepaintTarget.GET_PARAM1_ID_METHOD,
-                ParameterRowRepaintTarget.PARAM_ID_GETTER_DESCRIPTOR,
-                OBJECT_GETTER);
-        parameterRowValueGetter = HostHandles.virtual(
-                parameterRowClass,
-                ParameterRowRepaintTarget.GET_PARAM1_VALUE_METHOD,
-                ParameterRowRepaintTarget.FLOAT_GETTER_DESCRIPTOR,
-                FLOAT_GETTER);
-        parameterRowValueSetter = HostHandles.virtual(
-                parameterRowClass,
-                ParameterRowRepaintTarget.SET_PARAM1_VALUE_METHOD,
-                ParameterRowRepaintTarget.FLOAT_SETTER_DESCRIPTOR,
-                FLOAT_SETTER);
-        parameterRowSecIdGetter = HostHandles.virtual(
-                parameterRowClass,
-                ParameterRowRepaintTarget.GET_PARAM2_ID_METHOD,
-                ParameterRowRepaintTarget.PARAM_ID_GETTER_DESCRIPTOR,
-                OBJECT_GETTER);
-        parameterRowSecValueGetter = HostHandles.virtual(
-                parameterRowClass,
-                ParameterRowRepaintTarget.GET_PARAM2_VALUE_METHOD,
-                ParameterRowRepaintTarget.FLOAT_GETTER_DESCRIPTOR,
-                FLOAT_GETTER);
-        parameterRowSecValueSetter = HostHandles.virtual(
-                parameterRowClass,
-                ParameterRowRepaintTarget.SET_PARAM2_VALUE_METHOD,
-                ParameterRowRepaintTarget.FLOAT_SETTER_DESCRIPTOR,
-                FLOAT_SETTER);
+        parameterRowIdGetter = binder.virtual("parameterRowIdGetter", OBJECT_GETTER);
+        parameterRowValueGetter = binder.virtual("parameterRowValueGetter", FLOAT_GETTER);
+        parameterRowValueSetter = binder.virtual("parameterRowValueSetter", FLOAT_SETTER);
+        parameterRowSecIdGetter = binder.virtual("parameterRowSecIdGetter", OBJECT_GETTER);
+        parameterRowSecValueGetter = binder.virtual("parameterRowSecValueGetter", FLOAT_GETTER);
+        parameterRowSecValueSetter = binder.virtual("parameterRowSecValueSetter", FLOAT_SETTER);
 
-        singleRowParameterGetter = HostHandles.virtual(
-                singleRowClass,
-                ParameterRowRepaintTarget.GET_PARAMETER_METHOD,
-                ParameterRowRepaintTarget.PARAM_SOURCE_GETTER_DESCRIPTOR,
-                OBJECT_GETTER);
-        singleRowBlockerGetter = HostHandles.virtual(
-                singleRowClass,
-                ParameterRowRepaintTarget.GET_BLOCKER_METHOD,
-                ParameterRowRepaintTarget.BLOCKER_GETTER_DESCRIPTOR,
-                OBJECT_GETTER);
-        singleRowSelectedObjectsSetter = HostHandles.virtual(
-                singleRowClass,
-                ParameterRowRepaintTarget.SET_SELECTED_OBJECTS_METHOD,
-                ParameterRowRepaintTarget.SET_SELECTED_OBJECTS_DESCRIPTOR,
-                LIST_SETTER);
-        singleRowMainWidgetGetter = HostHandles.virtual(
-                singleRowClass,
-                ParameterRowRepaintTarget.GET_MAIN_WIDGET_METHOD,
-                ParameterRowRepaintTarget.WIDGET_GETTER_DESCRIPTOR,
-                OBJECT_GETTER);
+        singleRowParameterGetter = binder.virtual("singleRowParameterGetter", OBJECT_GETTER);
+        singleRowBlockerGetter = binder.virtual("singleRowBlockerGetter", OBJECT_GETTER);
+        singleRowSelectedObjectsSetter = binder.virtual("singleRowSelectedObjectsSetter", LIST_SETTER);
+        singleRowMainWidgetGetter = binder.virtual("singleRowMainWidgetGetter", OBJECT_GETTER);
 
-        doubleRowParameterGetter = HostHandles.virtual(
-                doubleRowClass,
-                ParameterRowRepaintTarget.GET_PARAMETER_METHOD,
-                ParameterRowRepaintTarget.PARAM_SOURCE_GETTER_DESCRIPTOR,
-                OBJECT_GETTER);
-        doubleRowParameterSecGetter = HostHandles.virtual(
-                doubleRowClass,
-                ParameterRowRepaintTarget.GET_PARAMETER_SEC_METHOD,
-                ParameterRowRepaintTarget.PARAM_SOURCE_GETTER_DESCRIPTOR,
-                OBJECT_GETTER);
-        doubleRowBlockerGetter = HostHandles.virtual(
-                doubleRowClass,
-                ParameterRowRepaintTarget.GET_BLOCKER_METHOD,
-                ParameterRowRepaintTarget.BLOCKER_GETTER_DESCRIPTOR,
-                OBJECT_GETTER);
-        doubleRowCombinedEnableGetter = HostHandles.virtual(
-                doubleRowClass,
-                ParameterRowRepaintTarget.GET_COMBINED_ENABLE_METHOD,
-                ParameterRowRepaintTarget.BOOLEAN_GETTER_DESCRIPTOR,
-                BOOLEAN_GETTER);
-        doubleRowResize = HostHandles.virtual(
-                doubleRowClass,
-                ParameterRowRepaintTarget.RESIZE_METHOD,
-                ParameterRowRepaintTarget.VOID_METHOD_DESCRIPTOR,
-                VOID_CALL);
-        doubleRowMainWidgetGetter = HostHandles.virtual(
-                doubleRowClass,
-                ParameterRowRepaintTarget.GET_MAIN_WIDGET_METHOD,
-                ParameterRowRepaintTarget.WIDGET_GETTER_DESCRIPTOR,
-                OBJECT_GETTER);
+        doubleRowParameterGetter = binder.virtual("doubleRowParameterGetter", OBJECT_GETTER);
+        doubleRowParameterSecGetter = binder.virtual("doubleRowParameterSecGetter", OBJECT_GETTER);
+        doubleRowBlockerGetter = binder.virtual("doubleRowBlockerGetter", OBJECT_GETTER);
+        doubleRowCombinedEnableGetter = binder.virtual("doubleRowCombinedEnableGetter", BOOLEAN_GETTER);
+        doubleRowResize = binder.virtual("doubleRowResize", VOID_CALL);
+        doubleRowMainWidgetGetter = binder.virtual("doubleRowMainWidgetGetter", OBJECT_GETTER);
 
-        groupRowParameterGroupGetter = HostHandles.virtual(
-                groupRowClass,
-                ParameterRowRepaintTarget.GET_PARAMETER_GROUP_METHOD,
-                ParameterRowRepaintTarget.PARAMETER_GROUP_GETTER_DESCRIPTOR,
-                OBJECT_GETTER);
-        groupRowFoldingPaneGetter = HostHandles.virtual(
-                groupRowClass,
-                ParameterRowRepaintTarget.GET_FOLDING_PANE_METHOD,
-                ParameterRowRepaintTarget.FOLDING_PANE_GETTER_DESCRIPTOR,
-                OBJECT_GETTER);
-        groupRowRowLayoutGetter = HostHandles.virtual(
-                groupRowClass,
-                ParameterRowRepaintTarget.GET_ROW_LAYOUT_METHOD,
-                ParameterRowRepaintTarget.ROW_LAYOUT_GETTER_DESCRIPTOR,
-                OBJECT_GETTER);
-        groupRowMainWidgetGetter = HostHandles.virtual(
-                groupRowClass,
-                ParameterRowRepaintTarget.GET_MAIN_WIDGET_METHOD,
-                ParameterRowRepaintTarget.WIDGET_GETTER_DESCRIPTOR,
-                OBJECT_GETTER);
+        groupRowParameterGroupGetter = binder.virtual("groupRowParameterGroupGetter", OBJECT_GETTER);
+        groupRowFoldingPaneGetter = binder.virtual("groupRowFoldingPaneGetter", OBJECT_GETTER);
+        groupRowRowLayoutGetter = binder.virtual("groupRowRowLayoutGetter", OBJECT_GETTER);
+        groupRowMainWidgetGetter = binder.virtual("groupRowMainWidgetGetter", OBJECT_GETTER);
 
-        foldingPaneIsExpandGetter = HostHandles.virtual(
-                foldingPaneClass,
-                ParameterRowRepaintTarget.IS_EXPAND_METHOD,
-                ParameterRowRepaintTarget.BOOLEAN_GETTER_DESCRIPTOR,
-                BOOLEAN_GETTER);
-        blockerIsBlockGetter = HostHandles.virtual(
-                blockerClass,
-                ParameterRowRepaintTarget.IS_BLOCK_METHOD,
-                ParameterRowRepaintTarget.BOOLEAN_GETTER_DESCRIPTOR,
-                BOOLEAN_GETTER);
-        widgetRepaint = HostHandles.virtual(
-                widgetClass,
-                ParameterRowRepaintTarget.REPAINT_METHOD,
-                ParameterRowRepaintTarget.VOID_METHOD_DESCRIPTOR,
-                VOID_CALL);
-        widgetVisibleGetter = HostHandles.virtual(
-                widgetClass,
-                ParameterRowRepaintTarget.IS_VISIBLE_METHOD,
-                ParameterRowRepaintTarget.BOOLEAN_GETTER_DESCRIPTOR,
-                BOOLEAN_GETTER);
-        widgetComponentGetter = HostHandles.virtual(
-                widgetClass,
-                ParameterRowRepaintTarget.GET_JCOMPONENT_METHOD,
-                ParameterRowRepaintTarget.JCOMPONENT_GETTER_DESCRIPTOR,
-                OBJECT_GETTER);
-        colorJColorGetter = HostHandles.virtual(
-                colorClass,
-                ParameterRowRepaintTarget.GET_JCOLOR_METHOD,
-                ParameterRowRepaintTarget.JCOLOR_GETTER_DESCRIPTOR,
-                OBJECT_GETTER);
-        parameterGroupNameGetter = HostHandles.virtual(
-                parameterGroupClass,
-                ParameterRowRepaintTarget.GET_NAME_METHOD,
-                ParameterRowRepaintTarget.STRING_GETTER_DESCRIPTOR,
-                OBJECT_GETTER);
-        parameterGroupVisibilityColorGetter = HostHandles.virtual(
-                parameterGroupClass,
-                ParameterRowRepaintTarget.GET_VISIBILITY_COLOR_METHOD,
-                ParameterRowRepaintTarget.COLOR_GETTER_DESCRIPTOR,
-                OBJECT_GETTER);
-        parameterGroupFolderOpenedGetter = HostHandles.virtual(
-                parameterGroupClass,
-                ParameterRowRepaintTarget.GET_FOLDER_OPENED_METHOD,
-                ParameterRowRepaintTarget.BOOLEAN_GETTER_DESCRIPTOR,
-                BOOLEAN_GETTER);
+        foldingPaneIsExpandGetter = binder.virtual("foldingPaneIsExpandGetter", BOOLEAN_GETTER);
+        blockerIsBlockGetter = binder.virtual("blockerIsBlockGetter", BOOLEAN_GETTER);
+        widgetRepaint = binder.virtual("widgetRepaint", VOID_CALL);
+        widgetVisibleGetter = binder.virtual("widgetVisibleGetter", BOOLEAN_GETTER);
+        widgetComponentGetter = binder.virtual("widgetComponentGetter", OBJECT_GETTER);
+        colorJColorGetter = binder.virtual("colorJColorGetter", OBJECT_GETTER);
+        parameterGroupNameGetter = binder.virtual("parameterGroupNameGetter", OBJECT_GETTER);
+        parameterGroupVisibilityColorGetter = binder.virtual("parameterGroupVisibilityColorGetter", OBJECT_GETTER);
+        parameterGroupFolderOpenedGetter = binder.virtual("parameterGroupFolderOpenedGetter", BOOLEAN_GETTER);
 
-        modelParameterSetGetter = HostHandles.virtual(
-                modelClass,
-                ParameterRowRepaintTarget.GET_PARAMETER_SET_METHOD,
-                ParameterRowRepaintTarget.PARAMETER_SET_GETTER_DESCRIPTOR,
-                OBJECT_GETTER);
-        modelObjectsGetter = HostHandles.virtual(
-                modelClass,
-                ParameterRowRepaintTarget.GET_ALL_OBJECTS_METHOD,
-                ParameterRowRepaintTarget.LIST_GETTER_DESCRIPTOR,
-                OBJECT_GETTER);
-        parameterSetGet = HostHandles.virtual(
-                parameterSetClass,
-                ParameterRowRepaintTarget.PARAM_SET_GET_METHOD,
-                ParameterRowRepaintTarget.PARAM_SET_GET_DESCRIPTOR,
-                KEYED_GETTER);
-        parameterValueGetter = HostHandles.virtual(
-                parameterClass,
-                ParameterRowRepaintTarget.GET_VALUE_METHOD,
-                ParameterRowRepaintTarget.FLOAT_GETTER_DESCRIPTOR,
-                FLOAT_GETTER);
+        modelParameterSetGetter = binder.virtual("modelParameterSetGetter", OBJECT_GETTER);
+        modelObjectsGetter = binder.virtual("modelObjectsGetter", OBJECT_GETTER);
+        parameterSetGet = binder.virtual("parameterSetGet", KEYED_GETTER);
+        parameterValueGetter = binder.virtual("parameterValueGetter", FLOAT_GETTER);
 
-        sourceGuidGetter = HostHandles.virtual(
-                sourceClass,
-                ParameterRowRepaintTarget.GET_GUID_METHOD,
-                ParameterRowRepaintTarget.PARAM_GUID_GETTER_DESCRIPTOR,
-                OBJECT_GETTER);
-        sourceIdGetter = HostHandles.virtual(
-                sourceClass,
-                ParameterRowRepaintTarget.GET_ID_METHOD,
-                ParameterRowRepaintTarget.PARAM_ID_GETTER_DESCRIPTOR,
-                OBJECT_GETTER);
-        sourceNameGetter = HostHandles.virtual(
-                sourceClass,
-                ParameterRowRepaintTarget.GET_NAME_METHOD,
-                ParameterRowRepaintTarget.STRING_GETTER_DESCRIPTOR,
-                OBJECT_GETTER);
-        sourceMinValueGetter = HostHandles.virtual(
-                sourceClass,
-                ParameterRowRepaintTarget.GET_MIN_VALUE_METHOD,
-                ParameterRowRepaintTarget.FLOAT_GETTER_DESCRIPTOR,
-                FLOAT_GETTER);
-        sourceMaxValueGetter = HostHandles.virtual(
-                sourceClass,
-                ParameterRowRepaintTarget.GET_MAX_VALUE_METHOD,
-                ParameterRowRepaintTarget.FLOAT_GETTER_DESCRIPTOR,
-                FLOAT_GETTER);
-        sourceDefaultValueGetter = HostHandles.virtual(
-                sourceClass,
-                ParameterRowRepaintTarget.GET_DEFAULT_VALUE_METHOD,
-                ParameterRowRepaintTarget.FLOAT_GETTER_DESCRIPTOR,
-                FLOAT_GETTER);
-        sourceRepeatGetter = HostHandles.virtual(
-                sourceClass,
-                ParameterRowRepaintTarget.IS_REPEAT_METHOD,
-                ParameterRowRepaintTarget.BOOLEAN_GETTER_DESCRIPTOR,
-                BOOLEAN_GETTER);
-        sourceCombinedGetter = HostHandles.virtual(
-                sourceClass,
-                ParameterRowRepaintTarget.GET_COMBINED_METHOD,
-                ParameterRowRepaintTarget.BOOLEAN_GETTER_DESCRIPTOR,
-                BOOLEAN_GETTER);
-        sourceMorphTargetGetter = HostHandles.virtual(
-                sourceClass,
-                ParameterRowRepaintTarget.IS_MORPH_TARGET_METHOD,
-                ParameterRowRepaintTarget.BOOLEAN_GETTER_DESCRIPTOR,
-                BOOLEAN_GETTER);
-        sourceParamTypeGetter = HostHandles.virtual(
-                sourceClass,
-                ParameterRowRepaintTarget.GET_PARAM_TYPE_METHOD,
-                ParameterRowRepaintTarget.PARAM_TYPE_GETTER_DESCRIPTOR,
-                OBJECT_GETTER);
-        sourceVisibilityColorGetter = HostHandles.virtual(
-                sourceClass,
-                ParameterRowRepaintTarget.GET_VISIBILITY_COLOR_ALPHA50_METHOD,
-                ParameterRowRepaintTarget.COLOR_GETTER_DESCRIPTOR,
-                OBJECT_GETTER);
+        sourceGuidGetter = binder.virtual("sourceGuidGetter", OBJECT_GETTER);
+        sourceIdGetter = binder.virtual("sourceIdGetter", OBJECT_GETTER);
+        sourceNameGetter = binder.virtual("sourceNameGetter", OBJECT_GETTER);
+        sourceMinValueGetter = binder.virtual("sourceMinValueGetter", FLOAT_GETTER);
+        sourceMaxValueGetter = binder.virtual("sourceMaxValueGetter", FLOAT_GETTER);
+        sourceDefaultValueGetter = binder.virtual("sourceDefaultValueGetter", FLOAT_GETTER);
+        sourceRepeatGetter = binder.virtual("sourceRepeatGetter", BOOLEAN_GETTER);
+        sourceCombinedGetter = binder.virtual("sourceCombinedGetter", BOOLEAN_GETTER);
+        sourceMorphTargetGetter = binder.virtual("sourceMorphTargetGetter", BOOLEAN_GETTER);
+        sourceParamTypeGetter = binder.virtual("sourceParamTypeGetter", OBJECT_GETTER);
+        sourceVisibilityColorGetter = binder.virtual("sourceVisibilityColorGetter", OBJECT_GETTER);
 
-        controllableSourceGetter = HostHandles.virtual(
-                controllableClass,
-                ParameterRowRepaintTarget.GET_SOURCE_METHOD,
-                ParameterRowRepaintTarget.CONTROLLABLE_SOURCE_GETTER_DESCRIPTOR,
-                OBJECT_GETTER);
-        sourceKeyformGridGetter = HostHandles.virtual(
-                controllableSourceClass,
-                ParameterRowRepaintTarget.GET_KEYFORM_GRID_METHOD,
-                ParameterRowRepaintTarget.KEYFORM_GRID_GETTER_DESCRIPTOR,
-                OBJECT_GETTER);
-        sourceExtendedKeyformGridGetter = HostHandles.virtual(
-                controllableSourceClass,
-                ParameterRowRepaintTarget.GET_EXT_KEYFORM_GRID_METHOD,
-                ParameterRowRepaintTarget.KEYFORM_GRID_GETTER_DESCRIPTOR,
-                OBJECT_GETTER);
-        sourceMorphTargetSetGetter = HostHandles.virtual(
-                controllableSourceClass,
-                ParameterRowRepaintTarget.GET_MORPH_TARGET_SET_METHOD,
-                ParameterRowRepaintTarget.MORPH_TARGET_SET_GETTER_DESCRIPTOR,
-                OBJECT_GETTER);
-        sourceExtendedMorphTargetSetGetter = HostHandles.virtual(
-                controllableSourceClass,
-                ParameterRowRepaintTarget.GET_EXT_MORPH_TARGET_SET_METHOD,
-                ParameterRowRepaintTarget.EXT_MORPH_TARGET_SET_GETTER_DESCRIPTOR,
-                OBJECT_GETTER);
-        gridBindingsGetter = HostHandles.virtual(
-                gridClass,
-                ParameterRowRepaintTarget.GET_KEYFORM_BINDINGS_METHOD,
-                ParameterRowRepaintTarget.LIST_GETTER_DESCRIPTOR,
-                OBJECT_GETTER);
-        bindingGuidGetter = HostHandles.virtual(
-                bindingClass,
-                ParameterRowRepaintTarget.GET_PARAMETER_GUID_METHOD,
-                ParameterRowRepaintTarget.PARAM_GUID_GETTER_DESCRIPTOR,
-                OBJECT_GETTER);
-        bindingKeysGetter = HostHandles.virtual(
-                bindingClass,
-                ParameterRowRepaintTarget.GET_KEYS_METHOD,
-                ParameterRowRepaintTarget.LIST_GETTER_DESCRIPTOR,
-                OBJECT_GETTER);
-        morphTargetsGetter = HostHandles.virtual(
-                morphSetClass,
-                ParameterRowRepaintTarget.GET_MORPH_TARGETS_METHOD,
-                ParameterRowRepaintTarget.LIST_GETTER_DESCRIPTOR,
-                OBJECT_GETTER);
-        morphTargetGuidGetter = HostHandles.virtual(
-                morphTargetClass,
-                ParameterRowRepaintTarget.GET_PARAMETER_GUID_METHOD,
-                ParameterRowRepaintTarget.PARAM_GUID_GETTER_DESCRIPTOR,
-                OBJECT_GETTER);
-        morphTargetKeyValueGetter = HostHandles.virtual(
-                morphTargetClass,
-                ParameterRowRepaintTarget.GET_KEY_VALUE_METHOD,
-                ParameterRowRepaintTarget.BOXED_FLOAT_GETTER_DESCRIPTOR,
-                OBJECT_GETTER);
+        controllableSourceGetter = binder.virtual("controllableSourceGetter", OBJECT_GETTER);
+        sourceKeyformGridGetter = binder.virtual("sourceKeyformGridGetter", OBJECT_GETTER);
+        sourceExtendedKeyformGridGetter = binder.virtual("sourceExtendedKeyformGridGetter", OBJECT_GETTER);
+        sourceMorphTargetSetGetter = binder.virtual("sourceMorphTargetSetGetter", OBJECT_GETTER);
+        sourceExtendedMorphTargetSetGetter = binder.virtual("sourceExtendedMorphTargetSetGetter", OBJECT_GETTER);
+        gridBindingsGetter = binder.virtual("gridBindingsGetter", OBJECT_GETTER);
+        bindingGuidGetter = binder.virtual("bindingGuidGetter", OBJECT_GETTER);
+        bindingKeysGetter = binder.virtual("bindingKeysGetter", OBJECT_GETTER);
+        morphTargetsGetter = binder.virtual("morphTargetsGetter", OBJECT_GETTER);
+        morphTargetGuidGetter = binder.virtual("morphTargetGuidGetter", OBJECT_GETTER);
+        morphTargetKeyValueGetter = binder.virtual("morphTargetKeyValueGetter", OBJECT_GETTER);
 
-        documentEditModeGetter = HostHandles.virtual(
-                modelingDocumentClass,
-                ParameterRowRepaintTarget.GET_CURRENT_EDIT_MODE_METHOD,
-                ParameterRowRepaintTarget.MODELING_EDIT_MODE_GETTER_DESCRIPTOR,
-                OBJECT_GETTER);
-        editModeEditingGetter = HostHandles.virtual(
-                editModeClass,
-                ParameterRowRepaintTarget.IS_EDITING_METHOD,
-                ParameterRowRepaintTarget.BOOLEAN_GETTER_DESCRIPTOR,
-                BOOLEAN_GETTER);
-        editModeCurrentUndoGetter = HostHandles.virtual(
-                editModeClass,
-                ParameterRowRepaintTarget.GET_CURRENT_UNDO_METHOD,
-                ParameterRowRepaintTarget.GROUP_UNDO_GETTER_DESCRIPTOR,
-                OBJECT_GETTER);
-        editModeLastModifiedGetter = HostHandles.virtual(
-                editModeClass,
-                ParameterRowRepaintTarget.GET_LAST_MODIFIED_TIME_MS_METHOD,
-                ParameterRowRepaintTarget.LONG_GETTER_DESCRIPTOR,
-                LONG_GETTER);
-        editModeUndoManagerGetter = HostHandles.virtual(
-                editModeClass,
-                ParameterRowRepaintTarget.GET_UNDO_MANAGER_METHOD,
-                ParameterRowRepaintTarget.UNDO_MANAGER_GETTER_DESCRIPTOR,
-                OBJECT_GETTER);
-        editModeLinkedUndoManagerGetter = HostHandles.virtual(
-                editModeClass,
-                ParameterRowRepaintTarget.GET_LINKED_UNDO_MANAGER_METHOD,
-                ParameterRowRepaintTarget.UNDO_MANAGER_GETTER_DESCRIPTOR,
-                OBJECT_GETTER);
-        undoManagerPositionGetter = HostHandles.virtual(
-                undoManagerClass,
-                ParameterRowRepaintTarget.GET_CURRENT_POS_METHOD,
-                ParameterRowRepaintTarget.INT_GETTER_DESCRIPTOR,
-                INT_GETTER);
-        undoManagerListGetter = HostHandles.virtual(
-                undoManagerClass,
-                ParameterRowRepaintTarget.GET_UNDO_LIST_METHOD,
-                ParameterRowRepaintTarget.LIST_GETTER_DESCRIPTOR,
-                OBJECT_GETTER);
+        documentEditModeGetter = binder.virtual("documentEditModeGetter", OBJECT_GETTER);
+        editModeEditingGetter = binder.virtual("editModeEditingGetter", BOOLEAN_GETTER);
+        editModeCurrentUndoGetter = binder.virtual("editModeCurrentUndoGetter", OBJECT_GETTER);
+        editModeLastModifiedGetter = binder.virtual("editModeLastModifiedGetter", LONG_GETTER);
+        editModeUndoManagerGetter = binder.virtual("editModeUndoManagerGetter", OBJECT_GETTER);
+        editModeLinkedUndoManagerGetter = binder.virtual("editModeLinkedUndoManagerGetter", OBJECT_GETTER);
+        undoManagerPositionGetter = binder.virtual("undoManagerPositionGetter", INT_GETTER);
+        undoManagerListGetter = binder.virtual("undoManagerListGetter", OBJECT_GETTER);
     }
 
     /** Returns the controller root row layout, or {@code null} when the palette is not built. */
