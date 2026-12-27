@@ -37,6 +37,7 @@ public record UpdateManifestEntry(String relativePath, long bytes, String sha256
             "launch-cubism-turboism.bat",
             "launch-cubism-turboism.ps1",
             "managed-graal.json",
+            "open-turboism-protocol.ps1",
             "retired-plugins.txt",
             "turboism-agent.jar",
             "turboism.ico",

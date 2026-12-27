@@ -8,7 +8,7 @@
     "default": {
       "owner": "com/live2d/graphics3d/mesh/GMesh2",
       "method": "setup",
-      "descriptor": "*",
+      "descriptor": "(Lcom/live2d/graphics3d/a;)V",
       "scratchSlots": {
         "budget": 0,
         "safetyMargin": 0

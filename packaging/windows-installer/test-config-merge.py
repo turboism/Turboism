@@ -1653,6 +1653,7 @@ def check_jar_payload_contract():
         "install-jar-payload.ps1",
         "launch-cubism-turboism.bat",
         "launch-cubism-turboism.ps1",
+        "open-turboism-protocol.ps1",
         "configure_turboism.ps1",
         "cubism-launch-common.ps1",
         "install-managed-graal.ps1",
@@ -2562,6 +2563,62 @@ def check_safe_mode_and_crash_recovery_contract():
     )
 
 
+def check_protocol_handler_hardening_contract():
+    """Verify isolated protocol entrypoint, mutually exclusive launcher parameter sets, and explicit Java validation."""
+    protocol_script = (INSTALLER_NSI.parent / "open-turboism-protocol.ps1").read_text(
+        encoding="utf-8"
+    )
+    launcher = (INSTALLER_NSI.parent / "launch-cubism-turboism.ps1").read_text(encoding="utf-8")
+    common = (INSTALLER_NSI.parent / "cubism-launch-common.ps1").read_text(encoding="utf-8")
+    check(
+        "PH1 protocol entrypoint accepts only RawUri and ValueFromRemainingArguments ExtraArgs",
+        "[string]$RawUri" in protocol_script
+        and "ValueFromRemainingArguments = $true" in protocol_script
+        and "[string[]]$ExtraArgs" in protocol_script
+        and all(
+            forbidden not in protocol_script
+            for forbidden in (
+                "$HomePath",
+                "$CubismJava",
+                "$CubismRoot",
+                "$ProjectPath",
+                "$NoGui",
+                "$ProbeOnly",
+                "$SafeMode",
+            )
+        ),
+    )
+    check(
+        "PH2 protocol entrypoint rejects extra/unexpected args and reconstructs canonical turboism://plugin URI",
+        "$ExtraArgs.Count -gt 0" in protocol_script
+        and '$boundKey -ine "RawUri"' in protocol_script
+        and "Resolve-TurboismProtocolPluginId -ProtocolUri $RawUri" in protocol_script
+        and '$canonicalUri = "turboism://plugin/$pluginId"' in protocol_script
+        and "& $launcherPath -Gui -ProtocolUri $canonicalUri" in protocol_script,
+    )
+    check(
+        "PH3 launcher isolates -ProtocolUri in a mutually exclusive Protocol parameter set",
+        'DefaultParameterSetName = "Default"' in launcher
+        and '[Parameter(ParameterSetName = "Protocol", Mandatory = $true)]' in launcher
+        and '[Parameter(ParameterSetName = "Default", ValueFromRemainingArguments = $true)]'
+        in launcher
+        and '$PSCmdlet.ParameterSetName -eq "Protocol"' in launcher,
+    )
+    discovery = common[
+        common.index("function Find-CubismGraalJava") : common.index(
+            "function Resolve-CubismGraalJava"
+        )
+    ]
+    check(
+        "PH4 Find-CubismGraalJava validates explicit Java against UNC paths and non-Java executables",
+        "function Test-CubismLocalJavaExecutable" in common
+        and '$leaf -ine "java.exe" -and $leaf -ine "javaw.exe"' in common
+        and "if ($explicit -match '^[\\\\/]{2}') { return \"\" }" in discovery
+        and "Test-CubismCompatibleGraalJava $explicit" in discovery
+        and "Test-CubismLocalJavaExecutable $explicit" in discovery,
+    )
+
+
 def main():
     a, b, c = BUNDLED_IDS
 
@@ -3100,6 +3157,7 @@ def main():
     check_uninstall_config_option()
     check_uninstall_postcondition()
     check_safe_mode_and_crash_recovery_contract()
+    check_protocol_handler_hardening_contract()
     print("config merge + payload simulation + uninstall postcondition verified: all cases ok")
 
 

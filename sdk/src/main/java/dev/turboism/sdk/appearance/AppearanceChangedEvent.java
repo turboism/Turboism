@@ -19,6 +19,7 @@ import java.util.Objects;
  * @param current the appearance status in force after the change
  * @param originPluginId the plugin whose request caused the change, never blank
  */
+@TurboismEvent.Delivery(TurboismEvent.DeliveryMode.ASYNC)
 public record AppearanceChangedEvent(AppearanceStatus previous, AppearanceStatus current, String originPluginId)
         implements TurboismEvent {
     /**
@@ -49,6 +50,7 @@ public record AppearanceChangedEvent(AppearanceStatus previous, AppearanceStatus
      * @param previous the appearance status in force before the attempt
      * @param target the appearance status the apply is expected to install
      */
+    @TurboismEvent.Delivery(TurboismEvent.DeliveryMode.SYNCHRONOUS_OBSERVATION)
     public record Before(AppearanceStatus previous, AppearanceStatus target) implements Family {
         /**
          * Creates a new {@code Before} instance.
@@ -67,6 +69,7 @@ public record AppearanceChangedEvent(AppearanceStatus previous, AppearanceStatus
      *
      * @param current the appearance status in force
      */
+    @TurboismEvent.Delivery(TurboismEvent.DeliveryMode.ASYNC)
     public record On(AppearanceStatus current) implements Family {
         /**
          * Creates a new {@code On} instance.
@@ -89,6 +92,7 @@ public record AppearanceChangedEvent(AppearanceStatus previous, AppearanceStatus
      * @param change the settled transition
      * @param succeeded whether the transition reached its requested result
      */
+    @TurboismEvent.Delivery(TurboismEvent.DeliveryMode.ASYNC)
     public record After(AppearanceChangedEvent change, boolean succeeded) implements Family {
         /**
          * Creates a new {@code After} instance.
