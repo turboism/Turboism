@@ -12,6 +12,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.BiConsumer;
 
@@ -48,6 +49,9 @@ public final class VerifiedSwingUndoHookInstaller implements AutoCloseable {
     private static final String VOID_NO_ARGS_DESC = "()V";
     private static final String KEY_EVENT_VOID_DESC = "(Ljava/awt/event/KeyEvent;)V";
     private static final String BOOLEAN_NO_ARGS_DESC = "()Z";
+    private static final String BOOLEAN_ARG_BOOLEAN_DESC = "(Z)Z";
+    private static final Set<String> CHECKBOX_COMMIT_EDIT_DESCRIPTORS =
+            Set.of(BOOLEAN_NO_ARGS_DESC, BOOLEAN_ARG_BOOLEAN_DESC);
     private static final String BOOLEAN_DESC = "Z";
 
     private final Instrumentation instrumentation;
@@ -92,7 +96,7 @@ public final class VerifiedSwingUndoHookInstaller implements AutoCloseable {
                 EditorSwingHistorySliceLoader.REQUIRED_HOOK_ALIASES)) {
             throw new IllegalArgumentException("Swing undo ingress hook is not authorized.");
         }
-        final List<SwingUndoTransformer.ClassTarget> classTargets = new ArrayList<>(4);
+        final Map<String, ClassTargetBuilder> targetsByOwner = new LinkedHashMap<>(8);
 
         // 1. Primary Swing UndoManager subclass (jp/noids/ui/l/n)
         final List<SwingUndoTransformer.MethodTarget> primaryTargets = new ArrayList<>(6);
@@ -137,12 +141,13 @@ public final class VerifiedSwingUndoHookInstaller implements AutoCloseable {
         final StaticSelector recordingFieldSelector = validateVerifiedFieldSelector(
                 verified, EditorSwingHistorySliceLoader.MANAGER_RECORDING_ENABLED_ALIAS, BOOLEAN_DESC, primaryOwner);
 
-        classTargets.add(new SwingUndoTransformer.ClassTarget(
+        addClassTarget(
+                targetsByOwner,
                 primaryOwner,
                 primaryTargets,
                 List.of(),
                 recordingFieldSelector.memberName(),
-                recordingFieldSelector.descriptor()));
+                recordingFieldSelector.descriptor());
 
         // 2. Parallel non-Swing undo manager (jp/noids/ui/l/g) when authorized
         if (verified.authorizesFeature(
@@ -174,17 +179,18 @@ public final class VerifiedSwingUndoHookInstaller implements AutoCloseable {
             altTargets.add(new SwingUndoTransformer.MethodTarget(
                     altDiscard.memberName(), altDiscard.descriptor(), SwingUndoBridge.OP_DISCARD_ALL_EDITS));
 
-            classTargets.add(new SwingUndoTransformer.ClassTarget(altOwner, altTargets, List.of()));
+            addClassTarget(targetsByOwner, altOwner, altTargets, List.of(), null, null);
         }
 
-        // 3. Host table & cell editor call-site hooks (com/live2d/ui/swingImpl/E & E$d) when authorized
+        // 3. Host table & cell editor call-site hooks when authorized
         if (verified.authorizesFeature(
                 EditorSwingHistorySliceLoader.ADAPTER_SLICE_ID,
                 EditorSwingHistorySliceLoader.CAPABILITY_SWING_INGRESS,
                 EditorSwingHistorySliceLoader.TABLE_HOOK_ALIASES)) {
             final StaticSelector processKeyEvent = validateVerifiedMethodSelector(
                     verified, EditorSwingHistorySliceLoader.TABLE_PROCESS_KEY_EVENT_ALIAS, KEY_EVENT_VOID_DESC, null);
-            classTargets.add(new SwingUndoTransformer.ClassTarget(
+            addClassTarget(
+                    targetsByOwner,
                     processKeyEvent.ownerInternalName(),
                     List.of(),
                     List.of(
@@ -203,30 +209,119 @@ public final class VerifiedSwingUndoHookInstaller implements AutoCloseable {
                                     REDO_NAME,
                                     VOID_NO_ARGS_DESC,
                                     SwingUndoBridge.OP_REDO,
-                                    false))));
+                                    false)),
+                    null,
+                    null);
 
             final StaticSelector stopCellEditing = validateVerifiedMethodSelector(
                     verified,
                     EditorSwingHistorySliceLoader.TABLE_CELL_EDITOR_STOP_CELL_EDITING_ALIAS,
                     BOOLEAN_NO_ARGS_DESC,
                     null);
-            classTargets.add(new SwingUndoTransformer.ClassTarget(
-                    stopCellEditing.ownerInternalName(),
-                    List.of(),
-                    List.of(new SwingUndoTransformer.CallSiteTarget(
-                            stopCellEditing.memberName(),
-                            stopCellEditing.descriptor(),
-                            SWING_UNDO_MANAGER_OWNER,
-                            ADD_EDIT_NAME,
-                            ADD_EDIT_DESC,
-                            SwingUndoBridge.OP_ADD_EDIT,
-                            true))));
+            addAddEditCallSiteTarget(targetsByOwner, stopCellEditing);
+
+            final StaticSelector checkboxCommitEdit = validateVerifiedMethodSelector(
+                    verified,
+                    EditorSwingHistorySliceLoader.TABLE_CHECKBOX_EDITOR_COMMIT_EDIT_ALIAS,
+                    CHECKBOX_COMMIT_EDIT_DESCRIPTORS,
+                    null);
+            addAddEditCallSiteTarget(targetsByOwner, checkboxCommitEdit);
         }
+
+        // 4. Parameter dialog table batch-edit call-site hooks (Cubism 5.3.00+) when authorized
+        if (verified.authorizesFeature(
+                EditorSwingHistorySliceLoader.ADAPTER_SLICE_ID,
+                EditorSwingHistorySliceLoader.CAPABILITY_SWING_INGRESS,
+                EditorSwingHistorySliceLoader.TABLE_PARAM_DIALOG_BATCH_HOOK_ALIASES)) {
+            final StaticSelector batchCheckInvoke = validateVerifiedSingleObjectArgVoidMethodSelector(
+                    verified, EditorSwingHistorySliceLoader.TABLE_PARAM_DIALOG_BATCH_CHECK_INVOKE_ALIAS);
+            addAddEditCallSiteTarget(targetsByOwner, batchCheckInvoke);
+
+            final StaticSelector batchUncheckInvoke = validateVerifiedSingleObjectArgVoidMethodSelector(
+                    verified, EditorSwingHistorySliceLoader.TABLE_PARAM_DIALOG_BATCH_UNCHECK_INVOKE_ALIAS);
+            addAddEditCallSiteTarget(targetsByOwner, batchUncheckInvoke);
+        }
+
+        final List<SwingUndoTransformer.ClassTarget> classTargets =
+                targetsByOwner.values().stream().map(ClassTargetBuilder::build).toList();
 
         return new VerifiedSwingUndoHookInstaller(
                 Objects.requireNonNull(instrumentation, "instrumentation"),
                 Objects.requireNonNull(hostClassLoader, "hostClassLoader"),
                 classTargets);
+    }
+
+    private static void addAddEditCallSiteTarget(
+            final Map<String, ClassTargetBuilder> targetsByOwner, final StaticSelector callerSelector) {
+        addClassTarget(
+                targetsByOwner,
+                callerSelector.ownerInternalName(),
+                List.of(),
+                List.of(new SwingUndoTransformer.CallSiteTarget(
+                        callerSelector.memberName(),
+                        callerSelector.descriptor(),
+                        SWING_UNDO_MANAGER_OWNER,
+                        ADD_EDIT_NAME,
+                        ADD_EDIT_DESC,
+                        SwingUndoBridge.OP_ADD_EDIT,
+                        true)),
+                null,
+                null);
+    }
+
+    private static void addClassTarget(
+            final Map<String, ClassTargetBuilder> targetsByOwner,
+            final String ownerInternalName,
+            final List<SwingUndoTransformer.MethodTarget> methodTargets,
+            final List<SwingUndoTransformer.CallSiteTarget> callSiteTargets,
+            final String recordingEnabledFieldName,
+            final String recordingEnabledFieldDescriptor) {
+        final ClassTargetBuilder builder = targetsByOwner.computeIfAbsent(ownerInternalName, ClassTargetBuilder::new);
+        builder.addMethodTargets(methodTargets);
+        builder.addCallSiteTargets(callSiteTargets);
+        if (recordingEnabledFieldName != null || recordingEnabledFieldDescriptor != null) {
+            builder.setRecordingEnabledField(recordingEnabledFieldName, recordingEnabledFieldDescriptor);
+        }
+    }
+
+    private static final class ClassTargetBuilder {
+        private final String ownerInternalName;
+        private final List<SwingUndoTransformer.MethodTarget> methodTargets = new ArrayList<>();
+        private final List<SwingUndoTransformer.CallSiteTarget> callSiteTargets = new ArrayList<>();
+        private String recordingEnabledFieldName;
+        private String recordingEnabledFieldDescriptor;
+
+        private ClassTargetBuilder(final String ownerInternalName) {
+            this.ownerInternalName = ownerInternalName;
+        }
+
+        private void addMethodTargets(final List<SwingUndoTransformer.MethodTarget> targets) {
+            methodTargets.addAll(targets);
+        }
+
+        private void addCallSiteTargets(final List<SwingUndoTransformer.CallSiteTarget> targets) {
+            callSiteTargets.addAll(targets);
+        }
+
+        private void setRecordingEnabledField(final String fieldName, final String fieldDescriptor) {
+            if (this.recordingEnabledFieldName != null
+                    && (!Objects.equals(this.recordingEnabledFieldName, fieldName)
+                            || !Objects.equals(this.recordingEnabledFieldDescriptor, fieldDescriptor))) {
+                throw new IllegalArgumentException(
+                        "Conflicting recording-enabled field for owner: " + ownerInternalName);
+            }
+            this.recordingEnabledFieldName = fieldName;
+            this.recordingEnabledFieldDescriptor = fieldDescriptor;
+        }
+
+        private SwingUndoTransformer.ClassTarget build() {
+            return new SwingUndoTransformer.ClassTarget(
+                    ownerInternalName,
+                    List.copyOf(methodTargets),
+                    List.copyOf(callSiteTargets),
+                    recordingEnabledFieldName,
+                    recordingEnabledFieldDescriptor);
+        }
     }
 
     private static String validateMethodSelector(
@@ -253,11 +348,20 @@ public final class VerifiedSwingUndoHookInstaller implements AutoCloseable {
             final String alias,
             final String expectedDescriptor,
             final String expectedOwner) {
+        return validateVerifiedMethodSelector(verified, alias, Set.of(expectedDescriptor), expectedOwner);
+    }
+
+    private static StaticSelector validateVerifiedMethodSelector(
+            final VerifiedMemberResolver verified,
+            final String alias,
+            final Set<String> allowedDescriptors,
+            final String expectedOwner) {
         final StaticSelector selector = verified.verifiedSelector(alias);
         if (selector.kind() != StaticSelector.Kind.METHOD
                 || selector.memberName() == null
                 || selector.memberName().isBlank()
-                || !expectedDescriptor.equals(selector.descriptor())
+                || selector.descriptor() == null
+                || !allowedDescriptors.contains(selector.descriptor())
                 || (selector.forbiddenAccessFlags() & StaticSelector.ACCESS_STATIC) == 0) {
             throw new IllegalArgumentException("Verified Swing undo method selector is invalid: " + alias);
         }
@@ -265,6 +369,28 @@ public final class VerifiedSwingUndoHookInstaller implements AutoCloseable {
             throw new IllegalArgumentException("Swing undo method selectors must share one owner: " + alias);
         }
         return selector;
+    }
+
+    private static StaticSelector validateVerifiedSingleObjectArgVoidMethodSelector(
+            final VerifiedMemberResolver verified, final String alias) {
+        final StaticSelector selector = verified.verifiedSelector(alias);
+        final String descriptor = selector.descriptor();
+        if (selector.kind() != StaticSelector.Kind.METHOD
+                || selector.memberName() == null
+                || selector.memberName().isBlank()
+                || descriptor == null
+                || !isSingleObjectArgVoidDescriptor(descriptor)
+                || (selector.forbiddenAccessFlags() & StaticSelector.ACCESS_STATIC) == 0) {
+            throw new IllegalArgumentException("Verified Swing undo method selector is invalid: " + alias);
+        }
+        return selector;
+    }
+
+    private static boolean isSingleObjectArgVoidDescriptor(final String descriptor) {
+        return descriptor.length() > 5
+                && descriptor.startsWith("(L")
+                && descriptor.endsWith(";)V")
+                && descriptor.indexOf(';') == descriptor.length() - 3;
     }
 
     private static StaticSelector validateVerifiedFieldSelector(

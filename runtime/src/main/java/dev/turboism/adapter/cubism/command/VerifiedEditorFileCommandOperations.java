@@ -176,6 +176,7 @@ final class VerifiedEditorFileCommandOperations {
     private final VerifiedMemberResolver resolver;
     private final VerifiedMemberResolver editorModelResolver;
     private final String appInstanceAlias;
+    private final ActiveSceneContextResolver sceneContext;
     private final EditorAuthoringWriter authoringWriter;
     private final Consumer<File> templateApplier;
     private final MotionImportIo motionImportIo;
@@ -220,6 +221,7 @@ final class VerifiedEditorFileCommandOperations {
         this.resolver = Objects.requireNonNull(resolver, "resolver");
         this.editorModelResolver = editorModelResolver;
         this.appInstanceAlias = Objects.requireNonNull(appInstanceAlias, "appInstanceAlias");
+        this.sceneContext = new ActiveSceneContextResolver(this.resolver, this.appInstanceAlias);
         this.authoringWriter = authoringWriter;
         this.motionImportIo = Objects.requireNonNull(motionImportIo, "motionImportIo");
         this.templateApplier = templateApplier == null
@@ -517,19 +519,12 @@ final class VerifiedEditorFileCommandOperations {
 
     EditorCommandResult importSceneFromAnimation(final ResolvedEditorFileCommand command) {
         if (!admit(command)) return rejected(command);
-        if (!hasAll(
-                appInstanceAlias,
-                VerifiedTypedEditorCommandOperations.Aliases.CANVAS_CURRENT_VIEW_CONTEXT,
-                VerifiedTypedEditorCommandOperations.Aliases.FILE_SCENE_DOCUMENT,
-                VerifiedTypedEditorCommandOperations.Aliases.FILE_SCENE_CONTENT,
-                IMPORT_SCENE_INSTANCE,
-                IMPORT_SCENE_EXECUTE)) {
+        if (!sceneContext.hasSceneContentAliases() || !hasAll(IMPORT_SCENE_INSTANCE, IMPORT_SCENE_EXECUTE)) {
             return unavailable(command);
         }
         final Object sceneDoc = activeSceneDocument();
         if (sceneDoc == null) return invalidState(command);
-        final Object content =
-                resolver.invoke(VerifiedTypedEditorCommandOperations.Aliases.FILE_SCENE_CONTENT, sceneDoc);
+        final Object content = sceneContext.animationContent(sceneDoc);
         if (content == null) return invalidState(command);
         final Object importer = resolver.readStaticField(IMPORT_SCENE_INSTANCE);
         resolver.invoke(IMPORT_SCENE_EXECUTE, importer, List.of(command.file().toFile()), List.of(content), null);
@@ -656,16 +651,13 @@ final class VerifiedEditorFileCommandOperations {
 
     EditorCommandResult exportMotion(final ResolvedEditorFileCommand command) {
         if (!admit(command)) return rejected(command);
-        if (!hasAll(
-                appInstanceAlias,
-                VerifiedTypedEditorCommandOperations.Aliases.CANVAS_CURRENT_VIEW_CONTEXT,
-                VerifiedTypedEditorCommandOperations.Aliases.FILE_SCENE_DOCUMENT,
-                SCENE_ANIMATION,
-                ANIMATION_CURRENT_SCENE,
-                SCENE_ALL_TRACKS,
-                TRACK_MOTION_EXPORTABLE,
-                MOTION_EXPORTER_CREATE,
-                MOTION_EXPORT_JSON)) {
+        if (!sceneContext.hasSceneAnimationAliases()
+                || !hasAll(
+                        ANIMATION_CURRENT_SCENE,
+                        SCENE_ALL_TRACKS,
+                        TRACK_MOTION_EXPORTABLE,
+                        MOTION_EXPORTER_CREATE,
+                        MOTION_EXPORT_JSON)) {
             return unavailable(command);
         }
         final Object sceneDoc = activeSceneDocument();
@@ -710,18 +702,15 @@ final class VerifiedEditorFileCommandOperations {
         if (!admit(command)) return rejected(command);
         final boolean hasCallbackImporter =
                 hasAll(MOTION_IMPORT_CALLBACK, MOTION_IMPORT_CALLBACK_VERSION, MOTION_IMPORT_CALLBACK_ERROR);
-        if (!hasAll(
-                appInstanceAlias,
-                VerifiedTypedEditorCommandOperations.Aliases.CANVAS_CURRENT_VIEW_CONTEXT,
-                VerifiedTypedEditorCommandOperations.Aliases.FILE_SCENE_DOCUMENT,
-                SCENE_ANIMATION,
-                ANIMATION_CURRENT_SCENE,
-                SCENE_ALL_TRACKS,
-                TRACK_MOTION_EXPORTABLE,
-                MOTION_IMPORTER_INSTANCE,
-                MOTION_IMPORT_JSON,
-                MOTION_IMPORT_RESULT_DURATION,
-                MOTION_IMPORT_RESULT_BEZIER_RESTRICTED)) {
+        if (!sceneContext.hasSceneAnimationAliases()
+                || !hasAll(
+                        ANIMATION_CURRENT_SCENE,
+                        SCENE_ALL_TRACKS,
+                        TRACK_MOTION_EXPORTABLE,
+                        MOTION_IMPORTER_INSTANCE,
+                        MOTION_IMPORT_JSON,
+                        MOTION_IMPORT_RESULT_DURATION,
+                        MOTION_IMPORT_RESULT_BEZIER_RESTRICTED)) {
             return unavailable(command);
         }
         final Path sourcePath = command.file();
@@ -1202,16 +1191,13 @@ final class VerifiedEditorFileCommandOperations {
 
     EditorCommandResult replaceModel(final ResolvedEditorFileCommand command) {
         if (!admit(command)) return rejected(command);
-        if (!hasAll(
-                appInstanceAlias,
-                VerifiedTypedEditorCommandOperations.Aliases.CANVAS_CURRENT_VIEW_CONTEXT,
-                VerifiedTypedEditorCommandOperations.Aliases.FILE_SCENE_DOCUMENT,
-                SCENE_ANIMATION,
-                ANIMATION_CURRENT_SCENE,
-                SCENE_ALL_TRACKS,
-                TRACK_LIVE2D_MODEL,
-                TRACK_RESET_MODEL,
-                RESOURCE_LINKED_MODEL_CREATE)) {
+        if (!sceneContext.hasSceneAnimationAliases()
+                || !hasAll(
+                        ANIMATION_CURRENT_SCENE,
+                        SCENE_ALL_TRACKS,
+                        TRACK_LIVE2D_MODEL,
+                        TRACK_RESET_MODEL,
+                        RESOURCE_LINKED_MODEL_CREATE)) {
             return unavailable(command);
         }
         final EditorModelTrackTarget target =
@@ -1228,18 +1214,15 @@ final class VerifiedEditorFileCommandOperations {
 
     EditorCommandResult replaceModelResource(final ResolvedEditorFileCommand command) {
         if (!admit(command)) return rejected(command);
-        if (!hasAll(
-                appInstanceAlias,
-                VerifiedTypedEditorCommandOperations.Aliases.CANVAS_CURRENT_VIEW_CONTEXT,
-                VerifiedTypedEditorCommandOperations.Aliases.FILE_SCENE_DOCUMENT,
-                SCENE_ANIMATION,
-                ANIMATION_CURRENT_SCENE,
-                SCENE_ALL_TRACKS,
-                TRACK_LIVE2D_MODEL,
-                TRACK_RESOURCE_REF,
-                RESOURCE_FILE_BASE,
-                RESOURCE_SET_SRC_FILE,
-                RESOURCE_FIRE_RELOAD)) {
+        if (!sceneContext.hasSceneAnimationAliases()
+                || !hasAll(
+                        ANIMATION_CURRENT_SCENE,
+                        SCENE_ALL_TRACKS,
+                        TRACK_LIVE2D_MODEL,
+                        TRACK_RESOURCE_REF,
+                        RESOURCE_FILE_BASE,
+                        RESOURCE_SET_SRC_FILE,
+                        RESOURCE_FIRE_RELOAD)) {
             return unavailable(command);
         }
         final EditorModelTrackTarget target =
@@ -1267,20 +1250,18 @@ final class VerifiedEditorFileCommandOperations {
         } else {
             options = EditorPngSequenceExportOptions.defaults();
         }
-        if (!hasAll(
-                appInstanceAlias,
-                VerifiedTypedEditorCommandOperations.Aliases.CANVAS_CURRENT_VIEW_CONTEXT,
-                VerifiedTypedEditorCommandOperations.Aliases.FILE_SCENE_DOCUMENT,
-                SCENE_MOVIE_INFO,
-                MOVIE_INFO_DURATION,
-                MEDIA_APP_CTRL_INSTANCE,
-                MEDIA_SCENE_WIDTH,
-                MEDIA_SCENE_HEIGHT,
-                MEDIA_FRAME_TIME_CREATE,
-                MEDIA_FRAME_TIME_SET,
-                MEDIA_RENDER_CTX_CREATE,
-                MEDIA_RENDER_CTX_DISPOSE,
-                MEDIA_EXPORT_FRAME_PNG)) {
+        if (!sceneContext.hasSceneDocumentAliases()
+                || !hasAll(
+                        SCENE_MOVIE_INFO,
+                        MOVIE_INFO_DURATION,
+                        MEDIA_APP_CTRL_INSTANCE,
+                        MEDIA_SCENE_WIDTH,
+                        MEDIA_SCENE_HEIGHT,
+                        MEDIA_FRAME_TIME_CREATE,
+                        MEDIA_FRAME_TIME_SET,
+                        MEDIA_RENDER_CTX_CREATE,
+                        MEDIA_RENDER_CTX_DISPOSE,
+                        MEDIA_EXPORT_FRAME_PNG)) {
             return unavailable(command);
         }
         final Object sceneDoc = activeSceneDocument();
@@ -1355,19 +1336,17 @@ final class VerifiedEditorFileCommandOperations {
         } else {
             options = EditorAnimatedGifExportOptions.defaults();
         }
-        if (!hasAll(
-                appInstanceAlias,
-                VerifiedTypedEditorCommandOperations.Aliases.CANVAS_CURRENT_VIEW_CONTEXT,
-                VerifiedTypedEditorCommandOperations.Aliases.FILE_SCENE_DOCUMENT,
-                SCENE_MOVIE_INFO,
-                MOVIE_INFO_FPS,
-                MOVIE_INFO_DURATION,
-                MEDIA_APP_CTRL_INSTANCE,
-                MEDIA_SCENE_WIDTH,
-                MEDIA_SCENE_HEIGHT,
-                MEDIA_CANVAS_CREATE,
-                MEDIA_ARRAY_LIST_CREATE,
-                MEDIA_EXPORT_GIF)) {
+        if (!sceneContext.hasSceneDocumentAliases()
+                || !hasAll(
+                        SCENE_MOVIE_INFO,
+                        MOVIE_INFO_FPS,
+                        MOVIE_INFO_DURATION,
+                        MEDIA_APP_CTRL_INSTANCE,
+                        MEDIA_SCENE_WIDTH,
+                        MEDIA_SCENE_HEIGHT,
+                        MEDIA_CANVAS_CREATE,
+                        MEDIA_ARRAY_LIST_CREATE,
+                        MEDIA_EXPORT_GIF)) {
             return unavailable(command);
         }
         final Object sceneDoc = activeSceneDocument();
@@ -1487,21 +1466,19 @@ final class VerifiedEditorFileCommandOperations {
         } else {
             options = EditorVideoExportOptions.defaults();
         }
-        if (!hasAll(
-                appInstanceAlias,
-                VerifiedTypedEditorCommandOperations.Aliases.CANVAS_CURRENT_VIEW_CONTEXT,
-                VerifiedTypedEditorCommandOperations.Aliases.FILE_SCENE_DOCUMENT,
-                SCENE_MOVIE_INFO,
-                MOVIE_INFO_FPS,
-                MOVIE_INFO_DURATION,
-                MEDIA_APP_CTRL_INSTANCE,
-                MEDIA_SCENE_WIDTH,
-                MEDIA_SCENE_HEIGHT,
-                MEDIA_FRAME_TIME_CREATE,
-                MEDIA_FRAME_TIME_SET,
-                MEDIA_RENDER_CTX_CREATE,
-                MEDIA_RENDER_CTX_DISPOSE,
-                MEDIA_EXPORT_FRAME_PNG)) {
+        if (!sceneContext.hasSceneDocumentAliases()
+                || !hasAll(
+                        SCENE_MOVIE_INFO,
+                        MOVIE_INFO_FPS,
+                        MOVIE_INFO_DURATION,
+                        MEDIA_APP_CTRL_INSTANCE,
+                        MEDIA_SCENE_WIDTH,
+                        MEDIA_SCENE_HEIGHT,
+                        MEDIA_FRAME_TIME_CREATE,
+                        MEDIA_FRAME_TIME_SET,
+                        MEDIA_RENDER_CTX_CREATE,
+                        MEDIA_RENDER_CTX_DISPOSE,
+                        MEDIA_EXPORT_FRAME_PNG)) {
             return VideoRenderStaging.immediate(unavailable(command));
         }
         if (options.includeAudio() && !hasAllAudioExportAliases()) {
@@ -1599,7 +1576,7 @@ final class VerifiedEditorFileCommandOperations {
      */
     private List<VideoAudioTrackSnapshot> collectActiveAudioTracksOnEdt(
             final Object sceneDoc, final SceneExportBounds bounds) {
-        final Object animation = resolver.invoke(SCENE_ANIMATION, sceneDoc);
+        final Object animation = sceneContext.animation(sceneDoc);
         if (animation == null) return List.of();
         final Object scene = resolver.invoke(ANIMATION_CURRENT_SCENE, animation);
         if (scene == null) return List.of();
@@ -1721,17 +1698,14 @@ final class VerifiedEditorFileCommandOperations {
         if (soundFiles == null || soundFiles.isEmpty()) {
             return new EditorCommandResult(EditorCommandResult.Status.REJECTED, commandId);
         }
-        if (!hasAll(
-                appInstanceAlias,
-                VerifiedTypedEditorCommandOperations.Aliases.CANVAS_CURRENT_VIEW_CONTEXT,
-                VerifiedTypedEditorCommandOperations.Aliases.FILE_SCENE_DOCUMENT,
-                SCENE_ANIMATION,
-                ANIMATION_CURRENT_SCENE,
-                SCENE_ALL_TRACKS,
-                TRACK_LIVE2D_MODEL,
-                TRACK_RESOURCE_REF,
-                CREATE_SCENE_FROM_SOUNDS_INSTANCE,
-                CREATE_SCENE_FROM_SOUNDS_EXECUTE)) {
+        if (!sceneContext.hasSceneAnimationAliases()
+                || !hasAll(
+                        ANIMATION_CURRENT_SCENE,
+                        SCENE_ALL_TRACKS,
+                        TRACK_LIVE2D_MODEL,
+                        TRACK_RESOURCE_REF,
+                        CREATE_SCENE_FROM_SOUNDS_INSTANCE,
+                        CREATE_SCENE_FROM_SOUNDS_EXECUTE)) {
             return new EditorCommandResult(EditorCommandResult.Status.UNAVAILABLE, commandId);
         }
         final Object app = appInstance();
@@ -2012,16 +1986,7 @@ final class VerifiedEditorFileCommandOperations {
     }
 
     private Object activeSceneDocument() {
-        final Object app = appInstance();
-        if (app == null) return null;
-        final Object viewContext =
-                resolver.invoke(VerifiedTypedEditorCommandOperations.Aliases.CANVAS_CURRENT_VIEW_CONTEXT, app);
-        if (viewContext == null
-                || !resolver.isInstance(
-                        VerifiedTypedEditorCommandOperations.Aliases.FILE_SCENE_DOCUMENT, viewContext)) {
-            return null;
-        }
-        return viewContext;
+        return sceneContext.activeSceneDocument();
     }
 
     private Object resolveMotionExportableTrack(final EditorModelTrackTarget target) {
@@ -2035,7 +2000,7 @@ final class VerifiedEditorFileCommandOperations {
     private Object resolveTrackByClass(final String trackClassAlias, final EditorModelTrackTarget target) {
         final Object sceneDoc = activeSceneDocument();
         if (sceneDoc == null) return null;
-        final Object animation = resolver.invoke(SCENE_ANIMATION, sceneDoc);
+        final Object animation = sceneContext.animation(sceneDoc);
         if (animation == null) return null;
         final Object scene = resolver.invoke(ANIMATION_CURRENT_SCENE, animation);
         if (scene == null) return null;

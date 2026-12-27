@@ -18,8 +18,9 @@ import org.objectweb.asm.Opcodes;
 
 /**
  * Verifies every resolved class entry in {@code host-class-catalog.json}, {@code host-symbols.json},
- * all {@code target-classes/*.json} tables, and all {@code bytecode-contracts/*.json} contracts
- * against every reviewed {@code Live2D_Cubism.jar}.
+ * all {@code target-classes/*.json} tables, all {@code bytecode-contracts/*.json} contracts,
+ * {@code editor-history-domains.json}, and {@code editor-history-closure-rules.json} against every
+ * reviewed {@code Live2D_Cubism.jar}.
  */
 final class HostTableReviewedArtifactsTest {
 
@@ -162,6 +163,34 @@ final class HostTableReviewedArtifactsTest {
                                 + classAlias
                                 + ") matchSubtypes must equal ACC_ABSTRACT across reviewed Cubism JARs");
             }
+        } finally {
+            closeAll(inventoriesByVersion);
+        }
+    }
+
+    @Test
+    void everyEditorHistoryClosureRuleMatchesReviewedCubismJars() throws Exception {
+        final Map<String, HostTableJarVerifier.JarInventory> inventoriesByVersion = loadReviewedInventories();
+        try {
+            final Path projectRoot = EditorSelectorContractTestPaths.projectRoot();
+            final Path closureRulesPath = projectRoot.resolve(
+                    "runtime/src/main/resources/dev/turboism/adapter/cubism/editor-history-closure-rules.json");
+            assertTrue(
+                    Files.isRegularFile(closureRulesPath),
+                    "Missing editor-history-closure-rules.json: " + closureRulesPath);
+
+            final ClosureRuleJarVerifier.VerificationResult result =
+                    ClosureRuleJarVerifier.verifyInventories(inventoriesByVersion, closureRulesPath);
+            assertTrue(result.isSuccess(), result.formatFailureSummary());
+            assertEquals(ReviewedHostArtifacts.all().size(), result.versionsChecked());
+            assertTrue(result.rulesChecked() > 0, "Expected at least one closure rule in catalog");
+            assertTrue(
+                    result.classMappingsChecked() > 0,
+                    "Expected positive (version, closureClass) mappings across reviewed Cubism JARs");
+            assertTrue(
+                    result.captureFieldRulesChecked() > 0 && result.captureFieldChecksPerformed() > 0,
+                    "Expected positive captureField checks across reviewed Cubism JARs");
+            System.out.println(result.formatSuccessSummary());
         } finally {
             closeAll(inventoriesByVersion);
         }
