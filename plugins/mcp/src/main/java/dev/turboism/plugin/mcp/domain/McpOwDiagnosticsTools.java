@@ -4,6 +4,7 @@ import static dev.turboism.plugin.mcp.support.McpSchemas.*;
 import static dev.turboism.plugin.mcp.support.McpWriteResults.envelope;
 
 import dev.turboism.plugin.mcp.support.McpOperationEffect;
+import dev.turboism.plugin.mcp.support.McpToolArgParsers;
 import dev.turboism.plugin.mcp.support.McpVersionMatrix;
 import dev.turboism.plugin.mcp.support.McpVersionSupport;
 import dev.turboism.plugin.mcp.transport.McpExecutionAffinity;
@@ -113,7 +114,7 @@ public final class McpOwDiagnosticsTools {
     }
 
     private Map<String, Object> dispatch(final Map<String, Object> args) {
-        final String action = requiredText(args, ARG_ACTION);
+        final String action = McpToolArgParsers.requiredTrimmedText(args, ARG_ACTION);
         try {
             return switch (action) {
                 case ACTION_CAPABILITIES -> {
@@ -174,14 +175,6 @@ public final class McpOwDiagnosticsTools {
         out.put("type", entry.type().name());
         out.put("renderOrder", entry.renderOrder());
         return out;
-    }
-
-    private static String requiredText(final Map<String, Object> args, final String key) {
-        final Object raw = args == null ? null : args.get(key);
-        if (!(raw instanceof String text) || text.isBlank()) {
-            throw new IllegalArgumentException(key + " must be a non-empty string");
-        }
-        return text.trim();
     }
 
     private static Map<String, Object> error(final RuntimeException failure) {

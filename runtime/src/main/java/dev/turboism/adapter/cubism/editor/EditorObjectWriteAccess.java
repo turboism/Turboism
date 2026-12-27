@@ -12,6 +12,7 @@ import dev.turboism.adapter.cubism.editor.transaction.EditorRefreshRequirement;
 import dev.turboism.adapter.cubism.editor.transaction.EditorUndoContribution;
 import dev.turboism.adapter.cubism.mesh.NativeArtMeshTopologyWrite;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
+import dev.turboism.mapping.verification.VerifiedMethodCallSite;
 import dev.turboism.mapping.verification.selector.EditorHistoryReadSelectorContract;
 import dev.turboism.mapping.verification.selector.EditorInspectorDrawableWriteNoAlphaCompositionSelectorContract;
 import dev.turboism.mapping.verification.selector.EditorInspectorDrawableWriteSelectorContract;
@@ -39,7 +40,7 @@ import java.util.function.BooleanSupplier;
 import java.util.function.Supplier;
 
 /** Exact-version Editor write envelopes and Inspector property writes behind {@link EditorObjectReadAccess}. */
-final class EditorObjectWriteAccess {
+final class EditorObjectWriteAccess implements AutoCloseable {
     private static final String OPACITY_PROPERTY = "opacity";
 
     private static final String OPERATION_ID = "cubism.object.write-envelope";
@@ -51,6 +52,8 @@ final class EditorObjectWriteAccess {
     private final EditorAuthoringTransactionCoordinator authoringCoordinator;
     private final Supplier<EditorAuthoringTransactionCoordinator.Binding> authoringBinding;
     private final EditorAuthoringWriter authoringWriter;
+    private volatile EditorObjectWriteCallSites callSites;
+    private volatile boolean closed;
 
     EditorObjectWriteAccess(
             final VerifiedMemberResolver resolver,
@@ -65,6 +68,37 @@ final class EditorObjectWriteAccess {
         this.authoringCoordinator = authoringCoordinator;
         this.authoringBinding = authoringBinding;
         this.authoringWriter = authoringWriter;
+    }
+
+    private EditorObjectWriteCallSites handles() {
+        if (closed) {
+            throw new IllegalStateException("EditorObjectWriteAccess is closed.");
+        }
+        EditorObjectWriteCallSites current = callSites;
+        if (current != null) {
+            return current;
+        }
+        synchronized (this) {
+            if (closed) {
+                throw new IllegalStateException("EditorObjectWriteAccess is closed.");
+            }
+            current = callSites;
+            if (current == null) {
+                current = EditorObjectWriteCallSites.bind(resolver);
+                callSites = current;
+            }
+            return current;
+        }
+    }
+
+    @Override
+    public synchronized void close() {
+        closed = true;
+        final EditorObjectWriteCallSites current = callSites;
+        callSites = null;
+        if (current != null) {
+            current.close();
+        }
     }
 
     void requireWriteAuthorized(final Kind kind) {
@@ -151,20 +185,15 @@ final class EditorObjectWriteAccess {
         if (geometry.equals(core.geometry(value.source(), value.instance()))) return;
         final Object form = core.artMeshForm(value.instance());
         final float[] originalSourcePositions = floats(
-                        resolver.invoke("cubism.editor-model.art-mesh-source.positions", value.source()),
-                        "Editor ArtMesh source positions")
+                        handles().artMeshSourcePositions().invoke(value.source()), "Editor ArtMesh source positions")
                 .clone();
         final float[] originalFormPositions = floats(
-                        resolver.invoke("cubism.editor-model.art-mesh-form.positions", form),
-                        "Editor ArtMesh form positions")
+                        handles().artMeshFormPositions().invoke(form), "Editor ArtMesh form positions")
                 .clone();
-        final float[] originalUvs = floats(
-                        resolver.invoke("cubism.editor-model.art-mesh-source.uvs", value.source()),
-                        "Editor ArtMesh UVs")
+        final float[] originalUvs = floats(handles().artMeshSourceUvs().invoke(value.source()), "Editor ArtMesh UVs")
                 .clone();
         final int[] originalIndices = ints(
-                        resolver.invoke("cubism.editor-model.art-mesh-source.indices", value.source()),
-                        "Editor ArtMesh indices")
+                        handles().artMeshSourceIndices().invoke(value.source()), "Editor ArtMesh indices")
                 .clone();
         final float[] positions = flattenArray(geometry.positions());
         final float[] uvs = flattenArray(geometry.uvs());
@@ -180,78 +209,63 @@ final class EditorObjectWriteAccess {
                         return;
                     }
                     try {
-                        resolver.invoke(
-                                "cubism.editor-model.art-mesh-source.set-positions", value.source(), positions.clone());
-                        resolver.invoke("cubism.editor-model.art-mesh-source.set-uvs", value.source(), uvs.clone());
-                        resolver.invoke(
-                                "cubism.editor-model.art-mesh-source.set-indices", value.source(), indices.clone());
-                        resolver.invoke("cubism.editor-model.art-mesh-form.set-positions", form, positions.clone());
+                        handles().artMeshSourceSetPositions().invoke(value.source(), positions.clone());
+                        handles().artMeshSourceSetUvs().invoke(value.source(), uvs.clone());
+                        handles().artMeshSourceSetIndices().invoke(value.source(), indices.clone());
+                        handles().artMeshFormSetPositions().invoke(form, positions.clone());
                     } catch (RuntimeException failure) {
                         compensate(
                                 "ArtMesh geometry",
                                 failure,
                                 () -> {
-                                    resolver.invoke(
-                                            "cubism.editor-model.art-mesh-source.set-positions",
-                                            value.source(),
-                                            originalSourcePositions.clone());
-                                    resolver.invoke(
-                                            "cubism.editor-model.art-mesh-source.set-uvs",
-                                            value.source(),
-                                            originalUvs.clone());
-                                    resolver.invoke(
-                                            "cubism.editor-model.art-mesh-source.set-indices",
-                                            value.source(),
-                                            originalIndices.clone());
-                                    resolver.invoke(
-                                            "cubism.editor-model.art-mesh-form.set-positions",
-                                            form,
-                                            originalFormPositions.clone());
+                                    handles()
+                                            .artMeshSourceSetPositions()
+                                            .invoke(value.source(), originalSourcePositions.clone());
+                                    handles().artMeshSourceSetUvs().invoke(value.source(), originalUvs.clone());
+                                    handles().artMeshSourceSetIndices().invoke(value.source(), originalIndices.clone());
+                                    handles().artMeshFormSetPositions().invoke(form, originalFormPositions.clone());
                                 },
                                 () -> java.util.Arrays.equals(
                                                 originalSourcePositions,
                                                 floats(
-                                                        resolver.invoke(
-                                                                "cubism.editor-model.art-mesh-source.positions",
-                                                                value.source()),
+                                                        handles()
+                                                                .artMeshSourcePositions()
+                                                                .invoke(value.source()),
                                                         "Editor ArtMesh source positions"))
                                         && java.util.Arrays.equals(
                                                 originalUvs,
                                                 floats(
-                                                        resolver.invoke(
-                                                                "cubism.editor-model.art-mesh-source.uvs",
-                                                                value.source()),
+                                                        handles()
+                                                                .artMeshSourceUvs()
+                                                                .invoke(value.source()),
                                                         "Editor ArtMesh UVs"))
                                         && java.util.Arrays.equals(
                                                 originalIndices,
                                                 ints(
-                                                        resolver.invoke(
-                                                                "cubism.editor-model.art-mesh-source.indices",
-                                                                value.source()),
+                                                        handles()
+                                                                .artMeshSourceIndices()
+                                                                .invoke(value.source()),
                                                         "Editor ArtMesh indices"))
                                         && java.util.Arrays.equals(
                                                 originalFormPositions,
                                                 floats(
-                                                        resolver.invoke(
-                                                                "cubism.editor-model.art-mesh-form.positions", form),
+                                                        handles()
+                                                                .artMeshFormPositions()
+                                                                .invoke(form),
                                                         "Editor ArtMesh form positions")));
                     }
                 },
                 () -> java.util.Arrays.equals(
                                 positions,
                                 floats(
-                                        resolver.invoke(
-                                                "cubism.editor-model.art-mesh-source.positions", value.source()),
+                                        handles().artMeshSourcePositions().invoke(value.source()),
                                         "Editor ArtMesh source positions"))
                         && java.util.Arrays.equals(
-                                uvs,
-                                floats(
-                                        resolver.invoke("cubism.editor-model.art-mesh-source.uvs", value.source()),
-                                        "Editor ArtMesh UVs"))
+                                uvs, floats(handles().artMeshSourceUvs().invoke(value.source()), "Editor ArtMesh UVs"))
                         && java.util.Arrays.equals(
                                 indices,
                                 ints(
-                                        resolver.invoke("cubism.editor-model.art-mesh-source.indices", value.source()),
+                                        handles().artMeshSourceIndices().invoke(value.source()),
                                         "Editor ArtMesh indices")));
     }
 
@@ -281,16 +295,16 @@ final class EditorObjectWriteAccess {
                 },
                 () -> !generated[0]
                         || (floats(
-                                                        resolver.invoke(
-                                                                "cubism.editor-model.art-mesh-source.positions",
-                                                                value.source()),
+                                                        handles()
+                                                                .artMeshSourcePositions()
+                                                                .invoke(value.source()),
                                                         "Editor ArtMesh source positions")
                                                 .length
                                         > 0
                                 && ints(
-                                                        resolver.invoke(
-                                                                "cubism.editor-model.art-mesh-source.indices",
-                                                                value.source()),
+                                                        handles()
+                                                                .artMeshSourceIndices()
+                                                                .invoke(value.source()),
                                                         "Editor ArtMesh indices")
                                                 .length
                                         > 0));
@@ -392,20 +406,18 @@ final class EditorObjectWriteAccess {
             return;
         }
         final float[] originalSourcePositions = floats(
-                        resolver.invoke("cubism.editor-model.art-mesh-source.positions", value.source()),
-                        "Editor ArtMesh source positions")
+                        handles().artMeshSourcePositions().invoke(value.source()), "Editor ArtMesh source positions")
                 .clone();
         final float[] scaledSourcePositions = scaleXY(originalSourcePositions, scaleX, scaleY, anchor);
 
         final java.util.IdentityHashMap<Object, float[]> originalFormPositions = new java.util.IdentityHashMap<>();
         final java.util.ArrayList<Object> orderedForms = new java.util.ArrayList<>();
-        final Object rawKeyforms = resolver.invoke("cubism.editor-model.art-mesh-source.keyforms", value.source());
+        final Object rawKeyforms = handles().artMeshSourceKeyforms().invoke(value.source());
         if (rawKeyforms instanceof Iterable<?> iterable) {
             for (final Object form : iterable) {
                 if (form != null && !originalFormPositions.containsKey(form)) {
                     final float[] pos = floats(
-                                    resolver.invoke("cubism.editor-model.art-mesh-form.positions", form),
-                                    "Editor ArtMesh keyform positions")
+                                    handles().artMeshFormPositions().invoke(form), "Editor ArtMesh keyform positions")
                             .clone();
                     originalFormPositions.put(form, pos);
                     orderedForms.add(form);
@@ -415,8 +427,7 @@ final class EditorObjectWriteAccess {
         final Object currentForm = core.artMeshForm(value.instance());
         if (currentForm != null && !originalFormPositions.containsKey(currentForm)) {
             final float[] pos = floats(
-                            resolver.invoke("cubism.editor-model.art-mesh-form.positions", currentForm),
-                            "Editor ArtMesh form positions")
+                            handles().artMeshFormPositions().invoke(currentForm), "Editor ArtMesh form positions")
                     .clone();
             originalFormPositions.put(currentForm, pos);
             orderedForms.add(currentForm);
@@ -432,39 +443,39 @@ final class EditorObjectWriteAccess {
                 "Resize ArtMesh with scale",
                 () -> {
                     try {
-                        resolver.invoke(
-                                "cubism.editor-model.art-mesh-source.set-positions",
-                                value.source(),
-                                scaledSourcePositions.clone());
+                        handles().artMeshSourceSetPositions().invoke(value.source(), scaledSourcePositions.clone());
                         for (int i = 0; i < orderedForms.size(); i++) {
-                            resolver.invoke(
-                                    "cubism.editor-model.art-mesh-form.set-positions",
-                                    orderedForms.get(i),
-                                    scaledFormPositions.get(i).clone());
+                            handles()
+                                    .artMeshFormSetPositions()
+                                    .invoke(
+                                            orderedForms.get(i),
+                                            scaledFormPositions.get(i).clone());
                         }
                     } catch (RuntimeException failure) {
                         compensate(
                                 "ArtMesh resize",
                                 failure,
                                 () -> {
-                                    resolver.invoke(
-                                            "cubism.editor-model.art-mesh-source.set-positions",
-                                            value.source(),
-                                            originalSourcePositions.clone());
+                                    handles()
+                                            .artMeshSourceSetPositions()
+                                            .invoke(value.source(), originalSourcePositions.clone());
                                     for (final Object form : orderedForms) {
-                                        resolver.invoke(
-                                                "cubism.editor-model.art-mesh-form.set-positions",
-                                                form,
-                                                originalFormPositions.get(form).clone());
+                                        handles()
+                                                .artMeshFormSetPositions()
+                                                .invoke(
+                                                        form,
+                                                        originalFormPositions
+                                                                .get(form)
+                                                                .clone());
                                     }
                                 },
                                 () -> {
                                     if (!java.util.Arrays.equals(
                                             originalSourcePositions,
                                             floats(
-                                                    resolver.invoke(
-                                                            "cubism.editor-model.art-mesh-source.positions",
-                                                            value.source()),
+                                                    handles()
+                                                            .artMeshSourcePositions()
+                                                            .invoke(value.source()),
                                                     "Editor ArtMesh source positions"))) {
                                         return false;
                                     }
@@ -472,8 +483,9 @@ final class EditorObjectWriteAccess {
                                         if (!java.util.Arrays.equals(
                                                 originalFormPositions.get(form),
                                                 floats(
-                                                        resolver.invoke(
-                                                                "cubism.editor-model.art-mesh-form.positions", form),
+                                                        handles()
+                                                                .artMeshFormPositions()
+                                                                .invoke(form),
                                                         "Editor ArtMesh form positions"))) {
                                             return false;
                                         }
@@ -486,7 +498,7 @@ final class EditorObjectWriteAccess {
                     if (!java.util.Arrays.equals(
                             scaledSourcePositions,
                             floats(
-                                    resolver.invoke("cubism.editor-model.art-mesh-source.positions", value.source()),
+                                    handles().artMeshSourcePositions().invoke(value.source()),
                                     "Editor ArtMesh source positions"))) {
                         return false;
                     }
@@ -494,8 +506,7 @@ final class EditorObjectWriteAccess {
                         if (!java.util.Arrays.equals(
                                 scaledFormPositions.get(i),
                                 floats(
-                                        resolver.invoke(
-                                                "cubism.editor-model.art-mesh-form.positions", orderedForms.get(i)),
+                                        handles().artMeshFormPositions().invoke(orderedForms.get(i)),
                                         "Editor ArtMesh form positions"))) {
                             return false;
                         }
@@ -535,16 +546,16 @@ final class EditorObjectWriteAccess {
                 },
                 () -> !updated[0]
                         || (floats(
-                                                        resolver.invoke(
-                                                                "cubism.editor-model.art-mesh-source.positions",
-                                                                value.source()),
+                                                        handles()
+                                                                .artMeshSourcePositions()
+                                                                .invoke(value.source()),
                                                         "Editor ArtMesh source positions")
                                                 .length
                                         > 0
                                 && ints(
-                                                        resolver.invoke(
-                                                                "cubism.editor-model.art-mesh-source.indices",
-                                                                value.source()),
+                                                        handles()
+                                                                .artMeshSourceIndices()
+                                                                .invoke(value.source()),
                                                         "Editor ArtMesh indices")
                                                 .length
                                         > 0));
@@ -568,16 +579,16 @@ final class EditorObjectWriteAccess {
                 },
                 () -> !updated[0]
                         || (floats(
-                                                        resolver.invoke(
-                                                                "cubism.editor-model.art-mesh-source.positions",
-                                                                value.source()),
+                                                        handles()
+                                                                .artMeshSourcePositions()
+                                                                .invoke(value.source()),
                                                         "Editor ArtMesh source positions")
                                                 .length
                                         > 0
                                 && ints(
-                                                        resolver.invoke(
-                                                                "cubism.editor-model.art-mesh-source.indices",
-                                                                value.source()),
+                                                        handles()
+                                                                .artMeshSourceIndices()
+                                                                .invoke(value.source()),
                                                         "Editor ArtMesh indices")
                                                 .length
                                         > 0));
@@ -596,20 +607,15 @@ final class EditorObjectWriteAccess {
         }
         final Object form = core.artMeshForm(value.instance());
         final float[] originalSourcePositions = floats(
-                        resolver.invoke("cubism.editor-model.art-mesh-source.positions", value.source()),
-                        "Editor ArtMesh source positions")
+                        handles().artMeshSourcePositions().invoke(value.source()), "Editor ArtMesh source positions")
                 .clone();
-        final float[] originalUvs = floats(
-                        resolver.invoke("cubism.editor-model.art-mesh-source.uvs", value.source()),
-                        "Editor ArtMesh UVs")
+        final float[] originalUvs = floats(handles().artMeshSourceUvs().invoke(value.source()), "Editor ArtMesh UVs")
                 .clone();
         final int[] originalIndices = ints(
-                        resolver.invoke("cubism.editor-model.art-mesh-source.indices", value.source()),
-                        "Editor ArtMesh indices")
+                        handles().artMeshSourceIndices().invoke(value.source()), "Editor ArtMesh indices")
                 .clone();
         final float[] originalFormPositions = floats(
-                        resolver.invoke("cubism.editor-model.art-mesh-form.positions", form),
-                        "Editor ArtMesh form positions")
+                        handles().artMeshFormPositions().invoke(form), "Editor ArtMesh form positions")
                 .clone();
         write(
                 Kind.ART_MESH,
@@ -622,88 +628,72 @@ final class EditorObjectWriteAccess {
                         return;
                     }
                     try {
-                        resolver.invoke(
-                                "cubism.editor-model.art-mesh-source.set-positions",
-                                value.source(),
-                                quad.positions().clone());
-                        resolver.invoke(
-                                "cubism.editor-model.art-mesh-source.set-uvs",
-                                value.source(),
-                                quad.uvs().clone());
-                        resolver.invoke(
-                                "cubism.editor-model.art-mesh-source.set-indices",
-                                value.source(),
-                                quad.indices().clone());
-                        resolver.invoke(
-                                "cubism.editor-model.art-mesh-form.set-positions",
-                                form,
-                                quad.positions().clone());
+                        handles()
+                                .artMeshSourceSetPositions()
+                                .invoke(value.source(), quad.positions().clone());
+                        handles()
+                                .artMeshSourceSetUvs()
+                                .invoke(value.source(), quad.uvs().clone());
+                        handles()
+                                .artMeshSourceSetIndices()
+                                .invoke(value.source(), quad.indices().clone());
+                        handles()
+                                .artMeshFormSetPositions()
+                                .invoke(form, quad.positions().clone());
                     } catch (RuntimeException failure) {
                         compensate(
                                 "ArtMesh reset",
                                 failure,
                                 () -> {
-                                    resolver.invoke(
-                                            "cubism.editor-model.art-mesh-source.set-positions",
-                                            value.source(),
-                                            originalSourcePositions.clone());
-                                    resolver.invoke(
-                                            "cubism.editor-model.art-mesh-source.set-uvs",
-                                            value.source(),
-                                            originalUvs.clone());
-                                    resolver.invoke(
-                                            "cubism.editor-model.art-mesh-source.set-indices",
-                                            value.source(),
-                                            originalIndices.clone());
-                                    resolver.invoke(
-                                            "cubism.editor-model.art-mesh-form.set-positions",
-                                            form,
-                                            originalFormPositions.clone());
+                                    handles()
+                                            .artMeshSourceSetPositions()
+                                            .invoke(value.source(), originalSourcePositions.clone());
+                                    handles().artMeshSourceSetUvs().invoke(value.source(), originalUvs.clone());
+                                    handles().artMeshSourceSetIndices().invoke(value.source(), originalIndices.clone());
+                                    handles().artMeshFormSetPositions().invoke(form, originalFormPositions.clone());
                                 },
                                 () -> java.util.Arrays.equals(
                                                 originalSourcePositions,
                                                 floats(
-                                                        resolver.invoke(
-                                                                "cubism.editor-model.art-mesh-source.positions",
-                                                                value.source()),
+                                                        handles()
+                                                                .artMeshSourcePositions()
+                                                                .invoke(value.source()),
                                                         "Editor ArtMesh source positions"))
                                         && java.util.Arrays.equals(
                                                 originalUvs,
                                                 floats(
-                                                        resolver.invoke(
-                                                                "cubism.editor-model.art-mesh-source.uvs",
-                                                                value.source()),
+                                                        handles()
+                                                                .artMeshSourceUvs()
+                                                                .invoke(value.source()),
                                                         "Editor ArtMesh UVs"))
                                         && java.util.Arrays.equals(
                                                 originalIndices,
                                                 ints(
-                                                        resolver.invoke(
-                                                                "cubism.editor-model.art-mesh-source.indices",
-                                                                value.source()),
+                                                        handles()
+                                                                .artMeshSourceIndices()
+                                                                .invoke(value.source()),
                                                         "Editor ArtMesh indices"))
                                         && java.util.Arrays.equals(
                                                 originalFormPositions,
                                                 floats(
-                                                        resolver.invoke(
-                                                                "cubism.editor-model.art-mesh-form.positions", form),
+                                                        handles()
+                                                                .artMeshFormPositions()
+                                                                .invoke(form),
                                                         "Editor ArtMesh form positions")));
                     }
                 },
                 () -> java.util.Arrays.equals(
                                 quad.positions(),
                                 floats(
-                                        resolver.invoke(
-                                                "cubism.editor-model.art-mesh-source.positions", value.source()),
+                                        handles().artMeshSourcePositions().invoke(value.source()),
                                         "Editor ArtMesh source positions"))
                         && java.util.Arrays.equals(
                                 quad.uvs(),
-                                floats(
-                                        resolver.invoke("cubism.editor-model.art-mesh-source.uvs", value.source()),
-                                        "Editor ArtMesh UVs"))
+                                floats(handles().artMeshSourceUvs().invoke(value.source()), "Editor ArtMesh UVs"))
                         && java.util.Arrays.equals(
                                 quad.indices(),
                                 ints(
-                                        resolver.invoke("cubism.editor-model.art-mesh-source.indices", value.source()),
+                                        handles().artMeshSourceIndices().invoke(value.source()),
                                         "Editor ArtMesh indices")));
         return true;
     }
@@ -720,15 +710,13 @@ final class EditorObjectWriteAccess {
         requireWriteAuthorized(Kind.WARP);
         if (grid.equals(core.warpGrid(value.source(), value.instance()))) return;
         final Object form = core.deformerForm(value.instance());
-        final int originalRows = integer(
-                resolver.invoke("cubism.editor-model.warp-source.row", value.source()), "Editor Warp row count");
-        final int originalColumns = integer(
-                resolver.invoke("cubism.editor-model.warp-source.col", value.source()), "Editor Warp column count");
-        final boolean originalQuad = flag(
-                resolver.invoke("cubism.editor-model.warp-source.quad-transform", value.source()),
-                "Editor Warp quad-transform flag");
+        final int originalRows = integer(handles().warpSourceRow().invoke(value.source()), "Editor Warp row count");
+        final int originalColumns =
+                integer(handles().warpSourceCol().invoke(value.source()), "Editor Warp column count");
+        final boolean originalQuad =
+                flag(handles().warpSourceQuadTransform().invoke(value.source()), "Editor Warp quad-transform flag");
         final float[] originalPositions = floats(
-                        resolver.invoke("cubism.editor-model.warp-form.positions", form), "Editor Warp control points")
+                        handles().warpFormPositions().invoke(form), "Editor Warp control points")
                 .clone();
         final float[] positions = flattenArray(grid.controlPoints());
         final boolean resizing = grid.rows() != originalRows || grid.columns() != originalColumns;
@@ -740,25 +728,15 @@ final class EditorObjectWriteAccess {
                         "cubism.editor-history.read",
                         EditorHistoryReadSelectorContract.REQUIRED_ALIASES)) {
             final Runnable apply = () -> {
-                resolver.invoke(
-                        "cubism.editor-model.warp-source.set-row", value.source(), Integer.valueOf(grid.rows()));
-                resolver.invoke(
-                        "cubism.editor-model.warp-source.set-col", value.source(), Integer.valueOf(grid.columns()));
-                resolver.invoke(
-                        "cubism.editor-model.warp-source.set-quad-transform",
-                        value.source(),
-                        Boolean.valueOf(grid.quadTransform()));
+                handles().warpSourceSetRow().invoke(value.source(), Integer.valueOf(grid.rows()));
+                handles().warpSourceSetCol().invoke(value.source(), Integer.valueOf(grid.columns()));
+                handles().warpSourceSetQuadTransform().invoke(value.source(), Boolean.valueOf(grid.quadTransform()));
                 applyWarpFormResizes(value.source(), formResizes, true);
             };
             final Runnable restore = () -> {
-                resolver.invoke(
-                        "cubism.editor-model.warp-source.set-row", value.source(), Integer.valueOf(originalRows));
-                resolver.invoke(
-                        "cubism.editor-model.warp-source.set-col", value.source(), Integer.valueOf(originalColumns));
-                resolver.invoke(
-                        "cubism.editor-model.warp-source.set-quad-transform",
-                        value.source(),
-                        Boolean.valueOf(originalQuad));
+                handles().warpSourceSetRow().invoke(value.source(), Integer.valueOf(originalRows));
+                handles().warpSourceSetCol().invoke(value.source(), Integer.valueOf(originalColumns));
+                handles().warpSourceSetQuadTransform().invoke(value.source(), Boolean.valueOf(originalQuad));
                 applyWarpFormResizes(value.source(), formResizes, false);
             };
             writeWarpGrid(
@@ -780,36 +758,24 @@ final class EditorObjectWriteAccess {
                 "Replace Warp grid",
                 () -> {
                     try {
-                        resolver.invoke(
-                                "cubism.editor-model.warp-source.set-row",
-                                value.source(),
-                                Integer.valueOf(grid.rows()));
-                        resolver.invoke(
-                                "cubism.editor-model.warp-source.set-col",
-                                value.source(),
-                                Integer.valueOf(grid.columns()));
-                        resolver.invoke(
-                                "cubism.editor-model.warp-source.set-quad-transform",
-                                value.source(),
-                                Boolean.valueOf(grid.quadTransform()));
+                        handles().warpSourceSetRow().invoke(value.source(), Integer.valueOf(grid.rows()));
+                        handles().warpSourceSetCol().invoke(value.source(), Integer.valueOf(grid.columns()));
+                        handles()
+                                .warpSourceSetQuadTransform()
+                                .invoke(value.source(), Boolean.valueOf(grid.quadTransform()));
                         applyWarpFormResizes(value.source(), formResizes, true);
                     } catch (RuntimeException failure) {
                         compensate(
                                 "Warp grid",
                                 failure,
                                 () -> {
-                                    resolver.invoke(
-                                            "cubism.editor-model.warp-source.set-row",
-                                            value.source(),
-                                            Integer.valueOf(originalRows));
-                                    resolver.invoke(
-                                            "cubism.editor-model.warp-source.set-col",
-                                            value.source(),
-                                            Integer.valueOf(originalColumns));
-                                    resolver.invoke(
-                                            "cubism.editor-model.warp-source.set-quad-transform",
-                                            value.source(),
-                                            Boolean.valueOf(originalQuad));
+                                    handles().warpSourceSetRow().invoke(value.source(), Integer.valueOf(originalRows));
+                                    handles()
+                                            .warpSourceSetCol()
+                                            .invoke(value.source(), Integer.valueOf(originalColumns));
+                                    handles()
+                                            .warpSourceSetQuadTransform()
+                                            .invoke(value.source(), Boolean.valueOf(originalQuad));
                                     applyWarpFormResizes(value.source(), formResizes, false);
                                 },
                                 () -> matchesWarpGrid(
@@ -848,8 +814,7 @@ final class EditorObjectWriteAccess {
         final List<WarpFormResize> resizes = new ArrayList<>(storedForms.size() + 1);
         boolean activeIncluded = false;
         for (Object stored : storedForms) {
-            final float[] oldPos = floats(
-                            resolver.invoke("cubism.editor-model.warp-form.positions", stored), "Warp stored positions")
+            final float[] oldPos = floats(handles().warpFormPositions().invoke(stored), "Warp stored positions")
                     .clone();
             if (oldPos.length != expectedOldLength) {
                 throw new IllegalStateException("Stored Warp keyform length does not match source grid dimensions");
@@ -871,7 +836,7 @@ final class EditorObjectWriteAccess {
 
     private List<Object> readStoredWarpForms(final Object source) {
         try {
-            final Object raw = resolver.invoke("cubism.editor-model.warp-source.keyforms", source);
+            final Object raw = handles().warpSourceKeyforms().invoke(source);
             if (!(raw instanceof List<?> list) || list.isEmpty()) {
                 return List.of();
             }
@@ -898,15 +863,15 @@ final class EditorObjectWriteAccess {
     private void applyWarpFormResizes(final Object source, final List<WarpFormResize> resizes, final boolean useNext) {
         for (WarpFormResize entry : resizes) {
             final float[] target = useNext ? entry.nextPositions() : entry.originalPositions();
-            resolver.invoke("cubism.editor-model.warp-form.set-positions", entry.form(), target.clone());
+            handles().warpFormSetPositions().invoke(entry.form(), target.clone());
             try {
-                resolver.invoke("cubism.editor-model.form.set-updated", entry.form());
+                handles().formSetUpdated().invoke(entry.form());
             } catch (RuntimeException ignored) {
                 // Optional refresh selector in minimal fixtures.
             }
         }
         try {
-            resolver.invoke("cubism.editor-model.deformer-source.set-updated-flag", source);
+            handles().deformerSourceSetUpdatedFlag().invoke(source);
         } catch (RuntimeException ignored) {
             // Optional refresh selector in minimal fixtures.
         }
@@ -949,14 +914,11 @@ final class EditorObjectWriteAccess {
             final boolean quad,
             final List<WarpFormResize> resizes,
             final boolean useNext) {
-        if (rows != integer(resolver.invoke("cubism.editor-model.warp-source.row", source), "Editor Warp row count")
-                || columns
-                        != integer(
-                                resolver.invoke("cubism.editor-model.warp-source.col", source),
-                                "Editor Warp column count")
+        if (rows != integer(handles().warpSourceRow().invoke(source), "Editor Warp row count")
+                || columns != integer(handles().warpSourceCol().invoke(source), "Editor Warp column count")
                 || quad
                         != flag(
-                                resolver.invoke("cubism.editor-model.warp-source.quad-transform", source),
+                                handles().warpSourceQuadTransform().invoke(source),
                                 "Editor Warp quad-transform flag")) {
             return false;
         }
@@ -964,9 +926,7 @@ final class EditorObjectWriteAccess {
             final float[] expected = useNext ? entry.nextPositions() : entry.originalPositions();
             if (!java.util.Arrays.equals(
                     expected,
-                    floats(
-                            resolver.invoke("cubism.editor-model.warp-form.positions", entry.form()),
-                            "Editor Warp control points"))) {
+                    floats(handles().warpFormPositions().invoke(entry.form()), "Editor Warp control points"))) {
                 return false;
             }
         }
@@ -1029,9 +989,9 @@ final class EditorObjectWriteAccess {
                         Optional.empty())),
                 Optional.empty(),
                 Optional.of("history.capture.warp-grid-summary"));
-        final Object app = resolver.invokeStatic("cubism.editor-model.app-controller.instance");
+        final Object app = handles().appControllerInstance().invokeStatic();
         final Runnable update = () -> {
-            resolver.invoke("cubism.editor-model.model-source.update-instances", modelSource);
+            handles().modelSourceUpdateInstances().invoke(modelSource);
             refresh(app, Kind.WARP, false);
         };
         authoringCoordinator.mutate(
@@ -1045,12 +1005,12 @@ final class EditorObjectWriteAccess {
                             if (extension.isPresent()) {
                                 undo = resolver.construct(EXTENSION_UNDO, transactionLabel, extension.get(), null);
                             } else {
-                                final Object handler = resolver.invoke(
-                                        "cubism.editor-model.parameter-controllable-source.handler", source);
-                                undo = resolver.invoke(undoAlias(UndoKind.ALL_EDIT), handler, transactionLabel);
+                                final Object handler = handles()
+                                        .parameterControllableSourceHandler()
+                                        .invoke(source);
+                                undo = handles().undoSite(UndoKind.ALL_EDIT).invoke(handler, transactionLabel);
                             }
-                            if (!Boolean.TRUE.equals(
-                                    resolver.invoke("cubism.editor-model.undo.add", edit, undo, Boolean.TRUE))) {
+                            if (!Boolean.TRUE.equals(handles().undoAdd().invoke(edit, undo, Boolean.TRUE))) {
                                 throw new IllegalStateException("Warp grid Undo admission failed");
                             }
                             final Object listener = resolver.createFunctionalProxy(
@@ -1058,7 +1018,7 @@ final class EditorObjectWriteAccess {
                                         update.run();
                                         return null;
                                     });
-                            resolver.invoke("cubism.editor-model.undo.add-listener", undo, listener);
+                            handles().undoAddListener().invoke(undo, listener);
                         },
                         () -> {
                             mutation.run();
@@ -1143,9 +1103,9 @@ final class EditorObjectWriteAccess {
                         Optional.empty())),
                 Optional.empty(),
                 Optional.of("history.capture.rotation-form-summary"));
-        final Object app = resolver.invokeStatic("cubism.editor-model.app-controller.instance");
+        final Object app = handles().appControllerInstance().invokeStatic();
         final Runnable update = () -> {
-            resolver.invoke("cubism.editor-model.model-source.update-instances", modelSource);
+            handles().modelSourceUpdateInstances().invoke(modelSource);
             refresh(app, Kind.ROTATION, false);
         };
         authoringCoordinator.mutate(
@@ -1155,12 +1115,12 @@ final class EditorObjectWriteAccess {
                         binding.modelIdentity() + ":rotation:" + core.objectId(source),
                         label,
                         (edit, transactionLabel) -> {
-                            final Object handler = resolver.invoke(
-                                    "cubism.editor-model.parameter-controllable-source.handler", source);
+                            final Object handler = handles()
+                                    .parameterControllableSourceHandler()
+                                    .invoke(source);
                             final Object undo =
-                                    resolver.invoke(undoAlias(UndoKind.ALL_EDIT), handler, transactionLabel);
-                            if (!Boolean.TRUE.equals(
-                                    resolver.invoke("cubism.editor-model.undo.add", edit, undo, Boolean.TRUE))) {
+                                    handles().undoSite(UndoKind.ALL_EDIT).invoke(handler, transactionLabel);
+                            if (!Boolean.TRUE.equals(handles().undoAdd().invoke(edit, undo, Boolean.TRUE))) {
                                 throw new IllegalStateException("Rotation form Undo admission failed");
                             }
                             final Object listener = resolver.createFunctionalProxy(
@@ -1168,7 +1128,7 @@ final class EditorObjectWriteAccess {
                                         update.run();
                                         return null;
                                     });
-                            resolver.invoke("cubism.editor-model.undo.add-listener", undo, listener);
+                            handles().undoAddListener().invoke(undo, listener);
                         },
                         () -> {
                             mutation.run();
@@ -1185,12 +1145,12 @@ final class EditorObjectWriteAccess {
     }
 
     private void setRotationForm(final Object current, final RotationDeformerForm form) {
-        resolver.invoke("cubism.editor-model.rotation-form.set-angle", current, Float.valueOf(form.angle()));
-        resolver.invoke("cubism.editor-model.rotation-form.set-origin-x", current, Float.valueOf(form.originX()));
-        resolver.invoke("cubism.editor-model.rotation-form.set-origin-y", current, Float.valueOf(form.originY()));
-        resolver.invoke("cubism.editor-model.rotation-form.set-scale", current, Float.valueOf(form.scale()));
-        resolver.invoke("cubism.editor-model.rotation-form.set-reflect-x", current, Boolean.valueOf(form.reflectedX()));
-        resolver.invoke("cubism.editor-model.rotation-form.set-reflect-y", current, Boolean.valueOf(form.reflectedY()));
+        handles().rotationFormSetAngle().invoke(current, Float.valueOf(form.angle()));
+        handles().rotationFormSetOriginX().invoke(current, Float.valueOf(form.originX()));
+        handles().rotationFormSetOriginY().invoke(current, Float.valueOf(form.originY()));
+        handles().rotationFormSetScale().invoke(current, Float.valueOf(form.scale()));
+        handles().rotationFormSetReflectX().invoke(current, Boolean.valueOf(form.reflectedX()));
+        handles().rotationFormSetReflectY().invoke(current, Boolean.valueOf(form.reflectedY()));
     }
 
     private static void compensate(
@@ -1309,9 +1269,9 @@ final class EditorObjectWriteAccess {
                                 Optional.empty())),
                         Optional.empty(),
                         Optional.of("history.capture.before-unavailable")));
-        final Object app = resolver.invokeStatic("cubism.editor-model.app-controller.instance");
+        final Object app = handles().appControllerInstance().invokeStatic();
         final Runnable update = () -> {
-            resolver.invoke("cubism.editor-model.model-source.update-instances", modelSource);
+            handles().modelSourceUpdateInstances().invoke(modelSource);
             refresh(app, Kind.ART_MESH, undoKind != UndoKind.ALL_EDIT);
         };
         // Stored batches support immediate source readback. Instance evaluation stays
@@ -1339,11 +1299,12 @@ final class EditorObjectWriteAccess {
                                 binding.modelIdentity() + ":artmesh:" + core.objectId(objectSource),
                                 label,
                                 (edit, transactionLabel) -> {
-                                    final Object handler = resolver.invoke(
-                                            "cubism.editor-model.parameter-controllable-source.handler", objectSource);
-                                    final Object undo = resolver.invoke(undoAlias(undoKind), handler, transactionLabel);
-                                    if (!Boolean.TRUE.equals(resolver.invoke(
-                                            "cubism.editor-model.undo.add", edit, undo, Boolean.TRUE))) {
+                                    final Object handler = handles()
+                                            .parameterControllableSourceHandler()
+                                            .invoke(objectSource);
+                                    final Object undo =
+                                            handles().undoSite(undoKind).invoke(handler, transactionLabel);
+                                    if (!Boolean.TRUE.equals(handles().undoAdd().invoke(edit, undo, Boolean.TRUE))) {
                                         throw new IllegalStateException("Artmesh Undo admission failed");
                                     }
                                     final Object listener = resolver.createFunctionalProxy(
@@ -1351,7 +1312,7 @@ final class EditorObjectWriteAccess {
                                                 update.run();
                                                 return null;
                                             });
-                                    resolver.invoke("cubism.editor-model.undo.add-listener", undo, listener);
+                                    handles().undoAddListener().invoke(undo, listener);
                                 },
                                 () -> {
                                     mutation.run();
@@ -1359,9 +1320,9 @@ final class EditorObjectWriteAccess {
                                         authoringCoordinator.evaluateStoredSource(
                                                 binding,
                                                 modelSource,
-                                                () -> resolver.invoke(
-                                                        "cubism.editor-model.model-source.update-instances",
-                                                        modelSource));
+                                                () -> handles()
+                                                        .modelSourceUpdateInstances()
+                                                        .invoke(modelSource));
                                     else update.run();
                                 },
                                 applied,
@@ -1425,9 +1386,9 @@ final class EditorObjectWriteAccess {
                         Optional.empty())),
                 Optional.empty(),
                 Optional.empty());
-        final Object app = resolver.invokeStatic("cubism.editor-model.app-controller.instance");
+        final Object app = handles().appControllerInstance().invokeStatic();
         final Runnable update = () -> {
-            resolver.invoke("cubism.editor-model.model-source.update-instances", modelSource);
+            handles().modelSourceUpdateInstances().invoke(modelSource);
             refresh(app, Kind.ART_MESH, undoKind != UndoKind.ALL_EDIT);
         };
         final boolean deferPanels = "keyformValuesBatch".equals(property)
@@ -1449,11 +1410,11 @@ final class EditorObjectWriteAccess {
                         binding.modelIdentity() + ":artpath:" + core.objectId(objectSource),
                         label,
                         (edit, transactionLabel) -> {
-                            final Object handler = resolver.invoke(
-                                    "cubism.editor-model.parameter-controllable-source.handler", objectSource);
-                            final Object undo = resolver.invoke(undoAlias(undoKind), handler, transactionLabel);
-                            if (!Boolean.TRUE.equals(
-                                    resolver.invoke("cubism.editor-model.undo.add", edit, undo, Boolean.TRUE))) {
+                            final Object handler = handles()
+                                    .parameterControllableSourceHandler()
+                                    .invoke(objectSource);
+                            final Object undo = handles().undoSite(undoKind).invoke(handler, transactionLabel);
+                            if (!Boolean.TRUE.equals(handles().undoAdd().invoke(edit, undo, Boolean.TRUE))) {
                                 throw new IllegalStateException("ArtPath Undo admission failed");
                             }
                             final Object listener = resolver.createFunctionalProxy(
@@ -1461,7 +1422,7 @@ final class EditorObjectWriteAccess {
                                         update.run();
                                         return null;
                                     });
-                            resolver.invoke("cubism.editor-model.undo.add-listener", undo, listener);
+                            handles().undoAddListener().invoke(undo, listener);
                         },
                         () -> {
                             mutation.run();
@@ -1469,8 +1430,9 @@ final class EditorObjectWriteAccess {
                                 authoringCoordinator.evaluateStoredSource(
                                         binding,
                                         modelSource,
-                                        () -> resolver.invoke(
-                                                "cubism.editor-model.model-source.update-instances", modelSource));
+                                        () -> handles()
+                                                .modelSourceUpdateInstances()
+                                                .invoke(modelSource));
                             else update.run();
                         },
                         applied,
@@ -1519,9 +1481,9 @@ final class EditorObjectWriteAccess {
                         Optional.empty())),
                 Optional.empty(),
                 Optional.empty());
-        final Object app = resolver.invokeStatic("cubism.editor-model.app-controller.instance");
+        final Object app = handles().appControllerInstance().invokeStatic();
         final Runnable update = () -> {
-            resolver.invoke("cubism.editor-model.model-source.update-instances", modelSource);
+            handles().modelSourceUpdateInstances().invoke(modelSource);
             refresh(app, Kind.ART_MESH, undoKind != UndoKind.ALL_EDIT);
         };
         final boolean deferPanels = "keyformValuesBatch".equals(property)
@@ -1539,11 +1501,11 @@ final class EditorObjectWriteAccess {
                         binding.modelIdentity() + ":glue:" + core.objectId(objectSource),
                         label,
                         (edit, transactionLabel) -> {
-                            final Object handler = resolver.invoke(
-                                    "cubism.editor-model.parameter-controllable-source.handler", objectSource);
-                            final Object undo = resolver.invoke(undoAlias(undoKind), handler, transactionLabel);
-                            if (!Boolean.TRUE.equals(
-                                    resolver.invoke("cubism.editor-model.undo.add", edit, undo, Boolean.TRUE))) {
+                            final Object handler = handles()
+                                    .parameterControllableSourceHandler()
+                                    .invoke(objectSource);
+                            final Object undo = handles().undoSite(undoKind).invoke(handler, transactionLabel);
+                            if (!Boolean.TRUE.equals(handles().undoAdd().invoke(edit, undo, Boolean.TRUE))) {
                                 throw new IllegalStateException("Glue Undo admission failed");
                             }
                             final Object listener = resolver.createFunctionalProxy(
@@ -1551,7 +1513,7 @@ final class EditorObjectWriteAccess {
                                         update.run();
                                         return null;
                                     });
-                            resolver.invoke("cubism.editor-model.undo.add-listener", undo, listener);
+                            handles().undoAddListener().invoke(undo, listener);
                         },
                         () -> {
                             mutation.run();
@@ -1559,8 +1521,9 @@ final class EditorObjectWriteAccess {
                                 authoringCoordinator.evaluateStoredSource(
                                         binding,
                                         modelSource,
-                                        () -> resolver.invoke(
-                                                "cubism.editor-model.model-source.update-instances", modelSource));
+                                        () -> handles()
+                                                .modelSourceUpdateInstances()
+                                                .invoke(modelSource));
                             else update.run();
                         },
                         applied,
@@ -1601,9 +1564,9 @@ final class EditorObjectWriteAccess {
                         Optional.empty())),
                 Optional.empty(),
                 Optional.of("history.capture.warp-keyforms-summary"));
-        final Object app = resolver.invokeStatic("cubism.editor-model.app-controller.instance");
+        final Object app = handles().appControllerInstance().invokeStatic();
         final Runnable update = () -> {
-            resolver.invoke("cubism.editor-model.model-source.update-instances", modelSource);
+            handles().modelSourceUpdateInstances().invoke(modelSource);
             refresh(app, Kind.WARP, true);
         };
         authoringCoordinator.mutate(
@@ -1613,21 +1576,20 @@ final class EditorObjectWriteAccess {
                         binding.modelIdentity() + ":warp:" + core.objectId(objectSource),
                         label,
                         (edit, transactionLabel) -> {
-                            final Object handler = resolver.invoke(
-                                    "cubism.editor-model.parameter-controllable-source.handler", objectSource);
-                            final Object undo = resolver.invoke(
-                                    "cubism.editor-model.parameter-controllable-handler.create-undo-for-keyform-edit",
-                                    handler,
-                                    transactionLabel);
-                            if (!Boolean.TRUE.equals(
-                                    resolver.invoke("cubism.editor-model.undo.add", edit, undo, Boolean.TRUE)))
+                            final Object handler = handles()
+                                    .parameterControllableSourceHandler()
+                                    .invoke(objectSource);
+                            final Object undo = handles()
+                                    .parameterControllableHandlerCreateUndoForKeyformEdit()
+                                    .invoke(handler, transactionLabel);
+                            if (!Boolean.TRUE.equals(handles().undoAdd().invoke(edit, undo, Boolean.TRUE)))
                                 throw new IllegalStateException("Warp Undo admission failed");
                             final Object listener = resolver.createFunctionalProxy(
                                     "cubism.editor-model.undo-listener.class", ignored -> {
                                         update.run();
                                         return null;
                                     });
-                            resolver.invoke("cubism.editor-model.undo.add-listener", undo, listener);
+                            handles().undoAddListener().invoke(undo, listener);
                         },
                         () -> {
                             mutation.run();
@@ -1682,9 +1644,9 @@ final class EditorObjectWriteAccess {
                         Optional.empty())),
                 Optional.empty(),
                 Optional.of("history.capture.rotation-keyforms-summary"));
-        final Object app = resolver.invokeStatic("cubism.editor-model.app-controller.instance");
+        final Object app = handles().appControllerInstance().invokeStatic();
         final Runnable update = () -> {
-            resolver.invoke("cubism.editor-model.model-source.update-instances", modelSource);
+            handles().modelSourceUpdateInstances().invoke(modelSource);
             refresh(app, Kind.ROTATION, true);
         };
         authoringCoordinator.mutate(
@@ -1694,21 +1656,20 @@ final class EditorObjectWriteAccess {
                         binding.modelIdentity() + ":rotation:" + core.objectId(objectSource),
                         label,
                         (edit, transactionLabel) -> {
-                            final Object handler = resolver.invoke(
-                                    "cubism.editor-model.parameter-controllable-source.handler", objectSource);
-                            final Object undo = resolver.invoke(
-                                    "cubism.editor-model.parameter-controllable-handler.create-undo-for-keyform-edit",
-                                    handler,
-                                    transactionLabel);
-                            if (!Boolean.TRUE.equals(
-                                    resolver.invoke("cubism.editor-model.undo.add", edit, undo, Boolean.TRUE)))
+                            final Object handler = handles()
+                                    .parameterControllableSourceHandler()
+                                    .invoke(objectSource);
+                            final Object undo = handles()
+                                    .parameterControllableHandlerCreateUndoForKeyformEdit()
+                                    .invoke(handler, transactionLabel);
+                            if (!Boolean.TRUE.equals(handles().undoAdd().invoke(edit, undo, Boolean.TRUE)))
                                 throw new IllegalStateException("Rotation Undo admission failed");
                             final Object listener = resolver.createFunctionalProxy(
                                     "cubism.editor-model.undo-listener.class", ignored -> {
                                         update.run();
                                         return null;
                                     });
-                            resolver.invoke("cubism.editor-model.undo.add-listener", undo, listener);
+                            handles().undoAddListener().invoke(undo, listener);
                         },
                         () -> {
                             mutation.run();
@@ -1736,8 +1697,8 @@ final class EditorObjectWriteAccess {
             final boolean inspectorRefresh) {
         EditorHostThread.requireHostThread("Cubism object write");
         core.invalidateReadSnapshot();
-        final Object app = resolver.invokeStatic("cubism.editor-model.app-controller.instance");
-        final Object document = resolver.invoke("cubism.editor-model.app-controller.current-document", app);
+        final Object app = handles().appControllerInstance().invokeStatic();
+        final Object document = handles().appControllerCurrentDocument().invoke(app);
         final String sourceId = core.objectId(undoObjectSources.get(0));
         final long trace = EditorObjectValidationTrace.begin(kind.label, action, sourceId, document, modelSource);
         final EnumSet<EditorRefreshRequirement> refreshRequirements = EnumSet.of(
@@ -1759,16 +1720,15 @@ final class EditorObjectWriteAccess {
                     .admit((edit, transactionLabel) -> {
                         Object objectUndo = null;
                         for (Object undoObjectSource : undoObjectSources) {
-                            final Object handler = resolver.invoke(
-                                    "cubism.editor-model.parameter-controllable-source.handler", undoObjectSource);
-                            if (!resolver.isInstance(
-                                    "cubism.editor-model.parameter-controllable-handler.class", handler)) {
+                            final Object handler = handles()
+                                    .parameterControllableSourceHandler()
+                                    .invoke(undoObjectSource);
+                            if (!handles().parameterControllableHandlerClass().isInstance(handler)) {
                                 throw unavailable("Editor object Undo handler is unavailable.");
                             }
-                            objectUndo = resolver.invoke(undoAlias(undoKind), handler, action);
+                            objectUndo = handles().undoSite(undoKind).invoke(handler, action);
                             EditorAuthoringWrite.requireUndoAccepted(
-                                    resolver.invoke("cubism.editor-model.undo.add", edit, objectUndo, Boolean.TRUE),
-                                    "Editor object");
+                                    handles().undoAdd().invoke(edit, objectUndo, Boolean.TRUE), "Editor object");
                             EditorObjectValidationTrace.event(
                                     trace,
                                     "undo-admitted",
@@ -1782,13 +1742,13 @@ final class EditorObjectWriteAccess {
                         final Object observed = objectUndo;
                         final Object listener =
                                 resolver.createFunctionalProxy("cubism.editor-model.undo-listener.class", ignored -> {
-                                    resolver.invoke("cubism.editor-model.model-source.update-instances", modelSource);
+                                    handles().modelSourceUpdateInstances().invoke(modelSource);
                                     refresh(app, kind, inspectorRefresh);
                                     return null;
                                 });
                         // The refresh listener rides the last admitted snapshot; the whole edit session
                         // undoes as one step.
-                        resolver.invoke("cubism.editor-model.undo.add-listener", observed, listener);
+                        handles().undoAddListener().invoke(observed, listener);
                     })
                     .mutate(() -> {
                         mutation.run();
@@ -1824,30 +1784,20 @@ final class EditorObjectWriteAccess {
         }
     }
 
-    private static String undoAlias(final UndoKind kind) {
-        return switch (kind) {
-            case ALL_EDIT -> "cubism.editor-model.parameter-controllable-handler.create-undo-for-all-edit";
-            case BASIC_SETTING -> "cubism.editor-model.parameter-controllable-handler.create-undo-for-basic-setting";
-            case KEYFORM_EDIT -> "cubism.editor-model.parameter-controllable-handler.create-undo-for-keyform-edit";
-        };
-    }
-
     private void refresh(final Object app, final Kind kind) {
         refresh(app, kind, false);
     }
 
     void refresh(final Object app, final Kind kind, final boolean inspector) {
-        final Object completePack = resolver.invoke("cubism.editor-model.app-controller.complete-pack", app);
-        resolver.invoke(
-                kind == Kind.ART_MESH
-                        ? "cubism.editor-model.complete-pack.update-part-palette"
-                        : "cubism.editor-model.complete-pack.update-deformer-palette",
-                completePack,
-                Boolean.TRUE);
+        final Object completePack = handles().appControllerCompletePack().invoke(app);
+        (kind == Kind.ART_MESH
+                        ? handles().completePackUpdatePartPalette()
+                        : handles().completePackUpdateDeformerPalette())
+                .invoke(completePack, Boolean.TRUE);
         if (inspector) {
-            resolver.invoke("cubism.editor-model.complete-pack.update-deformer-palette", completePack, Boolean.TRUE);
+            handles().completePackUpdateDeformerPalette().invoke(completePack, Boolean.TRUE);
         }
-        resolver.invoke("cubism.editor-model.complete-pack.repaint-canvas", completePack, Boolean.TRUE);
+        handles().completePackRepaintCanvas().invoke(completePack, Boolean.TRUE);
     }
 
     void setSourceFlag(
@@ -1867,12 +1817,13 @@ final class EditorObjectWriteAccess {
         }
         requireWriteAuthorized(kind);
         if (core.sourceFlag(readAlias, objectSource, action) == value) return;
+        final VerifiedMethodCallSite writeSite = handles().sourceFlagWriteSite(writeAlias);
         write(
                 kind,
                 modelSource,
                 objectSource,
                 action,
-                () -> resolver.invoke(writeAlias, objectSource, Boolean.valueOf(value)),
+                () -> writeSite.invoke(objectSource, Boolean.valueOf(value)),
                 () -> core.sourceFlag(readAlias, objectSource, action) == value);
     }
 
@@ -1894,7 +1845,9 @@ final class EditorObjectWriteAccess {
         }
         if (!Float.isFinite(value)) throw new IllegalArgumentException("opacity must be finite");
         requireWriteAuthorized(kind);
-        final float original = number(resolver.invoke(readAlias, form), action);
+        final VerifiedMethodCallSite readSite = handles().opacitySite(readAlias);
+        final VerifiedMethodCallSite writeSite = handles().opacitySite(writeAlias);
+        final float original = number(readSite.invoke(form), action);
         if (Float.compare(original, value) == 0) return;
         if (kind == Kind.ART_MESH) {
             writeArtMeshProperty(
@@ -1904,18 +1857,18 @@ final class EditorObjectWriteAccess {
                     form,
                     OPACITY_PROPERTY,
                     action,
-                    () -> resolver.invoke(writeAlias, form, Float.valueOf(value)),
-                    () -> Float.compare(number(resolver.invoke(readAlias, form), action), value) == 0,
-                    () -> resolver.invoke(writeAlias, form, Float.valueOf(original)),
-                    () -> Float.compare(number(resolver.invoke(readAlias, form), action), original) == 0);
+                    () -> writeSite.invoke(form, Float.valueOf(value)),
+                    () -> Float.compare(number(readSite.invoke(form), action), value) == 0,
+                    () -> writeSite.invoke(form, Float.valueOf(original)),
+                    () -> Float.compare(number(readSite.invoke(form), action), original) == 0);
         } else {
             write(
                     kind,
                     modelSource,
                     objectSource,
                     action,
-                    () -> resolver.invoke(writeAlias, form, Float.valueOf(value)),
-                    () -> Float.compare(number(resolver.invoke(readAlias, form), action), value) == 0);
+                    () -> writeSite.invoke(form, Float.valueOf(value)),
+                    () -> Float.compare(number(readSite.invoke(form), action), value) == 0);
         }
     }
 
@@ -1930,9 +1883,8 @@ final class EditorObjectWriteAccess {
     private static final int TARGET_VERSION_SDK42 = 4_020_000;
 
     private int targetVersionNumber(final Object modelSource) {
-        final Object version = resolver.invoke("cubism.editor-model.model-source.target-version", modelSource);
-        return integer(
-                resolver.invoke("cubism.editor-model.target-version.number", version), "Editor model target version");
+        final Object version = handles().modelSourceTargetVersion().invoke(modelSource);
+        return integer(handles().targetVersionNumber().invoke(version), "Editor model target version");
     }
 
     void setId(final Object modelSource, final Object objectSource, final String id) {
@@ -1956,9 +1908,9 @@ final class EditorObjectWriteAccess {
                     "id must not start with a digit, must match [0-9a-zA-Z_@]+, and must be shorter than 64"
                             + " characters");
         }
-        final Object modelHandler = resolver.invoke("cubism.editor-model.model-source.handler", modelSource);
-        final Object idMap = resolver.invoke("cubism.editor-model.model-handler.id-map", modelHandler);
-        final Object duplicate = resolver.invoke("cubism.editor-model.id-map.contains", idMap, id);
+        final Object modelHandler = handles().modelSourceHandler().invoke(modelSource);
+        final Object idMap = handles().modelHandlerIdMap().invoke(modelHandler);
+        final Object duplicate = handles().idMapContains().invoke(idMap, id);
         if (duplicate instanceof Boolean used && used) {
             throw new IllegalArgumentException("id is already used by another model object: " + id);
         }
@@ -1969,21 +1921,17 @@ final class EditorObjectWriteAccess {
                 "Set ArtMesh ID",
                 () -> {
                     final Object drawableId = resolver.construct("cubism.editor-model.drawable-id.create", id);
-                    resolver.invoke("cubism.editor-model.drawable-source.set-id", objectSource, drawableId);
-                    resolver.invokeStatic(
-                            "cubism.editor-model.model-source.verify",
-                            modelSource,
-                            Boolean.TRUE,
-                            null,
-                            Integer.valueOf(2),
-                            null);
-                    final Object app = resolver.invokeStatic("cubism.editor-model.app-controller.instance");
+                    handles().drawableSourceSetId().invoke(objectSource, drawableId);
+                    handles()
+                            .modelSourceVerify()
+                            .invokeStatic(modelSource, Boolean.TRUE, null, Integer.valueOf(2), null);
+                    final Object app = handles().appControllerInstance().invokeStatic();
                     final Object completePack =
-                            resolver.invoke("cubism.editor-model.app-controller.complete-pack", app);
+                            handles().appControllerCompletePack().invoke(app);
                     final Object updateManager =
-                            resolver.invoke("cubism.editor-model.complete-pack.update-manager", completePack);
-                    resolver.invoke("cubism.editor-model.update-manager.update-part", updateManager, Boolean.TRUE);
-                    resolver.invoke("cubism.editor-model.update-manager.update-deformer", updateManager, Boolean.TRUE);
+                            handles().completePackUpdateManager().invoke(completePack);
+                    handles().updateManagerUpdatePart().invoke(updateManager, Boolean.TRUE);
+                    handles().updateManagerUpdateDeformer().invoke(updateManager, Boolean.TRUE);
                 },
                 () -> id.equals(core.objectId(objectSource)));
     }
@@ -2043,51 +1991,45 @@ final class EditorObjectWriteAccess {
                     identity, modelSource, model, current.source(), targetSource, true, -1, "ArtMesh");
             return;
         }
-        final Object app = resolver.invokeStatic("cubism.editor-model.app-controller.instance");
+        final Object app = handles().appControllerInstance().invokeStatic();
         authoringWriter.apply(EditorAuthoringWrite.of(
                         "cubism.art-mesh.set-target-deformer", "Set ArtMesh target Deformer")
                 .subject("art-mesh:" + core.objectId(current.source()) + ":target-deformer")
                 .refusalLabel("ArtMesh.setTargetDeformer")
                 .admit((edit, transactionLabel) -> {
-                    final Object handler = resolver.invoke(
-                            "cubism.editor-model.parameter-controllable-source.handler", current.source());
-                    if (!resolver.isInstance("cubism.editor-model.parameter-controllable-handler.class", handler)) {
+                    final Object handler =
+                            handles().parameterControllableSourceHandler().invoke(current.source());
+                    if (!handles().parameterControllableHandlerClass().isInstance(handler)) {
                         throw unavailable("Editor object Undo handler is unavailable.");
                     }
                     // Construct-and-redo: the factory applies the retarget and returns the Undo.
                     final Object changeUndo;
                     if (target == null) {
                         final Object companion =
-                                resolver.readStaticField("cubism.editor-model.deformer-guid.companion");
-                        final Object rootGuid = resolver.invoke("cubism.editor-model.deformer-guid.root", companion);
-                        changeUndo = resolver.invoke(
-                                "cubism.editor-model.parameter-controllable-handler.change-target-deformer-guid",
-                                handler,
-                                model,
-                                rootGuid,
-                                Boolean.FALSE);
+                                handles().deformerGuidCompanion().readStatic();
+                        final Object rootGuid = handles().deformerGuidRoot().invoke(companion);
+                        changeUndo = handles()
+                                .parameterControllableHandlerChangeTargetDeformerGuid()
+                                .invoke(handler, model, rootGuid, Boolean.FALSE);
                     } else {
-                        changeUndo = resolver.invoke(
-                                "cubism.editor-model.parameter-controllable-handler.change-target-deformer",
-                                handler,
-                                model,
-                                target);
+                        changeUndo = handles()
+                                .parameterControllableHandlerChangeTargetDeformer()
+                                .invoke(handler, model, target);
                     }
                     EditorAuthoringWrite.requireUndoAccepted(
-                            resolver.invoke("cubism.editor-model.undo.add", edit, changeUndo, Boolean.TRUE),
-                            "target Deformer");
+                            handles().undoAdd().invoke(edit, changeUndo, Boolean.TRUE), "target Deformer");
                     final Object listener =
                             resolver.createFunctionalProxy("cubism.editor-model.undo-listener.class", ignored -> {
-                                resolver.invoke("cubism.editor-model.model-source.update-instances", modelSource);
+                                handles().modelSourceUpdateInstances().invoke(modelSource);
                                 refresh(app, Kind.ART_MESH, true);
                                 return null;
                             });
-                    resolver.invoke("cubism.editor-model.undo.add-listener", changeUndo, listener);
+                    handles().undoAddListener().invoke(changeUndo, listener);
                 })
                 .mutate(() -> {})
-                .verifyApplied(() -> resolver.invoke(
-                                "cubism.editor-model.parameter-controllable-source.target-deformer-source",
-                                current.source())
+                .verifyApplied(() -> handles()
+                                .parameterControllableSourceTargetDeformerSource()
+                                .invoke(current.source())
                         == targetSource)
                 .refresh(EnumSet.of(
                         EditorRefreshRequirement.MODEL_INSTANCES,
@@ -2108,9 +2050,9 @@ final class EditorObjectWriteAccess {
         final var before = new EditorArtMeshParentSnapshot(resolver, new ArtMeshId(core.objectId(source)), source);
         final String operationId = "cubism.art-mesh.set-target-deformer";
         final String label = "Set ArtMesh target Deformer";
-        final Object app = resolver.invokeStatic("cubism.editor-model.app-controller.instance");
+        final Object app = handles().appControllerInstance().invokeStatic();
         final Runnable update = () -> {
-            resolver.invoke("cubism.editor-model.model-source.update-instances", modelSource);
+            handles().modelSourceUpdateInstances().invoke(modelSource);
             refresh(app, Kind.ART_MESH, true);
         };
         final HistoryEntryDetail detail = new HistoryEntryDetail(
@@ -2133,32 +2075,31 @@ final class EditorObjectWriteAccess {
                         binding.modelIdentity() + ":artmesh:" + core.objectId(source),
                         label,
                         (edit, transactionLabel) -> {
-                            final Object handler = resolver.invoke(
-                                    "cubism.editor-model.parameter-controllable-source.handler", source);
-                            if (!resolver.isInstance(
-                                    "cubism.editor-model.parameter-controllable-handler.class", handler)) {
+                            final Object handler = handles()
+                                    .parameterControllableSourceHandler()
+                                    .invoke(source);
+                            if (!handles().parameterControllableHandlerClass().isInstance(handler)) {
                                 throw unavailable("Editor object Undo handler is unavailable.");
                             }
                             // These factories eagerly mutate parent and local coordinates. The
                             // coordinator registers compensation before admission, including when
                             // undo.add rejects.
                             final Object undo = target == null
-                                    ? resolver.invoke(
-                                            "cubism.editor-model.parameter-controllable-handler.change-target-deformer-guid",
-                                            handler,
-                                            model,
-                                            resolver.invoke(
-                                                    "cubism.editor-model.deformer-guid.root",
-                                                    resolver.readStaticField(
-                                                            "cubism.editor-model.deformer-guid.companion")),
-                                            Boolean.FALSE)
-                                    : resolver.invoke(
-                                            "cubism.editor-model.parameter-controllable-handler.change-target-deformer",
-                                            handler,
-                                            model,
-                                            target);
-                            if (!Boolean.TRUE.equals(
-                                    resolver.invoke("cubism.editor-model.undo.add", edit, undo, Boolean.TRUE))) {
+                                    ? handles()
+                                            .parameterControllableHandlerChangeTargetDeformerGuid()
+                                            .invoke(
+                                                    handler,
+                                                    model,
+                                                    handles()
+                                                            .deformerGuidRoot()
+                                                            .invoke(handles()
+                                                                    .deformerGuidCompanion()
+                                                                    .readStatic()),
+                                                    Boolean.FALSE)
+                                    : handles()
+                                            .parameterControllableHandlerChangeTargetDeformer()
+                                            .invoke(handler, model, target);
+                            if (!Boolean.TRUE.equals(handles().undoAdd().invoke(edit, undo, Boolean.TRUE))) {
                                 throw new IllegalStateException("ArtMesh parent Undo admission failed");
                             }
                             final Object listener = resolver.createFunctionalProxy(
@@ -2166,11 +2107,11 @@ final class EditorObjectWriteAccess {
                                         update.run();
                                         return null;
                                     });
-                            resolver.invoke("cubism.editor-model.undo.add-listener", undo, listener);
+                            handles().undoAddListener().invoke(undo, listener);
                         },
                         // Parent conversion needs current native instances for the next
                         // write/readback. Palettes and repaint can wait for the root commit.
-                        () -> resolver.invoke("cubism.editor-model.model-source.update-instances", modelSource),
+                        () -> handles().modelSourceUpdateInstances().invoke(modelSource),
                         () -> before.applied(targetSource),
                         () -> {
                             if (!authoringCoordinator.isCreatedTargetRestored(binding, source)) {
@@ -2204,16 +2145,16 @@ final class EditorObjectWriteAccess {
         final ArrayList<Object> resolved = new ArrayList<>(maskIds.size());
         for (ArtMeshId maskId : maskIds) {
             if (maskId == null) throw new IllegalArgumentException("mask IDs must not contain null");
-            final Object object =
-                    resolver.invoke("cubism.editor-model.model-source.get-object", modelSource, maskId.value());
+            final Object object = handles().modelSourceGetObject().invoke(modelSource, maskId.value());
             if (object == null
-                    || !resolver.isInstance(
-                            "cubism.editor-model.drawable-guid.class",
-                            resolver.invoke("cubism.editor-model.parameter-controllable-source.guid", object))) {
+                    || !handles()
+                            .drawableGuidClass()
+                            .isInstance(
+                                    handles().parameterControllableSourceGuid().invoke(object))) {
                 throw new IllegalArgumentException(
                         "clipping mask ID does not resolve to a Drawable: " + maskId.value());
             }
-            resolved.add(resolver.invoke("cubism.editor-model.parameter-controllable-source.guid", object));
+            resolved.add(handles().parameterControllableSourceGuid().invoke(object));
         }
         writeInspector(
                 UndoKind.BASIC_SETTING,
@@ -2222,15 +2163,15 @@ final class EditorObjectWriteAccess {
                 "Set ArtMesh clipping masks",
                 () -> {
                     final Object clipList =
-                            resolver.invoke("cubism.editor-model.art-mesh-source.clip-guid-list", current.source());
-                    resolver.invoke("cubism.editor-model.id-list.clear", clipList);
+                            handles().artMeshSourceClipGuidList().invoke(current.source());
+                    handles().idListClear().invoke(clipList);
                     if (!resolved.isEmpty()) {
-                        resolver.invoke("cubism.editor-model.id-list.add-all", clipList, resolved);
+                        handles().idListAddAll().invoke(clipList, resolved);
                     }
                 },
                 () -> {
                     final Object clipList =
-                            resolver.invoke("cubism.editor-model.art-mesh-source.clip-guid-list", current.source());
+                            handles().artMeshSourceClipGuidList().invoke(current.source());
                     if (!(clipList instanceof List<?> actual) || actual.size() != resolved.size()) {
                         return false;
                     }
@@ -2268,10 +2209,7 @@ final class EditorObjectWriteAccess {
                 modelSource,
                 objectSource,
                 "Set ArtMesh inverted mask",
-                () -> resolver.invoke(
-                        "cubism.editor-model.art-mesh-source.set-invert-clipping-mask",
-                        objectSource,
-                        Boolean.valueOf(value)),
+                () -> handles().artMeshSourceSetInvertClippingMask().invoke(objectSource, Boolean.valueOf(value)),
                 () -> core.sourceFlag(
                                 "cubism.editor-model.art-mesh-source.inverted-mask",
                                 objectSource,
@@ -2289,8 +2227,7 @@ final class EditorObjectWriteAccess {
         }
         requireInspectorWriteAuthorized();
         final int clamped = Math.max(0, Math.min(1000, value));
-        final int original =
-                integer(resolver.invoke("cubism.editor-model.drawable-form.draw-order", form), "draw order");
+        final int original = integer(handles().drawableFormDrawOrder().invoke(form), "draw order");
         if (original == clamped) return;
         writeArtMeshProperty(
                 UndoKind.KEYFORM_EDIT,
@@ -2299,14 +2236,10 @@ final class EditorObjectWriteAccess {
                 form,
                 "drawOrder",
                 "Set ArtMesh draw order",
-                () -> resolver.invoke(
-                        "cubism.editor-model.drawable-form.set-draw-order", form, Integer.valueOf(clamped)),
-                () -> integer(resolver.invoke("cubism.editor-model.drawable-form.draw-order", form), "draw order")
-                        == clamped,
-                () -> resolver.invoke(
-                        "cubism.editor-model.drawable-form.set-draw-order", form, Integer.valueOf(original)),
-                () -> integer(resolver.invoke("cubism.editor-model.drawable-form.draw-order", form), "draw order")
-                        == original);
+                () -> handles().drawableFormSetDrawOrder().invoke(form, Integer.valueOf(clamped)),
+                () -> integer(handles().drawableFormDrawOrder().invoke(form), "draw order") == clamped,
+                () -> handles().drawableFormSetDrawOrder().invoke(form, Integer.valueOf(original)),
+                () -> integer(handles().drawableFormDrawOrder().invoke(form), "draw order") == original);
     }
 
     record DrawOrderShiftTarget(Object objectSource, Object form, int originalDrawOrder, int targetDrawOrder) {}
@@ -2340,10 +2273,9 @@ final class EditorObjectWriteAccess {
                 () -> {
                     try {
                         for (final DrawOrderShiftTarget target : changed) {
-                            resolver.invoke(
-                                    "cubism.editor-model.drawable-form.set-draw-order",
-                                    target.form(),
-                                    Integer.valueOf(target.targetDrawOrder()));
+                            handles()
+                                    .drawableFormSetDrawOrder()
+                                    .invoke(target.form(), Integer.valueOf(target.targetDrawOrder()));
                         }
                     } catch (RuntimeException failure) {
                         compensate(
@@ -2351,18 +2283,17 @@ final class EditorObjectWriteAccess {
                                 failure,
                                 () -> {
                                     for (final DrawOrderShiftTarget target : changed) {
-                                        resolver.invoke(
-                                                "cubism.editor-model.drawable-form.set-draw-order",
-                                                target.form(),
-                                                Integer.valueOf(target.originalDrawOrder()));
+                                        handles()
+                                                .drawableFormSetDrawOrder()
+                                                .invoke(target.form(), Integer.valueOf(target.originalDrawOrder()));
                                     }
                                 },
                                 () -> {
                                     for (final DrawOrderShiftTarget target : changed) {
                                         if (integer(
-                                                        resolver.invoke(
-                                                                "cubism.editor-model.drawable-form.draw-order",
-                                                                target.form()),
+                                                        handles()
+                                                                .drawableFormDrawOrder()
+                                                                .invoke(target.form()),
                                                         "draw order")
                                                 != target.originalDrawOrder()) {
                                             return false;
@@ -2374,9 +2305,7 @@ final class EditorObjectWriteAccess {
                 },
                 () -> {
                     for (final DrawOrderShiftTarget target : changed) {
-                        if (integer(
-                                        resolver.invoke("cubism.editor-model.drawable-form.draw-order", target.form()),
-                                        "draw order")
+                        if (integer(handles().drawableFormDrawOrder().invoke(target.form()), "draw order")
                                 != target.targetDrawOrder()) {
                             return false;
                         }
@@ -2405,7 +2334,7 @@ final class EditorObjectWriteAccess {
             throw new UnsupportedOperationException(
                     action + " requires a Cubism 4.2+ model target (CUB3-3264/CUB3-3265).");
         }
-        final Object hostColor = resolver.invoke(colorAlias, form);
+        final Object hostColor = handles().colorSite(colorAlias).invoke(form);
         if (hostColor == null) {
             throw unavailable("Editor drawable color is unavailable.");
         }
@@ -2427,21 +2356,17 @@ final class EditorObjectWriteAccess {
     }
 
     private void setCapturedHostColor(final Object hostColor, final Color color) {
-        resolver.invoke("cubism.editor-model.float-color.set-red", hostColor, Float.valueOf(color.red()));
-        resolver.invoke("cubism.editor-model.float-color.set-green", hostColor, Float.valueOf(color.green()));
-        resolver.invoke("cubism.editor-model.float-color.set-blue", hostColor, Float.valueOf(color.blue()));
-        resolver.invoke("cubism.editor-model.float-color.set-alpha", hostColor, Float.valueOf(color.alpha()));
+        handles().floatColorSetRed().invoke(hostColor, Float.valueOf(color.red()));
+        handles().floatColorSetGreen().invoke(hostColor, Float.valueOf(color.green()));
+        handles().floatColorSetBlue().invoke(hostColor, Float.valueOf(color.blue()));
+        handles().floatColorSetAlpha().invoke(hostColor, Float.valueOf(color.alpha()));
     }
 
     private boolean equalsColor(final Object hostColor, final Color color) {
-        final float red =
-                number(resolver.invoke("cubism.editor-model.float-color.red", hostColor), "ArtMesh color red");
-        final float green =
-                number(resolver.invoke("cubism.editor-model.float-color.green", hostColor), "ArtMesh color green");
-        final float blue =
-                number(resolver.invoke("cubism.editor-model.float-color.blue", hostColor), "ArtMesh color blue");
-        final float alpha =
-                number(resolver.invoke("cubism.editor-model.float-color.alpha", hostColor), "ArtMesh color alpha");
+        final float red = number(handles().floatColorRed().invoke(hostColor), "ArtMesh color red");
+        final float green = number(handles().floatColorGreen().invoke(hostColor), "ArtMesh color green");
+        final float blue = number(handles().floatColorBlue().invoke(hostColor), "ArtMesh color blue");
+        final float alpha = number(handles().floatColorAlpha().invoke(hostColor), "ArtMesh color alpha");
         return Float.compare(red, color.red()) == 0
                 && Float.compare(green, color.green()) == 0
                 && Float.compare(blue, color.blue()) == 0
@@ -2458,16 +2383,14 @@ final class EditorObjectWriteAccess {
         }
         requireInspectorWriteAuthorized();
         final Object hostValue =
-                hostEnumValue("cubism.editor-model.color-composition.values", "Color composition", composition.name());
+                hostEnumValue(handles().colorCompositionValues(), "Color composition", composition.name());
         writeInspector(
                 UndoKind.BASIC_SETTING,
                 modelSource,
                 objectSource,
                 "Set ArtMesh color composition",
-                () -> resolver.invoke(
-                        "cubism.editor-model.art-mesh-source.set-color-composition", objectSource, hostValue),
-                () -> resolver.invoke("cubism.editor-model.art-mesh-source.color-composition", objectSource)
-                        == hostValue);
+                () -> handles().artMeshSourceSetColorComposition().invoke(objectSource, hostValue),
+                () -> handles().artMeshSourceColorComposition().invoke(objectSource) == hostValue);
     }
 
     void setAlphaComposition(final Object modelSource, final Object objectSource, final AlphaComposition composition) {
@@ -2485,20 +2408,18 @@ final class EditorObjectWriteAccess {
         }
         requireInspectorWriteAuthorized();
         final Object hostValue =
-                hostEnumValue("cubism.editor-model.alpha-composition.values", "Alpha composition", composition.name());
+                hostEnumValue(handles().alphaCompositionValues(), "Alpha composition", composition.name());
         writeInspector(
                 UndoKind.BASIC_SETTING,
                 modelSource,
                 objectSource,
                 "Set ArtMesh alpha composition",
-                () -> resolver.invoke(
-                        "cubism.editor-model.art-mesh-source.set-alpha-composition", objectSource, hostValue),
-                () -> resolver.invoke("cubism.editor-model.art-mesh-source.alpha-composition", objectSource)
-                        == hostValue);
+                () -> handles().artMeshSourceSetAlphaComposition().invoke(objectSource, hostValue),
+                () -> handles().artMeshSourceAlphaComposition().invoke(objectSource) == hostValue);
     }
 
-    private Object hostEnumValue(final String valuesAlias, final String label, final String name) {
-        final Object values = resolver.invokeStatic(valuesAlias);
+    private Object hostEnumValue(final VerifiedMethodCallSite valuesSite, final String label, final String name) {
+        final Object values = valuesSite.invokeStatic();
         if (!(values instanceof Object[] hostValues)) {
             throw unavailable("Editor " + label + " host values are unavailable.");
         }
@@ -2532,17 +2453,15 @@ final class EditorObjectWriteAccess {
                 "culling",
                 "Set ArtMesh culling",
                 () -> {
-                    resolver.invoke(
-                            "cubism.editor-model.art-mesh-source.set-culling", objectSource, Boolean.valueOf(value));
-                    resolver.invoke("cubism.editor-model.art-mesh.setup-shader", artMesh, new Object[] {null});
+                    handles().artMeshSourceSetCulling().invoke(objectSource, Boolean.valueOf(value));
+                    handles().artMeshSetupShader().invoke(artMesh, new Object[] {null});
                 },
                 () -> core.sourceFlag(
                                 "cubism.editor-model.art-mesh-source.culling", objectSource, "ArtMesh culling state")
                         == value,
                 () -> {
-                    resolver.invoke(
-                            "cubism.editor-model.art-mesh-source.set-culling", objectSource, Boolean.valueOf(original));
-                    resolver.invoke("cubism.editor-model.art-mesh.setup-shader", artMesh, new Object[] {null});
+                    handles().artMeshSourceSetCulling().invoke(objectSource, Boolean.valueOf(original));
+                    handles().artMeshSetupShader().invoke(artMesh, new Object[] {null});
                 },
                 () -> (authoringCoordinator != null
                                 && authoringBinding.get() != null
@@ -2569,7 +2488,7 @@ final class EditorObjectWriteAccess {
                 modelSource,
                 objectSource,
                 "Set ArtMesh user data",
-                () -> resolver.invoke("cubism.editor-model.art-mesh-source.set-user-data", objectSource, userData),
-                () -> userData.equals(resolver.invoke("cubism.editor-model.art-mesh-source.user-data", objectSource)));
+                () -> handles().artMeshSourceSetUserData().invoke(objectSource, userData),
+                () -> userData.equals(handles().artMeshSourceUserData().invoke(objectSource)));
     }
 }

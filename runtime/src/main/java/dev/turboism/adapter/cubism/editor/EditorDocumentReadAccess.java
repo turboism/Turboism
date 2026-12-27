@@ -52,16 +52,21 @@ import java.util.Optional;
  * fails closed unless the exact verified capability is authorized. Reads never
  * mutate host state.</p>
  */
-final class EditorDocumentReadAccess {
+final class EditorDocumentReadAccess implements AutoCloseable {
 
     private final VerifiedMemberResolver resolver;
     private final EditorModelGuard modelGuard;
     private final dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringTransactionCoordinator
             authoringCoordinator;
     private final PhysicsAuthoringRuntime physicsAuthoringRuntime;
+    private final NativeParameterControllerBridge parameterControllerBridge;
+    private volatile EditorTimelineCallSites timelineCallSites;
+    private volatile boolean closed;
     private volatile dev.turboism.adapter.cubism.editor.physics.PhysicsSettingsLifecycleEvents
             physicsSettingsLifecycleEvents =
                     new dev.turboism.adapter.cubism.editor.physics.PhysicsSettingsLifecycleEvents();
+    private volatile AnimationResourceLifecycleEvents animationResourceLifecycleEvents =
+            new AnimationResourceLifecycleEvents();
 
     EditorDocumentReadAccess(final VerifiedMemberResolver resolver, final EditorModelGuard modelGuard) {
         this(resolver, modelGuard, null, null);
@@ -85,11 +90,48 @@ final class EditorDocumentReadAccess {
         this.modelGuard = Objects.requireNonNull(modelGuard, "modelGuard");
         this.authoringCoordinator = authoringCoordinator;
         this.physicsAuthoringRuntime = physicsAuthoringRuntime;
+        this.parameterControllerBridge = new NativeParameterControllerBridge(this.resolver);
+    }
+
+    private EditorTimelineCallSites timelineHandles() {
+        if (closed) {
+            throw new IllegalStateException("EditorDocumentReadAccess is closed.");
+        }
+        EditorTimelineCallSites current = timelineCallSites;
+        if (current != null) {
+            return current;
+        }
+        synchronized (this) {
+            if (closed) {
+                throw new IllegalStateException("EditorDocumentReadAccess is closed.");
+            }
+            current = timelineCallSites;
+            if (current == null) {
+                current = EditorTimelineCallSites.bind(resolver);
+                timelineCallSites = current;
+            }
+            return current;
+        }
+    }
+
+    @Override
+    public synchronized void close() {
+        closed = true;
+        parameterControllerBridge.close();
+        final EditorTimelineCallSites currentTimelineCallSites = timelineCallSites;
+        timelineCallSites = null;
+        if (currentTimelineCallSites != null) {
+            currentTimelineCallSites.close();
+        }
     }
 
     void bindPhysicsSettingsLifecycleEvents(
             final dev.turboism.adapter.cubism.editor.physics.PhysicsSettingsLifecycleEvents events) {
         this.physicsSettingsLifecycleEvents = Objects.requireNonNull(events, "events");
+    }
+
+    void bindAnimationResourceLifecycleEvents(final AnimationResourceLifecycleEvents events) {
+        this.animationResourceLifecycleEvents = Objects.requireNonNull(events, "events");
     }
 
     PhysicsSettings physicsSettings(final String identity, final Object source, final Object model) {
@@ -309,7 +351,7 @@ final class EditorDocumentReadAccess {
                         "Parameter Controller point inspection");
                 modelGuard.requireCurrent(identity, model);
                 final List<dev.turboism.sdk.cubism.model.ParameterControllerPoint> result =
-                        NativeParameterControllerBridge.listPoints(resolver, source);
+                        parameterControllerBridge.listPoints(source);
                 modelGuard.requireCurrent(identity, model);
                 return result;
             }
@@ -321,8 +363,8 @@ final class EditorDocumentReadAccess {
                         EditorParameterControllerWriteSelectorContract.CAPABILITY_ID,
                         EditorParameterControllerWriteSelectorContract.REQUIRED_ALIASES,
                         "Parameter Controller point authoring");
-                return NativeParameterControllerBridge.upsertPoint(
-                        resolver, modelGuard, physicsAuthoringRuntime, identity, source, model, spec);
+                return parameterControllerBridge.upsertPoint(
+                        modelGuard, physicsAuthoringRuntime, identity, source, model, spec);
             }
 
             @Override
@@ -332,8 +374,8 @@ final class EditorDocumentReadAccess {
                         EditorParameterControllerWriteSelectorContract.CAPABILITY_ID,
                         EditorParameterControllerWriteSelectorContract.REQUIRED_ALIASES,
                         "Parameter Controller point authoring");
-                NativeParameterControllerBridge.movePoint(
-                        resolver, modelGuard, physicsAuthoringRuntime, identity, source, model, pointGuid, position);
+                parameterControllerBridge.movePoint(
+                        modelGuard, physicsAuthoringRuntime, identity, source, model, pointGuid, position);
             }
 
             @Override
@@ -343,8 +385,8 @@ final class EditorDocumentReadAccess {
                         EditorParameterControllerWriteSelectorContract.CAPABILITY_ID,
                         EditorParameterControllerWriteSelectorContract.REQUIRED_ALIASES,
                         "Parameter Controller point authoring");
-                NativeParameterControllerBridge.removePoint(
-                        resolver, modelGuard, physicsAuthoringRuntime, identity, source, model, pointGuid);
+                parameterControllerBridge.removePoint(
+                        modelGuard, physicsAuthoringRuntime, identity, source, model, pointGuid);
             }
 
             @Override
@@ -354,8 +396,8 @@ final class EditorDocumentReadAccess {
                         EditorParameterControllerWriteSelectorContract.CAPABILITY_ID,
                         EditorParameterControllerWriteSelectorContract.REQUIRED_ALIASES,
                         "Parameter Controller authoring");
-                NativeParameterControllerBridge.upsertController(
-                        resolver, modelGuard, physicsAuthoringRuntime, identity, source, model, spec);
+                parameterControllerBridge.upsertController(
+                        modelGuard, physicsAuthoringRuntime, identity, source, model, spec);
             }
 
             @Override
@@ -365,8 +407,8 @@ final class EditorDocumentReadAccess {
                         EditorParameterControllerWriteSelectorContract.CAPABILITY_ID,
                         EditorParameterControllerWriteSelectorContract.REQUIRED_ALIASES,
                         "Parameter Controller authoring");
-                NativeParameterControllerBridge.removeController(
-                        resolver, modelGuard, physicsAuthoringRuntime, identity, source, model, controllerGuid);
+                parameterControllerBridge.removeController(
+                        modelGuard, physicsAuthoringRuntime, identity, source, model, controllerGuid);
             }
 
             @Override
@@ -377,7 +419,7 @@ final class EditorDocumentReadAccess {
                         EditorParameterControllerReadSelectorContract.REQUIRED_ALIASES,
                         "Parameter Controller export");
                 modelGuard.requireCurrent(identity, model);
-                final String json = NativeParameterControllerBridge.exportJson(resolver, source);
+                final String json = parameterControllerBridge.exportJson(source);
                 modelGuard.requireCurrent(identity, model);
                 return json;
             }
@@ -389,8 +431,8 @@ final class EditorDocumentReadAccess {
                         EditorParameterControllerWriteSelectorContract.CAPABILITY_ID,
                         EditorParameterControllerWriteSelectorContract.REQUIRED_ALIASES,
                         "Parameter Controller import");
-                NativeParameterControllerBridge.importJson(
-                        resolver, modelGuard, physicsAuthoringRuntime, identity, source, model, json);
+                parameterControllerBridge.importJson(
+                        modelGuard, physicsAuthoringRuntime, identity, source, model, json);
             }
 
             @Override
@@ -400,8 +442,7 @@ final class EditorDocumentReadAccess {
                         EditorParameterControllerWriteSelectorContract.CAPABILITY_ID,
                         EditorParameterControllerWriteSelectorContract.REQUIRED_ALIASES,
                         "Parameter Controller line conversion");
-                return NativeParameterControllerBridge.convertToLineController(
-                        resolver,
+                return parameterControllerBridge.convertToLineController(
                         modelGuard,
                         physicsAuthoringRuntime,
                         identity,
@@ -418,8 +459,8 @@ final class EditorDocumentReadAccess {
                         EditorParameterControllerWriteSelectorContract.CAPABILITY_ID,
                         EditorParameterControllerWriteSelectorContract.REQUIRED_ALIASES,
                         "Parameter Controller line splitting");
-                return NativeParameterControllerBridge.splitLineController(
-                        resolver, modelGuard, physicsAuthoringRuntime, identity, source, model, lineControllerGuid);
+                return parameterControllerBridge.splitLineController(
+                        modelGuard, physicsAuthoringRuntime, identity, source, model, lineControllerGuid);
             }
 
             @Override
@@ -429,8 +470,8 @@ final class EditorDocumentReadAccess {
                         EditorParameterControllerWriteSelectorContract.CAPABILITY_ID,
                         EditorParameterControllerWriteSelectorContract.REQUIRED_ALIASES,
                         "Parameter Controller line direction reversal");
-                return NativeParameterControllerBridge.reverseLineControllerDirection(
-                        resolver, modelGuard, physicsAuthoringRuntime, identity, source, model, lineControllerGuid);
+                return parameterControllerBridge.reverseLineControllerDirection(
+                        modelGuard, physicsAuthoringRuntime, identity, source, model, lineControllerGuid);
             }
 
             @Override
@@ -441,8 +482,7 @@ final class EditorDocumentReadAccess {
                         EditorParameterControllerReadSelectorContract.REQUIRED_ALIASES,
                         "Parameter Controller calculation order read");
                 modelGuard.requireCurrent(identity, model);
-                final List<CalculationOrderEntry> entries =
-                        NativeParameterControllerBridge.calculationOrder(resolver, source);
+                final List<CalculationOrderEntry> entries = parameterControllerBridge.calculationOrder(source);
                 modelGuard.requireCurrent(identity, model);
                 return entries;
             }
@@ -454,8 +494,8 @@ final class EditorDocumentReadAccess {
                         EditorParameterControllerWriteSelectorContract.CAPABILITY_ID,
                         EditorParameterControllerWriteSelectorContract.REQUIRED_ALIASES,
                         "Parameter Controller calculation order authoring");
-                NativeParameterControllerBridge.setCalculationOrder(
-                        resolver, modelGuard, physicsAuthoringRuntime, identity, source, model, order);
+                parameterControllerBridge.setCalculationOrder(
+                        modelGuard, physicsAuthoringRuntime, identity, source, model, order);
             }
 
             @Override
@@ -465,8 +505,8 @@ final class EditorDocumentReadAccess {
                         EditorParameterControllerWriteSelectorContract.CAPABILITY_ID,
                         EditorParameterControllerWriteSelectorContract.REQUIRED_ALIASES,
                         "Parameter Controller preview bake");
-                return NativeParameterControllerBridge.previewBake(
-                        resolver, modelGuard, authoringCoordinator, physicsAuthoringRuntime, identity, source, model);
+                return parameterControllerBridge.previewBake(
+                        modelGuard, authoringCoordinator, physicsAuthoringRuntime, identity, source, model);
             }
         };
     }
@@ -479,8 +519,7 @@ final class EditorDocumentReadAccess {
                 EditorParameterControllerReadSelectorContract.REQUIRED_ALIASES,
                 "Parameter Controller read access");
         modelGuard.requireCurrent(identity, model);
-        final List<ParameterControllerMarker> markers =
-                NativeParameterControllerBridge.listControllers(resolver, source);
+        final List<ParameterControllerMarker> markers = parameterControllerBridge.listControllers(source);
         modelGuard.requireCurrent(identity, model);
         return markers;
     }
@@ -545,7 +584,15 @@ final class EditorDocumentReadAccess {
                 EditorAnimationTimelineReadSelectorContract.CAPABILITY_ID,
                 EditorAnimationTimelineReadSelectorContract.REQUIRED_ALIASES);
         final EditorAnimationTimelineAccess timelineAccess = timelineAuthorized
-                ? new EditorAnimationTimelineAccess(resolver, modelGuard, identity, model, authoringCoordinator)
+                ? new EditorAnimationTimelineAccess(
+                        resolver,
+                        modelGuard,
+                        identity,
+                        model,
+                        authoringCoordinator,
+                        physicsAuthoringRuntime,
+                        animationResourceLifecycleEvents,
+                        this::timelineHandles)
                 : null;
         final List<AnimationDocument> documents = new ArrayList<>();
         for (Object content :

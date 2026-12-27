@@ -57,16 +57,32 @@ spotless {
             "sdk/src/**",
             "testing/*/src/**",
             "compatibility/cubism/**",
-            "testing/fixtures/**",
             "distribution/changelog.json",
             "distribution/beta-changelog.json",
             "distribution/release-notes/**",
             "docs/architecture/dependency-inventory.json",
             "packaging/market-plugins.json",
             "sdk/api-contracts/python-current.json",
+            "testing/fixtures/**",
             "validation/**",
         )
         jackson().version(libs.versions.jackson.get())
+    }
+    // Generator-managed and compatibility JSON trees are byte-verified by Python --check gates
+    // (json.dumps formatting), so Spotless enforces clean trailing whitespace and LF/EOF newlines
+    // here without conflicting with Jackson's inline array layout.
+    format("jsonManaged") {
+        target(
+            "compatibility/cubism/**/*.json",
+            "distribution/changelog.json",
+            "distribution/beta-changelog.json",
+            "distribution/release-notes/**/*.json",
+            "docs/architecture/dependency-inventory.json",
+            "packaging/market-plugins.json",
+            "sdk/api-contracts/python-current.json",
+        )
+        trimTrailingWhitespace()
+        endWithNewline()
     }
 }
 

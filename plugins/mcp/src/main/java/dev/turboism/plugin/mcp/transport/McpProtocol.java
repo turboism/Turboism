@@ -6,6 +6,7 @@ import static dev.turboism.plugin.mcp.support.McpSchemas.linked;
 import dev.turboism.plugin.mcp.support.McpDigests;
 import dev.turboism.plugin.mcp.support.McpOperationEffect;
 import dev.turboism.plugin.mcp.support.McpProtocolConstants;
+import dev.turboism.plugin.mcp.support.McpToolArgParsers;
 import dev.turboism.sdk.json.Json;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -624,13 +625,13 @@ public final class McpProtocol {
 
     private Map<String, Object> readResource(final Map<String, Object> params) {
         only(params, "uri", "_meta");
-        final String uri = requiredString(params, "uri");
+        final String uri = McpToolArgParsers.requiredNonBlankString(params, "uri");
         return linked(entry("contents", resources.read(uri)));
     }
 
     private Map<String, Object> subscribeResource(final Map<String, Object> params, final String sessionId) {
         only(params, "uri", "_meta");
-        final String uri = requiredString(params, "uri");
+        final String uri = McpToolArgParsers.requiredNonBlankString(params, "uri");
         if (!resources.supportsUri(uri)) {
             throw new McpResourceProvider.ResourceNotFoundException(uri);
         }
@@ -640,7 +641,7 @@ public final class McpProtocol {
 
     private Map<String, Object> unsubscribeResource(final Map<String, Object> params, final String sessionId) {
         only(params, "uri", "_meta");
-        final String uri = requiredString(params, "uri");
+        final String uri = McpToolArgParsers.requiredNonBlankString(params, "uri");
         if (!resources.supportsUri(uri)) {
             throw new McpResourceProvider.ResourceNotFoundException(uri);
         }
@@ -654,7 +655,7 @@ public final class McpProtocol {
 
     private Map<String, Object> getPrompt(final Map<String, Object> params) {
         only(params, "name", "arguments", "_meta");
-        final String name = requiredString(params, "name");
+        final String name = McpToolArgParsers.requiredNonBlankString(params, "name");
         final Map<String, Object> arguments = params.containsKey("arguments")
                 ? stringMap(requiredMap(params.get("arguments"), "arguments"), "arguments")
                 : Map.of();
@@ -707,14 +708,6 @@ public final class McpProtocol {
         final byte[] payload =
                 (sessionId + "\n" + key + "\n" + offset).getBytes(java.nio.charset.StandardCharsets.UTF_8);
         return java.util.Base64.getUrlEncoder().withoutPadding().encodeToString(payload);
-    }
-
-    private static String requiredString(final Map<String, Object> params, final String key) {
-        final Object value = params.get(key);
-        if (!(value instanceof String text) || text.isBlank()) {
-            throw new IllegalArgumentException(key + " is required");
-        }
-        return text;
     }
 
     private static Map<String, Object> params(final Object value) {

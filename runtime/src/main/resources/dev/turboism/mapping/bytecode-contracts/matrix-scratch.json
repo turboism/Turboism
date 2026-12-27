@@ -81,6 +81,18 @@
         "owner": "com/live2d/graphics3d/type/GMatrix44",
         "method": "b",
         "descriptor": "(Lcom/live2d/graphics3d/type/GMatrix44;)Lcom/live2d/graphics3d/type/GMatrix44;"
+      }, {
+        "owner": "com/live2d/graphics3d/type/GVector3",
+        "method": "getX",
+        "descriptor": "()F"
+      }, {
+        "owner": "com/live2d/graphics3d/type/GVector3",
+        "method": "getY",
+        "descriptor": "()F"
+      }, {
+        "owner": "com/live2d/graphics3d/type/GVector3",
+        "method": "getZ",
+        "descriptor": "()F"
       } ]
     }
   },

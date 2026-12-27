@@ -108,11 +108,26 @@ final class HostConnectionBinding {
         bindNativeEditIngress(editorUiGeneration, candidate);
         bindSwingUndoIngress(editorUiGeneration, candidate);
         candidate.textureAtlasLayoutProvider().ifPresent(coordinators.textureAtlasLayouts()::connect);
-        coordinators.dynamicEditorCommands().connect(candidate.editorCommands());
-        coordinators
-                .editorObjectLifecycle()
-                .clipboardEvents()
-                .connect(candidate.editorCommands().available());
+        final var editorCommands = candidate.editorCommands();
+        if (editorCommands
+                instanceof dev.turboism.adapter.cubism.command.VerifiedEditorCommandAdapter verifiedCommands) {
+            final java.util.function.Supplier<String> modelIdentitySupplier = candidate.modelAccess()
+                            instanceof dev.turboism.adapter.cubism.editor.EditorBackedCubismModelAccess editorAccess
+                    ? editorAccess::currentModelIdentity
+                    : null;
+            verifiedCommands.bindPsdTextureReplaceLifecycleEvents(
+                    coordinators.psdTextureReplaceLifecycleEvents(), modelIdentitySupplier);
+            final var meshEvents = coordinators.meshEditLifecycleEvents();
+            verifiedCommands.bindMeshEditCommandLifecycle((operation, commandId, action) -> meshEvents.runLifecycle(
+                    operation,
+                    1,
+                    () -> new dev.turboism.sdk.cubism.command.EditorCommandResult(
+                            dev.turboism.sdk.cubism.command.EditorCommandResult.Status.REJECTED, commandId),
+                    action,
+                    result -> result != null && result.executed()));
+        }
+        coordinators.dynamicEditorCommands().connect(editorCommands);
+        coordinators.editorObjectLifecycle().clipboardEvents().connect(editorCommands.available());
         coordinators.editorUiLifecycle().connected(editorUiGeneration);
         bindEditorUiResolverWithdrawals(candidate);
         bindParameterSurfaces(candidate);
@@ -256,6 +271,12 @@ final class HostConnectionBinding {
             editorAccess.bindPhysicsBakeLifecycleEvents(coordinators.physicsBakeLifecycleEvents());
             editorAccess.bindModelTemplateLifecycleEvents(coordinators.modelTemplateLifecycleEvents());
             editorAccess.bindPsdTextureReplaceLifecycleEvents(coordinators.psdTextureReplaceLifecycleEvents());
+            editorAccess.bindModelObjectLifecycleEvents(coordinators.modelObjectLifecycleEvents());
+            editorAccess.bindMeshEditLifecycleEvents(coordinators.meshEditLifecycleEvents());
+            editorAccess.bindTextureAtlasLifecycleEvents(
+                    coordinators.textureAtlasLayouts().lifecycleEvents());
+            editorAccess.bindAnimationResourceLifecycleEvents(coordinators.animationResourceLifecycleEvents());
+            editorAccess.bindParameterStructureLifecycleEvents(coordinators.parameterStructureLifecycleEvents());
             final var resolver = candidate.editorModelResolver();
             dev.turboism.adapter.cubism.editor.physics.NativePhysicsSimulatorBridge.setHostCubismVersion(
                     resolver != null ? resolver.admittedCubismVersion() : null);

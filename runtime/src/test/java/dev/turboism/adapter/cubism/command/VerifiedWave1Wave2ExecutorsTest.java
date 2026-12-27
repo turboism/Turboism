@@ -7,12 +7,17 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.turboism.adapter.cubism.command.VerifiedTypedEditorCommandOperations.Aliases;
+import dev.turboism.adapter.cubism.mesh.MeshEditLifecycleEvents;
+import dev.turboism.core.event.PluginEventBus;
+import dev.turboism.core.event.RuntimeEventBroker;
+import dev.turboism.core.runtime.RuntimeScheduler;
 import dev.turboism.mapping.verification.EditorCommandAnimationVerificationManifest;
 import dev.turboism.mapping.verification.EditorCommandModelingVerificationManifest;
 import dev.turboism.mapping.verification.StaticSelector;
 import dev.turboism.mapping.verification.TestVerifiedResolvers;
 import dev.turboism.mapping.verification.TopMenuVerificationManifest;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
+import dev.turboism.permissions.PermissionChecker;
 import dev.turboism.sdk.cubism.command.EditorAddParameterForRotationDeformerRequest;
 import dev.turboism.sdk.cubism.command.EditorAutoBlend4CornerRequest;
 import dev.turboism.sdk.cubism.command.EditorAutoCreateDeformersRequest;
@@ -30,10 +35,12 @@ import dev.turboism.sdk.cubism.command.EditorInversionOfMovementRequest;
 import dev.turboism.sdk.cubism.command.EditorLipSyncRequest;
 import dev.turboism.sdk.cubism.command.EditorReflectFadeRequest;
 import dev.turboism.sdk.cubism.command.EditorResizeArtMeshWithScaleRequest;
+import dev.turboism.sdk.cubism.event.MeshEditLifecycleEvent;
 import dev.turboism.sdk.cubism.id.ArtMeshId;
 import dev.turboism.sdk.cubism.id.DeformerId;
 import dev.turboism.sdk.cubism.model.AutoCreateDeformersResult;
 import dev.turboism.sdk.cubism.model.AutoDeformerSlot;
+import dev.turboism.testkit.RuntimeTestKit;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -42,12 +49,137 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 import org.junit.jupiter.api.Test;
 
 class VerifiedWave1Wave2ExecutorsTest {
 
     private static final int PUB = StaticSelector.ACCESS_PUBLIC;
     private static final int PUB_STATIC = StaticSelector.ACCESS_PUBLIC | StaticSelector.ACCESS_STATIC;
+
+    @Test
+    void modelingMeshCommandsPublishMeshEditLifecycleEventsAndHonorBeforeVeto() throws Exception {
+        final RuntimeScheduler scheduler = RuntimeTestKit.scheduler();
+        try {
+            final RuntimeEventBroker broker = new RuntimeEventBroker(scheduler);
+            final RuntimeEventBroker.Owner owner = broker.admit("test.modeling-mesh.lifecycle");
+            owner.activate();
+            final PluginEventBus bus = new PluginEventBus(broker, owner.key(), PermissionChecker.allowAll());
+            final List<MeshEditLifecycleEvent> recorded = new CopyOnWriteArrayList<>();
+            final AtomicBoolean shouldVeto = new AtomicBoolean(true);
+            final CountDownLatch afterLatch = new CountDownLatch(3);
+
+            bus.subscribe(MeshEditLifecycleEvent.BeforeVeto.class, e -> {
+                recorded.add(e);
+                if (shouldVeto.get()) {
+                    e.cancel("mesh-command-blocked");
+                }
+            });
+            bus.subscribe(MeshEditLifecycleEvent.Before.class, recorded::add);
+            bus.subscribe(MeshEditLifecycleEvent.On.class, recorded::add);
+            bus.subscribe(MeshEditLifecycleEvent.After.class, e -> {
+                recorded.add(e);
+                afterLatch.countDown();
+            });
+
+            final MeshEditLifecycleEvents meshEvents = new MeshEditLifecycleEvents();
+            meshEvents.attachEventBroker(broker);
+
+            final FakeModelingHost host = new FakeModelingHost();
+            final VerifiedEditorCommandAdapter adapter53 = host.adapter("5.3.05");
+            adapter53.bindMeshEditCommandLifecycle((operation, commandId, action) -> meshEvents.runLifecycle(
+                    operation,
+                    1,
+                    () -> new EditorCommandResult(EditorCommandResult.Status.REJECTED, commandId),
+                    action,
+                    result -> result != null && result.executed()));
+
+            // 1. Vetoed RESIZE_ARTMESH_WITH_SCALE: REJECTED, zero Undo/host mutation, zero Before/On/After.
+            final float[] initialPositions = host.form.positions.clone();
+            final int undoPosBeforeVeto = host.undoManager.pos;
+            assertEquals(
+                    EditorCommandResult.Status.REJECTED,
+                    adapter53
+                            .execute(new EditorResizeArtMeshWithScaleRequest(2.0, 2.0))
+                            .status());
+            assertArrayEquals(initialPositions, host.form.positions, 1e-4f);
+            assertEquals(undoPosBeforeVeto, host.undoManager.pos);
+            assertEquals(1, recorded.size());
+            assertTrue(recorded.get(0) instanceof MeshEditLifecycleEvent.BeforeVeto);
+            assertEquals(
+                    MeshEditLifecycleEvent.Operation.RESIZE_WITH_SCALE,
+                    recorded.get(0).operation());
+
+            // 2. Vetoed GENERATE_MESH_IN_MODELING_MODE: REJECTED, zero extensions attached, zero Undo.
+            recorded.clear();
+            assertEquals(
+                    EditorCommandResult.Status.REJECTED,
+                    adapter53
+                            .execute(new EditorGenerateMeshInModelingModeRequest(20, 15, 5))
+                            .status());
+            assertTrue(host.selectable.getExtensions().isEmpty());
+            assertEquals(undoPosBeforeVeto, host.undoManager.pos);
+            assertEquals(1, recorded.size());
+            assertEquals(
+                    MeshEditLifecycleEvent.Operation.GENERATE_MESH,
+                    recorded.get(0).operation());
+
+            // 3. Allowed path for all three commands emits all 4 phases.
+            recorded.clear();
+            shouldVeto.set(false);
+            assertEquals(
+                    EditorCommandResult.Status.EXECUTED,
+                    adapter53
+                            .execute(new EditorResizeArtMeshWithScaleRequest(2.0, 0.5))
+                            .status());
+            assertEquals(
+                    EditorCommandResult.Status.EXECUTED,
+                    adapter53
+                            .execute(new EditorGenerateMeshInModelingModeRequest(20, 15, 5))
+                            .status());
+            host.document.activeEditMode = host.meshEditorEditMode;
+            assertEquals(
+                    EditorCommandResult.Status.EXECUTED,
+                    adapter53
+                            .execute(new EditorGenerateMeshInMeshEditorModeRequest(25, 10, 3))
+                            .status());
+
+            assertTrue(afterLatch.await(5, TimeUnit.SECONDS));
+            assertEquals(
+                    3,
+                    recorded.stream()
+                            .filter(MeshEditLifecycleEvent.BeforeVeto.class::isInstance)
+                            .count());
+            assertEquals(
+                    3,
+                    recorded.stream()
+                            .filter(MeshEditLifecycleEvent.Before.class::isInstance)
+                            .count());
+            assertEquals(
+                    3,
+                    recorded.stream()
+                            .filter(MeshEditLifecycleEvent.On.class::isInstance)
+                            .count());
+            final List<MeshEditLifecycleEvent.After> afters = recorded.stream()
+                    .filter(MeshEditLifecycleEvent.After.class::isInstance)
+                    .map(MeshEditLifecycleEvent.After.class::cast)
+                    .toList();
+            assertEquals(3, afters.size());
+            assertTrue(afters.stream().allMatch(MeshEditLifecycleEvent.After::succeeded));
+            assertEquals(
+                    List.of(
+                            MeshEditLifecycleEvent.Operation.RESIZE_WITH_SCALE,
+                            MeshEditLifecycleEvent.Operation.GENERATE_MESH,
+                            MeshEditLifecycleEvent.Operation.GENERATE_MESH),
+                    afters.stream().map(MeshEditLifecycleEvent.After::operation).toList());
+            assertFalse(meshEvents.isActiveOnCurrentThread());
+        } finally {
+            scheduler.shutdown();
+        }
+    }
 
     @Test
     void modelingMeshCommandsExecuteValidateActiveEditVersionGateAndRollBack() {

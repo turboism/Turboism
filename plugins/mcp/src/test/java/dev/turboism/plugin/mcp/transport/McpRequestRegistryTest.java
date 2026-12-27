@@ -247,6 +247,45 @@ final class McpRequestRegistryTest {
         assertFalse(requests.cancel("session", 8));
     }
 
+    @Test
+    void cancellationListenersIsolateNonFatalErrorsAndSnapshotBeforeClear() {
+        final McpRequestRegistry requests = new McpRequestRegistry();
+        final java.util.List<String> order = new java.util.ArrayList<>();
+
+        try (McpRequestRegistry.Scope ignored = requests.enter("session", 42)) {
+            McpRequestRegistry.onCancellation(() -> {
+                order.add("first");
+                throw new IllegalStateException("cancel runtime failure");
+            });
+            McpRequestRegistry.onCancellation(() -> {
+                order.add("second");
+                throw new NoClassDefFoundError("cancel.MissingType");
+            });
+            McpRequestRegistry.onCancellation(() -> order.add("third"));
+
+            assertTrue(requests.cancel("session", 42));
+            org.junit.jupiter.api.Assertions.assertEquals(java.util.List.of("first", "second", "third"), order);
+
+            // Late listener registered after cancellation runs immediately and isolates non-fatal errors.
+            McpRequestRegistry.onCancellation(() -> {
+                order.add("late");
+                throw new IllegalStateException("late cancel failure");
+            });
+            org.junit.jupiter.api.Assertions.assertEquals(java.util.List.of("first", "second", "third", "late"), order);
+        }
+    }
+
+    @Test
+    void cancellationListenerPropagatesVirtualMachineError() {
+        final McpRequestRegistry requests = new McpRequestRegistry();
+        try (McpRequestRegistry.Scope ignored = requests.enter("session", 43)) {
+            McpRequestRegistry.onCancellation(() -> {
+                throw new OutOfMemoryError("synthetic cancel oom");
+            });
+            org.junit.jupiter.api.Assertions.assertThrows(OutOfMemoryError.class, () -> requests.cancel("session", 43));
+        }
+    }
+
     private static ModelHierarchyQueryService unavailableHierarchy() {
         return new ModelHierarchyQueryService() {
             @Override

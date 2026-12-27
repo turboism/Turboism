@@ -4,6 +4,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import dev.turboism.core.reflect.ReflectAccess;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import dev.turboism.runtime.json.RuntimeJson;
+import dev.turboism.runtime.json.RuntimeJsonFields;
 import dev.turboism.sdk.cubism.event.CubismOperation;
 import dev.turboism.sdk.cubism.history.HistoryTarget;
 import java.io.IOException;
@@ -252,11 +253,7 @@ final class NativeHistoryClosureRuleCatalog {
     }
 
     private static Optional<String> optionalText(final JsonNode node, final String field) {
-        final JsonNode value = node.path(field);
-        if (!value.isTextual() || value.asText().isBlank()) {
-            return Optional.empty();
-        }
-        return Optional.of(value.asText());
+        return RuntimeJsonFields.optionalNonBlankText(node, field);
     }
 
     enum EntryKind {

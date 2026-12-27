@@ -9,6 +9,7 @@ import dev.turboism.plugin.mcp.support.McpDigests;
 import dev.turboism.plugin.mcp.support.McpDomainSupport;
 import dev.turboism.plugin.mcp.support.McpJsonSupport;
 import dev.turboism.plugin.mcp.support.McpOperationEffect;
+import dev.turboism.plugin.mcp.support.McpToolArgParsers;
 import dev.turboism.plugin.mcp.support.McpVersionSupport;
 import dev.turboism.plugin.mcp.support.ReviewedVersions;
 import dev.turboism.plugin.mcp.transport.McpExecutionBridge;
@@ -222,11 +223,11 @@ public final class McpVisualInspectDomain {
             if (!MODE_TEXTURE.equals(mode) && !MODE_DEFORMED.equals(mode)) {
                 throw new IllegalArgumentException("mode must be 'texture' or 'deformed'");
             }
-            final int maxDimension = optionalBoundedInt(
+            final int maxDimension = McpToolArgParsers.optionalInt(
                     arguments, "maxDimension", DEFAULT_ART_MESH_MAX_DIM, 1, McpMeshRasterizer.MAX_DIMENSION);
-            final int padding = optionalBoundedInt(
+            final int padding = McpToolArgParsers.optionalInt(
                     arguments, "padding", DEFAULT_ART_MESH_PADDING, 0, McpMeshRasterizer.MAX_PADDING);
-            final boolean maskToMesh = optionalBoolean(arguments, "maskToMesh", true);
+            final boolean maskToMesh = McpToolArgParsers.optionalBoolean(arguments, "maskToMesh", true);
             final Object expectedState = arguments.get("expectedState");
             return new McpRegisteredTool.PrepareResult.Ready<>(
                     new ArtMeshRequest(artMeshId, mode, maxDimension, padding, maskToMesh, expectedState));
@@ -359,9 +360,9 @@ public final class McpVisualInspectDomain {
             }
             final String atlasId = hasAtlasId ? McpDomainSupport.text(arguments.get("atlasId"), MAX_ID_LENGTH) : null;
             final Object atlasIndexRaw = hasAtlasIndex ? arguments.get("atlasIndex") : null;
-            final int maxDimension = optionalBoundedInt(
+            final int maxDimension = McpToolArgParsers.optionalInt(
                     arguments, "maxDimension", DEFAULT_ATLAS_MAX_DIM, 1, McpMeshRasterizer.MAX_DIMENSION);
-            final boolean showMeshBounds = optionalBoolean(arguments, "showMeshBounds", false);
+            final boolean showMeshBounds = McpToolArgParsers.optionalBoolean(arguments, "showMeshBounds", false);
             final Object expectedState = arguments.get("expectedState");
             return new McpRegisteredTool.PrepareResult.Ready<>(new TextureAtlasRequest(
                     hasAtlasId, atlasId, atlasIndexRaw, maxDimension, showMeshBounds, expectedState));
@@ -556,13 +557,14 @@ public final class McpVisualInspectDomain {
                                 + "includeChildDeformers, showBounds, expectedState");
             }
             final String deformerId = McpDomainSupport.text(arguments.get("deformerId"), MAX_ID_LENGTH);
-            final int maxDimension = optionalBoundedInt(
+            final int maxDimension = McpToolArgParsers.optionalInt(
                     arguments, "maxDimension", DEFAULT_DEFORMER_MAX_DIM, 1, McpMeshRasterizer.MAX_DIMENSION);
-            final int padding = optionalBoundedInt(
+            final int padding = McpToolArgParsers.optionalInt(
                     arguments, "padding", DEFAULT_DEFORMER_PADDING, 0, McpMeshRasterizer.MAX_PADDING);
-            final boolean includeHidden = optionalBoolean(arguments, "includeHidden", false);
-            final boolean includeChildDeformers = optionalBoolean(arguments, "includeChildDeformers", true);
-            final boolean showBounds = optionalBoolean(arguments, "showBounds", false);
+            final boolean includeHidden = McpToolArgParsers.optionalBoolean(arguments, "includeHidden", false);
+            final boolean includeChildDeformers =
+                    McpToolArgParsers.optionalBoolean(arguments, "includeChildDeformers", true);
+            final boolean showBounds = McpToolArgParsers.optionalBoolean(arguments, "showBounds", false);
             final Object expectedState = arguments.get("expectedState");
             return new McpRegisteredTool.PrepareResult.Ready<>(new DeformerRequest(
                     deformerId,
@@ -746,7 +748,7 @@ public final class McpVisualInspectDomain {
             final McpMeshRasterizer.ModelRoi roi = arguments.containsKey("roi") && arguments.get("roi") != null
                     ? parseRoi(arguments.get("roi"))
                     : null;
-            final double paddingModel = optionalNonNegativeDouble(arguments, "paddingModel", 0.0);
+            final double paddingModel = McpToolArgParsers.optionalNonNegativeDouble(arguments, "paddingModel", 0.0);
             final boolean hasWidth = arguments.containsKey("width") && arguments.get("width") != null;
             final boolean hasHeight = arguments.containsKey("height") && arguments.get("height") != null;
             if (hasWidth != hasHeight) {
@@ -761,19 +763,20 @@ public final class McpVisualInspectDomain {
             if (width != null && (long) width * height > McpRenderDomain.MAX_PIXELS) {
                 throw new McpDomainSupport.Budget("Render pixel budget exceeded");
             }
-            final int maxDimension = optionalBoundedInt(
+            final int maxDimension = McpToolArgParsers.optionalInt(
                     arguments, "maxDimension", DEFAULT_INSPECT_MAX_DIM, 1, McpMeshRasterizer.MAX_DIMENSION);
             final int defaultPadding = roi != null ? 0 : DEFAULT_INSPECT_PADDING;
-            final int padding =
-                    optionalBoundedInt(arguments, "padding", defaultPadding, 0, McpMeshRasterizer.MAX_PADDING);
+            final int padding = McpToolArgParsers.optionalInt(
+                    arguments, "padding", defaultPadding, 0, McpMeshRasterizer.MAX_PADDING);
             final List<String> artMeshIds =
                     optionalIdList(arguments, "artMeshIds", McpVisualInspectSchemas.MAX_TARGET_ART_MESHES);
             final List<String> deformerIds =
                     optionalIdList(arguments, "deformerIds", McpVisualInspectSchemas.MAX_TARGET_DEFORMERS);
             final List<String> partIds = optionalIdList(arguments, "partIds", McpVisualInspectSchemas.MAX_TARGET_PARTS);
-            final boolean includeHidden = optionalBoolean(arguments, "includeHidden", false);
-            final boolean includeChildDeformers = optionalBoolean(arguments, "includeChildDeformers", true);
-            final boolean includeChildParts = optionalBoolean(arguments, "includeChildParts", true);
+            final boolean includeHidden = McpToolArgParsers.optionalBoolean(arguments, "includeHidden", false);
+            final boolean includeChildDeformers =
+                    McpToolArgParsers.optionalBoolean(arguments, "includeChildDeformers", true);
+            final boolean includeChildParts = McpToolArgParsers.optionalBoolean(arguments, "includeChildParts", true);
             final McpMeshRasterizer.InspectOverlays overlays = parseOverlays(arguments.get("overlays"));
             final McpPixelDiagnostics.Request pixelDiagnostics =
                     parsePixelDiagnostics(arguments.get("pixelDiagnostics"));
@@ -1193,9 +1196,10 @@ public final class McpVisualInspectDomain {
                 radiusModel = 0.0;
                 radiusPx = transform != null ? 0.0 : null;
             }
-            final boolean includeHidden = optionalBoolean(arguments, "includeHidden", false);
-            final boolean includeTransparent = optionalBoolean(arguments, "includeTransparent", false);
-            final int maxHitsPerPoint = optionalBoundedInt(
+            final boolean includeHidden = McpToolArgParsers.optionalBoolean(arguments, "includeHidden", false);
+            final boolean includeTransparent =
+                    McpToolArgParsers.optionalBoolean(arguments, "includeTransparent", false);
+            final int maxHitsPerPoint = McpToolArgParsers.optionalInt(
                     arguments,
                     "maxHitsPerPoint",
                     DEFAULT_MAX_HITS_PER_POINT,
@@ -1583,12 +1587,12 @@ public final class McpVisualInspectDomain {
                         "dimBackground",
                         "backgroundDimOpacity",
                         "targetOnly"));
-        final boolean wireframe = optionalBoolean(map, "wireframe", false);
-        final boolean strain = optionalBoolean(map, "strain", false);
-        final boolean deformers = optionalBoolean(map, "deformers", false);
-        final boolean bounds = optionalBoolean(map, "bounds", false);
-        final boolean isolate = optionalBoolean(map, "isolate", false);
-        final boolean dimBackground = optionalBoolean(map, "dimBackground", false);
+        final boolean wireframe = McpToolArgParsers.optionalBoolean(map, "wireframe", false);
+        final boolean strain = McpToolArgParsers.optionalBoolean(map, "strain", false);
+        final boolean deformers = McpToolArgParsers.optionalBoolean(map, "deformers", false);
+        final boolean bounds = McpToolArgParsers.optionalBoolean(map, "bounds", false);
+        final boolean isolate = McpToolArgParsers.optionalBoolean(map, "isolate", false);
+        final boolean dimBackground = McpToolArgParsers.optionalBoolean(map, "dimBackground", false);
         final double backgroundDimOpacity;
         if (map.containsKey("backgroundDimOpacity") && map.get("backgroundDimOpacity") != null) {
             backgroundDimOpacity = McpDomainSupport.number(map.get("backgroundDimOpacity"));
@@ -1598,7 +1602,7 @@ public final class McpVisualInspectDomain {
         } else {
             backgroundDimOpacity = DEFAULT_BACKGROUND_DIM_OPACITY;
         }
-        final boolean targetOnly = optionalBoolean(map, "targetOnly", false);
+        final boolean targetOnly = McpToolArgParsers.optionalBoolean(map, "targetOnly", false);
         return new McpMeshRasterizer.InspectOverlays(
                 wireframe, strain, deformers, bounds, isolate, dimBackground, backgroundDimOpacity, targetOnly);
     }
@@ -1624,7 +1628,7 @@ public final class McpVisualInspectDomain {
             throw new IllegalArgumentException(
                     "pixelDiagnostics.region must satisfy 0 <= left < right and 0 <= top < bottom");
         }
-        final int threshold = optionalBoundedInt(
+        final int threshold = McpToolArgParsers.optionalInt(
                 map, "threshold", McpPixelDiagnostics.DEFAULT_THRESHOLD, 0, McpPixelDiagnostics.MAX_THRESHOLD);
         final String withoutArtMeshId = map.containsKey("withoutArtMeshId") && map.get("withoutArtMeshId") != null
                 ? McpDomainSupport.text(map.get("withoutArtMeshId"), MAX_ID_LENGTH)
@@ -1707,8 +1711,9 @@ public final class McpVisualInspectDomain {
         final double maxModelY = map.containsKey("maxModelY") && map.get("maxModelY") != null
                 ? McpDomainSupport.number(map.get("maxModelY"))
                 : minModelY;
-        final int imageWidth = optionalBoundedInt(map, "imageWidth", 0, 0, McpMeshRasterizer.MAX_DIMENSION);
-        final int imageHeight = optionalBoundedInt(map, "imageHeight", 0, 0, McpMeshRasterizer.MAX_DIMENSION);
+        final int imageWidth = McpToolArgParsers.optionalInt(map, "imageWidth", 0, 0, McpMeshRasterizer.MAX_DIMENSION);
+        final int imageHeight =
+                McpToolArgParsers.optionalInt(map, "imageHeight", 0, 0, McpMeshRasterizer.MAX_DIMENSION);
         final McpMeshRasterizer.ModelRoi visibleRoi = map.containsKey("visibleRoi") && map.get("visibleRoi") != null
                 ? parseRoi(map.get("visibleRoi"))
                 : new McpMeshRasterizer.ModelRoi(minModelX, minModelY, maxModelX, maxModelY);
@@ -1723,18 +1728,6 @@ public final class McpVisualInspectDomain {
                 visibleRoi,
                 imageWidth,
                 imageHeight);
-    }
-
-    private static double optionalNonNegativeDouble(
-            final Map<String, Object> arguments, final String key, final double fallback) {
-        if (!arguments.containsKey(key) || arguments.get(key) == null) {
-            return fallback;
-        }
-        final double value = McpDomainSupport.number(arguments.get(key));
-        if (value < 0.0) {
-            throw new IllegalArgumentException(key + " must be non-negative");
-        }
-        return value;
     }
 
     private static int[] safeIntSequence(final java.util.function.Supplier<IntSequence> reader) {
@@ -1858,14 +1851,6 @@ public final class McpVisualInspectDomain {
         return out;
     }
 
-    private static int optionalBoundedInt(
-            final Map<String, Object> arguments, final String key, final int fallback, final int min, final int max) {
-        if (!arguments.containsKey(key) || arguments.get(key) == null) {
-            return fallback;
-        }
-        return optionalBoundedIntValue(arguments.get(key), key, fallback, min, max);
-    }
-
     private static int optionalBoundedIntValue(
             final Object raw, final String key, final int fallback, final int min, final int max) {
         if (raw == null) {
@@ -1882,18 +1867,6 @@ public final class McpVisualInspectDomain {
         }
         if (value < min || value > max) {
             throw new IllegalArgumentException(key + " must be between " + min + " and " + max);
-        }
-        return value;
-    }
-
-    private static boolean optionalBoolean(
-            final Map<String, Object> arguments, final String key, final boolean fallback) {
-        if (!arguments.containsKey(key) || arguments.get(key) == null) {
-            return fallback;
-        }
-        final Object raw = arguments.get(key);
-        if (!(raw instanceof Boolean value)) {
-            throw new IllegalArgumentException(key + " must be a boolean");
         }
         return value;
     }

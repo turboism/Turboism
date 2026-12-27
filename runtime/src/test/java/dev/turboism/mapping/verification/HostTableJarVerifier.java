@@ -4,6 +4,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import dev.turboism.adapter.cubism.optimization.modelupdate.ModelUpdateSkipTarget;
 import dev.turboism.adapter.cubism.optimization.modelupdate.incremental.IncrementalUpdateTarget;
+import dev.turboism.mapping.schema.HostTableValidator;
 import java.io.IOException;
 import java.io.InputStream;
 import java.lang.invoke.MethodType;
@@ -835,8 +836,8 @@ final class HostTableJarVerifier {
             }
             if (!staleBaselineEntries.isEmpty()) {
                 sb.append('\n')
-                        .append(
-                                "  Stale missingDescriptorMembers baseline entries (remove fixed entries from baseline) (")
+                        .append("  Stale missingDescriptorMembers baseline entries (remove fixed entries from"
+                                + " baseline) (")
                         .append(staleBaselineEntries.size())
                         .append("):");
                 for (final String entry : staleBaselineEntries) {
@@ -1007,6 +1008,7 @@ final class HostTableJarVerifier {
 
         if (sidecarRoot != null) {
             verifySidecarCatalogAndTableCoverage(
+                    allVersions,
                     catalogPath.getFileName().toString(),
                     symbolsNode,
                     hostSymbolsPath,
@@ -1035,16 +1037,27 @@ final class HostTableJarVerifier {
                 final JarInventory inventory = inventoriesByVersion.get(version);
                 if (!inventory.classes().contains(resolved)) {
                     recordMissing(missingByKey, catalogPath.getFileName().toString(), symbolId, resolved, version);
-                } else if (catalogContractSpec != null && !catalogContractSpec.isNull()) {
-                    final ClassIdentityContract contract = resolveClassIdentityContract(catalogContractSpec, version);
-                    verifyClassIdentityContract(
-                            catalogPath.getFileName().toString(),
-                            symbolId,
-                            resolved,
-                            contract,
-                            inventory,
-                            missingByKey,
-                            version);
+                } else if (sidecarRoot != null) {
+                    final ClassIdentityContract contract = catalogContractSpec != null && !catalogContractSpec.isNull()
+                            ? resolveClassIdentityContract(catalogContractSpec, version)
+                            : null;
+                    if (contract == null) {
+                        recordMissing(
+                                missingByKey,
+                                catalogPath.getFileName().toString(),
+                                symbolId,
+                                resolved + "<semantic_contract: missing ClassIdentityContract>",
+                                version);
+                    } else {
+                        verifyClassIdentityContract(
+                                catalogPath.getFileName().toString(),
+                                symbolId,
+                                resolved,
+                                contract,
+                                inventory,
+                                missingByKey,
+                                version);
+                    }
                 }
             }
         }
@@ -1695,6 +1708,7 @@ final class HostTableJarVerifier {
 
         if (sidecarRoot != null) {
             verifySidecarCatalogAndTableCoverage(
+                    versionSet,
                     catalogPath.getFileName().toString(),
                     symbolsNode,
                     hostSymbolsPath,
@@ -2106,21 +2120,33 @@ final class HostTableJarVerifier {
                         recordMissing(missingByKey, tableName, raw, resolved, version);
                     } else if (sidecarCatalogNode != null && sidecarCatalogNode.isObject()) {
                         final JsonNode catalogContractSpec = sidecarCatalogNode.get(symbolId);
-                        if (catalogContractSpec != null && !catalogContractSpec.isNull()) {
-                            verifyClassIdentityContract(
+                        final ClassIdentityContract contract =
+                                catalogContractSpec != null && !catalogContractSpec.isNull()
+                                        ? resolveClassIdentityContract(catalogContractSpec, version)
+                                        : null;
+                        if (contract == null) {
+                            recordMissing(
+                                    missingByKey,
                                     tableName,
                                     raw,
-                                    resolved,
-                                    resolveClassIdentityContract(catalogContractSpec, version),
-                                    inventory,
-                                    missingByKey,
+                                    resolved + "<semantic_contract: missing ClassIdentityContract>",
                                     version);
+                        } else {
+                            verifyClassIdentityContract(
+                                    tableName, raw, resolved, contract, inventory, missingByKey, version);
                         }
                     }
                 } else {
                     final String internal = normalizeInternalName(raw);
                     if (!jarClasses.contains(internal)) {
                         recordMissing(missingByKey, tableName, "classes", internal, version);
+                    } else if (sidecarCatalogNode != null && HostTableValidator.isObfuscatedClassName(internal)) {
+                        recordMissing(
+                                missingByKey,
+                                tableName,
+                                "classes",
+                                internal + "<semantic_contract: raw obfuscated class must reference a @catalog symbol>",
+                                version);
                     }
                 }
             }
@@ -2592,7 +2618,8 @@ final class HostTableJarVerifier {
                         missingByKey,
                         tableName,
                         "values." + key,
-                        "<descriptor/memberKind mismatch: memberKind 'method' requires descriptor starting with '(', got '"
+                        "<descriptor/memberKind mismatch: memberKind 'method' requires descriptor starting with '(',"
+                                + " got '"
                                 + descriptor
                                 + "'>",
                         version);
@@ -2902,7 +2929,12 @@ final class HostTableJarVerifier {
         return result;
     }
 
+    private static final Set<String> BOILERPLATE_SUPER_NAMES = Set.of("java/lang/Object", "java/lang/Enum");
+    private static final Set<String> BOILERPLATE_METHOD_NAMES =
+            Set.of("toString", "finalize", "hashCode", "equals", "clone", "values", "valueOf", "name", "ordinal");
+
     private static void verifySidecarCatalogAndTableCoverage(
+            final Collection<String> versions,
             final String catalogFileName,
             final JsonNode symbolsNode,
             final Path hostSymbolsPath,
@@ -2914,6 +2946,7 @@ final class HostTableJarVerifier {
             final Iterator<String> symbolNames = symbolsNode.fieldNames();
             while (symbolNames.hasNext()) {
                 final String symbolId = symbolNames.next();
+                final JsonNode symbolSpec = symbolsNode.get(symbolId);
                 final JsonNode contractSpec = sidecarCatalogNode != null && sidecarCatalogNode.isObject()
                         ? sidecarCatalogNode.get(symbolId)
                         : null;
@@ -2924,6 +2957,41 @@ final class HostTableJarVerifier {
                             "sidecar.catalog." + symbolId,
                             "<missing or empty sidecar catalog ClassIdentityContract>",
                             "<schema>");
+                    continue;
+                }
+                if (versions.isEmpty()) {
+                    if (!isStrongClassIdentityContract(resolveClassIdentityContract(contractSpec, ""))) {
+                        recordMissing(
+                                missingByKey,
+                                catalogFileName,
+                                "sidecar.catalog." + symbolId,
+                                "<weak sidecar catalog ClassIdentityContract: must assert non-boilerplate superclass,"
+                                        + " interface, constructor, field, or non-Object/Enum method>",
+                                "<schema>");
+                    }
+                    continue;
+                }
+                for (final String version : versions) {
+                    if (resolveCatalogSymbolForVersion(symbolSpec, version) == null) {
+                        continue;
+                    }
+                    final ClassIdentityContract resolved = resolveClassIdentityContract(contractSpec, version);
+                    if (resolved == null) {
+                        recordMissing(
+                                missingByKey,
+                                catalogFileName,
+                                "sidecar.catalog." + symbolId,
+                                "<missing or empty sidecar catalog ClassIdentityContract>",
+                                version);
+                    } else if (!isStrongClassIdentityContract(resolved)) {
+                        recordMissing(
+                                missingByKey,
+                                catalogFileName,
+                                "sidecar.catalog." + symbolId,
+                                "<weak sidecar catalog ClassIdentityContract: must assert non-boilerplate superclass,"
+                                        + " interface, constructor, field, or non-Object/Enum method>",
+                                version);
+                    }
                 }
             }
         }
@@ -2944,8 +3012,84 @@ final class HostTableJarVerifier {
                         "sidecar",
                         "<missing sidecar table registration in sidecar.tables>",
                         "<schema>");
+                continue;
+            }
+            final Iterator<Map.Entry<String, JsonNode>> tableFields = tableEntry.fields();
+            while (tableFields.hasNext()) {
+                final Map.Entry<String, JsonNode> entry = tableFields.next();
+                final String entryKey = entry.getKey();
+                final JsonNode entrySpec = entry.getValue();
+                if (!isSidecarClassEntry(entrySpec)) {
+                    continue;
+                }
+                if (!hasNonEmptyClassIdentityContract(entrySpec)) {
+                    recordMissing(
+                            missingByKey,
+                            tableName,
+                            "sidecar.tables." + entryKey,
+                            "<missing or empty sidecar table ClassIdentityContract for kind='class'>",
+                            "<schema>");
+                    continue;
+                }
+                if (versions.isEmpty()) {
+                    if (!isStrongClassIdentityContract(resolveClassIdentityContract(entrySpec, ""))) {
+                        recordMissing(
+                                missingByKey,
+                                tableName,
+                                "sidecar.tables." + entryKey,
+                                "<weak sidecar table ClassIdentityContract for kind='class': must assert"
+                                        + " non-boilerplate superclass, interface, constructor, field, or non-Object/Enum"
+                                        + " method>",
+                                "<schema>");
+                    }
+                    continue;
+                }
+                for (final String version : versions) {
+                    final ResolvedSidecarBinding resolvedBinding = resolveSidecarBinding(entrySpec, version);
+                    if (resolvedBinding.skipped() || !SIDECAR_KIND_CLASS.equals(resolvedBinding.kind())) {
+                        continue;
+                    }
+                    final ClassIdentityContract resolvedContract = resolvedBinding.classContract();
+                    if (resolvedContract == null) {
+                        recordMissing(
+                                missingByKey,
+                                tableName,
+                                "sidecar.tables." + entryKey,
+                                "<missing or empty sidecar table ClassIdentityContract for kind='class'>",
+                                version);
+                    } else if (!isStrongClassIdentityContract(resolvedContract)) {
+                        recordMissing(
+                                missingByKey,
+                                tableName,
+                                "sidecar.tables." + entryKey,
+                                "<weak sidecar table ClassIdentityContract for kind='class': must assert"
+                                        + " non-boilerplate superclass, interface, constructor, field, or non-Object/Enum"
+                                        + " method>",
+                                version);
+                    }
+                }
             }
         }
+    }
+
+    private static boolean isSidecarClassEntry(final JsonNode spec) {
+        if (spec == null || !spec.isObject()) {
+            return false;
+        }
+        if (SIDECAR_KIND_CLASS.equals(textOrNull(spec.get("kind")))) {
+            return true;
+        }
+        final JsonNode overrides = spec.get("overrides");
+        if (overrides != null && overrides.isObject()) {
+            final Iterator<JsonNode> it = overrides.elements();
+            while (it.hasNext()) {
+                final JsonNode patch = it.next();
+                if (patch != null && patch.isObject() && SIDECAR_KIND_CLASS.equals(textOrNull(patch.get("kind")))) {
+                    return true;
+                }
+            }
+        }
+        return false;
     }
 
     private static boolean hasNonEmptyClassIdentityContract(final JsonNode spec) {
@@ -2967,6 +3111,37 @@ final class HostTableJarVerifier {
         return false;
     }
 
+    static boolean isStrongClassIdentityContract(final ClassIdentityContract contract) {
+        if (contract == null) {
+            return false;
+        }
+        if (contract.expectedSuperName() != null && !BOILERPLATE_SUPER_NAMES.contains(contract.expectedSuperName())) {
+            return true;
+        }
+        for (final String allowed : contract.allowedSuperNames()) {
+            if (allowed != null && !BOILERPLATE_SUPER_NAMES.contains(allowed)) {
+                return true;
+            }
+        }
+        if (!contract.forbiddenSuperNames().isEmpty()
+                || !contract.requiredInterfaces().isEmpty()
+                || !contract.requiredConstructors().isEmpty()) {
+            return true;
+        }
+        for (final RequiredMemberContract member : contract.requiredMembers()) {
+            if (member == null || member.name() == null || member.name().isBlank()) {
+                continue;
+            }
+            if ("field".equals(member.memberKind())) {
+                return true;
+            }
+            if (!BOILERPLATE_METHOD_NAMES.contains(member.name())) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     private static boolean hasClassIdentityContractFields(final JsonNode node) {
         if (node == null || !node.isObject()) {
             return false;
@@ -2979,7 +3154,7 @@ final class HostTableJarVerifier {
                 || node.has("requiredMembers");
     }
 
-    private static ClassIdentityContract resolveClassIdentityContract(final JsonNode spec, final String version) {
+    static ClassIdentityContract resolveClassIdentityContract(final JsonNode spec, final String version) {
         if (spec == null || !spec.isObject()) {
             return null;
         }
@@ -3127,7 +3302,8 @@ final class HostTableJarVerifier {
                                 missingByKey,
                                 tableName,
                                 entryKey,
-                                "<invalid class identity contract: requiredConstructors entry must be a (<args>)V descriptor>",
+                                "<invalid class identity contract: requiredConstructors entry must be a (<args>)V"
+                                        + " descriptor>",
                                 "<schema>");
                     }
                 }
@@ -3169,7 +3345,8 @@ final class HostTableJarVerifier {
                                 missingByKey,
                                 tableName,
                                 entryKey,
-                                "<invalid class identity contract: requiredMembers memberKind must be 'field' or 'method'>",
+                                "<invalid class identity contract: requiredMembers memberKind must be 'field' or"
+                                        + " 'method'>",
                                 "<schema>");
                     }
                     if (elem.has("descriptor") && !elem.get("descriptor").isNull()) {
@@ -3185,14 +3362,16 @@ final class HostTableJarVerifier {
                                     missingByKey,
                                     tableName,
                                     entryKey,
-                                    "<invalid class identity contract: method requiredMembers descriptor must start with '('>",
+                                    "<invalid class identity contract: method requiredMembers descriptor must start"
+                                            + " with '('>",
                                     "<schema>");
                         } else if ("field".equals(memberKind) && descriptor.startsWith("(")) {
                             recordMissing(
                                     missingByKey,
                                     tableName,
                                     entryKey,
-                                    "<invalid class identity contract: field requiredMembers descriptor must not start with '('>",
+                                    "<invalid class identity contract: field requiredMembers descriptor must not start"
+                                            + " with '('>",
                                     "<schema>");
                         }
                     }

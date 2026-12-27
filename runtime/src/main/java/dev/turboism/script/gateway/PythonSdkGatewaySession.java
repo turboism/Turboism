@@ -22,6 +22,8 @@ import dev.turboism.sdk.cubism.mesh.MeshToolRegistry;
 import dev.turboism.sdk.cubism.mesh.automesh.AutoMeshAlgorithmRegistry;
 import dev.turboism.sdk.cubism.model.CubismModel;
 import dev.turboism.sdk.cubism.model.ModelObjectOperationException;
+import dev.turboism.sdk.cubism.model.ModelTextures;
+import dev.turboism.sdk.cubism.model.Parameters;
 import dev.turboism.sdk.cubism.modeling.ModelingToolRegistry;
 import dev.turboism.sdk.cubism.owpreview.OwPreviewService;
 import dev.turboism.sdk.cubism.owproject.OwProjectService;
@@ -35,6 +37,8 @@ import dev.turboism.sdk.event.EventBus;
 import dev.turboism.sdk.event.EventPriority;
 import dev.turboism.sdk.event.EventThreadAffinity;
 import dev.turboism.sdk.event.PluginCustomEvent;
+import dev.turboism.sdk.geometry.ConstrainedDelaunay;
+import dev.turboism.sdk.io.BoundedInput;
 import dev.turboism.sdk.permission.CubismPermissionException;
 import dev.turboism.sdk.permission.PermissionIds;
 import dev.turboism.sdk.permission.PluginPermission;
@@ -44,6 +48,7 @@ import dev.turboism.sdk.plugin.PluginDescriptor;
 import dev.turboism.sdk.plugin.PluginServiceUnavailableException;
 import dev.turboism.sdk.plugin.Registration;
 import dev.turboism.sdk.ui.HostViewPanelHandle;
+import dev.turboism.sdk.ui.UiScheduler;
 import dev.turboism.sdk.ui.UserFileHandle;
 import dev.turboism.sdk.ui.window.TurboismProgressDialog;
 import dev.turboism.ui.host.EdtDispatch;
@@ -53,6 +58,7 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.io.Reader;
 import java.io.StringReader;
+import java.lang.ref.Cleaner;
 import java.lang.reflect.Array;
 import java.lang.reflect.InvocationHandler;
 import java.lang.reflect.Method;
@@ -158,6 +164,20 @@ public final class PythonSdkGatewaySession implements SdkValueBridge {
     private static final String UI_SDK_PACKAGE_PREFIX = "dev.turboism.sdk.ui.";
     private static final String MENU_SDK_PACKAGE_PREFIX = "dev.turboism.sdk.menu.";
     private static final Runnable WAKEUP_SENTINEL = () -> {};
+    private static final Cleaner CALLBACK_PROXY_CLEANER = Cleaner.create();
+    private static final Map<String, Set<String>> CALL_SCOPED_SYNC_CALLBACK_METHODS = Map.of(
+            AuthoringTransactionService.class.getName(),
+            Set.of("execute", "executeDryRun", "batchStoredSourceWrites"),
+            UiScheduler.class.getName(),
+            Set.of("callOnUiThread"),
+            Parameters.class.getName(),
+            Set.of("filter"),
+            ModelTextures.class.getName(),
+            Set.of("withImageGroup"),
+            BoundedInput.class.getName(),
+            Set.of("readNBytes"),
+            ConstrainedDelaunay.class.getName(),
+            Set.of("triangulate"));
     private static final Object[] EMPTY_ARGS = new Object[0];
     private static final ObjectHandleRegistry.ResolvedHandle NULL_RECEIVER =
             new ObjectHandleRegistry.ResolvedHandle(null, null);
@@ -185,7 +205,7 @@ public final class PythonSdkGatewaySession implements SdkValueBridge {
     private final String[] remappedMemberKeys;
     private final ThreadLocal<Boolean> activeUiTurn = ThreadLocal.withInitial(() -> Boolean.FALSE);
     private final ThreadLocal<HandleCapabilityScope> activeCapabilityScope = new ThreadLocal<>();
-    private final ThreadLocal<LazyCallbackIds> activeCallCallbackIds = new ThreadLocal<>();
+    private final ThreadLocal<CallCallbackContext> activeCallCallbackContext = new ThreadLocal<>();
     private final AtomicInteger activeEdtCallbacks = new AtomicInteger(0);
     private final CopyOnWriteArrayList<SyncCallbackTurn> activeSyncTurns = new CopyOnWriteArrayList<>();
     private final AtomicBoolean sessionClosed = new AtomicBoolean(false);
@@ -200,6 +220,28 @@ public final class PythonSdkGatewaySession implements SdkValueBridge {
         }
     };
     private boolean pathTokensClosed;
+
+    /**
+     * Wire return value paired with any call-scoped Python callback identifiers eligible for
+     * immediate inline release on the {@code RES} frame.
+     *
+     * @param wireValue serialized wire return value
+     * @param releasedCallbackIds immutable list of Python callback IDs to release inline (empty
+     *     when callbacks are owned by a tracked registration or an unmanaged proxy cleaner)
+     */
+    public record InvokeResponse(Object wireValue, List<Integer> releasedCallbackIds) {
+        /**
+         * Normalizes {@code releasedCallbackIds} to an immutable list.
+         *
+         * @param wireValue serialized wire return value
+         * @param releasedCallbackIds callback IDs to release inline, or {@code null}
+         */
+        public InvokeResponse {
+            releasedCallbackIds = releasedCallbackIds == null || releasedCallbackIds.isEmpty()
+                    ? List.of()
+                    : List.copyOf(releasedCallbackIds);
+        }
+    }
 
     /**
      * Accepts a reentrant host RPC frame correlated with an active synchronous callback turn so it
@@ -404,6 +446,16 @@ public final class PythonSdkGatewaySession implements SdkValueBridge {
          */
         default void sendReleaseCallbacks(final List<Integer> callbackIds) {
             // Optional notification hook; no-op for unit-test callback stubs
+        }
+
+        /**
+         * Enqueues a non-blocking one-way {@code CB_RELEASE} notification (for example from a JVM
+         * {@link Cleaner} action) without blocking the caller thread.
+         *
+         * @param callbackIds non-empty list of Python callback IDs to release
+         */
+        default void sendReleaseCallbacksAsync(final List<Integer> callbackIds) {
+            sendReleaseCallbacks(callbackIds);
         }
     }
 
@@ -794,56 +846,168 @@ public final class PythonSdkGatewaySession implements SdkValueBridge {
         return out;
     }
 
-    private static boolean mayContainTrackedCloseable(final Object value) {
-        if (value == null
-                || value instanceof Boolean
-                || value instanceof Number
-                || value instanceof String
-                || value instanceof Character
-                || value instanceof OptionalInt
-                || value instanceof OptionalDouble
-                || value instanceof Path
-                || value instanceof java.net.URI
-                || value instanceof Duration
-                || value instanceof Instant
-                || value instanceof Locale
-                || value instanceof Class<?>
-                || value instanceof Enum<?>
-                || value instanceof byte[]
-                || value instanceof double[]
-                || value instanceof float[]
-                || value instanceof int[]
-                || value instanceof InputStream
-                || value instanceof Throwable
-                || value instanceof PluginCustomEvent) {
-            return false;
+    private <T> T withCallCallbackContext(final CallCallbackContext context, final Callable<T> action)
+            throws Exception {
+        if (context == null) {
+            return action.call();
         }
-        if (isSessionOwnedCloseable(value)) {
-            return true;
-        }
-        return value instanceof Optional<?>
-                || value instanceof Map<?, ?>
-                || value instanceof Iterable<?>
-                || value instanceof Record
-                || value instanceof CompletionStage<?>
-                || value.getClass().isArray();
-    }
-
-    private Object toWireWithLazyCallbacks(
-            final Object raw, final Object[] args, final LazyCallbackIds sharedCallbackIds) throws Exception {
-        if ((sharedCallbackIds == null && (args == null || args.length == 0)) || !mayContainTrackedCloseable(raw)) {
-            return toWire(raw);
-        }
-        final LazyCallbackIds callbackIds = sharedCallbackIds != null ? sharedCallbackIds : new LazyCallbackIds(args);
-        final LazyCallbackIds previous = activeCallCallbackIds.get();
-        activeCallCallbackIds.set(callbackIds);
+        final CallCallbackContext previous = activeCallCallbackContext.get();
+        activeCallCallbackContext.set(context);
         try {
-            return toWire(raw);
+            return action.call();
         } finally {
             if (previous == null) {
-                activeCallCallbackIds.remove();
+                activeCallCallbackContext.remove();
             } else {
-                activeCallCallbackIds.set(previous);
+                activeCallCallbackContext.set(previous);
+            }
+        }
+    }
+
+    private static boolean isCallScopedSynchronousMethod(
+            final String ownerBinaryName, final Object receiver, final String memberName) {
+        if (memberName == null || memberName.isEmpty()) {
+            return false;
+        }
+        if (ownerBinaryName != null && !ownerBinaryName.isEmpty()) {
+            final Set<String> allowed = CALL_SCOPED_SYNC_CALLBACK_METHODS.get(ownerBinaryName);
+            if (allowed != null && allowed.contains(memberName)) {
+                return true;
+            }
+        }
+        if (receiver instanceof AuthoringTransactionService) {
+            return CALL_SCOPED_SYNC_CALLBACK_METHODS
+                    .get(AuthoringTransactionService.class.getName())
+                    .contains(memberName);
+        }
+        if (receiver instanceof UiScheduler) {
+            return CALL_SCOPED_SYNC_CALLBACK_METHODS
+                    .get(UiScheduler.class.getName())
+                    .contains(memberName);
+        }
+        if (receiver instanceof Parameters) {
+            return CALL_SCOPED_SYNC_CALLBACK_METHODS
+                    .get(Parameters.class.getName())
+                    .contains(memberName);
+        }
+        if (receiver instanceof ModelTextures) {
+            return CALL_SCOPED_SYNC_CALLBACK_METHODS
+                    .get(ModelTextures.class.getName())
+                    .contains(memberName);
+        }
+        return false;
+    }
+
+    private static final class CallCallbackContext {
+        private final LazyCallbackIds lazyCallbackIds;
+        private final boolean callScopedOneShot;
+        private List<ArmedCleanable> pendingCleanables;
+        private List<DeferredProxyRegistration> deferredProxies;
+        private boolean trackedByRegistration;
+
+        private CallCallbackContext(final LazyCallbackIds lazyCallbackIds, final boolean callScopedOneShot) {
+            this.lazyCallbackIds = lazyCallbackIds;
+            this.callScopedOneShot = callScopedOneShot;
+        }
+
+        private List<Integer> resolveCallbackIds() {
+            return lazyCallbackIds != null ? lazyCallbackIds.resolve() : List.of();
+        }
+
+        private void registerCleanable(final ArmedCleanable cleanable) {
+            if (pendingCleanables == null) {
+                pendingCleanables = new ArrayList<>(2);
+            }
+            pendingCleanables.add(cleanable);
+        }
+
+        private void recordDeferredProxy(final Object proxy, final List<Integer> proxyCallbackIds) {
+            if (deferredProxies == null) {
+                deferredProxies = new ArrayList<>(2);
+            }
+            deferredProxies.add(new DeferredProxyRegistration(proxy, List.copyOf(proxyCallbackIds)));
+        }
+
+        private void armDeferredCleanables(final AtomicBoolean sessionClosed, final CallbackSender callbackSender) {
+            if (deferredProxies == null || deferredProxies.isEmpty()) {
+                return;
+            }
+            for (DeferredProxyRegistration registration : deferredProxies) {
+                final AtomicBoolean active = new AtomicBoolean(true);
+                CALLBACK_PROXY_CLEANER.register(
+                        registration.proxy(),
+                        new CallbackProxyCleanerAction(
+                                active, sessionClosed, callbackSender, registration.callbackIds()));
+            }
+            deferredProxies.clear();
+        }
+
+        private void markTrackedByRegistration() {
+            trackedByRegistration = true;
+            if (deferredProxies != null) {
+                deferredProxies.clear();
+            }
+            disarmPendingCleanables();
+        }
+
+        private void disarmPendingCleanables() {
+            if (deferredProxies != null) {
+                deferredProxies.clear();
+            }
+            if (pendingCleanables != null) {
+                for (ArmedCleanable cleanable : pendingCleanables) {
+                    cleanable.disarm();
+                }
+                pendingCleanables.clear();
+            }
+        }
+    }
+
+    private record DeferredProxyRegistration(Object proxy, List<Integer> callbackIds) {}
+
+    private static final class ArmedCleanable {
+        private final AtomicBoolean active;
+        private final Cleaner.Cleanable cleanable;
+
+        private ArmedCleanable(final AtomicBoolean active, final Cleaner.Cleanable cleanable) {
+            this.active = active;
+            this.cleanable = cleanable;
+        }
+
+        private void disarm() {
+            if (active.compareAndSet(true, false)) {
+                cleanable.clean();
+            }
+        }
+    }
+
+    private static final class CallbackProxyCleanerAction implements Runnable {
+        private final AtomicBoolean active;
+        private final AtomicBoolean sessionClosed;
+        private final CallbackSender callbackSender;
+        private final List<Integer> callbackIds;
+
+        private CallbackProxyCleanerAction(
+                final AtomicBoolean active,
+                final AtomicBoolean sessionClosed,
+                final CallbackSender callbackSender,
+                final List<Integer> callbackIds) {
+            this.active = active;
+            this.sessionClosed = sessionClosed;
+            this.callbackSender = callbackSender;
+            this.callbackIds = List.copyOf(callbackIds);
+        }
+
+        @Override
+        public void run() {
+            if (!active.compareAndSet(true, false) || sessionClosed.get() || callbackIds.isEmpty()) {
+                return;
+            }
+            try {
+                callbackSender.sendReleaseCallbacksAsync(callbackIds);
+            } catch (Throwable failure) {
+                FatalErrors.rethrowIfFatal(failure);
+                // Best-effort one-way cleanup on GC; worker teardown or phase cleanup remains safe.
             }
         }
     }
@@ -946,11 +1110,27 @@ public final class PythonSdkGatewaySession implements SdkValueBridge {
      * @throws Exception if receiver decoding, permission checks, UI dispatch, or the target method fail
      */
     public Object handleInvoke(final int methodId, final Object wireReceiver, final List<?> wireArgs) throws Exception {
+        return handleInvokeWithMetadata(methodId, wireReceiver, wireArgs).wireValue();
+    }
+
+    /**
+     * Handles a direct {@code methodId} invocation frame ({@code INV}) and returns both the
+     * serialized wire result and any call-scoped callback IDs eligible for inline release on the
+     * {@code RES} frame.
+     *
+     * @param methodId build-time method identifier
+     * @param wireReceiver receiver handle ID, value-marshaled receiver map, or {@code null} for static/constructor calls
+     * @param wireArgs wire argument list
+     * @return wire return value and inline callback release metadata
+     * @throws Exception if receiver decoding, permission checks, UI dispatch, or the target method fail
+     */
+    public InvokeResponse handleInvokeWithMetadata(
+            final int methodId, final Object wireReceiver, final List<?> wireArgs) throws Exception {
         final int hostMethodId = translateMethodId(methodId);
         return invokeResolved(hostMethodId, wireReceiver, wireArgs);
     }
 
-    private Object invokeResolved(final int methodId, final Object wireReceiver, final List<?> wireArgs)
+    private InvokeResponse invokeResolved(final int methodId, final Object wireReceiver, final List<?> wireArgs)
             throws Exception {
         final ObjectHandleRegistry.ResolvedHandle resolvedReceiver = resolveWireReceiverWithScope(wireReceiver);
         final Object[] args = toArgArray(wireArgs);
@@ -958,7 +1138,7 @@ public final class PythonSdkGatewaySession implements SdkValueBridge {
                 methodId, resolvedReceiver.target(), resolvedReceiver.capabilityScope(), args, null);
     }
 
-    private Object invokeWithResolvedReceiver(
+    private InvokeResponse invokeWithResolvedReceiver(
             final int methodId,
             final Object receiver,
             final HandleCapabilityScope receiverScope,
@@ -966,81 +1146,110 @@ public final class PythonSdkGatewaySession implements SdkValueBridge {
             final LazyCallbackIds sharedCallbackIds)
             throws Exception {
         final String member = dispatcher.memberName(methodId);
+        final String ownerBinaryName = dispatcher.ownerBinaryName(methodId);
+        final LazyCallbackIds lazyCallbackIds =
+                sharedCallbackIds != null ? sharedCallbackIds : (args.length == 0 ? null : new LazyCallbackIds(args));
+        final boolean callScopedOneShot =
+                lazyCallbackIds != null && isCallScopedSynchronousMethod(ownerBinaryName, receiver, member);
+        final CallCallbackContext callbackContext =
+                lazyCallbackIds == null ? null : new CallCallbackContext(lazyCallbackIds, callScopedOneShot);
         try {
-            final HandleCapabilityScope callScope = receiver == null
-                    ? checkStaticCallPermissions(
-                            dispatcher.ownerBinaryName(methodId), member, args, dispatcher.isStaticCall(methodId))
-                    : checkReceiverPermissions(
-                            receiver, receiverScope, member, args.length, dispatcher.isReadOnly(methodId));
-            enforceOwProjectSaveAsFileWriteIfNeeded(receiver, member, methodId, args);
-            final Object effectiveReceiver = receiver instanceof EventBus bus ? effectiveEventBus(bus) : receiver;
-            if (effectiveReceiver instanceof EventBus bus) {
-                if ("subscribe".equals(member) && args.length >= 2) {
-                    enforceEventBusSubscribeType(args[0]);
+            return withCallCallbackContext(callbackContext, () -> {
+                final HandleCapabilityScope callScope = receiver == null
+                        ? checkStaticCallPermissions(ownerBinaryName, member, args, dispatcher.isStaticCall(methodId))
+                        : checkReceiverPermissions(
+                                receiver, receiverScope, member, args.length, dispatcher.isReadOnly(methodId));
+                enforceOwProjectSaveAsFileWriteIfNeeded(receiver, member, methodId, args);
+                final Object effectiveReceiver = receiver instanceof EventBus bus ? effectiveEventBus(bus) : receiver;
+                if (effectiveReceiver instanceof EventBus bus) {
+                    if ("subscribe".equals(member) && args.length >= 2) {
+                        enforceEventBusSubscribeType(args[0]);
+                    }
+                    if ("publishCustom".equals(member) && args.length == 2) {
+                        return withCapabilityScope(callScope, () -> {
+                            final String eventId = fromWire(args[0], String.class);
+                            final Map<String, ?> payload = decodeCustomEventPayload(args[1]);
+                            bus.publishCustom(eventId, payload);
+                            return new InvokeResponse(null, List.of());
+                        });
+                    }
                 }
-                if ("publishCustom".equals(member) && args.length == 2) {
+                final SyncCallbackTurn scopedTurn = findScopedEventTurn(receiver);
+                if (scopedTurn != null) {
+                    final Object raw = scopedTurn.executeOnOwnerThread(
+                            () -> withCapabilityScope(
+                                    callScope, () -> dispatcher.invoke(methodId, effectiveReceiver, args, this)),
+                            callbackTimeout);
+                    untrackIfExplicitClose(receiver, member);
+                    return withCapabilityScope(callScope, () -> finalizeInvokeResponse(raw, callbackContext));
+                }
+                if (dispatcher.forbidsUiThread(methodId)) {
+                    rejectIfUiThreadActiveForOffEdtMethod(member);
                     return withCapabilityScope(callScope, () -> {
-                        final String eventId = fromWire(args[0], String.class);
-                        final Map<String, ?> payload = decodeCustomEventPayload(args[1]);
-                        bus.publishCustom(eventId, payload);
-                        return null;
+                        final Object raw = dispatcher.invoke(methodId, effectiveReceiver, args, this);
+                        untrackIfExplicitClose(receiver, member);
+                        return finalizeInvokeResponse(raw, callbackContext);
                     });
                 }
-            }
-            final SyncCallbackTurn scopedTurn = findScopedEventTurn(receiver);
-            if (scopedTurn != null) {
-                final Object raw = scopedTurn.executeOnOwnerThread(
-                        () -> withCapabilityScope(
-                                callScope, () -> dispatcher.invoke(methodId, effectiveReceiver, args, this)),
-                        callbackTimeout);
-                untrackIfExplicitClose(receiver, member);
-                return withCapabilityScope(callScope, () -> toWireWithLazyCallbacks(raw, args, sharedCallbackIds));
-            }
-            if (dispatcher.forbidsUiThread(methodId)) {
-                rejectIfUiThreadActiveForOffEdtMethod(member);
+                if (dispatcher.requiresUiThread(methodId) && !Boolean.TRUE.equals(activeUiTurn.get())) {
+                    final Callable<Object> call = () -> withCapabilityScope(
+                            callScope, () -> dispatcher.invoke(methodId, effectiveReceiver, args, this));
+                    final Object raw;
+                    if (activeEdtCallbacks.get() > 0) {
+                        if (!dispatcher.isReadOnly(methodId)) {
+                            rejectIfEdtCallbackActive(member);
+                        }
+                        final SyncCallbackTurn edtTurn = findActiveEdtTurn();
+                        if (edtTurn == null) {
+                            rejectIfEdtCallbackActive(member);
+                            raw = runOnUiThread(receiver, call);
+                        } else {
+                            raw = edtTurn.executeOnOwnerThread(() -> withActiveUiTurn(call), edtTurn.remainingNanos());
+                        }
+                    } else {
+                        raw = runOnUiThread(receiver, call);
+                    }
+                    // Explicit guest-side close/unregister: stop tracking a released handle so long-lived
+                    // sessions do not accumulate references to closed handles.
+                    untrackIfExplicitClose(receiver, member);
+                    return withCapabilityScope(callScope, () -> finalizeInvokeResponse(raw, callbackContext));
+                }
                 return withCapabilityScope(callScope, () -> {
                     final Object raw = dispatcher.invoke(methodId, effectiveReceiver, args, this);
+                    // Explicit guest-side close/unregister: stop tracking a released handle so long-lived
+                    // sessions do not accumulate references to closed handles.
                     untrackIfExplicitClose(receiver, member);
-                    return toWireWithLazyCallbacks(raw, args, sharedCallbackIds);
+                    return finalizeInvokeResponse(raw, callbackContext);
                 });
-            }
-            if (dispatcher.requiresUiThread(methodId) && !Boolean.TRUE.equals(activeUiTurn.get())) {
-                final Callable<Object> call = () -> withCapabilityScope(
-                        callScope, () -> dispatcher.invoke(methodId, effectiveReceiver, args, this));
-                final Object raw;
-                if (activeEdtCallbacks.get() > 0) {
-                    if (!dispatcher.isReadOnly(methodId)) {
-                        rejectIfEdtCallbackActive(member);
-                    }
-                    final SyncCallbackTurn edtTurn = findActiveEdtTurn();
-                    if (edtTurn == null) {
-                        rejectIfEdtCallbackActive(member);
-                        raw = runOnUiThread(receiver, call);
-                    } else {
-                        raw = edtTurn.executeOnOwnerThread(() -> withActiveUiTurn(call), edtTurn.remainingNanos());
-                    }
-                } else {
-                    raw = runOnUiThread(receiver, call);
-                }
-                // Explicit guest-side close/unregister: stop tracking a released handle so long-lived
-                // sessions do not accumulate references to closed handles.
-                untrackIfExplicitClose(receiver, member);
-                return withCapabilityScope(callScope, () -> toWireWithLazyCallbacks(raw, args, sharedCallbackIds));
-            }
-            return withCapabilityScope(callScope, () -> {
-                final Object raw = dispatcher.invoke(methodId, effectiveReceiver, args, this);
-                // Explicit guest-side close/unregister: stop tracking a released handle so long-lived
-                // sessions do not accumulate references to closed handles.
-                untrackIfExplicitClose(receiver, member);
-                return toWireWithLazyCallbacks(raw, args, sharedCallbackIds);
             });
         } catch (Throwable failure) {
             FatalErrors.rethrowIfFatal(failure);
-            if (sharedCallbackIds == null && args.length > 0) {
-                notifyReleaseCallbacks(extractWireCallbackIds(args));
+            if (callbackContext != null) {
+                callbackContext.disarmPendingCleanables();
+            }
+            if (sharedCallbackIds == null && lazyCallbackIds != null) {
+                notifyReleaseCallbacks(lazyCallbackIds.resolve());
             }
             throw failure;
         }
+    }
+
+    private InvokeResponse finalizeInvokeResponse(final Object raw, final CallCallbackContext callbackContext)
+            throws Exception {
+        final Object wireValue = toWire(raw);
+        final List<Integer> releasedCallbacks;
+        if (callbackContext != null && callbackContext.callScopedOneShot && !callbackContext.trackedByRegistration) {
+            if (!(raw instanceof CompletionStage<?>)) {
+                callbackContext.disarmPendingCleanables();
+                releasedCallbacks = callbackContext.resolveCallbackIds();
+            } else {
+                callbackContext.armDeferredCleanables(sessionClosed, callbackSender);
+                releasedCallbacks = List.of();
+            }
+        } else {
+            releasedCallbacks = List.of();
+        }
+        return new InvokeResponse(wireValue, releasedCallbacks);
     }
 
     private ObjectHandleRegistry.ResolvedHandle resolveWireReceiverWithScope(final Object wireReceiver)
@@ -1239,6 +1448,25 @@ public final class PythonSdkGatewaySession implements SdkValueBridge {
     public Object handleOverload(
             final String ownerBinaryName, final String memberName, final Object wireReceiver, final List<?> wireArgs)
             throws Exception {
+        return handleOverloadWithMetadata(ownerBinaryName, memberName, wireReceiver, wireArgs)
+                .wireValue();
+    }
+
+    /**
+     * Handles a dynamic overload invocation frame ({@code OVL}) and returns both the serialized
+     * wire result and any call-scoped callback IDs eligible for inline release on the {@code RES}
+     * frame.
+     *
+     * @param ownerBinaryName public SDK class binary name
+     * @param memberName Java method name or {@code "<init>"}
+     * @param wireReceiver receiver handle ID, value-marshaled receiver map, or {@code null} for static/constructor calls
+     * @param wireArgs wire argument list
+     * @return wire return value and inline callback release metadata
+     * @throws Exception if receiver decoding, overload resolution, permission checks, or invocation fail
+     */
+    public InvokeResponse handleOverloadWithMetadata(
+            final String ownerBinaryName, final String memberName, final Object wireReceiver, final List<?> wireArgs)
+            throws Exception {
         Objects.requireNonNull(ownerBinaryName, "ownerBinaryName");
         Objects.requireNonNull(memberName, "memberName");
         final ObjectHandleRegistry.ResolvedHandle resolvedReceiver = resolveWireReceiverWithScope(wireReceiver);
@@ -1263,7 +1491,7 @@ public final class PythonSdkGatewaySession implements SdkValueBridge {
 
     // Reflective overload dispatch converts wire arguments to erased target parameter types.
     @SuppressWarnings({"unchecked", "rawtypes"})
-    private Object handleOverloadInternal(
+    private InvokeResponse handleOverloadInternal(
             final String ownerBinaryName,
             final String memberName,
             final Object receiver,
@@ -1277,29 +1505,42 @@ public final class PythonSdkGatewaySession implements SdkValueBridge {
             final HandleCapabilityScope callScope =
                     checkReceiverPermissions(receiver, receiverScope, memberName, args.length, false);
             final EventBus effectiveBus = effectiveEventBus(bus);
-            return withCapabilityScope(callScope, () -> {
-                final Class<? extends EventBus.TurboismEvent> eventType = enforceEventBusSubscribeType(args[0]);
-                final EventPriority priority;
-                final EventThreadAffinity threadAffinity;
-                if (args.length == 2) {
-                    priority = EventPriority.NORMAL;
-                    threadAffinity = EventThreadAffinity.ASYNC;
-                } else if (args.length == 3) {
-                    if (EventThreadAffinity.class.getName().equals(wireEnumType(args[1]))) {
-                        priority = EventPriority.NORMAL;
-                        threadAffinity = requirePythonThreadAffinity(fromWire(args[1], EventThreadAffinity.class));
-                    } else {
-                        priority = fromWire(args[1], EventPriority.class);
-                        threadAffinity = EventThreadAffinity.ASYNC;
-                    }
-                } else {
-                    priority = fromWire(args[1], EventPriority.class);
-                    threadAffinity = requirePythonThreadAffinity(fromWire(args[2], EventThreadAffinity.class));
-                }
-                final Consumer listener = fromWire(args[args.length - 1], Consumer.class);
-                final Registration reg = effectiveBus.subscribe((Class) eventType, priority, threadAffinity, listener);
-                return toWireWithLazyCallbacks(reg, args, overloadCallbackIds);
-            });
+            final CallCallbackContext cbContext = new CallCallbackContext(overloadCallbackIds, false);
+            try {
+                return withCallCallbackContext(
+                        cbContext,
+                        () -> withCapabilityScope(callScope, () -> {
+                            final Class<? extends EventBus.TurboismEvent> eventType =
+                                    enforceEventBusSubscribeType(args[0]);
+                            final EventPriority priority;
+                            final EventThreadAffinity threadAffinity;
+                            if (args.length == 2) {
+                                priority = EventPriority.NORMAL;
+                                threadAffinity = EventThreadAffinity.ASYNC;
+                            } else if (args.length == 3) {
+                                if (EventThreadAffinity.class.getName().equals(wireEnumType(args[1]))) {
+                                    priority = EventPriority.NORMAL;
+                                    threadAffinity =
+                                            requirePythonThreadAffinity(fromWire(args[1], EventThreadAffinity.class));
+                                } else {
+                                    priority = fromWire(args[1], EventPriority.class);
+                                    threadAffinity = EventThreadAffinity.ASYNC;
+                                }
+                            } else {
+                                priority = fromWire(args[1], EventPriority.class);
+                                threadAffinity =
+                                        requirePythonThreadAffinity(fromWire(args[2], EventThreadAffinity.class));
+                            }
+                            final Consumer listener = fromWire(args[args.length - 1], Consumer.class);
+                            final Registration reg =
+                                    effectiveBus.subscribe((Class) eventType, priority, threadAffinity, listener);
+                            return new InvokeResponse(toWire(reg), List.of());
+                        }));
+            } catch (Throwable failure) {
+                FatalErrors.rethrowIfFatal(failure);
+                cbContext.disarmPendingCleanables();
+                throw failure;
+            }
         }
         if (receiver instanceof EventBus bus
                 && "subscribeDescriptor".equals(memberName)
@@ -1309,83 +1550,102 @@ public final class PythonSdkGatewaySession implements SdkValueBridge {
             final HandleCapabilityScope callScope = checkReceiverPermissions(
                     receiver, receiverScope, isCustom ? "subscribeCustom" : "subscribe", isCustom ? 5 : 4, false);
             final EventBus effectiveBus = effectiveEventBus(bus);
-            return withCapabilityScope(callScope, () -> {
-                final EventPriority priority = descMap.get("priority") != null
-                        ? fromWire(descMap.get("priority"), EventPriority.class)
-                        : EventPriority.NORMAL;
-                final EventThreadAffinity threadAffinity = descMap.get("threadAffinity") != null
-                        ? requirePythonThreadAffinity(
-                                fromWire(descMap.get("threadAffinity"), EventThreadAffinity.class))
-                        : EventThreadAffinity.ASYNC;
-                final Object listenerWire = Objects.requireNonNull(descMap.get("listener"), "listener");
-                final Consumer listener = fromWire(listenerWire, Consumer.class);
-                final String rawSignature = descMap.get("signature") != null
-                        ? String.valueOf(descMap.get("signature")).trim()
-                        : "";
-                final String signature = rawSignature.isEmpty() ? "python#subscribeDescriptor" : rawSignature;
-                final String rawBoundary = descMap.get("failureBoundary") != null
-                        ? String.valueOf(descMap.get("failureBoundary")).trim()
-                        : null;
-                final String failureBoundary = rawBoundary != null && !rawBoundary.isEmpty() ? rawBoundary : null;
-                final boolean noFailureInterception = Boolean.TRUE.equals(descMap.get("noFailureInterception"));
-                final PluginEventBus unwrapped = unwrapPluginEventBus(effectiveBus);
-                final PermissionChecker narrowedChecker = resolveNarrowedEventBusChecker(effectiveBus);
-                final Registration reg;
-                if (isCustom) {
-                    final String providerId = fromWire(descMap.get("providerId"), String.class);
-                    final String eventId = fromWire(descMap.get("eventId"), String.class);
-                    if (unwrapped != null) {
-                        if (narrowedChecker != null) {
-                            narrowedChecker.check(PermissionIds.TURBOISM_EVENT_SUBSCRIBE, "event.subscribe");
-                        }
-                        final EventSubscriberDescriptor descriptor = EventSubscriberDescriptor.bridgedCustom(
-                                this,
-                                providerId,
-                                eventId,
-                                priority,
-                                threadAffinity,
-                                0,
-                                0,
-                                signature,
-                                failureBoundary,
-                                noFailureInterception,
-                                event -> listener.accept(event));
-                        reg = unwrapped.asRemoteAsync().registerDescriptor(descriptor);
-                    } else {
-                        reg = effectiveBus.subscribeCustom(providerId, eventId, priority, threadAffinity, listener);
-                    }
-                } else {
-                    final Object rawEventType = Objects.requireNonNull(descMap.get("eventType"), "eventType");
-                    final Object eventTypeWire =
-                            rawEventType instanceof String name ? Map.of("$cls", name) : rawEventType;
-                    final Class<? extends EventBus.TurboismEvent> eventType =
-                            enforceEventBusSubscribeType(eventTypeWire);
-                    if (unwrapped != null) {
-                        final Consumer effectiveListener;
-                        if (narrowedChecker != null) {
-                            GatewayPermissionPolicy.checkEventSubscriptionPermissions(eventType, narrowedChecker);
-                            effectiveListener = GatewayPermissionPolicy.filterListener(listener, narrowedChecker);
-                        } else {
-                            effectiveListener = listener;
-                        }
-                        final EventSubscriberDescriptor descriptor = EventSubscriberDescriptor.bridged(
-                                this,
-                                (Class) eventType,
-                                priority,
-                                threadAffinity,
-                                0,
-                                0,
-                                signature,
-                                failureBoundary,
-                                noFailureInterception,
-                                event -> effectiveListener.accept(event));
-                        reg = unwrapped.asRemoteAsync().registerDescriptor(descriptor);
-                    } else {
-                        reg = effectiveBus.subscribe((Class) eventType, priority, threadAffinity, listener);
-                    }
-                }
-                return toWireWithLazyCallbacks(reg, args, overloadCallbackIds);
-            });
+            final Object listenerWire = Objects.requireNonNull(descMap.get("listener"), "listener");
+            final CallCallbackContext cbContext = new CallCallbackContext(overloadCallbackIds, false);
+            try {
+                return withCallCallbackContext(
+                        cbContext,
+                        () -> withCapabilityScope(callScope, () -> {
+                            final EventPriority priority = descMap.get("priority") != null
+                                    ? fromWire(descMap.get("priority"), EventPriority.class)
+                                    : EventPriority.NORMAL;
+                            final EventThreadAffinity threadAffinity = descMap.get("threadAffinity") != null
+                                    ? requirePythonThreadAffinity(
+                                            fromWire(descMap.get("threadAffinity"), EventThreadAffinity.class))
+                                    : EventThreadAffinity.ASYNC;
+                            final Consumer listener = fromWire(listenerWire, Consumer.class);
+                            final String rawSignature = descMap.get("signature") != null
+                                    ? String.valueOf(descMap.get("signature")).trim()
+                                    : "";
+                            final String signature =
+                                    rawSignature.isEmpty() ? "python#subscribeDescriptor" : rawSignature;
+                            final String rawBoundary = descMap.get("failureBoundary") != null
+                                    ? String.valueOf(descMap.get("failureBoundary"))
+                                            .trim()
+                                    : null;
+                            final String failureBoundary =
+                                    rawBoundary != null && !rawBoundary.isEmpty() ? rawBoundary : null;
+                            final boolean noFailureInterception =
+                                    Boolean.TRUE.equals(descMap.get("noFailureInterception"));
+                            final PluginEventBus unwrapped = unwrapPluginEventBus(effectiveBus);
+                            final PermissionChecker narrowedChecker = resolveNarrowedEventBusChecker(effectiveBus);
+                            final Registration reg;
+                            if (isCustom) {
+                                final String providerId = fromWire(descMap.get("providerId"), String.class);
+                                final String eventId = fromWire(descMap.get("eventId"), String.class);
+                                if (unwrapped != null) {
+                                    if (narrowedChecker != null) {
+                                        narrowedChecker.check(
+                                                PermissionIds.TURBOISM_EVENT_SUBSCRIBE, "event.subscribe");
+                                    }
+                                    final EventSubscriberDescriptor descriptor =
+                                            EventSubscriberDescriptor.bridgedCustom(
+                                                    this,
+                                                    providerId,
+                                                    eventId,
+                                                    priority,
+                                                    threadAffinity,
+                                                    0,
+                                                    0,
+                                                    signature,
+                                                    failureBoundary,
+                                                    noFailureInterception,
+                                                    event -> listener.accept(event));
+                                    reg = unwrapped.asRemoteAsync().registerDescriptor(descriptor);
+                                } else {
+                                    reg = effectiveBus.subscribeCustom(
+                                            providerId, eventId, priority, threadAffinity, listener);
+                                }
+                            } else {
+                                final Object rawEventType =
+                                        Objects.requireNonNull(descMap.get("eventType"), "eventType");
+                                final Object eventTypeWire =
+                                        rawEventType instanceof String name ? Map.of("$cls", name) : rawEventType;
+                                final Class<? extends EventBus.TurboismEvent> eventType =
+                                        enforceEventBusSubscribeType(eventTypeWire);
+                                if (unwrapped != null) {
+                                    final Consumer effectiveListener;
+                                    if (narrowedChecker != null) {
+                                        GatewayPermissionPolicy.checkEventSubscriptionPermissions(
+                                                eventType, narrowedChecker);
+                                        effectiveListener =
+                                                GatewayPermissionPolicy.filterListener(listener, narrowedChecker);
+                                    } else {
+                                        effectiveListener = listener;
+                                    }
+                                    final EventSubscriberDescriptor descriptor = EventSubscriberDescriptor.bridged(
+                                            this,
+                                            (Class) eventType,
+                                            priority,
+                                            threadAffinity,
+                                            0,
+                                            0,
+                                            signature,
+                                            failureBoundary,
+                                            noFailureInterception,
+                                            event -> effectiveListener.accept(event));
+                                    reg = unwrapped.asRemoteAsync().registerDescriptor(descriptor);
+                                } else {
+                                    reg = effectiveBus.subscribe((Class) eventType, priority, threadAffinity, listener);
+                                }
+                            }
+                            return new InvokeResponse(toWire(reg), List.of());
+                        }));
+            } catch (Throwable failure) {
+                FatalErrors.rethrowIfFatal(failure);
+                cbContext.disarmPendingCleanables();
+                throw failure;
+            }
         }
         if (receiver instanceof EventBus bus && "publishCustom".equals(memberName) && args.length == 2) {
             final HandleCapabilityScope callScope =
@@ -1395,7 +1655,7 @@ public final class PythonSdkGatewaySession implements SdkValueBridge {
                 final String eventId = fromWire(args[0], String.class);
                 final Map<String, ?> payload = decodeCustomEventPayload(args[1]);
                 effectiveBus.publishCustom(eventId, payload);
-                return null;
+                return new InvokeResponse(null, List.of());
             });
         }
         if (receiver instanceof EventBus bus
@@ -1404,31 +1664,43 @@ public final class PythonSdkGatewaySession implements SdkValueBridge {
             final HandleCapabilityScope callScope =
                     checkReceiverPermissions(receiver, receiverScope, memberName, args.length, false);
             final EventBus effectiveBus = effectiveEventBus(bus);
-            return withCapabilityScope(callScope, () -> {
-                final String providerId = fromWire(args[0], String.class);
-                final String eventId = fromWire(args[1], String.class);
-                final EventPriority priority;
-                final EventThreadAffinity threadAffinity;
-                if (args.length == 3) {
-                    priority = EventPriority.NORMAL;
-                    threadAffinity = EventThreadAffinity.ASYNC;
-                } else if (args.length == 4) {
-                    if (EventThreadAffinity.class.getName().equals(wireEnumType(args[2]))) {
-                        priority = EventPriority.NORMAL;
-                        threadAffinity = requirePythonThreadAffinity(fromWire(args[2], EventThreadAffinity.class));
-                    } else {
-                        priority = fromWire(args[2], EventPriority.class);
-                        threadAffinity = EventThreadAffinity.ASYNC;
-                    }
-                } else {
-                    priority = fromWire(args[2], EventPriority.class);
-                    threadAffinity = requirePythonThreadAffinity(fromWire(args[3], EventThreadAffinity.class));
-                }
-                final Consumer<PluginCustomEvent> listener = fromWire(args[args.length - 1], Consumer.class);
-                final Registration reg =
-                        effectiveBus.subscribeCustom(providerId, eventId, priority, threadAffinity, listener);
-                return toWireWithLazyCallbacks(reg, args, overloadCallbackIds);
-            });
+            final CallCallbackContext cbContext = new CallCallbackContext(overloadCallbackIds, false);
+            try {
+                return withCallCallbackContext(
+                        cbContext,
+                        () -> withCapabilityScope(callScope, () -> {
+                            final String providerId = fromWire(args[0], String.class);
+                            final String eventId = fromWire(args[1], String.class);
+                            final EventPriority priority;
+                            final EventThreadAffinity threadAffinity;
+                            if (args.length == 3) {
+                                priority = EventPriority.NORMAL;
+                                threadAffinity = EventThreadAffinity.ASYNC;
+                            } else if (args.length == 4) {
+                                if (EventThreadAffinity.class.getName().equals(wireEnumType(args[2]))) {
+                                    priority = EventPriority.NORMAL;
+                                    threadAffinity =
+                                            requirePythonThreadAffinity(fromWire(args[2], EventThreadAffinity.class));
+                                } else {
+                                    priority = fromWire(args[2], EventPriority.class);
+                                    threadAffinity = EventThreadAffinity.ASYNC;
+                                }
+                            } else {
+                                priority = fromWire(args[2], EventPriority.class);
+                                threadAffinity =
+                                        requirePythonThreadAffinity(fromWire(args[3], EventThreadAffinity.class));
+                            }
+                            final Consumer<PluginCustomEvent> listener =
+                                    fromWire(args[args.length - 1], Consumer.class);
+                            final Registration reg = effectiveBus.subscribeCustom(
+                                    providerId, eventId, priority, threadAffinity, listener);
+                            return new InvokeResponse(toWire(reg), List.of());
+                        }));
+            } catch (Throwable failure) {
+                FatalErrors.rethrowIfFatal(failure);
+                cbContext.disarmPendingCleanables();
+                throw failure;
+            }
         }
         final int methodId = resolveTargetMethodId(ownerBinaryName, memberName, receiver, args);
         if (methodId >= 0) {
@@ -1448,7 +1720,7 @@ public final class PythonSdkGatewaySession implements SdkValueBridge {
                 closed = closeCall.call();
             }
             untrackAndReleaseCallbacks(closeable);
-            return closed;
+            return new InvokeResponse(closed, List.of());
         }
         if (UNREGISTER_MEMBER_NAME.equals(memberName)
                 && args.length == 0
@@ -1465,7 +1737,7 @@ public final class PythonSdkGatewaySession implements SdkValueBridge {
                 result = unregisterCall.call();
             }
             untrackAndReleaseCallbacks(registration);
-            return result;
+            return new InvokeResponse(result, List.of());
         }
         throw new IllegalArgumentException(
                 "No matching SDK overload for " + ownerBinaryName + "#" + memberName + "/" + args.length);
@@ -2889,16 +3161,17 @@ public final class PythonSdkGatewaySession implements SdkValueBridge {
         final HandleCapabilityScope propagatedScope =
                 typeMeta.canReceivePropagatedScope() ? activeCapabilityScope.get() : null;
         final AutoCloseable trackedCloseable = isSessionOwnedCloseable(javaValue) ? (AutoCloseable) javaValue : null;
-        final List<Integer> associatedCallbacks;
-        if (trackedCloseable != null) {
-            final LazyCallbackIds callbackSource = activeCallCallbackIds.get();
-            associatedCallbacks = callbackSource != null ? callbackSource.resolve() : List.of();
-        } else {
-            associatedCallbacks = List.of();
-        }
+        final CallCallbackContext activeContext = activeCallCallbackContext.get();
+        final List<Integer> associatedCallbacks =
+                trackedCloseable != null && activeContext != null && !activeContext.callScopedOneShot
+                        ? activeContext.resolveCallbackIds()
+                        : List.of();
         boolean tracked = false;
         if (trackedCloseable != null) {
             tracked = trackedRegistrations.track(trackedCloseable, associatedCallbacks);
+            if (activeContext != null && !activeContext.callScopedOneShot) {
+                activeContext.markTrackedByRegistration();
+            }
             if (!tracked) {
                 // Close immediately when the session has already drained to prevent orphaned handles.
                 closeTrackedHandleDeterministically(trackedCloseable);
@@ -3412,11 +3685,11 @@ public final class PythonSdkGatewaySession implements SdkValueBridge {
             final SdkTypeDescriptor interfaceDescriptor, final int callbackId, final boolean syncMarked) {
         final Class<?> interfaceType = interfaceDescriptor.rawType();
         final HandleCapabilityScope callbackScope = activeCapabilityScope.get();
-        return Proxy.newProxyInstance(
-                interfaceType.getClassLoader(), new Class<?>[] {interfaceType}, (proxy, method, methodArgs) -> {
+        final Object proxy = Proxy.newProxyInstance(
+                interfaceType.getClassLoader(), new Class<?>[] {interfaceType}, (p, method, methodArgs) -> {
                     if (method.getDeclaringClass() == Object.class) {
                         return handleObjectMethod(
-                                proxy,
+                                p,
                                 method,
                                 methodArgs,
                                 "PythonCallbackProxy[" + interfaceType.getSimpleName() + "#" + callbackId + "]");
@@ -3430,6 +3703,8 @@ public final class PythonSdkGatewaySession implements SdkValueBridge {
                             syncMarked,
                             callbackScope);
                 });
+        registerProxyCleanerIfNeeded(proxy, List.of(callbackId));
+        return proxy;
     }
 
     private Object createMultiMethodCallbackProxy(
@@ -3438,11 +3713,11 @@ public final class PythonSdkGatewaySession implements SdkValueBridge {
             final boolean syncMarked) {
         final Class<?> interfaceType = interfaceDescriptor.rawType();
         final HandleCapabilityScope callbackScope = activeCapabilityScope.get();
-        return Proxy.newProxyInstance(
-                interfaceType.getClassLoader(), new Class<?>[] {interfaceType}, (proxy, method, methodArgs) -> {
+        final Object proxy = Proxy.newProxyInstance(
+                interfaceType.getClassLoader(), new Class<?>[] {interfaceType}, (p, method, methodArgs) -> {
                     if (method.getDeclaringClass() == Object.class) {
                         return handleObjectMethod(
-                                proxy,
+                                p,
                                 method,
                                 methodArgs,
                                 "PythonMultiCallbackProxy[" + interfaceType.getSimpleName() + methodMap.keySet() + "]");
@@ -3453,7 +3728,7 @@ public final class PythonSdkGatewaySession implements SdkValueBridge {
                     }
                     if (cbId == null) {
                         if (method.isDefault()) {
-                            return InvocationHandler.invokeDefault(proxy, method, methodArgs);
+                            return InvocationHandler.invokeDefault(p, method, methodArgs);
                         }
                         throw new UnsupportedOperationException("Python callback object for "
                                 + interfaceType.getSimpleName()
@@ -3463,6 +3738,26 @@ public final class PythonSdkGatewaySession implements SdkValueBridge {
                     return invokeProxyMethod(
                             interfaceDescriptor, method, cbId, method.getName(), methodArgs, syncMarked, callbackScope);
                 });
+        final LinkedHashSet<Integer> distinctIds = new LinkedHashSet<>(methodMap.values());
+        registerProxyCleanerIfNeeded(proxy, List.copyOf(distinctIds));
+        return proxy;
+    }
+
+    private void registerProxyCleanerIfNeeded(final Object proxy, final List<Integer> callbackIds) {
+        if (callbackIds == null || callbackIds.isEmpty()) {
+            return;
+        }
+        final CallCallbackContext activeContext = activeCallCallbackContext.get();
+        if (activeContext != null && activeContext.callScopedOneShot) {
+            activeContext.recordDeferredProxy(proxy, callbackIds);
+            return;
+        }
+        final AtomicBoolean active = new AtomicBoolean(true);
+        final Cleaner.Cleanable cleanable = CALLBACK_PROXY_CLEANER.register(
+                proxy, new CallbackProxyCleanerAction(active, sessionClosed, callbackSender, callbackIds));
+        if (activeContext != null) {
+            activeContext.registerCleanable(new ArmedCleanable(active, cleanable));
+        }
     }
 
     private Object invokeProxyMethod(

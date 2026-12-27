@@ -20,6 +20,7 @@ final class ChartStore {
     static final String KEY_HEAP = "heap";
     static final String KEY_NONHEAP = "nonheap";
 
+    private static final System.Logger LOG = System.getLogger(ChartStore.class.getName());
     private static final double BYTES_PER_MEBIBYTE = 1024.0 * 1024.0;
     private static final int MIN_CAPACITY = 2;
 
@@ -51,7 +52,20 @@ final class ChartStore {
             append(KEY_NONHEAP, bytesToMebibytes(snapshot.jvmNonHeapBytes()));
         }
         for (Runnable listener : listeners) {
+            runListenerSafely(listener);
+        }
+    }
+
+    private static void runListenerSafely(final Runnable listener) {
+        try {
             listener.run();
+        } catch (final ThreadDeath | VirtualMachineError fatal) {
+            throw fatal;
+        } catch (final Throwable failure) {
+            if (failure instanceof InterruptedException) {
+                Thread.currentThread().interrupt();
+            }
+            LOG.log(System.Logger.Level.WARNING, "ChartStore view refresh listener failed", failure);
         }
     }
 

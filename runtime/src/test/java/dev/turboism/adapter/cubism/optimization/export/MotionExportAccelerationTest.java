@@ -380,7 +380,8 @@ final class MotionExportAccelerationTest {
 
     private static Map<String, Path> discoverAll21ReleaseJars() throws IOException {
         final Map<String, Path> jars = new LinkedHashMap<>();
-        final Path artifactsDir = Path.of(System.getProperty("user.home"), ARTIFACTS_DIR_NAME);
+        final Path artifactsDir = dev.turboism.mapping.verification.ReviewedCubismArtifactRoots.resolveOrDefault(
+                Path.of(System.getProperty("user.home"), ARTIFACTS_DIR_NAME));
         if (Files.isDirectory(artifactsDir)) {
             final List<Path> versionDirs;
             try (var stream = Files.list(artifactsDir)) {

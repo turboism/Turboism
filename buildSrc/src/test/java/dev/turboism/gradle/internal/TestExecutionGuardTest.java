@@ -135,6 +135,39 @@ class TestExecutionGuardTest {
         assertTrue(summary.sanctionedZeroExecution());
     }
 
+    @Test
+    void disallowSkipsRejectsAllowlistedSkipsInStrictCubismJarMode() throws IOException {
+        writeResults("dev.turboism.example.SkippedTest", 3, 1);
+        Path skipAllowlist = writeFile("skip-allowlist.txt", SKIP_ALLOWLIST);
+        Path zeroExecutedAllowlist = writeFile("zero-executed-allowlist.txt", "");
+
+        GradleException failure = assertThrows(
+                GradleException.class,
+                () -> TestExecutionGuard.inspect(
+                        ":runtime:reviewedCubismArtifactTest", results, skipAllowlist, zeroExecutedAllowlist, true));
+
+        assertTrue(
+                failure.getMessage().contains("strict zero-skip mode"),
+                () -> "unexpected message: " + failure.getMessage());
+        assertTrue(
+                failure.getMessage().contains("dev.turboism.example.SkippedTest.case0()"),
+                () -> "failure must list skipped test id: " + failure.getMessage());
+    }
+
+    @Test
+    void disallowSkipsPassesWhenZeroTestsAreSkipped() throws IOException {
+        writeResults("dev.turboism.example.SkippedTest", 3, 0);
+        Path skipAllowlist = writeFile("skip-allowlist.txt", SKIP_ALLOWLIST);
+        Path zeroExecutedAllowlist = writeFile("zero-executed-allowlist.txt", "");
+
+        TestExecutionGuard.Summary summary = TestExecutionGuard.inspect(
+                ":runtime:reviewedCubismArtifactTest", results, skipAllowlist, zeroExecutedAllowlist, true);
+
+        assertEquals(3, summary.executed());
+        assertEquals(0, summary.skipped());
+        assertFalse(summary.sanctionedZeroExecution());
+    }
+
     private Path writeFile(String name, String content) throws IOException {
         Path path = root.resolve(name);
         Files.writeString(path, content, StandardCharsets.UTF_8);

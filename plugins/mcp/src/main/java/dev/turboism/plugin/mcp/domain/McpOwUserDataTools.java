@@ -4,6 +4,7 @@ import static dev.turboism.plugin.mcp.support.McpSchemas.*;
 import static dev.turboism.plugin.mcp.support.McpWriteResults.envelope;
 
 import dev.turboism.plugin.mcp.support.McpOperationEffect;
+import dev.turboism.plugin.mcp.support.McpToolArgParsers;
 import dev.turboism.plugin.mcp.support.McpVersionMatrix;
 import dev.turboism.plugin.mcp.support.McpVersionSupport;
 import dev.turboism.plugin.mcp.transport.McpExecutionAffinity;
@@ -119,13 +120,14 @@ public final class McpOwUserDataTools {
     }
 
     private Map<String, Object> dispatch(final Map<String, Object> args) {
-        final String action = requiredText(args, ARG_ACTION);
+        final String action = McpToolArgParsers.requiredTrimmedText(args, ARG_ACTION, MAX_NAME_LENGTH);
         try {
             final UserDataSnapshot snapshot =
                     switch (action) {
                         case ACTION_LIST -> execution.ui(() -> service().listUserData());
                         case ACTION_IMPORT -> {
-                            final String grantId = requiredText(args, ARG_GRANT_ID);
+                            final String grantId =
+                                    McpToolArgParsers.requiredTrimmedText(args, ARG_GRANT_ID, MAX_NAME_LENGTH);
                             final String session = McpRequestRegistry.currentSessionId();
                             try (McpFileGrantDomain.Lease lease = grants.consumeAllowedExtensions(
                                     session, grantId, UserFileMode.READ, USERDATA3_EXTENSIONS)) {
@@ -160,24 +162,6 @@ public final class McpOwUserDataTools {
         out.put("targetId", entry.targetId());
         out.put("value", entry.value());
         return out;
-    }
-
-    private static String requiredText(final Map<String, Object> args, final String key) {
-        final Object raw = args.get(key);
-        if (raw == null) {
-            throw new IllegalArgumentException(key + " is required");
-        }
-        if (!(raw instanceof String text)) {
-            throw new IllegalArgumentException(key + " must be a string");
-        }
-        final String trimmed = text.trim();
-        if (trimmed.isEmpty()) {
-            throw new IllegalArgumentException(key + " is required");
-        }
-        if (trimmed.length() > MAX_NAME_LENGTH) {
-            throw new IllegalArgumentException(key + " exceeds maximum length " + MAX_NAME_LENGTH);
-        }
-        return trimmed;
     }
 
     private static Map<String, Object> inputSchema() {

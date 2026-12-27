@@ -101,7 +101,8 @@ public final class EditorBackedCubismModelAccess
                 RuntimeSkinningProvider,
                 RuntimeModelTemplateProvider,
                 RuntimeDeformPathProvider,
-                dev.turboism.adapter.cubism.BorrowedModelRelease {
+                dev.turboism.adapter.cubism.BorrowedModelRelease,
+                AutoCloseable {
 
     private final VerifiedMemberResolver resolver;
     private final EditorModelGeneration modelGeneration;
@@ -147,6 +148,8 @@ public final class EditorBackedCubismModelAccess
     private volatile java.util.function.BiConsumer<String, String> physicsCommitPublisher = (subject, label) -> {};
     private volatile dev.turboism.adapter.cubism.editor.physics.PhysicsBakeLifecycleEvents physicsBakeLifecycleEvents =
             new dev.turboism.adapter.cubism.editor.physics.PhysicsBakeLifecycleEvents();
+    private volatile AnimationResourceLifecycleEvents animationResourceLifecycleEvents =
+            new AnimationResourceLifecycleEvents();
 
     private final EditorDocumentReadAccess documentReadAccess;
     private final EditorModelInstanceAccess modelInstanceAccess;
@@ -157,6 +160,33 @@ public final class EditorBackedCubismModelAccess
 
     public EditorBackedCubismModelAccess(final VerifiedMemberResolver resolver, final String sessionIdentity) {
         this(resolver, sessionIdentity, null);
+    }
+
+    @Override
+    public void close() {
+        RuntimeException first = null;
+        for (final AutoCloseable resource :
+                new AutoCloseable[] {objectReadAccess, hierarchyEditAccess, documentReadAccess}) {
+            try {
+                resource.close();
+            } catch (RuntimeException failure) {
+                if (first == null) {
+                    first = failure;
+                } else {
+                    first.addSuppressed(failure);
+                }
+            } catch (Exception failure) {
+                final RuntimeException wrapped = new IllegalStateException("Editor model access close failed", failure);
+                if (first == null) {
+                    first = wrapped;
+                } else {
+                    first.addSuppressed(wrapped);
+                }
+            }
+        }
+        if (first != null) {
+            throw first;
+        }
     }
 
     public EditorBackedCubismModelAccess(
@@ -339,12 +369,87 @@ public final class EditorBackedCubismModelAccess
     }
 
     /**
+     * Returns the canonical active model identity minted by {@link EditorModelGeneration},
+     * matching {@code ModelTextures#sessionIdentity()} for cross-operation subscriber correlation.
+     *
+     * @return the canonical active model identity
+     */
+    public String currentModelIdentity() {
+        return modelGeneration.mint().identity();
+    }
+
+    /**
      * Binds the session lifecycle event publisher for PSD texture replacement operations.
      *
      * @param events the lifecycle event publisher owned by the host session
      */
     public void bindPsdTextureReplaceLifecycleEvents(final PsdTextureReplaceLifecycleEvents events) {
         this.textureAccess.bindPsdTextureReplaceLifecycleEvents(events);
+    }
+
+    /**
+     * Binds the session lifecycle event publisher for direct model-object structural writes.
+     *
+     * @param events the lifecycle event publisher owned by the host session
+     */
+    public void bindModelObjectLifecycleEvents(
+            final dev.turboism.adapter.cubism.model.ModelObjectLifecycleEvents events) {
+        final dev.turboism.adapter.cubism.model.ModelObjectLifecycleEvents checked =
+                Objects.requireNonNull(events, "events");
+        this.objectReadAccess.bindModelObjectLifecycleEvents(checked);
+        this.partOpacityAccess.bindModelObjectLifecycleEvents(checked);
+        this.aliasAccess.bindModelObjectLifecycleEvents(checked);
+    }
+
+    /**
+     * Binds the session lifecycle event publisher for direct drawable mesh-edit operations.
+     *
+     * @param events the lifecycle event publisher owned by the host session
+     */
+    public void bindMeshEditLifecycleEvents(final dev.turboism.adapter.cubism.mesh.MeshEditLifecycleEvents events) {
+        this.objectReadAccess.bindMeshEditLifecycleEvents(Objects.requireNonNull(events, "events"));
+    }
+
+    /**
+     * Binds the session lifecycle event publisher for texture-atlas mode and restoration writes.
+     *
+     * @param events the lifecycle event publisher owned by the host session
+     */
+    public void bindTextureAtlasLifecycleEvents(
+            final dev.turboism.adapter.cubism.textureatlas.TextureAtlasLifecycleEvents events) {
+        this.textureAccess.bindTextureAtlasLifecycleEvents(events);
+    }
+
+    /**
+     * Binds the session lifecycle event publisher for animation model replacement and resource-tree
+     * operations.
+     *
+     * @param events the lifecycle event publisher owned by the host session
+     */
+    public void bindAnimationResourceLifecycleEvents(final AnimationResourceLifecycleEvents events) {
+        final AnimationResourceLifecycleEvents nonNull = Objects.requireNonNull(events, "events");
+        this.animationResourceLifecycleEvents = nonNull;
+        this.documentReadAccess.bindAnimationResourceLifecycleEvents(nonNull);
+    }
+
+    /**
+     * Returns the session lifecycle event publisher for animation model replacement and
+     * resource-tree operations.
+     *
+     * @return the lifecycle publisher (defaults to a no-op instance until bound to a session broker)
+     */
+    public AnimationResourceLifecycleEvents animationResourceLifecycleEvents() {
+        return animationResourceLifecycleEvents;
+    }
+
+    /**
+     * Binds the session lifecycle event publisher for parameter and parameter-group structure
+     * operations.
+     *
+     * @param events the lifecycle event publisher owned by the host session
+     */
+    public void bindParameterStructureLifecycleEvents(final ParameterStructureLifecycleEvents events) {
+        this.parameterStructureAccess.bindLifecycleEvents(events);
     }
 
     /** Returns the authoring runtime shared with host-scoped physics simulator mutations. */

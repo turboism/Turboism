@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import io
 import json
+import re
 import subprocess
 import sys
 import tempfile
@@ -17,6 +18,15 @@ sys.path.insert(0, str(ROOT / "scripts" / "sdk-api"))
 sys.path.insert(0, str(ROOT / "scripts"))
 
 from sdk_api_baseline import canonical_dump  # noqa: E402
+from sdk_api_compat_bridge import (  # noqa: E402
+    PYTHON_BRIDGE_CONTRACT_REL,
+    PYTHON_GATEWAY_SESSION_REL,
+    PYTHON_HOST_MANAGER_REL,
+    PYTHON_RUNTIME_REL,
+    check_bridge_wire_compatibility,
+    load_bridge_contract,
+    validate_bridge_wire_contract,
+)
 from sdk_api_compat_cli import main as compat_cli_main  # noqa: E402
 from sdk_api_compat_java import (  # noqa: E402
     ClosedSealedTypeEntry,
@@ -3822,6 +3832,189 @@ public sealed interface SampleLifecycleEvent permits SampleLifecycleEvent.Before
                 ("JAVA_COMPAT_POLICY_INVALID", omitted),
                 {(v.code, v.symbol) for v in trimmed_violations},
             )
+
+
+class BridgeWireContractCompatibilityTest(unittest.TestCase):
+    def _load_repo_bridge_inputs(self) -> tuple[dict, str, str, str]:
+        contract = load_bridge_contract(ROOT / PYTHON_BRIDGE_CONTRACT_REL)
+        runtime_src = (ROOT / PYTHON_RUNTIME_REL).read_text(encoding="utf-8")
+        host_src = (ROOT / PYTHON_HOST_MANAGER_REL).read_text(encoding="utf-8")
+        gateway_src = (ROOT / PYTHON_GATEWAY_SESSION_REL).read_text(encoding="utf-8")
+        return contract, runtime_src, host_src, gateway_src
+
+    def test_repo_bridge_wire_contract_matches_live_sources(self) -> None:
+        contract, runtime_src, host_src, gateway_src = self._load_repo_bridge_inputs()
+        violations = validate_bridge_wire_contract(
+            contract,
+            runtime_source=runtime_src,
+            host_manager_source=host_src,
+            gateway_source=gateway_src,
+        )
+        self.assertEqual(violations, [])
+
+        out = io.StringIO()
+        err = io.StringIO()
+        with redirect_stdout(out), redirect_stderr(err):
+            rc = compat_cli_main(
+                [
+                    "check",
+                    "--bridge-contract",
+                    str(ROOT / PYTHON_BRIDGE_CONTRACT_REL),
+                    "--repo-root",
+                    str(ROOT),
+                    "--no-git",
+                ]
+            )
+        self.assertEqual(rc, 0, f"stderr={err.getvalue()} stdout={out.getvalue()}")
+        self.assertIn("bridge:snapshot python-bridge-wire-contract.json", out.getvalue())
+
+    def test_bridge_contract_tolerates_non_object_handle_overload_return_type(self) -> None:
+        contract, runtime_src, host_src, gateway_src = self._load_repo_bridge_inputs()
+        sig_pattern = re.compile(r"\bprivate\s+[A-Za-z_][\w$.<>]*\s+handleOverloadInternal\s*\(")
+        for return_type in ("InvokeResponse", "Object"):
+            mutated_gateway_src, count = sig_pattern.subn(
+                f"private {return_type} handleOverloadInternal(",
+                gateway_src,
+                count=1,
+            )
+            self.assertEqual(count, 1)
+            violations = validate_bridge_wire_contract(
+                contract,
+                runtime_source=runtime_src,
+                host_manager_source=host_src,
+                gateway_source=mutated_gateway_src,
+            )
+            self.assertEqual(violations, [])
+
+    def test_bridge_contract_detects_wire_tag_and_payload_field_drift(self) -> None:
+        contract, runtime_src, host_src, gateway_src = self._load_repo_bridge_inputs()
+
+        # 1. Removing a wire tag in Python _runtime.py
+        mutated_py_tags = runtime_src.replace('"$cbm",', "")
+        py_tag_violations = validate_bridge_wire_contract(
+            contract,
+            runtime_source=mutated_py_tags,
+            host_manager_source=host_src,
+            gateway_source=gateway_src,
+        )
+        self.assertIn("BRIDGE_WIRE_TAGS_MISMATCH", {v.code for v in py_tag_violations})
+
+        # 2. Removing a wire tag in Java PythonSdkGatewaySession.java
+        mutated_java_tags = gateway_src.replace('"$cbm", ', "")
+        java_tag_violations = validate_bridge_wire_contract(
+            contract,
+            runtime_source=runtime_src,
+            host_manager_source=host_src,
+            gateway_source=mutated_java_tags,
+        )
+        self.assertIn("BRIDGE_WIRE_TAGS_MISMATCH", {v.code for v in java_tag_violations})
+
+        # 3. Renaming a subscribeDescriptor payload field in Python _runtime.py
+        mutated_py_payload = runtime_src.replace(
+            '"failureBoundary": entry["failure_boundary"]',
+            '"failureZone": entry["failure_boundary"]',
+        )
+        # Handle subscript assignment syntax in _runtime.py
+        mutated_py_payload = runtime_src.replace(
+            'descriptor_payload["failureBoundary"]',
+            'descriptor_payload["failureZone"]',
+        )
+        py_payload_violations = validate_bridge_wire_contract(
+            contract,
+            runtime_source=mutated_py_payload,
+            host_manager_source=host_src,
+            gateway_source=gateway_src,
+        )
+        self.assertIn("BRIDGE_PAYLOAD_FIELDS_MISMATCH", {v.code for v in py_payload_violations})
+
+        # 4. Renaming a subscribeDescriptor payload field in Java PythonSdkGatewaySession.java
+        mutated_java_payload = gateway_src.replace(
+            'descMap.get("failureBoundary")',
+            'descMap.get("failureZone")',
+        )
+        java_payload_violations = validate_bridge_wire_contract(
+            contract,
+            runtime_source=runtime_src,
+            host_manager_source=host_src,
+            gateway_source=mutated_java_payload,
+        )
+        self.assertIn("BRIDGE_PAYLOAD_FIELDS_MISMATCH", {v.code for v in java_payload_violations})
+
+        # 5. Removing capability from Java HOST_CAPABILITIES
+        mutated_java_caps = host_src.replace(
+            "List.of(CAPABILITY_EVENT_BUS_SUBSCRIBE_DESCRIPTOR)",
+            "List.of()",
+        )
+        cap_violations = validate_bridge_wire_contract(
+            contract,
+            runtime_source=runtime_src,
+            host_manager_source=mutated_java_caps,
+            gateway_source=gateway_src,
+        )
+        self.assertIn("BRIDGE_CAPABILITIES_MISMATCH", {v.code for v in cap_violations})
+
+    def test_bridge_baseline_compatibility_blocks_breaking_and_allows_additive(self) -> None:
+        baseline = load_bridge_contract(ROOT / PYTHON_BRIDGE_CONTRACT_REL)
+
+        # Additive change: new optional payload field, new capability, expanded max_version -> OK
+        additive = json.loads(json.dumps(baseline))
+        additive["capabilities"].append("event_bus.batch_subscribe")
+        additive["protocol"]["max_version"] = 4
+        additive["synthetic_overloads"]["dev.turboism.sdk.event.EventBus"]["subscribeDescriptor"][
+            "payload_fields"
+        ]["optional"].append("debounceMs")
+        self.assertEqual(check_bridge_wire_compatibility(baseline, additive), [])
+
+        # Breaking change: remove wire tag, remove capability, rename payload field, shrink protocol
+        breaking = json.loads(json.dumps(baseline))
+        breaking["reserved_wire_tags"].remove("$cbm")
+        breaking["capabilities"].remove("event_bus.subscribe_descriptor")
+        breaking["protocol"]["min_version"] = 3
+        sd_fields = breaking["synthetic_overloads"]["dev.turboism.sdk.event.EventBus"][
+            "subscribeDescriptor"
+        ]["payload_fields"]
+        sd_fields["optional"].remove("failureBoundary")
+        sd_fields["required"].append("newMandatoryField")
+        codes = {v.code for v in check_bridge_wire_compatibility(baseline, breaking)}
+        self.assertIn("BRIDGE_WIRE_TAG_REMOVED", codes)
+        self.assertIn("BRIDGE_CAPABILITY_REMOVED", codes)
+        self.assertIn("BRIDGE_PROTOCOL_MIN_VERSION_RAISED", codes)
+        self.assertIn("BRIDGE_PAYLOAD_FIELD_REMOVED", codes)
+        self.assertIn("BRIDGE_PAYLOAD_REQUIRED_FIELD_ADDED", codes)
+
+    def test_cli_blocks_mutated_bridge_runtime_source(self) -> None:
+        contract_text = (ROOT / PYTHON_BRIDGE_CONTRACT_REL).read_text(encoding="utf-8")
+        runtime_src = (ROOT / PYTHON_RUNTIME_REL).read_text(encoding="utf-8")
+        host_src = (ROOT / PYTHON_HOST_MANAGER_REL).read_text(encoding="utf-8")
+        gateway_src = (ROOT / PYTHON_GATEWAY_SESSION_REL).read_text(encoding="utf-8")
+
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_root = Path(tmp)
+            for rel, content in (
+                (PYTHON_BRIDGE_CONTRACT_REL, contract_text),
+                (PYTHON_RUNTIME_REL, runtime_src.replace('"$cbm",', "")),
+                (PYTHON_HOST_MANAGER_REL, host_src),
+                (PYTHON_GATEWAY_SESSION_REL, gateway_src),
+            ):
+                p = tmp_root / rel
+                p.parent.mkdir(parents=True, exist_ok=True)
+                p.write_text(content, encoding="utf-8")
+
+            out = io.StringIO()
+            err = io.StringIO()
+            with redirect_stdout(out), redirect_stderr(err):
+                rc = compat_cli_main(
+                    [
+                        "check",
+                        "--bridge-contract",
+                        str(tmp_root / PYTHON_BRIDGE_CONTRACT_REL),
+                        "--repo-root",
+                        str(tmp_root),
+                        "--no-git",
+                    ]
+                )
+            self.assertNotEqual(rc, 0)
+            self.assertIn("BRIDGE_WIRE_TAGS_MISMATCH", err.getvalue())
 
 
 if __name__ == "__main__":

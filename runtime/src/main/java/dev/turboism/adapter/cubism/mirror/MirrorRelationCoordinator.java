@@ -16,6 +16,7 @@ import dev.turboism.sdk.cubism.mirror.MirrorConflictEvent;
 import dev.turboism.sdk.cubism.mirror.MirrorDirection;
 import dev.turboism.sdk.cubism.mirror.MirrorObjectKind;
 import dev.turboism.sdk.cubism.mirror.MirrorParameterRule;
+import dev.turboism.sdk.cubism.mirror.MirrorParametersAutoMappedEvent;
 import dev.turboism.sdk.cubism.mirror.MirrorRelationDefinition;
 import dev.turboism.sdk.cubism.mirror.MirrorRelationHealthEvent;
 import dev.turboism.sdk.cubism.mirror.MirrorRelationListener;
@@ -25,6 +26,7 @@ import dev.turboism.sdk.cubism.mirror.TopologyCheckResult;
 import dev.turboism.sdk.event.EventPriority;
 import dev.turboism.sdk.plugin.Registration;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -39,6 +41,7 @@ import java.util.concurrent.atomic.AtomicReference;
  */
 public final class MirrorRelationCoordinator implements AutoCloseable {
 
+    private static final System.Logger LOG = System.getLogger(MirrorRelationCoordinator.class.getName());
     private static final long CONFLICT_DEBOUNCE_MILLIS = 800L;
 
     private final Object mutationLock = new Object();
@@ -97,7 +100,11 @@ public final class MirrorRelationCoordinator implements AutoCloseable {
     }
 
     private record OwnedRelation(
-            String pluginId, MirrorRelationDefinition definition, MirrorRelationListener listener) {}
+            String pluginId,
+            MirrorRelationDefinition definition,
+            MirrorRelationListener listener,
+            Object registrationToken,
+            Runnable onRetired) {}
 
     private record NativeBinding(NativeMirrorOperations operations, NativeMirrorSyncEngine syncEngine) {}
 
@@ -172,24 +179,85 @@ public final class MirrorRelationCoordinator implements AutoCloseable {
         return result;
     }
 
+    /**
+     * Activates live bidirectional synchronization for one relation owned by {@code pluginId} without
+     * registering a direct synchronous listener; mirror events are delivered asynchronously via the
+     * attached {@link RuntimeEventBroker}.
+     *
+     * @param pluginId owning plugin identifier
+     * @param definition relation definition to activate
+     * @return idempotent registration handle that deactivates this relation when closed
+     */
+    public Registration activateRelation(final String pluginId, final MirrorRelationDefinition definition) {
+        return activateRelationInternal(
+                Objects.requireNonNull(pluginId, "pluginId"),
+                Objects.requireNonNull(definition, "definition"),
+                null,
+                new Object(),
+                null);
+    }
+
+    Registration activateRelation(
+            final String pluginId,
+            final MirrorRelationDefinition definition,
+            final Object registrationToken,
+            final Runnable onRetired) {
+        return activateRelationInternal(
+                Objects.requireNonNull(pluginId, "pluginId"),
+                Objects.requireNonNull(definition, "definition"),
+                null,
+                Objects.requireNonNull(registrationToken, "registrationToken"),
+                onRetired);
+    }
+
     /** Activates live bidirectional synchronization for one relation owned by {@code pluginId}. */
     public Registration activateRelation(
             final String pluginId, final MirrorRelationDefinition definition, final MirrorRelationListener listener) {
-        Objects.requireNonNull(pluginId, "pluginId");
-        Objects.requireNonNull(definition, "definition");
-        Objects.requireNonNull(listener, "listener");
+        return activateRelationInternal(
+                Objects.requireNonNull(pluginId, "pluginId"),
+                Objects.requireNonNull(definition, "definition"),
+                Objects.requireNonNull(listener, "listener"),
+                new Object(),
+                null);
+    }
+
+    boolean isRegistrationActive(final String modelGuid, final String relationId, final Object registrationToken) {
+        final Map<String, OwnedRelation> map = relationsByModel.get(modelGuid);
+        if (map == null) {
+            return false;
+        }
+        final OwnedRelation existing = map.get(relationId);
+        return existing != null && existing.registrationToken() == registrationToken;
+    }
+
+    private Registration activateRelationInternal(
+            final String pluginId,
+            final MirrorRelationDefinition definition,
+            final MirrorRelationListener listener,
+            final Object registrationToken,
+            final Runnable onRetired) {
+        final List<OwnedRelation> retired = new ArrayList<>();
         synchronized (mutationLock) {
             final Map<String, OwnedRelation> perModel =
                     relationsByModel.computeIfAbsent(definition.modelGuid(), ignored -> new ConcurrentHashMap<>());
             // Evict any duplicate registration for the same unordered endpoint pair so two active relations never
             // self-conflict.
-            perModel.entrySet()
-                    .removeIf(entry -> !entry.getKey().equals(definition.relationId())
-                            && sameEndpointPair(entry.getValue().definition(), definition));
-            final OwnedRelation owned = new OwnedRelation(pluginId, definition, listener);
-            perModel.put(definition.relationId(), owned);
+            perModel.entrySet().removeIf(entry -> {
+                if (!entry.getKey().equals(definition.relationId())
+                        && sameEndpointPair(entry.getValue().definition(), definition)) {
+                    retired.add(entry.getValue());
+                    return true;
+                }
+                return false;
+            });
+            final OwnedRelation owned = new OwnedRelation(pluginId, definition, listener, registrationToken, onRetired);
+            final OwnedRelation replaced = perModel.put(definition.relationId(), owned);
+            if (replaced != null) {
+                retired.add(replaced);
+            }
             recomputeRelationFlags();
         }
+        retireAll(retired);
 
         final NativeBinding binding = nativeBinding.get();
         if (binding != null) {
@@ -204,7 +272,8 @@ public final class MirrorRelationCoordinator implements AutoCloseable {
                     if (map != null) {
                         map.computeIfPresent(
                                 definition.relationId(),
-                                (k, existing) -> existing.pluginId().equals(pluginId) && existing.listener() == listener
+                                (k, existing) -> existing.pluginId().equals(pluginId)
+                                                && existing.registrationToken() == registrationToken
                                         ? null
                                         : existing);
                         if (map.isEmpty()) {
@@ -238,7 +307,12 @@ public final class MirrorRelationCoordinator implements AutoCloseable {
             perModel.computeIfPresent(
                     definition.relationId(),
                     (id, existing) -> existing.pluginId().equals(pluginId)
-                            ? new OwnedRelation(pluginId, definition, existing.listener())
+                            ? new OwnedRelation(
+                                    pluginId,
+                                    definition,
+                                    existing.listener(),
+                                    existing.registrationToken(),
+                                    existing.onRetired())
                             : existing);
             recomputeRelationFlags();
         }
@@ -339,12 +413,23 @@ public final class MirrorRelationCoordinator implements AutoCloseable {
         }
         final List<MirrorParameterRule> finalized = List.copyOf(merged.values());
         final MirrorRelationDefinition updated = current.definition().withParameterRules(finalized);
-        map.replace(relationId, current, new OwnedRelation(current.pluginId(), updated, current.listener()));
-        try {
-            current.listener().onParametersAutoMapped(relationId, finalized);
-        } catch (final Throwable failure) {
-            FatalErrors.rethrowIfFatal(failure);
+        map.replace(
+                relationId,
+                current,
+                new OwnedRelation(
+                        current.pluginId(),
+                        updated,
+                        current.listener(),
+                        current.registrationToken(),
+                        current.onRetired()));
+        if (current.listener() != null) {
+            try {
+                current.listener().onParametersAutoMapped(relationId, finalized);
+            } catch (final Throwable failure) {
+                FatalErrors.rethrowIfFatal(failure);
+            }
         }
+        publishEvent(new MirrorParametersAutoMappedEvent(relationId, modelGuid, finalized));
     }
 
     /** Inspects bound parameters on a live target object. */
@@ -389,10 +474,12 @@ public final class MirrorRelationCoordinator implements AutoCloseable {
         if (owned == null) {
             return;
         }
-        try {
-            owned.listener().onSimultaneousEditBlocked(event);
-        } catch (final Throwable failure) {
-            FatalErrors.rethrowIfFatal(failure);
+        if (owned.listener() != null) {
+            try {
+                owned.listener().onSimultaneousEditBlocked(event);
+            } catch (final Throwable failure) {
+                FatalErrors.rethrowIfFatal(failure);
+            }
         }
         publishEvent(event);
     }
@@ -404,10 +491,12 @@ public final class MirrorRelationCoordinator implements AutoCloseable {
         if (owned == null) {
             return;
         }
-        try {
-            owned.listener().onHealthChanged(event);
-        } catch (final Throwable failure) {
-            FatalErrors.rethrowIfFatal(failure);
+        if (owned.listener() != null) {
+            try {
+                owned.listener().onHealthChanged(event);
+            } catch (final Throwable failure) {
+                FatalErrors.rethrowIfFatal(failure);
+            }
         }
         publishEvent(event);
     }
@@ -429,9 +518,13 @@ public final class MirrorRelationCoordinator implements AutoCloseable {
         if (modelGuid == null || modelGuid.isBlank()) {
             return;
         }
+        final Map<String, OwnedRelation> removed;
         synchronized (mutationLock) {
-            relationsByModel.remove(modelGuid);
+            removed = relationsByModel.remove(modelGuid);
             recomputeRelationFlags();
+        }
+        if (removed != null) {
+            retireAll(removed.values());
         }
         lastConflictNotifyMs.keySet().removeIf(k -> k.startsWith(modelGuid + ':'));
         final NativeBinding binding = nativeBinding.get();
@@ -445,16 +538,24 @@ public final class MirrorRelationCoordinator implements AutoCloseable {
         if (pluginId == null || pluginId.isBlank()) {
             return;
         }
+        final List<OwnedRelation> retired = new ArrayList<>();
         synchronized (mutationLock) {
             for (final Map.Entry<String, Map<String, OwnedRelation>> entry : relationsByModel.entrySet()) {
                 final Map<String, OwnedRelation> map = entry.getValue();
-                map.values().removeIf(owned -> pluginId.equals(owned.pluginId()));
+                map.values().removeIf(owned -> {
+                    if (pluginId.equals(owned.pluginId())) {
+                        retired.add(owned);
+                        return true;
+                    }
+                    return false;
+                });
                 if (map.isEmpty()) {
                     relationsByModel.remove(entry.getKey(), map);
                 }
             }
             recomputeRelationFlags();
         }
+        retireAll(retired);
     }
 
     @Override
@@ -465,11 +566,38 @@ public final class MirrorRelationCoordinator implements AutoCloseable {
             subscription.close();
         }
         nativeBinding.set(null);
+        final List<OwnedRelation> retired = new ArrayList<>();
         synchronized (mutationLock) {
+            for (final Map<String, OwnedRelation> map : relationsByModel.values()) {
+                retired.addAll(map.values());
+            }
             relationsByModel.clear();
             anyRelations = false;
             anyEnabledRelations = false;
         }
         lastConflictNotifyMs.clear();
+        retireAll(retired);
+    }
+
+    private static void retireAll(final Collection<OwnedRelation> retired) {
+        Throwable fatalFailure = null;
+        for (final OwnedRelation owned : retired) {
+            if (owned.onRetired() == null) {
+                continue;
+            }
+            try {
+                owned.onRetired().run();
+            } catch (final Throwable failure) {
+                // @containment-exempt: retire every displaced mirror listener and propagate only fatal errors
+                if (FatalErrors.isFatal(failure)) {
+                    fatalFailure = FatalErrors.mergeForCleanup(fatalFailure, failure);
+                } else {
+                    LOG.log(System.Logger.Level.WARNING, "Mirror relation retirement callback failed", failure);
+                }
+            }
+        }
+        if (fatalFailure != null) {
+            throw FatalErrors.propagate(fatalFailure);
+        }
     }
 }

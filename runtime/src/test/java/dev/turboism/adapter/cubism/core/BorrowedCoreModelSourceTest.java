@@ -285,6 +285,69 @@ class BorrowedCoreModelSourceTest {
         assertEquals(3, cleared.get());
     }
 
+    @Test
+    void registerModelClearedListenerReturnsIdempotentRegistrationAndCloseClearsListeners() {
+        final BorrowedCoreModelSource source = new BorrowedCoreModelSource();
+        final AtomicInteger firstCalls = new AtomicInteger();
+        final AtomicInteger secondCalls = new AtomicInteger();
+
+        final var firstReg = source.registerModelClearedListener(firstCalls::incrementAndGet);
+        source.registerModelClearedListener(secondCalls::incrementAndGet);
+
+        source.publishBorrowedModel(new SyntheticModel("model-a"), "model-a");
+        source.clearBorrowedModel();
+        assertEquals(1, firstCalls.get());
+        assertEquals(1, secondCalls.get());
+
+        firstReg.close();
+        firstReg.close();
+
+        source.publishBorrowedModel(new SyntheticModel("model-b"), "model-b");
+        source.clearBorrowedModel();
+        assertEquals(1, firstCalls.get());
+        assertEquals(2, secondCalls.get());
+
+        source.publishBorrowedModel(new SyntheticModel("model-c"), "model-c");
+        source.close();
+        assertEquals(3, secondCalls.get());
+
+        // Calling close again must not re-invoke cleared listeners.
+        source.close();
+        assertEquals(3, secondCalls.get());
+    }
+
+    @Test
+    void modelClearedListenersIsolateNonFatalErrorsAndPropagateVirtualMachineError() {
+        final BorrowedCoreModelSource source = new BorrowedCoreModelSource();
+        final java.util.List<String> order = new java.util.ArrayList<>();
+
+        source.onModelCleared(() -> {
+            order.add("first");
+            throw new IllegalStateException("cleared runtime failure");
+        });
+        source.onModelCleared(() -> {
+            order.add("second");
+            throw new NoClassDefFoundError("cleared.MissingType");
+        });
+        source.onModelCleared(() -> order.add("third"));
+
+        source.publishBorrowedModel(new SyntheticModel("model-a"), "model-a");
+        source.clearBorrowedModel();
+        assertEquals(java.util.List.of("first", "second", "third"), order);
+
+        order.clear();
+        source.publishBorrowedModel(new SyntheticModel("model-b"), "model-b");
+        source.close();
+        assertEquals(java.util.List.of("first", "second", "third"), order);
+
+        final BorrowedCoreModelSource fatalSource = new BorrowedCoreModelSource();
+        fatalSource.onModelCleared(() -> {
+            throw new OutOfMemoryError("synthetic core model oom");
+        });
+        fatalSource.publishBorrowedModel(new SyntheticModel("model-fatal"), "model-fatal");
+        assertThrows(OutOfMemoryError.class, fatalSource::clearBorrowedModel);
+    }
+
     private static int readMethodModifiers() {
         try {
             return CoreModelLease.class

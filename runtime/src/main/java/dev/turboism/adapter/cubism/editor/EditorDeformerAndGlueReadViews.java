@@ -5,6 +5,7 @@ import static dev.turboism.adapter.cubism.editor.EditorObjectReadCore.*;
 import dev.turboism.adapter.cubism.editor.EditorObjectReadCore.*;
 import dev.turboism.adapter.cubism.editor.host.EditorHostThread;
 import dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringTransactionCoordinator;
+import dev.turboism.adapter.cubism.model.ModelObjectLifecycleEvents;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import dev.turboism.mapping.verification.selector.EditorDeformerInspectorSelectorContract;
 import dev.turboism.mapping.verification.selector.EditorHistoryReadSelectorContract;
@@ -18,6 +19,8 @@ import dev.turboism.sdk.cubism.model.Glue;
 import dev.turboism.sdk.cubism.model.GlueId;
 import dev.turboism.sdk.cubism.model.Glues;
 import dev.turboism.sdk.cubism.model.IntSequence;
+import dev.turboism.sdk.cubism.model.ModelObjectKind;
+import dev.turboism.sdk.cubism.model.ModelObjectReference;
 import dev.turboism.sdk.cubism.model.ParameterBinding;
 import dev.turboism.sdk.cubism.model.ParameterBindingFamily;
 import dev.turboism.sdk.cubism.model.ParameterBindingTarget;
@@ -58,6 +61,11 @@ final class EditorDeformerAndGlueReadViews {
     private final EditorObjectHierarchyEditAccess hierarchyEditAccess;
     private final EditorAuthoringTransactionCoordinator authoringCoordinator;
     private final Supplier<EditorAuthoringTransactionCoordinator.Binding> authoringBinding;
+    private volatile ModelObjectLifecycleEvents modelObjectLifecycleEvents = new ModelObjectLifecycleEvents();
+
+    void bindModelObjectLifecycleEvents(final ModelObjectLifecycleEvents events) {
+        this.modelObjectLifecycleEvents = Objects.requireNonNull(events, "events");
+    }
 
     EditorDeformerAndGlueReadViews(
             final VerifiedMemberResolver resolver,
@@ -100,7 +108,8 @@ final class EditorDeformerAndGlueReadViews {
         return new EditorGlues(identity, source, model);
     }
 
-    private abstract class DeformerView implements Deformer, EditorNativeObjectRef {
+    private abstract class DeformerView
+            implements Deformer, EditorNativeObjectRef, EditorModelObjectLifecycleSupport.EditorLifecycleHandle {
         final String identity;
         final Object modelSource;
         final Object model;
@@ -111,6 +120,11 @@ final class EditorDeformerAndGlueReadViews {
             this.modelSource = modelSource;
             this.model = model;
             this.ref = ref;
+        }
+
+        @Override
+        public ModelObjectReference rawLifecycleReference() {
+            return new ModelObjectReference(EditorModelObjectLifecycleSupport.deformerKind(this), ref.id());
         }
 
         DeformerRef current() {
@@ -156,19 +170,24 @@ final class EditorDeformerAndGlueReadViews {
         @Override
         public void setName(final String name) {
             final DeformerRef value = current();
-            // Two verified rename seams exist: the Inspector envelope (deformer-source
-            // set-local-name + basic-setting undo + both palette refreshes) and the
-            // hierarchy rename seam (shared parameter-controllable-source set-local-name).
-            // Dispatch by the capability evidence actually loaded by the session.
-            if (resolver.authorizesFeature(
-                    EditorDeformerInspectorSelectorContract.ADAPTER_SLICE_ID,
-                    EditorDeformerInspectorSelectorContract.CAPABILITY_ID,
-                    EditorDeformerInspectorSelectorContract.REQUIRED_ALIASES)) {
-                inspector.setDeformerName(identity, modelSource, model, value, name);
-            } else {
-                requireHierarchyEditAccess();
-                hierarchyEditAccess.setName(identity, modelSource, model, value.source(), name, "Deformer");
-            }
+            final ModelObjectKind kind =
+                    value.kind() == Kind.WARP ? ModelObjectKind.WARP_DEFORMER : ModelObjectKind.ROTATION_DEFORMER;
+            EditorModelObjectLifecycleSupport.runRename(
+                    modelObjectLifecycleEvents, kind, new ModelObjectReference(kind, value.id()), name, () -> {
+                        // Two verified rename seams exist: the Inspector envelope (deformer-source
+                        // set-local-name + basic-setting undo + both palette refreshes) and the
+                        // hierarchy rename seam (shared parameter-controllable-source set-local-name).
+                        // Dispatch by the capability evidence actually loaded by the session.
+                        if (resolver.authorizesFeature(
+                                EditorDeformerInspectorSelectorContract.ADAPTER_SLICE_ID,
+                                EditorDeformerInspectorSelectorContract.CAPABILITY_ID,
+                                EditorDeformerInspectorSelectorContract.REQUIRED_ALIASES)) {
+                            inspector.setDeformerName(identity, modelSource, model, value, name);
+                        } else {
+                            requireHierarchyEditAccess();
+                            hierarchyEditAccess.setName(identity, modelSource, model, value.source(), name, "Deformer");
+                        }
+                    });
         }
 
         @Override
@@ -310,9 +329,18 @@ final class EditorDeformerAndGlueReadViews {
             final DeformerRef value = current();
             final Object parentSource = EditorNativeSources.nativeSourceOf(parent, "Part parent");
             core.requireCurrentPartSource(modelSource, parentSource);
-            hierarchyEditAccess.setParent(
-                    identity, modelSource, model, value.source(), parentSource, false, index, "Deformer");
-            current();
+            final ModelObjectKind kind =
+                    value.kind() == Kind.WARP ? ModelObjectKind.WARP_DEFORMER : ModelObjectKind.ROTATION_DEFORMER;
+            EditorModelObjectLifecycleSupport.runReparent(
+                    modelObjectLifecycleEvents,
+                    kind,
+                    new ModelObjectReference(kind, value.id()),
+                    EditorModelObjectLifecycleSupport.parentRef(parent),
+                    () -> {
+                        hierarchyEditAccess.setParent(
+                                identity, modelSource, model, value.source(), parentSource, false, index, "Deformer");
+                        current();
+                    });
         }
 
         @Override
@@ -320,9 +348,18 @@ final class EditorDeformerAndGlueReadViews {
             final DeformerRef value = current();
             final Object parentSource = EditorNativeSources.nativeSourceOf(parent, "Deformer parent");
             core.requireCurrentDeformerSource(identity, modelSource, model, parentSource);
-            hierarchyEditAccess.setParent(
-                    identity, modelSource, model, value.source(), parentSource, true, index, "Deformer");
-            current();
+            final ModelObjectKind kind =
+                    value.kind() == Kind.WARP ? ModelObjectKind.WARP_DEFORMER : ModelObjectKind.ROTATION_DEFORMER;
+            EditorModelObjectLifecycleSupport.runReparent(
+                    modelObjectLifecycleEvents,
+                    kind,
+                    new ModelObjectReference(kind, value.id()),
+                    EditorModelObjectLifecycleSupport.parentRef(parent),
+                    () -> {
+                        hierarchyEditAccess.setParent(
+                                identity, modelSource, model, value.source(), parentSource, true, index, "Deformer");
+                        current();
+                    });
         }
 
         @Override
@@ -406,21 +443,27 @@ final class EditorDeformerAndGlueReadViews {
         @Override
         public dev.turboism.sdk.cubism.model.DeformerDeleteAndReflectResult deleteAndReflectToChildren() {
             final DeformerRef value = current();
-            final List<dev.turboism.sdk.cubism.id.ParameterId> boundParameters = getParameterBindings().stream()
-                    .map(ParameterBinding::parameterId)
-                    .distinct()
-                    .toList();
-            return NativeDeformerLifecycleBridge.deleteAndReflectToChildren(
-                    resolver,
-                    currentGuard,
-                    authoringCoordinator,
-                    authoringBinding,
-                    identity,
-                    modelSource,
-                    model,
-                    value.id(),
-                    value.source(),
-                    boundParameters);
+            final ModelObjectKind kind =
+                    value.kind() == Kind.WARP ? ModelObjectKind.WARP_DEFORMER : ModelObjectKind.ROTATION_DEFORMER;
+            return EditorModelObjectLifecycleSupport.runDeleteAndReflect(
+                    modelObjectLifecycleEvents, kind, new ModelObjectReference(kind, value.id()), () -> {
+                        final List<dev.turboism.sdk.cubism.id.ParameterId> boundParameters =
+                                getParameterBindings().stream()
+                                        .map(ParameterBinding::parameterId)
+                                        .distinct()
+                                        .toList();
+                        return NativeDeformerLifecycleBridge.deleteAndReflectToChildren(
+                                resolver,
+                                currentGuard,
+                                authoringCoordinator,
+                                authoringBinding,
+                                identity,
+                                modelSource,
+                                model,
+                                value.id(),
+                                value.source(),
+                                boundParameters);
+                    });
         }
     }
 
@@ -872,7 +915,8 @@ final class EditorDeformerAndGlueReadViews {
         }
     }
 
-    private final class EditorGlue implements Glue, EditorNativeObjectRef {
+    private final class EditorGlue
+            implements Glue, EditorNativeObjectRef, EditorModelObjectLifecycleSupport.EditorLifecycleHandle {
         final String identity;
         final Object modelSource;
         final Object model;
@@ -883,6 +927,11 @@ final class EditorDeformerAndGlueReadViews {
             this.modelSource = modelSource;
             this.model = model;
             this.ref = ref;
+        }
+
+        @Override
+        public ModelObjectReference rawLifecycleReference() {
+            return new ModelObjectReference(ModelObjectKind.GLUE, ref.id());
         }
 
         @Override
@@ -912,7 +961,12 @@ final class EditorDeformerAndGlueReadViews {
         @Override
         public void setName(final String name) {
             final GlueRef value = current();
-            inspector.setGlueName(identity, modelSource, model, value, name);
+            EditorModelObjectLifecycleSupport.runRename(
+                    modelObjectLifecycleEvents,
+                    ModelObjectKind.GLUE,
+                    new ModelObjectReference(ModelObjectKind.GLUE, value.id()),
+                    name,
+                    () -> inspector.setGlueName(identity, modelSource, model, value, name));
         }
 
         @Override
@@ -1137,21 +1191,32 @@ final class EditorDeformerAndGlueReadViews {
                 final String name, final Part parent, final int index, final int rows, final int columns) {
             final Object parentSource = EditorNativeSources.nativeSourceOf(parent, "Part parent");
             core.requireCurrentPartSource(source, parentSource);
-            final EditorObjectHierarchyEditAccess.CreatedSource created = hierarchyEditAccess.createWarpSource(
-                    identity,
-                    source,
-                    model,
-                    name,
-                    parentSource,
-                    false,
-                    index,
-                    EditorObjectHierarchyEditAccess.defaultWarpGrid(rows, columns));
-            return core.deformerRefs(identity, source, model).stream()
-                    .filter(ref -> ref.source() == created.source())
-                    .findFirst()
-                    .map(ref -> (WarpDeformer) new EditorWarp(identity, source, model, ref))
-                    .orElseThrow(
-                            () -> unavailable("Created Warp Deformer is absent after the Editor instance update."));
+            return EditorModelObjectLifecycleSupport.runCreate(
+                    modelObjectLifecycleEvents,
+                    ModelObjectKind.WARP_DEFORMER,
+                    EditorModelObjectLifecycleSupport.parentRef(parent),
+                    EditorModelObjectLifecycleSupport.nonBlankName(name),
+                    () -> {
+                        final EditorObjectHierarchyEditAccess.CreatedSource created =
+                                hierarchyEditAccess.createWarpSource(
+                                        identity,
+                                        source,
+                                        model,
+                                        name,
+                                        parentSource,
+                                        false,
+                                        index,
+                                        EditorObjectHierarchyEditAccess.defaultWarpGrid(rows, columns));
+                        return core.deformerRefs(identity, source, model).stream()
+                                .filter(ref -> ref.source() == created.source())
+                                .findFirst()
+                                .map(ref -> (WarpDeformer) new EditorWarp(identity, source, model, ref))
+                                .orElseThrow(() -> unavailable(
+                                        "Created Warp Deformer is absent after the Editor instance update."));
+                    },
+                    created -> new ModelObjectReference(
+                            ModelObjectKind.WARP_DEFORMER, created.id().value()),
+                    WarpDeformer::name);
         }
 
         @Override
@@ -1163,44 +1228,64 @@ final class EditorDeformerAndGlueReadViews {
                 final WarpGrid grid) {
             Objects.requireNonNull(target, "target");
             Objects.requireNonNull(grid, "grid");
-            return EditorHostThread.dispatch("Create initialized Warp", () -> {
-                final Object parentSource = EditorNativeSources.nativeSourceOf(parent, "Part parent");
-                core.requireCurrentPartSource(source, parentSource);
-                final Object targetSource = target.map(id -> core.deformerRefs(identity, source, model).stream()
-                                .filter(ref -> ref.id().equals(id.value()))
+            return EditorModelObjectLifecycleSupport.runCreate(
+                    modelObjectLifecycleEvents,
+                    ModelObjectKind.WARP_DEFORMER,
+                    EditorModelObjectLifecycleSupport.parentRef(parent),
+                    EditorModelObjectLifecycleSupport.nonBlankName(name),
+                    () -> EditorHostThread.dispatch("Create initialized Warp", () -> {
+                        final Object parentSource = EditorNativeSources.nativeSourceOf(parent, "Part parent");
+                        core.requireCurrentPartSource(source, parentSource);
+                        final Object targetSource = target.map(id -> core.deformerRefs(identity, source, model).stream()
+                                        .filter(ref -> ref.id().equals(id.value()))
+                                        .findFirst()
+                                        .orElseThrow(() ->
+                                                new NoSuchElementException("Warp target is absent: " + id.value()))
+                                        .source())
+                                .orElse(null);
+                        final var created = hierarchyEditAccess.createWarpSource(
+                                identity, source, model, name, parentSource, false, index, grid, targetSource);
+                        return core.deformerRefs(identity, source, model).stream()
+                                .filter(ref -> ref.source() == created.source())
                                 .findFirst()
-                                .orElseThrow(() -> new NoSuchElementException("Warp target is absent: " + id.value()))
-                                .source())
-                        .orElse(null);
-                final var created = hierarchyEditAccess.createWarpSource(
-                        identity, source, model, name, parentSource, false, index, grid, targetSource);
-                return core.deformerRefs(identity, source, model).stream()
-                        .filter(ref -> ref.source() == created.source())
-                        .findFirst()
-                        .map(ref -> (WarpDeformer) new EditorWarp(identity, source, model, ref))
-                        .orElseThrow(() -> unavailable("Created Warp is absent after instance update."));
-            });
+                                .map(ref -> (WarpDeformer) new EditorWarp(identity, source, model, ref))
+                                .orElseThrow(() -> unavailable("Created Warp is absent after instance update."));
+                    }),
+                    created -> new ModelObjectReference(
+                            ModelObjectKind.WARP_DEFORMER, created.id().value()),
+                    WarpDeformer::name);
         }
 
         @Override
         public RotationDeformer createRotation(final String name, final Part parent, final int index) {
             final Object parentSource = EditorNativeSources.nativeSourceOf(parent, "Part parent");
             core.requireCurrentPartSource(source, parentSource);
-            final EditorObjectHierarchyEditAccess.CreatedSource created = hierarchyEditAccess.createRotationSource(
-                    identity,
-                    source,
-                    model,
-                    name,
-                    parentSource,
-                    false,
-                    index,
-                    new RotationDeformerForm(0F, 0F, 0F, 1F, false, false));
-            return core.deformerRefs(identity, source, model).stream()
-                    .filter(ref -> ref.source() == created.source())
-                    .findFirst()
-                    .map(ref -> (RotationDeformer) new EditorRotation(identity, source, model, ref))
-                    .orElseThrow(
-                            () -> unavailable("Created Rotation Deformer is absent after the Editor instance update."));
+            return EditorModelObjectLifecycleSupport.runCreate(
+                    modelObjectLifecycleEvents,
+                    ModelObjectKind.ROTATION_DEFORMER,
+                    EditorModelObjectLifecycleSupport.parentRef(parent),
+                    EditorModelObjectLifecycleSupport.nonBlankName(name),
+                    () -> {
+                        final EditorObjectHierarchyEditAccess.CreatedSource created =
+                                hierarchyEditAccess.createRotationSource(
+                                        identity,
+                                        source,
+                                        model,
+                                        name,
+                                        parentSource,
+                                        false,
+                                        index,
+                                        new RotationDeformerForm(0F, 0F, 0F, 1F, false, false));
+                        return core.deformerRefs(identity, source, model).stream()
+                                .filter(ref -> ref.source() == created.source())
+                                .findFirst()
+                                .map(ref -> (RotationDeformer) new EditorRotation(identity, source, model, ref))
+                                .orElseThrow(() -> unavailable(
+                                        "Created Rotation Deformer is absent after the Editor instance update."));
+                    },
+                    created -> new ModelObjectReference(
+                            ModelObjectKind.ROTATION_DEFORMER, created.id().value()),
+                    RotationDeformer::name);
         }
 
         @Override
@@ -1208,7 +1293,13 @@ final class EditorDeformerAndGlueReadViews {
             Objects.requireNonNull(deformer, "deformer");
             final Object nodeSource = EditorNativeSources.nativeSourceOf(deformer, "Deformer");
             core.requireCurrentDeformerSource(identity, source, model, nodeSource);
-            hierarchyEditAccess.remove(identity, source, model, nodeSource, "Deformer");
+            final ModelObjectKind kind = EditorModelObjectLifecycleSupport.deformerKind(deformer);
+            EditorModelObjectLifecycleSupport.runDelete(
+                    modelObjectLifecycleEvents,
+                    kind,
+                    EditorModelObjectLifecycleSupport.objectRef(
+                            deformer, kind, () -> deformer.id().value()),
+                    () -> hierarchyEditAccess.remove(identity, source, model, nodeSource, "Deformer"));
         }
 
         @Override
@@ -1228,15 +1319,45 @@ final class EditorDeformerAndGlueReadViews {
         @Override
         public dev.turboism.sdk.cubism.model.AutoCreateDeformersResult autoCreate(
                 final java.util.Map<ArtMeshId, dev.turboism.sdk.cubism.model.AutoDeformerSlot> assignments) {
-            return NativeDeformerLifecycleBridge.autoCreate(
-                    resolver,
-                    currentGuard,
-                    authoringCoordinator,
-                    authoringBinding,
-                    identity,
-                    source,
-                    model,
-                    assignments);
+            if (assignments == null || assignments.isEmpty()) {
+                throw new IllegalArgumentException("assignments must not be null or empty");
+            }
+            final java.util.Set<dev.turboism.sdk.cubism.model.AutoDeformerSlot> distinctSlots =
+                    new java.util.LinkedHashSet<>();
+            for (final dev.turboism.sdk.cubism.model.AutoDeformerSlot slot : assignments.values()) {
+                if (slot != null && slot != dev.turboism.sdk.cubism.model.AutoDeformerSlot.NOTHING) {
+                    distinctSlots.add(slot);
+                }
+            }
+            final List<EditorModelObjectLifecycleSupport.CreateRequest> requests = distinctSlots.stream()
+                    .map(slot -> new EditorModelObjectLifecycleSupport.CreateRequest(
+                            EditorModelObjectLifecycleSupport.autoDeformerSlotKind(slot),
+                            Optional.empty(),
+                            Optional.of(slot.name())))
+                    .toList();
+            return EditorModelObjectLifecycleSupport.runCreateHeterogeneousBatch(
+                    modelObjectLifecycleEvents,
+                    requests,
+                    () -> NativeDeformerLifecycleBridge.autoCreate(
+                            resolver,
+                            currentGuard,
+                            authoringCoordinator,
+                            authoringBinding,
+                            identity,
+                            source,
+                            model,
+                            assignments),
+                    result -> result.createdDeformers().entrySet().stream()
+                            .map(entry -> {
+                                final ModelObjectKind refKind =
+                                        EditorModelObjectLifecycleSupport.autoDeformerSlotKind(entry.getKey());
+                                return new EditorModelObjectLifecycleSupport.CreatedObject(
+                                        refKind,
+                                        new ModelObjectReference(
+                                                refKind, entry.getValue().value()),
+                                        Optional.of(entry.getValue().value()));
+                            })
+                            .toList());
         }
 
         @Override
@@ -1439,57 +1560,78 @@ final class EditorDeformerAndGlueReadViews {
             if (drawableA.equals(drawableB)) {
                 throw new IllegalArgumentException("Glue targets drawableA and drawableB must be distinct ArtMeshes.");
             }
-            return EditorHostThread.dispatch("Cubism Glue creation", () -> {
-                requireHierarchyEditAccess();
-                final List<ObjectRef> meshes = core.artMeshes(identity, source, model);
-                final Object drawableASource = meshes.stream()
-                        .filter(ref -> ref.id().equals(drawableA.value()))
-                        .findFirst()
-                        .orElseThrow(() -> new NoSuchElementException("Cubism ArtMesh is absent: " + drawableA.value()))
-                        .source();
-                final Object drawableBSource = meshes.stream()
-                        .filter(ref -> ref.id().equals(drawableB.value()))
-                        .findFirst()
-                        .orElseThrow(() -> new NoSuchElementException("Cubism ArtMesh is absent: " + drawableB.value()))
-                        .source();
-                final EditorObjectHierarchyEditAccess.CreatedSource created = hierarchyEditAccess.createGlueSource(
-                        identity, source, model, name, drawableASource, drawableBSource, bindings);
-                return core.glueRefs(identity, source, model).stream()
-                        .filter(ref -> ref.source() == created.source())
-                        .findFirst()
-                        .map(ref -> (Glue) new EditorGlue(identity, source, model, ref))
-                        .orElseThrow(() -> unavailable("Created Glue is absent after the Editor instance update."));
-            });
+            return EditorModelObjectLifecycleSupport.runCreate(
+                    modelObjectLifecycleEvents,
+                    ModelObjectKind.GLUE,
+                    Optional.empty(),
+                    EditorModelObjectLifecycleSupport.nonBlankName(name),
+                    () -> EditorHostThread.dispatch("Cubism Glue creation", () -> {
+                        requireHierarchyEditAccess();
+                        final List<ObjectRef> meshes = core.artMeshes(identity, source, model);
+                        final Object drawableASource = meshes.stream()
+                                .filter(ref -> ref.id().equals(drawableA.value()))
+                                .findFirst()
+                                .orElseThrow(() ->
+                                        new NoSuchElementException("Cubism ArtMesh is absent: " + drawableA.value()))
+                                .source();
+                        final Object drawableBSource = meshes.stream()
+                                .filter(ref -> ref.id().equals(drawableB.value()))
+                                .findFirst()
+                                .orElseThrow(() ->
+                                        new NoSuchElementException("Cubism ArtMesh is absent: " + drawableB.value()))
+                                .source();
+                        final EditorObjectHierarchyEditAccess.CreatedSource created =
+                                hierarchyEditAccess.createGlueSource(
+                                        identity, source, model, name, drawableASource, drawableBSource, bindings);
+                        return core.glueRefs(identity, source, model).stream()
+                                .filter(ref -> ref.source() == created.source())
+                                .findFirst()
+                                .map(ref -> (Glue) new EditorGlue(identity, source, model, ref))
+                                .orElseThrow(
+                                        () -> unavailable("Created Glue is absent after the Editor instance update."));
+                    }),
+                    created -> new ModelObjectReference(
+                            ModelObjectKind.GLUE, created.id().value()),
+                    Glue::name);
         }
 
         @Override
         public void remove(final Glue glue) {
             Objects.requireNonNull(glue, "glue");
-            EditorHostThread.dispatch("Cubism Glue deletion", () -> {
-                final Object nodeSource = EditorNativeSources.nativeSourceOf(glue, "Glue");
-                final boolean present =
-                        core.glueRefs(identity, source, model).stream().anyMatch(ref -> ref.source() == nodeSource);
-                if (!present) {
-                    throw unavailable("Cubism Glue reference is stale for the active Editor model generation.");
-                }
-                requireHierarchyEditAccess();
-                hierarchyEditAccess.remove(identity, source, model, nodeSource, "Glue");
-                return null;
-            });
+            EditorModelObjectLifecycleSupport.runDelete(
+                    modelObjectLifecycleEvents,
+                    ModelObjectKind.GLUE,
+                    EditorModelObjectLifecycleSupport.objectRef(
+                            glue, ModelObjectKind.GLUE, () -> glue.id().value()),
+                    () -> EditorHostThread.dispatch("Cubism Glue deletion", () -> {
+                        final Object nodeSource = EditorNativeSources.nativeSourceOf(glue, "Glue");
+                        final boolean present = core.glueRefs(identity, source, model).stream()
+                                .anyMatch(ref -> ref.source() == nodeSource);
+                        if (!present) {
+                            throw unavailable("Cubism Glue reference is stale for the active Editor model generation.");
+                        }
+                        requireHierarchyEditAccess();
+                        hierarchyEditAccess.remove(identity, source, model, nodeSource, "Glue");
+                        return null;
+                    }));
         }
 
         @Override
         public void remove(final GlueId id) {
             Objects.requireNonNull(id, "id");
-            EditorHostThread.dispatch("Cubism Glue deletion", () -> {
-                final GlueRef target = core.glueRefs(identity, source, model).stream()
-                        .filter(ref -> ref.id().equals(id.value()))
-                        .findFirst()
-                        .orElseThrow(() -> new NoSuchElementException("Cubism Glue is absent: " + id.value()));
-                requireHierarchyEditAccess();
-                hierarchyEditAccess.remove(identity, source, model, target.source(), "Glue");
-                return null;
-            });
+            EditorModelObjectLifecycleSupport.runDelete(
+                    modelObjectLifecycleEvents,
+                    ModelObjectKind.GLUE,
+                    new ModelObjectReference(ModelObjectKind.GLUE, id.value()),
+                    () -> EditorHostThread.dispatch("Cubism Glue deletion", () -> {
+                        final GlueRef target = core.glueRefs(identity, source, model).stream()
+                                .filter(ref -> ref.id().equals(id.value()))
+                                .findFirst()
+                                .orElseThrow(() -> new NoSuchElementException("Cubism Glue is absent: " + id.value()));
+                        requireHierarchyEditAccess();
+                        hierarchyEditAccess.remove(identity, source, model, target.source(), "Glue");
+                        return null;
+                    }));
         }
 
         @Override
