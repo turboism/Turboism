@@ -257,6 +257,7 @@
 | `SHOW_SHOW_LABEL_COPY_DIALOG` | EditorParameterizedCommand | 5.0.00–5.2.03 | 真实边界 | [5.3.00](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history/) |
 | `IMPORT_SCENE_FROM_ANIMATION` | EditorFileCommand | 5.0.03–5.3.05 | 真实边界 | [5.0.03](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates5/) |
 | `EXPORT_AS_TEMPLATE` | EditorFileCommand | 5.1.00–5.3.05 | 真实边界 | [5.1.00](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history5-1/) |
+| `MODELING_TEMPLATE` | EditorFileCommand | 5.1.00–5.3.05 | 待确认 | — |
 
 ## 已确认版本边界
 
@@ -429,7 +430,14 @@ Cubism Editor 本身缺少相应功能的已确认宿主边界，均经官方更
 | target-classes/`motionsync-presets-ow.json` | `TargetClassTable` | 5.0.00–5.3.05 |
 | target-classes/`object-context-menu.json` | `TargetClassTable` | 5.0.00–5.3.05 |
 | target-classes/`off-canvas-background.json` | `TargetClassTable` | 5.0.00–5.3.05 |
-| target-classes/`optimization-host-names.json` | `TargetClassTable` | 5.0.00–5.3.05 |
+| target-classes/`optimization-animation-host-names.json` | `TargetClassTable` | 5.0.00–5.3.05 |
+| target-classes/`optimization-atlas-host-names.json` | `TargetClassTable` | 5.0.00–5.3.05 |
+| target-classes/`optimization-common-host-names.json` | `TargetClassTable` | 5.0.00–5.3.05 |
+| target-classes/`optimization-deform-host-names.json` | `TargetClassTable` | 5.0.00–5.3.05 |
+| target-classes/`optimization-mesh-host-names.json` | `TargetClassTable` | 5.0.00–5.3.05 |
+| target-classes/`optimization-model-host-names.json` | `TargetClassTable` | 5.0.00–5.3.05 |
+| target-classes/`optimization-persistence-host-names.json` | `TargetClassTable` | 5.0.00–5.3.05 |
+| target-classes/`optimization-render-host-names.json` | `TargetClassTable` | 5.0.00–5.3.05 |
 | target-classes/`ow-expression-pose.json` | `TargetClassTable` | 5.0.00–5.3.05 |
 | target-classes/`ow-hitarea.json` | `TargetClassTable` | 5.0.00–5.3.05 |
 | target-classes/`ow-model-settings.json` | `TargetClassTable` | 5.0.00–5.3.05 |

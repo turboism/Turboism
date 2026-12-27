@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.texture-atlas
-version: 0.68.5
+version: 0.68.6
 kind: feature
 status: preview
 delivery: store-candidate
@@ -20,7 +20,7 @@ interface: none
 
 | 详情 | 值 |
 |---|---|
-| 版本 | `0.68.5` |
+| 版本 | `0.68.6` |
 | 插件 ID | `dev.turboism.plugin.texture-atlas` |
 | 类别 | `modeling` |
 | 标签 | texture-atlas, packing, auto-layout |

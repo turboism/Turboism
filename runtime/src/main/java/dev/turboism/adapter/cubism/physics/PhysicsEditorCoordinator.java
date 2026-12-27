@@ -1,7 +1,7 @@
 package dev.turboism.adapter.cubism.physics;
 
-import dev.turboism.adapter.cubism.editor.NativePhysicsParameterOverview;
-import dev.turboism.adapter.cubism.editor.NativePhysicsParameterPanelSurface;
+import dev.turboism.adapter.cubism.editor.physics.NativePhysicsParameterOverview;
+import dev.turboism.adapter.cubism.editor.physics.NativePhysicsParameterPanelSurface;
 import dev.turboism.adapter.cubism.preview.RuntimePreviewSurfaceRegistry;
 import dev.turboism.core.event.PluginEventOwnerKey;
 import dev.turboism.core.event.RuntimeEventBroker;
@@ -45,6 +45,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
 import javax.swing.AbstractButton;
@@ -94,8 +95,8 @@ public final class PhysicsEditorCoordinator implements HostTableSurfaceService, 
     private static final String INTERNAL_OWNER_ID = "turboism.runtime.physics-editor";
     private final List<Controller> controllers = new ArrayList<>();
     private final List<WeakReference<NativePhysicsParameterOverview>> parameterOverviews = new ArrayList<>();
-    private final List<WeakReference<NativeTableSurface>> tableSurfaces = new ArrayList<>();
-    private final List<WeakReference<NativePhysicsParameterPanelSurface>> panelSurfaces = new ArrayList<>();
+    private final List<TrackedTableReference> tableSurfaces = new ArrayList<>();
+    private final List<TrackedPanelReference> panelSurfaces = new ArrayList<>();
     private final List<TableSubscription> tableSubscriptions = new ArrayList<>();
     private final List<PanelSubscription> panelSubscriptions = new ArrayList<>();
     private final Map<String, Map<String, Boolean>> retainedByModel = new HashMap<>();
@@ -179,7 +180,7 @@ public final class PhysicsEditorCoordinator implements HostTableSurfaceService, 
         final RuntimeEventBroker target = Objects.requireNonNull(broker, "broker");
         final List<Registration> previousRegistrations = new ArrayList<>();
         final List<NativeTableSurface> existingTables;
-        final List<NativePhysicsParameterPanelSurface> existingPanels;
+        final List<LivePanelSurface> existingPanels;
         final boolean brokerChanged;
         synchronized (lock) {
             if (eventBroker != target && !eventBroker.isSynchronousOnly()) {
@@ -216,16 +217,16 @@ public final class PhysicsEditorCoordinator implements HostTableSurfaceService, 
                 }
             }
             existingTables = brokerChanged ? liveTableSurfaces() : List.of();
-            existingPanels = brokerChanged ? livePanelSurfaces() : List.of();
+            existingPanels = brokerChanged ? liveTrackedPanelSurfaces() : List.of();
         }
         for (Registration previous : previousRegistrations) {
             previous.close();
         }
         for (final NativeTableSurface surface : existingTables) {
-            publishRetainedEvent(new HostTableEvent(HostTableEvent.Kind.OPENED, surface));
+            publishRetainedTableOpen(surface);
         }
-        for (final NativePhysicsParameterPanelSurface surface : existingPanels) {
-            publishRetainedEvent(new HostPanelSurfaceEvent(HostPanelSurfaceEvent.Kind.OPENED, surface));
+        for (final LivePanelSurface entry : existingPanels) {
+            publishRetainedPanelOpen(entry.surface(), entry.retentionKey(), entry.closed());
         }
     }
 
@@ -477,10 +478,14 @@ public final class PhysicsEditorCoordinator implements HostTableSurfaceService, 
         final List<NativePhysicsParameterOverview> staleOverviews;
         final List<NativeTableSurface> staleTables;
         final List<NativePhysicsParameterPanelSurface> stalePanels;
+        final List<Object> staleTableKeys;
+        final List<Object> stalePanelKeys;
+        final RuntimeEventBroker broker;
         final List<Registration> staleRegistrations = new ArrayList<>();
         synchronized (lock) {
             if (closed) return;
             closed = true;
+            broker = eventBroker;
             if (projectFileSubscription != null) {
                 staleRegistrations.add(projectFileSubscription);
                 projectFileSubscription = null;
@@ -493,8 +498,12 @@ public final class PhysicsEditorCoordinator implements HostTableSurfaceService, 
             staleOverviews = liveParameterOverviews();
             parameterOverviews.clear();
             staleTables = liveTableSurfaces();
+            staleTableKeys =
+                    tableSurfaces.stream().map(entry -> entry.retentionKey).toList();
             tableSurfaces.clear();
             stalePanels = livePanelSurfaces();
+            stalePanelKeys =
+                    panelSurfaces.stream().map(entry -> entry.retentionKey).toList();
             panelSurfaces.clear();
             for (TableSubscription subscription : tableSubscriptions) {
                 staleRegistrations.add(subscription.registration());
@@ -507,6 +516,12 @@ public final class PhysicsEditorCoordinator implements HostTableSurfaceService, 
             for (NativeTableSurface surface : staleTables) {
                 surface.drainRowRegistrationsLocked(staleRegistrations);
             }
+        }
+        for (final Object key : staleTableKeys) {
+            evictRetainedEvent(broker, HostTableEvent.class, key);
+        }
+        for (final Object key : stalePanelKeys) {
+            evictRetainedEvent(broker, HostPanelSurfaceEvent.class, key);
         }
         for (Registration registration : staleRegistrations) {
             registration.close();
@@ -609,8 +624,8 @@ public final class PhysicsEditorCoordinator implements HostTableSurfaceService, 
 
     private List<NativeTableSurface> liveTableSurfaces() {
         final List<NativeTableSurface> live = new ArrayList<>();
-        for (final WeakReference<NativeTableSurface> reference : tableSurfaces) {
-            final NativeTableSurface surface = reference.get();
+        for (final TrackedTableReference entry : tableSurfaces) {
+            final NativeTableSurface surface = entry.get();
             if (surface != null && !surface.closed && !surface.closing) live.add(surface);
         }
         return live;
@@ -618,9 +633,20 @@ public final class PhysicsEditorCoordinator implements HostTableSurfaceService, 
 
     private List<NativePhysicsParameterPanelSurface> livePanelSurfaces() {
         final List<NativePhysicsParameterPanelSurface> live = new ArrayList<>();
-        for (final WeakReference<NativePhysicsParameterPanelSurface> reference : panelSurfaces) {
-            final NativePhysicsParameterPanelSurface surface = reference.get();
-            if (surface != null) live.add(surface);
+        for (final TrackedPanelReference entry : panelSurfaces) {
+            final NativePhysicsParameterPanelSurface surface = entry.get();
+            if (surface != null && !entry.closed.get()) live.add(surface);
+        }
+        return live;
+    }
+
+    private List<LivePanelSurface> liveTrackedPanelSurfaces() {
+        final List<LivePanelSurface> live = new ArrayList<>();
+        for (final TrackedPanelReference entry : panelSurfaces) {
+            final NativePhysicsParameterPanelSurface surface = entry.get();
+            if (surface != null && !entry.closed.get()) {
+                live.add(new LivePanelSurface(surface, entry.retentionKey, entry.closed));
+            }
         }
         return live;
     }
@@ -640,11 +666,11 @@ public final class PhysicsEditorCoordinator implements HostTableSurfaceService, 
             synchronized (lock) {
                 discard = closed;
                 if (!discard) {
-                    tableSurfaces.removeIf(reference -> {
-                        final NativeTableSurface referent = reference.get();
+                    tableSurfaces.removeIf(entry -> {
+                        final NativeTableSurface referent = entry.get();
                         return referent == null || referent.closed;
                     });
-                    tableSurfaces.add(new WeakReference<>(surface));
+                    tableSurfaces.add(new TrackedTableReference(surface, surface.retentionKey));
                 }
             }
             if (discard) {
@@ -655,7 +681,7 @@ public final class PhysicsEditorCoordinator implements HostTableSurfaceService, 
             try {
                 final HostTableEvent openedEvent = new HostTableEvent(HostTableEvent.Kind.OPENED, surface);
                 publishTableSurfaceEvent(surface.tableId(), openedEvent);
-                publishRetainedEvent(openedEvent);
+                publishRetainedTableOpen(surface);
             } finally {
                 surface.initializing = false;
             }
@@ -668,24 +694,28 @@ public final class PhysicsEditorCoordinator implements HostTableSurfaceService, 
 
     private void disposeTableSurface(final NativeTableSurface surface) {
         final boolean shouldDispatch;
+        final RuntimeEventBroker broker;
         synchronized (lock) {
             if (surface.closed || surface.closing) {
                 return;
             }
             surface.closing = true;
             shouldDispatch = !closed;
+            broker = eventBroker;
         }
         try {
             if (shouldDispatch) {
                 final HostTableEvent event = new HostTableEvent(HostTableEvent.Kind.CLOSED, surface);
                 publishTableSurfaceEvent(surface.tableId(), event);
-                publishRetainedEvent(event);
+                publishClosedSurfaceEvent(broker, event, surface.retentionKey);
+            } else {
+                evictRetainedEvent(broker, HostTableEvent.class, surface.retentionKey);
             }
         } finally {
             surface.close();
             synchronized (lock) {
-                tableSurfaces.removeIf(reference -> {
-                    final NativeTableSurface referent = reference.get();
+                tableSurfaces.removeIf(entry -> {
+                    final NativeTableSurface referent = entry.get();
                     return referent == null || referent == surface || referent.closed;
                 });
             }
@@ -694,19 +724,30 @@ public final class PhysicsEditorCoordinator implements HostTableSurfaceService, 
 
     private NativePhysicsParameterPanelSurface installPanelSurface(final Object panel) {
         try {
+            final Object retentionKey = new Object();
+            final AtomicBoolean panelClosed = new AtomicBoolean();
             final NativePhysicsParameterPanelSurface[] holder = new NativePhysicsParameterPanelSurface[1];
             final NativePhysicsParameterPanelSurface surface =
                     NativePhysicsParameterPanelSurface.tryCreate(panel, () -> {
+                        panelClosed.set(true);
                         final NativePhysicsParameterPanelSurface closedSurface = holder[0];
                         if (closedSurface == null) return;
                         captureRetainedGroupFlagsForSimulator(closedSurface);
+                        final boolean shouldDispatch;
+                        final RuntimeEventBroker broker;
                         synchronized (lock) {
-                            panelSurfaces.removeIf(ref -> ref.get() == null || ref.get() == closedSurface);
+                            panelSurfaces.removeIf(entry -> entry.get() == null || entry.get() == closedSurface);
+                            shouldDispatch = !closed;
+                            broker = eventBroker;
                         }
-                        final HostPanelSurfaceEvent closedEvent =
-                                new HostPanelSurfaceEvent(HostPanelSurfaceEvent.Kind.CLOSED, closedSurface);
-                        publishPanelSurfaceEvent(closedSurface.surfaceId(), closedEvent);
-                        publishRetainedEvent(closedEvent);
+                        if (shouldDispatch) {
+                            final HostPanelSurfaceEvent closedEvent =
+                                    new HostPanelSurfaceEvent(HostPanelSurfaceEvent.Kind.CLOSED, closedSurface);
+                            publishPanelSurfaceEvent(closedSurface.surfaceId(), closedEvent);
+                            publishClosedSurfaceEvent(broker, closedEvent, retentionKey);
+                        } else {
+                            evictRetainedEvent(broker, HostPanelSurfaceEvent.class, retentionKey);
+                        }
                     });
             if (surface == null) return null;
             holder[0] = surface;
@@ -714,8 +755,8 @@ public final class PhysicsEditorCoordinator implements HostTableSurfaceService, 
             synchronized (lock) {
                 discard = closed;
                 if (!discard) {
-                    panelSurfaces.removeIf(reference -> reference.get() == null);
-                    panelSurfaces.add(new WeakReference<>(surface));
+                    panelSurfaces.removeIf(entry -> entry.get() == null || entry.closed.get());
+                    panelSurfaces.add(new TrackedPanelReference(surface, retentionKey, panelClosed));
                 }
             }
             if (discard) {
@@ -726,7 +767,7 @@ public final class PhysicsEditorCoordinator implements HostTableSurfaceService, 
             final HostPanelSurfaceEvent openedEvent =
                     new HostPanelSurfaceEvent(HostPanelSurfaceEvent.Kind.OPENED, surface);
             publishPanelSurfaceEvent(surface.surfaceId(), openedEvent);
-            publishRetainedEvent(openedEvent);
+            publishRetainedPanelOpen(surface, retentionKey, panelClosed);
             return surface;
         } catch (Throwable failure) {
             FatalErrors.rethrowIfFatal(failure);
@@ -747,13 +788,84 @@ public final class PhysicsEditorCoordinator implements HostTableSurfaceService, 
         }
     }
 
-    private void publishRetainedEvent(final dev.turboism.sdk.event.TurboismEvent event) {
-        final RuntimeEventBroker broker = eventBroker;
+    private void publishRetainedTableOpen(final NativeTableSurface surface) {
+        final RuntimeEventBroker broker;
+        synchronized (lock) {
+            if (closed || surface.closed || surface.closing) {
+                return;
+            }
+            broker = eventBroker;
+        }
         if (broker == null) {
             return;
         }
         try {
-            broker.publishRuntimeRetained(event);
+            broker.publishRuntimeRetained(
+                    new HostTableEvent(HostTableEvent.Kind.OPENED, surface), surface.retentionKey);
+        } catch (Throwable failure) {
+            FatalErrors.rethrowIfFatal(failure);
+        }
+        final boolean shouldEvict;
+        synchronized (lock) {
+            shouldEvict = closed || surface.closed || surface.closing;
+        }
+        if (shouldEvict) {
+            evictRetainedEvent(broker, HostTableEvent.class, surface.retentionKey);
+        }
+    }
+
+    private void publishRetainedPanelOpen(
+            final NativePhysicsParameterPanelSurface surface,
+            final Object retentionKey,
+            final AtomicBoolean panelClosed) {
+        final RuntimeEventBroker broker;
+        synchronized (lock) {
+            if (closed || panelClosed.get()) {
+                return;
+            }
+            broker = eventBroker;
+        }
+        if (broker == null) {
+            return;
+        }
+        try {
+            broker.publishRuntimeRetained(
+                    new HostPanelSurfaceEvent(HostPanelSurfaceEvent.Kind.OPENED, surface), retentionKey);
+        } catch (Throwable failure) {
+            FatalErrors.rethrowIfFatal(failure);
+        }
+        final boolean shouldEvict;
+        synchronized (lock) {
+            shouldEvict = closed || panelClosed.get();
+        }
+        if (shouldEvict) {
+            evictRetainedEvent(broker, HostPanelSurfaceEvent.class, retentionKey);
+        }
+    }
+
+    private void publishClosedSurfaceEvent(
+            final RuntimeEventBroker broker,
+            final dev.turboism.sdk.event.TurboismEvent event,
+            final Object retentionKey) {
+        if (broker == null) {
+            return;
+        }
+        try {
+            broker.publishRuntimeEvictingRetained(event, retentionKey);
+        } catch (Throwable failure) {
+            FatalErrors.rethrowIfFatal(failure);
+        }
+    }
+
+    private void evictRetainedEvent(
+            final RuntimeEventBroker broker,
+            final Class<? extends EventBus.TurboismEvent> eventType,
+            final Object retentionKey) {
+        if (broker == null) {
+            return;
+        }
+        try {
+            broker.evictRuntimeRetained(eventType, retentionKey);
         } catch (Throwable failure) {
             FatalErrors.rethrowIfFatal(failure);
         }
@@ -770,6 +882,32 @@ public final class PhysicsEditorCoordinator implements HostTableSurfaceService, 
         }
     }
 
+    private static final class TrackedTableReference extends WeakReference<NativeTableSurface> {
+        private final Object retentionKey;
+
+        private TrackedTableReference(final NativeTableSurface referent, final Object retentionKey) {
+            super(referent);
+            this.retentionKey = retentionKey;
+        }
+    }
+
+    private static final class TrackedPanelReference extends WeakReference<NativePhysicsParameterPanelSurface> {
+        private final Object retentionKey;
+        private final AtomicBoolean closed;
+
+        private TrackedPanelReference(
+                final NativePhysicsParameterPanelSurface referent,
+                final Object retentionKey,
+                final AtomicBoolean closed) {
+            super(referent);
+            this.retentionKey = retentionKey;
+            this.closed = closed;
+        }
+    }
+
+    private record LivePanelSurface(
+            NativePhysicsParameterPanelSurface surface, Object retentionKey, AtomicBoolean closed) {}
+
     private record TableSubscription(String tableId, Consumer<HostTableEvent> listener, Registration registration) {}
 
     private record PanelSubscription(
@@ -779,6 +917,7 @@ public final class PhysicsEditorCoordinator implements HostTableSurfaceService, 
 
     private final class NativeTableSurface extends MouseAdapter
             implements HostTableSurface, TableModelListener, PropertyChangeListener, ListSelectionListener {
+        private final Object retentionKey = new Object();
         private final JTable table;
         private final JTableHeader header;
         private final Object outer;

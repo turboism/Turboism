@@ -63,6 +63,11 @@ them (`RuntimeEventContractCatalog` rejects plugin publication):
 - `sdk.cubism.backup.BackupLifecycleEvent` — one auto-backup pass: start,
   discovered artifacts, settled completion; requires
   `turboism.cubism.backup.observe`.
+- `sdk.cubism.export.ExportLifecycleEvent` — unified export lifecycle across
+  native Export Settings confirmation, protected export orchestration, and
+  programmatic SDK export commands (`BeforeVeto`, `Before`, `On`, `After`);
+  requires `turboism.cubism.export.observe` (`BeforeVeto` requires
+  `turboism.cubism.export.intercept`).
 - `sdk.appearance.AppearanceChangedEvent` — host appearance changes.
 - `sdk.action.ActionInvocationEvent` — action invocation lifecycle.
 - `sdk.config.PluginConfigChangedEvent` — plugin configuration writes; the
@@ -94,10 +99,10 @@ Not every `*Before` state is a synchronous interceptor:
   do not imply interception: the current catalog also requires the intercept
   permission for semantic-operation and model-update `Before` observations.
 - `PluginConfigChangedEvent.Before`, all thirteen synchronous transform
-  `Before` events, and the seven synchronous pre-veto states
+  `Before` events, and the eight synchronous pre-veto states
   (`ProjectFileLifecycleEvent.BeforeVeto`, `EditorExitEvent.BeforeVeto`,
   `ActionInvocationEvent.BeforeVeto`, `BackupLifecycleEvent.BeforeVeto`,
-  `HistoryLifecycleEvent.BeforeVeto`,
+  `ExportLifecycleEvent.BeforeVeto`, `HistoryLifecycleEvent.BeforeVeto`,
   `EditorClipboardLifecycleEvent.BeforeVeto`, and
   `TextureAtlasLifecycleEvent.BeforeVeto`)
   implement `CancellableEvent`. They are delivered synchronously on the calling

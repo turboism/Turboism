@@ -30,7 +30,14 @@ final class VerifiedWave2ModelingCommandExecutor implements VerifiedParameterize
             EditorParameterizedCommand.CREATE_YURE,
             EditorParameterizedCommand.TEXTURE_ATLAS);
 
-    private static final Set<String> BLEND_SHAPE_ALIASES = Set.of(Aliases.EXTENDED_BLEND_SHAPE);
+    private static final Set<String> BLEND_SHAPE_ALIASES = Set.of(
+            Aliases.EXTENDED_VIEW_CONTEXT_FORM_ANIMATION_VIEW,
+            Aliases.EXTENDED_PARAMETER_CONTROLLABLE_SOURCE_CLASS,
+            Aliases.EXTENDED_CONTROLLABLE_GET_GUID,
+            Aliases.EXTENDED_MODEL_GET_OBJECT,
+            Aliases.EXTENDED_CONTROLLABLE_INSTANCE_GET_CURRENT_KEYFORM,
+            Aliases.EXTENDED_CONTROLLABLE_INSTANCE_GET_CALCULATED_FORM,
+            Aliases.EXTENDED_FORM_INTERPOLATE);
     private static final Set<String> CREATE_YURE_ALIASES = Set.of(
             Aliases.EXTENDED_AUTO_YURE_CONFIG,
             Aliases.EXTENDED_MODEL_SOURCE_GET_ALL_PARAMETERS,
@@ -90,38 +97,81 @@ final class VerifiedWave2ModelingCommandExecutor implements VerifiedParameterize
 
     private EditorCommandResult blendShape(final EditorBlendShapeRequest request) {
         final VerifiedMemberResolver extended = extendedCommandResolver;
-        if (extended == null
+        if (extended == null) {
+            return new EditorCommandResult(EditorCommandResult.Status.UNAVAILABLE, request.commandId());
+        }
+        if (!request.command().supports(extended.cubismVersion())) {
+            return new EditorCommandResult(EditorCommandResult.Status.UNSUPPORTED_VERSION, request.commandId());
+        }
+        if (modelingCommandResolver == null
                 || !extended.authorizesFeature(
                         EditorCommandExtendedVerificationManifest.ADAPTER_SLICE_ID,
                         EditorCommandExtendedVerificationManifest.CAPABILITY_ID,
                         BLEND_SHAPE_ALIASES)) {
             return new EditorCommandResult(EditorCommandResult.Status.UNAVAILABLE, request.commandId());
         }
-        if (!request.command().supports(extended.cubismVersion())) {
-            return new EditorCommandResult(EditorCommandResult.Status.UNSUPPORTED_VERSION, request.commandId());
-        }
         support.requireModelingContextSelectors();
-        support.requireResolvable(Aliases.CANVAS_MARK_DIRTY);
-        VerifiedCommandSupport.requireResolvable(extended, Aliases.EXTENDED_BLEND_SHAPE);
+        support.requireCanvasEditSelectors();
+        VerifiedCommandSupport.requireResolvable(extended, BLEND_SHAPE_ALIASES.toArray(String[]::new));
+        VerifiedCommandSupport.requireResolvable(
+                modelingCommandResolver, Aliases.MODELING_SELECTOR, Aliases.MODELING_SELECTED_OBJECTS);
+        final Object app = support.appInstance();
+        if (app == null) {
+            return new EditorCommandResult(EditorCommandResult.Status.INVALID_STATE, request.commandId());
+        }
+        final Object viewContext = support.resolver().invoke(Aliases.CANVAS_CURRENT_VIEW_CONTEXT, app);
+        if (viewContext == null
+                || extended.isInstance(Aliases.EXTENDED_VIEW_CONTEXT_FORM_ANIMATION_VIEW, viewContext)) {
+            return new EditorCommandResult(EditorCommandResult.Status.INVALID_STATE, request.commandId());
+        }
         final VerifiedCommandSupport.ModelingContext context = support.openModelingContext();
-        final VerifiedMemberResolver resolver = support.resolver();
-        if (support.isCanvasEditing(context.editMode())) {
+        if (support.isCanvasEditing(context.editMode()) || context.model() == null) {
+            return new EditorCommandResult(EditorCommandResult.Status.INVALID_STATE, request.commandId());
+        }
+        final List<?> selected = support.selectedObjects(modelingCommandResolver, context.editMode());
+        if (selected.isEmpty()) {
+            return new EditorCommandResult(EditorCommandResult.Status.INVALID_STATE, request.commandId());
+        }
+        final List<BlendTarget> targets = new ArrayList<>();
+        for (Object obj : selected) {
+            if (obj == null || !extended.isInstance(Aliases.EXTENDED_PARAMETER_CONTROLLABLE_SOURCE_CLASS, obj)) {
+                continue;
+            }
+            final Object guid = extended.invoke(Aliases.EXTENDED_CONTROLLABLE_GET_GUID, obj);
+            if (guid == null) {
+                continue;
+            }
+            final Object instance = extended.invoke(Aliases.EXTENDED_MODEL_GET_OBJECT, context.model(), guid);
+            if (instance == null) {
+                continue;
+            }
+            final Object currentKeyform =
+                    extended.invoke(Aliases.EXTENDED_CONTROLLABLE_INSTANCE_GET_CURRENT_KEYFORM, instance);
+            final Object calculatedForm =
+                    extended.invoke(Aliases.EXTENDED_CONTROLLABLE_INSTANCE_GET_CALCULATED_FORM, instance);
+            if (currentKeyform != null && calculatedForm != null) {
+                targets.add(new BlendTarget(currentKeyform, calculatedForm));
+            }
+        }
+        if (targets.isEmpty()) {
             return new EditorCommandResult(EditorCommandResult.Status.INVALID_STATE, request.commandId());
         }
         final int undoPosBefore = support.undoPosition(context.editMode());
+        support.beginCanvasEdit(context, "Blend Shape");
         try {
-            extended.invoke(Aliases.EXTENDED_BLEND_SHAPE, context.editMode());
+            for (BlendTarget target : targets) {
+                extended.invoke(
+                        Aliases.EXTENDED_FORM_INTERPOLATE, target.currentKeyform(), target.calculatedForm(), 1.0f);
+            }
+            support.endCanvasEditAndMarkDirty(context);
+            return new EditorCommandResult(EditorCommandResult.Status.EXECUTED, request.commandId());
         } catch (RuntimeException | Error failure) {
             // @containment-exempt: rollback failure merged with fatal original preserved
             throw support.rollbackOrThrow(context.editMode(), undoPosBefore, failure);
         }
-        if (support.isCanvasEditing(context.editMode())) {
-            support.rollbackEdit(context.editMode(), undoPosBefore);
-            return new EditorCommandResult(EditorCommandResult.Status.FAILED, request.commandId());
-        }
-        resolver.invoke(Aliases.CANVAS_MARK_DIRTY, context.document());
-        return new EditorCommandResult(EditorCommandResult.Status.EXECUTED, request.commandId());
     }
+
+    private record BlendTarget(Object currentKeyform, Object calculatedForm) {}
 
     private EditorCommandResult createYure(final EditorCreateYureRequest request) {
         final VerifiedMemberResolver extended = extendedCommandResolver;
