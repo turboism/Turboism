@@ -650,13 +650,17 @@ class PythonEventSubscriptionTest(unittest.TestCase):
         self.assertNotIn(("plugin:a", "enable"), conn._owner_phase_callbacks)
 
         # CB_RELEASE frame removes specific callbacks idempotently and ignores unknown IDs
-        conn._handle_callback_release_frame({"t": "CB_RELEASE", "owner": "plugin:a", "cbs": [cb_init, 99999]})
+        conn._handle_callback_release_frame(
+            {"t": "CB_RELEASE", "owner": "plugin:a", "cbs": [cb_init, 99999]}
+        )
         self.assertNotIn(cb_init, conn._callbacks)
         self.assertNotIn("plugin:a", conn._owner_callbacks)
         self.assertNotIn(("plugin:a", "init"), conn._owner_phase_callbacks)
 
         # Duplicate CB_RELEASE is a safe no-op
-        conn._handle_callback_release_frame({"t": "CB_RELEASE", "owner": "plugin:a", "cbs": [cb_init]})
+        conn._handle_callback_release_frame(
+            {"t": "CB_RELEASE", "owner": "plugin:a", "cbs": [cb_init]}
+        )
 
         # Invoking a released sync callback sends error CBR; async callback is a safe no-op
         conn._handle_callback_frame({"cb": cb_init, "id": 501, "async": False, "args": []})
