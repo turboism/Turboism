@@ -38,8 +38,8 @@
       "expectedSuperName": "java/lang/Enum",
       "requiredMembers": [ {
         "memberKind": "method",
-        "name": "valueOf",
-        "descriptor": "(Ljava/lang/String;)Lcom/live2d/cubism/CEUpdateManager$b;"
+        "name": "a",
+        "descriptor": "()[Lcom/live2d/cubism/CEUpdateManager$b;"
       } ]
     },
     "cubism.appCtrlImpl.O": {
@@ -259,8 +259,8 @@
       "expectedSuperName": "java/lang/Enum",
       "requiredMembers": [ {
         "memberKind": "method",
-        "name": "valueOf",
-        "descriptor": "(Ljava/lang/String;)Lcom/live2d/cubism/doc/model/affecter/glue/a/a$a;"
+        "name": "a",
+        "descriptor": "()[Lcom/live2d/cubism/doc/model/affecter/glue/a/a$a;"
       } ]
     },
     "cubism.doc.model.affecter.glue.a.b": {
@@ -509,9 +509,9 @@
     "cubism.doc.model.extension.warpBezier.cacheKey": {
       "expectedSuperName": "java/lang/Object",
       "requiredMembers": [ {
-        "memberKind": "method",
-        "name": "equals",
-        "descriptor": "(Ljava/lang/Object;)Z"
+        "memberKind": "field",
+        "name": "a",
+        "descriptor": "I"
       } ]
     },
     "cubism.doc.model.extension.warpHelperD": {
@@ -616,8 +616,8 @@
       "expectedSuperName": "java/lang/Enum",
       "requiredMembers": [ {
         "memberKind": "method",
-        "name": "valueOf",
-        "descriptor": "(Ljava/lang/String;)Lcom/live2d/cubism/doc/modeling/ui/atlasEditor/f$c;"
+        "name": "a",
+        "descriptor": "()[Lcom/live2d/cubism/doc/modeling/ui/atlasEditor/f$c;"
       } ]
     },
     "cubism.doc.modeling.ui.atlasEditor.impl.b.a.a": {
@@ -706,7 +706,21 @@
       } ]
     },
     "cubism.doc.modeling.ui.template.chooser.H": {
-      "expectedSuperName": "java/lang/Object"
+      "expectedSuperName": "java/lang/Object",
+      "requiredMembers": [ {
+        "memberKind": "method",
+        "name": "a",
+        "descriptor": "(Lcom/live2d/ui/window/CFrame;)Z"
+      } ],
+      "overrides": {
+        "5.1.00..5.1.01": {
+          "requiredMembers": [ {
+            "memberKind": "method",
+            "name": "a",
+            "descriptor": "(Ljava/awt/Frame;)Z"
+          } ]
+        }
+      }
     },
     "cubism.doc.modeling.ui.template.chooser.I": {
       "expectedSuperName": "java/lang/Object",
@@ -728,8 +742,8 @@
       "expectedSuperName": "java/lang/Enum",
       "requiredMembers": [ {
         "memberKind": "method",
-        "name": "valueOf",
-        "descriptor": "(Ljava/lang/String;)Lcom/live2d/cubism/doc/modeling/ui/template/merge/b;"
+        "name": "a",
+        "descriptor": "()[Lcom/live2d/cubism/doc/modeling/ui/template/merge/b;"
       } ]
     },
     "cubism.doc.modeling.ui.template.merge.c": {
@@ -951,10 +965,38 @@
       } ]
     },
     "cubism.doc.modeling.ui.viewerForOriginalWorkflow.data.motion.a": {
-      "expectedSuperName": "java/lang/Object"
+      "expectedSuperName": "java/lang/Object",
+      "requiredMembers": [ {
+        "memberKind": "method",
+        "name": "a",
+        "descriptor": "()Lcom/live2d/graphics3d/entity/GEntity;"
+      } ],
+      "overrides": {
+        "5.0.00..5.1.03": {
+          "requiredMembers": [ {
+            "memberKind": "method",
+            "name": "analyzeAudioForMotionSync",
+            "descriptor": "()Z"
+          } ]
+        }
+      }
     },
     "cubism.doc.modeling.ui.viewerForOriginalWorkflow.data.motionSync.l": {
-      "expectedSuperName": "java/lang/Object"
+      "expectedSuperName": "java/lang/Object",
+      "requiredMembers": [ {
+        "memberKind": "method",
+        "name": "a",
+        "descriptor": "()I"
+      } ],
+      "overrides": {
+        "5.0.00..5.1.03": {
+          "requiredMembers": [ {
+            "memberKind": "method",
+            "name": "a",
+            "descriptor": "(Lcom/live2d/cubism/doc/model/param/CParameterSet;JLjava/util/List;Lcom/live2d/cubism/doc/model/motionSync/MotionSyncPostProcSetting;)V"
+          } ]
+        }
+      }
     },
     "cubism.doc.modeling.ui.viewerForOriginalWorkflow.preview.b": {
       "expectedSuperName": "com/live2d/cubism/doc/modeling/ui/viewerForOriginalWorkflow/preview/c",
@@ -1025,8 +1067,8 @@
       "expectedSuperName": "java/lang/Enum",
       "requiredMembers": [ {
         "memberKind": "method",
-        "name": "valueOf",
-        "descriptor": "(Ljava/lang/String;)Lcom/live2d/cubism/process/psd/CEPsdImport_Import$a;"
+        "name": "a",
+        "descriptor": "()[Lcom/live2d/cubism/process/psd/CEPsdImport_Import$a;"
       } ]
     },
     "cubism.view.context.CEViewContext_ModelingView.c": {
@@ -1148,7 +1190,21 @@
       } ]
     },
     "cubism.view.context.action.action_meshEditor.vertexHitTarget": {
-      "expectedSuperName": "java/lang/Object"
+      "expectedSuperName": "java/lang/Object",
+      "requiredMembers": [ {
+        "memberKind": "method",
+        "name": "a",
+        "descriptor": "(Lcom/live2d/cubism/doc/model/drawable/artMesh/CArtMesh;Lcom/live2d/graphics3d/editableMesh/GEditableMesh2;)Lcom/live2d/cubism/doc/model/extension/meshGenerator/a/a;"
+      } ],
+      "overrides": {
+        "5.0.00..5.2.03": {
+          "requiredMembers": [ {
+            "memberKind": "method",
+            "name": "a",
+            "descriptor": "()Lcom/live2d/graphics3d/type/GVector2;"
+          } ]
+        }
+      }
     },
     "cubism.view.context.action.af.b": {
       "expectedSuperName": "com/live2d/cubism/view/context/actionManager/a",
@@ -1909,8 +1965,8 @@
       "expectedSuperName": "java/lang/Enum",
       "requiredMembers": [ {
         "memberKind": "method",
-        "name": "valueOf",
-        "descriptor": "(Ljava/lang/String;)Lcom/live2d/cubism/view/palette/tool/toolMode/meshEditor/ToolMode_MeshEdit_Manual$a;"
+        "name": "a",
+        "descriptor": "()[Lcom/live2d/cubism/view/palette/tool/toolMode/meshEditor/ToolMode_MeshEdit_Manual$a;"
       } ]
     },
     "cubism.view.palette.tool.toolMode.meshEditor.g": {
@@ -2030,8 +2086,8 @@
       "expectedSuperName": "java/lang/Enum",
       "requiredMembers": [ {
         "memberKind": "method",
-        "name": "valueOf",
-        "descriptor": "(Ljava/lang/String;)Lcom/live2d/graphics/n;"
+        "name": "a",
+        "descriptor": "()I"
       } ]
     },
     "graphics.psd.b": {
@@ -2139,10 +2195,38 @@
       } ]
     },
     "graphics.psd.layer.n": {
-      "expectedSuperName": "java/lang/Object"
+      "expectedSuperName": "java/lang/Object",
+      "requiredMembers": [ {
+        "memberKind": "method",
+        "name": "a",
+        "descriptor": "(Lcom/live2d/graphics/psd/layer/m;)Z"
+      } ],
+      "overrides": {
+        "5.0.00..5.2.03": {
+          "requiredMembers": [ {
+            "memberKind": "method",
+            "name": "a",
+            "descriptor": "()Lcom/live2d/graphics/psd/layer/m;"
+          } ]
+        }
+      }
     },
     "graphics.psd.layer.o": {
-      "expectedSuperName": "java/lang/Object"
+      "expectedSuperName": "java/lang/Object",
+      "requiredMembers": [ {
+        "memberKind": "method",
+        "name": "a",
+        "descriptor": "()Lcom/live2d/graphics/psd/layer/m;"
+      } ],
+      "overrides": {
+        "5.0.00..5.2.03": {
+          "requiredMembers": [ {
+            "memberKind": "method",
+            "name": "a",
+            "descriptor": "()Lcom/live2d/graphics/psd/layer/n;"
+          } ]
+        }
+      }
     },
     "graphics3d.a": {
       "expectedSuperName": "java/lang/Object",
@@ -2785,16 +2869,16 @@
       "expectedSuperName": "java/lang/Enum",
       "requiredMembers": [ {
         "memberKind": "method",
-        "name": "valueOf",
-        "descriptor": "(Ljava/lang/String;)Lcom/live2d/ui/a/a;"
+        "name": "a",
+        "descriptor": "()I"
       } ]
     },
     "ui.container.a.c": {
       "expectedSuperName": "java/lang/Enum",
       "requiredMembers": [ {
         "memberKind": "method",
-        "name": "valueOf",
-        "descriptor": "(Ljava/lang/String;)Lcom/live2d/ui/container/a/c;"
+        "name": "a",
+        "descriptor": "()[Lcom/live2d/ui/container/a/c;"
       } ]
     },
     "ui.control.CComboBox.a": {
@@ -2881,8 +2965,8 @@
       "expectedSuperName": "java/lang/Enum",
       "requiredMembers": [ {
         "memberKind": "method",
-        "name": "valueOf",
-        "descriptor": "(Ljava/lang/String;)Lcom/live2d/ui/event/z;"
+        "name": "a",
+        "descriptor": "()Z"
       } ]
     },
     "ui.g": {
@@ -3111,7 +3195,21 @@
       } ]
     },
     "util.d.a": {
-      "expectedSuperName": "java/lang/Object"
+      "expectedSuperName": "java/lang/Object",
+      "requiredMembers": [ {
+        "memberKind": "method",
+        "name": "a",
+        "descriptor": "(DD)D"
+      } ],
+      "overrides": {
+        "5.0.00..5.0.02": {
+          "requiredMembers": [ {
+            "memberKind": "method",
+            "name": "a",
+            "descriptor": "()I"
+          } ]
+        }
+      }
     },
     "util.d.g": {
       "expectedSuperName": "java/lang/Object",
@@ -4067,9 +4165,51 @@
       "dialogClass": {
         "kind": "class",
         "expectedSuperName": "kotlin/jvm/internal/Lambda",
+        "requiredMembers": [ {
+          "memberKind": "method",
+          "name": "invoke",
+          "descriptor": "(Ljava/lang/Object;)Ljava/lang/Object;"
+        } ],
         "overrides": {
-          "5.0.00..5.3.02": {
-            "expectedSuperName": "java/lang/Object"
+          "5.0.00..5.0.02": {
+            "expectedSuperName": "java/lang/Object",
+            "requiredMembers": [ {
+              "memberKind": "method",
+              "name": "a",
+              "descriptor": "(LY;Lcom/live2d/graphics/CWritableImage;)I"
+            } ]
+          },
+          "5.0.03..5.1.03": {
+            "expectedSuperName": "java/lang/Object",
+            "requiredMembers": [ {
+              "memberKind": "method",
+              "name": "a",
+              "descriptor": "(Lcom/live2d/cubism/doc/model/CModel;Lcom/live2d/cubism/doc/model/ACParameterControllableSource;)Z"
+            } ]
+          },
+          "5.2.00..5.2.03": {
+            "expectedSuperName": "java/lang/Object",
+            "requiredMembers": [ {
+              "memberKind": "method",
+              "name": "a",
+              "descriptor": "()Lcom/live2d/inspector/b;"
+            } ]
+          },
+          "5.3.00..5.3.01": {
+            "expectedSuperName": "java/lang/Object",
+            "requiredMembers": [ {
+              "memberKind": "method",
+              "name": "a",
+              "descriptor": "()Lcom/live2d/cubism/doc/model/param/CParameterSet;"
+            } ]
+          },
+          "5.3.02": {
+            "expectedSuperName": "java/lang/Object",
+            "requiredMembers": [ {
+              "memberKind": "method",
+              "name": "a",
+              "descriptor": "(Lcom/live2d/cubism/doc/model/CModelSource;Lcom/live2d/cubism/doc/model/exporter/CMocExportFormat;)Li;"
+            } ]
           }
         }
       }

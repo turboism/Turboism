@@ -2030,6 +2030,168 @@ final class HostTableJarVerifierTest {
     }
 
     @Test
+    void rejectsWeakPerVersionOverrideOnClassIdentityContract() throws Exception {
+        final Map<String, HostTableJarVerifier.JarInventory> jars = new LinkedHashMap<>();
+        jars.put(
+                "5.0.00",
+                HostTableJarVerifier.JarInventory.fromClassesAndBytecode(
+                        Set.of("com/live2d/cubism/CatalogHost", "com/live2d/cubism/DialogHost"),
+                        Map.of(
+                                "com/live2d/cubism/CatalogHost",
+                                generateClassBytes("com/live2d/cubism/CatalogHost", Map.of("id", "I"), Map.of()),
+                                "com/live2d/cubism/DialogHost",
+                                generateClassBytes(
+                                        "com/live2d/cubism/DialogHost", Map.of(), Map.of("openDialog", "()V")))));
+        jars.put(
+                "5.3.05",
+                HostTableJarVerifier.JarInventory.fromClassesAndBytecode(
+                        Set.of("com/live2d/cubism/CatalogHost", "com/live2d/cubism/DialogHost"),
+                        Map.of(
+                                "com/live2d/cubism/CatalogHost",
+                                generateClassBytesWithStructure(
+                                        "com/live2d/cubism/CatalogHost",
+                                        "com/live2d/cubism/BaseHost",
+                                        null,
+                                        Map.of("id", "I"),
+                                        Map.of()),
+                                "com/live2d/cubism/DialogHost",
+                                generateClassBytesWithStructure(
+                                        "com/live2d/cubism/DialogHost",
+                                        "com/live2d/cubism/BaseDialog",
+                                        null,
+                                        Map.of(),
+                                        Map.of("openDialog", "()V")))));
+
+        final Path catalog = writeFile("override-catalog.json", """
+                {
+                  "format": "turboism.host-class-catalog/v1",
+                  "schemaVersion": 1,
+                  "symbols": {
+                    "cubism.catalogHost": {
+                      "default": "com/live2d/cubism/CatalogHost"
+                    }
+                  }
+                }
+                """);
+        final Path table = writeFile("override-table.json", """
+                {
+                  "format": "turboism.host-table/v2",
+                  "schemaVersion": 2,
+                  "default": ["@cubism.catalogHost"],
+                  "values": {
+                    "default": {
+                      "dialogClass": "com/live2d/cubism/DialogHost"
+                    }
+                  }
+                }
+                """);
+        final Path weakOverrideSidecar = writeFile("weak-override-sidecar.json", """
+                {
+                  "format": "turboism.host-table-member-bindings/v1",
+                  "schemaVersion": 1,
+                  "catalog": {
+                    "cubism.catalogHost": {
+                      "expectedSuperName": "com/live2d/cubism/BaseHost",
+                      "overrides": {
+                        "5.0.00": {
+                          "expectedSuperName": "java/lang/Object"
+                        }
+                      }
+                    }
+                  },
+                  "tables": {
+                    "override-table.json": {
+                      "dialogClass": {
+                        "kind": "class",
+                        "expectedSuperName": "com/live2d/cubism/BaseDialog",
+                        "overrides": {
+                          "5.0.00": {
+                            "expectedSuperName": "java/lang/Object"
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+                """);
+
+        final var jarWeak =
+                HostTableJarVerifier.verifyInventories(jars, catalog, null, List.of(table), weakOverrideSidecar);
+        assertFalse(jarWeak.isSuccess(), "Expected weak per-version overrides to fail JAR verification");
+        final String jarWeakSummary = jarWeak.formatFailureSummary();
+        assertTrue(
+                jarWeakSummary.contains("sidecar.catalog.cubism.catalogHost")
+                        && jarWeakSummary.contains("weak sidecar catalog ClassIdentityContract")
+                        && jarWeakSummary.contains("5.0.00"),
+                jarWeakSummary);
+        assertTrue(
+                jarWeakSummary.contains("sidecar.tables.dialogClass")
+                        && jarWeakSummary.contains("weak sidecar table ClassIdentityContract for kind='class'")
+                        && jarWeakSummary.contains("5.0.00"),
+                jarWeakSummary);
+
+        final var offlineWeak = HostTableJarVerifier.verifySidecarBindingsOffline(
+                List.of("5.0.00", "5.3.05"), catalog, null, List.of(table), weakOverrideSidecar);
+        assertFalse(offlineWeak.isSuccess(), "Expected weak per-version overrides to fail offline verification");
+        final String offlineWeakSummary = offlineWeak.formatFailureSummary();
+        assertTrue(
+                offlineWeakSummary.contains("sidecar.catalog.cubism.catalogHost")
+                        && offlineWeakSummary.contains("weak sidecar catalog ClassIdentityContract")
+                        && offlineWeakSummary.contains("5.0.00"),
+                offlineWeakSummary);
+        assertTrue(
+                offlineWeakSummary.contains("sidecar.tables.dialogClass")
+                        && offlineWeakSummary.contains("weak sidecar table ClassIdentityContract for kind='class'")
+                        && offlineWeakSummary.contains("5.0.00"),
+                offlineWeakSummary);
+
+        // Strengthening the 5.0.00 overrides with non-boilerplate requiredMembers passes both JAR and offline gates.
+        final Path strongOverrideSidecar = writeFile("strong-override-sidecar.json", """
+                {
+                  "format": "turboism.host-table-member-bindings/v1",
+                  "schemaVersion": 1,
+                  "catalog": {
+                    "cubism.catalogHost": {
+                      "expectedSuperName": "com/live2d/cubism/BaseHost",
+                      "overrides": {
+                        "5.0.00": {
+                          "expectedSuperName": "java/lang/Object",
+                          "requiredMembers": [
+                            { "memberKind": "field", "name": "id", "descriptor": "I" }
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  "tables": {
+                    "override-table.json": {
+                      "dialogClass": {
+                        "kind": "class",
+                        "expectedSuperName": "com/live2d/cubism/BaseDialog",
+                        "overrides": {
+                          "5.0.00": {
+                            "expectedSuperName": "java/lang/Object",
+                            "requiredMembers": [
+                              { "memberKind": "method", "name": "openDialog", "descriptor": "()V" }
+                            ]
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+                """);
+
+        final var jarStrong =
+                HostTableJarVerifier.verifyInventories(jars, catalog, null, List.of(table), strongOverrideSidecar);
+        assertTrue(jarStrong.isSuccess(), jarStrong.formatFailureSummary());
+
+        final var offlineStrong = HostTableJarVerifier.verifySidecarBindingsOffline(
+                List.of("5.0.00", "5.3.05"), catalog, null, List.of(table), strongOverrideSidecar);
+        assertTrue(offlineStrong.isSuccess(), offlineStrong.formatFailureSummary());
+    }
+
+    @Test
     void hostBindingCrossCheckFailsClosedOnUnmatchedSidecarMemberAndDescriptorDrift() throws Exception {
         final Path catalog = writeFile("host-class-catalog.json", """
                 {

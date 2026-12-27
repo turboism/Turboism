@@ -67,6 +67,7 @@ final class AsmEmissionContractScanner {
     private static final String VISIT_FIELD_INSN_DESC = "(ILjava/lang/String;Ljava/lang/String;Ljava/lang/String;)V";
     private static final String TURBOISM_SYNTHETIC_PREFIX = "turboism$";
     private static final int CONSTANT_FIXPOINT_PASSES = 6;
+    private static final int HELPER_CALL_SITE_FIXPOINT_PASSES = 3;
 
     private static final List<String> HOST_OWNER_PREFIXES = List.of("com/live2d/", "jp/noids/");
     private static final List<String> NON_HOST_OWNER_PREFIXES = List.of(
@@ -239,7 +240,7 @@ final class AsmEmissionContractScanner {
         // Collect constant String/NonHostPrefix argument tuples passed to private helper methods in scanned classes
         // using a bounded multi-hop fixpoint (e.g. compile -> buildAccessorClass -> emitReadNodeMethod).
         final Map<String, Set<List<Object>>> helperCallSites = new HashMap<>();
-        for (int pass = 0; pass < 3; pass++) {
+        for (int pass = 0; pass < HELPER_CALL_SITE_FIXPOINT_PASSES; pass++) {
             final int beforeCount = countTuples(helperCallSites);
             for (final Map.Entry<String, byte[]> entry : classBytesByName.entrySet()) {
                 collectHelperCallSites(

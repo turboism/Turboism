@@ -13,6 +13,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.Iterator;
@@ -402,15 +403,15 @@ public final class ReviewedContractExtractorCli {
         while (symbolNames.hasNext()) {
             final String symbolId = symbolNames.next();
             final JsonNode existing = sidecarCatalog.get(symbolId);
-            if (isStrongIdentity(existing)) {
-                continue;
-            }
             final Map<String, String> classByVersion = new LinkedHashMap<>();
             for (final String version : allVersions) {
                 final String resolved = resolveCatalogClass(symbolsNode.get(symbolId), version);
                 if (resolved != null && !resolved.isBlank()) {
                     classByVersion.put(version, resolved.replace('.', '/'));
                 }
+            }
+            if (isStrongIdentityForVersions(existing, classByVersion.keySet())) {
+                continue;
             }
             final ObjectNode contract =
                     buildStrongClassIdentityContract(classByVersion, inventories, allVersions, false);
@@ -443,8 +444,16 @@ public final class ReviewedContractExtractorCli {
             while (fields.hasNext()) {
                 final Map.Entry<String, JsonNode> entry = fields.next();
                 final JsonNode spec = entry.getValue();
-                if (spec.isObject() && "class".equals(spec.path("kind").asText("")) && !isStrongIdentity(spec)) {
-                    keysToUpdate.add(entry.getKey());
+                if (spec.isObject() && "class".equals(spec.path("kind").asText(""))) {
+                    final List<String> activeVersions = new ArrayList<>();
+                    for (final String version : allVersions) {
+                        if (supportsTableVersion(tableNode, version) && !isNullOverridden(spec, version)) {
+                            activeVersions.add(version);
+                        }
+                    }
+                    if (!isStrongIdentityForVersions(spec, activeVersions)) {
+                        keysToUpdate.add(entry.getKey());
+                    }
                 }
             }
             for (final String key : keysToUpdate) {
@@ -516,21 +525,18 @@ public final class ReviewedContractExtractorCli {
         final String latestV = versions.get(versions.size() - 1);
         final String baseSuper = structs.get(latestV).superName();
         final Map<String, ObjectNode> overridesByVersion = new LinkedHashMap<>();
-        boolean superIsStrong = false;
+        boolean allVersionsHaveStrongSuper = baseSuper != null && !BOILERPLATE_SUPERS.contains(baseSuper);
         if (baseSuper != null) {
             contract.put("expectedSuperName", baseSuper);
-            if (!BOILERPLATE_SUPERS.contains(baseSuper)) {
-                superIsStrong = true;
-            }
             for (final String v : versions) {
                 final String sup = structs.get(v).superName();
+                if (sup == null || BOILERPLATE_SUPERS.contains(sup)) {
+                    allVersionsHaveStrongSuper = false;
+                }
                 if (!Objects.equals(sup, baseSuper) && sup != null) {
                     overridesByVersion
                             .computeIfAbsent(v, ignored -> MAPPER.createObjectNode())
                             .put("expectedSuperName", sup);
-                    if (!BOILERPLATE_SUPERS.contains(sup)) {
-                        superIsStrong = true;
-                    }
                 }
             }
         }
@@ -556,12 +562,12 @@ public final class ReviewedContractExtractorCli {
 
         // 3. Pick a stable non-boilerplate member (method or field) or constructor to anchor identity.
         // Even if super is non-boilerplate, adding a stable member if available strengthens identity;
-        // if super is boilerplate and no common interfaces, it is mandatory.
+        // if any version's super is boilerplate and no common interfaces exist, it is mandatory.
         final List<MemberSig> commonNonBpMethods = findCommonNonBoilerplateMethods(membersMap, versions);
         final List<MemberSig> commonFields = findCommonFields(membersMap, versions);
         final List<String> commonCtors = findCommonConstructors(membersMap, versions);
 
-        boolean addedStrongAssertion = superIsStrong || ifaceIsStrong;
+        boolean addedStrongAssertion = allVersionsHaveStrongSuper || ifaceIsStrong;
 
         if (!commonNonBpMethods.isEmpty()) {
             final MemberSig chosen = pickBestMethod(commonNonBpMethods);
@@ -1230,65 +1236,22 @@ public final class ReviewedContractExtractorCli {
         return out;
     }
 
-    private static boolean isStrongIdentity(final JsonNode spec) {
+    private static boolean isStrongIdentityForVersions(final JsonNode spec, final Collection<String> versions) {
         if (spec == null || !spec.isObject()) {
             return false;
         }
-        if (hasStrongFields(spec)) {
-            return true;
+        if (versions.isEmpty()) {
+            return HostTableJarVerifier.isStrongClassIdentityContract(
+                    HostTableJarVerifier.resolveClassIdentityContract(spec, ""));
         }
-        final JsonNode ov = spec.get("overrides");
-        if (ov != null && ov.isObject()) {
-            final Iterator<JsonNode> it = ov.elements();
-            while (it.hasNext()) {
-                if (hasStrongFields(it.next())) {
-                    return true;
-                }
+        for (final String version : versions) {
+            final HostTableJarVerifier.ClassIdentityContract resolved =
+                    HostTableJarVerifier.resolveClassIdentityContract(spec, version);
+            if (!HostTableJarVerifier.isStrongClassIdentityContract(resolved)) {
+                return false;
             }
         }
-        return false;
-    }
-
-    private static boolean hasStrongFields(final JsonNode node) {
-        if (node == null || !node.isObject()) {
-            return false;
-        }
-        final String sup = node.path("expectedSuperName").asText("");
-        if (!sup.isBlank() && !BOILERPLATE_SUPERS.contains(sup.replace('.', '/'))) {
-            return true;
-        }
-        for (final JsonNode el : node.path("allowedSuperNames")) {
-            final String s = el.asText("");
-            if (!s.isBlank() && !BOILERPLATE_SUPERS.contains(s.replace('.', '/'))) {
-                return true;
-            }
-        }
-        if (node.path("forbiddenSuperNames").isArray()
-                && !node.path("forbiddenSuperNames").isEmpty()) {
-            return true;
-        }
-        if (node.path("requiredInterfaces").isArray()
-                && !node.path("requiredInterfaces").isEmpty()) {
-            return true;
-        }
-        if (node.path("requiredConstructors").isArray()
-                && !node.path("requiredConstructors").isEmpty()) {
-            return true;
-        }
-        for (final JsonNode el : node.path("requiredMembers")) {
-            if (!el.isObject()) {
-                continue;
-            }
-            final String mk = el.path("memberKind").asText("");
-            final String name = el.path("name").asText("");
-            if ("field".equals(mk) && !name.isBlank()) {
-                return true;
-            }
-            if (!"field".equals(mk) && !name.isBlank() && !BOILERPLATE_METHODS.contains(name)) {
-                return true;
-            }
-        }
-        return false;
+        return true;
     }
 
     private static String resolveCatalogClass(final JsonNode symbolSpec, final String version) {

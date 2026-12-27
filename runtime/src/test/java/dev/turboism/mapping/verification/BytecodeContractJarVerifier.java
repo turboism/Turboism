@@ -14,6 +14,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeSet;
+import org.objectweb.asm.Opcodes;
 
 /**
  * Static verifier that checks every concrete {@code com/live2d/*} and {@code jp/noids/*} method
@@ -764,8 +765,8 @@ final class BytecodeContractJarVerifier {
             }
             final HostTableJarVerifier.ClassMembers members = inventory.readMembers(owner);
             final Integer access = members != null ? members.methodAccess(methodName, descriptor) : null;
-            if (access != null && (access & (0x0400 | 0x0100)) != 0) {
-                // ACC_ABSTRACT (0x0400) or ACC_NATIVE (0x0100) methods have no concrete bytecode shape.
+            if (access != null && (access & (Opcodes.ACC_ABSTRACT | Opcodes.ACC_NATIVE)) != 0) {
+                // Abstract or native methods have no concrete bytecode shape.
                 return;
             }
             missingExpectedShapeEntries.add(entryId);
