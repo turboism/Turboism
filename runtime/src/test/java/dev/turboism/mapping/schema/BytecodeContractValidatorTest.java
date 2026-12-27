@@ -286,4 +286,79 @@ class BytecodeContractValidatorTest {
         final List<SchemaValidationError> exemptedErrors = baselineValidator.validate(unregistered, "exempted.json");
         assertTrue(exemptedErrors.isEmpty(), "Expected baseline-registered entry to pass: " + exemptedErrors);
     }
+
+    @Test
+    void validatesAccessModifiersAndReferencedFieldsAndCalleesAndRejectsMalformedEntries() throws Exception {
+        final JsonNode valid = MAPPER.readTree("""
+                {
+                  "format": "turboism.bytecode.contract",
+                  "schemaVersion": 1,
+                  "contractId": "access-and-refs-valid",
+                  "status": "VERIFIED",
+                  "cubismVersion": "5.3.05",
+                  "methods": {
+                    "dispatch": {
+                      "owner": "com/live2d/cubism/doc/webSocket/l",
+                      "method": "a",
+                      "descriptor": "(Ljava/lang/String;Lorg/java_websocket/WebSocket;)V",
+                      "requiredAccess": ["private", "final"],
+                      "forbiddenAccess": ["static", "abstract", "native"],
+                      "referencedFields": [
+                        {
+                          "owner": "com/live2d/cubism/Example",
+                          "name": "window",
+                          "descriptor": "Lcom/live2d/ui/window/V;"
+                        }
+                      ],
+                      "referencedCallees": [
+                        {
+                          "owner": "@cubism.example.callee",
+                          "method": "@targetTable:example#helper",
+                          "descriptor": "()V"
+                        }
+                      ]
+                    }
+                  }
+                }
+                """);
+        final List<SchemaValidationError> validErrors = validator.validate(valid, "access-valid.json");
+        assertTrue(validErrors.isEmpty(), "Expected valid access/ref contract to pass: " + validErrors);
+
+        final JsonNode invalid = MAPPER.readTree("""
+                {
+                  "format": "turboism.bytecode.contract",
+                  "schemaVersion": 1,
+                  "contractId": "access-and-refs-bad",
+                  "status": "VERIFIED",
+                  "cubismVersion": "5.3.05",
+                  "methods": {
+                    "dispatch": {
+                      "owner": "com/live2d/cubism/doc/webSocket/l",
+                      "method": "a",
+                      "descriptor": "()V",
+                      "requiredAccess": ["private", "bogus"],
+                      "forbiddenAccess": ["private"],
+                      "referencedFields": [
+                        {
+                          "owner": "com/live2d/cubism/Example",
+                          "name": "",
+                          "extra": "nope"
+                        }
+                      ],
+                      "referencedCallees": "not-an-array"
+                    }
+                  }
+                }
+                """);
+        final List<SchemaValidationError> badErrors = validator.validate(invalid, "access-bad.json");
+        assertTrue(
+                badErrors.stream().anyMatch(e -> e.code().equals("BYTECODE_CONTRACT_BAD_ACCESS")),
+                "Expected BYTECODE_CONTRACT_BAD_ACCESS: " + badErrors);
+        assertTrue(
+                badErrors.stream().anyMatch(e -> e.code().equals("BYTECODE_CONTRACT_BAD_MEMBER_REF")),
+                "Expected BYTECODE_CONTRACT_BAD_MEMBER_REF: " + badErrors);
+        assertTrue(
+                badErrors.stream().anyMatch(e -> e.code().equals("BYTECODE_CONTRACT_UNKNOWN_FIELD")),
+                "Expected BYTECODE_CONTRACT_UNKNOWN_FIELD: " + badErrors);
+    }
 }

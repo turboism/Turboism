@@ -22,7 +22,7 @@ Runs a token-gated MCP Streamable HTTP server on the local loopback interface, p
 |---|---|
 | Version | `0.68.39` |
 | Plugin ID | `dev.turboism.plugin.mcp` |
-| Public catalog | 207 tools · 24 resources · 2 templates · 11 prompts |
+| Public catalog | 212 tools · 24 resources · 2 templates · 11 prompts |
 | Requires Cubism | Yes |
 | Interface | `swing` |
 
@@ -377,6 +377,11 @@ url = "http://127.0.0.1:43123/mcp"
 | `turboism.render.inspect` | Renders a read-only diagnostic composite PNG of the active model with optional bounding boxes, pivots, and labels. |
 | `turboism.render.pick` | Hit-tests visible ArtMeshes and deformers at explicit canvas coordinates without mutating selection or state. |
 | `turboism.validation.check` | Runs direct warp Jacobian fold checks, ArtMesh topology/overlap checks, and keyform slope continuity checks across up to 64 active model objects without prior snapshot tokens. |
+| `turboism.shape.copy` | Copies current interpolated shapes for explicit model object IDs into a headless session snapshot without opening dialogs or mutating the system clipboard. |
+| `turboism.shape.blend_paste` | Applies a single-target or multi-target blend paste from a copied shape session within a single atomic native Undo transaction. |
+| `turboism.shape.mapped_paste` | Applies explicit source-to-target multi-object mapped shape paste (Cubism 5.2.00+; includes `CPart` and `CAlias` on 5.3.00+) within a single atomic native Undo transaction. |
+| `turboism.shape.constraint_paste` | Copies morph-target blend-weight constraints from one source object to target objects (Cubism 5.3.00+) within a single atomic native Undo transaction. |
+| `turboism.shape.paste_blend_settings` | Reads or updates host paste-blend settings (`overwriteKeyform`, `blendWeight`) with readback verification and rollback on failure across Cubism 5.0.00–5.3.05. |
 
 The complete batch is checked against its input schema before the first write. A malformed later entry rejects the request without applying earlier entries. Valid-shaped batches can still partially succeed when a runtime operation fails; completed results are preserved and `stopOnError` controls subsequent execution. A native atomic sub-operation does not make the whole MCP batch a transaction.
 
@@ -574,7 +579,7 @@ Prompts accept no arguments. The two diagnostic prompts explicitly prohibit muta
 | Capability | User effect |
 |---|---|
 | `mcp.streamable-http` | Serves token-gated MCP Streamable HTTP on numeric loopback (bearer required for mutating operations). |
-| `mcp.tools` | Publishes 207 typed tool workflows. |
+| `mcp.tools` | Publishes 212 typed tool workflows. |
 | `mcp.resources` | Publishes static and templated JSON resources. |
 | `mcp.prompts` | Publishes user-controlled workflow prompts. |
 | `cubism.workspace.read` | Reads typed workspace status and dock-layout snapshots. |
