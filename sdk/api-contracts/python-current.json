@@ -61568,6 +61568,14 @@
                 "return_annotation": "bool"
               }
             ],
+            "is_hit_test": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "bool"
+              }
+            ],
             "locked": [
               {
                 "is_async": false,
@@ -62471,6 +62479,21 @@
                 "return_annotation": "Drawable"
               }
             ],
+            "create_hit_test": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "Drawables.HitTestArtMeshRequest",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "request"
+                  }
+                ],
+                "return_annotation": "Drawable"
+              }
+            ],
             "create_many_with_source_geometry": [
               {
                 "is_async": false,
@@ -62586,6 +62609,168 @@
               }
             ]
           }
+        },
+        "Drawables.HitTestArtMeshRequest": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "dataclass_options": {
+            "eq": true,
+            "frozen": true,
+            "init": true,
+            "kw_only": false,
+            "order": false,
+            "slots": false
+          },
+          "fields": {
+            "APPEND_INDEX": {
+              "annotation": "ClassVar[int]",
+              "has_default": false,
+              "order": 7,
+              "value": -1
+            },
+            "DEFAULT_DRAW_ORDER": {
+              "annotation": "ClassVar[int]",
+              "has_default": false,
+              "order": 10,
+              "value": 1000
+            },
+            "DEFAULT_OPACITY": {
+              "annotation": "ClassVar[float]",
+              "has_default": false,
+              "order": 11,
+              "value": 1.0
+            },
+            "MAX_DRAW_ORDER": {
+              "annotation": "ClassVar[int]",
+              "has_default": false,
+              "order": 9,
+              "value": 1000
+            },
+            "MIN_DRAW_ORDER": {
+              "annotation": "ClassVar[int]",
+              "has_default": false,
+              "order": 8,
+              "value": 0
+            },
+            "bounds": {
+              "annotation": "Drawables.HitTestBounds | None",
+              "has_default": true,
+              "order": 4,
+              "value": null
+            },
+            "draw_order": {
+              "annotation": "int | None",
+              "has_default": true,
+              "order": 5,
+              "value": null
+            },
+            "id": {
+              "annotation": "_sdk_cubism_id.ArtMeshId | None",
+              "has_default": true,
+              "order": 1,
+              "value": null
+            },
+            "index": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 3,
+              "value": null
+            },
+            "name": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 0,
+              "value": null
+            },
+            "opacity": {
+              "annotation": "float | None",
+              "has_default": true,
+              "order": 6,
+              "value": null
+            },
+            "parent_part_id": {
+              "annotation": "PartId | None",
+              "has_default": true,
+              "order": 2,
+              "value": null
+            }
+          },
+          "is_dataclass": true,
+          "methods": {
+            "effective_draw_order": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "int"
+              }
+            ],
+            "effective_opacity": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "float"
+              }
+            ],
+            "of": [
+              {
+                "is_async": false,
+                "kind": "staticmethod",
+                "params": [
+                  {
+                    "annotation": "str",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "name"
+                  }
+                ],
+                "return_annotation": "Drawables.HitTestArtMeshRequest"
+              }
+            ]
+          }
+        },
+        "Drawables.HitTestBounds": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "dataclass_options": {
+            "eq": true,
+            "frozen": true,
+            "init": true,
+            "kw_only": false,
+            "order": false,
+            "slots": false
+          },
+          "fields": {
+            "height": {
+              "annotation": "float",
+              "has_default": true,
+              "order": 3,
+              "value": null
+            },
+            "width": {
+              "annotation": "float",
+              "has_default": true,
+              "order": 2,
+              "value": null
+            },
+            "x": {
+              "annotation": "float",
+              "has_default": true,
+              "order": 0,
+              "value": null
+            },
+            "y": {
+              "annotation": "float",
+              "has_default": true,
+              "order": 1,
+              "value": null
+            }
+          },
+          "is_dataclass": true,
+          "methods": {}
         },
         "Drawables.SourceGeometryRequest": {
           "bases": [
@@ -75464,6 +75649,12 @@
         "GroupSpec": {
           "annotation": null
         },
+        "HitTestArtMeshRequest": {
+          "annotation": null
+        },
+        "HitTestBounds": {
+          "annotation": null
+        },
         "InfluencyDetail": {
           "annotation": null
         },
@@ -75759,6 +75950,8 @@
         "GlueVertexBinding",
         "Glues",
         "GroupSpec",
+        "HitTestArtMeshRequest",
+        "HitTestBounds",
         "HostConflictPolygonDiagnosticReport",
         "HostConflictPolygonHighlightState",
         "HostConflictPolygonQuery",

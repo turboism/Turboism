@@ -95217,6 +95217,44 @@
           "id": "cubism.mapping.anim_resource.scene_document_reset_all_view_context"
         }
       ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-model.model-image-guid.empty",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/type/CModelImageGuid",
+        "memberName": "access$getEMPTY_MODEL_IMAGE$cp",
+        "descriptor": "()Lcom/live2d/type/CModelImageGuid;",
+        "requiredAccessFlags": 9,
+        "forbiddenAccessFlags": 0,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-",
+      "mappingId": [
+        {
+          "versions": "5.0.00-5.2.02,5.3.00-5.3.01,5.3.03-",
+          "id": "cubism.mapping.v5_3_03.editor_model.method.model_image_guid_empty"
+        },
+        {
+          "versions": "5.2.03",
+          "id": "cubism.mapping.v5_2_03.editor_model.method.model_image_guid_empty"
+        },
+        {
+          "versions": "5.3.02",
+          "id": "cubism.mapping.v5_3_02.editor_model.method.model_image_guid_empty"
+        }
+      ]
     }
   ],
   "selectorOrder": [
@@ -97253,7 +97291,8 @@
         2561,
         2562,
         2563,
-        2564
+        2564,
+        2566
       ]
     },
     {
@@ -99291,7 +99330,8 @@
         2561,
         2562,
         2563,
-        2564
+        2564,
+        2566
       ]
     },
     {
@@ -101330,7 +101370,8 @@
         2561,
         2562,
         2563,
-        2564
+        2564,
+        2566
       ]
     },
     {
@@ -103370,7 +103411,8 @@
         2561,
         2562,
         2563,
-        2564
+        2564,
+        2566
       ]
     },
     {
@@ -105506,7 +105548,8 @@
         2561,
         2562,
         2563,
-        2564
+        2564,
+        2566
       ]
     },
     {
@@ -107647,7 +107690,8 @@
         2561,
         2562,
         2563,
-        2564
+        2564,
+        2566
       ]
     },
     {
@@ -109788,7 +109832,8 @@
         2561,
         2562,
         2563,
-        2564
+        2564,
+        2566
       ]
     },
     {
@@ -112060,7 +112105,8 @@
         2562,
         2563,
         2564,
-        2565
+        2565,
+        2566
       ]
     },
     {
@@ -114332,7 +114378,8 @@
         2562,
         2563,
         2564,
-        2565
+        2565,
+        2566
       ]
     },
     {
@@ -116695,7 +116742,8 @@
         2562,
         2563,
         2564,
-        2565
+        2565,
+        2566
       ]
     },
     {
@@ -119066,7 +119114,8 @@
         2562,
         2563,
         2564,
-        2565
+        2565,
+        2566
       ]
     },
     {
@@ -121437,7 +121486,8 @@
         2562,
         2563,
         2564,
-        2565
+        2565,
+        2566
       ]
     },
     {
@@ -123808,7 +123858,8 @@
         2562,
         2563,
         2564,
-        2565
+        2565,
+        2566
       ]
     },
     {
@@ -126179,7 +126230,8 @@
         2562,
         2563,
         2564,
-        2565
+        2565,
+        2566
       ]
     }
   ],

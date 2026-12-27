@@ -13,7 +13,6 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.util.Objects;
 import java.util.Properties;
-import java.util.concurrent.Executor;
 import javax.swing.JDialog;
 import javax.swing.JEditorPane;
 import javax.swing.JPanel;
@@ -27,7 +26,11 @@ final class InfoWindows {
     static final String ABOUT_LICENSE = TurboismEndpoints.GITHUB_LICENSE_URL;
     static final String ABOUT_EULA = TurboismEndpoints.GITHUB_EULA_URL;
     static final String ABOUT_SPONSOR = TurboismEndpoints.SPONSOR_PAGE_URL;
+    static final String ABOUT_DISCORD = TurboismEndpoints.DISCORD_INVITE_URL;
+    static final String ABOUT_QQ_GROUP = TurboismEndpoints.QQ_GROUP_NUMBER;
     static final String ABOUT_SPONSOR_LABEL_KEY = "about.support-me";
+    static final String ABOUT_DISCORD_LABEL_KEY = "about.discord";
+    static final String ABOUT_QQ_GROUP_KEY = "about.qq-group";
 
     private static final String ABOUT_LINK_SEPARATOR = " / ";
     private static final int ABOUT_BODY_WIDTH = 360;
@@ -78,43 +81,6 @@ final class InfoWindows {
     void showGuide(final Runnable dismissed) {
         Objects.requireNonNull(dismissed, "dismissed");
         guideSlot.openOrFocus(() -> new GuideWindow(i18n, dismissed), GuideWindow::show);
-    }
-
-    /** Opens the interactive guide populated from live plugin metadata and profile import support. */
-    void showGuide(
-            final dev.turboism.internal.core.CorePluginManagement plugins,
-            final Runnable importProfileAction,
-            final Runnable dismissed) {
-        showGuide(plugins, importProfileAction, null, dismissed);
-    }
-
-    /**
-     * Opens the interactive guide populated from live plugin metadata, profile import support,
-     * and a shared background executor for asynchronous plugin state toggles.
-     */
-    void showGuide(
-            final dev.turboism.internal.core.CorePluginManagement plugins,
-            final Runnable importProfileAction,
-            final Executor pluginOperationExecutor,
-            final Runnable dismissed) {
-        Objects.requireNonNull(dismissed, "dismissed");
-        guideSlot.openOrFocus(
-                () -> new GuideWindow(
-                        i18n, plugins, importProfileAction, pluginOperationExecutor, windowHost::isClosed, dismissed),
-                GuideWindow::show);
-    }
-
-    /** Synchronizes the open guide window's plugin checklist after a profile import completes. */
-    void syncGuidePluginsAfterImport(final boolean restartRequired) {
-        CoreDialogs.onEdt(() -> {
-            if (windowHost.isClosed()) {
-                return;
-            }
-            final GuideWindow guide = guideSlot.current();
-            if (guide != null) {
-                guide.syncPluginStates(restartRequired);
-            }
-        });
     }
 
     /** Test seam: returns the guide window this family owns, or {@code null} before first open. */
@@ -176,11 +142,13 @@ final class InfoWindows {
                 + ".version{margin-top:4px;font-size:13px;color:" + mutedHex + ";text-align:center;}"
                 + ".tagline{margin-top:10px;font-size:11px;color:" + taglineHex + ";text-align:center;}"
                 + ".links{margin-top:14px;font-size:12px;text-align:center;}"
+                + ".community{margin-top:8px;font-size:12px;color:" + mutedHex + ";text-align:center;}"
                 + "a{text-decoration:none;}"
                 + ".name a{color:" + textHex + ";}"
                 + ".version a{color:" + mutedHex + ";}"
                 + ".tagline a{color:" + taglineHex + ";}"
                 + ".links a{color:" + linkHex + ";}"
+                + ".community a{color:" + linkHex + ";}"
                 + "</style></head><body>"
                 + "<table width=\"" + ABOUT_BODY_WIDTH + "\" cellpadding=\"0\" cellspacing=\"0\">"
                 + "<tr><td align=\"center\">"
@@ -196,6 +164,9 @@ final class InfoWindows {
                 + ShellHtml.escape(i18n.text(ABOUT_EULA_KEY)) + "</a>" + ABOUT_LINK_SEPARATOR
                 + "<a href=\"" + ABOUT_SPONSOR + "\">"
                 + ShellHtml.escape(i18n.text(ABOUT_SPONSOR_LABEL_KEY)) + "</a></div>"
+                + "<div class=\"community\"><a href=\"" + ABOUT_DISCORD + "\">"
+                + ShellHtml.escape(i18n.text(ABOUT_DISCORD_LABEL_KEY)) + "</a>" + ABOUT_LINK_SEPARATOR
+                + ShellHtml.escape(i18n.format(ABOUT_QQ_GROUP_KEY, ABOUT_QQ_GROUP)) + "</div>"
                 + "</td></tr></table>"
                 + "</body></html>";
     }
@@ -206,7 +177,8 @@ final class InfoWindows {
                 && !UpdateWindows.UPDATE_DOWNLOAD_PAGE.equals(value)
                 && !ABOUT_LICENSE.equals(value)
                 && !ABOUT_EULA.equals(value)
-                && !ABOUT_SPONSOR.equals(value)) {
+                && !ABOUT_SPONSOR.equals(value)
+                && !ABOUT_DISCORD.equals(value)) {
             return;
         }
         if (!ShellWindowHost.openHttpLink(value)) {

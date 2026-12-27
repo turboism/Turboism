@@ -44,7 +44,7 @@ import javax.swing.filechooser.FileNameExtensionFilter;
 
 /**
  * Coordinates profile export, validation, conflict preview modal display, and atomic import
- * from the Settings Maintenance tab and the onboarding {@link GuideWindow}.
+ * from the Settings Maintenance tab.
  */
 final class ProfileTransferController {
 

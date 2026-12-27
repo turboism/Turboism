@@ -1366,6 +1366,39 @@ class PluginMarketWindowAsyncTest {
         }
     }
 
+    @Test
+    void wrapFlowLayoutMatchesFlowLayoutBreaksAndSubtractsIntermediateAncestorInsets() {
+        final javax.swing.JPanel outer = new javax.swing.JPanel(new java.awt.BorderLayout());
+        outer.setSize(450, 300);
+        final javax.swing.JPanel paddedMiddle = new javax.swing.JPanel();
+        paddedMiddle.setLayout(new javax.swing.BoxLayout(paddedMiddle, javax.swing.BoxLayout.Y_AXIS));
+        paddedMiddle.setBorder(javax.swing.BorderFactory.createEmptyBorder(0, 14, 0, 14));
+        final javax.swing.JPanel wrapRow =
+                new javax.swing.JPanel(new dev.turboism.ui.panel.WrapFlowLayout(java.awt.FlowLayout.LEFT, 6, 4));
+        // Available width inside paddedMiddle = 450 - 28 = 422; maxWidth = 422 - 12 = 410.
+        // Two 205px items satisfy x + d.width = 410 <= maxWidth, so FlowLayout keeps them on one row.
+        final javax.swing.JPanel first = new javax.swing.JPanel();
+        first.setPreferredSize(new java.awt.Dimension(205, 24));
+        final javax.swing.JPanel second = new javax.swing.JPanel();
+        second.setPreferredSize(new java.awt.Dimension(205, 24));
+        wrapRow.add(first);
+        wrapRow.add(second);
+        paddedMiddle.add(wrapRow);
+        outer.add(paddedMiddle, java.awt.BorderLayout.NORTH);
+
+        final java.awt.Dimension oneRowPref = wrapRow.getPreferredSize();
+        assertEquals(
+                24 + 8, oneRowPref.height, "Items fitting FlowLayout single row must not reserve a phantom blank row");
+
+        // Adding a 30px item pushes x + d.width = 446 > 410 inside paddedMiddle even before paddedMiddle is laid out.
+        final javax.swing.JPanel third = new javax.swing.JPanel();
+        third.setPreferredSize(new java.awt.Dimension(30, 24));
+        wrapRow.add(third);
+        final java.awt.Dimension twoRowPref = wrapRow.getPreferredSize();
+        assertEquals(
+                24 + 4 + 24 + 8, twoRowPref.height, "Intermediate ancestor insets must be subtracted before wrapping");
+    }
+
     private static Object invokeReturn(final Object target, final String name) {
         try {
             final Method method = target.getClass().getDeclaredMethod(name);

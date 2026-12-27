@@ -68,6 +68,50 @@ class DocumentPolicyTest(unittest.TestCase):
         with TreeFixture(**{"README.md": document}) as tree:
             self.assertEqual([], scanned(tree))
 
+    def test_backtick_multilingual_search_table_passes(self):
+        row_eye = (
+            "| **Eye Rig** | `Live2D eye rigging` "
+            "| `Live2D \u773c\u775b \u7cbe\u7ec6\u7ed1\u5b9a \u53cd\u8499\u7248 \u80f6\u6c34 \u9632\u6f0f\u767d` "
+            "| `Live2D \u76ee \u30e2\u30c7\u30ea\u30f3\u30b0 \u53cd\u8ee2\u30de\u30b9\u30af \u30b0\u30eb\u30fc \u767d\u76ee` |\n"
+        )
+        row_body = (
+            "| **Body XYZ** | `Live2D body XYZ torso turn` "
+            "| `Live2D \u8eab\u4f53\u4e5d\u8f74 \u80f8\u8154 \u900f\u89c6 \u9ad8\u4f4e\u80a9 \u547c\u5438` "
+            "| `Live2D \u4f53\u306e\u52d5\u304d XYZ \u547c\u5438 \u80a9 \u56de\u8ee2\u30c7\u30d5\u30a9\u30fc\u30de` |\n"
+        )
+        document = (
+            "# Glossary\n\n"
+            "| Challenge | English | Chinese | Japanese |\n"
+            "| :--- | :--- | :--- | :--- |\n" + row_eye + row_body
+        )
+        with TreeFixture(**{"rigging.md": document}) as tree:
+            self.assertEqual([], scanned(tree))
+
+    def test_unquoted_prose_beside_backtick_keywords_still_fails(self):
+        mixed = (
+            "# Glossary\n\n"
+            "\u8fd9\u662f\u4e00\u6bb5\u672a\u7ecf\u8c41\u514d\u7684\u4e2d\u6587\u6563\u6587\u8bf4\u660e `Live2D \u773c\u775b` \u5e94\u8be5\u88ab\u62e6\u622a\u3002\n"
+        )
+        with TreeFixture(**{"rigging.md": mixed}) as tree:
+            self.assertEqual(["rigging.md"], scanned(tree))
+
+    def test_standalone_backtick_wrapped_prose_still_fails(self):
+        wrapped = (
+            "# Notes\n\n"
+            "`\u672c\u76ee\u5f55\u5b58\u653e\u53ef\u81ea\u52a8\u6267\u884c\u7684\u6d4b\u8bd5\u4ee3\u7801\uff0c\u4e0e\u4eba\u5de5\u63a2\u9488\u8bc1\u636e\u5206\u5f00\u7ba1\u7406\u3002`\n"
+        )
+        with TreeFixture(**{"notes.md": wrapped}) as tree:
+            self.assertEqual(["notes.md"], scanned(tree))
+
+    def test_overlong_backtick_wrapped_prose_with_english_prefix_still_fails(self):
+        long_cjk = (
+            "\u672c\u76ee\u5f55\u5b58\u653e\u53ef\u81ea\u52a8\u6267\u884c\u7684\u6d4b\u8bd5\u4ee3\u7801"
+            * 5
+        )
+        wrapped = f"# Notes\n\nNote: `{long_cjk}`\n"
+        with TreeFixture(**{"notes.md": wrapped}) as tree:
+            self.assertEqual(["notes.md"], scanned(tree))
+
     def test_localized_product_paths_are_exempt(self):
         with TreeFixture(
             **{

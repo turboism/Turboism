@@ -73,8 +73,8 @@ try {
         [Threading.Thread]::CurrentThread.CurrentUICulture = [Globalization.CultureInfo]::GetCultureInfo($locale)
         $localized = Join-Path $homePath ($locale + '.result')
         Write-CubismInstallerImportReport -TurboismHome $homePath -OutputPath $localized -Root $second | Out-Null
-        $label = switch ($locale) { 'en-US' {'Detected'} 'zh-CN' {'已识别'} 'ja-JP' {'検出'} 'ko-KR' {'감지됨'} }
-        Assert-Import (@((Read-ImportReport $localized) | Where-Object { $_.StartsWith("DISPLAY|[$label 5.3.04] ") }).Count -eq 1) "$locale import result uses its localized status"
+        $label = switch ($locale) { 'en-US' {'Not installed'} 'zh-CN' {'未安装'} 'ja-JP' {'未導入'} 'ko-KR' {'미설치'} }
+        Assert-Import (@((Read-ImportReport $localized) | Where-Object { $_.StartsWith("DISPLAY|[$label] ") }).Count -eq 1) "$locale import result uses its localized status"
     }
     # Run the real wrapper and worker to verify Unicode requests, culture and
     # snapshot arguments survive process boundaries. Synthetic Java is not executable.

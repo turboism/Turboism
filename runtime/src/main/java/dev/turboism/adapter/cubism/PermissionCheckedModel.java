@@ -1759,6 +1759,17 @@ final class PermissionCheckedModel implements CubismModel {
             }
 
             @Override
+            public dev.turboism.sdk.cubism.model.Drawable createHitTest(
+                    final dev.turboism.sdk.cubism.model.Drawables.HitTestArtMeshRequest request) {
+                facade.requireModelWrite("model.drawables.createHitTest");
+                final dev.turboism.sdk.cubism.model.Drawables.HitTestArtMeshRequest checked =
+                        java.util.Objects.requireNonNull(request, "request");
+                final dev.turboism.sdk.cubism.model.Drawable created = facade.runSemanticWithOutcome(
+                        CubismOperation.MANAGE_DRAWABLES, delegate.id().value(), () -> values.createHitTest(checked));
+                return new PermissionCheckedDrawable(facade, wrapperOwner, created);
+            }
+
+            @Override
             public void remove(final dev.turboism.sdk.cubism.model.Drawable drawable) {
                 facade.requireModelWrite("model.drawables.remove");
                 final dev.turboism.sdk.cubism.model.Drawable unwrapped = facade.unwrapDrawable(drawable);

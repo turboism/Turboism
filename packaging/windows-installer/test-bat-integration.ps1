@@ -466,6 +466,34 @@ try {
     $noUacLog = [System.IO.File]::ReadAllText((Join-Path $noUacHome 'logs/installer/configure-turboism.log'))
     Assert-BatRegression ($noUacLog -match 'ELEVATION_SKIPPED mode=IntegrateBat' -and $noUacLog -notmatch 'ELEVATION_REQUEST') 'writable IntegrateBat logs elevation skip and never requests UAC'
     Assert-BatRegression ([System.IO.File]::ReadAllText($upgradeBat, $encoding) -match 'rem TURBOISM MANAGED BEGIN') 'writable IntegrateBat patches the official BAT in-process'
+
+    # Re-running IntegrateBat when the BAT is already current skips UAC even when the Cubism directory is read-only.
+    $roDirInfo = New-Object System.IO.DirectoryInfo($upgradeRoot)
+    $originalRoAcl = $roDirInfo.GetAccessControl()
+    $currentUserSid = [Security.Principal.WindowsIdentity]::GetCurrent().User
+    $denyWriteRule = New-Object System.Security.AccessControl.FileSystemAccessRule(
+        $currentUserSid,
+        ([System.Security.AccessControl.FileSystemRights]::WriteData -bor [System.Security.AccessControl.FileSystemRights]::CreateFiles),
+        [System.Security.AccessControl.AccessControlType]::Deny
+    )
+    try {
+        $lockedRoAcl = $roDirInfo.GetAccessControl()
+        $lockedRoAcl.AddAccessRule($denyWriteRule)
+        $roDirInfo.SetAccessControl($lockedRoAcl)
+        & $powerShellExe -NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File $configuratorPath -Home $noUacHome -IntegrateBat -InstallerDiscoverySnapshot $snapshotPath -InstallerDiscoverySnapshotSha256 $snapshotHash 2>&1 | Out-Null
+        Assert-BatRegression ($LASTEXITCODE -eq 0) 'already-current BAT under read-only directory succeeds without UAC'
+        $noUacLog = [System.IO.File]::ReadAllText((Join-Path $noUacHome 'logs/installer/configure-turboism.log'))
+        Assert-BatRegression ($noUacLog -match 'ELEVATION_SKIPPED mode=IntegrateBat paths=0' -and $noUacLog -notmatch 'ELEVATION_REQUEST') 'already-current BAT under read-only directory logs zero mutating paths and never requests UAC'
+    }
+    finally {
+        try {
+            $restoredAcl = $roDirInfo.GetAccessControl()
+            [void]$restoredAcl.RemoveAccessRule($denyWriteRule)
+            $roDirInfo.SetAccessControl($restoredAcl)
+        } catch {
+            try { $roDirInfo.SetAccessControl($originalRoAcl) } catch { }
+        }
+    }
     & $powerShellExe -NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File $configuratorPath -Home $noUacHome -DisableBat -InstallerDiscoverySnapshot $snapshotPath -InstallerDiscoverySnapshotSha256 $snapshotHash 2>&1 | Out-Null
     Assert-BatRegression ($LASTEXITCODE -eq 0) 'writable DisableBat succeeds without UAC elevation'
     $noUacLog = [System.IO.File]::ReadAllText((Join-Path $noUacHome 'logs/installer/configure-turboism.log'))

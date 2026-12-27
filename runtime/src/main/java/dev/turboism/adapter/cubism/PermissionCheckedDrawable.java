@@ -59,6 +59,12 @@ final class PermissionCheckedDrawable implements dev.turboism.sdk.cubism.model.D
     }
 
     @Override
+    public boolean isHitTest() {
+        facade.requireModelRead("artMesh.isHitTest");
+        return delegate.isHitTest();
+    }
+
+    @Override
     public dev.turboism.sdk.cubism.model.DrawableEvaluationState evaluationState() {
         facade.requireModelRead("artMesh.evaluationState");
         return delegate.evaluationState();

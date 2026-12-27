@@ -17,12 +17,9 @@ import dev.turboism.internal.core.KeybindingService;
 import dev.turboism.runtime.exec.RuntimeThreads;
 import dev.turboism.sdk.i18n.PluginLocalization;
 import dev.turboism.sdk.plugin.Registration;
-import dev.turboism.sdk.runtime.RuntimeLogReader;
 import dev.turboism.sdk.runtime.RuntimeSettings;
 import dev.turboism.sdk.runtime.RuntimeSettingsService;
 import dev.turboism.sdk.ui.settings.SettingsContributionSource;
-import dev.turboism.sdk.ui.window.TurboismCardPageView;
-import dev.turboism.sdk.ui.window.TurboismThemeTokens;
 import java.awt.Color;
 import java.awt.Component;
 import java.awt.Container;
@@ -52,10 +49,8 @@ import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 import javax.imageio.ImageIO;
 import javax.swing.JButton;
-import javax.swing.JCheckBox;
 import javax.swing.JDialog;
 import javax.swing.JLabel;
-import javax.swing.JScrollPane;
 import javax.swing.JTabbedPane;
 import javax.swing.JTextArea;
 import javax.swing.SwingUtilities;
@@ -98,7 +93,13 @@ class ProfileTransferAndGuideUiTest {
             "guide.action.import-profile",
             "guide.plugins.restart-required",
             "guide.plugins.empty",
-            "guide.plugins.toggle-failed");
+            "guide.plugins.toggle-failed",
+            "about.discord",
+            "about.qq-group",
+            "card.community.title",
+            "card.community.body",
+            "guide.page.plugins.develop",
+            "guide.link.plugin-dev");
 
     @TempDir
     Path tempDir;
@@ -318,86 +319,6 @@ class ProfileTransferAndGuideUiTest {
                 if (previewDialogRef.get() != null) previewDialogRef.get().dispose();
             });
             host.close();
-        }
-    }
-
-    @Test
-    void interactiveGuideGroupsPluginsByCategoryPersistsTogglesAndTriggersImport() throws Exception {
-        Assumptions.assumeFalse(GraphicsEnvironment.isHeadless(), "Swing UI verification requires a display");
-        final PluginLocalization i18n = loadEnglishLocalization();
-        final StubPluginManagement plugins = new StubPluginManagement(List.of(
-                plugin("turboism.core", "Core", "system", true, true),
-                plugin("turboism.artmesh-mirror", "ArtMesh Mirror", "modeling", false, true),
-                plugin("turboism.command-palette", "Command Palette", "workflow", false, false),
-                plugin("turboism.ui-theme", "UI Theme", "appearance", false, true)));
-        final AtomicInteger importCalls = new AtomicInteger();
-        final AtomicInteger dismissals = new AtomicInteger();
-
-        final CountDownLatch toggleCompleted = new CountDownLatch(1);
-        final ExecutorService lane =
-                RuntimeThreads.serialLane(RuntimeThreads.daemonThreadsWithFixedName("turboism-guide-test"));
-        final Executor instrumentedExecutor = task -> lane.execute(() -> {
-            try {
-                task.run();
-            } finally {
-                toggleCompleted.countDown();
-            }
-        });
-
-        final AtomicReference<GuideWindow> guideRef = new AtomicReference<>();
-        SwingUtilities.invokeAndWait(() -> guideRef.set(new GuideWindow(
-                i18n,
-                plugins,
-                importCalls::incrementAndGet,
-                instrumentedExecutor,
-                () -> false,
-                dismissals::incrementAndGet)));
-        final GuideWindow guide = guideRef.get();
-        try {
-            SwingUtilities.invokeAndWait(() -> {
-                guide.show();
-                guide.showPage(1);
-            });
-            final TurboismCardPageView pluginsPage = guide.pageViews().get(1);
-
-            final AtomicReference<JCheckBox> paletteBoxRef = new AtomicReference<>();
-            SwingUtilities.invokeAndWait(() -> {
-                final List<JLabel> labels = findAll(pluginsPage, JLabel.class);
-                assertTrue(labels.stream().anyMatch(l -> l.getText().equals(i18n.text("plugin.category.modeling"))));
-                assertTrue(labels.stream().anyMatch(l -> l.getText().equals(i18n.text("plugin.category.workflow"))));
-                assertTrue(labels.stream().anyMatch(l -> l.getText().equals(i18n.text("plugin.category.appearance"))));
-
-                final List<JCheckBox> boxes = findAll(pluginsPage, JCheckBox.class);
-                assertEquals(3, boxes.size(), "core plugin must be excluded from starter checklist");
-
-                final JCheckBox paletteBox = boxes.stream()
-                        .filter(b -> "turboism.command-palette".equals(b.getActionCommand()))
-                        .findFirst()
-                        .orElseThrow();
-                paletteBoxRef.set(paletteBox);
-                assertFalse(paletteBox.isSelected());
-                paletteBox.doClick();
-            });
-
-            assertTrue(toggleCompleted.await(5, TimeUnit.SECONDS), "async plugin toggle must complete off EDT");
-            SwingUtilities.invokeAndWait(() -> {
-                final JCheckBox paletteBox = paletteBoxRef.get();
-                assertTrue(paletteBox.isEnabled(), "checkbox must be re-enabled after async toggle completes");
-                assertTrue(paletteBox.isSelected());
-                assertEquals(Boolean.TRUE, plugins.enabledStates.get("turboism.command-palette"));
-
-                final JButton importBtn = findButton(pluginsPage, i18n.text(GuideWindow.IMPORT_PROFILE_BUTTON_KEY));
-                assertNotNull(importBtn);
-                importBtn.doClick();
-                assertEquals(1, importCalls.get());
-
-                captureScreenshot(pluginsPage, Path.of("/tmp/guide-interactive-plugins.png"));
-                guide.close();
-            });
-            assertEquals(1, dismissals.get());
-        } finally {
-            SwingUtilities.invokeAndWait(guide::dispose);
-            lane.shutdownNow();
         }
     }
 
@@ -1014,354 +935,7 @@ class ProfileTransferAndGuideUiTest {
     }
 
     @Test
-    void profileImportSynchronizesOpenGuideWindowCheckboxesAndRestartBanner() throws Exception {
-        Assumptions.assumeFalse(GraphicsEnvironment.isHeadless(), "Swing UI verification requires a display");
-        final PluginLocalization i18n = loadEnglishLocalization();
-        final Path sourceHome = tempDir.resolve("sync-source");
-        final Path destHome = tempDir.resolve("sync-dest");
-        Files.createDirectories(sourceHome);
-        Files.createDirectories(destHome);
-
-        final RuntimeConfigRepository sourceRepo = new RuntimeConfigRepository(sourceHome, ignored -> {});
-        sourceRepo.update(root -> {
-            root.putArray(RuntimeConfigKeys.DISABLED_PLUGINS).add("turboism.artmesh-mirror");
-            return root;
-        });
-        final Path bundle = tempDir.resolve("sync-guide-profile.zip");
-        new ProfileBundleService(sourceHome, sourceRepo)
-                .exportToZip(bundle, new ProfileBundle.KeybindingDelta(Map.of(), Map.of(), Map.of(), List.of()));
-
-        final StubPluginManagement plugins = new StubPluginManagement(List.of(
-                plugin("turboism.artmesh-mirror", "ArtMesh Mirror", "modeling", false, true),
-                plugin("turboism.command-palette", "Command Palette", "workflow", false, false)));
-
-        final ShellWindowHost host = new ShellWindowHost();
-        final ExecutorService lane =
-                RuntimeThreads.serialLane(RuntimeThreads.daemonThreadsWithFixedName("turboism-profile-sync-test"));
-        final CountDownLatch importCompleted = new CountDownLatch(1);
-        final InfoWindows infoWindows = new InfoWindows(host, i18n, RuntimeLogReader.unavailable());
-        try {
-            SwingUtilities.invokeAndWait(() -> {
-                infoWindows.showGuide(plugins, () -> {}, lane, () -> {});
-                infoWindows.guideWindowForTesting().showPage(1);
-            });
-            final GuideWindow guide = infoWindows.guideWindowForTesting();
-            assertNotNull(guide);
-            final TurboismCardPageView pluginsPage = guide.pageViews().get(1);
-
-            final ProfileTransferController controller = new ProfileTransferController(
-                    i18n,
-                    plugins,
-                    KeybindingService.unavailable(),
-                    Optional.of(destHome),
-                    () -> {},
-                    (ignoredOwner, restartRequired) -> {
-                        // Simulate RuntimePluginManagementService reflecting imported config.json states.
-                        plugins.enabledStates.put("turboism.artmesh-mirror", false);
-                        plugins.enabledStates.put("turboism.command-palette", true);
-                        infoWindows.syncGuidePluginsAfterImport(restartRequired);
-                    },
-                    lane,
-                    () -> false,
-                    ignored -> {},
-                    new ProfileTransferController.DialogHost() {
-                        @Override
-                        public void showMessage(final Window owner, final String title, final String message) {
-                            importCompleted.countDown();
-                        }
-
-                        @Override
-                        public void showError(final Window owner, final String title, final String message) {
-                            importCompleted.countDown();
-                            throw new AssertionError("Unexpected import error: " + message);
-                        }
-
-                        @Override
-                        public ProfileTransferController.PreviewDecision confirmImportPreview(
-                                final Window owner, final ProfileBundle.ImportPreview preview) {
-                            return ProfileTransferController.PreviewDecision.APPLY;
-                        }
-                    });
-
-            SwingUtilities.invokeAndWait(() -> assertTrue(controller.importProfileFromPath(null, bundle)));
-            assertTrue(importCompleted.await(5, TimeUnit.SECONDS), "import must complete");
-            SwingUtilities.invokeAndWait(() -> {});
-
-            SwingUtilities.invokeAndWait(() -> {
-                final List<JCheckBox> boxes = findAll(pluginsPage, JCheckBox.class);
-                final JCheckBox mirrorBox = boxes.stream()
-                        .filter(b -> "turboism.artmesh-mirror".equals(b.getActionCommand()))
-                        .findFirst()
-                        .orElseThrow();
-                final JCheckBox paletteBox = boxes.stream()
-                        .filter(b -> "turboism.command-palette".equals(b.getActionCommand()))
-                        .findFirst()
-                        .orElseThrow();
-                assertFalse(mirrorBox.isSelected(), "imported disabled plugin must be unchecked in open GuideWindow");
-                assertTrue(paletteBox.isSelected(), "imported enabled plugin must be checked in open GuideWindow");
-
-                final boolean restartBannerVisible = findAll(pluginsPage, JLabel.class).stream()
-                        .anyMatch(label -> label.isShowing()
-                                && label.getText() != null
-                                && label.getText().contains(i18n.text(GuideWindow.RESTART_NOTICE_KEY)));
-                assertTrue(
-                        restartBannerVisible,
-                        "restart notice banner must become visible after restart-requiring import");
-            });
-        } finally {
-            SwingUtilities.invokeAndWait(host::close);
-            lane.shutdownNow();
-        }
-    }
-
-    @Test
-    void guideWindowTogglesRunOffEdtRollBackWithLocalizedErrorOnFailureAndIgnoreDisposedWindow() throws Exception {
-        Assumptions.assumeFalse(GraphicsEnvironment.isHeadless(), "Swing UI verification requires a display");
-        final PluginLocalization i18n = loadEnglishLocalization();
-        final String secretDiagnostic = "raw English diagnostic secret";
-        final CountDownLatch workerEntered = new CountDownLatch(1);
-        final CountDownLatch releaseWorker = new CountDownLatch(1);
-        final AtomicBoolean workerWasEdt = new AtomicBoolean(true);
-        final AtomicReference<CorePluginManagement.OperationResult> nextResult = new AtomicReference<>(
-                CorePluginManagement.OperationResult.accepted("PLUGIN_CONFIG_SAVED_RESTART_REQUIRED", "Saved"));
-
-        final CorePluginManagement plugins = new CorePluginManagement() {
-            private final List<PluginInfo> list = List.of(
-                    plugin("turboism.artmesh-mirror", "ArtMesh Mirror", "modeling", false, false),
-                    plugin("turboism.command-palette", "Command Palette", "workflow", false, true));
-
-            @Override
-            public List<PluginInfo> plugins() {
-                return list;
-            }
-
-            @Override
-            public OperationResult install() {
-                return OperationResult.rejected("unsupported");
-            }
-
-            @Override
-            public OperationResult uninstall(final String pluginId) {
-                return OperationResult.rejected("unsupported");
-            }
-
-            @Override
-            public OperationResult setEnabled(final String pluginId, final boolean enabled) {
-                workerWasEdt.set(SwingUtilities.isEventDispatchThread());
-                workerEntered.countDown();
-                try {
-                    assertTrue(releaseWorker.await(5, TimeUnit.SECONDS), "timed out waiting to release plugin toggle");
-                } catch (InterruptedException interrupted) {
-                    Thread.currentThread().interrupt();
-                }
-                return nextResult.get();
-            }
-        };
-
-        final ExecutorService lane =
-                RuntimeThreads.serialLane(RuntimeThreads.daemonThreadsWithFixedName("turboism-guide-op-test"));
-        final AtomicReference<GuideWindow> guideRef = new AtomicReference<>();
-        try {
-            SwingUtilities.invokeAndWait(
-                    () -> guideRef.set(new GuideWindow(i18n, plugins, () -> {}, lane, () -> false, () -> {})));
-            final GuideWindow guide = guideRef.get();
-            SwingUtilities.invokeAndWait(() -> {
-                guide.show();
-                guide.showPage(1);
-            });
-            final TurboismCardPageView pluginsPage = guide.pageViews().get(1);
-
-            final AtomicReference<JCheckBox> mirrorBoxRef = new AtomicReference<>();
-            SwingUtilities.invokeAndWait(() -> {
-                final JCheckBox mirrorBox = findAll(pluginsPage, JCheckBox.class).stream()
-                        .filter(b -> "turboism.artmesh-mirror".equals(b.getActionCommand()))
-                        .findFirst()
-                        .orElseThrow();
-                mirrorBoxRef.set(mirrorBox);
-                assertFalse(mirrorBox.isSelected());
-                mirrorBox.doClick();
-                assertFalse(mirrorBox.isEnabled(), "checkbox must be disabled while toggle runs in background");
-            });
-
-            assertTrue(workerEntered.await(5, TimeUnit.SECONDS), "setEnabled must execute on serial worker");
-            assertFalse(workerWasEdt.get(), "plugins.setEnabled must not execute on the Swing EDT");
-            releaseWorker.countDown();
-            lane.submit(() -> {}).get(5, TimeUnit.SECONDS);
-            SwingUtilities.invokeAndWait(() -> {});
-
-            final String expectedAccepted = ShellResultLocalizer.formatAccepted(i18n, nextResult.get());
-            SwingUtilities.invokeAndWait(() -> {
-                assertTrue(mirrorBoxRef.get().isEnabled());
-                assertTrue(mirrorBoxRef.get().isSelected());
-                final boolean bannerHasLocalizedAccepted = findAll(pluginsPage, JLabel.class).stream()
-                        .anyMatch(l -> l.isVisible()
-                                && l.getText() != null
-                                && l.getText().contains(expectedAccepted));
-                assertTrue(
-                        bannerHasLocalizedAccepted, "accepted toggle must display localized ShellResultLocalizer text");
-            });
-
-            // Now test rejection: rolls back checkbox and displays localized error without leaking raw message.
-            final CorePluginManagement.OperationResult rejected =
-                    CorePluginManagement.OperationResult.rejected("PLUGIN_CONFIG_REJECTED", secretDiagnostic);
-            nextResult.set(rejected);
-            SwingUtilities.invokeAndWait(() -> mirrorBoxRef.get().doClick());
-            lane.submit(() -> {}).get(5, TimeUnit.SECONDS);
-            SwingUtilities.invokeAndWait(() -> {});
-
-            final String expectedRejected = ShellResultLocalizer.formatRejected(i18n, rejected);
-            SwingUtilities.invokeAndWait(() -> {
-                assertTrue(mirrorBoxRef.get().isEnabled());
-                assertTrue(mirrorBoxRef.get().isSelected(), "rejected toggle must roll back checkbox selection");
-                final List<JLabel> labels = findAll(pluginsPage, JLabel.class);
-                assertTrue(
-                        labels.stream()
-                                .anyMatch(
-                                        l -> l.getText() != null && l.getText().contains(expectedRejected)),
-                        "rejected toggle must display localized error text");
-                assertTrue(
-                        labels.stream()
-                                .noneMatch(
-                                        l -> l.getText() != null && l.getText().contains(secretDiagnostic)),
-                        "rejected toggle must never leak raw OperationResult.message()");
-            });
-
-            // Dispose while a toggle is in flight: completion callback must be ignored safely.
-            final CountDownLatch disposeWorkerEntered = new CountDownLatch(1);
-            final CountDownLatch releaseDisposeWorker = new CountDownLatch(1);
-            final ExecutorService disposeLane =
-                    RuntimeThreads.serialLane(RuntimeThreads.daemonThreadsWithFixedName("turboism-guide-dispose"));
-            final AtomicReference<GuideWindow> disposableGuideRef = new AtomicReference<>();
-            try {
-                final CorePluginManagement slowPlugins = new CorePluginManagement() {
-                    @Override
-                    public List<PluginInfo> plugins() {
-                        return List.of(plugin("turboism.slow", "Slow Plugin", "workflow", false, false));
-                    }
-
-                    @Override
-                    public OperationResult install() {
-                        return OperationResult.rejected("unsupported");
-                    }
-
-                    @Override
-                    public OperationResult uninstall(final String pluginId) {
-                        return OperationResult.rejected("unsupported");
-                    }
-
-                    @Override
-                    public OperationResult setEnabled(final String pluginId, final boolean enabled) {
-                        disposeWorkerEntered.countDown();
-                        try {
-                            releaseDisposeWorker.await(5, TimeUnit.SECONDS);
-                        } catch (InterruptedException interrupted) {
-                            Thread.currentThread().interrupt();
-                        }
-                        return OperationResult.accepted("PLUGIN_CONFIG_SAVED", "Saved");
-                    }
-                };
-                SwingUtilities.invokeAndWait(() -> disposableGuideRef.set(
-                        new GuideWindow(i18n, slowPlugins, () -> {}, disposeLane, () -> false, () -> {})));
-                final GuideWindow disposableGuide = disposableGuideRef.get();
-                SwingUtilities.invokeAndWait(() -> {
-                    disposableGuide.show();
-                    disposableGuide.showPage(1);
-                    final JCheckBox box = findFirst(disposableGuide.pageViews().get(1), JCheckBox.class);
-                    assertNotNull(box);
-                    box.doClick();
-                });
-                assertTrue(disposeWorkerEntered.await(5, TimeUnit.SECONDS));
-                SwingUtilities.invokeAndWait(disposableGuide::dispose);
-                releaseDisposeWorker.countDown();
-                disposeLane.submit(() -> {}).get(5, TimeUnit.SECONDS);
-                SwingUtilities.invokeAndWait(() -> {});
-            } finally {
-                releaseDisposeWorker.countDown();
-                disposeLane.shutdownNow();
-            }
-        } finally {
-            releaseWorker.countDown();
-            if (guideRef.get() != null) {
-                SwingUtilities.invokeAndWait(() -> guideRef.get().dispose());
-            }
-            lane.shutdownNow();
-        }
-    }
-
-    @Test
-    void guideWindowWrapsLongEnglishAndChineseDescriptionsWithoutHorizontalOverflow() throws Exception {
-        Assumptions.assumeFalse(GraphicsEnvironment.isHeadless(), "Swing UI verification requires a display");
-        final PluginLocalization i18n = loadEnglishLocalization();
-        final String longEnglish =
-                "Synchronizes Live2D Cubism ArtMesh symmetry vertices, deformer envelopes, and parameter keyforms "
-                        + "across mirrored layers without clipping inside the narrow onboarding guide card.";
-        final String longChinese = "在窄幅新手引导卡片中自动换行显示较长的中文插件说明文本，用于同步对称网格顶点、变形器包络与参数关键帧，避免水平裁切。";
-        final StubPluginManagement plugins = new StubPluginManagement(List.of(
-                new CorePluginManagement.PluginInfo(
-                        "turboism.long-en",
-                        "ArtMesh Mirror Pro",
-                        "1.0.0",
-                        longEnglish,
-                        "ACTIVE",
-                        "ACTIVE",
-                        false,
-                        Optional.empty(),
-                        "modeling",
-                        List.of()),
-                new CorePluginManagement.PluginInfo(
-                        "turboism.long-zh",
-                        "参数对称同步",
-                        "1.0.0",
-                        longChinese,
-                        "ACTIVE",
-                        "ACTIVE",
-                        false,
-                        Optional.empty(),
-                        "workflow",
-                        List.of())));
-
-        final AtomicReference<GuideWindow> guideRef = new AtomicReference<>();
-        SwingUtilities.invokeAndWait(() -> guideRef.set(new GuideWindow(i18n, plugins, () -> {}, () -> {})));
-        final GuideWindow guide = guideRef.get();
-        try {
-            SwingUtilities.invokeAndWait(() -> {
-                guide.show();
-                guide.showPage(1);
-                final TurboismCardPageView pluginsPage = guide.pageViews().get(1);
-                pluginsPage.setSize(GuideWindow.CARD_WIDTH, GuideWindow.CARD_HEIGHT);
-                validateRecursively(pluginsPage);
-
-                final JScrollPane scroll = findFirst(pluginsPage, JScrollPane.class);
-                assertNotNull(scroll);
-                final int viewportWidth = scroll.getViewport().getWidth();
-                assertTrue(viewportWidth > 0, "viewport must have positive width");
-
-                final List<JTextArea> descriptions = findAll(pluginsPage, JTextArea.class);
-                assertEquals(2, descriptions.size(), "descriptions must use wrapping JTextArea components");
-                for (JTextArea area : descriptions) {
-                    assertTrue(area.getLineWrap(), "description must enable lineWrap");
-                    assertTrue(area.getWrapStyleWord(), "description must enable wrapStyleWord");
-                    assertFalse(area.isEditable(), "description must be read-only");
-                    assertFalse(area.isOpaque(), "description must be transparent");
-                    assertTrue(
-                            area.getWidth() <= viewportWidth,
-                            "wrapped description width (" + area.getWidth() + ") must fit viewport (" + viewportWidth
-                                    + ")");
-                    final int singleLineHeight =
-                            area.getFontMetrics(area.getFont()).getHeight();
-                    assertTrue(
-                            area.getPreferredSize().height > singleLineHeight,
-                            "long description must wrap onto multiple lines");
-                }
-                captureScreenshot(pluginsPage, Path.of("/tmp/guide-interactive-plugins-wrapped.png"));
-            });
-        } finally {
-            SwingUtilities.invokeAndWait(guide::dispose);
-        }
-    }
-
-    @Test
-    void previewBannerAndGuideColorsFollowDynamicLightAndDarkThemeTokens() throws Exception {
+    void previewBannerColorsFollowDynamicLightAndDarkThemeTokens() throws Exception {
         Assumptions.assumeFalse(GraphicsEnvironment.isHeadless(), "Swing UI verification requires a display");
         final PluginLocalization i18n = loadEnglishLocalization();
         final boolean hadUserPanelBg = UIManager.getDefaults().containsKey("Panel.background");
@@ -1400,7 +974,6 @@ class ProfileTransferAndGuideUiTest {
             for (boolean dark : new boolean[] {false, true}) {
                 final Color panelBg = dark ? new Color(0x2B, 0x2D, 0x30) : new Color(0xF5, 0xF5, 0xF5);
                 final AtomicReference<JDialog> dialogRef = new AtomicReference<>();
-                final AtomicReference<GuideWindow> guideRef = new AtomicReference<>();
                 try {
                     SwingUtilities.invokeAndWait(() -> {
                         UIManager.put("Panel.background", panelBg);
@@ -1423,45 +996,10 @@ class ProfileTransferAndGuideUiTest {
                             captureScreenshot(previewDialog, Path.of("/tmp/profile-import-conflict-preview-dark.png"));
                             previewDialog.setVisible(false);
                         }
-
-                        final GuideWindow guide = new GuideWindow(i18n, plugins, () -> {}, () -> {});
-                        guideRef.set(guide);
-                        guide.show();
-                        guide.showPage(1);
-                        guide.syncPluginStates(true);
-                        final TurboismCardPageView page = guide.pageViews().get(1);
-
-                        final JLabel categoryLabel = findAll(page, JLabel.class).stream()
-                                .filter(l ->
-                                        i18n.text("plugin.category.modeling").equals(l.getText()))
-                                .findFirst()
-                                .orElseThrow();
-                        assertEquals(TurboismThemeTokens.textPrimary(), categoryLabel.getForeground());
-
-                        final JTextArea desc = findFirst(page, JTextArea.class);
-                        assertNotNull(desc);
-                        assertEquals(ShellThemeTokens.mutedForeground(), desc.getForeground());
-
-                        final JLabel statusLabel = findAll(page, JLabel.class).stream()
-                                .filter(l -> l.getText() != null
-                                        && l.getText().contains(i18n.text(GuideWindow.RESTART_NOTICE_KEY)))
-                                .findFirst()
-                                .orElseThrow();
-                        assertEquals(expectedRestart.foreground(), statusLabel.getForeground());
-                        assertEquals(
-                                expectedRestart.background(),
-                                statusLabel.getParent().getBackground());
-
-                        if (dark) {
-                            page.setOpaque(true);
-                            page.setBackground(panelBg);
-                            captureScreenshot(page, Path.of("/tmp/guide-interactive-plugins-dark.png"));
-                        }
                     });
                 } finally {
                     SwingUtilities.invokeAndWait(() -> {
                         if (dialogRef.get() != null) dialogRef.get().dispose();
-                        if (guideRef.get() != null) guideRef.get().dispose();
                     });
                 }
             }

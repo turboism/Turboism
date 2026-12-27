@@ -187,8 +187,13 @@ synchronous subtypes.
   the operation through them.
 - **Asynchronous observations (`ASYNC`, 93 types)**:
   All remaining `On`, `After`, and single-point fact/telemetry events are
-  queued through the per-owner asynchronous mailbox and support both
-  `EventThreadAffinity.ASYNC` and `EventThreadAffinity.UI`.
+  queued through the per-owner asynchronous mailbox. Java plugins support both
+  `EventThreadAffinity.ASYNC` and `EventThreadAffinity.UI`, whereas
+  out-of-process Python subscribers support only `EventThreadAffinity.ASYNC` —
+  requesting `EventThreadAffinity.UI` is rejected fail-fast by the gateway
+  (`PythonSdkGatewaySession.requirePythonThreadAffinity` throws
+  `UnsupportedOperationException`); marshal UI or authoring work via
+  `UiScheduler.runOnUiThread` or `AuthoringTransactionService`.
 
 - For the eighteen `BeforeVeto` states: `HistoryLifecycleEvent.BeforeVeto` covers the
   programmatic history move and every verified `CUndoManager` entry (`addEdit`,

@@ -30,7 +30,8 @@ param(
     [int]$InstallerLanguage = 0,
     [switch]$InstallerDiscoveryWorker,
     [string]$InstallerDiscoverySnapshot = "",
-    [string]$InstallerDiscoverySnapshotSha256 = ""
+    [string]$InstallerDiscoverySnapshotSha256 = "",
+    [string]$InstallerSelectedIndicesFile = ""
 )
 
 # Turboism WinForms configurator: plugin selection, bounded Cubism selection,
@@ -1478,6 +1479,41 @@ function Invoke-ElevatedConfiguratorMode {
     }
 }
 
+function Get-ConfiguratorBatPathsRequiringMutation {
+    param(
+        [object]$State,
+        [object[]]$Candidates = @()
+    )
+    # Exclude BAT files whose managed block and original backup already match, avoiding unnecessary UAC prompts.
+    $existing = @{}
+    foreach ($record in @($State.BatIntegrations)) {
+        if (-not [string]::IsNullOrWhiteSpace($record.Path)) {
+            $existing[[System.IO.Path]::GetFullPath($record.Path)] = $record
+        }
+    }
+    $selectedKeys = New-Object System.Collections.Generic.HashSet[string]([System.StringComparer]::OrdinalIgnoreCase)
+    $mutatingPaths = [System.Collections.Generic.List[string]]::new()
+    foreach ($candidate in @($Candidates | Where-Object { $_.Selected -and $_.Selectable })) {
+        foreach ($path in @($candidate.OfficialBat, $candidate.D3DBat)) {
+            if ([string]::IsNullOrWhiteSpace($path)) { continue }
+            $fullPath = [System.IO.Path]::GetFullPath($path)
+            [void]$selectedKeys.Add($fullPath)
+            $existingRecord = if ($existing.ContainsKey($fullPath)) { $existing[$fullPath] } else { $null }
+            if (-not (Test-CubismBatFileAlreadyCurrent -TurboismHome $turboismHome -Path $path -D3DPath $candidate.D3DBat -ExistingRecord $existingRecord)) {
+                [void]$mutatingPaths.Add($path)
+            }
+        }
+    }
+    foreach ($record in @($State.BatIntegrations)) {
+        if ([string]::IsNullOrWhiteSpace($record.Path)) { continue }
+        $fullPath = [System.IO.Path]::GetFullPath($record.Path)
+        if (-not $selectedKeys.Contains($fullPath)) {
+            [void]$mutatingPaths.Add($record.Path)
+        }
+    }
+    return @($mutatingPaths)
+}
+
 function Test-ConfiguratorBatPathsRequireElevation {
     param([string[]]$Paths = @())
     # Skips UAC elevation when the current user can already modify every target BAT directly.
@@ -1557,6 +1593,10 @@ if ($RefreshReceipt -and -not $InitializeSelection) {
 }
 if ($SkipReceipt -and -not $InitializeSelection) {
     Write-Error "SkipReceipt requires InitializeSelection"
+    exit 1
+}
+if (-not [string]::IsNullOrWhiteSpace($InstallerSelectedIndicesFile) -and -not $InitializeSelection) {
+    Write-Error "InstallerSelectedIndicesFile requires InitializeSelection"
     exit 1
 }
 if ($RefreshReceipt -and $SkipReceipt) {
@@ -1683,6 +1723,10 @@ if ($InitializeSelection) {
         $state = Read-CubismInstallationState -StatePath $statePath
         if (-not $state.Valid) { throw "Managed installation state is invalid: $($state.Error)" }
         $candidates = @(Get-ConfiguratorCandidates -State $state -DiscoverIfMissing)
+        if (-not [string]::IsNullOrWhiteSpace($InstallerSelectedIndicesFile)) {
+            $candidates = @(Set-CubismInstallerSelectedIndices -Candidates $candidates -SelectionFilePath $InstallerSelectedIndicesFile)
+            Write-InstallerLog "INSTALLER_SELECTION_APPLIED" ("selected={0} total={1}" -f @($candidates | Where-Object { $_.Selected -and $_.Selectable }).Count, @($candidates | Where-Object { $_.Selectable }).Count)
+        }
         Write-CubismInstallationState -StatePath $statePath -Candidates $candidates -ManagedShortcuts $state.ManagedShortcuts -ManagedShortcutHashes $state.ManagedShortcutHashes -ShortcutTakeovers $state.ShortcutTakeovers -BatIntegrations $state.BatIntegrations -LaunchMode $state.LaunchMode
         Write-Host "TURBOISM_CUBISM_SELECTION selected=$(@($candidates | Where-Object { $_.Selected -and $_.Selectable }).Count)"
 
@@ -1752,16 +1796,8 @@ if ($IntegrateBat -and -not $Elevated) {
         $integrateState = Read-CubismInstallationState -StatePath $statePath
         if (-not $integrateState.Valid) { throw "Managed installation state is invalid: $($integrateState.Error)" }
         $integrateCandidates = @(Get-ConfiguratorCandidates -State $integrateState)
-        $integrateBatPaths = [System.Collections.Generic.List[string]]::new()
-        foreach ($candidate in @($integrateCandidates | Where-Object { $_.Selected -and $_.Selectable })) {
-            foreach ($path in @($candidate.OfficialBat, $candidate.D3DBat)) {
-                if (-not [string]::IsNullOrWhiteSpace($path)) { [void]$integrateBatPaths.Add($path) }
-            }
-        }
-        foreach ($record in @($integrateState.BatIntegrations)) {
-            if (-not [string]::IsNullOrWhiteSpace($record.Path)) { [void]$integrateBatPaths.Add($record.Path) }
-        }
-        if (Test-ConfiguratorBatPathsRequireElevation -Paths @($integrateBatPaths)) {
+        $integrateBatPaths = @(Get-ConfiguratorBatPathsRequiringMutation -State $integrateState -Candidates $integrateCandidates)
+        if (Test-ConfiguratorBatPathsRequireElevation -Paths $integrateBatPaths) {
             exit (Invoke-ElevatedConfiguratorMode -Mode "IntegrateBat")
         }
         Write-InstallerLog "ELEVATION_SKIPPED" ("mode=IntegrateBat paths={0}" -f $integrateBatPaths.Count)
@@ -2074,16 +2110,8 @@ $saveButton.Add_Click({
         if (-not $postLaunchState.Valid) { throw "Managed installation state is invalid after shortcut configuration: $($postLaunchState.Error)" }
         $batAttention = $false
         if ($batCheck.Checked) {
-            $guiBatPaths = [System.Collections.Generic.List[string]]::new()
-            foreach ($candidate in @($candidates | Where-Object { $_.Selected -and $_.Selectable })) {
-                foreach ($path in @($candidate.OfficialBat, $candidate.D3DBat)) {
-                    if (-not [string]::IsNullOrWhiteSpace($path)) { [void]$guiBatPaths.Add($path) }
-                }
-            }
-            foreach ($record in @($postLaunchState.BatIntegrations)) {
-                if (-not [string]::IsNullOrWhiteSpace($record.Path)) { [void]$guiBatPaths.Add($record.Path) }
-            }
-            if (Test-ConfiguratorBatPathsRequireElevation -Paths @($guiBatPaths)) {
+            $guiBatPaths = @(Get-ConfiguratorBatPathsRequiringMutation -State $postLaunchState -Candidates $candidates)
+            if (Test-ConfiguratorBatPathsRequireElevation -Paths $guiBatPaths) {
                 $batExit = Invoke-ElevatedConfiguratorMode -Mode "IntegrateBat" -OwnerHandle ($form.Handle.ToInt64())
             }
             else {

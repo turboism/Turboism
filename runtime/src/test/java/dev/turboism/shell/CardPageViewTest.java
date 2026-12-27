@@ -109,6 +109,15 @@ class CardPageViewTest {
                     assertEquals(index == lastPage, html.contains("card.author-support.title"));
                     assertEquals(index == lastPage, html.contains("card.author-support.body"));
                     assertEquals(index == lastPage, html.contains(TurboismEndpoints.SPONSOR_PAGE_URL));
+                    assertEquals(index == lastPage, html.contains("card.community.title"));
+                    assertEquals(index == lastPage, html.contains("card.community.body"));
+                    assertEquals(index == lastPage, html.contains(TurboismEndpoints.DISCORD_INVITE_URL));
+                    assertEquals(index == lastPage, html.contains(TurboismEndpoints.QQ_GROUP_NUMBER));
+                    if (index == lastPage) {
+                        assertTrue(
+                                html.indexOf("card.author-support.title") < html.indexOf("card.community.title"),
+                                "community subsection must follow author support on the last page");
+                    }
                 }
             }
         });

@@ -128,13 +128,6 @@ url = "http://127.0.0.1:43123/mcp"
 | `turboism.parameters.write` | `expectedState` CAS 검증과 함께 타입화된 파라미터 값, 생성, 그룹, 네이티브 `labelColor` 및 선택적 `labelTextColor` 작업을 적용합니다(`transactionEligible: true`). |
 | `turboism.parameters.update_definition` | `expectedState` CAS 검증과 함께 기존 파라미터 정의를 갱신합니다(`transactionEligible: true`). |
 | `turboism.parameters.structure.read` | 유계 파라미터 폴더 혼합 순서, 정의 및 명시적 Combined 메타데이터를 읽습니다. |
-| `turboism.parameters.structure.plan` | 순차적 폴더/파라미터 구성 편집, 생성된 참조 및 정확한 삭제 효과를 미리 봅니다. |
-| `turboism.parameters.structure.apply` | 세션 계획을 단일 네이티브 저작 트랜잭션 내에서 조건부 적용합니다. |
-| `turboism.parameters.structure.result` | 호스트 읽기 없이 유지된 작업 결과를 조회합니다. |
-| `turboism.authoring.meshes.triangulate` | 분리된 네이티브 삼각 분할을 미리 보고 추론된 UV 매핑 없이 실제 재정렬된 위치/인덱스를 반환합니다. |
-| `turboism.authoring.meshes.create_plan` | 명시적 부모, 정규화된 UV 및 선택적 이미지 바인딩으로 새 소스/기본 메시를 계획합니다. |
-| `turboism.authoring.meshes.create` | 범위가 지정된 CAS/리드백과 함께 단일 트랜잭션에서 일괄 생성 및 선택적 이미지 바인딩을 수행합니다. |
-| `turboism.authoring.meshes.create_result` | 호스트 읽기 없이 유지된 생성 결과를 조회합니다. |
 | `turboism.documents.read` | 빈 세션을 포함하여 파일 경로 없이 유계 프로젝트 문서 식별자를 읽습니다. |
 | `turboism.documents.activate` | Cubism 5.3에서 단일 뷰 모델 탭을 선택합니다. |
 | `turboism.documents.close` | 기존 파일이 있고 단일 뷰를 가진 깨끗한 활성 모델만 닫습니다. |
@@ -154,7 +147,7 @@ url = "http://127.0.0.1:43123/mcp"
 | `turboism.art_paths.write` | `expectedState` CAS 검증과 함께 Cubism 5.1–5.3 ArtPath를 생성, 이름 변경, 편집, 지오메트리/브러시 갱신 또는 삭제합니다(`transactionEligible: true`). |
 | `turboism.drawables.read` | 활성 ArtMesh의 타입화된 드로어블 메타데이터와 CAS `state`를 읽습니다. |
 | `turboism.drawables.select` | 활성 모델에서 명시적 드로어블 ID를 선택합니다. |
-| `turboism.drawables.write` | `expectedState` CAS 검증과 함께 타입화된 드로어블 쓰기를 적용합니다(`transactionEligible: true`). |
+| `turboism.drawables.write` | `expectedState` CAS 검증과 함께 타입화된 드로어블 쓰기(`create_hit_test` 포함)를 적용합니다(`transactionEligible: true`). |
 | `turboism.textures.psd.export` | 기존 원시 이미지에 대한 승인된 PSD 내보내기를 시작합니다. |
 | `turboism.textures.psd.status` | 비동기 PSD 왕복 작업의 유지된 상태를 조회합니다. |
 | `turboism.textures.psd.replace` | 승인된 PSD 권한으로 기존 원시 이미지를 교체합니다. |
@@ -163,15 +156,9 @@ url = "http://127.0.0.1:43123/mcp"
 | `turboism.glues.write` | `set_vertex_bindings`를 포함한 Undo 지원 Glue 변경을 하나 적용합니다. |
 | `turboism.textures.read` | 유계 텍스처 라이브러리 메타데이터와 새 상태 토큰을 읽습니다. |
 | `turboism.textures.write` | 네이티브 Undo와 함께 보호된 텍스처 라이브러리 작업(`resize_texture_atlas` 포함)을 하나 적용합니다(`transactionEligible: true`). |
-| `turboism.assets.binding.read` | 저작 스냅샷 기준으로 ArtMesh의 이미지/아틀라스 입력과 유계 등록 모델 이미지 후보를 읽습니다. |
-| `turboism.assets.binding.bind` | 전체 CAS, 정확한 네이티브 리드백 및 단일 SDK 트랜잭션으로 기존 모델 이미지 하나를 바인딩합니다. |
-| `turboism.assets.binding.result` | 호스트 조회 없이 유지된 바인딩 이력 결과를 읽습니다. |
-| `turboism.assets.images.register` | 일회성 READ 권한으로 유계 PNG 등록 및 바인딩 비동기 작업을 시작합니다. |
-| `turboism.assets.images.result` | 호스트 읽기 없이 등록 단계, 콘텐츠 해시 및 트랜잭션/바인딩 결과를 조회합니다. |
-| `turboism.assets.images.cancel` | 네이티브 트랜잭션 진입 전에 협조적 취소를 요청합니다. |
 | `turboism.atlas.read` | 세션에 유지된 유계 완전 아틀라스 스냅샷을 읽습니다. |
 | `turboism.atlas.plan` | 쓰기 없이 결정론적 셸프 계획, 등록된 서드파티 패킹 알고리즘(`ALGORITHM`) 또는 배치/페이지 패치(`EDIT`)를 생성합니다. |
-| `turboism.atlas.apply` | 네이티브 Undo와 함께 완전한 텍스처 아틀라스 레이아웃(직사각형 또는 회전/스케일 폴리곤 배치)을 적용합니다(`transactionEligible: true`). |
+| `turboism.atlas.apply` | 네이티브 Undo와 함께 완전한 텍스처 아틀라스 레이아웃(직사각형 또는 회전/스케일 폴리곤 배치)을 적용합니다(`transactionEligible: true`; 트랜잭션 내 동기 실행, 단독 호출 시 비동기). |
 | `turboism.atlas.result` | 호스트 접근 없이 유지된 아틀라스 작업 결과를 읽습니다. |
 | `turboism.atlas.cancel` | 네이티브 진입 전에 취소를 요청합니다. |
 | `turboism.atlas.window` | 라이브 텍스처 아틀라스 편집기 세션 요약을 검사하고 패킹 알고리즘 목록 조회 및 활성 자동 레이아웃 알고리즘을 선택합니다. |
@@ -189,29 +176,14 @@ url = "http://127.0.0.1:43123/mcp"
 | `turboism.draft.publish` | 고정된 상태를 재검증하고 모든 스테이징 단계를 단일 Undo 저작 트랜잭션으로 원자적 게시합니다(만료 시 `STALE_STATE` 거부). |
 | `turboism.draft.cancel` | 열린 드래프트를 폐기하고 Cubism Undo 히스토리를 건드리지 않고 세션 로컬 상태를 해제합니다. |
 | `turboism.authoring.meshes.read` | 페이징된 불변 ArtMesh 원본 지오메트리, GUID 축/셀/폼 및 모프 식별자를 읽습니다. |
-| `turboism.authoring.meshes.evaluated.read` | 최신성 보장 없이 네이티브 마지막 계산 위치와 GUID 파라미터 소비를 관찰합니다. |
 | `turboism.authoring.warps.read` | 저장된 Warp 그리드, 전체 GUID 축/셀/폼 및 제어점을 읽습니다. |
 | `turboism.authoring.rotations.read` | 회전 기준 각도와 저장된 각 폼 및 전체 GUID 축/셀을 읽습니다. |
-| `turboism.authoring.keyforms.preview` | 전체 CAS, 콤팩트 네이티브 공간 diff 및 예상 해시로 정확한 타입화 쓰기 요청을 미리 봅니다. |
-| `turboism.authoring.keyforms.write` | 전체 스냅샷 CAS로 일반 ArtMesh 위치/그리기 순서/불투명도, Warp 제어점, Rotation 폼을 기록합니다. |
-| `turboism.authoring.keyforms.result` | 모델 접근 없이 세션에 유지된 과거 작업 결과를 조회합니다. |
 | `turboism.render.state` | 렌더러를 호출하지 않고 활성 문서/히스토리/포즈 바인딩과 렌더 예산을 읽습니다. |
 | `turboism.render.capture` | 상태에 바인딩된 네이티브 모델 PNG를 타입화된 MCP 이미지 콘텐츠로 캡처합니다. |
 | `turboism.render.pose_grid` | 라이브 파라미터를 변경하거나 Undo 항목을 추가하지 않고 분리된 불변 스냅샷에서 최대 9개 명시적 포즈를 렌더링합니다. |
 | `turboism.render.interpolation` | 레이블이 지정된 PNG 시트, 개별 PNG 또는 GIF 미리보기로 키 구간, 파라미터 행렬 및 경로를 검사합니다. |
-| `turboism.render.pose_grid.status` | UI 큐에 진입하지 않고 진행률과 종료 상태를 읽습니다. |
-| `turboism.render.pose_grid.cancel` | 협조적 취소를 요청합니다(진행 중인 네이티브 호출이나 복원은 중단하지 않음). |
-| `turboism.render.pose_grid.result` | 유지된 포즈별 타입화 이미지, 복원 근거 및 트랜잭션 영수증을 읽습니다. |
-| `turboism.render.pose_grid.release` | 메타데이터와 재전송 보호를 유지하면서 소비된 종료 이미지를 해제합니다. |
-| `turboism.validation.geometry` | 읽기 전용 범위 지정 ArtMesh 토폴로지, 면적, 종횡비, 와인딩 및 엣지 비율 진단(자동 복구 없음). |
-| `turboism.validation.warp` | 읽기 전용 저장/제안 Warp 이중선형 제어 셀 접힘, 퇴화 및 기준 방향 진단. |
-| `turboism.validation.raster` | 세션에 유지된 포즈 PNG 영역의 명시적 색상 비율/프레임 차이를 검사합니다. |
-| `turboism.rig.rotation.plan` | 라이브 검증 저장 스냅샷에서 1~3개 일반 축의 읽기 전용 회전 각도 교체 계획을 생성하고 별도 CAS 쓰기 요청을 반환합니다. |
-| `turboism.rig.warp.plan` | 기존 1~3축 Warp 그리드의 네이티브 좌표 랜드마크 변위 필드를 미리 봅니다. |
-| `turboism.rig.mesh.plan` | 저장된 ArtMesh 정점 랜드마크 필드와 명시적 XY 잔차를 미리 봅니다. |
-| `turboism.authoring.masks.read` | 원본 GUID가 포함된 유계 ArtMesh 또는 Cubism 5.3 Part(`kind: "art_mesh" | "part"`) 클리핑 마스크 의존성 스냅샷을 읽습니다. |
+| `turboism.authoring.masks.read` | 원본 GUID가 포함된 유계 ArtMesh 또는 Cubism 5.3 Part(`kind: "art_mesh" \| "part"`) 클리핑 마스크 의존성 스냅샷을 읽습니다. |
 | `turboism.authoring.masks.write` | 단일 SDK 트랜잭션에서 ArtMesh 또는 Cubism 5.3 Part 클리핑 마스크 목록과 `invertClippingMask`를 조건부 교체합니다. |
-| `turboism.authoring.masks.result` | UI 대기 없이 세션 로컬 마스크 작업 결과를 조회합니다. |
 | `turboism.authoring.mirror.warp` | 저장된 모델 상태를 변경하지 않고 명시적 축을 기준으로 Warp 디포머 지오메트리를 미러링합니다. |
 | `turboism.authoring.mirror.inspect` | 활성 모델 객체의 대칭 미러 페어링 및 대응 진단을 검사합니다. |
 | `turboism.authoring.mirror.apply` | 검증된 대칭 미러 업데이트를 Warp 디포머와 페어 객체에 적용합니다. |
@@ -221,7 +193,6 @@ url = "http://127.0.0.1:43123/mcp"
 | `turboism.authoring.deform_paths.apply` | 저작 트랜잭션 내에서 ArtMesh 또는 Warp 디포머의 네이티브 변형 경로를 생성, 수정, 변형 또는 삭제합니다(`transactionEligible: true`). |
 | `turboism.authoring.properties.read` | 원본 가시성, 잠금, 컬링, 색상, Cubism 5.3 `alphaComposition` 및 Part 합성 속성, 네이티브 `labelColor`, 선택적 `labelTextColor`를 읽습니다. |
 | `turboism.authoring.properties.write` | 최대 64개 객체의 원본 속성, 네이티브 `labelColor` 및 선택적 `labelTextColor`를 일괄 갱신합니다. |
-| `turboism.authoring.properties.result` | UI 큐에 진입하지 않고 유지된 원본 속성 결과를 읽습니다. |
 | `turboism.files.request_grant` | 사용자가 선택한 세션 파일 권한을 비동기 요청합니다(다중 파일 임베디드 내보내기용 `bundleScoped: true` 지원). |
 | `turboism.files.grant_status` | 네이티브 파일 선택기를 기다리지 않고 승인 상태를 폴링합니다. |
 | `turboism.files.revoke_grant` | 권한을 철회하고 뒤늦게 도착한 네이티브 승인을 폐기합니다. |
@@ -243,9 +214,10 @@ url = "http://127.0.0.1:43123/mcp"
 | `turboism.documents.apply_modeling_template` | 승인된 READ 권한으로 `.cmo3` 모델링 템플릿을 적용합니다. |
 | `turboism.documents.replace_model` | 승인된 READ 권한으로 애니메이션 트랙의 모델 참조를 교체합니다. |
 | `turboism.documents.replace_model_resource` | 승인된 READ 권한으로 모델 리소스를 교체합니다. |
+| `turboism.documents.inspect_part_package` | 활성 모델을 변경하지 않고 승인된 READ 권한으로 `.cmp3` Cubism 파츠 패키지 헤더와 메타데이터를 검사합니다. |
+| `turboism.documents.export_part_package` | 승인된 WRITE 권한으로 선택한 모델 파트를 재사용 가능한 `.cmp3` 파츠 패키지로 내보냅니다. |
+| `turboism.documents.import_part_package` | 승인된 READ 권한으로 `.cmp3` Cubism 파츠 패키지를 활성 모델링 문서로 가져옵니다. |
 | `turboism.documents.file_result` | UI 대기 없이 유지된 네이티브 파일 명령 결과를 읽습니다. |
-| `turboism.files.inspect` | 일회성 READ 권한으로 바이트 수와 SHA-256을 비동기 관찰합니다. |
-| `turboism.files.inspect_result` | I/O 대기 없이 유지된 유계 파일 관찰 결과를 읽습니다. |
 | `turboism.capabilities.read` | 작업 효과, 버전 지원, 트랜잭션 적격성 및 SDK 커버리지를 읽습니다. |
 | `turboism.editor_commands.execute` | 검색 가능한 직접 및 검증된 타입화 비파일 Editor 명령을 실행합니다(`turboism://host/editor-commands`에 동적 나열). |
 | `turboism.physics.presets` | 물리 프리셋을 나열, 편집, 적용, 초기화하고 프리셋 XML을 가져오거나 내보냅니다. |
@@ -276,13 +248,17 @@ url = "http://127.0.0.1:43123/mcp"
 | `turboism.export.media.execute` | 계획된 씬 미디어 내보내기를 비동기로 실행합니다(`PNG_SEQUENCE`에는 `bundleScoped: true` WRITE 권한 필요; `VIDEO`는 `ffmpeg`를 통해 오프-EDT 인코딩 및 활성 오디오 트랙 믹싱 지원). |
 | `turboism.export.media.result` | 호스트 읽기 없이 유지된 씬 미디어 내보내기 결과를 읽습니다. |
 | `turboism.export.media.cancel` | 쓰기 진입 전에 씬 미디어 내보내기의 협조적 취소를 요청합니다. |
+| `turboism.export.collected.plan` | 파일을 기록하지 않고 수집 런타임 내보내기 번들(`.moc3`, 텍스처, 모션, 표정, 포즈, 물리, `model3.json`)을 계획합니다. |
+| `turboism.export.collected.execute` | 계획된 수집 런타임 내보내기 번들을 승인된 번들 범위 WRITE 권한으로 비동기 실행합니다. |
+| `turboism.export.collected.result` | 호스트 읽기 없이 유지된 수집 런타임 내보내기 결과와 아티팩트 해시를 읽습니다. |
+| `turboism.export.collected.cancel` | 파일 쓰기 진입 전에 수집 런타임 내보내기의 협조적 취소를 요청합니다. |
+| `turboism.export.preflight` | 부작용 없이 `moc3`, 텍스처, `motion3`, `exp3`, `pose3`, `userdata3`, `fade`, `cdi3`, `model3`, `physics3` 다단계 내보내기 사전 점검을 실행합니다. |
 | `turboism.templates.list` | 호스트 라이브러리의 로컬 및 공식 Cubism 모델 템플릿 목록을 조회합니다(Cubism `5.1.00+`). |
 | `turboism.templates.create` | 활성 모델링 문서를 대화 상자 없이 로컬 Cubism 모델 템플릿으로 저장합니다(Cubism `5.1.00+`). |
 | `turboism.templates.import` | 사용자가 승인한 `.cmo3` 파일 권한을 로컬 모델 템플릿 라이브러리로 가져옵니다(Cubism `5.1.00+`). |
 | `turboism.templates.delete` | `templateId`로 로컬 사용자 모델 템플릿을 삭제합니다(공식 템플릿은 읽기 전용, Cubism `5.1.00+`). |
 | `turboism.templates.preview` | 템플릿의 ArtMesh, 디포머, 파라미터를 검사하고 모델을 변경하지 않고 자동 매핑을 미리 봅니다(Cubism `5.1.00+`). |
 | `turboism.templates.apply` | 단일 네이티브 Undo 그룹으로 Cubism 모델 템플릿을 활성 모델링 문서에 적용합니다(Cubism `5.1.00+`). |
-| `turboism.export.preflight` | 부작용 없이 `moc3`, 텍스처, `motion3`, `exp3`, `pose3`, `userdata3`, `fade`, `cdi3`, `model3`, `physics3` 다단계 내보내기 사전 점검을 실행합니다. |
 | `turboism.external_app.read` | Cubism `5.1.00+` 외부 애플리케이션 WebSocket 서버 상태, 활성 세션 및 승인된 클라이언트 항목을 조회합니다(토큰 마스킹됨). |
 | `turboism.external_app.write` | Cubism `5.1.00+` 외부 애플리케이션 WebSocket 서버를 시작·중지·재시작하고 클라이언트 승인 항목을 관리합니다. |
 | `turboism.ow.hit_areas` | OWViewer에서 네이티브 HitArea 항목을 조회·검사·생성·이름 변경·재바인딩·삭제합니다. |
@@ -292,7 +268,71 @@ url = "http://127.0.0.1:43123/mcp"
 | `turboism.ow.preview` | OWViewer 카메라 배율, 프레이밍, 중앙 정렬, 배경색, 반투명 모드 및 목표 FPS를 제어합니다. |
 | `turboism.ow.project` | `OWData_Project` 상태를 조회·갱신하고 헤드리스 저장 또는 권한 기반 다른 이름으로 저장을 실행합니다. |
 | `turboism.ow.diagnostics` | OWViewer에서 모델 통계 및 Cubism `5.3.00+` 렌더 순서 스냅샷을 조회합니다. |
+| `turboism.expression_pose.expressions` | 활성 Cubism Original Workflow 프로젝트에서 네이티브 `.exp3.json` 표정을 조회, 읽기, 생성, 가져오기, 업데이트, 저장, 권한 기반 저장 및 삭제합니다. |
+| `turboism.expression_pose.pose` | 활성 Cubism Original Workflow 프로젝트에서 네이티브 `.pose3.json` 구성을 읽기, 생성, 가져오기, 업데이트, 저장, 권한 기반 저장 및 삭제합니다. |
+| `turboism.expression_pose.window` | OWViewer를 조회·열기·닫기하고 승인된 파일 권한으로 `.model3.json` 프로젝트를 열거나 저장하며 라이브 표정/포즈 미리보기를 실행합니다. |
 | `turboism.animation.keyframe.batch_write` | 단일 네이티브 Undo 단계에서 애니메이션 키프레임, 커브 및 속성을 일괄 기록합니다. |
+| `turboism.animation.effects.read` | `.can3` 씬에서 활성 애니메이션 트랙 효과(눈 깜빡임, 립싱크, MotionSync 재생 바인딩)를 읽습니다. |
+| `turboism.animation.effects.write` | 네이티브 Undo와 함께 `.can3` 씬의 애니메이션 트랙 효과 설정을 업데이트합니다. |
+| `turboism.animation.bookmark.read` | 활성 `.can3` 애니메이션 씬의 타임라인 북마크와 마커를 읽습니다. |
+| `turboism.animation.bookmark.write` | 네이티브 Undo와 함께 활성 `.can3` 애니메이션 씬의 타임라인 북마크를 생성, 수정 또는 삭제합니다. |
+| `turboism.animation.template.read` | 활성 `.can3` 씬에서 사용 가능한 애니메이션 템플릿과 트랙 매핑 메타데이터를 읽습니다. |
+| `turboism.animation.template.apply` | 네이티브 Undo와 함께 활성 `.can3` 씬에 애니메이션 템플릿을 적용합니다. |
+| `turboism.animation.resource.read` | 활성 `.can3` 문서의 애니메이션 리소스 트리 항목(모델, 오디오, 이미지, 참조)을 읽습니다. |
+| `turboism.animation.resource.write` | 네이티브 Undo와 함께 활성 `.can3` 문서의 애니메이션 리소스 항목을 수정하거나 정리합니다. |
+| `turboism.physics.read` | 활성 Cubism 물리 설정, 진자 정점, 입력 및 출력 스케일을 읽습니다. |
+| `turboism.physics.apply` | 단일 네이티브 쓰기로 Cubism 물리 그룹을 관리합니다(`upsert`, `replace`, `delete`, `duplicate`, `reorder`, `set_enabled`, `separate_groups`, `clean_invalid`, `reset_fps`, `reset_parameters`). |
+| `turboism.motion_sync.presets` | 네이티브 Cubism MotionSync 프리셋을 조회, 읽기, 적용 및 관리합니다. |
+| `turboism.motion_sync.io` | 사용자 승인 파일 권한을 통해 `.motionsync3.json` 구성을 가져오거나 내보냅니다. |
+| `turboism.motion_sync.ow_preview` | OWViewer에서 실시간 MotionSync 미리보기 재생과 진단을 제어합니다. |
+| `turboism.auto_yure.read` | 네이티브 Cubism 자동 흔들림(`AutoYure`) 바인딩 및 변형 구성을 읽습니다(Cubism `5.1.00+`). |
+| `turboism.auto_yure.apply` | `expectedState` CAS 검증과 독립 실행형 네이티브 Undo로 네이티브 Cubism 자동 흔들림(`AutoYure`) 바인딩을 적용하거나 제거합니다(Cubism `5.1.00+`). |
+| `turboism.deformer.auto_create` | 선택한 객체 또는 지정된 자식 객체 크기에 맞춰 Warp 또는 Rotation 디포머를 단일 네이티브 Undo 단계로 생성합니다. |
+| `turboism.deformer.smart_expand` | 네이티브 Undo와 함께 자식 ArtMesh와 디포머를 감싸도록 Warp 디포머 경계를 확장합니다. |
+| `turboism.deformer.reshape` | 네이티브 Undo와 함께 자식 변형을 보존하면서 Warp 디포머의 베지어/변환 분할 그리드를 재구성합니다. |
+| `turboism.deformer.original_shape` | 네이티브 Undo와 함께 디포머의 원래 변형 전 형태로 초기화하거나 복원합니다. |
+| `turboism.deformer.add_rotation_parameter` | 네이티브 Undo와 함께 Rotation 디포머에 회전 파라미터를 생성하고 바인딩합니다. |
+| `turboism.deformer.validate_containment` | 자식 ArtMesh와 디포머가 부모 Warp 디포머 경계 내부에 있는지 검사합니다. |
+| `turboism.deformer.delete_and_reflect` | 단일 네이티브 Undo 단계에서 현재 변형을 자식 객체에 반영하면서 디포머를 삭제합니다. |
+| `turboism.draft.reset_from_baseline` | Cubism 상태나 Undo 히스토리를 변경하지 않고 열린 세션 소유 드래프트의 스테이징 단계를 고정된 `baseState` 기준으로 초기화하거나 원자적으로 교체합니다. |
+| `turboism.authoring.aliases.read` | 저작 스냅샷에서 저장된 ArtMesh/디포머 별칭(Alias) 항목을 읽습니다. |
+| `turboism.authoring.art_paths.read` | 저작 스냅샷에서 저장된 ArtPath 지오메트리와 키폼을 읽습니다. |
+| `turboism.authoring.glues.read` | 저작 스냅샷에서 저장된 Glue 항목과 정점 바인딩을 읽습니다. |
+| `turboism.authoring.parts.read` | 저작 스냅샷에서 저장된 Part 계층 구조와 속성을 읽습니다. |
+| `turboism.authoring.spatial_summary.read` | 선택적 `partIds` 및 `nameContains` 필터링으로 유계 활성 모델 공간 경계와 객체 수를 반환합니다. |
+| `turboism.authoring.blend_shapes.read` | 저작 스냅샷에서 블렌드 셰이프 파라미터 정의, 가중치 및 저장된 폼을 읽습니다. |
+| `turboism.authoring.blend_shapes.apply` | `expectedState` CAS 검증과 네이티브 Undo로 타입화된 블렌드 셰이프 파라미터 가중치 및 폼 업데이트를 적용합니다. |
+| `turboism.authoring.head3d.load` | 일회성 READ 권한으로 사용자 승인 `.glb` 또는 `.obj` 3D 머리 참조 메시를 현재 MCP 세션에 불러옵니다. |
+| `turboism.authoring.keyforms.manage` | 네이티브 Undo와 함께 ArtMesh, Warp 디포머, Rotation 디포머의 일반 키폼 항목을 추가, 제거, 복사, 반전 또는 정규화합니다. |
+| `turboism.authoring.masks.import_psd` | 승인된 PSD의 클리핑 마스크 관계를 미리 보거나(`dryRun: true`) 네이티브 Undo와 함께 활성 모델로 가져옵니다. |
+| `turboism.authoring.meshes.inspect_texture` | ArtMesh의 크롭된 PNG 텍스처(선택적 와이어프레임 오버레이), 좌표 아핀 변환 및 알파 윤곽선을 반환합니다. |
+| `turboism.authoring.meshes.inspect_silhouette` | 선언적 메싱을 위해 하나 이상의 ArtMesh 실루엣과 고유 지오메트리를 검사합니다. |
+| `turboism.authoring.meshes.apply_declarative` | 단일 네이티브 Undo 단계에서 단일 메시, 선택 영역, 배치 또는 모든 메시에 선언적 시맨틱 ArtMesh 토폴로지를 적용합니다. |
+| `turboism.authoring.meshes.replace_geometry` | 단일 네이티브 Undo 단계에서 기존 ArtMesh의 정점 위치, UV 및 삼각형 토폴로지를 교체합니다. |
+| `turboism.authoring.meshes.auto_mesh` | Cubism 네이티브 텍스처 윤곽 Auto-Mesh 생성기 또는 등록된 AutoMesh 알고리즘을 일괄 실행합니다. |
+| `turboism.authoring.meshes.resize_with_scale` | 단일 네이티브 Undo 단계에서 기준점을 중심으로 ArtMesh 원본 지오메트리와 모든 저장 키폼의 크기를 조정합니다. |
+| `turboism.authoring.meshes.shift_draw_orders` | 명시적 메시, 파트 또는 모든 ArtMesh의 그리기 순서를 일괄 이동합니다(상대 증분 또는 절대값, `[0, 1000]` 범위 제한). |
+| `turboism.authoring.meshes.topology_op` | UI 선택 없이 대상 지정 ArtMesh 토폴로지 작업(`fit_contour`, `auto_connect`, `reset`)을 실행합니다. |
+| `turboism.authoring.meshes.get_extensions` | ArtMesh 확장(스무딩 세분화 설정, 메시 토폴로지 잠금 상태 및 저장된 Auto-Mesh 옵션)을 읽습니다. |
+| `turboism.authoring.meshes.set_smoothing` | 단일 네이티브 Undo 단계에서 ArtMesh의 `CSubdivisionExtension` 스무딩 설정(`enabled`, `divisions`, `useEdgeRefine`)을 업데이트합니다. |
+| `turboism.authoring.meshes.set_mesh_lock` | 단일 네이티브 Undo 단계에서 객체 잠금과 독립적으로 `CEditableMeshExtension` 메시 토폴로지 잠금 상태를 업데이트합니다. |
+| `turboism.authoring.meshes.set_auto_mesh_options` | 단일 네이티브 Undo 단계에서 `updateMesh`를 호출하지 않고 ArtMesh에 `MeshGenerateSetting` Auto-Mesh 옵션을 저장합니다. |
+| `turboism.authoring.meshes.list_auto_mesh_presets` | 기본 제공 및 사용자 저장 네이티브 Cubism `MeshGeneratePreset` 항목을 나열합니다. |
+| `turboism.authoring.meshes.apply_auto_mesh_preset` | 단일 네이티브 Undo 단계에서 명명된 네이티브 `MeshGeneratePreset`을 ArtMesh의 저장된 `MeshGenerateSetting`에 적용합니다. |
+| `turboism.authoring.meshes.algorithms_inspect` | `AutoMeshAlgorithmRegistry`에 등록된 AutoMesh 알고리즘과 파라미터, 프리셋, 현재 선택 상태를 조회합니다. |
+| `turboism.authoring.meshes.algorithms_configure` | 세션 내에서 등록된 AutoMesh 알고리즘 선택, 프리셋 선택 또는 알고리즘 파라미터 값을 업데이트합니다. |
+| `turboism.authoring.meshes.edit_snapshot` | 명시적 `artMeshId` 또는 활성 `MeshEditService` 세션의 정점·엣지 토폴로지를 읽습니다. |
+| `turboism.authoring.meshes.edit_points_edges` | 네이티브 Undo와 함께 ArtMesh 또는 활성 메시 편집 세션에 `add_points`, `move_points`, `delete_points`, `add_edges`, `delete_edges`를 적용합니다. |
+| `turboism.authoring.skinning.inspect` | 스키닝 워크플로우를 위해 ArtMesh 식별자, 부모 우선 연결 회전 체인 후보 및 기존 Glue 식별자를 나열합니다. |
+| `turboism.authoring.skinning.apply` | 네이티브 Undo와 함께 연결된 Rotation 디포머 체인을 따라 단일 ArtMesh에 네이티브 스키닝을 적용합니다. |
+| `turboism.authoring.skinning.apply_from_deform_path` | 네이티브 Undo와 함께 ArtMesh 변형 경로에서 Rotation 디포머 체인을 생성하고 네이티브 스키닝을 적용합니다. |
+| `turboism.authoring.skinning.apply_multi` | 단일 네이티브 Undo 단계에서 연결된 Rotation 디포머 체인을 공유하는 여러 ArtMesh에 네이티브 스키닝을 적용합니다. |
+| `turboism.render.art_mesh` | 선택적 와이어프레임 및 UV/경계 오버레이와 함께 단일 ArtMesh의 읽기 전용 시각 검사 PNG를 렌더링합니다. |
+| `turboism.render.texture_atlas` | 메시 UV 외곽선과 레이블이 포함된 텍스처 아틀라스 페이지의 읽기 전용 시각 검사 PNG를 렌더링합니다. |
+| `turboism.render.deformer` | 현재 포즈에서 디포머 하위 트리와 그리드/피벗 오버레이의 읽기 전용 시각 검사 PNG를 렌더링합니다. |
+| `turboism.render.inspect` | 선택적 바운딩 박스, 피벗, 레이블이 포함된 활성 모델의 읽기 전용 진단 합성 PNG를 렌더링합니다. |
+| `turboism.render.pick` | 선택이나 상태를 변경하지 않고 명시적 캔버스 좌표에서 표시 중인 ArtMesh와 디포머를 히트 테스트합니다. |
+| `turboism.validation.check` | 사전 스냅샷 토큰 없이 최대 64개 활성 모델 객체에 대해 직접 워프 야코비안 접힘 검사, ArtMesh 토폴로지/겹침 검사 및 키폼 기울기 연속성 검사를 실행합니다. |
 | `turboism.shape.copy` | 대화 상자를 열거나 시스템 클립보드를 변경하지 않고 지정된 모델 객체 ID의 현재 보간된 셰이프를 헤드리스 세션 스냅샷으로 복사합니다. |
 | `turboism.shape.blend_paste` | 복사된 셰이프 세션에서 단일 또는 다중 대상 블렌드 붙여넣기를 단일 원자적 네이티브 Undo 트랜잭션으로 적용합니다. |
 | `turboism.shape.mapped_paste` | 명시적 원본-대상 매핑 기반의 다중 객체 셰이프 붙여넣기를 단일 원자적 네이티브 Undo 트랜잭션으로 적용합니다(Cubism `5.2.00+`, `5.3.00+`에서는 `CPart` 및 `CAlias` 포함). |
@@ -326,6 +366,13 @@ Cubism이 그룹 ID를 할당합니다. 같은 배치 내 후속 작업에서 �
 #### 쓰기 결과 및 반전 작업 마이그레이션
 
 확정된 파라미터 쓰기는 후속 리드백이 실패하더라도 `outcome`, `retryable: false` 및 식별자를 유지합니다. 상세 리드백 실패는 `APPLIED_WITH_READBACK_WARNING`을 반환합니다. 선택적 최종 파라미터 스냅샷이 실패하면 `parameters`가 `null`이 되고 `parameterSnapshotWarning`이 이유를 설명하며 완료된 `results`는 유지됩니다. 리드백 불가만으로 확정된 쓰기를 재시도하지 마십시오.
+
+**프로토콜 수준 쓰기 멱등성 및 응답 재생(replay):** 비읽기 도구(`McpOperationEffect != READ`) 호출 중 HTTP 연결이 끊어지거나, stdio 브리지가 전송 중단을 보고하거나(`OUTCOME_UNKNOWN` 및 `retryWithSameId: true`), 클라이언트 읽기 타임아웃이 발생한 경우 새 JSON-RPC `id`를 생성해 변경 작업을 무작정 다시 제출하지 마십시오. 대신 동일한 MCP 세션 내에서 **정확히 원래의 JSON-RPC `tools/call` 봉투**(동일한 `MCP-Session-Id`, `id`, 도구 `name`, `arguments`)를 재전송하십시오.
+
+- **완료된 쓰기:** 정규화된 요청 다이제스트가 일치하면(객체 키 순서와 `1`, `1.0` 같은 동등한 JSON 숫자 표현을 정규화), 서버는 호스트 쓰기를 재실행하거나 중복 Undo 항목을 추가하지 않고 정규화된 JSON-RPC `id`로 캐시된 응답 봉투(성공 또는 구조화된 비즈니스 실패 모두 포함)를 재생합니다.
+- **실행 중인 쓰기:** 원래 호출이 아직 실행 중이면 중복 요청은 호스트 작업 레인에서 오프로드되어 유계 타임아웃 내에서 원래 호출이 끝날 때까지 대기하며, 대기자가 타임아웃되거나 연결이 끊어져도 기본 쓰기를 중단시키지 않고 동일한 결과를 수신합니다(여전히 실행 중이면 JSON-RPC `-32000`과 `REQUEST_IN_FLIGHT`, `retryWithSameId: true` 반환).
+- **충돌 재사용:** 같은 세션에서 이전 `id`를 다른 도구나 다른 `arguments`로 재사용하면 실행 전에 JSON-RPC `-32602`(`IDEMPOTENCY_CONFLICT`)로 거부됩니다. 별개의 쓰기에는 새 고유 `id`를 생성하십시오.
+- **범위 및 한계:** 읽기 전용 도구(`McpOperationEffect.READ`)와 실행 전 거부(HTTP `401`/`403`/`429`/`503`, 스키마 검증 실패, 호스트 제출 전의 엄격한 커밋 전 취소)는 캐시되지 않습니다. 호스트 제출 이후의 취소(또는 커밋 전 보장이 없는 경우)는 재시도가 모호한 쓰기를 재실행하지 못하도록 캐시된 비재시도 `OUTCOME_UNKNOWN` 영수증을 반환합니다. 과도하게 큰 쓰기 응답은 세션당 메모리를 제한하기 위해 간결한 비재생 영수증(`REPLAY_PAYLOAD_TOO_LARGE`, `replayable: false`)으로 축소됩니다. 재생 캐시는 세션 범위이며(항목 수, 바이트 예산, 유휴 TTL로 제한), `DELETE /mcp` 또는 세션 유휴 만료 시 즉시 비워지고(대기 중인 실행 대기자에게 `SESSION_CLOSED` 오류 반환), Cubism 프로세스 재시작을 넘어 유지되지 않습니다.
 
 모호한 파라미터 바인딩 작업 `invert`는 디스패치 전에 거부됩니다. 선택한 대상의 **모든 일반 키폼 바인딩**을 명시적으로 반전하려면 다음을 사용하십시오.
 
@@ -444,18 +491,19 @@ Cubism이 그룹 ID를 할당합니다. 같은 배치 내 후속 작업에서 �
 | `cubism.editor-history.read` | 네이티브 Undo 히스토리를 읽습니다. |
 | `cubism.editor-history.move` | 세대 및 리비전 가드를 사용하여 네이티브 Undo 히스토리를 이동합니다. |
 | `cubism.editor-commands.execute` | 범위가 지정된 지원 Editor 명령을 실행합니다. |
+| `cubism.mesh.automesh-algorithms` | 등록된 AutoMesh 알고리즘을 검사, 선택, 구성 및 실행합니다. |
+| `ui.appearance.modify` | ArtMesh, 디포머, 파츠, 파라미터 그룹 및 파라미터에 대한 선택적 팔레트 레이블 텍스트 색상 재정의를 적용합니다. |
 
 ## 권한
 
 | 권한 | 범위 | 요청 사유 |
 |---|---|---|
-| `turboism.event.subscribe` | `application` | 폴링 없이 모델이나 활성 문서가 변경될 때 열린 MCP 드래프트 세션을 즉시 무효화하도록 히스토리 및 프로젝트 문서 수명 주기 이벤트를 구독합니다. |
-| `turboism.cubism.model.observe` | `application` | Undo, Redo 또는 모델 편집이 발생할 때 열린 MCP 드래프트 세션을 무효화하도록 히스토리 수명 주기 이벤트를 수신합니다. |
 | `turboism.cubism.model.read` | `application` | 활성 모델 객체, Core 메타데이터, 통계, 텍스처 메타데이터를 읽습니다. |
 | `turboism.cubism.parameter.read` | `application` | 도구 계층에서의 파라미터 읽기 의도를 선언합니다. 실제 파라미터 읽기는 런타임에서 위 모델 읽기 권한으로 적용됩니다. |
 | `turboism.cubism.project.read` | `application` | 활성 프로젝트, 워크스페이스, 레이아웃, 테마 상태를 읽습니다. |
 | `turboism.cubism.model.write` | `application` | 타입화된 모델, 파라미터, 바인딩, 히스토리, 모델 설정 쓰기를 적용합니다. |
 | `turboism.cubism.edit` | `application` | MCP를 통해 요청된 네이티브 Undo 기반 변형 경로 및 스키닝 편집을 실행합니다. |
+| `turboism.cubism.mesh.automesh.contribute` | `application` | `AutoMeshAlgorithmRegistry`를 통해 등록된 AutoMesh 알고리즘을 검사, 선택, 구성 및 실행합니다. |
 | `turboism.ui.file-chooser.request` | `application` | 세션 파일 권한을 발급하기 전에 파일 선택기에서 사용자 승인을 요청합니다. |
 | `turboism.file.read` | `application` | 루프백 엔드포인트를 게시하기 전에 MCP 연결 파일의 메타데이터(존재 여부, 소유자, 심볼릭 링크 검사)를 검증합니다. |
 | `turboism.file.write` | `application` | 직접 Editor `SAVE` 명령을 허용하고 MCP 상태 디렉터리에 소유자 전용 루프백 연결 파일을 기록합니다. |
@@ -463,7 +511,14 @@ Cubism이 그룹 ID를 할당합니다. 같은 배치 내 후속 작업에서 �
 | `turboism.process.run` | `application` | 타입화된 외부 앱 설정 명령을 허용합니다. |
 | `turboism.mcp.connection.publish` | `application` | 권한이 승인된 자동화 플러그인에 프로세스 내 런타임 교환을 통해 루프백 엔드포인트를 게시합니다. |
 | `turboism.action.register` | `application` | 로컬 MCP 연결 창을 여는 액션을 등록합니다. |
+| `turboism.config.plugin.read` | `application` | MCP 서버 환경설정을 읽습니다. |
+| `turboism.config.plugin.write` | `application` | MCP 서버 환경설정 변경 사항을 저장합니다. |
+| `turboism.ui.settings.contribute` | `application` | 플러그인 설정에 MCP 서버 제어 항목을 추가합니다. |
 | `turboism.ui.menu.contribute` | `application` | Turboism 메뉴에 **MCP 연결** 항목을 추가합니다. |
+| `turboism.ui.appearance.modify` | `application` | Cubism UI 팔레트 API를 통해 선택적 팔레트 레이블 텍스트 색상 재정의를 적용합니다. |
+| `turboism.event.subscribe` | `application` | Cubism 문서, 히스토리, 모델 업데이트, 선택 및 텍스처 아틀라스 수명 주기 이벤트를 구독하여 폴링 없이 SSE로 MCP 리소스 구독 알림을 푸시하고 모델이나 활성 문서가 변경될 때 열린 MCP 드래프트 세션을 무효화합니다. |
+| `turboism.cubism.model.observe` | `application` | Cubism 히스토리, 모델 업데이트, 선택 및 텍스처 아틀라스 수명 주기 이벤트를 관찰하여 폴링 없이 SSE로 MCP 리소스 구독 알림을 푸시하고 Undo, Redo 또는 모델 편집 시 열린 MCP 드래프트 세션을 무효화합니다. |
+| `turboism.cubism.selection.observe` | `application` | Cubism 선택 변경 사항을 관찰하여 폴링 없이 SSE로 MCP 리소스 구독 알림을 푸시합니다. |
 
 진단 확장은 `host.unsafe`, 성능, 파일 읽기, 설정, 이벤트 또는 UI 변경 권한을 추가하지 않습니다.
 
@@ -590,31 +645,15 @@ ArtMesh `mesh_form` 행은 `opacity`(유한 네이티브 저장값, 또는 해�
 
 행은 네이티브 원본/폼/파라미터 GUID, 전체 축과 셀, 공유 참조, 기본 축 값, 부모 식별자를 보존합니다. 스냅샷 토큰은 요청 MCP 세션에 속하며 5분 후 만료됩니다. 제한: 16개 스냅샷, 스냅샷당 직렬화 행 4 MiB, 전체 직렬화 행 16 MiB, 투영 행 100,000개, 페이지당 512행/240 KiB. 히스토리나 문서가 변경되면 새 스냅샷이 필요합니다.
 
-### 일반 저장 키폼 쓰기
+### 포즈 그리드 렌더링 및 크롭
 
-발급된 저작 스냅샷을 먼저 읽습니다. `turboism.authoring.keyforms.write`는 명시적 `documentId`, `modelId`, 고유 `operationId`, `targets`(`kind`, `objectId`, `snapshotId`, `edits`)를 요구합니다. 편집에는 실제 `formGuid`, 전체 파라미터 GUID `coordinates`, 그리고 메시 `positions`, 워프 `controlPoints` 또는 회전 `form`이 포함됩니다. 독립된 기존 비기본 일반 폼만 허용되며 기본/공유/Morph/토폴로지 편집은 제외됩니다. 제한: 8개 객체, 64개 폼, 총 16,384점, 768 KiB. 이 도구는 자체 트랜잭션을 소유하며 `transaction.execute` 안에 중첩할 수 없습니다. 응답 유실 시 `turboism.authoring.keyforms.result`를 `operationId`로 조회합니다(서버당 최대 256개 승인 작업 유지, 재전송 허용 퇴출 없음).
-
-### 필수 복원 포함 포즈 스캔
-
-`render.pose_grid`에 선택적 `expectedState`, `operationId`, `width`/`height`, `poses`, `timeBudgetMs`, `restorePolicy: "always"`를 전달합니다. 각 포즈는 고유 레이블과 `{parameterId: value}` 또는 `[{parameterId, value}]` 형식의 `values`를 가집니다. 이 도구는 읽기 전용(`software.pose_evaluator`)으로 UI 스레드에서 불변 스냅샷 하나를 캡처해 오프-스레드에서 평가·래스터화하며 라이브 파라미터를 변경하거나 Undo 항목을 생성하지 않습니다. 제한: 9개 포즈, 6개 대상 파라미터, 총 1,048,576픽셀, 총 PNG 3 MiB, 결과 메타데이터 240 KiB, 계획/기준 메타데이터 128 KiB. 타임아웃 후에는 `status`/`result`로 조회하며, 세션당 이미지 포함 스캔 2개와 64개 작업 ID를 유지하므로 소비 후 `release`로 이미지를 명시적으로 해제해야 합니다.
-
-## 범위가 지정된 지오메트리 진단
-
-`turboism.validation.geometry`는 발급된 `authoring.meshes.read` 스냅샷을 소비합니다. `documentId`/`modelId`/`objectId`/`snapshotId`, `includeSource`, `referenceFormGuid`, `formGuids`, 임계값, `maxFindings`를 전달합니다. 구현된 검사는 빈/미사용/중복/비다양체 토폴로지, 와인딩 일관성, 삼각형 면적/종횡비, 저장 기준 대비 와인딩/엣지 비율, 그리고 선택한 각 지오메트리 내 양의 면적 삼각형 내부 겹침을 다룹니다. 제한: 32개 대상 폼, 200개 유지 결과, 2M 추정 작업량, 240 KiB 결과. 예산 초과 또는 잘림은 `INCOMPLETE`를 반환하며 `ok`는 진단 실행 완료를 의미할 뿐 모델 수용을 보장하지 않습니다.
-
-내부 겹침 검사는 X-정렬 바운딩 박스 스윕과 정확한 이진 부동소수점 좌표 기반 분리축 테스트(필요 시 `BigDecimal` 정밀 술어 사용)를 수행합니다. 또한 `authoring.keyforms.write`의 ArtMesh 편집은 동일한 `formGuid`와 전체 좌표로 `positions`, `drawOrder`(정수 0..1000), `opacity`(유한 0..1)를 단독 또는 조합하여 수정할 수 있으며, 생략된 필드는 불변 예상 스냅샷에서 채워집니다.
+`render.pose_grid`에 선택적 `expectedState`, `operationId`, `width`/`height`, `poses`, `timeBudgetMs`를 전달합니다. 각 포즈는 고유 레이블과 `{parameterId: value}` 또는 `[{parameterId, value}]` 형식의 `values`를 가집니다. 이 도구는 읽기 전용(`software.pose_evaluator`)으로 UI 스레드에서 불변 스냅샷 하나를 캡처해 오프-스레드에서 평가·래스터화하며 라이브 파라미터를 변경하거나 Undo 항목을 생성하지 않습니다. 제한: 9개 포즈, 6개 대상 파라미터, 총 1,048,576픽셀, 총 PNG 3 MiB, 결과 메타데이터 240 KiB, 계획/기준 메타데이터 128 KiB. `render.capture`와 `render.pose_grid` 모두 네이티브 래스터 픽셀(좌상단 원점) 기준의 선택적 `crop: {x, y, width, height}`를 지원합니다.
 
 ## ArtMesh 클리핑 마스크
 
 네이티브 PSD 열기는 가져오기 버전 확인 창을 띄울 수 있으므로 활성 모델을 확인하기 전에 해당 창을 완료하십시오. `turboism.documents.read`를 새로 고치고 `turboism.documents.wait_ready`를 확인한 뒤 대상 `documentId`와 `modelId`를 일관되게 사용합니다. `turboism.authoring.masks.import_psd`를 `dryRun: true`, `overwritePolicy: "SKIP_EXISTING"`으로 미리 보고 `plannedCount`, `conflictCount`, `skippedCount` 및 페이지당 최대 64개 PSD 레이어 바인딩을 검토한 뒤, `dryRun: false`(오프셋 생략)로 전체 모델에 적용합니다.
 
 `turboism.authoring.masks.read`로 최대 64개 대상 ID를 읽고(기본 탐색 최대 256개 고유 ArtMesh, 직접 검사는 `includeDependencies: false`), 개별 수정은 `turboism.authoring.masks.write`에 `replacements: [{objectId, maskIds, inverted}]`를 전달합니다. 빈 `maskIds` 목록은 마스크를 해제합니다. 확인된 그림자 레이어는 `turboism.authoring.properties.write`로 `colorComposition`을 `MULTIPLY`로, 발광 하이라이트는 `ADD`로 설정할 수 있습니다.
-
-## 마지막 계산된 ArtMesh 관찰
-
-`authoring.meshes.evaluated.read`는 `documentId`/`modelId`/`objectId`와 동일 세션의 `meshes.read` `authoringSnapshotId`를 받으며 선택적 `snapshotId`/`offset`/`limit`로 단일 불변 관찰 결과를 페이징합니다. 매 페이지마다 전체 저장 저작 상태, 부모/히스토리 및 완전한 네이티브 샘플을 검증하며 포즈나 계산 결과가 변경되면 페이지를 혼합하지 않고 거부합니다. `model.update` 호출, 렌더링, 파라미터 이동이나 저장/Core 지오메트리 대체를 수행하지 않습니다.
-
-최신성(`freshness`)은 항상 `UNPROVEN`이며 제한은 65,536개 위치, 라이브 및 소비 파라미터 각 2,048개, 불변 샘플 4 MiB, 페이지당 512행/240 KiB입니다.
 
 ## 소스 수준 객체 속성
 
@@ -638,20 +677,6 @@ ArtMesh `mesh_form` 행은 `opacity`(유한 네이티브 저장값, 또는 해�
 
 `documents.save_as`는 `operationId`, `allowedExtensions: ["cmo3"]`로 제한된 동일 세션 `WRITE` `grantId`, `expectedState`(저장 저작 읽기에서 얻은 6필드 상태), `overwritePolicy: "REJECT_EXISTING"`을 받습니다. 권한 소비 전과 네이티브 디스패치 직전에 문서/모델/히스토리를 이중 검증합니다. 외부 파일시스템 부수 효과이므로 Undo할 수 없으며 `transaction.execute` 내에서 실행할 수 없습니다. 응답 유실 시 `documents.file_result({operationId})`로 조회합니다(최대 128개 작업 ID 유지). `EXECUTED`는 네이티브 `SAVE_AS` 반환을 기록하며 `persistenceVerified`와 `reopenVerified`는 `false`로 유지됩니다.
 
-## 승인된 파일 관찰
-
-`files.inspect({operationId, grantId, maxBytes})`는 동일 세션 `READ` 권한을 소비하고 즉시 반환되며 `files.inspect_result({operationId})`로 폴링합니다. `maxBytes`는 1..134,217,728 범위의 명시적 값입니다. 잘리지 않은 읽기가 완료되면 `COMPLETE`와 `byteLength`·SHA-256을 반환하며 잘린 경우 `TRUNCATED`(해시 없음)를 반환합니다. 경로·파일명·파일 바이트는 저장하지 않으며 `fileStability=UNPROVEN`, `documentAssociation=UNVERIFIED`를 유지합니다.
-
-### 리깅 계획, 검증 및 에셋 등록 세부 사항
-
-- **`turboism.rig.rotation.plan`**: 발급된 `rotations.read` 스냅샷에서 1~3개 일반 축에 대해 `policy: "REPLACE_ANGLE_FROM_DEFAULT"`로 저장 각도 교체 계획을 계산합니다(최대 65셀/64 비기본 편집, 128 KiB 미리보기).
-- **`turboism.rig.warp.plan`**: 1~3개 명시적 축 GUID의 기존 독립 Warp 일반 그리드에 대해 축당 1..16개 음/양 끝점 앵커와 선택적 최대 20개 `cornerCorrections`, 또는 `policy: "PROJECT_HEAD_VOLUME_FROM_DEFAULT"`(`headVolume` 타원체 투영, 요/피치 ±85°, 롤 ±180°)로 교체 계획을 계산합니다(최대 64편집/4096점/240 KiB).
-- **`turboism.validation.warp`**: 저장 또는 제안 Warp 제어 셀의 4개 코너 이중선형 야코비안 행렬식으로 국소 접힘, 퇴화 및 기준 방향을 검사합니다(예산 8192셀 샘플, 200결과, 240 KiB).
-- **`turboism.rig.mesh.plan`**: `meshes.read` 스냅샷에서 1~3개 일반 축 정점 랜드마크 변위 및 선택적 코너 보정을 계획합니다(최대 64편집/4096정점/240 KiB). `validation.geometry`도 위치 전용 `proposedEdits`를 지원합니다.
-- **크롭 렌더링 및 래스터 검증**: `render.capture`와 `render.pose_grid`는 선택적 `crop: {x, y, width, height}`를 지원하며, `turboism.validation.raster`는 종료·미해제 포즈 그리드 PNG의 ROI에서 `color_fraction` 및 `frame_difference`를 검사합니다(최대 32개 검사, 4,194,304 ROI 샘플, 240 KiB 보고서).
-- **`turboism.authoring.keyforms.preview`**: `keyforms.write`와 동일한 요청을 커밋 없이 사전 검증해 콤팩트 변위 diff와 예상 해시를 반환합니다(`applied: false`, `writeAdmission: "NOT_CHECKED"`).
-- **에셋 바인딩 및 PNG 등록**: `turboism.assets.binding.read`/`.bind`/`.result`로 미바인딩·잠금 해제 ArtMesh에 기존 모델 이미지를 바인딩하고, `turboism.assets.images.register`/`.result`/`.cancel`로 사용자 승인 PNG(`maxPngBytes` 최대 16 MiB, `maxPixels` 최대 16,777,216, 변당 8192 이하)를 원시 이미지/그룹/모델 이미지로 등록·바인딩합니다.
-
 ## 완전한 직사각형 아틀라스 작업
 
 `turboism.atlas.read`는 검색된 `documentId`/`modelId`와 명시적 `maxTotalPixels`(1..67,108,864)를 받아 불투명 네이티브 대상을 5분간(서버당 최대 16개 스냅샷) 유지합니다. `turboism.atlas.plan`은 `SHELF_HEIGHT_DESCENDING` 정책, 등록된 서드파티 패킹 알고리즘(`ALGORITHM`), 또는 배치/페이지 패치(`EDIT`)로 쓰기 없이 적용 요청을 생성합니다. `turboism.atlas.apply`는 완전한 텍스처 아틀라스 레이아웃(선택적 `rotationDegrees`, `scale` 포함)을 적용하며 `turboism.transaction.execute` 내에서는 동기 실행(`transactionEligible: true`), 단독 호출 시 비동기 작업으로 동작합니다(`turboism.atlas.result`/`.cancel` 지원). `turboism.atlas.window`는 대화형 `add_page`, `delete_page`, `resize_page`도 지원합니다. 제한: 512개 이미지, 32페이지, 변당 8192픽셀, 총 외곽 정점 8192개, 240 KiB.
@@ -660,13 +685,9 @@ ArtMesh `mesh_form` 행은 `opacity`(유한 네이티브 저장값, 또는 해�
 
 `turboism.export.moc.plan`은 `documentId`/`modelId`, `operationId`, `["zip"]` 필터로 제한된 동일 세션 `WRITE` `grantId`, `writePolicy: "REPLACE_AUTHORIZED_FILE"`, 모든 네이티브 내보내기 설정 및 예산(`maxMocBytes` 64..67,108,864, `maxArchiveBytes` 1..134,217,728, `maxTotalPixels` 1..33,554,32)을 검증하고 불변 `executeRequest`를 발급합니다(5분 유효, 최대 16개 유지). `turboism.export.moc.execute`는 Cubism 5.0.00–5.3.05 전반에서 공식 MOC 내보내기와 Core 검사를 수행해 `model.moc3`, `textures/texture_NN.png`, 정규화 `model.model3.json`(선택적 `.cdi3.json`, `.physics3.json`, `.userdata3.json`, `.pose3.json`, `expressions/<name>.exp3.json`, `HitAreas` 포함) 및 `export-manifest.json` ZIP을 원자적으로 기록합니다.
 
-### 파라미터 구성 계획
+### 파라미터 구조 읽기
 
-`parameters.structure.read`는 유계 폴더(최대 128폴더, 512파라미터, 192 KiB), 실제 혼합 자식 순서, 정의, Combined 메타데이터 및 불투명 네이티브 파라미터 `guid`를 읽습니다. `parameters.structure.plan`은 최대 16개 순차 편집(`create_group`, `rename_group`, `remove_group`, `move_parameter`, `combine`, `uncombine`)을 미리 보며, `remove_group`은 하위 폴더·파라미터·리그 데이터를 모두 삭제하므로 `expectedGroupIds`와 `expectedParameterIds`를 정확히 명시해야 합니다. `parameters.structure.apply`는 단일 SDK 트랜잭션에서 적용하고 `parameters.structure.result`로 유지 결과를 조회합니다.
-
-### 새 원본/기본 메시 생성
-
-`authoring.meshes.triangulate`는 분리된 네이티브 삼각 분할을 미리 보고, `authoring.meshes.create_plan`은 1..8개 메시(메시당 4096정점/24576인덱스, 총 16384/65536, 768 KiB)를 계획하며, `authoring.meshes.create`는 단일 SDK 트랜잭션에서 일괄 생성 및 선택적 이미지 바인딩을 실행합니다(`create_result` 지원).
+`parameters.structure.read`는 유계 폴더(최대 128폴더, 512파라미터, 192 KiB), 실제 혼합 자식 순서, 정의, Combined 메타데이터 및 불투명 네이티브 파라미터 `guid`를 읽습니다.
 
 ### 탭 간 참조 모델링
 
@@ -677,13 +698,9 @@ ArtMesh `mesh_form` 행은 `opacity`(유한 네이티브 저장값, 또는 해�
 5. `documents.wait_ready`로 새 문서 준비를 확인한 뒤 `reference.analyze`, `reference.match_parts`, `reference.compare`로 분석합니다.
 6. `reference.transfer_parameters`(최대 128개), `reference.transfer_deformers`(디포머 1개), `reference.transfer_rigging`(최대 128개 명시적 1:1 매핑) 중 적합한 전송을 수행하고 검증 후 `documents.clear_reference`로 고정을 해제합니다.
 
-### 일반 파라미터 그리드 초기화, 에셋 소스/관계, 키폼 연속성 및 리그 지오메트리 전송
+### 승인된 CMO3 및 PSD 열기
 
-- **`authoring.bindings.initialize_plan` / `initialize` / `initialize_result`**: 0축 단일 셀 원본에 1~3개 일반 비반복·비결합 축(각 3..9개 고유 키, 최대 27 카르테시안 셀, 4096점, 32768샘플)을 값 기반 바인딩으로 초기화합니다.
-- **`turboism.assets.sources.read` / `turboism.assets.relations.read`**: PSD 열기나 픽셀 읽기 없이 타입화 텍스처 메타데이터와 레이어 관계를 페이징 조회합니다(5분 TTL, 최대 16항목/16 MiB).
-- **`turboism.validation.keyform_continuity`**: 1~3축 완전 카르테시안 그리드의 인접 3점 할선 기울기 변화(`maximumPositionSlopeChange`, `maximumAngleSlopeChange`, `maximumScaleSlopeChange`)를 검사하며 선택적 `proposedEdits`를 지원합니다.
-- **`turboism.rig.transfer_geometry.plan`**: 동일 종류의 두 객체 간 명시적 축/키 매핑과 정점 순열·가역 변위 행렬(`deltaTransform`) 또는 회전 `angleGain`/`RELATIVE_XOR` 정책으로 대상 전용 `keyforms.write` 요청을 생성합니다.
-- **승인된 CMO3 및 PSD 열기**: `documents.open({operationId, grantId, documentSnapshotId})`는 `["cmo3"]` 또는 `["psd"]` READ 권한으로 문서를 열고 `documents.read`로 재검색하도록 `EXECUTED`를 반환합니다.
+`documents.open({operationId, grantId, documentSnapshotId})`는 `["cmo3"]`, `["can3"]` 또는 `["psd"]` READ 권한으로 문서를 열고 `documents.read`로 재검색하도록 `EXECUTED`를 반환합니다.
 
 ### Server-Sent Events (SSE), 리소스 구독 및 작업 대기
 

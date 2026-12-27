@@ -1449,8 +1449,7 @@ final class PluginMarketWindow {
         nameLabel.setFont(nameLabel.getFont().deriveFont(Font.BOLD, 17f));
         titleRow.add(nameLabel, BorderLayout.CENTER);
 
-        final JPanel actions = new JPanel(new WrapFlowLayout(FlowLayout.LEFT, DETAIL_ACTIONS_HGAP, DETAIL_META_VGAP));
-        actions.setOpaque(false);
+        final JPanel actions = createWrapRowPanel(DETAIL_ACTIONS_HGAP, DETAIL_META_VGAP);
 
         final JButton installOrUpdateBtn = new JButton();
         installOrUpdateBtn.setName("market.action.primary");
@@ -1555,8 +1554,7 @@ final class PluginMarketWindow {
         titleRow.setMaximumSize(new Dimension(Integer.MAX_VALUE, titleRow.getPreferredSize().height));
 
         // Semantic Pills Row
-        final JPanel metaRow = new JPanel(new WrapFlowLayout(FlowLayout.LEFT, DETAIL_META_HGAP, DETAIL_META_VGAP));
-        metaRow.setOpaque(false);
+        final JPanel metaRow = createWrapRowPanel(DETAIL_META_HGAP, DETAIL_META_VGAP);
         final JLabel trustBadge = createPill(
                 plugin.isOfficial() ? i18n.text("market.official") : i18n.text("market.third-party"),
                 plugin.isOfficial() ? ShellThemeTokens.officialBadge(dark) : ShellThemeTokens.thirdPartyBadge(dark));
@@ -1750,8 +1748,7 @@ final class PluginMarketWindow {
                 BorderFactory.createMatteBorder(0, 0, 1, 0, ShellThemeTokens.borderColor(dark)),
                 BorderFactory.createEmptyBorder(8, 14, 8, 14)));
 
-        final JPanel header = new JPanel(new WrapFlowLayout(FlowLayout.LEFT, DETAIL_META_HGAP, 2));
-        header.setOpaque(false);
+        final JPanel header = createWrapRowPanel(DETAIL_META_HGAP, 2);
         header.setAlignmentX(Component.LEFT_ALIGNMENT);
 
         final String titleText = perms.isEmpty()
@@ -2202,25 +2199,42 @@ final class PluginMarketWindow {
     }
 
     /**
-     * Builds the like pill shown next to the download counter: a filled heart when this plugin is
+     * Creates a transparent wrapping row panel capped vertically to its wrapped preferred height so
+     * {@link BoxLayout} parents never stretch it into a blank row.
+     */
+    private static JPanel createWrapRowPanel(final int hgap, final int vgap) {
+        final JPanel panel = new JPanel(new WrapFlowLayout(FlowLayout.LEFT, hgap, vgap)) {
+            @Override
+            public Dimension getMaximumSize() {
+                final Dimension preferred = getPreferredSize();
+                return new Dimension(Integer.MAX_VALUE, preferred.height);
+            }
+        };
+        panel.setOpaque(false);
+        return panel;
+    }
+
+    /**
+     * Builds the borderless like toggle shown next to the download counter: a filled heart when
      * liked, an outline heart otherwise, followed by the shared like count.
      */
     private JButton createLikeButton(final CatalogPlugin plugin, final MetricCounts counts, final boolean dark) {
         final boolean isLiked = likedPluginIds.contains(plugin.id());
-        final ShellThemeTokens.BadgeColors colors =
-                isLiked ? ShellThemeTokens.likeActiveBadge(dark) : ShellThemeTokens.neutralBadge(dark);
+        final Color foreground =
+                isLiked ? ShellThemeTokens.likeActiveBadge(dark).foreground() : ShellThemeTokens.mutedForeground(dark);
 
         final JButton button = new JButton(PluginMetricsClient.formatCompactCount(counts.likes()));
         button.setIcon(new HeartIcon(LIKE_ICON_SIZE, isLiked));
         button.setIconTextGap(4);
         button.setFont(button.getFont().deriveFont(Font.BOLD, 11f));
-        button.setForeground(colors.foreground());
-        button.setBackground(colors.background());
-        button.setOpaque(true);
+        button.setForeground(foreground);
+        button.setBorderPainted(false);
+        button.setContentAreaFilled(false);
+        button.setFocusPainted(false);
+        button.setOpaque(false);
         button.setFocusable(false);
         button.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
-        button.setBorder(BorderFactory.createCompoundBorder(
-                BorderFactory.createLineBorder(colors.border(), 1), BorderFactory.createEmptyBorder(1, 6, 1, 7)));
+        button.setBorder(BorderFactory.createEmptyBorder(2, 4, 2, 4));
         button.setEnabled(!togglingLikes.contains(plugin.id()));
         button.addActionListener(e -> togglePluginLike(plugin));
         return button;
