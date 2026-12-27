@@ -759,6 +759,46 @@ function Write-CubismInstallerImportReport {
 }
 
 
+function Get-CubismInstalledTurboismInfo {
+    param([object]$Candidate)
+    $none = [pscustomobject]@{ Installed = $false; Home = ''; Version = '' }
+    if ($null -eq $Candidate) { return $none }
+    foreach ($batPath in @($Candidate.OfficialBat, $Candidate.D3DBat)) {
+        if ([string]::IsNullOrWhiteSpace($batPath) -or -not (Test-CubismNormalFile $batPath)) { continue }
+        try {
+            $item = Get-Item -LiteralPath $batPath -ErrorAction Stop
+            if ($item.Length -le 0 -or $item.Length -gt 262144) { continue }
+            $content = [System.IO.File]::ReadAllText($batPath, [System.Text.Encoding]::Default)
+        }
+        catch {
+            continue
+        }
+        $homeMatch = [regex]::Match($content, '\Arem TURBOISM MANAGED BEGIN\r?\nset "TURBOISM_HOME=(?<home>[^"\r\n]+)"\r?\n')
+        if (-not $homeMatch.Success) { continue }
+        $boundHome = $homeMatch.Groups['home'].Value.Trim()
+        $version = ''
+        if (-not [string]::IsNullOrWhiteSpace($boundHome) -and $boundHome -notmatch '[\r\n"%]') {
+            $buildFile = Join-Path $boundHome 'installed-build.json'
+            if (Test-CubismNormalFile $buildFile) {
+                try {
+                    $buildItem = Get-Item -LiteralPath $buildFile -ErrorAction Stop
+                    if ($buildItem.Length -gt 0 -and $buildItem.Length -le 65536) {
+                        $buildDoc = [System.IO.File]::ReadAllText($buildFile, [System.Text.Encoding]::UTF8) | ConvertFrom-Json -ErrorAction Stop
+                        if ($null -ne $buildDoc -and $buildDoc.PSObject.Properties['version'] -and
+                            $buildDoc.version -is [string] -and $buildDoc.version -match '^[0-9A-Za-z._+-]{1,64}$') {
+                            $version = $buildDoc.version
+                        }
+                    }
+                }
+                catch {
+                }
+            }
+        }
+        return [pscustomobject]@{ Installed = $true; Home = $boundHome; Version = $version }
+    }
+    return $none
+}
+
 function Write-CubismInstallerDiscoveryReport {
     param(
         [string]$TurboismHome,
@@ -806,27 +846,34 @@ function Write-CubismInstallerDiscoveryReport {
             $other = $candidates.Count - $supported + $ExtraDisplayRecords.Count
             $language = [System.Threading.Thread]::CurrentThread.CurrentUICulture.TwoLetterISOLanguageName
             $labels = switch ($language) {
-                "zh" { @{ Supported = "支持"; Compatible = "兼容"; Detected = "已识别"; Unsupported = "不支持"; Invalid = "无效" } }
-                "ja" { @{ Supported = "対応"; Compatible = "互換"; Detected = "検出"; Unsupported = "未対応"; Invalid = "不正" } }
-                "ko" { @{ Supported = "지원"; Compatible = "호환"; Detected = "감지됨"; Unsupported = "미지원"; Invalid = "유효하지 않음" } }
-                default { @{ Supported = "Supported"; Compatible = "Compatible"; Detected = "Detected"; Unsupported = "Unsupported"; Invalid = "Invalid" } }
+                "zh" { @{ Installed = "已安装"; NotInstalled = "未安装"; Unsupported = "不支持" } }
+                "ja" { @{ Installed = "導入済み"; NotInstalled = "未導入"; Unsupported = "未対応" } }
+                "ko" { @{ Installed = "설치됨"; NotInstalled = "미설치"; Unsupported = "미지원" } }
+                default { @{ Installed = "Installed"; NotInstalled = "Not installed"; Unsupported = "Unsupported" } }
             }
             $lines = [System.Collections.Generic.List[string]]::new()
             [void]$lines.Add("TURBOISM_CUBISM_SCAN_V1")
             [void]$lines.Add("RESULT|OK|$supported|$other")
             [void]$lines.Add("SNAPSHOT|$snapshotSha256")
-            foreach ($candidate in $candidates) {
-                if ($candidate.Status -eq "Ready") {
-                    $label = "$($labels.Supported) $($candidate.Version)"
+            $orderedCandidates = @($candidates | Where-Object { $_.Selectable }) + @($candidates | Where-Object { -not $_.Selectable })
+            foreach ($candidate in $orderedCandidates) {
+                if ($candidate.Selectable) {
+                    $turboismInfo = Get-CubismInstalledTurboismInfo -Candidate $candidate
+                    if ($turboismInfo.Installed) {
+                        if (-not [string]::IsNullOrWhiteSpace($turboismInfo.Version)) {
+                            $label = "$($labels.Installed) | Turboism $($turboismInfo.Version)"
+                        }
+                        else {
+                            $label = "$($labels.Installed) | Turboism"
+                        }
+                    }
+                    else {
+                        $label = $labels.NotInstalled
+                    }
                 }
-                elseif ($candidate.Status -eq "Compatible") {
-                    $label = "$($labels.Compatible) $($candidate.Version)"
+                else {
+                    $label = $labels.Unsupported
                 }
-                elseif ($candidate.Status -eq "Declared") {
-                    $label = "$($labels.Detected) $($candidate.Version)"
-                }
-                elseif ($candidate.Status -eq "Unsupported") { $label = $labels.Unsupported }
-                else { $label = $labels.Invalid }
                 $root = ConvertTo-CubismDiscoveryField $candidate.CanonicalRoot -MaximumLength 520
                 [void]$lines.Add("DISPLAY|[$label] $root")
             }
@@ -874,6 +921,40 @@ function Merge-CubismSelection {
     foreach ($candidate in @($Candidates)) {
         if ($saved.ContainsKey($candidate.Key)) { $candidate.Selected = $saved[$candidate.Key] }
         else { $candidate.Selected = [bool]$candidate.Selectable }
+    }
+    return @($Candidates)
+}
+
+function Read-CubismInstallerSelectedIndices {
+    param([string]$Path)
+    if (-not (Test-CubismNormalFile $Path)) {
+        throw "installer Cubism selection file is missing: $Path"
+    }
+    $indices = [System.Collections.Generic.HashSet[int]]::new()
+    foreach ($rawLine in [System.IO.File]::ReadAllLines($Path)) {
+        $trimmed = $rawLine.Trim()
+        if ([string]::IsNullOrEmpty($trimmed)) { continue }
+        if ($trimmed -notmatch '^[0-9]+$') {
+            throw "installer Cubism selection file contains an invalid index: $trimmed"
+        }
+        [void]$indices.Add([int]$trimmed)
+    }
+    return ,$indices
+}
+
+function Set-CubismInstallerSelectedIndices {
+    param(
+        [object[]]$Candidates = @(),
+        [string]$SelectionFilePath
+    )
+    $selectedIndices = Read-CubismInstallerSelectedIndices -Path $SelectionFilePath
+    for ($index = 0; $index -lt $Candidates.Count; $index++) {
+        if ($Candidates[$index].Selectable) {
+            $Candidates[$index].Selected = $selectedIndices.Contains($index)
+        }
+        else {
+            $Candidates[$index].Selected = $false
+        }
     }
     return @($Candidates)
 }
@@ -2040,6 +2121,45 @@ function Get-CubismBatIssueHint {
     }
 }
 
+function Test-CubismBatFileAlreadyCurrent {
+    param(
+        [string]$TurboismHome,
+        [string]$Path,
+        [string]$D3DPath,
+        [object]$ExistingRecord = $null
+    )
+    try {
+        if ([string]::IsNullOrWhiteSpace($Path)) { return $true }
+        $bat = [System.IO.Path]::GetFullPath($Path)
+        $backup = $bat + ".turboism-original.bak"
+        if (-not (Test-CubismNormalFile $bat) -or -not (Test-CubismNormalFile $backup)) { return $false }
+        $variant = if ($Path -ieq $D3DPath) { "d3d" } else { "normal" }
+        $currentHash = Get-CubismSha256 $bat
+        $backupHash = Get-CubismSha256 $backup
+        if ($null -ne $ExistingRecord) {
+            if ($backupHash -ine $ExistingRecord.OriginalSha256 -or $currentHash -ine $ExistingRecord.ManagedSha256) {
+                return $false
+            }
+            $originalText = [System.IO.File]::ReadAllText($backup, [System.Text.Encoding]::Default)
+        }
+        else {
+            $text = [System.IO.File]::ReadAllText($bat, [System.Text.Encoding]::Default)
+            $parts = Get-CubismManagedBatParts -Text $text -TurboismHome $TurboismHome -Variant $variant
+            if ($parts.Kind -ne "managed") { return $false }
+            $originalText = $parts.Body
+            Test-CubismBatOriginalText -Text $originalText -Path $bat
+            $backupText = [System.IO.File]::ReadAllText($backup, [System.Text.Encoding]::Default)
+            if ($backupText -cne $originalText) { return $false }
+        }
+        $managedText = Get-CubismBatIntegrationText -OriginalText $originalText -TurboismHome $TurboismHome -Variant $variant
+        $expectedHash = Get-CubismBytesSha256 ([System.Text.Encoding]::Default.GetBytes($managedText))
+        return ($expectedHash -ieq $currentHash)
+    }
+    catch {
+        return $false
+    }
+}
+
 function Invoke-CubismBatFileIntegration {
     param(
         [string]$TurboismHome,
@@ -2158,15 +2278,14 @@ function Invoke-CubismBatFileIntegration {
     }
     $originalHash = Get-CubismSha256 $backup
     $managedText = Get-CubismBatIntegrationText -OriginalText $originalText -TurboismHome $TurboismHome -Variant $variant
+    $expectedHash = Get-CubismBytesSha256 ([System.Text.Encoding]::Default.GetBytes($managedText))
+    # Skip temporary file creation and replacement when the BAT already matches the exact managed bytes.
+    if ($expectedHash -ieq $currentHash -or ($null -ne $record -and $expectedHash -ieq $record.ManagedSha256)) {
+        return [pscustomobject]@{ Path = $bat; BackupPath = $backup; OriginalSha256 = $originalHash; ManagedSha256 = $currentHash }
+    }
     $temporary = $bat + ".$PID.$([guid]::NewGuid().ToString('N')).tmp"
     try {
         [System.IO.File]::WriteAllText($temporary, $managedText, [System.Text.Encoding]::Default)
-        $temporaryHash = Get-CubismSha256 $temporary
-        # An unchanged managed BAT and an already correct file need no write.
-        if ($temporaryHash -ieq $currentHash -or ($null -ne $record -and $temporaryHash -eq $record.ManagedSha256)) {
-            Remove-Item -LiteralPath $temporary -Force
-            return [pscustomobject]@{ Path = $bat; BackupPath = $backup; OriginalSha256 = $originalHash; ManagedSha256 = $currentHash }
-        }
         Invoke-CubismAtomicFileReplace -Source $temporary -Destination $bat
     }
     finally { if (Test-Path -LiteralPath $temporary -PathType Leaf) { Remove-Item -LiteralPath $temporary -Force -ErrorAction SilentlyContinue } }
@@ -3636,6 +3755,25 @@ function Find-TurboismLockedConfigPath {
     return ""
 }
 
+function Invoke-TurboismNativeBestEffort {
+    param(
+        [string]$FilePath,
+        [string[]]$ArgumentList = @()
+    )
+    # Prevent Windows PowerShell 5.1 from converting native stderr into a terminating error.
+    $previousErrorActionPreference = $ErrorActionPreference
+    $ErrorActionPreference = 'Continue'
+    try {
+        & $FilePath @ArgumentList 2>&1 | Out-Null
+    }
+    catch {
+    }
+    finally {
+        $ErrorActionPreference = $previousErrorActionPreference
+        $global:LASTEXITCODE = 0
+    }
+}
+
 function Repair-TurboismConfigDirectoryPermissions {
     param(
         [string]$TurboismHome,
@@ -3670,14 +3808,14 @@ function Repair-TurboismConfigDirectoryPermissions {
 
     $grantArg = "*${userSid}:(OI)(CI)F"
     if (Test-TurboismProcessElevated) {
-        & takeown.exe /F $configDir /R /D Y 2>&1 | Out-Null
-        & icacls.exe $configDir /reset /T /C 2>&1 | Out-Null
-        & icacls.exe $configDir /grant $grantArg /T /C 2>&1 | Out-Null
+        Invoke-TurboismNativeBestEffort -FilePath 'takeown.exe' -ArgumentList @('/F', $configDir, '/R', '/D', 'Y')
+        Invoke-TurboismNativeBestEffort -FilePath 'icacls.exe' -ArgumentList @($configDir, '/reset', '/T', '/C')
+        Invoke-TurboismNativeBestEffort -FilePath 'icacls.exe' -ArgumentList @($configDir, '/grant', $grantArg, '/T', '/C')
     }
     else {
         # Owner-owned files with stripped DACLs can be repaired without UAC.
-        & icacls.exe $configDir /reset /T /C 2>&1 | Out-Null
-        & icacls.exe $configDir /grant $grantArg /T /C 2>&1 | Out-Null
+        Invoke-TurboismNativeBestEffort -FilePath 'icacls.exe' -ArgumentList @($configDir, '/reset', '/T', '/C')
+        Invoke-TurboismNativeBestEffort -FilePath 'icacls.exe' -ArgumentList @($configDir, '/grant', $grantArg, '/T', '/C')
     }
 
     $remaining = Find-TurboismLockedConfigPath -ConfigDir $configDir

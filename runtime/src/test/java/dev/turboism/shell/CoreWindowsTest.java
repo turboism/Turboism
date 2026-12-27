@@ -34,6 +34,7 @@ class CoreWindowsTest {
                 case "about.eula" -> "EULA";
                 case "about.license" -> "License";
                 case "about.support-me" -> "Support Me";
+                case "about.discord" -> "Discord";
                 case "about.tagline" -> "For you, a bouquet";
                 case "common.turboism" -> "Turboism";
                 default -> key;
@@ -42,6 +43,9 @@ class CoreWindowsTest {
 
         @Override
         public String format(final String key, final Object... arguments) {
+            if ("about.qq-group".equals(key)) {
+                return "QQ Group: " + arguments[0];
+            }
             return "Version " + arguments[0];
         }
 
@@ -420,6 +424,10 @@ class CoreWindowsTest {
         assertTrue(html.contains("href=\"https://github.com/turboism/Turboism/blob/main/EULA.md\">EULA</a>"));
         assertTrue(html.indexOf(">License</a>") < html.indexOf(">EULA</a>"));
         assertTrue(html.contains(">EULA</a> / <a href=\"https://turboism.dev/sponsor\">Support Me</a>"));
+        assertTrue(
+                html.contains(
+                        "<div class=\"community\"><a href=\"https://discord.gg/bect4anknH\">Discord</a> / QQ Group: 726739398</div>"));
+        assertTrue(html.indexOf("Support Me</a>") < html.indexOf("Discord</a>"));
         assertFalse(html.contains(">Website</a>"));
         assertTrue(html.contains("</a> / <a href="));
         assertTrue(html.contains("text-align:center"));
@@ -440,9 +448,11 @@ class CoreWindowsTest {
 
         assertTrue(lightHtml.contains("background:#ffffff;color:#1f2937;"));
         assertTrue(lightHtml.contains(".links a{color:#155dfc;}"));
+        assertTrue(lightHtml.contains(".community a{color:#155dfc;}"));
 
         assertTrue(darkHtml.contains("background:#202020;color:#e5e2e1;"));
         assertTrue(darkHtml.contains(".links a{color:#8ab4f8;}"));
+        assertTrue(darkHtml.contains(".community a{color:#8ab4f8;}"));
         assertFalse(darkHtml.contains("background:#ffffff;"));
 
         assertEquals(
@@ -458,6 +468,7 @@ class CoreWindowsTest {
         assertTrue(ShellWindowHost.httpLinkAllowed(InfoWindows.ABOUT_LICENSE));
         assertTrue(ShellWindowHost.httpLinkAllowed(InfoWindows.ABOUT_THANKS));
         assertTrue(ShellWindowHost.httpLinkAllowed(InfoWindows.ABOUT_EULA));
+        assertTrue(ShellWindowHost.httpLinkAllowed(InfoWindows.ABOUT_DISCORD));
         assertFalse(ShellWindowHost.httpLinkAllowed("file:///tmp/turboism"));
         assertFalse(ShellWindowHost.httpLinkAllowed("javascript:alert(1)"));
         assertFalse(ShellWindowHost.httpLinkAllowed("not a uri"));

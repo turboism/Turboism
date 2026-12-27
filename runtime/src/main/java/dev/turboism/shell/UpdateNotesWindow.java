@@ -101,14 +101,15 @@ final class UpdateNotesWindow {
         if (parsed.sections().isEmpty()) {
             final String fallbackIntro =
                     upgradeIntro.isBlank() ? i18n.text("update-notes.fallback.intro") : upgradeIntro;
-            return List.of(TurboismCardPageView.markdown(
+            final TurboismCardPageView fallbackPage = TurboismCardPageView.markdown(
                     defaultHeading,
                     fallbackIntro,
                     List.of(i18n.text("update-notes.fallback.detail")),
                     List.of(),
                     links,
                     linkOpener,
-                    authorSupport));
+                    authorSupport);
+            return List.of(FramelessCardWindow.appendCommunitySection(fallbackPage, i18n));
         }
         final List<TurboismCardPageView> views =
                 new ArrayList<>(parsed.sections().size());
@@ -116,14 +117,15 @@ final class UpdateNotesWindow {
             final Section section = parsed.sections().get(index);
             final String pageIntro = index == 0 ? upgradeIntro : "";
             final boolean lastPage = index == parsed.sections().size() - 1;
-            views.add(TurboismCardPageView.markdown(
+            final TurboismCardPageView pageView = TurboismCardPageView.markdown(
                     section.heading(),
                     pageIntro,
                     section.paragraphs(),
                     section.bullets(),
                     lastPage ? links : List.of(),
                     linkOpener,
-                    lastPage ? authorSupport : null));
+                    lastPage ? authorSupport : null);
+            views.add(lastPage ? FramelessCardWindow.appendCommunitySection(pageView, i18n) : pageView);
         }
         return List.copyOf(views);
     }

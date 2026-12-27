@@ -1021,8 +1021,39 @@ class PluginCatalogDownloadTest {
                 IOException.class, () -> missingClient.fetchCatalogReadme(12L, "../escape", "1.0.0", Locale.ENGLISH));
     }
 
+    @Test
+    void fetchCatalogReadmeRejectsHtmlFallbackPagesAndContinuesToNextVariant() throws Exception {
+        final PluginCatalogClient fallbackToEnglish = client(uri -> {
+            if (uri.getPath().endsWith("/README_zh.md")) {
+                return statusResponse(
+                        uri,
+                        200,
+                        "<!DOCTYPE html><html><body><script>self.__next_f.push([])</script></body></html>",
+                        "text/html; charset=utf-8");
+            }
+            if (uri.getPath().endsWith("/README.md")) {
+                return statusResponse(uri, 200, "# Real Markdown", "text/markdown; charset=utf-8");
+            }
+            return statusResponse(uri, 404, "");
+        });
+        assertEquals(
+                Optional.of("# Real Markdown"),
+                fallbackToEnglish.fetchCatalogReadme(12L, "dev.turboism.sample", "1.2.7", Locale.SIMPLIFIED_CHINESE));
+
+        final PluginCatalogClient allHtmlClient = client(uri ->
+                statusResponse(uri, 200, "<!doctype html><html><body>Next.js 404 shell</body></html>", "text/html"));
+        assertTrue(allHtmlClient
+                .fetchCatalogReadme(12L, "dev.turboism.sample", "1.2.7", Locale.SIMPLIFIED_CHINESE)
+                .isEmpty());
+    }
+
     private static HttpURLConnection statusResponse(final URI uri, final int status, final String body)
             throws IOException {
+        return statusResponse(uri, status, body, null);
+    }
+
+    private static HttpURLConnection statusResponse(
+            final URI uri, final int status, final String body, final String contentType) throws IOException {
         final byte[] bytes = body.getBytes(java.nio.charset.StandardCharsets.UTF_8);
         return new HttpURLConnection(uri.toURL()) {
             @Override
@@ -1039,6 +1070,11 @@ class PluginCatalogDownloadTest {
             @Override
             public int getResponseCode() {
                 return status;
+            }
+
+            @Override
+            public String getContentType() {
+                return contentType;
             }
 
             @Override
