@@ -235,6 +235,7 @@ history.property.locked-in-hierarchy
 history.property.loop-motion-edit-assist
 history.property.marker
 history.property.max-value
+history.property.memo
 history.property.mesh-geometry
 history.property.mesh-topology
 history.property.min-value
