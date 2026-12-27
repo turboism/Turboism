@@ -70,7 +70,9 @@ confirm.checkpoint-rollback.message
 confirm.checkpoint-rollback.title
 confirm.custom-command.cancel
 confirm.custom-command.confirm
+confirm.custom-command.intro
 confirm.custom-command.message
+confirm.custom-command.question
 confirm.custom-command.title
 guide.nav.finish
 guide.nav.next

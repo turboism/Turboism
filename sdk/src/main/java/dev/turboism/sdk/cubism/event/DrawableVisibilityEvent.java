@@ -20,6 +20,7 @@ public sealed interface DrawableVisibilityEvent extends TurboismEvent
     Drawable drawable();
 
     /** Synchronous state published before the host visibility write. */
+    @TurboismEvent.Delivery(TurboismEvent.DeliveryMode.SYNCHRONOUS_INTERCEPT)
     final class Before implements DrawableVisibilityEvent, CancellableEvent {
         private final Drawable drawable;
         private final boolean requestedVisible;
@@ -173,6 +174,7 @@ public sealed interface DrawableVisibilityEvent extends TurboismEvent
      * @param oldVisible the old visible
      * @param newVisible the new visible
      */
+    @TurboismEvent.Delivery(TurboismEvent.DeliveryMode.ASYNC)
     record On(Drawable drawable, boolean oldVisible, boolean newVisible) implements DrawableVisibilityEvent {
         /**
          * Creates a new {@code On} instance.
@@ -192,6 +194,7 @@ public sealed interface DrawableVisibilityEvent extends TurboismEvent
      * @param drawable the drawable
      * @param finalVisible the final visible
      */
+    @TurboismEvent.Delivery(TurboismEvent.DeliveryMode.ASYNC)
     record After(Drawable drawable, boolean finalVisible) implements DrawableVisibilityEvent {
         /**
          * Creates a new {@code After} instance.

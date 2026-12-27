@@ -53,6 +53,7 @@ public sealed interface ProjectDocumentLifecycleEvent extends TurboismEvent
      * @param documentId the document identity, empty when only the file name is known
      * @param kind the document kind, empty when the host has not classified it yet
      */
+    @TurboismEvent.Delivery(TurboismEvent.DeliveryMode.SYNCHRONOUS_OBSERVATION)
     record Before(Operation operation, Optional<String> documentId, Optional<DocumentKind> kind)
             implements ProjectDocumentLifecycleEvent {
         /**
@@ -76,6 +77,7 @@ public sealed interface ProjectDocumentLifecycleEvent extends TurboismEvent
      * @param documentId the document identity, empty when only the file name is known
      * @param kind the document kind, empty when the host has not classified it
      */
+    @TurboismEvent.Delivery(TurboismEvent.DeliveryMode.ASYNC)
     record On(Operation operation, Optional<String> documentId, Optional<DocumentKind> kind)
             implements ProjectDocumentLifecycleEvent {
         /**
@@ -100,6 +102,7 @@ public sealed interface ProjectDocumentLifecycleEvent extends TurboismEvent
      * @param documentId the document identity, empty when only the file name is known
      * @param kind the document kind, empty when the host has not classified it
      */
+    @TurboismEvent.Delivery(TurboismEvent.DeliveryMode.ASYNC)
     record After(Operation operation, boolean succeeded, Optional<String> documentId, Optional<DocumentKind> kind)
             implements ProjectDocumentLifecycleEvent {
         /**

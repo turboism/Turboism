@@ -36,26 +36,44 @@ import dev.turboism.sdk.task.TaskOutcomeStatus;
 import dev.turboism.sdk.task.TaskSubmission;
 import dev.turboism.sdk.task.TaskSubmissionStatus;
 import dev.turboism.sdk.ui.UiScheduler;
+import dev.turboism.sdk.ui.window.TurboismThemeTokens;
+import java.awt.Color;
 import java.awt.Component;
 import java.awt.Container;
 import java.awt.Graphics2D;
 import java.awt.GraphicsEnvironment;
 import java.awt.image.BufferedImage;
+import java.beans.PropertyChangeEvent;
+import java.beans.PropertyChangeListener;
 import java.io.File;
+import java.io.InputStream;
+import java.io.InputStreamReader;
 import java.lang.reflect.InvocationHandler;
 import java.lang.reflect.Proxy;
+import java.nio.charset.StandardCharsets;
+import java.text.MessageFormat;
 import java.time.Duration;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
+import java.util.Locale;
 import java.util.Optional;
+import java.util.Properties;
+import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
 import javax.imageio.ImageIO;
 import javax.swing.JButton;
+import javax.swing.JComboBox;
 import javax.swing.JFrame;
+import javax.swing.JLabel;
+import javax.swing.JScrollPane;
 import javax.swing.JTable;
+import javax.swing.JTextArea;
+import javax.swing.SwingConstants;
 import javax.swing.SwingUtilities;
+import javax.swing.UIManager;
 import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.Test;
 
@@ -95,24 +113,10 @@ class ExportPreflightUiTest {
             assertEquals(1, located.size());
             assertEquals("ArtMesh_Hair_Front", located.get(0).objectId());
 
-            // Capture screenshot for visual verification.
-            final int width = frame.getContentPane().getWidth();
-            final int height = frame.getContentPane().getHeight();
-            final BufferedImage image = new BufferedImage(width, height, BufferedImage.TYPE_INT_ARGB);
-            final Graphics2D g2d = image.createGraphics();
-            try {
-                frame.getContentPane().paintAll(g2d);
-            } finally {
-                g2d.dispose();
-            }
-            try {
-                ImageIO.write(image, "png", new File("/tmp/export-preflight-panel.png"));
-            } catch (Exception ex) {
-                throw new RuntimeException(ex);
-            }
+            captureFrame(frame, "/tmp/export-preflight-panel.png");
 
-            // Test stage pill filtering: click "physics3" pill -> 1 row.
-            final JButton physicsPill = findButtonStartingWith(frame.getContentPane(), "physics3 :");
+            // Test stage pill filtering: click "Physics:" pill -> 1 row.
+            final JButton physicsPill = findButtonStartingWith(frame.getContentPane(), "Physics:");
             assertNotNull(physicsPill);
             physicsPill.doClick();
             assertEquals(1, table.getRowCount());
@@ -125,6 +129,230 @@ class ExportPreflightUiTest {
 
         assertTrue(closed.get());
         assertTrue(new File("/tmp/export-preflight-panel.png").length() > 0);
+    }
+
+    @Test
+    void windowAdaptsToLightAndDarkThemesDynamicallyAndCleansUpListenerOnDispose() throws Exception {
+        Assumptions.assumeFalse(GraphicsEnvironment.isHeadless(), "Requires non-headless display (Xvfb)");
+
+        final Object previousPanelBg = UIManager.get("Panel.background");
+        try {
+            SwingUtilities.invokeAndWait(() -> {
+                UIManager.put("Panel.background", new Color(0xF5F5F5));
+                assertFalse(TurboismThemeTokens.isDark());
+
+                final Set<PropertyChangeListener> listenersBefore =
+                        Set.copyOf(Arrays.asList(UIManager.getPropertyChangeListeners()));
+                final ExportPreflightWindow window = ExportPreflightWindow.createOrNull(
+                        bundleLocalization("messages_zh_Hans.properties", Locale.SIMPLIFIED_CHINESE),
+                        options -> {},
+                        () -> {},
+                        issue -> {},
+                        () -> {});
+                assertNotNull(window);
+
+                final List<PropertyChangeListener> addedListeners = Arrays.stream(
+                                UIManager.getPropertyChangeListeners())
+                        .filter(l -> !listenersBefore.contains(l))
+                        .toList();
+                assertEquals(1, addedListeners.size(), "Window must register exactly one UIManager listener");
+
+                final JFrame frame = window.frame();
+                frame.setSize(1040, 700);
+                frame.doLayout();
+                frame.setVisible(true);
+                window.applyReport(sampleReport());
+
+                final JTable table = findFirst(frame.getContentPane(), JTable.class);
+                final JTextArea detailArea = findFirst(frame.getContentPane(), JTextArea.class);
+                assertNotNull(table);
+                assertNotNull(detailArea);
+
+                // Verify light theme tokens.
+                assertEquals(
+                        TurboismThemeTokens.surfaceBackground(false),
+                        frame.getContentPane().getBackground());
+                assertEquals(TurboismThemeTokens.cardBackground(false), table.getBackground());
+                assertEquals(
+                        TurboismThemeTokens.cardSubtleBackground(false),
+                        table.getTableHeader().getBackground());
+                assertEquals(TurboismThemeTokens.textPrimary(false), table.getForeground());
+                assertEquals(TurboismThemeTokens.inputBackground(false), detailArea.getBackground());
+                assertEquals(TurboismThemeTokens.textPrimary(false), detailArea.getForeground());
+
+                final JButton moc3Pill = findButtonStartingWith(frame.getContentPane(), "MOC3 结构");
+                assertNotNull(moc3Pill);
+                assertEquals(TurboismThemeTokens.errorBanner(false).background(), moc3Pill.getBackground());
+                assertEquals(TurboismThemeTokens.errorBanner(false).foreground(), moc3Pill.getForeground());
+
+                captureFrame(frame, "/tmp/export-preflight-light.png");
+
+                // Switch to dark theme and fire lookAndFeel property change event without recreating window.
+                UIManager.put("Panel.background", new Color(0x202020));
+                assertTrue(TurboismThemeTokens.isDark());
+                addedListeners
+                        .get(0)
+                        .propertyChange(new PropertyChangeEvent(UIManager.class, "lookAndFeel", "light", "dark"));
+
+                // Verify dark theme tokens applied dynamically.
+                assertEquals(
+                        TurboismThemeTokens.surfaceBackground(true),
+                        frame.getContentPane().getBackground());
+                assertEquals(TurboismThemeTokens.cardBackground(true), table.getBackground());
+                assertEquals(
+                        TurboismThemeTokens.cardSubtleBackground(true),
+                        table.getTableHeader().getBackground());
+                assertEquals(TurboismThemeTokens.textPrimary(true), table.getForeground());
+                assertEquals(TurboismThemeTokens.inputBackground(true), detailArea.getBackground());
+                assertEquals(TurboismThemeTokens.textPrimary(true), detailArea.getForeground());
+                assertEquals(TurboismThemeTokens.errorBanner(true).background(), moc3Pill.getBackground());
+                assertEquals(TurboismThemeTokens.errorBanner(true).foreground(), moc3Pill.getForeground());
+
+                captureFrame(frame, "/tmp/export-preflight-dark.png");
+
+                // Dispose and confirm listener is removed cleanly.
+                window.dispose();
+                final boolean stillRegistered =
+                        Arrays.stream(UIManager.getPropertyChangeListeners()).anyMatch(l -> l == addedListeners.get(0));
+                assertFalse(stillRegistered, "UIManager listener must be removed after dispose()");
+            });
+            SwingUtilities.invokeAndWait(() -> {});
+        } finally {
+            UIManager.put("Panel.background", previousPanelBg);
+        }
+        assertTrue(new File("/tmp/export-preflight-light.png").length() > 0);
+        assertTrue(new File("/tmp/export-preflight-dark.png").length() > 0);
+    }
+
+    @Test
+    void windowLocalizesZhHansUiRendersSeverityCellsHandlesEmptyStatesAndShowsDisabledLocateTooltip() throws Exception {
+        Assumptions.assumeFalse(GraphicsEnvironment.isHeadless(), "Requires non-headless display (Xvfb)");
+
+        final PluginLocalization zhHans = bundleLocalization("messages_zh_Hans.properties", Locale.SIMPLIFIED_CHINESE);
+
+        SwingUtilities.invokeAndWait(() -> {
+            final ExportPreflightWindow window =
+                    ExportPreflightWindow.createOrNull(zhHans, options -> {}, () -> {}, issue -> {}, () -> {});
+            assertNotNull(window);
+
+            final JFrame frame = window.frame();
+            frame.setSize(1040, 700);
+            frame.doLayout();
+            frame.setVisible(true);
+
+            final JTable table = findFirst(frame.getContentPane(), JTable.class);
+            final JTextArea detailArea = findFirst(frame.getContentPane(), JTextArea.class);
+            final JButton locateButton = findButton(frame.getContentPane(), "在模型中定位");
+            final JButton resetButton = findButton(frame.getContentPane(), "显示全部阶段");
+            assertNotNull(table);
+            assertNotNull(detailArea);
+            assertNotNull(locateButton);
+            assertNotNull(resetButton);
+
+            // Initial idle state shows empty card and disabled locate tooltip.
+            final JScrollPane tableScroll = (JScrollPane) table.getParent().getParent();
+            assertFalse(tableScroll.isVisible(), "Idle state should show empty state card instead of table");
+            assertFalse(resetButton.isVisible());
+            assertFalse(locateButton.isEnabled());
+            assertNotNull(locateButton.getToolTipText());
+            assertFalse(locateButton.getToolTipText().isBlank());
+
+            // Apply sample report with errors & warnings.
+            window.applyReport(sampleReport());
+            assertTrue(tableScroll.isVisible(), "Non-empty report should show issues table");
+
+            // Check summary bar has no raw enum name or English template.
+            final List<JLabel> labels = findAll(frame.getContentPane(), JLabel.class);
+            final String summaryText = labels.stream()
+                    .map(JLabel::getText)
+                    .filter(t -> t != null && t.contains("snapshot-v42"))
+                    .findFirst()
+                    .orElseThrow();
+            assertTrue(summaryText.contains("目标版本：Cubism 5.0"), "Expected localized format: " + summaryText);
+            assertTrue(summaryText.contains("错误：2"), "Expected localized error count: " + summaryText);
+            assertTrue(summaryText.contains("警告：2"), "Expected localized warning count: " + summaryText);
+            assertFalse(summaryText.contains("V5_00_00"));
+            assertFalse(summaryText.contains("Target:"));
+
+            // Check stage filter combo uses localized stage names.
+            @SuppressWarnings("rawtypes")
+            final List<JComboBox> combos = findAll(frame.getContentPane(), JComboBox.class);
+            final JComboBox<?> stageCombo = combos.get(1);
+            assertEquals("全部阶段", String.valueOf(stageCombo.getItemAt(0)));
+            assertEquals("MOC3 结构", String.valueOf(stageCombo.getItemAt(1)));
+            assertEquals("物理", String.valueOf(stageCombo.getItemAt(10)));
+
+            // Check all 10 stage pills are localized without raw English status tags.
+            assertNotNull(findButtonStartingWith(frame.getContentPane(), "MOC3 结构：1 错误"));
+            assertNotNull(findButtonStartingWith(frame.getContentPane(), "贴图图集：1 错误"));
+            assertNotNull(findButtonStartingWith(frame.getContentPane(), "动作：通过"));
+            assertNotNull(findButtonStartingWith(frame.getContentPane(), "物理：1 警告"));
+
+            // Check SeverityCellRenderer in BOTH unselected and selected states.
+            final var renderer = table.getColumnModel().getColumn(0).getCellRenderer();
+            final JLabel unselectedError = (JLabel) renderer.getTableCellRendererComponent(
+                    table, RuntimeExportPreflightSeverity.ERROR, false, false, 0, 0);
+            assertEquals("错误", unselectedError.getText());
+            assertEquals(SwingConstants.CENTER, unselectedError.getHorizontalAlignment());
+            assertEquals(TurboismThemeTokens.errorBanner().background(), unselectedError.getBackground());
+            assertEquals(TurboismThemeTokens.errorBanner().foreground(), unselectedError.getForeground());
+
+            final JLabel selectedError = (JLabel) renderer.getTableCellRendererComponent(
+                    table, RuntimeExportPreflightSeverity.ERROR, true, true, 0, 0);
+            assertEquals("错误", selectedError.getText());
+            assertEquals(SwingConstants.CENTER, selectedError.getHorizontalAlignment());
+            assertEquals(table.getSelectionBackground(), selectedError.getBackground());
+
+            final JLabel selectedWarning = (JLabel) renderer.getTableCellRendererComponent(
+                    table, RuntimeExportPreflightSeverity.WARNING, true, false, 2, 0);
+            assertEquals("警告", selectedWarning.getText());
+            assertFalse(selectedWarning.getText().contains("WARNING"));
+
+            // Check detail area for row 0 (art_mesh) -> localized labels, locate enabled.
+            final String meshDetail = detailArea.getText();
+            assertTrue(meshDetail.contains("[错误]"), "Expected localized severity in detail: " + meshDetail);
+            assertTrue(meshDetail.contains("对象：ArtMesh 网格 ArtMesh_Hair_Front"), meshDetail);
+            assertTrue(meshDetail.contains("说明："), meshDetail);
+            assertTrue(meshDetail.contains("修复建议："), meshDetail);
+            assertFalse(meshDetail.contains("ERROR"));
+            assertFalse(meshDetail.contains("art_mesh"));
+            assertFalse(meshDetail.contains("Object:"));
+            assertTrue(locateButton.isEnabled());
+
+            // Select row 2 (physics_group) -> locate disabled with non-empty localized tooltip.
+            table.setRowSelectionInterval(2, 2);
+            assertFalse(locateButton.isEnabled());
+            assertNotNull(locateButton.getToolTipText());
+            assertTrue(
+                    locateButton.getToolTipText().contains("ArtMesh"),
+                    "Expected ArtMesh explanation in tooltip: " + locateButton.getToolTipText());
+            assertTrue(
+                    locateButton.getToolTipText().contains("物理组"),
+                    "Expected localized object kind in tooltip: " + locateButton.getToolTipText());
+
+            // Click a passed stage pill ("动作：通过") -> filtered empty state with visible reset button.
+            final JButton motionPill = findButtonStartingWith(frame.getContentPane(), "动作：通过");
+            assertNotNull(motionPill);
+            motionPill.doClick();
+            assertFalse(tableScroll.isVisible(), "Filtered empty stage should switch to empty state card");
+            assertTrue(resetButton.isVisible(), "Filtered empty state must show Show All Stages button");
+
+            // Click reset button -> restores all stages and shows table again.
+            resetButton.doClick();
+            assertTrue(tableScroll.isVisible(), "Clicking Show All Stages must restore table card");
+            assertEquals(4, table.getRowCount());
+
+            // Apply a 0-issue READY report -> shows passed empty state without reset button.
+            window.applyReport(emptyPassedReport());
+            assertFalse(tableScroll.isVisible(), "Zero-issue report should show passed empty state card");
+            assertFalse(resetButton.isVisible(), "Passed empty state should not show filter reset button");
+            final boolean hasPassedTitle =
+                    findAll(frame.getContentPane(), JLabel.class).stream().anyMatch(l -> "未发现导出问题".equals(l.getText()));
+            assertTrue(hasPassedTitle, "Expected localized passed empty state title");
+
+            window.dispose();
+        });
+        SwingUtilities.invokeAndWait(() -> {});
     }
 
     @Test
@@ -435,6 +663,91 @@ class ExportPreflightUiTest {
                 2,
                 false,
                 RuntimeExportPreflightOptions.DEFAULT_MAX_FINDINGS);
+    }
+
+    private static RuntimeExportPreflightReport emptyPassedReport() {
+        final List<RuntimeExportPreflightStageSummary> stages = Arrays.stream(RuntimeExportPreflightStage.values())
+                .map(stage -> new RuntimeExportPreflightStageSummary(
+                        stage, RuntimeExportPreflightStageStatus.PASSED, 0, 0, 0, "ok"))
+                .toList();
+        return new RuntimeExportPreflightReport(
+                RuntimeExportPreflightDecision.READY,
+                CubismMocFormat.V5_03_00,
+                "snapshot-v43",
+                stages,
+                List.of(),
+                0,
+                0,
+                0,
+                false,
+                RuntimeExportPreflightOptions.DEFAULT_MAX_FINDINGS);
+    }
+
+    private static void captureFrame(final JFrame frame, final String path) {
+        final int width = frame.getContentPane().getWidth();
+        final int height = frame.getContentPane().getHeight();
+        final BufferedImage image = new BufferedImage(width, height, BufferedImage.TYPE_INT_ARGB);
+        final Graphics2D g2d = image.createGraphics();
+        try {
+            frame.getContentPane().paintAll(g2d);
+        } finally {
+            g2d.dispose();
+        }
+        try {
+            ImageIO.write(image, "png", new File(path));
+        } catch (Exception ex) {
+            throw new RuntimeException(ex);
+        }
+    }
+
+    private static PluginLocalization bundleLocalization(final String resourceName, final Locale locale) {
+        final Properties props = new Properties();
+        try (InputStream in = ExportPreflightUiTest.class
+                .getClassLoader()
+                .getResourceAsStream("META-INF/turboism/i18n/" + resourceName)) {
+            assertNotNull(in, "Missing i18n resource: " + resourceName);
+            props.load(new InputStreamReader(in, StandardCharsets.UTF_8));
+        } catch (Exception ex) {
+            throw new RuntimeException(ex);
+        }
+        return new PluginLocalization() {
+            @Override
+            public Locale locale() {
+                return locale;
+            }
+
+            @Override
+            public String text(final String key) {
+                return props.getProperty(key, key);
+            }
+
+            @Override
+            public String format(final String key, final Object... arguments) {
+                final String pattern = props.getProperty(key);
+                if (pattern == null) {
+                    return key;
+                }
+                return new MessageFormat(pattern, locale).format(arguments);
+            }
+
+            @Override
+            public boolean contains(final String key) {
+                return props.containsKey(key);
+            }
+        };
+    }
+
+    private static <T extends Component> List<T> findAll(final Container root, final Class<T> type) {
+        final List<T> result = new ArrayList<>();
+        for (final Component child : root.getComponents()) {
+            if (type.isInstance(child)) {
+                result.add(type.cast(child));
+            }
+            if (child instanceof Container container) {
+                result.addAll(findAll(container, type));
+            }
+        }
+        return result;
     }
 
     private static <T extends Component> T findFirst(final Container root, final Class<T> type) {
