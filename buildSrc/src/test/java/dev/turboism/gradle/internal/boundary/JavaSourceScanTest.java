@@ -616,8 +616,7 @@ class JavaSourceScanTest {
                                 4, "dev.turboism.bootstrap.startup.StartupLoadingWindow.show"),
                         new JavaSourceScan.QualifiedReference(
                                 8, "dev.turboism.bootstrap.contributor.MyContributor.register"),
-                        new JavaSourceScan.QualifiedReference(
-                                9, "dev.turboism.bootstrap.contributor.MyContributor"),
+                        new JavaSourceScan.QualifiedReference(9, "dev.turboism.bootstrap.contributor.MyContributor"),
                         new JavaSourceScan.QualifiedReference(
                                 10, "dev.turboism.bootstrap.carrier.PerformanceProbeCarrier.class")),
                 references);
