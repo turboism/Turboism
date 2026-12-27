@@ -44,7 +44,13 @@ public sealed interface TextureAtlasLifecycleEvent extends TurboismEvent
         /** A validated layout plan was written to the atlas. */
         APPLY_LAYOUT,
         /** A host data-model object was captured, so atlas contents may have changed. */
-        DATA_MODEL_CHANGED
+        DATA_MODEL_CHANGED,
+        /** The model texture input mode switched between model image and texture atlas. */
+        SET_TEXTURE_INPUT_MODE,
+        /** The model texture preview reduction ratio was updated. */
+        SET_PREVIEW_REDUCTION_RATIO,
+        /** Raw layered images were headlessly restored from a locked cached texture atlas. */
+        GENERATE_RAW_IMAGES_FROM_ATLAS
     }
 
     /**

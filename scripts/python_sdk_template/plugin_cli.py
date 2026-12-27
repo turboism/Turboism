@@ -193,6 +193,8 @@ _FALLBACK_PERMISSION_IDS = frozenset(
         "turboism.cubism.model-template.intercept",
         "turboism.cubism.mesh-edit.intercept",
         "turboism.cubism.psd-replace.intercept",
+        "turboism.cubism.animation-resource.intercept",
+        "turboism.cubism.parameter-structure.intercept",
         "turboism.cubism.backup.observe",
         "turboism.cubism.backup.intercept",
         "turboism.cubism.export.observe",

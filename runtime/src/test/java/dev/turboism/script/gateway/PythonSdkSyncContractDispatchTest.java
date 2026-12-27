@@ -18,6 +18,7 @@ import dev.turboism.sdk.appearance.AppearanceStatus;
 import dev.turboism.sdk.config.PluginConfigChangedEvent;
 import dev.turboism.sdk.cubism.EditorLifecycleSnapshot;
 import dev.turboism.sdk.cubism.backup.BackupLifecycleEvent;
+import dev.turboism.sdk.cubism.event.AnimationResourceLifecycleEvent;
 import dev.turboism.sdk.cubism.event.AuthoringTransactionLifecycleEvent;
 import dev.turboism.sdk.cubism.event.CubismOperation;
 import dev.turboism.sdk.cubism.event.CubismOperationEvent;
@@ -39,6 +40,7 @@ import dev.turboism.sdk.cubism.event.MeshEditLifecycleEvent;
 import dev.turboism.sdk.cubism.event.ModelObjectLifecycleEvent;
 import dev.turboism.sdk.cubism.event.ModelTemplateLifecycleEvent;
 import dev.turboism.sdk.cubism.event.ModelUpdateEvent;
+import dev.turboism.sdk.cubism.event.ParameterStructureLifecycleEvent;
 import dev.turboism.sdk.cubism.event.ParameterValueEvent;
 import dev.turboism.sdk.cubism.event.PartNameEvent;
 import dev.turboism.sdk.cubism.event.PartOpacityEvent;
@@ -611,6 +613,37 @@ final class PythonSdkSyncContractDispatchTest {
             }
             assertThrows(IllegalStateException.class, () -> capturedEvent.get().cancel("too-late"));
 
+            // 19. AnimationResourceLifecycleEvent.BeforeVeto
+            testedVetoTypes.add(AnimationResourceLifecycleEvent.BeforeVeto.class);
+            cancelReasonToApply.set("animation-resource-vetoed");
+            try (var cb = AnimationResourceLifecycleEvent.BeforeVeto.openCallback(
+                    AnimationResourceLifecycleEvent.Operation.RENAME_RESOURCE,
+                    Optional.of("res-guid-1"),
+                    Optional.empty(),
+                    Optional.of("Hero.cmo3"))) {
+                consumer.accept(cb.event());
+                assertEquals(callerThread, callbackThread.get());
+                assertTrue(cb.event().isCancelled());
+                assertEquals(Optional.of("animation-resource-vetoed"), cb.event().cancellationReason());
+            }
+            assertThrows(IllegalStateException.class, () -> capturedEvent.get().cancel("too-late"));
+
+            // 20. ParameterStructureLifecycleEvent.BeforeVeto
+            testedVetoTypes.add(ParameterStructureLifecycleEvent.BeforeVeto.class);
+            cancelReasonToApply.set("parameter-structure-vetoed");
+            try (var cb = ParameterStructureLifecycleEvent.BeforeVeto.openCallback(
+                    ParameterStructureLifecycleEvent.Operation.CREATE_PARAMETER,
+                    "model-1",
+                    List.of(new dev.turboism.sdk.cubism.id.ParameterId("ParamNew")),
+                    Optional.empty(),
+                    Optional.empty())) {
+                consumer.accept(cb.event());
+                assertEquals(callerThread, callbackThread.get());
+                assertTrue(cb.event().isCancelled());
+                assertEquals(Optional.of("parameter-structure-vetoed"), cb.event().cancellationReason());
+            }
+            assertThrows(IllegalStateException.class, () -> capturedEvent.get().cancel("too-late"));
+
             for (final Class<? extends EventBus.TurboismEvent> vetoType : testedVetoTypes) {
                 assertTrue(
                         RuntimeEventContractCatalog.isSynchronousEventType(vetoType),
@@ -1047,7 +1080,18 @@ final class PythonSdkSyncContractDispatchTest {
                         PsdTextureReplaceLifecycleEvent.Operation.REPLACE_WITH_STAGED_PSD,
                         "model-1",
                         new RawImageId("raw-1"),
-                        "source.psd"));
+                        "source.psd"),
+                new AnimationResourceLifecycleEvent.Before(
+                        AnimationResourceLifecycleEvent.Operation.RENAME_RESOURCE,
+                        Optional.of("res-guid-1"),
+                        Optional.empty(),
+                        Optional.of("Hero.cmo3")),
+                new ParameterStructureLifecycleEvent.Before(
+                        ParameterStructureLifecycleEvent.Operation.CREATE_PARAMETER,
+                        "model-1",
+                        List.of(new dev.turboism.sdk.cubism.id.ParameterId("ParamNew")),
+                        Optional.empty(),
+                        Optional.empty()));
     }
 
     @SuppressWarnings("unchecked")

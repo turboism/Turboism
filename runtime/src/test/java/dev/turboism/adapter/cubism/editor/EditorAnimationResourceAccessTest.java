@@ -4,10 +4,12 @@ import static org.junit.jupiter.api.Assertions.*;
 
 import dev.turboism.adapter.cubism.EditorTrackAssetGrantBridge;
 import dev.turboism.adapter.cubism.editor.host.EditorHostThread;
+import dev.turboism.core.event.RuntimeEventBroker;
 import dev.turboism.mapping.verification.StaticSelector;
 import dev.turboism.mapping.verification.TestVerifiedResolvers;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import dev.turboism.mapping.verification.selector.EditorAnimationResourceSelectorContract;
+import dev.turboism.sdk.cubism.event.AnimationResourceLifecycleEvent;
 import dev.turboism.sdk.cubism.model.AnimationResourceEntry;
 import dev.turboism.sdk.cubism.model.AnimationResourceGroup;
 import dev.turboism.sdk.cubism.model.AnimationResourceKind;
@@ -26,6 +28,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -267,10 +270,183 @@ class EditorAnimationResourceAccessTest {
 
     private static EditorAnimationResourceAccess createAccess(
             final FakeHost host, final boolean includeResetAllViewContext) {
+        return createAccess(host, includeResetAllViewContext, null);
+    }
+
+    private static EditorAnimationResourceAccess createAccess(
+            final FakeHost host,
+            final boolean includeResetAllViewContext,
+            final AnimationResourceLifecycleEvents lifecycleEvents) {
         final VerifiedMemberResolver resolver = host.buildResolver(includeResetAllViewContext);
         final EditorTimelineAccessCore core =
                 new EditorTimelineAccessCore(resolver, (id, m) -> {}, "model-1", new Object(), null);
-        return new EditorAnimationResourceAccess(core);
+        return new EditorAnimationResourceAccess(core, lifecycleEvents);
+    }
+
+    @Test
+    void resourceTreeWritesEmitFourPhaseLifecycleAndHonorVetoWithoutDoubleEmission() throws Exception {
+        final FakeHost host = new FakeHost(tempDir);
+        final RuntimeEventBroker broker = RuntimeEventBroker.synchronousOnly();
+        final AnimationResourceLifecycleEvents lifecycleEvents = new AnimationResourceLifecycleEvents();
+        lifecycleEvents.attachEventBroker(broker);
+        final RuntimeEventBroker.Owner owner = broker.admit("anim.resource.lifecycle.test");
+        final AtomicBoolean shouldVeto = new AtomicBoolean(false);
+        final List<String> phases = new ArrayList<>();
+        broker.subscribe(owner.key(), AnimationResourceLifecycleEvent.BeforeVeto.class, event -> {
+            phases.add("BeforeVeto:" + event.operation() + ":" + event.entryGuid().orElse("") + ":"
+                    + event.targetGroupGuid().orElse("") + ":" + event.targetName().orElse(""));
+            if (shouldVeto.get()) {
+                event.cancel("blocked by policy");
+            }
+        });
+        broker.subscribe(
+                owner.key(),
+                AnimationResourceLifecycleEvent.Before.class,
+                event -> phases.add("Before:" + event.operation()));
+        broker.subscribe(
+                owner.key(), AnimationResourceLifecycleEvent.On.class, event -> phases.add("On:" + event.operation()));
+        broker.subscribe(
+                owner.key(),
+                AnimationResourceLifecycleEvent.After.class,
+                event -> phases.add("After:" + event.operation() + ":" + event.succeeded()));
+        owner.activate();
+
+        final EditorAnimationResourceAccess access = createAccess(host, true, lifecycleEvents);
+
+        // 1. RENAME_RESOURCE
+        onEdt(() -> access.renameResource(host.fileContent, host.animation, "res-model", "RenamedHero"));
+        assertEquals(
+                List.of(
+                        "BeforeVeto:RENAME_RESOURCE:res-model::RenamedHero",
+                        "Before:RENAME_RESOURCE",
+                        "On:RENAME_RESOURCE",
+                        "After:RENAME_RESOURCE:true"),
+                phases);
+
+        // 2. CREATE_GROUP
+        phases.clear();
+        final AnimationResourceGroup created =
+                onEdt(() -> access.createResourceGroup(host.fileContent, host.animation, "root-grp", "FX", -1));
+        assertEquals(
+                List.of(
+                        "BeforeVeto:CREATE_GROUP::root-grp:FX",
+                        "Before:CREATE_GROUP",
+                        "On:CREATE_GROUP",
+                        "After:CREATE_GROUP:true"),
+                phases);
+
+        // 3. RENAME_GROUP
+        phases.clear();
+        onEdt(() -> access.renameResourceGroup(host.fileContent, host.animation, created.guid(), "VFX"));
+        assertEquals(
+                List.of(
+                        "BeforeVeto:RENAME_GROUP:" + created.guid() + "::VFX",
+                        "Before:RENAME_GROUP",
+                        "On:RENAME_GROUP",
+                        "After:RENAME_GROUP:true"),
+                phases);
+
+        // 4. MOVE_ENTRY
+        phases.clear();
+        onEdt(() -> access.moveResourceEntry(host.fileContent, host.animation, "res-sound", created.guid(), 0));
+        assertEquals(
+                List.of(
+                        "BeforeVeto:MOVE_ENTRY:res-sound:" + created.guid() + ":",
+                        "Before:MOVE_ENTRY",
+                        "On:MOVE_ENTRY",
+                        "After:MOVE_ENTRY:true"),
+                phases);
+
+        // Move back so group is empty before removal
+        onEdt(() -> access.moveResourceEntry(host.fileContent, host.animation, "res-sound", "sub-grp", 0));
+
+        // 5. REMOVE_GROUP
+        phases.clear();
+        onEdt(() -> access.removeResourceGroup(host.fileContent, host.animation, created.guid()));
+        assertEquals(
+                List.of(
+                        "BeforeVeto:REMOVE_GROUP:" + created.guid() + "::",
+                        "Before:REMOVE_GROUP",
+                        "On:REMOVE_GROUP",
+                        "After:REMOVE_GROUP:true"),
+                phases);
+
+        // 6. RELINK_RESOURCE (must emit exactly once, no double-emission with replacement service)
+        final Path replacementCmo3 = tempDir.resolve("hero_v2.cmo3");
+        writeValidCmo3(replacementCmo3);
+        final UserFileHandle handle = stubHandle(UserFileMode.READ, "hero_v2.cmo3");
+        phases.clear();
+        withReadHandleResolver(
+                Map.of(handle, replacementCmo3),
+                () -> EditorTrackAssetGrantBridge.withCallerPlugin(
+                        "test-plugin",
+                        () -> onEdt(() -> access.relinkResource(host.fileContent, host.animation, "res-model", handle))));
+        assertEquals(
+                List.of(
+                        "BeforeVeto:RELINK_RESOURCE:res-model::hero_v2.cmo3",
+                        "Before:RELINK_RESOURCE",
+                        "On:RELINK_RESOURCE",
+                        "After:RELINK_RESOURCE:true"),
+                phases);
+
+        // 7. Veto blocks all 6 operations cleanly with zero Undo entries and no Before/On/After
+        shouldVeto.set(true);
+        final int undoBeforeVeto = host.undoStack.size();
+        final String nameBeforeVeto = host.resModel.getName();
+
+        phases.clear();
+        final AnimationResourceVetoedException renameVeto = assertThrows(
+                AnimationResourceVetoedException.class,
+                () -> onEdt(() -> access.renameResource(host.fileContent, host.animation, "res-model", "Blocked")));
+        assertTrue(renameVeto.getMessage().contains("blocked by policy"));
+        assertEquals(List.of("BeforeVeto:RENAME_RESOURCE:res-model::Blocked"), phases);
+        assertEquals(nameBeforeVeto, host.resModel.getName());
+
+        phases.clear();
+        assertThrows(
+                AnimationResourceVetoedException.class,
+                () -> onEdt(
+                        () -> access.createResourceGroup(host.fileContent, host.animation, "root-grp", "BlockedGrp", -1)));
+        assertEquals(List.of("BeforeVeto:CREATE_GROUP::root-grp:BlockedGrp"), phases);
+
+        phases.clear();
+        assertThrows(
+                AnimationResourceVetoedException.class,
+                () -> onEdt(() -> access.renameResourceGroup(host.fileContent, host.animation, "sub-grp", "BlockedSub")));
+        assertEquals(List.of("BeforeVeto:RENAME_GROUP:sub-grp::BlockedSub"), phases);
+
+        phases.clear();
+        assertThrows(
+                AnimationResourceVetoedException.class,
+                () -> onEdt(() -> access.moveResourceEntry(host.fileContent, host.animation, "res-sound", "root-grp", 0)));
+        assertEquals(List.of("BeforeVeto:MOVE_ENTRY:res-sound:root-grp:"), phases);
+
+        // Create an empty group temporarily with veto off, then veto its removal
+        shouldVeto.set(false);
+        final AnimationResourceGroup emptyGrp =
+                onEdt(() -> access.createResourceGroup(host.fileContent, host.animation, "root-grp", "EmptyGrp", -1));
+        final int undoAfterTempCreate = host.undoStack.size();
+        shouldVeto.set(true);
+
+        phases.clear();
+        assertThrows(
+                AnimationResourceVetoedException.class,
+                () -> onEdt(() -> access.removeResourceGroup(host.fileContent, host.animation, emptyGrp.guid())));
+        assertEquals(List.of("BeforeVeto:REMOVE_GROUP:" + emptyGrp.guid() + "::"), phases);
+
+        phases.clear();
+        withReadHandleResolver(
+                Map.of(handle, replacementCmo3),
+                () -> assertThrows(
+                        AnimationResourceVetoedException.class,
+                        () -> EditorTrackAssetGrantBridge.withCallerPlugin(
+                                "test-plugin",
+                                () -> onEdt(() -> access.relinkResource(
+                                        host.fileContent, host.animation, "res-model", handle)))));
+        assertEquals(List.of("BeforeVeto:RELINK_RESOURCE:res-model::hero_v2.cmo3"), phases);
+
+        assertEquals(undoAfterTempCreate, host.undoStack.size());
+        assertEquals(undoBeforeVeto + 1, undoAfterTempCreate);
     }
 
     private static <T> T onEdt(final java.util.function.Supplier<T> work) {

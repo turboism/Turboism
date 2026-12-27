@@ -10,6 +10,7 @@ import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import dev.turboism.adapter.cubism.editor.AnimationResourceLifecycleEvents;
 import dev.turboism.adapter.cubism.editor.EditorTestFixtures;
 import dev.turboism.adapter.cubism.editor.model.NativeModelTemplateBridge;
 import dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringTransactionCoordinator;
@@ -17,6 +18,7 @@ import dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringWrite;
 import dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringWriter;
 import dev.turboism.adapter.cubism.editor.transaction.EditorRefreshRequirement;
 import dev.turboism.adapter.cubism.editor.transaction.EditorUndoContribution;
+import dev.turboism.core.event.RuntimeEventBroker;
 import dev.turboism.mapping.verification.StaticSelector;
 import dev.turboism.mapping.verification.TestVerifiedResolvers;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
@@ -32,6 +34,7 @@ import dev.turboism.sdk.cubism.command.EditorMotionImportOptions;
 import dev.turboism.sdk.cubism.command.EditorOverwritePolicy;
 import dev.turboism.sdk.cubism.command.EditorPngSequenceExportOptions;
 import dev.turboism.sdk.cubism.command.EditorVideoExportOptions;
+import dev.turboism.sdk.cubism.event.AnimationResourceLifecycleEvent;
 import dev.turboism.sdk.cubism.history.HistorySnapshot;
 import dev.turboism.sdk.cubism.model.CubismExportTexture;
 import dev.turboism.sdk.cubism.model.CubismMocExportSettings;
@@ -2970,6 +2973,88 @@ class VerifiedEditorFileCommandOperationsTest {
         assertEquals(0, host.fileResource.reloadWithContextCount);
     }
 
+    @Test
+    void replaceModelCommandsPublishFourPhaseLifecycleAndMapVetoToRejected(@TempDir final Path tempDir)
+            throws Exception {
+        final Path validCmo3 = tempDir.resolve("replacement.cmo3");
+        writeValidCmo3(validCmo3);
+        final FakeHost host = new FakeHost();
+        host.app.viewContext = host.sceneView;
+        final RuntimeEventBroker broker = RuntimeEventBroker.synchronousOnly();
+        final AnimationResourceLifecycleEvents lifecycleEvents = new AnimationResourceLifecycleEvents();
+        lifecycleEvents.attachEventBroker(broker);
+        final RuntimeEventBroker.Owner owner = broker.admit("replace.model.lifecycle.test");
+        final java.util.concurrent.atomic.AtomicBoolean shouldVeto =
+                new java.util.concurrent.atomic.AtomicBoolean(false);
+        final List<String> phases = new ArrayList<>();
+        broker.subscribe(owner.key(), AnimationResourceLifecycleEvent.BeforeVeto.class, event -> {
+            phases.add("BeforeVeto:" + event.operation() + ":" + event.targetName().orElse(""));
+            if (shouldVeto.get()) {
+                event.cancel("model replacement blocked");
+            }
+        });
+        broker.subscribe(
+                owner.key(),
+                AnimationResourceLifecycleEvent.Before.class,
+                event -> phases.add("Before:" + event.operation()));
+        broker.subscribe(
+                owner.key(), AnimationResourceLifecycleEvent.On.class, event -> phases.add("On:" + event.operation()));
+        broker.subscribe(
+                owner.key(),
+                AnimationResourceLifecycleEvent.After.class,
+                event -> phases.add("After:" + event.operation() + ":" + event.succeeded()));
+        owner.activate();
+
+        final VerifiedTypedEditorCommandOperations ops = host.ops("5.3.05", lifecycleEvents);
+
+        // 1. Admitted REPLACE_MODEL
+        assertEquals(
+                EditorCommandResult.Status.EXECUTED,
+                ops.execute(resolved(EditorFileCommand.REPLACE_MODEL, validCmo3)).status());
+        assertEquals(
+                List.of(
+                        "BeforeVeto:REPLACE_MODEL:replacement.cmo3",
+                        "Before:REPLACE_MODEL",
+                        "On:REPLACE_MODEL",
+                        "After:REPLACE_MODEL:true"),
+                phases);
+
+        // 2. Admitted REPLACE_MODEL_RESOURCE
+        phases.clear();
+        assertEquals(
+                EditorCommandResult.Status.EXECUTED,
+                ops.execute(resolved(EditorFileCommand.REPLACE_MODEL_RESOURCE, validCmo3))
+                        .status());
+        assertEquals(
+                List.of(
+                        "BeforeVeto:REPLACE_MODEL_RESOURCE:replacement.cmo3",
+                        "Before:REPLACE_MODEL_RESOURCE",
+                        "On:REPLACE_MODEL_RESOURCE",
+                        "After:REPLACE_MODEL_RESOURCE:true"),
+                phases);
+
+        // 3. Vetoed REPLACE_MODEL -> REJECTED with zero host mutations / Undo entries
+        shouldVeto.set(true);
+        final int undoBeforeVeto = host.undoStack.size();
+        final Object refBeforeVeto = host.track.resourceRef();
+        phases.clear();
+        assertEquals(
+                EditorCommandResult.Status.REJECTED,
+                ops.execute(resolved(EditorFileCommand.REPLACE_MODEL, validCmo3)).status());
+        assertEquals(List.of("BeforeVeto:REPLACE_MODEL:replacement.cmo3"), phases);
+        assertSame(refBeforeVeto, host.track.resourceRef());
+        assertEquals(undoBeforeVeto, host.undoStack.size());
+
+        // 4. Vetoed REPLACE_MODEL_RESOURCE -> REJECTED with zero host mutations / Undo entries
+        phases.clear();
+        assertEquals(
+                EditorCommandResult.Status.REJECTED,
+                ops.execute(resolved(EditorFileCommand.REPLACE_MODEL_RESOURCE, validCmo3))
+                        .status());
+        assertEquals(List.of("BeforeVeto:REPLACE_MODEL_RESOURCE:replacement.cmo3"), phases);
+        assertEquals(undoBeforeVeto, host.undoStack.size());
+    }
+
     private static void writeValidCmo3(final Path path) throws IOException {
         final byte[] caff = new byte[64];
         caff[0] = 'C';
@@ -3016,14 +3101,28 @@ class VerifiedEditorFileCommandOperationsTest {
         };
 
         VerifiedTypedEditorCommandOperations ops(final String version) {
+            return ops(version, null);
+        }
+
+        VerifiedTypedEditorCommandOperations ops(
+                final String version, final AnimationResourceLifecycleEvents lifecycleEvents) {
             return new VerifiedTypedEditorCommandOperations(
                     fileResolver(version),
                     fileModelResolver(version),
                     VerifiedTypedEditorCommandOperations.Aliases.FILE_APP_INSTANCE,
                     null,
+                    null,
+                    null,
+                    null,
+                    null,
                     authoringWriter,
                     templateApplier,
-                    templateExporter);
+                    templateExporter,
+                    null,
+                    null,
+                    null,
+                    null,
+                    lifecycleEvents == null ? null : () -> lifecycleEvents);
         }
 
         VerifiedMemberResolver fileResolver(final String version) {

@@ -6,6 +6,7 @@ import dev.turboism.sdk.appearance.AppearanceChangedEvent;
 import dev.turboism.sdk.config.PluginConfigChangedEvent;
 import dev.turboism.sdk.cubism.backup.BackupCompletedEvent;
 import dev.turboism.sdk.cubism.backup.BackupLifecycleEvent;
+import dev.turboism.sdk.cubism.event.AnimationResourceLifecycleEvent;
 import dev.turboism.sdk.cubism.event.AuthoringTransactionLifecycleEvent;
 import dev.turboism.sdk.cubism.event.CubismActivityChangedEvent;
 import dev.turboism.sdk.cubism.event.CubismOperationLifecycleEvent;
@@ -27,6 +28,7 @@ import dev.turboism.sdk.cubism.event.MeshEditLifecycleEvent;
 import dev.turboism.sdk.cubism.event.ModelObjectLifecycleEvent;
 import dev.turboism.sdk.cubism.event.ModelTemplateLifecycleEvent;
 import dev.turboism.sdk.cubism.event.ModelUpdateEvent;
+import dev.turboism.sdk.cubism.event.ParameterStructureLifecycleEvent;
 import dev.turboism.sdk.cubism.event.ParameterValueEvent;
 import dev.turboism.sdk.cubism.event.PartNameEvent;
 import dev.turboism.sdk.cubism.event.PartOpacityEvent;
@@ -97,7 +99,9 @@ public final class RuntimeEventContractCatalog {
             TemporaryDeformLifecycleEvent.class,
             ModelObjectLifecycleEvent.class,
             AuthoringTransactionLifecycleEvent.class,
-            ExternalAppLinkLifecycleEvent.class);
+            ExternalAppLinkLifecycleEvent.class,
+            AnimationResourceLifecycleEvent.class,
+            ParameterStructureLifecycleEvent.class);
 
     // PerformanceSampleEvent is intentionally excluded: RuntimePerformanceEventPublisher already
     // throttles and coalesces samples at the source and carries per-window coalescedSamples counts.
@@ -159,6 +163,8 @@ public final class RuntimeEventContractCatalog {
             ModelTemplateLifecycleEvent.class,
             MeshEditLifecycleEvent.class,
             PsdTextureReplaceLifecycleEvent.class,
+            AnimationResourceLifecycleEvent.class,
+            ParameterStructureLifecycleEvent.class,
             CubismActivityChangedEvent.class,
             ProjectWorkTimeChangedEvent.class,
             EditorStartupEvent.class,
