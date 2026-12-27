@@ -2852,6 +2852,11 @@ final class EditorTimelineProjections {
                 if (nativeSource == null) {
                     throw new IllegalArgumentException("Unknown track MotionSync setting id: " + settingId);
                 }
+                final boolean wasTemporary = Boolean.TRUE.equals(core.resolver.invoke(
+                        "cubism.editor-model.temp-motion-sync-map.is-temporary",
+                        temporaryMap,
+                        trackGuid,
+                        nativeSource));
                 final AtomicReference<String> updatedId = new AtomicReference<>();
                 final String label = "Turboism: Reset Temporary MotionSync Target";
                 core.writeWithUndos(
@@ -2877,13 +2882,20 @@ final class EditorTimelineProjections {
                             }
                             final AnimationTrackMotionSyncState after = NativeMotionSyncBridge.readTrackMotionSyncState(
                                     core.resolver, sceneSource, trackGuid);
-                            final boolean accessibleMatches = after.accessibleSetting()
-                                    .map(MotionSyncSettings.Setting::id)
-                                    .filter(targetId::equals)
-                                    .isPresent();
-                            final boolean createdNewTempTarget = !targetId.equals(settingId)
-                                    && after.temporarySettings().stream().anyMatch(s -> targetId.equals(s.id()));
-                            return accessibleMatches || createdNewTempTarget;
+                            final boolean targetInReferred =
+                                    after.referredSettings().stream().anyMatch(s -> targetId.equals(s.id()));
+                            if (!targetInReferred) {
+                                return false;
+                            }
+                            if (!targetId.equals(settingId)) {
+                                final boolean targetIsTemporary =
+                                        after.temporarySettings().stream().anyMatch(s -> targetId.equals(s.id()));
+                                final boolean originalStillReferred =
+                                        after.referredSettings().stream().anyMatch(s -> settingId.equals(s.id()));
+                                return targetIsTemporary && originalStillReferred;
+                            }
+                            return !wasTemporary
+                                    || after.temporarySettings().stream().anyMatch(s -> targetId.equals(s.id()));
                         });
                 return Optional.ofNullable(updatedId.get());
             });

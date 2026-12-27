@@ -65,6 +65,7 @@ import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.OptionalInt;
 import java.util.Set;
@@ -195,11 +196,12 @@ final class TemporaryMotionSyncTrackTest {
         assertEquals("TempA", afterRedoLoad.accessibleSetting().orElseThrow().id());
         assertTrue(afterRedoLoad.accessibleSettingTemporary());
 
-        // 2. Reset target ID to TempB
+        // 2. Reset target ID on temporary setting TempB: real Cubism returns "TempB" immediately
+        //    without reordering _sources (TempA remains the accessible source).
         final Optional<String> updatedTarget = projectedMoc3.resetTemporaryMotionSyncTarget("TempB");
         assertEquals(Optional.of("TempB"), updatedTarget);
         assertEquals(
-                "TempB",
+                "TempA",
                 projectedMoc3
                         .motionSyncState()
                         .orElseThrow()
@@ -211,7 +213,7 @@ final class TemporaryMotionSyncTrackTest {
         assertEquals(2, host.countEventPrefix("simpleUndo:"));
         assertEquals(2, host.countEvent("tempoInfoListUndo"));
 
-        // Undo reset -> back to TempA
+        // Undo and redo reset -> TempA remains accessible and TempA/TempB stay intact
         host.undoStack.get(1).undo();
         assertEquals(
                 "TempA",
@@ -223,7 +225,7 @@ final class TemporaryMotionSyncTrackTest {
                         .id());
         host.undoStack.get(1).redo();
         assertEquals(
-                "TempB",
+                "TempA",
                 projectedMoc3
                         .motionSyncState()
                         .orElseThrow()
@@ -247,7 +249,7 @@ final class TemporaryMotionSyncTrackTest {
         final AnimationTrackMotionSyncState afterUndoClear =
                 projectedMoc3.motionSyncState().orElseThrow();
         assertTrue(afterUndoClear.hasTemporarySettings());
-        assertEquals("TempB", afterUndoClear.accessibleSetting().orElseThrow().id());
+        assertEquals("TempA", afterUndoClear.accessibleSetting().orElseThrow().id());
         assertTrue(afterUndoClear.accessibleSettingTemporary());
     }
 
@@ -327,7 +329,7 @@ final class TemporaryMotionSyncTrackTest {
         assertEquals("ModelBase", afterLoad.accessibleSetting().orElseThrow().id());
         assertFalse(afterLoad.accessibleSettingTemporary());
 
-        // 4. No-op reset MUST fail readback postcondition and roll back.
+        // 4. Failed reset (host returns null) MUST fail readback postcondition and roll back.
         host.tempMap.dropReset = true;
         assertThrows(IllegalStateException.class, () -> projectedModel.resetTemporaryMotionSyncTarget("TempA"));
         assertEquals(
@@ -340,14 +342,79 @@ final class TemporaryMotionSyncTrackTest {
                         .id());
         host.tempMap.dropReset = false;
 
-        // 5. Real reset updates accessible setting to TempA and passes readback postcondition.
+        // 5. Real reset on temporary entry TempA returns "TempA" without reordering _sources
+        //    (ModelBase stays accessible, matching real CTemporaryMotionSyncSettingMap bytecode).
         assertEquals(Optional.of("TempA"), projectedModel.resetTemporaryMotionSyncTarget("TempA"));
-        final AnimationTrackMotionSyncState afterReset =
+        final AnimationTrackMotionSyncState afterTempReset =
                 projectedModel.motionSyncState().orElseThrow();
-        assertEquals("TempA", afterReset.accessibleSetting().orElseThrow().id());
-        assertTrue(afterReset.accessibleSettingTemporary());
+        assertEquals(
+                "ModelBase", afterTempReset.accessibleSetting().orElseThrow().id());
+        assertFalse(afterTempReset.accessibleSettingTemporary());
 
-        // 6. Clear removes ONLY temporary entries; ModelBase remains intact and postcondition passes!
+        // 6. Real reset on unchanged model-seeded ModelBase returns "ModelBase" with no new temp entry.
+        assertEquals(Optional.of("ModelBase"), projectedModel.resetTemporaryMotionSyncTarget("ModelBase"));
+        final AnimationTrackMotionSyncState afterUnchangedModelReset =
+                projectedModel.motionSyncState().orElseThrow();
+        assertEquals(
+                List.of("TempA"),
+                afterUnchangedModelReset.temporarySettings().stream()
+                        .map(MotionSyncSettings.Setting::id)
+                        .toList());
+
+        // 7. Diverged model-seeded ModelBase: reset restores original ModelBase and forks edited copy
+        //    into a new temporary entry (ModelBase_1), with Undo/Redo restoring both map & infoList.
+        host.tempMap.temporaryMap.get(modelTrack.guid).sources.get(0).name = "Model Base Edited";
+        host.tempMap.dropResetMutation = true;
+        assertThrows(IllegalStateException.class, () -> projectedModel.resetTemporaryMotionSyncTarget("ModelBase"));
+        host.tempMap.dropResetMutation = false;
+
+        assertEquals(Optional.of("ModelBase_1"), projectedModel.resetTemporaryMotionSyncTarget("ModelBase"));
+        final AnimationTrackMotionSyncState afterDivergedReset =
+                projectedModel.motionSyncState().orElseThrow();
+        assertEquals(
+                "ModelBase",
+                afterDivergedReset.accessibleSetting().orElseThrow().id());
+        assertEquals(
+                "Model Base",
+                afterDivergedReset.accessibleSetting().orElseThrow().name());
+        assertFalse(afterDivergedReset.accessibleSettingTemporary());
+        assertEquals(
+                List.of("TempA", "ModelBase_1"),
+                afterDivergedReset.temporarySettings().stream()
+                        .map(MotionSyncSettings.Setting::id)
+                        .toList());
+        assertEquals(
+                "Model Base Edited",
+                afterDivergedReset.temporarySettings().get(1).name());
+
+        // Undo diverged reset -> removes ModelBase_1 from both map and infoList and restores edited ModelBase
+        final int divergedUndoIndex = host.undoStack.size() - 1;
+        host.undoStack.get(divergedUndoIndex).undo();
+        final AnimationTrackMotionSyncState afterUndoDiverged =
+                projectedModel.motionSyncState().orElseThrow();
+        assertEquals(
+                List.of("TempA"),
+                afterUndoDiverged.temporarySettings().stream()
+                        .map(MotionSyncSettings.Setting::id)
+                        .toList());
+        assertEquals(
+                "Model Base Edited",
+                afterUndoDiverged.accessibleSetting().orElseThrow().name());
+
+        // Redo diverged reset -> restores ModelBase_1 and original ModelBase
+        host.undoStack.get(divergedUndoIndex).redo();
+        final AnimationTrackMotionSyncState afterRedoDiverged =
+                projectedModel.motionSyncState().orElseThrow();
+        assertEquals(
+                List.of("TempA", "ModelBase_1"),
+                afterRedoDiverged.temporarySettings().stream()
+                        .map(MotionSyncSettings.Setting::id)
+                        .toList());
+        assertEquals(
+                "Model Base",
+                afterRedoDiverged.accessibleSetting().orElseThrow().name());
+
+        // 8. Clear removes ONLY temporary entries; ModelBase remains intact and postcondition passes!
         projectedModel.clearTemporaryMotionSyncSettings();
         final AnimationTrackMotionSyncState afterClear =
                 projectedModel.motionSyncState().orElseThrow();
@@ -1382,9 +1449,11 @@ final class TemporaryMotionSyncTrackTest {
     public static final class FakeTempMap {
         final List<String> events;
         final Map<FakeTrackGuid, FakeSettingSet> temporaryMap = new LinkedHashMap<>();
+        final Map<FakeTrackGuid, Map<String, FakeSettingSource>> modelOriginals = new LinkedHashMap<>();
         final List<TempInfo> infoList = new ArrayList<>();
         boolean dropLoad;
         boolean dropReset;
+        boolean dropResetMutation;
         boolean dropRemoveAll;
         Object corruptAccessibleSource;
 
@@ -1394,16 +1463,31 @@ final class TemporaryMotionSyncTrackTest {
 
         void seedReferred(final FakeTrackGuid guid, final List<FakeSettingSource> sources) {
             final FakeSettingSet set = temporaryMap.computeIfAbsent(guid, ignored -> new FakeSettingSet());
+            final Map<String, FakeSettingSource> originals =
+                    modelOriginals.computeIfAbsent(guid, ignored -> new LinkedHashMap<>());
             for (final FakeSettingSource src : sources) {
                 set.sources.add(src);
+                originals.put(src.id.value, copySource(src, src.id.value));
                 infoList.add(new TempInfo(guid, src.id.value, false));
             }
+        }
+
+        private static FakeSettingSource copySource(final FakeSettingSource src, final String newId) {
+            final FakeSettingSource copy = new FakeSettingSource(new FakeId(newId), src.mapping, src.postProc);
+            copy.name = src.name;
+            copy.ready = src.ready;
+            return copy;
         }
 
         Map<FakeTrackGuid, List<FakeSettingSource>> snapshotMap() {
             final Map<FakeTrackGuid, List<FakeSettingSource>> snap = new LinkedHashMap<>();
             for (final Map.Entry<FakeTrackGuid, FakeSettingSet> e : temporaryMap.entrySet()) {
-                snap.put(e.getKey(), new ArrayList<>(e.getValue().sources));
+                final List<FakeSettingSource> copies =
+                        new ArrayList<>(e.getValue().sources.size());
+                for (final FakeSettingSource src : e.getValue().sources) {
+                    copies.add(copySource(src, src.id.value));
+                }
+                snap.put(e.getKey(), copies);
             }
             return snap;
         }
@@ -1457,14 +1541,40 @@ final class TemporaryMotionSyncTrackTest {
         }
 
         public String resetSourceListAndUpdateTargetId(final Object rawGuid, final Object rawSource) {
+            if (rawSource == null || dropReset) {
+                return null;
+            }
             final FakeTrackGuid guid = (FakeTrackGuid) rawGuid;
             final FakeSettingSource src = (FakeSettingSource) rawSource;
-            if (dropReset) {
+            final TempInfo info = infoList.stream()
+                    .filter(i -> i.guid == guid && i.settingId.equals(src.id.value))
+                    .findFirst()
+                    .orElse(null);
+            if (info == null) {
+                return null;
+            }
+            // Mirrors real Cubism bytecode: when TemporarySettingInfo.isTemporary() is true,
+            // return src.id immediately without reordering _sources.
+            if (info.temporary) {
                 return src.id.value;
             }
-            final FakeSettingSet set = temporaryMap.computeIfAbsent(guid, ignored -> new FakeSettingSet());
-            set.sources.remove(src);
-            set.sources.add(0, src);
+            final FakeSettingSource original =
+                    modelOriginals.getOrDefault(guid, Map.of()).get(src.id.value);
+            if (original != null && !Objects.equals(original.name, src.name)) {
+                final String newId = src.id.value + "_1";
+                if (dropResetMutation) {
+                    return newId;
+                }
+                final FakeSettingSet set = temporaryMap.get(guid);
+                final FakeSettingSource editedCopy = copySource(src, newId);
+                final int idx = set.sources.indexOf(src);
+                if (idx >= 0) {
+                    set.sources.set(idx, copySource(original, original.id.value));
+                }
+                set.sources.add(editedCopy);
+                infoList.add(new TempInfo(guid, newId, true));
+                return newId;
+            }
             return src.id.value;
         }
 

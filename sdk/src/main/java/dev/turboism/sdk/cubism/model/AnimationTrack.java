@@ -696,13 +696,22 @@ public interface AnimationTrack {
     }
 
     /**
-     * Resets the track's temporary MotionSync source list and updates the active target ID to the
-     * setting identified by {@code settingId} inside a single host undo step.
+     * Reconciles the track's MotionSync source entry identified by {@code settingId} against the
+     * model's {@code .cmo3} source set ({@code CTemporaryMotionSyncSettingMap.resetSourceListAndUpdateTargetId})
+     * inside a single host undo step.
      *
-     * @param settingId non-blank ID of the temporary MotionSync setting to select as target
+     * <p>When {@code settingId} refers to a model-seeded entry that has diverged from the model's
+     * {@code .cmo3} setting, the host restores the {@code .cmo3} entry in place, promotes the
+     * modified copy as a new temporary entry, and returns the updated target setting ID. When
+     * {@code settingId} refers to an already-temporary entry or an unchanged model-seeded entry,
+     * the host returns {@code settingId} without reordering {@code _sources} or changing
+     * {@link AnimationTrackMotionSyncState#accessibleSetting()}.
+     *
+     * @param settingId non-blank ID of the track MotionSync setting to reconcile
      * @return optional host-returned target setting ID
-     * @throws IllegalArgumentException when {@code settingId} is null or blank, or when this track
-     *     is neither {@link AnimationTrackKind#LIVE2D_MODEL} nor {@link AnimationTrackKind#MOC3}
+     * @throws IllegalArgumentException when {@code settingId} is null or blank, when {@code settingId}
+     *     is not present on this track, or when this track is neither
+     *     {@link AnimationTrackKind#LIVE2D_MODEL} nor {@link AnimationTrackKind#MOC3}
      * @throws UnsupportedOperationException when track temporary MotionSync writes lack exact
      *     verified host evidence
      */
