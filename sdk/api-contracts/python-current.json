@@ -53798,6 +53798,21 @@
                 "return_annotation": "list[AnimationAttribute]"
               }
             ],
+            "bake_motion_sync_async": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "MotionSyncSettings.UserFileTrackBakeRequest",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "request"
+                  }
+                ],
+                "return_annotation": "SdkFuture[MotionSyncSettings.BakeResult]"
+              }
+            ],
             "bind_asset": [
               {
                 "is_async": false,
@@ -53819,6 +53834,14 @@
                 "kind": "method",
                 "params": [],
                 "return_annotation": "list[AnimationTrack]"
+              }
+            ],
+            "clear_temporary_motion_sync_settings": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "None"
               }
             ],
             "duration_frames": [
@@ -53915,6 +53938,29 @@
                 "kind": "method",
                 "params": [],
                 "return_annotation": "AnimationLipSyncEffect | None"
+              }
+            ],
+            "load_temporary_motion_sync_settings": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "list[MotionSyncSettings.Setting]",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "settings"
+                  }
+                ],
+                "return_annotation": "AnimationTrackMotionSyncState"
+              }
+            ],
+            "motion_sync_state": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "AnimationTrackMotionSyncState | None"
               }
             ],
             "move_child": [
@@ -54014,6 +54060,21 @@
                 "kind": "method",
                 "params": [],
                 "return_annotation": "bool"
+              }
+            ],
+            "reset_temporary_motion_sync_target": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "str",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "setting_id"
+                  }
+                ],
+                "return_annotation": "str | None"
               }
             ],
             "scene_track_settings": [
@@ -54629,6 +54690,56 @@
           },
           "is_dataclass": false,
           "methods": {}
+        },
+        "AnimationTrackMotionSyncState": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "dataclass_options": {
+            "eq": true,
+            "frozen": true,
+            "init": true,
+            "kw_only": false,
+            "order": false,
+            "slots": false
+          },
+          "fields": {
+            "accessible_setting": {
+              "annotation": "MotionSyncSettings.Setting | None",
+              "has_default": true,
+              "order": 0,
+              "value": null
+            },
+            "accessible_setting_temporary": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 1,
+              "value": null
+            },
+            "referred_settings": {
+              "annotation": "list[MotionSyncSettings.Setting]",
+              "has_default": true,
+              "order": 2,
+              "value": null
+            },
+            "temporary_settings": {
+              "annotation": "list[MotionSyncSettings.Setting]",
+              "has_default": true,
+              "order": 3,
+              "value": null
+            }
+          },
+          "is_dataclass": true,
+          "methods": {
+            "has_temporary_settings": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "bool"
+              }
+            ]
+          }
         },
         "ArtMeshAuthoringSnapshot": {
           "bases": [
@@ -68629,6 +68740,53 @@
           "is_dataclass": true,
           "methods": {}
         },
+        "MotionSyncSettings.UserFileTrackBakeRequest": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "dataclass_options": {
+            "eq": true,
+            "frozen": true,
+            "init": true,
+            "kw_only": false,
+            "order": false,
+            "slots": false
+          },
+          "fields": {
+            "audio_file": {
+              "annotation": "_sdk_ui.UserFileHandle",
+              "has_default": true,
+              "order": 0,
+              "value": null
+            },
+            "commit_to_track": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 4,
+              "value": null
+            },
+            "frames_per_second": {
+              "annotation": "float",
+              "has_default": true,
+              "order": 1,
+              "value": null
+            },
+            "options": {
+              "annotation": "MotionSyncSettings.BakeOptions",
+              "has_default": true,
+              "order": 3,
+              "value": null
+            },
+            "start_frame": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 2,
+              "value": null
+            }
+          },
+          "is_dataclass": true,
+          "methods": {}
+        },
         "NativeAutoMeshOptions": {
           "bases": [
             "SdkRecord"
@@ -77548,6 +77706,9 @@
         "UserFileBakeRequest": {
           "annotation": null
         },
+        "UserFileTrackBakeRequest": {
+          "annotation": null
+        },
         "WeightLimit": {
           "annotation": null
         }
@@ -77597,6 +77758,7 @@
         "AnimationTrack",
         "AnimationTrackAssetBinding",
         "AnimationTrackKind",
+        "AnimationTrackMotionSyncState",
         "ApplyEasingPreset",
         "ApplyFrameStep",
         "ArtMesh",
@@ -77855,6 +78017,7 @@
         "TriangleSurfacePoint",
         "UseCaseType",
         "UserFileBakeRequest",
+        "UserFileTrackBakeRequest",
         "WarpAuthoringSnapshot",
         "WarpDeformer",
         "WarpDeformers",
@@ -91395,6 +91558,14 @@
                 "return_annotation": "list[TextureAtlasLayoutAlgorithm]"
               }
             ],
+            "dialog_options": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "dict[str, str]"
+              }
+            ],
             "find": [
               {
                 "is_async": false,
@@ -91431,6 +91602,21 @@
                   }
                 ],
                 "return_annotation": "_sdk_plugin.Registration"
+              }
+            ],
+            "seed_dialog_options": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "dict[str, str]",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "options"
+                  }
+                ],
+                "return_annotation": "None"
               }
             ],
             "select": [

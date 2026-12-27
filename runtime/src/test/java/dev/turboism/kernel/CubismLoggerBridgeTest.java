@@ -2,6 +2,8 @@ package dev.turboism.kernel;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.turboism.ui.appearance.HostThemeReadiness;
@@ -72,55 +74,104 @@ class CubismLoggerBridgeTest {
                 logger.calls);
     }
 
+    @Test
+    void sendsFailureNoticesThroughTheMatchingCubismLog4jLevelOverload() {
+        final RecordingLogger logger = new RecordingLogger();
+        final CubismLoggerBridge bridge = new CubismLoggerBridge(logger);
+        final Throwable failure = new IllegalArgumentException("boom");
+
+        for (KernelLog.Level level : KernelLog.Level.values()) {
+            bridge.write(level, "probe", level.name().toLowerCase(), failure);
+        }
+
+        assertEquals(
+                List.of(
+                        "[probe] trace",
+                        "[probe] debug",
+                        "[probe] info",
+                        "[probe] warn",
+                        "[probe] error",
+                        "[probe] fatal"),
+                logger.calls);
+        assertEquals(KernelLog.Level.values().length, logger.failures.size());
+        for (Throwable recorded : logger.failures) {
+            assertSame(failure, recorded);
+        }
+    }
+
+    @Test
+    void wrapsLoggerRuntimeFailureInIllegalStateException() {
+        final RecordingLogger logger = new RecordingLogger();
+        logger.failNext = true;
+        final CubismLoggerBridge bridge = new CubismLoggerBridge(logger);
+
+        final IllegalStateException thrown = assertThrows(
+                IllegalStateException.class, () -> bridge.write(KernelLog.Level.ERROR, "probe", "bad", null));
+        assertTrue(thrown.getCause() instanceof IllegalStateException);
+    }
+
     public static final class RecordingLogger {
         private final List<String> calls = new ArrayList<>();
+        private final List<Throwable> failures = new ArrayList<>();
+        private boolean failNext;
+
+        private void record(final String message, final Throwable failure) {
+            if (failNext) {
+                failNext = false;
+                throw new IllegalStateException("logger rejected");
+            }
+            calls.add(message);
+            if (failure != null) {
+                failures.add(failure);
+            }
+        }
 
         public void trace(final String message) {
-            calls.add(message);
+            record(message, null);
         }
 
         public void debug(final String message) {
-            calls.add(message);
+            record(message, null);
         }
 
         public void info(final String message) {
-            calls.add(message);
+            record(message, null);
         }
 
         public void warn(final String message) {
-            calls.add(message);
+            record(message, null);
         }
 
         public void error(final String message) {
-            calls.add(message);
+            record(message, null);
         }
 
         public void fatal(final String message) {
-            calls.add(message);
+            record(message, null);
         }
 
         public void trace(final String message, final Throwable failure) {
-            calls.add(message);
+            record(message, failure);
         }
 
         public void debug(final String message, final Throwable failure) {
-            calls.add(message);
+            record(message, failure);
         }
 
         public void info(final String message, final Throwable failure) {
-            calls.add(message);
+            record(message, failure);
         }
 
         public void warn(final String message, final Throwable failure) {
-            calls.add(message);
+            record(message, failure);
         }
 
         public void error(final String message, final Throwable failure) {
-            calls.add(message);
+            record(message, failure);
         }
 
         public void fatal(final String message, final Throwable failure) {
-            calls.add(message);
+            record(message, failure);
         }
     }
 

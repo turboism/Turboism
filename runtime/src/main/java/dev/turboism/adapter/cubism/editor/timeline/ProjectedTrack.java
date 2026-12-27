@@ -17,6 +17,8 @@ import dev.turboism.sdk.cubism.model.AnimationTextStyle;
 import dev.turboism.sdk.cubism.model.AnimationTrack;
 import dev.turboism.sdk.cubism.model.AnimationTrackAssetBinding;
 import dev.turboism.sdk.cubism.model.AnimationTrackKind;
+import dev.turboism.sdk.cubism.model.AnimationTrackMotionSyncState;
+import dev.turboism.sdk.cubism.model.MotionSyncSettings;
 import dev.turboism.sdk.cubism.model.ParameterControllers;
 import dev.turboism.sdk.cubism.model.Point2;
 import java.io.File;
@@ -29,6 +31,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.OptionalInt;
+import java.util.concurrent.CompletionStage;
 import java.util.function.BooleanSupplier;
 
 final class ProjectedTrack implements AnimationTrack {
@@ -755,6 +758,33 @@ final class ProjectedTrack implements AnimationTrack {
     @Override
     public void setTimeRemapped(final boolean enabled) {
         ProjectedTrackEffectsSupport.setTimeRemapped(this, enabled);
+    }
+
+    @Override
+    public Optional<AnimationTrackMotionSyncState> motionSyncState() {
+        return ProjectedTrackMotionSyncSupport.motionSyncState(this);
+    }
+
+    @Override
+    public AnimationTrackMotionSyncState loadTemporaryMotionSyncSettings(
+            final List<MotionSyncSettings.Setting> settings) {
+        return ProjectedTrackMotionSyncSupport.loadTemporaryMotionSyncSettings(this, settings);
+    }
+
+    @Override
+    public Optional<String> resetTemporaryMotionSyncTarget(final String settingId) {
+        return ProjectedTrackMotionSyncSupport.resetTemporaryMotionSyncTarget(this, settingId);
+    }
+
+    @Override
+    public void clearTemporaryMotionSyncSettings() {
+        ProjectedTrackMotionSyncSupport.clearTemporaryMotionSyncSettings(this);
+    }
+
+    @Override
+    public CompletionStage<MotionSyncSettings.BakeResult> bakeMotionSyncAsync(
+            final MotionSyncSettings.TrackBakeRequest request) {
+        return ProjectedTrackMotionSyncSupport.bakeMotionSyncAsync(this, request);
     }
 
     void requireTextTrack() {

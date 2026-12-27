@@ -1,7 +1,7 @@
 package dev.turboism.adapter.cubism.command;
 
 import dev.turboism.adapter.cubism.command.VerifiedTypedEditorCommandOperations.Aliases;
-import dev.turboism.core.reflect.ReflectAccess;
+import dev.turboism.core.reflect.HostKotlinInterop;
 import dev.turboism.mapping.verification.EditorCommandModelingVerificationManifest;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import dev.turboism.sdk.cubism.command.EditorChangeAllMeshDrawOrderRequest;
@@ -13,7 +13,6 @@ import dev.turboism.sdk.cubism.command.EditorParameterizedCommand;
 import dev.turboism.sdk.cubism.command.EditorParameterizedRequest;
 import dev.turboism.sdk.cubism.command.EditorResizeArtMeshWithScaleRequest;
 import dev.turboism.sdk.cubism.event.MeshEditLifecycleEvent;
-import java.lang.reflect.Field;
 import java.lang.reflect.Proxy;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -32,8 +31,6 @@ import java.util.function.Supplier;
  * failure.</p>
  */
 final class VerifiedModelingMeshCommandExecutor implements VerifiedParameterizedCommandExecutor {
-
-    private static final String KOTLIN_UNIT_CLASS = "kotlin.Unit";
 
     private static final Set<EditorParameterizedCommand> SUPPORTED = Set.of(
             EditorParameterizedCommand.RESIZE_ARTMESH_WITH_SCALE,
@@ -500,7 +497,7 @@ final class VerifiedModelingMeshCommandExecutor implements VerifiedParameterized
         if (!callbackType.isInterface()) {
             throw new IllegalStateException("updateMesh callback type is not an interface: " + callbackType.getName());
         }
-        final Object unitInstance = resolveKotlinUnitOrNull(loader);
+        final Object unitInstance = HostKotlinInterop.kotlinUnitOrNull(loader);
         return Proxy.newProxyInstance(
                 callbackType.getClassLoader(), new Class<?>[] {callbackType}, (proxy, method, args) -> {
                     if (method.getDeclaringClass() == Object.class) {
@@ -513,15 +510,5 @@ final class VerifiedModelingMeshCommandExecutor implements VerifiedParameterized
                     }
                     return unitInstance;
                 });
-    }
-
-    private static Object resolveKotlinUnitOrNull(final ClassLoader loader) {
-        try {
-            final Class<?> unitClass = Class.forName(KOTLIN_UNIT_CLASS, false, loader);
-            final Field instanceField = ReflectAccess.publicField(unitClass, "INSTANCE");
-            return instanceField.get(null);
-        } catch (ReflectiveOperationException | LinkageError ignored) {
-            return null;
-        }
     }
 }

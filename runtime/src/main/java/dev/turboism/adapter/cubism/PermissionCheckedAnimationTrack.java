@@ -13,13 +13,17 @@ import dev.turboism.sdk.cubism.model.AnimationTextStyle;
 import dev.turboism.sdk.cubism.model.AnimationTrack;
 import dev.turboism.sdk.cubism.model.AnimationTrackAssetBinding;
 import dev.turboism.sdk.cubism.model.AnimationTrackKind;
+import dev.turboism.sdk.cubism.model.AnimationTrackMotionSyncState;
+import dev.turboism.sdk.cubism.model.MotionSyncSettings;
 import dev.turboism.sdk.cubism.model.ParameterControllers;
 import dev.turboism.sdk.cubism.model.Point2;
+import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.OptionalInt;
+import java.util.concurrent.CompletionStage;
 
 /** Permission-checked {@link AnimationTrack} view bound to one facade's animation graph. */
 final class PermissionCheckedAnimationTrack implements AnimationTrack {
@@ -397,6 +401,76 @@ final class PermissionCheckedAnimationTrack implements AnimationTrack {
         facade.requireModelWrite("model.animationTrack.setTimeRemapped");
         facade.runSemanticConfirmed(
                 CubismOperation.UPDATE_ANIMATION_TRACK, delegate.guid(), () -> delegate.setTimeRemapped(enabled));
+    }
+
+    @Override
+    public Optional<AnimationTrackMotionSyncState> motionSyncState() {
+        facade.requireModelRead("model.animationTrack.motionSyncState");
+        return delegate.motionSyncState();
+    }
+
+    @Override
+    public AnimationTrackMotionSyncState loadTemporaryMotionSyncSettings(
+            final List<MotionSyncSettings.Setting> settings) {
+        facade.requireModelWrite("model.animationTrack.loadTemporaryMotionSyncSettings");
+        return facade.runSemanticWithOutcome(
+                CubismOperation.UPDATE_ANIMATION_TRACK,
+                delegate.guid(),
+                () -> delegate.loadTemporaryMotionSyncSettings(settings));
+    }
+
+    @Override
+    public Optional<String> resetTemporaryMotionSyncTarget(final String settingId) {
+        facade.requireModelWrite("model.animationTrack.resetTemporaryMotionSyncTarget");
+        return facade.runSemanticWithOutcome(
+                CubismOperation.UPDATE_ANIMATION_TRACK,
+                delegate.guid(),
+                () -> delegate.resetTemporaryMotionSyncTarget(settingId));
+    }
+
+    @Override
+    public void clearTemporaryMotionSyncSettings() {
+        facade.requireModelWrite("model.animationTrack.clearTemporaryMotionSyncSettings");
+        facade.runSemanticConfirmed(
+                CubismOperation.UPDATE_ANIMATION_TRACK,
+                delegate.guid(),
+                () -> delegate.clearTemporaryMotionSyncSettings());
+    }
+
+    @Override
+    public CompletionStage<MotionSyncSettings.BakeResult> bakeMotionSyncAsync(
+            final MotionSyncSettings.TrackBakeRequest request) {
+        facade.requireModelWrite("model.animationTrack.bakeMotionSyncAsync");
+        final MotionSyncSettings.TrackBakeRequest checked = Objects.requireNonNull(request, "request");
+        return facade.runSemanticAsyncWithOutcome(
+                CubismOperation.BAKE_MOTION_SYNC, delegate.guid(), () -> delegate.bakeMotionSyncAsync(checked));
+    }
+
+    @Override
+    public CompletionStage<MotionSyncSettings.BakeResult> bakeMotionSyncAsync(
+            final MotionSyncSettings.UserFileTrackBakeRequest request) {
+        facade.requireModelWrite("model.animationTrack.bakeMotionSyncAsync");
+        facade.requireFileRead("model.animationTrack.bakeMotionSyncAsync");
+        final MotionSyncSettings.TrackBakeRequest bakeRequest = resolveUserFileTrackBakeRequest(request);
+        return facade.runSemanticAsyncWithOutcome(
+                CubismOperation.BAKE_MOTION_SYNC, delegate.guid(), () -> delegate.bakeMotionSyncAsync(bakeRequest));
+    }
+
+    private MotionSyncSettings.TrackBakeRequest resolveUserFileTrackBakeRequest(
+            final MotionSyncSettings.UserFileTrackBakeRequest request) {
+        final MotionSyncSettings.UserFileTrackBakeRequest checked = Objects.requireNonNull(request, "request");
+        final Path resolvedAudio = EditorTrackAssetGrantBridge.withCallerPlugin(
+                facade.pluginId(), () -> EditorTrackAssetGrantBridge.resolveReadFile(checked.audioFile()));
+        if (resolvedAudio == null) {
+            throw new IllegalArgumentException(
+                    "Audio file grant is invalid, revoked, wrong mode, or not a readable regular file.");
+        }
+        return new MotionSyncSettings.TrackBakeRequest(
+                resolvedAudio,
+                checked.framesPerSecond(),
+                checked.startFrame(),
+                checked.options(),
+                checked.commitToTrack());
     }
 
     @Override

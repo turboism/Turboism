@@ -39,6 +39,7 @@ import java.util.function.BooleanSupplier;
 public final class RuntimeTextureAtlasLayoutAlgorithmRegistry implements TextureAtlasLayoutAlgorithmRegistry {
 
     private final Map<String, RegisteredAlgorithm> algorithms = new LinkedHashMap<>();
+    private final Map<String, String> dialogOptions = new LinkedHashMap<>();
     private volatile TextureAtlasAutoLayoutSelection selection = new TextureAtlasAutoLayoutSelection();
 
     /** Binds the runtime-owned selection authority this registry exposes to plugins. */
@@ -133,6 +134,40 @@ public final class RuntimeTextureAtlasLayoutAlgorithmRegistry implements Texture
     @Override
     public boolean selectIfUnset(final TextureAtlasLayoutSelection selection) {
         return this.selection.selectIfUnset(selection);
+    }
+
+    @Override
+    public synchronized Map<String, String> dialogOptions() {
+        return Map.copyOf(dialogOptions);
+    }
+
+    @Override
+    public synchronized void seedDialogOptions(final Map<String, String> options) {
+        Objects.requireNonNull(options, "options");
+        for (final Map.Entry<String, String> entry : options.entrySet()) {
+            final String key = Objects.requireNonNull(entry.getKey(), "key");
+            final String value = Objects.requireNonNull(entry.getValue(), "value");
+            if (key.isBlank()) {
+                throw new IllegalArgumentException("key must not be blank");
+            }
+            dialogOptions.putIfAbsent(key, value);
+        }
+    }
+
+    /** Runtime-internal lookup for a single connection-scoped dialog option. */
+    synchronized String dialogOption(final String key) {
+        Objects.requireNonNull(key, "key");
+        return dialogOptions.get(key);
+    }
+
+    /** Runtime-internal update for a single connection-scoped dialog option. */
+    synchronized void setDialogOption(final String key, final String value) {
+        Objects.requireNonNull(key, "key");
+        Objects.requireNonNull(value, "value");
+        if (key.isBlank()) {
+            throw new IllegalArgumentException("key must not be blank");
+        }
+        dialogOptions.put(key, value);
     }
 
     /**

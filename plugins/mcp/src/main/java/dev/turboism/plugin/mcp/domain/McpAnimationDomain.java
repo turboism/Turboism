@@ -48,6 +48,7 @@ import dev.turboism.sdk.cubism.model.AnimationTextStyle;
 import dev.turboism.sdk.cubism.model.AnimationTrack;
 import dev.turboism.sdk.cubism.model.AnimationTrackAssetBinding;
 import dev.turboism.sdk.cubism.model.AnimationTrackKind;
+import dev.turboism.sdk.cubism.model.AnimationTrackMotionSyncState;
 import dev.turboism.sdk.cubism.model.ArtPathPoint;
 import dev.turboism.sdk.cubism.model.Color;
 import dev.turboism.sdk.cubism.model.CubismModel;
@@ -1830,6 +1831,22 @@ public final class McpAnimationDomain {
         return out;
     }
 
+    private static Map<String, Object> projectMotionSyncState(final AnimationTrackMotionSyncState state) {
+        final Map<String, Object> out = new LinkedHashMap<>();
+        out.put(
+                "accessibleSettingId",
+                state.accessibleSetting().map(s -> s.id()).orElse(null));
+        out.put("accessibleSettingTemporary", state.accessibleSettingTemporary());
+        out.put("hasTemporarySettings", state.hasTemporarySettings());
+        out.put(
+                "referredSettingIds",
+                state.referredSettings().stream().map(s -> s.id()).toList());
+        out.put(
+                "temporarySettingIds",
+                state.temporarySettings().stream().map(s -> s.id()).toList());
+        return out;
+    }
+
     private static Map<String, Object> projectTrack(
             final AnimationTrack track,
             final boolean includeKeyframes,
@@ -1888,6 +1905,15 @@ public final class McpAnimationDomain {
                 track.sceneTrackSettings()
                         .map(McpAnimationDomain::projectSceneTrackSettings)
                         .orElse(null));
+        Map<String, Object> motionSyncState;
+        try {
+            motionSyncState = track.motionSyncState()
+                    .map(McpAnimationDomain::projectMotionSyncState)
+                    .orElse(null);
+        } catch (final UnsupportedOperationException unavailable) {
+            motionSyncState = null;
+        }
+        out.put("motionSyncState", motionSyncState);
         if (includeFormAnimation) {
             out.put(
                     "formAnimation",

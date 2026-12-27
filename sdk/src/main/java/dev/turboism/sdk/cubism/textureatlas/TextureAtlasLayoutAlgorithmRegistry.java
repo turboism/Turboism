@@ -3,6 +3,7 @@ package dev.turboism.sdk.cubism.textureatlas;
 import dev.turboism.sdk.CubismEditor;
 import dev.turboism.sdk.plugin.Registration;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 
@@ -108,6 +109,47 @@ public interface TextureAtlasLayoutAlgorithmRegistry {
         }
         select(selection);
         return true;
+    }
+
+    /**
+     * Returns a snapshot of the connection-scoped dialog options stored on this
+     * registry, keyed by option key.
+     *
+     * <p>Plugins use this non-global handoff together with
+     * {@link #seedDialogOptions(Map)} to share persisted dialog option state with
+     * the runtime automatic-layout dialog without mutating JVM-wide
+     * {@link System#getProperties()}.</p>
+     *
+     * <p>The default implementation returns an empty map.</p>
+     *
+     * @return an unmodifiable snapshot of the current dialog options
+     */
+    default Map<String, String> dialogOptions() {
+        return Map.of();
+    }
+
+    /**
+     * Seeds connection-scoped dialog options for keys that are not already present
+     * in this registry.
+     *
+     * <p>Existing entries are preserved so user edits or earlier seeds are never
+     * overwritten when a plugin enables.</p>
+     *
+     * <p>The default implementation validates {@code options} and ignores the call.</p>
+     *
+     * @param options map of non-blank option keys to non-null option values
+     * @throws NullPointerException if {@code options}, any key, or any value is null
+     * @throws IllegalArgumentException if any key is blank
+     */
+    default void seedDialogOptions(final Map<String, String> options) {
+        Objects.requireNonNull(options, "options");
+        for (final Map.Entry<String, String> entry : options.entrySet()) {
+            final String key = Objects.requireNonNull(entry.getKey(), "key");
+            Objects.requireNonNull(entry.getValue(), "value");
+            if (key.isBlank()) {
+                throw new IllegalArgumentException("key must not be blank");
+            }
+        }
     }
 
     /**

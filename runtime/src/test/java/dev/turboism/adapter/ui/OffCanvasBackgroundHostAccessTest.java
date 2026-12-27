@@ -115,6 +115,46 @@ class OffCanvasBackgroundHostAccessTest {
         }
     }
 
+    @Test
+    void updateCachedColorMutatesKotlinLazyAcrossRepeatedCalls() throws Exception {
+        final Color initial = new Color(240, 224, 229);
+        final Color dark = new Color(36, 41, 51);
+        final Color light = new Color(224, 239, 245);
+        final kotlin.Lazy<Color> lazy = kotlin.LazyKt.lazy(() -> initial);
+        assertEquals(initial, lazy.getValue());
+
+        OffCanvasBackgroundHostAccess.updateCachedColor(lazy, dark);
+        assertEquals(dark, lazy.getValue());
+
+        OffCanvasBackgroundHostAccess.updateCachedColor(lazy, light);
+        assertEquals(light, lazy.getValue());
+
+        OffCanvasBackgroundHostAccess.updateCachedColor(lazy, initial);
+        assertEquals(initial, lazy.getValue());
+    }
+
+    @Test
+    void updateCachedColorInitializesUncomputedLazyBeforeOverwriting() throws Exception {
+        final Color initial = new Color(10, 20, 30);
+        final Color updated = new Color(40, 50, 60);
+        final kotlin.Lazy<Color> lazy = kotlin.LazyKt.lazy(() -> initial);
+
+        OffCanvasBackgroundHostAccess.updateCachedColor(lazy, updated);
+        assertEquals(updated, lazy.getValue());
+    }
+
+    @Test
+    void updateCachedColorRejectsNullAndUnsupportedObjects() {
+        final Color color = new Color(12, 34, 56);
+        assertThrows(NullPointerException.class, () -> OffCanvasBackgroundHostAccess.updateCachedColor(null, color));
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> OffCanvasBackgroundHostAccess.updateCachedColor(new Object(), color));
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> OffCanvasBackgroundHostAccess.updateCachedColor(kotlin.LazyKt.lazy(() -> "not-a-color"), color));
+    }
+
     public static class LegacyMaterial {
         public void setColor(final String name, final Color value) {}
     }
