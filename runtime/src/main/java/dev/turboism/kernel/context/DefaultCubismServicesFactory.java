@@ -397,6 +397,18 @@ final class DefaultCubismServicesFactory implements CubismServicesFactory {
                     dependencies.descriptor().id(), permissionChecker, activeScope, pluginTasks, psdExportService);
             dependencies.disposableScope().register(psdReplaceService);
         }
+        final dev.turboism.adapter.cubism.command.RuntimeEditorCommandService editorCommandService =
+                new dev.turboism.adapter.cubism.command.RuntimeEditorCommandService(
+                        editorCommands,
+                        permissionGate,
+                        editorFiles,
+                        () -> !scopeClosed.get(),
+                        editorObjectLifecycle.semantic(),
+                        editorObjectLifecycle.exportLifecycle(),
+                        () -> activeExportIdentity(hostAdapters.projectWorkspace()));
+        final dev.turboism.sdk.cubism.model.PartPackageService partPackageService =
+                new dev.turboism.adapter.cubism.command.RuntimePartPackageService(
+                        editorCommandService, editorCommands, editorFiles, permissionGate, () -> !scopeClosed.get());
         final CubismFacadeImpl facade = CubismFacadeImpl.builder(dependencies.hostSnapshotSource(), permissionGate)
                 .modelAccess(pluginModelAccess)
                 .coreRuntime(coreRuntimeInfo)
@@ -420,6 +432,7 @@ final class DefaultCubismServicesFactory implements CubismServicesFactory {
                 .skinningService(capabilities.skinningService())
                 .modelTemplateService(capabilities.modelTemplateService())
                 .deformPathService(capabilities.deformPathService())
+                .partPackageService(partPackageService)
                 .externalAppLink(externalAppLink)
                 .shapeCopyPaste(shapeCopyPaste)
                 .editorBridgeServices(dev.turboism.adapter.cubism.editor.NativeCubismEditorBridgePort.instance())
@@ -493,14 +506,7 @@ final class DefaultCubismServicesFactory implements CubismServicesFactory {
                         ? physicsEditorCoordinator
                         : dev.turboism.sdk.ui.surface.HostPanelSurfaceService.unavailable(),
                 new CubismClipMaskServiceImpl(readCapabilityService, pluginModelAccess),
-                new dev.turboism.adapter.cubism.command.RuntimeEditorCommandService(
-                        editorCommands,
-                        permissionGate,
-                        editorFiles,
-                        () -> !scopeClosed.get(),
-                        editorObjectLifecycle.semantic(),
-                        editorObjectLifecycle.exportLifecycle(),
-                        () -> activeExportIdentity(hostAdapters.projectWorkspace())),
+                editorCommandService,
                 backupCoordinator);
         return CubismEditorApiAvailabilityInterceptor.intercept(services, effectiveBoundaryProxy);
     }
