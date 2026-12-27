@@ -762,6 +762,49 @@ def case_plugin_invoke_and_wait_rejected_and_javadoc_allowed(root: Path) -> None
     )
 
 
+def case_edt_dispatch_handles_java_text_blocks(root: Path) -> None:
+    """Text blocks must not trigger false positives or let /* swallow later invokeAndWait calls."""
+    write(
+        root,
+        "plugins/demo/src/main/java/dev/turboism/plugin/demo/TextBlockClean.java",
+        "package dev.turboism.plugin.demo;\n\n"
+        "/** Doc. */\n"
+        "public final class TextBlockClean {\n"
+        '    private static final String DOC = """\n'
+        "        SwingUtilities.invokeAndWait(() -> { });\n"
+        '        escaped \\"\\"\\" still inside text block invokeAndWait\n'
+        '        """;\n'
+        "}\n",
+    )
+    clean = run(root, "edt-dispatch")
+    assert clean.returncode == 0, (
+        f"invokeAndWait inside a Java text block must pass, got:\n{clean.stdout}"
+    )
+
+    write(
+        root,
+        "plugins/demo/src/main/java/dev/turboism/plugin/demo/TextBlockWithCommentOpen.java",
+        "package dev.turboism.plugin.demo;\n\n"
+        "/** Doc. */\n"
+        "public final class TextBlockWithCommentOpen {\n"
+        '    private static final String DOC = """\n'
+        "        /* not a real block comment\n"
+        '        """;\n'
+        "    void run() throws Exception {\n"
+        "        javax.swing.SwingUtilities.invokeAndWait(() -> { });\n"
+        "    }\n"
+        "}\n",
+    )
+    bad = run(root, "edt-dispatch")
+    assert bad.returncode == 1, (
+        "/* inside a Java text block must not swallow a real invokeAndWait call later in the file"
+    )
+    assert (
+        "plugins/demo/src/main/java/dev/turboism/plugin/demo/TextBlockWithCommentOpen.java:9"
+        in bad.stdout
+    ), bad.stdout
+
+
 def case_invoke_and_wait_exemption_and_async_post(root: Path) -> None:
     """EdtDispatch itself is exempt; invokeLater and non-runtime sources are not scanned."""
     write(
@@ -2838,6 +2881,7 @@ CASES = (
     case_unknown_rule,
     case_direct_invoke_and_wait,
     case_plugin_invoke_and_wait_rejected_and_javadoc_allowed,
+    case_edt_dispatch_handles_java_text_blocks,
     case_invoke_and_wait_exemption_and_async_post,
     case_ratchet_blocks_new_undocumented_api,
     case_ratchet_holds_when_backlog_matches,

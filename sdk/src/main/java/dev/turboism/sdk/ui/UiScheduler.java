@@ -45,10 +45,15 @@ public interface UiScheduler {
      * started on the UI thread, the caller waits for it to finish so partial UI mutations are
      * never orphaned.</p>
      *
-     * <p>The default implementation schedules {@code work} through
-     * {@link #runOnUiThread(Runnable)} and awaits acceptance up to {@code timeout}, cancelling
-     * the returned {@link Registration} if the wait times out or is interrupted before
-     * execution begins.</p>
+     * <p>The default implementation is a best-effort fallback for third-party or test
+     * implementations: it schedules {@code work} through {@link #runOnUiThread(Runnable)} and
+     * blocks on latches awaiting acceptance up to {@code timeout}, cancelling the returned
+     * {@link Registration} if the wait times out or is interrupted before execution begins.
+     * Because this fallback blocks the calling thread until {@code work} starts, callers on the
+     * UI thread will only run inline without timing out if {@link #runOnUiThread(Runnable)}
+     * executes inline on the UI thread; implementations whose {@code runOnUiThread} always
+     * queues asynchronously (such as {@code SwingUtilities.invokeLater}) should override this
+     * method to detect the UI thread and execute {@code work} inline.</p>
      *
      * @param <T> the result type
      * @param work the UI-thread computation; must not be null

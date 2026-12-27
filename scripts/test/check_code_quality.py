@@ -113,7 +113,7 @@ JAVA_TYPE_DECLARATION = re.compile(
 
 
 def _strip_java_comments_and_strings(source: str) -> str:
-    """Blank out // and /* */ comments plus string/char literals, preserving newlines."""
+    """Blank out // and /* */ comments plus string/text-block/char literals, preserving newlines."""
     output = []
     state = "code"
     escaped = False
@@ -130,13 +130,20 @@ def _strip_java_comments_and_strings(source: str) -> str:
                 output.append(" ")
                 state = "block"
                 index += 2
+            elif source.startswith('"""', index):
+                output.append(" ")
+                state = "text_block"
+                escaped = False
+                index += 3
             elif character == '"':
                 output.append(" ")
                 state = "string"
+                escaped = False
                 index += 1
             elif character == "'":
                 output.append(" ")
                 state = "char"
+                escaped = False
                 index += 1
             else:
                 output.append(character)
@@ -155,12 +162,31 @@ def _strip_java_comments_and_strings(source: str) -> str:
                 if character == "\n":
                     output.append("\n")
                 index += 1
+        elif state == "text_block":
+            if character == "\\" and not escaped:
+                escaped = True
+                index += 1
+            elif escaped:
+                if character == "\n":
+                    output.append("\n")
+                escaped = False
+                index += 1
+            elif source.startswith('"""', index):
+                output.append(" ")
+                state = "code"
+                index += 3
+            else:
+                if character == "\n":
+                    output.append("\n")
+                index += 1
         else:
             closing = '"' if state == "string" else "'"
             if character == "\\" and not escaped:
                 escaped = True
                 index += 1
             elif escaped:
+                if character == "\n":
+                    output.append("\n")
                 escaped = False
                 index += 1
             elif character == closing:

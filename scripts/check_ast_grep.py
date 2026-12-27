@@ -22,7 +22,7 @@ IGNORE_ALLOWLIST_PATH = "tooling/ast-grep/ignore-allowlist.json"
 VERSION_LINE = re.compile(r"^(?:ast-grep|sg)\s+\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$", re.IGNORECASE)
 IGNORE_TOKEN_RE = re.compile(r"\bast-grep-ignore\b")
 IGNORE_DIRECTIVE_RE = re.compile(
-    r"\bast-grep-ignore\s*:\s*([A-Za-z0-9_.-]+(?:\s*,\s*[A-Za-z0-9_.-]+)*)\s*\(([^)]*)\)"
+    r"\bast-grep-ignore[ \t]*:[ \t]*([A-Za-z0-9_.-]+(?:[ \t]*,[ \t]*[A-Za-z0-9_.-]+)*)[ \t]*\(([^)]*)\)"
 )
 CORE_STATIC_JAVA_ROOTS = (
     "sdk/src/main/java",
@@ -203,24 +203,28 @@ def check_ignore_ratchet(root: Path = ROOT) -> list[str]:
             continue
         relative = java_file.relative_to(root).as_posix()
         for start_line, comment in _extract_java_comments(text):
-            if not IGNORE_TOKEN_RE.search(comment):
-                continue
-            match = IGNORE_DIRECTIVE_RE.search(comment)
-            if match is None:
-                errors.append(
-                    f"malformed ast-grep-ignore directive (must specify rule ID and parenthesized "
-                    f"rationale): {relative}:{start_line}"
-                )
-                continue
-            rationale = match.group(2).strip()
-            if not rationale:
-                errors.append(
-                    f"ast-grep-ignore directive requires a non-empty parenthesized rationale: "
-                    f"{relative}:{start_line}"
-                )
-                continue
-            for rule_id in (part.strip() for part in match.group(1).split(",") if part.strip()):
-                observed[(relative, rule_id)] += 1
+            last_end = 0
+            for token_match in IGNORE_TOKEN_RE.finditer(comment):
+                if token_match.start() < last_end:
+                    continue
+                directive_line = start_line + comment.count("\n", 0, token_match.start())
+                match = IGNORE_DIRECTIVE_RE.match(comment, token_match.start())
+                if match is None:
+                    errors.append(
+                        f"malformed ast-grep-ignore directive (must specify rule ID and "
+                        f"parenthesized rationale): {relative}:{directive_line}"
+                    )
+                    continue
+                last_end = match.end()
+                rationale = match.group(2).strip()
+                if not rationale:
+                    errors.append(
+                        f"ast-grep-ignore directive requires a non-empty parenthesized rationale: "
+                        f"{relative}:{directive_line}"
+                    )
+                    continue
+                for rule_id in (part.strip() for part in match.group(1).split(",") if part.strip()):
+                    observed[(relative, rule_id)] += 1
 
     all_keys = sorted(set(observed) | set(allowed))
     for key in all_keys:
