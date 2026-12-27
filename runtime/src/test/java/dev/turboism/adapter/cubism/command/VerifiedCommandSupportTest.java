@@ -114,6 +114,57 @@ final class VerifiedCommandSupportTest {
     }
 
     @Test
+    void executeCanvasSimpleUndoEditRollsBackPartialOpenWhenBeginCanvasEditThrows() {
+        final VerifiedExtendedEditorCommandsTest.FakeHost host = new VerifiedExtendedEditorCommandsTest.FakeHost();
+        host.failOnBeginCanvasEditAfterPartialOpen = true;
+        final VerifiedCommandSupport support = host.commandSupport();
+        final VerifiedCommandSupport.ModelingContext context = support.openModelingContext();
+        final boolean[] readbackRan = {false};
+
+        assertThrows(
+                RuntimeException.class,
+                () -> support.executeCanvasSimpleUndoEdit(
+                        context,
+                        "test.partial-open",
+                        "Partial Open Test",
+                        undoRegistrar -> {},
+                        () -> readbackRan[0] = true));
+
+        assertTrue(readbackRan[0], "rollback readback must run after partial-open rollback");
+        assertEquals(0, host.undoPosition, "partial-open failure must roll back the Undo position");
+        assertEquals(0, host.lastModified, "partial-open failure must not mark the document dirty");
+        assertFalse(host.editing, "partial-open failure must close the edit state");
+    }
+
+    @Test
+    void executeCanvasSimpleUndoEditFailsClosedWhenRollbackReadbackDetectsMismatch() {
+        final VerifiedExtendedEditorCommandsTest.FakeHost host = new VerifiedExtendedEditorCommandsTest.FakeHost();
+        final VerifiedCommandSupport support = host.commandSupport();
+        final VerifiedCommandSupport.ModelingContext context = support.openModelingContext();
+        final VerifiedExtendedEditorCommandsTest.FakeForm form =
+                new VerifiedExtendedEditorCommandsTest.FakeForm(new float[] {1.0f, 2.0f});
+
+        assertThrows(
+                VerifiedTypedEditorCommandOperations.RollbackFailed.class,
+                () -> support.executeCanvasSimpleUndoEdit(
+                        context,
+                        "test.readback-mismatch",
+                        "Readback Mismatch Test",
+                        undoRegistrar -> {
+                            undoRegistrar.admit(form);
+                            throw new IllegalStateException("simulated failure");
+                        },
+                        () -> {
+                            throw new VerifiedTypedEditorCommandOperations.RollbackFailed(
+                                    "simulated readback mismatch", null);
+                        }));
+
+        assertEquals(0, host.undoPosition);
+        assertEquals(0, host.lastModified);
+        assertFalse(host.editing);
+    }
+
+    @Test
     void commandExecutorsNeverDiscardBeginCanvasEditWithoutExplicitCustomRestorationContract() throws Exception {
         assertTrue(Files.isDirectory(COMMAND_SOURCE_DIR), "missing command source directory: " + COMMAND_SOURCE_DIR);
         final List<Path> executorSources;

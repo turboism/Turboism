@@ -216,13 +216,13 @@ final class VerifiedCommandSupport {
             return new EditorCommandResult(EditorCommandResult.Status.INVALID_STATE, commandId);
         }
         final int undoPosBefore = undoPosition(context.editMode());
-        final Object groupUndo = beginCanvasEdit(context, undoLabel);
         final int[] admittedSnapshots = {0};
-        final SimpleUndoRegistrar registrar = copyableTarget -> {
-            admitSimpleUndo(groupUndo, undoLabel, copyableTarget);
-            admittedSnapshots[0]++;
-        };
         try {
+            final Object groupUndo = beginCanvasEdit(context, undoLabel);
+            final SimpleUndoRegistrar registrar = copyableTarget -> {
+                admitSimpleUndo(groupUndo, undoLabel, copyableTarget);
+                admittedSnapshots[0]++;
+            };
             action.execute(registrar);
             if (admittedSnapshots[0] <= 0) {
                 throw new IllegalStateException(
