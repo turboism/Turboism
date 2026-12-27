@@ -1468,7 +1468,7 @@ public final class ProtectedExportOrchestrator implements AutoCloseable {
                     requireExportLive(session);
                     final String modelStem = ProtectedExportHostExportSurfaceOps.modelStemFromMocFile(stagedPick);
                     final CubismMocExport inMemory = host.exportMocInMemoryProgrammatically(
-                            session.copyModelSource, session.copyModelInstance, modelStem);
+                            session.copyModelSource, session.copyModelInstance, modelStem, stagedPick.getName());
                     if (inMemory != null) {
                         requireExportLive(session);
                         if (armed.get() == session

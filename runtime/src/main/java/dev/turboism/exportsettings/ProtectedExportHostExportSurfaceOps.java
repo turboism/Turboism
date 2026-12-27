@@ -3,6 +3,7 @@ package dev.turboism.exportsettings;
 import static dev.turboism.exportsettings.ProtectedExportHostVocabulary.*;
 
 import dev.turboism.adapter.cubism.editor.EditorMocExportAccess;
+import dev.turboism.adapter.cubism.editor.EditorMocExportBundleLayout;
 import dev.turboism.adapter.cubism.optimization.TargetClassTable;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import dev.turboism.sdk.cubism.model.CubismExportTexture;
@@ -18,7 +19,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Locale;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.function.BiConsumer;
@@ -145,6 +146,16 @@ final class ProtectedExportHostExportSurfaceOps {
     CubismMocExport exportMocInMemoryProgrammatically(
             final Object modelSource, final Object modelInstance, final String modelStem, final boolean includePhysics)
             throws IOException {
+        return exportMocInMemoryProgrammatically(modelSource, modelInstance, modelStem, null, includePhysics);
+    }
+
+    CubismMocExport exportMocInMemoryProgrammatically(
+            final Object modelSource,
+            final Object modelInstance,
+            final String modelStem,
+            final String mocFileName,
+            final boolean includePhysics)
+            throws IOException {
         if (mocExportAccess == null) {
             throw new IllegalStateException("Programmatic MOC export access is not configured.");
         }
@@ -153,7 +164,7 @@ final class ProtectedExportHostExportSurfaceOps {
         Objects.requireNonNull(modelStem, "modelStem");
         final CubismMocExportSettings settings = new CubismMocExportSettings(
                 0f, 0f, 100f, false, false, false, false, false, false, Optional.empty(), true, includePhysics);
-        return mocExportAccess.exportMoc(modelStem, modelSource, modelInstance, settings);
+        return mocExportAccess.exportMoc(modelStem, mocFileName, modelSource, modelInstance, settings);
     }
 
     /**
@@ -172,43 +183,35 @@ final class ProtectedExportHostExportSurfaceOps {
         }
         Files.createDirectories(stagingDir);
         final String stem = modelStemFromMocFile(stagedMocFile);
+        final EditorMocExportBundleLayout layout =
+                EditorMocExportBundleLayout.fromExport(stem, stagedMocFile.getName(), export);
         final List<String> written = new ArrayList<>();
         Files.write(mocPath, export.moc3());
         written.add(mocPath.toString());
 
         final List<ProtectedExportTexturePage> texturePages =
                 new ArrayList<>(export.textures().size());
-        final Path textureDir = stagingDir.resolve(stem + ".2048");
+        final List<String> texturePaths = layout.texturePaths();
         if (!export.textures().isEmpty()) {
+            final Path textureDir = stagingDir.resolve(layout.textureDirectoryName());
             Files.createDirectories(textureDir);
             for (int i = 0; i < export.textures().size(); i++) {
                 final CubismExportTexture tex = export.textures().get(i);
-                final Path texPath = textureDir.resolve(String.format(Locale.ROOT, "texture_%02d.png", i));
+                final Path texPath = EditorMocExportBundleLayout.resolve(stagingDir, texturePaths.get(i));
                 texturePages.add(ProtectedExportTexturePage.fromMemory(texPath, tex.width(), tex.height(), tex.argb()));
                 written.add(texPath.toString());
             }
         }
-        if (export.modelJson().isPresent()) {
-            final Path modelJsonPath = stagingDir.resolve(stem + ".model3.json");
-            Files.writeString(modelJsonPath, export.modelJson().orElseThrow(), StandardCharsets.UTF_8);
-            written.add(modelJsonPath.toString());
-        }
-        if (export.physicsJson().isPresent()) {
-            final Path physicsJsonPath = stagingDir.resolve(stem + ".physics3.json");
-            Files.writeString(physicsJsonPath, export.physicsJson().orElseThrow(), StandardCharsets.UTF_8);
-            written.add(physicsJsonPath.toString());
-        }
-        if (export.displayInfoJson().isPresent()) {
-            final Path cdiPath = stagingDir.resolve(stem + ".cdi3.json");
-            Files.writeString(cdiPath, export.displayInfoJson().orElseThrow(), StandardCharsets.UTF_8);
-            written.add(cdiPath.toString());
+        for (Map.Entry<String, String> entry : layout.companionJsonFiles(export).entrySet()) {
+            final Path jsonPath = EditorMocExportBundleLayout.resolve(stagingDir, entry.getKey());
+            Files.writeString(jsonPath, entry.getValue(), StandardCharsets.UTF_8);
+            written.add(jsonPath.toString());
         }
         return new StagedMocBundle(List.copyOf(written), List.copyOf(texturePages));
     }
 
     static String modelStemFromMocFile(final File stagedMocFile) {
-        final String fileName = stagedMocFile.getName();
-        return fileName.endsWith(".moc3") ? fileName.substring(0, fileName.length() - 5) : fileName;
+        return EditorMocExportBundleLayout.deriveBaseNameFromMocPath(stagedMocFile.toPath());
     }
 
     List<String> exportMocBundleProgrammatically(
@@ -219,8 +222,8 @@ final class ProtectedExportHostExportSurfaceOps {
             throws IOException {
         Objects.requireNonNull(stagedMocFile, "stagedMocFile");
         final String stem = modelStemFromMocFile(stagedMocFile);
-        final CubismMocExport export =
-                exportMocInMemoryProgrammatically(modelSource, modelInstance, stem, includePhysics);
+        final CubismMocExport export = exportMocInMemoryProgrammatically(
+                modelSource, modelInstance, stem, stagedMocFile.getName(), includePhysics);
         final StagedMocBundle staged = stageInMemoryExport(export, stagedMocFile);
         ProtectedExportTextureEncoder.writeDirtyPages(staged.texturePages());
         return staged.stagedPaths();
