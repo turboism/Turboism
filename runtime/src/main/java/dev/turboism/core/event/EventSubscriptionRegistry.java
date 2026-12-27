@@ -63,6 +63,7 @@ final class EventSubscriptionRegistry {
             final int methodOrdinal,
             final boolean deliverWhileEnabling,
             final boolean permissionFiltered,
+            final boolean replayRetained,
             final Consumer<T> listener) {
         final EventSubscription<T> subscription = new EventSubscription<>(
                 sequence.incrementAndGet(),
@@ -74,6 +75,7 @@ final class EventSubscriptionRegistry {
                 methodOrdinal,
                 deliverWhileEnabling,
                 permissionFiltered,
+                replayRetained,
                 Objects.requireNonNull(listener, "listener"));
         synchronized (subscriptionLock) {
             final CopyOnWriteArrayList<EventSubscription<? extends EventBus.TurboismEvent>> route =
@@ -130,6 +132,7 @@ final class EventSubscriptionRegistry {
                 methodOrdinal,
                 deliverWhileEnabling,
                 permissionFiltered,
+                false,
                 Objects.requireNonNull(listener, "listener"));
         synchronized (subscriptionLock) {
             final CopyOnWriteArrayList<EventSubscription<PluginCustomEvent>> route =

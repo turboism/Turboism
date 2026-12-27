@@ -14,13 +14,16 @@ import java.util.Map;
 
 /** Material-local union of all source meshes that can sample a model image. */
 final class TextureAtlasAuthoringOutlines {
+    private static final long HASH_SEED_A = 0x9E3779B97F4A7C15L;
+    private static final long HASH_SEED_B = 0xC2B2AE3D27D4EB4FL;
+
     private TextureAtlasAuthoringOutlines() {}
 
     /**
-     * Resolves the texture-manager drawable-use map once per projection so callers do not
-     * repeat the reflective lookups for every image in the model.
+     * Resolves the texture manager's drawable-uses map once per projection so per-image outline
+     * reads do not repeat host handler lookups.
      */
-    static Map<?, ?> resolveDrawableUses(final VerifiedMemberResolver resolver, final Object manager) {
+    static Map<?, ?> drawableUses(final VerifiedMemberResolver resolver, final Object manager) {
         try {
             final Object handler = resolver.invoke("cubism.editor-model.texture-manager.handler", manager);
             final Object uses = resolver.invoke("cubism.texture-atlas.texture-manager-handler.drawable-uses", handler);
@@ -32,9 +35,13 @@ final class TextureAtlasAuthoringOutlines {
 
     /** Missing selectors, unsupported drawable kinds and degenerate geometry use full image bounds. */
     static TextureAtlasOutline read(final VerifiedMemberResolver resolver, final Object manager, final Object image) {
+        return read(resolver, drawableUses(resolver, manager), image);
+    }
+
+    /** Reads one image outline using a pre-resolved {@code drawable-uses} map. */
+    static TextureAtlasOutline read(
+            final VerifiedMemberResolver resolver, final Map<?, ?> drawableUses, final Object image) {
         try {
-            final Map<?, ?> drawableUses = resolveDrawableUses(resolver, manager);
-            if (drawableUses == null) return null;
             final int width = ((Number) resolver.invoke("cubism.texture-atlas.image.width", image)).intValue();
             final int height = ((Number) resolver.invoke("cubism.texture-atlas.image.height", image)).intValue();
             return read(resolver, drawableUses, image, width, height, true);
@@ -64,15 +71,57 @@ final class TextureAtlasAuthoringOutlines {
             final int width,
             final int height,
             final boolean useFastPath) {
+        final OutlineInputs inputs = inspect(resolver, drawableUses, image, width, height);
+        return inputs == null ? null : extract(inputs, useFastPath);
+    }
+
+    /**
+     * Captures transient geometry inputs and computes a primitive-only fingerprint for one image in
+     * a single pass over its referencing ArtMesh sources.
+     */
+    static OutlineInputs inspect(
+            final VerifiedMemberResolver resolver,
+            final Map<?, ?> drawableUses,
+            final Object image,
+            final int width,
+            final int height) {
         if (drawableUses == null || width <= 0 || height <= 0) return null;
         try {
             final Object guid = resolver.invoke("cubism.texture-atlas.image.guid", image);
             if (!(drawableUses.get(guid) instanceof Iterable<?> sources)) return null;
             final Object raw = resolver.invoke("cubism.texture-atlas.image.local-to-canvas", image);
             if (!(raw instanceof AffineTransform transform)) return null;
-            final AffineTransform inverse = transform.createInverse();
+            final double[] matrix = new double[6];
+            transform.getMatrix(matrix);
+            final long m0 = Double.doubleToLongBits(matrix[0]);
+            final long m1 = Double.doubleToLongBits(matrix[1]);
+            final long m2 = Double.doubleToLongBits(matrix[2]);
+            final long m3 = Double.doubleToLongBits(matrix[3]);
+            final long m4 = Double.doubleToLongBits(matrix[4]);
+            final long m5 = Double.doubleToLongBits(matrix[5]);
 
-            final List<PreparedMesh> prepared = new ArrayList<>();
+            long hashA = mixA(HASH_SEED_A, width);
+            hashA = mixA(hashA, height);
+            hashA = mixA(hashA, m0);
+            hashA = mixA(hashA, m1);
+            hashA = mixA(hashA, m2);
+            hashA = mixA(hashA, m3);
+            hashA = mixA(hashA, m4);
+            hashA = mixA(hashA, m5);
+
+            long hashB = mixB(HASH_SEED_B, height);
+            hashB = mixB(hashB, width);
+            hashB = mixB(hashB, m5);
+            hashB = mixB(hashB, m4);
+            hashB = mixB(hashB, m3);
+            hashB = mixB(hashB, m2);
+            hashB = mixB(hashB, m1);
+            hashB = mixB(hashB, m0);
+
+            int sourceCount = 0;
+            long totalPositions = 0L;
+            long totalIndices = 0L;
+            final List<MeshData> meshes = new ArrayList<>();
             for (Object source : sources) {
                 if (!resolver.isInstance("cubism.editor-model.art-mesh-source.class", source)) return null;
                 final Object positions = resolver.invoke("cubism.editor-model.art-mesh-source.positions", source);
@@ -81,6 +130,48 @@ final class TextureAtlasAuthoringOutlines {
                         || !(indices instanceof int[] triangles)
                         || xy.length % 2 != 0
                         || triangles.length % 3 != 0) return null;
+                sourceCount++;
+                totalPositions += xy.length;
+                totalIndices += triangles.length;
+                hashA = mixA(hashA, sourceCount);
+                hashA = mixA(hashA, xy.length);
+                hashB = mixB(hashB, sourceCount);
+                hashB = mixB(hashB, xy.length);
+                for (float value : xy) {
+                    final int bits = Float.floatToRawIntBits(value);
+                    hashA = mixA(hashA, bits);
+                    hashB = mixB(hashB, bits);
+                }
+                hashA = mixA(hashA, triangles.length);
+                hashB = mixB(hashB, triangles.length);
+                for (int index : triangles) {
+                    hashA = mixA(hashA, index);
+                    hashB = mixB(hashB, index);
+                }
+                meshes.add(new MeshData(xy, triangles));
+            }
+            final OutlineFingerprint fingerprint = new OutlineFingerprint(
+                    width, height, m0, m1, m2, m3, m4, m5, sourceCount, hashA, hashB, totalPositions, totalIndices);
+            return new OutlineInputs(fingerprint, transform, width, height, meshes);
+        } catch (RuntimeException unavailable) {
+            return null;
+        }
+    }
+
+    /** Builds the material-local outline from previously inspected geometry inputs. */
+    static TextureAtlasOutline extract(final OutlineInputs inputs) {
+        return extract(inputs, true);
+    }
+
+    private static TextureAtlasOutline extract(final OutlineInputs inputs, final boolean useFastPath) {
+        try {
+            final AffineTransform inverse = inputs.transform().createInverse();
+            final int width = inputs.width();
+            final int height = inputs.height();
+            final List<PreparedMesh> prepared = new ArrayList<>(inputs.meshes().size());
+            for (final MeshData mesh : inputs.meshes()) {
+                final float[] xy = mesh.positions();
+                final int[] triangles = mesh.indices();
                 final int vertexCount = xy.length / 2;
                 // Validate every referenced vertex index and finiteness up front, even for
                 // triangles that will be culled outside image bounds.
@@ -97,6 +188,7 @@ final class TextureAtlasAuthoringOutlines {
             }
             if (prepared.isEmpty()) return null;
 
+            TextureAtlasOutlineExtractor.recordOutlineComputation();
             if (!useFastPath) {
                 return extractWithAreaFallback(prepared, width, height);
             }
@@ -250,4 +342,36 @@ final class TextureAtlasAuthoringOutlines {
     }
 
     private record PreparedMesh(double[] localXy, int[] triangles) {}
+
+    private static long mixA(final long state, final long value) {
+        long z = state ^ (value + 0x9E3779B97F4A7C15L);
+        z = (z ^ (z >>> 30)) * 0xBF58476D1CE4E5B9L;
+        return z ^ (z >>> 27);
+    }
+
+    private static long mixB(final long state, final long value) {
+        long z = (state * 0x94D049BB133111EBL) ^ value;
+        z = (z ^ (z >>> 33)) * 0xFF51AFD7ED558CCDL;
+        return z ^ (z >>> 33);
+    }
+
+    record OutlineFingerprint(
+            int width,
+            int height,
+            long m0,
+            long m1,
+            long m2,
+            long m3,
+            long m4,
+            long m5,
+            int sourceCount,
+            long hashA,
+            long hashB,
+            long totalPositions,
+            long totalIndices) {}
+
+    record MeshData(float[] positions, int[] indices) {}
+
+    record OutlineInputs(
+            OutlineFingerprint fingerprint, AffineTransform transform, int width, int height, List<MeshData> meshes) {}
 }

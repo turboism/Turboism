@@ -233,6 +233,7 @@ final class NativeMirrorSyncEngineCacheTest {
         final int objCallsBefore = rig.allObjectsCalls.get();
         final int paramCallsBefore = rig.paramSetCalls.get();
         final int gridCallsBefore = rig.gridReadCalls.get();
+        final int formPosReadsBefore = rig.formPositionReads.get();
         final long allocBefore = currentThreadAllocatedBytes();
         final long startNs = System.nanoTime();
 
@@ -243,14 +244,22 @@ final class NativeMirrorSyncEngineCacheTest {
 
         final long elapsedNs = System.nanoTime() - startNs;
         final long allocAfter = currentThreadAllocatedBytes();
+        final double formPosReadsPerFrame = (rig.formPositionReads.get() - formPosReadsBefore) / (double) frames;
 
         // Zero object scans, zero parameter scans, zero grid reads across all 60 steady-state drag frames
         assertEquals(objCallsBefore, rig.allObjectsCalls.get());
         assertEquals(paramCallsBefore, rig.paramSetCalls.get());
         assertEquals(gridCallsBefore, rig.gridReadCalls.get());
+        assertTrue(
+                formPosReadsPerFrame <= 6.0,
+                "Expected active-keyform fast path to read <= 6 form position arrays per frame (K=27), got "
+                        + formPosReadsPerFrame);
 
         final double avgFrameMs = (elapsedNs / 1_000_000.0) / frames;
         final long bytesPerFrame = (allocBefore >= 0 && allocAfter >= 0) ? (allocAfter - allocBefore) / frames : -1;
+        System.out.printf(
+                "BENCHMARK syntheticLargeRig (N=600,R=30,K=27,V=150): avgFrameMs=%.4f, bytesPerFrame=%d, formPosReadsPerFrame=%.2f%n",
+                avgFrameMs, bytesPerFrame, formPosReadsPerFrame);
         // Sanity check: 60 FPS budget is 16.6ms; cached steady-state drag frame should be well under 5ms even on CI
         assertTrue(
                 avgFrameMs < 5.0,
@@ -259,6 +268,137 @@ final class NativeMirrorSyncEngineCacheTest {
                         + " ms (alloc/frame="
                         + bytesPerFrame
                         + " bytes)");
+    }
+
+    @Test
+    void steadyStateDragReadsOnlyActiveKeyformAndSkipsStructureAndSelectionReallocation() {
+        final StubRig rig = StubRig.create(120, 10, 40, 27, 80, 3);
+        final MirrorRelationDefinition rel0 = rig.relations.get(0);
+        rig.select(rel0.leftGuid());
+        final StubControllable left0 = rig.objectsByGuid.get(rel0.leftGuid());
+        final StubControllable right0 = rig.objectsByGuid.get(rel0.rightGuid());
+
+        rig.engine.onAfterBeginEdit(rig.editMode, rig.groupUndo);
+        // Warm up frame 1 (populates session grid/param caches)
+        left0.forms.get(0).positions[0] = 120.0f;
+        rig.engine.onBeforeUpdate(rig.modelSource);
+
+        final int frames = 20;
+        rig.resetPerObjectKeyformReads();
+        final int posReadsBefore = rig.formPositionReads.get();
+        final int currentKeyformCallsBefore = rig.currentKeyformCalls.get();
+
+        for (int frame = 1; frame <= frames; frame++) {
+            // Exercise both instanceGetCurrentKeyform and instanceGetCurrentGridKeyform fallback
+            left0.useGridKeyformFallback = (frame % 2 == 0);
+            right0.useGridKeyformFallback = (frame % 2 == 1);
+            left0.forms.get(0).positions[0] = 130.0f + frame;
+            rig.engine.onBeforeUpdate(rig.modelSource);
+            assertEquals(CANVAS_WIDTH - (130.0f + frame), right0.forms.get(0).positions[0], 1.0E-3f);
+        }
+
+        final int posReadsPerFrame = (rig.formPositionReads.get() - posReadsBefore) / frames;
+        assertTrue(
+                posReadsPerFrame <= 6,
+                "Steady-state drag should only inspect active keyform + synced target (<=6 reads/frame), got "
+                        + posReadsPerFrame);
+        // Cached selection skips ancestor deformer walks for all unselected relations (r = 1..9)
+        for (int r = 1; r < rig.relations.size(); r++) {
+            final MirrorRelationDefinition unselected = rig.relations.get(r);
+            assertEquals(
+                    0,
+                    rig.objectsByGuid.get(unselected.leftGuid()).parentDeformerReadCount,
+                    "Selection cache should skip ancestor deformer walk for unselected left endpoint " + r);
+            assertEquals(
+                    0,
+                    rig.objectsByGuid.get(unselected.rightGuid()).parentDeformerReadCount,
+                    "Selection cache should skip ancestor deformer walk for unselected right endpoint " + r);
+        }
+        assertTrue(
+                rig.currentKeyformCalls.get() > currentKeyformCallsBefore,
+                "Active keyform handles must be invoked on steady-state drag frames");
+    }
+
+    @Test
+    void nullActiveKeyformFallsBackToFullScanAndStillMirrors() {
+        final StubRig rig = StubRig.create(40, 2, 10, 9, 20, 0);
+        final MirrorRelationDefinition rel0 = rig.relations.get(0);
+        rig.select(rel0.leftGuid());
+        final StubControllable left0 = rig.objectsByGuid.get(rel0.leftGuid());
+        final StubControllable right0 = rig.objectsByGuid.get(rel0.rightGuid());
+
+        rig.engine.onAfterBeginEdit(rig.editMode, rig.groupUndo);
+
+        // Simulate parameter positioned between keyforms: both active keyform handles return null
+        left0.activeKeyform = null;
+        right0.activeKeyform = null;
+
+        left0.forms.get(4).positions[0] = 310.0f;
+        rig.engine.onBeforeUpdate(rig.modelSource);
+        assertEquals(CANVAS_WIDTH - 310.0f, right0.forms.get(4).positions[0], 1.0E-3f);
+    }
+
+    @Test
+    void editBoundariesReuseBaselinesSkipUntouchedRelationsAndClearOnCancel() {
+        final StubRig rig = StubRig.create(120, 10, 30, 9, 40, 1);
+        final MirrorRelationDefinition rel0 = rig.relations.get(0);
+        rig.select(rel0.leftGuid());
+        final StubControllable left0 = rig.objectsByGuid.get(rel0.leftGuid());
+        final StubControllable right0 = rig.objectsByGuid.get(rel0.rightGuid());
+
+        // Edit 1: normal commit
+        rig.engine.onAfterBeginEdit(rig.editMode, rig.groupUndo);
+        left0.forms.get(0).positions[0] = 180.0f;
+        rig.engine.onBeforeUpdate(rig.modelSource);
+        assertEquals(CANVAS_WIDTH - 180.0f, right0.forms.get(0).positions[0], 1.0E-3f);
+        assertFalse(rig.engine.onBeforeEndEdit(rig.editMode, false));
+
+        final int allObjectsBeforeEnd = rig.allObjectsCalls.get();
+        final int posReadsBeforeEnd = rig.formPositionReads.get();
+        rig.engine.onAfterEndEdit(rig.editMode);
+        assertEquals(
+                allObjectsBeforeEnd,
+                rig.allObjectsCalls.get(),
+                "Normal onAfterEndEdit must reuse session lastSyncedSnapshots without rescanning all objects");
+        assertEquals(
+                posReadsBeforeEnd,
+                rig.formPositionReads.get(),
+                "Normal onAfterEndEdit must not re-snapshot all relations");
+
+        // Edit 2: onAfterBeginEdit reuses existing baselines and only freezes basis for active rel0
+        rig.resetPerObjectKeyformReads();
+        final int posReadsBeforeEdit2 = rig.formPositionReads.get();
+        rig.editMode.currentUndo = new StubGroupUndo();
+        rig.engine.onAfterBeginEdit(rig.editMode, rig.editMode.currentUndo);
+        // Only the 1 active relation's frozen basis reads default keyform positions (<= 2 reads, vs 180 full-snapshot
+        // reads)
+        assertTrue(
+                rig.formPositionReads.get() - posReadsBeforeEdit2 <= 2,
+                "onAfterBeginEdit should reuse valid latestBaselinesByModel and skip untouched relations, got "
+                        + (rig.formPositionReads.get() - posReadsBeforeEdit2));
+        for (int r = 1; r < rig.relations.size(); r++) {
+            final MirrorRelationDefinition untouched = rig.relations.get(r);
+            assertEquals(
+                    0,
+                    rig.objectsByGuid.get(untouched.leftGuid()).keyformReadCount,
+                    "Untouched relation left endpoint should not be re-snapshotted on onAfterBeginEdit");
+            assertEquals(
+                    0,
+                    rig.objectsByGuid.get(untouched.rightGuid()).keyformReadCount,
+                    "Untouched relation right endpoint should not be re-snapshotted on onAfterBeginEdit");
+        }
+
+        // Cancel Edit 2: baselines must be cleared so Edit 3 recaptures fresh snapshots
+        left0.forms.get(0).positions[0] = 240.0f;
+        assertFalse(rig.engine.onBeforeEndEdit(rig.editMode, true));
+        rig.engine.onAfterEndEdit(rig.editMode);
+
+        final int posReadsBeforeEdit3 = rig.formPositionReads.get();
+        rig.editMode.currentUndo = new StubGroupUndo();
+        rig.engine.onAfterBeginEdit(rig.editMode, rig.editMode.currentUndo);
+        assertTrue(
+                rig.formPositionReads.get() > posReadsBeforeEdit3,
+                "Cancelled edit must clear baselines so the next edit recaptures fresh host snapshots");
     }
 
     @Test
@@ -362,6 +502,9 @@ final class NativeMirrorSyncEngineCacheTest {
         final AtomicInteger appCtrlCalls = new AtomicInteger();
         final AtomicInteger editModeGetDocCalls = new AtomicInteger();
         final AtomicInteger modelSourceGuidCalls = new AtomicInteger();
+        final AtomicInteger formPositionReads = new AtomicInteger();
+        final AtomicInteger parentDeformerReads = new AtomicInteger();
+        final AtomicInteger currentKeyformCalls = new AtomicInteger();
 
         final MirrorRelationCoordinator coordinator = new MirrorRelationCoordinator();
         final NativeMirrorOperations operations;
@@ -387,6 +530,7 @@ final class NativeMirrorSyncEngineCacheTest {
         void resetPerObjectKeyformReads() {
             for (final StubControllable obj : objectsByGuid.values()) {
                 obj.keyformReadCount = 0;
+                obj.parentDeformerReadCount = 0;
             }
         }
 
@@ -516,6 +660,12 @@ final class NativeMirrorSyncEngineCacheTest {
                     left.addKeyform(p0.guid, val, new StubForm(left.guid + "-f-" + i, leftPos));
                     right.addKeyform(p0.guid, val, new StubForm(right.guid + "-f-" + i, rightPos));
                 }
+                if (!left.forms.isEmpty()) {
+                    left.activeKeyform = left.forms.get(0);
+                }
+                if (!right.forms.isEmpty()) {
+                    right.activeKeyform = right.forms.get(0);
+                }
                 return;
             }
             // 3x3 or 3x3x3 grid
@@ -559,9 +709,15 @@ final class NativeMirrorSyncEngineCacheTest {
             left.forms.add(lf);
             left.formsByGuid.put(lf.guid, lf);
             left.grid.onGrid.add(new StubKeyformOnGrid(lf.guid, coords));
+            if (left.activeKeyform == null) {
+                left.activeKeyform = lf;
+            }
             right.forms.add(rf);
             right.formsByGuid.put(rf.guid, rf);
             right.grid.onGrid.add(new StubKeyformOnGrid(rf.guid, coords));
+            if (right.activeKeyform == null) {
+                right.activeKeyform = rf;
+            }
         }
 
         private static float[] makePositions(final int vertexCount, final float baseX) {
@@ -668,7 +824,31 @@ final class NativeMirrorSyncEngineCacheTest {
                 m.put(
                         "modelSourceGetCurrentInstance",
                         lookup.findStatic(
-                                StubRig.class, "nullObj1", MethodType.methodType(Object.class, Object.class)));
+                                StubRig.class,
+                                "modelSourceGetCurrentInstance",
+                                MethodType.methodType(Object.class, Object.class)));
+                m.put(
+                        "modelGetObjectByGuid",
+                        lookup.findStatic(
+                                        StubRig.class,
+                                        "modelGetObjectByGuid",
+                                        MethodType.methodType(
+                                                Object.class, StubRig[].class, Object.class, Object.class))
+                                .bindTo(holder));
+                m.put(
+                        "instanceGetCurrentKeyform",
+                        lookup.findStatic(
+                                        StubRig.class,
+                                        "instanceGetCurrentKeyform",
+                                        MethodType.methodType(Object.class, StubRig[].class, Object.class))
+                                .bindTo(holder));
+                m.put(
+                        "instanceGetCurrentGridKeyform",
+                        lookup.findStatic(
+                                        StubRig.class,
+                                        "instanceGetCurrentGridKeyform",
+                                        MethodType.methodType(Object.class, StubRig[].class, Object.class))
+                                .bindTo(holder));
                 m.put(
                         "modelSourceGetAllObjects",
                         lookup.findStatic(
@@ -724,9 +904,10 @@ final class NativeMirrorSyncEngineCacheTest {
                 m.put(
                         "controllableGetTargetDeformerGuid",
                         lookup.findStatic(
-                                StubRig.class,
-                                "ctrlGetParentDeformer",
-                                MethodType.methodType(Object.class, Object.class)));
+                                        StubRig.class,
+                                        "ctrlGetParentDeformer",
+                                        MethodType.methodType(Object.class, StubRig[].class, Object.class))
+                                .bindTo(holder));
                 m.put(
                         "controllableGetKeyforms",
                         lookup.findStatic(
@@ -775,7 +956,10 @@ final class NativeMirrorSyncEngineCacheTest {
                 m.put(
                         "artMeshFormGetPositions",
                         lookup.findStatic(
-                                StubRig.class, "formGetPositions", MethodType.methodType(float[].class, Object.class)));
+                                        StubRig.class,
+                                        "formGetPositions",
+                                        MethodType.methodType(float[].class, StubRig[].class, Object.class))
+                                .bindTo(holder));
                 m.put(
                         "artMeshFormSetPositions",
                         lookup.findStatic(
@@ -979,6 +1163,29 @@ final class NativeMirrorSyncEngineCacheTest {
             return ((StubModelSource) ms).doc;
         }
 
+        static Object modelSourceGetCurrentInstance(final Object ms) {
+            return ms;
+        }
+
+        static Object modelGetObjectByGuid(final StubRig[] h, final Object model, final Object guid) {
+            return h[0] == null || guid == null ? null : h[0].objectsByGuid.get(guid.toString());
+        }
+
+        static Object instanceGetCurrentKeyform(final StubRig[] h, final Object inst) {
+            if (h[0] != null) {
+                h[0].currentKeyformCalls.incrementAndGet();
+            }
+            final StubControllable ctrl = (StubControllable) inst;
+            return ctrl.useGridKeyformFallback ? null : ctrl.activeKeyform;
+        }
+
+        static Object instanceGetCurrentGridKeyform(final StubRig[] h, final Object inst) {
+            if (h[0] != null) {
+                h[0].currentKeyformCalls.incrementAndGet();
+            }
+            return ((StubControllable) inst).activeKeyform;
+        }
+
         static List<Object> modelSourceGetAllObjects(final StubRig[] h, final Object ms) {
             h[0].allObjectsCalls.incrementAndGet();
             return ((StubModelSource) ms).allObjects;
@@ -1008,8 +1215,13 @@ final class NativeMirrorSyncEngineCacheTest {
             return ((StubControllable) c).id;
         }
 
-        static Object ctrlGetParentDeformer(final Object c) {
-            return ((StubControllable) c).parentDeformerGuid;
+        static Object ctrlGetParentDeformer(final StubRig[] h, final Object c) {
+            final StubControllable ctrl = (StubControllable) c;
+            ctrl.parentDeformerReadCount++;
+            if (h[0] != null) {
+                h[0].parentDeformerReads.incrementAndGet();
+            }
+            return ctrl.parentDeformerGuid;
         }
 
         static List<StubForm> ctrlGetKeyforms(final Object c) {
@@ -1035,7 +1247,10 @@ final class NativeMirrorSyncEngineCacheTest {
             return ((StubForm) f).guid;
         }
 
-        static float[] formGetPositions(final Object f) {
+        static float[] formGetPositions(final StubRig[] h, final Object f) {
+            if (h[0] != null) {
+                h[0].formPositionReads.incrementAndGet();
+            }
             return ((StubForm) f).positions;
         }
 
@@ -1227,7 +1442,10 @@ final class NativeMirrorSyncEngineCacheTest {
         final List<StubForm> forms = new ArrayList<>();
         final Map<String, StubForm> formsByGuid = new HashMap<>();
         final StubGrid grid = new StubGrid();
+        StubForm activeKeyform;
+        boolean useGridKeyformFallback;
         int keyformReadCount;
+        int parentDeformerReadCount;
 
         StubControllable(final String guid, final String id, final String parentDeformerGuid) {
             this.guid = guid;
@@ -1238,6 +1456,7 @@ final class NativeMirrorSyncEngineCacheTest {
         void addKeyform(final String paramGuid, final float value, final StubForm form) {
             forms.add(form);
             formsByGuid.put(form.guid, form);
+            activeKeyform = form;
             StubBinding binding = null;
             for (final StubBinding b : grid.bindings) {
                 if (b.paramGuid.equals(paramGuid)) {
