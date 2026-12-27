@@ -824,7 +824,9 @@ final class McpHttpServer implements AutoCloseable {
                 externalAppLink.resources(),
                 McpGuideResources.catalog()));
         final McpConnectionHistory history = new McpConnectionHistory();
+        final McpRequestRegistry requests = new McpRequestRegistry();
         final List<Consumer<String>> sessionCleanups = List.of(
+                requests::dropSession,
                 eventBroker::dropSession,
                 fileGrants::dropSession,
                 head3d::dropSession,
@@ -849,8 +851,7 @@ final class McpHttpServer implements AutoCloseable {
                     history.record(McpConnectionHistory.Event.SESSION_EXPIRED, "", "idle timeout");
                 });
         return new GraphParts(
-                McpProtocol.forCatalogs(
-                        tools, resources, McpPromptCatalog.defaults(), new McpRequestRegistry(), eventBroker),
+                McpProtocol.forCatalogs(tools, resources, McpPromptCatalog.defaults(), requests, eventBroker),
                 tools,
                 sessions,
                 fileGrants,
@@ -1131,7 +1132,7 @@ final class McpHttpServer implements AutoCloseable {
                 return;
             }
             history.record(McpConnectionHistory.Event.REQUEST, "", requestMethod(request));
-            if (awaitsJob(request)) {
+            if (awaitsJob(request) || awaitsInFlightIdempotent(request, session.id())) {
                 handedOff = handOffJobAwait(exchange, request, session.id(), portable);
                 return;
             }
@@ -1369,6 +1370,21 @@ final class McpHttpServer implements AutoCloseable {
     }
 
     /**
+     * Reports whether this request is a duplicate {@code tools/call} whose {@code (sessionId, id)}
+     * already has an idempotent write in flight, so waiting on the shared future can be offloaded
+     * to {@link #awaitExecutor} without consuming {@link #HOST_WORK_SLOTS} or {@link #HTTP_THREADS}.
+     */
+    private boolean awaitsInFlightIdempotent(final Object request, final String sessionId) {
+        if (!(request instanceof Map<?, ?> values)) return false;
+        if (!values.containsKey("id")) return false;
+        if (!METHOD_TOOLS_CALL.equals(values.get("method"))) return false;
+        final Object id = values.get("id");
+        if (!(id instanceof String || id instanceof Number)) return false;
+        final McpProtocol current = protocol;
+        return current != null && current.requests().isInFlight(sessionId, id);
+    }
+
+    /**
      * Reports whether this request is a {@code DIRECT} + {@code READ} tool call that declares
      * {@link McpJobAwait#PARAM} and supplies a valid positive {@code awaitTimeoutMs}.
      */
@@ -1487,6 +1503,11 @@ final class McpHttpServer implements AutoCloseable {
     /** @return installed tool catalog; test support only */
     McpToolCatalog toolCatalog() {
         return tools;
+    }
+
+    /** @return request idempotency and cancellation registry; test support only */
+    McpRequestRegistry requestRegistry() {
+        return protocol == null ? null : protocol.requests();
     }
 
     private byte[] readBounded(final HttpExchange exchange) throws IOException {

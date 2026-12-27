@@ -259,7 +259,7 @@ final class ProtectedExportVisibleWatermark {
             final int targetAlpha) {
         final boolean[] forbidden =
                 buildForbiddenMask(pixels, width, height, pageMeshes, uvBegins, idxBegins, idxCounts, uvs, indices);
-        final int[] distSq = Moc3UvMaskUtils.squaredDistanceTransform(forbidden, width, height);
+        final byte[] distSq = Moc3UvMaskUtils.cappedSquaredDistanceTransform(forbidden, width, height, SAFE_MARGIN_SQ);
 
         final int coarseW = width / COARSE_CELL_PX;
         final int coarseH = height / COARSE_CELL_PX;
@@ -346,7 +346,7 @@ final class ProtectedExportVisibleWatermark {
     }
 
     private static byte[] buildCoarseOccupancy(
-            final int[] distSq, final int width, final int height, final int coarseW, final int coarseH) {
+            final byte[] distSq, final int width, final int height, final int coarseW, final int coarseH) {
         final byte[] occupied = new byte[coarseW * coarseH];
         for (int cy = 0; cy < coarseH; cy++) {
             final int py0 = cy * COARSE_CELL_PX;
@@ -392,7 +392,7 @@ final class ProtectedExportVisibleWatermark {
             final int[] pixels,
             final int width,
             final int height,
-            final int[] distSq,
+            final byte[] distSq,
             final byte[] occupied,
             final int coarseW,
             final int coarseH,
@@ -554,7 +554,7 @@ final class ProtectedExportVisibleWatermark {
             final int[] pixels,
             final int width,
             final int height,
-            final int[] distSq,
+            final byte[] distSq,
             final TextStamp stamp,
             final int drawX,
             final int drawY,

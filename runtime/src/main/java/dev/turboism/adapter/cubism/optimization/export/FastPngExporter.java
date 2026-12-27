@@ -10,12 +10,12 @@ import dev.turboism.core.reflect.ReflectAccess;
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.runtime.exec.RuntimeThreads;
 import java.awt.image.BufferedImage;
-import java.awt.image.DataBufferInt;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.OutputStream;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.IdentityHashMap;
 import java.util.List;
@@ -46,6 +46,7 @@ public final class FastPngExporter {
     private static final int MAX_POOL_THREADS = 8;
     private static final int MIN_PARALLEL_PAGES = 2;
     private static final int WORK_QUEUE_CAPACITY = 256;
+    private static final Duration WORKER_IDLE_KEEP_ALIVE = Duration.ofSeconds(30L);
     private static final String WORKER_PREFIX = RuntimeThreads.THREAD_NAME_PREFIX + "-png-export";
     private static final String DIALOG_SETTING_TYPE =
             "com.live2d.cubism.doc.model.exporter.CModelExportSettingDialogData";
@@ -400,71 +401,75 @@ public final class FastPngExporter {
             if (checkInterrupt && Thread.currentThread().isInterrupted()) {
                 return null;
             }
+            // Enable inner strip and op parallelism whenever the budget serializes this page exclusively.
+            final boolean effectiveInnerParallel = allowInnerParallel || (permit != null && permit.isExclusive());
             if (extendEdgeColor && dstW >= MIN_EDGE_EXTEND_DIMENSION && dstH >= MIN_EDGE_EXTEND_DIMENSION) {
-                final BufferedImage workingImage = new BufferedImage(dstW, dstH, BufferedImage.TYPE_INT_ARGB);
-                try {
-                    final int[] backing =
-                            ((DataBufferInt) workingImage.getRaster().getDataBuffer()).getData();
-                    if (scale == SCALE_ONE) {
-                        System.arraycopy(srcPixels, 0, backing, 0, backing.length);
-                    } else {
-                        DownscaleFastOp.downscaleBox(
-                                scale,
-                                srcPixels,
-                                srcW,
-                                srcH,
-                                backing,
-                                dstW,
-                                dstH,
-                                NO_PADDING,
-                                allowInnerParallel,
-                                checkInterrupt);
-                    }
-                    if (checkInterrupt && Thread.currentThread().isInterrupted()) {
-                        return null;
-                    }
-                    EdgeExtendFastOp.tryExtendEdgeColor(
-                            workingImage, EDGE_EXTEND_THRESHOLD, null, allowInnerParallel, checkInterrupt);
-                    if (checkInterrupt && Thread.currentThread().isInterrupted()) {
-                        return null;
-                    }
-                    return FastPngEncoder.encodeArgbToBytes(backing, dstW, dstH, allowInnerParallel, checkInterrupt);
-                } finally {
-                    workingImage.flush();
+                final int[] working = new int[dstW * dstH];
+                if (scale == SCALE_ONE) {
+                    System.arraycopy(srcPixels, 0, working, 0, working.length);
+                } else {
+                    DownscaleFastOp.downscaleBox(
+                            scale,
+                            srcPixels,
+                            srcW,
+                            srcH,
+                            working,
+                            dstW,
+                            dstH,
+                            NO_PADDING,
+                            effectiveInnerParallel,
+                            checkInterrupt);
                 }
-            }
-
-            // Reuse srcPixels directly as read-only input when scale == 1 to avoid a full-frame copy.
-            final int[] inputPixels;
-            if (scale == SCALE_ONE) {
-                inputPixels = srcPixels;
-            } else {
-                inputPixels = new int[dstW * dstH];
-                DownscaleFastOp.downscaleBox(
-                        scale,
-                        srcPixels,
-                        srcW,
-                        srcH,
-                        inputPixels,
-                        dstW,
-                        dstH,
-                        NO_PADDING,
-                        allowInnerParallel,
-                        checkInterrupt);
                 if (checkInterrupt && Thread.currentThread().isInterrupted()) {
                     return null;
                 }
-            }
-            if (extendEdgeColor) {
-                return FastPngEncoder.encodeArgbToBytes(inputPixels, dstW, dstH, allowInnerParallel, checkInterrupt);
+                if (!EdgeExtendFastOp.extendEdgeColorPixels(
+                        working, dstW, dstH, EDGE_EXTEND_THRESHOLD, null, effectiveInnerParallel, checkInterrupt)) {
+                    return null;
+                }
+                if (checkInterrupt && Thread.currentThread().isInterrupted()) {
+                    return null;
+                }
+                return FastPngEncoder.encodeArgbToBytes(working, dstW, dstH, effectiveInnerParallel, checkInterrupt);
             }
 
-            return encodeCleanedWhitePage(inputPixels, dstW, dstH, allowInnerParallel, checkInterrupt);
+            final int[] inputPixels = prepareInputPixels(
+                    srcPixels, srcW, srcH, dstW, dstH, scale, effectiveInnerParallel, checkInterrupt);
+            if (inputPixels == null) {
+                return null;
+            }
+            if (extendEdgeColor) {
+                return FastPngEncoder.encodeArgbToBytes(
+                        inputPixels, dstW, dstH, effectiveInnerParallel, checkInterrupt);
+            }
+
+            return encodeCleanedWhitePage(inputPixels, dstW, dstH, effectiveInnerParallel, checkInterrupt);
         } finally {
             if (permit != null) {
                 permit.release();
             }
         }
+    }
+
+    private static int[] prepareInputPixels(
+            final int[] srcPixels,
+            final int srcW,
+            final int srcH,
+            final int dstW,
+            final int dstH,
+            final int scale,
+            final boolean allowInnerParallel,
+            final boolean checkInterrupt) {
+        if (scale == SCALE_ONE) {
+            return srcPixels;
+        }
+        final int[] downscaled = new int[dstW * dstH];
+        DownscaleFastOp.downscaleBox(
+                scale, srcPixels, srcW, srcH, downscaled, dstW, dstH, NO_PADDING, allowInnerParallel, checkInterrupt);
+        if (checkInterrupt && Thread.currentThread().isInterrupted()) {
+            return null;
+        }
+        return downscaled;
     }
 
     private static byte[] encodeCleanedWhitePage(
@@ -818,9 +823,10 @@ public final class FastPngExporter {
         final int threads = Math.max(
                 MIN_PARALLEL_PAGES,
                 Math.min(MAX_POOL_THREADS, Runtime.getRuntime().availableProcessors()));
-        return RuntimeThreads.fixedLane(
+        return RuntimeThreads.boundedElasticLane(
                 threads,
                 WORK_QUEUE_CAPACITY,
+                WORKER_IDLE_KEEP_ALIVE,
                 RuntimeThreads.daemonThreads(WORKER_PREFIX, RuntimeThreads.contextClassLoader(FastPngExporter.class)));
     }
 

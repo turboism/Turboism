@@ -341,6 +341,36 @@ final class ProtectedExportFastPngPipelineTest {
                 .matches(WATERMARK_PAYLOAD, WATERMARK_SECRET, ProtectedExportWatermark.FLAG_RECIPIENT));
     }
 
+    @Test
+    void writeAndReleaseDirtyPagesRespectsEncodeBudgetAndDropsCallerListReferences() throws Exception {
+        final int side = 128;
+        final List<Path> outputs = new ArrayList<>();
+        final List<int[]> expectedPixels = new ArrayList<>();
+        final List<ProtectedExportTexturePage> mutablePages = new ArrayList<>();
+        for (int i = 0; i < 4; i++) {
+            final Path path = tempDir.resolve("release-" + i + ".png");
+            final int[] pixels = createPatternPixels(side, side, 0x400 + i);
+            outputs.add(path);
+            expectedPixels.add(pixels);
+            mutablePages.add(ProtectedExportTexturePage.fromMemory(path, side, side, pixels));
+        }
+
+        final long singlePageBytes = ProtectedExportTextureEncoder.EncodeByteBudget.estimatePageBytes(side, side);
+        final ProtectedExportTextureEncoder.EncodeByteBudget budget =
+                new ProtectedExportTextureEncoder.EncodeByteBudget(singlePageBytes);
+        ProtectedExportTextureEncoder.writeDirtyPages(
+                mutablePages, ProtectedExportTextureEncoder.FAST_PNG_WRITER, true, budget);
+
+        assertTrue(mutablePages.isEmpty(), "Opt-in release must clear caller page list references");
+        assertEquals(0L, budget.inFlightBytes(), "EncodeByteBudget must release all permits");
+        assertTrue(budget.peakInFlightBytes() <= singlePageBytes, "Peak in-flight bytes must stay within budget");
+        for (int i = 0; i < outputs.size(); i++) {
+            final BufferedImage decoded = ImageIO.read(outputs.get(i).toFile());
+            assertNotNull(decoded);
+            assertArrayEquals(expectedPixels.get(i), decoded.getRGB(0, 0, side, side, null, 0, side));
+        }
+    }
+
     private static void assertEnsureLoadedAndWatermarkMatchImageIo(final Path pngPath, final byte[] frame)
             throws IOException {
         final BufferedImage ref = ImageIO.read(pngPath.toFile());

@@ -30,7 +30,7 @@
   "permissions": [ {
     "id": "turboism.cubism.model.observe",
     "scope": "application",
-    "reason": "Receives ModelFileHooks open/save lifecycle callbacks that trigger bounded preview captures; undeclared, the lifecycle registry filters them out."
+    "reason": "Observes ProjectFileLifecycleEvent model open/save events to capture file-name hints and trigger bounded preview captures."
   }, {
     "id": "turboism.cubism.recent-file.read",
     "scope": "application",

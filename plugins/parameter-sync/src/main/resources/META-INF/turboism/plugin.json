@@ -41,7 +41,7 @@
   }, {
     "id": "turboism.event.subscribe",
     "scope": "application",
-    "reason": "Subscribe to parameter value change events."
+    "reason": "Subscribe to parameter value change and model file lifecycle events."
   }, {
     "id": "turboism.file.read",
     "scope": "application",
