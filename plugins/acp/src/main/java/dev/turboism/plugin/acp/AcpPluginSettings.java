@@ -397,10 +397,20 @@ final class AcpPluginSettings implements AutoCloseable {
         if (approvalHashFile == null) {
             return;
         }
+        final String payload = hash + "\n";
         try {
-            PluginAtomicFiles.writeString(approvalHashFile, hash + "\n");
-        } catch (IOException failure) {
-            logger.warn("Turboism ACP custom command approval state could not be persisted");
+            PluginAtomicFiles.writeString(approvalHashFile, payload);
+        } catch (IOException atomicFailure) {
+            try {
+                final Path parent =
+                        approvalHashFile.toAbsolutePath().normalize().getParent();
+                if (parent != null) {
+                    Files.createDirectories(parent);
+                }
+                Files.writeString(approvalHashFile, payload, StandardCharsets.UTF_8);
+            } catch (IOException failure) {
+                logger.warn("Turboism ACP custom command approval state could not be persisted");
+            }
         }
     }
 

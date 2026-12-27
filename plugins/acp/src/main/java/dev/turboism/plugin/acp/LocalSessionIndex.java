@@ -70,6 +70,7 @@ final class LocalSessionIndex {
         final var entries = new ArrayList<Map<String, Object>>();
         for (var entry : values.values())
             entries.add(Map.of("id", entry.sessionId(), "title", entry.title(), "updatedAt", entry.updatedAt()));
-        PluginAtomicFiles.writeString(file, Json.stringify(Map.of("version", 1L, "sessions", entries)));
+        PluginAtomicFiles.writeString(
+                file, Json.stringify(Map.of("version", 1L, "sessions", entries)), PluginAtomicFiles.Durability.NONE);
     }
 }

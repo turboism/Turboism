@@ -352,7 +352,7 @@ final class ConversationHistory {
     }
 
     private static void write(Path path, String content) throws IOException {
-        PluginAtomicFiles.writeString(path, content);
+        PluginAtomicFiles.writeString(path, content, PluginAtomicFiles.Durability.NONE);
     }
 
     void append(List<Message> entries, boolean complete) throws IOException {

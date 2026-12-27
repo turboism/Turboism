@@ -438,7 +438,7 @@ final class GifRecordingController implements AutoCloseable {
 
     /** Replaces the destination with the finished recording, preferring a single atomic rename. */
     private static void publish(final Path optimized, final Path destination) throws IOException {
-        PluginAtomicFiles.moveReplacing(optimized, destination);
+        PluginAtomicFiles.moveReplacing(optimized, destination, PluginAtomicFiles.Durability.NONE);
     }
 
     /**

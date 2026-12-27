@@ -5,7 +5,6 @@ import java.nio.ByteBuffer;
 import java.nio.channels.FileChannel;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.AtomicMoveNotSupportedException;
-import java.nio.file.FileAlreadyExistsException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
@@ -16,10 +15,11 @@ import java.util.Objects;
  * Atomic file publication utilities shared by first-party Turboism plugins.
  *
  * <p>Every write stages content into a sibling temporary file in the target's own directory,
- * forces the file channel to stable storage, replaces the destination preferring
- * {@link StandardCopyOption#ATOMIC_MOVE} with a safe fallback to
- * {@link StandardCopyOption#REPLACE_EXISTING} when the filesystem does not support atomic moves,
- * and deletes any remaining temporary file in a {@code finally} block.</p>
+ * optionally forces the file channel to stable storage ({@link Durability#FSYNC} by default),
+ * replaces the destination preferring {@link StandardCopyOption#ATOMIC_MOVE} with a safe fallback
+ * to {@link StandardCopyOption#REPLACE_EXISTING} when the filesystem throws
+ * {@link AtomicMoveNotSupportedException}, and deletes any remaining temporary file in a
+ * {@code finally} block.</p>
  */
 public final class PluginAtomicFiles {
 
@@ -28,15 +28,41 @@ public final class PluginAtomicFiles {
     private PluginAtomicFiles() {}
 
     /**
-     * Atomically publishes UTF-8 text to {@code target}, creating parent directories when needed.
+     * Atomically publishes UTF-8 text to {@code target} with {@link Durability#FSYNC}, creating
+     * parent directories when needed.
      *
      * @param target destination file path
      * @param content UTF-8 text to write
      * @throws IOException when staging, forcing, or replacing the target fails
      */
     public static void writeString(final Path target, final String content) throws IOException {
+        writeString(target, content, Durability.FSYNC);
+    }
+
+    /**
+     * Atomically publishes UTF-8 text to {@code target}, creating parent directories when needed.
+     *
+     * @param target destination file path
+     * @param content UTF-8 text to write
+     * @param durability whether to {@code fsync} the staged file before replacement
+     * @throws IOException when staging, forcing, or replacing the target fails
+     */
+    public static void writeString(final Path target, final String content, final Durability durability)
+            throws IOException {
         Objects.requireNonNull(content, "content");
-        writeBytes(target, content.getBytes(StandardCharsets.UTF_8));
+        writeBytes(target, content.getBytes(StandardCharsets.UTF_8), durability);
+    }
+
+    /**
+     * Atomically publishes {@code content} to {@code target} with {@link Durability#FSYNC},
+     * creating parent directories when needed.
+     *
+     * @param target destination file path
+     * @param content exact bytes to write
+     * @throws IOException when staging, forcing, or replacing the target fails
+     */
+    public static void writeBytes(final Path target, final byte[] content) throws IOException {
+        writeBytes(target, content, Durability.FSYNC);
     }
 
     /**
@@ -44,11 +70,14 @@ public final class PluginAtomicFiles {
      *
      * @param target destination file path
      * @param content exact bytes to write
+     * @param durability whether to {@code fsync} the staged file before replacement
      * @throws IOException when staging, forcing, or replacing the target fails
      */
-    public static void writeBytes(final Path target, final byte[] content) throws IOException {
+    public static void writeBytes(final Path target, final byte[] content, final Durability durability)
+            throws IOException {
         Objects.requireNonNull(target, "target");
         Objects.requireNonNull(content, "content");
+        Objects.requireNonNull(durability, "durability");
         final Path normalized = target.toAbsolutePath().normalize();
         final Path parent = Objects.requireNonNull(normalized.getParent(), "target parent directory");
         Files.createDirectories(parent);
@@ -56,12 +85,13 @@ public final class PluginAtomicFiles {
                 normalized,
                 content,
                 dir -> Files.createTempFile(dir, tempPrefix(normalized), DEFAULT_TEMP_SUFFIX),
-                PublishHook.NOOP);
+                PublishHook.NOOP,
+                durability);
     }
 
     /**
-     * Atomically publishes {@code content} to {@code target} using a caller-supplied temporary file
-     * factory and pre/post-publication hooks.
+     * Atomically publishes {@code content} to {@code target} with {@link Durability#FSYNC} using a
+     * caller-supplied temporary file factory and pre/post-publication hooks.
      *
      * <p>The target's parent directory must already exist. {@code tempFileFactory} allows callers
      * with strict permission requirements (such as owner-only POSIX creation before bytes are
@@ -78,20 +108,56 @@ public final class PluginAtomicFiles {
     public static void publish(
             final Path target, final byte[] content, final TempFileFactory tempFileFactory, final PublishHook hook)
             throws IOException {
-        publishInternal(target, content, tempFileFactory, hook, PluginAtomicFiles::defaultMove);
+        publish(target, content, tempFileFactory, hook, Durability.FSYNC);
     }
 
     /**
-     * Replaces {@code target} with an already-staged file {@code staged}, preferring an atomic
-     * rename and falling back to {@link StandardCopyOption#REPLACE_EXISTING} when atomic move is
-     * unsupported or cannot overwrite an existing destination directly.
+     * Atomically publishes {@code content} to {@code target} using a caller-supplied temporary file
+     * factory, pre/post-publication hooks, and durability policy.
+     *
+     * @param target destination file path
+     * @param content exact bytes to write
+     * @param tempFileFactory factory creating the sibling temporary file in {@code target}'s parent directory
+     * @param hook optional pre/post-publication validation callback, or {@link PublishHook#NOOP}
+     * @param durability whether to {@code fsync} the staged file before replacement
+     * @throws IOException when staging, forcing, validation, or replacement fails
+     */
+    public static void publish(
+            final Path target,
+            final byte[] content,
+            final TempFileFactory tempFileFactory,
+            final PublishHook hook,
+            final Durability durability)
+            throws IOException {
+        publishInternal(target, content, tempFileFactory, hook, durability, PluginAtomicFiles::defaultMove);
+    }
+
+    /**
+     * Replaces {@code target} with an already-staged file {@code staged} using
+     * {@link Durability#FSYNC}, preferring an atomic rename and falling back to
+     * {@link StandardCopyOption#REPLACE_EXISTING} when atomic move is unsupported.
      *
      * @param staged already-written temporary file to move into place
      * @param target destination file path
      * @throws IOException when forcing or moving the staged file fails
      */
     public static void moveReplacing(final Path staged, final Path target) throws IOException {
-        moveReplacingInternal(staged, target, PluginAtomicFiles::defaultMove);
+        moveReplacing(staged, target, Durability.FSYNC);
+    }
+
+    /**
+     * Replaces {@code target} with an already-staged file {@code staged}, preferring an atomic
+     * rename and falling back to {@link StandardCopyOption#REPLACE_EXISTING} when atomic move is
+     * unsupported.
+     *
+     * @param staged already-written temporary file to move into place
+     * @param target destination file path
+     * @param durability whether to {@code fsync} the staged file before replacement
+     * @throws IOException when forcing or moving the staged file fails
+     */
+    public static void moveReplacing(final Path staged, final Path target, final Durability durability)
+            throws IOException {
+        moveReplacingInternal(staged, target, durability, PluginAtomicFiles::defaultMove);
     }
 
     static void publishInternal(
@@ -99,39 +165,52 @@ public final class PluginAtomicFiles {
             final byte[] content,
             final TempFileFactory tempFileFactory,
             final PublishHook hook,
+            final Durability durability,
             final FileMover mover)
             throws IOException {
         Objects.requireNonNull(target, "target");
         Objects.requireNonNull(content, "content");
         Objects.requireNonNull(tempFileFactory, "tempFileFactory");
+        Objects.requireNonNull(durability, "durability");
+        final Path normalizedTarget = target.toAbsolutePath().normalize();
         final PublishHook effectiveHook = hook == null ? PublishHook.NOOP : hook;
-        final Path parent = Objects.requireNonNull(target.getParent(), "target parent directory");
+        final Path parent = Objects.requireNonNull(normalizedTarget.getParent(), "target parent directory");
         final Path staged = Objects.requireNonNull(tempFileFactory.create(parent), "staged temporary file");
         try {
-            writeAndForce(staged, content);
-            effectiveHook.beforePublish(staged, target);
-            moveWithFallback(staged, target, mover);
-            effectiveHook.afterPublish(target);
+            writeStaged(staged, content, durability);
+            effectiveHook.beforePublish(staged, normalizedTarget);
+            moveWithFallback(staged, normalizedTarget, mover);
+            effectiveHook.afterPublish(normalizedTarget);
         } finally {
             deleteQuietly(staged);
         }
     }
 
-    static void moveReplacingInternal(final Path staged, final Path target, final FileMover mover) throws IOException {
+    static void moveReplacingInternal(
+            final Path staged, final Path target, final Durability durability, final FileMover mover)
+            throws IOException {
         Objects.requireNonNull(staged, "staged");
         Objects.requireNonNull(target, "target");
-        forceExisting(staged);
-        moveWithFallback(staged, target, mover);
+        Objects.requireNonNull(durability, "durability");
+        final Path normalizedStaged = staged.toAbsolutePath().normalize();
+        final Path normalizedTarget = target.toAbsolutePath().normalize();
+        if (durability == Durability.FSYNC) {
+            forceExisting(normalizedStaged);
+        }
+        moveWithFallback(normalizedStaged, normalizedTarget, mover);
     }
 
-    private static void writeAndForce(final Path staged, final byte[] content) throws IOException {
+    private static void writeStaged(final Path staged, final byte[] content, final Durability durability)
+            throws IOException {
         try (FileChannel channel =
                 FileChannel.open(staged, StandardOpenOption.WRITE, StandardOpenOption.TRUNCATE_EXISTING)) {
             final ByteBuffer buffer = ByteBuffer.wrap(content);
             while (buffer.hasRemaining()) {
                 channel.write(buffer);
             }
-            channel.force(true);
+            if (durability == Durability.FSYNC) {
+                channel.force(true);
+            }
         }
     }
 
@@ -145,7 +224,7 @@ public final class PluginAtomicFiles {
             throws IOException {
         try {
             mover.move(staged, target, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
-        } catch (AtomicMoveNotSupportedException | FileAlreadyExistsException unsupported) {
+        } catch (AtomicMoveNotSupportedException unsupported) {
             mover.move(staged, target, StandardCopyOption.REPLACE_EXISTING);
         }
     }
@@ -167,6 +246,17 @@ public final class PluginAtomicFiles {
         final Path fileName = target.getFileName();
         final String base = fileName == null ? "atomic" : fileName.toString();
         return base.length() >= 3 ? base + "-" : "tmp-" + base + "-";
+    }
+
+    /** Controls whether staged file bytes are forced to stable storage before replacement. */
+    public enum Durability {
+        /** Force staged file contents and metadata ({@code fsync}) before renaming into place. */
+        FSYNC,
+        /**
+         * Skip {@code fsync} for non-critical caches or high-frequency state updates where
+         * atomic rename visibility is needed without per-write disk sync latency.
+         */
+        NONE
     }
 
     /** Factory creating a sibling temporary file inside the destination directory. */

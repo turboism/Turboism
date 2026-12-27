@@ -8,6 +8,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.AtomicMoveNotSupportedException;
+import java.nio.file.FileAlreadyExistsException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
@@ -36,6 +37,17 @@ final class PluginAtomicFilesTest {
     }
 
     @Test
+    void writeStringWithoutFsyncCreatesParentsAndReplacesAtomically() throws IOException {
+        final Path target = tempDir.resolve("cache/index.json");
+        PluginAtomicFiles.writeString(target, "{\"v\":1}", PluginAtomicFiles.Durability.NONE);
+        assertEquals("{\"v\":1}", Files.readString(target, StandardCharsets.UTF_8));
+
+        PluginAtomicFiles.writeString(target, "{\"v\":2}", PluginAtomicFiles.Durability.NONE);
+        assertEquals("{\"v\":2}", Files.readString(target, StandardCharsets.UTF_8));
+        assertNoTempFilesRemaining(target.getParent(), target);
+    }
+
+    @Test
     void publishFallsBackWhenAtomicMoveIsUnsupported() throws IOException {
         final Path target = tempDir.resolve("fallback.txt");
         Files.writeString(target, "before", StandardCharsets.UTF_8);
@@ -46,6 +58,7 @@ final class PluginAtomicFilesTest {
                 "after".getBytes(StandardCharsets.UTF_8),
                 dir -> Files.createTempFile(dir, "fallback-", ".tmp"),
                 PluginAtomicFiles.PublishHook.NOOP,
+                PluginAtomicFiles.Durability.FSYNC,
                 (source, dest, options) -> {
                     calls.add(Arrays.asList(options));
                     if (Arrays.asList(options).contains(StandardCopyOption.ATOMIC_MOVE)) {
@@ -60,6 +73,60 @@ final class PluginAtomicFilesTest {
         assertTrue(calls.get(1).contains(StandardCopyOption.REPLACE_EXISTING));
         assertEquals("after", Files.readString(target, StandardCharsets.UTF_8));
         assertNoTempFilesRemaining(tempDir, target);
+    }
+
+    @Test
+    void publishDoesNotFallbackOnFileAlreadyExistsException() throws IOException {
+        final Path target = tempDir.resolve("existing.txt");
+        Files.writeString(target, "before", StandardCharsets.UTF_8);
+        final List<List<StandardCopyOption>> calls = new ArrayList<>();
+
+        assertThrows(
+                FileAlreadyExistsException.class,
+                () -> PluginAtomicFiles.publishInternal(
+                        target,
+                        "after".getBytes(StandardCharsets.UTF_8),
+                        dir -> Files.createTempFile(dir, "existing-", ".tmp"),
+                        PluginAtomicFiles.PublishHook.NOOP,
+                        PluginAtomicFiles.Durability.FSYNC,
+                        (source, dest, options) -> {
+                            calls.add(Arrays.asList(options));
+                            throw new FileAlreadyExistsException(dest.toString());
+                        }));
+
+        assertEquals(1, calls.size());
+        assertEquals("before", Files.readString(target, StandardCharsets.UTF_8));
+        assertNoTempFilesRemaining(tempDir, target);
+    }
+
+    @Test
+    void publishNormalizesTargetPath() throws IOException {
+        final Path subDir = Files.createDirectories(tempDir.resolve("nested"));
+        final Path unnormalized = subDir.resolve("../normalized.txt");
+        final Path expected = tempDir.resolve("normalized.txt").toAbsolutePath().normalize();
+        final AtomicReference<Path> seenBefore = new AtomicReference<>();
+        final AtomicReference<Path> seenAfter = new AtomicReference<>();
+
+        PluginAtomicFiles.publish(
+                unnormalized,
+                "clean".getBytes(StandardCharsets.UTF_8),
+                dir -> Files.createTempFile(dir, "norm-", ".tmp"),
+                new PluginAtomicFiles.PublishHook() {
+                    @Override
+                    public void beforePublish(final Path staged, final Path dest) {
+                        seenBefore.set(dest);
+                    }
+
+                    @Override
+                    public void afterPublish(final Path dest) {
+                        seenAfter.set(dest);
+                    }
+                },
+                PluginAtomicFiles.Durability.NONE);
+
+        assertEquals(expected, seenBefore.get());
+        assertEquals(expected, seenAfter.get());
+        assertEquals("clean", Files.readString(expected, StandardCharsets.UTF_8));
     }
 
     @Test
@@ -125,15 +192,41 @@ final class PluginAtomicFilesTest {
         Files.writeString(staged, "new-gif", StandardCharsets.UTF_8);
         Files.writeString(target, "old-gif", StandardCharsets.UTF_8);
 
-        PluginAtomicFiles.moveReplacingInternal(staged, target, (source, dest, options) -> {
-            if (Arrays.asList(options).contains(StandardCopyOption.ATOMIC_MOVE)) {
-                throw new AtomicMoveNotSupportedException(source.toString(), dest.toString(), "simulated");
-            }
-            Files.move(source, dest, options);
-        });
+        PluginAtomicFiles.moveReplacingInternal(
+                staged, target, PluginAtomicFiles.Durability.NONE, (source, dest, options) -> {
+                    if (Arrays.asList(options).contains(StandardCopyOption.ATOMIC_MOVE)) {
+                        throw new AtomicMoveNotSupportedException(source.toString(), dest.toString(), "simulated");
+                    }
+                    Files.move(source, dest, options);
+                });
 
         assertFalse(Files.exists(staged));
         assertEquals("new-gif", Files.readString(target, StandardCharsets.UTF_8));
+    }
+
+    @Test
+    void moveReplacingNormalizesPaths() throws IOException {
+        final Path subDir = Files.createDirectories(tempDir.resolve("sub"));
+        final Path staged = tempDir.resolve("staged-norm.gif");
+        final Path expectedTarget =
+                tempDir.resolve("target-norm.gif").toAbsolutePath().normalize();
+        Files.writeString(staged, "gif-bytes", StandardCharsets.UTF_8);
+        final AtomicReference<Path> seenSource = new AtomicReference<>();
+        final AtomicReference<Path> seenDest = new AtomicReference<>();
+
+        PluginAtomicFiles.moveReplacingInternal(
+                subDir.resolve("../staged-norm.gif"),
+                subDir.resolve("../target-norm.gif"),
+                PluginAtomicFiles.Durability.FSYNC,
+                (source, dest, options) -> {
+                    seenSource.set(source);
+                    seenDest.set(dest);
+                    Files.move(source, dest, options);
+                });
+
+        assertEquals(staged.toAbsolutePath().normalize(), seenSource.get());
+        assertEquals(expectedTarget, seenDest.get());
+        assertEquals("gif-bytes", Files.readString(expectedTarget, StandardCharsets.UTF_8));
     }
 
     private static void assertNoTempFilesRemaining(final Path directory, final Path expectedTarget) throws IOException {
