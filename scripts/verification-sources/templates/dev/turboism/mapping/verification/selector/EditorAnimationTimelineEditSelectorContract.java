@@ -184,7 +184,25 @@ public final class EditorAnimationTimelineEditSelectorContract {
             "cubism.editor-model.undo.group-undo",
             "cubism.editor-model.undo-listener.class",
             "cubism.editor-model.complete-pack.repaint-canvas",
-            "cubism.editor-model.form.set-updated");
+            "cubism.editor-model.form.set-updated",
+            "cubism.editor-model.drawable-form.set-draw-order",
+            "cubism.editor-model.drawable-form.set-opacity",
+            "cubism.editor-model.deformer-form.set-opacity",
+            "cubism.editor-model.rotation-form.set-angle",
+            "cubism.editor-model.rotation-form.set-origin-x",
+            "cubism.editor-model.rotation-form.set-origin-y",
+            "cubism.editor-model.rotation-form.set-scale",
+            "cubism.editor-model.rotation-form.set-reflect-x",
+            "cubism.editor-model.rotation-form.set-reflect-y",
+            "cubism.editor-model.art-path-point.set-width",
+            "cubism.editor-model.art-path-point.set-opacity",
+            "cubism.editor-model.art-path-point.set-corner",
+            "cubism.editor-model.spline-curve-point.set-point",
+            "cubism.editor-model.vector.create",
+            "cubism.editor-model.float-color.set-red",
+            "cubism.editor-model.float-color.set-green",
+            "cubism.editor-model.float-color.set-blue",
+            "cubism.editor-model.float-color.set-alpha");
 
     public static final Set<String> WRITE_REQUIRED_ALIASES =
             union(union(EditorAnimationTimelineReadSelectorContract.REQUIRED_ALIASES, RECORD_ALIASES), SHARED_ALIASES);
