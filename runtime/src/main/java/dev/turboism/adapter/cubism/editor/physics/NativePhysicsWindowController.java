@@ -19,6 +19,7 @@ import dev.turboism.adapter.cubism.editor.host.EditorHostThread;
 import dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringWrite;
 import dev.turboism.core.reflect.ReflectAccess;
 import dev.turboism.core.runtime.work.FatalErrors;
+import dev.turboism.mapping.verification.ReviewedResourceTable;
 import dev.turboism.sdk.cubism.physics.PhysicsSimulatorService;
 import java.awt.AWTEvent;
 import java.awt.Component;
@@ -146,7 +147,7 @@ final class NativePhysicsWindowController {
     private static final String CONFIG_READ = hostSymbol("nativePhysicsWindowController.configRead");
     private static final String AUTO_UPDATE_MAX_OUTPUT_CONFIG_KEY =
             "ViewerPhysicsUI.checkBtnAutoUpdateOutput.isSelected";
-    private static final String OUTPUT_SETTINGS_DIALOG_CLASS_SUFFIX = hostSymbol("outputSettingsDialogClassSuffix");
+    private static final String OUTPUT_SETTINGS_DIALOG_CLASS_SYMBOL = "outputSettingsDialogClassSuffix";
     private static final String OUTPUT_SETTINGS_CHECKBOX_GETTER = hostSymbol("outputSettingsCheckboxGetter");
     private static final String CHECKBOX_SELECTED_SETTER = "setSelected";
 
@@ -158,9 +159,9 @@ final class NativePhysicsWindowController {
     private static final String OP_REPLACE_CURSOR = "cubism.model.physics.replace-cursor-tracking";
     private static final String LABEL_REPLACE_CURSOR = "Turboism: Replace Physics Cursor Tracking";
     private static final float CURSOR_WEIGHT_TOLERANCE = 1.0E-5F;
-    private static final String APP_CONTROLLER_CLASS = hostSymbol("nativePhysicsWindowController.appControllerClass");
-    private static final String APP_CONTROLLER_SINGLETON_FIELD =
-            hostSymbol("nativePhysicsWindowController.appControllerSingletonField");
+    private static final String APP_CONTROLLER_CLASS_SYMBOL = "nativePhysicsWindowController.appControllerClass";
+    private static final String APP_CONTROLLER_SINGLETON_FIELD_SYMBOL =
+            "nativePhysicsWindowController.appControllerSingletonField";
     private static final String OPEN_SIMULATOR = hostSymbol("openSimulator");
 
     private static final String AXIS_X = "X";
@@ -473,9 +474,16 @@ final class NativePhysicsWindowController {
             return snapshot(existing);
         }
         final NativePhysicsSimulatorBridge.HostContext context = NativePhysicsSimulatorBridge.hostContext();
-        final Class<?> controllerClass = type(context.loader(), APP_CONTROLLER_CLASS);
-        final Object controller =
-                NativePhysicsSimulatorBridge.getStaticField(controllerClass, APP_CONTROLLER_SINGLETON_FIELD);
+        final String cubismVersion = NativePhysicsSimulatorBridge.cubismVersion();
+        final String controllerClassName = resolveVersionedHostSymbol(cubismVersion, APP_CONTROLLER_CLASS_SYMBOL);
+        final String singletonFieldName =
+                resolveVersionedHostSymbol(cubismVersion, APP_CONTROLLER_SINGLETON_FIELD_SYMBOL);
+        if (controllerClassName == null || singletonFieldName == null) {
+            throw new UnsupportedOperationException(
+                    "Physics Simulator window controller symbol is unavailable for host version");
+        }
+        final Class<?> controllerClass = type(context.loader(), controllerClassName);
+        final Object controller = NativePhysicsSimulatorBridge.getStaticField(controllerClass, singletonFieldName);
         final Object app = context.app();
         SwingUtilities.invokeLater(() -> invoke(controller, OPEN_SIMULATOR, app));
         return snapshot(ViewerWindow.find());
@@ -921,8 +929,26 @@ final class NativePhysicsWindowController {
     }
 
     private static boolean isOutputSettingsDialog(final Object dialog) {
-        return dialog != null
-                && OUTPUT_SETTINGS_DIALOG_CLASS_SUFFIX.equals(dialog.getClass().getName());
+        if (dialog == null) {
+            return false;
+        }
+        final String expectedClass = resolveVersionedHostSymbol(
+                NativePhysicsSimulatorBridge.cubismVersion(), OUTPUT_SETTINGS_DIALOG_CLASS_SYMBOL);
+        return expectedClass != null && expectedClass.equals(dialog.getClass().getName());
+    }
+
+    private static String resolveVersionedHostSymbol(final String cubismVersion, final String id) {
+        if (cubismVersion != null && !cubismVersion.isBlank()) {
+            final java.util.Optional<String> resolved = ReviewedResourceTable.optionalHostSymbol(cubismVersion, id);
+            if (resolved.isPresent()) {
+                return resolved.get();
+            }
+        }
+        String latest = null;
+        for (final String candidate : ReviewedResourceTable.hostSymbolValues(id)) {
+            latest = candidate;
+        }
+        return latest;
     }
 
     private static List<Object> trackCursorSettings(final NativePhysicsSimulatorBridge.HostContext context) {

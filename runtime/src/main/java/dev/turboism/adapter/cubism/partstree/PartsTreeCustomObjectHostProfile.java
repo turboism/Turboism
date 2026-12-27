@@ -94,7 +94,9 @@ public record PartsTreeCustomObjectHostProfile(
     public PartsTreeCustomObjectHostProfile {
         hostVersion = Requirements.text(hostVersion, "hostVersion");
         partsPanelOwner = Requirements.text(partsPanelOwner, PARTS_PANEL_OWNER_KEY);
-        partsTableModelOwner = Requirements.text(partsTableModelOwner, PARTS_TABLE_MODEL_OWNER_KEY);
+        if (partsTableModelOwner != null) {
+            partsTableModelOwner = Requirements.text(partsTableModelOwner, PARTS_TABLE_MODEL_OWNER_KEY);
+        }
         inspectorCtrlOwner = Requirements.text(inspectorCtrlOwner, INSPECTOR_CTRL_OWNER_KEY);
         partsTreeTablePrefix = Requirements.text(partsTreeTablePrefix, PARTS_TREE_TABLE_PREFIX_KEY);
         buildTreeMethod = Requirements.text(buildTreeMethod, BUILD_TREE_METHOD_KEY);
@@ -139,12 +141,15 @@ public record PartsTreeCustomObjectHostProfile(
 
     private static PartsTreeCustomObjectHostProfile reviewed(final VersionFacts facts) {
         final String panel = facts.value(PARTS_PANEL_OWNER_KEY);
-        final String tableModel = facts.value(PARTS_TABLE_MODEL_OWNER_KEY);
+        final String tableModel =
+                TargetClassTable.values(TABLE, facts.version()).get(PARTS_TABLE_MODEL_OWNER_KEY);
         final String inspector = facts.value(INSPECTOR_CTRL_OWNER_KEY);
+        final List<String> expectedDeclared =
+                tableModel != null ? List.of(panel, tableModel, inspector) : List.of(panel, inspector);
         final List<String> declared = facts.classes();
-        if (!declared.equals(List.of(panel, tableModel, inspector))) {
+        if (!declared.equals(expectedDeclared)) {
             throw new IllegalStateException(TABLE + " scopes " + declared + " for version " + facts.version()
-                    + " but names " + List.of(panel, tableModel, inspector));
+                    + " but names " + expectedDeclared);
         }
         return new PartsTreeCustomObjectHostProfile(
                 facts.version(),

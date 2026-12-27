@@ -272,8 +272,8 @@ final class NativeTemporaryDeformHandlerAdapter {
                 final Class<?> rotationClass = tryLoadHostClass(ROTATION_DEFORMER_CLASS);
                 for (final Object obj : iterable) {
                     if (warpClass != null && warpClass.isInstance(obj)) {
-                        final NativeWarpDeformerTargetAdapter adapter =
-                                new NativeWarpDeformerTargetAdapter(obj, model, editLevel, hostLoader, classes);
+                        final NativeWarpDeformerTargetAdapter adapter = new NativeWarpDeformerTargetAdapter(
+                                obj, model, editLevel, hostLoader, classes, profile.editorVersion());
                         adapter.setActionContext(actionContext);
                         capturedAll.add(adapter);
                         capturedWarps.add(adapter);

@@ -5,6 +5,7 @@ import static dev.turboism.mapping.verification.ReviewedResourceTable.hostSymbol
 import dev.turboism.core.reflect.HostClassCache;
 import dev.turboism.core.reflect.ReflectHandles;
 import dev.turboism.core.runtime.work.FatalErrors;
+import dev.turboism.mapping.verification.ReviewedResourceTable;
 import dev.turboism.runtime.log.RuntimeDiagnostics;
 import dev.turboism.sdk.cubism.id.DeformerId;
 import dev.turboism.sdk.cubism.model.Point2;
@@ -30,7 +31,7 @@ final class NativeWarpDeformerTargetAdapter
     private static final String WARP_BEZIER_EXTENSION_CLASS =
             "com.live2d.cubism.doc.model.extension.warpBezier.CWarpDeformerBezierExtension";
     private static final String BEZIER_GRID_CLASS = "com.live2d.cubism.doc.model.deformer.warp.bezier.CBezierGrid";
-    private static final String BEZIER_CACHE_KEY_CLASS = hostSymbol("bezierCacheKeyClass");
+    private static final String BEZIER_CACHE_KEY_CLASS_SYMBOL = "bezierCacheKeyClass";
     private static final String GUID_CLASS = "com.live2d.type.Guid";
     private static final String GVECTOR2_CLASS = "com.live2d.graphics3d.type.GVector2";
     /** Host version counter that invalidates the cached Bezier controller grid after an edit. */
@@ -48,6 +49,7 @@ final class NativeWarpDeformerTargetAdapter
     private final DeformerId deformerId;
     private final int editLevel;
     private final HostClassCache classes;
+    private final String editorVersion;
 
     private Object actionContext;
     private List<Point2> strokeConversionBaseline;
@@ -59,7 +61,7 @@ final class NativeWarpDeformerTargetAdapter
     NativeWarpDeformerTargetAdapter(
             final Object deformer, final Object model, final int editLevel, final ClassLoader hostLoader)
             throws ReflectiveOperationException {
-        this(deformer, model, editLevel, hostLoader, new HostClassCache(hostLoader));
+        this(deformer, model, editLevel, hostLoader, new HostClassCache(hostLoader), null);
     }
 
     NativeWarpDeformerTargetAdapter(
@@ -69,11 +71,23 @@ final class NativeWarpDeformerTargetAdapter
             final ClassLoader hostLoader,
             final HostClassCache classes)
             throws ReflectiveOperationException {
+        this(deformer, model, editLevel, hostLoader, classes, null);
+    }
+
+    NativeWarpDeformerTargetAdapter(
+            final Object deformer,
+            final Object model,
+            final int editLevel,
+            final ClassLoader hostLoader,
+            final HostClassCache classes,
+            final String editorVersion)
+            throws ReflectiveOperationException {
         this.deformer = Objects.requireNonNull(deformer, "deformer");
         this.model = Objects.requireNonNull(model, "model");
         this.editLevel = editLevel;
         Objects.requireNonNull(hostLoader, "hostLoader");
         this.classes = Objects.requireNonNull(classes, "classes");
+        this.editorVersion = editorVersion;
         this.source = ReflectHandles.invoke1(ReflectHandles.method(deformer.getClass(), "getSource"), deformer);
         final Object rawId =
                 ReflectHandles.invoke1(ReflectHandles.method(this.source.getClass(), "getId"), this.source);
@@ -466,10 +480,29 @@ final class NativeWarpDeformerTargetAdapter
         final int version = ((Number)
                         ReflectHandles.invoke1(ReflectHandles.method(sourceClass, "getUpdateVersion"), source))
                 .intValue();
-        final Class<?> keyClass = classes.load(BEZIER_CACHE_KEY_CLASS);
+        final String keyClassName = resolveBezierCacheKeyClass(editorVersion);
+        if (keyClassName == null) {
+            throw new ClassNotFoundException("bezierCacheKeyClass symbol is unavailable for host version");
+        }
+        final Class<?> keyClass = classes.load(keyClassName);
         final MethodHandle keyCtor =
                 ReflectHandles.constructor(keyClass, int.class, int.class, int.class, int.class, int.class, int.class);
         return ReflectHandles.invoke(keyCtor, bCol, bRow, col, row, DEFAULT_FORM_HASH, version);
+    }
+
+    private static String resolveBezierCacheKeyClass(final String editorVersion) {
+        if (editorVersion != null && !editorVersion.isBlank()) {
+            final Optional<String> resolved =
+                    ReviewedResourceTable.optionalHostSymbol(editorVersion, BEZIER_CACHE_KEY_CLASS_SYMBOL);
+            if (resolved.isPresent()) {
+                return resolved.get();
+            }
+        }
+        String latest = null;
+        for (final String candidate : ReviewedResourceTable.hostSymbolValues(BEZIER_CACHE_KEY_CLASS_SYMBOL)) {
+            latest = candidate;
+        }
+        return latest;
     }
 
     private Object findBezierExtension() throws ReflectiveOperationException {

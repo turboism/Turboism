@@ -120,13 +120,41 @@ public final class NativePhysicsSimulatorBridge {
     private static final Object MISSING = new Object();
 
     private static volatile WeakReference<ClassLoader> hostLoader = new WeakReference<>(null);
+    private static volatile String cubismVersion;
     private static volatile PhysicsAuthoringRuntime authoringRuntime;
 
     private NativePhysicsSimulatorBridge() {}
 
     /** Connects the verified host class loader so native physics classes can be resolved. */
     public static void connect(final ClassLoader loader) {
+        connect(loader, null);
+    }
+
+    /**
+     * Connects the verified host class loader and reviewed Cubism version for symbol resolution.
+     *
+     * @param loader the verified host class loader
+     * @param version the admitted Cubism Editor version, or {@code null} when unknown
+     */
+    public static void connect(final ClassLoader loader, final String version) {
         hostLoader = new WeakReference<>(Objects.requireNonNull(loader));
+        if (version != null && !version.isBlank()) {
+            cubismVersion = version;
+        }
+    }
+
+    /**
+     * Updates the reviewed Cubism version associated with the active host connection.
+     *
+     * @param version the admitted Cubism Editor version, or {@code null} when unknown
+     */
+    public static void setHostCubismVersion(final String version) {
+        cubismVersion = version == null || version.isBlank() ? null : version;
+    }
+
+    /** Returns the reviewed Cubism version of the active host connection, or {@code null} when unknown. */
+    static String cubismVersion() {
+        return cubismVersion;
     }
 
     /** Connects the verified authoring transaction runtime for document-mutating simulator writes. */
@@ -137,6 +165,7 @@ public final class NativePhysicsSimulatorBridge {
     /** Disconnects the active authoring transaction runtime when a host connection releases. */
     public static void disconnectAuthoringRuntime() {
         authoringRuntime = null;
+        cubismVersion = null;
     }
 
     static PhysicsAuthoringRuntime requireAuthoringRuntime() {

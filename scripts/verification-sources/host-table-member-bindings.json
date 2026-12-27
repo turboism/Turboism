@@ -1,6 +1,24 @@
 {
   "format": "turboism.host-table-member-bindings/v1",
   "schemaVersion": 1,
+  "catalog": {
+    "ui.window.y": {
+      "expectedSuperName": "com/live2d/ui/window/V",
+      "requiredMembers": [ {
+        "memberKind": "method",
+        "name": "e",
+        "descriptor": "()Ljavax/swing/JDialog;"
+      } ],
+      "overrides": {
+        "5.0.00..5.0.02": {
+          "expectedSuperName": "com/live2d/ui/window/Y"
+        },
+        "5.0.03..5.2.03": {
+          "expectedSuperName": "com/live2d/ui/window/X"
+        }
+      }
+    }
+  },
   "tables": {
     "animation-acceleration.json": {
       "graphEditorDecimalFormatField": {
@@ -277,6 +295,23 @@
       },
       "familyPhysicsLabel": {
         "kind": "literal"
+      },
+      "settingsWindowBase": {
+        "kind": "class",
+        "expectedSuperName": "com/live2d/ui/window/V",
+        "requiredMembers": [ {
+          "memberKind": "method",
+          "name": "e",
+          "descriptor": "()Ljavax/swing/JDialog;"
+        } ],
+        "overrides": {
+          "5.0.00..5.0.02": {
+            "expectedSuperName": "com/live2d/ui/window/Y"
+          },
+          "5.0.03..5.2.03": {
+            "expectedSuperName": "com/live2d/ui/window/X"
+          }
+        }
       }
     },
     "file-chooser-history.json": {
@@ -463,6 +498,20 @@
       "beginUndoGroup.begin": {
         "owner": "@value:sortingLayer",
         "memberKind": "field"
+      },
+      "bezierCacheKeyClass": {
+        "kind": "class",
+        "expectedSuperName": "java/lang/Object",
+        "requiredConstructors": [ "(IIIIII)V" ],
+        "requiredMembers": [ {
+          "memberKind": "field",
+          "name": "a",
+          "descriptor": "I"
+        }, {
+          "memberKind": "field",
+          "name": "b",
+          "descriptor": "I"
+        } ]
       },
       "buildName": {
         "owner": "@core.a",
@@ -1401,9 +1450,28 @@
         "owner": "@value:nativePhysicsParameterOverview.parameterPanelClass",
         "memberKind": "field"
       },
+      "nativePhysicsWindowController.appControllerClass": {
+        "kind": "class",
+        "expectedSuperName": "java/lang/Object",
+        "requiredConstructors": [ "()V" ],
+        "requiredMembers": [ {
+          "memberKind": "method",
+          "name": "aA",
+          "descriptor": "(Lcom/live2d/cubism/CEAppCtrl;)V"
+        } ]
+      },
       "nativePhysicsWindowController.appControllerSingletonField": {
         "owner": "@value:nativePhysicsWindowController.appControllerClass",
-        "memberKind": "field"
+        "memberKind": "field",
+        "descriptor": "Lcom/live2d/cubism/appCtrlImpl/ar;",
+        "overrides": {
+          "5.0.00..5.0.02": {
+            "descriptor": "Lcom/live2d/cubism/appCtrlImpl/ao;"
+          },
+          "5.0.03..5.0.06": {
+            "descriptor": "Lcom/live2d/cubism/appCtrlImpl/aq;"
+          }
+        }
       },
       "nativePhysicsWindowController.configRead": {
         "owner": "com/live2d/util/UUConfig",
@@ -1527,6 +1595,29 @@
       "outputSettingsCheckboxGetter": {
         "owner": "com/live2d/cubism/doc/modeling/ui/viewer/ViewerUI_Main",
         "memberKind": "method"
+      },
+      "outputSettingsDialogClassSuffix": {
+        "kind": "class",
+        "expectedSuperName": "com/live2d/cubism/doc/modeling/ui/viewer/physics/bG",
+        "requiredMembers": [ {
+          "memberKind": "method",
+          "name": "l",
+          "descriptor": "()Lcom/live2d/ui/control/CCheckBox;"
+        } ],
+        "overrides": {
+          "5.0.00..5.0.04": {
+            "expectedSuperName": "com/live2d/cubism/doc/modeling/ui/viewer/physics/bd"
+          },
+          "5.0.05": {
+            "expectedSuperName": "com/live2d/cubism/doc/modeling/ui/viewer/physics/by"
+          },
+          "5.0.06..5.1.01": {
+            "expectedSuperName": "com/live2d/cubism/doc/modeling/ui/viewer/physics/bA"
+          },
+          "5.1.02..5.2.03": {
+            "expectedSuperName": "com/live2d/cubism/doc/modeling/ui/viewer/physics/bB"
+          }
+        }
       },
       "overlayLayerField": {
         "owner": "@value:layerEnumClass",
@@ -7006,6 +7097,15 @@
         "owner": "@value:partsPanelOwner",
         "memberKind": "method"
       },
+      "partsTableModelOwner": {
+        "kind": "class",
+        "expectedSuperName": "com/live2d/ui/treeTable/b",
+        "requiredMembers": [ {
+          "memberKind": "method",
+          "name": "a",
+          "descriptor": "(Ljava/lang/Object;I)Ljava/lang/Object;"
+        } ]
+      },
       "tableValueDesc": {
         "kind": "non_host_descriptor"
       },
@@ -7464,11 +7564,47 @@
       "legacyOverlayModel": {
         "kind": "literal"
       },
+      "morphCOwner": {
+        "kind": "class",
+        "expectedSuperName": "java/lang/Object",
+        "requiredMembers": [ {
+          "memberKind": "method",
+          "name": "a",
+          "descriptor": "(Lcom/live2d/cubism/doc/model/ACParameterControllable;Ljava/util/List;)V"
+        } ]
+      },
+      "morphXOwner": {
+        "kind": "class",
+        "expectedSuperName": "java/lang/Object",
+        "requiredMembers": [ {
+          "memberKind": "method",
+          "name": "a",
+          "descriptor": "(Lcom/live2d/cubism/doc/model/ACParameterControllable;Ljava/util/List;)V"
+        } ]
+      },
+      "morphYOwner": {
+        "kind": "class",
+        "expectedSuperName": "java/lang/Object",
+        "requiredMembers": [ {
+          "memberKind": "method",
+          "name": "a",
+          "descriptor": "(Lcom/live2d/cubism/doc/model/ACParameterControllable;Ljava/util/List;)V"
+        } ]
+      },
       "overlayMethodDescriptor": {
         "kind": "non_host_descriptor"
       },
       "supportsSubsetAffecters": {
         "kind": "literal"
+      },
+      "utilBOwner": {
+        "kind": "class",
+        "expectedSuperName": "java/lang/Object",
+        "requiredMembers": [ {
+          "memberKind": "method",
+          "name": "o",
+          "descriptor": "()Lcom/live2d/type/CPoint;"
+        } ]
       }
     },
     "animation-parameter-bookmark.json": {
