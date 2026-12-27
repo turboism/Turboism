@@ -42,7 +42,36 @@ final class BoundedUndoBridgeQueue<O> {
         void accept(Object manager, O operation, Optional<Object> edit);
     }
 
-    private record RawEvent<O>(WeakReference<Object> managerRef, O operation, WeakReference<Object> editRef) {}
+    /** Consumer invoked for each live drained event with optional event-time metadata. */
+    @FunctionalInterface
+    interface MetadataEventSink<O> {
+        /**
+         * Receives one still-live drained event along with optional event-time metadata.
+         *
+         * @param manager undo manager instance that emitted the event
+         * @param operation classified hook operation
+         * @param edit optional edit argument if still live
+         * @param metadata optional event-time metadata captured when the event was enqueued
+         */
+        void accept(Object manager, O operation, Optional<Object> edit, Object metadata);
+    }
+
+    /** Captures optional immutable event-time metadata inline when an event is enqueued. */
+    @FunctionalInterface
+    interface MetadataCapturer<O> {
+        /**
+         * Captures event-time metadata for a live hook event.
+         *
+         * @param manager undo manager instance that emitted the event
+         * @param operation classified hook operation
+         * @param edit edit argument, or {@code null} for no-arg operations
+         * @return optional metadata object to store with the queued event, or {@code null}
+         */
+        Object capture(Object manager, O operation, Object edit);
+    }
+
+    private record RawEvent<O>(
+            WeakReference<Object> managerRef, O operation, WeakReference<Object> editRef, Object metadata) {}
 
     private final int maxPending;
     private final int maxDrain;
@@ -99,7 +128,16 @@ final class BoundedUndoBridgeQueue<O> {
             final Object payload,
             final O defaultOperation,
             final Function<String, O> operationParser) {
-        accept(manager, payload, null, defaultOperation, operationParser);
+        accept(manager, payload, null, defaultOperation, operationParser, null);
+    }
+
+    void accept(
+            final Object manager,
+            final Object payload,
+            final O defaultOperation,
+            final Function<String, O> operationParser,
+            final MetadataCapturer<O> metadataCapturer) {
+        accept(manager, payload, null, defaultOperation, operationParser, metadataCapturer);
     }
 
     void accept(
@@ -108,6 +146,16 @@ final class BoundedUndoBridgeQueue<O> {
             final Predicate<Object> skipPredicate,
             final O defaultOperation,
             final Function<String, O> operationParser) {
+        accept(manager, payload, skipPredicate, defaultOperation, operationParser, null);
+    }
+
+    private void accept(
+            final Object manager,
+            final Object payload,
+            final Predicate<Object> skipPredicate,
+            final O defaultOperation,
+            final Function<String, O> operationParser,
+            final MetadataCapturer<O> metadataCapturer) {
         notifications.incrementAndGet();
         try {
             if (closed || manager == null) {
@@ -138,7 +186,16 @@ final class BoundedUndoBridgeQueue<O> {
                 failures.incrementAndGet();
                 return;
             }
-            enqueueChecked(manager, operation, edit, request);
+            Object metadata = null;
+            if (metadataCapturer != null) {
+                try {
+                    metadata = metadataCapturer.capture(manager, operation, edit);
+                } catch (Throwable failure) {
+                    FatalErrors.rethrowIfFatal(failure);
+                    failures.incrementAndGet();
+                }
+            }
+            enqueueChecked(manager, operation, edit, metadata, request);
         } catch (Throwable failure) {
             FatalErrors.rethrowIfFatal(failure);
             failures.incrementAndGet();
@@ -194,7 +251,7 @@ final class BoundedUndoBridgeQueue<O> {
                 overflowed.incrementAndGet();
                 return false;
             }
-            enqueueChecked(manager, operation, edit, request);
+            enqueueChecked(manager, operation, edit, null, request);
             return false;
         } catch (Throwable failure) {
             FatalErrors.rethrowIfFatal(failure);
@@ -203,7 +260,8 @@ final class BoundedUndoBridgeQueue<O> {
         }
     }
 
-    private void enqueueChecked(final Object manager, final O operation, final Object edit, final Runnable request) {
+    private void enqueueChecked(
+            final Object manager, final O operation, final Object edit, final Object metadata, final Runnable request) {
         if (!tryReservePendingSlot()) {
             overflowed.incrementAndGet();
             return;
@@ -211,7 +269,10 @@ final class BoundedUndoBridgeQueue<O> {
         boolean enqueued = false;
         try {
             pending.add(new RawEvent<>(
-                    new WeakReference<>(manager), operation, edit == null ? null : new WeakReference<>(edit)));
+                    new WeakReference<>(manager),
+                    operation,
+                    edit == null ? null : new WeakReference<>(edit),
+                    metadata));
             enqueued = true;
         } finally {
             if (!enqueued) {
@@ -234,6 +295,17 @@ final class BoundedUndoBridgeQueue<O> {
      */
     int drain(final EventSink<O> sink) {
         Objects.requireNonNull(sink, "sink");
+        return drainWithMetadata((manager, operation, edit, ignored) -> sink.accept(manager, operation, edit));
+    }
+
+    /**
+     * Drains up to {@code maxDrain} live queued events with their event-time metadata in arrival order.
+     *
+     * @param sink consumer invoked for each still-live event and its optional metadata
+     * @return number of live events delivered to {@code sink}
+     */
+    int drainWithMetadata(final MetadataEventSink<O> sink) {
+        Objects.requireNonNull(sink, "sink");
         int count = 0;
         while (count < maxDrain) {
             final RawEvent<O> raw = pending.poll();
@@ -250,7 +322,7 @@ final class BoundedUndoBridgeQueue<O> {
             count++;
             drained.incrementAndGet();
             try {
-                sink.accept(manager, raw.operation(), Optional.ofNullable(edit));
+                sink.accept(manager, raw.operation(), Optional.ofNullable(edit), raw.metadata());
             } catch (Throwable failure) {
                 FatalErrors.rethrowIfFatal(failure);
                 failures.incrementAndGet();
@@ -266,7 +338,7 @@ final class BoundedUndoBridgeQueue<O> {
             overflowed.incrementAndGet();
             return;
         }
-        pending.add(new RawEvent<>(managerRef, operation, editRef));
+        pending.add(new RawEvent<>(managerRef, operation, editRef, null));
     }
 
     private boolean tryReservePendingSlot() {

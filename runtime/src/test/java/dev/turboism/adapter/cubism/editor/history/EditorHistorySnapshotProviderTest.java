@@ -2162,6 +2162,103 @@ class EditorHistorySnapshotProviderTest {
         }
     }
 
+    @Test
+    void standardSwingShadowStackHandlesHostileEditsAndBoundsDriftPresentationLookupsToLinear() {
+        final String prevDir = configureVerificationDirForSwingTest();
+        try {
+            final VerifiedMemberResolver swingResolver = EditorSwingHistorySliceLoader.loadForVersion(
+                            "5.3.05", EditorHistorySnapshotProviderTest.class.getClassLoader())
+                    .orElseThrow();
+            final EditorHistorySnapshotProvider provider =
+                    new EditorHistorySnapshotProvider(Optional::empty, () -> 34L);
+            final UndoManager manager = new UndoManager();
+
+            // 1. Hostile edit throwing on canUndo/canRedo/getUndoPresentationName must not corrupt shadow stack
+            final UndoableEdit safeEdit = swingNamedEdit("Safe 1", true);
+            final java.util.concurrent.atomic.AtomicBoolean throwOnLiveness =
+                    new java.util.concurrent.atomic.AtomicBoolean(true);
+            final UndoableEdit hostileEdit = new AbstractUndoableEdit() {
+                @Override
+                public boolean canUndo() {
+                    if (throwOnLiveness.get()) {
+                        throw new IllegalStateException("hostile canUndo");
+                    }
+                    return super.canUndo();
+                }
+
+                @Override
+                public boolean canRedo() {
+                    if (throwOnLiveness.get()) {
+                        throw new IllegalStateException("hostile canRedo");
+                    }
+                    return super.canRedo();
+                }
+
+                @Override
+                public String getUndoPresentationName() {
+                    if (throwOnLiveness.get()) {
+                        throw new IllegalStateException("hostile presentation");
+                    }
+                    return super.getUndoPresentationName();
+                }
+            };
+            manager.addEdit(safeEdit);
+            provider.recordShadowSwingAddEdit(manager, safeEdit);
+            manager.addEdit(hostileEdit);
+            provider.recordShadowSwingAddEdit(manager, hostileEdit);
+
+            throwOnLiveness.set(false);
+            final HistorySnapshot afterHostile = provider.swingSnapshot(manager, swingResolver);
+            assertEquals(2, afterHostile.entries().size());
+            assertEquals(2, afterHostile.position());
+
+            // 2. Drift reconciliation calls each edit's getUndoPresentationName at most once (O(N), not O(N^2))
+            final UndoManager driftManager = new UndoManager();
+            final java.util.concurrent.atomic.AtomicInteger[] undoNameCalls =
+                    new java.util.concurrent.atomic.AtomicInteger[12];
+            for (int i = 0; i < undoNameCalls.length; i++) {
+                final int index = i;
+                undoNameCalls[i] = new java.util.concurrent.atomic.AtomicInteger();
+                final UndoableEdit edit = new AbstractUndoableEdit() {
+                    @Override
+                    public String getPresentationName() {
+                        return "Drift " + index;
+                    }
+
+                    @Override
+                    public String getUndoPresentationName() {
+                        undoNameCalls[index].incrementAndGet();
+                        return "Undo Drift " + index;
+                    }
+                };
+                driftManager.addEdit(edit);
+                provider.recordShadowSwingAddEdit(driftManager, edit);
+            }
+            // Move real manager far away from shadow cursor without notifying shadow, then trigger undoOrRedo drift
+            for (int i = 0; i < 9; i++) {
+                driftManager.undo();
+            }
+            for (final java.util.concurrent.atomic.AtomicInteger counter : undoNameCalls) {
+                counter.set(0);
+            }
+            driftManager.undoOrRedo(); // redoes from 3 -> 4
+            provider.recordShadowSwingUndoOrRedo(driftManager);
+
+            final HistorySnapshot reconciled = provider.swingSnapshot(driftManager, swingResolver);
+            assertEquals(4, reconciled.position());
+            for (int i = 0; i < undoNameCalls.length; i++) {
+                assertTrue(
+                        undoNameCalls[i].get() <= 2,
+                        "Expected at most O(1) presentation name lookups per edit during drift, saw "
+                                + undoNameCalls[i].get()
+                                + " for edit "
+                                + i);
+            }
+        } finally {
+            restoreVerificationDirForSwingTest(prevDir);
+        }
+    }
+
     private static UndoableEdit swingNamedEdit(final String name, final boolean significant) {
         return new AbstractUndoableEdit() {
             @Override
