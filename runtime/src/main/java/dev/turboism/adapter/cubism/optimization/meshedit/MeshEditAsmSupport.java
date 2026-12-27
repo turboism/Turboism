@@ -3,9 +3,11 @@ package dev.turboism.adapter.cubism.optimization.meshedit;
 import dev.turboism.adapter.bytecode.AdapterBytecode;
 import dev.turboism.adapter.cubism.optimization.HostClassWriters;
 import dev.turboism.mapping.verification.BytecodeContractTable;
+import java.util.function.UnaryOperator;
 import org.objectweb.asm.ClassReader;
 import org.objectweb.asm.ClassVisitor;
 import org.objectweb.asm.ClassWriter;
+import org.objectweb.asm.FieldVisitor;
 import org.objectweb.asm.Label;
 import org.objectweb.asm.MethodVisitor;
 import org.objectweb.asm.Opcodes;
@@ -23,6 +25,36 @@ final class MeshEditAsmSupport {
     static final String OBJECT_INTERNAL = "java/lang/Object";
     static final String OBJECT_DESC = "Ljava/lang/Object;";
     private static final String MESHEDIT_BRIDGE_PREFIX = "dev/turboism/adapter/cubism/optimization/meshedit/";
+
+    /** Callback receiving field declarations during class metadata or structure scanning. */
+    @FunctionalInterface
+    interface FieldScanner {
+        void visitField(String name, String desc);
+    }
+
+    /** Callback receiving method declarations during metadata-only class scanning. */
+    @FunctionalInterface
+    interface MethodMetadataScanner {
+        void visitMethod(String name, String desc);
+    }
+
+    /** Callback returning an optional {@link MethodVisitor} during bytecode structure surveys. */
+    @FunctionalInterface
+    interface MethodStructureScanner {
+        MethodVisitor visitMethod(String name, String desc);
+    }
+
+    /** Callback dispatching per-method {@link MethodVisitor} wrappers during class rewriting. */
+    @FunctionalInterface
+    interface MethodRewriter {
+        MethodVisitor rewrite(String name, String desc, MethodVisitor delegate);
+    }
+
+    /** Callback emitting bytecode instructions at method entry ({@code visitCode}). */
+    @FunctionalInterface
+    interface MethodPrefixEmitter {
+        void emit(MethodVisitor mv);
+    }
 
     private MeshEditAsmSupport() {}
 
@@ -60,15 +92,29 @@ final class MeshEditAsmSupport {
     }
 
     /**
-     * Checks whether any method already references a mesh-edit acceleration bridge class.
+     * Scans field and method declarations without parsing method bodies.
      *
      * @param reader parsed host class reader
-     * @return {@code true} if the class was already instrumented
+     * @param fieldScanner optional callback for field declarations
+     * @param methodScanner optional callback for method declarations
      */
-    static boolean isAlreadyInstrumented(final ClassReader reader) {
-        final boolean[] found = new boolean[1];
+    static void scanMetadata(
+            final ClassReader reader, final FieldScanner fieldScanner, final MethodMetadataScanner methodScanner) {
         reader.accept(
                 new ClassVisitor(ASM_API) {
+                    @Override
+                    public FieldVisitor visitField(
+                            final int access,
+                            final String name,
+                            final String desc,
+                            final String signature,
+                            final Object value) {
+                        if (fieldScanner != null) {
+                            fieldScanner.visitField(name, desc);
+                        }
+                        return null;
+                    }
+
                     @Override
                     public MethodVisitor visitMethod(
                             final int access,
@@ -76,22 +122,194 @@ final class MeshEditAsmSupport {
                             final String desc,
                             final String signature,
                             final String[] exceptions) {
-                        return new MethodVisitor(ASM_API) {
-                            @Override
-                            public void visitMethodInsn(
-                                    final int opcode,
-                                    final String owner,
-                                    final String methodName,
-                                    final String methodDesc,
-                                    final boolean isInterface) {
-                                if (owner.startsWith(MESHEDIT_BRIDGE_PREFIX)) {
-                                    found[0] = true;
-                                }
-                            }
-                        };
+                        if (methodScanner != null) {
+                            methodScanner.visitMethod(name, desc);
+                        }
+                        return null;
+                    }
+                },
+                ClassReader.SKIP_CODE | ClassReader.SKIP_DEBUG | ClassReader.SKIP_FRAMES);
+    }
+
+    /**
+     * Verifies via metadata-only scan that a required method declaration exists on the class.
+     *
+     * @param reader parsed host class reader
+     * @param methodName required JVM method name
+     * @param methodDesc required JVM method descriptor
+     * @param missingMessage diagnostic error message when absent
+     */
+    static void requireMethod(
+            final ClassReader reader, final String methodName, final String methodDesc, final String missingMessage) {
+        final boolean[] found = new boolean[1];
+        scanMetadata(reader, null, (name, desc) -> {
+            if (methodName.equals(name) && methodDesc.equals(desc)) {
+                found[0] = true;
+            }
+        });
+        requireShape(found[0], missingMessage);
+    }
+
+    /**
+     * Scans method bytecode structure without parsing debug attributes or frames.
+     *
+     * @param reader parsed host class reader
+     * @param methodScanner callback returning an optional method visitor per method
+     */
+    static void scanStructure(final ClassReader reader, final MethodStructureScanner methodScanner) {
+        scanStructure(reader, null, methodScanner);
+    }
+
+    /**
+     * Scans field declarations and method bytecode structure without parsing debug attributes or
+     * frames.
+     *
+     * @param reader parsed host class reader
+     * @param fieldScanner optional callback for field declarations
+     * @param methodScanner optional callback returning an optional method visitor per method
+     */
+    static void scanStructure(
+            final ClassReader reader, final FieldScanner fieldScanner, final MethodStructureScanner methodScanner) {
+        reader.accept(
+                new ClassVisitor(ASM_API) {
+                    @Override
+                    public FieldVisitor visitField(
+                            final int access,
+                            final String name,
+                            final String desc,
+                            final String signature,
+                            final Object value) {
+                        if (fieldScanner != null) {
+                            fieldScanner.visitField(name, desc);
+                        }
+                        return null;
+                    }
+
+                    @Override
+                    public MethodVisitor visitMethod(
+                            final int access,
+                            final String name,
+                            final String desc,
+                            final String signature,
+                            final String[] exceptions) {
+                        return methodScanner != null ? methodScanner.visitMethod(name, desc) : null;
                     }
                 },
                 ClassReader.SKIP_DEBUG | ClassReader.SKIP_FRAMES);
+    }
+
+    /**
+     * Rewrites class methods with frame recomputation ({@link ClassReader#SKIP_FRAMES}).
+     *
+     * @param reader parsed host class reader
+     * @param fallbackLoader nullable classloader capable of inspecting host superclasses
+     * @param rewriter callback wrapping non-null delegate method visitors
+     * @return transformed JVM class bytes
+     */
+    static byte[] rewriteMethods(
+            final ClassReader reader, final ClassLoader fallbackLoader, final MethodRewriter rewriter) {
+        final ClassWriter writer = newClassWriter(reader, fallbackLoader);
+        reader.accept(
+                new ClassVisitor(ASM_API, writer) {
+                    @Override
+                    public MethodVisitor visitMethod(
+                            final int access,
+                            final String name,
+                            final String desc,
+                            final String signature,
+                            final String[] exceptions) {
+                        final MethodVisitor mv = super.visitMethod(access, name, desc, signature, exceptions);
+                        if (mv == null) {
+                            return null;
+                        }
+                        return rewriter.rewrite(name, desc, mv);
+                    }
+                },
+                ClassReader.SKIP_FRAMES);
+        return writer.toByteArray();
+    }
+
+    /**
+     * Rewrites a single method matching {@code methodName} and {@code methodDesc}.
+     *
+     * @param reader parsed host class reader
+     * @param fallbackLoader nullable classloader capable of inspecting host superclasses
+     * @param methodName target JVM method name
+     * @param methodDesc target JVM method descriptor
+     * @param wrapper factory wrapping the target method's delegate visitor
+     * @return transformed JVM class bytes
+     */
+    static byte[] rewriteMethod(
+            final ClassReader reader,
+            final ClassLoader fallbackLoader,
+            final String methodName,
+            final String methodDesc,
+            final UnaryOperator<MethodVisitor> wrapper) {
+        return rewriteMethods(
+                reader,
+                fallbackLoader,
+                (name, desc, mv) -> methodName.equals(name) && methodDesc.equals(desc) ? wrapper.apply(mv) : mv);
+    }
+
+    /**
+     * Injects bytecode at entry of a single method matching {@code methodName} and
+     * {@code methodDesc}.
+     *
+     * @param reader parsed host class reader
+     * @param fallbackLoader nullable classloader capable of inspecting host superclasses
+     * @param methodName target JVM method name
+     * @param methodDesc target JVM method descriptor
+     * @param prefixEmitter emitter invoked at {@link MethodVisitor#visitCode()}
+     * @return transformed JVM class bytes
+     */
+    static byte[] rewriteMethodPrefix(
+            final ClassReader reader,
+            final ClassLoader fallbackLoader,
+            final String methodName,
+            final String methodDesc,
+            final MethodPrefixEmitter prefixEmitter) {
+        return rewriteMethod(reader, fallbackLoader, methodName, methodDesc, mv -> prefixVisitor(mv, prefixEmitter));
+    }
+
+    /**
+     * Wraps a {@link MethodVisitor} so {@code prefixEmitter} runs immediately upon
+     * {@link MethodVisitor#visitCode()}.
+     *
+     * @param mv delegate method visitor
+     * @param prefixEmitter emitter invoked at method entry
+     * @return wrapped method visitor
+     */
+    static MethodVisitor prefixVisitor(final MethodVisitor mv, final MethodPrefixEmitter prefixEmitter) {
+        return new MethodVisitor(ASM_API, mv) {
+            @Override
+            public void visitCode() {
+                super.visitCode();
+                prefixEmitter.emit(this);
+            }
+        };
+    }
+
+    /**
+     * Checks whether any method already references a mesh-edit acceleration bridge class.
+     *
+     * @param reader parsed host class reader
+     * @return {@code true} if the class was already instrumented
+     */
+    static boolean isAlreadyInstrumented(final ClassReader reader) {
+        final boolean[] found = new boolean[1];
+        scanStructure(reader, (name, desc) -> new MethodVisitor(ASM_API) {
+            @Override
+            public void visitMethodInsn(
+                    final int opcode,
+                    final String owner,
+                    final String methodName,
+                    final String methodDesc,
+                    final boolean isInterface) {
+                if (owner.startsWith(MESHEDIT_BRIDGE_PREFIX)) {
+                    found[0] = true;
+                }
+            }
+        });
         return found[0];
     }
 

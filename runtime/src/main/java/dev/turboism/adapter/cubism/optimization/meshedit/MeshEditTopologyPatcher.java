@@ -3,9 +3,6 @@ package dev.turboism.adapter.cubism.optimization.meshedit;
 import dev.turboism.adapter.cubism.optimization.OptimizationMeshHostNames;
 import dev.turboism.mapping.verification.BytecodeContractTable;
 import org.objectweb.asm.ClassReader;
-import org.objectweb.asm.ClassVisitor;
-import org.objectweb.asm.ClassWriter;
-import org.objectweb.asm.FieldVisitor;
 import org.objectweb.asm.Label;
 import org.objectweb.asm.MethodVisitor;
 import org.objectweb.asm.Opcodes;
@@ -157,140 +154,60 @@ final class MeshEditTopologyPatcher {
     private static byte[] patchTriangulationG(final byte[] bytes, final ClassLoader loader) {
         final ClassReader reader = MeshEditAsmSupport.newClassReader(bytes);
         final MatrixLoopSurvey survey = new MatrixLoopSurvey(false);
-        reader.accept(
-                new ClassVisitor(MeshEditAsmSupport.ASM_API) {
-                    @Override
-                    public MethodVisitor visitMethod(
-                            final int access,
-                            final String name,
-                            final String desc,
-                            final String signature,
-                            final String[] exceptions) {
-                        if (!isTriangulationTarget(name, desc)) {
-                            return null;
-                        }
-                        survey.foundMethod = true;
-                        return survey.createVisitor();
-                    }
-                },
-                ClassReader.SKIP_DEBUG | ClassReader.SKIP_FRAMES);
+        MeshEditAsmSupport.scanStructure(reader, (name, desc) -> {
+            if (!isTriangulationTarget(name, desc)) {
+                return null;
+            }
+            survey.foundMethod = true;
+            return survey.createVisitor();
+        });
         MeshEditAsmSupport.requireShape(survey.isValid(), "Incompatible triangulation.g bytecode");
 
-        final ClassWriter writer = MeshEditAsmSupport.newClassWriter(reader, loader);
-        reader.accept(
-                new ClassVisitor(MeshEditAsmSupport.ASM_API, writer) {
-                    @Override
-                    public MethodVisitor visitMethod(
-                            final int access,
-                            final String name,
-                            final String desc,
-                            final String signature,
-                            final String[] exceptions) {
-                        final MethodVisitor mv = super.visitMethod(access, name, desc, signature, exceptions);
-                        if (!isTriangulationTarget(name, desc) || mv == null) {
-                            return mv;
-                        }
-                        return new MatrixLoopPatcher(mv, survey, UNSET);
-                    }
-                },
-                ClassReader.SKIP_FRAMES);
-        return writer.toByteArray();
+        return MeshEditAsmSupport.rewriteMethods(
+                reader,
+                loader,
+                (name, desc, mv) -> isTriangulationTarget(name, desc) ? new MatrixLoopPatcher(mv, survey, UNSET) : mv);
     }
 
     private static byte[] patchEditableMeshHelper(final byte[] bytes, final ClassLoader loader) {
         final ClassReader reader = MeshEditAsmSupport.newClassReader(bytes);
         final MatrixLoopSurvey loopSurvey = new MatrixLoopSurvey(true);
         final boolean[] hasDupPoints = new boolean[1];
-        reader.accept(
-                new ClassVisitor(MeshEditAsmSupport.ASM_API) {
-                    @Override
-                    public MethodVisitor visitMethod(
-                            final int access,
-                            final String name,
-                            final String desc,
-                            final String signature,
-                            final String[] exceptions) {
-                        if (NON_DELAUNAY_METHOD_NAME.equals(name) && NON_DELAUNAY_DESC.equals(desc)) {
-                            loopSurvey.foundMethod = true;
-                            return loopSurvey.createVisitor();
-                        }
-                        if (DUP_POINTS_METHOD_NAME.equals(name) && NON_DELAUNAY_DESC.equals(desc)) {
-                            hasDupPoints[0] = true;
-                        }
-                        return null;
-                    }
-                },
-                ClassReader.SKIP_DEBUG | ClassReader.SKIP_FRAMES);
+        MeshEditAsmSupport.scanStructure(reader, (name, desc) -> {
+            if (NON_DELAUNAY_METHOD_NAME.equals(name) && NON_DELAUNAY_DESC.equals(desc)) {
+                loopSurvey.foundMethod = true;
+                return loopSurvey.createVisitor();
+            }
+            if (DUP_POINTS_METHOD_NAME.equals(name) && NON_DELAUNAY_DESC.equals(desc)) {
+                hasDupPoints[0] = true;
+            }
+            return null;
+        });
         MeshEditAsmSupport.requireShape(loopSurvey.isValid(), "Incompatible editableMesh.b bytecode");
 
         final int edgeTableSlot = loopSurvey.maxLocals;
-        final ClassWriter writer = MeshEditAsmSupport.newClassWriter(reader, loader);
-        reader.accept(
-                new ClassVisitor(MeshEditAsmSupport.ASM_API, writer) {
-                    @Override
-                    public MethodVisitor visitMethod(
-                            final int access,
-                            final String name,
-                            final String desc,
-                            final String signature,
-                            final String[] exceptions) {
-                        final MethodVisitor mv = super.visitMethod(access, name, desc, signature, exceptions);
-                        if (mv == null) {
-                            return null;
-                        }
-                        if (NON_DELAUNAY_METHOD_NAME.equals(name) && NON_DELAUNAY_DESC.equals(desc)) {
-                            return new MatrixLoopPatcher(mv, loopSurvey, edgeTableSlot);
-                        }
-                        if (hasDupPoints[0] && DUP_POINTS_METHOD_NAME.equals(name) && NON_DELAUNAY_DESC.equals(desc)) {
-                            return new SingleMeshListPrefixPatcher(mv, FIND_DUPLICATES_NAME);
-                        }
-                        return mv;
-                    }
-                },
-                ClassReader.SKIP_FRAMES);
-        return writer.toByteArray();
+        return MeshEditAsmSupport.rewriteMethods(reader, loader, (name, desc, mv) -> {
+            if (NON_DELAUNAY_METHOD_NAME.equals(name) && NON_DELAUNAY_DESC.equals(desc)) {
+                return new MatrixLoopPatcher(mv, loopSurvey, edgeTableSlot);
+            }
+            if (hasDupPoints[0] && DUP_POINTS_METHOD_NAME.equals(name) && NON_DELAUNAY_DESC.equals(desc)) {
+                return new SingleMeshListPrefixPatcher(mv, FIND_DUPLICATES_NAME);
+            }
+            return mv;
+        });
     }
 
     private static byte[] patchEditableMeshHandler(final byte[] bytes, final ClassLoader loader) {
         final ClassReader reader = MeshEditAsmSupport.newClassReader(bytes);
-        final boolean[] found = new boolean[1];
-        reader.accept(
-                new ClassVisitor(MeshEditAsmSupport.ASM_API) {
-                    @Override
-                    public MethodVisitor visitMethod(
-                            final int access,
-                            final String name,
-                            final String desc,
-                            final String signature,
-                            final String[] exceptions) {
-                        if (FIND_TRIANGLES_METHOD_NAME.equals(name) && NON_DELAUNAY_DESC.equals(desc)) {
-                            found[0] = true;
-                        }
-                        return null;
-                    }
-                },
-                ClassReader.SKIP_CODE | ClassReader.SKIP_DEBUG | ClassReader.SKIP_FRAMES);
-        MeshEditAsmSupport.requireShape(found[0], "Missing GEditableMeshHandler.a");
+        MeshEditAsmSupport.requireMethod(
+                reader, FIND_TRIANGLES_METHOD_NAME, NON_DELAUNAY_DESC, "Missing GEditableMeshHandler.a");
 
-        final ClassWriter writer = MeshEditAsmSupport.newClassWriter(reader, loader);
-        reader.accept(
-                new ClassVisitor(MeshEditAsmSupport.ASM_API, writer) {
-                    @Override
-                    public MethodVisitor visitMethod(
-                            final int access,
-                            final String name,
-                            final String desc,
-                            final String signature,
-                            final String[] exceptions) {
-                        final MethodVisitor mv = super.visitMethod(access, name, desc, signature, exceptions);
-                        if (!FIND_TRIANGLES_METHOD_NAME.equals(name) || !NON_DELAUNAY_DESC.equals(desc) || mv == null) {
-                            return mv;
-                        }
-                        return new SingleMeshListPrefixPatcher(mv, FIND_TRIANGLES_BRIDGE_NAME);
-                    }
-                },
-                ClassReader.SKIP_FRAMES);
-        return writer.toByteArray();
+        return MeshEditAsmSupport.rewriteMethod(
+                reader,
+                loader,
+                FIND_TRIANGLES_METHOD_NAME,
+                NON_DELAUNAY_DESC,
+                mv -> new SingleMeshListPrefixPatcher(mv, FIND_TRIANGLES_BRIDGE_NAME));
     }
 
     private static byte[] patchGEditableMesh2(final byte[] bytes, final ClassLoader loader) {
@@ -298,166 +215,132 @@ final class MeshEditTopologyPatcher {
         final EditableMesh2Survey survey = surveyGEditableMesh2(reader);
         MeshEditAsmSupport.requireShape(survey.isValid(), "Incompatible GEditableMesh2 bytecode");
 
-        final ClassWriter writer = MeshEditAsmSupport.newClassWriter(reader, loader);
-        reader.accept(
-                new ClassVisitor(MeshEditAsmSupport.ASM_API, writer) {
-                    @Override
-                    public MethodVisitor visitMethod(
-                            final int access,
-                            final String name,
-                            final String desc,
-                            final String signature,
-                            final String[] exceptions) {
-                        final MethodVisitor mv = super.visitMethod(access, name, desc, signature, exceptions);
-                        if (mv == null) {
-                            return null;
-                        }
-                        if (CHECK_EXISTING_NAME.equals(name) && CHECK_EXISTING_DESC.equals(desc)) {
-                            return new CheckExistingEdgePatcher(mv);
-                        }
-                        if (GET_EDGE_INDEX_NAME.equals(name) && GET_EDGE_INDEX_DESC.equals(desc)) {
-                            return new EdgeIndexPatcher(mv);
-                        }
-                        if (GET_EDGE_NAME.equals(name) && GET_EDGE_DESC.equals(desc)) {
-                            return new GetEdgePatcher(mv);
-                        }
-                        if (GET_POINT_INDEX_UID_NAME.equals(name) && LONG_TO_INT_DESC.equals(desc)) {
-                            return new PointIndexUidPatcher(mv);
-                        }
-                        if (GET_POINT_REF_UID_NAME.equals(name) && GET_POINT_REF_UID_DESC.equals(desc)) {
-                            return new PointRefUidPatcher(mv, survey);
-                        }
-                        if (CHECK_SIMILAR_NAME.equals(name)
-                                && CHECK_SIMILAR_DESC.equals(desc)
-                                && !survey.checkSimilarHasDummyFloatArray) {
-                            return new CheckSimilarEdgePatcher(mv, survey.hasMinRequiredDegField);
-                        }
-                        if (CHECK_CROSS_NAME.equals(name) && CHECK_CROSS_DESC.equals(desc)) {
-                            return new CheckCrossPatcher(mv, survey.checkCrossUsesMinDeg);
-                        }
-                        if (ADD_EDGE_NAME.equals(name) && ADD_EDGE_DESC.equals(desc)) {
-                            return new AddEdgeScopePatcher(mv);
-                        }
-                        if (CHECK_TYPED_EDGE_NAME.equals(name) && CHECK_TYPED_EDGE_DESC.equals(desc)) {
-                            return new EdgeResultObserverPatcher(mv, ON_TYPED_EDGE_CHECKED_NAME);
-                        }
-                        if (SET_EDGE_UPDATED_NAME.equals(name) && VOID_DESC.equals(desc)) {
-                            return new MeshCallbackOnReturnPatcher(mv, ON_EDGE_UPDATED_NAME);
-                        }
-                        if (isCacheInvalidatingMutator(name)) {
-                            return new MeshCallbackOnReturnPatcher(mv, INVALIDATE_MESH_NAME);
-                        }
-                        return mv;
-                    }
-                },
-                ClassReader.SKIP_FRAMES);
-        final byte[] patched = writer.toByteArray();
+        final byte[] patched = MeshEditAsmSupport.rewriteMethods(reader, loader, (name, desc, mv) -> {
+            if (CHECK_EXISTING_NAME.equals(name) && CHECK_EXISTING_DESC.equals(desc)) {
+                return new CheckExistingEdgePatcher(mv);
+            }
+            if (GET_EDGE_INDEX_NAME.equals(name) && GET_EDGE_INDEX_DESC.equals(desc)) {
+                return new EdgeIndexPatcher(mv);
+            }
+            if (GET_EDGE_NAME.equals(name) && GET_EDGE_DESC.equals(desc)) {
+                return new GetEdgePatcher(mv);
+            }
+            if (GET_POINT_INDEX_UID_NAME.equals(name) && LONG_TO_INT_DESC.equals(desc)) {
+                return new PointIndexUidPatcher(mv);
+            }
+            if (GET_POINT_REF_UID_NAME.equals(name) && GET_POINT_REF_UID_DESC.equals(desc)) {
+                return new PointRefUidPatcher(mv, survey);
+            }
+            if (CHECK_SIMILAR_NAME.equals(name)
+                    && CHECK_SIMILAR_DESC.equals(desc)
+                    && !survey.checkSimilarHasDummyFloatArray) {
+                return new CheckSimilarEdgePatcher(mv, survey.hasMinRequiredDegField);
+            }
+            if (CHECK_CROSS_NAME.equals(name) && CHECK_CROSS_DESC.equals(desc)) {
+                return new CheckCrossPatcher(mv, survey.checkCrossUsesMinDeg);
+            }
+            if (ADD_EDGE_NAME.equals(name) && ADD_EDGE_DESC.equals(desc)) {
+                return new AddEdgeScopePatcher(mv);
+            }
+            if (CHECK_TYPED_EDGE_NAME.equals(name) && CHECK_TYPED_EDGE_DESC.equals(desc)) {
+                return new EdgeResultObserverPatcher(mv, ON_TYPED_EDGE_CHECKED_NAME);
+            }
+            if (SET_EDGE_UPDATED_NAME.equals(name) && VOID_DESC.equals(desc)) {
+                return new MeshCallbackOnReturnPatcher(mv, ON_EDGE_UPDATED_NAME);
+            }
+            if (isCacheInvalidatingMutator(name)) {
+                return new MeshCallbackOnReturnPatcher(mv, INVALIDATE_MESH_NAME);
+            }
+            return mv;
+        });
         editableMeshPatched = true;
         return patched;
     }
 
     private static EditableMesh2Survey surveyGEditableMesh2(final ClassReader reader) {
         final EditableMesh2Survey survey = new EditableMesh2Survey();
-        reader.accept(
-                new ClassVisitor(MeshEditAsmSupport.ASM_API) {
-                    @Override
-                    public FieldVisitor visitField(
-                            final int access,
-                            final String name,
-                            final String desc,
-                            final String signature,
-                            final Object value) {
-                        if (FIELD_MIN_REQUIRED_DEG.equals(name) && FLOAT_DESC.equals(desc)) {
-                            survey.hasMinRequiredDegField = true;
-                        }
-                        return null;
-                    }
-
-                    @Override
-                    public MethodVisitor visitMethod(
-                            final int access,
-                            final String name,
-                            final String desc,
-                            final String signature,
-                            final String[] exceptions) {
-                        if (CHECK_EXISTING_NAME.equals(name) && CHECK_EXISTING_DESC.equals(desc)) {
-                            survey.hasCheckExisting = true;
-                        } else if (GET_EDGE_INDEX_NAME.equals(name) && GET_EDGE_INDEX_DESC.equals(desc)) {
-                            survey.hasGetEdgeIndex = true;
-                        } else if (GET_EDGE_NAME.equals(name) && GET_EDGE_DESC.equals(desc)) {
-                            survey.hasGetEdge = true;
-                        } else if (GET_POINT_INDEX_UID_NAME.equals(name) && LONG_TO_INT_DESC.equals(desc)) {
-                            survey.hasGetPointIndexUid = true;
-                        } else if (CHECK_SIMILAR_NAME.equals(name) && CHECK_SIMILAR_DESC.equals(desc)) {
-                            survey.hasCheckSimilar = true;
-                            return new MethodVisitor(MeshEditAsmSupport.ASM_API) {
-                                @Override
-                                public void visitIntInsn(final int opcode, final int operand) {
-                                    if (opcode == Opcodes.NEWARRAY && operand == Opcodes.T_FLOAT) {
-                                        survey.checkSimilarHasDummyFloatArray = true;
-                                    }
-                                }
-                            };
-                        } else if (ADD_EDGE_NAME.equals(name) && ADD_EDGE_DESC.equals(desc)) {
-                            survey.hasAddEdge = true;
-                        } else if (GET_POINT_REF_UID_NAME.equals(name) && GET_POINT_REF_UID_DESC.equals(desc)) {
-                            survey.hasGetPointRefUid = true;
-                            return new MethodVisitor(MeshEditAsmSupport.ASM_API) {
-                                private int istoreCount;
-                                private boolean prevMinusOne;
-                                private int candidateVar = UNSET;
-                                private int candidateOrdinal = UNSET;
-
-                                @Override
-                                public void visitInsn(final int opcode) {
-                                    prevMinusOne = opcode == Opcodes.ICONST_M1;
-                                }
-
-                                @Override
-                                public void visitVarInsn(final int opcode, final int varIndex) {
-                                    if (opcode == Opcodes.ISTORE) {
-                                        final int ordinal = istoreCount++;
-                                        if (prevMinusOne) {
-                                            candidateVar = varIndex;
-                                            candidateOrdinal = ordinal;
-                                        }
-                                    }
-                                    prevMinusOne = false;
-                                }
-
-                                @Override
-                                public void visitJumpInsn(final int opcode, final Label label) {
-                                    if (opcode == Opcodes.IFGE
-                                            && candidateVar >= 0
-                                            && survey.pointRefIndexVar == UNSET) {
-                                        survey.pointRefIndexVar = candidateVar;
-                                        survey.pointRefStoreOrdinal = candidateOrdinal;
-                                    }
-                                    prevMinusOne = false;
-                                }
-                            };
-                        } else if (CHECK_CROSS_NAME.equals(name) && CHECK_CROSS_DESC.equals(desc)) {
-                            survey.hasCheckCross = true;
-                            return new MethodVisitor(MeshEditAsmSupport.ASM_API) {
-                                @Override
-                                public void visitFieldInsn(
-                                        final int opcode,
-                                        final String owner,
-                                        final String fieldName,
-                                        final String fieldDesc) {
-                                    if (opcode == Opcodes.GETSTATIC
-                                            && G_EDITABLE_MESH_INTERNAL.equals(owner)
-                                            && FIELD_MIN_REQUIRED_DEG.equals(fieldName)
-                                            && FLOAT_DESC.equals(fieldDesc)) {
-                                        survey.checkCrossUsesMinDeg = true;
-                                    }
-                                }
-                            };
-                        }
-                        return null;
+        MeshEditAsmSupport.scanStructure(
+                reader,
+                (name, desc) -> {
+                    if (FIELD_MIN_REQUIRED_DEG.equals(name) && FLOAT_DESC.equals(desc)) {
+                        survey.hasMinRequiredDegField = true;
                     }
                 },
-                ClassReader.SKIP_DEBUG | ClassReader.SKIP_FRAMES);
+                (name, desc) -> {
+                    if (CHECK_EXISTING_NAME.equals(name) && CHECK_EXISTING_DESC.equals(desc)) {
+                        survey.hasCheckExisting = true;
+                    } else if (GET_EDGE_INDEX_NAME.equals(name) && GET_EDGE_INDEX_DESC.equals(desc)) {
+                        survey.hasGetEdgeIndex = true;
+                    } else if (GET_EDGE_NAME.equals(name) && GET_EDGE_DESC.equals(desc)) {
+                        survey.hasGetEdge = true;
+                    } else if (GET_POINT_INDEX_UID_NAME.equals(name) && LONG_TO_INT_DESC.equals(desc)) {
+                        survey.hasGetPointIndexUid = true;
+                    } else if (CHECK_SIMILAR_NAME.equals(name) && CHECK_SIMILAR_DESC.equals(desc)) {
+                        survey.hasCheckSimilar = true;
+                        return new MethodVisitor(MeshEditAsmSupport.ASM_API) {
+                            @Override
+                            public void visitIntInsn(final int opcode, final int operand) {
+                                if (opcode == Opcodes.NEWARRAY && operand == Opcodes.T_FLOAT) {
+                                    survey.checkSimilarHasDummyFloatArray = true;
+                                }
+                            }
+                        };
+                    } else if (ADD_EDGE_NAME.equals(name) && ADD_EDGE_DESC.equals(desc)) {
+                        survey.hasAddEdge = true;
+                    } else if (GET_POINT_REF_UID_NAME.equals(name) && GET_POINT_REF_UID_DESC.equals(desc)) {
+                        survey.hasGetPointRefUid = true;
+                        return new MethodVisitor(MeshEditAsmSupport.ASM_API) {
+                            private int istoreCount;
+                            private boolean prevMinusOne;
+                            private int candidateVar = UNSET;
+                            private int candidateOrdinal = UNSET;
+
+                            @Override
+                            public void visitInsn(final int opcode) {
+                                prevMinusOne = opcode == Opcodes.ICONST_M1;
+                            }
+
+                            @Override
+                            public void visitVarInsn(final int opcode, final int varIndex) {
+                                if (opcode == Opcodes.ISTORE) {
+                                    final int ordinal = istoreCount++;
+                                    if (prevMinusOne) {
+                                        candidateVar = varIndex;
+                                        candidateOrdinal = ordinal;
+                                    }
+                                }
+                                prevMinusOne = false;
+                            }
+
+                            @Override
+                            public void visitJumpInsn(final int opcode, final Label label) {
+                                if (opcode == Opcodes.IFGE && candidateVar >= 0 && survey.pointRefIndexVar == UNSET) {
+                                    survey.pointRefIndexVar = candidateVar;
+                                    survey.pointRefStoreOrdinal = candidateOrdinal;
+                                }
+                                prevMinusOne = false;
+                            }
+                        };
+                    } else if (CHECK_CROSS_NAME.equals(name) && CHECK_CROSS_DESC.equals(desc)) {
+                        survey.hasCheckCross = true;
+                        return new MethodVisitor(MeshEditAsmSupport.ASM_API) {
+                            @Override
+                            public void visitFieldInsn(
+                                    final int opcode,
+                                    final String owner,
+                                    final String fieldName,
+                                    final String fieldDesc) {
+                                if (opcode == Opcodes.GETSTATIC
+                                        && G_EDITABLE_MESH_INTERNAL.equals(owner)
+                                        && FIELD_MIN_REQUIRED_DEG.equals(fieldName)
+                                        && FLOAT_DESC.equals(fieldDesc)) {
+                                    survey.checkCrossUsesMinDeg = true;
+                                }
+                            }
+                        };
+                    }
+                    return null;
+                });
         return survey;
     }
 
