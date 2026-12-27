@@ -63,6 +63,11 @@ public final class FloatingTabCloseNativeMethodTransformer implements ClassFileT
                 ownerInternalName, className, expectedClassLoader, loader, classfileBuffer)) {
             return null;
         }
+        if (!FLOATING_TAB_CLOSE_OWNER.equals(ownerInternalName)
+                || !FLOATING_TAB_PALETTE_FIELD.equals(paletteFieldName)
+                || !FLOATING_TAB_PALETTE_FIELD_DESCRIPTOR.equals(paletteFieldDescriptor)) {
+            return null;
+        }
         final int[] exits = {0};
         return AdapterBytecode.rewriteMethod(
                 classfileBuffer,

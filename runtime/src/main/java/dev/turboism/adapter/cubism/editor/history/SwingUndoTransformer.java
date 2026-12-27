@@ -426,6 +426,13 @@ public final class SwingUndoTransformer implements TargetedClassFileTransformer 
         if (!classTarget.ownerInternalName().equals(reader.getClassName())) {
             return new ScanResult(false, Map.of());
         }
+        if (classTarget.recordingEnabledFieldName() != null
+                && (!PRIMARY_UNDO_MANAGER_OWNER.equals(classTarget.ownerInternalName())
+                        || !PRIMARY_UNDO_RECORDING_FIELD.equals(classTarget.recordingEnabledFieldName())
+                        || !PRIMARY_UNDO_RECORDING_FIELD_DESCRIPTOR.equals(
+                                classTarget.recordingEnabledFieldDescriptor()))) {
+            return new ScanResult(false, Map.of());
+        }
         final Map<String, Integer> methodEntryMatches = new LinkedHashMap<>();
         final Map<String, Boolean> methodHasCode = new LinkedHashMap<>();
         final Map<String, Set<String>> matchedCallSites = new LinkedHashMap<>();
@@ -574,6 +581,13 @@ public final class SwingUndoTransformer implements TargetedClassFileTransformer 
             visitInsn(Opcodes.DUP);
             visitJumpInsn(Opcodes.IFEQ, done);
             if (classTarget.recordingEnabledFieldName() != null) {
+                if (!PRIMARY_UNDO_MANAGER_OWNER.equals(classTarget.ownerInternalName())
+                        || !PRIMARY_UNDO_RECORDING_FIELD.equals(classTarget.recordingEnabledFieldName())
+                        || !PRIMARY_UNDO_RECORDING_FIELD_DESCRIPTOR.equals(
+                                classTarget.recordingEnabledFieldDescriptor())) {
+                    throw new IllegalStateException(
+                            "Unsupported recording-enabled field selector for " + classTarget.ownerInternalName());
+                }
                 visitVarInsn(Opcodes.ALOAD, 0);
                 visitFieldInsn(
                         Opcodes.GETFIELD,

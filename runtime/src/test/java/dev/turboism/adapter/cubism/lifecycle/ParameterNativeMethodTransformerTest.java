@@ -114,6 +114,24 @@ class ParameterNativeMethodTransformerTest {
         }
     }
 
+    @Test
+    void rejectsMismatchedVerifiedSelectorArgumentsFailClosed() {
+        final byte[] original = fixtureClass();
+        final ParameterNativeMethodTransformer mismatched = new ParameterNativeMethodTransformer(
+                "fixture/PaletteOperation",
+                "set",
+                "(L" + SOURCE_OWNER + ";F)V",
+                null,
+                "fixture/WrongSource",
+                "getId",
+                "()Lcom/live2d/cubism/doc/model/id/CParameterId;",
+                ID_OWNER,
+                "getIdString",
+                "()Ljava/lang/String;");
+        org.junit.jupiter.api.Assertions.assertNull(
+                mismatched.transform(null, null, "fixture/PaletteOperation", null, null, original));
+    }
+
     private static byte[] fixtureClass() {
         final ClassWriter writer = new ClassWriter(ClassWriter.COMPUTE_FRAMES | ClassWriter.COMPUTE_MAXS);
         writer.visit(Opcodes.V17, Opcodes.ACC_PUBLIC, "fixture/PaletteOperation", null, "java/lang/Object", null);

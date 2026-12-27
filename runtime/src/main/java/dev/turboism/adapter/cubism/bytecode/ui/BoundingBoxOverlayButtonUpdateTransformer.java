@@ -49,16 +49,22 @@ public class BoundingBoxOverlayButtonUpdateTransformer implements ClassFileTrans
     private static final String BIFUNCTION_APPLY_DESCRIPTOR =
             "(Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;";
     private static final String CONSUMER_ACCEPT_DESCRIPTOR = "(Ljava/lang/Object;)V";
-    private static final String BOUNDING_BOX_OWNER = "com/live2d/cubism/view/context/boundingBox/BoundingBoxDrawEntity";
-    private static final String SETUP_BUTTON_METHOD = "update$setupButton";
+    private static final String PALETTE_HOST_TABLE = "palette-host";
+    private static final String BOUNDING_BOX_OWNER =
+            TargetClassTable.baselineValue(PALETTE_HOST_TABLE, "boundingBoxOwner");
+    private static final String SETUP_BUTTON_METHOD =
+            TargetClassTable.baselineValue(PALETTE_HOST_TABLE, "boundingBoxSetupButtonMethod");
     private static final String SETUP_BUTTON_DESCRIPTOR =
-            TargetClassTable.baselineValue("palette-host", "boundingBoxSetupButtonDescriptor");
-    private static final String GVECTOR2_OWNER = "com/live2d/graphics3d/type/GVector2";
-    private static final String GVECTOR2_TIMES_METHOD = "times";
-    private static final String GVECTOR2_TIMES_DESCRIPTOR = "(F)Lcom/live2d/graphics3d/type/GVector2;";
-    private static final String GVECTOR2_PLUS_METHOD = "plus";
+            TargetClassTable.baselineValue(PALETTE_HOST_TABLE, "boundingBoxSetupButtonDescriptor");
+    private static final String GVECTOR2_OWNER = TargetClassTable.baselineValue(PALETTE_HOST_TABLE, "gVector2Owner");
+    private static final String GVECTOR2_TIMES_METHOD =
+            TargetClassTable.baselineValue(PALETTE_HOST_TABLE, "gVector2TimesMethod");
+    private static final String GVECTOR2_TIMES_DESCRIPTOR =
+            TargetClassTable.baselineValue(PALETTE_HOST_TABLE, "gVector2TimesDescriptor");
+    private static final String GVECTOR2_PLUS_METHOD =
+            TargetClassTable.baselineValue(PALETTE_HOST_TABLE, "gVector2PlusMethod");
     private static final String GVECTOR2_PLUS_DESCRIPTOR =
-            "(Lcom/live2d/graphics3d/type/GVector2;)Lcom/live2d/graphics3d/type/GVector2;";
+            TargetClassTable.baselineValue(PALETTE_HOST_TABLE, "gVector2PlusDescriptor");
 
     private final ClassLoader expectedLoader;
     private final StaticSelector updateSelector;
@@ -121,6 +127,9 @@ public class BoundingBoxOverlayButtonUpdateTransformer implements ClassFileTrans
         }
         if (!setupOwner.equals(owner)) {
             // The setup helper is an exact private static method of the same exact owner.
+            return null;
+        }
+        if (!matchesEmittedSelectors()) {
             return null;
         }
         final int[] helperCallCount = {0};
@@ -547,6 +556,18 @@ public class BoundingBoxOverlayButtonUpdateTransformer implements ClassFileTrans
         out.visitLabel(diagHandler);
         out.visitInsn(Opcodes.POP);
         out.visitLabel(complete);
+    }
+
+    private boolean matchesEmittedSelectors() {
+        return BOUNDING_BOX_OWNER.equals(setupButtonSelector.ownerInternalName())
+                && SETUP_BUTTON_METHOD.equals(setupButtonSelector.memberName())
+                && SETUP_BUTTON_DESCRIPTOR.equals(setupButtonSelector.descriptor())
+                && GVECTOR2_OWNER.equals(vectorTimesSelector.ownerInternalName())
+                && GVECTOR2_TIMES_METHOD.equals(vectorTimesSelector.memberName())
+                && GVECTOR2_TIMES_DESCRIPTOR.equals(vectorTimesSelector.descriptor())
+                && GVECTOR2_OWNER.equals(vectorPlusSelector.ownerInternalName())
+                && GVECTOR2_PLUS_METHOD.equals(vectorPlusSelector.memberName())
+                && GVECTOR2_PLUS_DESCRIPTOR.equals(vectorPlusSelector.descriptor());
     }
 
     private static boolean matchesAccess(final int access, final StaticSelector selector) {

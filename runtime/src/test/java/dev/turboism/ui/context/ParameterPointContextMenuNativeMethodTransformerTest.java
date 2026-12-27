@@ -44,6 +44,20 @@ class ParameterPointContextMenuNativeMethodTransformerTest {
         assertSame(context, observed.get(2));
     }
 
+    @Test
+    void rejectsUnsupportedOwnerOrMenuGetterFailClosed() {
+        final Loader loader = new Loader();
+        final ParameterPointContextMenuNativeMethodTransformer wrongGetter =
+                new ParameterPointContextMenuNativeMethodTransformer(
+                        OWNER, "a", "(Ljava/lang/Object;II)V", "wrongGetter", loader);
+        assertNull(wrongGetter.transform(null, loader, OWNER, null, null, qClass(1)));
+
+        final ParameterPointContextMenuNativeMethodTransformer wrongOwner =
+                new ParameterPointContextMenuNativeMethodTransformer(
+                        "fixture/WrongOwner", "a", "(Ljava/lang/Object;II)V", "i", loader);
+        assertNull(wrongOwner.transform(null, loader, "fixture/WrongOwner", null, null, qClass(1)));
+    }
+
     private static byte[] qClass(final int matchingMethods) {
         final ClassWriter writer = new ClassWriter(ClassWriter.COMPUTE_FRAMES | ClassWriter.COMPUTE_MAXS);
         writer.visit(Opcodes.V17, Opcodes.ACC_PUBLIC, OWNER, null, "java/lang/Object", null);

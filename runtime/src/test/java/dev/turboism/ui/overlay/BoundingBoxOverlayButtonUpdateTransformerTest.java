@@ -465,6 +465,23 @@ class BoundingBoxOverlayButtonUpdateTransformerTest {
     }
 
     @Test
+    void mismatchedVectorSelectorRejectsFailClosed() {
+        final FixtureLoader loader = new FixtureLoader();
+        final BoundingBoxOverlayButtonUpdateTransformer transformer = new BoundingBoxOverlayButtonUpdateTransformer(
+                loader,
+                updateSelector(),
+                helperSelector(),
+                StaticSelector.method(
+                        OFFSET_OWNER,
+                        OFFSET_OWNER,
+                        "wrongTimes",
+                        "(F)L" + OFFSET_OWNER + ";",
+                        Opcodes.ACC_PUBLIC | Opcodes.ACC_FINAL),
+                plusSelector());
+        assertNull(transformer.transform(null, loader, OWNER, null, null, fixtureEntity(loader, 3)));
+    }
+
+    @Test
     void oversizedCallbackOutputFailsOpenToTheOriginalThreeNativeCalls() throws Exception {
         final FixtureLoader source = new FixtureLoader();
         final BoundingBoxOverlayButtonUpdateTransformer transformer = transformer(source);

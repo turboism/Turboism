@@ -111,6 +111,17 @@ public final class ExportSettingsNativeMethodTransformer implements ClassFileTra
                 ownerInternalName, className, expectedClassLoader, loader, classfileBuffer)) {
             return null;
         }
+        final boolean matchesCurrentWindow = WINDOW_FIELD_DESCRIPTOR.equals(windowFieldDescriptor)
+                && JDIALOG_METHOD_OWNER.equals(jdialogMethodOwner);
+        final boolean matchesLegacyWindow = LEGACY_WINDOW_FIELD_DESCRIPTOR.equals(windowFieldDescriptor)
+                && LEGACY_JDIALOG_METHOD_OWNER.equals(jdialogMethodOwner);
+        if (!DIALOG_OWNER.equals(ownerInternalName)
+                || !WINDOW_FIELD_NAME.equals(windowFieldName)
+                || !JDIALOG_METHOD_NAME.equals(jdialogMethodName)
+                || !JDIALOG_METHOD_DESCRIPTOR.equals(jdialogMethodDescriptor)
+                || (!matchesCurrentWindow && !matchesLegacyWindow)) {
+            return null;
+        }
         final boolean[] markerFound = {false};
         final boolean[] attachShape = {false};
         final boolean[] gateShape = {false};
@@ -231,8 +242,10 @@ public final class ExportSettingsNativeMethodTransformer implements ClassFileTra
             super.visitVarInsn(Opcodes.ALOAD, 0);
             if (LEGACY_WINDOW_FIELD_DESCRIPTOR.equals(windowFieldDescriptor)) {
                 super.visitFieldInsn(Opcodes.GETFIELD, DIALOG_OWNER, WINDOW_FIELD_NAME, LEGACY_WINDOW_FIELD_DESCRIPTOR);
-            } else {
+            } else if (WINDOW_FIELD_DESCRIPTOR.equals(windowFieldDescriptor)) {
                 super.visitFieldInsn(Opcodes.GETFIELD, DIALOG_OWNER, WINDOW_FIELD_NAME, WINDOW_FIELD_DESCRIPTOR);
+            } else {
+                throw new IllegalStateException("Unsupported windowFieldDescriptor: " + windowFieldDescriptor);
             }
             if (LEGACY_JDIALOG_METHOD_OWNER.equals(jdialogMethodOwner)) {
                 super.visitMethodInsn(
@@ -241,13 +254,15 @@ public final class ExportSettingsNativeMethodTransformer implements ClassFileTra
                         JDIALOG_METHOD_NAME,
                         JDIALOG_METHOD_DESCRIPTOR,
                         false);
-            } else {
+            } else if (JDIALOG_METHOD_OWNER.equals(jdialogMethodOwner)) {
                 super.visitMethodInsn(
                         Opcodes.INVOKEVIRTUAL,
                         JDIALOG_METHOD_OWNER,
                         JDIALOG_METHOD_NAME,
                         JDIALOG_METHOD_DESCRIPTOR,
                         false);
+            } else {
+                throw new IllegalStateException("Unsupported jdialogMethodOwner: " + jdialogMethodOwner);
             }
             super.visitMethodInsn(
                     Opcodes.INVOKEVIRTUAL, "javax/swing/JDialog", "getContentPane", "()Ljava/awt/Container;", false);

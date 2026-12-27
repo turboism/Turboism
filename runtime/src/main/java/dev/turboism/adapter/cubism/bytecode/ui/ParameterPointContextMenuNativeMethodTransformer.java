@@ -56,6 +56,9 @@ public final class ParameterPointContextMenuNativeMethodTransformer implements C
             final ProtectionDomain protectionDomain,
             final byte[] bytes) {
         if (!owner.equals(className) || bytes == null) return null;
+        if (!matchesEmittedSelectors()) {
+            return null;
+        }
         if (actualLoader != loader) {
             dev.turboism.runtime.log.RuntimeDiagnostics.warn(
                     "context-menu",
@@ -128,48 +131,63 @@ public final class ParameterPointContextMenuNativeMethodTransformer implements C
         return null;
     }
 
+    private boolean matchesEmittedSelectors() {
+        final boolean validOwner =
+                OWNER_5000_TO_5203.equals(owner) || OWNER_5300_TO_5302.equals(owner) || OWNER_BASELINE.equals(owner);
+        final boolean validMenuGetter =
+                PRIMARY_MENU_GETTER.equals(menuGetter) || SECONDARY_MENU_GETTER.equals(menuGetter);
+        return validOwner && validMenuGetter;
+    }
+
     private void emitMenuGetterCall(final MethodVisitor out) {
-        final boolean secondary = SECONDARY_MENU_GETTER.equals(menuGetter);
         if (OWNER_5000_TO_5203.equals(owner)) {
-            if (secondary) {
+            if (SECONDARY_MENU_GETTER.equals(menuGetter)) {
                 out.visitMethodInsn(
                         Opcodes.INVOKESTATIC,
                         OWNER_5000_TO_5203,
                         SECONDARY_MENU_GETTER,
                         PARAMETER_MENU_DESCRIPTOR,
                         false);
-            } else {
+            } else if (PRIMARY_MENU_GETTER.equals(menuGetter)) {
                 out.visitMethodInsn(
                         Opcodes.INVOKESTATIC,
                         OWNER_5000_TO_5203,
                         PRIMARY_MENU_GETTER,
                         PARAMETER_MENU_DESCRIPTOR,
                         false);
+            } else {
+                throw new IllegalStateException("Unsupported menuGetter: " + menuGetter);
             }
         } else if (OWNER_5300_TO_5302.equals(owner)) {
-            if (secondary) {
+            if (SECONDARY_MENU_GETTER.equals(menuGetter)) {
                 out.visitMethodInsn(
                         Opcodes.INVOKESTATIC,
                         OWNER_5300_TO_5302,
                         SECONDARY_MENU_GETTER,
                         PARAMETER_MENU_DESCRIPTOR,
                         false);
-            } else {
+            } else if (PRIMARY_MENU_GETTER.equals(menuGetter)) {
                 out.visitMethodInsn(
                         Opcodes.INVOKESTATIC,
                         OWNER_5300_TO_5302,
                         PRIMARY_MENU_GETTER,
                         PARAMETER_MENU_DESCRIPTOR,
                         false);
+            } else {
+                throw new IllegalStateException("Unsupported menuGetter: " + menuGetter);
             }
-        } else {
-            if (secondary) {
+        } else if (OWNER_BASELINE.equals(owner)) {
+            if (SECONDARY_MENU_GETTER.equals(menuGetter)) {
                 out.visitMethodInsn(
                         Opcodes.INVOKESTATIC, OWNER_BASELINE, SECONDARY_MENU_GETTER, PARAMETER_MENU_DESCRIPTOR, false);
-            } else {
+            } else if (PRIMARY_MENU_GETTER.equals(menuGetter)) {
                 out.visitMethodInsn(
                         Opcodes.INVOKESTATIC, OWNER_BASELINE, PRIMARY_MENU_GETTER, PARAMETER_MENU_DESCRIPTOR, false);
+            } else {
+                throw new IllegalStateException("Unsupported menuGetter: " + menuGetter);
             }
+        } else {
+            throw new IllegalStateException("Unsupported owner: " + owner);
         }
     }
 }

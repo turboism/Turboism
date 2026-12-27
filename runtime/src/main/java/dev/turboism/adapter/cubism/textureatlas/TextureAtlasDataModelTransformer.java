@@ -2,6 +2,7 @@ package dev.turboism.adapter.cubism.textureatlas;
 
 import dev.turboism.adapter.bytecode.AdapterBytecode;
 import dev.turboism.adapter.cubism.optimization.SlotBridgeEmitter;
+import dev.turboism.adapter.cubism.optimization.TargetClassTable;
 import dev.turboism.adapter.cubism.optimization.TargetedClassFileTransformer;
 import dev.turboism.internal.Requirements;
 import dev.turboism.mapping.verification.BytecodeContractTable;
@@ -14,11 +15,13 @@ import org.objectweb.asm.Opcodes;
 public final class TextureAtlasDataModelTransformer implements TargetedClassFileTransformer {
 
     private static final String CONTRACT_ID = "texture-atlas-ingress";
+    private static final String PALETTE_HOST_TABLE = "palette-host";
     private static final String MODEL_IMAGE_LIST_OWNER =
-            "com/live2d/cubism/doc/modeling/ui/atlasEditor/modelImageList/TAE_ModelImageList";
-    private static final String DATA_MODEL_GETTER_NAME = "getTaeDataModel";
+            TargetClassTable.baselineValue(PALETTE_HOST_TABLE, "taeModelImageListOwner");
+    private static final String DATA_MODEL_GETTER_NAME =
+            TargetClassTable.baselineValue(PALETTE_HOST_TABLE, "taeDataModelGetterMethod");
     private static final String DATA_MODEL_GETTER_DESCRIPTOR =
-            "()Lcom/live2d/cubism/doc/modeling/ui/atlasEditor/impl/TAE_DataModel;";
+            TargetClassTable.baselineValue(PALETTE_HOST_TABLE, "taeDataModelGetterDescriptor");
 
     private final String ownerInternalName;
     private final String methodName;
@@ -60,6 +63,11 @@ public final class TextureAtlasDataModelTransformer implements TargetedClassFile
             final byte[] classfileBuffer) {
         if (!AdapterBytecode.matchesOptionalLoaderTarget(
                 ownerInternalName, className, expectedClassLoader, loader, classfileBuffer)) {
+            return null;
+        }
+        if (!MODEL_IMAGE_LIST_OWNER.equals(ownerInternalName)
+                || !DATA_MODEL_GETTER_NAME.equals(dataModelGetterName)
+                || !DATA_MODEL_GETTER_DESCRIPTOR.equals(dataModelGetterDescriptor)) {
             return null;
         }
         BytecodeContractTable.load(CONTRACT_ID);

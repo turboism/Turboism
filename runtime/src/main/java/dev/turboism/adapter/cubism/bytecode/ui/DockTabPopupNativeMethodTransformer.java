@@ -67,6 +67,11 @@ public final class DockTabPopupNativeMethodTransformer implements ClassFileTrans
                 ownerInternalName, className, expectedClassLoader, loader, classfileBuffer)) {
             return null;
         }
+        if (!DOCK_TAB_POPUP_OWNER.equals(ownerInternalName)
+                || !DOCK_TAB_PALETTE_FIELD.equals(paletteFieldName)
+                || !DOCK_TAB_PALETTE_FIELD_DESCRIPTOR.equals(paletteFieldDescriptor)) {
+            return null;
+        }
         final int[] appendPoints = {0};
         return AdapterBytecode.rewriteMethod(
                 classfileBuffer,

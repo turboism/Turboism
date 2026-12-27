@@ -114,6 +114,10 @@ public final class SlidableIntDragTransformer implements TargetedClassFileTransf
         if (actualLoader != loader || classfileBuffer == null || !listenerOwner.equals(className)) {
             return null;
         }
+        if (!LISTENER_OWNER_LEGACY.equals(listenerOwner) && !LISTENER_OWNER_BASELINE.equals(listenerOwner)) {
+            failure = "Unsupported slidable listener owner: " + listenerOwner;
+            return null;
+        }
         try {
             final ClassReader reader = AdapterBytecode.newClassReader(classfileBuffer);
             final ClassWriter writer = AdapterBytecode.newFrameWriter(reader, loader);
@@ -224,9 +228,11 @@ public final class SlidableIntDragTransformer implements TargetedClassFileTransf
             if (LISTENER_OWNER_LEGACY.equals(listenerOwner)) {
                 super.visitFieldInsn(
                         Opcodes.GETFIELD, LISTENER_OWNER_LEGACY, LISTENER_FIELD_NAME, BASE_FIELD_DESCRIPTOR);
-            } else {
+            } else if (LISTENER_OWNER_BASELINE.equals(listenerOwner)) {
                 super.visitFieldInsn(
                         Opcodes.GETFIELD, LISTENER_OWNER_BASELINE, LISTENER_FIELD_NAME, BASE_FIELD_DESCRIPTOR);
+            } else {
+                throw new IllegalStateException("Unsupported slidable listener owner: " + listenerOwner);
             }
         }
 

@@ -1,6 +1,7 @@
 package dev.turboism.adapter.cubism.lifecycle;
 
 import dev.turboism.adapter.bytecode.AdapterBytecode;
+import dev.turboism.adapter.cubism.optimization.TargetClassTable;
 import dev.turboism.internal.Requirements;
 import dev.turboism.mapping.verification.BytecodeContractTable;
 import java.lang.instrument.ClassFileTransformer;
@@ -15,12 +16,18 @@ public final class ParameterNativeMethodTransformer implements ClassFileTransfor
     private static final String CONTRACT_ID = "parameter-value";
     private static final BytecodeContractTable.BytecodeContract CONTRACT = BytecodeContractTable.load(CONTRACT_ID);
     private static final String BRIDGE = "dev/turboism/adapter/cubism/lifecycle/NativeParameterLifecycleBridge";
-    private static final String SOURCE_OWNER = "com/live2d/cubism/doc/model/param/CParameterSource";
-    private static final String SOURCE_ID_METHOD = "getId";
-    private static final String SOURCE_ID_DESCRIPTOR = "()Lcom/live2d/cubism/doc/model/id/CParameterId;";
-    private static final String ID_OWNER = "com/live2d/core/id/Id";
-    private static final String ID_VALUE_METHOD = "getIdString";
-    private static final String ID_VALUE_DESCRIPTOR = "()Ljava/lang/String;";
+    private static final String PALETTE_HOST_TABLE = "palette-host";
+    private static final String SOURCE_OWNER =
+            TargetClassTable.baselineValue(PALETTE_HOST_TABLE, "parameterSourceOwner");
+    private static final String SOURCE_ID_METHOD =
+            TargetClassTable.baselineValue(PALETTE_HOST_TABLE, "parameterSourceIdMethod");
+    private static final String SOURCE_ID_DESCRIPTOR =
+            TargetClassTable.baselineValue(PALETTE_HOST_TABLE, "parameterSourceIdDescriptor");
+    private static final String ID_OWNER = TargetClassTable.baselineValue(PALETTE_HOST_TABLE, "coreIdOwner");
+    private static final String ID_VALUE_METHOD =
+            TargetClassTable.baselineValue(PALETTE_HOST_TABLE, "coreIdValueMethod");
+    private static final String ID_VALUE_DESCRIPTOR =
+            TargetClassTable.baselineValue(PALETTE_HOST_TABLE, "coreIdValueDescriptor");
 
     private final String ownerInternalName;
     private final String methodName;
@@ -40,12 +47,12 @@ public final class ParameterNativeMethodTransformer implements ClassFileTransfor
                 methodName,
                 descriptor,
                 null,
-                "com/live2d/cubism/doc/model/param/CParameterSource",
-                "getId",
-                "()Lcom/live2d/cubism/doc/model/id/CParameterId;",
-                "com/live2d/core/id/Id",
-                "getIdString",
-                "()Ljava/lang/String;");
+                SOURCE_OWNER,
+                SOURCE_ID_METHOD,
+                SOURCE_ID_DESCRIPTOR,
+                ID_OWNER,
+                ID_VALUE_METHOD,
+                ID_VALUE_DESCRIPTOR);
     }
 
     public ParameterNativeMethodTransformer(
@@ -58,12 +65,12 @@ public final class ParameterNativeMethodTransformer implements ClassFileTransfor
                 methodName,
                 descriptor,
                 expectedClassLoader,
-                "com/live2d/cubism/doc/model/param/CParameterSource",
-                "getId",
-                "()Lcom/live2d/cubism/doc/model/id/CParameterId;",
-                "com/live2d/core/id/Id",
-                "getIdString",
-                "()Ljava/lang/String;");
+                SOURCE_OWNER,
+                SOURCE_ID_METHOD,
+                SOURCE_ID_DESCRIPTOR,
+                ID_OWNER,
+                ID_VALUE_METHOD,
+                ID_VALUE_DESCRIPTOR);
     }
 
     public ParameterNativeMethodTransformer(
@@ -99,6 +106,14 @@ public final class ParameterNativeMethodTransformer implements ClassFileTransfor
             final byte[] classfileBuffer) {
         if (!AdapterBytecode.matchesOptionalLoaderTarget(
                 ownerInternalName, className, expectedClassLoader, loader, classfileBuffer)) {
+            return null;
+        }
+        if (!SOURCE_OWNER.equals(sourceOwner)
+                || !SOURCE_ID_METHOD.equals(sourceIdMethod)
+                || !SOURCE_ID_DESCRIPTOR.equals(sourceIdDescriptor)
+                || !ID_OWNER.equals(idOwner)
+                || !ID_VALUE_METHOD.equals(idValueMethod)
+                || !ID_VALUE_DESCRIPTOR.equals(idValueDescriptor)) {
             return null;
         }
         final boolean[] transformed = {false};

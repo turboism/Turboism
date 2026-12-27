@@ -71,6 +71,19 @@ class FloatingTabCloseNativeMethodTransformerTest {
         assertEquals(2, closeType.getField("closed").getInt(null));
     }
 
+    @Test
+    void rejectsMismatchedPaletteFieldSelectorFailClosed() {
+        final FixtureLoader loader = new FixtureLoader();
+        final FloatingTabCloseNativeMethodTransformer mismatched = new FloatingTabCloseNativeMethodTransformer(
+                "com/live2d/ui/dock/tab/d",
+                "a",
+                "(Ljava/lang/Object;)V",
+                "wrongField",
+                "Lcom/live2d/ui/dock/CPMPalette;",
+                loader);
+        assertNull(mismatched.transform(null, loader, "com/live2d/ui/dock/tab/d", null, null, closeClass()));
+    }
+
     private static byte[] paletteClass() {
         final ClassWriter writer = new ClassWriter(0);
         writer.visit(Opcodes.V17, Opcodes.ACC_PUBLIC, "com/live2d/ui/dock/CPMPalette", null, "java/lang/Object", null);

@@ -9229,6 +9229,19 @@
       }
     },
     "palette-host.json": {
+      "boundingBoxSetupButtonMethod": {
+        "owner": "@value:boundingBoxOwner",
+        "memberKind": "method",
+        "descriptor": "@value:boundingBoxSetupButtonDescriptor"
+      },
+      "coreIdValueDescriptor": {
+        "kind": "non_host_descriptor"
+      },
+      "coreIdValueMethod": {
+        "owner": "@value:coreIdOwner",
+        "memberKind": "method",
+        "descriptor": "@value:coreIdValueDescriptor"
+      },
       "dockTabPaletteField": {
         "owner": "@value:dockTabPopupOwner",
         "memberKind": "field",
@@ -9238,6 +9251,21 @@
         "owner": "@value:floatingTabCloseOwner",
         "memberKind": "field",
         "descriptor": "@value:floatingTabPaletteFieldDescriptor"
+      },
+      "gVector2PlusMethod": {
+        "owner": "@value:gVector2Owner",
+        "memberKind": "method",
+        "descriptor": "@value:gVector2PlusDescriptor"
+      },
+      "gVector2TimesMethod": {
+        "owner": "@value:gVector2Owner",
+        "memberKind": "method",
+        "descriptor": "@value:gVector2TimesDescriptor"
+      },
+      "parameterSourceIdMethod": {
+        "owner": "@value:parameterSourceOwner",
+        "memberKind": "method",
+        "descriptor": "@value:parameterSourceIdDescriptor"
       },
       "primaryUndoRecordingField": {
         "owner": "@value:primaryUndoManagerOwner",
@@ -9281,6 +9309,11 @@
         "owner": "@value:slidableBaseFieldOwner",
         "memberKind": "method",
         "descriptor": "(I)V"
+      },
+      "taeDataModelGetterMethod": {
+        "owner": "@value:taeModelImageListOwner",
+        "memberKind": "method",
+        "descriptor": "@value:taeDataModelGetterDescriptor"
       }
     },
     "parameter-point-context-menu.json": {

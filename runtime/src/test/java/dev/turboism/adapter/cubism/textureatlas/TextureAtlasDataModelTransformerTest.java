@@ -46,6 +46,19 @@ class TextureAtlasDataModelTransformerTest {
         }
     }
 
+    @Test
+    void rejectsMismatchedDataModelGetterSelectorFailClosed() {
+        final TextureAtlasDataModelCapture capture = new TextureAtlasDataModelCapture();
+        try {
+            final TextureAtlasDataModelTransformer mismatched = new TextureAtlasDataModelTransformer(
+                    OWNER, "initGui", "()V", null, "wrongGetter", "()" + DATA_MODEL_DESC, capture.key());
+            org.junit.jupiter.api.Assertions.assertNull(
+                    mismatched.transform(null, null, OWNER, null, null, fixtureClass()));
+        } finally {
+            capture.close();
+        }
+    }
+
     private static byte[] dataModelClass() {
         final ClassWriter writer = new ClassWriter(0);
         writer.visit(Opcodes.V17, Opcodes.ACC_PUBLIC, DATA_MODEL, null, "java/lang/Object", null);

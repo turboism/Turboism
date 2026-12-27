@@ -62,6 +62,22 @@ class DockTabPopupNativeMethodTransformerTest {
         assertSame(palette, observed.get(1));
     }
 
+    @Test
+    void rejectsMismatchedPaletteFieldSelectorFailClosed() {
+        final FixtureLoader loader = new FixtureLoader();
+        final DockTabPopupNativeMethodTransformer mismatched = new DockTabPopupNativeMethodTransformer(
+                "com/live2d/ui/dock/tab/c",
+                "open",
+                "(Ljava/lang/Object;)V",
+                loader,
+                "fixture/Menu",
+                "append",
+                "(Ljava/lang/Object;)V",
+                "wrongField",
+                "Lcom/live2d/ui/dock/CPMPalette;");
+        assertNull(mismatched.transform(null, loader, "com/live2d/ui/dock/tab/c", null, null, popupClass()));
+    }
+
     private static byte[] paletteClass() {
         final ClassWriter writer = new ClassWriter(0);
         writer.visit(Opcodes.V17, Opcodes.ACC_PUBLIC, "com/live2d/ui/dock/CPMPalette", null, "java/lang/Object", null);
