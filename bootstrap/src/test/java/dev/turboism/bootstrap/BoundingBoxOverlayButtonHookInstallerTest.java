@@ -27,10 +27,10 @@ import org.junit.jupiter.api.Test;
  */
 class BoundingBoxOverlayButtonHookInstallerTest {
 
-    private static final String OWNER = "fixture/BoundingBoxDrawEntity";
-    private static final String OWNER_DOT = "fixture.BoundingBoxDrawEntity";
-    private static final String OFFSET = "fixture/Offset";
-    private static final String OFFSET_DOT = "fixture.Offset";
+    private static final String OWNER = "com/live2d/cubism/view/context/boundingBox/BoundingBoxDrawEntity";
+    private static final String OWNER_DOT = "com.live2d.cubism.view.context.boundingBox.BoundingBoxDrawEntity";
+    private static final String OFFSET = "com/live2d/graphics3d/type/GVector2";
+    private static final String OFFSET_DOT = "com.live2d.graphics3d.type.GVector2";
     /** JVM access flag: the setup helper is declared {@code private}. */
     private static final int ACCESS_PRIVATE = 0x0002;
     /** JVM access flag: the setup helper is declared {@code final}. */
@@ -38,9 +38,12 @@ class BoundingBoxOverlayButtonHookInstallerTest {
 
     private static final String UPDATE_DESCRIPTOR = "(Ljava/lang/Object;Ljava/lang/Object;)V";
     private static final String HELPER_NAME = "update$setupButton";
-    private static final String HELPER_DESCRIPTOR =
-            "(Ljava/lang/Object;Ljava/lang/Object;Ljava/lang/Object;Ljava/lang/Object;"
-                    + "Ljava/lang/Object;Ljava/lang/Object;)V";
+    private static final String HELPER_DESCRIPTOR = "(Lcom/live2d/cubism/view/context/actionManager/N;"
+            + "Lcom/live2d/cubism/view/context/boundingBox/ACBoundingBox;"
+            + "Ljava/util/List;"
+            + "Lcom/live2d/graphics3d/sceneGraph/GSceneGraph;"
+            + "Lcom/live2d/cubism/view/context/guiEntity/GIconButtonEntity;"
+            + "Lcom/live2d/graphics3d/type/GVector2;)V";
 
     @Test
     void initiallyUnloadedOwnerIsTransformedOnLoadAndRestoredToExactOriginalBytesOnClose() throws Exception {

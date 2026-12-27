@@ -36,10 +36,9 @@ public final class SlidableIntDragTransformer implements TargetedClassFileTransf
 
     static final String BASE_FIELD_DESCRIPTOR = "L" + BASE_FIELD_OWNER + ";";
     static final String LISTENER_FIELD_NAME = TargetClassTable.baselineValue(TABLE, "slidableListenerFieldName");
-    private static final String LISTENER_OWNER_BASELINE =
-            TargetClassTable.baselineValue(TABLE, "slidableListenerOwner");
+    private static final String LISTENER_OWNER_BASELINE = TargetClassTable.uniqueValue(TABLE, "slidableListenerOwner");
     private static final String LISTENER_OWNER_LEGACY =
-            TargetClassTable.baselineValue(TABLE, "slidableLegacyListenerOwner");
+            TargetClassTable.uniqueValue(TABLE, "slidableLegacyListenerOwner");
     static final String MOUSE_DRAGGED_METHOD = "mouseDragged";
     static final String MOUSE_DRAGGED_DESCRIPTOR = "(Ljava/awt/event/MouseEvent;)V";
     static final String ADJUST_DELTA_METHOD = TargetClassTable.baselineValue(TABLE, "slidableAdjustDeltaMethod");

@@ -20,9 +20,9 @@ public final class ParameterPointContextMenuNativeMethodTransformer implements C
     private static final String CONTRACT_ID = "parameter-point-context-menu";
     private static final BytecodeContractTable.BytecodeContract CONTRACT = BytecodeContractTable.load(CONTRACT_ID);
     private static final String TABLE = "parameter-point-context-menu";
-    private static final String OWNER_BASELINE = TargetClassTable.baselineValue(TABLE, "owner");
-    private static final String OWNER_5000_TO_5203 = TargetClassTable.baselineValue(TABLE, "owner5000To5203");
-    private static final String OWNER_5300_TO_5302 = TargetClassTable.baselineValue(TABLE, "owner5300To5302");
+    private static final String OWNER_BASELINE = TargetClassTable.uniqueValue(TABLE, "owner5303To5305");
+    private static final String OWNER_5000_TO_5203 = TargetClassTable.uniqueValue(TABLE, "owner5000To5203");
+    private static final String OWNER_5300_TO_5302 = TargetClassTable.uniqueValue(TABLE, "owner5300To5302");
     private static final String PRIMARY_MENU_GETTER = TargetClassTable.baselineValue(TABLE, "primaryMenuGetter");
     private static final String SECONDARY_MENU_GETTER = TargetClassTable.baselineValue(TABLE, "secondaryMenuGetter");
     private static final String PARAMETER_MENU_DESCRIPTOR =

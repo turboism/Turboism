@@ -52,13 +52,12 @@ public final class ExportSettingsNativeMethodTransformer implements ClassFileTra
     private static final String TABLE = "export-settings";
     private static final String DIALOG_OWNER = TargetClassTable.baselineValue(TABLE, "dialogOwner");
     private static final String WINDOW_FIELD_NAME = TargetClassTable.baselineValue(TABLE, "windowFieldName");
-    private static final String WINDOW_FIELD_DESCRIPTOR =
-            TargetClassTable.baselineValue(TABLE, "windowFieldDescriptor");
+    private static final String WINDOW_FIELD_DESCRIPTOR = TargetClassTable.uniqueValue(TABLE, "windowFieldDescriptor");
     private static final String LEGACY_WINDOW_FIELD_DESCRIPTOR =
-            TargetClassTable.baselineValue(TABLE, "legacyWindowFieldDescriptor");
-    private static final String JDIALOG_METHOD_OWNER = TargetClassTable.baselineValue(TABLE, "jdialogMethodOwner");
+            TargetClassTable.uniqueValue(TABLE, "legacyWindowFieldDescriptor");
+    private static final String JDIALOG_METHOD_OWNER = TargetClassTable.uniqueValue(TABLE, "jdialogMethodOwner");
     private static final String LEGACY_JDIALOG_METHOD_OWNER =
-            TargetClassTable.baselineValue(TABLE, "legacyJdialogMethodOwner");
+            TargetClassTable.uniqueValue(TABLE, "legacyJdialogMethodOwner");
     private static final String JDIALOG_METHOD_NAME = TargetClassTable.baselineValue(TABLE, "jdialogMethodName");
     private static final String JDIALOG_METHOD_DESCRIPTOR =
             TargetClassTable.baselineValue(TABLE, "jdialogMethodDescriptor");

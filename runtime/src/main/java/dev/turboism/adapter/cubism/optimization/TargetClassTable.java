@@ -98,6 +98,19 @@ public final class TargetClassTable {
     }
 
     /**
+     * Loads a table and returns the single distinct non-null value declared for {@code id} across
+     * all reviewed versions.
+     *
+     * @param name the resource base name, as in {@link #load(String)}
+     * @param id the value id the table declares
+     * @return the unique non-null value declared across reviewed versions
+     * @throws IllegalStateException if no reviewed version declares {@code id} or multiple distinct values exist
+     */
+    public static String uniqueValue(final String name, final String id) {
+        return ReviewedResourceTable.uniqueValue(name, id);
+    }
+
+    /**
      * Loads a table and returns the target classes one version declares.
      *
      * @param name the resource base name, as in {@link #load(String)}

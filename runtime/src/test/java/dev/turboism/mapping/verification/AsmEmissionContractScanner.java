@@ -54,6 +54,7 @@ final class AsmEmissionContractScanner {
 
     private static final String TARGET_CLASS_TABLE_OWNER = "dev/turboism/adapter/cubism/optimization/TargetClassTable";
     private static final String BASELINE_VALUE_METHOD = "baselineValue";
+    private static final String UNIQUE_VALUE_METHOD = "uniqueValue";
     private static final String BASELINE_VALUE_DESC = "(Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;";
     private static final String STRING_CONCAT_FACTORY = "java/lang/invoke/StringConcatFactory";
     private static final String MAKE_CONCAT_WITH_CONSTANTS = "makeConcatWithConstants";
@@ -776,7 +777,7 @@ final class AsmEmissionContractScanner {
             Object returnValue = UNKNOWN;
             if (opcode == Opcodes.INVOKESTATIC
                     && TARGET_CLASS_TABLE_OWNER.equals(owner)
-                    && BASELINE_VALUE_METHOD.equals(name)
+                    && (BASELINE_VALUE_METHOD.equals(name) || UNIQUE_VALUE_METHOD.equals(name))
                     && BASELINE_VALUE_DESC.equals(descriptor)
                     && callArgs.length == 2
                     && callArgs[0] instanceof String tableId
