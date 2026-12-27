@@ -65,7 +65,7 @@ This boundary is an exception, not a gap. Every event family that brackets a con
 | `EditSessionLifecycleEvent` | `dev.turboism.sdk.cubism.event` | `SYNCHRONOUS_OBSERVATION` (`publishRuntimeSync`; `BeforeVeto` is `SYNCHRONOUS_INTERCEPT`) |
 | `EditorClipboardLifecycleEvent` | `dev.turboism.sdk.cubism.event` | `SYNCHRONOUS_OBSERVATION` (`publishRuntimeSync`; `BeforeVeto` is `SYNCHRONOUS_INTERCEPT`) |
 | `EditorExitEvent` | `dev.turboism.sdk.cubism.event` | `SYNCHRONOUS_LIFECYCLE_BARRIER` (`publishRuntimeSync` for all 3 phases; `BeforeVeto` is `SYNCHRONOUS_INTERCEPT`) |
-| `EditorStartupEvent` | `dev.turboism.sdk.cubism.event` | `SYNCHRONOUS_OBSERVATION` (`publishRuntimeSyncRetained` for `Before`, retained `After`) |
+| `EditorStartupEvent` | `dev.turboism.sdk.cubism.event` | `SYNCHRONOUS_OBSERVATION` (`publishRuntimeSyncRetained` for `Before`, retained `On`/`After`) |
 | `ExternalAppLinkLifecycleEvent` | `dev.turboism.sdk.cubism.event` | `SYNCHRONOUS_OBSERVATION` (`publishRuntimeSync`; `BeforeVeto` is `SYNCHRONOUS_INTERCEPT`) |
 | `HistoryLifecycleEvent` | `dev.turboism.sdk.cubism.event` | `SYNCHRONOUS_OBSERVATION` (`publishRuntimeSync`; `BeforeVeto` is `SYNCHRONOUS_INTERCEPT`) |
 | `MeshEditLifecycleEvent` | `dev.turboism.sdk.cubism.event` | `SYNCHRONOUS_OBSERVATION` (`publishRuntimeSync`; `BeforeVeto` is `SYNCHRONOUS_INTERCEPT`) |
@@ -108,7 +108,7 @@ Single-point events report immutable facts, telemetry samples, state snapshots, 
   - `HostTableEvent` (`dev.turboism.sdk.ui.table`) — retained on `EventBus` alongside `PhysicsEditorCoordinator.subscribeTables`
   - `SceneTableHeaderClickEvent` (`dev.turboism.sdk.ui.table`)
   - `SceneTableItemOrderEvent` (`dev.turboism.sdk.ui.table`)
-  - `SceneTableSnapshotEvent` (`dev.turboism.sdk.ui.table`)
+  - `SceneTableSnapshotEvent` (`dev.turboism.sdk.ui.table`) — retained on `EventBus`
 - **Telemetry / Diagnostics / Plugin-Defined**:
   - `PerformanceSampleEvent` (`dev.turboism.sdk.performance`)
   - `CubismLogBatchEvent` (`dev.turboism.sdk.runtime`)
@@ -137,8 +137,8 @@ These types are callback/payload carriers rather than `EventBus` events:
    - **Tier 1 (`SYNCHRONOUS_INTERCEPT`)**: synchronous blocking so vetoes and candidate mutations propagate to `RuntimeEventBroker`.
    - **Tier 2 (`SYNCHRONOUS_LIFECYCLE_BARRIER`)**: synchronous barrier for `EditorExitEvent.{Before,On,After}` and `ProjectFileLifecycleEvent.{Before,On,After}` with bounded timeouts and shutdown/unload abort protection.
    - **Tier 3 (`SYNCHRONOUS_OBSERVATION` and `ASYNC`)**: one-way asynchronous delivery with slow-delivery and failure telemetry, avoiding EDT blocking on high-frequency observational events.
-5. **Retained Late-Subscriber Replay (`publishRuntimeRetained`)**:
-   - `EditorStartupEvent.After`, `PreviewFocusEvent`, `HostTableEvent`, and `HostPanelSurfaceEvent` are retained in `RuntimeEventBroker` so plugins enabled after initial startup or surface discovery still observe the current state once upon activation.
+5. **Retained Late-Subscriber Replay (`publishRuntimeRetained` / `publishRuntimeSyncRetained`)**:
+   - `EditorStartupEvent.Before` (via `publishRuntimeSyncRetained`), `EditorStartupEvent.On`, `EditorStartupEvent.After`, `SceneTableSnapshotEvent`, `PreviewFocusEvent`, `HostTableEvent`, and `HostPanelSurfaceEvent` are retained in `RuntimeEventBroker` so plugins enabled after initial startup, scene-table snapshot publication, or surface discovery still observe the current state once upon activation.
 6. **Permission Alignment**:
    - Observational `Before` events (including `CubismOperationLifecycleEvent.Before` and `ModelUpdateEvent.Before`) require only the corresponding read/observe permission (`turboism.cubism.model.observe`), never an intercept permission.
    - All runtime-owned events (including the 5 bridged domain events) are registered in `RuntimeEventContractCatalog` so plugins cannot forge them via `EventBus.publish`.

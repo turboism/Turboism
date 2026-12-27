@@ -295,6 +295,16 @@ final class SynchronousEventContractConsistencyTest {
         assertTrue(
                 coverageText.contains("SYNCHRONOUS_OBSERVATION"),
                 "sdk/event-coverage.md must document SYNCHRONOUS_OBSERVATION");
+        for (final Class<? extends EventBus.TurboismEvent> family :
+                RuntimeEventContractCatalog.runtimeOwnedFamilies()) {
+            if (family.getEnclosingClass() != null) {
+                continue;
+            }
+            final String familySimpleName = family.getSimpleName();
+            assertTrue(
+                    coverageText.contains(familySimpleName),
+                    () -> "sdk/event-coverage.md must document runtime-owned event family " + familySimpleName);
+        }
 
         final Path contractsDoc = locateDoc("docs/architecture/EVENT_CONTRACTS.md");
         final String contractsText = Files.readString(contractsDoc);
@@ -307,6 +317,27 @@ final class SynchronousEventContractConsistencyTest {
         assertTrue(
                 contractsText.contains("EventThreadAffinity.UI"),
                 "docs/architecture/EVENT_CONTRACTS.md must document EventThreadAffinity.UI rules");
+
+        final int retainedSectionStart = contractsText.indexOf("5. **Retained Late-Subscriber Replay");
+        assertTrue(
+                retainedSectionStart >= 0,
+                "docs/architecture/EVENT_CONTRACTS.md must contain a Retained Late-Subscriber Replay section");
+        final int retainedSectionEnd = contractsText.indexOf("\n6. **", retainedSectionStart);
+        final String retainedSection = retainedSectionEnd >= 0
+                ? contractsText.substring(retainedSectionStart, retainedSectionEnd)
+                : contractsText.substring(retainedSectionStart);
+        for (final String expectedRetainedEvent : Set.of(
+                "EditorStartupEvent.Before",
+                "EditorStartupEvent.On",
+                "EditorStartupEvent.After",
+                "SceneTableSnapshotEvent",
+                "PreviewFocusEvent",
+                "HostTableEvent",
+                "HostPanelSurfaceEvent")) {
+            assertTrue(
+                    retainedSection.contains("`" + expectedRetainedEvent + "`"),
+                    () -> "docs/architecture/EVENT_CONTRACTS.md retained section must list " + expectedRetainedEvent);
+        }
 
         for (final Class<?> interceptEvent : expectedInterceptEvents) {
             if (!"BeforeVeto".equals(interceptEvent.getSimpleName())) {
