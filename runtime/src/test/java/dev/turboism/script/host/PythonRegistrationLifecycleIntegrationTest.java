@@ -24,6 +24,7 @@ import dev.turboism.test.plugin.FakePluginContext;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -755,6 +756,209 @@ final class PythonRegistrationLifecycleIntegrationTest {
 
             host.shutdownPlugin(session);
         } finally {
+            scope.close();
+        }
+    }
+
+    @Test
+    void queuedAsyncCallbacksPreserveFifoOrderingAheadOfPhaseReleaseOnDisable() throws Exception {
+        final PythonHostConfiguration config = PythonHostConfiguration.resolve(home);
+        assertTrue(config.enabled(), "Python 3.10+ interpreter is required for registration lifecycle tests");
+
+        final RuntimeEventBroker broker = RuntimeEventBroker.synchronousOnly();
+        final DisposableScope scope = new DisposableScope();
+        final List<String> diagnostics = new CopyOnWriteArrayList<>();
+        final Path observedPath = home.resolve("fifo-observed.txt");
+        final Path phaseCountPath = home.resolve("fifo-phase-count.txt");
+        final Set<String> perms = Set.of(
+                PermissionIds.TURBOISM_EVENT_SUBSCRIBE,
+                PermissionIds.TURBOISM_PLUGIN_LIFECYCLE_OBSERVE,
+                PermissionIds.TURBOISM_FILE_WRITE,
+                PermissionIds.TURBOISM_FILE_READ);
+        final String source = """
+                from pathlib import Path
+                from turboism import _runtime as rt
+                from turboism.runtime import PluginLifecycleEvent
+
+                _ctx = None
+                _observed = Path(%s)
+                _phase_count = Path(%s)
+
+                def _on_event(event):
+                    with _observed.open("a", encoding="utf-8") as fh:
+                        fh.write(f"{event.plugin_id}\\n")
+
+                def init(ctx):
+                    global _ctx
+                    _ctx = ctx
+
+                def enable():
+                    _ctx.event_bus().subscribe(PluginLifecycleEvent.On, _on_event)
+
+                def disable():
+                    pass
+
+                def shutdown():
+                    conn = rt._THREAD_STATE.connection
+                    owner = rt._THREAD_STATE.owner_id
+                    with conn._cb_lock:
+                        enable_cbs = len(conn._owner_phase_callbacks.get((owner, "enable"), ()))
+                    _phase_count.write_text(str(enable_cbs), encoding="utf-8")
+                """.formatted(jsonQuote(observedPath.toString()), jsonQuote(phaseCountPath.toString()));
+        final Path entry = writePlugin("py-plugin-fifo-release", source);
+        final PluginEventBus bus =
+                new PluginEventBus(broker, broker.pluginOwner(PLUGIN_ID), PermissionChecker.allowAll());
+        final PluginContext context = FakePluginContext.builder()
+                .disposableScope(scope)
+                .eventBus(bus)
+                .permissions(perms.stream()
+                        .map(PythonRegistrationLifecycleIntegrationTest::permission)
+                        .toList())
+                .build();
+
+        try (PythonHostManager host = new PythonHostManager(config, diagnostics::add)) {
+            final PythonHostManager.PluginSession session =
+                    host.loadPlugin(PLUGIN_ID, entry, "", perms, context, scope, null, null, null);
+            host.runPluginInit(session);
+            host.enablePlugin(session);
+
+            final int burstSize = 20;
+            final List<String> expectedOrder = new ArrayList<>(burstSize);
+            for (int i = 0; i < burstSize; i++) {
+                final String eventId = "burst-" + i;
+                expectedOrder.add(eventId);
+                broker.publishRuntime(new PluginLifecycleEvent.On(eventId, i, PluginLifecycleEvent.Phase.ENABLE));
+            }
+            // Immediately disable while the 20 async CB frames are still queued in writerLane / Python mailbox.
+            host.disablePlugin(session);
+            assertEquals(0, session.gatewaySession().liveRegistrationCount());
+
+            final long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10);
+            List<String> observed = List.of();
+            while (System.nanoTime() < deadline) {
+                if (Files.exists(observedPath)) {
+                    observed = Files.readAllLines(observedPath, StandardCharsets.UTF_8);
+                    if (observed.size() >= burstSize) {
+                        break;
+                    }
+                }
+                Thread.yield();
+            }
+
+            host.shutdownPlugin(session);
+
+            assertEquals(
+                    expectedOrder,
+                    observed,
+                    "All queued CB frames must arrive and execute in FIFO order before CB_RELEASE removes them");
+            assertFalse(
+                    diagnostics.stream().anyMatch(msg -> msg.contains("Unknown callback")),
+                    "Must never hit Unknown callback when CB_RELEASE follows queued CB frames: " + diagnostics);
+            assertEquals(
+                    "0",
+                    Files.readString(phaseCountPath, StandardCharsets.UTF_8).trim(),
+                    "Python enable-phase callbacks must be zero after disablePlugin");
+        } finally {
+            scope.close();
+        }
+    }
+
+    @Test
+    void failedEnableDoesNotPrematurelyReleaseCallbacksUnderConcurrentEvents() throws Exception {
+        final PythonHostConfiguration config = PythonHostConfiguration.resolve(home);
+        assertTrue(config.enabled(), "Python 3.10+ interpreter is required for registration lifecycle tests");
+
+        final RuntimeEventBroker broker = RuntimeEventBroker.synchronousOnly();
+        final DisposableScope scope = new DisposableScope();
+        final List<String> diagnostics = new CopyOnWriteArrayList<>();
+        final Path readyPath = home.resolve("failed-enable-ready.flag");
+        final Path phaseCountPath = home.resolve("failed-enable-phase-count.txt");
+        final Set<String> perms = Set.of(
+                PermissionIds.TURBOISM_EVENT_SUBSCRIBE,
+                PermissionIds.TURBOISM_PLUGIN_LIFECYCLE_OBSERVE,
+                PermissionIds.TURBOISM_FILE_WRITE,
+                PermissionIds.TURBOISM_FILE_READ);
+        final String source = """
+                import time
+                from pathlib import Path
+                from turboism import _runtime as rt
+                from turboism.runtime import PluginLifecycleEvent
+
+                _ctx = None
+                _ready = Path(%s)
+                _phase_count = Path(%s)
+
+                def _on_event(event):
+                    _ = event.plugin_id
+
+                def init(ctx):
+                    global _ctx
+                    _ctx = ctx
+
+                def enable():
+                    _ctx.event_bus().subscribe(PluginLifecycleEvent.On, _on_event)
+                    _ready.write_text("ready", encoding="utf-8")
+                    time.sleep(0.05)
+                    raise RuntimeError("simulated enable failure after subscribe")
+
+                def disable():
+                    pass
+
+                def shutdown():
+                    conn = rt._THREAD_STATE.connection
+                    owner = rt._THREAD_STATE.owner_id
+                    with conn._cb_lock:
+                        enable_cbs = len(conn._owner_phase_callbacks.get((owner, "enable"), ()))
+                    _phase_count.write_text(str(enable_cbs), encoding="utf-8")
+                """.formatted(jsonQuote(readyPath.toString()), jsonQuote(phaseCountPath.toString()));
+        final Path entry = writePlugin("py-plugin-failed-enable-race", source);
+        final PluginEventBus bus =
+                new PluginEventBus(broker, broker.pluginOwner(PLUGIN_ID), PermissionChecker.allowAll());
+        final PluginContext context = FakePluginContext.builder()
+                .disposableScope(scope)
+                .eventBus(bus)
+                .permissions(perms.stream()
+                        .map(PythonRegistrationLifecycleIntegrationTest::permission)
+                        .toList())
+                .build();
+
+        final AtomicBoolean stopPublishing = new AtomicBoolean(false);
+        final List<Throwable> publishErrors = new CopyOnWriteArrayList<>();
+        final ExecutorService publisher = Executors.newSingleThreadExecutor();
+        try (PythonHostManager host = new PythonHostManager(config, diagnostics::add)) {
+            final PythonHostManager.PluginSession session =
+                    host.loadPlugin(PLUGIN_ID, entry, "", perms, context, scope, null, null, null);
+            host.runPluginInit(session);
+
+            final Future<?> pubFuture = publisher.submit(() -> {
+                while (!stopPublishing.get()) {
+                    try {
+                        broker.publishRuntime(new PluginLifecycleEvent.On(
+                                "concurrent.plugin", 1L, PluginLifecycleEvent.Phase.ENABLE));
+                    } catch (Throwable failure) {
+                        publishErrors.add(failure);
+                    }
+                }
+            });
+
+            assertThrows(Exception.class, () -> host.enablePlugin(session));
+            assertEquals(0, session.gatewaySession().liveRegistrationCount());
+            stopPublishing.set(true);
+            pubFuture.get(10, TimeUnit.SECONDS);
+
+            host.shutdownPlugin(session);
+
+            assertTrue(publishErrors.isEmpty(), "Concurrent publishing must not fail: " + publishErrors);
+            assertFalse(
+                    diagnostics.stream().anyMatch(msg -> msg.contains("Unknown callback")),
+                    "Must never hit Unknown callback on failed PL_ENABLE: " + diagnostics);
+            assertEquals(
+                    "0",
+                    Files.readString(phaseCountPath, StandardCharsets.UTF_8).trim(),
+                    "Python enable-phase callbacks must be zero after failed enable rollback");
+        } finally {
+            stopPublishing.set(true);
+            publisher.shutdownNow();
             scope.close();
         }
     }

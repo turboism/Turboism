@@ -169,7 +169,7 @@ public final class PythonSdkGatewaySession implements SdkValueBridge {
             AuthoringTransactionService.class.getName(),
             Set.of("execute", "executeDryRun", "batchStoredSourceWrites"),
             UiScheduler.class.getName(),
-            Set.of("callOnUiThread", "runUiTeardown"),
+            Set.of("callOnUiThread"),
             Parameters.class.getName(),
             Set.of("filter"),
             ModelTextures.class.getName(),
@@ -443,6 +443,16 @@ public final class PythonSdkGatewaySession implements SdkValueBridge {
          */
         default void sendReleaseCallbacks(final List<Integer> callbackIds) {
             // Optional notification hook; no-op for unit-test callback stubs
+        }
+
+        /**
+         * Enqueues a non-blocking one-way {@code CB_RELEASE} notification (for example from a JVM
+         * {@link Cleaner} action) without blocking the caller thread.
+         *
+         * @param callbackIds non-empty list of Python callback IDs to release
+         */
+        default void sendReleaseCallbacksAsync(final List<Integer> callbackIds) {
+            sendReleaseCallbacks(callbackIds);
         }
     }
 
@@ -878,6 +888,7 @@ public final class PythonSdkGatewaySession implements SdkValueBridge {
         private final List<Integer> callbackIds;
         private final boolean callScopedOneShot;
         private final List<ArmedCleanable> pendingCleanables = new ArrayList<>();
+        private final List<DeferredProxyRegistration> deferredProxies = new ArrayList<>();
         private boolean trackedByRegistration;
 
         private CallCallbackContext(final List<Integer> callbackIds, final boolean callScopedOneShot) {
@@ -889,18 +900,37 @@ public final class PythonSdkGatewaySession implements SdkValueBridge {
             pendingCleanables.add(cleanable);
         }
 
+        private void recordDeferredProxy(final Object proxy, final List<Integer> proxyCallbackIds) {
+            deferredProxies.add(new DeferredProxyRegistration(proxy, List.copyOf(proxyCallbackIds)));
+        }
+
+        private void armDeferredCleanables(final AtomicBoolean sessionClosed, final CallbackSender callbackSender) {
+            for (DeferredProxyRegistration registration : deferredProxies) {
+                final AtomicBoolean active = new AtomicBoolean(true);
+                CALLBACK_PROXY_CLEANER.register(
+                        registration.proxy(),
+                        new CallbackProxyCleanerAction(
+                                active, sessionClosed, callbackSender, registration.callbackIds()));
+            }
+            deferredProxies.clear();
+        }
+
         private void markTrackedByRegistration() {
             trackedByRegistration = true;
+            deferredProxies.clear();
             disarmPendingCleanables();
         }
 
         private void disarmPendingCleanables() {
+            deferredProxies.clear();
             for (ArmedCleanable cleanable : pendingCleanables) {
                 cleanable.disarm();
             }
             pendingCleanables.clear();
         }
     }
+
+    private record DeferredProxyRegistration(Object proxy, List<Integer> callbackIds) {}
 
     private static final class ArmedCleanable {
         private final AtomicBoolean active;
@@ -941,7 +971,7 @@ public final class PythonSdkGatewaySession implements SdkValueBridge {
                 return;
             }
             try {
-                callbackSender.sendReleaseCallbacks(callbackIds);
+                callbackSender.sendReleaseCallbacksAsync(callbackIds);
             } catch (Throwable failure) {
                 FatalErrors.rethrowIfFatal(failure);
                 // Best-effort one-way cleanup on GC; worker teardown or phase cleanup remains safe.
@@ -1124,10 +1154,14 @@ public final class PythonSdkGatewaySession implements SdkValueBridge {
                 final List<Integer> releasedCallbacks;
                 if (callbackContext != null
                         && callbackContext.callScopedOneShot
-                        && !callbackContext.trackedByRegistration
-                        && !(raw instanceof CompletionStage<?>)) {
-                    callbackContext.disarmPendingCleanables();
-                    releasedCallbacks = callbackContext.callbackIds;
+                        && !callbackContext.trackedByRegistration) {
+                    if (!(raw instanceof CompletionStage<?>)) {
+                        callbackContext.disarmPendingCleanables();
+                        releasedCallbacks = callbackContext.callbackIds;
+                    } else {
+                        callbackContext.armDeferredCleanables(sessionClosed, callbackSender);
+                        releasedCallbacks = List.of();
+                    }
                 } else {
                     releasedCallbacks = List.of();
                 }
@@ -3638,6 +3672,7 @@ public final class PythonSdkGatewaySession implements SdkValueBridge {
         }
         final CallCallbackContext activeContext = activeCallCallbackContext.get();
         if (activeContext != null && activeContext.callScopedOneShot) {
+            activeContext.recordDeferredProxy(proxy, callbackIds);
             return;
         }
         final AtomicBoolean active = new AtomicBoolean(true);

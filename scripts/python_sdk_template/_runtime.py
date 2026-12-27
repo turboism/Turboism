@@ -83,6 +83,8 @@ _DEFAULT_ASYNC_CALLBACK_WORKERS = 8
 _DEFAULT_SYNC_CALLBACK_WORKERS = 16
 _DEFAULT_SYNC_CALLBACK_MAX_IN_FLIGHT = 64
 _DEFAULT_ASYNC_MAILBOX_CAPACITY = 1024
+_CALLBACK_PHASE_INIT = "init"
+_CALLBACK_PHASE_ENABLE = "enable"
 
 
 class _WireClassRef:
@@ -3049,7 +3051,18 @@ class BridgeConnection:
             if mailbox is not None and not mailbox.scheduled and not mailbox.queue:
                 mailboxes.pop(owner_id, None)
 
-    def _release_callback_unlocked(self, cid: int) -> bool:
+    def _release_callback_unlocked(
+        self,
+        cid: int,
+        *,
+        expected_owner: str | None = None,
+        enforce_owner: bool = False,
+    ) -> bool:
+        if enforce_owner:
+            owner_meta = self._callback_owners.get(cid)
+            actual_owner = owner_meta[0] if owner_meta is not None else None
+            if actual_owner != expected_owner:
+                return False
         removed = self._callbacks.pop(cid, None) is not None
         self._clear_callback_slow_routes_unlocked(cid)
         owner_meta = self._callback_owners.pop(cid, None)
@@ -3069,20 +3082,34 @@ class BridgeConnection:
                         self._owner_phase_callbacks.pop(phase_key, None)
         return removed
 
-    def release_callback(self, callback_id: int) -> bool:
+    def release_callback(
+        self,
+        callback_id: int,
+        *,
+        expected_owner: str | None = None,
+        enforce_owner: bool = False,
+    ) -> bool:
         """Idempotently unregister a single callback ID and prune its owner/phase index entries."""
         cid = int(callback_id)
         empty_owner: str | None = None
         with self._cb_lock:
             owner_meta = self._callback_owners.get(cid)
-            removed = self._release_callback_unlocked(cid)
-            if owner_meta is not None and owner_meta[0] not in self._owner_callbacks:
+            removed = self._release_callback_unlocked(
+                cid, expected_owner=expected_owner, enforce_owner=enforce_owner
+            )
+            if removed and owner_meta is not None and owner_meta[0] not in self._owner_callbacks:
                 empty_owner = owner_meta[0]
         if empty_owner is not None:
             self._prune_idle_owner_mailbox(empty_owner)
         return removed
 
-    def release_callbacks(self, callback_ids: Iterable[int]) -> int:
+    def release_callbacks(
+        self,
+        callback_ids: Iterable[int],
+        *,
+        expected_owner: str | None = None,
+        enforce_owner: bool = False,
+    ) -> int:
         """Idempotently unregister multiple callback IDs and return the number removed."""
         removed = 0
         candidate_owners: set[str] = set()
@@ -3091,10 +3118,12 @@ class BridgeConnection:
             for raw_id in callback_ids:
                 if isinstance(raw_id, int) and not isinstance(raw_id, bool):
                     owner_meta = self._callback_owners.get(raw_id)
-                    if owner_meta is not None:
-                        candidate_owners.add(owner_meta[0])
-                    if self._release_callback_unlocked(raw_id):
+                    if self._release_callback_unlocked(
+                        raw_id, expected_owner=expected_owner, enforce_owner=enforce_owner
+                    ):
                         removed += 1
+                        if owner_meta is not None:
+                            candidate_owners.add(owner_meta[0])
             for owner_id in candidate_owners:
                 if owner_id not in self._owner_callbacks:
                     empty_owners.append(owner_id)
@@ -3216,8 +3245,9 @@ class BridgeConnection:
             self._pending[req_id] = (evt, box, exec_id)
         frame = {"t": op, "id": req_id, **body}
         owner_id = getattr(_THREAD_STATE, "owner_id", None)
-        if isinstance(owner_id, str) and owner_id:
-            frame["owner"] = owner_id
+        request_owner = owner_id if isinstance(owner_id, str) and owner_id else None
+        if request_owner is not None:
+            frame["owner"] = request_owner
         ctx_obj = getattr(_THREAD_STATE, "context", None)
         if _is_handle_proxy(ctx_obj):
             frame["ctx"] = ctx_obj._handle_id
@@ -3238,7 +3268,7 @@ class BridgeConnection:
         resp = box[0]
         raw_rel_cbs = resp.get("relCbs")
         if isinstance(raw_rel_cbs, list) and raw_rel_cbs:
-            self.release_callbacks(raw_rel_cbs)
+            self.release_callbacks(raw_rel_cbs, expected_owner=request_owner, enforce_owner=True)
         if resp.get("ok"):
             decoded = self.from_wire(resp.get("v"))
             with self._shm_ack_lock:
@@ -3727,8 +3757,39 @@ class BridgeConnection:
             if isinstance(mailboxes, dict) and mailboxes.get(owner_key) is mailbox:
                 mailboxes.pop(owner_key, None)
 
+    def _resolve_callback_dispatch(
+        self, frame: dict[str, Any]
+    ) -> tuple[Any, str | None, str | None]:
+        raw_cb = frame.get("cb")
+        if not isinstance(raw_cb, int) or isinstance(raw_cb, bool):
+            return None, None, None
+        cb_id = int(raw_cb)
+        owner_id = frame.get("owner")
+        with self._cb_lock:
+            target = self._callbacks.get(cb_id)
+            callback_owners = getattr(self, "_callback_owners", None)
+            owner_meta = callback_owners.get(cb_id) if isinstance(callback_owners, dict) else None
+            resolved_owner = (
+                str(owner_id)
+                if isinstance(owner_id, str) and owner_id
+                else (owner_meta[0] if owner_meta is not None else None)
+            )
+            active_phases = getattr(self, "_owner_active_phase", None)
+            active_phase = (
+                active_phases.get(resolved_owner)
+                if resolved_owner is not None and isinstance(active_phases, dict)
+                else None
+            )
+            resolved_phase = (
+                active_phase
+                if active_phase is not None
+                else (owner_meta[1] if owner_meta is not None else None)
+            )
+        return target, resolved_owner, resolved_phase
+
     def _dispatch_async_callback_frame(self, frame: dict[str, Any]) -> None:
         owner_key = self._resolve_callback_owner_key(frame)
+        resolved = self._resolve_callback_dispatch(frame)
         pool_lock = self._get_callback_pool_lock()
         dropped = False
         capacity = max(
@@ -3749,7 +3810,7 @@ class BridgeConnection:
             if len(mailbox.queue) >= capacity:
                 dropped = True
             else:
-                mailbox.queue.append(frame)
+                mailbox.queue.append((frame, resolved))
                 if not mailbox.scheduled:
                     self._schedule_mailbox_unlocked(owner_key, mailbox)
         if dropped:
@@ -3803,8 +3864,12 @@ class BridgeConnection:
                         if isinstance(mailboxes, dict) and mailboxes.get(owner_key) is mailbox:
                             mailboxes.pop(owner_key, None)
                         return
-                    frame = mailbox.queue.popleft()
-                self._handle_callback_frame(frame)
+                    queued_item = mailbox.queue.popleft()
+                if isinstance(queued_item, tuple):
+                    frame, resolved = queued_item
+                else:
+                    frame, resolved = queued_item, None
+                self._handle_callback_frame(frame, resolved=resolved)
         except BaseException:  # noqa: BLE001
             with pool_lock:
                 mailboxes = getattr(self, "_async_mailboxes", None)
@@ -3831,6 +3896,7 @@ class BridgeConnection:
 
     def _dispatch_sync_callback_frame(self, frame: dict[str, Any]) -> None:
         req_id = frame.get("id")
+        resolved = self._resolve_callback_dispatch(frame)
         pool_lock = self._get_callback_pool_lock()
         max_in_flight = max(
             1,
@@ -3850,7 +3916,7 @@ class BridgeConnection:
                     self._sync_callbacks_in_flight = in_flight + 1
                     try:
                         pool = self._ensure_sync_callback_pool_unlocked()
-                        pool.submit(self._run_sync_callback_frame, frame)
+                        pool.submit(self._run_sync_callback_frame, frame, resolved)
                     except RuntimeError:
                         self._sync_callbacks_in_flight = max(
                             0, int(getattr(self, "_sync_callbacks_in_flight", 1)) - 1
@@ -3859,10 +3925,14 @@ class BridgeConnection:
         if reject_msg is not None:
             self._send_sync_callback_error(req_id, reject_msg)
 
-    def _run_sync_callback_frame(self, frame: dict[str, Any]) -> None:
+    def _run_sync_callback_frame(
+        self,
+        frame: dict[str, Any],
+        resolved: tuple[Any, str | None, str | None] | None = None,
+    ) -> None:
         pool_lock = self._get_callback_pool_lock()
         try:
-            self._handle_callback_frame(frame)
+            self._handle_callback_frame(frame, resolved=resolved)
         finally:
             with pool_lock:
                 self._sync_callbacks_in_flight = max(
@@ -3898,18 +3968,23 @@ class BridgeConnection:
                 sync_pool.shutdown(wait=False, cancel_futures=True)
 
     def _handle_callback_release_frame(self, frame: dict[str, Any]) -> None:
+        raw_owner = frame.get("owner")
+        frame_owner = raw_owner if isinstance(raw_owner, str) and raw_owner else None
         raw_cbs = frame.get("cbs")
         if isinstance(raw_cbs, list):
-            self.release_callbacks(raw_cbs)
+            self.release_callbacks(raw_cbs, expected_owner=frame_owner, enforce_owner=True)
         raw_cb = frame.get("cb")
         if isinstance(raw_cb, int) and not isinstance(raw_cb, bool):
-            self.release_callback(raw_cb)
+            self.release_callback(raw_cb, expected_owner=frame_owner, enforce_owner=True)
         raw_phase = frame.get("phase")
-        raw_owner = frame.get("owner")
-        if isinstance(raw_phase, str) and raw_phase and isinstance(raw_owner, str) and raw_owner:
-            self.release_owner_phase_callbacks(raw_owner, raw_phase)
+        if isinstance(raw_phase, str) and raw_phase and frame_owner is not None:
+            self.release_owner_phase_callbacks(frame_owner, raw_phase)
 
-    def _handle_callback_frame(self, frame: dict[str, Any]) -> None:
+    def _handle_callback_frame(
+        self,
+        frame: dict[str, Any],
+        resolved: tuple[Any, str | None, str | None] | None = None,
+    ) -> None:
         cb_id = int(frame["cb"])
         req_id = frame.get("id")
         method_name = frame.get("m")
@@ -3934,26 +4009,10 @@ class BridgeConnection:
             and raw_slow_ns > 0
             else 0
         )
-        with self._cb_lock:
-            target = self._callbacks.get(cb_id)
-            callback_owners = getattr(self, "_callback_owners", None)
-            owner_meta = callback_owners.get(cb_id) if isinstance(callback_owners, dict) else None
-            resolved_owner = (
-                str(owner_id)
-                if isinstance(owner_id, str) and owner_id
-                else (owner_meta[0] if owner_meta is not None else None)
-            )
-            active_phases = getattr(self, "_owner_active_phase", None)
-            active_phase = (
-                active_phases.get(resolved_owner)
-                if resolved_owner is not None and isinstance(active_phases, dict)
-                else None
-            )
-            resolved_phase = (
-                active_phase
-                if active_phase is not None
-                else (owner_meta[1] if owner_meta is not None else None)
-            )
+        if resolved is not None:
+            target, resolved_owner, resolved_phase = resolved
+        else:
+            target, resolved_owner, resolved_phase = self._resolve_callback_dispatch(frame)
         if target is None:
             if not one_way and req_id is not None:
                 self.send_frame(
@@ -4508,8 +4567,8 @@ def run_worker_main(endpoint: str, auth_token: str) -> int:
                     )
                     _THREAD_STATE.context = ctx_obj
                     _THREAD_STATE.owner_id = owner_id
-                    _THREAD_STATE.callback_phase = "init"
-                    conn._set_owner_phase(owner_id, "init")
+                    _THREAD_STATE.callback_phase = _CALLBACK_PHASE_INIT
+                    conn._set_owner_phase(owner_id, _CALLBACK_PHASE_INIT)
                     plugin_dir = str(entry_path.parent)
                     vendor_dir_raw = str(frame.get("vendorDir") or "").strip()
                     sdk_root = str(Path(__file__).resolve().parent.parent)
@@ -4613,8 +4672,8 @@ def run_worker_main(endpoint: str, auth_token: str) -> int:
                     owner_id = entry["owner_id"]
                     _THREAD_STATE.context = ctx_obj
                     _THREAD_STATE.owner_id = owner_id
-                    _THREAD_STATE.callback_phase = "init"
-                    conn._set_owner_phase(owner_id, "init")
+                    _THREAD_STATE.callback_phase = _CALLBACK_PHASE_INIT
+                    conn._set_owner_phase(owner_id, _CALLBACK_PHASE_INIT)
                     init_fn = getattr(target, "init", None)
                     if callable(init_fn):
                         init_fn(ctx_obj)
@@ -4641,15 +4700,14 @@ def run_worker_main(endpoint: str, auth_token: str) -> int:
                     owner_id = entry["owner_id"]
                     _THREAD_STATE.context = ctx_obj
                     _THREAD_STATE.owner_id = owner_id
-                    _THREAD_STATE.callback_phase = "enable"
-                    conn._set_owner_phase(owner_id, "enable")
+                    _THREAD_STATE.callback_phase = _CALLBACK_PHASE_ENABLE
+                    conn._set_owner_phase(owner_id, _CALLBACK_PHASE_ENABLE)
                     enable_fn = getattr(target, "enable", None)
                     try:
                         if callable(enable_fn):
                             enable_fn()
                     except BaseException:
-                        conn._set_owner_phase(owner_id, "init")
-                        conn.release_owner_phase_callbacks(owner_id, "enable")
+                        conn._set_owner_phase(owner_id, _CALLBACK_PHASE_INIT)
                         raise
                     conn.send_frame({"t": "PL_RES", "id": req_id, "ok": True})
                 elif ftype == "PL_DISABLE":
@@ -4661,13 +4719,13 @@ def run_worker_main(endpoint: str, auth_token: str) -> int:
                         owner_id = entry["owner_id"]
                         _THREAD_STATE.context = ctx_obj
                         _THREAD_STATE.owner_id = owner_id
-                        _THREAD_STATE.callback_phase = "enable"
+                        _THREAD_STATE.callback_phase = _CALLBACK_PHASE_ENABLE
                         try:
                             disable_fn = getattr(target, "disable", None)
                             if callable(disable_fn):
                                 disable_fn()
                         finally:
-                            conn._set_owner_phase(owner_id, "init")
+                            conn._set_owner_phase(owner_id, _CALLBACK_PHASE_INIT)
                     conn.send_frame({"t": "PL_RES", "id": req_id, "ok": True})
                 elif ftype == "PL_SHUTDOWN":
                     with plugins_lock:
