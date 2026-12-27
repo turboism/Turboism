@@ -552,7 +552,7 @@ JAVADOC_MEMBER_BACKLOG_BY_MODULE: dict[str, int] = {
     "bootstrap": 0,
     "runtime": sum(JAVADOC_RUNTIME_MEMBER_BACKLOG_BY_SUBDOMAIN.values()),
     "plugins": sum(JAVADOC_PLUGIN_MEMBER_BACKLOG_BY_PLUGIN.values()),
-    "scripts": 541,
+    "scripts": 540,
 }
 JAVADOC_TAG_BACKLOG_BY_MODULE: dict[str, int] = {
     "sdk": 0,

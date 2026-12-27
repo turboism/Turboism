@@ -1,6 +1,7 @@
 package dev.turboism.adapter.cubism.command;
 
 import dev.turboism.adapter.cubism.editor.EditorMocExportAccess;
+import dev.turboism.adapter.cubism.editor.model.NativeModelTemplateBridge;
 import dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringWrite;
 import dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringWriter;
 import dev.turboism.adapter.cubism.editor.transaction.EditorRefreshRequirement;
@@ -33,6 +34,7 @@ import java.io.File;
 import java.io.IOException;
 import java.io.InterruptedIOException;
 import java.io.Reader;
+import java.io.UncheckedIOException;
 import java.lang.reflect.Proxy;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -152,10 +154,6 @@ final class VerifiedEditorFileCommandOperations {
     static final String UPDATE_MANAGER_UPDATE_SCENE = "cubism.editor-command.file.update-manager.update-scene";
     static final String ANIMATION_CONTENT_UPDATE_LAST_MODIFIED =
             "cubism.editor-command.file.animation-content.update-last-modified";
-
-    static final String EXPORT_TEMPLATE_INSTANCE = "cubism.editor-command.file.export-template.instance";
-    static final String EXPORT_TEMPLATE_META_CREATE = "cubism.editor-command.file.export-template.meta-create";
-    static final String EXPORT_TEMPLATE_EXECUTE = "cubism.editor-command.file.export-template.execute";
 
     static final String MOTION_EXPORTER_CREATE = "cubism.editor-command.file.motion.exporter-create";
     static final String MOTION_EXPORT_JSON = "cubism.editor-command.file.motion.export-json";
@@ -301,6 +299,8 @@ final class VerifiedEditorFileCommandOperations {
     private static final String CSV_PARAM_IDS_OP = "cubism.file.csv-import-model-ids-parameter";
     private static final String CSV_PARAM_IDS_LABEL = "Turboism CSV Import Parameter IDs";
     private static final String DEFAULT_BUNDLE_BASE_NAME = "model";
+    private static final String DEFAULT_TEMPLATE_BASE_NAME = "template";
+    private static final String TEMPLATE_THUMBNAIL_FILE = "thumbnail.png";
 
     private final VerifiedMemberResolver resolver;
     private final VerifiedMemberResolver editorModelResolver;
@@ -308,13 +308,16 @@ final class VerifiedEditorFileCommandOperations {
     private final ActiveSceneContextResolver sceneContext;
     private final EditorAuthoringWriter authoringWriter;
     private final Consumer<File> templateApplier;
+    private final Consumer<NativeModelTemplateBridge.ExportTarget> templateExporter;
     private final MotionImportIo motionImportIo;
 
     VerifiedEditorFileCommandOperations(
             final VerifiedMemberResolver resolver,
             final VerifiedMemberResolver editorModelResolver,
             final String appInstanceAlias) {
-        this(resolver, editorModelResolver, appInstanceAlias, null, null);
+        this(resolver, editorModelResolver, appInstanceAlias, null, null, (Consumer<
+                        NativeModelTemplateBridge.ExportTarget>)
+                null);
     }
 
     VerifiedEditorFileCommandOperations(
@@ -322,7 +325,9 @@ final class VerifiedEditorFileCommandOperations {
             final VerifiedMemberResolver editorModelResolver,
             final String appInstanceAlias,
             final EditorAuthoringWriter authoringWriter) {
-        this(resolver, editorModelResolver, appInstanceAlias, authoringWriter, null);
+        this(resolver, editorModelResolver, appInstanceAlias, authoringWriter, null, (Consumer<
+                        NativeModelTemplateBridge.ExportTarget>)
+                null);
     }
 
     VerifiedEditorFileCommandOperations(
@@ -337,6 +342,7 @@ final class VerifiedEditorFileCommandOperations {
                 appInstanceAlias,
                 authoringWriter,
                 templateApplier,
+                null,
                 MotionImportIo.FILE_SYSTEM);
     }
 
@@ -346,6 +352,34 @@ final class VerifiedEditorFileCommandOperations {
             final String appInstanceAlias,
             final EditorAuthoringWriter authoringWriter,
             final Consumer<File> templateApplier,
+            final Consumer<NativeModelTemplateBridge.ExportTarget> templateExporter) {
+        this(
+                resolver,
+                editorModelResolver,
+                appInstanceAlias,
+                authoringWriter,
+                templateApplier,
+                templateExporter,
+                MotionImportIo.FILE_SYSTEM);
+    }
+
+    VerifiedEditorFileCommandOperations(
+            final VerifiedMemberResolver resolver,
+            final VerifiedMemberResolver editorModelResolver,
+            final String appInstanceAlias,
+            final EditorAuthoringWriter authoringWriter,
+            final Consumer<File> templateApplier,
+            final MotionImportIo motionImportIo) {
+        this(resolver, editorModelResolver, appInstanceAlias, authoringWriter, templateApplier, null, motionImportIo);
+    }
+
+    VerifiedEditorFileCommandOperations(
+            final VerifiedMemberResolver resolver,
+            final VerifiedMemberResolver editorModelResolver,
+            final String appInstanceAlias,
+            final EditorAuthoringWriter authoringWriter,
+            final Consumer<File> templateApplier,
+            final Consumer<NativeModelTemplateBridge.ExportTarget> templateExporter,
             final MotionImportIo motionImportIo) {
         this.resolver = Objects.requireNonNull(resolver, "resolver");
         this.editorModelResolver = editorModelResolver;
@@ -358,6 +392,11 @@ final class VerifiedEditorFileCommandOperations {
                     throw new UnsupportedOperationException("Native Model Template service is unavailable");
                 }
                 : templateApplier;
+        this.templateExporter = templateExporter == null
+                ? target -> {
+                    throw new UnsupportedOperationException("Native Model Template service is unavailable");
+                }
+                : templateExporter;
     }
 
     EditorCommandResult exportCollectedAnimation(final ResolvedEditorFileCommand command) {
@@ -1383,25 +1422,43 @@ final class VerifiedEditorFileCommandOperations {
 
     EditorCommandResult exportAsTemplate(final ResolvedEditorFileCommand command) {
         if (!admit(command)) return rejected(command);
-        if (!hasAll(
-                appInstanceAlias,
-                VerifiedTypedEditorCommandOperations.Aliases.CANVAS_CURRENT_VIEW_CONTEXT,
-                VerifiedTypedEditorCommandOperations.Aliases.CANVAS_MODELING_VIEW,
-                VerifiedTypedEditorCommandOperations.Aliases.CANVAS_MODELING_DOC,
-                VerifiedTypedEditorCommandOperations.Aliases.CANVAS_MODEL_SOURCE,
-                EXPORT_TEMPLATE_INSTANCE,
-                EXPORT_TEMPLATE_META_CREATE,
-                EXPORT_TEMPLATE_EXECUTE)) {
-            return unavailable(command);
+        final NativeModelTemplateBridge.ExportTarget target;
+        if (command.bundleScoped()) {
+            final Path bundleRoot = command.file().getParent();
+            if (bundleRoot == null) return rejected(command);
+            final String baseName = deriveTemplateBaseName(command.file());
+            final Path modelFile = command.file();
+            final Path thumbnailFile = bundleRoot.resolve(TEMPLATE_THUMBNAIL_FILE);
+            final Path metadataFile = bundleRoot.resolve(baseName + ".json");
+            if (!EditorFileUsePointGuard.admitBundleWrite(bundleRoot, modelFile, command.overwritePolicy())
+                            .allowed()
+                    || !EditorFileUsePointGuard.admitBundleWrite(bundleRoot, thumbnailFile, command.overwritePolicy())
+                            .allowed()
+                    || !EditorFileUsePointGuard.admitBundleWrite(bundleRoot, metadataFile, command.overwritePolicy())
+                            .allowed()) {
+                return rejected(command);
+            }
+            target = NativeModelTemplateBridge.ExportTarget.bundle(modelFile, baseName, thumbnailFile, metadataFile);
+        } else {
+            target = NativeModelTemplateBridge.ExportTarget.singleFile(command.file());
         }
-        final Object source = activeModelSource();
-        if (source == null) return invalidState(command);
-        final File target = command.file().toFile();
-        final String name = target.getName();
-        final Object exporter = resolver.readStaticField(EXPORT_TEMPLATE_INSTANCE);
-        final Object meta = resolver.construct(EXPORT_TEMPLATE_META_CREATE, name, "", "", "", List.of());
-        resolver.invoke(EXPORT_TEMPLATE_EXECUTE, exporter, target, meta, source);
-        return executed(command);
+        try {
+            templateExporter.accept(target);
+            if (!Files.isRegularFile(target.modelFile()) || Files.size(target.modelFile()) <= 0L) {
+                return failed(command);
+            }
+            if (target.bundleScoped()
+                    && (!Files.isRegularFile(target.metadataFile()) || Files.size(target.metadataFile()) <= 0L)) {
+                return failed(command);
+            }
+            return executed(command);
+        } catch (UnsupportedOperationException unavailable) {
+            return unavailable(command);
+        } catch (IllegalStateException invalidState) {
+            return invalidState(command);
+        } catch (UncheckedIOException | IllegalArgumentException | IOException failure) {
+            return failed(command);
+        }
     }
 
     EditorCommandResult exportEmbeddedModel(final ResolvedEditorFileCommand command) {
@@ -3093,6 +3150,22 @@ final class VerifiedEditorFileCommandOperations {
 
     private static String stringOrEmpty(final Object value) {
         return value == null ? "" : value.toString();
+    }
+
+    private static String deriveTemplateBaseName(final Path targetFile) {
+        final Path fileName = targetFile.getFileName();
+        if (fileName == null) {
+            return DEFAULT_TEMPLATE_BASE_NAME;
+        }
+        String name = fileName.toString();
+        if (name.toLowerCase(Locale.ROOT).endsWith(".cmo3")) {
+            name = name.substring(0, name.length() - ".cmo3".length());
+        }
+        final String cleaned = name.replaceAll("[^A-Za-z0-9._-]", "_");
+        if (cleaned.isBlank() || ".".equals(cleaned) || "..".equals(cleaned)) {
+            return DEFAULT_TEMPLATE_BASE_NAME;
+        }
+        return cleaned;
     }
 
     private static String deriveBundleBaseName(final Path targetFile) {

@@ -75,10 +75,6 @@ public final class EditorFileCommandsVerificationManifest {
             "cubism.editor-command.file.complete-pack.update-manager",
             "cubism.editor-command.file.update-manager.update-scene",
             "cubism.editor-command.file.animation-content.update-last-modified");
-    public static final Set<String> EXPORT_TEMPLATE_ALIASES = Set.of(
-            "cubism.editor-command.file.export-template.instance",
-            "cubism.editor-command.file.export-template.meta-create",
-            "cubism.editor-command.file.export-template.execute");
     /** Verified selector aliases required for native {@code .motion3.json} export across all reviewed versions. */
     public static final Set<String> EXPORT_MOTION_ALIASES = Set.of(
             "cubism.editor-command.file.motion.exporter-create", "cubism.editor-command.file.motion.export-json");
@@ -400,9 +396,6 @@ public final class EditorFileCommandsVerificationManifest {
         aliases.addAll(PART_PACKAGE_ALIASES);
         if (version.compareTo("5.0.03") >= 0) {
             aliases.addAll(IMPORT_SCENE_ALIASES);
-        }
-        if (version.compareTo("5.1.00") >= 0) {
-            aliases.addAll(EXPORT_TEMPLATE_ALIASES);
         }
         if (version.compareTo("5.3.00") >= 0) {
             aliases.addAll(EXPORT_MOTION_V53_RESULT_ALIASES);
