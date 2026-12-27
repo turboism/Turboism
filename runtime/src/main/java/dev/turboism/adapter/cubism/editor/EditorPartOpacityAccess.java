@@ -63,7 +63,6 @@ final class EditorPartOpacityAccess {
     private static final String USE_OFFSCREEN_ACTION_NAME = "Turboism: Set Part Use Offscreen";
     private static final String INVERT_CLIPPING_MASK_ACTION_NAME = "Turboism: Set Part Invert Clipping Mask";
     private static final String ENABLE_DRAW_ORDER_GROUP_ACTION_NAME = "Turboism: Set Part Enable Draw Order Group";
-    private static final int CUBISM_42_TARGET_VERSION = 4_020_000;
 
     private final VerifiedMemberResolver resolver;
     private final EditorModelGuard modelGuard;
