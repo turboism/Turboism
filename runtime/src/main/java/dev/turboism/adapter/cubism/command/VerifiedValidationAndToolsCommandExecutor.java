@@ -358,11 +358,15 @@ final class VerifiedValidationAndToolsCommandExecutor implements VerifiedParamet
             support.endCanvasEditAndMarkDirty(context);
             return new EditorCommandResult(EditorCommandResult.Status.EXECUTED, request.commandId());
         } catch (RuntimeException | Error failure) {
-            // @containment-exempt: restore mutated IDs and roll back Undo group on failure
+            // @containment-exempt: restore mutated IDs, resync model instances, and roll back Undo group on failure
             throw support.runCleanupOrThrow(failure, () -> {
                 try {
                     for (int index = restorations.size() - 1; index >= 0; index--) {
                         restorations.get(index).run();
+                    }
+                    if (!restorations.isEmpty()) {
+                        extended.invoke(Aliases.EXTENDED_MODEL_SOURCE_UPDATE_INSTANCES, context.modelSource());
+                        refreshPanelsAfterIdConversion(extended, context.viewContext(), modifiedScopes);
                     }
                 } finally {
                     support.rollbackEdit(context.editMode(), undoPosBefore);
@@ -467,10 +471,12 @@ final class VerifiedValidationAndToolsCommandExecutor implements VerifiedParamet
             final Object uniqueIdObj = extended.invoke(
                     Aliases.EXTENDED_MODEL_HANDLER_CREATE_UNIQUE_ID, modelHandler, candidateIdObj, idMap);
             if (uniqueIdObj == null) {
+                extended.invoke(Aliases.EXTENDED_ID_MAP_REGISTER, idMap, oldIdObj);
                 continue;
             }
             final Object rawUniqueId = extended.invoke(Aliases.EXTENDED_ID_GET_ID_STRING, uniqueIdObj);
             if (!(rawUniqueId instanceof String uniqueId) || uniqueId.isEmpty() || uniqueId.equals(oldId)) {
+                extended.invoke(Aliases.EXTENDED_ID_MAP_REGISTER, idMap, oldIdObj);
                 continue;
             }
             changes.add(new PlannedIdChange(
@@ -483,6 +489,11 @@ final class VerifiedValidationAndToolsCommandExecutor implements VerifiedParamet
         return id.length() > 4 && id.startsWith("__") && id.endsWith("__");
     }
 
+    /**
+     * Mirrors native {@code CubismIdConverter.a(CubismIdConvertTarget, String, boolean)} across
+     * Cubism 5.0.00–5.3.05: {@code To30} only converts IDs with no lowercase characters, while
+     * {@code To21} only converts IDs containing at least one lowercase character.
+     */
     private static boolean needsDirectionConversion(
             final EditorConvertIdModelRequest.Direction direction, final String id) {
         final boolean hasLower = hasLowerCase(id);

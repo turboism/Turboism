@@ -766,6 +766,78 @@ final class VerifiedExtendedEditorCommandsTest {
     }
 
     @Test
+    void convertIdModelResynchronizesModelInstancesOnPostMutationRollbackAndRegistersUnchangedIds() {
+        final FakeHost host = new FakeHost();
+        final VerifiedValidationAndToolsCommandExecutor executor = host.validationAndToolsExecutor();
+
+        // 1. Failure during panel refresh after updateModelInstances must restore IDs, resync model instances,
+        // and roll back the Undo group so derived host model instances are never left stale.
+        final int undoPosBefore = host.undoPosition;
+        host.failOnceOnUpdateDeformer = true;
+        assertThrows(
+                VerifiedAccessException.class,
+                () -> executor.execute(
+                        new EditorConvertIdModelRequest(EditorConvertIdModelRequest.Direction.TO_21), null));
+        assertEquals("ParamAngleZ", host.parameters.get(0).getId().getIdString());
+        assertEquals("PartBody", host.parts.get(1).getId().getIdString());
+        assertEquals("DeformerHead", host.deformers.get(0).getId().getIdString());
+        assertEquals(
+                2,
+                host.modelInstancesUpdated,
+                "rollback after panel refresh failure must re-run updateModelInstances to resync derived state");
+        assertEquals(
+                List.of("ParamAngleZ", "ParamAngleX", "ParamMorph"),
+                host.lastSyncedParameterIds,
+                "final updateModelInstances call must observe the restored IDs");
+        assertEquals(undoPosBefore, host.undoPosition);
+        assertFalse(host.editing);
+
+        // 2. Failure during updateModelInstances itself must also restore IDs, attempt resync, and roll back Undo.
+        host.modelInstancesUpdated = 0;
+        host.lastSyncedParameterIds = List.of();
+        host.failOnceOnUpdateModelInstances = true;
+        assertThrows(
+                VerifiedAccessException.class,
+                () -> executor.execute(
+                        new EditorConvertIdModelRequest(EditorConvertIdModelRequest.Direction.TO_21), null));
+        assertEquals("ParamAngleZ", host.parameters.get(0).getId().getIdString());
+        assertEquals(
+                1,
+                host.modelInstancesUpdated,
+                "rollback after updateModelInstances failure must resynchronize restored IDs");
+        assertEquals(List.of("ParamAngleZ", "ParamAngleX", "ParamMorph"), host.lastSyncedParameterIds);
+        assertEquals(undoPosBefore, host.undoPosition);
+        assertFalse(host.editing);
+
+        // 3. Deduplication edge: if createUniqueId returns null for an item, its unchanged oldId must be
+        // registered in idMap so a later item converting to that ID cannot collide with it.
+        final FakeHost dedupHost = new FakeHost();
+        dedupHost.parameters.clear();
+        dedupHost.parameters.add(new FakeParameter(
+                new FakeParameterId("PARAM_KEEP"),
+                new FakeParameterGuid("guid-keep"),
+                "PARAM_KEEP",
+                -1.0f,
+                1.0f,
+                0.0f,
+                false));
+        dedupHost.returnNullOnCreateUniqueIdCandidate = "ParamKeep";
+        final VerifiedValidationAndToolsCommandExecutor dedupExecutor = dedupHost.validationAndToolsExecutor();
+        assertEquals(
+                EditorCommandResult.Status.EXECUTED,
+                execute(
+                                dedupExecutor,
+                                new EditorConvertIdModelRequest(
+                                        EditorConvertIdModelRequest.Direction.TO_30,
+                                        Set.of(EditorConvertIdModelRequest.TargetScope.PARAMETER)))
+                        .status());
+        assertEquals("PARAM_KEEP", dedupHost.parameters.get(0).getId().getIdString());
+        assertTrue(
+                dedupHost.registeredIdMapEntries.contains("PARAM_KEEP"),
+                "unchanged oldIdObj must be registered in idMap when createUniqueId returns null");
+    }
+
+    @Test
     void modelingStatisticsComputesStructuredStatisticsHeadlesslyWithoutOpeningPalette() {
         final FakeHost host = new FakeHost();
         final VerifiedValidationAndToolsCommandExecutor executor = host.validationAndToolsExecutor();
@@ -1131,6 +1203,11 @@ final class VerifiedExtendedEditorCommandsTest {
         boolean failOnAutoYureAddConfig;
         boolean failOnAutoYureBridge;
         boolean failOnPartIdWrite;
+        boolean failOnceOnUpdateModelInstances;
+        boolean failOnceOnUpdateDeformer;
+        String returnNullOnCreateUniqueIdCandidate;
+        List<String> lastSyncedParameterIds = List.of();
+        final List<String> registeredIdMapEntries = new ArrayList<>();
         boolean failOnBlendInterpolate;
         boolean suppressUndo;
         CubismModel activeModel = fakeCubismModel();
@@ -1843,6 +1920,10 @@ final class VerifiedExtendedEditorCommandsTest {
         }
 
         public void updateDeformer(final boolean immediate) {
+            if (FakeHost.current.failOnceOnUpdateDeformer) {
+                FakeHost.current.failOnceOnUpdateDeformer = false;
+                throw new IllegalStateException("simulated updateDeformer failure");
+            }
             FakeHost.current.updateDeformerCalls++;
             FakeHost.current.idConvertEvents.add("updateDeformer");
         }
@@ -2079,8 +2160,15 @@ final class VerifiedExtendedEditorCommandsTest {
         }
 
         public void updateModelInstances() {
+            if (FakeHost.current.failOnceOnUpdateModelInstances) {
+                FakeHost.current.failOnceOnUpdateModelInstances = false;
+                throw new IllegalStateException("simulated updateModelInstances failure");
+            }
             FakeHost.current.modelInstancesUpdated++;
             FakeHost.current.idConvertEvents.add("updateModelInstances");
+            FakeHost.current.lastSyncedParameterIds = FakeHost.current.parameters.stream()
+                    .map(p -> p.getId().getIdString())
+                    .toList();
         }
     }
 
@@ -2277,6 +2365,7 @@ final class VerifiedExtendedEditorCommandsTest {
 
         public void register(final FakeId id) {
             used.add(id.getIdString());
+            FakeHost.current.registeredIdMapEntries.add(id.getIdString());
         }
 
         boolean contains(final String idString) {
@@ -2292,6 +2381,9 @@ final class VerifiedExtendedEditorCommandsTest {
     static final class FakeModelHandler {
         public FakeId createUniqueId(final FakeId candidate, final FakeIdMap idMap) {
             final String base = candidate.getIdString();
+            if (base.equals(FakeHost.current.returnNullOnCreateUniqueIdCandidate)) {
+                return null;
+            }
             String chosen = base;
             int suffix = 2;
             while (idMap.contains(chosen)) {

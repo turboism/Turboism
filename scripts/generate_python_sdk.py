@@ -4235,7 +4235,7 @@ def render_class_def(
             py_lines.append(f"{indent}    def equals(self, o: Any) -> bool:")
             py_lines.append(f"{indent}        return self == o")
             py_lines.append(f"{indent}    def hash_code(self) -> int:")
-            py_lines.append(f"{indent}        return hash(self)")
+            py_lines.append(f"{indent}        return self._record_hash_code()")
             py_lines.append(f"{indent}    def to_string(self) -> str:")
             py_lines.append(f"{indent}        return repr(self)")
             pyi_lines.append(f"{indent}    def equals(self, o: Any) -> bool: ...")

@@ -392,6 +392,60 @@ def _is_classvar_annotation(annotation: str | None) -> bool:
     return cleaned == "ClassVar" or cleaned.startswith("ClassVar[")
 
 
+def _is_initvar_annotation(annotation: str | None) -> bool:
+    if not annotation:
+        return False
+    cleaned = _normalize_base_name(annotation)
+    return cleaned == "InitVar" or cleaned.startswith("InitVar[")
+
+
+def _is_kw_only_sentinel(annotation: str | None) -> bool:
+    if not annotation:
+        return False
+    return _normalize_base_name(annotation) == "KW_ONLY"
+
+
+def _extract_dataclass_decorator_flags(decorators: list[ast.expr]) -> tuple[bool, bool]:
+    """Return ``(init, kw_only)`` flags from ``@dataclass(...)`` decorators."""
+    dc_init = True
+    dc_kw_only = False
+    for dec in decorators:
+        if not isinstance(dec, ast.Call):
+            continue
+        func = dec.func
+        is_dc = (isinstance(func, ast.Name) and func.id == "dataclass") or (
+            isinstance(func, ast.Attribute) and func.attr == "dataclass"
+        )
+        if not is_dc:
+            continue
+        for kw in dec.keywords:
+            if kw.arg == "init" and isinstance(kw.value, ast.Constant) and isinstance(kw.value.value, bool):
+                dc_init = kw.value.value
+            elif kw.arg == "kw_only" and isinstance(kw.value, ast.Constant) and isinstance(kw.value.value, bool):
+                dc_kw_only = kw.value.value
+    return dc_init, dc_kw_only
+
+
+def _extract_dataclass_field_flags(value: ast.expr | None) -> tuple[bool, bool]:
+    """Return ``(init, kw_only)`` flags from a ``dataclasses.field(...)`` call."""
+    fld_init = True
+    fld_kw_only = False
+    if not isinstance(value, ast.Call):
+        return fld_init, fld_kw_only
+    func = value.func
+    is_field = (isinstance(func, ast.Name) and func.id == "field") or (
+        isinstance(func, ast.Attribute) and func.attr == "field"
+    )
+    if not is_field:
+        return fld_init, fld_kw_only
+    for kw in value.keywords:
+        if kw.arg == "init" and isinstance(kw.value, ast.Constant) and isinstance(kw.value.value, bool):
+            fld_init = kw.value.value
+        elif kw.arg == "kw_only" and isinstance(kw.value, ast.Constant) and isinstance(kw.value.value, bool):
+            fld_kw_only = kw.value.value
+    return fld_init, fld_kw_only
+
+
 def _extract_class(
     cls_node: ast.ClassDef,
     qual_prefix: str,
@@ -403,6 +457,12 @@ def _extract_class(
     qualname = f"{qual_prefix}.{cls_name}" if qual_prefix else cls_name
     decs = _decorator_names(cls_node.decorator_list)
     is_dataclass = "dataclass" in decs
+    dc_init, dc_kw_only = (
+        _extract_dataclass_decorator_flags(cls_node.decorator_list)
+        if is_dataclass
+        else (True, False)
+    )
+    seen_kw_only_sentinel = False
     bases = [ast.unparse(b) for b in cls_node.bases]
 
     cls_dep = _extract_decorator_deprecation(cls_node.decorator_list)
@@ -434,13 +494,23 @@ def _extract_class(
                 methods[stmt.name] = [sig]
         elif isinstance(stmt, ast.AnnAssign) and isinstance(stmt.target, ast.Name):
             fname = stmt.target.id
+            ann_str = _unparse_opt(stmt.annotation)
+            if is_dataclass and _is_kw_only_sentinel(ann_str):
+                seen_kw_only_sentinel = True
+                continue
             if not _is_public_name(fname):
                 continue
             fld: dict[str, Any] = {
-                "annotation": _unparse_opt(stmt.annotation),
+                "annotation": ann_str,
                 "has_default": stmt.value is not None,
                 "order": field_order,
             }
+            if is_dataclass:
+                fld_init, fld_kw_only = _extract_dataclass_field_flags(stmt.value)
+                if not fld_init:
+                    fld["init"] = False
+                if fld_kw_only or seen_kw_only_sentinel:
+                    fld["kw_only"] = True
             fld_dep = _merge_deprecation(
                 _extract_descriptor_deprecation(stmt.value),
                 _extract_docstring_deprecation(_following_docstring(cls_node.body, idx)),
@@ -480,6 +550,10 @@ def _extract_class(
         "fields": dict(sorted(fields.items())),
         "methods": dict(sorted(methods.items())),
     }
+    if is_dataclass and not dc_init:
+        cls_record["dataclass_init"] = False
+    if is_dataclass and dc_kw_only:
+        cls_record["dataclass_kw_only"] = True
     if cls_dep is not None:
         cls_record["deprecation"] = cls_dep
     classes_out[qualname] = cls_record
@@ -1574,19 +1648,30 @@ def check_python_compatibility(
                     and target_new_sigs is None
                     and not old_cls.get("is_dataclass")
                     and new_cls.get("is_dataclass")
+                    and new_cls.get("dataclass_init", True)
+                    and not any(
+                        _is_initvar_annotation(fld.get("annotation"))
+                        for fld in new_fields.values()
+                    )
                 ):
+                    cls_kw_only = bool(new_cls.get("dataclass_kw_only", False))
                     dc_params = [
                         {
                             "name": fld_name,
                             "annotation": fld.get("annotation"),
                             "has_default": bool(fld.get("has_default", False)),
-                            "kind": "pos_or_kw",
+                            "kind": (
+                                "kwonly"
+                                if (cls_kw_only or fld.get("kw_only", False))
+                                else "pos_or_kw"
+                            ),
                         }
                         for fld_name, fld in sorted(
                             new_fields.items(),
                             key=lambda item: (item[1].get("order", 0), item[0]),
                         )
                         if not _is_classvar_annotation(fld.get("annotation"))
+                        and fld.get("init", True)
                     ]
                     target_new_sigs = [
                         {
