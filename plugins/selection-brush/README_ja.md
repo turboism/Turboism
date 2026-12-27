@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.selection-brush
-version: 0.68.4
+version: 0.68.5
 kind: feature
 status: preview
 delivery: store-candidate
@@ -20,7 +20,7 @@ interface: embedded
 
 | 項目 | 値 |
 |---|---|
-| バージョン | `0.68.4` |
+| バージョン | `0.68.5` |
 | プラグイン ID | `dev.turboism.plugin.selection-brush` |
 | カテゴリ | `modeling` |
 | タグ | mesh, selection, brush |
@@ -99,6 +99,10 @@ Turboism 公式 Full または Thin インストーラー、あるいは Full �
 | 半径変更がすぐ反映されない | 半径は開始時に固定され、新しい値は次のストロークで使われます。 |
 
 ## 変更履歴
+
+### 0.68.5
+
+- ローカライズされた README を修正し、Cubism 互換性ドキュメントを自動生成の互換性マトリクスと整合させました。
 
 ### 0.1.0
 

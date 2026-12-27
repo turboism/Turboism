@@ -3236,6 +3236,107 @@ class GeneratedDispatcherCompanionSplitTest(unittest.TestCase):
         self.assertIn("    static Object invokeChunk0(", java_src)
         self.assertIn("    static void populateMemberNames0(", java_src)
 
+    def test_animation_package_is_admitted_while_ui_window_remains_excluded(self) -> None:
+        service = _make_class(
+            "dev/turboism/sdk/cubism/animation/AnimationParameterBookmarkService",
+            access=ACC_PUBLIC | ACC_INTERFACE,
+        )
+        policy_enum = _make_class(
+            "dev/turboism/sdk/cubism/animation/"
+            "AnimationParameterBookmarkService$ParameterBookmarkConflictPolicy",
+            super_name="java/lang/Enum",
+            access=ACC_PUBLIC | ACC_FINAL | ACC_ENUM,
+        )
+        position_record = _make_class(
+            "dev/turboism/sdk/cubism/animation/"
+            "AnimationParameterBookmarkService$ParameterBookmarkPosition",
+            access=ACC_PUBLIC | ACC_FINAL,
+            is_record=True,
+            record_components=[("windowX", "I"), ("windowY", "I")],
+        )
+        window_cls = _make_class("dev/turboism/sdk/ui/window/SecretWindow")
+        by_name = {cls.name: cls for cls in (service, policy_enum, position_record, window_cls)}
+
+        self.assertFalse(hasattr(gen, "GATEWAY_DEFERRED_PREFIXES"))
+        self.assertTrue(gen.is_admitted_class(service, by_name))
+        self.assertTrue(gen.is_admitted_class(policy_enum, by_name))
+        self.assertTrue(gen.is_admitted_class(position_record, by_name))
+        self.assertFalse(gen.is_admitted_class(window_cls, by_name))
+
+    def test_compiled_sdk_admits_animation_bookmark_types_and_methods(self) -> None:
+        sdk_dir = _find_compiled_sdk_dir()
+        if sdk_dir is None:
+            self.skipTest("Compiled :sdk classes not found; run :sdk:classes first")
+
+        admitted, members, _constants_by_owner, _by_name = gen.collect_sdk_model(sdk_dir)
+        admitted_names = {cls.name for cls in admitted}
+
+        self.assertFalse(
+            any(name.startswith("dev/turboism/sdk/ui/window/") for name in admitted_names)
+        )
+        expected_animation_types = {
+            "dev/turboism/sdk/cubism/animation/AnimationParameterBookmarkService",
+            "dev/turboism/sdk/cubism/animation/"
+            "AnimationParameterBookmarkService$ParameterBookmarkConflictPolicy",
+            "dev/turboism/sdk/cubism/animation/"
+            "AnimationParameterBookmarkService$ParameterBookmarkCopyRequest",
+            "dev/turboism/sdk/cubism/animation/"
+            "AnimationParameterBookmarkService$ParameterBookmarkCopyResult",
+            "dev/turboism/sdk/cubism/animation/"
+            "AnimationParameterBookmarkService$ParameterBookmarkCopyTarget",
+            "dev/turboism/sdk/cubism/animation/"
+            "AnimationParameterBookmarkService$ParameterBookmarkCreateRequest",
+            "dev/turboism/sdk/cubism/animation/"
+            "AnimationParameterBookmarkService$ParameterBookmarkPosition",
+            "dev/turboism/sdk/cubism/animation/"
+            "AnimationParameterBookmarkService$ParameterBookmarkSceneSnapshot",
+            "dev/turboism/sdk/cubism/animation/"
+            "AnimationParameterBookmarkService$ParameterBookmarkSnapshot",
+            "dev/turboism/sdk/cubism/animation/"
+            "AnimationParameterBookmarkService$ParameterBookmarkTrackSnapshot",
+        }
+        animation_admitted = {
+            name for name in admitted_names if name.startswith("dev/turboism/sdk/cubism/animation/")
+        }
+        self.assertEqual(animation_admitted, expected_animation_types)
+
+        facade_bookmark_members = [
+            m
+            for m in members
+            if m.owner_internal == "dev/turboism/sdk/cubism/CubismFacade"
+            and m.name == "animationParameterBookmarks"
+        ]
+        self.assertEqual(len(facade_bookmark_members), 1)
+        self.assertTrue(facade_bookmark_members[0].is_read_only)
+
+        service_members = [
+            m
+            for m in members
+            if m.owner_internal
+            == "dev/turboism/sdk/cubism/animation/AnimationParameterBookmarkService"
+        ]
+        self.assertEqual(len(service_members), 12)
+        scene_overloads = [m for m in service_members if m.name == "scene"]
+        self.assertEqual(len(scene_overloads), 2)
+        self.assertTrue(all(m.is_read_only for m in scene_overloads))
+
+        read_only_names = {m.name for m in service_members if m.is_read_only}
+        write_names = {m.name for m in service_members if not m.is_read_only}
+        self.assertEqual(read_only_names, {"scene", "scenes", "unavailable"})
+        self.assertEqual(
+            write_names,
+            {
+                "copyLabels",
+                "createLabel",
+                "deleteLabel",
+                "moveCarrierTrack",
+                "moveLabel",
+                "renameLabel",
+                "updateLabelParameters",
+                "updateLabelPosition",
+            },
+        )
+
 
 class PluginCliAndWheelTests(unittest.TestCase):
     """Tests for the built-in ``turboism-plugin`` CLI and wheel ``entry_points.txt``."""
