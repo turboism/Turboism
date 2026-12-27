@@ -176,4 +176,58 @@ final class ObjectHandleRegistryTest {
         assertEquals(1, scopeClosed.get());
         assertEquals(0, registry.liveHandleCount());
     }
+
+    @Test
+    void resolveWithScopeReturnsTargetAndScopeInSingleLookupAndMatchesResolveErrors() throws Exception {
+        final AtomicInteger lookups = new AtomicInteger();
+        final ObjectHandleRegistry registry = new ObjectHandleRegistry(lookups::incrementAndGet);
+        final DisposableScope scopeA = new DisposableScope();
+        final DisposableScope scopeB = new DisposableScope();
+
+        registry.openBucket("owner-a", scopeA);
+        registry.openBucket("owner-b", scopeB);
+
+        final HandleCapabilityScope capScope =
+                HandleCapabilityScope.full(java.util.Set.of("turboism.ui.panel.contribute"), java.util.Set.of());
+        final Object scopedTarget = new Object();
+        final Object unscopedTarget = new Object();
+        final long scopedHandle =
+                registry.register("owner-a", scopedTarget, "dev.turboism.sdk.ui.HostViewPanelHandle", capScope);
+        final long unscopedHandle = registry.register("owner-a", unscopedTarget, "dev.turboism.sdk.Sample");
+
+        lookups.set(0);
+        final ObjectHandleRegistry.ResolvedHandle resolvedScoped = registry.resolveWithScope("owner-a", scopedHandle);
+        assertEquals(1, lookups.get(), "resolveWithScope must perform exactly one entries.get lookup");
+        assertSame(scopedTarget, resolvedScoped.target());
+        assertSame(capScope, resolvedScoped.capabilityScope());
+
+        lookups.set(0);
+        final ObjectHandleRegistry.ResolvedHandle resolvedUnscoped =
+                registry.resolveWithScope("owner-a", unscopedHandle);
+        assertEquals(1, lookups.get(), "resolveWithScope must perform exactly one entries.get lookup");
+        assertSame(unscopedTarget, resolvedUnscoped.target());
+        assertNull(resolvedUnscoped.capabilityScope());
+
+        // Cross-owner rejection must throw the same exception type and message as resolve()
+        final IllegalArgumentException resolveCrossOwner =
+                assertThrows(IllegalArgumentException.class, () -> registry.resolve("owner-b", scopedHandle));
+        final IllegalArgumentException fusedCrossOwner =
+                assertThrows(IllegalArgumentException.class, () -> registry.resolveWithScope("owner-b", scopedHandle));
+        assertEquals(resolveCrossOwner.getMessage(), fusedCrossOwner.getMessage());
+
+        // Null ownerId must throw NullPointerException
+        assertThrows(NullPointerException.class, () -> registry.resolveWithScope(null, scopedHandle));
+
+        // Released handle rejection must throw the same exception type and message as resolve()
+        registry.release("owner-a", scopedHandle);
+        final IllegalArgumentException resolveReleased =
+                assertThrows(IllegalArgumentException.class, () -> registry.resolve("owner-a", scopedHandle));
+        final IllegalArgumentException fusedReleased =
+                assertThrows(IllegalArgumentException.class, () -> registry.resolveWithScope("owner-a", scopedHandle));
+        assertEquals(resolveReleased.getMessage(), fusedReleased.getMessage());
+
+        scopeA.close();
+        scopeB.close();
+        assertEquals(0, registry.liveHandleCount());
+    }
 }

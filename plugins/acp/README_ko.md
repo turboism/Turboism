@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.acp
-version: 0.68.35
+version: 0.68.36
 kind: feature
 status: preview
 delivery: store-candidate
@@ -20,7 +20,7 @@ interface: swing
 
 | 세부 정보 | 값 |
 |---|---|
-| 버전 | `0.68.35` |
+| 버전 | `0.68.36` |
 | 플러그인 ID | `dev.turboism.plugin.acp` |
 | 카테고리 | `integration` |
 | 태그 | automation, acp, agent |
@@ -148,6 +148,11 @@ interface: swing
 - **세션을 불러올 수 없음**: 저장된 영구 세션이 만료되었을 수 있으며 플러그인이 자동으로 새 세션으로 폴백합니다.
 
 ## 변경 이력
+
+### 0.68.36
+
+- 도구 카드 첫 줄을 MCP 도구의 현지화된 짧은 이름으로 표시하고, 상태 라벨 왼쪽에 원래 `turboism.*` 도구 ID를 그대로 보여줍니다.
+- 215개 MCP 도구 전체에 영어, 중국어 간체, 중국어 번체, 일본어, 한국어 짧은 이름을 추가했습니다.
 
 ### 0.68.35
 
