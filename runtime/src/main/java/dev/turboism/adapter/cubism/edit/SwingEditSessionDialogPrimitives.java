@@ -64,6 +64,7 @@ public final class SwingEditSessionDialogPrimitives implements EditSessionDialog
     private static final String FALLBACK_PROGRESS = "{0}%";
 
     private static final int PROGRESS_MAX = 1000;
+    private static final Locale ZH_HANT = Locale.forLanguageTag("zh-Hant");
     private static final ResourceBundle.Control NO_LOCALE_FALLBACK =
             ResourceBundle.Control.getNoFallbackControl(ResourceBundle.Control.FORMAT_PROPERTIES);
 
@@ -168,12 +169,28 @@ public final class SwingEditSessionDialogPrimitives implements EditSessionDialog
             if (!dialog.isShowing() || !cancelRequested.compareAndSet(false, true)) {
                 return;
             }
+            final String previousButtonText = cancelButton.getText();
+            final String previousStatusText = statusLabel.getText();
+            final boolean previousIndeterminate = progressBar.isIndeterminate();
+            final int previousProgressValue = progressBar.getValue();
+            final String previousProgressString = progressBar.getString();
             cancelButton.setEnabled(false);
             cancelButton.setText(messages.cancelling());
             statusLabel.setText(messages.cancelling());
             progressBar.setIndeterminate(true);
             progressBar.setString(messages.cancelling());
-            context.cancelRequest().run();
+            try {
+                context.cancelRequest().run();
+            } catch (RuntimeException | Error failure) {
+                cancelRequested.set(false);
+                cancelButton.setEnabled(true);
+                cancelButton.setText(previousButtonText);
+                statusLabel.setText(previousStatusText);
+                progressBar.setIndeterminate(previousIndeterminate);
+                progressBar.setValue(previousProgressValue);
+                progressBar.setString(previousProgressString);
+                throw failure;
+            }
         };
         cancelButton.addActionListener(event -> triggerCancel.run());
         dialog.addWindowListener(new WindowAdapter() {
@@ -303,11 +320,21 @@ public final class SwingEditSessionDialogPrimitives implements EditSessionDialog
 
         private static Messages load(final Locale locale) {
             try {
-                return new Messages(ResourceBundle.getBundle(
-                        BUNDLE_NAME, Objects.requireNonNullElse(locale, Locale.ENGLISH), NO_LOCALE_FALLBACK));
+                return new Messages(ResourceBundle.getBundle(BUNDLE_NAME, normalizeLocale(locale), NO_LOCALE_FALLBACK));
             } catch (MissingResourceException unavailable) {
                 return new Messages(null);
             }
+        }
+
+        private static Locale normalizeLocale(final Locale locale) {
+            final Locale resolved = Objects.requireNonNullElse(locale, Locale.ENGLISH);
+            if ("zh".equals(resolved.getLanguage()) && resolved.getScript().isBlank()) {
+                return switch (resolved.getCountry()) {
+                    case "TW", "HK", "MO" -> ZH_HANT;
+                    default -> resolved;
+                };
+            }
+            return resolved;
         }
 
         private String title() {

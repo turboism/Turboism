@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.turboism.test.concurrent.Await;
@@ -143,6 +144,13 @@ final class SwingEditSessionDialogPrimitivesTest {
         assertStatusDialogLocalization(Locale.KOREAN, "Cubism 편집 세션", "편집 세션 진행 중...", "취소", "취소 중...");
         assertStatusDialogLocalization(
                 Locale.forLanguageTag("zh-Hant"), "Cubism 編輯工作階段", "正在執行編輯工作階段...", "取消", "正在取消...");
+        assertStatusDialogLocalization(
+                Locale.forLanguageTag("zh-TW"), "Cubism 編輯工作階段", "正在執行編輯工作階段...", "取消", "正在取消...");
+        assertStatusDialogLocalization(
+                Locale.forLanguageTag("zh-HK"), "Cubism 編輯工作階段", "正在執行編輯工作階段...", "取消", "正在取消...");
+        assertStatusDialogLocalization(
+                Locale.forLanguageTag("zh-MO"), "Cubism 編輯工作階段", "正在執行編輯工作階段...", "取消", "正在取消...");
+        assertStatusDialogLocalization(Locale.forLanguageTag("zh-CN"), "Cubism 编辑会话", "正在执行编辑会话...", "取消", "正在取消...");
         assertStatusDialogLocalization(
                 Locale.forLanguageTag("xx-YY"),
                 "Cubism Edit Session",
@@ -333,6 +341,72 @@ final class SwingEditSessionDialogPrimitivesTest {
                     assertFalse(cancelButton.isEnabled());
                     assertEquals("正在取消...", cancelButton.getText());
                     assertEquals("正在取消...", statusLabel.getText());
+                });
+            } finally {
+                onEdt(status::dispose);
+            }
+        } finally {
+            onEdt(() -> {
+                disposeSessionDialogs();
+                owner.dispose();
+            });
+        }
+    }
+
+    @Test
+    void cancelRequestFailureRestoresUiStateAndAllowsRetry() {
+        Assumptions.assumeFalse(GraphicsEnvironment.isHeadless(), "requires a display");
+        final JFrame owner = new JFrame("owner");
+        onEdt(() -> owner.setVisible(true));
+        try {
+            final AtomicInteger attempts = new AtomicInteger();
+            final Runnable flakyCancel = () -> {
+                if (attempts.incrementAndGet() == 1) {
+                    throw new IllegalStateException("transient cancel failure");
+                }
+            };
+            final SwingEditSessionDialogPrimitives primitives =
+                    new SwingEditSessionDialogPrimitives(() -> Locale.ENGLISH);
+            final EditSessionDialogPrimitives.StatusDialog status = onEdt(
+                    () -> primitives.createStatusDialog(new EditSessionUiLockContext(Optional.of(owner), flakyCancel)));
+            onEdt(status::show);
+            try {
+                onEdt(() -> {
+                    final JDialog dialog = findShowingStatusDialog();
+                    assertNotNull(dialog);
+                    final JLabel statusLabel = findComponent(dialog.getContentPane(), JLabel.class);
+                    final JProgressBar progressBar = findComponent(dialog.getContentPane(), JProgressBar.class);
+                    final JButton cancelButton = findCancelButton(dialog.getContentPane());
+                    assertNotNull(statusLabel);
+                    assertNotNull(progressBar);
+                    assertNotNull(cancelButton);
+
+                    status.progress(0.6);
+                    assertFalse(progressBar.isIndeterminate());
+                    assertEquals(600, progressBar.getValue());
+                    assertEquals("60%", progressBar.getString());
+
+                    assertThrows(IllegalStateException.class, cancelButton::doClick);
+                    assertEquals(1, attempts.get());
+                    assertTrue(cancelButton.isEnabled(), "cancel button must re-enable after failed cancelRequest");
+                    assertEquals("Cancel", cancelButton.getText());
+                    assertEquals("Edit session in progress...", statusLabel.getText());
+                    assertFalse(progressBar.isIndeterminate(), "progress bar must restore determinate state");
+                    assertEquals(600, progressBar.getValue());
+                    assertEquals("60%", progressBar.getString());
+
+                    // Progress updates must continue working after the rolled-back cancel attempt.
+                    status.progress(0.75);
+                    assertEquals(750, progressBar.getValue());
+                    assertEquals("75%", progressBar.getString());
+
+                    // Retrying cancel must succeed and transition into the cancelling state.
+                    cancelButton.doClick();
+                    assertEquals(2, attempts.get());
+                    assertFalse(cancelButton.isEnabled());
+                    assertEquals("Cancelling...", cancelButton.getText());
+                    assertEquals("Cancelling...", statusLabel.getText());
+                    assertTrue(progressBar.isIndeterminate());
                 });
             } finally {
                 onEdt(status::dispose);
