@@ -122,6 +122,7 @@ Plugin lifecycle and failure records can appear in Turboism's session log and Cu
 
 ### 0.68.7
 
+- Migrate model lifecycle hooks to typed `EventBus` subscriptions (`ProjectFileLifecycleEvent.On`) and remove redundant deprecated `ParameterHooks` override.
 - Repair localized READMEs and align Cubism compatibility documentation with the generated compatibility matrix.
 
 ### 0.68.6

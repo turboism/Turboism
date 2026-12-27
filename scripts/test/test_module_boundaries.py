@@ -77,12 +77,20 @@ def write_runtime_source(root: Path, relative: str, source: str) -> None:
     source_file.write_text(source, encoding="utf-8")
 
 
+def write_bootstrap_source(root: Path, relative: str, source: str) -> None:
+    """Write one ``:bootstrap`` source relative to ``bootstrap/src/main/java/dev/turboism/bootstrap``."""
+    source_file = root / "bootstrap/src/main/java/dev/turboism/bootstrap" / relative
+    source_file.parent.mkdir(parents=True, exist_ok=True)
+    source_file.write_text(source, encoding="utf-8")
+
+
 def write_fixture_build(
     root: Path,
     plugin_source: str,
     resource_source: str,
     runtime_sources: tuple[tuple[str, str], ...] = (),
     shared_plugin_sources: tuple[tuple[str, str], ...] = (),
+    bootstrap_sources: tuple[tuple[str, str], ...] = (),
     bootstrap_deps: tuple[str, ...] = (":runtime", ":sdk", ":core-contract"),
     event_processor_deps: tuple[str, ...] = (":sdk",),
 ) -> None:
@@ -133,6 +141,8 @@ def write_fixture_build(
         shared_file.write_text(source, encoding="utf-8")
     for relative, source in runtime_sources:
         write_runtime_source(root, relative, source)
+    for relative, source in bootstrap_sources:
+        write_bootstrap_source(root, relative, source)
     if resource_source:
         resource_file = root / "plugins/fixture/src/main/resources/Fixture.java"
         resource_file.parent.mkdir(parents=True, exist_ok=True)
@@ -147,6 +157,7 @@ def run_gradle(
     resource_source: str = "",
     runtime_sources: tuple[tuple[str, str], ...] = (),
     shared_plugin_sources: tuple[tuple[str, str], ...] = (),
+    bootstrap_sources: tuple[tuple[str, str], ...] = (),
     bootstrap_deps: tuple[str, ...] = (":runtime", ":sdk", ":core-contract"),
     event_processor_deps: tuple[str, ...] = (":sdk",),
 ) -> None:
@@ -159,6 +170,7 @@ def run_gradle(
             resource_source,
             runtime_sources,
             shared_plugin_sources,
+            bootstrap_sources,
             bootstrap_deps=bootstrap_deps,
             event_processor_deps=event_processor_deps,
         )
@@ -670,6 +682,75 @@ def main() -> None:
                 ),
             ),
             expected="Forbidden fully-qualified reference 'dev.turboism.core.mesh.MeshOps.apply'",
+        ),
+        # Tightened adapter.cubism sub-package boundaries and :bootstrap inline FQN scanning.
+        lambda: run_gradle(
+            "cubism-editor-ow-to-editor-rejected",
+            "class Fixture {}\n",
+            runtime_sources=(
+                (
+                    "adapter/cubism/editor/ow/Fixture.java",
+                    "package dev.turboism.adapter.cubism.editor.ow;\n\n"
+                    "import dev.turboism.adapter.cubism.editor.EditorMocExportAccess;\n\n"
+                    "final class Fixture {}\n",
+                ),
+            ),
+            expected="Runtime sub-package violation in runtime/.../adapter/cubism/editor/ow/Fixture.java",
+        ),
+        lambda: run_gradle(
+            "cubism-editor-physics-to-editor-rejected",
+            "class Fixture {}\n",
+            runtime_sources=(
+                (
+                    "adapter/cubism/editor/physics/Fixture.java",
+                    "package dev.turboism.adapter.cubism.editor.physics;\n\n"
+                    "import dev.turboism.adapter.cubism.editor.EditorParameterCombinedAccess;\n\n"
+                    "final class Fixture {}\n",
+                ),
+            ),
+            expected="Runtime sub-package violation in runtime/.../adapter/cubism/editor/physics/Fixture.java",
+        ),
+        lambda: run_gradle(
+            "cubism-mesh-to-modeling-rejected",
+            "class Fixture {}\n",
+            runtime_sources=(
+                (
+                    "adapter/cubism/mesh/Fixture.java",
+                    "package dev.turboism.adapter.cubism.mesh;\n\n"
+                    "import dev.turboism.adapter.cubism.modeling.NativeModelingToolBridge;\n\n"
+                    "final class Fixture {}\n",
+                ),
+            ),
+            expected="Runtime sub-package violation in runtime/.../adapter/cubism/mesh/Fixture.java",
+        ),
+        lambda: run_gradle(
+            "bootstrap-inline-fqn-contributor-violation",
+            "class Fixture {}\n",
+            bootstrap_sources=(
+                (
+                    "RootFixture.java",
+                    "package dev.turboism.bootstrap;\n\n"
+                    "final class RootFixture {\n"
+                    "    void run() { dev.turboism.bootstrap.contributor.SecretContributor.install(); }\n"
+                    "}\n",
+                ),
+            ),
+            expected="bootstrap/src/main/java/dev/turboism/bootstrap/RootFixture.java:4: :bootstrap root must discover contributors via META-INF/turboism/hooks",
+        ),
+        lambda: run_gradle(
+            "bootstrap-inline-fqn-comment-and-string-ok",
+            "class Fixture {}\n",
+            bootstrap_sources=(
+                (
+                    "RootFixture.java",
+                    "package dev.turboism.bootstrap;\n\n"
+                    "/** dev.turboism.bootstrap.contributor.SecretContributor */\n"
+                    "final class RootFixture {\n"
+                    "    // dev.turboism.bootstrap.contributor.SecretContributor.install();\n"
+                    '    String note = "dev.turboism.bootstrap.contributor.SecretContributor";\n'
+                    "}\n",
+                ),
+            ),
         ),
         # Positive cases: excluded source prefixes, allowed target prefixes, and shared root
         # optimization imports must all pass cleanly with zero waivers.

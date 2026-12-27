@@ -29,7 +29,7 @@
   }, {
     "id": "turboism.cubism.model.observe",
     "scope": "application",
-    "reason": "Receives model-close and editor-exit lifecycle callbacks that stop external edit sessions; undeclared, the lifecycle registry filters them out."
+    "reason": "Observe model open/close and editor-exit lifecycle events to invalidate or stop external edit sessions."
   }, {
     "id": "turboism.file.read",
     "scope": "application",
@@ -81,7 +81,7 @@
   }, {
     "id": "turboism.event.subscribe",
     "scope": "application",
-    "reason": "Subscribe to history and texture-atlas lifecycle events to refresh raw-image relations."
+    "reason": "Subscribe to history, texture-atlas, model file, and editor-exit lifecycle events to refresh relations and clean up sessions."
   } ],
   "capabilities": [ "cubism.psd.external-edit", "ui.context-menu.contribute", "ui.status.notify", "ui.dialog.contribute" ],
   "environment": {

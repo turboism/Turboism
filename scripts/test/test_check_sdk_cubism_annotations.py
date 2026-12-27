@@ -325,6 +325,212 @@ public interface ExceptionBackedService {
         )
         self.assertEqual(0, CHECK.run(self.root, False))
 
+    def test_parameterized_record_and_functional_interface_checked_as_types(self) -> None:
+        self._baseline()
+        _write(
+            self.root,
+            "sdk/src/main/java/dev/turboism/sdk/cubism/RestrictedRecord.java",
+            """
+package dev.turboism.sdk.cubism;
+import dev.turboism.sdk.CubismEditor;
+@CubismEditor(from = "5.2.00")
+public record RestrictedRecord(String value) {}
+""",
+        )
+        _write(
+            self.root,
+            "sdk/src/main/java/dev/turboism/sdk/cubism/RestrictedCallback.java",
+            """
+package dev.turboism.sdk.cubism;
+import dev.turboism.sdk.CubismEditor;
+@CubismEditor(from = "5.2.00")
+@FunctionalInterface
+public interface RestrictedCallback {
+    void onEvent();
+}
+""",
+        )
+        _write_json(
+            self.root,
+            "compatibility/cubism/version-boundaries.json",
+            {
+                "format": "turboism.version-boundaries/v1",
+                "boundaries": [
+                    {
+                        "id": "dev.turboism.sdk.cubism.AnnotatedService",
+                        "absentOn": ["5.0.00", "5.1.03"],
+                        "reason": "Synthetic 5.2.00+ boundary.",
+                    },
+                    {
+                        "id": "dev.turboism.sdk.cubism.RestrictedRecord",
+                        "absentOn": ["5.0.00", "5.1.03"],
+                        "reason": "Synthetic 5.2.00+ record boundary.",
+                    },
+                    {
+                        "id": "dev.turboism.sdk.cubism.RestrictedCallback",
+                        "absentOn": ["5.0.00", "5.1.03"],
+                        "reason": "Synthetic 5.2.00+ callback boundary.",
+                    },
+                ],
+            },
+        )
+        self.assertEqual(0, CHECK.run(self.root, False))
+
+    def test_overpromising_type_annotation_fails(self) -> None:
+        self._baseline()
+        _write(
+            self.root,
+            "sdk/src/main/java/dev/turboism/sdk/cubism/OverpromisedService.java",
+            """
+package dev.turboism.sdk.cubism;
+import dev.turboism.sdk.CubismEditor;
+@CubismEditor
+public interface OverpromisedService {
+    void work();
+}
+""",
+        )
+        _write_json(
+            self.root,
+            "compatibility/cubism/version-boundaries.json",
+            {
+                "format": "turboism.version-boundaries/v1",
+                "boundaries": [
+                    {
+                        "id": "dev.turboism.sdk.cubism.AnnotatedService",
+                        "absentOn": ["5.0.00", "5.1.03"],
+                        "reason": "Synthetic 5.2.00+ boundary.",
+                    },
+                    {
+                        "id": "dev.turboism.sdk.cubism.OverpromisedService",
+                        "absentOn": ["5.0.00", "5.1.03"],
+                        "reason": "Service absent before 5.2.00.",
+                    },
+                ],
+            },
+        )
+        self.assertEqual(1, CHECK.run(self.root, False))
+
+    def test_overpromising_inherited_member_annotation_fails_and_narrowing_passes(self) -> None:
+        self._baseline()
+        rel = "sdk/src/main/java/dev/turboism/sdk/cubism/CoreFlags.java"
+        _write(
+            self.root,
+            rel,
+            """
+package dev.turboism.sdk.cubism;
+import dev.turboism.sdk.CubismEditor;
+@CubismEditor
+public record CoreFlags(boolean lateFeature) {}
+""",
+        )
+        _write_json(
+            self.root,
+            "compatibility/cubism/version-boundaries.json",
+            {
+                "format": "turboism.version-boundaries/v1",
+                "boundaries": [
+                    {
+                        "id": "dev.turboism.sdk.cubism.AnnotatedService",
+                        "absentOn": ["5.0.00", "5.1.03"],
+                        "reason": "Synthetic 5.2.00+ boundary.",
+                    },
+                    {
+                        "id": "dev.turboism.sdk.cubism.CoreFlags#lateFeature",
+                        "absentOn": ["5.0.00", "5.1.03", "5.2.00"],
+                        "reason": "lateFeature is 5.3.00-only.",
+                    },
+                ],
+            },
+        )
+        self.assertEqual(1, CHECK.run(self.root, False))
+
+        _write(
+            self.root,
+            rel,
+            """
+package dev.turboism.sdk.cubism;
+import dev.turboism.sdk.CubismEditor;
+@CubismEditor
+public record CoreFlags(boolean lateFeature) {
+    @CubismEditor(from = "5.3.00")
+    @Override
+    public boolean lateFeature() {
+        return lateFeature;
+    }
+}
+""",
+        )
+        self.assertEqual(0, CHECK.run(self.root, False))
+
+    def test_overpromising_nested_record_and_parent_interface_inheritance(self) -> None:
+        self._baseline()
+        _write(
+            self.root,
+            "sdk/src/main/java/dev/turboism/sdk/cubism/HostService.java",
+            """
+package dev.turboism.sdk.cubism;
+import dev.turboism.sdk.CubismEditor;
+@CubismEditor(from = "5.0.00")
+public interface HostService {
+    record LatePayload(String id) {}
+}
+""",
+        )
+        _write(
+            self.root,
+            "sdk/src/main/java/dev/turboism/sdk/cubism/InheritedBoundedChild.java",
+            """
+package dev.turboism.sdk.cubism;
+public interface InheritedBoundedChild extends AnnotatedService {}
+""",
+        )
+        _write_json(
+            self.root,
+            "compatibility/cubism/version-boundaries.json",
+            {
+                "format": "turboism.version-boundaries/v1",
+                "boundaries": [
+                    {
+                        "id": "dev.turboism.sdk.cubism.AnnotatedService",
+                        "absentOn": ["5.0.00", "5.1.03"],
+                        "reason": "Synthetic 5.2.00+ boundary.",
+                    },
+                    {
+                        "id": "dev.turboism.sdk.cubism.InheritedBoundedChild",
+                        "absentOn": ["5.0.00", "5.1.03"],
+                        "reason": "Inherits 5.2.00+ from AnnotatedService.",
+                    },
+                    {
+                        "id": "dev.turboism.sdk.cubism.HostService.LatePayload",
+                        "absentOn": ["5.0.00", "5.1.03"],
+                        "reason": "LatePayload absent before 5.2.00.",
+                    },
+                ],
+            },
+        )
+        # HostService.LatePayload inherits 5.0.00+ and overpromises; InheritedBoundedChild is covered.
+        failures = CHECK.check_overpromising_annotations(self.root)
+        self.assertEqual(1, len(failures))
+        self.assertIn("HostService.LatePayload", failures[0])
+        self.assertEqual(1, CHECK.run(self.root, False))
+
+        # Annotating LatePayload with from = "5.2.00" resolves the overpromise.
+        _write(
+            self.root,
+            "sdk/src/main/java/dev/turboism/sdk/cubism/HostService.java",
+            """
+package dev.turboism.sdk.cubism;
+import dev.turboism.sdk.CubismEditor;
+@CubismEditor(from = "5.0.00")
+public interface HostService {
+    @CubismEditor(from = "5.2.00")
+    record LatePayload(String id) {}
+}
+""",
+        )
+        self.assertEqual(0, CHECK.run(self.root, False))
+
     def test_real_repository_passes(self) -> None:
         self.assertEqual(0, CHECK.run(ROOT, False))
 

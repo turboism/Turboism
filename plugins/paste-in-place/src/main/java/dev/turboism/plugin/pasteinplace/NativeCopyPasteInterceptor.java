@@ -1,6 +1,7 @@
 package dev.turboism.plugin.pasteinplace;
 
 import dev.turboism.sdk.cubism.event.EditorClipboardLifecycleEvent;
+import dev.turboism.sdk.cubism.history.HistorySnapshot;
 import dev.turboism.sdk.event.EventBus;
 import dev.turboism.sdk.plugin.PluginLogger;
 import dev.turboism.sdk.plugin.Registration;
@@ -20,7 +21,8 @@ import java.util.concurrent.atomic.AtomicReference;
  */
 final class NativeCopyPasteInterceptor implements Registration {
 
-    private record PendingPaste(InPlacePasteService.CopySnapshot snapshot, PaletteTree beforePaste) {}
+    private record PendingPaste(
+            InPlacePasteService.CopySnapshot snapshot, PaletteTree beforePaste, HistorySnapshot beforeHistory) {}
 
     private final InPlacePasteService service;
     private final EventBus eventBus;
@@ -89,7 +91,7 @@ final class NativeCopyPasteInterceptor implements Registration {
         if (armed == null || !event.succeeded()) {
             return;
         }
-        service.tryFinishNativePaste(armed.snapshot(), armed.beforePaste());
+        service.tryFinishNativePaste(armed.snapshot(), armed.beforePaste(), armed.beforeHistory());
     }
 
     private void onBeforeNativeCopy() {
@@ -112,7 +114,7 @@ final class NativeCopyPasteInterceptor implements Registration {
             pendingPaste.set(null);
             return;
         }
-        pendingPaste.set(new PendingPaste(snapshot, beforePaste.get()));
+        pendingPaste.set(new PendingPaste(snapshot, beforePaste.get(), service.captureHistorySnapshot()));
         logger.info("Paste in Place armed native paste: sources="
                 + snapshot.selectedIds().size());
     }

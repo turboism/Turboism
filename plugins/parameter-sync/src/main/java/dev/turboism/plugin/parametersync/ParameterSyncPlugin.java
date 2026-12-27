@@ -7,9 +7,11 @@ import dev.turboism.plugin.parametersync.service.ParameterSyncStorage;
 import dev.turboism.plugin.parametersync.ui.ParameterSyncDialog;
 import dev.turboism.sdk.action.ActionRegistry;
 import dev.turboism.sdk.cubism.CubismPlugin;
-import dev.turboism.sdk.cubism.ProjectContentSnapshot;
+import dev.turboism.sdk.cubism.ProjectContentKind;
+import dev.turboism.sdk.cubism.ProjectFileOperationType;
 import dev.turboism.sdk.cubism.SelectionSnapshot;
 import dev.turboism.sdk.cubism.event.ParameterValueEvent;
+import dev.turboism.sdk.cubism.event.ProjectFileLifecycleEvent;
 import dev.turboism.sdk.cubism.id.ParameterId;
 import dev.turboism.sdk.cubism.model.CubismModel;
 import dev.turboism.sdk.cubism.model.CubismModelAccess;
@@ -204,17 +206,6 @@ public final class ParameterSyncPlugin implements CubismPlugin {
             return;
         }
         handleParameterValueChanged(parameter, event.newValue());
-    }
-
-    /**
-     * Fallback for legacy hook invocation or direct testing.
-     */
-    @Override
-    public void onParameterValueChanged(final Parameter parameter, final float oldValue, final float newValue) {
-        if (!enabled.get() || parameter == null) {
-            return;
-        }
-        handleParameterValueChanged(parameter, newValue);
     }
 
     private void handleParameterValueChanged(final Parameter parameter, final float newValue) {
@@ -436,23 +427,25 @@ public final class ParameterSyncPlugin implements CubismPlugin {
         }
     }
 
-    // ── Model Lifecycle Hooks ──
+    // ── Model Lifecycle Events ──
 
-    @Override
-    public void onModelOpened(final ProjectContentSnapshot model) {
-        invalidateModelCache();
-        preloadActiveModel();
-    }
-
-    @Override
-    public void onModelCreated(final ProjectContentSnapshot model) {
-        invalidateModelCache();
-        preloadActiveModel();
-    }
-
-    @Override
-    public void onModelClosed(final ProjectContentSnapshot model) {
-        invalidateModelCache();
+    /**
+     * Refreshes or clears the cached active model in response to model file lifecycle events.
+     *
+     * @param event the project file lifecycle event
+     */
+    @SubscribeEvent
+    public void onProjectFileLifecycle(final ProjectFileLifecycleEvent.On event) {
+        if (event == null || event.operation().kind() != ProjectContentKind.MODEL) {
+            return;
+        }
+        final ProjectFileOperationType operation = event.operation().operation();
+        if (operation == ProjectFileOperationType.OPEN || operation == ProjectFileOperationType.CREATE) {
+            invalidateModelCache();
+            preloadActiveModel();
+        } else if (operation == ProjectFileOperationType.CLOSE) {
+            invalidateModelCache();
+        }
     }
 
     // ── Action Handlers ──

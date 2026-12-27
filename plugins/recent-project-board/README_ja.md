@@ -7,7 +7,7 @@ status: preview
 delivery: store-candidate
 category: workflow
 tags: recent-files, preview, viewport, navigation
-turboismApi: "[0.70.7,)"
+turboismApi: "[0.70.20,)"
 requiresCubism: true
 interface: swing
 ---
@@ -42,7 +42,7 @@ interface: swing
 
 ## 要件と互換性
 
-- **SDK API 範囲：** `[0.70.7,)`。
+- **SDK API 範囲：** `[0.70.20,)`。
 - **Cubism：** Cubism が必要です。対応するレビュー済み Editor アーティファクトは下記の互換性ブロックを参照してください。各ホスト機能は宣言されたサービス・機能が利用可能な場合のみ有効になります。
 - **インターフェース：** `swing`。
 - **プラグイン依存関係：** `dev.turboism.plugin.recent-preview`（必須、プロバイダより後にロード）。

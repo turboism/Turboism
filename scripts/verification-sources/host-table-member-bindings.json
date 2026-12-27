@@ -1629,6 +1629,11 @@
         "owner": "@value:randomPose.managerClass",
         "memberKind": "method"
       },
+      "randomPose.deepCopyMethod": {
+        "owner": "@value:randomPose.managerClass",
+        "memberKind": "method",
+        "descriptor": "(Lcom/live2d/core/a;)Lcom/live2d/cubism/doc/model/randomPose/CRandomPoseSettingManager;"
+      },
       "randomPose.doExecuteMethod": {
         "owner": "@value:randomPose.settingClass",
         "memberKind": "method"
@@ -1663,6 +1668,11 @@
       "randomPose.parametersGetter": {
         "owner": "@value:randomPose.settingClass",
         "memberKind": "method"
+      },
+      "randomPose.reinitMethod": {
+        "owner": "@value:randomPose.managerClass",
+        "memberKind": "method",
+        "descriptor": "(Lcom/live2d/core/ICopyable;Lcom/live2d/core/a;)V"
       },
       "randomPose.scrollPositionGetter": {
         "owner": "@value:randomPose.settingClass",

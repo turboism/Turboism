@@ -1591,6 +1591,10 @@
     "readOnly": true
   }, {
     "owner": "dev/turboism/sdk/cubism/history/CubismHistory",
+    "method": "mergeEntriesSince",
+    "readOnly": false
+  }, {
+    "owner": "dev/turboism/sdk/cubism/history/CubismHistory",
     "method": "moveTo",
     "readOnly": false
   }, {
@@ -2916,6 +2920,10 @@
   }, {
     "owner": "dev/turboism/sdk/cubism/model/Canvas",
     "method": "widthPixels",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/model/CubismExportTexture$PngEncoder",
+    "method": "encodeArgbToBytes",
     "readOnly": true
   }, {
     "owner": "dev/turboism/sdk/cubism/model/CubismMocExportSettings$Builder",

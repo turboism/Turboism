@@ -1,6 +1,7 @@
 package dev.turboism.adapter.cubism.editor;
 
 import dev.turboism.adapter.cubism.editor.host.EditorHostThread;
+import dev.turboism.adapter.cubism.editor.host.EditorModelGuard;
 import dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringWrite;
 import dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringWriter;
 import dev.turboism.adapter.cubism.editor.transaction.EditorRefreshRequirement;
@@ -20,13 +21,13 @@ public final class EditorParameterCombinedAccess {
     private static final String ACTION_NAME = "Turboism: Edit Combined Parameters";
 
     private final VerifiedMemberResolver resolver;
-    private final ModelGuard modelGuard;
+    private final EditorModelGuard modelGuard;
     private final ParameterSourceLookup sourceLookup;
     private final EditorAuthoringWriter authoringWriter;
 
     EditorParameterCombinedAccess(
             final VerifiedMemberResolver resolver,
-            final ModelGuard modelGuard,
+            final EditorModelGuard modelGuard,
             final ParameterSourceLookup sourceLookup,
             final EditorAuthoringWriter authoringWriter) {
         this.resolver = Objects.requireNonNull(resolver, "resolver");
@@ -279,18 +280,6 @@ public final class EditorParameterCombinedAccess {
 
     private static IllegalStateException unavailable(final String message) {
         return new IllegalStateException(message);
-    }
-
-    /** Guard verifying that an authoring mutation still targets the currently active model. */
-    @FunctionalInterface
-    public interface ModelGuard {
-        /**
-         * Asserts that {@code expectedModel} is still the active model for {@code expectedIdentity}.
-         *
-         * @param expectedIdentity expected model identity
-         * @param expectedModel expected native model instance
-         */
-        void requireCurrent(String expectedIdentity, Object expectedModel);
     }
 
     @FunctionalInterface

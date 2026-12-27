@@ -2,9 +2,11 @@ package dev.turboism.plugin.externalpsdedit;
 
 import dev.turboism.sdk.action.ActionRegistry;
 import dev.turboism.sdk.cubism.CubismPlugin;
-import dev.turboism.sdk.cubism.EditorLifecycleSnapshot;
-import dev.turboism.sdk.cubism.ProjectContentSnapshot;
+import dev.turboism.sdk.cubism.ProjectContentKind;
+import dev.turboism.sdk.cubism.ProjectFileOperationType;
+import dev.turboism.sdk.cubism.event.EditorExitEvent;
 import dev.turboism.sdk.cubism.event.HistoryLifecycleEvent;
+import dev.turboism.sdk.cubism.event.ProjectFileLifecycleEvent;
 import dev.turboism.sdk.cubism.event.TextureAtlasLifecycleEvent;
 import dev.turboism.sdk.i18n.PluginLocalization;
 import dev.turboism.sdk.plugin.PluginContext;
@@ -95,22 +97,19 @@ public final class ExternalPsdEditPlugin implements CubismPlugin {
         return sessions == null ? 0 : sessions.liveSessionCount();
     }
 
-    @Override
-    public void onModelOpened(final ProjectContentSnapshot model) {
-        if (sessions != null) {
-            sessions.onModelOpened();
+    private void onProjectFileLifecycle(final ProjectFileLifecycleEvent.On event) {
+        if (sessions == null || event.operation().kind() != ProjectContentKind.MODEL) {
+            return;
         }
-    }
-
-    @Override
-    public void onModelClosed(final ProjectContentSnapshot model) {
-        if (sessions != null) {
+        final ProjectFileOperationType operation = event.operation().operation();
+        if (operation == ProjectFileOperationType.OPEN) {
+            sessions.onModelOpened();
+        } else if (operation == ProjectFileOperationType.CLOSE) {
             sessions.onModelClosed();
         }
     }
 
-    @Override
-    public void beforeEditorExit(final EditorLifecycleSnapshot editor) {
+    private void onBeforeEditorExit(final EditorExitEvent.Before event) {
         if (sessions != null) {
             sessions.stopAll("editor exiting");
         }
@@ -124,6 +123,11 @@ public final class ExternalPsdEditPlugin implements CubismPlugin {
                 .register(context.eventBus()
                         .subscribe(
                                 TextureAtlasLifecycleEvent.After.class, event -> sessions.requestRelationRefresh())));
+        eventRegistrations.add(context.disposableScope()
+                .register(context.eventBus()
+                        .subscribe(ProjectFileLifecycleEvent.On.class, this::onProjectFileLifecycle)));
+        eventRegistrations.add(context.disposableScope()
+                .register(context.eventBus().subscribe(EditorExitEvent.Before.class, this::onBeforeEditorExit)));
     }
 
     private void closeEventRegistrations() {

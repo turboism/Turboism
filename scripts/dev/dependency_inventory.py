@@ -363,6 +363,18 @@ def main() -> int:
         for message in drift:
             print(f"  {message}", file=sys.stderr)
         return 1
+    top_cycles = inventory["runtime"]["topPackageCycles"]
+    leaf_cycles = inventory["runtime"]["packageCycles"]
+    if top_cycles or leaf_cycles:
+        print(
+            "dependency inventory zero-cycle violation: :runtime must have 0 package cycles:",
+            file=sys.stderr,
+        )
+        for cycle in top_cycles:
+            print("  topPackageCycle: " + ", ".join(cycle), file=sys.stderr)
+        for cycle in leaf_cycles:
+            print("  packageCycle: " + ", ".join(cycle), file=sys.stderr)
+        return 1
     print(
         "dependency inventory: up to date "
         f"({len(committed['modules'])} modules, "
