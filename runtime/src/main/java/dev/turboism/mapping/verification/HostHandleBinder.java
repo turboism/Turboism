@@ -3,11 +3,11 @@ package dev.turboism.mapping.verification;
 import dev.turboism.core.reflect.HostHandles;
 import java.lang.invoke.MethodHandle;
 import java.lang.invoke.MethodType;
-import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * Declarative binding entry point that resolves {@link HostHandles} class and member handles from
@@ -25,7 +25,7 @@ public final class HostHandleBinder {
     private final HostBindingTable.Table table;
     private final String cubismVersion;
     private final ClassLoader loader;
-    private final Map<String, Class<?>> classCache = new HashMap<>();
+    private final Map<String, Class<?>> classCache = new ConcurrentHashMap<>();
 
     private HostHandleBinder(final HostBindingTable.Table table, final String cubismVersion, final ClassLoader loader) {
         this.table = Objects.requireNonNull(table, "table");
@@ -102,7 +102,8 @@ public final class HostHandleBinder {
         if (lastRefusal != null) {
             throw lastRefusal;
         }
-        return HostHandles.load(loader, "<absent:" + table.name() + "." + alias + ">");
+        throw new IllegalStateException(
+                "host binding table '" + table.name() + "' has no candidates for class '" + alias + "'");
     }
 
     /**
@@ -557,7 +558,7 @@ public final class HostHandleBinder {
         }
         try {
             final Class<?> owner = explicitOwner != null ? explicitOwner : loadInternalName(spec.owner());
-            return HostHandles.field(owner, spec.member());
+            return HostHandles.field(owner, spec.member(), spec.descriptor());
         } catch (final HostHandles.HostMemberRefused refused) {
             if (allowAbsent
                     && (refused.reason() == HostHandles.Refusal.MEMBER_ABSENT
@@ -574,7 +575,7 @@ public final class HostHandleBinder {
             return cached;
         }
         final Class<?> loaded = HostHandles.load(loader, internalName);
-        classCache.put(internalName, loaded);
-        return loaded;
+        final Class<?> existing = classCache.putIfAbsent(internalName, loaded);
+        return existing != null ? existing : loaded;
     }
 }

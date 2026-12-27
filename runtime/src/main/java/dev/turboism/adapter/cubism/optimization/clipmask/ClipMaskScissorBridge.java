@@ -2,7 +2,6 @@ package dev.turboism.adapter.cubism.optimization.clipmask;
 
 import dev.turboism.core.reflect.HostHandles;
 import dev.turboism.core.reflect.HostSlotRegistry;
-import dev.turboism.core.reflect.ReflectAccess;
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.mapping.verification.HostHandleBinder;
 import java.lang.invoke.MethodHandle;
@@ -10,7 +9,6 @@ import java.lang.invoke.MethodType;
 import java.lang.ref.Reference;
 import java.lang.ref.ReferenceQueue;
 import java.lang.ref.WeakReference;
-import java.lang.reflect.Method;
 import java.util.ArrayDeque;
 import java.util.Collections;
 import java.util.IdentityHashMap;
@@ -182,38 +180,35 @@ public final class ClipMaskScissorBridge implements AutoCloseable {
         final MethodType floatArrayUnary = MethodType.methodType(float[].class, Object.class);
 
         renderSystemLease = binder.field("renderSystemLease");
-        contextCamera = bindOrReflect(binder, "context", "contextCamera", "getCamera", objectUnary);
-        rendererEntity = bindOrReflect(binder, "renderer", "rendererEntity", "getEntity", objectUnary);
+        contextCamera = binder.virtual("contextCamera", objectUnary);
+        rendererEntity = binder.virtual("rendererEntity", objectUnary);
         final Class<?> entityType = binder.loadClass("entity");
-        entityComponents = bindComponentsGetter(binder, entityType, objectUnary);
-        entityRenderer = bindOrReflect(binder, entityType, "entityRenderer", "getRenderer", objectUnary);
-        entityTransform = bindOrReflect(binder, entityType, "entityTransform", "getTransform", objectUnary);
+        entityComponents = binder.virtual(entityType, "entityComponents", objectUnary);
+        entityRenderer = binder.virtual(entityType, "entityRenderer", objectUnary);
+        entityTransform = binder.virtual(entityType, "entityTransform", objectUnary);
 
         clippingType = binder.loadClass("clipping");
-        clippingValidMasks =
-                bindOrReflect(binder, clippingType, "clippingValidMasks", "getClippingVaildMasks", objectUnary);
-        transformLocalToWorld =
-                bindOrReflect(binder, "transform", "transformLocalToWorld", "getLocalToWorldMatrix", objectUnary);
+        clippingValidMasks = binder.virtual(clippingType, "clippingValidMasks", objectUnary);
+        transformLocalToWorld = binder.virtual("transformLocalToWorld", objectUnary);
 
         meshRendererType = binder.loadClass("meshRenderer");
-        meshContainer = bindOrReflect(binder, meshRendererType, "meshContainer", "getMeshContainer", objectUnary);
-        mesh = bindOrReflect(binder, "meshContainer", "mesh", "getMesh", objectUnary);
-        meshPositions = bindOrReflect(binder, "mesh", "meshPositions", "getPositions", floatArrayUnary);
-        meshStep = bindOrReflect(binder, "mesh", "meshStep", "getPositionStep", intUnary);
+        meshContainer = binder.virtual(meshRendererType, "meshContainer", objectUnary);
+        mesh = binder.virtual("mesh", objectUnary);
+        meshPositions = binder.virtual("meshPositions", floatArrayUnary);
+        meshStep = binder.virtual("meshStep", intUnary);
 
         final Class<?> cameraType = binder.loadClass("camera");
-        cameraProjection = bindOrReflect(binder, cameraType, "cameraProjection", "getProjectionMatrix", objectUnary);
-        cameraWorldToCamera =
-                bindOrReflect(binder, cameraType, "cameraWorldToCamera", "getWorldToCameraMatrix", objectUnary);
-        matrixValues = bindOrReflect(binder, "matrix", "matrixValues", "get", floatArrayUnary);
+        cameraProjection = binder.virtual(cameraType, "cameraProjection", objectUnary);
+        cameraWorldToCamera = binder.virtual(cameraType, "cameraWorldToCamera", objectUnary);
+        matrixValues = binder.virtual("matrixValues", floatArrayUnary);
 
         final Class<?> leaseType = renderSystemLease.type();
-        leaseGl = bindOrReflect(binder, leaseType, "leaseGl", "getGl", objectUnary);
-        leaseTexture = bindOrReflect(binder, leaseType, "leaseTexture", "getRenderTexture", objectUnary);
+        leaseGl = binder.virtual(leaseType, "leaseGl", objectUnary);
+        leaseTexture = binder.virtual(leaseType, "leaseTexture", objectUnary);
         final Class<?> textureType = binder.loadClass("renderTexture");
-        textureWidth = bindOrReflect(binder, textureType, "textureWidth", "getWidth", intUnary);
-        textureHeight = bindOrReflect(binder, textureType, "textureHeight", "getHeight", intUnary);
-        textureGlName = bindOrReflect(binder, textureType, "textureGlName", "getGlTextureName", intUnary);
+        textureWidth = binder.virtual(textureType, "textureWidth", intUnary);
+        textureHeight = binder.virtual(textureType, "textureHeight", intUnary);
+        textureGlName = binder.virtual(textureType, "textureGlName", intUnary);
 
         glGetIntegerv = binder.virtual(
                 "glGetIntegerv", MethodType.methodType(void.class, Object.class, int.class, int[].class, int.class));
@@ -223,51 +218,6 @@ public final class ClipMaskScissorBridge implements AutoCloseable {
         glScissor = binder.virtual(
                 "glScissor",
                 MethodType.methodType(void.class, Object.class, int.class, int.class, int.class, int.class));
-    }
-
-    private static MethodHandle bindOrReflect(
-            final HostHandleBinder binder,
-            final String ownerAlias,
-            final String bindingId,
-            final String fallbackName,
-            final MethodType shape)
-            throws ReflectiveOperationException {
-        final MethodHandle bound = binder.optionalVirtual(bindingId, shape);
-        if (bound != null) {
-            return bound;
-        }
-        return HostHandles.virtual(ReflectAccess.publicMethod(binder.loadClass(ownerAlias), fallbackName), shape);
-    }
-
-    private static MethodHandle bindOrReflect(
-            final HostHandleBinder binder,
-            final Class<?> owner,
-            final String bindingId,
-            final String fallbackName,
-            final MethodType shape)
-            throws ReflectiveOperationException {
-        final MethodHandle bound = binder.optionalVirtual(owner, bindingId, shape);
-        if (bound != null) {
-            return bound;
-        }
-        return HostHandles.virtual(ReflectAccess.publicMethod(owner, fallbackName), shape);
-    }
-
-    private static MethodHandle bindComponentsGetter(
-            final HostHandleBinder binder, final Class<?> entityType, final MethodType shape)
-            throws ReflectiveOperationException {
-        final MethodHandle bound = binder.optionalVirtual(entityType, "entityComponents", shape);
-        if (bound != null) {
-            return bound;
-        }
-        for (final Method method : entityType.getMethods()) {
-            if (method.getName().equals("getComponents")
-                    && method.getParameterCount() == 0
-                    && !method.getReturnType().equals(List.class)) {
-                return HostHandles.virtual(method, shape);
-            }
-        }
-        throw new NoSuchMethodException("getComponents returning non-List Components on GEntity");
     }
 
     /** Sets the startup-configured default when the diagnostic property is absent. */

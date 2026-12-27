@@ -34,6 +34,7 @@ final class HostBindingTableTest {
                 }
               },
               "descriptors": {
+                "uniformSig": "()V",
                 "sig": {
                   "default": "()Ljava/lang/Object;",
                   "overrides": {
@@ -134,7 +135,8 @@ final class HostBindingTableTest {
 
         assertEquals("()Ljava/lang/String;", table.descriptor("5.0.00", "sig"));
         assertEquals("()Ljava/lang/Object;", table.descriptor("5.3.05", "sig"));
-        assertEquals("()Ljava/lang/Object;", table.baselineDescriptor("sig"));
+        assertEquals("()V", table.baselineDescriptor("uniformSig"));
+        assertThrows(IllegalStateException.class, () -> table.baselineDescriptor("sig"));
 
         assertEquals(
                 HostBindingTable.MemberKind.VIRTUAL,
@@ -201,6 +203,53 @@ final class HostBindingTableTest {
                           "schemaVersion": 1,
                           "bindings": {
                             "b": { "owner": "@class:doesNotExist", "kind": "virtual", "member": "m", "descriptor": "()V" }
+                          }
+                        }
+                        """));
+    }
+
+    @Test
+    void rejectsZeroVersionNonOptionalEntries() {
+        assertThrows(IllegalStateException.class, () -> HostBindingTable.parseForTest("empty-class", """
+                        {
+                          "format": "turboism.host-bindings/v1",
+                          "schemaVersion": 1,
+                          "classes": {
+                            "a": {
+                              "default": "com/example/A",
+                              "supportedSince": "5.3.00",
+                              "supportedUntil": "5.1.00"
+                            }
+                          }
+                        }
+                        """));
+        assertThrows(IllegalStateException.class, () -> HostBindingTable.parseForTest("empty-descriptor", """
+                        {
+                          "format": "turboism.host-bindings/v1",
+                          "schemaVersion": 1,
+                          "descriptors": {
+                            "d": {
+                              "default": "()V",
+                              "supportedSince": "5.3.00",
+                              "supportedUntil": "5.1.00"
+                            }
+                          }
+                        }
+                        """));
+        assertThrows(IllegalStateException.class, () -> HostBindingTable.parseForTest("empty-binding", """
+                        {
+                          "format": "turboism.host-bindings/v1",
+                          "schemaVersion": 1,
+                          "classes": { "a": "com/example/A" },
+                          "bindings": {
+                            "b": {
+                              "owner": "@class:a",
+                              "kind": "virtual",
+                              "member": "m",
+                              "descriptor": "()V",
+                              "supportedSince": "5.3.00",
+                              "supportedUntil": "5.1.00"
+                            }
                           }
                         }
                         """));

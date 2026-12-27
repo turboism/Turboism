@@ -2,15 +2,11 @@ package dev.turboism.adapter.cubism.optimization.modelupdate;
 
 import dev.turboism.adapter.cubism.lifecycle.ProjectFileLifecycleCoordinator;
 import dev.turboism.adapter.cubism.optimization.ExternalMutationVersion;
-import dev.turboism.adapter.cubism.optimization.OptimizationModelHostNames;
 import dev.turboism.adapter.cubism.optimization.OptimizationProperties;
-import dev.turboism.adapter.cubism.optimization.modelupdate.ModelUpdateSkipTarget.Dep;
 import dev.turboism.adapter.cubism.optimization.modelupdate.UnchangedFramePredicate.Decision;
 import dev.turboism.adapter.cubism.optimization.modelupdate.UnchangedFramePredicate.Frame;
 import dev.turboism.adapter.cubism.optimization.modelupdate.UnchangedFramePredicate.ParamSet;
-import dev.turboism.core.reflect.HostHandles;
 import dev.turboism.core.reflect.HostSlotRegistry;
-import dev.turboism.core.reflect.MethodHandleCache;
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.mapping.verification.HostHandleBinder;
 import dev.turboism.sdk.cubism.ProjectFileOperationResult;
@@ -18,7 +14,6 @@ import dev.turboism.sdk.cubism.ProjectFileOperationType;
 import java.lang.invoke.MethodHandle;
 import java.lang.invoke.MethodHandles;
 import java.lang.invoke.MethodType;
-import java.lang.reflect.Method;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -87,15 +82,14 @@ public final class ModelUpdateSkipBridge implements AutoCloseable {
 
     private static final Decision[] DECISIONS = Decision.values();
 
-    private static final String SINGLETONS_TABLE = "model-update-skip-singletons";
-    private static final String MV = "com.live2d.cubism.view.context.CEViewContext_ModelingView";
-    private static final String DOC = "com.live2d.cubism.doc.modeling.CModelingDocument";
-    private static final String EM = "com.live2d.cubism.doc.ACEditMode";
-    private static final String MF = "com.live2d.cubism.doc.model.drawable.artMesh.CArtMeshForm";
-    private static final String PF = "com.live2d.cubism.doc.model.drawable.artPath.CArtPathForm";
-    private static final String AS = "com.live2d.cubism.setting.AppSetting";
-    private static final String FT = OptimizationModelHostNames.MODEL_UPDATE_SKIP_FT;
+    private static final String BINDING_TABLE = "model-update-skip";
     private static final MethodType SINGLETON_GETTER = MethodType.methodType(Object.class);
+    private static final MethodType OBJECT_UNARY = MethodType.methodType(Object.class, Object.class);
+    private static final MethodType BOOLEAN_UNARY = MethodType.methodType(boolean.class, Object.class);
+    private static final MethodType INT_UNARY = MethodType.methodType(int.class, Object.class);
+    private static final MethodType FLOAT_UNARY = MethodType.methodType(float.class, Object.class);
+    private static final MethodType LONG_UNARY = MethodType.methodType(long.class, Object.class);
+    private static final MethodType BOOLEAN_BINARY = MethodType.methodType(boolean.class, Object.class, Object.class);
 
     private static volatile boolean configuredDefault = false;
     private static volatile boolean enableCached = readEnableFlag(false);
@@ -219,7 +213,7 @@ public final class ModelUpdateSkipBridge implements AutoCloseable {
      * Resolves every dependency method of {@code target} on {@code loader}'s host classes.
      *
      * <p>Each dependency binds by the exact descriptor its reviewed table declares — the same one the
-     * verified installer checks against the official artifact — through {@link HostHandles}.</p>
+     * verified installer checks against the official artifact — through {@link HostHandleBinder}.</p>
      *
      * @throws ReflectiveOperationException when any reviewed getter is absent or mistyped
      */
@@ -233,7 +227,7 @@ public final class ModelUpdateSkipBridge implements AutoCloseable {
      * optionally binds document-close baseline eviction to {@code projectFileLifecycle}.
      *
      * <p>Each dependency binds by the exact descriptor its reviewed table declares — the same one the
-     * verified installer checks against the official artifact — through {@link HostHandles}.</p>
+     * verified installer checks against the official artifact — through {@link HostHandleBinder}.</p>
      *
      * @param target reviewed model-update skip target contract
      * @param loader admitted Cubism host class loader
@@ -247,158 +241,82 @@ public final class ModelUpdateSkipBridge implements AutoCloseable {
             throws ReflectiveOperationException {
         this.target = target;
         this.projectFileLifecycle = projectFileLifecycle;
-        modelingViewType = Class.forName(MV, false, loader);
-        modelingDocumentType = Class.forName(DOC, false, loader);
-        editModeType = Class.forName(EM, false, loader);
-        final Class<?> meshFormType = Class.forName(MF, false, loader);
-        final Class<?> pathFormType = Class.forName(PF, false, loader);
-        final Map<Dep, MethodHandle> handles = resolve(target, loader);
-        getParameterSet = handles.get(dep(CM, "getParameterSet"));
-        getLastUpdatedParameterSet = handles.get(dep(CM, "getLastUpdatedParameterSet"));
-        getAllDrawables = handles.get(dep(CM, "getAllDrawables"));
-        getSource = handles.get(dep(CM, "getSource"));
-        getParameters = handles.get(dep(PS, "getParameters"));
-        getUpdateVersion = handles.get(dep(PS, "getUpdateVersion"));
-        paramValue = handles.get(dep(CP, "getValue"));
-        paramId = handles.get(dep(CP, "getId"));
-        getLastModifiedTime = handles.get(dep(DOC, "getLastModifiedTime"));
-        getDoc = handles.get(dep(CX, "getDoc"));
-        getDevelopSetting = handles.get(dep(CX, "getDevelopSetting"));
-        getAppearanceSetting = handles.get(dep(CX, "getAppearanceSetting"));
-        getCurrentEditMode = handles.get(dep(CX, "getCurrentEditMode"));
-        isEditModeEditing = handles.get(dep(EM, "isEditing"));
-        isRandomPose = handles.get(dep(MV, "isRandomPoseAnimation"));
+        final HostHandleBinder binder = HostHandleBinder.forLoader(BINDING_TABLE, loader);
+        modelingViewType = binder.loadClass("modelingView");
+        modelingDocumentType = binder.loadClass("modelingDocument");
+        editModeType = binder.loadClass("editMode");
+        final Class<?> meshFormType = binder.loadClass("meshForm");
+        final Class<?> pathFormType = binder.loadClass("pathForm");
+        getParameterSet = binder.virtual("getParameterSet", OBJECT_UNARY);
+        getLastUpdatedParameterSet = binder.virtual("getLastUpdatedParameterSet", OBJECT_UNARY);
+        getAllDrawables = binder.virtual("getAllDrawables", OBJECT_UNARY);
+        getSource = binder.virtual("getSource", OBJECT_UNARY);
+        getParameters = binder.virtual("getParameters", OBJECT_UNARY);
+        getUpdateVersion = binder.virtual("getUpdateVersion", INT_UNARY);
+        paramValue = binder.virtual("paramValue", FLOAT_UNARY);
+        paramId = binder.virtual("paramId", OBJECT_UNARY);
+        getLastModifiedTime = binder.virtual("getLastModifiedTime", LONG_UNARY);
+        getDoc = binder.virtual("getDoc", OBJECT_UNARY);
+        getDevelopSetting = binder.virtual("getDevelopSetting", OBJECT_UNARY);
+        getAppearanceSetting = binder.virtual("getAppearanceSetting", OBJECT_UNARY);
+        getCurrentEditMode = binder.virtual("getCurrentEditMode", OBJECT_UNARY);
+        isEditModeEditing = binder.virtual("isEditModeEditing", BOOLEAN_UNARY);
+        isRandomPose = binder.virtual("isRandomPose", BOOLEAN_UNARY);
         isExternalApp = target.hasExternalApp()
-                ? handles.get(dep(MV, "isExternalAppAnimation"))
+                ? binder.virtual("isExternalApp", BOOLEAN_UNARY)
                 : MethodHandles.dropArguments(MethodHandles.constant(boolean.class, false), 0, Object.class);
-        isRecording = handles.get(dep(MV, "isRecording"));
-        getCurrentViewMode = handles.get(dep(MV, "getCurrentViewMode"));
-        developH = handles.get(dep(target.developSetting(), OptimizationModelHostNames.DEVELOP_H));
-        developK = handles.get(dep(target.developSetting(), OptimizationModelHostNames.DEVELOP_K));
-        appearanceD = handles.get(dep(target.appearanceSetting(), OptimizationModelHostNames.APPEARANCE_D));
-        getDraw = handles.get(dep(AS, "getDraw"));
-        optimizeArtMesh = handles.get(dep(DS, "getOptimizeArtMesh"));
-        optimizeDeformer = handles.get(dep(DS, "getOptimizeDeformer"));
-        optimizeDrawOrder = handles.get(dep(DS, "getOptimizeDrawOrder"));
-        optimizeHierarchy = handles.get(dep(DS, "getOptimizeHierarchy"));
-        getGui = target.appearanceAuxSettings() ? handles.get(dep(AS, "getGui")) : null;
-        getWarning = target.appearanceAuxSettings() ? handles.get(dep(GS, "getWarning")) : null;
-        maskWarning = target.appearanceAuxSettings() ? handles.get(dep(WARN, "isVisibleMaskWarning")) : null;
-        blendWarning = target.appearanceAuxSettings() ? handles.get(dep(WARN, "isBlendModeAppearanceWarning")) : null;
-        getCanvas = target.appearanceAuxSettings() ? handles.get(dep(AS, "getCanvas")) : null;
-        hideSelected = target.appearanceAuxSettings() ? handles.get(dep(CS, "getHideSelectedState")) : null;
-        getDeveloper = handles.get(dep(AS, "getDeveloper"));
-        highLightDeformerChild = handles.get(dep(DEVSET, "getHighLightDeformerChild"));
-        formAnimationGate = handles.get(dep(FT, OptimizationModelHostNames.FORM_ANIMATION_GATE));
-        isModelEditing = handles.get(dep(MS, "isModelEditing"));
-        ucA = handles.get(dep(target.updateContext(), OptimizationModelHostNames.UC_A));
-        ucB = handles.get(dep(target.updateContext(), OptimizationModelHostNames.UC_B));
-        ucC = handles.get(dep(target.updateContext(), OptimizationModelHostNames.UC_C));
-        ucD = handles.get(dep(target.updateContext(), OptimizationModelHostNames.UC_D));
-        ucE = handles.get(dep(target.updateContext(), OptimizationModelHostNames.UC_E));
-        ucF = handles.get(dep(target.updateContext(), OptimizationModelHostNames.UC_F));
-        ucG = handles.get(dep(target.updateContext(), OptimizationModelHostNames.UC_G));
-        ucH = handles.get(dep(target.updateContext(), OptimizationModelHostNames.UC_H));
-        ucSelection = handles.get(dep(target.updateContext(), OptimizationModelHostNames.UC_SELECTION));
-        ucAliasStack = target.extendedUpdateContext()
-                ? handles.get(dep(target.updateContext(), OptimizationModelHostNames.UC_ALIAS_STACK))
-                : null;
-        ucRenderHash = target.extendedUpdateContext()
-                ? handles.get(dep(target.updateContext(), OptimizationModelHostNames.UC_RENDER_HASH))
-                : null;
-        ucRenderCodes = target.extendedUpdateContext()
-                ? handles.get(dep(target.updateContext(), OptimizationModelHostNames.UC_RENDER_CODES))
-                : null;
-        getDeformedForm = handles.get(dep(DR, "getDeformedForm"));
-        getDrawOrder = handles.get(dep(DR, "getDrawOrder"));
+        isRecording = binder.virtual("isRecording", BOOLEAN_UNARY);
+        getCurrentViewMode = binder.virtual("getCurrentViewMode", OBJECT_UNARY);
+        developH = binder.virtual("developH", BOOLEAN_UNARY);
+        developK = binder.virtual("developK", BOOLEAN_UNARY);
+        appearanceD = binder.virtual("appearanceD", FLOAT_UNARY);
+        getDraw = binder.virtual("getDraw", OBJECT_UNARY);
+        optimizeArtMesh = binder.virtual("optimizeArtMesh", BOOLEAN_UNARY);
+        optimizeDeformer = binder.virtual("optimizeDeformer", BOOLEAN_UNARY);
+        optimizeDrawOrder = binder.virtual("optimizeDrawOrder", BOOLEAN_UNARY);
+        optimizeHierarchy = binder.virtual("optimizeHierarchy", BOOLEAN_UNARY);
+        getGui = target.appearanceAuxSettings() ? binder.virtual("getGui", OBJECT_UNARY) : null;
+        getWarning = target.appearanceAuxSettings() ? binder.virtual("getWarning", OBJECT_UNARY) : null;
+        maskWarning = target.appearanceAuxSettings() ? binder.virtual("maskWarning", BOOLEAN_UNARY) : null;
+        blendWarning = target.appearanceAuxSettings() ? binder.virtual("blendWarning", BOOLEAN_UNARY) : null;
+        getCanvas = target.appearanceAuxSettings() ? binder.virtual("getCanvas", OBJECT_UNARY) : null;
+        hideSelected = target.appearanceAuxSettings() ? binder.virtual("hideSelected", BOOLEAN_UNARY) : null;
+        getDeveloper = binder.virtual("getDeveloper", OBJECT_UNARY);
+        highLightDeformerChild = binder.virtual("highLightDeformerChild", BOOLEAN_UNARY);
+        formAnimationGate = binder.virtual("formAnimationGate", BOOLEAN_BINARY);
+        isModelEditing = binder.virtual("isModelEditing", BOOLEAN_UNARY);
+        ucA = binder.virtual("ucA", BOOLEAN_UNARY);
+        ucB = binder.virtual("ucB", BOOLEAN_UNARY);
+        ucC = binder.virtual("ucC", FLOAT_UNARY);
+        ucD = binder.virtual("ucD", BOOLEAN_UNARY);
+        ucE = binder.virtual("ucE", BOOLEAN_UNARY);
+        ucF = binder.virtual("ucF", BOOLEAN_UNARY);
+        ucG = binder.virtual("ucG", OBJECT_UNARY);
+        ucH = binder.virtual("ucH", OBJECT_UNARY);
+        ucSelection = binder.virtual("ucSelection", OBJECT_UNARY);
+        ucAliasStack = target.extendedUpdateContext() ? binder.virtual("ucAliasStack", OBJECT_UNARY) : null;
+        ucRenderHash = target.extendedUpdateContext() ? binder.virtual("ucRenderHash", OBJECT_UNARY) : null;
+        ucRenderCodes = target.extendedUpdateContext() ? binder.virtual("ucRenderCodes", OBJECT_UNARY) : null;
+        getDeformedForm = binder.virtual("getDeformedForm", OBJECT_UNARY);
+        getDrawOrder = binder.virtual("getDrawOrder", INT_UNARY);
         formDigest = new DrawableFormDigest(
                 meshFormType,
                 pathFormType,
-                handles.get(dep(MF, "getPositions")),
-                handles.get(dep(PF, "getPositions")),
-                handles.get(dep(PP, "getCurvePointPosition")),
-                handles.get(dep(PP, "getWidth")),
-                handles.get(dep(PP, "getOpacity")),
-                handles.get(dep(SP, "getPoint")),
-                handles.get(dep(SP, "getStartVelocity")),
-                handles.get(dep(SP, "getEndVelocity")),
-                handles.get(dep(GV, "getX")),
-                handles.get(dep(GV, "getY")));
-        updaterA = handles.get(dep(target.owner().replace('/', '.'), OptimizationModelHostNames.UPDATER_A));
-        updaterB = handles.get(dep(target.owner().replace('/', '.'), OptimizationModelHostNames.UPDATER_B));
+                binder.virtual("meshPositions", OBJECT_UNARY),
+                binder.virtual("pathPositions", OBJECT_UNARY),
+                binder.virtual("curvePointPosition", OBJECT_UNARY),
+                binder.virtual("pathPointWidth", FLOAT_UNARY),
+                binder.virtual("pathPointOpacity", FLOAT_UNARY),
+                binder.virtual("splinePoint", OBJECT_UNARY),
+                binder.virtual("splineStartVelocity", OBJECT_UNARY),
+                binder.virtual("splineEndVelocity", OBJECT_UNARY),
+                binder.virtual("vectorX", FLOAT_UNARY),
+                binder.virtual("vectorY", FLOAT_UNARY));
+        updaterA = binder.virtual("updaterA", BOOLEAN_UNARY);
+        updaterB = binder.virtual("updaterB", BOOLEAN_UNARY);
         // Defer singleton initialization until a native frame so Cubism can select its user data directory first.
-        final HostHandleBinder singletons = HostHandleBinder.forLoader(SINGLETONS_TABLE, loader);
-        getAppSetting = singletons.getter("appSettingInstance", SINGLETON_GETTER);
-        getFormAnimation = singletons.getter("formAnimationInstance", SINGLETON_GETTER);
-    }
-
-    private static final String CM = "com.live2d.cubism.doc.model.CModel";
-    private static final String PS = "com.live2d.cubism.doc.model.param.CParameterSet";
-    private static final String CP = "com.live2d.cubism.doc.model.param.CParameter";
-    private static final String CX = "com.live2d.cubism.view.context.CEViewContext";
-    private static final String DS = "com.live2d.cubism.setting.AppSetting$DrawSetting";
-    private static final String GS = "com.live2d.cubism.setting.AppSetting$GuiSetting";
-    private static final String WARN = "com.live2d.cubism.setting.AppSetting$Warning";
-    private static final String CS = "com.live2d.cubism.setting.AppSetting$CanvasSetting";
-    private static final String DEVSET = "com.live2d.cubism.setting.AppSetting$DeveloperSetting";
-    private static final String MS = "com.live2d.cubism.doc.model.CModelSource";
-    private static final String DR = "com.live2d.cubism.doc.model.drawable.ACDrawable";
-    private static final String PP = "com.live2d.cubism.doc.model.drawable.artPath.CArtPathPoint";
-    private static final String SP = "com.live2d.graphics.splineCurve.CSplineCurvePoint";
-    private static final String GV = "com.live2d.graphics3d.type.GVector2";
-
-    private Dep dep(final String owner, final String name) {
-        for (final Dep d : target.dependencies()) {
-            if (d.owner().equals(owner) && d.name().equals(name)) return d;
-        }
-        throw new IllegalArgumentException("undeclared dependency " + owner + "." + name);
-    }
-
-    private static Map<Dep, MethodHandle> resolve(final ModelUpdateSkipTarget target, final ClassLoader loader)
-            throws ReflectiveOperationException {
-        final Map<Dep, MethodHandle> handles = new java.util.HashMap<>();
-        for (final Dep dep : target.dependencies()) {
-            final Class<?> owner = Class.forName(HostHandles.toBinaryName(dep.owner()), false, loader);
-            final Method method = findVerifiedMethod(owner, dep.name(), dep.descriptor());
-            handles.put(dep, HostHandles.virtual(method, invokedType(dep.descriptor(), loader)));
-        }
-        return Map.copyOf(handles);
-    }
-
-    private static Method findVerifiedMethod(final Class<?> owner, final String name, final String descriptor)
-            throws NoSuchMethodException {
-        final int arity = MethodType.fromMethodDescriptorString(descriptor, owner.getClassLoader())
-                .parameterCount();
-        for (final Method candidate : MethodHandleCache.declaredOverloads(owner, name, arity)) {
-            if (MethodType.methodType(candidate.getReturnType(), candidate.getParameterTypes())
-                    .descriptorString()
-                    .equals(descriptor)) {
-                return candidate;
-            }
-        }
-        for (final Method candidate : MethodHandleCache.overloads(owner, name, arity)) {
-            if (MethodType.methodType(candidate.getReturnType(), candidate.getParameterTypes())
-                    .descriptorString()
-                    .equals(descriptor)) {
-                return candidate;
-            }
-        }
-        throw new NoSuchMethodException(owner.getName() + "." + name + descriptor);
-    }
-
-    /**
-     * Erased {@code (Object receiver, Object...)} call shape of one reviewed dependency descriptor.
-     *
-     * <p>The reviewed table pins every host parameter type exactly, so the descriptor is the only
-     * acceptance rule; the bridge then calls each getter on one erased shape and keeps a primitive
-     * return primitive.</p>
-     */
-    private static MethodType invokedType(final String descriptor, final ClassLoader loader) {
-        final MethodType declared = MethodType.fromMethodDescriptorString(descriptor, loader);
-        final Class<?>[] erased = new Class<?>[declared.parameterCount() + 1];
-        Arrays.fill(erased, Object.class);
-        final Class<?> type = declared.returnType();
-        return MethodType.methodType(type.isPrimitive() ? type : Object.class, erased);
+        getAppSetting = binder.getter("appSettingInstance", SINGLETON_GETTER);
+        getFormAnimation = binder.getter("formAnimationInstance", SINGLETON_GETTER);
     }
 
     /**

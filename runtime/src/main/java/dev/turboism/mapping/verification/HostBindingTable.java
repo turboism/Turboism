@@ -270,23 +270,35 @@ public final class HostBindingTable {
         }
 
         /**
-         * Returns the resolved descriptor from the newest reviewed version in this table.
+         * Returns the single distinct JVM descriptor declared for {@code id} across all reviewed
+         * versions in this table.
+         *
+         * <p>Fails closed with an {@link IllegalStateException} if {@code id} is absent in every
+         * version or resolves to more than one distinct descriptor across versions (callers must
+         * use {@link #descriptor(String, String)} for version-varying descriptors).</p>
          *
          * @param id descriptor key declared in the table
-         * @return resolved JVM descriptor for the newest reviewed version declaring {@code id}
-         * @throws IllegalStateException if {@code id} is not declared in this table
+         * @return the unique resolved JVM descriptor for {@code id}
+         * @throws IllegalStateException if {@code id} is absent or multi-valued across versions
          */
         public String baselineDescriptor(final String id) {
             Objects.requireNonNull(id, "id");
-            String latest = null;
+            String unique = null;
             for (final Map<String, String> byId : descriptorsByVersion.values()) {
                 final String value = byId.get(id);
-                if (value != null) {
-                    latest = value;
+                if (value == null) {
+                    continue;
+                }
+                if (unique == null) {
+                    unique = value;
+                } else if (!unique.equals(value)) {
+                    throw new IllegalStateException(
+                            "host binding table '" + name + "' declares multiple descriptors for '" + id
+                                    + "'; use versioned descriptor(version, id) lookup");
                 }
             }
-            if (latest != null) {
-                return latest;
+            if (unique != null) {
+                return unique;
             }
             throw new IllegalStateException("host binding table '" + name + "' declares no descriptor '" + id + "'");
         }
@@ -639,6 +651,10 @@ public final class HostBindingTable {
                 anyOptionalOrAbsent = true;
             }
         }
+        if (distinct.isEmpty() && !defaultOptional) {
+            throw new IllegalStateException(
+                    "non-optional class '" + alias + "' resolved to zero versions in " + source);
+        }
         classCandidates.put(alias, List.copyOf(distinct));
         classOptional.put(alias, anyOptionalOrAbsent);
     }
@@ -669,6 +685,7 @@ public final class HostBindingTable {
         }
 
         final Map<String, Object> expandedOverrides = expandOverrides(overrides, reviewed, source, "descriptors." + id);
+        int resolvedCount = 0;
         for (final String version : supported) {
             if (!activeVersions.contains(version)) {
                 continue;
@@ -688,7 +705,11 @@ public final class HostBindingTable {
             }
             if (value != null) {
                 descriptorsByVersion.get(version).put(id, value);
+                resolvedCount++;
             }
+        }
+        if (resolvedCount == 0) {
+            throw new IllegalStateException("descriptor '" + id + "' resolved to zero versions in " + source);
         }
     }
 
@@ -801,6 +822,9 @@ public final class HostBindingTable {
             if (opt) {
                 anyOptionalOrAbsent = true;
             }
+        }
+        if (distinct.isEmpty() && !defaultOptional) {
+            throw new IllegalStateException("non-optional binding '" + id + "' resolved to zero versions in " + source);
         }
         bindingCandidates.put(id, List.copyOf(distinct));
         bindingOptional.put(id, anyOptionalOrAbsent);

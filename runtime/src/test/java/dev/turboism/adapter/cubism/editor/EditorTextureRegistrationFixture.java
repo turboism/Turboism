@@ -338,6 +338,8 @@ final class EditorTextureRegistrationFixture implements EditorAuthoringTransacti
                 "(" + type(ImageResource.class) + "Ljava/io/File;Ljava/lang/String;Ljava/lang/String;)V",
                 StaticSelector.ACCESS_PUBLIC));
         add.accept(method(M + "layered-image.children", LayeredImage.class, "children"));
+        add.accept(method(M + "layered-image.root-layer", LayeredImage.class, "getRootLayer"));
+        add.accept(method(M + "layer-group.add-child", LayerRoot.class, "addChild", Layer.class, int.class));
         add.accept(StaticSelector.classSelector(M + "layer-group.class", internal(LayerGroup.class)));
         add.accept(StaticSelector.classSelector(M + "layer-entry.class", internal(Layer.class)));
         add.accept(method(M + "layered-image.guid", LayeredImage.class, "guid"));

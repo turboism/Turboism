@@ -87,7 +87,14 @@ final class HostHandleBinderTest {
                 "labelField": {
                   "owner": "@class:host",
                   "kind": "field",
-                  "member": "label"
+                  "member": "label",
+                  "descriptor": "Ljava/lang/String;"
+                },
+                "mismatchedLabelField": {
+                  "owner": "@class:host",
+                  "kind": "field",
+                  "member": "label",
+                  "descriptor": "I"
                 },
                 "absentMethod": {
                   "owner": "@class:host",
@@ -183,6 +190,10 @@ final class HostHandleBinderTest {
                 HostHandles.HostMemberRefused.class,
                 () -> binder5203.virtual("add", MethodType.methodType(String.class, Object.class)));
         assertEquals(HostHandles.Refusal.SHAPE_MISMATCH, shapeMismatch.reason());
+
+        final HostHandles.HostMemberRefused fieldShapeMismatch =
+                assertThrows(HostHandles.HostMemberRefused.class, () -> binder5203.field("mismatchedLabelField"));
+        assertEquals(HostHandles.Refusal.SHAPE_MISMATCH, fieldShapeMismatch.reason());
 
         assertThrows(
                 IllegalStateException.class,

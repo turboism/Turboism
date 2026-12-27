@@ -68,12 +68,14 @@
     "panelTreeTable": {
       "owner": "@class:deformerPanel",
       "kind": "field",
-      "member": "b"
+      "member": "b",
+      "descriptor": "Lcom/live2d/ui/treeTable/CTreeTable;"
     },
     "panelHandler": {
       "owner": "@class:deformerPanel",
       "kind": "field",
-      "member": "c"
+      "member": "c",
+      "descriptor": "Lcom/live2d/cubism/view/palette/deformer/b;"
     },
     "panelInitFlag": {
       "owner": "@class:deformerPanel",
@@ -84,7 +86,8 @@
         "5.0.00..5.1.03": {
           "member": "s"
         }
-      }
+      },
+      "descriptor": "Z"
     },
     "packGetUpdateManager": {
       "owner": "@class:completePack",
@@ -101,7 +104,8 @@
     "repaintCanvasDefaultFlag": {
       "owner": "@class:repaintType",
       "kind": "field",
-      "member": "a"
+      "member": "a",
+      "descriptor": "Lcom/live2d/cubism/CEUpdateManager$b;"
     },
     "updateMgrSelectionGuids": {
       "owner": "@class:updateManager",

@@ -5,16 +5,13 @@ import dev.turboism.adapter.cubism.optimization.OptimizationProperties;
 import dev.turboism.adapter.cubism.optimization.uploadelision.SkippedFrameUploadTracker.ClearKind;
 import dev.turboism.adapter.cubism.optimization.uploadelision.SkippedFrameUploadTracker.Compare;
 import dev.turboism.adapter.cubism.optimization.uploadelision.SkippedFrameUploadTracker.Kind;
-import dev.turboism.core.reflect.HostHandles;
 import dev.turboism.core.reflect.HostSlotRegistry;
-import dev.turboism.core.reflect.ReflectAccess;
 import dev.turboism.core.reflect.ReflectCaches;
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.mapping.verification.HostHandleBinder;
 import java.lang.invoke.MethodHandle;
 import java.lang.invoke.MethodType;
 import java.lang.ref.WeakReference;
-import java.lang.reflect.Method;
 import java.nio.Buffer;
 import java.nio.IntBuffer;
 import java.util.Map;
@@ -35,7 +32,7 @@ import java.util.function.Supplier;
  * Turboism class is referenced by the rewritten wrappers. The predicate slot
  * receives {@code (wrapper, gl)}; the wrapper's name-holder, payload buffer and
  * the reviewed {@code shader/A.a(Buffer)J} size are resolved once through
- * {@link HostHandles} (the host JAR lives in the unnamed module, so it is open to that
+ * {@link HostHandleBinder} (the host JAR lives in the unnamed module, so it is open to that
  * lookup). Signature extraction failures are counted and fall back to the native upload —
  * see {@link SkippedFrameUploadTracker} for the elision rules.</p>
  */
@@ -90,16 +87,8 @@ public final class SkippedFrameUploadElisionBridge implements AutoCloseable {
                     final boolean isIndex = internalName.equals(SkippedFrameUploadElisionTarget.INDEX_OWNER);
                     final HostHandleBinder binder =
                             HostHandleBinder.forLoader("skipped-frame-upload", type.getClassLoader());
-                    MethodHandle handle = binder.optionalVirtual(
+                    final MethodHandle handle = binder.virtual(
                             type, isIndex ? "indexPayloadBuffer" : "floatPayloadBuffer", BUFFER_GET_TYPE);
-                    if (handle == null) {
-                        final Method method =
-                                ReflectAccess.publicMethod(type, SkippedFrameUploadElisionTarget.PAYLOAD_BUFFER_METHOD);
-                        if (!Buffer.class.isAssignableFrom(method.getReturnType())) {
-                            return null;
-                        }
-                        handle = HostHandles.virtual(method, BUFFER_GET_TYPE);
-                    }
                     return new WrapperMetadata(handle, isIndex ? Kind.INDEX : Kind.FLOAT);
                 } catch (Throwable failure) {
                     FatalErrors.rethrowIfFatal(failure);
@@ -167,7 +156,11 @@ public final class SkippedFrameUploadElisionBridge implements AutoCloseable {
             throws ReflectiveOperationException {
         final HostHandleBinder binder = HostHandleBinder.forLoader("skipped-frame-upload", loader);
         nameHandle = binder.virtual("bufferName", MethodType.methodType(IntBuffer.class, Object.class));
-        final Class<?> helper = Class.forName(sizeOwner.replace('/', '.'), false, loader);
+        final Class<?> helper = binder.loadClass("sizeHelper");
+        if (!helper.getName().replace('.', '/').equals(sizeOwner)) {
+            throw new ClassNotFoundException(
+                    "Declared sizeHelper " + helper.getName() + " does not match target " + sizeOwner);
+        }
         final Object singleton;
         try {
             singleton = binder.field(helper, "sizeHelperSingleton").get(null);

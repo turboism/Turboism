@@ -18,7 +18,8 @@
     "linearTypeField": {
       "owner": "@class:extInterpType",
       "member": "LINEAR",
-      "kind": "field"
+      "kind": "field",
+      "descriptor": "Lcom/live2d/cubism/doc/model/interpolator/extendedInterpolation/ExtendedInterpolationType;"
     },
     "deformerGuidCompanionGetter": {
       "owner": "@class:deformerGuid",

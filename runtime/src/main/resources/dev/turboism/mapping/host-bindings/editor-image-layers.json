@@ -1,0 +1,24 @@
+{
+  "format": "turboism.host-bindings/v1",
+  "schemaVersion": 1,
+  "supportedSince": "5.0.00",
+  "classes": {
+    "layeredImage": "com/live2d/cubism/doc/resources/CLayeredImage",
+    "layerGroup": "com/live2d/cubism/doc/resources/CLayerGroup",
+    "layerEntry": "com/live2d/cubism/doc/resources/ACLayerEntry"
+  },
+  "bindings": {
+    "getRootLayer": {
+      "owner": "@class:layeredImage",
+      "kind": "virtual",
+      "member": "getRootLayer",
+      "descriptor": "()Lcom/live2d/cubism/doc/resources/CLayerGroup;"
+    },
+    "addChild": {
+      "owner": "@class:layerGroup",
+      "kind": "virtual",
+      "member": "addChild",
+      "descriptor": "(Lcom/live2d/cubism/doc/resources/ACLayerEntry;I)V"
+    }
+  }
+}

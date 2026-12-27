@@ -61,7 +61,8 @@
     "partsTreeTable": {
       "owner": "@class:partsPanel",
       "kind": "field",
-      "member": "b"
+      "member": "b",
+      "descriptor": "Lcom/live2d/ui/treeTable/CTreeTable;"
     },
     "packGetUpdateManager": {
       "owner": "@class:completePack",
@@ -78,7 +79,8 @@
     "repaintCanvasPartsFlag": {
       "owner": "@class:repaintType",
       "kind": "field",
-      "member": "b"
+      "member": "b",
+      "descriptor": "Lcom/live2d/cubism/CEUpdateManager$b;"
     },
     "updateMgrSelectionGuids": {
       "owner": "@class:updateManager",

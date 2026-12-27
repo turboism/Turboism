@@ -492,6 +492,11 @@ final class CubismMirrorHostHandles {
         morphTargetBind5000 = binder.optionalVirtual(
                 "morphTargetBind5000",
                 MethodType.methodType(void.class, Object.class, Object.class, Float.class, Object.class));
+        if (morphTargetSetParamAndKey == null && morphTargetBind5000 == null) {
+            throw new NoSuchMethodException(
+                    "Neither morphTargetSetParamAndKey nor morphTargetBind5000 could be bound on "
+                            + morphTarget.getName());
+        }
 
         transformLocalToCanvas = binder.virtual(
                 "transformLocalToCanvas",

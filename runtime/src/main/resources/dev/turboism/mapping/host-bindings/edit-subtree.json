@@ -279,17 +279,40 @@
     "updaterField": {
       "owner": "@class:updater",
       "member": "a",
-      "kind": "field"
+      "kind": "field",
+      "descriptor": "Lcom/live2d/cubism/view/ay;",
+      "overrides": {
+        "5.0.00..5.0.02": {
+          "descriptor": "Lcom/live2d/cubism/view/aj;"
+        },
+        "5.0.03..5.0.05": {
+          "descriptor": "Lcom/live2d/cubism/view/ak;"
+        },
+        "5.0.06": {
+          "descriptor": "Lcom/live2d/cubism/view/al;"
+        },
+        "5.1.00..5.1.03": {
+          "descriptor": "Lcom/live2d/cubism/view/ao;"
+        },
+        "5.2.00..5.2.02": {
+          "descriptor": "Lcom/live2d/cubism/view/at;"
+        },
+        "5.2.03": {
+          "descriptor": "Lcom/live2d/cubism/view/au;"
+        }
+      }
     },
     "warpOField": {
       "owner": "@class:warpO",
       "member": "a",
-      "kind": "field"
+      "kind": "field",
+      "descriptor": "Lcom/live2d/cubism/doc/model/deformer/warp/o;"
     },
     "defGuidCompanionField": {
       "owner": "@class:deformerGuid",
       "member": "Companion",
-      "kind": "field"
+      "kind": "field",
+      "descriptor": "Lcom/live2d/type/CDeformerGuid$a;"
     },
     "emptyDeformerGuidGetter": {
       "owner": "@class:deformerGuidCompanion",
@@ -300,7 +323,8 @@
     "coordCompanionField": {
       "owner": "@class:coordType",
       "member": "Companion",
-      "kind": "field"
+      "kind": "field",
+      "descriptor": "Lcom/live2d/doc/CoordType$a;"
     },
     "canvasCoordTypeGetter": {
       "owner": "@class:coordTypeCompanion",
@@ -311,12 +335,14 @@
     "rotModeAutoField": {
       "owner": "@class:rotMode",
       "member": "a",
-      "kind": "field"
+      "kind": "field",
+      "descriptor": "Lcom/live2d/cubism/setting/AppSetting$RotationDeformer$Mode;"
     },
     "rotModeBoneField": {
       "owner": "@class:rotMode",
       "member": "b",
-      "kind": "field"
+      "kind": "field",
+      "descriptor": "Lcom/live2d/cubism/setting/AppSetting$RotationDeformer$Mode;"
     },
     "updaterUpdateAffectersSubset": {
       "owner": "@class:updater",
@@ -760,7 +786,13 @@
       "owner": "@class:utilB",
       "member": "a",
       "kind": "field",
-      "optional": true
+      "optional": true,
+      "descriptor": "Lcom/live2d/util/B;",
+      "overrides": {
+        "5.0.00..5.1.03": {
+          "descriptor": "Lcom/live2d/util/A;"
+        }
+      }
     },
     "utilBGetMousePos": {
       "owner": "@class:utilB",
@@ -787,7 +819,8 @@
       "owner": "@class:artMeshSetting",
       "member": "INSTANCE",
       "kind": "field",
-      "optional": true
+      "optional": true,
+      "descriptor": "Lcom/live2d/cubism/setting/AppSetting$ArtMesh;"
     },
     "artMeshSettingGetShowPoint": {
       "owner": "@class:artMeshSetting",
@@ -981,7 +1014,16 @@
       "owner": "@class:morphTarget",
       "member": "a",
       "kind": "field",
-      "optional": true
+      "optional": true,
+      "descriptor": "Lcom/live2d/cubism/doc/model/morphTarget/C;",
+      "overrides": {
+        "5.0.00..5.2.03": {
+          "descriptor": "Lcom/live2d/cubism/doc/model/morphTarget/x;"
+        },
+        "5.3.00..5.3.03": {
+          "descriptor": "Lcom/live2d/cubism/doc/model/morphTarget/y;"
+        }
+      }
     },
     "morphTargetApply": {
       "owner": "@class:morphTarget",
@@ -994,7 +1036,16 @@
       "owner": "@class:morphTargetEval",
       "member": "a",
       "kind": "field",
-      "optional": true
+      "optional": true,
+      "descriptor": "Lcom/live2d/cubism/doc/model/morphTarget/C$c;",
+      "overrides": {
+        "5.0.00..5.2.03": {
+          "descriptor": "Lcom/live2d/cubism/doc/model/morphTarget/x$c;"
+        },
+        "5.3.00..5.3.03": {
+          "descriptor": "Lcom/live2d/cubism/doc/model/morphTarget/y$c;"
+        }
+      }
     },
     "morphConstraintEval": {
       "owner": "@class:morphTargetEval",
@@ -1007,7 +1058,8 @@
       "owner": "@class:morphUtils",
       "member": "a",
       "kind": "field",
-      "optional": true
+      "optional": true,
+      "descriptor": "Lcom/live2d/cubism/doc/model/morphTarget/MorphTargetUtils;"
     },
     "morphTargetUseExtended": {
       "owner": "@class:morphUtils",
@@ -1020,7 +1072,8 @@
       "owner": "@class:keyFormMorph",
       "member": "Companion",
       "kind": "field",
-      "optional": true
+      "optional": true,
+      "descriptor": "Lcom/live2d/cubism/doc/model/morphTarget/KeyFormMorphTarget$a;"
     },
     "morphTargetResolveBaseForm": {
       "owner": "@class:keyFormMorphCompanion",
@@ -1075,7 +1128,8 @@
       "owner": "@class:copyMode",
       "member": "a",
       "kind": "field",
-      "optional": true
+      "optional": true,
+      "descriptor": "Lcom/live2d/core/a$c;"
     },
     "copyInfoCtor": {
       "owner": "@class:copyInfo",
@@ -1991,37 +2045,43 @@
       "owner": "@class:actionPackBase",
       "member": "E",
       "kind": "field",
-      "optional": true
+      "optional": true,
+      "descriptor": "Lkotlin/Lazy;"
     },
     "actionPackLazyGField": {
       "owner": "@class:actionPackBase",
       "member": "G",
       "kind": "field",
-      "optional": true
+      "optional": true,
+      "descriptor": "Lkotlin/Lazy;"
     },
     "actionPackLazyIField": {
       "owner": "@class:actionPackBase",
       "member": "I",
       "kind": "field",
-      "optional": true
+      "optional": true,
+      "descriptor": "Lkotlin/Lazy;"
     },
     "actionPackLazyQField": {
       "owner": "@class:actionPackBase",
       "member": "q",
       "kind": "field",
-      "optional": true
+      "optional": true,
+      "descriptor": "Lkotlin/Lazy;"
     },
     "actionPackLazyAField": {
       "owner": "@class:actionPackBase",
       "member": "A",
       "kind": "field",
-      "optional": true
+      "optional": true,
+      "descriptor": "Lkotlin/Lazy;"
     },
     "actionPackLazyBField": {
       "owner": "@class:actionPackBase",
       "member": "B",
       "kind": "field",
-      "optional": true
+      "optional": true,
+      "descriptor": "Lkotlin/Lazy;"
     },
     "overlayViewGetModelingView": {
       "owner": "@class:overlayView",
@@ -2088,7 +2148,8 @@
       "owner": "@class:sceneGraph",
       "member": "volatileEntities_willRender",
       "kind": "field",
-      "optional": true
+      "optional": true,
+      "descriptor": "Ljava/util/HashSet;"
     },
     "modelingViewGetRenderSystem": {
       "owner": "@class:modelingView",
@@ -2113,13 +2174,15 @@
       "owner": "@class:immediateDrawer",
       "member": "p",
       "kind": "field",
-      "optional": true
+      "optional": true,
+      "descriptor": "Ljava/util/List;"
     },
     "immediatePoolActiveMapField": {
       "owner": "@class:immediatePool",
       "member": "c",
       "kind": "field",
-      "optional": true
+      "optional": true,
+      "descriptor": "Ljava/util/HashMap;"
     },
     "immediateItemGetEntity": {
       "owner": "@class:immediateItem",

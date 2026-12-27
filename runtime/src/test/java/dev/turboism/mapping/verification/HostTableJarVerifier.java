@@ -1068,7 +1068,52 @@ final class HostTableJarVerifier {
     static VerificationResult verifyHostBindingTables(
             final Map<String, JarInventory> inventoriesByVersion, final List<Path> hostBindingTablePaths)
             throws IOException {
+        return verifyHostBindingTables(inventoriesByVersion, hostBindingTablePaths, null, null, List.of(), null);
+    }
+
+    /**
+     * Verifies all declarative {@code host-bindings/*.json} tables against all reviewed Cubism JAR
+     * inventories AND cross-checks them against {@code host-class-catalog.json}, canonical
+     * {@code target-classes/*.json} tables, and {@code scripts/verification-sources/host-table-member-bindings.json}
+     * (including catalog {@link ClassIdentityContract} enforcement and shared-table drift checks).
+     */
+    static VerificationResult verifyHostBindingTables(
+            final Map<String, JarInventory> inventoriesByVersion,
+            final List<Path> hostBindingTablePaths,
+            final Path catalogPath,
+            final Path hostSymbolsPath,
+            final List<Path> targetClassTablePaths,
+            final Path memberBindingsPath)
+            throws IOException {
         final Map<MissingKey, List<String>> missingByKey = new LinkedHashMap<>();
+        final JsonNode catalogSymbols =
+                catalogPath != null ? MAPPER.readTree(catalogPath.toFile()).path("symbols") : null;
+        final JsonNode sidecarRoot = memberBindingsPath != null ? MAPPER.readTree(memberBindingsPath.toFile()) : null;
+        final JsonNode sidecarTables = sidecarRoot != null ? sidecarRoot.path("tables") : null;
+        final JsonNode sidecarCatalog = sidecarRoot != null ? sidecarRoot.path("catalog") : null;
+        final JsonNode hostSymbolsRoot = hostSymbolsPath != null ? MAPPER.readTree(hostSymbolsPath.toFile()) : null;
+        final Map<String, Path> targetTablesByName = indexByFileName(targetClassTablePaths);
+
+        // Build per-version reverse lookup from resolved catalog class -> catalog identity contract spec.
+        final Map<String, Map<String, JsonNode>> catalogContractsByVersionAndClass = new HashMap<>();
+        if (catalogSymbols != null && sidecarCatalog != null && sidecarCatalog.isObject()) {
+            for (final String version : inventoriesByVersion.keySet()) {
+                final Map<String, JsonNode> byClass = new HashMap<>();
+                final Iterator<Map.Entry<String, JsonNode>> it = sidecarCatalog.fields();
+                while (it.hasNext()) {
+                    final Map.Entry<String, JsonNode> entry = it.next();
+                    final JsonNode symNode = catalogSymbols.get(entry.getKey());
+                    if (symNode != null) {
+                        final String resolved = resolveCatalogSymbolForVersion(symNode, version);
+                        if (resolved != null && !resolved.isBlank()) {
+                            byClass.put(resolved, entry.getValue());
+                        }
+                    }
+                }
+                catalogContractsByVersionAndClass.put(version, byClass);
+            }
+        }
+
         int tablesChecked = 0;
         for (final Path tablePath : hostBindingTablePaths) {
             final String tableName = tablePath.getFileName().toString();
@@ -1078,12 +1123,20 @@ final class HostTableJarVerifier {
             final HostBindingTable.Table table = HostBindingTable.parseForTest(baseName, Files.readString(tablePath));
             tablesChecked++;
 
+            final Path sharedTargetTable = targetTablesByName.get(tableName);
+            final JsonNode sharedTargetRoot =
+                    sharedTargetTable != null ? MAPPER.readTree(sharedTargetTable.toFile()) : null;
+            final JsonNode sharedSidecarTable =
+                    sidecarTables != null && sidecarTables.isObject() ? sidecarTables.get(tableName) : null;
+
             for (final String version : table.supportedVersions()) {
                 final JarInventory inventory = inventoriesByVersion.get(version);
                 if (inventory == null) {
                     continue;
                 }
                 final Set<String> jarClasses = inventory.classes();
+                final Map<String, JsonNode> versionCatalogContracts =
+                        catalogContractsByVersionAndClass.getOrDefault(version, Map.of());
 
                 for (final Map.Entry<String, HostBindingTable.ClassSpec> entry :
                         table.classesForVersion(version).entrySet()) {
@@ -1094,6 +1147,18 @@ final class HostTableJarVerifier {
                     if (!jarClasses.contains(spec.internalName())) {
                         recordMissing(
                                 missingByKey, tableName, "classes." + entry.getKey(), spec.internalName(), version);
+                    } else {
+                        final JsonNode contractSpec = versionCatalogContracts.get(spec.internalName());
+                        if (contractSpec != null) {
+                            verifyClassIdentityContract(
+                                    tableName,
+                                    "classes." + entry.getKey(),
+                                    spec.internalName(),
+                                    resolveClassIdentityContract(contractSpec, version),
+                                    inventory,
+                                    missingByKey,
+                                    version);
+                        }
                     }
                 }
 
@@ -1113,6 +1178,15 @@ final class HostTableJarVerifier {
                     final HostBindingTable.BindingSpec spec = entry.getValue();
                     if (spec.external()) {
                         continue;
+                    }
+                    if (spec.kind() == HostBindingTable.MemberKind.FIELD
+                            && (spec.descriptor() == null || spec.descriptor().isBlank())) {
+                        recordMissing(
+                                missingByKey,
+                                tableName,
+                                "bindings." + id,
+                                spec.owner() + "." + spec.member() + " <missing field descriptor>",
+                                version);
                     }
                     if (spec.descriptor() != null) {
                         for (final String referenced : extractReferencedHostClasses(spec.descriptor())) {
@@ -1147,6 +1221,18 @@ final class HostTableJarVerifier {
                         recordMissing(missingByKey, tableName, "bindings." + id, detail, version);
                     }
                 }
+
+                if (sharedTargetRoot != null && sharedSidecarTable != null && sharedSidecarTable.isObject()) {
+                    crossCheckSharedTableDrift(
+                            tableName,
+                            table,
+                            version,
+                            sharedTargetRoot,
+                            sharedSidecarTable,
+                            hostSymbolsRoot,
+                            catalogSymbols,
+                            missingByKey);
+                }
             }
         }
 
@@ -1163,19 +1249,78 @@ final class HostTableJarVerifier {
     /** Offline schema and version-resolution validation for all declarative {@code host-bindings/*.json} tables. */
     static VerificationResult verifyHostBindingTablesOffline(
             final Collection<String> versions, final List<Path> hostBindingTablePaths) throws IOException {
+        return verifyHostBindingTablesOffline(versions, hostBindingTablePaths, null, null, List.of(), null);
+    }
+
+    /**
+     * Offline schema, exact-field-descriptor, and canonical sidecar cross-check validation for all
+     * declarative {@code host-bindings/*.json} tables without requiring local Cubism JARs.
+     */
+    static VerificationResult verifyHostBindingTablesOffline(
+            final Collection<String> versions,
+            final List<Path> hostBindingTablePaths,
+            final Path catalogPath,
+            final Path hostSymbolsPath,
+            final List<Path> targetClassTablePaths,
+            final Path memberBindingsPath)
+            throws IOException {
         final Map<MissingKey, List<String>> missingByKey = new LinkedHashMap<>();
+        final JsonNode catalogSymbols =
+                catalogPath != null ? MAPPER.readTree(catalogPath.toFile()).path("symbols") : null;
+        final JsonNode sidecarRoot = memberBindingsPath != null ? MAPPER.readTree(memberBindingsPath.toFile()) : null;
+        final JsonNode sidecarTables = sidecarRoot != null ? sidecarRoot.path("tables") : null;
+        final JsonNode hostSymbolsRoot = hostSymbolsPath != null ? MAPPER.readTree(hostSymbolsPath.toFile()) : null;
+        final Map<String, Path> targetTablesByName = indexByFileName(targetClassTablePaths);
+
         int tablesChecked = 0;
         for (final Path tablePath : hostBindingTablePaths) {
             final String tableName = tablePath.getFileName().toString();
             final String baseName = tableName.endsWith(".json")
                     ? tableName.substring(0, tableName.length() - ".json".length())
                     : tableName;
+            final HostBindingTable.Table table;
             try {
-                HostBindingTable.parseForTest(baseName, Files.readString(tablePath));
+                table = HostBindingTable.parseForTest(baseName, Files.readString(tablePath));
             } catch (final RuntimeException failure) {
                 recordMissing(missingByKey, tableName, "schema", failure.getMessage(), "<schema>");
+                tablesChecked++;
+                continue;
             }
             tablesChecked++;
+
+            final Path sharedTargetTable = targetTablesByName.get(tableName);
+            final JsonNode sharedTargetRoot =
+                    sharedTargetTable != null ? MAPPER.readTree(sharedTargetTable.toFile()) : null;
+            final JsonNode sharedSidecarTable =
+                    sidecarTables != null && sidecarTables.isObject() ? sidecarTables.get(tableName) : null;
+
+            for (final String version : table.supportedVersions()) {
+                for (final Map.Entry<String, HostBindingTable.BindingSpec> entry :
+                        table.bindingsForVersion(version).entrySet()) {
+                    final HostBindingTable.BindingSpec spec = entry.getValue();
+                    if (!spec.external()
+                            && spec.kind() == HostBindingTable.MemberKind.FIELD
+                            && (spec.descriptor() == null || spec.descriptor().isBlank())) {
+                        recordMissing(
+                                missingByKey,
+                                tableName,
+                                "bindings." + entry.getKey(),
+                                spec.owner() + "." + spec.member() + " <missing field descriptor>",
+                                version);
+                    }
+                }
+                if (sharedTargetRoot != null && sharedSidecarTable != null && sharedSidecarTable.isObject()) {
+                    crossCheckSharedTableDrift(
+                            tableName,
+                            table,
+                            version,
+                            sharedTargetRoot,
+                            sharedSidecarTable,
+                            hostSymbolsRoot,
+                            catalogSymbols,
+                            missingByKey);
+                }
+            }
         }
         final List<MissingEntry> missingEntries = new ArrayList<>(missingByKey.size());
         for (final Map.Entry<MissingKey, List<String>> entry : missingByKey.entrySet()) {
@@ -1185,6 +1330,125 @@ final class HostTableJarVerifier {
         }
         return new VerificationResult(
                 versions.size(), tablesChecked, 0, List.copyOf(missingEntries), Set.of(), List.of());
+    }
+
+    private static Map<String, Path> indexByFileName(final List<Path> paths) {
+        if (paths == null || paths.isEmpty()) {
+            return Map.of();
+        }
+        final Map<String, Path> byName = new HashMap<>(paths.size());
+        for (final Path path : paths) {
+            byName.put(path.getFileName().toString(), path);
+        }
+        return byName;
+    }
+
+    private static String resolveCatalogSymbolForVersion(final JsonNode symNode, final String version) {
+        if (symNode.isTextual()) {
+            return symNode.asText();
+        }
+        if (!symNode.isObject()) {
+            return null;
+        }
+        String resolved = symNode.has("default") && symNode.get("default").isTextual()
+                ? symNode.get("default").asText()
+                : null;
+        final JsonNode overrides = symNode.get("overrides");
+        if (overrides != null && overrides.isObject()) {
+            final Iterator<Map.Entry<String, JsonNode>> it = overrides.fields();
+            while (it.hasNext()) {
+                final Map.Entry<String, JsonNode> entry = it.next();
+                if (matchesVersionSpec(version, entry.getKey())) {
+                    resolved =
+                            entry.getValue().isNull() ? null : entry.getValue().asText(null);
+                }
+            }
+        }
+        return resolved;
+    }
+
+    private static void crossCheckSharedTableDrift(
+            final String tableName,
+            final HostBindingTable.Table bindingTable,
+            final String version,
+            final JsonNode targetTableRoot,
+            final JsonNode sidecarTable,
+            final JsonNode hostSymbolsRoot,
+            final JsonNode catalogSymbols,
+            final Map<MissingKey, List<String>> missingByKey) {
+        final Map<String, String> resolvedValues = resolveValues(targetTableRoot.get("values"), version);
+        if (resolvedValues.isEmpty()) {
+            return;
+        }
+        final Map<String, String> resolvedHostSymbols =
+                hostSymbolsRoot != null ? resolveValues(hostSymbolsRoot.get("values"), version) : Map.of();
+
+        for (final Map.Entry<String, HostBindingTable.BindingSpec> entry :
+                bindingTable.bindingsForVersion(version).entrySet()) {
+            final String bindingId = entry.getKey();
+            final HostBindingTable.BindingSpec spec = entry.getValue();
+            final String matchedKey = findMatchingSidecarKey(bindingId, sidecarTable);
+            if (matchedKey == null) {
+                continue;
+            }
+            final String sidecarMember = resolvedValues.get(matchedKey);
+            if (sidecarMember == null) {
+                continue;
+            }
+            final ResolvedSidecarBinding sidecarBinding = resolveSidecarBinding(sidecarTable.get(matchedKey), version);
+            if (sidecarBinding == null || !SIDECAR_KIND_MEMBER.equals(sidecarBinding.kind())) {
+                continue;
+            }
+            final Set<String> sidecarOwners = new LinkedHashSet<>();
+            for (final String rawOwner : sidecarBinding.owners()) {
+                final String owner =
+                        resolveSidecarOwner(rawOwner, resolvedValues, resolvedHostSymbols, catalogSymbols, version);
+                if (owner != null && !owner.isBlank()) {
+                    sidecarOwners.add(owner);
+                }
+            }
+            final String sidecarDescriptor = resolveSidecarDescriptor(sidecarBinding.descriptor(), resolvedValues);
+            final boolean ownerMatch = sidecarOwners.contains(spec.owner());
+            final boolean memberMatch = sidecarMember.equals(spec.member());
+            final boolean descriptorMatch = sidecarDescriptor == null
+                    || spec.descriptor() == null
+                    || sidecarDescriptor.equals(spec.descriptor());
+            if (!ownerMatch || !memberMatch || !descriptorMatch) {
+                recordMissing(
+                        missingByKey,
+                        tableName,
+                        "bindings." + bindingId,
+                        "<drift vs target-classes/"
+                                + tableName
+                                + " sidecar '"
+                                + matchedKey
+                                + "': host-binding="
+                                + spec.owner()
+                                + "."
+                                + spec.member()
+                                + (spec.descriptor() != null ? spec.descriptor() : "")
+                                + " vs sidecar="
+                                + sidecarOwners
+                                + "."
+                                + sidecarMember
+                                + (sidecarDescriptor != null ? sidecarDescriptor : "")
+                                + ">",
+                        version);
+            }
+        }
+    }
+
+    private static String findMatchingSidecarKey(final String bindingId, final JsonNode sidecarTable) {
+        if (sidecarTable.has(bindingId)) {
+            return bindingId;
+        }
+        for (final String suffix : List.of("Method", "Member", "Field")) {
+            final String candidate = bindingId + suffix;
+            if (sidecarTable.has(candidate)) {
+                return candidate;
+            }
+        }
+        return null;
     }
 
     /**

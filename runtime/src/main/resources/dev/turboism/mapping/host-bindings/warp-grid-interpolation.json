@@ -14,7 +14,8 @@
     "utilsSingletonField": {
       "owner": "@class:utils",
       "member": "a",
-      "kind": "field"
+      "kind": "field",
+      "descriptor": "Lcom/live2d/cubism/doc/model/deformer/warp/o;"
     },
     "utilsTransform": {
       "owner": "@class:utils",

@@ -81,7 +81,13 @@ final class HostTableSidecarBindingsOfflineTest {
         }
         assertFalse(bindingTables.isEmpty(), "Expected host-bindings JSON tables under " + hostBindingsDir);
         final HostTableJarVerifier.VerificationResult bindingsResult =
-                HostTableJarVerifier.verifyHostBindingTablesOffline(reviewedVersions, bindingTables);
+                HostTableJarVerifier.verifyHostBindingTablesOffline(
+                        reviewedVersions,
+                        bindingTables,
+                        catalogPath,
+                        hostSymbolsPath,
+                        targetClassTables,
+                        memberBindingsPath);
         assertTrue(bindingsResult.isSuccess(), bindingsResult.formatFailureSummary());
     }
 

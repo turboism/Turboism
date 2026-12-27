@@ -2,7 +2,6 @@ package dev.turboism.adapter.cubism.optimization.extendedinterpolation;
 
 import dev.turboism.core.reflect.HostHandles;
 import dev.turboism.core.reflect.HostSlotRegistry;
-import dev.turboism.core.reflect.ReflectAccess;
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.mapping.verification.HostHandleBinder;
 import java.lang.invoke.MethodHandle;
@@ -153,7 +152,6 @@ public final class ExtendedInterpolationSetupBridge implements AutoCloseable {
         extensionType = binder.loadClass("extension");
         controllableSourceType = binder.loadClass("controllableSource");
         final Class<?> modelSourceType = binder.loadClass("modelSource");
-        final Class<?> guidType = binder.loadClass("guid");
         formType = binder.loadClass("form");
         final Class<?> gridType = binder.loadClass("keyformGrid");
         final Class<?> bindingType = binder.loadClass("keyformBinding");
@@ -166,148 +164,52 @@ public final class ExtendedInterpolationSetupBridge implements AutoCloseable {
         deformerGuidRootAccessor =
                 binder.virtual("deformerGuidRootAccessor", MethodType.methodType(Object.class, Object.class));
 
-        updateInterpolatedForms = bindOrReflect(
-                binder,
+        updateInterpolatedForms = binder.virtual(
                 extensionType,
                 "updateInterpolatedForms",
-                "updateInterpolatedForms",
-                MethodType.methodType(boolean.class, Object.class, boolean.class),
-                boolean.class);
-        isExtendedInterpolationEnabled = bindOrReflect(
-                binder,
-                extensionType,
-                "isExtendedInterpolationEnabled",
-                "isExtendedInterpolationEnabled",
-                MethodType.methodType(boolean.class, Object.class));
-        getOwner = bindOrReflect(
-                binder, extensionType, "getOwner", "getOwner", MethodType.methodType(Object.class, Object.class));
-        getExtendedKeyformGridSource = bindOrReflect(
-                binder,
-                extensionType,
-                "getExtendedKeyformGridSource",
-                "getExtendedKeyformGridSource",
-                MethodType.methodType(Object.class, Object.class));
-        getNormalExtendedKeyforms = bindOrReflect(
-                binder,
-                extensionType,
-                "getNormalExtendedKeyforms",
-                "getNormalExtendedKeyforms",
-                MethodType.methodType(List.class, Object.class));
-        getMorphTargetExtendedKeyforms = bindOrReflect(
-                binder,
-                extensionType,
-                "getMorphTargetExtendedKeyforms",
-                "getMorphTargetExtendedKeyforms",
-                MethodType.methodType(List.class, Object.class));
-        getExtendedKeyformMorphTargetSet = bindOrReflect(
-                binder,
-                extensionType,
-                "getExtendedKeyformMorphTargetSet",
-                "getExtendedKeyformMorphTargetSet",
-                MethodType.methodType(Object.class, Object.class));
-        getOwnerKeyformGridSource = bindOrReflect(
-                binder,
-                controllableSourceType,
-                "getOwnerKeyformGridSource",
-                "getKeyformGridSource",
-                MethodType.methodType(Object.class, Object.class));
-        getOwnerParentGuid = bindOrReflect(
-                binder,
-                controllableSourceType,
-                "getOwnerParentGuid",
-                "getParentGuid",
-                MethodType.methodType(Object.class, Object.class));
-        getTargetDeformerGuid = bindOrReflect(
-                binder,
-                controllableSourceType,
-                "getTargetDeformerGuid",
-                "getTargetDeformerGuid",
-                MethodType.methodType(Object.class, Object.class));
-        getModelSource = bindOrReflect(
-                binder,
-                controllableSourceType,
-                "getModelSource",
-                "getModelSource",
-                MethodType.methodType(Object.class, Object.class));
-        getKeyforms = bindOrReflect(
-                binder,
-                controllableSourceType,
-                "getKeyforms",
-                "getKeyforms",
-                MethodType.methodType(List.class, Object.class));
-        getModelObject = bindOrReflect(
-                binder,
+                MethodType.methodType(boolean.class, Object.class, boolean.class));
+        isExtendedInterpolationEnabled = binder.virtual(
+                extensionType, "isExtendedInterpolationEnabled", MethodType.methodType(boolean.class, Object.class));
+        getOwner = binder.virtual(extensionType, "getOwner", MethodType.methodType(Object.class, Object.class));
+        getExtendedKeyformGridSource = binder.virtual(
+                extensionType, "getExtendedKeyformGridSource", MethodType.methodType(Object.class, Object.class));
+        getNormalExtendedKeyforms = binder.virtual(
+                extensionType, "getNormalExtendedKeyforms", MethodType.methodType(List.class, Object.class));
+        getMorphTargetExtendedKeyforms = binder.virtual(
+                extensionType, "getMorphTargetExtendedKeyforms", MethodType.methodType(List.class, Object.class));
+        getExtendedKeyformMorphTargetSet = binder.virtual(
+                extensionType, "getExtendedKeyformMorphTargetSet", MethodType.methodType(Object.class, Object.class));
+        getOwnerKeyformGridSource = binder.virtual(
+                controllableSourceType, "getOwnerKeyformGridSource", MethodType.methodType(Object.class, Object.class));
+        getOwnerParentGuid = binder.virtual(
+                controllableSourceType, "getOwnerParentGuid", MethodType.methodType(Object.class, Object.class));
+        getTargetDeformerGuid = binder.virtual(
+                controllableSourceType, "getTargetDeformerGuid", MethodType.methodType(Object.class, Object.class));
+        getModelSource = binder.virtual(
+                controllableSourceType, "getModelSource", MethodType.methodType(Object.class, Object.class));
+        getKeyforms =
+                binder.virtual(controllableSourceType, "getKeyforms", MethodType.methodType(List.class, Object.class));
+        getModelObject = binder.virtual(
                 modelSourceType,
                 "getModelObject",
-                "getObject",
-                MethodType.methodType(Object.class, Object.class, Object.class, boolean.class),
-                guidType,
-                boolean.class);
-        getFormEditVersion = bindOrReflect(
-                binder,
-                formType,
-                "getFormEditVersion",
-                "getEditVersion",
-                MethodType.methodType(int.class, Object.class));
-        getKeyformBindings = bindOrReflect(
-                binder,
-                gridType,
-                "getKeyformBindings",
-                "getKeyformBindings",
-                MethodType.methodType(List.class, Object.class));
-        getParameterGuid = bindOrReflect(
-                binder,
-                bindingType,
-                "getParameterGuid",
-                "getParameterGuid",
-                MethodType.methodType(Object.class, Object.class));
-        getExtendedInterpolationType = bindOrReflect(
-                binder,
-                bindingType,
-                "getExtendedInterpolationType",
-                "getExtendedInterpolationType",
-                MethodType.methodType(Object.class, Object.class));
-        getExtendedInterpolationScale = bindOrReflect(
-                binder,
-                bindingType,
-                "getExtendedInterpolationScale",
-                "getExtendedInterpolationScale",
-                MethodType.methodType(float.class, Object.class));
-        getInsertPointCount = bindOrReflect(
-                binder,
-                bindingType,
-                "getInsertPointCount",
-                "getInsertPointCount",
-                MethodType.methodType(int.class, Object.class));
-        getBindingKeys = bindOrReflect(
-                binder, bindingType, "getBindingKeys", "getKeys", MethodType.methodType(List.class, Object.class));
-        morphIsEnabled = bindOrReflect(
-                binder,
-                morphSetType,
-                "morphIsEnabled",
-                "isExtendedInterpolationEnabled",
-                MethodType.methodType(boolean.class, Object.class));
-        morphNeedsSetup = bindOrReflect(
-                binder,
-                morphSetType,
-                "morphNeedsSetup",
-                "isNeedSetupFormStructure",
-                MethodType.methodType(boolean.class, Object.class));
-    }
-
-    private static MethodHandle bindOrReflect(
-            final HostHandleBinder binder,
-            final Class<?> owner,
-            final String bindingId,
-            final String fallbackName,
-            final MethodType shape,
-            final Class<?>... parameterTypes)
-            throws ReflectiveOperationException {
-        final MethodHandle bound = binder.optionalVirtual(owner, bindingId, shape);
-        if (bound != null) {
-            return bound;
-        }
-        return HostHandles.virtual(ReflectAccess.publicMethod(owner, fallbackName, parameterTypes), shape);
+                MethodType.methodType(Object.class, Object.class, Object.class, boolean.class));
+        getFormEditVersion =
+                binder.virtual(formType, "getFormEditVersion", MethodType.methodType(int.class, Object.class));
+        getKeyformBindings =
+                binder.virtual(gridType, "getKeyformBindings", MethodType.methodType(List.class, Object.class));
+        getParameterGuid =
+                binder.virtual(bindingType, "getParameterGuid", MethodType.methodType(Object.class, Object.class));
+        getExtendedInterpolationType = binder.virtual(
+                bindingType, "getExtendedInterpolationType", MethodType.methodType(Object.class, Object.class));
+        getExtendedInterpolationScale = binder.virtual(
+                bindingType, "getExtendedInterpolationScale", MethodType.methodType(float.class, Object.class));
+        getInsertPointCount =
+                binder.virtual(bindingType, "getInsertPointCount", MethodType.methodType(int.class, Object.class));
+        getBindingKeys = binder.virtual(bindingType, "getBindingKeys", MethodType.methodType(List.class, Object.class));
+        morphIsEnabled =
+                binder.virtual(morphSetType, "morphIsEnabled", MethodType.methodType(boolean.class, Object.class));
+        morphNeedsSetup =
+                binder.virtual(morphSetType, "morphNeedsSetup", MethodType.methodType(boolean.class, Object.class));
     }
 
     /** {@return whether the feature is requested for this launch; enabled by default} */

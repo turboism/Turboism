@@ -4,546 +4,682 @@
   "catalog": {
     "core.a": {
       "expectedSuperName": "java/lang/Object",
-      "requiredMembers": [ {
-        "memberKind": "method",
-        "name": "finalize",
-        "descriptor": "()V"
-      } ]
+      "requiredMembers": [
+        {
+          "memberKind": "method",
+          "name": "finalize",
+          "descriptor": "()V"
+        }
+      ]
     },
     "core.a.c": {
       "expectedSuperName": "java/lang/Enum",
-      "requiredMembers": [ {
-        "memberKind": "method",
-        "name": "valueOf",
-        "descriptor": "(Ljava/lang/String;)Lcom/live2d/core/a$c;"
-      } ]
+      "requiredMembers": [
+        {
+          "memberKind": "method",
+          "name": "valueOf",
+          "descriptor": "(Ljava/lang/String;)Lcom/live2d/core/a$c;"
+        }
+      ]
     },
     "core.id.Id": {
       "expectedSuperName": "java/lang/Object",
-      "requiredMembers": [ {
-        "memberKind": "method",
-        "name": "deserialize",
-        "descriptor": "(Lorg/jdom/Element;Lcom/live2d/serialize/XmlReader;)V"
-      } ]
+      "requiredMembers": [
+        {
+          "memberKind": "method",
+          "name": "deserialize",
+          "descriptor": "(Lorg/jdom/Element;Lcom/live2d/serialize/XmlReader;)V"
+        }
+      ]
     },
     "cubism.appCtrlImpl.a": {
       "expectedSuperName": "java/lang/Object",
-      "requiredMembers": [ {
-        "memberKind": "method",
-        "name": "A",
-        "descriptor": "()V"
-      } ]
+      "requiredMembers": [
+        {
+          "memberKind": "method",
+          "name": "A",
+          "descriptor": "()V"
+        }
+      ]
     },
     "cubism.doc.animation.formAnimation.t": {
       "expectedSuperName": "java/lang/Object",
-      "requiredMembers": [ {
-        "memberKind": "method",
-        "name": "a",
-        "descriptor": "(III)I"
-      } ]
+      "requiredMembers": [
+        {
+          "memberKind": "method",
+          "name": "a",
+          "descriptor": "(III)I"
+        }
+      ]
     },
     "cubism.doc.animation.movie.core.a": {
       "expectedSuperName": "java/lang/Object",
-      "requiredMembers": [ {
-        "memberKind": "method",
-        "name": "toString",
-        "descriptor": "()Ljava/lang/String;"
-      } ]
+      "requiredMembers": [
+        {
+          "memberKind": "method",
+          "name": "toString",
+          "descriptor": "()Ljava/lang/String;"
+        }
+      ]
     },
     "cubism.doc.animation.movie.track.context": {
       "expectedSuperName": "java/lang/Object",
-      "requiredMembers": [ {
-        "memberKind": "method",
-        "name": "a",
-        "descriptor": "()Z"
-      } ]
+      "requiredMembers": [
+        {
+          "memberKind": "method",
+          "name": "a",
+          "descriptor": "()Z"
+        }
+      ]
     },
     "cubism.doc.gameData.physics.CPhysicsController.a": {
       "expectedSuperName": "java/lang/Object",
-      "requiredMembers": [ {
-        "memberKind": "method",
-        "name": "a",
-        "descriptor": "()Ljava/lang/String;"
-      } ]
+      "requiredMembers": [
+        {
+          "memberKind": "method",
+          "name": "a",
+          "descriptor": "()Ljava/lang/String;"
+        }
+      ]
     },
     "cubism.doc.gameData.physics.angleInterpolation": {
       "expectedSuperName": "java/lang/Object",
-      "requiredMembers": [ {
-        "memberKind": "method",
-        "name": "a",
-        "descriptor": "()Lcom/live2d/graphics3d/type/GVector2;"
-      } ]
+      "requiredMembers": [
+        {
+          "memberKind": "method",
+          "name": "a",
+          "descriptor": "()Lcom/live2d/graphics3d/type/GVector2;"
+        }
+      ]
     },
     "cubism.doc.model.deformer.rotation.CRotationDeformer.a": {
       "expectedSuperName": "java/lang/Object",
-      "requiredMembers": [ {
-        "memberKind": "method",
-        "name": "a",
-        "descriptor": "(Lcom/live2d/doc/selection/d;[F[F[F)V"
-      } ]
+      "requiredMembers": [
+        {
+          "memberKind": "method",
+          "name": "a",
+          "descriptor": "(Lcom/live2d/doc/selection/d;[F[F[F)V"
+        }
+      ]
     },
     "cubism.doc.model.exporter.b": {
       "expectedSuperName": "java/lang/Object",
-      "requiredMembers": [ {
-        "memberKind": "method",
-        "name": "a",
-        "descriptor": "()Lcom/live2d/cubism/doc/model/exporter/CModelExportSettingDialogData;"
-      } ]
+      "requiredMembers": [
+        {
+          "memberKind": "method",
+          "name": "a",
+          "descriptor": "()Lcom/live2d/cubism/doc/model/exporter/CModelExportSettingDialogData;"
+        }
+      ]
     },
     "cubism.doc.model.exporter.e": {
       "expectedSuperName": "java/lang/Object",
-      "requiredMembers": [ {
-        "memberKind": "method",
-        "name": "a",
-        "descriptor": "()V"
-      } ]
+      "requiredMembers": [
+        {
+          "memberKind": "method",
+          "name": "a",
+          "descriptor": "()V"
+        }
+      ]
     },
     "cubism.doc.model.extension.warpHelperD": {
       "expectedSuperName": "java/lang/Object",
-      "requiredMembers": [ {
-        "memberKind": "method",
-        "name": "a",
-        "descriptor": "()V"
-      } ]
+      "requiredMembers": [
+        {
+          "memberKind": "method",
+          "name": "a",
+          "descriptor": "()V"
+        }
+      ]
     },
     "cubism.doc.model.extension.warpHelperF": {
       "expectedSuperName": "java/lang/Object",
-      "requiredMembers": [ {
-        "memberKind": "method",
-        "name": "a",
-        "descriptor": "()Lcom/live2d/graphics3d/type/GVector2;"
-      } ]
+      "requiredMembers": [
+        {
+          "memberKind": "method",
+          "name": "a",
+          "descriptor": "()Lcom/live2d/graphics3d/type/GVector2;"
+        }
+      ]
     },
     "cubism.doc.model.updateContext": {
       "expectedSuperName": "java/lang/Object",
-      "requiredMembers": [ {
-        "memberKind": "method",
-        "name": "a",
-        "descriptor": "()Z"
-      } ]
+      "requiredMembers": [
+        {
+          "memberKind": "method",
+          "name": "a",
+          "descriptor": "()Z"
+        }
+      ]
     },
     "cubism.doc.modeling.ui.viewer.c": {
       "expectedSuperName": "com/live2d/cubism/view/palette/timeline/insidePanel/attribute/a/r",
-      "requiredConstructors": [ "()V" ]
+      "requiredConstructors": [
+        "()V"
+      ]
     },
     "cubism.doc.modeling.ui.viewerForOriginalWorkflow.b.a": {
       "expectedSuperName": "java/lang/Object",
-      "requiredMembers": [ {
-        "memberKind": "method",
-        "name": "a",
-        "descriptor": "(Ljava/lang/String;)V"
-      } ]
+      "requiredMembers": [
+        {
+          "memberKind": "method",
+          "name": "a",
+          "descriptor": "(Ljava/lang/String;)V"
+        }
+      ]
     },
     "cubism.doc.webSocket.server": {
       "expectedSuperName": "java/lang/Object",
-      "requiredMembers": [ {
-        "memberKind": "method",
-        "name": "a",
-        "descriptor": "()I"
-      } ]
+      "requiredMembers": [
+        {
+          "memberKind": "method",
+          "name": "a",
+          "descriptor": "()I"
+        }
+      ]
     },
     "cubism.partPackageConstants": {
       "expectedSuperName": "java/lang/Object",
-      "requiredMembers": [ {
-        "memberKind": "method",
-        "name": "a",
-        "descriptor": "()Ljava/lang/String;"
-      } ]
+      "requiredMembers": [
+        {
+          "memberKind": "method",
+          "name": "a",
+          "descriptor": "()Ljava/lang/String;"
+        }
+      ]
     },
     "cubism.view.context.J": {
       "expectedSuperName": "kotlin/jvm/internal/Lambda",
-      "requiredMembers": [ {
-        "memberKind": "method",
-        "name": "invoke",
-        "descriptor": "(Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;"
-      } ],
+      "requiredMembers": [
+        {
+          "memberKind": "method",
+          "name": "invoke",
+          "descriptor": "(Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;"
+        }
+      ],
       "overrides": {
         "5.0.00..5.0.06": {
           "expectedSuperName": "java/lang/Object",
-          "requiredMembers": [ {
-            "memberKind": "method",
-            "name": "A",
-            "descriptor": "()V"
-          } ]
+          "requiredMembers": [
+            {
+              "memberKind": "method",
+              "name": "A",
+              "descriptor": "()V"
+            }
+          ]
         }
       }
     },
     "cubism.view.context.action.action_meshEditor.d": {
       "expectedSuperName": "java/lang/Object",
-      "requiredMembers": [ {
-        "memberKind": "method",
-        "name": "a",
-        "descriptor": "()Ljava/util/List;"
-      } ]
+      "requiredMembers": [
+        {
+          "memberKind": "method",
+          "name": "a",
+          "descriptor": "()Ljava/util/List;"
+        }
+      ]
     },
     "cubism.view.context.action.action_meshEditor.d.f": {
       "expectedSuperName": "com/live2d/cubism/view/context/actionManager/a",
-      "requiredMembers": [ {
-        "memberKind": "method",
-        "name": "a",
-        "descriptor": "(Lcom/live2d/cubism/view/context/actionManager/N;)Lcom/live2d/b/a/a;"
-      } ]
+      "requiredMembers": [
+        {
+          "memberKind": "method",
+          "name": "a",
+          "descriptor": "(Lcom/live2d/cubism/view/context/actionManager/N;)Lcom/live2d/b/a/a;"
+        }
+      ]
     },
     "cubism.view.context.action.action_meshEditor.d.g": {
       "expectedSuperName": "com/live2d/cubism/view/context/actionManager/a",
-      "requiredMembers": [ {
-        "memberKind": "method",
-        "name": "a",
-        "descriptor": "(Lcom/live2d/cubism/view/context/actionManager/N;)Lcom/live2d/b/a/a;"
-      } ]
+      "requiredMembers": [
+        {
+          "memberKind": "method",
+          "name": "a",
+          "descriptor": "(Lcom/live2d/cubism/view/context/actionManager/N;)Lcom/live2d/b/a/a;"
+        }
+      ]
     },
     "cubism.view.context.action.p.b": {
       "expectedSuperName": "com/live2d/cubism/view/context/actionManager/a",
-      "requiredMembers": [ {
-        "memberKind": "method",
-        "name": "a",
-        "descriptor": "(Lcom/live2d/cubism/view/context/actionManager/N;)Lcom/live2d/b/a/a;"
-      } ]
+      "requiredMembers": [
+        {
+          "memberKind": "method",
+          "name": "a",
+          "descriptor": "(Lcom/live2d/cubism/view/context/actionManager/N;)Lcom/live2d/b/a/a;"
+        }
+      ]
     },
     "cubism.view.context.actionManager.N": {
       "expectedSuperName": "java/lang/Object",
-      "requiredMembers": [ {
-        "memberKind": "method",
-        "name": "toString",
-        "descriptor": "()Ljava/lang/String;"
-      } ]
+      "requiredMembers": [
+        {
+          "memberKind": "method",
+          "name": "toString",
+          "descriptor": "()Ljava/lang/String;"
+        }
+      ]
     },
     "cubism.view.context.canvasController": {
       "expectedSuperName": "java/lang/Object",
-      "requiredMembers": [ {
-        "memberKind": "method",
-        "name": "A",
-        "descriptor": "()V"
-      } ]
+      "requiredMembers": [
+        {
+          "memberKind": "method",
+          "name": "A",
+          "descriptor": "()V"
+        }
+      ]
     },
     "cubism.view.context.canvasControllerHelper": {
       "expectedSuperName": "java/lang/Object",
-      "requiredMembers": [ {
-        "memberKind": "method",
-        "name": "a",
-        "descriptor": "(Lcom/live2d/cubism/doc/model/deformer/ACDeformer;Lcom/live2d/graphics3d/sceneGraph/GSceneGraph;ZZLcom/live2d/cubism/setting/AppSetting$RotationDeformer$Mode;Lcom/live2d/cubism/view/context/actionManager/aG;Lkotlin/jvm/functions/Function1;)V"
-      } ]
+      "requiredMembers": [
+        {
+          "memberKind": "method",
+          "name": "a",
+          "descriptor": "(Lcom/live2d/cubism/doc/model/deformer/ACDeformer;Lcom/live2d/graphics3d/sceneGraph/GSceneGraph;ZZLcom/live2d/cubism/setting/AppSetting$RotationDeformer$Mode;Lcom/live2d/cubism/view/context/actionManager/aG;Lkotlin/jvm/functions/Function1;)V"
+        }
+      ]
     },
     "cubism.view.context.canvasDrawInnerA": {
       "expectedSuperName": "java/lang/Object",
-      "requiredMembers": [ {
-        "memberKind": "method",
-        "name": "a",
-        "descriptor": "()Z"
-      } ]
+      "requiredMembers": [
+        {
+          "memberKind": "method",
+          "name": "a",
+          "descriptor": "()Z"
+        }
+      ]
     },
     "cubism.view.gl.SGFramework.g": {
       "expectedSuperName": "java/lang/Object",
-      "requiredMembers": [ {
-        "memberKind": "method",
-        "name": "dispose3d",
-        "descriptor": "(Lcom/live2d/graphics3d/a;)V"
-      } ]
+      "requiredMembers": [
+        {
+          "memberKind": "method",
+          "name": "dispose3d",
+          "descriptor": "(Lcom/live2d/graphics3d/a;)V"
+        }
+      ]
     },
     "cubism.view.palette.deformer.b": {
       "expectedSuperName": "java/awt/event/MouseAdapter",
-      "requiredMembers": [ {
-        "memberKind": "method",
-        "name": "mouseClicked",
-        "descriptor": "(Ljava/awt/event/MouseEvent;)V"
-      } ]
+      "requiredMembers": [
+        {
+          "memberKind": "method",
+          "name": "mouseClicked",
+          "descriptor": "(Ljava/awt/event/MouseEvent;)V"
+        }
+      ]
     },
     "cubism.view.palette.inspector.d": {
       "expectedSuperName": "java/lang/Object",
-      "requiredMembers": [ {
-        "memberKind": "method",
-        "name": "a",
-        "descriptor": "()Lcom/live2d/cubism/pack/CECompletePack;"
-      } ]
+      "requiredMembers": [
+        {
+          "memberKind": "method",
+          "name": "a",
+          "descriptor": "()Lcom/live2d/cubism/pack/CECompletePack;"
+        }
+      ]
     },
     "cubism.view.palette.parameter.rowRepaintOwner": {
       "expectedSuperName": "java/lang/Object",
-      "requiredMembers": [ {
-        "memberKind": "method",
-        "name": "A",
-        "descriptor": "()V"
-      } ]
+      "requiredMembers": [
+        {
+          "memberKind": "method",
+          "name": "A",
+          "descriptor": "()V"
+        }
+      ]
     },
     "cubism.view.palette.parts.b": {
       "expectedSuperName": "java/lang/Object",
-      "requiredMembers": [ {
-        "memberKind": "method",
-        "name": "E",
-        "descriptor": "()V"
-      } ]
+      "requiredMembers": [
+        {
+          "memberKind": "method",
+          "name": "E",
+          "descriptor": "()V"
+        }
+      ]
     },
     "cubism.view.palette.parts.contextMenuOwner": {
       "expectedSuperName": "java/awt/event/MouseAdapter",
-      "requiredMembers": [ {
-        "memberKind": "method",
-        "name": "mouseClicked",
-        "descriptor": "(Ljava/awt/event/MouseEvent;)V"
-      } ]
+      "requiredMembers": [
+        {
+          "memberKind": "method",
+          "name": "mouseClicked",
+          "descriptor": "(Ljava/awt/event/MouseEvent;)V"
+        }
+      ]
     },
     "cubism.view.palette.scene.m": {
       "expectedSuperName": "java/awt/event/MouseAdapter",
-      "requiredMembers": [ {
-        "memberKind": "method",
-        "name": "mousePressed",
-        "descriptor": "(Ljava/awt/event/MouseEvent;)V"
-      } ]
+      "requiredMembers": [
+        {
+          "memberKind": "method",
+          "name": "mousePressed",
+          "descriptor": "(Ljava/awt/event/MouseEvent;)V"
+        }
+      ]
     },
     "cubism.view.palette.timeline.insidePanel.graphEditor.GraphEditor.e": {
       "expectedSuperName": "java/lang/Object",
-      "requiredMembers": [ {
-        "memberKind": "method",
-        "name": "a",
-        "descriptor": "()Z"
-      } ]
+      "requiredMembers": [
+        {
+          "memberKind": "method",
+          "name": "a",
+          "descriptor": "()Z"
+        }
+      ]
     },
     "cubism.view.palette.timeline.insidePanel.graphEditor.GraphEditor.m": {
       "expectedSuperName": "java/lang/Object",
-      "requiredMembers": [ {
-        "memberKind": "field",
-        "name": "a",
-        "descriptor": "[I"
-      } ]
+      "requiredMembers": [
+        {
+          "memberKind": "field",
+          "name": "a",
+          "descriptor": "[I"
+        }
+      ]
     },
     "cubism.view.palette.timeline.utils": {
       "expectedSuperName": "java/lang/Object",
-      "requiredMembers": [ {
-        "memberKind": "method",
-        "name": "A",
-        "descriptor": "()Lcom/live2d/ui/CWidget;"
-      } ]
+      "requiredMembers": [
+        {
+          "memberKind": "method",
+          "name": "A",
+          "descriptor": "()Lcom/live2d/ui/CWidget;"
+        }
+      ]
     },
     "cubism.view.updater": {
       "expectedSuperName": "java/lang/Object",
-      "requiredMembers": [ {
-        "memberKind": "method",
-        "name": "a",
-        "descriptor": "()Z"
-      } ]
+      "requiredMembers": [
+        {
+          "memberKind": "method",
+          "name": "a",
+          "descriptor": "()Z"
+        }
+      ]
     },
     "doc.selection.d": {
       "expectedSuperName": "java/lang/Object",
-      "requiredMembers": [ {
-        "memberKind": "method",
-        "name": "transform",
-        "descriptor": "(Lcom/live2d/graphics3d/type/GVector2;Lcom/live2d/graphics3d/type/GVector2;I)Lcom/live2d/graphics3d/type/GVector2;"
-      } ]
+      "requiredMembers": [
+        {
+          "memberKind": "method",
+          "name": "transform",
+          "descriptor": "(Lcom/live2d/graphics3d/type/GVector2;Lcom/live2d/graphics3d/type/GVector2;I)Lcom/live2d/graphics3d/type/GVector2;"
+        }
+      ]
     },
     "graphics.CImageResource.a": {
       "expectedSuperName": "java/lang/Object",
-      "requiredMembers": [ {
-        "memberKind": "method",
-        "name": "a",
-        "descriptor": "()Ljava/lang/String;"
-      } ]
+      "requiredMembers": [
+        {
+          "memberKind": "method",
+          "name": "a",
+          "descriptor": "()Ljava/lang/String;"
+        }
+      ]
     },
     "graphics.psd.blend.ACBlend.a": {
       "expectedSuperName": "java/lang/Object",
-      "requiredMembers": [ {
-        "memberKind": "method",
-        "name": "a",
-        "descriptor": "()Ljava/util/HashMap;"
-      } ]
+      "requiredMembers": [
+        {
+          "memberKind": "method",
+          "name": "a",
+          "descriptor": "()Ljava/util/HashMap;"
+        }
+      ]
     },
     "graphics3d.a": {
       "expectedSuperName": "java/lang/Object",
-      "requiredMembers": [ {
-        "memberKind": "method",
-        "name": "a",
-        "descriptor": "()Lcom/jogamp/opengl/GL3;"
-      } ]
+      "requiredMembers": [
+        {
+          "memberKind": "method",
+          "name": "a",
+          "descriptor": "()Lcom/jogamp/opengl/GL3;"
+        }
+      ]
     },
     "graphics3d.a.d": {
       "expectedSuperName": "java/lang/Object",
-      "requiredMembers": [ {
-        "memberKind": "method",
-        "name": "a",
-        "descriptor": "()Lcom/live2d/graphics3d/entity/GEntity;"
-      } ]
+      "requiredMembers": [
+        {
+          "memberKind": "method",
+          "name": "a",
+          "descriptor": "()Lcom/live2d/graphics3d/entity/GEntity;"
+        }
+      ]
     },
     "graphics3d.editableMesh.triangulation.l": {
       "expectedSuperName": "java/lang/Object",
-      "requiredMembers": [ {
-        "memberKind": "method",
-        "name": "equals",
-        "descriptor": "(Ljava/lang/Object;)Z"
-      } ]
+      "requiredMembers": [
+        {
+          "memberKind": "method",
+          "name": "equals",
+          "descriptor": "(Ljava/lang/Object;)Z"
+        }
+      ]
     },
     "graphics3d.mesh.a": {
       "expectedSuperName": "java/lang/Object",
-      "requiredMembers": [ {
-        "memberKind": "method",
-        "name": "contains",
-        "descriptor": "(Lcom/live2d/graphics3d/type/GVector2;[I)Z"
-      } ]
+      "requiredMembers": [
+        {
+          "memberKind": "method",
+          "name": "contains",
+          "descriptor": "(Lcom/live2d/graphics3d/type/GVector2;[I)Z"
+        }
+      ]
     },
     "graphics3d.mesh.a.a": {
       "expectedSuperName": "java/lang/Object",
-      "requiredMembers": [ {
-        "memberKind": "method",
-        "name": "a",
-        "descriptor": "()Z"
-      } ]
+      "requiredMembers": [
+        {
+          "memberKind": "method",
+          "name": "a",
+          "descriptor": "()Z"
+        }
+      ]
     },
     "graphics3d.mesh.a.b": {
       "expectedSuperName": "com/live2d/graphics3d/mesh/a/a",
-      "requiredMembers": [ {
-        "memberKind": "method",
-        "name": "a",
-        "descriptor": "(Lcom/jogamp/opengl/GL2ES2;I)V"
-      } ]
+      "requiredMembers": [
+        {
+          "memberKind": "method",
+          "name": "a",
+          "descriptor": "(Lcom/jogamp/opengl/GL2ES2;I)V"
+        }
+      ]
     },
     "graphics3d.mesh.a.c": {
       "expectedSuperName": "com/live2d/graphics3d/mesh/a/a",
-      "requiredMembers": [ {
-        "memberKind": "method",
-        "name": "a",
-        "descriptor": "(Lcom/jogamp/opengl/GL2ES2;I)V"
-      } ]
+      "requiredMembers": [
+        {
+          "memberKind": "method",
+          "name": "a",
+          "descriptor": "(Lcom/jogamp/opengl/GL2ES2;I)V"
+        }
+      ]
     },
     "graphics3d.rendering.a": {
       "expectedSuperName": "java/lang/Object",
-      "requiredMembers": [ {
-        "memberKind": "method",
-        "name": "a",
-        "descriptor": "()Lcom/jogamp/opengl/GL;"
-      } ],
+      "requiredMembers": [
+        {
+          "memberKind": "method",
+          "name": "a",
+          "descriptor": "()Lcom/jogamp/opengl/GL;"
+        }
+      ],
       "overrides": {
         "5.0.00..5.2.03": {
-          "requiredMembers": [ {
-            "memberKind": "method",
-            "name": "a",
-            "descriptor": "(I)I"
-          } ]
+          "requiredMembers": [
+            {
+              "memberKind": "method",
+              "name": "a",
+              "descriptor": "(I)I"
+            }
+          ]
         }
       }
     },
     "graphics3d.rendering.b": {
       "expectedSuperName": "java/lang/Object",
-      "requiredMembers": [ {
-        "memberKind": "method",
-        "name": "a",
-        "descriptor": "(Lcom/live2d/graphics3d/a;)V"
-      } ]
+      "requiredMembers": [
+        {
+          "memberKind": "method",
+          "name": "a",
+          "descriptor": "(Lcom/live2d/graphics3d/a;)V"
+        }
+      ]
     },
     "graphics3d.rendering.clipMaskCache": {
       "expectedSuperName": "java/lang/Object",
-      "requiredMembers": [ {
-        "memberKind": "method",
-        "name": "a",
-        "descriptor": "(I)I"
-      } ]
+      "requiredMembers": [
+        {
+          "memberKind": "method",
+          "name": "a",
+          "descriptor": "(I)I"
+        }
+      ]
     },
     "graphics3d.rendering.renderSystem": {
       "expectedSuperName": "java/lang/Object",
-      "requiredMembers": [ {
-        "memberKind": "method",
-        "name": "a",
-        "descriptor": "()Lcom/live2d/graphics3d/entity/GEntity;"
-      } ]
+      "requiredMembers": [
+        {
+          "memberKind": "method",
+          "name": "a",
+          "descriptor": "()Lcom/live2d/graphics3d/entity/GEntity;"
+        }
+      ]
     },
     "graphics3d.shader.errorOwner": {
       "expectedSuperName": "java/lang/Object",
-      "requiredMembers": [ {
-        "memberKind": "method",
-        "name": "a",
-        "descriptor": "()Lcom/jogamp/opengl/GLProfile;"
-      } ]
+      "requiredMembers": [
+        {
+          "memberKind": "method",
+          "name": "a",
+          "descriptor": "()Lcom/jogamp/opengl/GLProfile;"
+        }
+      ]
     },
     "graphics3d.type.a": {
       "expectedSuperName": "java/lang/Object",
-      "requiredMembers": [ {
-        "memberKind": "method",
-        "name": "a",
-        "descriptor": "(Lcom/live2d/graphics3d/type/GMatrix44;Lcom/live2d/graphics3d/type/GMatrix44;)Lcom/live2d/graphics3d/type/GMatrix44;"
-      } ]
+      "requiredMembers": [
+        {
+          "memberKind": "method",
+          "name": "a",
+          "descriptor": "(Lcom/live2d/graphics3d/type/GMatrix44;Lcom/live2d/graphics3d/type/GMatrix44;)Lcom/live2d/graphics3d/type/GMatrix44;"
+        }
+      ]
     },
     "graphics3d.type.f": {
       "expectedSuperName": "java/lang/Object",
-      "requiredMembers": [ {
-        "memberKind": "method",
-        "name": "a",
-        "descriptor": "(Ljava/awt/geom/Point2D;)Lcom/live2d/graphics3d/type/GVector2;"
-      } ]
+      "requiredMembers": [
+        {
+          "memberKind": "method",
+          "name": "a",
+          "descriptor": "(Ljava/awt/geom/Point2D;)Lcom/live2d/graphics3d/type/GVector2;"
+        }
+      ]
     },
     "graphics3d.view.glWrapper.GLJPanelWrapper.c": {
       "expectedSuperName": "java/lang/Object",
-      "requiredMembers": [ {
-        "memberKind": "method",
-        "name": "display",
-        "descriptor": "(Lcom/jogamp/opengl/GLAutoDrawable;)V"
-      } ]
+      "requiredMembers": [
+        {
+          "memberKind": "method",
+          "name": "display",
+          "descriptor": "(Lcom/jogamp/opengl/GLAutoDrawable;)V"
+        }
+      ]
     },
     "graphics3d.view.glWrapper.a": {
       "expectedSuperName": "java/lang/Object",
-      "requiredMembers": [ {
-        "memberKind": "method",
-        "name": "addGLCallback",
-        "descriptor": "(Lcom/live2d/graphics3d/view/glWrapper/b;)V"
-      } ]
+      "requiredMembers": [
+        {
+          "memberKind": "method",
+          "name": "addGLCallback",
+          "descriptor": "(Lcom/live2d/graphics3d/view/glWrapper/b;)V"
+        }
+      ]
     },
     "graphics3d.view.glWrapper.a.b": {
       "expectedSuperName": "java/lang/Object",
-      "requiredMembers": [ {
-        "memberKind": "method",
-        "name": "display",
-        "descriptor": "(Lcom/jogamp/opengl/GLAutoDrawable;)V"
-      } ]
+      "requiredMembers": [
+        {
+          "memberKind": "method",
+          "name": "display",
+          "descriptor": "(Lcom/jogamp/opengl/GLAutoDrawable;)V"
+        }
+      ]
     },
     "serialize.impl.G": {
       "expectedSuperName": "com/live2d/serialize/impl/SimpleSerializer$a",
-      "requiredMembers": [ {
-        "memberKind": "method",
-        "name": "createElement",
-        "descriptor": "(Ljava/lang/String;Ljava/lang/Object;Lcom/live2d/serialize/XmlWriter;)Lorg/jdom/Element;"
-      } ]
+      "requiredMembers": [
+        {
+          "memberKind": "method",
+          "name": "createElement",
+          "descriptor": "(Ljava/lang/String;Ljava/lang/Object;Lcom/live2d/serialize/XmlWriter;)Lorg/jdom/Element;"
+        }
+      ]
     },
     "serialize.impl.H": {
       "expectedSuperName": "com/live2d/serialize/impl/SimpleSerializer$a",
-      "requiredMembers": [ {
-        "memberKind": "method",
-        "name": "createElement",
-        "descriptor": "(Ljava/lang/String;Ljava/lang/Object;Lcom/live2d/serialize/XmlWriter;)Lorg/jdom/Element;"
-      } ]
+      "requiredMembers": [
+        {
+          "memberKind": "method",
+          "name": "createElement",
+          "descriptor": "(Ljava/lang/String;Ljava/lang/Object;Lcom/live2d/serialize/XmlWriter;)Lorg/jdom/Element;"
+        }
+      ]
     },
     "ui.m": {
       "expectedSuperName": "java/lang/Object",
-      "requiredMembers": [ {
-        "memberKind": "method",
-        "name": "a",
-        "descriptor": "()Lcom/live2d/ui/a;"
-      } ]
+      "requiredMembers": [
+        {
+          "memberKind": "method",
+          "name": "a",
+          "descriptor": "()Lcom/live2d/ui/a;"
+        }
+      ]
     },
     "ui.m.b": {
       "expectedSuperName": "java/lang/Object",
-      "requiredMembers": [ {
-        "memberKind": "method",
-        "name": "mouseClicked",
-        "descriptor": "(Ljava/awt/event/MouseEvent;)V"
-      } ]
+      "requiredMembers": [
+        {
+          "memberKind": "method",
+          "name": "mouseClicked",
+          "descriptor": "(Ljava/awt/event/MouseEvent;)V"
+        }
+      ]
     },
     "ui.menu.k": {
       "expectedSuperName": "java/lang/Object",
-      "requiredMembers": [ {
-        "memberKind": "method",
-        "name": "a",
-        "descriptor": "()Lcom/live2d/ui/swingImpl/v;"
-      } ]
+      "requiredMembers": [
+        {
+          "memberKind": "method",
+          "name": "a",
+          "descriptor": "()Lcom/live2d/ui/swingImpl/v;"
+        }
+      ]
     },
     "ui.window.exportDialog": {
       "expectedSuperName": "com/live2d/ui/a",
-      "requiredMembers": [ {
-        "memberKind": "method",
-        "name": "autoSize",
-        "descriptor": "(Ljava/lang/String;II)V"
-      } ]
+      "requiredMembers": [
+        {
+          "memberKind": "method",
+          "name": "autoSize",
+          "descriptor": "(Ljava/lang/String;II)V"
+        }
+      ]
     },
     "ui.window.y": {
       "expectedSuperName": "com/live2d/ui/window/V",
-      "requiredMembers": [ {
-        "memberKind": "method",
-        "name": "e",
-        "descriptor": "()Ljavax/swing/JDialog;"
-      } ],
+      "requiredMembers": [
+        {
+          "memberKind": "method",
+          "name": "e",
+          "descriptor": "()Ljavax/swing/JDialog;"
+        }
+      ],
       "overrides": {
         "5.0.00..5.0.02": {
           "expectedSuperName": "com/live2d/ui/window/Y"
@@ -555,27 +691,33 @@
     },
     "util.a.a": {
       "expectedSuperName": "java/lang/Object",
-      "requiredMembers": [ {
-        "memberKind": "method",
-        "name": "a",
-        "descriptor": "()Ljp/noids/framework/e/c;"
-      } ]
+      "requiredMembers": [
+        {
+          "memberKind": "method",
+          "name": "a",
+          "descriptor": "()Ljp/noids/framework/e/c;"
+        }
+      ]
     },
     "util.physicsHelper": {
       "expectedSuperName": "java/lang/Object",
-      "requiredMembers": [ {
-        "memberKind": "method",
-        "name": "a",
-        "descriptor": "()F"
-      } ]
+      "requiredMembers": [
+        {
+          "memberKind": "method",
+          "name": "a",
+          "descriptor": "()F"
+        }
+      ]
     },
     "util.tileHelper": {
       "expectedSuperName": "java/lang/Object",
-      "requiredMembers": [ {
-        "memberKind": "method",
-        "name": "a",
-        "descriptor": "(DD)I"
-      } ]
+      "requiredMembers": [
+        {
+          "memberKind": "method",
+          "name": "a",
+          "descriptor": "(DD)I"
+        }
+      ]
     }
   },
   "tables": {
@@ -1142,24 +1284,24 @@
     },
     "atlas-tile-bbox.json": {
       "edgeFillMember": {
-        "owner": "@value:rasterOwner",
+        "owner": "@value:edgeOwner",
         "memberKind": "method",
         "descriptor": "(Ljava/awt/image/BufferedImage;I)V"
       },
       "hintsMaskMember": {
-        "owner": "@value:rasterOwner",
+        "owner": "@value:hintsOwner",
         "memberKind": "method",
-        "descriptor": "(Ljava/awt/image/BufferedImage;)[I"
+        "descriptor": "(Ljava/awt/Graphics;)V"
       },
       "hintsQualityMember": {
-        "owner": "@value:rasterOwner",
+        "owner": "@value:hintsOwner",
         "memberKind": "method",
-        "descriptor": "(Ljava/awt/image/BufferedImage;I)V"
+        "descriptor": "(Ljava/awt/Graphics;)V"
       },
       "hintsSpeedMember": {
-        "owner": "@value:rasterOwner",
+        "owner": "@value:hintsOwner",
         "memberKind": "method",
-        "descriptor": "(Ljava/awt/image/BufferedImage;I)V"
+        "descriptor": "(Ljava/awt/Graphics;)V"
       },
       "poolGetMember": {
         "owner": "@value:poolOwner",
@@ -1179,7 +1321,7 @@
       "rasterCopyMember": {
         "owner": "@value:rasterOwner",
         "memberKind": "method",
-        "descriptor": "(Ljava/awt/image/BufferedImage;I)V"
+        "descriptor": "(Ljava/awt/image/BufferedImage;Ljava/awt/image/BufferedImage;I)V"
       },
       "rasterFillMember": {
         "owner": "@value:rasterOwner",
@@ -1254,7 +1396,7 @@
         "kind": "non_host_descriptor"
       }
     },
-    "clip-mask-dedup.json": { },
+    "clip-mask-dedup.json": {},
     "clip-mask-picker.json": {
       "treeNodeChildrenMethod": {
         "owner": "com/live2d/ui/tree/a",
@@ -1262,7 +1404,7 @@
         "descriptor": "()Ljava/util/List;"
       }
     },
-    "clip-mask-probe.json": { },
+    "clip-mask-probe.json": {},
     "deformer-color.json": {
       "bezierCtrlMethod": {
         "owner": "@value:warpOwner",
@@ -1332,13 +1474,13 @@
         "descriptor": "@value:selectedPointDesc"
       }
     },
-    "edit-drag-responsiveness.json": { },
+    "edit-drag-responsiveness.json": {},
     "editor-model-statistics.json": {
       "supportsOffscreenStatistics": {
         "kind": "literal"
       }
     },
-    "export-clone-bypass.json": { },
+    "export-clone-bypass.json": {},
     "export-host-profile.json": {
       "familyAliasLabel": {
         "kind": "literal"
@@ -1361,11 +1503,13 @@
       "settingsWindowBase": {
         "kind": "class",
         "expectedSuperName": "com/live2d/ui/window/V",
-        "requiredMembers": [ {
-          "memberKind": "method",
-          "name": "e",
-          "descriptor": "()Ljavax/swing/JDialog;"
-        } ],
+        "requiredMembers": [
+          {
+            "memberKind": "method",
+            "name": "e",
+            "descriptor": "()Ljavax/swing/JDialog;"
+          }
+        ],
         "overrides": {
           "5.0.00..5.0.02": {
             "expectedSuperName": "com/live2d/ui/window/Y"
@@ -1427,8 +1571,8 @@
         "kind": "class"
       }
     },
-    "float-array-parse.json": { },
-    "gl-error-elision.json": { },
+    "float-array-parse.json": {},
+    "gl-error-elision.json": {},
     "host-conflict-polygons.json": {
       "conflictPolyClearMethod": {
         "owner": "@value:conflictPolyOwner",
@@ -1660,16 +1804,21 @@
       "bezierCacheKeyClass": {
         "kind": "class",
         "expectedSuperName": "java/lang/Object",
-        "requiredConstructors": [ "(IIIIII)V" ],
-        "requiredMembers": [ {
-          "memberKind": "field",
-          "name": "a",
-          "descriptor": "I"
-        }, {
-          "memberKind": "field",
-          "name": "b",
-          "descriptor": "I"
-        } ]
+        "requiredConstructors": [
+          "(IIIIII)V"
+        ],
+        "requiredMembers": [
+          {
+            "memberKind": "field",
+            "name": "a",
+            "descriptor": "I"
+          },
+          {
+            "memberKind": "field",
+            "name": "b",
+            "descriptor": "I"
+          }
+        ]
       },
       "buildName": {
         "owner": "@core.a",
@@ -2951,12 +3100,16 @@
       "nativePhysicsWindowController.appControllerClass": {
         "kind": "class",
         "expectedSuperName": "java/lang/Object",
-        "requiredConstructors": [ "()V" ],
-        "requiredMembers": [ {
-          "memberKind": "method",
-          "name": "aA",
-          "descriptor": "(Lcom/live2d/cubism/CEAppCtrl;)V"
-        } ]
+        "requiredConstructors": [
+          "()V"
+        ],
+        "requiredMembers": [
+          {
+            "memberKind": "method",
+            "name": "aA",
+            "descriptor": "(Lcom/live2d/cubism/CEAppCtrl;)V"
+          }
+        ]
       },
       "nativePhysicsWindowController.appControllerSingletonField": {
         "owner": "@value:nativePhysicsWindowController.appControllerClass",
@@ -3127,11 +3280,13 @@
       "outputSettingsDialogClassSuffix": {
         "kind": "class",
         "expectedSuperName": "com/live2d/cubism/doc/modeling/ui/viewer/physics/bG",
-        "requiredMembers": [ {
-          "memberKind": "method",
-          "name": "l",
-          "descriptor": "()Lcom/live2d/ui/control/CCheckBox;"
-        } ],
+        "requiredMembers": [
+          {
+            "memberKind": "method",
+            "name": "l",
+            "descriptor": "()Lcom/live2d/ui/control/CCheckBox;"
+          }
+        ],
         "overrides": {
           "5.0.00..5.0.04": {
             "expectedSuperName": "com/live2d/cubism/doc/modeling/ui/viewer/physics/bd"
@@ -3942,7 +4097,7 @@
         "descriptor": "()V"
       }
     },
-    "image-archive-reuse.json": { },
+    "image-archive-reuse.json": {},
     "incremental-update.json": {
       "legacyUpdateArity": {
         "kind": "literal"
@@ -3953,7 +4108,7 @@
         "kind": "literal"
       }
     },
-    "matrix-scratch.json": { },
+    "matrix-scratch.json": {},
     "memory-leak-mitigation.json": {
       "artMeshAlphaCompMethod": {
         "owner": "com/live2d/cubism/doc/model/drawable/artMesh/CArtMeshSource",
@@ -3997,7 +4152,7 @@
         }
       }
     },
-    "mesh-interpolation.json": { },
+    "mesh-interpolation.json": {},
     "mesh-mirror.json": {
       "legacyAxisDraw": {
         "kind": "literal"
@@ -4006,7 +4161,7 @@
         "kind": "literal"
       }
     },
-    "mesh-triangulation-hash.json": { },
+    "mesh-triangulation-hash.json": {},
     "mirror-relation.json": {
       "copyModeDefaultField": {
         "owner": "com/live2d/core/a",
@@ -8881,7 +9036,11 @@
       },
       "coreItemGetIdMethod": {
         "kind": "member",
-        "owners": [ "com/live2d/sdk/cubism/core/CubismParameterView", "com/live2d/sdk/cubism/core/CubismPartView", "com/live2d/sdk/cubism/core/CubismDrawableView" ],
+        "owners": [
+          "com/live2d/sdk/cubism/core/CubismParameterView",
+          "com/live2d/sdk/cubism/core/CubismPartView",
+          "com/live2d/sdk/cubism/core/CubismDrawableView"
+        ],
         "memberKind": "method",
         "descriptor": "()Ljava/lang/String;"
       },
@@ -9445,80 +9604,60 @@
         "descriptor": "@value:inspectorSetSelectionDesc"
       },
       "nodeGetChildrenMethod": {
-        "owner": "@value:partsPanelOwner",
+        "owner": "@value:treeNodeBaseClass",
         "memberKind": "method",
-        "descriptor": "()Z",
-        "overrides": {
-          "5.0.00..5.0.06": {
-            "descriptor": "()Lcom/live2d/ui/treeTable/CTreeTable;"
-          },
-          "5.1.02..5.1.03": {
-            "descriptor": "()Lcom/live2d/cubism/view/palette/parts/Q;"
-          },
-          "5.2.00..5.2.03": {
-            "descriptor": "()Lcom/live2d/ui/treeTable/CTreeTable;"
-          }
-        }
+        "descriptor": "()Ljava/util/List;"
       },
       "nodeGetUserObjectMethod": {
-        "owner": "@value:partsPanelOwner",
+        "owner": "@value:treeNodeBaseClass",
         "memberKind": "method",
-        "descriptor": "()Lcom/live2d/ui/control/CTextField;",
-        "overrides": {
-          "5.0.00..5.0.06": {
-            "descriptor": "()Z"
-          },
-          "5.1.02..5.1.03": {
-            "descriptor": "()Lcom/live2d/ui/CWidget;"
-          },
-          "5.2.00..5.2.03": {
-            "descriptor": "()Z"
-          }
-        }
+        "descriptor": "()Ljava/lang/Object;"
       },
       "nodeSetChildrenMethod": {
-        "owner": "@value:partsPanelOwner",
+        "owner": "@value:treeNodeBaseClass",
         "memberKind": "method",
-        "descriptor": "(Lcom/live2d/cubism/view/palette/parts/b;Ljava/util/HashSet;Ljava/util/List;Z)Ljava/util/ArrayList;"
+        "descriptor": "(Ljava/util/List;)V"
       },
       "nodeSetGuidMethod": {
-        "owner": "@value:partsPanelOwner",
+        "owner": "@value:treeNodeBaseClass",
         "memberKind": "method",
-        "descriptor": "(Z)V"
+        "descriptor": "(Ljava/lang/Object;)V"
       },
       "nodeSetIdMethod": {
-        "owner": "@value:partsPanelOwner",
+        "owner": "@value:treeNodeBaseClass",
         "memberKind": "method",
-        "descriptor": "()Z"
+        "descriptor": "(Ljava/lang/Object;)V"
       },
       "nodeSetLockedMethod": {
-        "owner": "@value:partsPanelOwner",
+        "owner": "@value:treeNodeBaseClass",
         "memberKind": "method",
-        "descriptor": "(Z)V"
+        "descriptor": "(Ljava/lang/Boolean;)V"
       },
       "nodeSetNameMethod": {
-        "owner": "@value:partsPanelOwner",
+        "owner": "@value:treeNodeBaseClass",
         "memberKind": "method",
         "descriptor": "(Ljava/lang/String;)V"
       },
       "nodeSetUserObjectMethod": {
-        "owner": "@value:partsPanelOwner",
+        "owner": "@value:treeNodeBaseClass",
         "memberKind": "method",
-        "descriptor": "(Z)V"
+        "descriptor": "(Ljava/lang/Object;)V"
       },
       "nodeSetVisibleMethod": {
-        "owner": "@value:partsPanelOwner",
+        "owner": "@value:treeNodeBaseClass",
         "memberKind": "method",
-        "descriptor": "(Z)V"
+        "descriptor": "(Ljava/lang/Boolean;)V"
       },
       "partsTableModelOwner": {
         "kind": "class",
         "expectedSuperName": "com/live2d/ui/treeTable/b",
-        "requiredMembers": [ {
-          "memberKind": "method",
-          "name": "a",
-          "descriptor": "(Ljava/lang/Object;I)Ljava/lang/Object;"
-        } ]
+        "requiredMembers": [
+          {
+            "memberKind": "method",
+            "name": "a",
+            "descriptor": "(Ljava/lang/Object;I)Ljava/lang/Object;"
+          }
+        ]
       },
       "tableValueDesc": {
         "kind": "non_host_descriptor"
@@ -9876,8 +10015,8 @@
         "kind": "literal"
       }
     },
-    "psd-pass-through-blend.json": { },
-    "reinit-pair-elision.json": { },
+    "psd-pass-through-blend.json": {},
+    "reinit-pair-elision.json": {},
     "render-pass-traversal.json": {
       "expectedSites": {
         "kind": "literal"
@@ -9928,7 +10067,7 @@
         "descriptor": "Lcom/live2d/cubism/view/palette/scene/b$b;"
       }
     },
-    "shader-uniform.json": { },
+    "shader-uniform.json": {},
     "skipped-frame-upload-elision.json": {
       "bufferNameMethod": {
         "owner": "@graphics3d.mesh.a.a",
@@ -10002,7 +10141,7 @@
         "descriptor": "()V"
       }
     },
-    "texture-upload-preparation.json": { },
+    "texture-upload-preparation.json": {},
     "ui-host-readiness.json": {
       "glEventListenerClass": {
         "kind": "class"
@@ -10033,7 +10172,7 @@
         "kind": "literal"
       }
     },
-    "uniform-location-lifecycle.json": { },
+    "uniform-location-lifecycle.json": {},
     "warp-alt-mirror.json": {
       "greenDeltaMethod": {
         "owner": "com/live2d/cubism/view/context/actionManager/N",
@@ -10058,29 +10197,35 @@
       "morphCOwner": {
         "kind": "class",
         "expectedSuperName": "java/lang/Object",
-        "requiredMembers": [ {
-          "memberKind": "method",
-          "name": "a",
-          "descriptor": "(Lcom/live2d/cubism/doc/model/ACParameterControllable;Ljava/util/List;)V"
-        } ]
+        "requiredMembers": [
+          {
+            "memberKind": "method",
+            "name": "a",
+            "descriptor": "(Lcom/live2d/cubism/doc/model/ACParameterControllable;Ljava/util/List;)V"
+          }
+        ]
       },
       "morphXOwner": {
         "kind": "class",
         "expectedSuperName": "java/lang/Object",
-        "requiredMembers": [ {
-          "memberKind": "method",
-          "name": "a",
-          "descriptor": "(Lcom/live2d/cubism/doc/model/ACParameterControllable;Ljava/util/List;)V"
-        } ]
+        "requiredMembers": [
+          {
+            "memberKind": "method",
+            "name": "a",
+            "descriptor": "(Lcom/live2d/cubism/doc/model/ACParameterControllable;Ljava/util/List;)V"
+          }
+        ]
       },
       "morphYOwner": {
         "kind": "class",
         "expectedSuperName": "java/lang/Object",
-        "requiredMembers": [ {
-          "memberKind": "method",
-          "name": "a",
-          "descriptor": "(Lcom/live2d/cubism/doc/model/ACParameterControllable;Ljava/util/List;)V"
-        } ]
+        "requiredMembers": [
+          {
+            "memberKind": "method",
+            "name": "a",
+            "descriptor": "(Lcom/live2d/cubism/doc/model/ACParameterControllable;Ljava/util/List;)V"
+          }
+        ]
       },
       "overlayMethodDescriptor": {
         "kind": "non_host_descriptor"
@@ -10091,13 +10236,15 @@
       "utilBOwner": {
         "kind": "class",
         "expectedSuperName": "java/lang/Object",
-        "requiredMembers": [ {
-          "memberKind": "method",
-          "name": "o",
-          "descriptor": "()Lcom/live2d/type/CPoint;"
-        } ]
+        "requiredMembers": [
+          {
+            "memberKind": "method",
+            "name": "o",
+            "descriptor": "()Lcom/live2d/type/CPoint;"
+          }
+        ]
       }
     },
-    "warp-position-projection.json": { }
+    "warp-position-projection.json": {}
   }
 }

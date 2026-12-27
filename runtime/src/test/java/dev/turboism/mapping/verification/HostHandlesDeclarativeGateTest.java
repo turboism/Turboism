@@ -46,7 +46,8 @@ final class HostHandlesDeclarativeGateTest {
             "construct(Ljava/lang/Class;Ljava/lang/String;Ljava/lang/invoke/MethodType;)Ljava/lang/invoke/MethodHandle;",
             "getter(Ljava/lang/Class;Ljava/lang/String;Ljava/lang/String;Ljava/lang/invoke/MethodType;)Ljava/lang/invoke/MethodHandle;",
             "setter(Ljava/lang/Class;Ljava/lang/String;Ljava/lang/String;Ljava/lang/invoke/MethodType;)Ljava/lang/invoke/MethodHandle;",
-            "field(Ljava/lang/Class;Ljava/lang/String;)Ldev/turboism/core/reflect/HostHandles$HostField;");
+            "field(Ljava/lang/Class;Ljava/lang/String;)Ldev/turboism/core/reflect/HostHandles$HostField;",
+            "field(Ljava/lang/Class;Ljava/lang/String;Ljava/lang/String;)Ldev/turboism/core/reflect/HostHandles$HostField;");
 
     @Test
     void noProductionRuntimeClassInvokesStringBasedHostHandlesDirectly() throws Exception {

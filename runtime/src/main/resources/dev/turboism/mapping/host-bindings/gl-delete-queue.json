@@ -167,37 +167,44 @@
     "initializedGlField": {
       "owner": "@class:gTexture2D",
       "kind": "field",
-      "member": "initializedGl"
+      "member": "initializedGl",
+      "descriptor": "Lcom/jogamp/opengl/GL3;"
     },
     "preBufferField": {
       "owner": "@class:gTexture2D",
       "kind": "field",
-      "member": "_preBuffer"
+      "member": "_preBuffer",
+      "descriptor": "Ljava/nio/IntBuffer;"
     },
     "srcImageResourceField": {
       "owner": "@class:gTexture2D",
       "kind": "field",
-      "member": "srcImageResource"
+      "member": "srcImageResource",
+      "descriptor": "Lcom/live2d/graphics/CImageResource;"
     },
     "renderingCacheLock": {
       "owner": "@class:renderingCache",
       "kind": "field",
-      "member": "b"
+      "member": "b",
+      "descriptor": "Ljava/lang/Object;"
     },
     "renderingCacheMap": {
       "owner": "@class:renderingCache",
       "kind": "field",
-      "member": "c"
+      "member": "c",
+      "descriptor": "Ljava/util/HashMap;"
     },
     "wrapperCallbacksField": {
       "owner": "@class:glWrapper",
       "kind": "field",
-      "member": "k"
+      "member": "k",
+      "descriptor": "Ljava/util/ArrayList;"
     },
     "wrapperImageField": {
       "owner": "@class:glWrapper",
       "kind": "field",
-      "member": "o"
+      "member": "o",
+      "descriptor": "Lcom/live2d/graphics/CWritableImage;"
     },
     "drawableGetGl": {
       "owner": "@class:glAutoDrawable",

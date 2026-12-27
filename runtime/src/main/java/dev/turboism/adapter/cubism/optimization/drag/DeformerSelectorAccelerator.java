@@ -33,8 +33,6 @@ final class DeformerSelectorAccelerator implements AutoCloseable {
         FALLBACK
     }
 
-    private static final String FACTORY_OWNER =
-            "com/live2d/cubism/view/palette/inspector/editPalette/ParameterControllable_wrapperForInspector$DeformerSelectorUiFactory";
     private static final String BINDING_TABLE = "deformer-selector-accelerator";
     private static final String ROOT_DISPLAY_INDENT = "";
     private static final String INITIAL_TREE_INDENT = " ";

@@ -229,17 +229,20 @@
     "bezierGridOffsetField": {
       "owner": "@class:bezierGrid",
       "member": "OFF_SET",
-      "kind": "field"
+      "kind": "field",
+      "descriptor": "I"
     },
     "bezierGridMinDivField": {
       "owner": "@class:bezierGrid",
       "member": "MIN_DIV",
-      "kind": "field"
+      "kind": "field",
+      "descriptor": "I"
     },
     "bezierGridMaxDivField": {
       "owner": "@class:bezierGrid",
       "member": "MAX_DIV",
-      "kind": "field"
+      "kind": "field",
+      "descriptor": "I"
     }
   }
 }

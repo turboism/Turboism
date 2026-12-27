@@ -403,6 +403,44 @@ public final class HostHandles {
     }
 
     /**
+     * Resolves a field by name and exact JVM descriptor, turning it into independent getter and
+     * setter accessors.
+     *
+     * <p>When {@code descriptor} is non-null, the resolved field's declared type must match
+     * {@code descriptor} exactly; a same-named field with a different type is refused with
+     * {@link Refusal#SHAPE_MISMATCH}.</p>
+     *
+     * @param owner the class that declares or inherits the field
+     * @param name the exact field name
+     * @param descriptor the exact JVM field descriptor, or {@code null} when untyped
+     * @return the accessor pair
+     * @throws HostMemberRefused when the field is absent or its type descriptor does not match
+     */
+    public static HostField field(final Class<?> owner, final String name, final String descriptor)
+            throws HostMemberRefused {
+        Objects.requireNonNull(owner, "owner");
+        Objects.requireNonNull(name, "name");
+        if (descriptor == null) {
+            return field(owner, name);
+        }
+        final HostField found = field(owner, name);
+        if (found.type().descriptorString().equals(descriptor)) {
+            return found;
+        }
+        try {
+            return field(findField(owner, name, descriptor));
+        } catch (final HostMemberRefused absent) {
+            throw new HostMemberRefused(
+                    Refusal.SHAPE_MISMATCH,
+                    declaration(owner, name, descriptor)
+                            + " (actual "
+                            + found.type().descriptorString()
+                            + ")",
+                    absent);
+        }
+    }
+
+    /**
      * Wraps an already-discovered {@link Field} into independent getter and setter accessors.
      *
      * <p>Intended for reflective type-based field scans (e.g. clearing dynamically discovered filter

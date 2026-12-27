@@ -307,27 +307,32 @@
     "drawWhiteCornerField": {
       "owner": "@class:warpDraw",
       "member": "eTriangleOnCornerWhite",
-      "kind": "field"
+      "kind": "field",
+      "descriptor": "Lcom/live2d/graphics3d/geometry/GSimpleMeshEntity;"
     },
     "drawBlackCornerField": {
       "owner": "@class:warpDraw",
       "member": "eTriangleOnCornerBlack",
-      "kind": "field"
+      "kind": "field",
+      "descriptor": "Lcom/live2d/graphics3d/geometry/GSimpleMeshEntity;"
     },
     "drawLineNormalField": {
       "owner": "@class:warpDraw",
       "member": "eWarpGridLineNormal",
-      "kind": "field"
+      "kind": "field",
+      "descriptor": "Lcom/live2d/graphics3d/geometry/GSimpleLinesEntity;"
     },
     "drawLineSelectedField": {
       "owner": "@class:warpDraw",
       "member": "eWarpGridLineSelected",
-      "kind": "field"
+      "kind": "field",
+      "descriptor": "Lcom/live2d/graphics3d/geometry/GSimpleLinesEntity;"
     },
     "drawWeightMapField": {
       "owner": "@class:warpDraw",
       "member": "eWarpDeformerWeightMap",
-      "kind": "field"
+      "kind": "field",
+      "descriptor": "Lcom/live2d/graphics3d/geometry/GSimpleMeshEntity;"
     },
     "companionWhiteHandle": {
       "owner": "@class:colorCompanion",
@@ -338,12 +343,14 @@
     "sortingLayerAField": {
       "owner": "@class:sortingLayerValue",
       "member": "a",
-      "kind": "field"
+      "kind": "field",
+      "descriptor": "Lcom/live2d/graphics3d/component/a/c$c;"
     },
     "colorCompanionField": {
       "owner": "@class:color",
       "member": "Companion",
-      "kind": "field"
+      "kind": "field",
+      "descriptor": "Lcom/live2d/type/CColor$a;"
     }
   }
 }

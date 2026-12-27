@@ -75,17 +75,20 @@
     "undoList": {
       "owner": "@class:undoManager",
       "kind": "field",
-      "member": "_undoList"
+      "member": "_undoList",
+      "descriptor": "Lcom/live2d/type/CArrayList;"
     },
     "undoPos": {
       "owner": "@class:undoManager",
       "kind": "field",
-      "member": "currentPos"
+      "member": "currentPos",
+      "descriptor": "I"
     },
     "undoLimit": {
       "owner": "@class:undoManager",
       "kind": "field",
-      "member": "limit"
+      "member": "limit",
+      "descriptor": "I"
     },
     "undoableDie": {
       "owner": "@class:undoable",
@@ -132,17 +135,20 @@
     "inspectorClassField": {
       "owner": "@class:inspectorCtrl",
       "kind": "field",
-      "member": "h"
+      "member": "h",
+      "descriptor": "Ljava/lang/Class;"
     },
     "inspectorListField": {
       "owner": "@class:inspectorCtrl",
       "kind": "field",
-      "member": "i"
+      "member": "i",
+      "descriptor": "Ljava/util/List;"
     },
     "inspectorMapField": {
       "owner": "@class:inspectorCtrl",
       "kind": "field",
-      "member": "j"
+      "member": "j",
+      "descriptor": "Ljava/util/HashMap;"
     },
     "inspectorSetValues": {
       "owner": "@class:icInspector",
@@ -161,17 +167,20 @@
     "rowWidgetMainWidget": {
       "owner": "@class:rowWidget",
       "kind": "field",
-      "member": "mainWidget"
+      "member": "mainWidget",
+      "descriptor": "Lcom/live2d/ui/CWidget;"
     },
     "rowWidgetListener": {
       "owner": "@class:rowWidget",
       "kind": "field",
-      "member": "textFieldListener"
+      "member": "textFieldListener",
+      "descriptor": "Ljava/awt/event/AWTEventListener;"
     },
     "rowWidgetRenameFlag": {
       "owner": "@class:rowWidget",
       "kind": "field",
-      "member": "rename"
+      "member": "rename",
+      "descriptor": "Z"
     },
     "widgetGetJComponent": {
       "owner": "@class:widget",
@@ -183,41 +192,47 @@
       "owner": "@class:staticHolderPartsDialog",
       "kind": "field",
       "member": "d",
-      "optional": true
+      "optional": true,
+      "descriptor": "Lcom/live2d/cubism/doc/model/CModelSource;"
     },
     "staticHolderAppUiField": {
       "owner": "@class:staticHolderAppUi",
       "kind": "field",
       "member": "d",
-      "optional": true
+      "optional": true,
+      "descriptor": "Lcom/live2d/cubism/doc/model/CModelSource;"
     },
     "staticHolderParameterDialogField": {
       "owner": "@class:staticHolderParameterDialog",
       "kind": "field",
       "member": "d",
       "optional": true,
-      "supportedSince": "5.0.05"
+      "supportedSince": "5.0.05",
+      "descriptor": "Lcom/live2d/cubism/doc/model/CModelSource;"
     },
     "staticHolderParameterDialogAfField": {
       "owner": "@class:staticHolderParameterDialogAf",
       "kind": "field",
       "member": "i",
       "optional": true,
-      "supportedSince": "5.3.00"
+      "supportedSince": "5.3.00",
+      "descriptor": "Lcom/live2d/cubism/doc/model/CModelSource;"
     },
     "staticHolderSceneUiField": {
       "owner": "@class:staticHolderSceneUi",
       "kind": "field",
       "member": "u",
       "optional": true,
-      "supportedSince": "5.2.00"
+      "supportedSince": "5.2.00",
+      "descriptor": "Lcom/live2d/cubism/doc/animation/CSceneSource;"
     },
     "staticHolderTimelineUtilField": {
       "owner": "@class:staticHolderTimelineUtil",
       "kind": "field",
       "member": "k",
       "optional": true,
-      "supportedSince": "5.2.00"
+      "supportedSince": "5.2.00",
+      "descriptor": "Lcom/live2d/cubism/doc/animation/CSceneSource;"
     }
   }
 }

@@ -74,8 +74,13 @@ final class HostTableReviewedArtifactsTest {
         final Map<String, HostTableJarVerifier.JarInventory> inventoriesByVersion = loadReviewedInventories();
         try {
             final Path projectRoot = EditorSelectorContractTestPaths.projectRoot();
-            final Path hostBindingsDir =
-                    projectRoot.resolve("runtime/src/main/resources/dev/turboism/mapping/host-bindings");
+            final Path resourcesRoot = projectRoot.resolve("runtime/src/main/resources/dev/turboism");
+            final Path hostBindingsDir = resourcesRoot.resolve("mapping/host-bindings");
+            final Path catalogPath = resourcesRoot.resolve("mapping/host-class-catalog.json");
+            final Path hostSymbolsPath = resourcesRoot.resolve("mapping/host-symbols.json");
+            final Path targetClassesDir = resourcesRoot.resolve("adapter/cubism/target-classes");
+            final Path memberBindingsPath =
+                    projectRoot.resolve("scripts/verification-sources/host-table-member-bindings.json");
             assertTrue(Files.isDirectory(hostBindingsDir), "Missing host-bindings directory: " + hostBindingsDir);
 
             final List<Path> bindingTables;
@@ -86,8 +91,21 @@ final class HostTableReviewedArtifactsTest {
             }
             assertTrue(!bindingTables.isEmpty(), "Expected host-bindings JSON tables under " + hostBindingsDir);
 
-            final HostTableJarVerifier.VerificationResult result =
-                    HostTableJarVerifier.verifyHostBindingTables(inventoriesByVersion, bindingTables);
+            final List<Path> targetClassTables;
+            try (Stream<Path> stream = Files.list(targetClassesDir)) {
+                targetClassTables = stream.filter(
+                                p -> p.getFileName().toString().endsWith(".json"))
+                        .sorted()
+                        .toList();
+            }
+
+            final HostTableJarVerifier.VerificationResult result = HostTableJarVerifier.verifyHostBindingTables(
+                    inventoriesByVersion,
+                    bindingTables,
+                    catalogPath,
+                    hostSymbolsPath,
+                    targetClassTables,
+                    memberBindingsPath);
             assertTrue(result.isSuccess(), result.formatFailureSummary());
             assertEquals(ReviewedHostArtifacts.all().size(), result.versionsChecked());
             assertEquals(bindingTables.size(), result.tablesChecked());
