@@ -15613,12 +15613,6 @@
         "template": 8
       }
     ],
-    "cubism.editor-model.param-ctrl-track-provider.track-by-guid": [
-      {
-        "versions": "5.2.00-5.3.05",
-        "template": 8
-      }
-    ],
     "cubism.editor-model.param-ctrl-group-set.groups": [
       {
         "versions": "5.2.00-5.3.05",
@@ -15638,12 +15632,6 @@
       }
     ],
     "cubism.editor-model.param-ctrl-group-effect.group-list": [
-      {
-        "versions": "5.2.00-5.3.05",
-        "template": 8
-      }
-    ],
-    "cubism.editor-model.param-ctrl-group-effect.move-marker-attr": [
       {
         "versions": "5.2.00-5.3.05",
         "template": 8

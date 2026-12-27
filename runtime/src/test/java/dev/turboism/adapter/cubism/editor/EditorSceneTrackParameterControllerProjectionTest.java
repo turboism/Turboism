@@ -1796,12 +1796,6 @@ final class EditorSceneTrackParameterControllerProjectionTest {
                         FakeParamCtrlTrackProvider.class,
                         "getAllParamCtrlTrackSource",
                         "()Ljava/util/List;"));
-                selectors.add(EditorTestFixtures.method(
-                        "cubism.editor-model.param-ctrl-track-provider.track-by-guid",
-                        FakeParamCtrlTrackProvider.class,
-                        "getParamCtrlTrackSource",
-                        "(L" + EditorTestFixtures.internal(FakeGuid.class) + ";)L"
-                                + EditorTestFixtures.internal(FakeTrack.class) + ";"));
                 selectors.add(StaticSelector.classSelector(
                         "cubism.editor-model.param-ctrl-group-effect.class",
                         EditorTestFixtures.internal(FakeParamCtrlGroupsEffect.class)));
@@ -1820,11 +1814,6 @@ final class EditorSceneTrackParameterControllerProjectionTest {
                         FakeParamCtrlGroupsEffect.class,
                         "getParamCtrlGroupList",
                         "()Ljava/util/List;"));
-                selectors.add(EditorTestFixtures.method(
-                        "cubism.editor-model.param-ctrl-group-effect.move-marker-attr",
-                        FakeParamCtrlGroupsEffect.class,
-                        "moveParamCtrlMarkerAttr",
-                        "(L" + EditorTestFixtures.internal(FakeAttrF.class) + ";I)V"));
                 selectors.add(StaticSelector.field(
                         "cubism.editor-model.param-ctrl-group-effect.blend-attr-id-prefix",
                         EditorTestFixtures.internal(FakeParamCtrlGroupsEffect.class),

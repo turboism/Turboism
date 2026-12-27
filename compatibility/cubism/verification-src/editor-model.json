@@ -95720,36 +95720,6 @@
     },
     {
       "base": {
-        "alias": "cubism.editor-model.param-ctrl-track-provider.track-by-guid",
-        "kind": "method",
-        "ownerInternalName": "com/live2d/cubism/doc/animation/paramCtrl/scene/IParamCtrlTrackSourceProvider",
-        "memberName": "getParamCtrlTrackSource",
-        "descriptor": "(Lcom/live2d/type/CTrackGuid;)Lcom/live2d/cubism/doc/animation/paramCtrl/track/IParamCtrlSupportedTrackSource;",
-        "requiredAccessFlags": 1,
-        "forbiddenAccessFlags": 8,
-        "status": "VERIFIED_STATIC"
-      },
-      "keyOrder": [
-        "mappingId",
-        "alias",
-        "kind",
-        "ownerInternalName",
-        "memberName",
-        "descriptor",
-        "requiredAccessFlags",
-        "forbiddenAccessFlags",
-        "status"
-      ],
-      "versions": "5.2.00-",
-      "mappingId": [
-        {
-          "versions": "5.2.00-",
-          "id": "cubism.mapping.v5_2_00.editor_model.method.param-ctrl-track-provider_track-by-guid"
-        }
-      ]
-    },
-    {
-      "base": {
         "alias": "cubism.editor-model.param-ctrl-group-set.groups",
         "kind": "method",
         "ownerInternalName": "com/live2d/cubism/doc/animation/paramCtrl/paramCtrlGroup/ParamCtrlGroupSet",
@@ -95865,36 +95835,6 @@
         {
           "versions": "5.2.00-",
           "id": "cubism.mapping.v5_2_00.editor_model.method.param-ctrl-group-effect_group-list"
-        }
-      ]
-    },
-    {
-      "base": {
-        "alias": "cubism.editor-model.param-ctrl-group-effect.move-marker-attr",
-        "kind": "method",
-        "ownerInternalName": "com/live2d/cubism/doc/animation/movie/effect/CMvEffect_ParamCtrlGroups",
-        "memberName": "moveParamCtrlMarkerAttr",
-        "descriptor": "(Lcom/live2d/cubism/doc/animation/paramCtrl/paramCtrlMarker/AParamCtrlMarkerSource;Lcom/live2d/cubism/doc/animation/paramCtrl/paramCtrlMarker/AParamCtrlMarkerSource;)Lcom/live2d/undo/GroupUndo;",
-        "requiredAccessFlags": 1,
-        "forbiddenAccessFlags": 8,
-        "status": "VERIFIED_STATIC"
-      },
-      "keyOrder": [
-        "mappingId",
-        "alias",
-        "kind",
-        "ownerInternalName",
-        "memberName",
-        "descriptor",
-        "requiredAccessFlags",
-        "forbiddenAccessFlags",
-        "status"
-      ],
-      "versions": "5.2.00-",
-      "mappingId": [
-        {
-          "versions": "5.2.00-",
-          "id": "cubism.mapping.v5_2_00.editor_model.method.param-ctrl-group-effect_move-marker-attr"
         }
       ]
     },
@@ -112981,9 +112921,7 @@
         2585,
         2586,
         2587,
-        2588,
-        2589,
-        2590
+        2588
       ]
     },
     {
@@ -115278,9 +115216,7 @@
         2585,
         2586,
         2587,
-        2588,
-        2589,
-        2590
+        2588
       ]
     },
     {
@@ -117667,9 +117603,7 @@
         2586,
         2587,
         2588,
-        2589,
-        2590,
-        2591
+        2589
       ]
     },
     {
@@ -120064,9 +119998,7 @@
         2586,
         2587,
         2588,
-        2589,
-        2590,
-        2591
+        2589
       ]
     },
     {
@@ -122461,9 +122393,7 @@
         2586,
         2587,
         2588,
-        2589,
-        2590,
-        2591
+        2589
       ]
     },
     {
@@ -124858,9 +124788,7 @@
         2586,
         2587,
         2588,
-        2589,
-        2590,
-        2591
+        2589
       ]
     },
     {
@@ -127255,9 +127183,7 @@
         2586,
         2587,
         2588,
-        2589,
-        2590,
-        2591
+        2589
       ]
     }
   ],

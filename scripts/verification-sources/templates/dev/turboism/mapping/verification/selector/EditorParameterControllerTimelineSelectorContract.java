@@ -19,12 +19,10 @@ public final class EditorParameterControllerTimelineSelectorContract {
     public static final Set<String> REQUIRED_ALIASES = Set.of(
             "cubism.editor-model.param-ctrl-track-provider.class",
             "cubism.editor-model.param-ctrl-track-provider.all-tracks",
-            "cubism.editor-model.param-ctrl-track-provider.track-by-guid",
             "cubism.editor-model.param-ctrl-group-set.groups",
             "cubism.editor-model.param-ctrl-group-effect.class",
             "cubism.editor-model.param-ctrl-group-effect.name",
             "cubism.editor-model.param-ctrl-group-effect.group-list",
-            "cubism.editor-model.param-ctrl-group-effect.move-marker-attr",
             "cubism.editor-model.param-ctrl-group-effect.blend-attr-id-prefix",
             "cubism.editor-model.mv-param-ctrl-group.class",
             "cubism.editor-model.mv-param-ctrl-group.head-guid",
