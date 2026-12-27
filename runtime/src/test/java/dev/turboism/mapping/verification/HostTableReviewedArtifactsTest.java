@@ -28,8 +28,9 @@ import org.objectweb.asm.Opcodes;
 
 /**
  * Verifies every resolved class entry in {@code host-class-catalog.json}, {@code host-symbols.json},
- * all {@code target-classes/*.json} tables, all {@code bytecode-contracts/*.json} contracts,
- * {@code editor-history-domains.json}, and {@code editor-history-closure-rules.json} against every
+ * all {@code target-classes/*.json} tables, all {@code host-bindings/*.json} tables, all
+ * {@code bytecode-contracts/*.json} contracts, {@code editor-history-domains.json},
+ * {@code editor-history-closure-rules.json}, and {@code editor-history-enums.json} against every
  * reviewed {@code Live2D_Cubism.jar}.
  */
 final class HostTableReviewedArtifactsTest {
@@ -288,7 +289,7 @@ final class HostTableReviewedArtifactsTest {
                         inventoriesByVersion.entrySet()) {
                     final String version = entry.getKey();
                     final byte[] bytes = entry.getValue().readClassBytes(internalName);
-                    if (compareCubismVersions(version, minVersion) < 0) {
+                    if (HostTableJarVerifier.compareVersions(version, minVersion) < 0) {
                         if (bytes == null) {
                             continue;
                         }
@@ -363,20 +364,6 @@ final class HostTableReviewedArtifactsTest {
         } finally {
             closeAll(inventoriesByVersion);
         }
-    }
-
-    private static int compareCubismVersions(final String left, final String right) {
-        final String[] a = left.split("\\.");
-        final String[] b = right.split("\\.");
-        final int len = Math.max(a.length, b.length);
-        for (int i = 0; i < len; i++) {
-            final int ai = i < a.length ? Integer.parseInt(a[i]) : 0;
-            final int bi = i < b.length ? Integer.parseInt(b[i]) : 0;
-            if (ai != bi) {
-                return Integer.compare(ai, bi);
-            }
-        }
-        return 0;
     }
 
     private static Map<String, HostTableJarVerifier.JarInventory> loadReviewedInventories() throws IOException {

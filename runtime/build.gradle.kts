@@ -506,7 +506,7 @@ val hostTableArtifactTest by
     tasks.registering(Test::class) {
         group = "verification"
         description =
-            "Verifies every resolved class entry in host-class-catalog.json, host-symbols.json, all target-classes tables, all bytecode-contracts, editor-history-domains.json, and editor-history-closure-rules.json against every reviewed Cubism JAR."
+            "Verifies every resolved class entry in host-class-catalog.json, host-symbols.json, all target-classes tables, all host-bindings tables, all bytecode-contracts, editor-history-domains.json, editor-history-closure-rules.json, and editor-history-enums.json against every reviewed Cubism JAR."
         val refRoot = providers.environmentVariable("TURBOISM_CUBISM_REF_ROOT").orElse("")
         testClassesDirs = sourceSets.test.get().output.classesDirs
         classpath = sourceSets.test.get().runtimeClasspath

@@ -89,16 +89,36 @@ class SemanticHistoryContractParityTest {
     private static final Pattern UNLOCALIZED_SUMMARY_LITERAL_PATTERN = Pattern.compile(
             "\"((?:[^\"\\n]*[,;(\\s])?[a-zA-Z][a-zA-Z0-9_]*=[^\"\\n]*|[^\"\\n]*(?:\\bparams\\[|\\bpaint\\[|\\bgradient\\(|\\bpoint\\(w=)[^\"\\n]*)\"");
 
-    private static final Pattern RAW_ENUM_NAME_PATTERN = Pattern.compile("\\.name\\s*\\(\\s*\\)");
+    private static final Pattern RAW_ENUM_NAME_PATTERN =
+            Pattern.compile("\\.name\\s*\\(\\s*\\)|\\bEnum\\s*::\\s*name\\b");
 
-    private static final Pattern RAW_ENUM_TO_STRING_PATTERN = Pattern.compile(
-            "instanceof\\s+Enum(?:<[^>]*>)?\\s+([a-zA-Z_][a-zA-Z0-9_]*)[^;\\n]*?\\b\\1\\.toString\\s*\\(\\s*\\)"
-                    + "|\\(\\s*\\(\\s*Enum(?:<[^>]*>)?\\s*\\)[^)]+\\)\\s*\\.toString\\s*\\(\\s*\\)");
+    private static final Pattern RAW_ENUM_CAST_OR_REF_TO_STRING_PATTERN =
+            Pattern.compile("\\(\\s*\\(\\s*Enum(?:\\s*<[^>]*>)?\\s*\\)[^)]+\\)\\s*\\.toString\\s*\\(\\s*\\)"
+                    + "|\\bString\\.valueOf\\s*\\(\\s*\\(\\s*Enum(?:\\s*<[^>]*>)?\\s*\\)[^)]+\\)"
+                    + "|\\bEnum\\s*::\\s*toString\\b");
 
-    private static final Pattern GET_SIMPLE_NAME_PATTERN = Pattern.compile("\\.getSimpleName\\s*\\(\\s*\\)");
+    private static final Pattern INSTANCEOF_ENUM_PATTERN = Pattern.compile(
+            "\\b([a-zA-Z_][a-zA-Z0-9_]*)\\s+instanceof\\s+Enum(?:\\s*<[^>]*>)?(?:\\s+([a-zA-Z_][a-zA-Z0-9_]*))?");
 
-    private static final Pattern UNGUARDED_STRING_VALUE_OF_IN_TOKEN_PATTERN = Pattern.compile(
-            "(?:[a-zA-Z0-9_.]+\\.)?HistoryVocabulary\\.encodeValueToken\\s*\\([^;]*?\\bString\\.valueOf\\s*\\(\\s*([a-zA-Z_][a-zA-Z0-9_]*)\\s*\\)");
+    private static final Pattern ENUM_DECL_PATTERN =
+            Pattern.compile("(?<!instanceof\\s)\\bEnum(?:\\s*<[^>]*>)?\\s+([a-zA-Z_][a-zA-Z0-9_]*)\\b");
+
+    private static final Pattern GET_SIMPLE_NAME_PATTERN =
+            Pattern.compile("\\.getSimpleName\\s*\\(\\s*\\)|\\bClass\\s*::\\s*getSimpleName\\b");
+
+    private static final Pattern ENCODE_VALUE_TOKEN_CALL_PATTERN =
+            Pattern.compile("(?:[a-zA-Z0-9_.]+\\.)?HistoryVocabulary\\.encodeValueToken\\s*\\(");
+
+    private static final Pattern STRING_VALUE_OF_IDENT_PATTERN =
+            Pattern.compile("\\bString\\.valueOf\\s*\\(\\s*([a-zA-Z_][a-zA-Z0-9_]*)\\s*\\)");
+
+    private static final Pattern LOCAL_STRING_VALUE_OF_ASSIGN_PATTERN = Pattern.compile(
+            "\\bString\\s+([a-zA-Z_][a-zA-Z0-9_]*)\\s*=\\s*String\\.valueOf\\s*\\(\\s*([a-zA-Z_][a-zA-Z0-9_]*)\\s*\\)");
+
+    private static final Pattern PRIMITIVE_NUMERIC_DECL_PATTERN =
+            Pattern.compile("\\b(?:byte|short|int|long|float|double)\\s+([a-zA-Z_][a-zA-Z0-9_]*)\\b");
+
+    private static final Set<String> LEGACY_COMPAT_PAINT_TOKENS = Set.of("PAINT_NAMED");
 
     @Test
     void everyCatalogedScalarPropertyIsAllowlistedInPropertyUndoDecoderAndBoundedCollectionsStayExcluded() {
@@ -337,11 +357,9 @@ class SemanticHistoryContractParityTest {
                     .toList();
             for (final Path file : javaFiles) {
                 scannedFiles++;
-                final String stripped =
-                        stripJavaCommentsPreservingLines(Files.readString(file, StandardCharsets.UTF_8));
-                final Map<String, String> constants = extractStringConstants(stripped);
+                final String rawSource = Files.readString(file, StandardCharsets.UTF_8);
                 final String displayPath = file.normalize().toString();
-                scanDecoderSummaryViolations(stripped, constants, displayPath, vocabulary, violations);
+                scanDecoderSummaryViolations(rawSource, displayPath, vocabulary, violations);
             }
         }
         assertTrue(scannedFiles > 0, "Expected to scan history decoder Java source files");
@@ -352,7 +370,7 @@ class SemanticHistoryContractParityTest {
     }
 
     @Test
-    void editorHistoryEnumsCatalogMatchesSharedHistoryVocabulary() {
+    void editorHistoryEnumsCatalogMatchesSharedHistoryVocabulary() throws IOException {
         final HistoryVocabulary vocabulary = HistoryVocabulary.standard();
         final List<HistoryEnumValueEncoder.EnumSpec> specs =
                 HistoryEnumValueEncoder.instance().specs();
@@ -360,17 +378,54 @@ class SemanticHistoryContractParityTest {
                 HistoryEnumValueEncoder.Domain.values().length,
                 specs.size(),
                 "editor-history-enums.json must cover every HistoryEnumValueEncoder.Domain");
+        final Set<String> allMappedEnumTokens = new LinkedHashSet<>();
         for (final HistoryEnumValueEncoder.EnumSpec spec : specs) {
             assertFalse(spec.constantToToken().isEmpty(), "Empty enum mapping for " + spec.domain());
+            final Set<String> domainTokens = new LinkedHashSet<>();
             for (final Map.Entry<String, String> entry : spec.constantToToken().entrySet()) {
-                final Optional<HistoryVocabulary.ValueTokenEntry> token = vocabulary.valueToken(entry.getValue());
+                final String tokenName = entry.getValue();
+                assertTrue(
+                        domainTokens.add(tokenName),
+                        "Duplicate token '" + tokenName + "' within enum domain " + spec.domain());
+                assertTrue(
+                        allMappedEnumTokens.add(tokenName),
+                        "Duplicate token '" + tokenName + "' across enum domains (domain " + spec.domain() + ")");
+                final Optional<HistoryVocabulary.ValueTokenEntry> token = vocabulary.valueToken(tokenName);
                 assertTrue(
                         token.isPresent(),
-                        "editor-history-enums.json token missing from HistoryVocabulary: " + entry.getValue());
+                        "editor-history-enums.json token missing from HistoryVocabulary: " + tokenName);
                 assertEquals(
                         0,
                         token.orElseThrow().arity(),
-                        "editor-history-enums.json token must have arity 0: " + entry.getValue());
+                        "editor-history-enums.json token must have arity 0: " + tokenName);
+            }
+        }
+        for (final String vocabToken : vocabulary.valueTokens().keySet()) {
+            if (vocabToken.startsWith("ENUM_")) {
+                assertTrue(
+                        allMappedEnumTokens.contains(vocabToken),
+                        "HistoryVocabulary ENUM_* token is not mapped in editor-history-enums.json: " + vocabToken);
+            }
+        }
+
+        final Path swingSupportPath = Path.of(
+                "src/main/java/dev/turboism/adapter/cubism/editor/history/decoder/SwingUndoDecoderSupport.java");
+        assertTrue(Files.isRegularFile(swingSupportPath), "Missing SwingUndoDecoderSupport.java: " + swingSupportPath);
+        final String strippedSwingSupport =
+                stripJavaCommentsPreservingLines(Files.readString(swingSupportPath, StandardCharsets.UTF_8));
+        final Set<String> emittedPaintTokens = new LinkedHashSet<>();
+        final Matcher paintTokenMatcher = ENCODE_VALUE_TOKEN_LITERAL_PATTERN.matcher(strippedSwingSupport);
+        while (paintTokenMatcher.find()) {
+            final String tokenName = paintTokenMatcher.group(1);
+            if (tokenName.startsWith("PAINT_")) {
+                emittedPaintTokens.add(tokenName);
+            }
+        }
+        for (final String vocabToken : vocabulary.valueTokens().keySet()) {
+            if (vocabToken.startsWith("PAINT_") && !LEGACY_COMPAT_PAINT_TOKENS.contains(vocabToken)) {
+                assertTrue(
+                        emittedPaintTokens.contains(vocabToken),
+                        "HistoryVocabulary PAINT_* token is not emitted by SwingUndoDecoderSupport: " + vocabToken);
             }
         }
     }
@@ -410,15 +465,36 @@ class SemanticHistoryContractParityTest {
                     static String badStringValueOf(Object duration) {
                         return HistoryVocabulary.encodeValueToken("MOVIE_DURATION", String.valueOf(duration));
                     }
+                    static Optional<String> badMultilineInstanceofNoBinding(Object value) {
+                        if (value instanceof Enum<?>) {
+                            return Optional.of(value.toString());
+                        }
+                        return Optional.empty();
+                    }
+                    static Optional<String> badMultilineInstanceofWithBinding(Object value) {
+                        if (value instanceof Enum<?> e) {
+                            return Optional.of(e.toString());
+                        }
+                        return Optional.empty();
+                    }
+                    static java.util.function.Function<Enum<?>, String> badEnumNameRef() {
+                        return Enum::name;
+                    }
+                    static java.util.function.Function<Class<?>, String> badClassSimpleNameRef() {
+                        return Class::getSimpleName;
+                    }
+                    static String badPreAssignedEnumStringValueOf(Enum<?> enumVal) {
+                        final String raw = String.valueOf(enumVal);
+                        return HistoryVocabulary.encodeValueToken("MOVIE_DURATION", raw);
+                    }
+                    static String badPreAssignedObjectStringValueOf(Object rawObj) {
+                        final String raw = String.valueOf(rawObj);
+                        return HistoryVocabulary.encodeValueToken("MOVIE_DURATION", raw);
+                    }
                 }
                 """;
         final List<String> violations = new ArrayList<>();
-        scanDecoderSummaryViolations(
-                syntheticSource,
-                extractStringConstants(syntheticSource),
-                "SyntheticDecoder.java",
-                vocabulary,
-                violations);
+        scanDecoderSummaryViolations(syntheticSource, "SyntheticDecoder.java", vocabulary, violations);
 
         assertTrue(
                 violations.stream().anyMatch(v -> v.contains("foo=") && v.contains("SyntheticDecoder.java:3")),
@@ -455,14 +531,73 @@ class SemanticHistoryContractParityTest {
                         .anyMatch(
                                 v -> v.contains("String.valueOf(duration)") && v.contains("SyntheticDecoder.java:30")),
                 "Expected violation for unguarded String.valueOf(duration) at line 30: " + violations);
+        assertTrue(
+                violations.stream()
+                        .anyMatch(v -> v.contains("Enum.toString()") && v.contains("SyntheticDecoder.java:34")),
+                "Expected violation for multiline instanceof Enum<?> without binding at line 34: " + violations);
+        assertTrue(
+                violations.stream()
+                        .anyMatch(v -> v.contains("Enum.toString()") && v.contains("SyntheticDecoder.java:40")),
+                "Expected violation for multiline instanceof Enum<?> with binding at line 40: " + violations);
+        assertTrue(
+                violations.stream().anyMatch(v -> v.contains(".name()") && v.contains("SyntheticDecoder.java:45")),
+                "Expected violation for Enum::name method reference at line 45: " + violations);
+        assertTrue(
+                violations.stream()
+                        .anyMatch(v -> v.contains(".getSimpleName()") && v.contains("SyntheticDecoder.java:48")),
+                "Expected violation for Class::getSimpleName method reference at line 48: " + violations);
+        assertTrue(
+                violations.stream()
+                        .anyMatch(v -> v.contains("Enum.toString()") && v.contains("SyntheticDecoder.java:51")),
+                "Expected violation for pre-assigned String.valueOf(enumVal) at line 51: " + violations);
+        assertTrue(
+                violations.stream()
+                        .anyMatch(v -> v.contains("String.valueOf(rawObj)") && v.contains("SyntheticDecoder.java:56")),
+                "Expected violation for pre-assigned String.valueOf(rawObj) passed to encodeValueToken at line 56: "
+                        + violations);
+    }
+
+    @Test
+    void summaryValueGuardAllowsStringLiteralsMentioningForbiddenMethodsAndPrimitiveNumericStringValueOf() {
+        final HistoryVocabulary vocabulary = HistoryVocabulary.standard();
+        final String cleanSource = """
+                class CleanSyntheticDecoder {
+                    static final String DOC_HINT = "Never call .name(), .getSimpleName(), Enum::name, or Class::getSimpleName";
+                    static String formatErrorMessage() {
+                        return "Failed to resolve value without .name() or .getSimpleName()";
+                    }
+                    static String encodePrimitiveNumeric(final int count, final double fps) {
+                        final long frame = 12L;
+                        final String a = HistoryVocabulary.encodeValueToken("ITEM_COUNT", String.valueOf(count));
+                        final String b = HistoryVocabulary.encodeValueToken("DOMAIN_FPS", String.valueOf(fps));
+                        final String frameStr = String.valueOf(frame);
+                        return HistoryVocabulary.encodeValueToken("DOMAIN_START", frameStr) + a + b;
+                    }
+                    static Optional<String> safeEnumEncoding(final Object value) {
+                        if (value instanceof Enum<?> enumValue) {
+                            return Optional.of(HistoryEnumValueEncoder.encodeByHostClassOrUnknown(enumValue));
+                        }
+                        return Optional.empty();
+                    }
+                }
+                """;
+        final List<String> violations = new ArrayList<>();
+        scanDecoderSummaryViolations(cleanSource, "CleanSyntheticDecoder.java", vocabulary, violations);
+        assertTrue(
+                violations.isEmpty(),
+                "Expected zero violations for clean decoder code with string literals and primitive numerics, got:\n  - "
+                        + String.join("\n  - ", violations));
     }
 
     private static void scanDecoderSummaryViolations(
-            final String stripped,
-            final Map<String, String> constants,
+            final String rawSource,
             final String displayPath,
             final HistoryVocabulary vocabulary,
             final List<String> violations) {
+        final String stripped = stripJavaCommentsPreservingLines(rawSource);
+        final String codeOnly = stripJavaCommentsAndLiteralsPreservingLines(rawSource);
+        final Map<String, String> constants = extractStringConstants(stripped);
+
         checkValueTokenMatches(
                 ENCODE_VALUE_TOKEN_LITERAL_PATTERN.matcher(stripped),
                 false,
@@ -491,37 +626,296 @@ class SemanticHistoryContractParityTest {
         }
         final boolean isEnumEncoder = displayPath.endsWith("HistoryEnumValueEncoder.java");
         if (!isEnumEncoder) {
-            final Matcher rawEnumNameMatcher = RAW_ENUM_NAME_PATTERN.matcher(stripped);
+            final Matcher rawEnumNameMatcher = RAW_ENUM_NAME_PATTERN.matcher(codeOnly);
             while (rawEnumNameMatcher.find()) {
-                violations.add("Raw .name() call in decoder (use HistoryEnumValueEncoder) at "
+                violations.add("Raw .name() / Enum::name call in decoder (use HistoryEnumValueEncoder) at "
                         + displayPath
                         + ":"
-                        + lineNumber(stripped, rawEnumNameMatcher.start()));
+                        + lineNumber(codeOnly, rawEnumNameMatcher.start()));
             }
         }
-        final Matcher rawEnumToStringMatcher = RAW_ENUM_TO_STRING_PATTERN.matcher(stripped);
-        while (rawEnumToStringMatcher.find()) {
-            violations.add("Raw Enum.toString() call in decoder (use HistoryEnumValueEncoder) at "
-                    + displayPath
-                    + ":"
-                    + lineNumber(stripped, rawEnumToStringMatcher.start()));
-        }
-        final Matcher simpleNameMatcher = GET_SIMPLE_NAME_PATTERN.matcher(stripped);
+        scanRawEnumToStringViolations(codeOnly, displayPath, violations);
+        final Matcher simpleNameMatcher = GET_SIMPLE_NAME_PATTERN.matcher(codeOnly);
         while (simpleNameMatcher.find()) {
-            violations.add("Forbidden .getSimpleName() call in decoder at "
+            violations.add("Forbidden .getSimpleName() / Class::getSimpleName call in decoder at "
                     + displayPath
                     + ":"
-                    + lineNumber(stripped, simpleNameMatcher.start()));
+                    + lineNumber(codeOnly, simpleNameMatcher.start()));
         }
-        final Matcher stringValueOfMatcher = UNGUARDED_STRING_VALUE_OF_IN_TOKEN_PATTERN.matcher(stripped);
-        while (stringValueOfMatcher.find()) {
-            violations.add("Unguarded String.valueOf("
-                    + stringValueOfMatcher.group(1)
-                    + ") in HistoryVocabulary.encodeValueToken(...) at "
-                    + displayPath
-                    + ":"
-                    + lineNumber(stripped, stringValueOfMatcher.start()));
+        scanUnguardedStringValueOfInEncodeValueToken(codeOnly, displayPath, violations);
+    }
+
+    private static void scanRawEnumToStringViolations(
+            final String codeOnly, final String displayPath, final List<String> violations) {
+        final Set<Integer> reportedLines = new LinkedHashSet<>();
+        final Matcher castOrRefMatcher = RAW_ENUM_CAST_OR_REF_TO_STRING_PATTERN.matcher(codeOnly);
+        while (castOrRefMatcher.find()) {
+            final int line = lineNumber(codeOnly, castOrRefMatcher.start());
+            if (reportedLines.add(line)) {
+                violations.add(
+                        "Raw Enum.toString() / String.valueOf(enum) call in decoder (use HistoryEnumValueEncoder) at "
+                                + displayPath
+                                + ":"
+                                + line);
+            }
         }
+
+        final Matcher instanceofMatcher = INSTANCEOF_ENUM_PATTERN.matcher(codeOnly);
+        while (instanceofMatcher.find()) {
+            final String testedVar = instanceofMatcher.group(1);
+            final String boundVar = instanceofMatcher.group(2);
+            final int[] scope = findInstanceofGuardedScope(codeOnly, instanceofMatcher.end());
+            if (scope != null) {
+                scanEnumVarToStringInRange(
+                        codeOnly, scope[0], scope[1], testedVar, boundVar, displayPath, reportedLines, violations);
+            }
+        }
+
+        final Matcher enumDeclMatcher = ENUM_DECL_PATTERN.matcher(codeOnly);
+        while (enumDeclMatcher.find()) {
+            final String enumVar = enumDeclMatcher.group(1);
+            final int[] scope = findEnclosingBlockOrMethodBody(codeOnly, enumDeclMatcher.end());
+            if (scope != null) {
+                scanEnumVarToStringInRange(
+                        codeOnly, scope[0], scope[1], enumVar, null, displayPath, reportedLines, violations);
+            }
+        }
+    }
+
+    private static void scanEnumVarToStringInRange(
+            final String codeOnly,
+            final int start,
+            final int end,
+            final String var1,
+            final String var2,
+            final String displayPath,
+            final Set<Integer> reportedLines,
+            final List<String> violations) {
+        final String identPattern =
+                var2 != null ? "(?:" + Pattern.quote(var1) + "|" + Pattern.quote(var2) + ")" : Pattern.quote(var1);
+        final Pattern usage = Pattern.compile("\\b" + identPattern + "\\s*\\.\\s*toString\\s*\\(\\s*\\)"
+                + "|\\bString\\s*\\.\\s*valueOf\\s*\\(\\s*" + identPattern + "\\s*\\)");
+        final Matcher m = usage.matcher(codeOnly);
+        m.region(start, end);
+        while (m.find()) {
+            final int line = lineNumber(codeOnly, m.start());
+            if (reportedLines.add(line)) {
+                violations.add(
+                        "Raw Enum.toString() / String.valueOf(enum) call in decoder (use HistoryEnumValueEncoder) at "
+                                + displayPath
+                                + ":"
+                                + line);
+            }
+        }
+    }
+
+    private static int[] findInstanceofGuardedScope(final String codeOnly, final int fromIndex) {
+        int i = fromIndex;
+        final int len = codeOnly.length();
+        while (i < len && Character.isWhitespace(codeOnly.charAt(i))) {
+            i++;
+        }
+        if (i >= len) {
+            return null;
+        }
+        if (codeOnly.charAt(i) == '?') {
+            final int start = i + 1;
+            int parenDepth = 0;
+            int braceDepth = 0;
+            for (int j = start; j < len; j++) {
+                final char c = codeOnly.charAt(j);
+                if (c == '(') {
+                    parenDepth++;
+                } else if (c == ')') {
+                    if (parenDepth == 0) {
+                        return new int[] {start, j};
+                    }
+                    parenDepth--;
+                } else if (c == '{') {
+                    braceDepth++;
+                } else if (c == '}') {
+                    if (braceDepth == 0) {
+                        return new int[] {start, j};
+                    }
+                    braceDepth--;
+                } else if ((c == ':' || c == ';') && parenDepth == 0 && braceDepth == 0) {
+                    return new int[] {start, j};
+                }
+            }
+            return new int[] {start, len};
+        }
+
+        // Advance past the enclosing `if (...)` condition closing parenthesis if present.
+        int parenDepth = 0;
+        while (i < len) {
+            final char c = codeOnly.charAt(i);
+            if (c == '(') {
+                parenDepth++;
+            } else if (c == ')') {
+                if (parenDepth == 0) {
+                    i++;
+                    break;
+                }
+                parenDepth--;
+            } else if (c == ';' || c == '{' || c == '}') {
+                break;
+            }
+            i++;
+        }
+        while (i < len && Character.isWhitespace(codeOnly.charAt(i))) {
+            i++;
+        }
+        if (i >= len) {
+            return null;
+        }
+        if (codeOnly.charAt(i) == '{') {
+            final int end = findMatchingDelimiter(codeOnly, i, '{', '}');
+            return end > i ? new int[] {i + 1, end} : null;
+        }
+        final int semi = codeOnly.indexOf(';', i);
+        return semi > i ? new int[] {i, semi} : null;
+    }
+
+    private static int[] findEnclosingBlockOrMethodBody(final String codeOnly, final int fromIndex) {
+        final int len = codeOnly.length();
+        // Check if we're inside a parameter list `(...)` followed by `{ ... }`.
+        int parenDepth = 0;
+        for (int i = fromIndex; i < len; i++) {
+            final char c = codeOnly.charAt(i);
+            if (c == '(') {
+                parenDepth++;
+            } else if (c == ')') {
+                if (parenDepth == 0) {
+                    int j = i + 1;
+                    while (j < len && codeOnly.charAt(j) != '{' && codeOnly.charAt(j) != ';') {
+                        j++;
+                    }
+                    if (j < len && codeOnly.charAt(j) == '{') {
+                        final int end = findMatchingDelimiter(codeOnly, j, '{', '}');
+                        if (end > j) {
+                            return new int[] {j + 1, end};
+                        }
+                    }
+                    break;
+                }
+                parenDepth--;
+            } else if (c == '{' || c == '}' || c == ';') {
+                break;
+            }
+        }
+        // Otherwise find the enclosing `{ ... }` block containing `fromIndex`.
+        int depth = 0;
+        int openBrace = -1;
+        for (int i = fromIndex - 1; i >= 0; i--) {
+            final char c = codeOnly.charAt(i);
+            if (c == '}') {
+                depth++;
+            } else if (c == '{') {
+                if (depth == 0) {
+                    openBrace = i;
+                    break;
+                }
+                depth--;
+            }
+        }
+        if (openBrace < 0) {
+            return null;
+        }
+        final int closeBrace = findMatchingDelimiter(codeOnly, openBrace, '{', '}');
+        return closeBrace > openBrace ? new int[] {openBrace + 1, closeBrace} : null;
+    }
+
+    private static int findMatchingDelimiter(
+            final String text, final int openIndex, final char openChar, final char closeChar) {
+        int depth = 0;
+        for (int i = openIndex; i < text.length(); i++) {
+            final char c = text.charAt(i);
+            if (c == openChar) {
+                depth++;
+            } else if (c == closeChar) {
+                depth--;
+                if (depth == 0) {
+                    return i;
+                }
+            }
+        }
+        return -1;
+    }
+
+    private static void scanUnguardedStringValueOfInEncodeValueToken(
+            final String codeOnly, final String displayPath, final List<String> violations) {
+        final Matcher callMatcher = ENCODE_VALUE_TOKEN_CALL_PATTERN.matcher(codeOnly);
+        while (callMatcher.find()) {
+            final int openParen = callMatcher.end() - 1;
+            final int closeParen = findMatchingDelimiter(codeOnly, openParen, '(', ')');
+            if (closeParen <= openParen) {
+                continue;
+            }
+            final int[] enclosingBlock = findEnclosingBlockOrMethodBody(codeOnly, callMatcher.start());
+            final int scopeStart = enclosingBlock != null ? Math.max(0, enclosingBlock[0] - 200) : 0;
+            final int scopeEnd = enclosingBlock != null ? enclosingBlock[1] : codeOnly.length();
+            final Set<String> primitiveNumericVars =
+                    collectPrimitiveNumericVars(codeOnly, scopeStart, callMatcher.start());
+
+            final Matcher directMatcher = STRING_VALUE_OF_IDENT_PATTERN.matcher(codeOnly);
+            directMatcher.region(openParen + 1, closeParen);
+            while (directMatcher.find()) {
+                final String arg = directMatcher.group(1);
+                if (!primitiveNumericVars.contains(arg)) {
+                    violations.add("Unguarded String.valueOf("
+                            + arg
+                            + ") in HistoryVocabulary.encodeValueToken(...) at "
+                            + displayPath
+                            + ":"
+                            + lineNumber(codeOnly, directMatcher.start()));
+                }
+            }
+
+            final Map<String, String> preAssignedNonNumeric = collectPreAssignedNonNumericStringValueOfVars(
+                    codeOnly, scopeStart, callMatcher.start(), primitiveNumericVars);
+            if (!preAssignedNonNumeric.isEmpty()) {
+                final String argsSlice = codeOnly.substring(openParen + 1, closeParen);
+                for (final Map.Entry<String, String> entry : preAssignedNonNumeric.entrySet()) {
+                    if (Pattern.compile("\\b" + Pattern.quote(entry.getKey()) + "\\b")
+                            .matcher(argsSlice)
+                            .find()) {
+                        violations.add("Unguarded String.valueOf("
+                                + entry.getValue()
+                                + ") passed via '"
+                                + entry.getKey()
+                                + "' to HistoryVocabulary.encodeValueToken(...) at "
+                                + displayPath
+                                + ":"
+                                + lineNumber(codeOnly, callMatcher.start()));
+                    }
+                }
+            }
+        }
+    }
+
+    private static Set<String> collectPrimitiveNumericVars(final String codeOnly, final int start, final int end) {
+        final Set<String> vars = new LinkedHashSet<>();
+        final Matcher m = PRIMITIVE_NUMERIC_DECL_PATTERN.matcher(codeOnly);
+        m.region(Math.max(0, start), Math.min(codeOnly.length(), end));
+        while (m.find()) {
+            vars.add(m.group(1));
+        }
+        return vars;
+    }
+
+    private static Map<String, String> collectPreAssignedNonNumericStringValueOfVars(
+            final String codeOnly, final int start, final int end, final Set<String> primitiveNumericVars) {
+        final Map<String, String> assigned = new LinkedHashMap<>();
+        final Matcher m = LOCAL_STRING_VALUE_OF_ASSIGN_PATTERN.matcher(codeOnly);
+        m.region(Math.max(0, start), Math.min(codeOnly.length(), end));
+        while (m.find()) {
+            final String localVar = m.group(1);
+            final String argVar = m.group(2);
+            if (!primitiveNumericVars.contains(argVar)) {
+                assigned.put(localVar, argVar);
+            }
+        }
+        return assigned;
     }
 
     private static void checkValueTokenMatches(
@@ -623,14 +1017,25 @@ class SemanticHistoryContractParityTest {
     }
 
     private static String stripJavaCommentsPreservingLines(final String source) {
+        return stripJavaCommentsPreservingLines(source, false);
+    }
+
+    private static String stripJavaCommentsAndLiteralsPreservingLines(final String source) {
+        return stripJavaCommentsPreservingLines(source, true);
+    }
+
+    private static String stripJavaCommentsPreservingLines(final String source, final boolean stripLiterals) {
         final StringBuilder out = new StringBuilder(source.length());
+        boolean inTextBlock = false;
         boolean inString = false;
         boolean inChar = false;
         boolean inLineComment = false;
         boolean inBlockComment = false;
-        for (int i = 0; i < source.length(); i++) {
+        final int len = source.length();
+        for (int i = 0; i < len; i++) {
             final char c = source.charAt(i);
-            final char next = i + 1 < source.length() ? source.charAt(i + 1) : '\0';
+            final char next = i + 1 < len ? source.charAt(i + 1) : '\0';
+            final char next2 = i + 2 < len ? source.charAt(i + 2) : '\0';
             if (inLineComment) {
                 if (c == '\n') {
                     inLineComment = false;
@@ -646,21 +1051,39 @@ class SemanticHistoryContractParityTest {
                 } else {
                     out.append(c == '\n' ? '\n' : ' ');
                 }
+            } else if (inTextBlock) {
+                if (c == '\\' && i + 1 < len) {
+                    out.append(stripLiterals ? (c == '\n' ? '\n' : ' ') : c);
+                    out.append(stripLiterals ? (next == '\n' ? '\n' : ' ') : next);
+                    i++;
+                } else if (c == '"' && next == '"' && next2 == '"') {
+                    inTextBlock = false;
+                    out.append(stripLiterals ? "   " : "\"\"\"");
+                    i += 2;
+                } else {
+                    out.append(stripLiterals ? (c == '\n' ? '\n' : ' ') : c);
+                }
             } else if (inString) {
-                out.append(c);
-                if (c == '\\' && i + 1 < source.length()) {
-                    out.append(next);
+                if (c == '\\' && i + 1 < len) {
+                    out.append(stripLiterals ? ' ' : c);
+                    out.append(stripLiterals ? (next == '\n' ? '\n' : ' ') : next);
                     i++;
                 } else if (c == '"') {
                     inString = false;
+                    out.append(stripLiterals ? ' ' : c);
+                } else {
+                    out.append(stripLiterals ? (c == '\n' ? '\n' : ' ') : c);
                 }
             } else if (inChar) {
-                out.append(c);
-                if (c == '\\' && i + 1 < source.length()) {
-                    out.append(next);
+                if (c == '\\' && i + 1 < len) {
+                    out.append(stripLiterals ? ' ' : c);
+                    out.append(stripLiterals ? (next == '\n' ? '\n' : ' ') : next);
                     i++;
                 } else if (c == '\'') {
                     inChar = false;
+                    out.append(stripLiterals ? ' ' : c);
+                } else {
+                    out.append(stripLiterals ? (c == '\n' ? '\n' : ' ') : c);
                 }
             } else if (c == '/' && next == '/') {
                 inLineComment = true;
@@ -670,12 +1093,17 @@ class SemanticHistoryContractParityTest {
                 inBlockComment = true;
                 out.append("  ");
                 i++;
+            } else if (c == '"' && next == '"' && next2 == '"') {
+                inTextBlock = true;
+                out.append(stripLiterals ? "   " : "\"\"\"");
+                i += 2;
+            } else if (c == '"') {
+                inString = true;
+                out.append(stripLiterals ? ' ' : c);
+            } else if (c == '\'') {
+                inChar = true;
+                out.append(stripLiterals ? ' ' : c);
             } else {
-                if (c == '"') {
-                    inString = true;
-                } else if (c == '\'') {
-                    inChar = true;
-                }
                 out.append(c);
             }
         }

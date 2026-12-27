@@ -246,7 +246,7 @@ final class DeformerToolUndoDecoder implements NativeHistoryDecoder {
         if (config == null) {
             return Optional.empty();
         }
-        final List<String> parts = new ArrayList<>(6);
+        final List<String> parts = new ArrayList<>();
         final Object enabled = safeInvoke(resolver, AUTO_YURE_STATUS_CONFIG_ENABLED, config);
         if (enabled instanceof Boolean b) {
             parts.add(HistoryVocabulary.encodeValueToken("AUTO_YURE_ENABLED", HistoryVocabulary.encodeBoolean(b)));

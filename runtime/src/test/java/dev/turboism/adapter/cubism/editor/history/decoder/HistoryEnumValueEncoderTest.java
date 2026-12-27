@@ -5,6 +5,7 @@ import static dev.turboism.adapter.cubism.editor.EditorTestFixtures.internal;
 import static dev.turboism.adapter.cubism.editor.EditorTestFixtures.method;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.turboism.mapping.verification.EditorSwingHistorySliceLoader;
@@ -410,6 +411,32 @@ final class HistoryEnumValueEncoderTest {
                 HistoryEnumValueEncoderTest.class.getClassLoader());
     }
 
+    @Test
+    void parseRejectsDuplicateTokenWithinDomain() {
+        final String duplicateTokenJson = """
+                {
+                  "format": "turboism.editor-history-enums/v1",
+                  "schemaVersion": 1,
+                  "enums": [
+                    {
+                      "domain": "LINE_ALGORITHM",
+                      "hostClass": "com.example.LineAlgorithm",
+                      "minCubismVersion": "5.0.00",
+                      "values": {
+                        "LCNS": "ENUM_LINE_ALGO_LCNS",
+                        "SNS": "ENUM_LINE_ALGO_LCNS"
+                      }
+                    }
+                  ]
+                }
+                """;
+        final IllegalStateException error =
+                assertThrows(IllegalStateException.class, () -> HistoryEnumValueEncoder.parse(duplicateTokenJson));
+        assertTrue(
+                error.getMessage().contains("Duplicate history enum token"),
+                "Expected duplicate token message, got: " + error.getMessage());
+    }
+
     private static final class CustomSyntheticPaint implements Paint {
         @Override
         public PaintContext createContext(
@@ -424,18 +451,6 @@ final class HistoryEnumValueEncoderTest {
         @Override
         public int getTransparency() {
             return OPAQUE;
-        }
-    }
-
-    public static final class SimpleEntry {
-        final Object source;
-        final Object undo;
-        final Object redo;
-
-        SimpleEntry(final Object source, final Object undo, final Object redo) {
-            this.source = source;
-            this.undo = undo;
-            this.redo = redo;
         }
     }
 

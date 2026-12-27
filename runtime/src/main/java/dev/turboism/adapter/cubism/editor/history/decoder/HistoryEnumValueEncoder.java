@@ -6,14 +6,17 @@ import dev.turboism.sdk.cubism.history.HistoryVocabulary;
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.EnumMap;
+import java.util.HashSet;
 import java.util.Iterator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 
 /**
  * Declarative encoder translating audited Cubism host enum values into canonical {@code @hv:}
@@ -136,7 +139,7 @@ final class HistoryEnumValueEncoder {
         }
     }
 
-    private static HistoryEnumValueEncoder parse(final String json) throws IOException {
+    static HistoryEnumValueEncoder parse(final String json) throws IOException {
         final JsonNode root = RuntimeJson.strict().readTree(json);
         final String format = root.path("format").asText("");
         if (!EXPECTED_FORMAT.equals(format)) {
@@ -151,7 +154,8 @@ final class HistoryEnumValueEncoder {
             throw new IllegalStateException("Expected non-empty 'enums' array in " + RESOURCE_PATH);
         }
         final HistoryVocabulary vocabulary = HistoryVocabulary.standard();
-        final java.util.List<EnumSpec> parsed = new java.util.ArrayList<>(enumsNode.size());
+        final List<EnumSpec> parsed = new ArrayList<>(enumsNode.size());
+        final Set<String> allTokens = new HashSet<>();
         for (final JsonNode item : enumsNode) {
             final Domain domain = Domain.valueOf(requireText(item, "domain"));
             final String hostClass = requireText(item, "hostClass");
@@ -161,6 +165,7 @@ final class HistoryEnumValueEncoder {
                 throw new IllegalStateException("Expected non-empty 'values' object for enum domain " + domain);
             }
             final Map<String, String> values = new LinkedHashMap<>();
+            final Set<String> domainTokens = new HashSet<>();
             final Iterator<Map.Entry<String, JsonNode>> fields = valuesNode.fields();
             while (fields.hasNext()) {
                 final Map.Entry<String, JsonNode> entry = fields.next();
@@ -178,6 +183,14 @@ final class HistoryEnumValueEncoder {
                             + "."
                             + constant
                             + " must be declared in HistoryVocabulary with arity 0");
+                }
+                if (!domainTokens.add(tokenName)) {
+                    throw new IllegalStateException(
+                            "Duplicate history enum token '" + tokenName + "' within domain " + domain);
+                }
+                if (!allTokens.add(tokenName)) {
+                    throw new IllegalStateException("Duplicate history enum token '" + tokenName
+                            + "' across enum domains (domain " + domain + ")");
                 }
                 values.put(constant, tokenName);
             }

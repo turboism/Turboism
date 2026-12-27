@@ -1877,7 +1877,7 @@ final class BasicDataUndoDecoder {
         final String loopToken = loop instanceof Boolean b
                 ? HistoryVocabulary.encodeBoolean(b)
                 : HistoryVocabulary.encodeValueToken("UNKNOWN");
-        final List<String> parts = new ArrayList<>(6);
+        final List<String> parts = new ArrayList<>();
         parts.add(HistoryVocabulary.encodeValueToken("IMAGE_SIZE", Integer.toString(wi), Integer.toString(hi)));
         parts.add(HistoryVocabulary.encodeValueToken("DOMAIN_FPS", Double.toString(fpsNum.doubleValue())));
         parts.add(HistoryVocabulary.encodeValueToken("DOMAIN_DURATION", formatNullableMovieNumber(duration)));
