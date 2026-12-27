@@ -26,6 +26,7 @@ from sdk_api_compat_java import (  # noqa: E402
     ExtensibleSealedTypeEntry,
     JavaApiSurface,
     JavaClassRecord,
+    PythonStubExceptionEntry,
     RetirementManifest,
     RetirementManifestError,
     check_java_compatibility,
@@ -47,6 +48,7 @@ from sdk_api_compat_python import (  # noqa: E402
     extract_python_module_from_source,
     extract_python_package_surface,
     serialize_python_surface,
+    validate_python_compat_policy,
 )
 
 
@@ -2059,8 +2061,28 @@ class Req:
         if snapshot_path.is_file():
             data = json.loads(snapshot_path.read_text(encoding="utf-8"))
             self.assertEqual(data["format"], "turboism.python-sdk-api-surface")
+            self.assertEqual(data["schemaVersion"], 3)
             self.assertIn("turboism", data["modules"])
             self.assertIn("turboism._runtime", data["modules"])
+            self.assertIn("turboism.plugin_cli", data["modules"])
+            self.assertNotIn("turboism._plugin_cli_data", data["modules"])
+            self.assertNotIn("turboism._dispatch_table", data["modules"])
+            cli_mod = data["modules"]["turboism.plugin_cli"]
+            self.assertIn("main", cli_mod["functions"])
+            self.assertIn("ValidationIssue", cli_mod["classes"])
+            self.assertGreaterEqual(len(cli_mod["constants"]), 40)
+            self.assertIn(
+                "value", data["modules"]["turboism._runtime"]["constants"]["PROTOCOL_VERSION"]
+            )
+            # Every @dataclass in the committed v3 snapshot records dataclass_options.
+            dc_classes = [
+                cls
+                for mod in data["modules"].values()
+                for cls in mod["classes"].values()
+                if cls.get("is_dataclass")
+            ]
+            self.assertGreater(len(dc_classes), 900)
+            self.assertTrue(all("dataclass_options" in cls for cls in dc_classes))
 
     def test_synthetic_param_name_upgrade_allowed_but_semantic_renames_rejected(
         self,
@@ -2261,7 +2283,7 @@ class Service:
     def run(self, x: str) -> str: ...
 """
             base_surface = _build_pkg("base", base_py, base_pyi)
-            self.assertEqual(base_surface["schemaVersion"], 2)
+            self.assertEqual(base_surface["schemaVersion"], 3)
 
             # 1. Missing since and invalid since must fail.
             bad_since_py = """from __future__ import annotations
@@ -2442,6 +2464,440 @@ class Service:
         violations = check_python_compatibility(old_surface, incompat_surface)
         self.assertEqual(len(violations), 1)
         self.assertEqual(violations[0].code, "PY_METHOD_SIGNATURE_CHANGED")
+
+    def test_public_module_discovery_includes_plugin_cli_and_excludes_private_modules(self) -> None:
+        with tempfile.TemporaryDirectory() as raw_tmp:
+            tmp = Path(raw_tmp)
+            pkg = tmp / "turboism"
+            (pkg / "sub").mkdir(parents=True)
+            (pkg / "__init__.py").write_text("API_VERSION = 1\n", encoding="utf-8")
+            (pkg / "_runtime.py").write_text("PROTOCOL_VERSION = 2\n", encoding="utf-8")
+            (pkg / "plugin_cli.py").write_text(
+                """MANIFEST_FILE = "plugin.json"
+
+class ValidationIssue:
+    message: str
+
+def main(argv: list[str] | None = None) -> int:
+    return 0
+""",
+                encoding="utf-8",
+            )
+            (pkg / "_plugin_cli_data.py").write_text("INTERNAL_SECRET = 42\n", encoding="utf-8")
+            (pkg / "_dispatch_table.py").write_text("TABLE = {}\n", encoding="utf-8")
+            (pkg / "sub" / "__init__.py").write_text("", encoding="utf-8")
+            (pkg / "sub" / "helper.py").write_text(
+                "def assist() -> None:\n    pass\n", encoding="utf-8"
+            )
+            (pkg / "sub" / "_internal.py").write_text(
+                "def hidden() -> None:\n    pass\n", encoding="utf-8"
+            )
+
+            base_surface = extract_python_package_surface(pkg)
+            self.assertIn("turboism.plugin_cli", base_surface["modules"])
+            self.assertIn("turboism.sub.helper", base_surface["modules"])
+            self.assertIn("turboism._runtime", base_surface["modules"])
+            self.assertNotIn("turboism._plugin_cli_data", base_surface["modules"])
+            self.assertNotIn("turboism._dispatch_table", base_surface["modules"])
+            self.assertNotIn("turboism.sub._internal", base_surface["modules"])
+
+            # Emptying plugin_cli.py MUST trigger breaking removal violations.
+            (pkg / "plugin_cli.py").write_text("", encoding="utf-8")
+            emptied_surface = extract_python_package_surface(pkg)
+            violations = check_python_compatibility(base_surface, emptied_surface)
+            codes = {(v.code, v.symbol) for v in violations}
+            self.assertIn(("PY_CONSTANT_REMOVED", "turboism.plugin_cli.MANIFEST_FILE"), codes)
+            self.assertIn(("PY_CLASS_REMOVED", "turboism.plugin_cli.ValidationIssue"), codes)
+            self.assertIn(("PY_FUNCTION_REMOVED", "turboism.plugin_cli.main"), codes)
+
+    def test_constant_and_enum_literal_value_changes_detected_with_v1_v2_compat(self) -> None:
+        base_src = """from __future__ import annotations
+from enum import Enum
+
+MANIFEST_FILE: str = "plugin.json"
+PROTOCOL_VERSION = 2
+NEGATIVE_OFFSET = -1
+MAX_FRAME_BYTES = 16 * 1024 * 1024
+ZIP_TS = (1980, 1, 1)
+FLAG_ENABLED = True
+OPTIONAL_MARKER = None
+
+class Color(Enum):
+    RED = "red"
+    GREEN = 2
+
+class AppearanceBase(SdkEnum):
+    NATIVE: Any
+    LIGHT: Any
+
+AppearanceBase.NATIVE = AppearanceBase("dev.turboism.sdk.AppearanceBase", "NATIVE")
+AppearanceBase.LIGHT = AppearanceBase("dev.turboism.sdk.AppearanceBase", "LIGHT")
+
+class Outer:
+    class Mode(SdkEnum):
+        FAST: Any
+    Mode.FAST = Mode("dev.turboism.sdk.Outer$Mode", "FAST")
+
+class _Nested__Outer__Hidden(SdkEnum):
+    ONLY: Any
+
+_Nested__Outer__Hidden.ONLY = _Nested__Outer__Hidden("dev.turboism.sdk.Outer$Hidden", "ONLY")
+Outer.Hidden = _Nested__Outer__Hidden
+"""
+        mutated_src = """from __future__ import annotations
+from enum import Enum
+
+MANIFEST_FILE: str = "manifest.json"
+PROTOCOL_VERSION = True
+NEGATIVE_OFFSET = -2
+MAX_FRAME_BYTES = 8 * 1024 * 1024
+ZIP_TS = (1981, 1, 1)
+FLAG_ENABLED = False
+OPTIONAL_MARKER = "set"
+
+class Color(Enum):
+    RED = "crimson"
+    GREEN = 3
+
+class AppearanceBase(SdkEnum):
+    NATIVE: Any
+    LIGHT: Any
+
+AppearanceBase.NATIVE = AppearanceBase("dev.turboism.sdk.AppearanceBase", "DEFAULT")
+AppearanceBase.LIGHT = AppearanceBase("dev.turboism.sdk.AppearanceBase", "LIGHT")
+
+class Outer:
+    class Mode(SdkEnum):
+        FAST: Any
+    Mode.FAST = Mode("dev.turboism.sdk.Outer$Mode", "TURBO")
+
+class _Nested__Outer__Hidden(SdkEnum):
+    ONLY: Any
+
+_Nested__Outer__Hidden.ONLY = _Nested__Outer__Hidden("dev.turboism.sdk.Outer$Hidden", "CHANGED")
+Outer.Hidden = _Nested__Outer__Hidden
+"""
+        base = extract_python_module_from_source("turboism.demo", base_src)
+        mutated = extract_python_module_from_source("turboism.demo", mutated_src)
+
+        self.assertEqual(base["schemaVersion"], 3)
+        self.assertEqual(
+            base["modules"]["turboism.demo"]["constants"]["MAX_FRAME_BYTES"]["value"],
+            16 * 1024 * 1024,
+        )
+        self.assertEqual(
+            base["modules"]["turboism.demo"]["constants"]["ZIP_TS"]["value"],
+            [1980, 1, 1],
+        )
+        self.assertEqual(
+            base["modules"]["turboism.demo"]["classes"]["Outer.Hidden"]["fields"]["ONLY"]["value"],
+            ["dev.turboism.sdk.Outer$Hidden", "ONLY"],
+        )
+
+        violations = check_python_compatibility(base, mutated)
+        codes = {(v.code, v.symbol) for v in violations}
+        self.assertIn(("PY_CONSTANT_VALUE_CHANGED", "turboism.demo.MANIFEST_FILE"), codes)
+        self.assertIn(("PY_CONSTANT_VALUE_CHANGED", "turboism.demo.PROTOCOL_VERSION"), codes)
+        self.assertIn(("PY_CONSTANT_VALUE_CHANGED", "turboism.demo.NEGATIVE_OFFSET"), codes)
+        self.assertIn(("PY_CONSTANT_VALUE_CHANGED", "turboism.demo.MAX_FRAME_BYTES"), codes)
+        self.assertIn(("PY_CONSTANT_VALUE_CHANGED", "turboism.demo.ZIP_TS"), codes)
+        self.assertIn(("PY_CONSTANT_VALUE_CHANGED", "turboism.demo.FLAG_ENABLED"), codes)
+        self.assertIn(("PY_CONSTANT_VALUE_CHANGED", "turboism.demo.OPTIONAL_MARKER"), codes)
+        self.assertIn(("PY_ENUM_VALUE_CHANGED", "turboism.demo.Color.RED"), codes)
+        self.assertIn(("PY_ENUM_VALUE_CHANGED", "turboism.demo.Color.GREEN"), codes)
+        self.assertIn(("PY_ENUM_VALUE_CHANGED", "turboism.demo.AppearanceBase.NATIVE"), codes)
+        self.assertIn(("PY_ENUM_VALUE_CHANGED", "turboism.demo.Outer.Mode.FAST"), codes)
+        self.assertIn(("PY_ENUM_VALUE_CHANGED", "turboism.demo.Outer.Hidden.ONLY"), codes)
+
+        # Historical Schema v1 and v2 baselines must NOT emit false-positive value-changed violations.
+        for legacy_ver in (1, 2):
+            legacy_base = json.loads(serialize_python_surface(base))
+            legacy_base["schemaVersion"] = legacy_ver
+            for cinfo in legacy_base["modules"]["turboism.demo"]["constants"].values():
+                cinfo.pop("value", None)
+            for cls in legacy_base["modules"]["turboism.demo"]["classes"].values():
+                for fld in cls["fields"].values():
+                    fld.pop("value", None)
+            legacy_violations = check_python_compatibility(legacy_base, mutated)
+            self.assertEqual(legacy_violations, [], f"unexpected violations for v{legacy_ver}")
+
+    def test_dataclass_modifier_tightening_detected_with_v1_v2_compat(self) -> None:
+        base_src = """from dataclasses import dataclass
+
+@dataclass
+class Point:
+    x: float
+    y: float
+
+@dataclass(order=True)
+class OrderedPair:
+    a: int
+    b: int
+
+@dataclass(frozen=True, kw_only=True, slots=True)
+class StrictBox:
+    value: int
+"""
+        tightened_src = """from dataclasses import dataclass
+
+@dataclass(frozen=True, kw_only=True, slots=True)
+class Point:
+    x: float
+    y: float
+
+@dataclass(init=False, eq=False, order=False)
+class OrderedPair:
+    a: int
+    b: int
+
+@dataclass(frozen=False, kw_only=False, slots=False, order=True)
+class StrictBox:
+    value: int
+"""
+        base = extract_python_module_from_source("turboism.geom", base_src)
+        tightened = extract_python_module_from_source("turboism.geom", tightened_src)
+
+        violations = check_python_compatibility(base, tightened)
+        mod_violations = [v for v in violations if v.code == "PY_DATACLASS_MODIFIER_CHANGED"]
+        point_msgs = [v.message for v in mod_violations if v.symbol == "turboism.geom.Point"]
+        pair_msgs = [v.message for v in mod_violations if v.symbol == "turboism.geom.OrderedPair"]
+        box_msgs = [v.message for v in mod_violations if v.symbol == "turboism.geom.StrictBox"]
+
+        self.assertEqual(len(point_msgs), 3)
+        self.assertTrue(any("frozen" in m for m in point_msgs))
+        self.assertTrue(any("kw_only" in m for m in point_msgs))
+        self.assertTrue(any("slots" in m for m in point_msgs))
+
+        self.assertEqual(len(pair_msgs), 3)
+        self.assertTrue(any("init" in m for m in pair_msgs))
+        self.assertTrue(any("eq" in m for m in pair_msgs))
+        self.assertTrue(any("order" in m for m in pair_msgs))
+
+        # Relaxing frozen/kw_only/slots or enabling order is backward-compatible.
+        self.assertEqual(box_msgs, [])
+
+        # Historical Schema v1 and v2 baselines must NOT emit false-positive modifier violations.
+        for legacy_ver in (1, 2):
+            legacy_base = json.loads(serialize_python_surface(base))
+            legacy_base["schemaVersion"] = legacy_ver
+            for cls in legacy_base["modules"]["turboism.geom"]["classes"].values():
+                cls.pop("dataclass_options", None)
+            self.assertEqual(check_python_compatibility(legacy_base, tightened), [])
+
+    def test_stub_runtime_ast_consistency_and_compat_policy_exceptions(self) -> None:
+        with tempfile.TemporaryDirectory() as raw_tmp:
+            tmp = Path(raw_tmp)
+
+            def _build_pkg(name: str, py_src: str, pyi_src: str) -> tuple[Path, dict]:
+                pkg = tmp / name / "turboism"
+                pkg.mkdir(parents=True)
+                (pkg / "__init__.py").write_text(py_src, encoding="utf-8")
+                (pkg / "__init__.pyi").write_text(pyi_src, encoding="utf-8")
+                return pkg, extract_python_package_surface(pkg)
+
+            # 1. Valid runtime/stub patterns: *args/**kwargs dispatch, Generic[_T] stub base,
+            #    and unannotated static descriptors matching ClassVar in .pyi produce 0 divergences.
+            clean_py = """from dataclasses import dataclass
+from typing import Any
+
+class Base:
+    pass
+
+class Handler(Base):
+    def dispatch(self, *args: Any, **kwargs: Any) -> Any:
+        return None
+    def overloaded(self, *args: Any) -> Any:
+        return None
+
+@dataclass(frozen=True)
+class Record:
+    x: int
+    y: int
+    EMPTY = object()
+"""
+            clean_pyi = """from dataclasses import dataclass
+from typing import ClassVar, Generic, TypeVar, overload
+
+_T = TypeVar("_T")
+
+class Base: ...
+
+class Handler(Base, Generic[_T]):
+    @overload
+    def dispatch(self, a: int) -> str: ...
+    @overload
+    def dispatch(self, a: str, *, flag: bool = False) -> str: ...
+    @overload
+    def overloaded(self, a: int) -> str: ...
+    @overload
+    def overloaded(self, a: str) -> str: ...
+
+@dataclass(frozen=True)
+class Record:
+    x: int
+    y: int
+    EMPTY: ClassVar[Record]
+"""
+            _, clean_surface = _build_pkg("clean", clean_py, clean_pyi)
+            self.assertNotIn("stub_divergences", clean_surface)
+            self.assertEqual(check_python_compatibility(clean_surface, clean_surface), [])
+
+            # 2. Tampering with runtime .py while leaving .pyi unchanged MUST fail with PY_STUB_RUNTIME_DIVERGENCE.
+            diverged_py = """from dataclasses import dataclass
+from typing import Any
+
+class Base:
+    pass
+
+class Model:
+    def bake_motion_sync(self, request) -> Any:
+        return None
+    def extra_req(self, a, b) -> Any:
+        return None
+
+@dataclass
+class Record:
+    y: int
+    x: int
+"""
+            diverged_pyi = """from dataclasses import dataclass
+from typing import overload
+
+class Base: ...
+
+class Model(Base):
+    @overload
+    def bake_motion_sync(self, request: int) -> int: ...
+    @overload
+    def bake_motion_sync(self, arg_0: str) -> int: ...
+    def extra_req(self, a: int) -> int: ...
+
+@dataclass(frozen=True)
+class Record:
+    x: int
+    y: int
+"""
+            div_pkg, diverged_surface = _build_pkg("diverged", diverged_py, diverged_pyi)
+            violations = check_python_compatibility(diverged_surface, diverged_surface)
+            div_pairs = [
+                (v.code, v.symbol, v.message)
+                for v in violations
+                if v.code == "PY_STUB_RUNTIME_DIVERGENCE"
+            ]
+            div_syms = {sym for _c, sym, _m in div_pairs}
+            self.assertIn("turboism.Model.bake_motion_sync", div_syms)
+            self.assertIn("turboism.Model.extra_req", div_syms)
+            self.assertIn("turboism.Model", div_syms)
+            self.assertIn("turboism.Record", div_syms)
+            record_msgs = [m for _c, sym, m in div_pairs if sym == "turboism.Record"]
+            self.assertTrue(any("modifiers diverge" in m for m in record_msgs))
+            self.assertTrue(any("field order diverges" in m for m in record_msgs))
+
+            # 3. Audited exception in compat-policy.json suppresses ONLY the registered symbol,
+            #    and stale entries are rejected by validate_python_compat_policy.
+            policy = CompatPolicy(
+                python_stub_exceptions=(
+                    PythonStubExceptionEntry(
+                        symbol="turboism.Model.bake_motion_sync",
+                        rationale="Audited legacy overload retained in .pyi.",
+                    ),
+                )
+            )
+            filtered = check_python_compatibility(
+                diverged_surface, diverged_surface, compat_policy=policy
+            )
+            filtered_syms = {v.symbol for v in filtered if v.code == "PY_STUB_RUNTIME_DIVERGENCE"}
+            self.assertNotIn("turboism.Model.bake_motion_sync", filtered_syms)
+            self.assertIn("turboism.Model.extra_req", filtered_syms)
+
+            self.assertEqual(validate_python_compat_policy(policy, diverged_surface), [])
+            stale_violations = validate_python_compat_policy(policy, clean_surface)
+            self.assertEqual(len(stale_violations), 1)
+            self.assertEqual(stale_violations[0].code, "PY_COMPAT_POLICY_INVALID")
+
+            # 4. CLI check with --compat-policy enforces python_stub_exceptions end-to-end.
+            single_div_py = (
+                "class Model:\n    def bake_motion_sync(self, request):\n        return None\n"
+            )
+            single_div_pyi = (
+                "from typing import overload\n"
+                "class Model:\n"
+                "    @overload\n"
+                "    def bake_motion_sync(self, request: int) -> int: ...\n"
+                "    @overload\n"
+                "    def bake_motion_sync(self, arg_0: str) -> int: ...\n"
+            )
+            single_pkg, single_surface = _build_pkg("single_div", single_div_py, single_div_pyi)
+            snap_file = tmp / "single-snap.json"
+            snap_file.write_text(serialize_python_surface(single_surface), encoding="utf-8")
+            policy_file = tmp / "compat-policy.json"
+            policy_file.write_text(
+                json.dumps(
+                    {
+                        "schema_version": 1,
+                        "extensible_sealed_types": [],
+                        "cubism_narrowing_exceptions": [],
+                        "python_stub_exceptions": [
+                            {
+                                "symbol": "turboism.Model.bake_motion_sync",
+                                "rationale": "Audited legacy overload.",
+                            }
+                        ],
+                    }
+                ),
+                encoding="utf-8",
+            )
+            with redirect_stdout(io.StringIO()), redirect_stderr(io.StringIO()):
+                rc_no_policy = compat_cli_main(
+                    [
+                        "check",
+                        "--no-git",
+                        "--python-sdk-dir",
+                        str(single_pkg),
+                        "--python-snapshot",
+                        str(snap_file),
+                    ]
+                )
+            self.assertEqual(rc_no_policy, 1)
+
+            err_with_policy = io.StringIO()
+            with redirect_stdout(io.StringIO()), redirect_stderr(err_with_policy):
+                rc_with_policy = compat_cli_main(
+                    [
+                        "check",
+                        "--no-git",
+                        "--python-sdk-dir",
+                        str(single_pkg),
+                        "--python-snapshot",
+                        str(snap_file),
+                        "--compat-policy",
+                        str(policy_file),
+                    ]
+                )
+            self.assertEqual(rc_with_policy, 0, err_with_policy.getvalue())
+
+            # 5. Malformed python_stub_exceptions in compat-policy.json is rejected.
+            with self.assertRaises(CompatPolicyError):
+                parse_compat_policy(
+                    {
+                        "schema_version": 1,
+                        "extensible_sealed_types": [],
+                        "cubism_narrowing_exceptions": [],
+                        "python_stub_exceptions": [{"symbol": "turboism.A.b", "rationale": ""}],
+                    }
+                )
+            with self.assertRaises(CompatPolicyError):
+                parse_compat_policy(
+                    {
+                        "schema_version": 1,
+                        "extensible_sealed_types": [],
+                        "cubism_narrowing_exceptions": [],
+                        "python_stub_exceptions": [
+                            {"symbol": "turboism.A.b", "rationale": "ok"},
+                            {"symbol": "turboism.A.b", "rationale": "dup"},
+                        ],
+                    }
+                )
 
 
 CUBISM_ANNOTATION_SOURCE = """package dev.turboism.sdk;
@@ -2964,6 +3420,49 @@ public sealed interface OpenCommand permits OpenCommand.Beta {
         self.assertEqual(len(stale_violations), 3)
         self.assertTrue(all(v.code == "JAVA_COMPAT_POLICY_INVALID" for v in stale_violations))
 
+    def test_compat_policy_parses_closed_sealed_types_and_python_stub_exceptions_together(
+        self,
+    ) -> None:
+        combined = parse_compat_policy(
+            {
+                "schema_version": 1,
+                "extensible_sealed_types": [
+                    {
+                        "symbol": "dev.turboism.sdk.cubism.export.ExportLifecycleEvent",
+                        "rationale": "Extensible export lifecycle event family.",
+                    }
+                ],
+                "closed_sealed_types": [
+                    {
+                        "symbol": "dev.turboism.sdk.cubism.event.CubismOperationLifecycleEvent",
+                        "rationale": "Closed three-phase lifecycle family.",
+                    }
+                ],
+                "cubism_narrowing_exceptions": [],
+                "python_stub_exceptions": [
+                    {
+                        "symbol": "turboism.cubism.model.CubismModel.bake_motion_sync",
+                        "rationale": "Legacy .pyi overload retained for backward compatibility.",
+                    }
+                ],
+            }
+        )
+        self.assertTrue(
+            combined.is_extensible_sealed_type(
+                "dev.turboism.sdk.cubism.export.ExportLifecycleEvent"
+            )
+        )
+        self.assertTrue(
+            combined.is_closed_sealed_type(
+                "dev.turboism.sdk.cubism.event.CubismOperationLifecycleEvent"
+            )
+        )
+        self.assertTrue(
+            combined.is_python_stub_exception("turboism.cubism.model.CubismModel.bake_motion_sync")
+        )
+        self.assertEqual(len(combined.closed_sealed_types), 1)
+        self.assertEqual(len(combined.python_stub_exceptions), 1)
+
     def test_cli_checks_compat_policy_and_reviewed_releases(self) -> None:
         # Verify repo's real reviewed-releases.json and compat-policy.json parse cleanly.
         repo_reviewed = load_reviewed_cubism_versions(
@@ -2975,6 +3474,22 @@ public sealed interface OpenCommand permits OpenCommand.Beta {
         self.assertTrue(
             repo_policy.is_extensible_sealed_type(
                 "dev.turboism.sdk.cubism.command.EditorParameterizedRequest"
+            )
+        )
+        self.assertTrue(
+            repo_policy.is_extensible_sealed_type(
+                "dev.turboism.sdk.cubism.export.ExportLifecycleEvent"
+            )
+        )
+        self.assertTrue(repo_policy.is_extensible_sealed_type("dev.turboism.sdk.ui.PanelView"))
+        self.assertTrue(
+            repo_policy.is_closed_sealed_type(
+                "dev.turboism.sdk.cubism.event.CubismOperationLifecycleEvent"
+            )
+        )
+        self.assertTrue(
+            repo_policy.is_python_stub_exception(
+                "turboism.cubism.model.CubismModel.bake_motion_sync"
             )
         )
         self.assertFalse(
@@ -3240,7 +3755,7 @@ public sealed interface SampleLifecycleEvent permits SampleLifecycleEvent.Before
             [("JAVA_COMPAT_POLICY_INVALID", "dev.turboism.sdk.SampleLifecycleEvent")],
         )
 
-        # Real repo compat-policy.json covers all 8 public sealed *LifecycleEvent types,
+        # Real repo compat-policy.json covers all public sealed *LifecycleEvent types,
         # and removing any single one triggers JAVA_COMPAT_POLICY_INVALID.
         repo_surface = parse_java_surface(
             (ROOT / "sdk" / "api-contracts" / "current.txt").read_text(encoding="utf-8")
@@ -3250,6 +3765,16 @@ public sealed interface SampleLifecycleEvent permits SampleLifecycleEvent.Before
         self.assertTrue(
             repo_policy.is_extensible_sealed_type(
                 "dev.turboism.sdk.cubism.export.ExportLifecycleEvent"
+            )
+        )
+        self.assertTrue(
+            repo_policy.is_extensible_sealed_type(
+                "dev.turboism.sdk.cubism.event.EditSessionLifecycleEvent"
+            )
+        )
+        self.assertTrue(
+            repo_policy.is_extensible_sealed_type(
+                "dev.turboism.sdk.cubism.event.TemporaryDeformLifecycleEvent"
             )
         )
         self.assertTrue(
@@ -3268,7 +3793,15 @@ public sealed interface SampleLifecycleEvent permits SampleLifecycleEvent.Before
             for cls in repo_surface.classes.values()
             if "sealed" in cls.flags and cls.display_name.endswith("LifecycleEvent")
         )
-        self.assertEqual(len(lifecycle_symbols), 10)
+        self.assertGreaterEqual(len(lifecycle_symbols), 10)
+        self.assertIn(
+            "dev.turboism.sdk.cubism.event.EditSessionLifecycleEvent",
+            lifecycle_symbols,
+        )
+        self.assertIn(
+            "dev.turboism.sdk.cubism.event.TemporaryDeformLifecycleEvent",
+            lifecycle_symbols,
+        )
         for omitted in lifecycle_symbols:
             trimmed = CompatPolicy(
                 schema_version=repo_policy.schema_version,

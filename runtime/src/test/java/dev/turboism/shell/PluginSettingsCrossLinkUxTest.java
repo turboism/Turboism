@@ -121,8 +121,8 @@ class PluginSettingsCrossLinkUxTest {
                             (PluginManagementWindows.PluginTableModel) get(windows, "pluginTableModel");
                     final JButton settingsButton = (JButton) get(windows, "settingsButton");
 
-                    // 6 sized columns that fit within 900px.
-                    assertEquals(6, table.getColumnCount());
+                    // 7 sized columns that fit within 900px.
+                    assertEquals(7, table.getColumnCount());
                     final TableColumnModel cols = table.getColumnModel();
                     int totalPreferred = 0;
                     for (int i = 0; i < cols.getColumnCount(); i++) {

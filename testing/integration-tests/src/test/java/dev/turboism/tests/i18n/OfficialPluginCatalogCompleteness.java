@@ -99,7 +99,9 @@ final class OfficialPluginCatalogCompleteness {
             "plugins.runtime.java",
             "plugins.runtime.python",
             // Percentage progress format ({0}%) is identical across en, zh, ja, and ko.
-            "edit-session.status.progress");
+            "edit-session.status.progress",
+            // SI millisecond duration format ("{0} ms") is intentionally identical across locales.
+            "plugins.startup-time.ms");
 
     private OfficialPluginCatalogCompleteness() {}
 
