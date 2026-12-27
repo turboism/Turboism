@@ -1,11 +1,12 @@
 package dev.turboism.ui.panel;
 
+import dev.turboism.core.event.RuntimeEventBroker;
 import dev.turboism.sdk.plugin.Registration;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.CopyOnWriteArrayList;
 
 /**
  * Runtime chart-value registry. The performance sampling service publishes the
@@ -15,11 +16,39 @@ import java.util.concurrent.CopyOnWriteArrayList;
  */
 public final class ChartDataRegistry {
 
+    private static final RuntimeEventBroker FALLBACK_BROKER = RuntimeEventBroker.synchronousOnly();
+    private static final Object LISTENER_LOCK = new Object();
     private static final ConcurrentHashMap<String, ChartData> DATA = new ConcurrentHashMap<>();
-    private static final ConcurrentHashMap<String, CopyOnWriteArrayList<Runnable>> LISTENERS =
-            new ConcurrentHashMap<>();
+    private static final List<ChartListenerBinding> LISTENERS = new ArrayList<>();
+    private static volatile RuntimeEventBroker eventBroker = FALLBACK_BROKER;
 
     private ChartDataRegistry() {}
+
+    /**
+     * Attaches the live {@link RuntimeEventBroker} for chart-data update fanout.
+     *
+     * @param broker live runtime event broker
+     * @return registration restoring the synchronous fallback broker when closed
+     */
+    public static Registration attachEventBroker(final RuntimeEventBroker broker) {
+        Objects.requireNonNull(broker, "broker");
+        synchronized (LISTENER_LOCK) {
+            eventBroker = broker;
+            for (final ChartListenerBinding binding : LISTENERS) {
+                binding.rebindLocked(broker);
+            }
+        }
+        return () -> {
+            synchronized (LISTENER_LOCK) {
+                if (eventBroker == broker) {
+                    eventBroker = FALLBACK_BROKER;
+                    for (final ChartListenerBinding binding : LISTENERS) {
+                        binding.rebindLocked(FALLBACK_BROKER);
+                    }
+                }
+            }
+        };
+    }
 
     /**
      * Subscribes to publish and unpublish updates for a chart id.
@@ -32,27 +61,56 @@ public final class ChartDataRegistry {
     public static Registration subscribe(final String chartId, final Runnable listener) {
         final String id = Objects.requireNonNull(chartId, "chartId");
         final Runnable callback = Objects.requireNonNull(listener, "listener");
-        final CopyOnWriteArrayList<Runnable> list =
-                LISTENERS.computeIfAbsent(id, ignored -> new CopyOnWriteArrayList<>());
-        list.add(callback);
+        final ChartListenerBinding binding = new ChartListenerBinding(id, callback);
+        synchronized (LISTENER_LOCK) {
+            binding.rebindLocked(eventBroker);
+            LISTENERS.add(binding);
+        }
         return () -> {
-            final CopyOnWriteArrayList<Runnable> current = LISTENERS.get(id);
-            if (current != null) {
-                current.remove(callback);
-                if (current.isEmpty()) {
-                    LISTENERS.remove(id, current);
+            synchronized (LISTENER_LOCK) {
+                if (LISTENERS.remove(binding)) {
+                    binding.closeLocked();
                 }
             }
         };
     }
 
     private static void notifyListeners(final String chartId) {
-        final CopyOnWriteArrayList<Runnable> listeners = LISTENERS.get(chartId);
-        if (listeners == null) {
-            return;
+        eventBroker.publishRuntimeSync(new ChartDataUpdatedEvent(chartId));
+    }
+
+    private record ChartDataUpdatedEvent(String chartId) implements dev.turboism.sdk.event.EventBus.TurboismEvent {}
+
+    private static final class ChartListenerBinding {
+        private static final String OWNER_ID = "turboism.runtime.chart-data-registry";
+        private final String chartId;
+        private final Runnable callback;
+        private Registration registration;
+
+        private ChartListenerBinding(final String chartId, final Runnable callback) {
+            this.chartId = chartId;
+            this.callback = callback;
         }
-        for (Runnable listener : listeners) {
-            listener.run();
+
+        void rebindLocked(final RuntimeEventBroker broker) {
+            closeLocked();
+            registration = broker.subscribeInternal(
+                    broker.pluginOwner(OWNER_ID),
+                    ChartDataUpdatedEvent.class,
+                    dev.turboism.sdk.event.EventPriority.NORMAL,
+                    event -> {
+                        if (event.chartId().equals(chartId)) {
+                            callback.run();
+                        }
+                    });
+        }
+
+        void closeLocked() {
+            final Registration current = registration;
+            registration = null;
+            if (current != null) {
+                current.close();
+            }
         }
     }
 

@@ -215,6 +215,9 @@ public final class PhysicsEditorCoordinator implements HostTableSurfaceService, 
                 for (NativeTableSurface surface : liveTableSurfaces()) {
                     surface.migrateRowListenersLocked(previousRegistrations);
                 }
+                for (NativePhysicsParameterPanelSurface panelSurface : livePanelSurfaces()) {
+                    panelSurface.attachEventBroker(target);
+                }
             }
             existingTables = brokerChanged ? liveTableSurfaces() : List.of();
             existingPanels = brokerChanged ? liveTrackedPanelSurfaces() : List.of();
@@ -727,8 +730,13 @@ public final class PhysicsEditorCoordinator implements HostTableSurfaceService, 
             final Object retentionKey = new Object();
             final AtomicBoolean panelClosed = new AtomicBoolean();
             final NativePhysicsParameterPanelSurface[] holder = new NativePhysicsParameterPanelSurface[1];
-            final NativePhysicsParameterPanelSurface surface =
-                    NativePhysicsParameterPanelSurface.tryCreate(panel, () -> {
+            final RuntimeEventBroker surfaceBroker;
+            synchronized (lock) {
+                surfaceBroker = eventBroker;
+            }
+            final NativePhysicsParameterPanelSurface surface = NativePhysicsParameterPanelSurface.tryCreate(
+                    panel,
+                    () -> {
                         panelClosed.set(true);
                         final NativePhysicsParameterPanelSurface closedSurface = holder[0];
                         if (closedSurface == null) return;
@@ -748,7 +756,8 @@ public final class PhysicsEditorCoordinator implements HostTableSurfaceService, 
                         } else {
                             evictRetainedEvent(broker, HostPanelSurfaceEvent.class, retentionKey);
                         }
-                    });
+                    },
+                    surfaceBroker);
             if (surface == null) return null;
             holder[0] = surface;
             final boolean discard;

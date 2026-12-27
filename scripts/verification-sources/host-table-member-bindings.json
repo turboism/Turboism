@@ -6615,6 +6615,11 @@
         "memberKind": "method",
         "descriptor": "()Lcom/live2d/type/CRect;"
       },
+      "cameraManagerRemoveOnCameraScaleChangedMethod": {
+        "owner": "@value:cameraManagerClass",
+        "memberKind": "method",
+        "descriptor": "(Lkotlin/jvm/functions/Function1;)V"
+      },
       "cameraManagerSetScaleMethod": {
         "owner": "@value:cameraManagerClass",
         "memberKind": "method",
@@ -6802,6 +6807,9 @@
         "memberKind": "method",
         "descriptor": "(Lcom/live2d/type/CColor;)V"
       },
+      "previewSetOnCameraScaleChangedDescriptor": {
+        "kind": "non_host_descriptor"
+      },
       "previewSetOnCameraScaleChangedMethod": {
         "owner": "@value:previewWidgetClass",
         "memberKind": "method",
@@ -6828,6 +6836,9 @@
         "descriptor": "Z"
       },
       "previewWidgetClass": {
+        "kind": "class"
+      },
+      "previewWidgetInternalName": {
         "kind": "class"
       },
       "projectClass": {
@@ -7505,6 +7516,22 @@
       }
     },
     "temporary-deform.json": {
+      "comboBoxInternalName": {
+        "kind": "class"
+      },
+      "comboBoxOnSelectedField": {
+        "owner": "@value:comboBoxInternalName",
+        "memberKind": "field",
+        "descriptor": "Lkotlin/jvm/functions/Function1;"
+      },
+      "comboBoxSetOnSelectedDescriptor": {
+        "kind": "non_host_descriptor"
+      },
+      "comboBoxSetOnSelectedMethod": {
+        "owner": "@value:comboBoxInternalName",
+        "memberKind": "method",
+        "descriptor": "@value:comboBoxSetOnSelectedDescriptor"
+      },
       "ctrlMethodName": {
         "owner": "@hostSymbol:actionBaseClass",
         "memberKind": "method"

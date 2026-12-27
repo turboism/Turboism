@@ -1,5 +1,6 @@
 package dev.turboism.adapter.cubism.guide;
 
+import dev.turboism.core.event.RuntimeEventBroker;
 import dev.turboism.sdk.cubism.guide.GuideId;
 import dev.turboism.sdk.cubism.guide.GuideOrientation;
 import dev.turboism.sdk.cubism.guide.ModelingGuide;
@@ -9,7 +10,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
-import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Consumer;
 import javax.swing.SwingUtilities;
 
@@ -23,10 +24,13 @@ import javax.swing.SwingUtilities;
 public final class RuntimeModelingGuideState {
 
     private static final RuntimeModelingGuideState SHARED = new RuntimeModelingGuideState();
+    private static final RuntimeEventBroker FALLBACK_BROKER = RuntimeEventBroker.synchronousOnly();
 
     private final Object lock = new Object();
     private final Map<String, Map<String, Float>> anglesByModel = new HashMap<>();
-    private final CopyOnWriteArrayList<Consumer<List<ModelingGuide>>> listeners = new CopyOnWriteArrayList<>();
+    private final List<GuideListenerBinding> guideListeners = new ArrayList<>();
+    private final AtomicInteger listenerCount = new AtomicInteger();
+    private volatile RuntimeEventBroker eventBroker = FALLBACK_BROKER;
     private volatile Map<String, Map<String, Float>> angleSnapshot = Map.of();
     private volatile boolean hasAngleOverrides;
     private volatile GuideContext current = GuideContext.empty();
@@ -113,12 +117,38 @@ public final class RuntimeModelingGuideState {
     }
 
     /**
+     * Attaches the live {@link RuntimeEventBroker} for modeling-guide snapshot fanout.
+     *
+     * @param broker live runtime event broker
+     * @return registration restoring the synchronous fallback broker when closed
+     */
+    public Registration attachEventBroker(final RuntimeEventBroker broker) {
+        Objects.requireNonNull(broker, "broker");
+        synchronized (lock) {
+            eventBroker = broker;
+            for (final GuideListenerBinding binding : guideListeners) {
+                binding.rebindLocked(broker);
+            }
+        }
+        return () -> {
+            synchronized (lock) {
+                if (eventBroker == broker) {
+                    eventBroker = FALLBACK_BROKER;
+                    for (final GuideListenerBinding binding : guideListeners) {
+                        binding.rebindLocked(FALLBACK_BROKER);
+                    }
+                }
+            }
+        };
+    }
+
+    /**
      * Reports whether at least one guide snapshot listener is registered.
      *
      * @return whether at least one guide snapshot listener is registered
      */
     public boolean hasListeners() {
-        return !listeners.isEmpty();
+        return listenerCount.get() > 0;
     }
 
     /**
@@ -240,8 +270,20 @@ public final class RuntimeModelingGuideState {
     /** Registers one guide snapshot listener. */
     public Registration observe(final Consumer<List<ModelingGuide>> listener) {
         final Consumer<List<ModelingGuide>> checked = Objects.requireNonNull(listener, "listener");
-        listeners.add(checked);
-        return () -> listeners.remove(checked);
+        final GuideListenerBinding binding = new GuideListenerBinding(this, checked);
+        synchronized (lock) {
+            binding.rebindLocked(eventBroker);
+            guideListeners.add(binding);
+            listenerCount.incrementAndGet();
+        }
+        return () -> {
+            synchronized (lock) {
+                if (guideListeners.remove(binding)) {
+                    binding.closeLocked();
+                    listenerCount.decrementAndGet();
+                }
+            }
+        };
     }
 
     /** Resets all runtime overrides and listeners for a withdrawn native hook. */
@@ -253,8 +295,12 @@ public final class RuntimeModelingGuideState {
             snapshot = List.of();
             directions = List.of();
             constraintEnabled = false;
+            for (final GuideListenerBinding binding : guideListeners) {
+                binding.closeLocked();
+            }
+            guideListeners.clear();
+            listenerCount.set(0);
         }
-        listeners.clear();
     }
 
     private void publishAngleSnapshotLocked() {
@@ -297,23 +343,52 @@ public final class RuntimeModelingGuideState {
     }
 
     private void notifyListeners(final List<ModelingGuide> guides) {
-        if (listeners.isEmpty()) {
+        if (listenerCount.get() == 0) {
             return;
         }
         final List<ModelingGuide> immutable = List.copyOf(guides);
-        final Runnable dispatch = () -> {
-            for (final Consumer<List<ModelingGuide>> listener : listeners) {
-                try {
-                    listener.accept(immutable);
-                } catch (RuntimeException ignored) {
-                    // Listener failures must not reach the host render path.
-                }
-            }
-        };
+        final Runnable dispatch = () -> eventBroker.publishRuntimeSync(new GuidesChangedEvent(this, immutable));
         if (SwingUtilities.isEventDispatchThread()) {
             dispatch.run();
         } else {
             SwingUtilities.invokeLater(dispatch);
+        }
+    }
+
+    private record GuidesChangedEvent(RuntimeModelingGuideState source, List<ModelingGuide> guides)
+            implements dev.turboism.sdk.event.EventBus.TurboismEvent {}
+
+    private static final class GuideListenerBinding {
+        private static final String OWNER_ID = "turboism.runtime.modeling-guide-state";
+        private final RuntimeModelingGuideState source;
+        private final Consumer<List<ModelingGuide>> listener;
+        private Registration registration;
+
+        private GuideListenerBinding(
+                final RuntimeModelingGuideState source, final Consumer<List<ModelingGuide>> listener) {
+            this.source = source;
+            this.listener = listener;
+        }
+
+        void rebindLocked(final RuntimeEventBroker broker) {
+            closeLocked();
+            registration = broker.subscribeInternal(
+                    broker.pluginOwner(OWNER_ID),
+                    GuidesChangedEvent.class,
+                    dev.turboism.sdk.event.EventPriority.NORMAL,
+                    event -> {
+                        if (event.source() == source) {
+                            listener.accept(event.guides());
+                        }
+                    });
+        }
+
+        void closeLocked() {
+            final Registration current = registration;
+            registration = null;
+            if (current != null) {
+                current.close();
+            }
         }
     }
 

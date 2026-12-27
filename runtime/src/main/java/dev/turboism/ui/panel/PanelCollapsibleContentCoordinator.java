@@ -1,5 +1,6 @@
 package dev.turboism.ui.panel;
 
+import dev.turboism.core.event.RuntimeEventBroker;
 import dev.turboism.sdk.plugin.Registration;
 import dev.turboism.sdk.ui.CollapsibleSectionContribution;
 import dev.turboism.sdk.ui.EmbeddedPanelId;
@@ -13,7 +14,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
-import java.util.concurrent.CopyOnWriteArrayList;
 
 /**
  * Content-table coordinator (option B). It keeps one injected-section table per target panel,
@@ -56,6 +56,7 @@ public final class PanelCollapsibleContentCoordinator {
     }
 
     private static final PanelCollapsibleContentCoordinator SHARED = new PanelCollapsibleContentCoordinator();
+    private static final RuntimeEventBroker FALLBACK_BROKER = RuntimeEventBroker.synchronousOnly();
 
     public static final String CLIPPING_MASK_SHARED_SECTION_ID = "clipping-mask.section";
     private static final Set<String> SHARED_SECTION_IDS = Set.of(CLIPPING_MASK_SHARED_SECTION_ID);
@@ -63,22 +64,96 @@ public final class PanelCollapsibleContentCoordinator {
     /** Registration ownership of one injected entry: the contributing pluginId and the contribution. */
     private record OwnerSection(String pluginId, CollapsibleSectionContribution contribution) {}
 
-    private record ContentListener(EmbeddedPanelId panelId, Runnable callback) {}
+    private record ContentChangedEvent(PanelCollapsibleContentCoordinator source, EmbeddedPanelId panelId)
+            implements dev.turboism.sdk.event.EventBus.TurboismEvent {}
 
-    private final List<ContentListener> listeners = new CopyOnWriteArrayList<>();
+    private static final class ContentListenerBinding {
+        private static final String OWNER_ID = "turboism.runtime.panel-collapsible-content-coordinator";
+        private final PanelCollapsibleContentCoordinator source;
+        private final EmbeddedPanelId panelId;
+        private final Runnable callback;
+        private Registration registration;
+
+        private ContentListenerBinding(
+                final PanelCollapsibleContentCoordinator source,
+                final EmbeddedPanelId panelId,
+                final Runnable callback) {
+            this.source = source;
+            this.panelId = panelId;
+            this.callback = callback;
+        }
+
+        void rebindLocked(final RuntimeEventBroker broker) {
+            closeLocked();
+            registration = broker.subscribeInternal(
+                    broker.pluginOwner(OWNER_ID),
+                    ContentChangedEvent.class,
+                    dev.turboism.sdk.event.EventPriority.NORMAL,
+                    event -> {
+                        if (event.source() == source && event.panelId().equals(panelId)) {
+                            callback.run();
+                        }
+                    });
+        }
+
+        void closeLocked() {
+            final Registration current = registration;
+            registration = null;
+            if (current != null) {
+                current.close();
+            }
+        }
+    }
+
+    private final Object listenerLock = new Object();
+    private final List<ContentListenerBinding> listeners = new ArrayList<>();
+    private volatile RuntimeEventBroker eventBroker = FALLBACK_BROKER;
+
+    /**
+     * Attaches the live {@link RuntimeEventBroker} for collapsible-section content-change fanout.
+     *
+     * @param broker live runtime event broker
+     * @return registration restoring the synchronous fallback broker when closed
+     */
+    public Registration attachEventBroker(final RuntimeEventBroker broker) {
+        Objects.requireNonNull(broker, "broker");
+        synchronized (listenerLock) {
+            eventBroker = broker;
+            for (final ContentListenerBinding binding : listeners) {
+                binding.rebindLocked(broker);
+            }
+        }
+        return () -> {
+            synchronized (listenerLock) {
+                if (eventBroker == broker) {
+                    eventBroker = FALLBACK_BROKER;
+                    for (final ContentListenerBinding binding : listeners) {
+                        binding.rebindLocked(FALLBACK_BROKER);
+                    }
+                }
+            }
+        };
+    }
 
     /** Observes section changes for one installed panel; callbacks run outside the content-table lock. */
     public Registration onContentChanged(final EmbeddedPanelId panelId, final Runnable callback) {
-        final ContentListener listener = new ContentListener(
-                Objects.requireNonNull(panelId, "panelId"), Objects.requireNonNull(callback, "callback"));
-        listeners.add(listener);
-        return () -> listeners.remove(listener);
+        final ContentListenerBinding binding = new ContentListenerBinding(
+                this, Objects.requireNonNull(panelId, "panelId"), Objects.requireNonNull(callback, "callback"));
+        synchronized (listenerLock) {
+            binding.rebindLocked(eventBroker);
+            listeners.add(binding);
+        }
+        return () -> {
+            synchronized (listenerLock) {
+                if (listeners.remove(binding)) {
+                    binding.closeLocked();
+                }
+            }
+        };
     }
 
     private void contentChanged(final EmbeddedPanelId panelId) {
-        for (ContentListener listener : listeners) {
-            if (listener.panelId().equals(panelId)) listener.callback().run();
-        }
+        eventBroker.publishRuntimeSync(new ContentChangedEvent(this, panelId));
     }
 
     private final Object monitor = new Object();

@@ -1,8 +1,12 @@
 package dev.turboism.adapter.cubism.editor.ow;
 
+import dev.turboism.core.event.RuntimeEventBroker;
 import dev.turboism.core.reflect.ReflectAccess;
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.sdk.cubism.owpreview.OwPreviewService;
+import dev.turboism.sdk.event.EventBus;
+import dev.turboism.sdk.event.EventPriority;
+import dev.turboism.sdk.plugin.Registration;
 import java.lang.reflect.Constructor;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
@@ -11,6 +15,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.WeakHashMap;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Supplier;
 
@@ -52,17 +57,80 @@ public final class NativeOwPreviewBridge implements OwPreviewService {
     private static final String ERR_CAMERA_SCALE_LISTENER_UNSUPPORTED =
             "OWPreviewWidget#setOnCameraScaleChanged is not available in this Cubism Editor release.";
 
+    private static final Object SCALE_LOCK = new Object();
+    private static final RuntimeEventBroker FALLBACK_BROKER = RuntimeEventBroker.synchronousOnly();
+    private static volatile RuntimeEventBroker attachedBroker = FALLBACK_BROKER;
+    private static final WeakHashMap<Object, WidgetScaleState> WIDGET_STATES = new WeakHashMap<>();
+
     private final Supplier<NativeOwWindowController.LiveOwSession> sessionSupplier;
     private final OwPreviewDiagnosticsHostProfile profile;
     private final ClassLoader hostLoader;
+    private final RuntimeEventBroker explicitBroker;
 
     NativeOwPreviewBridge(
             final Supplier<NativeOwWindowController.LiveOwSession> sessionSupplier,
             final OwPreviewDiagnosticsHostProfile profile,
             final ClassLoader hostLoader) {
+        this(sessionSupplier, profile, hostLoader, null);
+    }
+
+    NativeOwPreviewBridge(
+            final Supplier<NativeOwWindowController.LiveOwSession> sessionSupplier,
+            final OwPreviewDiagnosticsHostProfile profile,
+            final ClassLoader hostLoader,
+            final RuntimeEventBroker explicitBroker) {
         this.sessionSupplier = Objects.requireNonNull(sessionSupplier, "sessionSupplier");
         this.profile = Objects.requireNonNull(profile, "profile");
         this.hostLoader = hostLoader;
+        this.explicitBroker = explicitBroker;
+    }
+
+    /**
+     * Attaches the live {@link RuntimeEventBroker} for camera-scale change fanout.
+     *
+     * <p>Any active subscriptions registered before attachment are rebound seamlessly onto
+     * {@code broker}. Closing the returned {@link Registration} restores the synchronous fallback
+     * broker if {@code broker} is still attached.</p>
+     *
+     * @param broker live runtime event broker
+     * @return registration that detaches {@code broker}
+     */
+    public static Registration attachEventBroker(final RuntimeEventBroker broker) {
+        Objects.requireNonNull(broker, "broker");
+        synchronized (SCALE_LOCK) {
+            attachedBroker = broker;
+            rebindSharedSubscriptionsLocked(broker);
+        }
+        return () -> {
+            synchronized (SCALE_LOCK) {
+                if (attachedBroker == broker) {
+                    attachedBroker = FALLBACK_BROKER;
+                    rebindSharedSubscriptionsLocked(FALLBACK_BROKER);
+                }
+            }
+        };
+    }
+
+    private static void rebindSharedSubscriptionsLocked(final RuntimeEventBroker broker) {
+        for (final WidgetScaleState state : WIDGET_STATES.values()) {
+            if (!state.usesExplicitBroker) {
+                state.rebindBrokerLocked(broker);
+            }
+        }
+    }
+
+    static void resetForTests() {
+        synchronized (SCALE_LOCK) {
+            for (final WidgetScaleState state : WIDGET_STATES.values()) {
+                for (final ScaleSubscriptionHandle handle : List.copyOf(state.subscriptions)) {
+                    handle.closeBrokerRegistration();
+                }
+                state.subscriptions.clear();
+            }
+            WIDGET_STATES.clear();
+            attachedBroker = FALLBACK_BROKER;
+        }
+        OwPreviewCameraScaleCallbackBridge.clearForTests();
     }
 
     /**
@@ -355,22 +423,149 @@ public final class NativeOwPreviewBridge implements OwPreviewService {
                 throw new IllegalStateException(
                         "Expected interface parameter on " + profile.previewSetOnCameraScaleChangedMethod());
             }
-            final Object unitInstance = resolveKotlinUnitOrNull(callbackInterface.getClassLoader());
-            final AtomicBoolean active = new AtomicBoolean(true);
-            final Object callbackProxy = Proxy.newProxyInstance(
-                    callbackInterface.getClassLoader(), new Class<?>[] {callbackInterface}, (proxy, method, args) -> {
-                        if (method.getDeclaringClass() == Object.class) {
-                            return handleObjectMethod(proxy, method, args);
-                        }
-                        if (active.get() && args != null && args.length == 1 && args[0] instanceof Number number) {
-                            listener.onCameraScaleChanged(number.floatValue());
-                        }
-                        return method.getReturnType() == void.class ? null : unitInstance;
-                    });
-            OwViewerSessionKernel.invokeSingleArgByName(
-                    widget, profile.previewSetOnCameraScaleChangedMethod(), callbackProxy);
-            return new ActiveCameraScaleSubscription(active);
+            final Object proxyToInstall;
+            final ScaleSubscriptionHandle handle;
+            synchronized (SCALE_LOCK) {
+                WidgetScaleState state = WIDGET_STATES.get(widget);
+                if (state == null) {
+                    final Object unitInstance = resolveKotlinUnitOrNull(callbackInterface.getClassLoader());
+                    final RuntimeEventBroker initialBroker = explicitBroker != null ? explicitBroker : attachedBroker;
+                    state = createWidgetScaleState(
+                            widget, callbackInterface, unitInstance, initialBroker, explicitBroker != null);
+                    WIDGET_STATES.put(widget, state);
+                    OwPreviewCameraScaleCallbackBridge.registerProxy(widget, state.proxy);
+                    proxyToInstall = state.proxy;
+                } else {
+                    proxyToInstall = null;
+                }
+                handle = state.addSubscriptionLocked(listener);
+            }
+            if (proxyToInstall != null) {
+                try {
+                    OwViewerSessionKernel.invokeSingleArgByName(
+                            widget, profile.previewSetOnCameraScaleChangedMethod(), proxyToInstall);
+                } catch (final RuntimeException failure) {
+                    handle.close();
+                    throw failure;
+                }
+            }
+            return handle;
         });
+    }
+
+    private WidgetScaleState createWidgetScaleState(
+            final Object widget,
+            final Class<?> callbackInterface,
+            final Object unitInstance,
+            final RuntimeEventBroker initialBroker,
+            final boolean usesExplicitBroker) {
+        final WidgetScaleState[] stateHolder = new WidgetScaleState[1];
+        final Object callbackProxy = Proxy.newProxyInstance(
+                callbackInterface.getClassLoader(), new Class<?>[] {callbackInterface}, (proxy, method, args) -> {
+                    if (method.getDeclaringClass() == Object.class) {
+                        return handleObjectMethod(proxy, method, args);
+                    }
+                    final WidgetScaleState state = stateHolder[0];
+                    if (state != null && args != null && args.length == 1 && args[0] instanceof Number number) {
+                        final RuntimeEventBroker broker = state.currentBroker();
+                        broker.publishRuntimeSync(new OwPreviewCameraScaleEvent(widget, number.floatValue()));
+                    }
+                    final Object hostDelegate = OwPreviewCameraScaleCallbackBridge.currentHostDelegate(widget, proxy);
+                    if (hostDelegate != null && hostDelegate != proxy) {
+                        invokeHostDelegateSafely(hostDelegate, method, args);
+                    }
+                    return method.getReturnType() == void.class ? null : unitInstance;
+                });
+        final WidgetScaleState state =
+                new WidgetScaleState(widget, callbackProxy, initialBroker, usesExplicitBroker, this::unbindWidget);
+        stateHolder[0] = state;
+        return state;
+    }
+
+    private static void invokeHostDelegateSafely(
+            final Object hostDelegate, final Method callbackMethod, final Object[] args) {
+        try {
+            if (callbackMethod.getDeclaringClass().isInstance(hostDelegate)) {
+                callbackMethod.invoke(hostDelegate, args);
+                return;
+            }
+            final Method invokeMethod = findSingleArgMethod(hostDelegate.getClass(), callbackMethod.getName());
+            if (invokeMethod != null) {
+                invokeMethod.invoke(hostDelegate, args);
+            }
+        } catch (final Throwable ignored) {
+            FatalErrors.rethrowIfFatal(ignored);
+        }
+    }
+
+    private void unbindWidget(final Object widget, final Object proxy) {
+        final Object capturedHostCallback = OwPreviewCameraScaleCallbackBridge.unregisterProxy(widget, proxy);
+        final Runnable restoreAction = () -> {
+            final boolean removedFromCameraManager = tryRemoveFromCameraManager(widget, proxy);
+            if (capturedHostCallback != null) {
+                OwPreviewCameraScaleCallbackBridge.runRestoring(widget, () -> {
+                    try {
+                        OwViewerSessionKernel.invokeSingleArgByName(
+                                widget, profile.previewSetOnCameraScaleChangedMethod(), capturedHostCallback);
+                    } catch (final Throwable ignored) {
+                        FatalErrors.rethrowIfFatal(ignored);
+                    }
+                });
+            } else if (!removedFromCameraManager) {
+                OwPreviewCameraScaleCallbackBridge.runRestoring(widget, () -> {
+                    try {
+                        final Method setter =
+                                findSingleArgMethod(widget.getClass(), profile.previewSetOnCameraScaleChangedMethod());
+                        if (setter != null) {
+                            setter.invoke(widget, new Object[] {null});
+                        }
+                    } catch (final Throwable ignored) {
+                        FatalErrors.rethrowIfFatal(ignored);
+                    }
+                });
+            }
+        };
+        try {
+            OwViewerSessionKernel.onHostThread(OP_ON_CAMERA_SCALE_CHANGED, () -> {
+                restoreAction.run();
+                return null;
+            });
+        } catch (final Throwable ignored) {
+            FatalErrors.rethrowIfFatal(ignored);
+        }
+    }
+
+    private boolean tryRemoveFromCameraManager(final Object widget, final Object proxy) {
+        final String removeMethodName = profile.cameraManagerRemoveOnCameraScaleChangedMethod();
+        if (removeMethodName == null || removeMethodName.isBlank()) {
+            return false;
+        }
+        try {
+            final Object cameraManager = findCameraManagerOrNull(widget);
+            if (cameraManager == null) {
+                return false;
+            }
+            final Method removeMethod = findSingleArgMethod(cameraManager.getClass(), removeMethodName);
+            if (removeMethod == null) {
+                return false;
+            }
+            removeMethod.invoke(cameraManager, proxy);
+            return true;
+        } catch (final Throwable ignored) {
+            FatalErrors.rethrowIfFatal(ignored);
+            return false;
+        }
+    }
+
+    private Object findCameraManagerOrNull(final Object widget) {
+        Object cameraManager = null;
+        if (profile.previewCameraManagerGetter() != null) {
+            cameraManager = OwViewerSessionKernel.invokeZeroArgOrNull(widget, profile.previewCameraManagerGetter());
+        }
+        if (cameraManager == null && profile.previewCameraManagerField() != null) {
+            cameraManager = OwViewerSessionKernel.readFieldOrNull(widget, profile.previewCameraManagerField());
+        }
+        return cameraManager;
     }
 
     private Object requirePreviewWidget() {
@@ -553,12 +748,102 @@ public final class NativeOwPreviewBridge implements OwPreviewService {
         }
     }
 
-    private static final class ActiveCameraScaleSubscription implements CameraScaleSubscription {
+    private record OwPreviewCameraScaleEvent(Object widget, float scale) implements EventBus.TurboismEvent {}
 
-        private final AtomicBoolean active;
+    @FunctionalInterface
+    private interface WidgetUnbinder {
+        void unbind(Object widget, Object proxy);
+    }
 
-        private ActiveCameraScaleSubscription(final AtomicBoolean active) {
-            this.active = active;
+    private static final class WidgetScaleState {
+        private final Object widget;
+        private final Object proxy;
+        private final boolean usesExplicitBroker;
+        private final WidgetUnbinder unbinder;
+        private final List<ScaleSubscriptionHandle> subscriptions = new ArrayList<>();
+        private volatile RuntimeEventBroker broker;
+
+        private WidgetScaleState(
+                final Object widget,
+                final Object proxy,
+                final RuntimeEventBroker broker,
+                final boolean usesExplicitBroker,
+                final WidgetUnbinder unbinder) {
+            this.widget = widget;
+            this.proxy = proxy;
+            this.broker = broker;
+            this.usesExplicitBroker = usesExplicitBroker;
+            this.unbinder = unbinder;
+        }
+
+        RuntimeEventBroker currentBroker() {
+            return broker;
+        }
+
+        ScaleSubscriptionHandle addSubscriptionLocked(final CameraScaleListener listener) {
+            final ScaleSubscriptionHandle handle = new ScaleSubscriptionHandle(this, listener);
+            handle.bindToBrokerLocked(broker);
+            subscriptions.add(handle);
+            return handle;
+        }
+
+        void rebindBrokerLocked(final RuntimeEventBroker newBroker) {
+            this.broker = newBroker;
+            for (final ScaleSubscriptionHandle handle : subscriptions) {
+                handle.bindToBrokerLocked(newBroker);
+            }
+        }
+
+        void removeSubscription(final ScaleSubscriptionHandle handle) {
+            final boolean shouldUnbind;
+            synchronized (SCALE_LOCK) {
+                handle.closeBrokerRegistration();
+                subscriptions.remove(handle);
+                if (subscriptions.isEmpty() && WIDGET_STATES.get(widget) == this) {
+                    WIDGET_STATES.remove(widget);
+                    shouldUnbind = true;
+                } else {
+                    shouldUnbind = false;
+                }
+            }
+            if (shouldUnbind) {
+                unbinder.unbind(widget, proxy);
+            }
+        }
+    }
+
+    private static final class ScaleSubscriptionHandle implements CameraScaleSubscription {
+
+        private static final String OWNER_ID = "turboism.runtime.ow-preview-camera-scale";
+        private final WidgetScaleState state;
+        private final CameraScaleListener listener;
+        private final AtomicBoolean active = new AtomicBoolean(true);
+        private Registration brokerRegistration;
+
+        private ScaleSubscriptionHandle(final WidgetScaleState state, final CameraScaleListener listener) {
+            this.state = state;
+            this.listener = listener;
+        }
+
+        void bindToBrokerLocked(final RuntimeEventBroker broker) {
+            closeBrokerRegistration();
+            if (!active.get()) {
+                return;
+            }
+            this.brokerRegistration = broker.subscribeInternal(
+                    broker.pluginOwner(OWNER_ID), OwPreviewCameraScaleEvent.class, EventPriority.NORMAL, event -> {
+                        if (event.widget() == state.widget && active.get()) {
+                            listener.onCameraScaleChanged(event.scale());
+                        }
+                    });
+        }
+
+        void closeBrokerRegistration() {
+            final Registration reg = this.brokerRegistration;
+            this.brokerRegistration = null;
+            if (reg != null) {
+                reg.close();
+            }
         }
 
         @Override
@@ -573,7 +858,10 @@ public final class NativeOwPreviewBridge implements OwPreviewService {
 
         @Override
         public void close() {
-            active.set(false);
+            if (!active.compareAndSet(true, false)) {
+                return;
+            }
+            state.removeSubscription(this);
         }
     }
 }

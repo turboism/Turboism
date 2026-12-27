@@ -471,11 +471,17 @@ class TemporaryDeformNativeTransformerTest {
                     assertTrue(
                             !bytesAsAscii.contains("dev/turboism/"),
                             "emitted bytecode must remain loader-neutral in " + version);
-                    assertTrue(
-                            bytesAsAscii.contains("java/util/function/BiConsumer"),
-                            "expected BiConsumer bridge lookup in " + version);
+                    if (profile.comboBoxInternalName().equals(target)) {
+                        assertTrue(
+                                bytesAsAscii.contains("java/util/function/BiFunction"),
+                                "expected BiFunction bridge lookup for CComboBox2 in " + version);
+                    } else {
+                        assertTrue(
+                                bytesAsAscii.contains("java/util/function/BiConsumer"),
+                                "expected BiConsumer bridge lookup in " + version);
+                    }
                 }
-                assertEquals(2, transformer.transformedCount(), "expected both targets transformed for " + version);
+                assertEquals(3, transformer.transformedCount(), "expected all 3 targets transformed for " + version);
                 assertEquals(TemporaryDeformNativeTransformer.Outcome.TARGET_TRANSFORMED, transformer.outcome());
             }
         }
@@ -501,6 +507,102 @@ class TemporaryDeformNativeTransformerTest {
                 new ProtectionDomain(new CodeSource(expectedJar.toUri().toURL(), (Certificate[]) null), null);
         assertNull(transformer.transform(null, loader, profile.managerInternalName(), null, rightDomain, minimalClass));
         assertEquals(TemporaryDeformNativeTransformer.Outcome.METHOD_SHAPE_MISMATCH, transformer.outcome());
+    }
+
+    @Test
+    void weavesComboBoxSetOnSelectedGuardLoaderNeutralAndPreservesWrapperAcrossHostRebinds() throws Exception {
+        final TemporaryDeformHostProfile profile =
+                TemporaryDeformHostProfile.forVersion("5.3.04").orElseThrow();
+        final Path expectedJar =
+                Path.of("/tmp/fake-cubism-combo.jar").toAbsolutePath().normalize();
+        final ProtectionDomain rightDomain =
+                new ProtectionDomain(new CodeSource(expectedJar.toUri().toURL(), (Certificate[]) null), null);
+        final SyntheticComboLoader loader = new SyntheticComboLoader();
+        final TemporaryDeformNativeTransformer transformer =
+                new TemporaryDeformNativeTransformer(profile, loader, expectedJar, ignored -> {});
+
+        final String comboInternal = profile.comboBoxInternalName();
+        final byte[] original = syntheticComboBoxBytes(
+                comboInternal,
+                profile.comboBoxOnSelectedField(),
+                profile.comboBoxSetOnSelectedMethod(),
+                profile.comboBoxSetOnSelectedDescriptor());
+        final byte[] transformed = transformer.transform(null, loader, comboInternal, null, rightDomain, original);
+        assertNotNull(transformed, "expected CComboBox2 to be transformed");
+        final String bytesAsAscii = new String(transformed, java.nio.charset.StandardCharsets.ISO_8859_1);
+        assertTrue(!bytesAsAscii.contains("dev/turboism/"), "CComboBox2 bytecode must remain loader-neutral");
+        assertTrue(bytesAsAscii.contains("java/util/function/BiFunction"), "expected BiFunction slot lookup");
+
+        final Class<?> comboClass = loader.define(comboInternal.replace('/', '.'), transformed);
+        final Object combo = comboClass.getDeclaredConstructor().newInstance();
+        final var setOnSelected =
+                comboClass.getMethod(profile.comboBoxSetOnSelectedMethod(), kotlin.jvm.functions.Function1.class);
+        final var field = comboClass.getDeclaredField(profile.comboBoxOnSelectedField());
+        field.setAccessible(true);
+
+        final kotlin.jvm.functions.Function1<Object, kotlin.Unit> wrapper = item -> kotlin.Unit.INSTANCE;
+        final kotlin.jvm.functions.Function1<Object, kotlin.Unit> host1 = item -> kotlin.Unit.INSTANCE;
+        final kotlin.jvm.functions.Function1<Object, kotlin.Unit> host2 = item -> kotlin.Unit.INSTANCE;
+        try {
+            TemporaryDeformComboBoxCallbackBridge.registerWrapper(combo, wrapper, host1);
+            setOnSelected.invoke(combo, host2);
+            assertEquals(wrapper, field.get(combo), "host rebind must keep Turboism wrapper installed");
+            assertEquals(
+                    host2,
+                    TemporaryDeformComboBoxCallbackBridge.currentOriginal(combo, wrapper),
+                    "latest host callback must be captured for delegation");
+
+            final Object toRestore = TemporaryDeformComboBoxCallbackBridge.unregisterWrapper(combo, wrapper);
+            assertEquals(host2, toRestore);
+            TemporaryDeformComboBoxCallbackBridge.runRestoring(combo, () -> {
+                try {
+                    setOnSelected.invoke(combo, toRestore);
+                } catch (final Exception failure) {
+                    throw new AssertionError(failure);
+                }
+            });
+            assertEquals(host2, field.get(combo), "restoring after unregister must reinstate host callback");
+        } finally {
+            TemporaryDeformComboBoxCallbackBridge.clearForTests();
+        }
+    }
+
+    private static byte[] syntheticComboBoxBytes(
+            final String internalName, final String fieldName, final String setterName, final String setterDescriptor) {
+        final ClassWriter cw = new ClassWriter(ClassWriter.COMPUTE_FRAMES);
+        cw.visit(Opcodes.V17, Opcodes.ACC_PUBLIC, internalName, null, "java/lang/Object", null);
+        cw.visitField(Opcodes.ACC_PRIVATE, fieldName, "Lkotlin/jvm/functions/Function1;", null, null)
+                .visitEnd();
+
+        final MethodVisitor init = cw.visitMethod(Opcodes.ACC_PUBLIC, "<init>", "()V", null, null);
+        init.visitCode();
+        init.visitVarInsn(Opcodes.ALOAD, 0);
+        init.visitMethodInsn(Opcodes.INVOKESPECIAL, "java/lang/Object", "<init>", "()V", false);
+        init.visitInsn(Opcodes.RETURN);
+        init.visitMaxs(1, 1);
+        init.visitEnd();
+
+        final MethodVisitor setter = cw.visitMethod(Opcodes.ACC_PUBLIC, setterName, setterDescriptor, null, null);
+        setter.visitCode();
+        setter.visitVarInsn(Opcodes.ALOAD, 0);
+        setter.visitVarInsn(Opcodes.ALOAD, 1);
+        setter.visitFieldInsn(Opcodes.PUTFIELD, internalName, fieldName, "Lkotlin/jvm/functions/Function1;");
+        setter.visitInsn(Opcodes.RETURN);
+        setter.visitMaxs(2, 2);
+        setter.visitEnd();
+
+        cw.visitEnd();
+        return cw.toByteArray();
+    }
+
+    private static final class SyntheticComboLoader extends ClassLoader {
+        SyntheticComboLoader() {
+            super(TemporaryDeformNativeTransformerTest.class.getClassLoader());
+        }
+
+        Class<?> define(final String name, final byte[] bytes) {
+            return defineClass(name, bytes, 0, bytes.length);
+        }
     }
 
     @Test

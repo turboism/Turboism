@@ -157,7 +157,8 @@ final class HookManifestTest {
                         SlidableIntDragHookContributor.class,
                         ModelingGuideHookContributor.class,
                         HostDefaultsReadyHookContributor.class,
-                        ExternalAppCallbackHookContributor.class),
+                        ExternalAppCallbackHookContributor.class,
+                        OwPreviewCallbackHookContributor.class),
                 contributors.stream().map(HookContributor::getClass).toList());
     }
 

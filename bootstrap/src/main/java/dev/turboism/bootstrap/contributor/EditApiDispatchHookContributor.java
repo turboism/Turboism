@@ -182,7 +182,7 @@ public final class EditApiDispatchHookContributor implements HookContributor {
         }
         EditToggleConfigStore.fromVerifiedResolver(resolver).ifPresent(store -> {
             state.setEnabled(store.load());
-            state.addListener(store::store);
+            toggleResources.add(state.subscribe(store::store));
         });
         VerifiedEditToggleHookInstaller hook = null;
         try {

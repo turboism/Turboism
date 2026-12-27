@@ -2,6 +2,7 @@ package dev.turboism.adapter.cubism.modeling;
 
 import static dev.turboism.mapping.selector.ModelingSelectionSelectorContract.*;
 
+import dev.turboism.core.event.RuntimeEventBroker;
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.mapping.verification.SelectorAdmission;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
@@ -23,10 +24,11 @@ import java.awt.event.HierarchyListener;
 import java.awt.event.KeyEvent;
 import java.awt.event.MouseEvent;
 import java.awt.event.WindowEvent;
+import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Objects;
-import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.atomic.AtomicBoolean;
 import javax.swing.SwingUtilities;
 
@@ -43,7 +45,9 @@ public final class ModelingToolCoordinator implements ModelingToolbarCoordinator
     private static final String LIFECYCLE_READY_EDT_LABEL = "modeling tool lifecycleReady";
 
     private final Map<Key, Entry> tools = new HashMap<>();
-    private final CopyOnWriteArrayList<Runnable> listeners = new CopyOnWriteArrayList<>();
+    private final Object brokerLock = new Object();
+    private final List<StateListenerBinding> stateListeners = new ArrayList<>();
+    private volatile RuntimeEventBroker eventBroker = RuntimeEventBroker.synchronousOnly();
     private final AtomicBoolean reconcileQueued = new AtomicBoolean();
     private NativeModelingToolSessionResolver sessions;
     private Active active;
@@ -294,11 +298,40 @@ public final class ModelingToolCoordinator implements ModelingToolbarCoordinator
         queueReconcile();
     }
 
+    /**
+     * Attaches the live {@link RuntimeEventBroker} for serialized state-change fanout.
+     *
+     * @param broker live runtime event broker
+     */
+    public void attachEventBroker(final RuntimeEventBroker broker) {
+        Objects.requireNonNull(broker, "broker");
+        synchronized (brokerLock) {
+            if (closed) {
+                return;
+            }
+            eventBroker = broker;
+            for (final StateListenerBinding binding : stateListeners) {
+                binding.rebindLocked(broker);
+            }
+        }
+    }
+
     /** Subscribes reversible toolbar-state synchronization to serialized coordinator changes. */
     @Override
     public Registration onStateChanged(Runnable listener) {
-        listeners.add(Objects.requireNonNull(listener, "listener"));
-        return () -> listeners.remove(listener);
+        final Runnable value = Objects.requireNonNull(listener, "listener");
+        final StateListenerBinding binding = new StateListenerBinding(this, value);
+        synchronized (brokerLock) {
+            binding.rebindLocked(eventBroker);
+            stateListeners.add(binding);
+        }
+        return () -> {
+            synchronized (brokerLock) {
+                if (stateListeners.remove(binding)) {
+                    binding.closeLocked();
+                }
+            }
+        };
     }
 
     /** Removes native subscriptions, lifetime listeners, and the current activation. */
@@ -441,17 +474,7 @@ public final class ModelingToolCoordinator implements ModelingToolbarCoordinator
     }
 
     private void changed() {
-        for (Runnable listener : listeners) {
-            try {
-                listener.run();
-            } catch (Throwable failure) {
-                dev.turboism.core.runtime.work.FatalErrors.rethrowIfFatal(failure);
-                dev.turboism.runtime.log.RuntimeDiagnostics.warn(
-                        LOG_CATEGORY,
-                        "modeling tool state listener failed: "
-                                + failure.getClass().getSimpleName());
-            }
-        }
+        eventBroker.publishRuntimeSync(new StateChangedEvent(this));
     }
 
     /** Restores host-owned toolbar highlights after an ordinary tool ends. */
@@ -471,7 +494,12 @@ public final class ModelingToolCoordinator implements ModelingToolbarCoordinator
             closed = true;
             disconnectOnEdt();
             tools.clear();
-            listeners.clear();
+            synchronized (brokerLock) {
+                for (final StateListenerBinding binding : stateListeners) {
+                    binding.closeLocked();
+                }
+                stateListeners.clear();
+            }
         });
     }
 
@@ -572,6 +600,42 @@ public final class ModelingToolCoordinator implements ModelingToolbarCoordinator
                 hierarchyListener = null;
             }
             if (brush != null) brush.close();
+        }
+    }
+
+    private record StateChangedEvent(ModelingToolCoordinator source)
+            implements dev.turboism.sdk.event.EventBus.TurboismEvent {}
+
+    private static final class StateListenerBinding {
+        private static final String OWNER_ID = "turboism.runtime.modeling-tool-coordinator";
+        private final ModelingToolCoordinator source;
+        private final Runnable listener;
+        private Registration registration;
+
+        private StateListenerBinding(final ModelingToolCoordinator source, final Runnable listener) {
+            this.source = source;
+            this.listener = listener;
+        }
+
+        void rebindLocked(final RuntimeEventBroker broker) {
+            closeLocked();
+            registration = broker.subscribeInternal(
+                    broker.pluginOwner(OWNER_ID),
+                    StateChangedEvent.class,
+                    dev.turboism.sdk.event.EventPriority.NORMAL,
+                    event -> {
+                        if (event.source() == source) {
+                            listener.run();
+                        }
+                    });
+        }
+
+        void closeLocked() {
+            final Registration current = registration;
+            registration = null;
+            if (current != null) {
+                current.close();
+            }
         }
     }
 }

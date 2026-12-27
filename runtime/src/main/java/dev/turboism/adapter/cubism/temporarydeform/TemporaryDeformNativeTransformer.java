@@ -20,6 +20,7 @@ import org.objectweb.asm.ClassVisitor;
 import org.objectweb.asm.Label;
 import org.objectweb.asm.MethodVisitor;
 import org.objectweb.asm.Opcodes;
+import org.objectweb.asm.Type;
 
 /**
  * Fail-closed ASM transformer weaving loader-neutral {@link java.util.function.BiConsumer} probes
@@ -42,17 +43,22 @@ public final class TemporaryDeformNativeTransformer implements ClassFileTransfor
             TargetClassTable.baselineValue(TABLE, "toolDetailRefreshDescriptor");
 
     private static final String BICONSUMER = "java/util/function/BiConsumer";
+    private static final String BIFUNCTION = "java/util/function/BiFunction";
     private static final String THROWABLE_CLASS = "java/lang/Throwable";
     private static final String BICONSUMER_ACCEPT_DESCRIPTOR = "(Ljava/lang/Object;Ljava/lang/Object;)V";
+    private static final String BIFUNCTION_APPLY_DESCRIPTOR =
+            "(Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;";
 
     private static final int EXPECTED_MANAGER_METHODS = 2;
     private static final int EXPECTED_TOOL_DETAIL_METHODS = 2;
+    private static final int EXPECTED_COMBO_BOX_METHODS = 1;
 
     private final TemporaryDeformHostProfile profile;
     private final ClassLoader expectedClassLoader;
     private final Path expectedArtifact;
     private final Consumer<String> diagnostic;
     private final String switchMethodDescriptor;
+    private final String comboCallbackParameterInternalName;
     private final Set<String> targets;
     private final TransformOutcome<Outcome> outcome = new TransformOutcome<>(Outcome.NONE);
     private final AtomicInteger transformedCount = new AtomicInteger();
@@ -69,6 +75,16 @@ public final class TemporaryDeformNativeTransformer implements ClassFileTransfor
                 .normalize();
         this.diagnostic = Objects.requireNonNull(diagnostic, "diagnostic");
         this.switchMethodDescriptor = "(L" + profile.enumInternalName() + HOST_SWITCH_DESCRIPTOR_SUFFIX;
+        final Type comboSetterType = Type.getMethodType(profile.comboBoxSetOnSelectedDescriptor());
+        final Type[] comboArgTypes = comboSetterType.getArgumentTypes();
+        if (comboArgTypes.length != 1
+                || comboArgTypes[0].getSort() != Type.OBJECT
+                || comboSetterType.getReturnType().getSort() != Type.VOID) {
+            throw new IllegalArgumentException(
+                    "comboBoxSetOnSelectedDescriptor must take one object parameter and return void: "
+                            + profile.comboBoxSetOnSelectedDescriptor());
+        }
+        this.comboCallbackParameterInternalName = comboArgTypes[0].getInternalName();
         this.targets = profile.targetClassNames();
     }
 
@@ -111,7 +127,10 @@ public final class TemporaryDeformNativeTransformer implements ClassFileTransfor
         }
         try {
             final boolean isManager = profile.managerInternalName().equals(className);
-            final int expectedCount = isManager ? EXPECTED_MANAGER_METHODS : EXPECTED_TOOL_DETAIL_METHODS;
+            final boolean isComboBox = profile.comboBoxInternalName().equals(className);
+            final int expectedCount = isManager
+                    ? EXPECTED_MANAGER_METHODS
+                    : (isComboBox ? EXPECTED_COMBO_BOX_METHODS : EXPECTED_TOOL_DETAIL_METHODS);
             final int[] matched = {0};
             final byte[] transformed = AdapterBytecode.rewriteClass(
                     classfileBuffer,
@@ -158,6 +177,19 @@ public final class TemporaryDeformNativeTransformer implements ClassFileTransfor
                                 }
                                 return delegate;
                             }
+                            if (isComboBox) {
+                                if (profile.comboBoxSetOnSelectedMethod().equals(name)
+                                        && profile.comboBoxSetOnSelectedDescriptor()
+                                                .equals(descriptor)) {
+                                    matched[0]++;
+                                    return comboBoxSetOnSelectedVisitor(
+                                            delegate,
+                                            classVersion,
+                                            TemporaryDeformComboBoxCallbackBridge.ON_COMBO_SET_ON_SELECTED_PROPERTY,
+                                            comboCallbackParameterInternalName);
+                                }
+                                return delegate;
+                            }
                             if (TOOL_DETAIL_METHOD.equals(name) && TOOL_DETAIL_INIT_DESCRIPTOR.equals(descriptor)) {
                                 matched[0]++;
                                 return tailProbeVisitor(
@@ -186,6 +218,45 @@ public final class TemporaryDeformNativeTransformer implements ClassFileTransfor
             FatalErrors.rethrowIfFatal(failure);
             return reject(Outcome.TRANSFORMATION_FAILED, "TEMPORARY_DEFORM_TRANSFORMATION_FAILED:" + className);
         }
+    }
+
+    private static MethodVisitor comboBoxSetOnSelectedVisitor(
+            final MethodVisitor delegate,
+            final int classVersion,
+            final String propertyKey,
+            final String parameterInternalName) {
+        return new MethodVisitor(Opcodes.ASM9, delegate) {
+            @Override
+            public void visitCode() {
+                super.visitCode();
+                final Label tryStart = new Label();
+                final Label tryEnd = new Label();
+                final Label catchHandler = new Label();
+                final Label skip = new Label();
+                final Label done = new Label();
+
+                super.visitTryCatchBlock(tryStart, tryEnd, catchHandler, THROWABLE_CLASS);
+                super.visitLabel(tryStart);
+                SlotBridgeEmitter.emitGetSlot(delegate, classVersion, propertyKey);
+                super.visitInsn(Opcodes.DUP);
+                super.visitTypeInsn(Opcodes.INSTANCEOF, BIFUNCTION);
+                super.visitJumpInsn(Opcodes.IFEQ, skip);
+                super.visitTypeInsn(Opcodes.CHECKCAST, BIFUNCTION);
+                super.visitVarInsn(Opcodes.ALOAD, 0);
+                super.visitVarInsn(Opcodes.ALOAD, 1);
+                super.visitMethodInsn(Opcodes.INVOKEINTERFACE, BIFUNCTION, "apply", BIFUNCTION_APPLY_DESCRIPTOR, true);
+                super.visitTypeInsn(Opcodes.CHECKCAST, parameterInternalName);
+                super.visitVarInsn(Opcodes.ASTORE, 1);
+                super.visitJumpInsn(Opcodes.GOTO, tryEnd);
+                super.visitLabel(skip);
+                super.visitInsn(Opcodes.POP);
+                super.visitLabel(tryEnd);
+                super.visitJumpInsn(Opcodes.GOTO, done);
+                super.visitLabel(catchHandler);
+                super.visitInsn(Opcodes.POP);
+                super.visitLabel(done);
+            }
+        };
     }
 
     private static MethodVisitor headProbeVisitor(

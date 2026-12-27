@@ -2,6 +2,7 @@ package dev.turboism.adapter.cubism.temporarydeform;
 
 import static dev.turboism.mapping.verification.ReviewedResourceTable.hostSymbol;
 
+import dev.turboism.adapter.cubism.optimization.TargetClassTable;
 import dev.turboism.core.reflect.HostClassCache;
 import dev.turboism.core.reflect.ReflectAccess;
 import dev.turboism.core.reflect.ReflectHandles;
@@ -46,9 +47,13 @@ final class NativeTemporaryDeformToolDetailAdapter {
     private static final String UNBIND_BUTTON_FIELD = hostSymbol("unbindButtonField");
     private static final String WARP_SPLIT_BOX_FIELD = hostSymbol("warpSplitBoxField");
 
+    private static final String TABLE = "temporary-deform";
     private static final String ENUM_COMBO_FIELD = "comboBox";
-    private static final String COMBO_BOX_CLASS = "com.live2d.ui.control.CComboBox2";
-    private static final String ON_SELECTED_FIELD = "onSelectedFunc";
+    private static final String COMBO_BOX_CLASS =
+            TargetClassTable.baselineValue(TABLE, "comboBoxInternalName").replace('/', '.');
+    private static final String ON_SELECTED_FIELD = TargetClassTable.baselineValue(TABLE, "comboBoxOnSelectedField");
+    private static final String SET_ON_SELECTED_METHOD =
+            TargetClassTable.baselineValue(TABLE, "comboBoxSetOnSelectedMethod");
     private static final String SUPPRESS_SELECTION_FIELD = "suppressFiringSelectionEvent";
     private static final String FUNCTION1_CLASS = "kotlin.jvm.functions.Function1";
     private static final String KOTLIN_UNIT_CLASS = "kotlin.Unit";
@@ -74,47 +79,76 @@ final class NativeTemporaryDeformToolDetailAdapter {
             return;
         }
         final PanelState state = panels.computeIfAbsent(panel, ignored -> new PanelState());
-        if (state.comboHooked) {
-            return;
-        }
+        state.onCustomToolSelected = onCustomToolSelected;
+        state.onBeforeNativeSelected = onBeforeNativeSelected;
         try {
             final Object inspectorObj = readField(panel, INSPECTOR_FIELD);
             final Object comboBox = findDeformMethodComboBox(inspectorObj);
             if (comboBox == null) {
                 return;
             }
-            final Object originalFunc = ReflectHandles.invoke1(
+            if (state.comboBox != null && state.comboBox != comboBox && state.wrapperProxy != null) {
+                TemporaryDeformComboBoxCallbackBridge.unregisterWrapper(state.comboBox, state.wrapperProxy);
+                state.comboBox = null;
+                state.wrapperProxy = null;
+                state.originalOnSelectedFunc = null;
+            }
+            final Object currentFunc = ReflectHandles.invoke1(
                     ReflectHandles.declaredFieldGetterUp(comboBox.getClass(), ON_SELECTED_FIELD), comboBox);
-            if (originalFunc == null) {
+            if (state.comboBox == comboBox && state.wrapperProxy != null && currentFunc == state.wrapperProxy) {
+                return;
+            }
+            if (currentFunc == null && state.originalOnSelectedFunc == null) {
                 return;
             }
             final ClassLoader loader = comboBox.getClass().getClassLoader();
-            final HostClassCache classes = new HostClassCache(loader);
+            final HostClassCache classes =
+                    state.classes != null && state.comboBox == comboBox ? state.classes : new HostClassCache(loader);
             final Class<?> fn1Class = classes.load(FUNCTION1_CLASS);
             final Object unitInstance = readStaticField(KOTLIN_UNIT_CLASS, KOTLIN_UNIT_INSTANCE, classes);
             final MethodHandle invokeMethod = ReflectHandles.method(fn1Class, "invoke", Object.class);
-            final MethodHandle setOnSelected = ReflectHandles.method(comboBox.getClass(), "setOnSelected", fn1Class);
+            final MethodHandle setOnSelected =
+                    ReflectHandles.method(comboBox.getClass(), SET_ON_SELECTED_METHOD, fn1Class);
 
-            final Object wrapper = Proxy.newProxyInstance(loader, new Class<?>[] {fn1Class}, (proxy, method, args) -> {
-                if ("invoke".equals(method.getName()) && args != null && args.length == 1) {
-                    if (state.reconciling) {
-                        return unitInstance;
-                    }
-                    final Object selected = args[0];
-                    if (selected instanceof CustomToolComboItem customItem) {
-                        onCustomToolSelected.accept(customItem.qualifiedId());
-                        return unitInstance;
-                    }
-                    onBeforeNativeSelected.run();
-                    return ReflectHandles.invoke2(invokeMethod, originalFunc, selected);
-                }
-                return handleObjectMethod(proxy, method, args);
-            });
+            final Object effectiveOriginal = currentFunc != null && currentFunc != state.wrapperProxy
+                    ? currentFunc
+                    : state.originalOnSelectedFunc;
+            final Object wrapper = state.comboBox == comboBox && state.wrapperProxy != null
+                    ? state.wrapperProxy
+                    : Proxy.newProxyInstance(loader, new Class<?>[] {fn1Class}, (proxy, method, args) -> {
+                        if ("invoke".equals(method.getName()) && args != null && args.length == 1) {
+                            if (state.reconciling) {
+                                return unitInstance;
+                            }
+                            final Object selected = args[0];
+                            if (selected instanceof CustomToolComboItem customItem) {
+                                final Consumer<String> customHandler = state.onCustomToolSelected;
+                                if (customHandler != null) {
+                                    customHandler.accept(customItem.qualifiedId());
+                                }
+                                return unitInstance;
+                            }
+                            final Runnable beforeNative = state.onBeforeNativeSelected;
+                            if (beforeNative != null) {
+                                beforeNative.run();
+                            }
+                            final Object latestOriginal =
+                                    TemporaryDeformComboBoxCallbackBridge.currentOriginal(comboBox, proxy);
+                            final Object delegate =
+                                    latestOriginal != null ? latestOriginal : state.originalOnSelectedFunc;
+                            if (delegate == null || delegate == proxy) {
+                                return unitInstance;
+                            }
+                            return ReflectHandles.invoke2(invokeMethod, delegate, selected);
+                        }
+                        return handleObjectMethod(proxy, method, args);
+                    });
+            TemporaryDeformComboBoxCallbackBridge.registerWrapper(comboBox, wrapper, effectiveOriginal);
             ReflectHandles.invoke2(setOnSelected, comboBox, wrapper);
             state.comboBox = comboBox;
             state.classes = classes;
-            state.originalOnSelectedFunc = originalFunc;
-            state.comboHooked = true;
+            state.wrapperProxy = wrapper;
+            state.originalOnSelectedFunc = effectiveOriginal;
         } catch (Throwable failure) {
             FatalErrors.rethrowIfFatal(failure);
             RuntimeDiagnostics.warn(
@@ -180,12 +214,26 @@ final class NativeTemporaryDeformToolDetailAdapter {
             try {
                 if (state.comboBox != null) {
                     reconcileDropdown(state, List.of(), null);
-                    if (state.originalOnSelectedFunc != null && state.classes != null) {
+                    final Object capturedOriginal = state.wrapperProxy != null
+                            ? TemporaryDeformComboBoxCallbackBridge.unregisterWrapper(
+                                    state.comboBox, state.wrapperProxy)
+                            : null;
+                    final Object toRestore = capturedOriginal != null ? capturedOriginal : state.originalOnSelectedFunc;
+                    if (toRestore != null && state.classes != null) {
                         final Class<?> fn1Class = state.classes.load(FUNCTION1_CLASS);
-                        ReflectHandles.invoke2(
-                                ReflectHandles.method(state.comboBox.getClass(), "setOnSelected", fn1Class),
-                                state.comboBox,
-                                state.originalOnSelectedFunc);
+                        final MethodHandle setOnSelected =
+                                ReflectHandles.method(state.comboBox.getClass(), SET_ON_SELECTED_METHOD, fn1Class);
+                        TemporaryDeformComboBoxCallbackBridge.runRestoring(state.comboBox, () -> {
+                            try {
+                                ReflectHandles.invoke2(setOnSelected, state.comboBox, toRestore);
+                            } catch (Throwable failure) {
+                                FatalErrors.rethrowIfFatal(failure);
+                                RuntimeDiagnostics.warn(
+                                        LOG_COMPONENT,
+                                        "Restore of Tool Details dropdown listener failed: "
+                                                + failure.getClass().getSimpleName());
+                            }
+                        });
                     }
                 }
                 removeOptionsPanel(panel, state);
@@ -550,11 +598,13 @@ final class NativeTemporaryDeformToolDetailAdapter {
     }
 
     private static final class PanelState {
-        private boolean comboHooked;
         private boolean reconciling;
         private Object comboBox;
         private HostClassCache classes;
+        private Object wrapperProxy;
         private Object originalOnSelectedFunc;
+        private Consumer<String> onCustomToolSelected;
+        private Runnable onBeforeNativeSelected;
         private JPanel optionsPanel;
     }
 
