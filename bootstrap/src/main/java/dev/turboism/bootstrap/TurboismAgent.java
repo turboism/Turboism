@@ -4,6 +4,7 @@ import dev.turboism.adapter.cubism.optimization.startup.StartupSuppressionInstal
 import dev.turboism.adapter.cubism.performance.PerformanceProbeStartupTimeline;
 import dev.turboism.bootstrap.KernelRuntimeLauncher.ResolvedHost;
 import dev.turboism.bootstrap.startup.StartupLoadingWindow;
+import dev.turboism.core.reflect.HostSlotRegistry;
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.kernel.KernelRuntime;
 import dev.turboism.mapping.verification.ArtifactJarSession;
@@ -150,6 +151,7 @@ public final class TurboismAgent {
             final ShutdownHookRegistrar shutdownHookRegistrar,
             final Consumer<Runnable> bootstrapThreadStarter) {
         final long timelineStartNanos = System.nanoTime();
+        HostSlotRegistry.ensureCellResolverPublished();
         if (!START_REQUESTED.compareAndSet(false, true)) {
             RuntimeDiagnostics.debug("bootstrap", "Agent start ignored because the runtime was already requested");
             return;

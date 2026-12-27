@@ -117,10 +117,10 @@ public final class RenderPassTraversalBridge implements AutoCloseable {
             return;
         }
         final Properties properties = HostSlotRegistry.backingProperties();
-        previousPreLabels = properties.put(PRE_DRAW_LABELS_PROPERTY, PRE_DRAW_LABELS);
-        previousPostLabels = properties.put(POST_DRAW_LABELS_PROPERTY, POST_DRAW_LABELS);
+        previousPreLabels = HostSlotRegistry.put(properties, PRE_DRAW_LABELS_PROPERTY, PRE_DRAW_LABELS);
+        previousPostLabels = HostSlotRegistry.put(properties, POST_DRAW_LABELS_PROPERTY, POST_DRAW_LABELS);
         if (uniformPairResolver != null) {
-            previousPairResolver = properties.put(UNIFORM_PAIR_PROPERTY, uniformPairResolver);
+            previousPairResolver = HostSlotRegistry.put(properties, UNIFORM_PAIR_PROPERTY, uniformPairResolver);
         }
         installedProperties = properties;
         installed = true;
@@ -203,9 +203,9 @@ public final class RenderPassTraversalBridge implements AutoCloseable {
             return;
         }
         if (previousValue == null) {
-            properties.remove(key);
+            HostSlotRegistry.remove(properties, key);
         } else {
-            properties.put(key, Objects.requireNonNull(previousValue));
+            HostSlotRegistry.put(properties, key, Objects.requireNonNull(previousValue));
         }
     }
 

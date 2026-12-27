@@ -330,8 +330,8 @@ public final class ClipMaskScissorBridge implements AutoCloseable {
             }
             LIVE_BRIDGES.add(this);
             enabled = resolvedEnabled;
-            properties.put(CLEAR_PROPERTY, clearConsult);
-            properties.put(STATS_PROPERTY, statistics);
+            HostSlotRegistry.put(properties, CLEAR_PROPERTY, clearConsult);
+            HostSlotRegistry.put(properties, STATS_PROPERTY, statistics);
             installedProperties = properties;
         }
     }
@@ -353,8 +353,8 @@ public final class ClipMaskScissorBridge implements AutoCloseable {
         installedProperties = null;
         if (properties != null) {
             synchronized (properties) {
-                properties.remove(CLEAR_PROPERTY, clearConsult);
-                properties.remove(STATS_PROPERTY, statistics);
+                HostSlotRegistry.remove(properties, CLEAR_PROPERTY, clearConsult);
+                HostSlotRegistry.remove(properties, STATS_PROPERTY, statistics);
             }
         }
     }

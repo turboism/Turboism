@@ -110,7 +110,7 @@ public final class ExternalMutationVersion {
             final SlotState current = SLOTS.get(properties);
             if (existing == null) {
                 final AtomicLong created = new AtomicLong();
-                properties.put(PROPERTY, created);
+                HostSlotRegistry.put(properties, PROPERTY, created);
                 SLOTS.put(properties, new SlotState(created, true, 1));
                 if (properties == HostSlotRegistry.backingProperties()) {
                     cachedSystemCounter = created;
@@ -145,7 +145,7 @@ public final class ExternalMutationVersion {
             if (current.refCount == 0) {
                 SLOTS.remove(properties);
                 if (current.owned) {
-                    properties.remove(PROPERTY, current.counter);
+                    HostSlotRegistry.remove(properties, PROPERTY, current.counter);
                 }
                 if (properties == HostSlotRegistry.backingProperties()) {
                     cachedSystemCounter = null;
