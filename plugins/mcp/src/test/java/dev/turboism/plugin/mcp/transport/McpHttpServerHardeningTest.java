@@ -8,6 +8,7 @@ import dev.turboism.plugin.mcp.domain.McpAtlasDomain;
 import dev.turboism.plugin.mcp.domain.McpDocumentLifecycleDomain;
 import dev.turboism.plugin.mcp.domain.McpFileGrantDomain;
 import dev.turboism.plugin.mcp.domain.McpMocExportDomain;
+import dev.turboism.plugin.mcp.domain.McpServerLauncher;
 import dev.turboism.sdk.json.Json;
 import dev.turboism.sdk.plugin.Registration;
 import dev.turboism.sdk.ui.UiScheduler;
@@ -190,7 +191,7 @@ final class McpHttpServerHardeningTest {
 
     private McpHttpServer start(final UiScheduler host, final int requestsPerMinute) throws Exception {
         final McpHttpServerTestFixtures.FakeReadServices reads = new McpHttpServerTestFixtures.FakeReadServices();
-        return McpHttpServer.start(new McpHttpServer.Dependencies(
+        return McpServerLauncher.start(new McpServerLauncher.Dependencies(
                 new McpHttpServerTestFixtures.CapturingLogger(),
                 new McpHttpServerTestFixtures.MutableObjects(),
                 reads.hierarchy,

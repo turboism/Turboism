@@ -107,7 +107,7 @@ public final class McpParameterInterpolationDomain {
 
     private Map<String, Object> read(final Map<String, Object> args) {
         try {
-            final var current = McpDomainSupport.requireAuthoringScope(context, args);
+            final var current = McpAuthoringBatchSupport.requireAuthoringScope(context, args);
             final List<ParameterBindingTarget> targets = McpDomainSupport.resolveReadTargets(args, MAX_READ_TARGETS);
             final Optional<Set<String>> parameterFilter = resolveParameterFilter(args);
             final List<Parameter> matchingParams = current.model().parameters().all().stream()
@@ -130,13 +130,13 @@ public final class McpParameterInterpolationDomain {
 
     private Map<String, Object> apply(final Map<String, Object> args) {
         try {
-            McpDomainSupport.requireAuthoringScope(context, args);
+            McpAuthoringBatchSupport.requireAuthoringScope(context, args);
             final List<Map<String, Object>> rawOps =
                     McpDomainSupport.requireBatchOperations(args, MAX_APPLY_OPERATIONS);
             final List<ParsedOperation> ops = rawOps.stream()
                     .map(McpParameterInterpolationDomain::parseOperation)
                     .toList();
-            return McpDomainSupport.executeBatchAuthoringTransaction(
+            return McpAuthoringBatchSupport.executeBatchAuthoringTransaction(
                     cubism,
                     context,
                     args,

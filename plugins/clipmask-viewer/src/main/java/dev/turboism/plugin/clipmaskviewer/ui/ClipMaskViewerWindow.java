@@ -1,6 +1,5 @@
 package dev.turboism.plugin.clipmaskviewer.ui;
 
-import dev.turboism.plugin.clipmaskviewer.ClipMaskViewerPlugin.WindowView;
 import dev.turboism.plugin.clipmaskviewer.domain.ClipMaskViewerState;
 import dev.turboism.sdk.cubism.SelectionSnapshot;
 import dev.turboism.sdk.cubism.service.query.SelectionSummary;

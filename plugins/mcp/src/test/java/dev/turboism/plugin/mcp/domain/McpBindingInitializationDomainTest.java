@@ -2,6 +2,7 @@ package dev.turboism.plugin.mcp.domain;
 
 import static org.junit.jupiter.api.Assertions.*;
 
+import dev.turboism.plugin.mcp.geometry.McpBindingGridSnapshot;
 import dev.turboism.plugin.mcp.transport.McpExecutionBridge;
 import dev.turboism.plugin.mcp.transport.McpRequestRegistry;
 import dev.turboism.sdk.cubism.*;

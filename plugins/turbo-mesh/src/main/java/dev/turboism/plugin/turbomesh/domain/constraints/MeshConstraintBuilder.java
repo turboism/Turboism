@@ -1,8 +1,8 @@
 package dev.turboism.plugin.turbomesh.domain.constraints;
 
-import dev.turboism.plugin.turbomesh.domain.RingContainment;
 import dev.turboism.plugin.turbomesh.domain.features.FeatureField;
 import dev.turboism.plugin.turbomesh.domain.features.MeshFeatureAnalyzer;
+import dev.turboism.plugin.turbomesh.domain.model.RingContainment;
 import dev.turboism.sdk.cubism.model.Point2;
 import java.util.ArrayList;
 import java.util.List;

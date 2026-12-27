@@ -3,6 +3,7 @@ package dev.turboism.plugin.mcp.domain;
 import dev.turboism.plugin.mcp.support.McpJsonSchema;
 import dev.turboism.plugin.mcp.support.McpJsonSupport;
 import dev.turboism.plugin.mcp.transport.McpRegisteredTool;
+import dev.turboism.plugin.mcp.transport.McpToolDispatcher;
 import dev.turboism.plugin.mcp.transport.McpToolRegistry;
 import dev.turboism.sdk.json.Json;
 import java.math.BigDecimal;
@@ -17,7 +18,7 @@ import java.util.Objects;
 import java.util.Set;
 
 /** Discoverable MCP tool catalog and invocation boundary. */
-public final class McpToolCatalog {
+public final class McpToolCatalog implements McpToolDispatcher {
 
     /** Leading Base64 characters that carry the eight-byte PNG signature. */
     private static final int BASE64_CHARACTERS_PER_PNG_SIGNATURE = 12;
@@ -186,11 +187,7 @@ public final class McpToolCatalog {
                 Objects.requireNonNull(failureObserver, "failureObserver"));
     }
 
-    /**
-     * Handles definitions.
-     *
-     * @return the result
-     */
+    @Override
     public List<Map<String, Object>> definitions() {
         return definitions;
     }
@@ -199,12 +196,7 @@ public final class McpToolCatalog {
         return registry.registrations();
     }
 
-    /**
-     * Handles registration.
-     *
-     * @param name the name
-     * @return the result
-     */
+    @Override
     public McpRegisteredTool registration(final String name) {
         return registry.registration(name);
     }
@@ -224,15 +216,14 @@ public final class McpToolCatalog {
         return of(registrations);
     }
 
-    /**
-     * Handles call.
-     *
-     * @param name the name
-     * @param arguments the arguments
-     * @return the result
-     */
+    @Override
     public Map<String, Object> call(final String name, final Map<String, Object> arguments) {
         return invoke(name, arguments, false);
+    }
+
+    @Override
+    public boolean isReadOnlyCall(final String name, final Map<String, Object> arguments) {
+        return McpBatchHelp.requested(name, arguments);
     }
 
     /**
@@ -283,7 +274,7 @@ public final class McpToolCatalog {
     }
 
     /** Cross-package type {@code SchemaMismatch}. */
-    public static final class SchemaMismatch extends IllegalArgumentException {
+    public static final class SchemaMismatch extends McpToolDispatcher.SchemaMismatchException {
         private SchemaMismatch(final String message) {
             super(message);
         }

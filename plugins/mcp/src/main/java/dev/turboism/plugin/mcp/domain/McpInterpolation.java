@@ -2,6 +2,7 @@ package dev.turboism.plugin.mcp.domain;
 
 import static dev.turboism.plugin.mcp.domain.McpInterpolationSchemas.*;
 
+import dev.turboism.plugin.mcp.geometry.McpRenderGeometry;
 import dev.turboism.plugin.mcp.geometry.McpSoftwarePoseEvaluator;
 import dev.turboism.plugin.mcp.support.McpDomainSupport;
 import dev.turboism.sdk.cubism.model.*;
@@ -51,7 +52,7 @@ final class McpInterpolation {
     int width, height, columns, initialCount, limit;
     String mode, region;
     double padding;
-    McpRenderDomain.Crop crop;
+    McpRenderGeometry.Crop crop;
     private boolean knownBindings = true;
 
     // Schema-validated MCP sampling and region arguments are Map<String, Object>.

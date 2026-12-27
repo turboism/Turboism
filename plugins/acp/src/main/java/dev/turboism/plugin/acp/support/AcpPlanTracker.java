@@ -1,4 +1,4 @@
-package dev.turboism.plugin.acp.session;
+package dev.turboism.plugin.acp.support;
 
 import dev.turboism.sdk.json.Json;
 import java.nio.charset.StandardCharsets;

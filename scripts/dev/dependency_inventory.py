@@ -41,6 +41,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 INVENTORY = ROOT / "docs/architecture/dependency-inventory.json"
 RUNTIME_SOURCES = ROOT / "runtime/src/main/java"
+PLUGINS_DIR = ROOT / "plugins"
 FORMAT = "turboism-dependency-inventory-v1"
 PROJECT_GRAPH_FORMAT = "turboism-project-graph-v1"
 
@@ -206,10 +207,38 @@ def strongly_connected_cycles(adjacency: dict[str, set[str]]) -> list[list[str]]
     )
 
 
-def build(project_graph: dict[str, dict[str, list[str]]], graph: RuntimeGraph) -> dict:
+def scan_plugins(plugins_dir: Path) -> dict[str, RuntimeGraph]:
+    """Scan first-party plugins (`plugins/*/src/main/java`) with more than one Java package."""
+    if not plugins_dir.is_dir():
+        return {}
+    plugin_graphs: dict[str, RuntimeGraph] = {}
+    for child in sorted(plugins_dir.iterdir()):
+        if not child.is_dir() or child.name == "shared":
+            continue
+        sources = child / "src" / "main" / "java"
+        if not sources.is_dir() or not any(sources.rglob("*.java")):
+            continue
+        graph = RuntimeGraph(sources)
+        if len(graph.packages) > 1:
+            plugin_graphs[f":plugins:{child.name}"] = graph
+    return plugin_graphs
+
+
+def build(
+    project_graph: dict[str, dict[str, list[str]]],
+    graph: RuntimeGraph,
+    plugin_graphs: dict[str, RuntimeGraph] | None = None,
+) -> dict:
     return {
         "format": FORMAT,
         "modules": {module: project_graph[module] for module in sorted(project_graph)},
+        "plugins": {
+            plugin: {
+                "packages": sorted(plugin_graph.packages),
+                "packageCycles": plugin_graph.cycles("leaf"),
+            }
+            for plugin, plugin_graph in sorted((plugin_graphs or {}).items())
+        },
         "runtime": {
             "topPackages": graph.top_packages(),
             "topPackageEdges": graph.top_edges(),
@@ -219,7 +248,11 @@ def build(project_graph: dict[str, dict[str, list[str]]], graph: RuntimeGraph) -
     }
 
 
-def report(project_graph: dict[str, dict[str, list[str]]], graph: RuntimeGraph) -> None:
+def report(
+    project_graph: dict[str, dict[str, list[str]]],
+    graph: RuntimeGraph,
+    plugin_graphs: dict[str, RuntimeGraph] | None = None,
+) -> None:
     print("== module graph (production configurations only) ==")
     production = {
         "api",
@@ -273,6 +306,14 @@ def report(project_graph: dict[str, dict[str, list[str]]], graph: RuntimeGraph) 
     dump(":runtime leaf-package cycles", graph.cycles("leaf"))
     dump(":runtime top-level package cycles", graph.cycles("top"))
 
+    if plugin_graphs:
+        print(f"\n== multi-package plugins: {len(plugin_graphs)} ==")
+        for plugin, plugin_graph in sorted(plugin_graphs.items()):
+            cycles = plugin_graph.cycles("leaf")
+            print(f"{plugin}: {len(plugin_graph.packages)} packages, {len(cycles)} cycles")
+            for cycle in cycles:
+                print(f"  [{len(cycle)}] " + ", ".join(cycle))
+
 
 def describe_drift(committed: dict, observed: dict) -> list[str]:
     messages = []
@@ -288,6 +329,31 @@ def describe_drift(committed: dict, observed: dict) -> list[str]:
             if old.get(configuration) != new.get(configuration):
                 messages.append(
                     f"{module} {configuration}: committed {old.get(configuration)}, observed {new.get(configuration)}"
+                )
+    old_plugins = committed.get("plugins", {})
+    new_plugins = observed.get("plugins", {})
+    for plugin in sorted(set(new_plugins) - set(old_plugins)):
+        messages.append(f"multi-package plugin added without inventory review: {plugin}")
+    for plugin in sorted(set(old_plugins) - set(new_plugins)):
+        messages.append(f"multi-package plugin removed (regenerate the baseline): {plugin}")
+    for plugin in sorted(set(old_plugins) & set(new_plugins)):
+        old_entry, new_entry = old_plugins[plugin], new_plugins[plugin]
+        if old_entry.get("packages") != new_entry.get("packages"):
+            old_pkgs = set(old_entry.get("packages") or [])
+            new_pkgs = set(new_entry.get("packages") or [])
+            for pkg in sorted(new_pkgs - old_pkgs):
+                messages.append(f"new {plugin} package: {pkg}")
+            for pkg in sorted(old_pkgs - new_pkgs):
+                messages.append(f"removed {plugin} package (regenerate the baseline): {pkg}")
+        if old_entry.get("packageCycles") != new_entry.get("packageCycles"):
+            old_cycles = {tuple(cycle) for cycle in old_entry.get("packageCycles") or []}
+            new_cycles = {tuple(cycle) for cycle in new_entry.get("packageCycles") or []}
+            for cycle in sorted(new_cycles - old_cycles):
+                messages.append(f"new {plugin} package cycle: " + ", ".join(cycle))
+            for cycle in sorted(old_cycles - new_cycles):
+                messages.append(
+                    f"resolved {plugin} package cycle (regenerate the baseline): "
+                    + ", ".join(cycle)
                 )
     old_runtime = committed.get("runtime", {})
     new_runtime = observed.get("runtime", {})
@@ -328,13 +394,14 @@ def main() -> int:
     try:
         project_graph = read_project_graph(Path(args.project_graph))
         graph = RuntimeGraph(RUNTIME_SOURCES)
+        plugin_graphs = scan_plugins(PLUGINS_DIR)
     except (OSError, ValueError, KeyError, TypeError) as error:
         print(f"dependency inventory: {error}", file=sys.stderr)
         return 2
-    inventory = build(project_graph, graph)
+    inventory = build(project_graph, graph, plugin_graphs)
 
     if args.report:
-        report(project_graph, graph)
+        report(project_graph, graph, plugin_graphs)
         return 0
 
     if args.write:
@@ -342,11 +409,15 @@ def main() -> int:
         INVENTORY.write_text(
             json.dumps(inventory, indent=2, sort_keys=True) + "\n", encoding="utf-8"
         )
+        plugin_cycle_count = sum(
+            len(entry["packageCycles"]) for entry in inventory["plugins"].values()
+        )
         print(
             "dependency inventory written: "
             f"{len(inventory['modules'])} modules, "
             f"{len(inventory['runtime']['topPackages'])} runtime top packages, "
-            f"{len(inventory['runtime']['packageCycles'])} runtime package cycles"
+            f"{len(inventory['runtime']['packageCycles'])} runtime package cycles, "
+            f"{len(inventory['plugins'])} multi-package plugins ({plugin_cycle_count} cycles)"
         )
         return 0
 
@@ -375,10 +446,25 @@ def main() -> int:
         for cycle in leaf_cycles:
             print("  packageCycle: " + ", ".join(cycle), file=sys.stderr)
         return 1
+    plugin_cycle_violations = [
+        (plugin, entry["packageCycles"])
+        for plugin, entry in sorted(inventory["plugins"].items())
+        if entry["packageCycles"]
+    ]
+    if plugin_cycle_violations:
+        print(
+            "dependency inventory zero-cycle violation: plugins must have 0 package cycles:",
+            file=sys.stderr,
+        )
+        for plugin, cycles in plugin_cycle_violations:
+            for cycle in cycles:
+                print(f"  {plugin} packageCycle: " + ", ".join(cycle), file=sys.stderr)
+        return 1
     print(
         "dependency inventory: up to date "
         f"({len(committed['modules'])} modules, "
-        f"{len(committed['runtime']['packageCycles'])} runtime package cycles)"
+        f"{len(committed['runtime']['packageCycles'])} runtime package cycles, "
+        f"{len(inventory['plugins'])} multi-package plugins)"
     )
     return 0
 

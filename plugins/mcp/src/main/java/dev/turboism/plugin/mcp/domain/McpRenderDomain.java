@@ -2,6 +2,7 @@ package dev.turboism.plugin.mcp.domain;
 
 import static dev.turboism.plugin.mcp.support.McpSchemas.*;
 
+import dev.turboism.plugin.mcp.geometry.McpRenderGeometry;
 import dev.turboism.plugin.mcp.support.McpDigests;
 import dev.turboism.plugin.mcp.support.McpDomainSupport;
 import dev.turboism.plugin.mcp.support.McpJsonSupport;
@@ -13,7 +14,6 @@ import dev.turboism.plugin.mcp.transport.McpExecutionBridge;
 import dev.turboism.plugin.mcp.transport.McpRegisteredTool;
 import dev.turboism.sdk.cubism.CubismFacade;
 import dev.turboism.sdk.cubism.history.HistorySnapshot;
-import dev.turboism.sdk.cubism.model.CubismModel;
 import dev.turboism.sdk.cubism.model.CubismRenderedPixels;
 import dev.turboism.sdk.json.Json;
 import java.awt.image.BufferedImage;
@@ -31,7 +31,7 @@ import java.util.UUID;
 import javax.imageio.ImageIO;
 
 /** Native current-pose renders, bound to the discovered document, history and live parameter values. */
-public final class McpRenderDomain {
+public final class McpRenderDomain implements McpRenderGeometry.RenderContextSource {
     /** Cross-package constant or field for state. */
     public static final String STATE = "turboism.render.state";
     /** Cross-package constant or field for capture. */
@@ -46,7 +46,7 @@ public final class McpRenderDomain {
     private static final String INVALID_FIELDS = "Unknown capture field";
     static final int MAX_PIXELS = 1_048_576;
     /** Cross-package constant or field for max png bytes. */
-    public static final int MAX_PNG_BYTES = 3 * 1024 * 1024;
+    public static final int MAX_PNG_BYTES = McpRenderGeometry.MAX_PNG_BYTES;
 
     private static final int MAX_PARAMETERS = 2048;
 
@@ -157,7 +157,7 @@ public final class McpRenderDomain {
             if ((long) width * height > MAX_PIXELS) throw new IllegalArgumentException("render pixel budget exceeded");
             var crop = arguments.containsKey("crop")
                     ? crop(arguments.get("crop"), width, height)
-                    : new Crop(0, 0, width, height);
+                    : new McpRenderGeometry.Crop(0, 0, width, height);
             boolean hasExpectedState = arguments.containsKey("expectedState") && arguments.get("expectedState") != null;
             Object expectedState = hasExpectedState ? arguments.get("expectedState") : null;
             return new McpRegisteredTool.PrepareResult.Ready<>(
@@ -190,7 +190,7 @@ public final class McpRenderDomain {
         if (snapshot.error() != null) return snapshot.error();
         try {
             final CaptureRequest request = snapshot.request();
-            final Crop crop = request.crop();
+            final McpRenderGeometry.Crop crop = request.crop();
             final int width = request.width();
             final int height = request.height();
             var raster = new BufferedImage(crop.width(), crop.height(), BufferedImage.TYPE_INT_ARGB);
@@ -236,7 +236,8 @@ public final class McpRenderDomain {
      *
      * @return the result
      */
-    public Context context() {
+    @Override
+    public McpRenderGeometry.RenderContext context() {
         var document = cubism.activeModelDocument().orElseThrow(() -> new NoModel("No active model document"));
         var snapshot = cubism.activeModel().orElseThrow(() -> new NoModel("No active model"));
         var model = cubism.model().active();
@@ -277,7 +278,7 @@ public final class McpRenderDomain {
                 history.revision(),
                 "poseHash",
                 hash(parameterBytes));
-        return new Context(model, binding, List.copyOf(parameters));
+        return new McpRenderGeometry.RenderContext(model, binding, List.copyOf(parameters));
     }
 
     /**
@@ -287,17 +288,7 @@ public final class McpRenderDomain {
      * @param actual the actual
      */
     public static void requireExpected(final Object value, final Map<String, Object> actual) {
-        if (!(value instanceof Map<?, ?> expected) || !expected.keySet().equals(actual.keySet()))
-            throw new IllegalArgumentException("expectedState must contain the complete discovered render state");
-        for (String key : actual.keySet()) {
-            Object current = actual.get(key), previous = expected.get(key);
-            boolean same = current instanceof Number number && previous instanceof Number prior
-                    ? new java.math.BigDecimal(number.toString()).compareTo(new java.math.BigDecimal(prior.toString()))
-                            == 0
-                    : Objects.equals(current, previous);
-            if (!same)
-                throw new McpDomainSupport.Stale("Render state changed; read turboism.render.state before retrying");
-        }
+        McpRenderGeometry.requireExpected(value, actual);
     }
 
     static int dimension(final Object value) {
@@ -317,14 +308,7 @@ public final class McpRenderDomain {
         return result;
     }
 
-    /** Cross-package type {@code Crop}. */
-    public record Crop(int x, int y, int width, int height) {
-        Map<String, Object> metadata() {
-            return Map.of("x", x, "y", y, "width", width, "height", height);
-        }
-    }
-
-    static Crop crop(Object raw, int renderWidth, int renderHeight) {
+    static McpRenderGeometry.Crop crop(Object raw, int renderWidth, int renderHeight) {
         if (!(raw instanceof Map<?, ?> fields)
                 || !fields.keySet().equals(java.util.Set.of("x", "y", "width", "height")))
             throw new IllegalArgumentException("Invalid crop fields");
@@ -333,7 +317,7 @@ public final class McpRenderDomain {
         int width = dimension(fields.get("width")), height = dimension(fields.get("height"));
         if (x + width > renderWidth || y + height > renderHeight)
             throw new IllegalArgumentException("Crop exceeds native raster");
-        return new Crop(x, y, width, height);
+        return new McpRenderGeometry.Crop(x, y, width, height);
     }
 
     static Map<String, Object> cropSchema() {
@@ -485,10 +469,8 @@ public final class McpRenderDomain {
         return Map.of("type", "integer", "minimum", 1, "maximum", MAX_DIMENSION);
     }
 
-    /** Cross-package type {@code Context}. */
-    public record Context(CubismModel model, Map<String, Object> state, List<Map<String, Object>> parameters) {}
-
-    private record CaptureRequest(int width, int height, Crop crop, boolean hasExpectedState, Object expectedState) {}
+    private record CaptureRequest(
+            int width, int height, McpRenderGeometry.Crop crop, boolean hasExpectedState, Object expectedState) {}
 
     private record CaptureSnapshot(
             CaptureRequest request,

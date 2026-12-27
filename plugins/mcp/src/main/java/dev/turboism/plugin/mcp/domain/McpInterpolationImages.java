@@ -3,6 +3,7 @@ package dev.turboism.plugin.mcp.domain;
 import static dev.turboism.plugin.mcp.domain.McpInterpolationSchemas.*;
 
 import dev.turboism.plugin.mcp.geometry.McpMeshRasterizer;
+import dev.turboism.plugin.mcp.geometry.McpRenderGeometry;
 import dev.turboism.plugin.mcp.geometry.McpSoftwarePoseEvaluator;
 import java.awt.Color;
 import java.awt.Font;
@@ -48,7 +49,7 @@ final class McpInterpolationImages {
 
     private McpInterpolationImages() {}
 
-    static int difference(BufferedImage a, BufferedImage b, McpRenderDomain.Crop crop, Rectangle bounds) {
+    static int difference(BufferedImage a, BufferedImage b, McpRenderGeometry.Crop crop, Rectangle bounds) {
         int count = 0;
         int left = crop == null ? 0 : crop.x(), top = crop == null ? 0 : crop.y();
         int right = crop == null ? a.getWidth() : left + crop.width(),
@@ -85,7 +86,7 @@ final class McpInterpolationImages {
         var window = scan.crop;
         String source = EXPLICIT;
         if (window == null) {
-            window = new McpRenderDomain.Crop(0, 0, w, h);
+            window = new McpRenderGeometry.Crop(0, 0, w, h);
             source = scan.region;
             if (!FULL.equals(scan.region)) {
                 if (bounds.width < 0) source = UNCHANGED;
@@ -96,7 +97,7 @@ final class McpInterpolationImages {
                     bounds.grow((int) Math.ceil(bounds.width * scan.padding), (int)
                             Math.ceil(bounds.height * scan.padding));
                     bounds = bounds.intersection(new Rectangle(w, h));
-                    window = new McpRenderDomain.Crop(bounds.x, bounds.y, bounds.width, bounds.height);
+                    window = new McpRenderGeometry.Crop(bounds.x, bounds.y, bounds.width, bounds.height);
                 }
             }
         }
@@ -118,7 +119,7 @@ final class McpInterpolationImages {
     }
 
     /** A common mask preserves the original pixel values before and after a transient defect. */
-    private static void clearStaticPixels(List<BufferedImage> images, McpRenderDomain.Crop window) {
+    private static void clearStaticPixels(List<BufferedImage> images, McpRenderGeometry.Crop window) {
         for (int y = window.y(); y < window.y() + window.height(); y++)
             columns:
             for (int x = window.x(); x < window.x() + window.width(); x++) {
@@ -130,7 +131,7 @@ final class McpInterpolationImages {
     }
 
     private static Map<String, Object> delta(
-            List<BufferedImage> images, int a, int b, McpRenderDomain.Crop crop, Rectangle bounds) {
+            List<BufferedImage> images, int a, int b, McpRenderGeometry.Crop crop, Rectangle bounds) {
         return Map.of(START, a, END, b, CHANGED, difference(images.get(a), images.get(b), crop, bounds));
     }
 

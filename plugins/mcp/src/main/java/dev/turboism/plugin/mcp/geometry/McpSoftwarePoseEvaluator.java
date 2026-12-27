@@ -1,6 +1,5 @@
 package dev.turboism.plugin.mcp.geometry;
 
-import dev.turboism.plugin.mcp.domain.McpRenderDomain;
 import dev.turboism.plugin.mcp.support.McpDigests;
 import dev.turboism.plugin.mcp.support.McpDomainSupport;
 import dev.turboism.sdk.cubism.CubismFacade;
@@ -248,7 +247,7 @@ public final class McpSoftwarePoseEvaluator {
      * @return the result
      */
     public static ModelPoseSnapshot captureSnapshot(
-            final CubismFacade cubism, final McpRenderDomain render, final Object expectedState) {
+            final CubismFacade cubism, final McpRenderGeometry.RenderContextSource render, final Object expectedState) {
         return captureSnapshot(cubism, render, expectedState, null);
     }
 
@@ -263,12 +262,12 @@ public final class McpSoftwarePoseEvaluator {
      */
     public static ModelPoseSnapshot captureSnapshot(
             final CubismFacade cubism,
-            final McpRenderDomain render,
+            final McpRenderGeometry.RenderContextSource render,
             final Object expectedState,
             final Set<String> bindingParameterIds) {
-        final McpRenderDomain.Context before = render.context();
+        final McpRenderGeometry.RenderContext before = render.context();
         if (expectedState != null) {
-            McpRenderDomain.requireExpected(expectedState, before.state());
+            McpRenderGeometry.requireExpected(expectedState, before.state());
         }
         final HistorySnapshot historyBefore = cubism.history().snapshot();
         requireHistoryBinding(historyBefore);
@@ -290,8 +289,8 @@ public final class McpSoftwarePoseEvaluator {
 
     private static ModelPoseSnapshot captureScopedSnapshot(
             final CubismFacade cubism,
-            final McpRenderDomain render,
-            final McpRenderDomain.Context before,
+            final McpRenderGeometry.RenderContextSource render,
+            final McpRenderGeometry.RenderContext before,
             final HistorySnapshot historyBefore,
             final CubismModel model,
             final Set<String> bindingParameterIds) {
@@ -694,7 +693,7 @@ public final class McpSoftwarePoseEvaluator {
         }
 
         // Verify model identity and history state after snapshot capture.
-        final McpRenderDomain.Context after = render.context();
+        final McpRenderGeometry.RenderContext after = render.context();
         final HistorySnapshot historyAfter = cubism.history().snapshot();
         requireHistoryBinding(historyAfter);
         if (!before.state().equals(after.state())
@@ -1142,7 +1141,7 @@ public final class McpSoftwarePoseEvaluator {
             final Map<String, Float> poseValues,
             final int fullWidth,
             final int fullHeight,
-            final McpRenderDomain.Crop crop) {
+            final McpRenderGeometry.Crop crop) {
         return renderPose(compile(snapshot), poseValues, fullWidth, fullHeight, crop);
     }
 
@@ -1161,7 +1160,7 @@ public final class McpSoftwarePoseEvaluator {
             final Map<String, Float> poseValues,
             final int fullWidth,
             final int fullHeight,
-            final McpRenderDomain.Crop crop) {
+            final McpRenderGeometry.Crop crop) {
         final EvaluatedScene scene = evaluateScene(compiled, poseValues);
         final ViewportBounds vp = compiled.snapshot().viewport();
         return McpMeshRasterizer.rasterizeToViewport(

@@ -1,5 +1,6 @@
 package dev.turboism.plugin.mcp.ui;
 
+import dev.turboism.plugin.mcp.transport.McpConnectionHistory;
 import dev.turboism.sdk.i18n.PluginLocalization;
 import dev.turboism.sdk.plugin.PluginLogger;
 import dev.turboism.sdk.ui.window.TurboismCardPageView;

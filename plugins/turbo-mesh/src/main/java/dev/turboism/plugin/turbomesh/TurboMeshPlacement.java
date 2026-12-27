@@ -1,7 +1,7 @@
 package dev.turboism.plugin.turbomesh;
 
-import dev.turboism.plugin.turbomesh.domain.PlacementSettings;
 import dev.turboism.plugin.turbomesh.domain.TurboMeshPlanner;
+import dev.turboism.plugin.turbomesh.domain.model.PlacementSettings;
 import dev.turboism.sdk.cubism.id.ArtMeshId;
 import dev.turboism.sdk.cubism.model.ArtMeshGeometry;
 import dev.turboism.sdk.cubism.model.Drawable;
