@@ -39,6 +39,8 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.LinkedHashSet;
 import java.util.Set;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -238,6 +240,46 @@ final class SynchronousEventContractConsistencyTest {
         assertTrue(
                 contractsText.contains("EventThreadAffinity.UI"),
                 "docs/architecture/EVENT_CONTRACTS.md must document EventThreadAffinity.UI rules");
+
+        for (final Class<?> interceptEvent : expectedInterceptEvents) {
+            if (!"BeforeVeto".equals(interceptEvent.getSimpleName())) {
+                continue;
+            }
+            final String familySimpleName = interceptEvent.getEnclosingClass().getSimpleName();
+            final String rowPrefix = "| `" + familySimpleName + "` |";
+            final String tableRow = contractsText
+                    .lines()
+                    .filter(line -> line.startsWith(rowPrefix))
+                    .findFirst()
+                    .orElseThrow(() -> new AssertionError(
+                            "docs/architecture/EVENT_CONTRACTS.md Tier 1 table missing row for " + familySimpleName));
+            assertTrue(
+                    tableRow.contains("BeforeVeto") && tableRow.contains("SYNCHRONOUS_INTERCEPT"),
+                    () -> "docs/architecture/EVENT_CONTRACTS.md Tier 1 table row for "
+                            + familySimpleName
+                            + " must document BeforeVeto as SYNCHRONOUS_INTERCEPT: "
+                            + tableRow);
+        }
+
+        final Pattern tier2HeadingPattern = Pattern.compile(
+                "^#### EventBus-Deliverable Single-Point Events \\(`implements TurboismEvent`, (\\d+) types\\)$",
+                Pattern.MULTILINE);
+        final Matcher tier2Matcher = tier2HeadingPattern.matcher(contractsText);
+        assertTrue(
+                tier2Matcher.find(),
+                "docs/architecture/EVENT_CONTRACTS.md must declare Tier 2 EventBus-deliverable event count");
+        final int declaredTier2Count = Integer.parseInt(tier2Matcher.group(1));
+        final int sectionStart = tier2Matcher.end();
+        final int nextSection = contractsText.indexOf("\n#### ", sectionStart);
+        final String tier2Section = nextSection >= 0
+                ? contractsText.substring(sectionStart, nextSection)
+                : contractsText.substring(sectionStart);
+        final long listedTier2Count =
+                tier2Section.lines().filter(line -> line.startsWith("  - `")).count();
+        assertEquals(
+                declaredTier2Count,
+                listedTier2Count,
+                "docs/architecture/EVENT_CONTRACTS.md Tier 2 heading count must match listed event count");
     }
 
     private static Set<Class<?>> collectConcreteEventTypes(final Class<?> root) {

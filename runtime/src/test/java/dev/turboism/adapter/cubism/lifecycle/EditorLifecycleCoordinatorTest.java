@@ -1,6 +1,7 @@
 package dev.turboism.adapter.cubism.lifecycle;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.turboism.core.event.RuntimeEventBroker;
@@ -8,14 +9,19 @@ import dev.turboism.core.runtime.RuntimeScheduler;
 import dev.turboism.sdk.cubism.EditorExitResult;
 import dev.turboism.sdk.cubism.EditorLifecycleSnapshot;
 import dev.turboism.sdk.cubism.event.EditorExitEvent;
+import dev.turboism.sdk.cubism.event.EditorStartupEvent;
 import dev.turboism.sdk.cubism.hook.EditorLifecycleHooks;
 import dev.turboism.sdk.plugin.PluginDescriptor;
 import dev.turboism.sdk.plugin.PluginLogger;
+import dev.turboism.sdk.plugin.Registration;
 import dev.turboism.test.Stubs;
 import dev.turboism.testkit.RuntimeTestKit;
 import java.util.List;
 import java.util.Optional;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.Consumer;
 import org.junit.jupiter.api.Test;
 
 class EditorLifecycleCoordinatorTest {
@@ -213,6 +219,94 @@ class EditorLifecycleCoordinatorTest {
 
         assertEquals(List.of(), events);
         coordinator.close();
+    }
+
+    @Test
+    void lateStartupListenerWithAttachedBrokerReceivesBeforeSynchronouslyAndIsolatesFailure() {
+        final RuntimeScheduler scheduler = RuntimeTestKit.scheduler();
+        final List<RuntimeEventBroker.DeliveryDiagnostic> diagnostics = new CopyOnWriteArrayList<>();
+        try {
+            final RuntimeEventBroker broker = new RuntimeEventBroker(scheduler, 64, diagnostics::add);
+            try (EditorLifecycleCoordinator coordinator = new EditorLifecycleCoordinator()) {
+                coordinator.attachEventBroker(broker);
+                coordinator.publishStartup("5.3.05");
+
+                final AtomicReference<String> receivedVersion = new AtomicReference<>();
+                final AtomicReference<Thread> callbackThread = new AtomicReference<>();
+                final AtomicReference<String> nestedVersion = new AtomicReference<>();
+                final Registration lateRegistration = coordinator.registerStartupListener(snapshot -> {
+                    receivedVersion.set(snapshot.hostVersion());
+                    callbackThread.set(Thread.currentThread());
+                    final Registration nested =
+                            coordinator.registerStartupListener(inner -> nestedVersion.set(inner.hostVersion()));
+                    nested.close();
+                });
+
+                assertEquals(
+                        "5.3.05",
+                        receivedVersion.get(),
+                        "late startup listener must receive EditorStartupEvent.Before before registerStartupListener returns");
+                assertEquals(
+                        Thread.currentThread(),
+                        callbackThread.get(),
+                        "late startup replay must execute synchronously on the caller thread");
+                assertEquals(
+                        "5.3.05",
+                        nestedVersion.get(),
+                        "reentrant registerStartupListener inside callback must succeed without deadlock");
+                lateRegistration.close();
+
+                final Registration failingRegistration = coordinator.registerStartupListener(snapshot -> {
+                    throw new IllegalStateException("late startup listener boom");
+                });
+                failingRegistration.close();
+
+                assertTrue(
+                        diagnostics.stream()
+                                .anyMatch(d -> d.code() == RuntimeEventBroker.DeliveryDiagnostic.Code.SUBSCRIBER_FAILED
+                                        && EditorStartupEvent.Before.class
+                                                .getName()
+                                                .equals(d.eventType())),
+                        "non-fatal failure during synchronous late startup replay must be isolated and diagnosed");
+            }
+        } finally {
+            scheduler.shutdown();
+        }
+    }
+
+    @Test
+    void reentrantRemoveDuringLateStartupReplayDoesNotLeakBrokerBinding() {
+        final RuntimeScheduler scheduler = RuntimeTestKit.scheduler();
+        try {
+            final RuntimeEventBroker broker = new RuntimeEventBroker(scheduler);
+            try (EditorLifecycleCoordinator coordinator = new EditorLifecycleCoordinator()) {
+                coordinator.attachEventBroker(broker);
+
+                final AtomicReference<Registration> firstRegistration = new AtomicReference<>();
+                final AtomicInteger invocations = new AtomicInteger();
+                final Consumer<EditorLifecycleSnapshot> listener = snapshot -> {
+                    if (invocations.incrementAndGet() == 2) {
+                        // Re-entrantly remove the listener while the second registerStartupListener
+                        // call is still inside synchronous replay before adding its binding.
+                        firstRegistration.get().close();
+                    }
+                };
+                firstRegistration.set(coordinator.registerStartupListener(listener));
+                coordinator.publishStartup("5.3.05");
+                assertEquals(1, invocations.get());
+
+                // Second registration synchronously replays EditorStartupEvent.Before, which
+                // re-entrantly invokes removeStartupListener(listener) before registration completes.
+                coordinator.registerStartupListener(listener);
+
+                assertEquals(2, invocations.get());
+                assertFalse(
+                        broker.hasExactObserversFor(EditorStartupEvent.Before.class),
+                        "re-entrant removal during synchronous replay must close and not leak the broker binding");
+            }
+        } finally {
+            scheduler.shutdown();
+        }
     }
 
     private static EditorLifecycleCoordinator.PluginHooks plugin(final EditorLifecycleHooks hooks) {
