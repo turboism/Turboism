@@ -1,13 +1,19 @@
 package dev.turboism.adapter.ui;
 
+import dev.turboism.core.reflect.HostHandles;
 import dev.turboism.core.reflect.ReflectAccess;
+import dev.turboism.core.reflect.ReflectCaches;
+import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.mapping.verification.CubismVersionAdapter;
 import dev.turboism.mapping.verification.CubismVersionAdapter.VersionFacts;
 import dev.turboism.mapping.verification.HostArtifactDigest;
 import java.awt.Color;
 import java.io.IOException;
+import java.lang.invoke.MethodHandle;
+import java.lang.invoke.MethodType;
 import java.lang.reflect.Constructor;
 import java.lang.reflect.Field;
+import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
 import java.nio.file.Path;
@@ -47,12 +53,11 @@ public final class OffCanvasBackgroundHostAccess implements Consumer<Color> {
         final VersionFacts facts = HOST_FACTS.requireForArtifact(HostArtifactDigest.cached(artifact));
         final Path source = artifact.toRealPath();
         final Class<?> colors = type(facts.binaryClassName(COLORS_HOLDER_ID), loader, source);
-        background = colors.getDeclaredField(facts.value(LAZY_COLOR_FIELD_ID));
+        background = ReflectAccess.declaredField(colors, facts.value(LAZY_COLOR_FIELD_ID));
         if (!Modifier.isStatic(background.getModifiers())
                 || !background.getType().getName().equals(KOTLIN_LAZY_CLASS)) {
             throw new IllegalArgumentException("Off-canvas lazy color contract changed");
         }
-        ReflectAccess.open(background);
         final Class<?> app = type(facts.binaryClassName(APP_CONTROLLER_ID), loader, source);
         final Class<?> pack = type(facts.binaryClassName(COMPLETE_PACK_ID), loader, source);
         final Class<?> view = type(facts.binaryClassName(VIEW_CONTEXT_ID), loader, source);
@@ -63,20 +68,20 @@ public final class OffCanvasBackgroundHostAccess implements Consumer<Color> {
         final Class<?> nativeMaterial = type(facts.binaryClassName(MATERIAL_ID), loader, source);
         final Class<?> nativeColor = type(facts.binaryClassName(NATIVE_COLOR_ID), loader, source);
         final Class<?> updates = type(facts.binaryClassName(UPDATE_MANAGER_ID), loader, source);
-        appInstance = app.getMethod(APP_INSTANCE_METHOD);
-        completePack = app.getMethod(COMPLETE_PACK_METHOD);
-        allViews = pack.getMethod(ALL_VIEWS_METHOD);
-        appearance = view.getMethod(APPEARANCE_SETTING_METHOD);
+        appInstance = ReflectAccess.publicMethod(app, APP_INSTANCE_METHOD);
+        completePack = ReflectAccess.publicMethod(app, COMPLETE_PACK_METHOD);
+        allViews = ReflectAccess.publicMethod(pack, ALL_VIEWS_METHOD);
+        appearance = ReflectAccess.publicMethod(view, APPEARANCE_SETTING_METHOD);
         if (appearance.getReturnType() != settings) {
             throw new IllegalArgumentException("Off-canvas appearance settings contract changed");
         }
-        backgroundPanel = settings.getMethod(facts.value(BACKGROUND_PANEL_METHOD_ID));
-        meshRenderer = panel.getMethod(MESH_RENDERER_METHOD);
-        material = rendererBase.getMethod(MATERIAL_METHOD);
-        color = nativeColor.getConstructor(Color.class);
+        backgroundPanel = ReflectAccess.publicMethod(settings, facts.value(BACKGROUND_PANEL_METHOD_ID));
+        meshRenderer = ReflectAccess.publicMethod(panel, MESH_RENDERER_METHOD);
+        material = ReflectAccess.publicMethod(rendererBase, MATERIAL_METHOD);
+        color = ReflectAccess.publicConstructor(nativeColor, Color.class);
         setColor = materialColorSetter(facts.version(), nativeMaterial, nativeColor);
-        updateManager = pack.getMethod(UPDATE_MANAGER_METHOD);
-        repaintCanvas = updates.getMethod(REPAINT_CANVAS_METHOD, boolean.class);
+        updateManager = ReflectAccess.publicMethod(pack, UPDATE_MANAGER_METHOD);
+        repaintCanvas = ReflectAccess.publicMethod(updates, REPAINT_CANVAS_METHOD, boolean.class);
         if (backgroundPanel.getReturnType() != panel || meshRenderer.getReturnType() != renderer) {
             throw new IllegalArgumentException("Off-canvas background panel contract changed");
         }
@@ -141,19 +146,69 @@ public final class OffCanvasBackgroundHostAccess implements Consumer<Color> {
         if (!type.getName().equals(SYNCHRONIZED_LAZY_CLASS)) {
             throw new IllegalArgumentException("Unexpected off-canvas color Lazy implementation");
         }
-        final Field lock = type.getDeclaredField(LAZY_LOCK_FIELD);
-        final Field cached = type.getDeclaredField(LAZY_VALUE_FIELD);
-        if (cached.getType() != Object.class || !Modifier.isVolatile(cached.getModifiers())) {
-            throw new IllegalArgumentException("Off-canvas color Lazy storage contract changed");
-        }
-        ReflectAccess.open(lock);
-        ReflectAccess.open(cached);
-        final Method getValue = ReflectAccess.open(type.getMethod(LAZY_GETTER_METHOD));
-        synchronized (lock.get(lazy)) {
-            if (!(getValue.invoke(lazy) instanceof Color)) {
-                throw new IllegalArgumentException("Off-canvas Lazy did not resolve to a color");
+        final LazyHandles handles = LAZY_HANDLES.get(type).requireReady();
+        try {
+            final Object monitor = handles.lockGetter().invokeExact(lazy);
+            synchronized (monitor) {
+                if (!(handles.getValue().invokeExact(lazy) instanceof Color)) {
+                    throw new IllegalArgumentException("Off-canvas Lazy did not resolve to a color");
+                }
+                handles.valueSetter().invokeExact(lazy, (Object) value);
             }
-            cached.set(lazy, value);
+        } catch (IllegalArgumentException | ReflectiveOperationException | Error failure) {
+            throw failure;
+        } catch (Throwable failure) {
+            FatalErrors.rethrowIfFatal(failure);
+            throw new InvocationTargetException(failure);
+        }
+    }
+
+    private static final MethodType LAZY_GET_SHAPE = MethodType.methodType(Object.class, Object.class);
+    private static final MethodType LAZY_SET_SHAPE = MethodType.methodType(void.class, Object.class, Object.class);
+
+    private static final ReflectCaches.PerClassCache<LazyHandles> LAZY_HANDLES =
+            ReflectCaches.perClass(OffCanvasBackgroundHostAccess::resolveLazyHandles);
+
+    private static LazyHandles resolveLazyHandles(final Class<?> type) {
+        try {
+            final Field lock = ReflectAccess.declaredField(type, LAZY_LOCK_FIELD);
+            final Field cached = ReflectAccess.declaredField(type, LAZY_VALUE_FIELD);
+            if (cached.getType() != Object.class || !Modifier.isVolatile(cached.getModifiers())) {
+                return LazyHandles.failed(
+                        new IllegalArgumentException("Off-canvas color Lazy storage contract changed"));
+            }
+            final Method getValue = ReflectAccess.publicMethod(type, LAZY_GETTER_METHOD);
+            return LazyHandles.ready(
+                    HostHandles.getter(lock, LAZY_GET_SHAPE),
+                    HostHandles.setter(cached, LAZY_SET_SHAPE),
+                    HostHandles.virtual(getValue, LAZY_GET_SHAPE));
+        } catch (ReflectiveOperationException | RuntimeException failure) {
+            return LazyHandles.failed(failure);
+        }
+    }
+
+    private record LazyHandles(
+            MethodHandle lockGetter, MethodHandle valueSetter, MethodHandle getValue, Throwable failure) {
+        static LazyHandles ready(
+                final MethodHandle lockGetter, final MethodHandle valueSetter, final MethodHandle getValue) {
+            return new LazyHandles(lockGetter, valueSetter, getValue, null);
+        }
+
+        static LazyHandles failed(final Throwable failure) {
+            return new LazyHandles(null, null, null, failure);
+        }
+
+        LazyHandles requireReady() throws ReflectiveOperationException {
+            if (failure == null) {
+                return this;
+            }
+            if (failure instanceof ReflectiveOperationException reflective) {
+                throw reflective;
+            }
+            if (failure instanceof RuntimeException runtime) {
+                throw runtime;
+            }
+            throw new IllegalStateException("Could not initialize off-canvas Lazy handles", failure);
         }
     }
 

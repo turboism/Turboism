@@ -16,6 +16,7 @@ import dev.turboism.sdk.cubism.textureatlas.TextureAtlasLayoutBackend;
 import dev.turboism.sdk.cubism.textureatlas.TextureAtlasLayoutFailureCode;
 import dev.turboism.sdk.cubism.textureatlas.TextureAtlasLayoutPlan;
 import dev.turboism.sdk.cubism.textureatlas.TextureAtlasLayoutQuality;
+import dev.turboism.sdk.cubism.textureatlas.TextureAtlasLayoutSelection;
 import dev.turboism.sdk.cubism.textureatlas.TextureAtlasLayoutService;
 import dev.turboism.sdk.cubism.textureatlas.TextureAtlasLayoutSnapshot;
 import dev.turboism.sdk.cubism.textureatlas.TextureAtlasLayoutTarget;
@@ -71,22 +72,158 @@ class TextureAtlasDalsooPluginDialogStateTest {
     }
 
     @Test
-    void publishSeedsAllOptionProperties() {
+    void enableSelectsDalsooAndSeedsDialogOptionsWithoutPublishingSystemProperties() {
         final var context = new ShellPluginContext();
         final var plugin = new TextureAtlasDalsooPlugin();
         plugin.init(context);
         plugin.enable();
         try {
-            assertEquals("dalsoo", System.getProperty(TextureAtlasDalsooPlugin.DIALOG_ALGORITHM_KEY));
-            assertEquals("BALANCED", System.getProperty(TextureAtlasDalsooPlugin.DIALOG_QUALITY_KEY));
-            assertEquals("QUARTER", System.getProperty(TextureAtlasDalsooPlugin.DIALOG_ROTATION_KEY));
-            assertEquals("NONE", System.getProperty(TextureAtlasDalsooPlugin.DIALOG_LOCK_PRESET_KEY));
-            assertEquals("true", System.getProperty(TextureAtlasDalsooPlugin.DIALOG_AUTO_SCALE_KEY));
-            assertEquals("100", System.getProperty(TextureAtlasDalsooPlugin.DIALOG_FIXED_SCALE_PERCENT_KEY));
-            assertEquals("5", System.getProperty(TextureAtlasDalsooPlugin.DIALOG_AUTO_SCALE_TOLERANCE_KEY));
-            assertEquals("0", System.getProperty(TextureAtlasDalsooPlugin.DIALOG_AUTO_SCALE_MAX_TRY_KEY));
-            assertEquals("abey", System.getProperty(TextureAtlasDalsooPlugin.DIALOG_KERNEL_KEY));
-            assertEquals("false", System.getProperty(TextureAtlasDalsooPlugin.DIALOG_PARALLEL_KEY));
+            assertEquals(
+                    new TextureAtlasLayoutSelection(TextureAtlasDalsooPlugin.ALGORITHM_DALSOO, false),
+                    context.algorithms.selection());
+            assertEquals(
+                    Map.of(
+                            TextureAtlasDalsooPlugin.DIALOG_QUALITY_KEY,
+                            "BALANCED",
+                            TextureAtlasDalsooPlugin.DIALOG_ROTATION_KEY,
+                            "QUARTER",
+                            TextureAtlasDalsooPlugin.DIALOG_LOCK_PRESET_KEY,
+                            "NONE",
+                            TextureAtlasDalsooPlugin.DIALOG_AUTO_SCALE_KEY,
+                            "true",
+                            TextureAtlasDalsooPlugin.DIALOG_FIXED_SCALE_PERCENT_KEY,
+                            "100",
+                            TextureAtlasDalsooPlugin.DIALOG_AUTO_SCALE_TOLERANCE_KEY,
+                            "5",
+                            TextureAtlasDalsooPlugin.DIALOG_AUTO_SCALE_MAX_TRY_KEY,
+                            "0",
+                            TextureAtlasDalsooPlugin.DIALOG_KERNEL_KEY,
+                            "abey"),
+                    context.algorithms.dialogOptions());
+            for (final String key : BRIDGE_KEYS) {
+                assertNull(System.getProperty(key), "enable() must not write global property " + key);
+                assertNull(System.getProperties().get(key), "enable() must not write global property " + key);
+            }
+        } finally {
+            plugin.shutdown();
+        }
+    }
+
+    @Test
+    void enableSeedsAllEightPersistedPolygonDialogOptionsIntoRegistryWithoutTouchingSystemProperties() {
+        final var context = new ShellPluginContext();
+        final var persisted = new PolygonLayoutSettings(
+                TextureAtlasLayoutBackend.DALSOO_POLYGON,
+                TextureAtlasRotationMode.FREE,
+                TextureAtlasLayoutQuality.DENSE,
+                false,
+                1.5,
+                false,
+                true,
+                PolygonLayoutLockPreset.ANGLE_SCALE,
+                0.02,
+                7,
+                Map.of());
+        final var writer = new PolygonLayoutSettingsBinding();
+        writer.init(context.config).toCompletableFuture().join();
+        assertTrue(writer.enable().toCompletableFuture().join());
+        writer.update(persisted).toCompletableFuture().join();
+        writer.shutdown();
+
+        final var plugin = new TextureAtlasDalsooPlugin();
+        plugin.init(context);
+        plugin.enable();
+        try {
+            assertEquals(
+                    new TextureAtlasLayoutSelection(TextureAtlasDalsooPlugin.ALGORITHM_DALSOO, true),
+                    context.algorithms.selection());
+            final Map<String, String> dialogOptions = context.algorithms.dialogOptions();
+            assertEquals("FREE", dialogOptions.get(TextureAtlasDalsooPlugin.DIALOG_ROTATION_KEY));
+            assertEquals("DENSE", dialogOptions.get(TextureAtlasDalsooPlugin.DIALOG_QUALITY_KEY));
+            assertEquals("ANGLE_SCALE", dialogOptions.get(TextureAtlasDalsooPlugin.DIALOG_LOCK_PRESET_KEY));
+            assertEquals("false", dialogOptions.get(TextureAtlasDalsooPlugin.DIALOG_AUTO_SCALE_KEY));
+            assertEquals("150", dialogOptions.get(TextureAtlasDalsooPlugin.DIALOG_FIXED_SCALE_PERCENT_KEY));
+            assertEquals("20", dialogOptions.get(TextureAtlasDalsooPlugin.DIALOG_AUTO_SCALE_TOLERANCE_KEY));
+            assertEquals("7", dialogOptions.get(TextureAtlasDalsooPlugin.DIALOG_AUTO_SCALE_MAX_TRY_KEY));
+            assertEquals("dalalah", dialogOptions.get(TextureAtlasDalsooPlugin.DIALOG_KERNEL_KEY));
+            assertEquals(8, dialogOptions.size());
+            for (final String key : BRIDGE_KEYS) {
+                assertNull(System.getProperty(key), "enable() must not write global property " + key);
+                assertNull(System.getProperties().get(key), "enable() must not write global property " + key);
+            }
+        } finally {
+            plugin.shutdown();
+        }
+    }
+
+    @Test
+    void enablePreservesPreexistingDialogOptionsInRegistry() {
+        final var context = new ShellPluginContext();
+        context.algorithms.seedDialogOptions(Map.of(
+                TextureAtlasDalsooPlugin.DIALOG_ROTATION_KEY, "NONE",
+                TextureAtlasDalsooPlugin.DIALOG_KERNEL_KEY, "dalalah"));
+        final var plugin = new TextureAtlasDalsooPlugin();
+        plugin.init(context);
+        plugin.enable();
+        try {
+            final Map<String, String> dialogOptions = context.algorithms.dialogOptions();
+            assertEquals("NONE", dialogOptions.get(TextureAtlasDalsooPlugin.DIALOG_ROTATION_KEY));
+            assertEquals("dalalah", dialogOptions.get(TextureAtlasDalsooPlugin.DIALOG_KERNEL_KEY));
+            assertEquals("BALANCED", dialogOptions.get(TextureAtlasDalsooPlugin.DIALOG_QUALITY_KEY));
+        } finally {
+            plugin.shutdown();
+        }
+    }
+
+    @Test
+    void syncReadsDialogOptionsFromRegistryWhenSystemPropertiesAreUnset() {
+        final var context = new ShellPluginContext();
+        context.algorithms.seedDialogOptions(Map.of(
+                TextureAtlasDalsooPlugin.DIALOG_ROTATION_KEY,
+                "FREE",
+                TextureAtlasDalsooPlugin.DIALOG_QUALITY_KEY,
+                "DENSE",
+                TextureAtlasDalsooPlugin.DIALOG_LOCK_PRESET_KEY,
+                "ANGLE_SCALE",
+                TextureAtlasDalsooPlugin.DIALOG_AUTO_SCALE_KEY,
+                "false",
+                TextureAtlasDalsooPlugin.DIALOG_FIXED_SCALE_PERCENT_KEY,
+                "150",
+                TextureAtlasDalsooPlugin.DIALOG_AUTO_SCALE_TOLERANCE_KEY,
+                "20",
+                TextureAtlasDalsooPlugin.DIALOG_AUTO_SCALE_MAX_TRY_KEY,
+                "7",
+                TextureAtlasDalsooPlugin.DIALOG_KERNEL_KEY,
+                "dalalah"));
+        final var plugin = new TextureAtlasDalsooPlugin();
+        plugin.init(context);
+        plugin.enable();
+        try {
+            invokeRegisteredPlanner(context);
+            final PolygonLayoutSettings confirmed = plugin.confirmedSettings();
+            assertEquals(TextureAtlasRotationMode.FREE, confirmed.rotation());
+            assertEquals(TextureAtlasLayoutQuality.DENSE, confirmed.quality());
+            assertEquals(PolygonLayoutLockPreset.ANGLE_SCALE, confirmed.lockPreset());
+            assertFalse(confirmed.automaticScale());
+            assertEquals(1.5, confirmed.fixedScale(), 1e-9);
+            assertEquals(0.02, confirmed.autoScaleTolerance(), 1e-9);
+            assertEquals(7, confirmed.autoScaleMaxTry());
+            assertFalse(confirmed.useAbey());
+        } finally {
+            plugin.shutdown();
+        }
+    }
+
+    @Test
+    void enablePreservesExistingAlgorithmSelection() {
+        final var context = new ShellPluginContext();
+        final var prior = new TextureAtlasLayoutSelection("other-algorithm", true);
+        context.algorithms.select(prior);
+        final var plugin = new TextureAtlasDalsooPlugin();
+        plugin.init(context);
+        plugin.enable();
+        try {
+            assertEquals(prior, context.algorithms.selection());
         } finally {
             plugin.shutdown();
         }
@@ -369,6 +506,9 @@ class TextureAtlasDalsooPluginDialogStateTest {
 
     private static final class TestAlgorithmRegistry implements TextureAtlasLayoutAlgorithmRegistry {
         private final Map<String, TextureAtlasLayoutAlgorithm> algorithms = new LinkedHashMap<>();
+        private final Map<String, String> dialogOptions = new LinkedHashMap<>();
+        private TextureAtlasLayoutSelection selection = TextureAtlasLayoutSelection.nativeDefault();
+        private boolean selectionSet;
 
         @Override
         public Registration register(final TextureAtlasLayoutAlgorithm algorithm) {
@@ -384,6 +524,39 @@ class TextureAtlasDalsooPluginDialogStateTest {
         @Override
         public List<TextureAtlasLayoutAlgorithm> algorithms() {
             return List.copyOf(algorithms.values());
+        }
+
+        @Override
+        public TextureAtlasLayoutSelection selection() {
+            return selection;
+        }
+
+        @Override
+        public void select(final TextureAtlasLayoutSelection selection) {
+            this.selection = selection;
+            this.selectionSet = true;
+        }
+
+        @Override
+        public boolean selectIfUnset(final TextureAtlasLayoutSelection selection) {
+            if (selectionSet) {
+                return false;
+            }
+            this.selection = selection;
+            this.selectionSet = true;
+            return true;
+        }
+
+        @Override
+        public Map<String, String> dialogOptions() {
+            return Map.copyOf(dialogOptions);
+        }
+
+        @Override
+        public void seedDialogOptions(final Map<String, String> options) {
+            for (final Map.Entry<String, String> entry : options.entrySet()) {
+                dialogOptions.putIfAbsent(entry.getKey(), entry.getValue());
+            }
         }
     }
 }

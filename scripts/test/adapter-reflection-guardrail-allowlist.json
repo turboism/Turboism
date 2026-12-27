@@ -26,16 +26,6 @@
       "maxOccurrences": 11,
       "rationale": "Legacy bootstrap direct getMethod calls; pending migration to dev.turboism.core.reflect.ReflectAccess."
     },
-    "plugins/atlas-dalsoo-polygon/src/main/java/dev/turboism/plugin/atlasdalsoo/TextureAtlasDalsooPlugin.java": {
-      "category": "architecture-boundary",
-      "maxOccurrences": 10,
-      "rationale": "Plugin module built via turboism.plugin-conventions against the public SDK only; cannot depend on internal dev.turboism.core.reflect.HostSlotRegistry. Ratchet ceiling prevents further System.getProperties() expansion."
-    },
-    "runtime/src/main/java/dev/turboism/adapter/ui/OffCanvasBackgroundHostAccess.java": {
-      "category": "legacy-direct-reflection",
-      "maxOccurrences": 14,
-      "rationale": "Legacy adapter/ui direct reflection calls; pending migration to dev.turboism.core.reflect.ReflectAccess or ReflectHandles."
-    },
     "runtime/src/main/java/dev/turboism/automesh/AutoMeshLivePlacement.java": {
       "category": "legacy-direct-reflection",
       "maxOccurrences": 2,
@@ -50,11 +40,6 @@
       "category": "legacy-direct-reflection",
       "maxOccurrences": 1,
       "rationale": "Legacy direct getMethod call in core/event; pending migration to dev.turboism.core.reflect.ReflectAccess."
-    },
-    "runtime/src/main/java/dev/turboism/kernel/CubismLoggerBridge.java": {
-      "category": "legacy-direct-reflection",
-      "maxOccurrences": 6,
-      "rationale": "Legacy kernel direct reflection calls; pending migration to dev.turboism.core.reflect.ReflectAccess."
     },
     "runtime/src/main/java/dev/turboism/kernel/PluginGenerationContent.java": {
       "category": "legacy-direct-reflection",

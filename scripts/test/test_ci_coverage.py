@@ -2622,6 +2622,86 @@ def self_test_affected_selector() -> None:
         else:
             raise AssertionError(f"stale {label} matcher in ROOT_GATE_RULES was silently accepted")
 
+    # Negative contract checks: omitting any rule from DEFAULT_CODE_QUALITY_RULES or dropping
+    # the reflection guardrail allowlist from checkCodeQuality inputs.files must fail loudly.
+    from scripts.test import check_code_quality
+
+    real_code_quality_gradle = (ROOT / "gradle/verification/code-quality.gradle.kts").read_text(
+        encoding="utf-8"
+    )
+    check_code_quality_rule_sync(real_code_quality_gradle, check_code_quality.ALL_RULES)
+    try:
+        check_code_quality_rule_sync(
+            real_code_quality_gradle.replace("adapter-reflection-guardrail,", ""),
+            check_code_quality.ALL_RULES,
+        )
+    except AssertionError as err:
+        assert "adapter-reflection-guardrail" in str(err), str(err)
+    else:
+        raise AssertionError(
+            "omitting adapter-reflection-guardrail from DEFAULT_CODE_QUALITY_RULES was silently accepted"
+        )
+    try:
+        check_code_quality_rule_sync(
+            real_code_quality_gradle.replace(
+                '"scripts/test/adapter-reflection-guardrail-allowlist.json",', ""
+            ),
+            check_code_quality.ALL_RULES,
+        )
+    except AssertionError as err:
+        assert "adapter-reflection-guardrail-allowlist.json" in str(err), str(err)
+    else:
+        raise AssertionError(
+            "dropping adapter-reflection-guardrail-allowlist.json from checkCodeQuality inputs was silently accepted"
+        )
+
+
+def _extract_default_code_quality_rules(gradle_source: str) -> tuple[str, ...]:
+    """Extract the comma-separated DEFAULT_CODE_QUALITY_RULES string from code-quality.gradle.kts."""
+    match = re.search(
+        r"val\s+DEFAULT_CODE_QUALITY_RULES\s*=\s*((?:\"[^\"]*\"\s*(?:\+\s*)?)+)",
+        gradle_source,
+    )
+    assert match, (
+        "gradle/verification/code-quality.gradle.kts must define DEFAULT_CODE_QUALITY_RULES"
+    )
+    parts = re.findall(r'"([^"]*)"', match.group(1))
+    joined = "".join(parts)
+    rules = tuple(rule.strip() for rule in joined.split(",") if rule.strip())
+    assert rules, "DEFAULT_CODE_QUALITY_RULES must not be empty"
+    return rules
+
+
+def check_code_quality_rule_sync(
+    gradle_source: str,
+    all_rules: tuple[str, ...],
+    required_allowlist_inputs: tuple[str, ...] = (
+        "scripts/test/adapter-reflection-guardrail-allowlist.json",
+    ),
+) -> None:
+    """Assert DEFAULT_CODE_QUALITY_RULES matches ALL_RULES and checkCodeQuality tracks allowlists."""
+    default_rules = _extract_default_code_quality_rules(gradle_source)
+    default_set = set(default_rules)
+    all_set = set(all_rules)
+    assert len(default_rules) == len(default_set), (
+        f"duplicate entries in DEFAULT_CODE_QUALITY_RULES: {default_rules}"
+    )
+    missing = sorted(all_set - default_set)
+    extra = sorted(default_set - all_set)
+    assert not missing and not extra, (
+        "DEFAULT_CODE_QUALITY_RULES in gradle/verification/code-quality.gradle.kts drifted from "
+        f"ALL_RULES in scripts/test/check_code_quality.py; missing={missing}, extra={extra}"
+    )
+    bodies = task_bodies(gradle_source)
+    assert "checkCodeQuality" in bodies, (
+        "gradle/verification/code-quality.gradle.kts must register checkCodeQuality"
+    )
+    body_tokens = set(bodies["checkCodeQuality"])
+    for allowlist_path in required_allowlist_inputs:
+        assert f'"{allowlist_path}"' in body_tokens, (
+            f"checkCodeQuality inputs.files must declare {allowlist_path}"
+        )
+
 
 def contract(root: Path) -> None:
     self_test()
@@ -2652,7 +2732,12 @@ def contract(root: Path) -> None:
     if str(root) not in sys.path:
         sys.path.insert(0, str(root))
     from scripts import select_affected_tests
+    from scripts.test import check_code_quality
 
+    check_code_quality_rule_sync(
+        (root / "gradle/verification/code-quality.gradle.kts").read_text(encoding="utf-8"),
+        check_code_quality.ALL_RULES,
+    )
     check_affected_selector_root_gate_coverage(
         manifest,
         select_affected_tests.ROOT_GATE_RULES,

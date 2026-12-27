@@ -69,6 +69,7 @@ import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.TimeUnit;
@@ -585,6 +586,8 @@ class CubismFacadeImplTest {
         assertThrows(IllegalStateException.class, retainedSession::summary);
         assertThrows(IllegalStateException.class, () -> retainedAlgorithms.find("test"));
         assertThrows(IllegalStateException.class, retainedAlgorithms::algorithms);
+        assertThrows(IllegalStateException.class, retainedAlgorithms::dialogOptions);
+        assertThrows(IllegalStateException.class, () -> retainedAlgorithms.seedDialogOptions(Map.of("k", "v")));
         assertThrows(IllegalStateException.class, retainedRegistration::close);
         assertEquals(0, calls[0]);
         assertEquals(0, calls[1]);
@@ -2229,6 +2232,49 @@ class CubismFacadeImplTest {
         // Registering against an already-closed pluginScope closes the raw subscription and throws.
         assertThrows(IllegalStateException.class, () -> preview.onCameraScaleChanged(scale -> {}));
         assertEquals(3, closeCount.get());
+    }
+
+    @Test
+    void textureAtlasAlgorithmsViewDelegatesDialogOptionsUnderActiveScope() {
+        final AtomicBoolean active = new AtomicBoolean(true);
+        final var delegate = new dev.turboism.adapter.cubism.textureatlas.RuntimeTextureAtlasLayoutAlgorithmRegistry();
+        final CubismFacadeImpl facade = CubismFacadeImpl.builder(
+                        emptySource(), new CubismPermissionGate("plugin.demo", List.of(), ignored -> {}, FIXED_CLOCK))
+                .activeScope(active::get)
+                .textureAtlasAlgorithms(delegate)
+                .build();
+
+        final var view = facade.textureAtlasAlgorithms();
+        final Map<String, String> seeded = Map.of(
+                "turboism.atlas.polygon.marginPx", "6",
+                "turboism.atlas.polygon.allowRotate", "false",
+                "turboism.atlas.polygon.rotationSteps", "8",
+                "turboism.atlas.polygon.strategy", "dalsoo",
+                "turboism.atlas.polygon.scalePolicy", "uniform",
+                "turboism.atlas.polygon.minScale", "0.5",
+                "turboism.atlas.polygon.useAlphaContour", "true",
+                "turboism.atlas.polygon.debugOutline", "false");
+
+        view.seedDialogOptions(seeded);
+
+        assertEquals(seeded, delegate.dialogOptions());
+        assertEquals(seeded, view.dialogOptions());
+
+        // Re-seeding existing keys preserves earlier values while adding unseen keys.
+        view.seedDialogOptions(Map.of(
+                "turboism.atlas.polygon.marginPx", "99",
+                "turboism.atlas.polygon.extra", "added"));
+        assertEquals("6", view.dialogOptions().get("turboism.atlas.polygon.marginPx"));
+        assertEquals("added", view.dialogOptions().get("turboism.atlas.polygon.extra"));
+        assertEquals("added", delegate.dialogOptions().get("turboism.atlas.polygon.extra"));
+
+        // Once the plugin scope deactivates, both reads and writes fail closed without mutating delegate.
+        active.set(false);
+        assertThrows(IllegalStateException.class, view::dialogOptions);
+        assertThrows(
+                IllegalStateException.class,
+                () -> view.seedDialogOptions(Map.of("turboism.atlas.polygon.afterDisable", "blocked")));
+        assertFalse(delegate.dialogOptions().containsKey("turboism.atlas.polygon.afterDisable"));
     }
 
     private CubismFacadeImpl facadeWith(

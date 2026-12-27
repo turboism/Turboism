@@ -5,6 +5,7 @@ import dev.turboism.sdk.cubism.model.CubismModelAccess;
 import dev.turboism.sdk.cubism.textureatlas.TextureAtlasLayoutService;
 import dev.turboism.sdk.cubism.transaction.AuthoringTransactionService;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 
@@ -383,6 +384,18 @@ final class CubismFacadeAdapters {
                     final dev.turboism.sdk.cubism.textureatlas.TextureAtlasLayoutSelection selection) {
                 facade.requireActiveScope();
                 return delegate.selectIfUnset(selection);
+            }
+
+            @Override
+            public Map<String, String> dialogOptions() {
+                facade.requireActiveScope();
+                return delegate.dialogOptions();
+            }
+
+            @Override
+            public void seedDialogOptions(final Map<String, String> options) {
+                facade.requireActiveScope();
+                delegate.seedDialogOptions(options);
             }
 
             @Override

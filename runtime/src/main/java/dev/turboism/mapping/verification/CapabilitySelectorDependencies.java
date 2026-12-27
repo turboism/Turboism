@@ -81,6 +81,8 @@ import dev.turboism.mapping.verification.selector.EditorRotate3DReadSelectorCont
 import dev.turboism.mapping.verification.selector.EditorRotate3DWriteSelectorContract;
 import dev.turboism.mapping.verification.selector.EditorSelectionReadSelectorContract;
 import dev.turboism.mapping.verification.selector.EditorSourceTriangulationSelectorContract;
+import dev.turboism.mapping.verification.selector.EditorTemporaryMotionSyncReadSelectorContract;
+import dev.turboism.mapping.verification.selector.EditorTemporaryMotionSyncWriteSelectorContract;
 import dev.turboism.mapping.verification.selector.EditorTextureSelectorContract;
 import dev.turboism.mapping.verification.selector.EditorWarpMirrorSelectorContract;
 import dev.turboism.mapping.verification.selector.TextureAtlasSelectorContract;
@@ -197,6 +199,14 @@ final class CapabilitySelectorDependencies {
                 result,
                 EditorMotionSyncBakeSelectorContract.CAPABILITY_ID,
                 EditorMotionSyncBakeSelectorContract.REQUIRED_ALIASES);
+        add(
+                result,
+                EditorTemporaryMotionSyncReadSelectorContract.CAPABILITY_ID,
+                EditorTemporaryMotionSyncReadSelectorContract.REQUIRED_ALIASES);
+        add(
+                result,
+                EditorTemporaryMotionSyncWriteSelectorContract.CAPABILITY_ID,
+                EditorTemporaryMotionSyncWriteSelectorContract.REQUIRED_ALIASES);
         add(
                 result,
                 EditorPhysicsBakeSelectorContract.CAPABILITY_ID,

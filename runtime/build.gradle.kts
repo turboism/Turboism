@@ -980,7 +980,19 @@ val runtimeTestParallelForks =
 // Interrupts stuck runtime tests promptly with stack traces instead of idling until CI job timeout.
 val runtimeTestDefaultMethodTimeout = "90s"
 
+val bootstrapCompileJava = project(":bootstrap").tasks.named<JavaCompile>("compileJava")
+val bootstrapClassesDir = bootstrapCompileJava.flatMap { it.destinationDirectory }
+
 tasks.named<Test>("test") {
+    dependsOn(bootstrapCompileJava)
+    inputs.dir(bootstrapClassesDir).withPathSensitivity(PathSensitivity.RELATIVE)
+    jvmArgumentProviders.add(
+        org.gradle.process.CommandLineArgumentProvider {
+            listOf(
+                "-Dturboism.bootstrapClassesDir=${bootstrapClassesDir.get().asFile.absolutePath}"
+            )
+        }
+    )
     inputs.files(frameworkUpdateToolingFiles)
     @Suppress("UNCHECKED_CAST")
     val buildMetadata = rootProject.extra["turboismBuildMetadata"] as Map<String, String>
@@ -1027,6 +1039,15 @@ val admissionUnitTests by
     tasks.registering(Test::class) {
         group = "verification"
         description = "Runs the offline mapping, adapter, and plugin-context admission unit tests."
+        dependsOn(bootstrapCompileJava)
+        inputs.dir(bootstrapClassesDir).withPathSensitivity(PathSensitivity.RELATIVE)
+        jvmArgumentProviders.add(
+            org.gradle.process.CommandLineArgumentProvider {
+                listOf(
+                    "-Dturboism.bootstrapClassesDir=${bootstrapClassesDir.get().asFile.absolutePath}"
+                )
+            }
+        )
         @Suppress("UNCHECKED_CAST")
         val buildMetadata = rootProject.extra["turboismBuildMetadata"] as Map<String, String>
         testClassesDirs = sourceSets.test.get().output.classesDirs
