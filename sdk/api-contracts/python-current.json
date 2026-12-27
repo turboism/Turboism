@@ -1267,6 +1267,12 @@
                 "name": "priority"
               },
               {
+                "annotation": "Any",
+                "has_default": true,
+                "kind": "pos_or_kw",
+                "name": "thread_affinity"
+              },
+              {
                 "annotation": "str | None",
                 "has_default": true,
                 "kind": "kwonly",

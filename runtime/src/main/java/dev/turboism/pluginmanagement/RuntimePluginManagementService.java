@@ -79,6 +79,7 @@ public final class RuntimePluginManagementService implements CorePluginManagemen
     private volatile Supplier<Optional<String>> cubismVersion = Optional::empty;
     private volatile Supplier<Map<String, String>> loadFailures = Map::of;
     private volatile Supplier<Map<String, String>> loadFailureCodes = Map::of;
+    private volatile java.util.function.ToIntFunction<String> quarantinedEventRouteResetter;
     private final Object mutationLock = new Object();
     private final Map<Path, CachedInstalledSummary> installedSummaryCache = new ConcurrentHashMap<>();
     volatile Runnable beforePythonZipInstall = () -> {};
@@ -281,6 +282,35 @@ public final class RuntimePluginManagementService implements CorePluginManagemen
      */
     public void bindLoadFailureCodes(final Supplier<Map<String, String>> supplier) {
         this.loadFailureCodes = Objects.requireNonNull(supplier, "supplier");
+    }
+
+    /**
+     * Binds the runtime callback that clears quarantined event subscriber routes for a loaded plugin.
+     *
+     * @param resetter function taking a plugin id and returning the count of cleared routes, or {@code -1}
+     *     when the plugin is not currently loaded
+     */
+    public void bindQuarantinedEventRouteResetter(final java.util.function.ToIntFunction<String> resetter) {
+        this.quarantinedEventRouteResetter = Objects.requireNonNull(resetter, "resetter");
+    }
+
+    @Override
+    public OperationResult resetQuarantinedEventRoutes(final String pluginId) {
+        if (pluginId == null || pluginId.isBlank()) {
+            return OperationResult.rejected("PLUGIN_ID_INVALID", "Plugin id must not be blank.");
+        }
+        final String normalized = pluginId.strip();
+        final java.util.function.ToIntFunction<String> resetter = this.quarantinedEventRouteResetter;
+        if (resetter == null) {
+            return OperationResult.rejected("PLUGIN_OPERATION_UNAVAILABLE", "Event route recovery is unavailable.");
+        }
+        final int restored = resetter.applyAsInt(normalized);
+        if (restored < 0) {
+            return OperationResult.rejected("PLUGIN_NOT_LOADED", "Plugin is not currently loaded: " + normalized + ".");
+        }
+        return OperationResult.accepted(
+                "PLUGIN_EVENT_ROUTES_RESTORED",
+                "Restored " + restored + " quarantined event route(s) for " + normalized + ".");
     }
 
     /**
