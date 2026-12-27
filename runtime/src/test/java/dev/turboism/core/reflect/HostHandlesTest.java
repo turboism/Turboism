@@ -187,6 +187,24 @@ class HostHandlesTest {
     }
 
     @Test
+    void typedFieldResolvesInheritedFieldAndRefusesWrongDescriptorOrAbsent() throws Throwable {
+        final Inheriting child = new Inheriting();
+        final HostHandles.HostField inherited = HostHandles.field(Inheriting.class, "label", "Ljava/lang/String;");
+        assertEquals(String.class, inherited.type());
+        assertEquals("default", inherited.get(child));
+
+        final HostHandles.HostMemberRefused mismatch = assertRefusal(
+                HostHandles.Refusal.SHAPE_MISMATCH, () -> HostHandles.field(Inheriting.class, "note", "I"));
+        assertEquals(
+                "dev.turboism.core.reflect.HostHandlesTest$Inheriting.noteI (actual Ljava/lang/String;)",
+                mismatch.declaration());
+
+        assertRefusal(
+                HostHandles.Refusal.MEMBER_ABSENT,
+                () -> HostHandles.field(Inheriting.class, "absent", "Ljava/lang/String;"));
+    }
+
+    @Test
     void anAbsentMemberIsRefusedAsMemberAbsent() {
         final HostHandles.HostMemberRefused absent = assertRefusal(
                 HostHandles.Refusal.MEMBER_ABSENT,

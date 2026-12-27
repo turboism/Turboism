@@ -545,6 +545,9 @@ val hostTableArtifactTest by
             ) {
                 include("*.json")
             },
+            rootProject.fileTree("runtime/src/main/resources/dev/turboism/mapping/host-bindings") {
+                include("*.json")
+            },
         )
         if (refRoot.get().isNotBlank()) {
             inputs.files(fileTree(refRoot.get()) { include("*/Live2D_Cubism.jar") })

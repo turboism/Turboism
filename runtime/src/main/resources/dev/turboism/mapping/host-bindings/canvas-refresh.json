@@ -1,0 +1,33 @@
+{
+  "format": "turboism.host-bindings/v1",
+  "schemaVersion": 1,
+  "supportedSince": "5.0.00",
+  "classes": {
+    "controller": {
+      "default": "com/live2d/cubism/CEAppCtrl"
+    },
+    "completePack": {
+      "default": "com/live2d/cubism/pack/CECompletePack"
+    }
+  },
+  "bindings": {
+    "instance": {
+      "owner": "@class:controller",
+      "kind": "staticCall",
+      "member": "access$get_instance$cp",
+      "descriptor": "()Lcom/live2d/cubism/CEAppCtrl;"
+    },
+    "getCompletePack": {
+      "owner": "@class:controller",
+      "kind": "virtual",
+      "member": "getCompletePack",
+      "descriptor": "()Lcom/live2d/cubism/pack/CECompletePack;"
+    },
+    "repaintCanvas": {
+      "owner": "@class:completePack",
+      "kind": "virtual",
+      "member": "repaintCanvas",
+      "descriptor": "(Z)V"
+    }
+  }
+}

@@ -1,9 +1,9 @@
 package dev.turboism.adapter.cubism.optimization.warpdeform;
 
-import dev.turboism.adapter.cubism.optimization.OptimizationDeformHostNames;
 import dev.turboism.adapter.cubism.optimization.WeakIdentityMap;
 import dev.turboism.core.reflect.HostHandles;
 import dev.turboism.core.runtime.work.FatalErrors;
+import dev.turboism.mapping.verification.HostHandleBinder;
 import java.lang.invoke.MethodHandle;
 import java.lang.invoke.MethodHandles;
 import java.lang.invoke.MethodType;
@@ -74,42 +74,11 @@ public final class EditOverlayBridge implements AutoCloseable {
     public static final String EDIT_SELECTION_SET_VOLATILE_ELIDE_PROPERTY =
             "turboism.warp-deform-edit.selection-set-volatile-elide";
 
+    private static final String BINDING_TABLE = "edit-overlay";
     private static final String SLOT_PREFIX = "edit overlay";
     private static final String ALREADY_INSTALLED_MESSAGE = "edit overlay bridge already installed";
     private static final String FALLBACK_FAILURE_MESSAGE = "overlay fallback invocation failed";
     private static final String POINT_REF_BASE_NAME = "baseColor";
-    private static final String GET_POSITIONS_METHOD = "getPositions";
-    private static final String SET_POSITIONS_METHOD = "setPositions";
-    private static final String GET_INDICES_METHOD = "getIndices";
-    private static final String SET_INDICES_METHOD = "setIndices";
-    private static final String GET_COLORS_METHOD = "getColors";
-    private static final String SET_COLORS_METHOD = "setColors";
-    private static final String GET_STEP_METHOD = "getStep";
-    private static final String SET_STEP_METHOD = "setStep";
-    private static final String UPDATE_MESH_DATA_METHOD = "updateMeshData";
-    private static final String BUFFER_UPLOAD_METHOD = OptimizationDeformHostNames.BUFFER_UPLOAD_METHOD;
-    private static final String SET_COLOR_METHOD = "setColor";
-    private static final String TO_PREMULTIPLIED_METHOD = "toPremultiplied";
-    private static final String FLOAT_ARRAY_DESCRIPTOR = "[F";
-    private static final String INT_ARRAY_DESCRIPTOR = "[I";
-    private static final String VOID_DESCRIPTOR = "()V";
-    private static final String INT_DESCRIPTOR = "()I";
-    private static final String FLOAT_DESCRIPTOR = "()F";
-    private static final String SET_FLOAT_ARRAY_DESCRIPTOR = "([F)V";
-    private static final String SET_INT_ARRAY_DESCRIPTOR = "([I)V";
-    private static final String SET_INT_DESCRIPTOR = "(I)V";
-    private static final String SET_BOOLEAN_DESCRIPTOR = "(Z)V";
-    private static final String SET_COLOR_TWO_ARG_DESCRIPTOR =
-            "(Ljava/lang/String;L" + WarpDeformEditTarget.CCOLOR_OWNER + ";)V";
-    private static final String SET_COLOR_THREE_ARG_DESCRIPTOR =
-            "(Ljava/lang/String;L" + WarpDeformEditTarget.CCOLOR_OWNER + ";Ljava/lang/Integer;)V";
-    private static final String FIELD_WHITE_CORNER = "eTriangleOnCornerWhite";
-    private static final String FIELD_BLACK_CORNER = "eTriangleOnCornerBlack";
-    private static final String FIELD_LINE_NORMAL = "eWarpGridLineNormal";
-    private static final String FIELD_LINE_SELECTED = "eWarpGridLineSelected";
-    private static final String FIELD_WEIGHT_MAP = "eWarpDeformerWeightMap";
-    private static final String FIELD_COMPANION = "Companion";
-    private static final String FIELD_SORTING_LAYER_A = OptimizationDeformHostNames.FIELD_SORTING_LAYER_A;
 
     private static final int CORNER_POSITION_FLOATS = 24;
     private static final int CORNER_INDEX_COUNT = 12;
@@ -1030,12 +999,10 @@ public final class EditOverlayBridge implements AutoCloseable {
     private MethodHandle meshRendererSetSortingLayerHandle() throws ReflectiveOperationException {
         MethodHandle handle = meshRendererSetSortingLayer;
         if (handle == null) {
-            final Class<?> rendererClass = HostHandles.load(hostLoader, WarpDeformEditTarget.GMESH_RENDERER_OWNER);
-            handle = HostHandles.virtual(
-                    rendererClass,
-                    "setSortingLayer",
-                    OptimizationDeformHostNames.HANDLE,
-                    MethodType.methodType(void.class, Object.class, Object.class));
+            handle = HostHandleBinder.forLoader("edit-overlay", hostLoader)
+                    .virtual(
+                            "meshRendererSetSortingLayer",
+                            MethodType.methodType(void.class, Object.class, Object.class));
             meshRendererSetSortingLayer = handle;
         }
         return handle;
@@ -1044,12 +1011,8 @@ public final class EditOverlayBridge implements AutoCloseable {
     private MethodHandle meshRendererSetOrderInLayerHandle() throws ReflectiveOperationException {
         MethodHandle handle = meshRendererSetOrderInLayer;
         if (handle == null) {
-            final Class<?> rendererClass = HostHandles.load(hostLoader, WarpDeformEditTarget.GMESH_RENDERER_OWNER);
-            handle = HostHandles.virtual(
-                    rendererClass,
-                    "setOrderInLayer",
-                    SET_INT_DESCRIPTOR,
-                    MethodType.methodType(void.class, Object.class, int.class));
+            handle = HostHandleBinder.forLoader("edit-overlay", hostLoader)
+                    .virtual("meshRendererSetOrderInLayer", MethodType.methodType(void.class, Object.class, int.class));
             meshRendererSetOrderInLayer = handle;
         }
         return handle;
@@ -1204,29 +1167,9 @@ public final class EditOverlayBridge implements AutoCloseable {
     }
 
     private static DrawHandles resolveDrawHandles(final ClassLoader loader) throws ReflectiveOperationException {
-        final Class<?> warpDrawClass = HostHandles.load(loader, WarpDeformEditTarget.WARP_DRAW_OWNER);
-        final Class<?> warpSelectionClass = HostHandles.load(loader, WarpDeformEditTarget.WARP_SELECTION_OWNER);
-        final Class<?> warpPointRefClass = HostHandles.load(loader, WarpDeformEditTarget.WARP_POINT_REF_OWNER);
-        final Class<?> pointSelectorClass = HostHandles.load(loader, WarpDeformEditTarget.POINT_SELECTOR_OWNER);
-        final Class<?> vec3Class = HostHandles.load(loader, WarpDeformEditTarget.GVECTOR3_OWNER);
-        final Class<?> entityClass = HostHandles.load(loader, WarpDeformEditTarget.GENTITY_OWNER);
-        final Class<?> simpleMeshEntityClass = HostHandles.load(loader, WarpDeformEditTarget.SIMPLE_MESH_ENTITY_OWNER);
-        final Class<?> simpleLinesEntityClass =
-                HostHandles.load(loader, WarpDeformEditTarget.SIMPLE_LINES_ENTITY_OWNER);
-        final Class<?> transformClass = HostHandles.load(loader, WarpDeformEditTarget.GTRANSFORM_OWNER);
-        final Class<?> meshContainerClass = HostHandles.load(loader, WarpDeformEditTarget.GMESH_CONTAINER_OWNER);
-        final Class<?> meshRendererClass = HostHandles.load(loader, WarpDeformEditTarget.GMESH_RENDERER_OWNER);
-        final Class<?> lineRendererClass = HostHandles.load(loader, WarpDeformEditTarget.GLINE_RENDERER_OWNER);
-        final Class<?> pointRendererClass = HostHandles.load(loader, WarpDeformEditTarget.GPOINT_RENDERER_OWNER);
-        final Class<?> sortingLayerValueClass =
-                HostHandles.load(loader, WarpDeformEditTarget.SORTING_LAYER_VALUE_OWNER);
-        final Class<?> meshBaseClass = HostHandles.load(loader, WarpDeformEditTarget.MESH_BASE_OWNER);
-        final Class<?> gmesh2Class = HostHandles.load(loader, WarpDeformEditTarget.GMESH2_OWNER);
-        final Class<?> floatBufferClass = HostHandles.load(loader, WarpDeformEditTarget.FLOAT_BUFFER_OWNER);
-        final Class<?> intBufferClass = HostHandles.load(loader, WarpDeformEditTarget.INT_BUFFER_OWNER);
-        final Class<?> materialClass = HostHandles.load(loader, WarpDeformEditTarget.GMATERIAL_OWNER);
-        final Class<?> colorClass = HostHandles.load(loader, WarpDeformEditTarget.CCOLOR_OWNER);
-        final Class<?> colorCompanionClass = HostHandles.load(loader, WarpDeformEditTarget.CCOLOR_COMPANION_OWNER);
+        final HostHandleBinder binder = HostHandleBinder.forLoader(BINDING_TABLE, loader);
+        final Class<?> warpPointRefClass = binder.loadClass("warpPointRef");
+        final Class<?> gmesh2Class = binder.loadClass("gmesh2");
 
         final MethodType objUnary = MethodType.methodType(Object.class, Object.class);
         final MethodType intUnary = MethodType.methodType(int.class, Object.class);
@@ -1235,152 +1178,77 @@ public final class EditOverlayBridge implements AutoCloseable {
         final MethodType intArrUnary = MethodType.methodType(int[].class, Object.class);
         final MethodType voidUnary = MethodType.methodType(void.class, Object.class);
 
-        final MethodHandle vec3SetZ = HostHandles.virtual(
-                vec3Class, "setZ", "(F)V", MethodType.methodType(void.class, Object.class, float.class));
-        final MethodHandle entitySetEnabled = HostHandles.virtual(
-                entityClass,
-                "setEnabled",
-                SET_BOOLEAN_DESCRIPTOR,
-                MethodType.methodType(void.class, Object.class, boolean.class));
-        final MethodHandle entityGetTransform = HostHandles.virtual(
-                entityClass, "getTransform", "()L" + WarpDeformEditTarget.GTRANSFORM_OWNER + ";", objUnary);
-        final MethodHandle transformGetPosition = HostHandles.virtual(
-                transformClass, "getPosition", "()L" + WarpDeformEditTarget.GVECTOR3_OWNER + ";", objUnary);
-        final MethodHandle simpleMeshEntityGetContainer = HostHandles.virtual(
-                simpleMeshEntityClass,
-                "getMeshContainer",
-                "()L" + WarpDeformEditTarget.GMESH_CONTAINER_OWNER + ";",
-                objUnary);
-        final MethodHandle simpleMeshEntityGetRenderer = HostHandles.virtual(
-                simpleMeshEntityClass,
-                "getMeshRenderer",
-                "()L" + WarpDeformEditTarget.GMESH_RENDERER_OWNER + ";",
-                objUnary);
-        final MethodHandle meshContainerGetMesh = HostHandles.virtual(
-                meshContainerClass, "getMesh", "()L" + WarpDeformEditTarget.MESH_BASE_OWNER + ";", objUnary);
-        final MethodHandle meshRendererGetMaterial = HostHandles.virtual(
-                meshRendererClass, "getMaterial", "()L" + WarpDeformEditTarget.GMATERIAL_OWNER + ";", objUnary);
-        final MethodHandle simpleLinesEntityGetRenderer = HostHandles.virtual(
-                simpleLinesEntityClass,
-                "getLineRenderer",
-                "()L" + WarpDeformEditTarget.GLINE_RENDERER_OWNER + ";",
-                objUnary);
-        final MethodHandle lineRendererSetSortingLayer = HostHandles.virtual(
-                lineRendererClass,
-                "setSortingLayer",
-                OptimizationDeformHostNames.LINE_RENDERER_SET_SORTING_LAYER,
-                MethodType.methodType(void.class, Object.class, Object.class));
-        final MethodHandle lineRendererGetStep =
-                HostHandles.virtual(lineRendererClass, GET_STEP_METHOD, INT_DESCRIPTOR, intUnary);
-        final MethodHandle lineRendererSetStep = HostHandles.virtual(
-                lineRendererClass,
-                SET_STEP_METHOD,
-                SET_INT_DESCRIPTOR,
-                MethodType.methodType(void.class, Object.class, int.class));
-        final MethodHandle lineRendererGetPositions = HostHandles.virtual(
-                lineRendererClass, GET_POSITIONS_METHOD, "()" + FLOAT_ARRAY_DESCRIPTOR, floatArrUnary);
-        final MethodHandle lineRendererSetPositions = HostHandles.virtual(
-                lineRendererClass,
-                SET_POSITIONS_METHOD,
-                SET_FLOAT_ARRAY_DESCRIPTOR,
-                MethodType.methodType(void.class, Object.class, float[].class));
-        final MethodHandle lineRendererGetIndices =
-                HostHandles.virtual(lineRendererClass, GET_INDICES_METHOD, "()" + INT_ARRAY_DESCRIPTOR, intArrUnary);
-        final MethodHandle lineRendererSetIndices = HostHandles.virtual(
-                lineRendererClass,
-                SET_INDICES_METHOD,
-                SET_INT_ARRAY_DESCRIPTOR,
-                MethodType.methodType(void.class, Object.class, int[].class));
-        final MethodHandle lineRendererUpdateMeshData =
-                HostHandles.virtual(lineRendererClass, UPDATE_MESH_DATA_METHOD, VOID_DESCRIPTOR, voidUnary);
-        final MethodHandle lineRendererGetPositionsBuffer = HostHandles.virtual(
-                lineRendererClass,
-                "getPositionsBuffer",
-                "()L" + WarpDeformEditTarget.FLOAT_BUFFER_OWNER + ";",
-                objUnary);
-        final MethodHandle pointRendererGetPositions = HostHandles.virtual(
-                pointRendererClass, GET_POSITIONS_METHOD, "()" + FLOAT_ARRAY_DESCRIPTOR, floatArrUnary);
-        final MethodHandle pointRendererGetColors = HostHandles.virtual(
-                pointRendererClass, GET_COLORS_METHOD, "()" + FLOAT_ARRAY_DESCRIPTOR, floatArrUnary);
-        final MethodHandle meshGetPositions =
-                HostHandles.virtual(meshBaseClass, GET_POSITIONS_METHOD, "()" + FLOAT_ARRAY_DESCRIPTOR, floatArrUnary);
-        final MethodHandle meshSetPositions = HostHandles.virtual(
-                meshBaseClass,
-                SET_POSITIONS_METHOD,
-                SET_FLOAT_ARRAY_DESCRIPTOR,
-                MethodType.methodType(void.class, Object.class, float[].class));
-        final MethodHandle meshGetIndices =
-                HostHandles.virtual(meshBaseClass, GET_INDICES_METHOD, "()" + INT_ARRAY_DESCRIPTOR, intArrUnary);
-        final MethodHandle meshSetIndices = HostHandles.virtual(
-                meshBaseClass,
-                SET_INDICES_METHOD,
-                SET_INT_ARRAY_DESCRIPTOR,
-                MethodType.methodType(void.class, Object.class, int[].class));
-        final MethodHandle meshGetColors =
-                HostHandles.virtual(meshBaseClass, GET_COLORS_METHOD, "()" + FLOAT_ARRAY_DESCRIPTOR, floatArrUnary);
-        final MethodHandle meshSetColors = HostHandles.virtual(
-                meshBaseClass,
-                SET_COLORS_METHOD,
-                SET_FLOAT_ARRAY_DESCRIPTOR,
-                MethodType.methodType(void.class, Object.class, float[].class));
-        final MethodHandle meshGetPositionsBuffer = HostHandles.virtual(
-                meshBaseClass, "getPositionsBuffer", "()L" + WarpDeformEditTarget.FLOAT_BUFFER_OWNER + ";", objUnary);
-        final MethodHandle meshGetIndicesBuffer = HostHandles.virtual(
-                meshBaseClass, "getIndicesBuffer", "()L" + WarpDeformEditTarget.INT_BUFFER_OWNER + ";", objUnary);
-        final MethodHandle meshGetUvsBuffer = HostHandles.virtual(
-                meshBaseClass, "getUvsBuffer", "()L" + WarpDeformEditTarget.FLOAT_BUFFER_OWNER + ";", objUnary);
-        final MethodHandle meshGetColorsBuffer = HostHandles.virtual(
-                meshBaseClass, "getColorsBuffer", "()L" + WarpDeformEditTarget.FLOAT_BUFFER_OWNER + ";", objUnary);
-        final MethodHandle floatBufferUpload =
-                HostHandles.virtual(floatBufferClass, BUFFER_UPLOAD_METHOD, VOID_DESCRIPTOR, voidUnary);
-        final MethodHandle intBufferUpload =
-                HostHandles.virtual(intBufferClass, BUFFER_UPLOAD_METHOD, VOID_DESCRIPTOR, voidUnary);
-        final MethodHandle materialSetColor = resolveMaterialSetColor(materialClass);
-        final MethodHandle colorCtorFloats = HostHandles.construct(
-                colorClass,
-                "(FFFF)V",
+        final MethodHandle vec3SetZ =
+                binder.virtual("vec3SetZ", MethodType.methodType(void.class, Object.class, float.class));
+        final MethodHandle entitySetEnabled =
+                binder.virtual("entitySetEnabled", MethodType.methodType(void.class, Object.class, boolean.class));
+        final MethodHandle entityGetTransform = binder.virtual("entityGetTransform", objUnary);
+        final MethodHandle transformGetPosition = binder.virtual("transformGetPosition", objUnary);
+        final MethodHandle simpleMeshEntityGetContainer = binder.virtual("simpleMeshEntityGetContainer", objUnary);
+        final MethodHandle simpleMeshEntityGetRenderer = binder.virtual("simpleMeshEntityGetRenderer", objUnary);
+        final MethodHandle meshContainerGetMesh = binder.virtual("meshContainerGetMesh", objUnary);
+        final MethodHandle meshRendererGetMaterial = binder.virtual("meshRendererGetMaterial", objUnary);
+        final MethodHandle simpleLinesEntityGetRenderer = binder.virtual("simpleLinesEntityGetRenderer", objUnary);
+        final MethodHandle lineRendererSetSortingLayer = binder.virtual(
+                "lineRendererSetSortingLayer", MethodType.methodType(void.class, Object.class, Object.class));
+        final MethodHandle lineRendererGetStep = binder.virtual("lineRendererGetStep", intUnary);
+        final MethodHandle lineRendererSetStep =
+                binder.virtual("lineRendererSetStep", MethodType.methodType(void.class, Object.class, int.class));
+        final MethodHandle lineRendererGetPositions = binder.virtual("lineRendererGetPositions", floatArrUnary);
+        final MethodHandle lineRendererSetPositions = binder.virtual(
+                "lineRendererSetPositions", MethodType.methodType(void.class, Object.class, float[].class));
+        final MethodHandle lineRendererGetIndices = binder.virtual("lineRendererGetIndices", intArrUnary);
+        final MethodHandle lineRendererSetIndices =
+                binder.virtual("lineRendererSetIndices", MethodType.methodType(void.class, Object.class, int[].class));
+        final MethodHandle lineRendererUpdateMeshData = binder.virtual("lineRendererUpdateMeshData", voidUnary);
+        final MethodHandle lineRendererGetPositionsBuffer = binder.virtual("lineRendererGetPositionsBuffer", objUnary);
+        final MethodHandle pointRendererGetPositions = binder.virtual("pointRendererGetPositions", floatArrUnary);
+        final MethodHandle pointRendererGetColors = binder.virtual("pointRendererGetColors", floatArrUnary);
+        final MethodHandle meshGetPositions = binder.virtual("meshGetPositions", floatArrUnary);
+        final MethodHandle meshSetPositions =
+                binder.virtual("meshSetPositions", MethodType.methodType(void.class, Object.class, float[].class));
+        final MethodHandle meshGetIndices = binder.virtual("meshGetIndices", intArrUnary);
+        final MethodHandle meshSetIndices =
+                binder.virtual("meshSetIndices", MethodType.methodType(void.class, Object.class, int[].class));
+        final MethodHandle meshGetColors = binder.virtual("meshGetColors", floatArrUnary);
+        final MethodHandle meshSetColors =
+                binder.virtual("meshSetColors", MethodType.methodType(void.class, Object.class, float[].class));
+        final MethodHandle meshGetPositionsBuffer = binder.virtual("meshGetPositionsBuffer", objUnary);
+        final MethodHandle meshGetIndicesBuffer = binder.virtual("meshGetIndicesBuffer", objUnary);
+        final MethodHandle meshGetUvsBuffer = binder.virtual("meshGetUvsBuffer", objUnary);
+        final MethodHandle meshGetColorsBuffer = binder.virtual("meshGetColorsBuffer", objUnary);
+        final MethodHandle floatBufferUpload = binder.virtual("floatBufferUpload", voidUnary);
+        final MethodHandle intBufferUpload = binder.virtual("intBufferUpload", voidUnary);
+        final MethodHandle materialSetColor = resolveMaterialSetColor(binder);
+        final MethodHandle colorCtorFloats = binder.construct(
+                "colorCtorFloats",
                 MethodType.methodType(Object.class, float.class, float.class, float.class, float.class));
-        final MethodHandle colorToPremultiplied = HostHandles.virtual(
-                colorClass,
-                TO_PREMULTIPLIED_METHOD,
-                "(FFFF)L" + WarpDeformEditTarget.CCOLOR_OWNER + ";",
+        final MethodHandle colorToPremultiplied = binder.virtual(
+                "colorToPremultiplied",
                 MethodType.methodType(Object.class, Object.class, float.class, float.class, float.class, float.class));
-        final MethodHandle colorGetRed = HostHandles.virtual(colorClass, "getRed", FLOAT_DESCRIPTOR, floatUnary);
-        final MethodHandle colorGetGreen = HostHandles.virtual(colorClass, "getGreen", FLOAT_DESCRIPTOR, floatUnary);
-        final MethodHandle colorGetBlue = HostHandles.virtual(colorClass, "getBlue", FLOAT_DESCRIPTOR, floatUnary);
-        final MethodHandle colorGetAlpha = HostHandles.virtual(colorClass, "getAlpha", FLOAT_DESCRIPTOR, floatUnary);
-        final MethodHandle selectionGetPointSelector = HostHandles.virtual(
-                warpSelectionClass,
-                "getPointSelector",
-                "()L" + WarpDeformEditTarget.POINT_SELECTOR_OWNER + ";",
-                objUnary);
-        final MethodHandle pointSelectorGetSelectedPoints =
-                HostHandles.virtual(pointSelectorClass, "getSelectedPoints", "()Ljava/util/List;", objUnary);
-        final MethodHandle pointSelectorGetWeightMap =
-                HostHandles.virtual(pointSelectorClass, "getWeightMap", "()Ljava/util/HashMap;", objUnary);
-        final MethodHandle warpPointRefIndex = HostHandles.virtual(
-                warpPointRefClass, OptimizationDeformHostNames.WARP_POINT_REF_INDEX, INT_DESCRIPTOR, intUnary);
+        final MethodHandle colorGetRed = binder.virtual("colorGetRed", floatUnary);
+        final MethodHandle colorGetGreen = binder.virtual("colorGetGreen", floatUnary);
+        final MethodHandle colorGetBlue = binder.virtual("colorGetBlue", floatUnary);
+        final MethodHandle colorGetAlpha = binder.virtual("colorGetAlpha", floatUnary);
+        final MethodHandle selectionGetPointSelector = binder.virtual("selectionGetPointSelector", objUnary);
+        final MethodHandle pointSelectorGetSelectedPoints = binder.virtual("pointSelectorGetSelectedPoints", objUnary);
+        final MethodHandle pointSelectorGetWeightMap = binder.virtual("pointSelectorGetWeightMap", objUnary);
+        final MethodHandle warpPointRefIndex = binder.virtual("warpPointRefIndex", intUnary);
 
-        final HostHandles.HostField drawWhiteCornerField = HostHandles.field(warpDrawClass, FIELD_WHITE_CORNER);
-        final HostHandles.HostField drawBlackCornerField = HostHandles.field(warpDrawClass, FIELD_BLACK_CORNER);
-        final HostHandles.HostField drawLineNormalField = HostHandles.field(warpDrawClass, FIELD_LINE_NORMAL);
-        final HostHandles.HostField drawLineSelectedField = HostHandles.field(warpDrawClass, FIELD_LINE_SELECTED);
-        final HostHandles.HostField drawWeightMapField = HostHandles.field(warpDrawClass, FIELD_WEIGHT_MAP);
+        final HostHandles.HostField drawWhiteCornerField = binder.field("drawWhiteCornerField");
+        final HostHandles.HostField drawBlackCornerField = binder.field("drawBlackCornerField");
+        final HostHandles.HostField drawLineNormalField = binder.field("drawLineNormalField");
+        final HostHandles.HostField drawLineSelectedField = binder.field("drawLineSelectedField");
+        final HostHandles.HostField drawWeightMapField = binder.field("drawWeightMapField");
 
-        final MethodHandle companionWhiteHandle = HostHandles.virtual(
-                colorCompanionClass,
-                OptimizationDeformHostNames.COMPANION_WHITE_HANDLE,
-                "()L" + WarpDeformEditTarget.CCOLOR_OWNER + ";",
-                objUnary);
+        final MethodHandle companionWhiteHandle = binder.virtual("companionWhiteHandle", objUnary);
         final Object sortingLayerNormal;
         final Object opaqueWhiteColor;
         try {
-            sortingLayerNormal = Objects.requireNonNull(
-                    HostHandles.field(sortingLayerValueClass, FIELD_SORTING_LAYER_A)
-                            .get(null),
-                    "sortingLayerNormal");
-            final Object companion = Objects.requireNonNull(
-                    HostHandles.field(colorClass, FIELD_COMPANION).get(null), "CColor.Companion");
+            sortingLayerNormal =
+                    Objects.requireNonNull(binder.field("sortingLayerAField").get(null), "sortingLayerNormal");
+            final Object companion =
+                    Objects.requireNonNull(binder.field("colorCompanionField").get(null), "CColor.Companion");
             opaqueWhiteColor = Objects.requireNonNull(companionWhiteHandle.invokeExact(companion), "opaqueWhiteColor");
         } catch (final Throwable failure) {
             FatalErrors.rethrowIfFatal(failure);
@@ -1442,22 +1310,16 @@ public final class EditOverlayBridge implements AutoCloseable {
                 drawWeightMapField);
     }
 
-    private static MethodHandle resolveMaterialSetColor(final Class<?> materialClass)
-            throws HostHandles.HostMemberRefused {
-        try {
-            final MethodHandle threeArg = HostHandles.virtual(
-                    materialClass,
-                    SET_COLOR_METHOD,
-                    SET_COLOR_THREE_ARG_DESCRIPTOR,
-                    MethodType.methodType(void.class, Object.class, String.class, Object.class, Object.class));
+    private static MethodHandle resolveMaterialSetColor(final HostHandleBinder binder)
+            throws ReflectiveOperationException {
+        final MethodHandle threeArg = binder.optionalVirtual(
+                "materialSetColor3",
+                MethodType.methodType(void.class, Object.class, String.class, Object.class, Object.class));
+        if (threeArg != null) {
             return MethodHandles.insertArguments(threeArg, 3, new Object[] {null});
-        } catch (final HostHandles.HostMemberRefused missingThreeArg) {
-            return HostHandles.virtual(
-                    materialClass,
-                    SET_COLOR_METHOD,
-                    SET_COLOR_TWO_ARG_DESCRIPTOR,
-                    MethodType.methodType(void.class, Object.class, String.class, Object.class));
         }
+        return binder.virtual(
+                "materialSetColor2", MethodType.methodType(void.class, Object.class, String.class, Object.class));
     }
 
     record DrawHandles(

@@ -5,6 +5,7 @@ import dev.turboism.adapter.cubism.optimization.OptimizationRuntimeSignals;
 import dev.turboism.core.reflect.HostHandles;
 import dev.turboism.core.reflect.HostSlotRegistry;
 import dev.turboism.core.runtime.work.FatalErrors;
+import dev.turboism.mapping.verification.HostHandleBinder;
 import java.awt.AWTEvent;
 import java.awt.Component;
 import java.awt.Cursor;
@@ -1408,63 +1409,29 @@ public final class EditDragResponsivenessBridge implements AutoCloseable {
         }
 
         static ReflectiveHostBindings resolve(final ClassLoader loader) throws ReflectiveOperationException {
-            final Class<?> canvasClass = HostHandles.load(loader, EditDragResponsivenessTarget.CANVAS_WIDGET_OWNER);
-            final Class<?> listenerClass = HostHandles.load(loader, EditDragResponsivenessTarget.MOUSE_LISTENER_OWNER);
-            final Class<?> delegateClass = HostHandles.load(loader, EditDragResponsivenessTarget.MOUSE_DELEGATE_OWNER);
-            final Class<?> widgetClass = HostHandles.load(loader, EditDragResponsivenessTarget.WIDGET_OWNER);
-            final Class<?> cursorClass = HostHandles.load(loader, EditDragResponsivenessTarget.CURSOR_OWNER);
-            final Class<?> inspectorCtrlClass =
-                    HostHandles.load(loader, EditDragResponsivenessTarget.INSPECTOR_VIEW_CTRL_OWNER);
-            final Class<?> inspectorPanelClass =
-                    HostHandles.load(loader, EditDragResponsivenessTarget.INSPECTOR_INTERNAL_OWNER);
-            final Class<?> selectorClass =
-                    HostHandles.load(loader, EditDragResponsivenessTarget.DEFORMER_SELECTOR_OWNER);
-            final Class<?> deformerCtrlClass =
-                    HostHandles.load(loader, EditDragResponsivenessTarget.DEFORMER_VIEW_CTRL_OWNER);
+            final HostHandleBinder binder = HostHandleBinder.forLoader("edit-drag-responsiveness", loader);
+            final Class<?> canvasClass = binder.loadClass("canvas");
+            final Class<?> listenerClass = binder.loadClass("mouseListener");
+            final Class<?> widgetClass = binder.loadClass("widget");
 
-            final HostHandles.HostField listenerDelegateField =
-                    HostHandles.field(listenerClass, EditDragResponsivenessTarget.LISTENER_DELEGATE_FIELD);
-            final HostHandles.HostField listenerSessionField =
-                    HostHandles.field(listenerClass, EditDragResponsivenessTarget.LISTENER_SESSION_FIELD);
-            final MethodHandle delegateWidgetHandle = HostHandles.virtual(
-                    delegateClass,
-                    EditDragResponsivenessTarget.DELEGATE_WIDGET_METHOD,
-                    EditDragResponsivenessTarget.DELEGATE_WIDGET_DESCRIPTOR,
-                    MethodType.methodType(Object.class, Object.class));
-            final MethodHandle mouseDraggedHandle = HostHandles.virtual(
-                    listenerClass,
-                    EditDragResponsivenessTarget.MOUSE_DRAGGED_METHOD,
-                    EditDragResponsivenessTarget.MOUSE_EVENT_DESCRIPTOR,
-                    MethodType.methodType(void.class, Object.class, MouseEvent.class));
-            final MethodHandle widgetComponentHandle = HostHandles.virtual(
-                    widgetClass,
-                    EditDragResponsivenessTarget.GET_COMPONENT_METHOD,
-                    EditDragResponsivenessTarget.GET_COMPONENT_DESCRIPTOR,
-                    MethodType.methodType(JComponent.class, Object.class));
-            final MethodHandle cursorPackHandle = HostHandles.virtual(
-                    cursorClass,
-                    EditDragResponsivenessTarget.GET_CURSOR_METHOD,
-                    EditDragResponsivenessTarget.GET_CURSOR_DESCRIPTOR,
-                    MethodType.methodType(Cursor.class, Object.class));
-            final MethodHandle inspectorCtrlUpdateHandle = HostHandles.virtual(
-                    inspectorCtrlClass,
-                    EditDragResponsivenessTarget.UPDATE_METHOD,
-                    EditDragResponsivenessTarget.UPDATE_DELAY_DESCRIPTOR,
-                    MethodType.methodType(void.class, Object.class, int.class));
-            final MethodHandle inspectorPanelUpdateHandle = HostHandles.virtual(
-                    inspectorPanelClass,
-                    EditDragResponsivenessTarget.INSPECTOR_INTERNAL_METHOD,
-                    EditDragResponsivenessTarget.UPDATE_DELAY_DESCRIPTOR,
-                    MethodType.methodType(void.class, Object.class, int.class));
-            final MethodHandle selectorUpdateHandle = HostHandles.virtual(
-                    selectorClass,
-                    EditDragResponsivenessTarget.UPDATE_WIDGET_METHOD,
-                    EditDragResponsivenessTarget.VOID_DESCRIPTOR,
-                    MethodType.methodType(void.class, Object.class));
-            final MethodHandle deformerCtrlUpdateHandle = HostHandles.virtual(
-                    deformerCtrlClass,
-                    EditDragResponsivenessTarget.UPDATE_METHOD,
-                    EditDragResponsivenessTarget.UPDATE_DEFORMER_DESCRIPTOR,
+            final HostHandles.HostField listenerDelegateField = binder.field(listenerClass, "listenerDelegateField");
+            final HostHandles.HostField listenerSessionField = binder.field(listenerClass, "listenerSessionField");
+            final MethodHandle delegateWidgetHandle =
+                    binder.virtual("delegateWidget", MethodType.methodType(Object.class, Object.class));
+            final MethodHandle mouseDraggedHandle = binder.virtual(
+                    listenerClass, "mouseDragged", MethodType.methodType(void.class, Object.class, MouseEvent.class));
+            final MethodHandle widgetComponentHandle = binder.virtual(
+                    widgetClass, "widgetComponent", MethodType.methodType(JComponent.class, Object.class));
+            final MethodHandle cursorPackHandle =
+                    binder.virtual("cursorPack", MethodType.methodType(Cursor.class, Object.class));
+            final MethodHandle inspectorCtrlUpdateHandle =
+                    binder.virtual("inspectorCtrlUpdate", MethodType.methodType(void.class, Object.class, int.class));
+            final MethodHandle inspectorPanelUpdateHandle =
+                    binder.virtual("inspectorPanelUpdate", MethodType.methodType(void.class, Object.class, int.class));
+            final MethodHandle selectorUpdateHandle =
+                    binder.virtual("selectorUpdate", MethodType.methodType(void.class, Object.class));
+            final MethodHandle deformerCtrlUpdateHandle = binder.virtual(
+                    "deformerCtrlUpdate",
                     MethodType.methodType(void.class, Object.class, boolean.class, boolean.class));
 
             return new ReflectiveHostBindings(
