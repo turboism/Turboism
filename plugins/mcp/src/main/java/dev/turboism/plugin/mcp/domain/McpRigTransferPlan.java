@@ -1,5 +1,6 @@
 package dev.turboism.plugin.mcp.domain;
 
+import dev.turboism.plugin.mcp.geometry.McpBindingGridSnapshot;
 import dev.turboism.plugin.mcp.geometry.McpKeyformContinuity;
 import dev.turboism.sdk.cubism.model.*;
 import java.util.*;

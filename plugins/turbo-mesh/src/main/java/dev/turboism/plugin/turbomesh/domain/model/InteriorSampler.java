@@ -1,4 +1,4 @@
-package dev.turboism.plugin.turbomesh.domain;
+package dev.turboism.plugin.turbomesh.domain.model;
 
 import dev.turboism.sdk.cubism.model.Point2;
 import java.util.ArrayList;
@@ -19,6 +19,10 @@ public final class InteriorSampler {
     /**
      * Places interior points inside {@code region} on a {@code spacingUv} jittered grid.
      *
+     * @param mask rasterized placement domain
+     * @param region target region to sample
+     * @param spacingUv desired UV spacing between interior sites
+     * @param settings placement settings
      * @return UV-space points; boundary/constraint sampling happens elsewhere
      */
     public static List<Point2> sample(
@@ -112,7 +116,12 @@ public final class InteriorSampler {
         return dist;
     }
 
-    /** Splitmix64 finalizer: deterministic hash used to derive per-region and per-run RNG seeds. */
+    /**
+     * Splitmix64 finalizer: deterministic hash used to derive per-region and per-run RNG seeds.
+     *
+     * @param z input seed value
+     * @return mixed 64-bit hash value
+     */
     public static long mix64(long z) {
         z = (z ^ (z >>> 30)) * 0xBF58476D1CE4E5B9L;
         z = (z ^ (z >>> 27)) * 0x94D049BB133111EBL;

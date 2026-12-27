@@ -3,6 +3,7 @@ package dev.turboism.plugin.mcp.domain;
 import static dev.turboism.plugin.mcp.support.McpSchemas.entry;
 import static dev.turboism.plugin.mcp.support.McpSchemas.linked;
 
+import dev.turboism.plugin.mcp.transport.McpPromptProvider;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -10,7 +11,7 @@ import java.util.Map;
 import java.util.Objects;
 
 /** User-controlled MCP workflow prompts. */
-public final class McpPromptCatalog {
+public final class McpPromptCatalog implements McpPromptProvider {
 
     record Prompt(String name, String title, String description, List<Map<String, Object>> arguments, String text) {
         Prompt {
@@ -193,22 +194,12 @@ public final class McpPromptCatalog {
                                         + "Report changed files, package paths, verification commands, results and pending real-host checks.")));
     }
 
-    /**
-     * Handles definitions.
-     *
-     * @return the result
-     */
+    @Override
     public List<Map<String, Object>> definitions() {
         return prompts.values().stream().map(Prompt::definition).toList();
     }
 
-    /**
-     * Handles get.
-     *
-     * @param name the name
-     * @param arguments the arguments
-     * @return the result
-     */
+    @Override
     public Map<String, Object> get(final String name, final Map<String, Object> arguments) {
         final Prompt prompt = prompts.get(name);
         if (prompt == null) throw new IllegalArgumentException("Unknown MCP prompt: " + name);

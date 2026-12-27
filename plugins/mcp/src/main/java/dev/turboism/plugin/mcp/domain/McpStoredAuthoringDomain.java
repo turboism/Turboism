@@ -503,5 +503,5 @@ public final class McpStoredAuthoringDomain {
     public record Context(CubismModel model, Map<String, Object> binding) {}
 
     /** Cross-package type {@code NoModel}. */
-    public static final class NoModel extends IllegalStateException {}
+    public static final class NoModel extends dev.turboism.plugin.mcp.support.McpNoActiveModelException {}
 }

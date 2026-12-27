@@ -1,6 +1,5 @@
 package dev.turboism.plugin.atlasdalsoo.layout;
 
-import dev.turboism.plugin.atlasdalsoo.PolygonLayoutSettings;
 import dev.turboism.sdk.cubism.textureatlas.TextureAtlasItemLayoutPolicy;
 import dev.turboism.sdk.cubism.textureatlas.TextureAtlasLayoutConstraints;
 import dev.turboism.sdk.cubism.textureatlas.TextureAtlasLayoutItem;

@@ -1,4 +1,4 @@
-package dev.turboism.plugin.turbomesh.domain;
+package dev.turboism.plugin.turbomesh.domain.model;
 
 /**
  * Reads numeric bring-up overrides from {@link System#getProperty}.

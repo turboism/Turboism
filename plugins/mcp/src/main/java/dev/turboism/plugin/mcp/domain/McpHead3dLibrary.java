@@ -1,9 +1,10 @@
-package dev.turboism.plugin.mcp.geometry;
+package dev.turboism.plugin.mcp.domain;
 
 import static dev.turboism.plugin.mcp.support.McpSchemas.*;
 
-import dev.turboism.plugin.mcp.domain.McpFileGrantDomain;
-import dev.turboism.plugin.mcp.domain.McpToolCatalog;
+import dev.turboism.plugin.mcp.geometry.McpHead3dMesh;
+import dev.turboism.plugin.mcp.geometry.McpHead3dMeshSource;
+import dev.turboism.plugin.mcp.geometry.McpHead3dRenderer;
 import dev.turboism.plugin.mcp.support.McpOperationEffect;
 import dev.turboism.plugin.mcp.support.McpVersionMatrix;
 import dev.turboism.plugin.mcp.support.McpVersionSupport;
@@ -29,7 +30,7 @@ import java.util.concurrent.TimeUnit;
  * Session-scoped 3D head reference library supporting built-in anime presets and user-authorized
  * external {@code .glb}/{@code .obj} models without exposing filesystem paths.
  */
-public final class McpHead3dLibrary {
+public final class McpHead3dLibrary implements McpHead3dMeshSource {
 
     static final String LOAD = "turboism.authoring.head3d.load";
     private static final int MAX_PER_SESSION = 8;
@@ -111,6 +112,7 @@ public final class McpHead3dLibrary {
      * @param spec the spec
      * @return the result
      */
+    @Override
     public McpHead3dMesh resolve(final String sessionId, final Map<?, ?> spec) {
         if (spec != null && spec.get("referenceId") instanceof String refId && !refId.isBlank()) {
             synchronized (bySession) {

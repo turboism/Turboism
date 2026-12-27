@@ -10,6 +10,7 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.turboism.plugin.acp.protocol.AcpClient;
+import dev.turboism.plugin.acp.protocol.AcpSession;
 import dev.turboism.plugin.acp.support.AcpSessionSummary;
 import dev.turboism.plugin.acp.support.AgentLaunchSpec;
 import java.nio.charset.StandardCharsets;

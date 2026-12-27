@@ -1,4 +1,4 @@
-package dev.turboism.plugin.turbomesh.domain;
+package dev.turboism.plugin.turbomesh.domain.model;
 
 import dev.turboism.sdk.cubism.model.Point2;
 import java.util.List;

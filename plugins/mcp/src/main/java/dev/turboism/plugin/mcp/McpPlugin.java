@@ -1,5 +1,6 @@
 package dev.turboism.plugin.mcp;
 
+import dev.turboism.plugin.mcp.domain.McpServerLauncher;
 import dev.turboism.plugin.mcp.support.McpPluginSettings;
 import dev.turboism.plugin.mcp.transport.McpHttpServer;
 import dev.turboism.plugin.mcp.transport.McpProtocol;
@@ -49,7 +50,7 @@ public final class McpPlugin extends AbstractTurboismPlugin {
         loadedSettings.enable();
         final McpHttpServer started;
         try {
-            started = McpHttpServer.start(context(), loadedSettings);
+            started = McpServerLauncher.start(context(), loadedSettings);
         } catch (IOException e) {
             loadedSettings.disable();
             throw new IllegalStateException("MCP server startup failed", e);

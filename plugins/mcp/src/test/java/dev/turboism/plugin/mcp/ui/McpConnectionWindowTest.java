@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import dev.turboism.plugin.mcp.transport.McpConnectionHistory;
 import dev.turboism.plugin.mcp.transport.McpHttpServerTestFixtures;
 import dev.turboism.sdk.i18n.PluginLocalization;
 import java.awt.HeadlessException;

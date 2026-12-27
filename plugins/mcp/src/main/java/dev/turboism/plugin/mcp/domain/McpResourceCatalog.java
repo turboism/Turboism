@@ -5,6 +5,7 @@ import static dev.turboism.plugin.mcp.support.McpJsonSupport.safeMessage;
 import dev.turboism.plugin.mcp.support.McpDomainSupport;
 import dev.turboism.plugin.mcp.support.McpExpectedState;
 import dev.turboism.plugin.mcp.transport.McpExecutionBridge;
+import dev.turboism.plugin.mcp.transport.McpResourceProvider;
 import dev.turboism.sdk.json.Json;
 import dev.turboism.sdk.permission.CubismPermissionException;
 import java.util.List;
@@ -12,7 +13,7 @@ import java.util.Map;
 import java.util.Objects;
 
 /** Discoverable MCP resources and resource templates. */
-public final class McpResourceCatalog {
+public final class McpResourceCatalog implements McpResourceProvider {
 
     @FunctionalInterface
     interface Reader {
@@ -41,20 +42,12 @@ public final class McpResourceCatalog {
         });
     }
 
-    /**
-     * Handles resources.
-     *
-     * @return the result
-     */
+    @Override
     public List<Map<String, Object>> resources() {
         return resources;
     }
 
-    /**
-     * Handles templates.
-     *
-     * @return the result
-     */
+    @Override
     public List<Map<String, Object>> templates() {
         return templates;
     }
@@ -65,6 +58,7 @@ public final class McpResourceCatalog {
      * @param uri the uri
      * @return the result
      */
+    @Override
     public boolean supportsUri(final String uri) {
         if (uri == null || uri.isBlank()) return false;
         final String base = McpListQuery.base(uri);
@@ -134,12 +128,7 @@ public final class McpResourceCatalog {
         });
     }
 
-    /**
-     * Handles read.
-     *
-     * @param uri the uri
-     * @return the result
-     */
+    @Override
     public List<Map<String, Object>> read(final String uri) {
         final List<Map<String, Object>> contents;
         try {
@@ -221,33 +210,39 @@ public final class McpResourceCatalog {
     }
 
     /** Cross-package type {@code ResourceNotFound}. */
-    public static final class ResourceNotFound extends RuntimeException {
+    public static final class ResourceNotFound extends McpResourceProvider.ResourceNotFoundException {
         /**
          * Creates a new {@code ResourceNotFound} instance.
          *
          * @param uri the uri
          */
         public ResourceNotFound(final String uri) {
-            super("Resource not found: " + uri);
+            super(uri);
         }
     }
 
     /** Cross-package type {@code ResourceFailure}. */
-    public static final class ResourceFailure extends RuntimeException {
+    public static final class ResourceFailure extends McpResourceProvider.ResourceFailureException {
         /** Cross-package type {@code Kind}. */
         public enum Kind {
             /** Enum constant representing invalid query. */
-            INVALID_QUERY,
+            INVALID_QUERY(McpResourceProvider.FailureKind.INVALID_QUERY),
             /** Enum constant representing permission denied. */
-            PERMISSION_DENIED,
+            PERMISSION_DENIED(McpResourceProvider.FailureKind.PERMISSION_DENIED),
             /** Enum constant representing unavailable. */
-            UNAVAILABLE,
+            UNAVAILABLE(McpResourceProvider.FailureKind.UNAVAILABLE),
             /** Enum constant representing timeout. */
-            TIMEOUT,
+            TIMEOUT(McpResourceProvider.FailureKind.TIMEOUT),
             /** Enum constant representing stale state. */
-            STALE_STATE,
+            STALE_STATE(McpResourceProvider.FailureKind.STALE_STATE),
             /** Enum constant representing failed. */
-            FAILED
+            FAILED(McpResourceProvider.FailureKind.FAILED);
+
+            private final McpResourceProvider.FailureKind transportKind;
+
+            Kind(final McpResourceProvider.FailureKind transportKind) {
+                this.transportKind = transportKind;
+            }
         }
 
         /** Failure classification for this resource read. */
@@ -261,8 +256,8 @@ public final class McpResourceCatalog {
          * @param cause the cause
          */
         public ResourceFailure(final Kind kind, final String message, final Throwable cause) {
-            super(message, cause);
-            this.kind = Objects.requireNonNull(kind, "kind");
+            super(Objects.requireNonNull(kind, "kind").transportKind, message, cause);
+            this.kind = kind;
         }
 
         /**

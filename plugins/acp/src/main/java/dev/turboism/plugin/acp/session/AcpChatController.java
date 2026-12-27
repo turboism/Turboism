@@ -5,14 +5,17 @@ import dev.turboism.plugin.acp.protocol.AcpException;
 import dev.turboism.plugin.acp.protocol.AcpListener;
 import dev.turboism.plugin.acp.protocol.AcpPermissionFormatter;
 import dev.turboism.plugin.acp.protocol.AcpProcessTransport;
+import dev.turboism.plugin.acp.protocol.AcpSession;
 import dev.turboism.plugin.acp.protocol.AgentAvailability;
 import dev.turboism.plugin.acp.protocol.AgentCatalog;
 import dev.turboism.plugin.acp.support.AcpAttachment;
 import dev.turboism.plugin.acp.support.AcpAuthMethod;
 import dev.turboism.plugin.acp.support.AcpConfigOption;
+import dev.turboism.plugin.acp.support.AcpPlanTracker;
 import dev.turboism.plugin.acp.support.AcpPluginSettings;
 import dev.turboism.plugin.acp.support.AcpQuestion;
 import dev.turboism.plugin.acp.support.AcpSessionSummary;
+import dev.turboism.plugin.acp.support.AcpSlashCommandSupport;
 import dev.turboism.plugin.acp.support.AcpTargetSdk;
 import dev.turboism.plugin.acp.support.AcpToolImageLabel;
 import dev.turboism.plugin.acp.support.AgentLaunchSpec;
@@ -21,7 +24,6 @@ import dev.turboism.plugin.acp.support.AgentProfile;
 import dev.turboism.plugin.acp.support.AgentProtocol;
 import dev.turboism.plugin.acp.support.AgentTerminalLauncher;
 import dev.turboism.plugin.acp.support.SystemProxyEnvironment;
-import dev.turboism.plugin.acp.ui.AcpSlashCommands;
 import dev.turboism.sdk.cubism.history.CubismHistory;
 import dev.turboism.sdk.cubism.history.HistoryMoveResult;
 import dev.turboism.sdk.cubism.history.HistorySnapshot;
@@ -1837,7 +1839,7 @@ public final class AcpChatController implements AutoCloseable, AcpListener {
                         + USER_REQUEST_MARKER;
             }
         }
-        final boolean command = AcpSlashCommands.matches(text, active.commands(current.sessionId()));
+        final boolean command = AcpSlashCommandSupport.matches(text, active.commands(current.sessionId()));
         if (command) prefix = "";
         if (text.length() > MAX_PROMPT_CHARS - prefix.length()) {
             context.logger().warn("ACP text limit exceeded; prompt was not sent");

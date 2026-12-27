@@ -15,7 +15,6 @@ import dev.turboism.plugin.mcp.support.McpVersionSupport;
 import dev.turboism.plugin.mcp.support.ReviewedVersions;
 import dev.turboism.plugin.mcp.transport.McpExecutionAffinity;
 import dev.turboism.plugin.mcp.transport.McpExecutionBridge;
-import dev.turboism.plugin.mcp.transport.McpHttpServer;
 import dev.turboism.plugin.mcp.transport.McpRegisteredTool;
 import dev.turboism.sdk.cubism.CubismFacade;
 import dev.turboism.sdk.cubism.command.EditorFileCommand;
@@ -619,7 +618,7 @@ final class McpSdkCoverageGuardTest {
 
     private static McpToolCatalog buildProductionCatalog() {
         final FakeReadServices reads = new FakeReadServices();
-        final McpHttpServer.Dependencies deps = new McpHttpServer.Dependencies(
+        final McpServerLauncher.Dependencies deps = new McpServerLauncher.Dependencies(
                 new CapturingLogger(),
                 new MutableObjects(),
                 reads.hierarchy,
@@ -630,7 +629,7 @@ final class McpSdkCoverageGuardTest {
                 Path.of(System.getProperty("java.io.tmpdir")),
                 0,
                 1000);
-        return McpHttpServer.productionToolCatalog(deps);
+        return McpServerLauncher.productionToolCatalog(deps);
     }
 
     private static void validateCatalogVersionConsistency(

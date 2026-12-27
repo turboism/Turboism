@@ -1,7 +1,5 @@
 package dev.turboism.plugin.acp.support;
 
-import dev.turboism.plugin.acp.protocol.AgentCatalog;
-import dev.turboism.plugin.acp.ui.AcpQuickCommands;
 import dev.turboism.plugin.ioutils.PluginAtomicFiles;
 import dev.turboism.plugin.ioutils.PluginSha256;
 import dev.turboism.sdk.config.PluginConfigException;
@@ -90,8 +88,8 @@ public final class AcpPluginSettings implements AutoCloseable {
             writeScope = write;
             agentIdSnapshot = normalizeStored(read(AGENT_ID, null));
             if (agentIdSnapshot != null
-                    && !AgentCatalog.CUSTOM_AGENT_ID.equals(agentIdSnapshot)
-                    && AgentCatalog.profile(agentIdSnapshot).isEmpty()) {
+                    && !AgentProfileCatalog.CUSTOM_AGENT_ID.equals(agentIdSnapshot)
+                    && AgentProfileCatalog.profile(agentIdSnapshot).isEmpty()) {
                 agentIdSnapshot = null;
             }
             customCommandSnapshot = normalizeStored(read(CUSTOM_COMMAND, null));
@@ -146,7 +144,7 @@ public final class AcpPluginSettings implements AutoCloseable {
      * @return the result
      */
     public static String defaultAgentId() {
-        return AgentCatalog.defaultAgentId();
+        return AgentProfileCatalog.defaultAgentId();
     }
 
     /**
@@ -168,7 +166,7 @@ public final class AcpPluginSettings implements AutoCloseable {
         if (agentIdSnapshot != null || agentId == null || agentId.isBlank()) {
             return false;
         }
-        if (AgentCatalog.profile(agentId).isEmpty()) {
+        if (AgentProfileCatalog.profile(agentId).isEmpty()) {
             return false;
         }
         inferredAgentId = agentId;
@@ -181,7 +179,7 @@ public final class AcpPluginSettings implements AutoCloseable {
             return false;
         }
         if (AGENT_ID.equals(key)) {
-            return value != null && !AgentCatalog.CUSTOM_AGENT_ID.equals(value.strip());
+            return value != null && !AgentProfileCatalog.CUSTOM_AGENT_ID.equals(value.strip());
         }
         return PORTABLE_KEYS.contains(key);
     }
@@ -344,8 +342,8 @@ public final class AcpPluginSettings implements AutoCloseable {
             final String agentId, final String customCommand, final String initialPrompt, final String proxyAddress) {
         final String nextAgentId = normalizeStored(agentId);
         if (nextAgentId != null
-                && !AgentCatalog.CUSTOM_AGENT_ID.equals(nextAgentId)
-                && AgentCatalog.profile(nextAgentId).isEmpty()) {
+                && !AgentProfileCatalog.CUSTOM_AGENT_ID.equals(nextAgentId)
+                && AgentProfileCatalog.profile(nextAgentId).isEmpty()) {
             throw new IllegalArgumentException("unknown agent id");
         }
         final String nextCommand = normalizeStored(customCommand);
@@ -360,7 +358,7 @@ public final class AcpPluginSettings implements AutoCloseable {
         final String previousPrompt = initialPromptSnapshot;
         final String previousProxy = proxyAddressSnapshot;
         final String nextSessionId = Objects.equals(nextAgentId, previousAgent)
-                        && (!AgentCatalog.CUSTOM_AGENT_ID.equals(nextAgentId)
+                        && (!AgentProfileCatalog.CUSTOM_AGENT_ID.equals(nextAgentId)
                                 || Objects.equals(nextCommand, previousCommand))
                 ? sessionIdSnapshot
                 : null;
@@ -432,8 +430,8 @@ public final class AcpPluginSettings implements AutoCloseable {
      *
      * @return the result
      */
-    public synchronized List<AcpQuickCommands.Command> quickCommands() {
-        return AcpQuickCommands.decode(read(QUICK_COMMANDS, null));
+    public synchronized List<AcpQuickCommand> quickCommands() {
+        return AcpQuickCommand.decode(read(QUICK_COMMANDS, null));
     }
 
     /**
@@ -442,9 +440,9 @@ public final class AcpPluginSettings implements AutoCloseable {
      * @param commands the commands
      * @return the result
      */
-    public synchronized boolean saveQuickCommands(final List<AcpQuickCommands.Command> commands) {
+    public synchronized boolean saveQuickCommands(final List<AcpQuickCommand> commands) {
         try {
-            write(QUICK_COMMANDS, AcpQuickCommands.encode(commands));
+            write(QUICK_COMMANDS, AcpQuickCommand.encode(commands));
             return true;
         } catch (PluginConfigException failure) {
             return false;
