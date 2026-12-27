@@ -8077,6 +8077,42 @@
             ]
           }
         },
+        "BackupLifecycleEvent.Failed": {
+          "bases": [
+            "SdkRecord",
+            "BackupLifecycleEvent"
+          ],
+          "dataclass_options": {
+            "eq": true,
+            "frozen": true,
+            "init": true,
+            "kw_only": false,
+            "order": false,
+            "slots": false
+          },
+          "fields": {
+            "failed_at_millis": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 1,
+              "value": null
+            },
+            "failure_summary": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 2,
+              "value": null
+            },
+            "trigger": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 0,
+              "value": null
+            }
+          },
+          "is_dataclass": true,
+          "methods": {}
+        },
         "BackupLifecycleEvent.On": {
           "bases": [
             "SdkRecord",
@@ -8533,6 +8569,9 @@
         "Callback": {
           "annotation": null
         },
+        "Failed": {
+          "annotation": null
+        },
         "Noop": {
           "annotation": null
         }
@@ -8551,6 +8590,7 @@
         "EditorAutoBackupService",
         "EditorAutoBackupSettings",
         "EditorAutoBackupStatus",
+        "Failed",
         "Noop",
         "SdkEnum",
         "SdkException",

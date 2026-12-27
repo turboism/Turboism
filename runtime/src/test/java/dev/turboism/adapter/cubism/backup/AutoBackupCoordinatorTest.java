@@ -899,6 +899,336 @@ class AutoBackupCoordinatorTest {
     }
 
     @Test
+    void backupNowPublishesFailedTerminalEventWhenTriggerThrows() throws Exception {
+        final List<dev.turboism.sdk.event.TurboismEvent> phases = new CopyOnWriteArrayList<>();
+        final List<dev.turboism.sdk.cubism.backup.BackupCompletedEvent> completed = new CopyOnWriteArrayList<>();
+        final Clock fixedClock = Clock.fixed(Instant.ofEpochMilli(200_000L), ZoneId.of("UTC"));
+        final AutoBackupCoordinator service = new AutoBackupCoordinator(
+                new AutoBackupAdapter() {
+                    @Override
+                    public Snapshot settings() {
+                        return new Snapshot(true, 10, 5, temporary.toFile());
+                    }
+
+                    @Override
+                    public Snapshot applySettings(final Snapshot target) {
+                        return target;
+                    }
+
+                    @Override
+                    public List<Document> documents() {
+                        return List.of();
+                    }
+
+                    @Override
+                    public void triggerBackupNow() {
+                        throw new IllegalStateException("host trigger failed at " + temporary.resolve("secret.cmo3"));
+                    }
+
+                    @Override
+                    public File saveDocumentFor(
+                            final File matchFile, final List<String> documentUids, final long timestampMillis) {
+                        return null;
+                    }
+
+                    @Override
+                    public boolean available() {
+                        return true;
+                    }
+                },
+                completed::add,
+                fixedClock,
+                5_000L,
+                reason -> {},
+                null,
+                dev.turboism.permissions.PermissionChecker.allowAll(),
+                java.util.concurrent.Executors.newSingleThreadExecutor(),
+                phases::add);
+        try {
+            assertThrows(
+                    java.util.concurrent.ExecutionException.class,
+                    () -> service.backupNow().toCompletableFuture().get(10, TimeUnit.SECONDS));
+
+            assertEquals(2, phases.size());
+            final var before = (dev.turboism.sdk.cubism.backup.BackupLifecycleEvent.Before) phases.get(0);
+            final var failed = (dev.turboism.sdk.cubism.backup.BackupLifecycleEvent.Failed) phases.get(1);
+            assertEquals(AutoBackupCoordinator.TRIGGER_BACKUP_NOW, before.trigger());
+            assertEquals(AutoBackupCoordinator.TRIGGER_BACKUP_NOW, failed.trigger());
+            assertEquals(200_000L, failed.failedAtMillis());
+            assertFalse(failed.failureSummary().isBlank());
+            assertFalse(
+                    failed.failureSummary().contains(temporary.toString()),
+                    "failureSummary must not expose host filesystem paths: " + failed.failureSummary());
+            assertTrue(failed.failureSummary().length() <= 240);
+            assertTrue(completed.isEmpty(), "failed backupNow must not emit BackupCompletedEvent");
+        } finally {
+            service.close();
+        }
+    }
+
+    @Test
+    void backupNowPublishesFailedTerminalEventWhenAwaitArtifactsFails() throws Exception {
+        final List<dev.turboism.sdk.event.TurboismEvent> phases = new CopyOnWriteArrayList<>();
+        final List<dev.turboism.sdk.cubism.backup.BackupCompletedEvent> completed = new CopyOnWriteArrayList<>();
+        final Clock fixedClock = Clock.fixed(Instant.ofEpochMilli(201_000L), ZoneId.of("UTC"));
+        final AutoBackupCoordinator service = new AutoBackupCoordinator(
+                new AutoBackupAdapter() {
+                    @Override
+                    public Snapshot settings() {
+                        return new Snapshot(true, 10, 5, temporary.toFile());
+                    }
+
+                    @Override
+                    public Snapshot applySettings(final Snapshot target) {
+                        return target;
+                    }
+
+                    @Override
+                    public List<Document> documents() {
+                        return List.of(new Document("model.cmo3", null, 0L, 0L, true));
+                    }
+
+                    @Override
+                    public void triggerBackupNow() {
+                        // Never writes any artifact so awaitBackupNowArtifacts times out.
+                    }
+
+                    @Override
+                    public File saveDocumentFor(
+                            final File matchFile, final List<String> documentUids, final long timestampMillis) {
+                        return null;
+                    }
+
+                    @Override
+                    public boolean available() {
+                        return true;
+                    }
+                },
+                completed::add,
+                fixedClock,
+                50L,
+                reason -> {},
+                null,
+                dev.turboism.permissions.PermissionChecker.allowAll(),
+                java.util.concurrent.Executors.newSingleThreadExecutor(),
+                phases::add);
+        try {
+            assertThrows(
+                    java.util.concurrent.ExecutionException.class,
+                    () -> service.backupNow().toCompletableFuture().get(10, TimeUnit.SECONDS));
+
+            assertEquals(2, phases.size());
+            assertTrue(phases.get(0) instanceof dev.turboism.sdk.cubism.backup.BackupLifecycleEvent.Before);
+            final var failed = (dev.turboism.sdk.cubism.backup.BackupLifecycleEvent.Failed) phases.get(1);
+            assertEquals(AutoBackupCoordinator.TRIGGER_BACKUP_NOW, failed.trigger());
+            assertEquals(201_000L, failed.failedAtMillis());
+            assertFalse(failed.failureSummary().isBlank());
+            assertTrue(completed.isEmpty(), "timed-out backupNow must not emit BackupCompletedEvent");
+        } finally {
+            service.close();
+        }
+    }
+
+    @Test
+    void backupAfterSavePublishesFailedTerminalEventWhenBackupDirUnavailable() throws Exception {
+        final List<dev.turboism.sdk.event.TurboismEvent> phases = new CopyOnWriteArrayList<>();
+        final List<dev.turboism.sdk.cubism.backup.BackupCompletedEvent> completed = new CopyOnWriteArrayList<>();
+        final Clock fixedClock = Clock.fixed(Instant.ofEpochMilli(202_000L), ZoneId.of("UTC"));
+        final AutoBackupCoordinator service = new AutoBackupCoordinator(
+                new AutoBackupAdapter() {
+                    @Override
+                    public Snapshot settings() {
+                        return new Snapshot(true, 10, 5, null);
+                    }
+
+                    @Override
+                    public Snapshot applySettings(final Snapshot target) {
+                        return target;
+                    }
+
+                    @Override
+                    public List<Document> documents() {
+                        return List.of();
+                    }
+
+                    @Override
+                    public void triggerBackupNow() {}
+
+                    @Override
+                    public File saveDocumentFor(
+                            final File matchFile, final List<String> documentUids, final long timestampMillis) {
+                        return null;
+                    }
+
+                    @Override
+                    public boolean available() {
+                        return true;
+                    }
+                },
+                completed::add,
+                fixedClock,
+                5_000L,
+                reason -> {},
+                null,
+                dev.turboism.permissions.PermissionChecker.allowAll(),
+                java.util.concurrent.Executors.newSingleThreadExecutor(),
+                phases::add);
+        try {
+            assertThrows(
+                    java.util.concurrent.ExecutionException.class,
+                    () -> service.backupAfterSave(snapshot("model.cmo3"))
+                            .toCompletableFuture()
+                            .get(10, TimeUnit.SECONDS));
+
+            assertEquals(2, phases.size());
+            final var before = (dev.turboism.sdk.cubism.backup.BackupLifecycleEvent.Before) phases.get(0);
+            final var failed = (dev.turboism.sdk.cubism.backup.BackupLifecycleEvent.Failed) phases.get(1);
+            assertEquals(AutoBackupCoordinator.TRIGGER_AFTER_SAVE, before.trigger());
+            assertEquals(AutoBackupCoordinator.TRIGGER_AFTER_SAVE, failed.trigger());
+            assertEquals(202_000L, failed.failedAtMillis());
+            assertTrue(failed.failureSummary().contains("backup directory is unavailable"));
+            assertTrue(completed.isEmpty(), "failed backupAfterSave must not emit BackupCompletedEvent");
+        } finally {
+            service.close();
+        }
+    }
+
+    @Test
+    void backupAfterSavePublishesSanitizedFailedTerminalEventWhenDocumentUnmatched() throws Exception {
+        final List<dev.turboism.sdk.event.TurboismEvent> phases = new CopyOnWriteArrayList<>();
+        final List<dev.turboism.sdk.cubism.backup.BackupCompletedEvent> completed = new CopyOnWriteArrayList<>();
+        final Clock fixedClock = Clock.fixed(Instant.ofEpochMilli(203_000L), ZoneId.of("UTC"));
+        final Path relativeDocPath = Path.of("private-workspace/model.cmo3");
+        final ProjectContentSnapshot saved = new ProjectContentSnapshot(
+                "doc-1",
+                "model.cmo3",
+                ProjectContentKind.MODEL,
+                java.util.Optional.of(relativeDocPath),
+                List.of("doc-1"));
+        final AutoBackupCoordinator service = new AutoBackupCoordinator(
+                new AutoBackupAdapter() {
+                    @Override
+                    public Snapshot settings() {
+                        return new Snapshot(true, 10, 5, temporary.toFile());
+                    }
+
+                    @Override
+                    public Snapshot applySettings(final Snapshot target) {
+                        return target;
+                    }
+
+                    @Override
+                    public List<Document> documents() {
+                        return List.of(new Document("other.cmo3", null, 0L, 0L, false));
+                    }
+
+                    @Override
+                    public void triggerBackupNow() {}
+
+                    @Override
+                    public File saveDocumentFor(
+                            final File matchFile, final List<String> documentUids, final long timestampMillis) {
+                        return null;
+                    }
+
+                    @Override
+                    public boolean available() {
+                        return true;
+                    }
+                },
+                completed::add,
+                fixedClock,
+                5_000L,
+                reason -> {},
+                null,
+                dev.turboism.permissions.PermissionChecker.allowAll(),
+                java.util.concurrent.Executors.newSingleThreadExecutor(),
+                phases::add);
+        try {
+            assertThrows(
+                    java.util.concurrent.ExecutionException.class,
+                    () -> service.backupAfterSave(saved).toCompletableFuture().get(10, TimeUnit.SECONDS));
+
+            assertEquals(2, phases.size());
+            assertTrue(phases.get(0) instanceof dev.turboism.sdk.cubism.backup.BackupLifecycleEvent.Before);
+            final var failed = (dev.turboism.sdk.cubism.backup.BackupLifecycleEvent.Failed) phases.get(1);
+            assertEquals(AutoBackupCoordinator.TRIGGER_AFTER_SAVE, failed.trigger());
+            assertEquals(203_000L, failed.failedAtMillis());
+            assertTrue(
+                    failed.failureSummary().contains("no pack content matches"),
+                    "failureSummary should summarize unmatched document: " + failed.failureSummary());
+            assertTrue(failed.failureSummary().length() <= 240);
+            assertTrue(completed.isEmpty(), "unmatched backupAfterSave must not emit BackupCompletedEvent");
+        } finally {
+            service.close();
+        }
+    }
+
+    @Test
+    void backupAfterSavePublishesFailedTerminalEventWhenAwaitArtifactTimesOut() throws Exception {
+        final List<dev.turboism.sdk.event.TurboismEvent> phases = new CopyOnWriteArrayList<>();
+        final List<dev.turboism.sdk.cubism.backup.BackupCompletedEvent> completed = new CopyOnWriteArrayList<>();
+        final Clock fixedClock = Clock.fixed(Instant.ofEpochMilli(204_000L), ZoneId.of("UTC"));
+        final File missingArtifact = temporary.resolve("never-created.cmo3").toFile();
+        final AutoBackupCoordinator service = new AutoBackupCoordinator(
+                new AutoBackupAdapter() {
+                    @Override
+                    public Snapshot settings() {
+                        return new Snapshot(true, 10, 5, temporary.toFile());
+                    }
+
+                    @Override
+                    public Snapshot applySettings(final Snapshot target) {
+                        return target;
+                    }
+
+                    @Override
+                    public List<Document> documents() {
+                        return List.of(new Document("model.cmo3", null, 0L, 0L, false));
+                    }
+
+                    @Override
+                    public void triggerBackupNow() {}
+
+                    @Override
+                    public File saveDocumentFor(
+                            final File matchFile, final List<String> documentUids, final long timestampMillis) {
+                        return missingArtifact;
+                    }
+
+                    @Override
+                    public boolean available() {
+                        return true;
+                    }
+                },
+                completed::add,
+                fixedClock,
+                50L,
+                reason -> {},
+                null,
+                dev.turboism.permissions.PermissionChecker.allowAll(),
+                java.util.concurrent.Executors.newSingleThreadExecutor(),
+                phases::add);
+        try {
+            assertThrows(
+                    java.util.concurrent.ExecutionException.class,
+                    () -> service.backupAfterSave(snapshot("model.cmo3"))
+                            .toCompletableFuture()
+                            .get(10, TimeUnit.SECONDS));
+
+            assertEquals(2, phases.size());
+            assertTrue(phases.get(0) instanceof dev.turboism.sdk.cubism.backup.BackupLifecycleEvent.Before);
+            final var failed = (dev.turboism.sdk.cubism.backup.BackupLifecycleEvent.Failed) phases.get(1);
+            assertEquals(AutoBackupCoordinator.TRIGGER_AFTER_SAVE, failed.trigger());
+            assertEquals(204_000L, failed.failedAtMillis());
+            assertTrue(failed.failureSummary().contains("timeout"));
+            assertTrue(completed.isEmpty(), "timed-out backupAfterSave must not emit BackupCompletedEvent");
+        } finally {
+            service.close();
+        }
+    }
+
+    @Test
     void failingLifecycleObserverNeverChangesTheBackupResult() throws Exception {
         FakeHost host = new FakeHost();
         AutoBackupCoordinator service = new AutoBackupCoordinator(

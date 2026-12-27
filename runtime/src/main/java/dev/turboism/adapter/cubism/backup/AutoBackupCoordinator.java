@@ -578,29 +578,40 @@ public final class AutoBackupCoordinator implements EditorAutoBackupService, Aut
             return new BackupRunResult(clock.millis(), List.of(), List.of());
         }
         publishLifecycle(new BackupLifecycleEvent.Before(TRIGGER_BACKUP_NOW));
-        final AutoBackupAdapter.Snapshot before = adapter.settings();
-        final List<AutoBackupAdapter.Document> beforeDocuments = adapter.documents();
-        final Path backupDir =
-                before.backupDir() == null ? null : before.backupDir().toPath();
-        final WatchService watchService = registerDirectoryWatch(backupDir);
-        final List<File> newFiles;
+        final List<BackupArtifactHandle> handles;
+        final BackupRunResult result;
+        final BackupCompletedEvent completion;
         try {
-            adapter.triggerBackupNow();
-            newFiles = awaitBackupNowArtifacts(watchService, backupDir, beforeDocuments, startedAt);
-        } finally {
-            closeWatchService(watchService);
+            final AutoBackupAdapter.Snapshot before = adapter.settings();
+            final List<AutoBackupAdapter.Document> beforeDocuments = adapter.documents();
+            final Path backupDir =
+                    before.backupDir() == null ? null : before.backupDir().toPath();
+            final WatchService watchService = registerDirectoryWatch(backupDir);
+            final List<File> newFiles;
+            try {
+                adapter.triggerBackupNow();
+                newFiles = awaitBackupNowArtifacts(watchService, backupDir, beforeDocuments, startedAt);
+            } finally {
+                closeWatchService(watchService);
+            }
+            final Path artifactRoot = backupDir;
+            handles = newFiles.stream()
+                    .map(file -> handle(file, artifactRoot, false))
+                    .toList();
+            final List<EditorAutoBackupStatus> statuses = adapter.documents().stream()
+                    .map(AutoBackupCoordinator::toStatus)
+                    .toList();
+            result = new BackupRunResult(clock.millis(), handles, statuses);
+            completion = observation(result);
+        } catch (Throwable failure) {
+            FatalErrors.rethrowIfFatal(failure);
+            publishLifecycle(new BackupLifecycleEvent.Failed(
+                    TRIGGER_BACKUP_NOW, Math.max(0L, clock.millis()), formatFailureSummary(failure)));
+            throw failure;
         }
-        final Path artifactRoot = backupDir;
-        final List<BackupArtifactHandle> handles =
-                newFiles.stream().map(file -> handle(file, artifactRoot, false)).toList();
-        final List<EditorAutoBackupStatus> statuses = adapter.documents().stream()
-                .map(AutoBackupCoordinator::toStatus)
-                .toList();
-        final BackupRunResult result = new BackupRunResult(clock.millis(), handles, statuses);
 
         // The detached observation is published first; then internal sync targets run.
         // A throwing target is isolated and can never corrupt the command result.
-        final BackupCompletedEvent completion = observation(result);
         publishLifecycle(new BackupLifecycleEvent.On(completion.artifacts()));
         publishLifecycle(new BackupLifecycleEvent.After(completion));
         eventSink.accept(completion);
@@ -624,33 +635,43 @@ public final class AutoBackupCoordinator implements EditorAutoBackupService, Aut
             return new BackupRunResult(clock.millis(), List.of(), List.of());
         }
         publishLifecycle(new BackupLifecycleEvent.Before(TRIGGER_AFTER_SAVE));
-        final AutoBackupAdapter.Snapshot before = adapter.settings();
-        if (before.backupDir() == null) {
-            throw new IllegalStateException("auto-backup backup directory is unavailable");
+        final BackupArtifactHandle handle;
+        final BackupRunResult result;
+        final BackupCompletedEvent completion;
+        try {
+            final AutoBackupAdapter.Snapshot before = adapter.settings();
+            if (before.backupDir() == null) {
+                throw new IllegalStateException("auto-backup backup directory is unavailable");
+            }
+            final File matchFile = saved.filePath().map(Path::toFile).orElseGet(() -> new File(saved.name()));
+            final File artifact = adapter.saveDocumentFor(matchFile, saved.documentIds(), startedAt);
+            if (artifact == null) {
+                // No pack file content matches the saved snapshot: fail closed with a
+                // self-diagnosing message (attempted identity + available pack contents).
+                final String packNames = adapter.documents().stream()
+                        .map(AutoBackupAdapter.Document::name)
+                        .collect(java.util.stream.Collectors.joining(", "));
+                throw new IllegalStateException(
+                        "auto-backup save-triggered backup: no pack content matches the saved document: "
+                                + saved.name()
+                                + "; attempted match file: " + matchFile.getPath()
+                                + "; pack contents: " + packNames);
+            }
+            final File confirmed = awaitArtifact(artifact, startedAt);
+            // Save-triggered artifacts are runtime-owned temp copies; the handle
+            // confines them to their temp directory and permits discard.
+            handle = handle(confirmed, confirmed.toPath().getParent(), true);
+            final List<EditorAutoBackupStatus> statuses = adapter.documents().stream()
+                    .map(AutoBackupCoordinator::toStatus)
+                    .toList();
+            result = new BackupRunResult(clock.millis(), List.of(handle), statuses);
+            completion = observation(result);
+        } catch (Throwable failure) {
+            FatalErrors.rethrowIfFatal(failure);
+            publishLifecycle(new BackupLifecycleEvent.Failed(
+                    TRIGGER_AFTER_SAVE, Math.max(0L, clock.millis()), formatFailureSummary(failure)));
+            throw failure;
         }
-        final File matchFile = saved.filePath().map(Path::toFile).orElseGet(() -> new File(saved.name()));
-        final File artifact = adapter.saveDocumentFor(matchFile, saved.documentIds(), startedAt);
-        if (artifact == null) {
-            // No pack file content matches the saved snapshot: fail closed with a
-            // self-diagnosing message (attempted identity + available pack contents).
-            final String packNames = adapter.documents().stream()
-                    .map(AutoBackupAdapter.Document::name)
-                    .collect(java.util.stream.Collectors.joining(", "));
-            throw new IllegalStateException(
-                    "auto-backup save-triggered backup: no pack content matches the saved document: "
-                            + saved.name()
-                            + "; attempted match file: " + matchFile.getPath()
-                            + "; pack contents: " + packNames);
-        }
-        final File confirmed = awaitArtifact(artifact, startedAt);
-        // Save-triggered artifacts are runtime-owned temp copies; the handle
-        // confines them to their temp directory and permits discard.
-        final BackupArtifactHandle handle = handle(confirmed, confirmed.toPath().getParent(), true);
-        final List<EditorAutoBackupStatus> statuses = adapter.documents().stream()
-                .map(AutoBackupCoordinator::toStatus)
-                .toList();
-        final BackupRunResult result = new BackupRunResult(clock.millis(), List.of(handle), statuses);
-        final BackupCompletedEvent completion = observation(result);
         publishLifecycle(new BackupLifecycleEvent.On(completion.artifacts()));
         publishLifecycle(new BackupLifecycleEvent.After(completion));
         eventSink.accept(completion);
@@ -1077,6 +1098,28 @@ public final class AutoBackupCoordinator implements EditorAutoBackupService, Aut
             FatalErrors.rethrowIfFatal(ignored);
             // Diagnostics cannot keep a plugin-facing completion stage unsettled.
         }
+    }
+
+    private static final int MAX_FAILURE_SUMMARY_LENGTH = 240;
+    private static final java.util.regex.Pattern HOST_PATH_PATTERN = java.util.regex.Pattern.compile(
+            "(?:file://|[A-Za-z]:[\\\\/]|\\\\\\\\|(?<![A-Za-z0-9._-])/)(?:[^\\s;,\"']+(?:\\s+[^\\s;,\"']*[\\\\/][^\\s;,\"']*)*)");
+    private static final java.util.regex.Pattern CONTROL_OR_WHITESPACE_PATTERN =
+            java.util.regex.Pattern.compile("[\\p{Cntrl}\\s]+");
+
+    private static String formatFailureSummary(final Throwable failure) {
+        final String raw = failure == null ? null : failure.getMessage();
+        String candidate = raw == null ? "" : raw;
+        candidate = HOST_PATH_PATTERN.matcher(candidate).replaceAll("<path>");
+        candidate =
+                CONTROL_OR_WHITESPACE_PATTERN.matcher(candidate).replaceAll(" ").trim();
+        if (candidate.isEmpty()) {
+            final String typeName = failure == null ? "" : failure.getClass().getSimpleName();
+            candidate = typeName.isEmpty() ? "backup failed" : typeName;
+        }
+        if (candidate.length() > MAX_FAILURE_SUMMARY_LENGTH) {
+            return candidate.substring(0, MAX_FAILURE_SUMMARY_LENGTH - 3) + "...";
+        }
+        return candidate;
     }
 
     private static Throwable sanitize(final Throwable failure) {
