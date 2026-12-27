@@ -162,6 +162,12 @@ class EventFamilyPermissionContractTest {
         assertEquals(
                 Set.of(PermissionIds.PSD_REPLACE_INTERCEPT),
                 requiredPermissions(PsdTextureReplaceLifecycleEvent.BeforeVeto.class));
+        assertEquals(
+                Set.of(PermissionIds.ANIMATION_RESOURCE_INTERCEPT),
+                requiredPermissions(dev.turboism.sdk.cubism.event.AnimationResourceLifecycleEvent.BeforeVeto.class));
+        assertEquals(
+                Set.of(PermissionIds.PARAMETER_STRUCTURE_INTERCEPT),
+                requiredPermissions(dev.turboism.sdk.cubism.event.ParameterStructureLifecycleEvent.BeforeVeto.class));
 
         // The observe permission alone never grants a hook-family or session-family veto.
         assertEquals(Set.of(PermissionIds.MODEL_OBSERVE), requiredPermissions(HistoryLifecycleEvent.class));
@@ -204,7 +210,15 @@ class EventFamilyPermissionContractTest {
                 PsdTextureReplaceLifecycleEvent.class,
                 PsdTextureReplaceLifecycleEvent.Before.class,
                 PsdTextureReplaceLifecycleEvent.On.class,
-                PsdTextureReplaceLifecycleEvent.After.class)) {
+                PsdTextureReplaceLifecycleEvent.After.class,
+                dev.turboism.sdk.cubism.event.AnimationResourceLifecycleEvent.class,
+                dev.turboism.sdk.cubism.event.AnimationResourceLifecycleEvent.Before.class,
+                dev.turboism.sdk.cubism.event.AnimationResourceLifecycleEvent.On.class,
+                dev.turboism.sdk.cubism.event.AnimationResourceLifecycleEvent.After.class,
+                dev.turboism.sdk.cubism.event.ParameterStructureLifecycleEvent.class,
+                dev.turboism.sdk.cubism.event.ParameterStructureLifecycleEvent.Before.class,
+                dev.turboism.sdk.cubism.event.ParameterStructureLifecycleEvent.On.class,
+                dev.turboism.sdk.cubism.event.ParameterStructureLifecycleEvent.After.class)) {
             assertEquals(
                     Set.of(PermissionIds.MODEL_OBSERVE), requiredPermissions(observeEvent), observeEvent.getName());
         }
@@ -241,7 +255,9 @@ class EventFamilyPermissionContractTest {
                 PhysicsBakeLifecycleEvent.BeforeVeto.class,
                 ModelTemplateLifecycleEvent.BeforeVeto.class,
                 MeshEditLifecycleEvent.BeforeVeto.class,
-                PsdTextureReplaceLifecycleEvent.BeforeVeto.class)) {
+                PsdTextureReplaceLifecycleEvent.BeforeVeto.class,
+                dev.turboism.sdk.cubism.event.AnimationResourceLifecycleEvent.BeforeVeto.class,
+                dev.turboism.sdk.cubism.event.ParameterStructureLifecycleEvent.BeforeVeto.class)) {
             assertTrue(
                     RuntimeEventContractCatalog.runtimeOwnedFamilies().stream()
                             .anyMatch(family -> family.isAssignableFrom(beforeVeto)),
@@ -313,6 +329,17 @@ class EventFamilyPermissionContractTest {
                             new RawImageId("raw-1"),
                             "source.psd",
                             Optional.of(new RawImageId("raw-1"))),
+                    new dev.turboism.sdk.cubism.event.AnimationResourceLifecycleEvent.On(
+                            dev.turboism.sdk.cubism.event.AnimationResourceLifecycleEvent.Operation.RENAME_RESOURCE,
+                            Optional.of("res-guid-1"),
+                            Optional.empty(),
+                            Optional.of("Hero.cmo3")),
+                    new dev.turboism.sdk.cubism.event.ParameterStructureLifecycleEvent.On(
+                            dev.turboism.sdk.cubism.event.ParameterStructureLifecycleEvent.Operation.CREATE_PARAMETER,
+                            "model-1",
+                            List.of(new dev.turboism.sdk.cubism.id.ParameterId("ParamNew")),
+                            Optional.empty(),
+                            Optional.empty()),
                     new TextureAtlasLifecycleEvent.On(TextureAtlasLifecycleEvent.Operation.APPLY_LAYOUT),
                     new ProjectDocumentLifecycleEvent.On(
                             ProjectDocumentLifecycleEvent.Operation.OPEN, Optional.empty(), Optional.empty()),
@@ -659,6 +686,10 @@ class EventFamilyPermissionContractTest {
                 dev.turboism.sdk.permission.PermissionIds.TURBOISM_CUBISM_MESH_EDIT_INTERCEPT;
         private static final String PSD_REPLACE_INTERCEPT =
                 dev.turboism.sdk.permission.PermissionIds.TURBOISM_CUBISM_PSD_REPLACE_INTERCEPT;
+        private static final String ANIMATION_RESOURCE_INTERCEPT =
+                dev.turboism.sdk.permission.PermissionIds.TURBOISM_CUBISM_ANIMATION_RESOURCE_INTERCEPT;
+        private static final String PARAMETER_STRUCTURE_INTERCEPT =
+                dev.turboism.sdk.permission.PermissionIds.TURBOISM_CUBISM_PARAMETER_STRUCTURE_INTERCEPT;
         private static final String BACKUP_INTERCEPT =
                 dev.turboism.sdk.permission.PermissionIds.TURBOISM_CUBISM_BACKUP_INTERCEPT;
         private static final String ACTION_INTERCEPT =

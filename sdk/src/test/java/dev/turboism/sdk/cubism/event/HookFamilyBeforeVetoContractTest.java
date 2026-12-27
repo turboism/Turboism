@@ -301,5 +301,44 @@ final class HookFamilyBeforeVetoContractTest {
             assertEquals(Optional.of("unverified-psd"), event.cancellationReason());
         }
         assertThrows(IllegalStateException.class, () -> psdEscaped.cancel("late"));
+
+        final AnimationResourceLifecycleEvent.BeforeVeto animResourceEscaped;
+        try (AnimationResourceLifecycleEvent.BeforeVeto.Callback callback =
+                AnimationResourceLifecycleEvent.BeforeVeto.openCallback(
+                        AnimationResourceLifecycleEvent.Operation.RENAME_RESOURCE,
+                        Optional.of("res-guid-1"),
+                        Optional.empty(),
+                        Optional.of("Hero.cmo3"))) {
+            final AnimationResourceLifecycleEvent.BeforeVeto event = callback.event();
+            animResourceEscaped = event;
+            assertTrue(event instanceof CancellableEvent);
+            assertEquals(AnimationResourceLifecycleEvent.Operation.RENAME_RESOURCE, event.operation());
+            assertEquals(Optional.of("res-guid-1"), event.entryGuid());
+            assertEquals(Optional.of("Hero.cmo3"), event.targetName());
+            event.cancel("locked-resource");
+            event.cancel("ignored-second");
+            assertEquals(Optional.of("locked-resource"), event.cancellationReason());
+        }
+        assertThrows(IllegalStateException.class, () -> animResourceEscaped.cancel("late"));
+
+        final ParameterStructureLifecycleEvent.BeforeVeto paramStructEscaped;
+        try (ParameterStructureLifecycleEvent.BeforeVeto.Callback callback =
+                ParameterStructureLifecycleEvent.BeforeVeto.openCallback(
+                        ParameterStructureLifecycleEvent.Operation.MOVE_PARAMETER,
+                        "model-1",
+                        java.util.List.of(new dev.turboism.sdk.cubism.id.ParameterId("ParamAngleX")),
+                        Optional.of(new dev.turboism.sdk.cubism.id.ParameterGroupId("GroupHead")),
+                        Optional.empty())) {
+            final ParameterStructureLifecycleEvent.BeforeVeto event = callback.event();
+            paramStructEscaped = event;
+            assertTrue(event instanceof CancellableEvent);
+            assertEquals(ParameterStructureLifecycleEvent.Operation.MOVE_PARAMETER, event.operation());
+            assertEquals("model-1", event.modelIdentity());
+            assertEquals(1, event.parameterIds().size());
+            event.cancel("locked-params");
+            event.cancel("ignored-second");
+            assertEquals(Optional.of("locked-params"), event.cancellationReason());
+        }
+        assertThrows(IllegalStateException.class, () -> paramStructEscaped.cancel("late"));
     }
 }

@@ -1,7 +1,7 @@
 {
   "format": "turboism.host-table/v2",
   "schemaVersion": 2,
-  "default": [ "com/live2d/graphics3d/view/glWrapper/GLJPanelWrapper", "com/live2d/graphics3d/view/glWrapper/GLJPanelWrapper$c", "com/live2d/ui/window/CFrame", "com/live2d/ui/menu/CMenuBar", "com/live2d/ui/menu/CMenu" ],
+  "default": [ "com/live2d/graphics3d/view/glWrapper/GLJPanelWrapper", "@graphics3d.view.glWrapper.GLJPanelWrapper.c", "com/live2d/ui/window/CFrame", "com/live2d/ui/menu/CMenuBar", "com/live2d/ui/menu/CMenu" ],
   "values": {
     "default": {
       "openGlViewportClass": "com.jogamp.opengl.awt.GLJPanel",

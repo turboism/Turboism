@@ -79,6 +79,9 @@ _RESERVED_WIRE_TAGS = frozenset(
     }
 )
 _MAX_CUSTOM_EVENT_PAYLOAD_DEPTH = 16
+_CAPABILITY_EVENT_BUS_SUBSCRIBE_DESCRIPTOR = "event_bus.subscribe_descriptor"
+_WARNED_MISSING_CAPABILITIES_LOCK = threading.Lock()
+_WARNED_MISSING_CAPABILITIES: set[str] = set()
 _DEFAULT_ASYNC_CALLBACK_WORKERS = 8
 _DEFAULT_SYNC_CALLBACK_WORKERS = 16
 _DEFAULT_SYNC_CALLBACK_MAX_IN_FLIGHT = 64
@@ -2810,12 +2813,40 @@ def subscribe_event(
     return decorator
 
 
+def _warn_once_missing_capability(conn: Any, capability: str, message: str) -> None:
+    """Emit a one-time UserWarning when a legacy host lacks an optional bridge capability."""
+    warned_set = getattr(conn, "_warned_missing_capabilities", None)
+    if isinstance(warned_set, set):
+        with _WARNED_MISSING_CAPABILITIES_LOCK:
+            if capability in warned_set:
+                return
+            warned_set.add(capability)
+    else:
+        with _WARNED_MISSING_CAPABILITIES_LOCK:
+            if capability in _WARNED_MISSING_CAPABILITIES:
+                return
+            _WARNED_MISSING_CAPABILITIES.add(capability)
+    warnings.warn(message, UserWarning, stacklevel=3)
+
+
 def register_event_subscribers(ctx: Any, target: Any) -> list[Any]:
     """Scans ``target`` for ``@subscribe_event`` methods and subscribes them on ``ctx.event_bus()``."""
     subscribers = _discover_subscribed_event_descriptors(target)
     if not subscribers:
         return []
     bus = ctx.event_bus()
+    is_proxy_bus = _is_handle_proxy(bus)
+    conn = (
+        (getattr(bus, "_conn", None) or getattr(_THREAD_STATE, "connection", None))
+        if is_proxy_bus
+        else None
+    )
+    use_subscribe_descriptor = bool(
+        is_proxy_bus
+        and conn is not None
+        and callable(getattr(conn, "has_capability", None))
+        and conn.has_capability(_CAPABILITY_EVENT_BUS_SUBSCRIBE_DESCRIPTOR)
+    )
     registrations: list[Any] = []
     try:
         for entry in subscribers:
@@ -2824,7 +2855,7 @@ def register_event_subscribers(ctx: Any, target: Any) -> list[Any]:
             priority = entry["priority"]
             thread_affinity = entry["thread_affinity"]
             custom_topic = entry["custom_topic"]
-            if _is_handle_proxy(bus):
+            if use_subscribe_descriptor:
                 descriptor_payload: dict[str, Any] = {
                     "priority": priority,
                     "threadAffinity": thread_affinity,
@@ -2845,20 +2876,32 @@ def register_event_subscribers(ctx: Any, target: Any) -> list[Any]:
                     bus._handle_id,
                     (descriptor_payload,),
                 )
-            elif custom_topic is not None:
-                provider_id, event_id = custom_topic
-                if thread_affinity.name != "ASYNC":
-                    reg = bus.subscribe_custom(
-                        provider_id, event_id, priority, thread_affinity, member
+            else:
+                if is_proxy_bus and (
+                    entry["failure_boundary"] is not None or entry["no_failure_interception"]
+                ):
+                    _warn_once_missing_capability(
+                        conn,
+                        _CAPABILITY_EVENT_BUS_SUBSCRIBE_DESCRIPTOR,
+                        "Connected Turboism host does not advertise capability "
+                        f"'{_CAPABILITY_EVENT_BUS_SUBSCRIBE_DESCRIPTOR}'; falling back to "
+                        "standard EventBus.subscribe/subscribe_custom without "
+                        "failure_boundary or no_failure_interception metadata.",
+                    )
+                if custom_topic is not None:
+                    provider_id, event_id = custom_topic
+                    if thread_affinity.name != "ASYNC":
+                        reg = bus.subscribe_custom(
+                            provider_id, event_id, priority, thread_affinity, member
+                        )
+                    else:
+                        reg = bus.subscribe_custom(provider_id, event_id, priority, member)
+                elif thread_affinity.name != "ASYNC":
+                    reg = bus.subscribe(
+                        _WireClassRef(event_type_name), priority, thread_affinity, member
                     )
                 else:
-                    reg = bus.subscribe_custom(provider_id, event_id, priority, member)
-            elif thread_affinity.name != "ASYNC":
-                reg = bus.subscribe(
-                    _WireClassRef(event_type_name), priority, thread_affinity, member
-                )
-            else:
-                reg = bus.subscribe(_WireClassRef(event_type_name), priority, member)
+                    reg = bus.subscribe(_WireClassRef(event_type_name), priority, member)
             registrations.append(reg)
     except BaseException:
         for reg in reversed(registrations):
@@ -2950,6 +2993,23 @@ class BridgeConnection:
         self._sync_callback_max_in_flight: int = _DEFAULT_SYNC_CALLBACK_MAX_IN_FLIGHT
         self._sync_callbacks_in_flight: int = 0
         self._async_mailbox_capacity: int = _DEFAULT_ASYNC_MAILBOX_CAPACITY
+        self._capabilities: frozenset[str] = frozenset()
+        self._warned_missing_capabilities: set[str] = set()
+
+    def _set_capabilities(self, raw_capabilities: Any) -> None:
+        """Parse and cache optional host bridge capabilities from ``HELLO_ACK``."""
+        if isinstance(raw_capabilities, (list, tuple, set, frozenset)):
+            parsed = frozenset(
+                item.strip() for item in raw_capabilities if isinstance(item, str) and item.strip()
+            )
+        else:
+            parsed = frozenset()
+        self._capabilities = parsed
+
+    def has_capability(self, name: str) -> bool:
+        """Return True if the connected host advertised the given bridge capability."""
+        caps = getattr(self, "_capabilities", ())
+        return isinstance(name, str) and name in caps
 
     def _transfer_handle_ownership(self, resolved: SdkObject, target: SdkObject) -> None:
         if resolved is target or resolved._handle_id is None:
@@ -3598,6 +3658,7 @@ class BridgeConnection:
                         box.append(frame)
                         evt.set()
                 elif ftype == "HELLO_ACK":
+                    self._set_capabilities(frame.get("capabilities"))
                     if hello_ack_handler is not None:
                         hello_ack_handler(frame)
                 elif ftype == "RUN":
@@ -4265,7 +4326,8 @@ def run_worker_main(endpoint: str, auth_token: str) -> int:
         )
 
         def handle_hello_ack(ack_frame: dict[str, Any]) -> None:
-            """Send the local dispatch-table member keys when the host requests a method-ID sync."""
+            """Cache host capabilities and send dispatch-table member keys when sync is requested."""
+            conn._set_capabilities(ack_frame.get("capabilities"))
             if bool(ack_frame.get("syncRequired")):
                 conn.send_frame({"t": "SYNC_TABLE", "keys": list(member_keys)})
 

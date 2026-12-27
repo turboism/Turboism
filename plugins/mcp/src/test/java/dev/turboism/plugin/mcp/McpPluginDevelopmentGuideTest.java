@@ -39,6 +39,8 @@ final class McpPluginDevelopmentGuideTest {
             "ModelTemplateLifecycleEvent.BeforeVeto",
             "MeshEditLifecycleEvent.BeforeVeto",
             "PsdTextureReplaceLifecycleEvent.BeforeVeto",
+            "AnimationResourceLifecycleEvent.BeforeVeto",
+            "ParameterStructureLifecycleEvent.BeforeVeto",
             "ActionInvocationEvent.BeforeVeto");
 
     @Test
