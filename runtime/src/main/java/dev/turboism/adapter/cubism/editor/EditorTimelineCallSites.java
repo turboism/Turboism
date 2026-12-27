@@ -290,6 +290,55 @@ final class EditorTimelineCallSites implements AutoCloseable {
 
     final VerifiedClassCheck resourceManagerClass;
     final VerifiedClassCheck resourceGroupClass;
+    final VerifiedClassCheck drawableFormClass;
+    final VerifiedClassCheck deformerFormClass;
+    final VerifiedClassCheck rotationFormClass;
+    final VerifiedClassCheck artPathFormClass;
+    final VerifiedClassCheck artPathPointClass;
+    final VerifiedMethodCallSite drawableFormDrawOrder;
+    final VerifiedMethodCallSite drawableFormSetDrawOrder;
+    final VerifiedMethodCallSite drawableFormOpacity;
+    final VerifiedMethodCallSite drawableFormSetOpacity;
+    final VerifiedMethodCallSite drawableFormMultiplyColor;
+    final VerifiedMethodCallSite drawableFormScreenColor;
+    final VerifiedMethodCallSite deformerFormOpacity;
+    final VerifiedMethodCallSite deformerFormSetOpacity;
+    final VerifiedMethodCallSite deformerFormMultiplyColor;
+    final VerifiedMethodCallSite deformerFormScreenColor;
+    final VerifiedMethodCallSite rotationFormAngle;
+    final VerifiedMethodCallSite rotationFormOriginX;
+    final VerifiedMethodCallSite rotationFormOriginY;
+    final VerifiedMethodCallSite rotationFormScale;
+    final VerifiedMethodCallSite rotationFormReflectX;
+    final VerifiedMethodCallSite rotationFormReflectY;
+    final VerifiedMethodCallSite rotationFormSetAngle;
+    final VerifiedMethodCallSite rotationFormSetOriginX;
+    final VerifiedMethodCallSite rotationFormSetOriginY;
+    final VerifiedMethodCallSite rotationFormSetScale;
+    final VerifiedMethodCallSite rotationFormSetReflectX;
+    final VerifiedMethodCallSite rotationFormSetReflectY;
+    final VerifiedMethodCallSite artPathFormPositions;
+    final VerifiedMethodCallSite artPathPointId;
+    final VerifiedMethodCallSite artPathPointCurvePosition;
+    final VerifiedMethodCallSite artPathPointWidth;
+    final VerifiedMethodCallSite artPathPointOpacity;
+    final VerifiedMethodCallSite artPathPointColor;
+    final VerifiedMethodCallSite artPathPointCorner;
+    final VerifiedMethodCallSite artPathPointSetWidth;
+    final VerifiedMethodCallSite artPathPointSetOpacity;
+    final VerifiedMethodCallSite artPathPointSetCorner;
+    final VerifiedMethodCallSite splineCurvePointPoint;
+    final VerifiedMethodCallSite splineCurvePointSetPoint;
+    final VerifiedMethodCallSite vectorX;
+    final VerifiedMethodCallSite vectorY;
+    final VerifiedMethodCallSite floatColorRed;
+    final VerifiedMethodCallSite floatColorGreen;
+    final VerifiedMethodCallSite floatColorBlue;
+    final VerifiedMethodCallSite floatColorAlpha;
+    final VerifiedMethodCallSite floatColorSetRed;
+    final VerifiedMethodCallSite floatColorSetGreen;
+    final VerifiedMethodCallSite floatColorSetBlue;
+    final VerifiedMethodCallSite floatColorSetAlpha;
 
     private EditorTimelineCallSites(final VerifiedCallSiteBundle bundle) {
         this.bundle = bundle;
@@ -571,6 +620,55 @@ final class EditorTimelineCallSites implements AutoCloseable {
         this.attrOptionKeyFadeOutMsec = bundle.bindStaticFieldOptional("cubism.editor-model.attr.option-key-fade-out-msec");
         this.resourceManagerClass = bundle.bindClassOptional("cubism.editor-model.resource-manager.class");
         this.resourceGroupClass = bundle.bindClassOptional("cubism.editor-model.resource-group.class");
+        this.drawableFormClass = bundle.bindClassOptional("cubism.editor-model.drawable-form.class");
+        this.deformerFormClass = bundle.bindClassOptional("cubism.editor-model.deformer-form.class");
+        this.rotationFormClass = bundle.bindClassOptional("cubism.editor-model.rotation-form.class");
+        this.artPathFormClass = bundle.bindClassOptional("cubism.editor-model.art-path-form.class");
+        this.artPathPointClass = bundle.bindClassOptional("cubism.editor-model.art-path-point.class");
+        this.drawableFormDrawOrder = bundle.bindOptional("cubism.editor-model.drawable-form.draw-order");
+        this.drawableFormSetDrawOrder = bundle.bindOptional("cubism.editor-model.drawable-form.set-draw-order");
+        this.drawableFormOpacity = bundle.bindOptional("cubism.editor-model.drawable-form.opacity");
+        this.drawableFormSetOpacity = bundle.bindOptional("cubism.editor-model.drawable-form.set-opacity");
+        this.drawableFormMultiplyColor = bundle.bindOptional("cubism.editor-model.drawable-form.multiply-color");
+        this.drawableFormScreenColor = bundle.bindOptional("cubism.editor-model.drawable-form.screen-color");
+        this.deformerFormOpacity = bundle.bindOptional("cubism.editor-model.deformer-form.opacity");
+        this.deformerFormSetOpacity = bundle.bindOptional("cubism.editor-model.deformer-form.set-opacity");
+        this.deformerFormMultiplyColor = bundle.bindOptional("cubism.editor-model.deformer-form.multiply-color");
+        this.deformerFormScreenColor = bundle.bindOptional("cubism.editor-model.deformer-form.screen-color");
+        this.rotationFormAngle = bundle.bindOptional("cubism.editor-model.rotation-form.angle");
+        this.rotationFormOriginX = bundle.bindOptional("cubism.editor-model.rotation-form.origin-x");
+        this.rotationFormOriginY = bundle.bindOptional("cubism.editor-model.rotation-form.origin-y");
+        this.rotationFormScale = bundle.bindOptional("cubism.editor-model.rotation-form.scale");
+        this.rotationFormReflectX = bundle.bindOptional("cubism.editor-model.rotation-form.reflect-x");
+        this.rotationFormReflectY = bundle.bindOptional("cubism.editor-model.rotation-form.reflect-y");
+        this.rotationFormSetAngle = bundle.bindOptional("cubism.editor-model.rotation-form.set-angle");
+        this.rotationFormSetOriginX = bundle.bindOptional("cubism.editor-model.rotation-form.set-origin-x");
+        this.rotationFormSetOriginY = bundle.bindOptional("cubism.editor-model.rotation-form.set-origin-y");
+        this.rotationFormSetScale = bundle.bindOptional("cubism.editor-model.rotation-form.set-scale");
+        this.rotationFormSetReflectX = bundle.bindOptional("cubism.editor-model.rotation-form.set-reflect-x");
+        this.rotationFormSetReflectY = bundle.bindOptional("cubism.editor-model.rotation-form.set-reflect-y");
+        this.artPathFormPositions = bundle.bindOptional("cubism.editor-model.art-path-form.positions");
+        this.artPathPointId = bundle.bindOptional("cubism.editor-model.art-path-point.id");
+        this.artPathPointCurvePosition = bundle.bindOptional("cubism.editor-model.art-path-point.curve-position");
+        this.artPathPointWidth = bundle.bindOptional("cubism.editor-model.art-path-point.width");
+        this.artPathPointOpacity = bundle.bindOptional("cubism.editor-model.art-path-point.opacity");
+        this.artPathPointColor = bundle.bindOptional("cubism.editor-model.art-path-point.color");
+        this.artPathPointCorner = bundle.bindOptional("cubism.editor-model.art-path-point.corner");
+        this.artPathPointSetWidth = bundle.bindOptional("cubism.editor-model.art-path-point.set-width");
+        this.artPathPointSetOpacity = bundle.bindOptional("cubism.editor-model.art-path-point.set-opacity");
+        this.artPathPointSetCorner = bundle.bindOptional("cubism.editor-model.art-path-point.set-corner");
+        this.splineCurvePointPoint = bundle.bindOptional("cubism.editor-model.spline-curve-point.point");
+        this.splineCurvePointSetPoint = bundle.bindOptional("cubism.editor-model.spline-curve-point.set-point");
+        this.vectorX = bundle.bindOptional("cubism.editor-model.vector.x");
+        this.vectorY = bundle.bindOptional("cubism.editor-model.vector.y");
+        this.floatColorRed = bundle.bindOptional("cubism.editor-model.float-color.red");
+        this.floatColorGreen = bundle.bindOptional("cubism.editor-model.float-color.green");
+        this.floatColorBlue = bundle.bindOptional("cubism.editor-model.float-color.blue");
+        this.floatColorAlpha = bundle.bindOptional("cubism.editor-model.float-color.alpha");
+        this.floatColorSetRed = bundle.bindOptional("cubism.editor-model.float-color.set-red");
+        this.floatColorSetGreen = bundle.bindOptional("cubism.editor-model.float-color.set-green");
+        this.floatColorSetBlue = bundle.bindOptional("cubism.editor-model.float-color.set-blue");
+        this.floatColorSetAlpha = bundle.bindOptional("cubism.editor-model.float-color.set-alpha");
     }
 
     static EditorTimelineCallSites bind(final VerifiedMemberResolver resolver) {
@@ -1714,10 +1812,211 @@ final class EditorTimelineCallSites implements AutoCloseable {
         return require(resourceGroupClass, "cubism.editor-model.resource-group.class");
     }
 
+    VerifiedClassCheck drawableFormClass() {
+        return require(drawableFormClass, "cubism.editor-model.drawable-form.class");
+    }
+
+    VerifiedClassCheck deformerFormClass() {
+        return require(deformerFormClass, "cubism.editor-model.deformer-form.class");
+    }
+
+    VerifiedClassCheck rotationFormClass() {
+        return require(rotationFormClass, "cubism.editor-model.rotation-form.class");
+    }
+
+    VerifiedClassCheck artPathFormClass() {
+        return require(artPathFormClass, "cubism.editor-model.art-path-form.class");
+    }
+
+    VerifiedClassCheck artPathPointClass() {
+        return require(artPathPointClass, "cubism.editor-model.art-path-point.class");
+    }
+
+    VerifiedMethodCallSite drawableFormDrawOrder() {
+        return require(drawableFormDrawOrder, "cubism.editor-model.drawable-form.draw-order");
+    }
+
+    VerifiedMethodCallSite drawableFormSetDrawOrder() {
+        return require(drawableFormSetDrawOrder, "cubism.editor-model.drawable-form.set-draw-order");
+    }
+
+    VerifiedMethodCallSite drawableFormOpacity() {
+        return require(drawableFormOpacity, "cubism.editor-model.drawable-form.opacity");
+    }
+
+    VerifiedMethodCallSite drawableFormSetOpacity() {
+        return require(drawableFormSetOpacity, "cubism.editor-model.drawable-form.set-opacity");
+    }
+
+    VerifiedMethodCallSite drawableFormMultiplyColor() {
+        return require(drawableFormMultiplyColor, "cubism.editor-model.drawable-form.multiply-color");
+    }
+
+    VerifiedMethodCallSite drawableFormScreenColor() {
+        return require(drawableFormScreenColor, "cubism.editor-model.drawable-form.screen-color");
+    }
+
+    VerifiedMethodCallSite deformerFormOpacity() {
+        return require(deformerFormOpacity, "cubism.editor-model.deformer-form.opacity");
+    }
+
+    VerifiedMethodCallSite deformerFormSetOpacity() {
+        return require(deformerFormSetOpacity, "cubism.editor-model.deformer-form.set-opacity");
+    }
+
+    VerifiedMethodCallSite deformerFormMultiplyColor() {
+        return require(deformerFormMultiplyColor, "cubism.editor-model.deformer-form.multiply-color");
+    }
+
+    VerifiedMethodCallSite deformerFormScreenColor() {
+        return require(deformerFormScreenColor, "cubism.editor-model.deformer-form.screen-color");
+    }
+
+    VerifiedMethodCallSite rotationFormAngle() {
+        return require(rotationFormAngle, "cubism.editor-model.rotation-form.angle");
+    }
+
+    VerifiedMethodCallSite rotationFormOriginX() {
+        return require(rotationFormOriginX, "cubism.editor-model.rotation-form.origin-x");
+    }
+
+    VerifiedMethodCallSite rotationFormOriginY() {
+        return require(rotationFormOriginY, "cubism.editor-model.rotation-form.origin-y");
+    }
+
+    VerifiedMethodCallSite rotationFormScale() {
+        return require(rotationFormScale, "cubism.editor-model.rotation-form.scale");
+    }
+
+    VerifiedMethodCallSite rotationFormReflectX() {
+        return require(rotationFormReflectX, "cubism.editor-model.rotation-form.reflect-x");
+    }
+
+    VerifiedMethodCallSite rotationFormReflectY() {
+        return require(rotationFormReflectY, "cubism.editor-model.rotation-form.reflect-y");
+    }
+
+    VerifiedMethodCallSite rotationFormSetAngle() {
+        return require(rotationFormSetAngle, "cubism.editor-model.rotation-form.set-angle");
+    }
+
+    VerifiedMethodCallSite rotationFormSetOriginX() {
+        return require(rotationFormSetOriginX, "cubism.editor-model.rotation-form.set-origin-x");
+    }
+
+    VerifiedMethodCallSite rotationFormSetOriginY() {
+        return require(rotationFormSetOriginY, "cubism.editor-model.rotation-form.set-origin-y");
+    }
+
+    VerifiedMethodCallSite rotationFormSetScale() {
+        return require(rotationFormSetScale, "cubism.editor-model.rotation-form.set-scale");
+    }
+
+    VerifiedMethodCallSite rotationFormSetReflectX() {
+        return require(rotationFormSetReflectX, "cubism.editor-model.rotation-form.set-reflect-x");
+    }
+
+    VerifiedMethodCallSite rotationFormSetReflectY() {
+        return require(rotationFormSetReflectY, "cubism.editor-model.rotation-form.set-reflect-y");
+    }
+
+    VerifiedMethodCallSite artPathFormPositions() {
+        return require(artPathFormPositions, "cubism.editor-model.art-path-form.positions");
+    }
+
+    VerifiedMethodCallSite artPathPointId() {
+        return require(artPathPointId, "cubism.editor-model.art-path-point.id");
+    }
+
+    VerifiedMethodCallSite artPathPointCurvePosition() {
+        return require(artPathPointCurvePosition, "cubism.editor-model.art-path-point.curve-position");
+    }
+
+    VerifiedMethodCallSite artPathPointWidth() {
+        return require(artPathPointWidth, "cubism.editor-model.art-path-point.width");
+    }
+
+    VerifiedMethodCallSite artPathPointOpacity() {
+        return require(artPathPointOpacity, "cubism.editor-model.art-path-point.opacity");
+    }
+
+    VerifiedMethodCallSite artPathPointColor() {
+        return require(artPathPointColor, "cubism.editor-model.art-path-point.color");
+    }
+
+    VerifiedMethodCallSite artPathPointCorner() {
+        return require(artPathPointCorner, "cubism.editor-model.art-path-point.corner");
+    }
+
+    VerifiedMethodCallSite artPathPointSetWidth() {
+        return require(artPathPointSetWidth, "cubism.editor-model.art-path-point.set-width");
+    }
+
+    VerifiedMethodCallSite artPathPointSetOpacity() {
+        return require(artPathPointSetOpacity, "cubism.editor-model.art-path-point.set-opacity");
+    }
+
+    VerifiedMethodCallSite artPathPointSetCorner() {
+        return require(artPathPointSetCorner, "cubism.editor-model.art-path-point.set-corner");
+    }
+
+    VerifiedMethodCallSite splineCurvePointPoint() {
+        return require(splineCurvePointPoint, "cubism.editor-model.spline-curve-point.point");
+    }
+
+    VerifiedMethodCallSite splineCurvePointSetPoint() {
+        return require(splineCurvePointSetPoint, "cubism.editor-model.spline-curve-point.set-point");
+    }
+
+    VerifiedMethodCallSite vectorX() {
+        return require(vectorX, "cubism.editor-model.vector.x");
+    }
+
+    VerifiedMethodCallSite vectorY() {
+        return require(vectorY, "cubism.editor-model.vector.y");
+    }
+
+    VerifiedMethodCallSite floatColorRed() {
+        return require(floatColorRed, "cubism.editor-model.float-color.red");
+    }
+
+    VerifiedMethodCallSite floatColorGreen() {
+        return require(floatColorGreen, "cubism.editor-model.float-color.green");
+    }
+
+    VerifiedMethodCallSite floatColorBlue() {
+        return require(floatColorBlue, "cubism.editor-model.float-color.blue");
+    }
+
+    VerifiedMethodCallSite floatColorAlpha() {
+        return require(floatColorAlpha, "cubism.editor-model.float-color.alpha");
+    }
+
+    VerifiedMethodCallSite floatColorSetRed() {
+        return require(floatColorSetRed, "cubism.editor-model.float-color.set-red");
+    }
+
+    VerifiedMethodCallSite floatColorSetGreen() {
+        return require(floatColorSetGreen, "cubism.editor-model.float-color.set-green");
+    }
+
+    VerifiedMethodCallSite floatColorSetBlue() {
+        return require(floatColorSetBlue, "cubism.editor-model.float-color.set-blue");
+    }
+
+    VerifiedMethodCallSite floatColorSetAlpha() {
+        return require(floatColorSetAlpha, "cubism.editor-model.float-color.set-alpha");
+    }
+
     VerifiedClassCheck classCheck(final String alias) {
         return switch (alias) {
             case "cubism.editor-model.resource-manager.class" -> resourceManagerClass();
             case "cubism.editor-model.resource-group.class" -> resourceGroupClass();
+            case "cubism.editor-model.art-path-point.class" -> artPathPointClass();
+            case "cubism.editor-model.drawable-form.class" -> drawableFormClass();
+            case "cubism.editor-model.deformer-form.class" -> deformerFormClass();
+            case "cubism.editor-model.rotation-form.class" -> rotationFormClass();
+            case "cubism.editor-model.art-path-form.class" -> artPathFormClass();
             case "cubism.editor-model.animation-file-content.class" -> animationFileContentClass();
             case "cubism.editor-model.animation-template-data.class" -> animationTemplateDataClass();
             case "cubism.editor-model.attr.class" -> attrClass();
