@@ -8,6 +8,7 @@ import dev.turboism.adapter.cubism.editor.host.EditorModelGuard;
 import dev.turboism.adapter.cubism.editor.object.*;
 import dev.turboism.adapter.cubism.editor.physics.NativePhysicsBridge;
 import dev.turboism.adapter.cubism.editor.physics.PhysicsAuthoringRuntime;
+import dev.turboism.adapter.cubism.editor.timeline.AnimationResourceLifecycleEvents;
 import dev.turboism.adapter.cubism.editor.timeline.EditorAnimationTimelineAccess;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import dev.turboism.mapping.verification.selector.EditorAnimationReadSelectorContract;
@@ -83,6 +84,10 @@ final class EditorDocumentReadAccess extends EditorDocumentReadSupport {
     void bindPhysicsSettingsLifecycleEvents(
             final dev.turboism.adapter.cubism.editor.physics.PhysicsSettingsLifecycleEvents events) {
         this.physicsSettingsLifecycleEvents = Objects.requireNonNull(events, "events");
+    }
+
+    void bindAnimationResourceLifecycleEvents(final AnimationResourceLifecycleEvents events) {
+        this.animationResourceLifecycleEvents = Objects.requireNonNull(events, "events");
     }
 
     PhysicsSettings physicsSettings(final String identity, final Object source, final Object model) {
@@ -538,7 +543,8 @@ final class EditorDocumentReadAccess extends EditorDocumentReadSupport {
                 EditorAnimationTimelineReadSelectorContract.CAPABILITY_ID,
                 EditorAnimationTimelineReadSelectorContract.REQUIRED_ALIASES);
         final EditorAnimationTimelineAccess timelineAccess = timelineAuthorized
-                ? new EditorAnimationTimelineAccess(resolver, modelGuard, identity, model, authoringCoordinator)
+                ? new EditorAnimationTimelineAccess(
+                        resolver, modelGuard, identity, model, authoringCoordinator, animationResourceLifecycleEvents)
                 : null;
         final List<AnimationDocument> documents = new ArrayList<>();
         for (Object content :

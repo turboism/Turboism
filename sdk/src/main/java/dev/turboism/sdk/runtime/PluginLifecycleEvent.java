@@ -92,8 +92,10 @@ public record PluginLifecycleEvent(String pluginId, long generation, Phase phase
     }
 
     /**
-     * Sealed event family covering the asynchronous {@link Before}, {@link On}, and {@link After}
-     * phase observations for a plugin lifecycle transition.
+     * Sealed event family covering the synchronous {@link Before} observation
+     * ({@link TurboismEvent.DeliveryMode#SYNCHRONOUS_OBSERVATION}; non-cancellable and must not
+     * block the host thread) and the asynchronous {@link On} and {@link After} phase observations
+     * ({@link TurboismEvent.DeliveryMode#ASYNC}) for a plugin lifecycle transition.
      */
     public sealed interface Family extends TurboismEvent permits Before, On, After {}
 

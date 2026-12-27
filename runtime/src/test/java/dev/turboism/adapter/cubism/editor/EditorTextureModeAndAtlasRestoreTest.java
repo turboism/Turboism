@@ -12,10 +12,13 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import dev.turboism.adapter.cubism.editor.texture.EditorTextureAccess;
 import dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringTransactionCoordinator;
 import dev.turboism.adapter.cubism.editor.transaction.EditorRefreshRequirement;
+import dev.turboism.adapter.cubism.textureatlas.TextureAtlasLifecycleEvents;
+import dev.turboism.core.event.RuntimeEventBroker;
 import dev.turboism.mapping.verification.StaticSelector;
 import dev.turboism.mapping.verification.TestVerifiedResolvers;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import dev.turboism.mapping.verification.selector.EditorTextureSelectorContract;
+import dev.turboism.sdk.cubism.event.TextureAtlasLifecycleEvent;
 import dev.turboism.sdk.cubism.history.HistorySnapshot;
 import dev.turboism.sdk.cubism.id.ArtMeshId;
 import dev.turboism.sdk.cubism.id.RawImageId;
@@ -26,6 +29,8 @@ import java.util.List;
 import java.util.NoSuchElementException;
 import java.util.Optional;
 import java.util.Set;
+import java.util.concurrent.atomic.AtomicBoolean;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
@@ -258,6 +263,116 @@ class EditorTextureModeAndAtlasRestoreTest {
                 () -> textures.generateRawImagesFromTextureAtlas(List.of(new ArtMeshId("ArtMeshA"))));
         assertEquals(1, fixture.manager.handler.generateCalls);
         assertTrue(fixture.editMode.edits.isEmpty());
+    }
+
+    @Test
+    void textureInputModePreviewRatioAndAtlasRestoreEmitFourPhaseLifecycleAndHonorVeto() {
+        final Fixture fixture = new Fixture();
+        Host.document = fixture.document;
+        final RuntimeEventBroker broker = RuntimeEventBroker.synchronousOnly();
+        final TextureAtlasLifecycleEvents lifecycleEvents = new TextureAtlasLifecycleEvents();
+        lifecycleEvents.attachEventBroker(broker);
+        final RuntimeEventBroker.Owner owner = broker.admit("texture.lifecycle.test");
+        final AtomicBoolean shouldVeto = new AtomicBoolean(false);
+        final List<String> phases = new ArrayList<>();
+        broker.subscribe(owner.key(), TextureAtlasLifecycleEvent.BeforeVeto.class, event -> {
+            phases.add("BeforeVeto:" + event.operation());
+            if (shouldVeto.get()) {
+                event.cancel("blocked by policy");
+            }
+        });
+        broker.subscribe(
+                owner.key(),
+                TextureAtlasLifecycleEvent.Before.class,
+                event -> phases.add("Before:" + event.operation()));
+        broker.subscribe(
+                owner.key(), TextureAtlasLifecycleEvent.On.class, event -> phases.add("On:" + event.operation()));
+        broker.subscribe(
+                owner.key(),
+                TextureAtlasLifecycleEvent.After.class,
+                event -> phases.add("After:" + event.operation() + ":" + event.succeeded()));
+        owner.activate();
+
+        final EditorTextureAccess textureAccess = access("5.3.05");
+        textureAccess.bindTextureAtlasLifecycleEvents(lifecycleEvents);
+        final ModelTextures textures = textureAccess.textures("session-a", fixture.source, fixture.model);
+
+        // 1. Admitted SET_TEXTURE_INPUT_MODE
+        textures.setTextureInputMode(ModelTextures.TextureInputMode.TEXTURE_ATLAS);
+        assertEquals(
+                List.of(
+                        "BeforeVeto:SET_TEXTURE_INPUT_MODE",
+                        "Before:SET_TEXTURE_INPUT_MODE",
+                        "On:SET_TEXTURE_INPUT_MODE",
+                        "After:SET_TEXTURE_INPUT_MODE:true"),
+                phases);
+
+        // 2. Admitted SET_PREVIEW_REDUCTION_RATIO
+        phases.clear();
+        textures.setPreviewReductionRatio(2);
+        assertEquals(
+                List.of(
+                        "BeforeVeto:SET_PREVIEW_REDUCTION_RATIO",
+                        "Before:SET_PREVIEW_REDUCTION_RATIO",
+                        "On:SET_PREVIEW_REDUCTION_RATIO",
+                        "After:SET_PREVIEW_REDUCTION_RATIO:true"),
+                phases);
+
+        // 3. Admitted GENERATE_RAW_IMAGES_FROM_ATLAS
+        phases.clear();
+        textures.generateRawImagesFromTextureAtlas(List.of(new ArtMeshId("ArtMeshA")));
+        assertEquals(
+                List.of(
+                        "BeforeVeto:GENERATE_RAW_IMAGES_FROM_ATLAS",
+                        "Before:GENERATE_RAW_IMAGES_FROM_ATLAS",
+                        "On:GENERATE_RAW_IMAGES_FROM_ATLAS",
+                        "After:GENERATE_RAW_IMAGES_FROM_ATLAS:true"),
+                phases);
+
+        // 4. Vetoed paths perform zero host mutations and emit no Before/On/After
+        shouldVeto.set(true);
+        final int editsBeforeVeto = fixture.editMode.edits.size();
+        final int generateCallsBeforeVeto = fixture.manager.handler.generateCalls;
+        final int toModelCallsBeforeVeto = fixture.manager.changeToModelImageCalls;
+
+        phases.clear();
+        final IllegalStateException modeVeto = assertThrows(
+                IllegalStateException.class,
+                () -> textures.setTextureInputMode(ModelTextures.TextureInputMode.MODEL_IMAGE));
+        assertTrue(modeVeto.getMessage().contains("blocked by policy"));
+        assertEquals(List.of("BeforeVeto:SET_TEXTURE_INPUT_MODE"), phases);
+        assertEquals(toModelCallsBeforeVeto, fixture.manager.changeToModelImageCalls);
+        assertEquals(Boolean.FALSE, fixture.manager.modelImageMode);
+
+        phases.clear();
+        final IllegalStateException ratioVeto =
+                assertThrows(IllegalStateException.class, () -> textures.setPreviewReductionRatio(4));
+        assertTrue(ratioVeto.getMessage().contains("blocked by policy"));
+        assertEquals(List.of("BeforeVeto:SET_PREVIEW_REDUCTION_RATIO"), phases);
+        assertEquals(2, fixture.manager.previewReductionRatio);
+
+        phases.clear();
+        final IllegalStateException restoreVeto = assertThrows(
+                IllegalStateException.class,
+                () -> textures.generateRawImagesFromTextureAtlas(List.of(new ArtMeshId("ArtMeshA"))));
+        assertTrue(restoreVeto.getMessage().contains("blocked by policy"));
+        assertEquals(List.of("BeforeVeto:GENERATE_RAW_IMAGES_FROM_ATLAS"), phases);
+        assertEquals(generateCallsBeforeVeto, fixture.manager.handler.generateCalls);
+        assertEquals(editsBeforeVeto, fixture.editMode.edits.size());
+
+        // 5. Host failure after admission emits BeforeVeto -> Before -> After(succeeded=false)
+        shouldVeto.set(false);
+        fixture.manager.handler.suppressCreation = true;
+        phases.clear();
+        assertThrows(
+                IllegalStateException.class,
+                () -> textures.generateRawImagesFromTextureAtlas(List.of(new ArtMeshId("ArtMeshA"))));
+        assertEquals(
+                List.of(
+                        "BeforeVeto:GENERATE_RAW_IMAGES_FROM_ATLAS",
+                        "Before:GENERATE_RAW_IMAGES_FROM_ATLAS",
+                        "After:GENERATE_RAW_IMAGES_FROM_ATLAS:false"),
+                phases);
     }
 
     private static EditorTextureAccess access(final String version) {

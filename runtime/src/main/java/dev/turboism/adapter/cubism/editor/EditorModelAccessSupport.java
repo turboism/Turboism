@@ -15,12 +15,14 @@ import dev.turboism.adapter.cubism.editor.parameter.EditorParameterBindingBatchA
 import dev.turboism.adapter.cubism.editor.parameter.EditorParameterCombinedAccess;
 import dev.turboism.adapter.cubism.editor.parameter.EditorParameterGroupsAccess;
 import dev.turboism.adapter.cubism.editor.parameter.EditorParameterStructureAccess;
+import dev.turboism.adapter.cubism.editor.parameter.ParameterStructureLifecycleEvents;
 import dev.turboism.adapter.cubism.editor.part.EditorPartOpacityAccess;
 import dev.turboism.adapter.cubism.editor.part.EditorPartStructureAccess;
 import dev.turboism.adapter.cubism.editor.physics.NativePhysicsBakeBridge;
 import dev.turboism.adapter.cubism.editor.physics.PhysicsAuthoringRuntime;
 import dev.turboism.adapter.cubism.editor.texture.EditorPsdSnapshotAccess;
 import dev.turboism.adapter.cubism.editor.texture.EditorTextureAccess;
+import dev.turboism.adapter.cubism.editor.timeline.AnimationResourceLifecycleEvents;
 import dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringTransactionCoordinator;
 import dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringWriter;
 import dev.turboism.adapter.cubism.editor.transaction.VerifiedEditorAuthoringTransactionHost;
@@ -102,6 +104,7 @@ abstract class EditorModelAccessSupport {
     volatile java.util.function.BiConsumer<String, String> physicsCommitPublisher = (subject, label) -> {};
     volatile dev.turboism.adapter.cubism.editor.physics.PhysicsBakeLifecycleEvents physicsBakeLifecycleEvents =
             new dev.turboism.adapter.cubism.editor.physics.PhysicsBakeLifecycleEvents();
+    volatile AnimationResourceLifecycleEvents animationResourceLifecycleEvents = new AnimationResourceLifecycleEvents();
 
     EditorDocumentReadAccess documentReadAccess;
     EditorModelInstanceAccess modelInstanceAccess;
@@ -109,6 +112,48 @@ abstract class EditorModelAccessSupport {
     EditorMocExportAccess mocExportAccess;
     EditorTextureAccess textureAccess;
     dev.turboism.adapter.cubism.core.CoreEvaluatedJoin evaluatedJoin;
+
+    /**
+     * Binds the session lifecycle event publisher for texture-atlas mode and restoration writes.
+     *
+     * @param events the lifecycle event publisher owned by the host session
+     */
+    public void bindTextureAtlasLifecycleEvents(
+            final dev.turboism.adapter.cubism.textureatlas.TextureAtlasLifecycleEvents events) {
+        this.textureAccess.bindTextureAtlasLifecycleEvents(events);
+    }
+
+    /**
+     * Binds the session lifecycle event publisher for animation model replacement and resource-tree
+     * operations.
+     *
+     * @param events the lifecycle event publisher owned by the host session
+     */
+    public void bindAnimationResourceLifecycleEvents(final AnimationResourceLifecycleEvents events) {
+        final AnimationResourceLifecycleEvents nonNull = Objects.requireNonNull(events, "events");
+        this.animationResourceLifecycleEvents = nonNull;
+        this.documentReadAccess.bindAnimationResourceLifecycleEvents(nonNull);
+    }
+
+    /**
+     * Returns the session lifecycle event publisher for animation model replacement and
+     * resource-tree operations.
+     *
+     * @return the lifecycle publisher (defaults to a no-op instance until bound to a session broker)
+     */
+    public AnimationResourceLifecycleEvents animationResourceLifecycleEvents() {
+        return animationResourceLifecycleEvents;
+    }
+
+    /**
+     * Binds the session lifecycle event publisher for parameter and parameter-group structure
+     * operations.
+     *
+     * @param events the lifecycle event publisher owned by the host session
+     */
+    public void bindParameterStructureLifecycleEvents(final ParameterStructureLifecycleEvents events) {
+        this.parameterStructureAccess.bindLifecycleEvents(events);
+    }
 
     final class EditorModel implements CubismModel {
         final String identity;

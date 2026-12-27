@@ -397,6 +397,7 @@ private val runtimeCubismSubPackageAllowedTargets: Map<String, Set<String>> =
                 "mesh",
                 "model",
                 "optimization",
+                "textureatlas",
                 "warp",
             ),
         "editor/artmesh" to setOf("editor/host", "editor/object", "editor/transaction"),

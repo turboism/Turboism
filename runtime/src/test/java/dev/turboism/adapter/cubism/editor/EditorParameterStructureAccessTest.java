@@ -12,12 +12,15 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import dev.turboism.adapter.cubism.editor.host.EditorHostThread;
 import dev.turboism.adapter.cubism.editor.object.CoordinatorAuthoringWriter;
 import dev.turboism.adapter.cubism.editor.parameter.EditorParameterStructureAccess;
+import dev.turboism.adapter.cubism.editor.parameter.ParameterStructureLifecycleEvents;
 import dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringTransactionCoordinator;
 import dev.turboism.adapter.cubism.editor.transaction.EditorRefreshRequirement;
+import dev.turboism.core.event.RuntimeEventBroker;
 import dev.turboism.mapping.verification.StaticSelector;
 import dev.turboism.mapping.verification.TestVerifiedResolvers;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import dev.turboism.mapping.verification.selector.EditorParameterStructureSelectorContract;
+import dev.turboism.sdk.cubism.event.ParameterStructureLifecycleEvent;
 import dev.turboism.sdk.cubism.history.HistoryEntry;
 import dev.turboism.sdk.cubism.history.HistorySnapshot;
 import dev.turboism.sdk.cubism.id.ParameterGroupId;
@@ -30,6 +33,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
+import java.util.concurrent.atomic.AtomicBoolean;
 import org.junit.jupiter.api.Test;
 
 class EditorParameterStructureAccessTest {
@@ -592,6 +596,252 @@ class EditorParameterStructureAccessTest {
             assertEquals(List.of(scoped.fixture.p1), scoped.fixture.root.children);
             assertEquals(List.of(scoped.fixture.p1), scoped.fixture.source.sourceSet.all);
             assertEquals(0, scoped.roots.size());
+            return null;
+        });
+    }
+
+    @Test
+    void parameterAndGroupStructureWritesEmitFourPhaseLifecycleAndHonorVeto() {
+        final Fixture fixture = new Fixture();
+        Host.document = fixture.document;
+        final RuntimeEventBroker broker = RuntimeEventBroker.synchronousOnly();
+        final ParameterStructureLifecycleEvents lifecycleEvents = new ParameterStructureLifecycleEvents();
+        lifecycleEvents.attachEventBroker(broker);
+        final RuntimeEventBroker.Owner owner = broker.admit("param.structure.lifecycle.test");
+        final AtomicBoolean shouldVeto = new AtomicBoolean(false);
+        final List<String> phases = new ArrayList<>();
+        broker.subscribe(owner.key(), ParameterStructureLifecycleEvent.BeforeVeto.class, event -> {
+            phases.add("BeforeVeto:" + event.operation() + ":"
+                    + event.parameterIds().stream().map(ParameterId::value).toList() + ":"
+                    + event.groupId().map(ParameterGroupId::value).orElse("") + ":"
+                    + event.groupName().orElse(""));
+            if (shouldVeto.get()) {
+                event.cancel("blocked by policy");
+            }
+        });
+        final List<List<String>> onParameterIds = new ArrayList<>();
+        final List<List<String>> afterParameterIds = new ArrayList<>();
+        broker.subscribe(
+                owner.key(),
+                ParameterStructureLifecycleEvent.Before.class,
+                event -> phases.add("Before:" + event.operation()));
+        broker.subscribe(owner.key(), ParameterStructureLifecycleEvent.On.class, event -> {
+            phases.add("On:" + event.operation());
+            onParameterIds.add(
+                    event.parameterIds().stream().map(ParameterId::value).toList());
+        });
+        broker.subscribe(owner.key(), ParameterStructureLifecycleEvent.After.class, event -> {
+            phases.add("After:" + event.operation() + ":" + event.succeeded());
+            afterParameterIds.add(
+                    event.parameterIds().stream().map(ParameterId::value).toList());
+        });
+        owner.activate();
+
+        final EditorBackedCubismModelAccess access = new EditorBackedCubismModelAccess(resolver(true), "session-a");
+        access.bindParameterStructureLifecycleEvents(lifecycleEvents);
+        final var model = access.active();
+
+        // 1. CREATE_PARAMETER
+        model.parameters().create(definition("NewParam"));
+        assertEquals(
+                List.of(
+                        "BeforeVeto:CREATE_PARAMETER:[NewParam]::",
+                        "Before:CREATE_PARAMETER",
+                        "On:CREATE_PARAMETER",
+                        "After:CREATE_PARAMETER:true"),
+                phases);
+
+        // 2. CREATE_PARAMETERS_BATCH
+        phases.clear();
+        model.parameters().createMany(List.of(definition("BatchA"), definition("BatchB")));
+        assertEquals(
+                List.of(
+                        "BeforeVeto:CREATE_PARAMETERS_BATCH:[BatchA, BatchB]::",
+                        "Before:CREATE_PARAMETERS_BATCH",
+                        "On:CREATE_PARAMETERS_BATCH",
+                        "After:CREATE_PARAMETERS_BATCH:true"),
+                phases);
+
+        // 3. COPY_PARAMETER (BeforeVeto/Before carry [sourceId]; On/After carry [sourceId, copiedId])
+        phases.clear();
+        onParameterIds.clear();
+        afterParameterIds.clear();
+        final var copied = model.parameters().copy(new ParameterId("NewParam"));
+        assertEquals(
+                List.of(
+                        "BeforeVeto:COPY_PARAMETER:[NewParam]::",
+                        "Before:COPY_PARAMETER",
+                        "On:COPY_PARAMETER",
+                        "After:COPY_PARAMETER:true"),
+                phases);
+        assertEquals(List.of(List.of("NewParam", copied.id().value())), onParameterIds);
+        assertEquals(List.of(List.of("NewParam", copied.id().value())), afterParameterIds);
+
+        // 4. CREATE_GROUP (via EditorParameterGroupsAccess)
+        phases.clear();
+        final var group = model.parameterGroups().addGroup("GroupA");
+        assertEquals(
+                List.of(
+                        "BeforeVeto:CREATE_GROUP:[]::GroupA",
+                        "Before:CREATE_GROUP",
+                        "On:CREATE_GROUP",
+                        "After:CREATE_GROUP:true"),
+                phases);
+
+        // 5. RENAME_GROUP
+        phases.clear();
+        group.rename("GroupB");
+        assertEquals(
+                List.of(
+                        "BeforeVeto:RENAME_GROUP:[]:" + group.id().value() + ":GroupB",
+                        "Before:RENAME_GROUP",
+                        "On:RENAME_GROUP",
+                        "After:RENAME_GROUP:true"),
+                phases);
+
+        // 6. MOVE_PARAMETER
+        phases.clear();
+        model.parameterGroups().moveParameter(new ParameterId("NewParam"), group.id());
+        assertEquals(
+                List.of(
+                        "BeforeVeto:MOVE_PARAMETER:[NewParam]:" + group.id().value() + ":",
+                        "Before:MOVE_PARAMETER",
+                        "On:MOVE_PARAMETER",
+                        "After:MOVE_PARAMETER:true"),
+                phases);
+
+        // 7. REMOVE_GROUP
+        phases.clear();
+        final ParameterGroupId groupId = group.id();
+        model.parameterGroups().removeGroup(groupId);
+        assertEquals(
+                List.of(
+                        "BeforeVeto:REMOVE_GROUP:[]:" + groupId.value() + ":",
+                        "Before:REMOVE_GROUP",
+                        "On:REMOVE_GROUP",
+                        "After:REMOVE_GROUP:true"),
+                phases);
+
+        // 8. REMOVE_PARAMETER
+        phases.clear();
+        model.parameters().remove(copied.id());
+        assertEquals(
+                List.of(
+                        "BeforeVeto:REMOVE_PARAMETER:[" + copied.id().value() + "]::",
+                        "Before:REMOVE_PARAMETER",
+                        "On:REMOVE_PARAMETER",
+                        "After:REMOVE_PARAMETER:true"),
+                phases);
+
+        // 9. REMOVE_PARAMETERS_BATCH
+        phases.clear();
+        model.parameters().removeMany(List.of(new ParameterId("BatchA"), new ParameterId("BatchB")));
+        assertEquals(
+                List.of(
+                        "BeforeVeto:REMOVE_PARAMETERS_BATCH:[BatchA, BatchB]::",
+                        "Before:REMOVE_PARAMETERS_BATCH",
+                        "On:REMOVE_PARAMETERS_BATCH",
+                        "After:REMOVE_PARAMETERS_BATCH:true"),
+                phases);
+
+        // 10. Veto blocks all operations cleanly with zero new Undo entries and no Before/On/After
+        final var tempGroup = model.parameterGroups().addGroup("TempGroup");
+        final int editsBeforeVeto = fixture.editMode.edits.size();
+        shouldVeto.set(true);
+
+        phases.clear();
+        final IllegalStateException createVeto = assertThrows(
+                IllegalStateException.class, () -> model.parameters().create(definition("Blocked")));
+        assertTrue(createVeto.getMessage().contains("blocked by policy"));
+        assertEquals(List.of("BeforeVeto:CREATE_PARAMETER:[Blocked]::"), phases);
+
+        phases.clear();
+        assertThrows(IllegalStateException.class, () -> model.parameters().createMany(List.of(definition("BlockedA"))));
+        assertEquals(List.of("BeforeVeto:CREATE_PARAMETERS_BATCH:[BlockedA]::"), phases);
+
+        phases.clear();
+        assertThrows(IllegalStateException.class, () -> model.parameters().copy(new ParameterId("P1")));
+        assertEquals(List.of("BeforeVeto:COPY_PARAMETER:[P1]::"), phases);
+
+        phases.clear();
+        assertThrows(IllegalStateException.class, () -> model.parameters().remove(new ParameterId("P1")));
+        assertEquals(List.of("BeforeVeto:REMOVE_PARAMETER:[P1]::"), phases);
+
+        phases.clear();
+        assertThrows(IllegalStateException.class, () -> model.parameters().removeMany(List.of(new ParameterId("P1"))));
+        assertEquals(List.of("BeforeVeto:REMOVE_PARAMETERS_BATCH:[P1]::"), phases);
+
+        phases.clear();
+        assertThrows(IllegalStateException.class, () -> model.parameterGroups().addGroup("BlockedGroup"));
+        assertEquals(List.of("BeforeVeto:CREATE_GROUP:[]::BlockedGroup"), phases);
+
+        phases.clear();
+        assertThrows(IllegalStateException.class, () -> tempGroup.rename("BlockedRename"));
+        assertEquals(List.of("BeforeVeto:RENAME_GROUP:[]:" + tempGroup.id().value() + ":BlockedRename"), phases);
+
+        phases.clear();
+        assertThrows(
+                IllegalStateException.class,
+                () -> model.parameterGroups().moveParameter(new ParameterId("P1"), tempGroup.id()));
+        assertEquals(List.of("BeforeVeto:MOVE_PARAMETER:[P1]:" + tempGroup.id().value() + ":"), phases);
+
+        phases.clear();
+        assertThrows(IllegalStateException.class, () -> model.parameterGroups().removeGroup(tempGroup.id()));
+        assertEquals(List.of("BeforeVeto:REMOVE_GROUP:[]:" + tempGroup.id().value() + ":"), phases);
+
+        assertEquals(editsBeforeVeto, fixture.editMode.edits.size());
+
+        // 11. Inside an ambient authoring transaction: admitted emits 4 phases, vetoed rolls back with zero edits
+        EditorHostThread.dispatch("parameter transaction lifecycle test", () -> {
+            final var scoped = new ParameterScopedFixture();
+            scoped.access.bindLifecycleEvents(lifecycleEvents);
+
+            shouldVeto.set(false);
+            phases.clear();
+            final var committed =
+                    scoped.coordinator.execute(scoped.binding, AuthoringTransactionOptions.of("tx create"), () -> {
+                        scoped.create("TxParam");
+                        return null;
+                    });
+            assertEquals(AuthoringTransactionOutcome.COMMITTED, committed.outcome());
+            assertEquals(
+                    List.of(
+                            "BeforeVeto:CREATE_PARAMETER:[TxParam]::",
+                            "Before:CREATE_PARAMETER",
+                            "On:CREATE_PARAMETER",
+                            "After:CREATE_PARAMETER:true"),
+                    phases);
+
+            shouldVeto.set(true);
+            phases.clear();
+            final int beginsBefore = scoped.fixture.editMode.beginCount;
+            final var rolledBack =
+                    scoped.coordinator.execute(scoped.binding, AuthoringTransactionOptions.of("tx vetoed"), () -> {
+                        scoped.create("TxBlocked");
+                        return null;
+                    });
+            assertEquals(AuthoringTransactionOutcome.ROLLED_BACK, rolledBack.outcome());
+            assertEquals(List.of("BeforeVeto:CREATE_PARAMETER:[TxBlocked]::"), phases);
+            assertEquals(beginsBefore, scoped.fixture.editMode.beginCount);
+
+            // 12. Inner contribution emits On/After(true) when it joins the ambient transaction,
+            // even if the outer transaction later throws and rolls back the parameter state.
+            shouldVeto.set(false);
+            phases.clear();
+            final var outerRollback =
+                    scoped.coordinator.execute(scoped.binding, AuthoringTransactionOptions.of("tx outer fail"), () -> {
+                        scoped.create("TxRolledBackParam");
+                        throw new IllegalStateException("outer transaction failed after inner create");
+                    });
+            assertEquals(AuthoringTransactionOutcome.ROLLED_BACK, outerRollback.outcome());
+            assertEquals(
+                    List.of(
+                            "BeforeVeto:CREATE_PARAMETER:[TxRolledBackParam]::",
+                            "Before:CREATE_PARAMETER",
+                            "On:CREATE_PARAMETER",
+                            "After:CREATE_PARAMETER:true"),
+                    phases);
+            assertEquals(List.of("P1", "TxParam"), scoped.ids());
             return null;
         });
     }

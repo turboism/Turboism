@@ -1,15 +1,17 @@
 #!/usr/bin/env python3
-"""Select Gradle subproject `:test` tasks and root verification gates affected by PR changes.
+"""Select Gradle subproject `:test`, plugin `:javadoc`, and root verification gates affected by PR changes.
 
 Reads subproject includes and `projectDir` overrides from `settings.gradle.kts`,
 parses subproject build scripts and `buildSrc` convention plugins for inter-module
 dependencies and external `java.srcDir(...)` source trees, expands directly
-affected subprojects to their transitive reverse dependents, and maps non-module
+affected subprojects to their transitive reverse dependents, appends `<project>:javadoc`
+for every directly or transitively affected `:plugins:*` subproject, and maps non-module
 and cross-module contract paths to their corresponding `checkCompletedCommit`
 root verification gates via `ROOT_GATE_RULES`.
 
 Falls back (fail-closed) to all subproject `:test` tasks (equivalent to
-`@all-module-tests`) plus all managed root verification gates when shared build
+`@all-module-tests`), all plugin `:javadoc` tasks (equivalent to `@all-plugin-javadoc`),
+plus all managed root verification gates when shared build
 configuration, `sdk/**`, `core/**`, `plugins/build.gradle.kts`, or an unmapped
 `plugins/shared/**` path changes, or when the base diff cannot be computed.
 
@@ -383,14 +385,29 @@ def all_module_test_tasks(dir_to_project: dict[str, str]) -> list[str]:
     return sorted(f"{project}:test" for project in dir_to_project.values())
 
 
+def all_plugin_javadoc_tasks(dir_to_project: dict[str, str]) -> list[str]:
+    """Return sorted `:javadoc` tasks for every plugin subproject (matching `@all-plugin-javadoc`)."""
+    return sorted(
+        f"{project}:javadoc"
+        for project in dir_to_project.values()
+        if project.startswith(":plugins:")
+    )
+
+
 def all_root_gate_tasks() -> list[str]:
     """Return sorted root verification gate tasks managed by `ROOT_GATE_RULES`."""
     return sorted(ROOT_GATE_RULES)
 
 
 def all_fallback_tasks(dir_to_project: dict[str, str]) -> list[str]:
-    """Return sorted fail-closed fallback tasks: all subproject `:test` tasks plus all managed root gates."""
-    return sorted({*all_module_test_tasks(dir_to_project), *all_root_gate_tasks()})
+    """Return sorted fail-closed fallback tasks: all subproject `:test`, plugin `:javadoc`, and managed root gates."""
+    return sorted(
+        {
+            *all_module_test_tasks(dir_to_project),
+            *all_plugin_javadoc_tasks(dir_to_project),
+            *all_root_gate_tasks(),
+        }
+    )
 
 
 def _glob_matches(pattern: str, path: str) -> bool:
@@ -533,6 +550,9 @@ def select_test_tasks(
 
     affected = expand_reverse_dependents(directly_affected, reverse_deps)
     selected_tasks = {f"{project}:test" for project in affected}
+    selected_tasks.update(
+        f"{project}:javadoc" for project in affected if project.startswith(":plugins:")
+    )
     selected_tasks.update(select_root_gate_tasks(changed_paths))
     return _with_python_sdk_tasks(selected_tasks, python_sdk_affected=python_sdk_affected)
 

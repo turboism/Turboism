@@ -10,10 +10,12 @@ import java.util.Optional;
 /**
  * Typed lifecycle states of one host auto-backup pass.
  *
- * <p>A pass reports three ordered states: {@link Before} when the runtime starts the pass,
+ * <p>A pass reports ordered states: {@link Before} when the runtime starts the pass,
  * {@link On} when it discovered the artifacts the pass produced, and {@link After} with the
- * settled completion. Every payload is detached and privacy-safe: artifacts expose base names and
- * sizes only, and no mutable {@code File} handle or host path crosses the event bus.</p>
+ * settled completion — or {@link Failed} when a pass that was not vetoed fails before settling.
+ * Every payload is detached and privacy-safe: artifacts expose base names and sizes only, failure
+ * summaries are sanitized and bounded, and no mutable {@code File} handle or host path crosses the
+ * event bus.</p>
  *
  * <p>{@link On} exists so a subscriber reacts to discovered artifacts without polling the backup
  * directory. The discovery happens before the explicit {@link BackupCompletedEvent} observation, so
@@ -24,7 +26,8 @@ public sealed interface BackupLifecycleEvent extends TurboismEvent
         permits BackupLifecycleEvent.Before,
                 BackupLifecycleEvent.BeforeVeto,
                 BackupLifecycleEvent.On,
-                BackupLifecycleEvent.After {
+                BackupLifecycleEvent.After,
+                BackupLifecycleEvent.Failed {
 
     /**
      * State published when the runtime starts one backup pass.
@@ -199,6 +202,42 @@ public sealed interface BackupLifecycleEvent extends TurboismEvent
          */
         public After {
             completion = Objects.requireNonNull(completion, "completion");
+        }
+    }
+
+    /**
+     * State published when a backup pass that was not vetoed fails before completing.
+     *
+     * <p>The {@code failureSummary} is runtime-sanitized, bounded in length, and omits host
+     * filesystem paths.</p>
+     *
+     * @param trigger the pass trigger identity, for example {@code backupNow} or
+     *     {@code backupAfterSave}
+     * @param failedAtMillis the failure timestamp in epoch milliseconds
+     * @param failureSummary a sanitized, bounded summary of why the backup pass failed
+     */
+    @CubismEditor(from = "5.0.00")
+    @TurboismEvent.Delivery(TurboismEvent.DeliveryMode.ASYNC)
+    record Failed(String trigger, long failedAtMillis, String failureSummary) implements BackupLifecycleEvent {
+        /**
+         * Creates a new {@code Failed} instance.
+         *
+         * @param trigger the trigger
+         * @param failedAtMillis the failure timestamp in epoch milliseconds
+         * @param failureSummary the sanitized failure summary
+         */
+        public Failed {
+            Objects.requireNonNull(trigger, "trigger");
+            if (trigger.isBlank()) {
+                throw new IllegalArgumentException("trigger must not be blank");
+            }
+            if (failedAtMillis < 0L) {
+                throw new IllegalArgumentException("failedAtMillis must not be negative");
+            }
+            Objects.requireNonNull(failureSummary, "failureSummary");
+            if (failureSummary.isBlank()) {
+                throw new IllegalArgumentException("failureSummary must not be blank");
+            }
         }
     }
 }

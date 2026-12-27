@@ -5,8 +5,10 @@ import dev.turboism.adapter.cubism.editor.host.EditorModelGuard;
 import dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringWrite;
 import dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringWriter;
 import dev.turboism.adapter.cubism.editor.transaction.EditorRefreshRequirement;
+import dev.turboism.adapter.cubism.textureatlas.TextureAtlasLifecycleEvents;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import dev.turboism.mapping.verification.selector.EditorTextureSelectorContract;
+import dev.turboism.sdk.cubism.event.TextureAtlasLifecycleEvent;
 import dev.turboism.sdk.cubism.id.ArtMeshId;
 import dev.turboism.sdk.cubism.id.RawImageId;
 import dev.turboism.sdk.cubism.model.ModelTextures;
@@ -21,6 +23,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.NoSuchElementException;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 
 /**
@@ -98,6 +101,7 @@ final class EditorTextureModeAndAtlasRestoreAccess {
     private final VerifiedMemberResolver resolver;
     private final EditorModelGuard modelGuard;
     private final EditorAuthoringWriter authoringWriter;
+    private volatile TextureAtlasLifecycleEvents lifecycleEvents;
 
     EditorTextureModeAndAtlasRestoreAccess(
             final VerifiedMemberResolver resolver,
@@ -106,6 +110,10 @@ final class EditorTextureModeAndAtlasRestoreAccess {
         this.resolver = Objects.requireNonNull(resolver, "resolver");
         this.modelGuard = Objects.requireNonNull(modelGuard, "modelGuard");
         this.authoringWriter = authoringWriter;
+    }
+
+    void bindLifecycleEvents(final TextureAtlasLifecycleEvents events) {
+        this.lifecycleEvents = events;
     }
 
     boolean supportsTextureInputModeControl(final String identity, final Object model) {
@@ -155,39 +163,57 @@ final class EditorTextureModeAndAtlasRestoreAccess {
                 throw new IllegalStateException(
                         "Cannot switch texture input mode while current mode is UNSET because Undo cannot restore an uninitialized mode.");
             }
-            final Object app = resolver.invokeStatic(APP_INSTANCE);
-            final Object uuUndo = resolver.readStaticField(UU_UNDO_INSTANCE);
-            authoringWriter.apply(EditorAuthoringWrite.of(OPERATION_ID, UNDO_LABEL_SET_TEXTURE_INPUT_MODE)
-                    .subject("texture:mode:" + mode.name())
-                    .refusalLabel("Set Texture Input Mode")
-                    .admit((edit, transactionLabel) -> {
-                        final Object undoable = resolver.invoke(
-                                UU_UNDO_CREATE,
-                                uuUndo,
-                                transactionLabel,
-                                Boolean.FALSE,
-                                resolver.createFunctionalArgumentProxy(UU_UNDO_CREATE, 2, ignored -> {
-                                    applyTextureInputMode(manager, mode);
-                                    return null;
-                                }),
-                                resolver.createFunctionalArgumentProxy(UU_UNDO_CREATE, 3, ignored -> {
-                                    restoreTextureInputMode(manager, previousMode);
-                                    return null;
-                                }),
-                                null);
-                        final Object accepted = resolver.invoke(UNDO_ADD, edit, undoable, Boolean.TRUE);
-                        if (!Boolean.TRUE.equals(accepted)) {
-                            throw new IllegalStateException("Cubism rejected the texture mode Undo entry.");
-                        }
-                        attachSimpleRefreshListener(undoable, source, app);
-                    })
-                    .mutate(() -> applyTextureInputMode(manager, mode))
-                    .verifyApplied(() -> readTextureInputMode(manager) == mode)
-                    .refresh(EnumSet.of(
-                            EditorRefreshRequirement.MODEL_INSTANCES,
-                            EditorRefreshRequirement.CANVAS,
-                            EditorRefreshRequirement.MARK_DIRTY))
-                    .build());
+            final TextureAtlasLifecycleEvent.Operation operation =
+                    TextureAtlasLifecycleEvent.Operation.SET_TEXTURE_INPUT_MODE;
+            vetoOrThrow(operation, "Set Texture Input Mode");
+            final TextureAtlasLifecycleEvents events = lifecycleEvents;
+            if (events != null) {
+                events.before(operation, Optional.empty());
+            }
+            boolean succeeded = false;
+            try {
+                final Object app = resolver.invokeStatic(APP_INSTANCE);
+                final Object uuUndo = resolver.readStaticField(UU_UNDO_INSTANCE);
+                authoringWriter.apply(EditorAuthoringWrite.of(OPERATION_ID, UNDO_LABEL_SET_TEXTURE_INPUT_MODE)
+                        .subject("texture:mode:" + mode.name())
+                        .refusalLabel("Set Texture Input Mode")
+                        .admit((edit, transactionLabel) -> {
+                            final Object undoable = resolver.invoke(
+                                    UU_UNDO_CREATE,
+                                    uuUndo,
+                                    transactionLabel,
+                                    Boolean.FALSE,
+                                    resolver.createFunctionalArgumentProxy(UU_UNDO_CREATE, 2, ignored -> {
+                                        applyTextureInputMode(manager, mode);
+                                        return null;
+                                    }),
+                                    resolver.createFunctionalArgumentProxy(UU_UNDO_CREATE, 3, ignored -> {
+                                        restoreTextureInputMode(manager, previousMode);
+                                        return null;
+                                    }),
+                                    null);
+                            final Object accepted = resolver.invoke(UNDO_ADD, edit, undoable, Boolean.TRUE);
+                            if (!Boolean.TRUE.equals(accepted)) {
+                                throw new IllegalStateException("Cubism rejected the texture mode Undo entry.");
+                            }
+                            attachSimpleRefreshListener(undoable, source, app);
+                        })
+                        .mutate(() -> applyTextureInputMode(manager, mode))
+                        .verifyApplied(() -> readTextureInputMode(manager) == mode)
+                        .refresh(EnumSet.of(
+                                EditorRefreshRequirement.MODEL_INSTANCES,
+                                EditorRefreshRequirement.CANVAS,
+                                EditorRefreshRequirement.MARK_DIRTY))
+                        .build());
+                if (events != null) {
+                    events.on(operation);
+                }
+                succeeded = true;
+            } finally {
+                if (events != null) {
+                    events.after(operation, succeeded, Optional.empty());
+                }
+            }
             return null;
         });
     }
@@ -216,39 +242,58 @@ final class EditorTextureModeAndAtlasRestoreAccess {
             if (previousRatio == ratio) {
                 return null;
             }
-            final Object app = resolver.invokeStatic(APP_INSTANCE);
-            final Object uuUndo = resolver.readStaticField(UU_UNDO_INSTANCE);
-            authoringWriter.apply(EditorAuthoringWrite.of(OPERATION_ID, UNDO_LABEL_SET_PREVIEW_REDUCTION_RATIO)
-                    .subject("texture:preview-ratio:" + ratio)
-                    .refusalLabel("Set Preview Reduction Ratio")
-                    .admit((edit, transactionLabel) -> {
-                        final Object undoable = resolver.invoke(
-                                UU_UNDO_CREATE,
-                                uuUndo,
-                                transactionLabel,
-                                Boolean.FALSE,
-                                resolver.createFunctionalArgumentProxy(UU_UNDO_CREATE, 2, ignored -> {
-                                    resolver.invoke(SET_PREVIEW_REDUCTION_RATIO, manager, ratio);
-                                    return null;
-                                }),
-                                resolver.createFunctionalArgumentProxy(UU_UNDO_CREATE, 3, ignored -> {
-                                    resolver.invoke(SET_PREVIEW_REDUCTION_RATIO, manager, previousRatio);
-                                    return null;
-                                }),
-                                null);
-                        final Object accepted = resolver.invoke(UNDO_ADD, edit, undoable, Boolean.TRUE);
-                        if (!Boolean.TRUE.equals(accepted)) {
-                            throw new IllegalStateException("Cubism rejected the preview reduction ratio Undo entry.");
-                        }
-                        attachSimpleRefreshListener(undoable, source, app);
-                    })
-                    .mutate(() -> resolver.invoke(SET_PREVIEW_REDUCTION_RATIO, manager, ratio))
-                    .verifyApplied(() -> readPreviewReductionRatio(manager) == ratio)
-                    .refresh(EnumSet.of(
-                            EditorRefreshRequirement.MODEL_INSTANCES,
-                            EditorRefreshRequirement.CANVAS,
-                            EditorRefreshRequirement.MARK_DIRTY))
-                    .build());
+            final TextureAtlasLifecycleEvent.Operation operation =
+                    TextureAtlasLifecycleEvent.Operation.SET_PREVIEW_REDUCTION_RATIO;
+            vetoOrThrow(operation, "Set Preview Reduction Ratio");
+            final TextureAtlasLifecycleEvents events = lifecycleEvents;
+            if (events != null) {
+                events.before(operation, Optional.empty());
+            }
+            boolean succeeded = false;
+            try {
+                final Object app = resolver.invokeStatic(APP_INSTANCE);
+                final Object uuUndo = resolver.readStaticField(UU_UNDO_INSTANCE);
+                authoringWriter.apply(EditorAuthoringWrite.of(OPERATION_ID, UNDO_LABEL_SET_PREVIEW_REDUCTION_RATIO)
+                        .subject("texture:preview-ratio:" + ratio)
+                        .refusalLabel("Set Preview Reduction Ratio")
+                        .admit((edit, transactionLabel) -> {
+                            final Object undoable = resolver.invoke(
+                                    UU_UNDO_CREATE,
+                                    uuUndo,
+                                    transactionLabel,
+                                    Boolean.FALSE,
+                                    resolver.createFunctionalArgumentProxy(UU_UNDO_CREATE, 2, ignored -> {
+                                        resolver.invoke(SET_PREVIEW_REDUCTION_RATIO, manager, ratio);
+                                        return null;
+                                    }),
+                                    resolver.createFunctionalArgumentProxy(UU_UNDO_CREATE, 3, ignored -> {
+                                        resolver.invoke(SET_PREVIEW_REDUCTION_RATIO, manager, previousRatio);
+                                        return null;
+                                    }),
+                                    null);
+                            final Object accepted = resolver.invoke(UNDO_ADD, edit, undoable, Boolean.TRUE);
+                            if (!Boolean.TRUE.equals(accepted)) {
+                                throw new IllegalStateException(
+                                        "Cubism rejected the preview reduction ratio Undo entry.");
+                            }
+                            attachSimpleRefreshListener(undoable, source, app);
+                        })
+                        .mutate(() -> resolver.invoke(SET_PREVIEW_REDUCTION_RATIO, manager, ratio))
+                        .verifyApplied(() -> readPreviewReductionRatio(manager) == ratio)
+                        .refresh(EnumSet.of(
+                                EditorRefreshRequirement.MODEL_INSTANCES,
+                                EditorRefreshRequirement.CANVAS,
+                                EditorRefreshRequirement.MARK_DIRTY))
+                        .build());
+                if (events != null) {
+                    events.on(operation);
+                }
+                succeeded = true;
+            } finally {
+                if (events != null) {
+                    events.after(operation, succeeded, Optional.empty());
+                }
+            }
             return null;
         });
     }
@@ -313,52 +358,81 @@ final class EditorTextureModeAndAtlasRestoreAccess {
                 }
             }
 
-            final Set<String> beforeRawIds = snapshotRawImageIds(manager);
-            final Set<Object> beforeGroups = snapshotModelImageGroups(manager);
+            final TextureAtlasLifecycleEvent.Operation operation =
+                    TextureAtlasLifecycleEvent.Operation.GENERATE_RAW_IMAGES_FROM_ATLAS;
+            vetoOrThrow(operation, "Generate Raw Images From Texture Atlas");
+            final TextureAtlasLifecycleEvents events = lifecycleEvents;
+            if (events != null) {
+                events.before(operation, Optional.empty());
+            }
+            boolean succeeded = false;
+            try {
+                final Set<String> beforeRawIds = snapshotRawImageIds(manager);
+                final Set<Object> beforeGroups = snapshotModelImageGroups(manager);
 
-            authoringWriter.apply(EditorAuthoringWrite.of(OPERATION_ID, UNDO_LABEL_GENERATE_RAW_IMAGES_FROM_ATLAS)
-                    .subject("texture:generate-raw-images-from-atlas")
-                    .refusalLabel("Generate Raw Images From Texture Atlas")
-                    .admit((edit, transactionLabel) -> {
-                        resolver.invoke(
-                                GENERATE_RAW_IMAGES_FROM_ATLAS,
-                                handler(source),
-                                app,
-                                document,
-                                resolvedMeshSources,
-                                edit);
-                        attachFullRefreshListener(edit, source, app);
-                    })
-                    .mutate(() -> {})
-                    .verifyApplied(() ->
-                            !collectCreatedRawImageIds(manager, beforeRawIds).isEmpty())
-                    .refresh(EnumSet.of(
-                            EditorRefreshRequirement.MODEL_INSTANCES,
-                            EditorRefreshRequirement.PART_PALETTE,
-                            EditorRefreshRequirement.PROJECT_PALETTE,
-                            EditorRefreshRequirement.CANVAS,
-                            EditorRefreshRequirement.MARK_DIRTY))
-                    .build());
+                authoringWriter.apply(EditorAuthoringWrite.of(OPERATION_ID, UNDO_LABEL_GENERATE_RAW_IMAGES_FROM_ATLAS)
+                        .subject("texture:generate-raw-images-from-atlas")
+                        .refusalLabel("Generate Raw Images From Texture Atlas")
+                        .admit((edit, transactionLabel) -> {
+                            resolver.invoke(
+                                    GENERATE_RAW_IMAGES_FROM_ATLAS,
+                                    handler(source),
+                                    app,
+                                    document,
+                                    resolvedMeshSources,
+                                    edit);
+                            attachFullRefreshListener(edit, source, app);
+                        })
+                        .mutate(() -> {})
+                        .verifyApplied(() -> !collectCreatedRawImageIds(manager, beforeRawIds)
+                                .isEmpty())
+                        .refresh(EnumSet.of(
+                                EditorRefreshRequirement.MODEL_INSTANCES,
+                                EditorRefreshRequirement.PART_PALETTE,
+                                EditorRefreshRequirement.PROJECT_PALETTE,
+                                EditorRefreshRequirement.CANVAS,
+                                EditorRefreshRequirement.MARK_DIRTY))
+                        .build());
 
-            final List<RawImageId> createdRawImageIds = collectCreatedRawImageIds(manager, beforeRawIds);
+                final List<RawImageId> createdRawImageIds = collectCreatedRawImageIds(manager, beforeRawIds);
 
-            String createdGroupName = "";
-            for (Object group : list(MODEL_IMAGE_GROUPS, manager, "model image group")) {
-                if (!resolver.isInstance(MODEL_IMAGE_GROUP_CLASS, group)) {
-                    continue;
-                }
-                if (!beforeGroups.contains(group)) {
-                    final Object rawName = resolver.invoke(MODEL_IMAGE_GROUP_NAME, group);
-                    if (rawName instanceof String value) {
-                        createdGroupName = value;
+                String createdGroupName = "";
+                for (Object group : list(MODEL_IMAGE_GROUPS, manager, "model image group")) {
+                    if (!resolver.isInstance(MODEL_IMAGE_GROUP_CLASS, group)) {
+                        continue;
                     }
-                    break;
+                    if (!beforeGroups.contains(group)) {
+                        final Object rawName = resolver.invoke(MODEL_IMAGE_GROUP_NAME, group);
+                        if (rawName instanceof String value) {
+                            createdGroupName = value;
+                        }
+                        break;
+                    }
+                }
+
+                if (events != null) {
+                    events.on(operation);
+                }
+                succeeded = true;
+                return new ModelTextures.RawImagesFromAtlasResult(
+                        List.copyOf(createdRawImageIds), createdGroupName, List.copyOf(affectedArtMeshIds));
+            } finally {
+                if (events != null) {
+                    events.after(operation, succeeded, Optional.empty());
                 }
             }
-
-            return new ModelTextures.RawImagesFromAtlasResult(
-                    List.copyOf(createdRawImageIds), createdGroupName, List.copyOf(affectedArtMeshIds));
         });
+    }
+
+    private void vetoOrThrow(final TextureAtlasLifecycleEvent.Operation operation, final String label) {
+        final TextureAtlasLifecycleEvents events = lifecycleEvents;
+        if (events == null) {
+            return;
+        }
+        final Optional<String> vetoReason = events.veto(operation, Optional.empty());
+        if (vetoReason.isPresent()) {
+            throw new IllegalStateException(label + " vetoed by plugin: " + vetoReason.get());
+        }
     }
 
     private static void validatePreviewReductionRatio(final int ratio) {

@@ -5,8 +5,10 @@ import dev.turboism.sdk.cubism.model.AnimationAttribute;
 import dev.turboism.sdk.cubism.model.AnimationFormAnimation;
 import dev.turboism.sdk.cubism.model.AnimationFormKeyframe;
 import dev.turboism.sdk.cubism.model.AnimationFormObjectTrack;
+import dev.turboism.sdk.cubism.model.AnimationFormPatch;
 import dev.turboism.sdk.cubism.model.AnimationFormPoint;
 import dev.turboism.sdk.cubism.model.AnimationFormScope;
+import dev.turboism.sdk.cubism.model.AnimationFormState;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
@@ -65,6 +67,16 @@ final class PermissionCheckedAnimationFormAnimation implements AnimationFormAnim
     }
 
     @Override
+    public void updateKeyframe(
+            final String objectGuid, final AnimationFormScope scope, final int frame, final AnimationFormPatch patch) {
+        facade.requireModelWrite("model.animationForm.updateKeyframe");
+        facade.runSemanticConfirmed(
+                CubismOperation.UPDATE_ANIMATION_ATTRIBUTE,
+                objectGuid,
+                () -> delegate.updateKeyframe(objectGuid, scope, frame, patch));
+    }
+
+    @Override
     public void removeKeyframe(final String objectGuid, final AnimationFormScope scope, final int frame) {
         facade.requireModelWrite("model.animationForm.removeKeyframe");
         facade.runSemanticConfirmed(
@@ -101,5 +113,12 @@ final class PermissionCheckedAnimationFormAnimation implements AnimationFormAnim
             final String objectGuid, final AnimationFormScope scope, final int frame) {
         facade.requireModelRead("model.animationForm.interpolatedForm");
         return delegate.interpolatedForm(objectGuid, scope, frame);
+    }
+
+    @Override
+    public Optional<AnimationFormState> interpolatedFormState(
+            final String objectGuid, final AnimationFormScope scope, final int frame) {
+        facade.requireModelRead("model.animationForm.interpolatedFormState");
+        return delegate.interpolatedFormState(objectGuid, scope, frame);
     }
 }

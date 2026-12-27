@@ -37,7 +37,9 @@ import traceback
 import types
 import warnings
 import weakref
+from collections import deque
 from collections.abc import Callable, Generator, Iterable, Iterator
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import fields, is_dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, ClassVar, Generic, TypeVar
@@ -77,6 +79,13 @@ _RESERVED_WIRE_TAGS = frozenset(
     }
 )
 _MAX_CUSTOM_EVENT_PAYLOAD_DEPTH = 16
+_CAPABILITY_EVENT_BUS_SUBSCRIBE_DESCRIPTOR = "event_bus.subscribe_descriptor"
+_WARNED_MISSING_CAPABILITIES_LOCK = threading.Lock()
+_WARNED_MISSING_CAPABILITIES: set[str] = set()
+_DEFAULT_ASYNC_CALLBACK_WORKERS = 8
+_DEFAULT_SYNC_CALLBACK_WORKERS = 16
+_DEFAULT_SYNC_CALLBACK_MAX_IN_FLIGHT = 64
+_DEFAULT_ASYNC_MAILBOX_CAPACITY = 1024
 
 
 class _WireClassRef:
@@ -2804,12 +2813,40 @@ def subscribe_event(
     return decorator
 
 
+def _warn_once_missing_capability(conn: Any, capability: str, message: str) -> None:
+    """Emit a one-time UserWarning when a legacy host lacks an optional bridge capability."""
+    warned_set = getattr(conn, "_warned_missing_capabilities", None)
+    if isinstance(warned_set, set):
+        with _WARNED_MISSING_CAPABILITIES_LOCK:
+            if capability in warned_set:
+                return
+            warned_set.add(capability)
+    else:
+        with _WARNED_MISSING_CAPABILITIES_LOCK:
+            if capability in _WARNED_MISSING_CAPABILITIES:
+                return
+            _WARNED_MISSING_CAPABILITIES.add(capability)
+    warnings.warn(message, UserWarning, stacklevel=3)
+
+
 def register_event_subscribers(ctx: Any, target: Any) -> list[Any]:
     """Scans ``target`` for ``@subscribe_event`` methods and subscribes them on ``ctx.event_bus()``."""
     subscribers = _discover_subscribed_event_descriptors(target)
     if not subscribers:
         return []
     bus = ctx.event_bus()
+    is_proxy_bus = _is_handle_proxy(bus)
+    conn = (
+        (getattr(bus, "_conn", None) or getattr(_THREAD_STATE, "connection", None))
+        if is_proxy_bus
+        else None
+    )
+    use_subscribe_descriptor = bool(
+        is_proxy_bus
+        and conn is not None
+        and callable(getattr(conn, "has_capability", None))
+        and conn.has_capability(_CAPABILITY_EVENT_BUS_SUBSCRIBE_DESCRIPTOR)
+    )
     registrations: list[Any] = []
     try:
         for entry in subscribers:
@@ -2818,7 +2855,7 @@ def register_event_subscribers(ctx: Any, target: Any) -> list[Any]:
             priority = entry["priority"]
             thread_affinity = entry["thread_affinity"]
             custom_topic = entry["custom_topic"]
-            if _is_handle_proxy(bus):
+            if use_subscribe_descriptor:
                 descriptor_payload: dict[str, Any] = {
                     "priority": priority,
                     "threadAffinity": thread_affinity,
@@ -2839,20 +2876,32 @@ def register_event_subscribers(ctx: Any, target: Any) -> list[Any]:
                     bus._handle_id,
                     (descriptor_payload,),
                 )
-            elif custom_topic is not None:
-                provider_id, event_id = custom_topic
-                if thread_affinity.name != "ASYNC":
-                    reg = bus.subscribe_custom(
-                        provider_id, event_id, priority, thread_affinity, member
+            else:
+                if is_proxy_bus and (
+                    entry["failure_boundary"] is not None or entry["no_failure_interception"]
+                ):
+                    _warn_once_missing_capability(
+                        conn,
+                        _CAPABILITY_EVENT_BUS_SUBSCRIBE_DESCRIPTOR,
+                        "Connected Turboism host does not advertise capability "
+                        f"'{_CAPABILITY_EVENT_BUS_SUBSCRIBE_DESCRIPTOR}'; falling back to "
+                        "standard EventBus.subscribe/subscribe_custom without "
+                        "failure_boundary or no_failure_interception metadata.",
+                    )
+                if custom_topic is not None:
+                    provider_id, event_id = custom_topic
+                    if thread_affinity.name != "ASYNC":
+                        reg = bus.subscribe_custom(
+                            provider_id, event_id, priority, thread_affinity, member
+                        )
+                    else:
+                        reg = bus.subscribe_custom(provider_id, event_id, priority, member)
+                elif thread_affinity.name != "ASYNC":
+                    reg = bus.subscribe(
+                        _WireClassRef(event_type_name), priority, thread_affinity, member
                     )
                 else:
-                    reg = bus.subscribe_custom(provider_id, event_id, priority, member)
-            elif thread_affinity.name != "ASYNC":
-                reg = bus.subscribe(
-                    _WireClassRef(event_type_name), priority, thread_affinity, member
-                )
-            else:
-                reg = bus.subscribe(_WireClassRef(event_type_name), priority, member)
+                    reg = bus.subscribe(_WireClassRef(event_type_name), priority, member)
             registrations.append(reg)
     except BaseException:
         for reg in reversed(registrations):
@@ -2893,6 +2942,17 @@ def _current_connection() -> BridgeConnection:
 # ---------------------------------------------------------------------------
 
 
+class _OwnerCallbackMailbox:
+    """Event-driven FIFO queue for one owner's asynchronous callback frames."""
+
+    __slots__ = ("owner_key", "queue", "scheduled")
+
+    def __init__(self, owner_key: str) -> None:
+        self.owner_key = owner_key
+        self.queue: deque[dict[str, Any]] = deque()
+        self.scheduled = False
+
+
 class BridgeConnection:
     """Multiplexed full-duplex MessagePack frame client connected to the host JVM gateway."""
 
@@ -2911,6 +2971,7 @@ class BridgeConnection:
         self._callback_owners: dict[int, tuple[str, str | None]] = {}
         self._owner_active_phase: dict[str, str] = {}
         self._slow_routes: set[int] = set()
+        self._callback_routes: dict[int, set[int]] = {}
         self._next_cb_id = 1
         self._cb_lock = threading.Lock()
         self._handle_lock = threading.Lock()
@@ -2924,6 +2985,31 @@ class BridgeConnection:
         self._last_shm_acked_req_id = 0
         self._closed = False
         self._callback_pool_lock = threading.Lock()
+        self._async_mailboxes: dict[str, _OwnerCallbackMailbox] = {}
+        self._async_callback_pool: ThreadPoolExecutor | None = None
+        self._sync_callback_pool: ThreadPoolExecutor | None = None
+        self._async_callback_max_workers: int = _DEFAULT_ASYNC_CALLBACK_WORKERS
+        self._sync_callback_max_workers: int = _DEFAULT_SYNC_CALLBACK_WORKERS
+        self._sync_callback_max_in_flight: int = _DEFAULT_SYNC_CALLBACK_MAX_IN_FLIGHT
+        self._sync_callbacks_in_flight: int = 0
+        self._async_mailbox_capacity: int = _DEFAULT_ASYNC_MAILBOX_CAPACITY
+        self._capabilities: frozenset[str] = frozenset()
+        self._warned_missing_capabilities: set[str] = set()
+
+    def _set_capabilities(self, raw_capabilities: Any) -> None:
+        """Parse and cache optional host bridge capabilities from ``HELLO_ACK``."""
+        if isinstance(raw_capabilities, (list, tuple, set, frozenset)):
+            parsed = frozenset(
+                item.strip() for item in raw_capabilities if isinstance(item, str) and item.strip()
+            )
+        else:
+            parsed = frozenset()
+        self._capabilities = parsed
+
+    def has_capability(self, name: str) -> bool:
+        """Return True if the connected host advertised the given bridge capability."""
+        caps = getattr(self, "_capabilities", ())
+        return isinstance(name, str) and name in caps
 
     def _transfer_handle_ownership(self, resolved: SdkObject, target: SdkObject) -> None:
         if resolved is target or resolved._handle_id is None:
@@ -2997,8 +3083,35 @@ class BridgeConnection:
             if isinstance(active_phases, dict):
                 active_phases.pop(owner_id, None)
 
+    def _clear_callback_slow_routes_unlocked(self, cid: int) -> None:
+        cb_routes = getattr(self, "_callback_routes", None)
+        if not isinstance(cb_routes, dict):
+            return
+        routes = cb_routes.pop(cid, None)
+        if not routes:
+            return
+        slow_routes = getattr(self, "_slow_routes", None)
+        if not isinstance(slow_routes, set):
+            return
+        for route_id in routes:
+            if not any(route_id in other_routes for other_routes in cb_routes.values()):
+                slow_routes.discard(route_id)
+
+    def _prune_idle_owner_mailbox(self, owner_id: str | None) -> None:
+        if not owner_id:
+            return
+        pool_lock = getattr(self, "_callback_pool_lock", None)
+        mailboxes = getattr(self, "_async_mailboxes", None)
+        if pool_lock is None or not isinstance(mailboxes, dict):
+            return
+        with pool_lock:
+            mailbox = mailboxes.get(owner_id)
+            if mailbox is not None and not mailbox.scheduled and not mailbox.queue:
+                mailboxes.pop(owner_id, None)
+
     def _release_callback_unlocked(self, cid: int) -> bool:
         removed = self._callbacks.pop(cid, None) is not None
+        self._clear_callback_slow_routes_unlocked(cid)
         owner_meta = self._callback_owners.pop(cid, None)
         if owner_meta is not None:
             owner_id, phase = owner_meta
@@ -3018,23 +3131,42 @@ class BridgeConnection:
 
     def release_callback(self, callback_id: int) -> bool:
         """Idempotently unregister a single callback ID and prune its owner/phase index entries."""
+        cid = int(callback_id)
+        empty_owner: str | None = None
         with self._cb_lock:
-            return self._release_callback_unlocked(int(callback_id))
+            owner_meta = self._callback_owners.get(cid)
+            removed = self._release_callback_unlocked(cid)
+            if owner_meta is not None and owner_meta[0] not in self._owner_callbacks:
+                empty_owner = owner_meta[0]
+        if empty_owner is not None:
+            self._prune_idle_owner_mailbox(empty_owner)
+        return removed
 
     def release_callbacks(self, callback_ids: Iterable[int]) -> int:
         """Idempotently unregister multiple callback IDs and return the number removed."""
         removed = 0
+        candidate_owners: set[str] = set()
+        empty_owners: list[str] = []
         with self._cb_lock:
             for raw_id in callback_ids:
                 if isinstance(raw_id, int) and not isinstance(raw_id, bool):
+                    owner_meta = self._callback_owners.get(raw_id)
+                    if owner_meta is not None:
+                        candidate_owners.add(owner_meta[0])
                     if self._release_callback_unlocked(raw_id):
                         removed += 1
+            for owner_id in candidate_owners:
+                if owner_id not in self._owner_callbacks:
+                    empty_owners.append(owner_id)
+        for owner_id in empty_owners:
+            self._prune_idle_owner_mailbox(owner_id)
         return removed
 
     def release_owner_phase_callbacks(self, owner_id: str | None, phase: str | None) -> int:
         """Unregister all callbacks owned by ``(owner_id, phase)`` and return the number removed."""
         if not owner_id or not phase:
             return 0
+        owner_empty = False
         with self._cb_lock:
             cids = self._owner_phase_callbacks.pop((owner_id, phase), None)
             if not cids:
@@ -3043,11 +3175,16 @@ class BridgeConnection:
             for cid in cids:
                 self._callbacks.pop(cid, None)
                 self._callback_owners.pop(cid, None)
+                self._clear_callback_slow_routes_unlocked(cid)
                 if owner_set is not None:
                     owner_set.discard(cid)
             if owner_set is not None and not owner_set:
                 self._owner_callbacks.pop(owner_id, None)
-            return len(cids)
+                owner_empty = True
+            count = len(cids)
+        if owner_empty:
+            self._prune_idle_owner_mailbox(owner_id)
+        return count
 
     def release_owner_callbacks(self, owner_id: str | None) -> int:
         """Unregister all callbacks owned by ``owner_id`` and return the number removed."""
@@ -3059,11 +3196,15 @@ class BridgeConnection:
             for key in phase_keys:
                 self._owner_phase_callbacks.pop(key, None)
             if not cids:
-                return 0
-            for cid in cids:
-                self._callbacks.pop(cid, None)
-                self._callback_owners.pop(cid, None)
-            return len(cids)
+                count = 0
+            else:
+                for cid in cids:
+                    self._callbacks.pop(cid, None)
+                    self._callback_owners.pop(cid, None)
+                    self._clear_callback_slow_routes_unlocked(cid)
+                count = len(cids)
+        self._prune_idle_owner_mailbox(owner_id)
+        return count
 
     def _register_callback_object(self, val: Any) -> dict[str, int]:
         method_map: dict[str, int] = {}
@@ -3517,6 +3658,7 @@ class BridgeConnection:
                         box.append(frame)
                         evt.set()
                 elif ftype == "HELLO_ACK":
+                    self._set_capabilities(frame.get("capabilities"))
                     if hello_ack_handler is not None:
                         hello_ack_handler(frame)
                 elif ftype == "RUN":
@@ -3541,9 +3683,7 @@ class BridgeConnection:
                 ):
                     threading.Thread(target=plugin_handler, args=(frame,), daemon=True).start()
                 elif ftype == "CB":
-                    threading.Thread(
-                        target=self._handle_callback_frame, args=(frame,), daemon=True
-                    ).start()
+                    self._dispatch_callback_frame(frame)
                 elif ftype == "CB_RELEASE":
                     self._handle_callback_release_frame(frame)
                 elif ftype == "FUT_DONE":
@@ -3573,6 +3713,247 @@ class BridgeConnection:
             }
             for fut in pending_futs:
                 fut._complete_err(close_err)
+            self._shutdown_callback_executors()
+
+    def _get_callback_pool_lock(self) -> threading.Lock:
+        lock = getattr(self, "_callback_pool_lock", None)
+        if lock is None:
+            lock = threading.Lock()
+            self._callback_pool_lock = lock
+        return lock
+
+    def _ensure_async_callback_pool_unlocked(self) -> ThreadPoolExecutor:
+        pool = getattr(self, "_async_callback_pool", None)
+        if pool is None:
+            raw_workers = getattr(
+                self, "_async_callback_max_workers", _DEFAULT_ASYNC_CALLBACK_WORKERS
+            )
+            max_workers = max(1, int(raw_workers))
+            pool = ThreadPoolExecutor(
+                max_workers=max_workers,
+                thread_name_prefix="turboism-cb-async",
+            )
+            self._async_callback_pool = pool
+        return pool
+
+    def _ensure_sync_callback_pool_unlocked(self) -> ThreadPoolExecutor:
+        pool = getattr(self, "_sync_callback_pool", None)
+        if pool is None:
+            raw_workers = getattr(
+                self, "_sync_callback_max_workers", _DEFAULT_SYNC_CALLBACK_WORKERS
+            )
+            max_workers = max(1, int(raw_workers))
+            pool = ThreadPoolExecutor(
+                max_workers=max_workers,
+                thread_name_prefix="turboism-cb-sync",
+            )
+            self._sync_callback_pool = pool
+        return pool
+
+    def _resolve_callback_owner_key(self, frame: dict[str, Any]) -> str:
+        raw_owner = frame.get("owner")
+        if isinstance(raw_owner, str) and raw_owner:
+            return raw_owner
+        raw_cb = frame.get("cb")
+        cb_id = raw_cb if isinstance(raw_cb, int) and not isinstance(raw_cb, bool) else None
+        if cb_id is not None:
+            with self._cb_lock:
+                callback_owners = getattr(self, "_callback_owners", None)
+                owner_meta = (
+                    callback_owners.get(cb_id) if isinstance(callback_owners, dict) else None
+                )
+            if owner_meta is not None and isinstance(owner_meta[0], str) and owner_meta[0]:
+                return owner_meta[0]
+            return f"__cb__:{cb_id}"
+        return "__cb__:unknown"
+
+    def _dispatch_callback_frame(self, frame: dict[str, Any]) -> None:
+        if bool(frame.get("async", True)):
+            self._dispatch_async_callback_frame(frame)
+        else:
+            self._dispatch_sync_callback_frame(frame)
+
+    def _schedule_mailbox_unlocked(self, owner_key: str, mailbox: _OwnerCallbackMailbox) -> None:
+        mailbox.scheduled = True
+        try:
+            pool = self._ensure_async_callback_pool_unlocked()
+            pool.submit(self._drain_owner_mailbox, owner_key, mailbox)
+        except RuntimeError:
+            mailbox.scheduled = False
+            mailbox.queue.clear()
+            mailboxes = getattr(self, "_async_mailboxes", None)
+            if isinstance(mailboxes, dict) and mailboxes.get(owner_key) is mailbox:
+                mailboxes.pop(owner_key, None)
+
+    def _dispatch_async_callback_frame(self, frame: dict[str, Any]) -> None:
+        owner_key = self._resolve_callback_owner_key(frame)
+        pool_lock = self._get_callback_pool_lock()
+        dropped = False
+        capacity = max(
+            1,
+            int(getattr(self, "_async_mailbox_capacity", _DEFAULT_ASYNC_MAILBOX_CAPACITY)),
+        )
+        with pool_lock:
+            if getattr(self, "_closed", False):
+                return
+            mailboxes = getattr(self, "_async_mailboxes", None)
+            if not isinstance(mailboxes, dict):
+                mailboxes = {}
+                self._async_mailboxes = mailboxes
+            mailbox = mailboxes.get(owner_key)
+            if mailbox is None:
+                mailbox = _OwnerCallbackMailbox(owner_key)
+                mailboxes[owner_key] = mailbox
+            if len(mailbox.queue) >= capacity:
+                dropped = True
+            else:
+                mailbox.queue.append(frame)
+                if not mailbox.scheduled:
+                    self._schedule_mailbox_unlocked(owner_key, mailbox)
+        if dropped:
+            raw_cb = frame.get("cb")
+            cb_id = int(raw_cb) if isinstance(raw_cb, int) and not isinstance(raw_cb, bool) else -1
+            raw_evt = frame.get("evt")
+            event_type = raw_evt if isinstance(raw_evt, str) and raw_evt else None
+            raw_route_id = frame.get("routeId")
+            route_id = (
+                int(raw_route_id)
+                if isinstance(raw_route_id, int)
+                and not isinstance(raw_route_id, bool)
+                and raw_route_id > 0
+                else 0
+            )
+            drop_msg = (
+                f"Async callback mailbox for owner {owner_key!r} exceeded capacity "
+                f"({capacity}); dropped frame for callback {cb_id}"
+            )
+            with contextlib.suppress(Exception):
+                print(drop_msg, file=sys.__stderr__)
+                sys.__stderr__.flush()
+            if event_type is not None:
+                self._send_callback_diagnostic(
+                    cb_id=cb_id,
+                    owner_id=frame.get("owner") or owner_key,
+                    ctx_handle=frame.get("ctx"),
+                    method_name=frame.get("m"),
+                    event_type=event_type,
+                    status="failed",
+                    elapsed_ns=0,
+                    err_type="CallbackMailboxOverflow",
+                    msg=drop_msg,
+                    route_id=route_id,
+                )
+
+    def _drain_owner_mailbox(self, owner_key: str, mailbox: _OwnerCallbackMailbox) -> None:
+        pool_lock = self._get_callback_pool_lock()
+        try:
+            while True:
+                with pool_lock:
+                    mailboxes = getattr(self, "_async_mailboxes", None)
+                    if getattr(self, "_closed", False):
+                        mailbox.queue.clear()
+                        mailbox.scheduled = False
+                        if isinstance(mailboxes, dict) and mailboxes.get(owner_key) is mailbox:
+                            mailboxes.pop(owner_key, None)
+                        return
+                    if not mailbox.queue:
+                        mailbox.scheduled = False
+                        if isinstance(mailboxes, dict) and mailboxes.get(owner_key) is mailbox:
+                            mailboxes.pop(owner_key, None)
+                        return
+                    frame = mailbox.queue.popleft()
+                self._handle_callback_frame(frame)
+        except BaseException:  # noqa: BLE001
+            with pool_lock:
+                mailboxes = getattr(self, "_async_mailboxes", None)
+                mailbox.scheduled = False
+                if not mailbox.queue or getattr(self, "_closed", False):
+                    mailbox.queue.clear()
+                    if isinstance(mailboxes, dict) and mailboxes.get(owner_key) is mailbox:
+                        mailboxes.pop(owner_key, None)
+                else:
+                    self._schedule_mailbox_unlocked(owner_key, mailbox)
+
+    def _send_sync_callback_error(self, req_id: Any, msg: str) -> None:
+        if req_id is None:
+            return
+        with contextlib.suppress(Exception):
+            self.send_frame(
+                {
+                    "t": "CBR",
+                    "id": req_id,
+                    "ok": False,
+                    "msg": msg,
+                }
+            )
+
+    def _dispatch_sync_callback_frame(self, frame: dict[str, Any]) -> None:
+        req_id = frame.get("id")
+        pool_lock = self._get_callback_pool_lock()
+        max_in_flight = max(
+            1,
+            int(
+                getattr(self, "_sync_callback_max_in_flight", _DEFAULT_SYNC_CALLBACK_MAX_IN_FLIGHT)
+            ),
+        )
+        reject_msg: str | None = None
+        with pool_lock:
+            if getattr(self, "_closed", False):
+                reject_msg = "Bridge connection closed while dispatching sync callback"
+            else:
+                in_flight = int(getattr(self, "_sync_callbacks_in_flight", 0))
+                if in_flight >= max_in_flight:
+                    reject_msg = f"Sync callback pool capacity exceeded ({max_in_flight} in-flight)"
+                else:
+                    self._sync_callbacks_in_flight = in_flight + 1
+                    try:
+                        pool = self._ensure_sync_callback_pool_unlocked()
+                        pool.submit(self._run_sync_callback_frame, frame)
+                    except RuntimeError:
+                        self._sync_callbacks_in_flight = max(
+                            0, int(getattr(self, "_sync_callbacks_in_flight", 1)) - 1
+                        )
+                        reject_msg = "Sync callback pool is shut down"
+        if reject_msg is not None:
+            self._send_sync_callback_error(req_id, reject_msg)
+
+    def _run_sync_callback_frame(self, frame: dict[str, Any]) -> None:
+        pool_lock = self._get_callback_pool_lock()
+        try:
+            self._handle_callback_frame(frame)
+        finally:
+            with pool_lock:
+                self._sync_callbacks_in_flight = max(
+                    0, int(getattr(self, "_sync_callbacks_in_flight", 1)) - 1
+                )
+
+    def _shutdown_callback_executors(self) -> None:
+        with self._cb_lock:
+            slow_routes = getattr(self, "_slow_routes", None)
+            if isinstance(slow_routes, set):
+                slow_routes.clear()
+            cb_routes = getattr(self, "_callback_routes", None)
+            if isinstance(cb_routes, dict):
+                cb_routes.clear()
+        pool_lock = self._get_callback_pool_lock()
+        with pool_lock:
+            mailboxes = getattr(self, "_async_mailboxes", None)
+            if isinstance(mailboxes, dict):
+                for mailbox in mailboxes.values():
+                    mailbox.queue.clear()
+                    mailbox.scheduled = False
+                mailboxes.clear()
+            async_pool = getattr(self, "_async_callback_pool", None)
+            self._async_callback_pool = None
+            sync_pool = getattr(self, "_sync_callback_pool", None)
+            self._sync_callback_pool = None
+            self._sync_callbacks_in_flight = 0
+        if async_pool is not None:
+            with contextlib.suppress(Exception):
+                async_pool.shutdown(wait=False, cancel_futures=True)
+        if sync_pool is not None:
+            with contextlib.suppress(Exception):
+                sync_pool.shutdown(wait=False, cancel_futures=True)
 
     def _handle_callback_release_frame(self, frame: dict[str, Any]) -> None:
         raw_cbs = frame.get("cbs")
@@ -3706,11 +4087,17 @@ class BridgeConnection:
                 if elapsed_ns >= slow_threshold_ns:
                     if route_id > 0:
                         with self._cb_lock:
-                            slow_routes = getattr(self, "_slow_routes", None)
-                            if slow_routes is None:
-                                slow_routes = set()
-                                self._slow_routes = slow_routes
-                            slow_routes.add(route_id)
+                            if cb_id in self._callbacks:
+                                slow_routes = getattr(self, "_slow_routes", None)
+                                if slow_routes is None:
+                                    slow_routes = set()
+                                    self._slow_routes = slow_routes
+                                slow_routes.add(route_id)
+                                cb_routes = getattr(self, "_callback_routes", None)
+                                if cb_routes is None:
+                                    cb_routes = {}
+                                    self._callback_routes = cb_routes
+                                cb_routes.setdefault(cb_id, set()).add(route_id)
                     self._send_callback_diagnostic(
                         cb_id=cb_id,
                         owner_id=owner_id,
@@ -3727,6 +4114,13 @@ class BridgeConnection:
                         had_slow_streak = slow_routes is not None and route_id in slow_routes
                         if had_slow_streak:
                             slow_routes.discard(route_id)
+                            cb_routes = getattr(self, "_callback_routes", None)
+                            if isinstance(cb_routes, dict):
+                                routes_for_cb = cb_routes.get(cb_id)
+                                if routes_for_cb is not None:
+                                    routes_for_cb.discard(route_id)
+                                    if not routes_for_cb:
+                                        cb_routes.pop(cb_id, None)
                     if had_slow_streak:
                         self._send_callback_diagnostic(
                             cb_id=cb_id,
@@ -3738,16 +4132,9 @@ class BridgeConnection:
                             elapsed_ns=elapsed_ns,
                             route_id=route_id,
                         )
-        except Exception as exc:  # noqa: BLE001
+        except BaseException as exc:  # noqa: BLE001
             if not one_way and req_id is not None:
-                self.send_frame(
-                    {
-                        "t": "CBR",
-                        "id": req_id,
-                        "ok": False,
-                        "msg": f"{type(exc).__name__}: {exc}",
-                    }
-                )
+                self._send_sync_callback_error(req_id, f"{type(exc).__name__}: {exc}")
             else:
                 elapsed_ns = time.perf_counter_ns() - started_ns
                 traceback.print_exc(file=sys.__stderr__)
@@ -3939,7 +4326,8 @@ def run_worker_main(endpoint: str, auth_token: str) -> int:
         )
 
         def handle_hello_ack(ack_frame: dict[str, Any]) -> None:
-            """Send the local dispatch-table member keys when the host requests a method-ID sync."""
+            """Cache host capabilities and send dispatch-table member keys when sync is requested."""
+            conn._set_capabilities(ack_frame.get("capabilities"))
             if bool(ack_frame.get("syncRequired")):
                 conn.send_frame({"t": "SYNC_TABLE", "keys": list(member_keys)})
 
