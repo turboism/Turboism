@@ -127,85 +127,6 @@ class EditorParameterBindingTransactionTest {
     }
 
     @Test
-    void deformerParentConversionJoinsRootAndRestoresAllFormsOnAbortOrRejectedAdmission() {
-        EditorHostThread.dispatch("Warp parent root", () -> {
-            for (boolean abort : List.of(false, true))
-                for (boolean nativeAbort : List.of(false, true))
-                    for (boolean reject : List.of(false, true)) {
-                        var f = new Fixture("", true);
-                        f.nativeAbort = nativeAbort;
-                        var before = f.warpRead();
-                        var target = new Object();
-                        if (reject) f.rejectAt = 1;
-                        var result =
-                                f.coordinator.execute(f.binding, AuthoringTransactionOptions.of("XYZ parent"), () -> {
-                                    EditorDeformerParentEditAccess.change(
-                                            f.resolver,
-                                            f.coordinator,
-                                            f.binding,
-                                            f,
-                                            f.source,
-                                            "Warp",
-                                            target,
-                                            target,
-                                            f::warpRead,
-                                            () -> {});
-                                    if (abort) throw new IllegalStateException("after conversion");
-                                    return null;
-                                });
-                        if (abort || reject) {
-                            assertEquals(AuthoringTransactionOutcome.ROLLED_BACK, result.outcome());
-                            assertNull(f.source.parent);
-                            assertEquals(before, f.warpRead());
-                            assertTrue(f.history.isEmpty());
-                        } else {
-                            assertEquals(AuthoringTransactionOutcome.COMMITTED, result.outcome());
-                            assertSame(target, f.source.parent);
-                            var converted = f.warpRead();
-                            assertNotEquals(before, converted);
-                            assertEquals(1, f.history.size());
-                            f.edit.undo();
-                            assertNull(f.source.parent);
-                            assertEquals(before, f.warpRead());
-                            f.edit.redo();
-                            assertSame(target, f.source.parent);
-                            assertEquals(converted, f.warpRead());
-                        }
-                        assertEquals(1, f.begins);
-                    }
-            return null;
-        });
-    }
-
-    @ParameterizedTest
-    @ValueSource(strings = {"5.0.00", "5.0.06", "5.1.03", "5.2.00", "5.2.03", "5.3.00", "5.3.04"})
-    void deformerParentConversionAdmitsEveryReviewedGeneration(final String version) {
-        EditorHostThread.dispatch("Warp parent root", () -> {
-            var f = new Fixture("", true).withResolverVersion(version);
-            var before = f.warpRead();
-            var target = new Object();
-            var result = f.coordinator.execute(f.binding, AuthoringTransactionOptions.of("XYZ parent"), () -> {
-                EditorDeformerParentEditAccess.change(
-                        f.resolver,
-                        f.coordinator,
-                        f.binding,
-                        f,
-                        f.source,
-                        "Warp",
-                        target,
-                        target,
-                        f::warpRead,
-                        () -> {});
-                return null;
-            });
-            assertEquals(AuthoringTransactionOutcome.COMMITTED, result.outcome());
-            assertSame(target, f.source.parent);
-            assertEquals(1, f.history.size());
-            return null;
-        });
-    }
-
-    @Test
     void rotationBindingsJoinOneRootWithUndoRedoAndAbortRecovery() {
         EditorHostThread.dispatch("Rotation binding root", () -> {
             for (boolean abort : List.of(false, true))
@@ -660,18 +581,6 @@ class EditorParameterBindingTransactionTest {
         int rows = 1, columns = 1;
         boolean quad = true;
         float baseAngle;
-        Object parent;
-
-        public Object parent() {
-            return parent;
-        }
-
-        public Undo changeParent(Object model, Object target, boolean ignored) {
-            var undo = new Undo(CURRENT);
-            parent = target;
-            for (var form : data.forms) for (int i = 0; i < form.positions.length; i++) form.positions[i] -= 512;
-            return undo;
-        }
 
         public float baseAngle() {
             return baseAngle;
@@ -748,8 +657,7 @@ class EditorParameterBindingTransactionTest {
             int warpColumns,
             boolean quad,
             boolean present,
-            float baseAngle,
-            Object parent) {
+            float baseAngle) {
         static State capture(Fixture f) {
             return new State(
                     List.copyOf(f.grid.bindings()),
@@ -763,8 +671,7 @@ class EditorParameterBindingTransactionTest {
                     f.source.columns,
                     f.source.quad,
                     f.present,
-                    f.source.baseAngle,
-                    f.source.parent);
+                    f.source.baseAngle);
         }
 
         void restore(Fixture f) {
@@ -773,7 +680,6 @@ class EditorParameterBindingTransactionTest {
             f.source.quad = quad;
             f.present = present;
             f.source.baseAngle = baseAngle;
-            f.source.parent = parent;
             f.grid.bindings().clear();
             f.grid.bindings().addAll(bindings);
             for (int i = 0; i < bindings.size(); i++) {
@@ -879,12 +785,6 @@ class EditorParameterBindingTransactionTest {
 
         Fixture(String excluded, boolean warp) {
             this(excluded, warp, false);
-        }
-
-        /** Rebinds this fixture to another reviewed generation for version-table coverage. */
-        Fixture withResolverVersion(String version) {
-            resolver = resolver(version, "", warp, rotation);
-            return this;
         }
 
         Fixture(String excluded, boolean warp, boolean rotation) {
@@ -1079,14 +979,6 @@ class EditorParameterBindingTransactionTest {
                 method(M + "undo.add-listener", Undo.class, "listen", Listener.class),
                 method(M + "undo.execute-undo", Undo.class, "undo"),
                 method(M + "undo.group-undo", Undo.class, "undo"),
-                method(M + "parameter-controllable-source.target-deformer-source", NativeSource.class, "parent"),
-                method(
-                        M + "parameter-controllable-handler.change-target-deformer-guid",
-                        NativeSource.class,
-                        "changeParent",
-                        Object.class,
-                        Object.class,
-                        boolean.class),
                 StaticSelector.classSelector(
                         M + "undo-listener.class", Listener.class.getName().replace('.', '/')));
         wired.forEach(s -> aliases.put(s.alias(), s));

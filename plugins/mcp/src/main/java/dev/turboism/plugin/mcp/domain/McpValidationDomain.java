@@ -5,6 +5,8 @@ import static dev.turboism.plugin.mcp.support.McpWriteResults.envelope;
 
 import dev.turboism.plugin.mcp.geometry.McpGeometryQuality;
 import dev.turboism.plugin.mcp.geometry.McpKeyformContinuity;
+import dev.turboism.plugin.mcp.geometry.McpTexturePixelBatch;
+import dev.turboism.plugin.mcp.geometry.McpUvAlphaCoverage;
 import dev.turboism.plugin.mcp.geometry.McpWarpQuality;
 import dev.turboism.plugin.mcp.support.McpDomainSupport;
 import dev.turboism.plugin.mcp.support.McpOperationEffect;
@@ -43,13 +45,15 @@ public final class McpValidationDomain {
     private static final String CHECK_WARP = "warp";
     private static final String CHECK_CONTINUITY = "continuity";
     private static final String CHECK_CONTAINMENT = "containment";
+    private static final String CHECK_TEXTURE_COVERAGE = "texture_coverage";
     private static final List<String> ALL_CHECKS =
-            List.of(CHECK_GEOMETRY, CHECK_WARP, CHECK_CONTINUITY, CHECK_CONTAINMENT);
+            List.of(CHECK_GEOMETRY, CHECK_WARP, CHECK_CONTINUITY, CHECK_CONTAINMENT, CHECK_TEXTURE_COVERAGE);
     private static final List<String> KINDS = List.of("art_mesh", "warp_deformer", "rotation_deformer");
     private static final int MAX_OBJECTS = 64;
     private static final int MAX_FORMS_PER_OBJECT = 32;
     private static final int DEFAULT_MAX_FINDINGS = 24;
     private static final int MAX_FINDINGS_LIMIT = 200;
+    private static final int MAX_RESPONSE_BYTES = 240 * 1024;
     private static final double DEFAULT_MIN_JACOBIAN = 0.05;
     private static final double DEFAULT_MIN_AREA_RATIO = 0.05;
     private static final double DEFAULT_MAX_EDGE_STRETCH = 4.0;
@@ -112,27 +116,46 @@ public final class McpValidationDomain {
                 throw new IllegalArgumentException("kind must be art_mesh, warp_deformer, or rotation_deformer");
             }
             final Set<String> checks = parseChecks(args.get("checks"), kind);
+            final McpUvAlphaCoverage.Thresholds uvThresholds =
+                    McpUvAlphaCoverage.Thresholds.parse(args.get("textureCoverageThresholds"));
             final int maxFindings = args.containsKey("maxFindings")
                     ? Math.max(1, Math.min(MAX_FINDINGS_LIMIT, ((Number) args.get("maxFindings")).intValue()))
                     : DEFAULT_MAX_FINDINGS;
             final List<String> objectIds = resolveObjectIds(model, kind, args);
+            final McpTexturePixelBatch pixelBatch = "art_mesh".equals(kind) && checks.contains(CHECK_TEXTURE_COVERAGE)
+                    ? new McpTexturePixelBatch(model)
+                    : null;
+            final long[] remainingPixelTestBudget = {McpUvAlphaCoverage.DEFAULT_PIXEL_TEST_BUDGET};
 
             final List<Map<String, Object>> results = new ArrayList<>();
             int totalFindings = 0;
+            boolean anyIncomplete = false;
             for (String objectId : objectIds) {
-                final Map<String, Object> row = validateOne(model, kind, objectId, checks, maxFindings);
+                final Map<String, Object> row = validateOne(
+                        model, kind, objectId, checks, maxFindings, pixelBatch, uvThresholds, remainingPixelTestBudget);
                 totalFindings += ((Number) row.get("findingCount")).intValue();
+                if ("INCOMPLETE".equals(row.get("verdict"))) {
+                    anyIncomplete = true;
+                }
                 results.add(row);
             }
-            return envelope(linked(
+            final String verdict = anyIncomplete ? "INCOMPLETE" : totalFindings == 0 ? "PASS" : "FINDINGS";
+            final Map<String, Object> response = linked(
                     entry("ok", true),
                     entry("state", active.binding()),
                     entry("kind", kind),
                     entry("checks", List.copyOf(checks)),
                     entry("checkedCount", results.size()),
                     entry("totalFindings", totalFindings),
-                    entry("verdict", totalFindings == 0 ? "PASS" : "FINDINGS"),
-                    entry("results", List.copyOf(results))));
+                    entry("verdict", verdict),
+                    entry("results", List.copyOf(results)));
+            if (McpDomainSupport.bytes(response) > MAX_RESPONSE_BYTES) {
+                return envelope(linked(
+                        entry("ok", false),
+                        entry("error", "BUDGET_EXCEEDED"),
+                        entry("message", "Validation response exceeded 240 KiB byte budget")));
+            }
+            return envelope(response);
         } catch (RuntimeException failure) {
             final String code = failure instanceof McpStoredAuthoringDomain.NoModel
                     ? "NO_ACTIVE_MODEL"
@@ -151,10 +174,14 @@ public final class McpValidationDomain {
             final String kind,
             final String objectId,
             final Set<String> checks,
-            final int maxFindings) {
+            final int maxFindings,
+            final McpTexturePixelBatch pixelBatch,
+            final McpUvAlphaCoverage.Thresholds uvThresholds,
+            final long[] remainingPixelTestBudget) {
         final List<Map<String, Object>> findings = new ArrayList<>();
         long findingCount = 0;
         String error = null;
+        McpUvAlphaCoverage.Report coverageReport = null;
         try {
             if ("warp_deformer".equals(kind)) {
                 final Deformer deformer = model.deformers().find(new DeformerId(objectId));
@@ -213,6 +240,21 @@ public final class McpValidationDomain {
                     findingCount += report.findingCount();
                     appendFindings(findings, CHECK_CONTINUITY, report.findings(), maxFindings);
                 }
+                if (checks.contains(CHECK_TEXTURE_COVERAGE)) {
+                    final McpTexturePixelBatch.TextureSample sample = pixelBatch.sampleOf(drawable);
+                    final int remainingFindings = Math.max(0, maxFindings - findings.size());
+                    coverageReport = McpUvAlphaCoverage.analyze(
+                            snap.sourceGeometry(),
+                            sample.pixels(),
+                            sample.textureInput(),
+                            uvThresholds,
+                            remainingFindings,
+                            remainingPixelTestBudget[0]);
+                    remainingPixelTestBudget[0] =
+                            Math.max(0L, remainingPixelTestBudget[0] - coverageReport.pixelCellsTested());
+                    findingCount += coverageReport.findingCount();
+                    appendFindings(findings, CHECK_TEXTURE_COVERAGE, coverageReport.findings(), maxFindings);
+                }
             } else {
                 final Deformer deformer = model.deformers().find(new DeformerId(objectId));
                 if (!(deformer instanceof RotationDeformer rotation)) {
@@ -232,12 +274,21 @@ public final class McpValidationDomain {
         } catch (RuntimeException failure) {
             error = failure.getMessage() == null ? failure.getClass().getSimpleName() : failure.getMessage();
         }
-        return linked(
-                entry("objectId", objectId),
-                entry("findingCount", findingCount),
-                entry("verdict", error != null ? "SKIPPED" : findingCount == 0 ? "PASS" : "FINDINGS"),
-                entry("error", error),
-                entry("findings", List.copyOf(findings)));
+        final String verdict = error != null
+                ? "SKIPPED"
+                : coverageReport != null && coverageReport.budgetExceeded()
+                        ? "INCOMPLETE"
+                        : findingCount == 0 ? "PASS" : "FINDINGS";
+        final LinkedHashMap<String, Object> row = new LinkedHashMap<>();
+        row.put("objectId", objectId);
+        row.put("findingCount", findingCount);
+        row.put("verdict", verdict);
+        row.put("error", error);
+        row.put("findings", List.copyOf(findings));
+        if (coverageReport != null) {
+            row.put("textureCoverage", coverageReport.toSummaryMap());
+        }
+        return row;
     }
 
     private static void appendFindings(
@@ -268,9 +319,9 @@ public final class McpValidationDomain {
     private static Set<String> parseChecks(final Object raw, final String kind) {
         if (raw == null) {
             return switch (kind) {
-                case "warp_deformer" -> Set.of(CHECK_WARP, CHECK_CONTINUITY);
-                case "art_mesh" -> Set.of(CHECK_GEOMETRY, CHECK_CONTINUITY);
-                default -> Set.of(CHECK_CONTINUITY);
+                case "warp_deformer" -> new LinkedHashSet<>(List.of(CHECK_WARP, CHECK_CONTINUITY));
+                case "art_mesh" -> new LinkedHashSet<>(List.of(CHECK_GEOMETRY, CHECK_CONTINUITY));
+                default -> new LinkedHashSet<>(List.of(CHECK_CONTINUITY));
             };
         }
         if (!(raw instanceof List<?> list) || list.isEmpty()) {
@@ -323,10 +374,10 @@ public final class McpValidationDomain {
     private static Map<String, Object> definition() {
         return linked(
                 entry("name", CHECK),
-                entry("title", "Validate model geometry, warp folds, and keyform continuity"),
+                entry("title", "Validate model geometry, warp folds, keyform continuity, and UV alpha coverage"),
                 entry(
                         "description",
-                        "Runs direct warp Jacobian fold checks, ArtMesh topology/overlap checks, and keyform slope continuity checks across up to 64 active model objects without requiring prior snapshot tokens."),
+                        "Runs direct warp Jacobian fold checks, ArtMesh topology/overlap checks, bounded UV alpha texture coverage diagnostics (sharing texture reads per authored resource), and keyform slope continuity checks across up to 64 active model objects without requiring prior snapshot tokens."),
                 entry(
                         "inputSchema",
                         object(
@@ -337,6 +388,7 @@ public final class McpValidationDomain {
                                         entry(
                                                 "checks",
                                                 nonEmptyBoundedArray(enumSchema(ALL_CHECKS), ALL_CHECKS.size())),
+                                        entry("textureCoverageThresholds", McpUvAlphaCoverage.thresholdsSchema()),
                                         entry(
                                                 "maxFindings",
                                                 Map.of(
@@ -358,7 +410,7 @@ public final class McpValidationDomain {
                                                 entry("checks", array(enumSchema(ALL_CHECKS))),
                                                 entry("checkedCount", nonNegativeInteger()),
                                                 entry("totalFindings", nonNegativeInteger()),
-                                                entry("verdict", enumSchema(List.of("PASS", "FINDINGS"))),
+                                                entry("verdict", enumSchema(List.of("PASS", "FINDINGS", "INCOMPLETE"))),
                                                 entry("results", array(validationResultSchema()))),
                                         List.of(
                                                 "ok",
@@ -430,11 +482,32 @@ public final class McpValidationDomain {
                 entry("vertexIndex", nonNegativeInteger()),
                 entry("evaluatedPosition", object(properties(entry("x", numberSchema()), entry("y", numberSchema())))),
                 entry("distanceOutside", numberSchema())));
-        return object(properties(
-                entry("objectId", stringSchema()),
-                entry("findingCount", nonNegativeInteger()),
-                entry("verdict", enumSchema(List.of("PASS", "FINDINGS", "SKIPPED"))),
-                entry("error", nullable(stringSchema())),
-                entry("findings", array(oneOf(warpFinding, geometryFinding, continuityFinding, containmentFinding)))));
+        final Map<String, Object> textureCoverageFinding = object(properties(
+                entry("category", constant(CHECK_TEXTURE_COVERAGE)),
+                entry("code", stringSchema()),
+                entry("severity", stringSchema()),
+                entry("scope", stringSchema()),
+                entry("formGuid", nullable(stringSchema())),
+                entry("triangleIndex", nullable(nonNegativeInteger())),
+                entry("relatedTriangleIndex", nullable(nonNegativeInteger())),
+                entry("indices", array(nonNegativeInteger())),
+                entry("observed", nullable(numberSchema())),
+                entry("threshold", nullable(numberSchema()))));
+        return object(
+                properties(
+                        entry("objectId", stringSchema()),
+                        entry("findingCount", nonNegativeInteger()),
+                        entry("verdict", enumSchema(List.of("PASS", "FINDINGS", "INCOMPLETE", "SKIPPED"))),
+                        entry("error", nullable(stringSchema())),
+                        entry(
+                                "findings",
+                                array(oneOf(
+                                        warpFinding,
+                                        geometryFinding,
+                                        continuityFinding,
+                                        containmentFinding,
+                                        textureCoverageFinding))),
+                        entry("textureCoverage", McpUvAlphaCoverage.summarySchema())),
+                List.of("objectId", "findingCount", "verdict", "error", "findings"));
     }
 }

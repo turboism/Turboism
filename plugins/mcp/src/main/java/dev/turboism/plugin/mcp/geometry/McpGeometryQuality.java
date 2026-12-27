@@ -9,6 +9,8 @@ import java.util.*;
 public final class McpGeometryQuality {
     /** Cross-package constant or field for max work. */
     public static final long MAX_WORK = 2_000_000;
+    /** Cross-package constant or field for UV alpha coverage check name. */
+    public static final String UV_ALPHA_COVERAGE = "UV_ALPHA_COVERAGE";
     /** Cross-package constant or field for implemented. */
     public static final List<String> IMPLEMENTED = List.of(
             "EMPTY_GEOMETRY",
@@ -21,6 +23,19 @@ public final class McpGeometryQuality {
             "REFERENCE_WINDING",
             "REFERENCE_EDGE_RATIO",
             "TRIANGLE_INTERIOR_OVERLAP");
+    /** Cross-package constant or field for implemented checks including texture coverage. */
+    public static final List<String> IMPLEMENTED_WITH_TEXTURE_COVERAGE = List.of(
+            "EMPTY_GEOMETRY",
+            "UNUSED_VERTICES",
+            "DUPLICATE_TRIANGLES",
+            "NON_MANIFOLD_EDGES",
+            "TOPOLOGY_WINDING",
+            "TRIANGLE_AREA",
+            "TRIANGLE_ASPECT",
+            "REFERENCE_WINDING",
+            "REFERENCE_EDGE_RATIO",
+            "TRIANGLE_INTERIOR_OVERLAP",
+            UV_ALPHA_COVERAGE);
     /** Cross-package constant or field for not implemented. */
     public static final List<String> NOT_IMPLEMENTED = List.of(
             "TRIANGLE_BOUNDARY_CONTACTS",
@@ -32,6 +47,37 @@ public final class McpGeometryQuality {
             "CANVAS_BOUNDS",
             "MASK_AND_OCCLUSION",
             "VISUAL_ART_QUALITY");
+    /** Cross-package constant or field for not-implemented checks when texture coverage is enabled. */
+    public static final List<String> NOT_IMPLEMENTED_WITH_TEXTURE_COVERAGE = List.of(
+            "TRIANGLE_BOUNDARY_CONTACTS",
+            "CROSS_OBJECT_INTERSECTIONS",
+            "SEAM_CRACKS",
+            "ATLAS_PACKING_QUALITY",
+            "EVALUATED_GEOMETRY",
+            "INTERPOLATED_POSE_CONTINUITY",
+            "CANVAS_BOUNDS",
+            "MASK_AND_OCCLUSION",
+            "VISUAL_ART_QUALITY");
+
+    /**
+     * Returns the list of implemented geometry checks.
+     *
+     * @param includeTextureCoverage whether UV alpha texture coverage is included
+     * @return immutable list of implemented check names
+     */
+    public static List<String> implementedChecks(final boolean includeTextureCoverage) {
+        return includeTextureCoverage ? IMPLEMENTED_WITH_TEXTURE_COVERAGE : IMPLEMENTED;
+    }
+
+    /**
+     * Returns the list of geometry checks that remain unimplemented.
+     *
+     * @param includeTextureCoverage whether UV alpha texture coverage is included
+     * @return immutable list of unimplemented check names
+     */
+    public static List<String> notImplementedChecks(final boolean includeTextureCoverage) {
+        return includeTextureCoverage ? NOT_IMPLEMENTED_WITH_TEXTURE_COVERAGE : NOT_IMPLEMENTED;
+    }
 
     /** Cross-package type {@code Thresholds}. */
     public record Thresholds(

@@ -37,9 +37,6 @@ public final class EditDragResponsivenessTransformer implements ClassFileTransfo
     private static final String INTEGER_OWNER = "java/lang/Integer";
     private static final String INTEGER_VALUE_OF_METHOD = "valueOf";
     private static final String INTEGER_VALUE_OF_DESCRIPTOR = "(I)Ljava/lang/Integer;";
-    private static final String PREDICATE_OWNER = "java/util/function/Predicate";
-    private static final String PREDICATE_TEST_METHOD = "test";
-    private static final String PREDICATE_TEST_DESCRIPTOR = "(Ljava/lang/Object;)Z";
     private static final String BIPREDICATE_OWNER = "java/util/function/BiPredicate";
     private static final String BIPREDICATE_TEST_METHOD = "test";
     private static final String BIPREDICATE_TEST_DESCRIPTOR = "(Ljava/lang/Object;Ljava/lang/Object;)Z";
@@ -47,9 +44,6 @@ public final class EditDragResponsivenessTransformer implements ClassFileTransfo
     private static final int EXPECTED_MOUSE_SITES = 3;
     private static final int EXPECTED_WIDGET_SITES = 2;
     private static final int EXPECTED_SINGLE_SITE = 1;
-    private static final int DEFORMER_SYNC_FLAG = 2;
-    private static final int DEFORMER_SKIP_EXPAND_FLAG = 1;
-    private static final int ZERO_FLAG = 0;
     private static final int FINALLY_MIN_LOCAL_SLOT = 16;
 
     private final ClassLoader loader;

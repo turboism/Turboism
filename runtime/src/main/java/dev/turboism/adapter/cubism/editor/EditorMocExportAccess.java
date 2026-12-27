@@ -1,6 +1,7 @@
 package dev.turboism.adapter.cubism.editor;
 
 import dev.turboism.adapter.cubism.editor.host.EditorHostThread;
+import dev.turboism.adapter.cubism.editor.host.EditorModelGuard;
 import dev.turboism.adapter.cubism.editor.ow.NativeMotionSyncJsonAccess;
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
@@ -94,7 +95,7 @@ public final class EditorMocExportAccess {
     private static final String DEFAULT_MODEL_BASE_NAME = "model";
 
     private final VerifiedMemberResolver resolver;
-    private final EditorParameterCombinedAccess.ModelGuard modelGuard;
+    private final EditorModelGuard modelGuard;
 
     /** Creates an exporter access using a no-op model currency guard. */
     public EditorMocExportAccess(final VerifiedMemberResolver resolver) {
@@ -102,8 +103,7 @@ public final class EditorMocExportAccess {
     }
 
     /** Creates an exporter access using the given verified resolver and model currency guard. */
-    public EditorMocExportAccess(
-            final VerifiedMemberResolver resolver, final EditorParameterCombinedAccess.ModelGuard modelGuard) {
+    public EditorMocExportAccess(final VerifiedMemberResolver resolver, final EditorModelGuard modelGuard) {
         this.resolver = Objects.requireNonNull(resolver, "resolver");
         this.modelGuard = Objects.requireNonNull(modelGuard, "modelGuard");
     }

@@ -5,14 +5,16 @@
 # `@all-module-spotless`), and affected subproject `:test` tasks plus root
 # verification and Python SDK gates (falling back to all module tests and
 # managed root gates on shared build/SDK/core changes) under an isolated Xvfb
-# display. Pushes to `main` execute the full `devCheck` + `checkCompletedCommit`
-# closure (all module tests, packaged integration, Javadoc, formatting and
-# tooling selftests). This workflow never publishes, allocates a build number or launches a host.
+# display. Merge queue (`merge_group`) and pushes to `main` execute the full
+# `devCheck` + `checkCompletedCommit` closure (all module tests, packaged
+# verification, Javadoc, formatting and tooling selftests). This workflow never
+# publishes, allocates a build number or launches a host.
 
 name: CI
 
 on:
   pull_request:
+  merge_group:
   push:
     branches: ["main"]
 
@@ -20,7 +22,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: ci-${{ github.workflow }}-${{ github.ref }}
+  group: ci-${{ github.workflow }}-${{ github.event_name == 'push' && github.sha || github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
@@ -43,21 +45,11 @@ jobs:
         with:
           distribution: temurin
           java-version: "17"
-          cache: gradle
 
-      - name: Restore Gradle build and SDK reference caches
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
         with:
-          path: |
-            ~/.gradle/caches/build-cache-1
-            ~/.gradle/caches/turboism-sdk-reference-v1
-          key: turboism-gradle-build-cache-v1-${{ github.workflow }}-${{ github.sha }}
-          restore-keys: |
-            turboism-gradle-build-cache-v1-${{ github.workflow }}-${{ github.sha }}-
-            turboism-gradle-build-cache-v1-Unified build channel checks-release-gates-${{ github.sha }}-
-            turboism-gradle-build-cache-v1-${{ github.workflow }}-
-            turboism-gradle-build-cache-v1-Unified build channel checks-release-gates-
-            turboism-gradle-build-cache-v1-
+          cache-read-only: ${{ github.ref != 'refs/heads/main' }}
 
       - name: Ensure isolated display and shell lint tools
         run: |
@@ -101,27 +93,27 @@ jobs:
           xvfb-run -a -s '-screen 0 1920x1080x24' ./gradlew --no-daemon "${TASKS[@]}" --console=plain
 
       - name: Install image optimizer for completed-commit verification
-        if: github.event_name == 'push'
+        if: github.event_name == 'push' || github.event_name == 'merge_group'
         run: |
           sudo apt-get update
           sudo apt-get install --yes --no-install-recommends gifsicle
 
-      - name: Run development and completed-commit gates on main
-        if: github.event_name == 'push'
+      - name: Run development and completed-commit gates on merge queue and main
+        if: github.event_name == 'push' || github.event_name == 'merge_group'
         env:
           TURBOISM_TEST_GIFSICLE: /usr/bin/gifsicle
-          TURBOISM_SDK_API_BASE_REF: ${{ github.event.before != '0000000000000000000000000000000000000000' && github.event.before || '' }}
+          TURBOISM_SDK_API_BASE_REF: ${{ github.event_name == 'merge_group' && github.event.merge_group.base_sha || (github.event.before != '0000000000000000000000000000000000000000' && github.event.before || '') }}
         run: xvfb-run -a -s '-screen 0 1920x1080x24' ./gradlew --no-daemon :buildSrc:test :buildSrc:spotlessCheck devCheck checkCompletedCommit --console=plain
 
-  # Same-repo pushes and PRs run 21-JAR verification via the protected reusable workflow whenever
-  # CUBISM_HOST_ARTIFACTS_TOKEN is configured, and skip with a notice otherwise. Fork pull requests
-  # cannot access repository secrets; all PRs are still gated by the offline sidecar integrity test
-  # inside devCheck.
+  # Same-repo pushes, merge queue groups, and PRs run 21-JAR verification via the protected reusable
+  # workflow whenever CUBISM_HOST_ARTIFACTS_TOKEN is configured, and skip with a notice otherwise.
+  # Fork pull requests cannot access repository secrets; all PRs are still gated by the offline
+  # sidecar integrity test inside devCheck.
   host-table-jar-verification:
     name: Host table JAR verification
     if: >-
       github.repository == 'turboism/Turboism' &&
-      (github.event_name == 'push' || github.event.pull_request.head.repo.full_name == github.repository)
+      (github.event_name == 'push' || github.event_name == 'merge_group' || github.event.pull_request.head.repo.full_name == github.repository)
     uses: ./.github/workflows/host-table-jar-verification.yml
     secrets: inherit
     with:

@@ -127,6 +127,43 @@ final class PaletteParameterRows {
         return null;
     }
 
+    /**
+     * Captures the live row widgets under {@code root} and records their host visibility.
+     *
+     * @return {@code false} when no bound parameter row is inside {@code root}
+     */
+    static boolean captureRows(
+            final PaletteFilterHostOperations host, final PaletteFilterState state, final JComponent root) {
+        if (root == null) {
+            return false;
+        }
+        final List<ParameterFilterRow> rows = parameterFilterRows(host, root);
+        if (rows.isEmpty()) {
+            return false;
+        }
+        state.rows = rows;
+        final Set<JComponent> live = java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<>());
+        for (ParameterFilterRow row : rows) {
+            live.add(row.component());
+            state.originalRowVisibility.putIfAbsent(
+                    row.component(), row.component().isVisible());
+        }
+        restoreDiscardedParameterRows(state.originalRowVisibility, live);
+        return true;
+    }
+
+    /** Re-reads the live native rows before applying the current keyword filter. */
+    static void refreshAndApplyParameterFilter(
+            final PaletteFilterHostOperations host, final PaletteFilterState state, final String text) {
+        if (state.root == null) {
+            return;
+        }
+        if (!captureRows(host, state, state.root)) {
+            return;
+        }
+        applyParameterFilter(state, text);
+    }
+
     static void applyParameterFilter(final PaletteFilterState state, final String text) {
         state.filterText = PaletteFilterHostOperations.normalize(text);
         final ParameterFilterStamp input = ParameterFilterStamp.capture(state.rows, state.filterText);

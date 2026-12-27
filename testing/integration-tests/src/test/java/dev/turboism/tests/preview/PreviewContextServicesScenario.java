@@ -4,9 +4,9 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.turboism.core.runtime.RuntimeScheduler;
+import dev.turboism.ingress.HostRuntimeIngress;
 import dev.turboism.kernel.KernelLog;
 import dev.turboism.kernel.LocalPluginRuntime;
-import dev.turboism.runtime.ingress.HostRuntimeIngress;
 import dev.turboism.testkit.RuntimeTestKit;
 import java.io.IOException;
 import java.nio.file.Files;

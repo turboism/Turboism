@@ -77,8 +77,8 @@ SUPPORTED_SET_RE = re.compile(r"\b(\w*SUPPORTED\w*_VERSIONS)\s*=\s*([^;]+);", re
 TARGET_CLASS_LOAD_RE = re.compile(r'TargetClassTable\.load\("([\w.-]+)"\)')
 ENUM_ENTRY_RE = re.compile(r"^ {4}([A-Z][A-Z0-9_]*)\s*\((.*?)\)\s*[,;]", re.MULTILINE | re.DOTALL)
 TYPE_DECL_RE = re.compile(
-    r"(?:public|protected|private|final|abstract|static|sealed|strictfp|\s)+"
-    r"(?:class|interface|enum|@interface)\s+(\w+)"
+    r"(?:public|protected|private|final|abstract|static|sealed|non-sealed|strictfp|\s)+"
+    r"(class|interface|enum|@interface|record)\s+(\w+)"
 )
 MEMBER_RE = re.compile(
     r"(?:@[\w.]+(?:\([^)]*\))?\s*)*"

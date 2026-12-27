@@ -363,6 +363,77 @@ class McpGeometryValidationDomainTest {
         assertEquals(2, f.reads);
     }
 
+    @Test
+    void includeTextureCoverageValidatesSourceUvAlphaAndReportsImplementedCheck() {
+        var f = new Fixture();
+        var quadPts = McpGeometryQualityTest.points(0, 0, 1, 0, 1, 1, 0, 1);
+        var quadIdx = List.of(0, 1, 2, 0, 2, 3);
+        f.replaceLive(McpGeometryQualityTest.mesh(quadPts, quadIdx, quadPts, quadPts));
+        int[] solid = new int[16 * 16];
+        Arrays.fill(solid, 0xFF4488CC);
+        f.texturePixels = Optional.of(new TexturePixels(16, 16, solid));
+        f.textureInput = Optional.of(new ArtMeshTextureInput(
+                new ArtMeshId("mesh"),
+                new ModelId("model"),
+                1L,
+                ArtMeshTextureInput.Kind.MODEL_IMAGE,
+                Optional.of(new ModelImageId("img-1")),
+                Optional.empty()));
+
+        // Default (includeTextureCoverage omitted) preserves backward-compatible check lists
+        var baseline = f.call();
+        assertEquals(true, baseline.get("ok"), baseline.toString());
+        assertFalse(((List<?>) baseline.get("implementedChecks")).contains("UV_ALPHA_COVERAGE"));
+        assertTrue(((List<?>) baseline.get("notImplementedChecks")).contains("UV_AND_ATLAS_QUALITY"));
+        assertFalse(((List<?>) baseline.get("notImplementedChecks")).contains("ATLAS_PACKING_QUALITY"));
+        assertFalse(baseline.containsKey("textureCoverage"));
+
+        f.args.put("includeTextureCoverage", true);
+
+        var result = f.call();
+        assertEquals(true, result.get("ok"), result.toString());
+        assertEquals("NO_FINDINGS_FOR_IMPLEMENTED_CHECKS", result.get("verdict"));
+        assertTrue(((List<?>) result.get("implementedChecks")).contains("UV_ALPHA_COVERAGE"));
+        assertFalse(((List<?>) result.get("notImplementedChecks")).contains("UV_AND_ATLAS_QUALITY"));
+        assertTrue(((List<?>) result.get("notImplementedChecks")).contains("ATLAS_PACKING_QUALITY"));
+        var coverage = (Map<?, ?>) result.get("textureCoverage");
+        assertNotNull(coverage);
+        assertEquals("ANALYZED", coverage.get("status"));
+        assertEquals("MODEL_IMAGE_FULL", coverage.get("coverageScope"));
+        assertEquals(0, coverage.get("uncoveredOpaquePixels"));
+        assertEquals(0, coverage.get("outOfBoundsTriangles"));
+    }
+
+    @Test
+    void includeTextureCoverageDetectsUncoveredPixelsAndRejectsThresholdsWhenDisabled() {
+        var f = new Fixture();
+        int[] solid = new int[16 * 16];
+        Arrays.fill(solid, 0xFFFF0000);
+        f.texturePixels = Optional.of(new TexturePixels(16, 16, solid));
+        f.args.put("includeTextureCoverage", true);
+        f.args.put("textureCoverageThresholds", Map.of("alphaThreshold", 8, "maximumUncoveredOpaqueFraction", 0.01));
+
+        var result = f.call();
+        assertEquals(true, result.get("ok"), result.toString());
+        assertEquals("FINDINGS", result.get("verdict"));
+        var findings = (List<?>) result.get("findings");
+        assertTrue(findings.stream().anyMatch(row -> "UNCOVERED_OPAQUE_PIXELS".equals(((Map<?, ?>) row).get("code"))));
+
+        // Unavailable texture returns structured skipped status without breaking geometry checks
+        f = new Fixture();
+        f.texturePixels = Optional.empty();
+        f.args.put("includeTextureCoverage", true);
+        var unavailable = f.call();
+        assertEquals(true, unavailable.get("ok"), unavailable.toString());
+        assertEquals("NO_FINDINGS_FOR_IMPLEMENTED_CHECKS", unavailable.get("verdict"));
+        assertEquals("TEXTURE_UNAVAILABLE", ((Map<?, ?>) unavailable.get("textureCoverage")).get("status"));
+
+        // Passing textureCoverageThresholds without includeTextureCoverage=true is rejected
+        f = new Fixture();
+        f.args.put("textureCoverageThresholds", Map.of("alphaThreshold", 16));
+        error(f.call(), "INVALID_ARGUMENT");
+    }
+
     static Map<String, Object> proposed(String guid, int key, List<Point2> points) {
         return Map.of(
                 "formGuid",
@@ -379,6 +450,8 @@ class McpGeometryValidationDomainTest {
         boolean changeOnSecondRead;
         RuntimeException failure;
         Optional<PartId> parent = Optional.empty();
+        Optional<TexturePixels> texturePixels = Optional.empty();
+        Optional<ArtMeshTextureInput> textureInput = Optional.empty();
         ArtMeshAuthoringSnapshot live = McpGeometryQualityTest.mesh(
                 McpGeometryQualityTest.UNIT,
                 McpGeometryQualityTest.TRI,
@@ -409,8 +482,10 @@ class McpGeometryValidationDomainTest {
                             McpGeometryQualityTest.points(0, 0, 3, 0, 0, 1));
                 yield live;
             }
+            case "id" -> new ArtMeshId("mesh");
             case "parentPartId" -> parent;
             case "parentDeformerId" -> Optional.empty();
+            case "texturePixels" -> texturePixels;
             default -> throw new AssertionError("Read-only tool unexpectedly called " + name);
         });
         HostConflictPolygonReport conflictReport = new HostConflictPolygonReport(false, 0, List.of());
@@ -423,6 +498,11 @@ class McpGeometryValidationDomainTest {
             if (name.equals("drawables"))
                 return proxy(Drawables.class, (n, v) -> {
                     if (n.equals("find")) return drawable;
+                    throw new AssertionError(n);
+                });
+            if (name.equals("textures"))
+                return proxy(ModelTextures.class, (n, v) -> {
+                    if (n.equals("textureInput")) return textureInput;
                     throw new AssertionError(n);
                 });
             if (name.equals("hostConflictPolygons")) {

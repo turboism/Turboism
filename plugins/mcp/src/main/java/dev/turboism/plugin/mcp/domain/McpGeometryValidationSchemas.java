@@ -2,6 +2,7 @@ package dev.turboism.plugin.mcp.domain;
 
 import static dev.turboism.plugin.mcp.support.McpSchemas.*;
 
+import dev.turboism.plugin.mcp.geometry.McpUvAlphaCoverage;
 import java.util.*;
 
 final class McpGeometryValidationSchemas {
@@ -12,7 +13,7 @@ final class McpGeometryValidationSchemas {
                 "title",
                 "Validate scoped stored ArtMesh geometry",
                 "description",
-                "Read-only geometric diagnostics, not model acceptance. Use an issued meshes.read snapshot and explicit stored referenceFormGuid for form comparisons; source coordinates are never assumed equivalent to stored ones. source-only requires formGuids=[] and referenceFormGuid=null. Only ordinary cell forms not referenced by Morph are comparable; default/shared ordinary forms may be read. Area tolerance uses absolute signed double-area / bounding-box diagonal squared. Aspect is sum(edgeLengthSquared)/(2*sqrt(3)*abs(doubleArea)), equilateral=1. Ratios compare native stored forms of the same object, not evaluated meshes. Positive-area triangle interior overlaps use a bounded AABB sweep and robust separating-axis predicates, including exact binary-float fallback near roundoff. Shared boundaries alone are not findings; disconnected containment and adjacent fold-over are. Pair findings locate triangleIndex/relatedTriangleIndex. Boundary contacts, cross-object intersections and cracks remain omitted. Budget exhaustion marks intersectionCheckComplete/analysisComplete/comparisonComplete false and verdict INCOMPLETE, with tested-pair/sweep/work statistics. Report exact implemented/omitted checks, truncation and skipped comparisons; no findings is scoped to these checks. Optional positions-only proposedEdits reuse ordinary writer preflight without committing, can replace only selected targets and never the explicit reference. Stored source/UV/indices and draw order remain unchanged. Max 32 forms, 200 retained findings, 2M estimated work, 240KiB result. No writes, rendering or automatic repair.",
+                "Read-only geometric diagnostics, not model acceptance. Use an issued meshes.read snapshot and explicit stored referenceFormGuid for form comparisons; source coordinates are never assumed equivalent to stored ones. source-only requires formGuids=[] and referenceFormGuid=null. Only ordinary cell forms not referenced by Morph are comparable; default/shared ordinary forms may be read. Area tolerance uses absolute signed double-area / bounding-box diagonal squared. Aspect is sum(edgeLengthSquared)/(2*sqrt(3)*abs(doubleArea)), equilateral=1. Ratios compare native stored forms of the same object, not evaluated meshes. Positive-area triangle interior overlaps use a bounded AABB sweep and robust separating-axis predicates, including exact binary-float fallback near roundoff. Shared boundaries alone are not findings; disconnected containment and adjacent fold-over are. Pair findings locate triangleIndex/relatedTriangleIndex. Optional includeTextureCoverage with optional textureCoverageThresholds runs bounded UV alpha coverage rasterization via TexturePixels#uvToPixel on the live-verified source geometry. Boundary contacts, cross-object intersections, atlas packing and cracks remain omitted. Budget exhaustion marks analysisComplete false and verdict INCOMPLETE. Report exact implemented/omitted checks, truncation and skipped comparisons; no findings is scoped to these checks. Optional positions-only proposedEdits reuse ordinary writer preflight without committing, can replace only selected targets and never the explicit reference. Stored source/UV/indices and draw order remain unchanged. Max 32 forms, 200 retained findings, 2M estimated work, 240KiB result. No writes, rendering or automatic repair.",
                 "inputSchema",
                 input(),
                 "outputSchema",
@@ -193,6 +194,8 @@ final class McpGeometryValidationSchemas {
                                 boundedArray(coordinate, 64),
                                 "positions",
                                 boundedArray(point, 16384)))));
+        fields.put("includeTextureCoverage", Map.of("type", "boolean"));
+        fields.put("textureCoverageThresholds", McpUvAlphaCoverage.thresholdsSchema());
         var input = new LinkedHashMap<>(object(fields));
         input.put("required", required);
         return input;
@@ -246,7 +249,11 @@ final class McpGeometryValidationSchemas {
                 "intersectionSweepVisits",
                 "estimatedWork")) stats.put(key, nonNegativeInteger());
         fields.put("statistics", object(stats));
-        return object(fields);
+        var required = List.copyOf(fields.keySet());
+        fields.put("textureCoverage", McpUvAlphaCoverage.summarySchema());
+        var out = new LinkedHashMap<>(object(fields));
+        out.put("required", required);
+        return out;
     }
 
     private static Map<String, Object> finding() {
@@ -256,7 +263,7 @@ final class McpGeometryValidationSchemas {
                 "severity",
                 Map.of("enum", List.of("ERROR", "WARNING")),
                 "scope",
-                Map.of("enum", List.of("source", "stored", "reference", "topology")),
+                Map.of("enum", List.of("source", "stored", "reference", "topology", "uv")),
                 "formGuid",
                 nullableString(),
                 "triangleIndex",
