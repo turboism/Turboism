@@ -2534,10 +2534,10 @@
         "forbiddenAccessFlags",
         "status"
       ],
-      "versions": "5.1.00-",
+      "versions": "5.0.00-",
       "mappingId": [
         {
-          "versions": "5.1.00-",
+          "versions": "5.0.00-",
           "id": "cubism.mapping.editor_command_modeling.74"
         }
       ]
@@ -2694,6 +2694,456 @@
     },
     {
       "base": {
+        "alias": "cubism.editor-command.modeling.art-mesh.class",
+        "kind": "class",
+        "ownerInternalName": "com/live2d/cubism/doc/model/drawable/artMesh/CArtMeshSource",
+        "memberName": null,
+        "descriptor": null,
+        "requiredAccessFlags": 1,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-",
+      "mappingId": [
+        {
+          "versions": "5.0.00-",
+          "id": "cubism.mapping.editor_command_modeling.80"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-command.modeling.art-mesh-form.get-positions",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/doc/model/drawable/artMesh/CArtMeshForm",
+        "memberName": "getPositions",
+        "descriptor": "()[F",
+        "requiredAccessFlags": 17,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-",
+      "mappingId": [
+        {
+          "versions": "5.0.00-",
+          "id": "cubism.mapping.editor_command_modeling.81"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-command.modeling.art-mesh-form.set-positions",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/doc/model/drawable/artMesh/CArtMeshForm",
+        "memberName": "setPositions",
+        "descriptor": "([F)V",
+        "requiredAccessFlags": 17,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-",
+      "mappingId": [
+        {
+          "versions": "5.0.00-",
+          "id": "cubism.mapping.editor_command_modeling.82"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-command.modeling.model-source.all-art-meshes",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/doc/model/CModelSource",
+        "memberName": "getAllArtMeshes",
+        "descriptor": "()Ljava/util/List;",
+        "requiredAccessFlags": 17,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-",
+      "mappingId": [
+        {
+          "versions": "5.0.00-",
+          "id": "cubism.mapping.editor_command_modeling.83"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-command.modeling.controllable.get-extensions",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/doc/model/ACParameterControllableSource",
+        "memberName": "getExtensions",
+        "descriptor": "()Ljava/util/List;",
+        "requiredAccessFlags": 17,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-",
+      "mappingId": [
+        {
+          "versions": "5.0.00-",
+          "id": "cubism.mapping.editor_command_modeling.84"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-command.modeling.controllable.add-extension",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/doc/model/ACParameterControllableSource",
+        "memberName": "addExtension",
+        "descriptor": "(Lcom/live2d/cubism/doc/model/extension/ACExtension;I)V",
+        "requiredAccessFlags": 17,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-",
+      "mappingId": [
+        {
+          "versions": "5.0.00-",
+          "id": "cubism.mapping.editor_command_modeling.85"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-command.modeling.mesh-generator.class",
+        "kind": "class",
+        "ownerInternalName": "com/live2d/cubism/doc/model/extension/meshGenerator/CMeshGeneratorExtension",
+        "memberName": null,
+        "descriptor": null,
+        "requiredAccessFlags": 1,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-",
+      "mappingId": [
+        {
+          "versions": "5.0.00-",
+          "id": "cubism.mapping.editor_command_modeling.86"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-command.modeling.mesh-generator.ctor",
+        "kind": "constructor",
+        "ownerInternalName": "com/live2d/cubism/doc/model/extension/meshGenerator/CMeshGeneratorExtension",
+        "memberName": "<init>",
+        "descriptor": "(Lcom/live2d/cubism/doc/model/drawable/artMesh/CArtMeshSource;)V",
+        "requiredAccessFlags": 1,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-",
+      "mappingId": [
+        {
+          "versions": "5.0.00-",
+          "id": "cubism.mapping.editor_command_modeling.87"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-command.modeling.ui-event.updated-directly",
+        "kind": "field",
+        "ownerInternalName": "com/live2d/ui/event/z",
+        "memberName": "d",
+        "descriptor": "Lcom/live2d/ui/event/z;",
+        "requiredAccessFlags": 25,
+        "forbiddenAccessFlags": 0,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-",
+      "mappingId": [
+        {
+          "versions": "5.0.00-",
+          "id": "cubism.mapping.editor_command_modeling.88"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-command.modeling.edit-mode.mesh-editor.class",
+        "kind": "class",
+        "ownerInternalName": "com/live2d/cubism/doc/modeling/CModelingEditMode_MeshEditor",
+        "memberName": null,
+        "descriptor": null,
+        "requiredAccessFlags": 1,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-",
+      "mappingId": [
+        {
+          "versions": "5.0.00-",
+          "id": "cubism.mapping.editor_command_modeling.89"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-command.modeling.edit-mode.mesh-editor.edit-data-list",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/doc/modeling/CModelingEditMode_MeshEditor",
+        "memberName": "getEditDataList",
+        "descriptor": "()Ljava/util/List;",
+        "requiredAccessFlags": 17,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-",
+      "mappingId": [
+        {
+          "versions": "5.0.00-",
+          "id": "cubism.mapping.editor_command_modeling.90"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-command.modeling.edit-mode.mesh-editor.edit-data-art-mesh",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/doc/modeling/CModelingEditMode_MeshEditor$b",
+        "memberName": "a",
+        "descriptor": "()Lcom/live2d/cubism/doc/model/drawable/artMesh/CArtMeshSource;",
+        "requiredAccessFlags": 17,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-",
+      "mappingId": [
+        {
+          "versions": "5.0.00-",
+          "id": "cubism.mapping.editor_command_modeling.91"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-command.modeling.edit-mode.mesh-editor.undo-manager",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/doc/modeling/CModelingEditMode_MeshEditor",
+        "memberName": "getUndoManager",
+        "descriptor": "()Lcom/live2d/undo/CUndoManager;",
+        "requiredAccessFlags": 1,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-",
+      "mappingId": [
+        {
+          "versions": "5.0.00-",
+          "id": "cubism.mapping.editor_command_modeling.92"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-command.modeling.edit-mode.base.begin-edit",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/doc/ACEditMode",
+        "memberName": "beginEdit",
+        "descriptor": "(Ljava/lang/String;)Lcom/live2d/undo/GroupUndo;",
+        "requiredAccessFlags": 1,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-",
+      "mappingId": [
+        {
+          "versions": "5.0.00-",
+          "id": "cubism.mapping.editor_command_modeling.93"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-command.modeling.edit-mode.base.end-edit",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/doc/ACEditMode",
+        "memberName": "endEdit",
+        "descriptor": "(ZLkotlin/jvm/functions/Function1;)Z",
+        "requiredAccessFlags": 1,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-",
+      "mappingId": [
+        {
+          "versions": "5.0.00-",
+          "id": "cubism.mapping.editor_command_modeling.94"
+        }
+      ]
+    },
+    {
+      "base": {
         "alias": "cubism.editor-command.modeling.parameter-controllable-source.class",
         "kind": "class",
         "ownerInternalName": "com/live2d/cubism/doc/model/ACParameterControllableSource",
@@ -2718,7 +3168,7 @@
       "mappingId": [
         {
           "versions": "5.0.00-",
-          "id": "cubism.mapping.editor_command_modeling.80"
+          "id": "cubism.mapping.editor_command_modeling.95"
         }
       ]
     },
@@ -2748,7 +3198,7 @@
       "mappingId": [
         {
           "versions": "5.0.00-",
-          "id": "cubism.mapping.editor_command_modeling.81"
+          "id": "cubism.mapping.editor_command_modeling.96"
         }
       ]
     },
@@ -2778,7 +3228,7 @@
       "mappingId": [
         {
           "versions": "5.0.00-",
-          "id": "cubism.mapping.editor_command_modeling.82"
+          "id": "cubism.mapping.editor_command_modeling.97"
         }
       ]
     },
@@ -2808,7 +3258,7 @@
       "mappingId": [
         {
           "versions": "5.0.00-",
-          "id": "cubism.mapping.editor_command_modeling.83"
+          "id": "cubism.mapping.editor_command_modeling.98"
         }
       ]
     },
@@ -2838,7 +3288,7 @@
       "mappingId": [
         {
           "versions": "5.0.00-",
-          "id": "cubism.mapping.editor_command_modeling.84"
+          "id": "cubism.mapping.editor_command_modeling.99"
         }
       ]
     },
@@ -2868,7 +3318,7 @@
       "mappingId": [
         {
           "versions": "5.0.00-",
-          "id": "cubism.mapping.editor_command_modeling.85"
+          "id": "cubism.mapping.editor_command_modeling.100"
         }
       ]
     },
@@ -2898,7 +3348,7 @@
       "mappingId": [
         {
           "versions": "5.0.00-",
-          "id": "cubism.mapping.editor_command_modeling.86"
+          "id": "cubism.mapping.editor_command_modeling.101"
         }
       ]
     },
@@ -2928,7 +3378,7 @@
       "mappingId": [
         {
           "versions": "5.0.00-",
-          "id": "cubism.mapping.editor_command_modeling.87"
+          "id": "cubism.mapping.editor_command_modeling.102"
         }
       ]
     },
@@ -2958,7 +3408,7 @@
       "mappingId": [
         {
           "versions": "5.0.00-",
-          "id": "cubism.mapping.editor_command_modeling.88"
+          "id": "cubism.mapping.editor_command_modeling.103"
         }
       ]
     },
@@ -2988,7 +3438,7 @@
       "mappingId": [
         {
           "versions": "5.0.00-",
-          "id": "cubism.mapping.editor_command_modeling.89"
+          "id": "cubism.mapping.editor_command_modeling.104"
         }
       ]
     },
@@ -3018,7 +3468,7 @@
       "mappingId": [
         {
           "versions": "5.0.00-",
-          "id": "cubism.mapping.editor_command_modeling.90"
+          "id": "cubism.mapping.editor_command_modeling.105"
         }
       ]
     },
@@ -3048,7 +3498,7 @@
       "mappingId": [
         {
           "versions": "5.0.00-",
-          "id": "cubism.mapping.editor_command_modeling.91"
+          "id": "cubism.mapping.editor_command_modeling.106"
         }
       ]
     },
@@ -3078,7 +3528,7 @@
       "mappingId": [
         {
           "versions": "5.0.00-",
-          "id": "cubism.mapping.editor_command_modeling.92"
+          "id": "cubism.mapping.editor_command_modeling.107"
         }
       ]
     }
@@ -3152,6 +3602,7 @@
         72,
         73,
         74,
+        83,
         84,
         85,
         86,
@@ -3169,7 +3620,22 @@
         98,
         99,
         100,
-        101
+        101,
+        102,
+        103,
+        104,
+        105,
+        106,
+        107,
+        108,
+        109,
+        110,
+        111,
+        112,
+        113,
+        114,
+        115,
+        116
       ]
     },
     {
@@ -3240,6 +3706,7 @@
         72,
         73,
         74,
+        83,
         84,
         85,
         86,
@@ -3257,7 +3724,22 @@
         98,
         99,
         100,
-        101
+        101,
+        102,
+        103,
+        104,
+        105,
+        106,
+        107,
+        108,
+        109,
+        110,
+        111,
+        112,
+        113,
+        114,
+        115,
+        116
       ]
     },
     {
@@ -3354,7 +3836,22 @@
         98,
         99,
         100,
-        101
+        101,
+        102,
+        103,
+        104,
+        105,
+        106,
+        107,
+        108,
+        109,
+        110,
+        111,
+        112,
+        113,
+        114,
+        115,
+        116
       ]
     },
     {
@@ -3451,7 +3948,22 @@
         98,
         99,
         100,
-        101
+        101,
+        102,
+        103,
+        104,
+        105,
+        106,
+        107,
+        108,
+        109,
+        110,
+        111,
+        112,
+        113,
+        114,
+        115,
+        116
       ]
     }
   ],

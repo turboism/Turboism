@@ -3,7 +3,7 @@ package dev.turboism.adapter.cubism.optimization.export;
 import static org.objectweb.asm.Opcodes.*;
 
 import dev.turboism.adapter.bytecode.AdapterBytecode;
-import dev.turboism.adapter.cubism.optimization.OptimizationHostNames;
+import dev.turboism.adapter.cubism.optimization.OptimizationPersistenceHostNames;
 import dev.turboism.mapping.verification.BytecodeContractTable;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -29,7 +29,7 @@ final class MotionExportPatcher {
     private static final BytecodeContractTable.BytecodeContract CONTRACT = BytecodeContractTable.load(CONTRACT_ID);
 
     static final String ANIMATION_IO_PREFIX = "com/live2d/cubism/doc/animation/io/";
-    static final String PHYSICS_IO_PREFIX = OptimizationHostNames.PHYSICS_IO_PREFIX;
+    static final String PHYSICS_IO_PREFIX = OptimizationPersistenceHostNames.PHYSICS_IO_PREFIX;
     private static final String HELPER_INTERNAL = Type.getInternalName(MotionExportFastSupport.class);
     private static final String DECIMAL_FORMAT_OWNER = "java/text/DecimalFormat";
     private static final String FORMAT_METHOD = "format";

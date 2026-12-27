@@ -212,6 +212,85 @@ class NativeHistoryOperationsTest {
                 NativeHistoryOperations.resolve(mixedOpacityAndDrawOrder).operation());
     }
 
+    @Test
+    void newlyCoveredBasicDataPropertiesResolveToExpectedOperationsAndCombineWithinFamily() {
+        // Activated dormant operations: REPLACE_CLIP_MASKS and UPDATE_PART_COMPOSITING
+        assertTyped("ART_MESH", "mesh-1", "clippingMasks", CubismOperation.REPLACE_CLIP_MASKS);
+        assertTyped("ALIAS", "alias-1", "clippingMasks", CubismOperation.REPLACE_CLIP_MASKS);
+        assertTyped("PART", "part-1", "enableDrawOrderGroup", CubismOperation.UPDATE_PART_COMPOSITING);
+        assertTyped("PART", "part-1", "useOffscreen", CubismOperation.UPDATE_PART_COMPOSITING);
+        assertTyped("PART", "part-1", "clippingMasks", CubismOperation.UPDATE_PART_COMPOSITING);
+        assertTyped("PART", "part-1", "invertClippingMask", CubismOperation.UPDATE_PART_COMPOSITING);
+        assertTyped("PART", "part-1", "colorComposition", CubismOperation.UPDATE_PART_COMPOSITING);
+        assertTyped("PART", "part-1", "alphaComposition", CubismOperation.UPDATE_PART_COMPOSITING);
+
+        // Newly mapped properties across all affected payload families
+        assertTyped("PART", "part-1", "id", CubismOperation.UPDATE_PART_PROPERTIES);
+        assertTyped("PART", "part-1", "defaultOrder", CubismOperation.UPDATE_PART_PROPERTIES);
+        assertTyped("PART", "part-1", "sketch", CubismOperation.UPDATE_PART_PROPERTIES);
+        assertTyped("PART", "part-1", "partsEditColor", CubismOperation.UPDATE_PART_PROPERTIES);
+        assertTyped("ART_MESH", "mesh-1", "colorComposition", CubismOperation.UPDATE_DRAWABLE_PROPERTIES);
+        assertTyped("ART_MESH", "mesh-1", "alphaComposition", CubismOperation.UPDATE_DRAWABLE_PROPERTIES);
+        assertTyped("ART_MESH", "mesh-1", "userData", CubismOperation.UPDATE_DRAWABLE_PROPERTIES);
+        assertTyped("ART_MESH", "mesh-1", "targetDeformer", CubismOperation.UPDATE_DRAWABLE_PROPERTIES);
+        assertTyped("ART_MESH", "mesh-1", "lockedInHierarchy", CubismOperation.SET_DRAWABLE_LOCKED);
+        assertTyped("GLUE", "glue-1", "bindVertexUids", CubismOperation.UPDATE_GLUE_PROPERTIES);
+        assertTyped("GLUE", "glue-1", "weights", CubismOperation.UPDATE_GLUE_PROPERTIES);
+        assertTyped("GLUE", "glue-1", "editing", CubismOperation.UPDATE_GLUE_PROPERTIES);
+        assertTyped("GLUE", "glue-1", "tabPosOnCanvas", CubismOperation.UPDATE_GLUE_PROPERTIES);
+        assertTyped("ROTATION_DEFORMER", "rot-1", "baseAngle", CubismOperation.SET_ROTATION_DEFORMER_BASE_ANGLE);
+        assertTyped("ROTATION_DEFORMER", "rot-1", "useBoneUi", CubismOperation.UPDATE_DEFORMER_PROPERTIES);
+        assertTyped("ROTATION_DEFORMER", "rot-1", "handleLengthOnCanvas", CubismOperation.UPDATE_DEFORMER_PROPERTIES);
+        assertTyped("ROTATION_DEFORMER", "rot-1", "circleRadiusOnCanvas", CubismOperation.UPDATE_DEFORMER_PROPERTIES);
+        assertTyped("WARP_DEFORMER", "warp-1", "quadTransform", CubismOperation.UPDATE_DEFORMER_PROPERTIES);
+        assertTyped("SCENE", "scene-1", "canvas", CubismOperation.UPDATE_ANIMATION_SCENE);
+        assertTyped("SCENE", "scene-1", "marker", CubismOperation.UPDATE_ANIMATION_SCENE);
+        assertTyped("SCENE", "scene-1", "onionSkinMarker", CubismOperation.UPDATE_ANIMATION_SCENE);
+        assertTyped("SCENE", "scene-1", "movieInfo", CubismOperation.UPDATE_ANIMATION_SCENE);
+        assertTyped("SCENE", "scene-1", "loopMotionEditAssist", CubismOperation.UPDATE_ANIMATION_SCENE);
+        assertTyped("TRACK", "track-1", "userData", CubismOperation.UPDATE_ANIMATION_TRACK);
+        assertTyped("TRACK", "track-1", "startFrame", CubismOperation.UPDATE_ANIMATION_TRACK);
+        assertTyped("ART_PATH_BRUSH", "brush-1", "id", CubismOperation.UPDATE_ART_PATH_BRUSH);
+        assertTyped("ART_PATH_BRUSH", "brush-1", "textureUvData", CubismOperation.UPDATE_ART_PATH_BRUSH);
+        assertTyped("ART_PATH_BRUSH", "brush-1", "fixWidthData", CubismOperation.UPDATE_ART_PATH_BRUSH);
+        assertTyped("ART_PATH_BRUSH", "brush-1", "spriteData", CubismOperation.UPDATE_ART_PATH_BRUSH);
+        assertTyped("ART_PATH_BRUSH", "brush-1", "textureInput", CubismOperation.UPDATE_ART_PATH_BRUSH);
+
+        // Same-family multi-field merges
+        assertEquals(
+                new NativeHistoryOperations.Resolution(CubismOperation.UPDATE_PART_PROPERTIES, Optional.of("part-1")),
+                NativeHistoryOperations.resolve(
+                        group(leaf("PART", "part-1", "useOffscreen"), leaf("PART", "part-1", "defaultOrder"))));
+        assertEquals(
+                new NativeHistoryOperations.Resolution(
+                        CubismOperation.UPDATE_DEFORMER_PROPERTIES, Optional.of("rot-1")),
+                NativeHistoryOperations.resolve(group(
+                        leaf("ROTATION_DEFORMER", "rot-1", "baseAngle"),
+                        leaf("ROTATION_DEFORMER", "rot-1", "useBoneUi"))));
+        assertEquals(
+                new NativeHistoryOperations.Resolution(
+                        CubismOperation.UPDATE_DRAWABLE_PROPERTIES, Optional.of("mesh-1")),
+                NativeHistoryOperations.resolve(
+                        group(leaf("ART_MESH", "mesh-1", "clippingMasks"), leaf("ART_MESH", "mesh-1", "culling"))));
+        assertEquals(
+                new NativeHistoryOperations.Resolution(CubismOperation.UPDATE_ALIAS_PROPERTIES, Optional.of("alias-1")),
+                NativeHistoryOperations.resolve(
+                        group(leaf("ALIAS", "alias-1", "clippingMasks"), leaf("ALIAS", "alias-1", "useOffscreen"))));
+
+        // Cross-class mixes remain conservative EXECUTE_EDITOR_COMMAND
+        assertEquals(
+                CubismOperation.EXECUTE_EDITOR_COMMAND,
+                NativeHistoryOperations.resolve(
+                                group(leaf("PART", "part-1", "useOffscreen"), leaf("ART_MESH", "mesh-1", "culling")))
+                        .operation());
+        assertEquals(
+                CubismOperation.EXECUTE_EDITOR_COMMAND,
+                NativeHistoryOperations.resolve(group(
+                                leaf("ART_MESH", "mesh-1", "clippingMasks"),
+                                leaf("WARP_DEFORMER", "warp-1", "quadTransform")))
+                        .operation());
+    }
+
     private static void assertTyped(
             final String targetType,
             final String targetId,
