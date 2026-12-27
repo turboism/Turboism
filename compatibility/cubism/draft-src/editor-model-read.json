@@ -15618,6 +15618,48 @@
         "versions": "5.0.00-5.3.05",
         "template": 6
       }
+    ],
+    "cubism.editor-model.parameter-source.description": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 8
+      }
+    ],
+    "cubism.editor-model.parameter-source.parent-group-guid": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 8
+      }
+    ],
+    "cubism.editor-model.parameter-source.decimal-places": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 8
+      }
+    ],
+    "cubism.editor-model.parameter-group.description": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 53
+      }
+    ],
+    "cubism.editor-model.parameter-group.parent-group-guid": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 53
+      }
+    ],
+    "cubism.editor-model.parameter-group.child-guids": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 53
+      }
+    ],
+    "cubism.editor-model.parameter-group.folder-is-opened": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 53
+      }
     ]
   },
   "envelopes": [

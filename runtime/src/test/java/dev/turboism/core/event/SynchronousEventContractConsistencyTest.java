@@ -186,6 +186,67 @@ final class SynchronousEventContractConsistencyTest {
         assertEquals(
                 RuntimeEventContractCatalog.DeliveryLane.CRITICAL,
                 RuntimeEventContractCatalog.deliveryLane(ExternalAppLinkLifecycleEvent.After.class));
+        assertEquals(
+                RuntimeEventContractCatalog.DeliveryLane.CRITICAL,
+                RuntimeEventContractCatalog.deliveryLane(BackupLifecycleEvent.Failed.class));
+        assertEquals(
+                RuntimeEventContractCatalog.DeliveryLane.CRITICAL,
+                RuntimeEventContractCatalog.deliveryLane(
+                        dev.turboism.sdk.cubism.event.PhysicsSettingsLifecycleEvent.On.class));
+        assertEquals(
+                RuntimeEventContractCatalog.DeliveryLane.CRITICAL,
+                RuntimeEventContractCatalog.deliveryLane(
+                        dev.turboism.sdk.cubism.event.PhysicsSettingsLifecycleEvent.After.class));
+        assertEquals(
+                RuntimeEventContractCatalog.DeliveryLane.CRITICAL,
+                RuntimeEventContractCatalog.deliveryLane(
+                        dev.turboism.sdk.cubism.event.PhysicsBakeLifecycleEvent.On.class));
+        assertEquals(
+                RuntimeEventContractCatalog.DeliveryLane.CRITICAL,
+                RuntimeEventContractCatalog.deliveryLane(
+                        dev.turboism.sdk.cubism.event.PhysicsBakeLifecycleEvent.After.class));
+        assertEquals(
+                RuntimeEventContractCatalog.DeliveryLane.CRITICAL,
+                RuntimeEventContractCatalog.deliveryLane(
+                        dev.turboism.sdk.cubism.event.ModelTemplateLifecycleEvent.On.class));
+        assertEquals(
+                RuntimeEventContractCatalog.DeliveryLane.CRITICAL,
+                RuntimeEventContractCatalog.deliveryLane(
+                        dev.turboism.sdk.cubism.event.ModelTemplateLifecycleEvent.After.class));
+        assertEquals(
+                RuntimeEventContractCatalog.DeliveryLane.CRITICAL,
+                RuntimeEventContractCatalog.deliveryLane(
+                        dev.turboism.sdk.cubism.event.MeshEditLifecycleEvent.On.class));
+        assertEquals(
+                RuntimeEventContractCatalog.DeliveryLane.CRITICAL,
+                RuntimeEventContractCatalog.deliveryLane(
+                        dev.turboism.sdk.cubism.event.MeshEditLifecycleEvent.After.class));
+        assertEquals(
+                RuntimeEventContractCatalog.DeliveryLane.CRITICAL,
+                RuntimeEventContractCatalog.deliveryLane(
+                        dev.turboism.sdk.cubism.event.PsdTextureReplaceLifecycleEvent.On.class));
+        assertEquals(
+                RuntimeEventContractCatalog.DeliveryLane.CRITICAL,
+                RuntimeEventContractCatalog.deliveryLane(
+                        dev.turboism.sdk.cubism.event.PsdTextureReplaceLifecycleEvent.After.class));
+        assertEquals(
+                RuntimeEventContractCatalog.DeliveryLane.CRITICAL,
+                RuntimeEventContractCatalog.deliveryLane(HistoryLifecycleEvent.On.class));
+        assertEquals(
+                RuntimeEventContractCatalog.DeliveryLane.CRITICAL,
+                RuntimeEventContractCatalog.deliveryLane(HistoryLifecycleEvent.After.class));
+        assertEquals(
+                RuntimeEventContractCatalog.DeliveryLane.CRITICAL,
+                RuntimeEventContractCatalog.deliveryLane(EditorClipboardLifecycleEvent.On.class));
+        assertEquals(
+                RuntimeEventContractCatalog.DeliveryLane.CRITICAL,
+                RuntimeEventContractCatalog.deliveryLane(EditorClipboardLifecycleEvent.After.class));
+        assertEquals(
+                RuntimeEventContractCatalog.DeliveryLane.CRITICAL,
+                RuntimeEventContractCatalog.deliveryLane(TextureAtlasLifecycleEvent.On.class));
+        assertEquals(
+                RuntimeEventContractCatalog.DeliveryLane.CRITICAL,
+                RuntimeEventContractCatalog.deliveryLane(TextureAtlasLifecycleEvent.After.class));
 
         final Path coverageDoc = locateDoc("sdk/event-coverage.md");
         final String coverageText = Files.readString(coverageDoc);
@@ -317,6 +378,78 @@ final class SynchronousEventContractConsistencyTest {
                 declaredTier2Count,
                 listedTier2Count,
                 "docs/architecture/EVENT_CONTRACTS.md Tier 2 heading count must match listed event count");
+    }
+
+    @Test
+    void allRuntimeOwnedTier1LifecycleFamiliesMapToCriticalLaneOrExplicitNonCriticalExemption() {
+        final Set<Class<? extends EventBus.TurboismEvent>> nonCriticalTier1Exemptions = Set.of(
+                // High-frequency mutable object-state transform families (NORMAL lane by design)
+                ParameterValueEvent.class,
+                PartOpacityEvent.class,
+                PartNameEvent.class,
+                DrawableOpacityEvent.class,
+                DrawableVisibilityEvent.class,
+                DrawableLockEvent.class,
+                DrawableGeometryEvent.class,
+                DeformerOpacityEvent.class,
+                DeformerVisibilityEvent.class,
+                DeformerLockEvent.class,
+                WarpDeformerGridEvent.class,
+                RotationDeformerBaseAngleEvent.class,
+                RotationDeformerFormEvent.class,
+                // High-frequency model/operation observation and UI/config families (NORMAL lane by design)
+                ModelUpdateEvent.class,
+                CubismOperationLifecycleEvent.class,
+                ActionInvocationEvent.class,
+                ActionInvocationEvent.Family.class,
+                dev.turboism.sdk.appearance.AppearanceChangedEvent.class,
+                dev.turboism.sdk.appearance.AppearanceChangedEvent.Family.class,
+                PluginConfigChangedEvent.class);
+
+        final Set<Class<? extends EventBus.TurboismEvent>> seenExemptions = new LinkedHashSet<>();
+
+        for (final Class<? extends EventBus.TurboismEvent> family :
+                RuntimeEventContractCatalog.runtimeOwnedFamilies()) {
+            final Set<Class<?>> concreteSubtypes = collectConcreteEventTypes(family);
+            final Set<String> simpleNames = new LinkedHashSet<>();
+            for (final Class<?> subtype : concreteSubtypes) {
+                simpleNames.add(subtype.getSimpleName());
+            }
+            final boolean isTier1Lifecycle =
+                    simpleNames.contains("Before") && simpleNames.contains("On") && simpleNames.contains("After");
+            if (!isTier1Lifecycle) {
+                continue;
+            }
+            if (nonCriticalTier1Exemptions.contains(family)) {
+                seenExemptions.add(family);
+                assertFalse(
+                        RuntimeEventContractCatalog.isCritical(family),
+                        () -> "Exempt non-critical Tier 1 family must not also be in CRITICAL_LIFECYCLE_FAMILIES: "
+                                + family.getName());
+                continue;
+            }
+            assertEquals(
+                    RuntimeEventContractCatalog.DeliveryLane.CRITICAL,
+                    RuntimeEventContractCatalog.deliveryLane(family),
+                    () -> "Tier 1 lifecycle family must be registered in CRITICAL_LIFECYCLE_FAMILIES or "
+                            + "explicitly exempted: "
+                            + family.getName());
+            for (final Class<?> subtype : concreteSubtypes) {
+                final var mode = dev.turboism.sdk.event.TurboismEvent.declaredDeliveryMode(subtype);
+                if (mode.isPresent() && mode.get() == dev.turboism.sdk.event.TurboismEvent.DeliveryMode.ASYNC) {
+                    assertEquals(
+                            RuntimeEventContractCatalog.DeliveryLane.CRITICAL,
+                            RuntimeEventContractCatalog.deliveryLane(subtype),
+                            () -> "Async phase of critical Tier 1 family must route to DeliveryLane.CRITICAL: "
+                                    + subtype.getName());
+                }
+            }
+        }
+
+        assertEquals(
+                nonCriticalTier1Exemptions,
+                seenExemptions,
+                "Every non-critical Tier 1 exemption must correspond to a Tier 1 family in RUNTIME_OWNED_FAMILIES");
     }
 
     private static Set<Class<?>> collectConcreteEventTypes(final Class<?> root) {
