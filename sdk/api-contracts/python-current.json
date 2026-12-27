@@ -81944,26 +81944,38 @@
           "bases": [
             "SdkRecord"
           ],
+          "dataclass_options": {
+            "eq": true,
+            "frozen": true,
+            "init": true,
+            "kw_only": false,
+            "order": false,
+            "slots": false
+          },
           "fields": {
             "blend_weight": {
               "annotation": "float",
               "has_default": true,
-              "order": 1
+              "order": 1,
+              "value": null
             },
             "cubism_version": {
               "annotation": "str",
               "has_default": true,
-              "order": 3
+              "order": 3,
+              "value": null
             },
             "overwrite_keyform": {
               "annotation": "bool",
               "has_default": true,
-              "order": 0
+              "order": 0,
+              "value": null
             },
             "readback_verified": {
               "annotation": "bool",
               "has_default": true,
-              "order": 2
+              "order": 2,
+              "value": null
             }
           },
           "is_dataclass": true,
@@ -81973,26 +81985,38 @@
           "bases": [
             "SdkRecord"
           ],
+          "dataclass_options": {
+            "eq": true,
+            "frozen": true,
+            "init": true,
+            "kw_only": false,
+            "order": false,
+            "slots": false
+          },
           "fields": {
             "blend_weight": {
               "annotation": "float",
               "has_default": true,
-              "order": 2
+              "order": 2,
+              "value": null
             },
             "overwrite_keyform": {
               "annotation": "bool",
               "has_default": true,
-              "order": 3
+              "order": 3,
+              "value": null
             },
             "session_id": {
               "annotation": "str",
               "has_default": true,
-              "order": 0
+              "order": 0,
+              "value": null
             },
             "target_object_ids": {
               "annotation": "list[str]",
               "has_default": true,
-              "order": 1
+              "order": 1,
+              "value": null
             }
           },
           "is_dataclass": true,
@@ -82002,21 +82026,32 @@
           "bases": [
             "SdkRecord"
           ],
+          "dataclass_options": {
+            "eq": true,
+            "frozen": true,
+            "init": true,
+            "kw_only": false,
+            "order": false,
+            "slots": false
+          },
           "fields": {
             "overwrite_existing": {
               "annotation": "bool",
               "has_default": true,
-              "order": 2
+              "order": 2,
+              "value": null
             },
             "source_object_id": {
               "annotation": "str",
               "has_default": true,
-              "order": 0
+              "order": 0,
+              "value": null
             },
             "target_object_ids": {
               "annotation": "list[str]",
               "has_default": true,
-              "order": 1
+              "order": 1,
+              "value": null
             }
           },
           "is_dataclass": true,
@@ -82026,26 +82061,38 @@
           "bases": [
             "SdkRecord"
           ],
+          "dataclass_options": {
+            "eq": true,
+            "frozen": true,
+            "init": true,
+            "kw_only": false,
+            "order": false,
+            "slots": false
+          },
           "fields": {
             "object_id": {
               "annotation": "str",
               "has_default": true,
-              "order": 0
+              "order": 0,
+              "value": null
             },
             "object_kind": {
               "annotation": "ShapeCopyPasteService.ShapeObjectKind",
               "has_default": true,
-              "order": 1
+              "order": 1,
+              "value": null
             },
             "point_weight_count": {
               "annotation": "int",
               "has_default": true,
-              "order": 3
+              "order": 3,
+              "value": null
             },
             "vertex_count": {
               "annotation": "int",
               "has_default": true,
-              "order": 2
+              "order": 2,
+              "value": null
             }
           },
           "is_dataclass": true,
@@ -82055,36 +82102,50 @@
           "bases": [
             "SdkRecord"
           ],
+          "dataclass_options": {
+            "eq": true,
+            "frozen": true,
+            "init": true,
+            "kw_only": false,
+            "order": false,
+            "slots": false
+          },
           "fields": {
             "affected_object_ids": {
               "annotation": "list[str]",
               "has_default": true,
-              "order": 1
+              "order": 1,
+              "value": null
             },
             "applied_weight": {
               "annotation": "float",
               "has_default": true,
-              "order": 2
+              "order": 2,
+              "value": null
             },
             "message": {
               "annotation": "str",
               "has_default": true,
-              "order": 5
+              "order": 5,
+              "value": null
             },
             "overwrite_keyform": {
               "annotation": "bool",
               "has_default": true,
-              "order": 3
+              "order": 3,
+              "value": null
             },
             "status": {
               "annotation": "ShapeCopyPasteService.Status",
               "has_default": true,
-              "order": 0
+              "order": 0,
+              "value": null
             },
             "undo_label": {
               "annotation": "str",
               "has_default": true,
-              "order": 4
+              "order": 4,
+              "value": null
             }
           },
           "is_dataclass": true,
@@ -82103,21 +82164,32 @@
           "bases": [
             "SdkRecord"
           ],
+          "dataclass_options": {
+            "eq": true,
+            "frozen": true,
+            "init": true,
+            "kw_only": false,
+            "order": false,
+            "slots": false
+          },
           "fields": {
             "cubism_version": {
               "annotation": "str",
               "has_default": true,
-              "order": 2
+              "order": 2,
+              "value": null
             },
             "entries": {
               "annotation": "list[ShapeCopyPasteService.ShapeCopyEntry]",
               "has_default": true,
-              "order": 1
+              "order": 1,
+              "value": null
             },
             "session_id": {
               "annotation": "str",
               "has_default": true,
-              "order": 0
+              "order": 0,
+              "value": null
             }
           },
           "is_dataclass": true,
@@ -82127,16 +82199,26 @@
           "bases": [
             "SdkRecord"
           ],
+          "dataclass_options": {
+            "eq": true,
+            "frozen": true,
+            "init": true,
+            "kw_only": false,
+            "order": false,
+            "slots": false
+          },
           "fields": {
             "source_object_id": {
               "annotation": "str",
               "has_default": true,
-              "order": 0
+              "order": 0,
+              "value": null
             },
             "target_object_id": {
               "annotation": "str",
               "has_default": true,
-              "order": 1
+              "order": 1,
+              "value": null
             }
           },
           "is_dataclass": true,
@@ -82146,26 +82228,38 @@
           "bases": [
             "SdkRecord"
           ],
+          "dataclass_options": {
+            "eq": true,
+            "frozen": true,
+            "init": true,
+            "kw_only": false,
+            "order": false,
+            "slots": false
+          },
           "fields": {
             "blend_weight": {
               "annotation": "float",
               "has_default": true,
-              "order": 2
+              "order": 2,
+              "value": null
             },
             "mappings": {
               "annotation": "list[ShapeCopyPasteService.ShapeMappedPastePair]",
               "has_default": true,
-              "order": 1
+              "order": 1,
+              "value": null
             },
             "overwrite_keyform": {
               "annotation": "bool",
               "has_default": true,
-              "order": 3
+              "order": 3,
+              "value": null
             },
             "session_id": {
               "annotation": "str",
               "has_default": true,
-              "order": 0
+              "order": 0,
+              "value": null
             }
           },
           "is_dataclass": true,
@@ -82179,32 +82273,56 @@
             "ALIAS": {
               "annotation": "ShapeCopyPasteService.ShapeObjectKind",
               "has_default": false,
-              "order": 5
+              "order": 5,
+              "value": [
+                "dev.turboism.sdk.cubism.shapecopypaste.ShapeCopyPasteService$ShapeObjectKind",
+                "ALIAS"
+              ]
             },
             "ART_MESH": {
               "annotation": "ShapeCopyPasteService.ShapeObjectKind",
               "has_default": false,
-              "order": 0
+              "order": 0,
+              "value": [
+                "dev.turboism.sdk.cubism.shapecopypaste.ShapeCopyPasteService$ShapeObjectKind",
+                "ART_MESH"
+              ]
             },
             "ART_PATH": {
               "annotation": "ShapeCopyPasteService.ShapeObjectKind",
               "has_default": false,
-              "order": 1
+              "order": 1,
+              "value": [
+                "dev.turboism.sdk.cubism.shapecopypaste.ShapeCopyPasteService$ShapeObjectKind",
+                "ART_PATH"
+              ]
             },
             "PART": {
               "annotation": "ShapeCopyPasteService.ShapeObjectKind",
               "has_default": false,
-              "order": 4
+              "order": 4,
+              "value": [
+                "dev.turboism.sdk.cubism.shapecopypaste.ShapeCopyPasteService$ShapeObjectKind",
+                "PART"
+              ]
             },
             "ROTATION_DEFORMER": {
               "annotation": "ShapeCopyPasteService.ShapeObjectKind",
               "has_default": false,
-              "order": 3
+              "order": 3,
+              "value": [
+                "dev.turboism.sdk.cubism.shapecopypaste.ShapeCopyPasteService$ShapeObjectKind",
+                "ROTATION_DEFORMER"
+              ]
             },
             "WARP_DEFORMER": {
               "annotation": "ShapeCopyPasteService.ShapeObjectKind",
               "has_default": false,
-              "order": 2
+              "order": 2,
+              "value": [
+                "dev.turboism.sdk.cubism.shapecopypaste.ShapeCopyPasteService$ShapeObjectKind",
+                "WARP_DEFORMER"
+              ]
             }
           },
           "is_dataclass": false,
@@ -82218,37 +82336,65 @@
             "EXECUTED": {
               "annotation": "ShapeCopyPasteService.Status",
               "has_default": false,
-              "order": 0
+              "order": 0,
+              "value": [
+                "dev.turboism.sdk.cubism.shapecopypaste.ShapeCopyPasteService$Status",
+                "EXECUTED"
+              ]
             },
             "INVALID_ARGUMENT": {
               "annotation": "ShapeCopyPasteService.Status",
               "has_default": false,
-              "order": 4
+              "order": 4,
+              "value": [
+                "dev.turboism.sdk.cubism.shapecopypaste.ShapeCopyPasteService$Status",
+                "INVALID_ARGUMENT"
+              ]
             },
             "INVALID_STATE": {
               "annotation": "ShapeCopyPasteService.Status",
               "has_default": false,
-              "order": 3
+              "order": 3,
+              "value": [
+                "dev.turboism.sdk.cubism.shapecopypaste.ShapeCopyPasteService$Status",
+                "INVALID_STATE"
+              ]
             },
             "NOT_FOUND": {
               "annotation": "ShapeCopyPasteService.Status",
               "has_default": false,
-              "order": 6
+              "order": 6,
+              "value": [
+                "dev.turboism.sdk.cubism.shapecopypaste.ShapeCopyPasteService$Status",
+                "NOT_FOUND"
+              ]
             },
             "TYPE_MISMATCH": {
               "annotation": "ShapeCopyPasteService.Status",
               "has_default": false,
-              "order": 5
+              "order": 5,
+              "value": [
+                "dev.turboism.sdk.cubism.shapecopypaste.ShapeCopyPasteService$Status",
+                "TYPE_MISMATCH"
+              ]
             },
             "UNAVAILABLE": {
               "annotation": "ShapeCopyPasteService.Status",
               "has_default": false,
-              "order": 1
+              "order": 1,
+              "value": [
+                "dev.turboism.sdk.cubism.shapecopypaste.ShapeCopyPasteService$Status",
+                "UNAVAILABLE"
+              ]
             },
             "UNSUPPORTED_VERSION": {
               "annotation": "ShapeCopyPasteService.Status",
               "has_default": false,
-              "order": 2
+              "order": 2,
+              "value": [
+                "dev.turboism.sdk.cubism.shapecopypaste.ShapeCopyPasteService$Status",
+                "UNSUPPORTED_VERSION"
+              ]
             }
           },
           "is_dataclass": false,
