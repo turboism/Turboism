@@ -1,6 +1,7 @@
 package dev.turboism.adapter.cubism.editor;
 
 import dev.turboism.adapter.cubism.editor.host.EditorHostThread;
+import dev.turboism.adapter.cubism.editor.host.EditorModelGuard;
 import dev.turboism.adapter.cubism.editor.physics.PhysicsAuthoringRuntime;
 import dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringTransactionCoordinator;
 import dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringWrite;
@@ -376,7 +377,7 @@ final class NativeParameterControllerBridge {
 
     static String upsertPoint(
             final VerifiedMemberResolver resolver,
-            final EditorParameterCombinedAccess.ModelGuard modelGuard,
+            final EditorModelGuard modelGuard,
             final PhysicsAuthoringRuntime authoringRuntime,
             final String identity,
             final Object modelSource,
@@ -437,7 +438,7 @@ final class NativeParameterControllerBridge {
 
     static void movePoint(
             final VerifiedMemberResolver resolver,
-            final EditorParameterCombinedAccess.ModelGuard modelGuard,
+            final EditorModelGuard modelGuard,
             final PhysicsAuthoringRuntime authoringRuntime,
             final String identity,
             final Object modelSource,
@@ -534,7 +535,7 @@ final class NativeParameterControllerBridge {
 
     static void removePoint(
             final VerifiedMemberResolver resolver,
-            final EditorParameterCombinedAccess.ModelGuard modelGuard,
+            final EditorModelGuard modelGuard,
             final PhysicsAuthoringRuntime authoringRuntime,
             final String identity,
             final Object modelSource,
@@ -601,7 +602,7 @@ final class NativeParameterControllerBridge {
 
     static void upsertController(
             final VerifiedMemberResolver resolver,
-            final EditorParameterCombinedAccess.ModelGuard modelGuard,
+            final EditorModelGuard modelGuard,
             final PhysicsAuthoringRuntime authoringRuntime,
             final String identity,
             final Object modelSource,
@@ -784,7 +785,7 @@ final class NativeParameterControllerBridge {
 
     static void removeController(
             final VerifiedMemberResolver resolver,
-            final EditorParameterCombinedAccess.ModelGuard modelGuard,
+            final EditorModelGuard modelGuard,
             final PhysicsAuthoringRuntime authoringRuntime,
             final String identity,
             final Object modelSource,
@@ -829,7 +830,7 @@ final class NativeParameterControllerBridge {
 
     static void importJson(
             final VerifiedMemberResolver resolver,
-            final EditorParameterCombinedAccess.ModelGuard modelGuard,
+            final EditorModelGuard modelGuard,
             final PhysicsAuthoringRuntime authoringRuntime,
             final String identity,
             final Object modelSource,
@@ -922,7 +923,7 @@ final class NativeParameterControllerBridge {
 
     static String convertToLineController(
             final VerifiedMemberResolver resolver,
-            final EditorParameterCombinedAccess.ModelGuard modelGuard,
+            final EditorModelGuard modelGuard,
             final PhysicsAuthoringRuntime authoringRuntime,
             final String identity,
             final Object modelSource,
@@ -1018,7 +1019,7 @@ final class NativeParameterControllerBridge {
 
     static List<String> splitLineController(
             final VerifiedMemberResolver resolver,
-            final EditorParameterCombinedAccess.ModelGuard modelGuard,
+            final EditorModelGuard modelGuard,
             final PhysicsAuthoringRuntime authoringRuntime,
             final String identity,
             final Object modelSource,
@@ -1105,7 +1106,7 @@ final class NativeParameterControllerBridge {
 
     static String reverseLineControllerDirection(
             final VerifiedMemberResolver resolver,
-            final EditorParameterCombinedAccess.ModelGuard modelGuard,
+            final EditorModelGuard modelGuard,
             final PhysicsAuthoringRuntime authoringRuntime,
             final String identity,
             final Object modelSource,
@@ -1256,7 +1257,7 @@ final class NativeParameterControllerBridge {
 
     static void setCalculationOrder(
             final VerifiedMemberResolver resolver,
-            final EditorParameterCombinedAccess.ModelGuard modelGuard,
+            final EditorModelGuard modelGuard,
             final PhysicsAuthoringRuntime authoringRuntime,
             final String identity,
             final Object modelSource,
@@ -1358,7 +1359,7 @@ final class NativeParameterControllerBridge {
 
     static ParameterControllers.PreviewBakeResult previewBake(
             final VerifiedMemberResolver resolver,
-            final EditorParameterCombinedAccess.ModelGuard modelGuard,
+            final EditorModelGuard modelGuard,
             final EditorAuthoringTransactionCoordinator authoringCoordinator,
             final PhysicsAuthoringRuntime authoringRuntime,
             final String identity,
