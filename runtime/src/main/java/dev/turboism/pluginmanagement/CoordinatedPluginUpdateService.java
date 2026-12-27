@@ -851,9 +851,9 @@ public class CoordinatedPluginUpdateService {
                     }
                 });
             } catch (IOException downloadError) {
+                final boolean alreadyAborted = isAborted(cancelled, callerControl, batchControl, taskControl);
                 batchControl.cancel();
-                return isAborted(cancelled, callerControl, batchControl, taskControl)
-                                && (cancelled.getAsBoolean() || callerControl.isCancelled())
+                return alreadyAborted
                         ? TaskOutcome.cancelled()
                         : TaskOutcome.failed(DownloadResult.failure(
                                 "PLUGIN_DOWNLOAD_FAILED",
@@ -943,8 +943,12 @@ public class CoordinatedPluginUpdateService {
             tempConsumed = true;
             return TaskOutcome.ready(((LocalPluginJarPreparer.Prepared) prep).value());
         } catch (Exception failure) {
+            final boolean alreadyAborted = cancelled.getAsBoolean()
+                    || callerControl.isCancelled()
+                    || batchControl.isCancelled()
+                    || Thread.currentThread().isInterrupted();
             batchControl.cancel();
-            return cancelled.getAsBoolean() || callerControl.isCancelled()
+            return alreadyAborted
                     ? TaskOutcome.cancelled()
                     : TaskOutcome.failed(DownloadResult.failure("PREPARE_FAILED", failure.getMessage()));
         } finally {

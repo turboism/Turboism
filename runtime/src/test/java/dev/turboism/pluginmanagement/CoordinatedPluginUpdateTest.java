@@ -1761,6 +1761,162 @@ class CoordinatedPluginUpdateTest {
         assertTrue(badCubism.message().contains("CUBISM_SIDECAR_INCOMPATIBLE"), badCubism.message());
     }
 
+    @Test
+    void downloadAndPreparePreservesLaterSiblingPrimaryFailureOverAbortedEarlierDownload() throws Exception {
+        final String pluginA = "dev.turboism.plugin.primary-a";
+        final String pluginB = "dev.turboism.plugin.primary-b";
+        final BuiltArtifact artA = buildArtifact(pluginA, "primary-a", "1.1.0", "[0.43.0,0.45.0)", false, List.of());
+        // Plugin B has a valid JAR whose Cubism sidecar only supports 5.3.05 (will fail verification on 5.2.00)
+        // and whose turboismApi is [0.43.0,0.44.0) (will fail TARGET_API_INCOMPATIBLE when targeting 0.44.0).
+        final BuiltArtifact artBVerifyFail =
+                buildArtifact(pluginB, "primary-b", "1.1.0", "[0.43.0,0.45.0)", true, List.of("5.3.05"));
+        final BuiltArtifact artBApiFail =
+                buildArtifact(pluginB, "primary-b", "1.1.0", "[0.43.0,0.44.0)", false, List.of());
+
+        assertSiblingPrimaryFailurePreserved(
+                artA,
+                artBVerifyFail,
+                "[0.43.0,0.45.0)",
+                true,
+                List.of("5.3.05"),
+                Optional.of("5.2.00"),
+                "PLUGIN_VERIFICATION_FAILED");
+        assertSiblingPrimaryFailurePreserved(
+                artA, artBApiFail, "[0.43.0,0.44.0)", false, List.of(), Optional.empty(), "TARGET_API_INCOMPATIBLE");
+    }
+
+    private void assertSiblingPrimaryFailurePreserved(
+            final BuiltArtifact artA,
+            final BuiltArtifact artB,
+            final String releaseBApi,
+            final boolean releaseBRequiresCubism,
+            final List<String> releaseBCubismVersions,
+            final Optional<String> hostCubismVersion,
+            final String expectedFailureCode)
+            throws Exception {
+        final String pluginA = "dev.turboism.plugin.primary-a";
+        final String pluginB = "dev.turboism.plugin.primary-b";
+        final byte[] catalogBytes = catalogWithPlugins(
+                1L,
+                List.of(
+                        pluginJson(
+                                pluginA,
+                                "primary-a",
+                                "official",
+                                List.of(releaseJson(
+                                        "1.1.0",
+                                        "stable",
+                                        "active",
+                                        "[0.43.0,0.45.0)",
+                                        false,
+                                        List.of(),
+                                        List.of(),
+                                        artA))),
+                        pluginJson(
+                                pluginB,
+                                "primary-b",
+                                "official",
+                                List.of(releaseJson(
+                                        "1.1.0",
+                                        "stable",
+                                        "active",
+                                        releaseBApi,
+                                        releaseBRequiresCubism,
+                                        releaseBCubismVersions,
+                                        List.of(),
+                                        artB)))));
+        final byte[] sigBytes = signEnvelope(catalogBytes, keyPair.getPrivate(), TEST_KEY_ID);
+        final PluginCatalog catalog = verifier.verify(catalogBytes, sigBytes);
+        final URI uriA = URI.create(artA.url());
+        final URI uriB = URI.create(artB.url());
+
+        final CountDownLatch task1InFlight = new CountDownLatch(1);
+        final CountDownLatch task1Disconnected = new CountDownLatch(1);
+        final PluginCatalogClient client = new PluginCatalogClient(
+                PluginCatalogClient.CATALOG_URI, PluginCatalogClient.SIGNATURE_URI, Duration.ofSeconds(10), uri -> {
+                    if (uri.equals(uriA)) {
+                        return new StubHttpConnection(uri, 200, artA.bytes()) {
+                            @Override
+                            public void disconnect() {
+                                task1Disconnected.countDown();
+                            }
+
+                            @Override
+                            public InputStream getInputStream() {
+                                return new InputStream() {
+                                    @Override
+                                    public int read() throws IOException {
+                                        task1InFlight.countDown();
+                                        try {
+                                            task1Disconnected.await(5, TimeUnit.SECONDS);
+                                        } catch (InterruptedException interrupted) {
+                                            Thread.currentThread().interrupt();
+                                        }
+                                        throw new IOException("aborted by sibling failure");
+                                    }
+                                };
+                            }
+                        };
+                    }
+                    if (uri.equals(uriB)) {
+                        return new StubHttpConnection(uri, 200, artB.bytes()) {
+                            @Override
+                            public InputStream getInputStream() {
+                                try {
+                                    assertTrue(
+                                            task1InFlight.await(5, TimeUnit.SECONDS),
+                                            "Task 1 must be in-flight before task 2 fails verification");
+                                } catch (InterruptedException interrupted) {
+                                    Thread.currentThread().interrupt();
+                                }
+                                return super.getInputStream();
+                            }
+                        };
+                    }
+                    return new StubHttpConnection(uri, 404, new byte[0]);
+                });
+
+        final CoordinatedPluginUpdateService service = new CoordinatedPluginUpdateService(
+                tempHome,
+                client,
+                new PendingPluginOperations(tempHome),
+                FrameworkBuildInfo.Channel.STABLE,
+                () -> hostCubismVersion,
+                PluginVersion.parse("0.43.0"));
+        final List<PluginUpdateRow> rows = new ArrayList<>();
+        for (PluginCatalog.CatalogPlugin plugin : catalog.plugins()) {
+            final PluginAutoUpdatePlanner.PlannedUpdate planned = new PluginAutoUpdatePlanner.PlannedUpdate(
+                    plugin, plugin.releases().get(0), PluginVersion.parse("1.0.0"), PluginVersion.parse("1.1.0"));
+            rows.add(new PluginUpdateRow(
+                    plugin.id(),
+                    plugin.name(),
+                    "1.0.0",
+                    "1.1.0",
+                    true,
+                    true,
+                    CompatibilityStatus.DUAL_COMPATIBLE,
+                    "ok",
+                    List.of(),
+                    Optional.of(planned)));
+        }
+
+        final PluginCatalogClient.DownloadControl callerControl = new PluginCatalogClient.DownloadControl();
+        final DownloadResult result =
+                service.downloadAndPrepare(rows, Optional.of(PluginVersion.parse("0.44.0")), callerControl);
+        assertFalse(result.succeeded());
+        assertEquals(
+                expectedFailureCode,
+                result.code(),
+                "Later sibling's primary failure code must not be masked by earlier aborted download: "
+                        + result.message());
+        assertFalse(callerControl.isCancelled(), "Internal sibling abort must not cancel caller control");
+        assertEquals(0L, task1Disconnected.getCount(), "Earlier sibling download must be fast-aborted");
+        final Path stagingPackages = tempHome.resolve("state/runtime/plugin-management/packages");
+        try (var stream = Files.list(stagingPackages)) {
+            assertEquals(0L, stream.count(), "No temp or staged files may remain after batch failure");
+        }
+    }
+
     private static CorePluginManagement.PluginInfo info(final String id, final boolean enabled) {
         return new CorePluginManagement.PluginInfo(
                 id,
