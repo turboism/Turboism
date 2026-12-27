@@ -359,6 +359,11 @@ final class EditorTimelineCallSites implements AutoCloseable {
     final VerifiedMethodCallSite paramCtrlGroupEffectFindBlendAttr;
     final VerifiedMethodCallSite effectAttrs;
     final VerifiedMethodCallSite attrId;
+    final VerifiedMethodCallSite tempMotionSyncMapTempoInfoListUndo;
+    final VerifiedMethodCallSite tempMotionSyncMapLoadSources;
+    final VerifiedMethodCallSite tempMotionSyncMapIsTemporary;
+    final VerifiedMethodCallSite tempMotionSyncMapResetSourceListAndUpdateTargetId;
+    final VerifiedMethodCallSite tempMotionSyncMapRemoveAllTemporarySources;
 
     private EditorTimelineCallSites(final VerifiedCallSiteBundle bundle) {
         this.bundle = bundle;
@@ -752,6 +757,16 @@ final class EditorTimelineCallSites implements AutoCloseable {
                 bundle.bindOptional("cubism.editor-model.param-ctrl-group-effect.find-blend-attr");
         this.effectAttrs = bundle.bindOptional("cubism.editor-model.effect.attrs");
         this.attrId = bundle.bindOptional("cubism.editor-model.attr.id");
+        this.tempMotionSyncMapTempoInfoListUndo =
+                bundle.bindOptional("cubism.editor-model.temp-motion-sync-map.tempo-info-list-undo");
+        this.tempMotionSyncMapLoadSources =
+                bundle.bindOptional("cubism.editor-model.temp-motion-sync-map.load-sources");
+        this.tempMotionSyncMapIsTemporary =
+                bundle.bindOptional("cubism.editor-model.temp-motion-sync-map.is-temporary");
+        this.tempMotionSyncMapResetSourceListAndUpdateTargetId =
+                bundle.bindOptional("cubism.editor-model.temp-motion-sync-map.reset-source-list-and-update-target-id");
+        this.tempMotionSyncMapRemoveAllTemporarySources =
+                bundle.bindOptional("cubism.editor-model.temp-motion-sync-map.remove-all-temporary-sources");
     }
 
     static EditorTimelineCallSites bind(final VerifiedMemberResolver resolver) {
@@ -2219,6 +2234,31 @@ final class EditorTimelineCallSites implements AutoCloseable {
 
     VerifiedMethodCallSite attrId() {
         return require(attrId, "cubism.editor-model.attr.id");
+    }
+
+    VerifiedMethodCallSite tempMotionSyncMapTempoInfoListUndo() {
+        return require(
+                tempMotionSyncMapTempoInfoListUndo, "cubism.editor-model.temp-motion-sync-map.tempo-info-list-undo");
+    }
+
+    VerifiedMethodCallSite tempMotionSyncMapLoadSources() {
+        return require(tempMotionSyncMapLoadSources, "cubism.editor-model.temp-motion-sync-map.load-sources");
+    }
+
+    VerifiedMethodCallSite tempMotionSyncMapIsTemporary() {
+        return require(tempMotionSyncMapIsTemporary, "cubism.editor-model.temp-motion-sync-map.is-temporary");
+    }
+
+    VerifiedMethodCallSite tempMotionSyncMapResetSourceListAndUpdateTargetId() {
+        return require(
+                tempMotionSyncMapResetSourceListAndUpdateTargetId,
+                "cubism.editor-model.temp-motion-sync-map.reset-source-list-and-update-target-id");
+    }
+
+    VerifiedMethodCallSite tempMotionSyncMapRemoveAllTemporarySources() {
+        return require(
+                tempMotionSyncMapRemoveAllTemporarySources,
+                "cubism.editor-model.temp-motion-sync-map.remove-all-temporary-sources");
     }
 
     VerifiedFieldHandle fadeOptionKeyHandle(final String alias) {

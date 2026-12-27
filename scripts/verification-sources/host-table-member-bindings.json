@@ -15228,10 +15228,22 @@
     },
     "temporary-motion-sync.json": {
       "sceneSourceClass": {
-        "kind": "class"
+        "kind": "class",
+        "expectedSuperName": "java/lang/Object",
+        "requiredMembers": [ {
+          "memberKind": "method",
+          "name": "getTemporaryMotionSyncSettingMap",
+          "descriptor": "()Lcom/live2d/cubism/doc/model/motionSync/CTemporaryMotionSyncSettingMap;"
+        } ]
       },
       "temporaryMapClass": {
-        "kind": "class"
+        "kind": "class",
+        "expectedSuperName": "java/lang/Object",
+        "requiredMembers": [ {
+          "memberKind": "method",
+          "name": "getAccessibleSource",
+          "descriptor": "(Lcom/live2d/type/CTrackGuid;)Lcom/live2d/cubism/doc/model/motionSync/CMotionSyncSettingSource;"
+        } ]
       },
       "sceneTemporaryMotionSyncMapGetter": {
         "owner": "com/live2d/cubism/doc/animation/CSceneSource",

@@ -645,29 +645,29 @@ final class EditorTimelineAccessCore implements AutoCloseable {
         if (authoringCoordinator != null) {
             authoringCoordinator.requireNoAmbientTransaction("Animation timeline write: " + label);
         }
-        final Object editMode = resolver.invoke(SCENE_DOCUMENT_CURRENT_EDIT_MODE, sceneDocument);
+        final Object editMode = handles().sceneDocumentCurrentEditMode().invoke(sceneDocument);
         if (editMode == null) {
             throw unavailable("Editor animation scene edit mode is unavailable.");
         }
-        final Object completePack = resolver.invoke(SCENE_DOCUMENT_COMPLETE_PACK, sceneDocument);
-        final Object edit = resolver.invoke(EDIT_MODE_BASE_BEGIN, editMode, label);
+        final Object completePack = handles().sceneDocumentCompletePack().invoke(sceneDocument);
+        final Object edit = handles().editModeBaseBegin().invoke(editMode, label);
         boolean undoAdmitted = false;
         boolean completed = false;
         Throwable primaryFailure = null;
         try {
             final Object listener = resolver.createFunctionalProxy(UNDO_LISTENER_CLASS, ignored -> {
-                resolver.invoke(COMPLETE_PACK_UPDATE_PROJECT, completePack);
-                resolver.invoke(COMPLETE_PACK_REPAINT_CANVAS, completePack, Boolean.TRUE);
+                handles().completePackUpdateProject().invoke(completePack);
+                handles().completePackRepaintCanvas().invoke(completePack, Boolean.TRUE);
                 return null;
             });
-            final Object listenerAccepted = resolver.invoke(UNDO_ADD_LISTENER, edit, listener);
+            final Object listenerAccepted = handles().undoAddListener().invoke(edit, listener);
             if (!(listenerAccepted instanceof Boolean listenerValue) || !listenerValue) {
                 throw new IllegalStateException("Cubism rejected the animation timeline group Undo listener.");
             }
             for (final Supplier<Object> undoFactory : undoFactories) {
                 Objects.requireNonNull(undoFactory, "undoFactory");
                 final Object undo = Objects.requireNonNull(undoFactory.get(), "undo");
-                final Object accepted = resolver.invoke(UNDO_ADD, edit, undo, Boolean.TRUE);
+                final Object accepted = handles().undoAdd().invoke(edit, undo, Boolean.TRUE);
                 if (!(accepted instanceof Boolean acceptedValue) || !acceptedValue) {
                     throw new IllegalStateException("Cubism rejected the animation timeline Undo entry.");
                 }
@@ -677,9 +677,9 @@ final class EditorTimelineAccessCore implements AutoCloseable {
             if (!verifyApplied.getAsBoolean()) {
                 throw new IllegalStateException("Animation timeline postcondition failed: " + label);
             }
-            resolver.invoke(COMPLETE_PACK_UPDATE_PROJECT, completePack);
-            resolver.invoke(COMPLETE_PACK_REPAINT_CANVAS, completePack, Boolean.TRUE);
-            resolver.invoke(SCENE_DOCUMENT_UPDATE_MODIFIED, sceneDocument);
+            handles().completePackUpdateProject().invoke(completePack);
+            handles().completePackRepaintCanvas().invoke(completePack, Boolean.TRUE);
+            handles().sceneDocumentUpdateModified().invoke(sceneDocument);
             completed = true;
         } catch (Throwable failure) {
             primaryFailure = failure;
