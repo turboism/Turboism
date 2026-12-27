@@ -129,8 +129,15 @@ public interface AutoBackupAdapter {
          */
         void triggerBackupNow();
 
-        /** Saves one matched file content to the host backup directory; see {@link AutoBackupAdapter#saveDocumentFor}. */
-        File saveDocumentFor(File matchFile, List<String> documentUids, long timestampMillis);
+        /**
+         * Resolves the host source {@link File} for one matched pack file content
+         * without performing any disk copy; see {@link AutoBackupAdapter#saveDocumentFor}.
+         *
+         * @param matchFile the saved file used for fallback name/path matching
+         * @param documentUids the saved document UIDs preferred for matching
+         * @return the matched source file, or {@code null} when no pack file content matches
+         */
+        File resolveDocumentFile(File matchFile, List<String> documentUids);
     }
 
     /**
