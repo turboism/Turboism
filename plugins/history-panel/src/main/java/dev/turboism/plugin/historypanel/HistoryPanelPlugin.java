@@ -20,6 +20,7 @@ import dev.turboism.sdk.plugin.Registration;
 import dev.turboism.sdk.plugin.TurboismPlugin;
 import dev.turboism.sdk.ui.StatusNotification;
 import dev.turboism.sdk.ui.UiHostCapabilityService;
+import dev.turboism.sdk.ui.UiScheduler;
 import dev.turboism.sdk.ui.VerticalToolbarContribution;
 import java.time.Duration;
 import java.util.ArrayList;
@@ -28,6 +29,7 @@ import java.util.Optional;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
+import javax.swing.SwingUtilities;
 
 /**
  * Photoshop-style History pane plugin driven by a vertical tool-strip button.
@@ -49,6 +51,7 @@ public final class HistoryPanelPlugin implements TurboismPlugin {
     private static final String SEVERITY_WARNING = "WARNING";
     private static final String SEVERITY_ERROR = "ERROR";
     private static final String KEY_NAV_IDENTITY_UNAVAILABLE = "history.panel.navigation.identity-unavailable";
+    private static final String KEY_NAV_IN_PROGRESS = "history.panel.navigation.in-progress";
     private static final String KEY_NAV_ENTRY_MISSING = "history.panel.navigation.entry-missing";
     private static final String KEY_NAV_BINDING_CHANGED = "history.panel.navigation.binding-changed";
     private static final String KEY_NAV_STOPPED_STALE = "history.panel.navigation.stopped-stale";
@@ -58,6 +61,7 @@ public final class HistoryPanelPlugin implements TurboismPlugin {
     private static final int INITIAL_MOVE_BATCH_SIZE = 2;
     private static final int MAX_MOVE_BATCH_SIZE = 8;
     private static final long MOVE_BATCH_BUDGET_NANOS = Duration.ofMillis(32).toNanos();
+    private static final Duration UI_TEARDOWN_TIMEOUT = Duration.ofSeconds(2);
     private static final String MOVE_STOPPED = "History navigation stopped: ";
     private static final String UNKNOWN_MOVE_DIAGNOSTIC = "unknown";
 
@@ -68,6 +72,7 @@ public final class HistoryPanelPlugin implements TurboismPlugin {
     private PluginContext context;
     private PluginLogger logger;
     private dev.turboism.sdk.i18n.PluginLocalization localization;
+    private volatile UiScheduler uiScheduler;
     private Registration panelRegistration;
     private final java.util.List<Registration> panelSubscriptions = new java.util.ArrayList<>();
     private volatile HistoryPanelService panelService;
@@ -78,6 +83,7 @@ public final class HistoryPanelPlugin implements TurboismPlugin {
         this.context = context;
         this.logger = context.logger();
         this.localization = context.localization();
+        this.uiScheduler = context.uiScheduler();
         logger.info("HistoryPanelPlugin initialized");
     }
 
@@ -310,13 +316,25 @@ public final class HistoryPanelPlugin implements TurboismPlugin {
             final HistorySnapshot expected,
             final List<String> expectedSequence,
             final int entryIndex) {
-        if (panelService != sourcePanel || !navigating.compareAndSet(false, true)) {
+        if (panelService != sourcePanel) {
             return;
+        }
+        boolean replacing = false;
+        if (!navigating.compareAndSet(false, true)) {
+            if (!trySupersedeActiveNavigation(sourcePanel)) {
+                logger.warn("History navigation skipped: another navigation is already in progress");
+                notifyNavigationStatus(SEVERITY_WARNING, KEY_NAV_IN_PROGRESS);
+                return;
+            }
+            replacing = true;
         }
         boolean handedOff = false;
         try {
+            if (panelService != sourcePanel) {
+                return;
+            }
             final HistorySnapshot current = history.snapshot();
-            if (!matchesBinding(expected, expectedSequence, current)) {
+            if (!matchesBinding(expected, expectedSequence, current, replacing)) {
                 logger.warn("History navigation rejected: snapshot binding changed");
                 notifyNavigationStatus(SEVERITY_WARNING, KEY_NAV_BINDING_CHANGED);
                 return;
@@ -337,78 +355,137 @@ public final class HistoryPanelPlugin implements TurboismPlugin {
         }
     }
 
+    private boolean trySupersedeActiveNavigation(final HistoryPanelService sourcePanel) {
+        final ActiveNavigation existing = activeNavigation.get();
+        if (existing == null || existing.sourcePanel != sourcePanel) {
+            return false;
+        }
+        if (!existing.trySupersede(logger)) {
+            return false;
+        }
+        activeNavigation.compareAndSet(existing, null);
+        return true;
+    }
+
     private void runNavigationSlice(
             final ActiveNavigation navigation, final HistorySnapshot current, final int batchSize) {
-        navigation.clearPendingContinuation();
-        if (navigation.isCancelled()
-                || panelService != navigation.sourcePanel
-                || current.position() == navigation.target) {
-            finishNavigation(navigation);
+        navigation.clearPendingContinuation(logger);
+        if (!navigation.beginSlice()) {
+            finishNavigation(navigation, false);
             return;
         }
-        final int remaining = navigation.target - current.position();
-        final int count = Math.min(batchSize, Math.abs(remaining));
-        final int next = current.position() + Integer.signum(remaining) * count;
-        final long started = System.nanoTime();
-        final HistoryMoveResult result;
+        boolean scheduleNext = false;
+        HistorySnapshot nextSnapshot = null;
+        int nextBatchSize = INITIAL_MOVE_BATCH_SIZE;
         try {
-            result = navigation.history.moveTo(current, next);
-        } catch (RuntimeException failure) {
-            finishNavigation(navigation);
-            throw failure;
-        }
-        if (result.outcome() != HistoryMoveResult.Outcome.MOVED
-                || result.snapshot().position() != next) {
-            logger.warn(MOVE_STOPPED + result.diagnosticId().orElse(UNKNOWN_MOVE_DIAGNOSTIC));
-            if (!navigation.isCancelled()) {
-                notifyMoveStopped(result.outcome());
+            if (navigation.isCancelled()
+                    || panelService != navigation.sourcePanel
+                    || current.position() == navigation.target) {
+                finishNavigation(navigation, false);
+                return;
             }
-            finishNavigation(navigation);
-            return;
+            final int remaining = navigation.target - current.position();
+            final int count = Math.min(batchSize, Math.abs(remaining));
+            final int next = current.position() + Integer.signum(remaining) * count;
+            final long started = System.nanoTime();
+            final HistoryMoveResult result;
+            try {
+                result = navigation.history.moveTo(current, next);
+            } catch (RuntimeException failure) {
+                finishNavigation(navigation, false);
+                throw failure;
+            }
+            if (result.outcome() != HistoryMoveResult.Outcome.MOVED
+                    || result.snapshot().position() != next) {
+                logger.warn(MOVE_STOPPED + result.diagnosticId().orElse(UNKNOWN_MOVE_DIAGNOSTIC));
+                if (!navigation.isCancelled()) {
+                    notifyMoveStopped(result.outcome());
+                }
+                finishNavigation(navigation, false);
+                return;
+            }
+            final long elapsed = Math.max(1L, System.nanoTime() - started);
+            nextBatchSize =
+                    (int) Math.max(1L, Math.min(MAX_MOVE_BATCH_SIZE, MOVE_BATCH_BUDGET_NANOS * count / elapsed));
+            nextSnapshot = result.snapshot();
+            if (nextSnapshot.position() == navigation.target
+                    || navigation.isCancelled()
+                    || panelService != navigation.sourcePanel) {
+                finishNavigation(navigation, false);
+                return;
+            }
+            scheduleNext = true;
+        } finally {
+            navigation.endSlice();
         }
-        final long elapsed = Math.max(1L, System.nanoTime() - started);
-        final int nextBatchSize =
-                (int) Math.max(1L, Math.min(MAX_MOVE_BATCH_SIZE, MOVE_BATCH_BUDGET_NANOS * count / elapsed));
-        final HistorySnapshot nextSnapshot = result.snapshot();
-        if (nextSnapshot.position() == navigation.target
-                || navigation.isCancelled()
-                || panelService != navigation.sourcePanel) {
-            finishNavigation(navigation);
-            return;
+        if (scheduleNext) {
+            scheduleNextNavigationSlice(navigation, nextSnapshot, nextBatchSize);
         }
-        scheduleNextNavigationSlice(navigation, nextSnapshot, nextBatchSize);
     }
 
     private void scheduleNextNavigationSlice(
             final ActiveNavigation navigation, final HistorySnapshot nextSnapshot, final int nextBatchSize) {
         try {
-            final Registration handle = context.uiScheduler()
-                    .runOnUiThread(() -> runNavigationSlice(navigation, nextSnapshot, nextBatchSize));
-            navigation.setPendingContinuation(handle);
+            final UiScheduler scheduler = uiSchedulerForDispatch();
+            final Registration handle = scheduler == null
+                    ? null
+                    : scheduler.runOnUiThread(() -> runNavigationSlice(navigation, nextSnapshot, nextBatchSize));
+            if (handle == null) {
+                if (!navigation.isFinished()) {
+                    logger.warn("History navigation continuation rejected: UI scheduler returned null registration");
+                    if (!navigation.isCancelled()) {
+                        notifyNavigationStatus(SEVERITY_ERROR, KEY_NAV_STOPPED_FAILED);
+                    }
+                    finishNavigation(navigation, false);
+                }
+                return;
+            }
+            navigation.setPendingContinuation(handle, logger);
         } catch (RuntimeException failure) {
             logger.warn("History navigation continuation rejected: " + failure.getMessage());
             if (!navigation.isCancelled()) {
                 notifyNavigationStatus(SEVERITY_ERROR, KEY_NAV_STOPPED_FAILED);
             }
-            finishNavigation(navigation);
+            finishNavigation(navigation, false);
         }
     }
 
-    private void finishNavigation(final ActiveNavigation navigation) {
+    private UiScheduler uiSchedulerForDispatch() {
+        final UiScheduler cached = uiScheduler;
+        return cached != null ? cached : context.uiScheduler();
+    }
+
+    private void finishNavigation(final ActiveNavigation navigation, final boolean marshalRefreshToEdt) {
         if (!navigation.markFinished()) {
             return;
         }
         navigation.closePendingContinuationQuietly(logger);
         activeNavigation.compareAndSet(navigation, null);
         navigating.set(false);
-        refreshPanel();
+        if (marshalRefreshToEdt && !SwingUtilities.isEventDispatchThread()) {
+            marshalRefreshPanelOnEdt();
+        } else {
+            refreshPanel();
+        }
+    }
+
+    private void marshalRefreshPanelOnEdt() {
+        final UiScheduler scheduler = uiScheduler;
+        if (scheduler == null) {
+            return;
+        }
+        try {
+            scheduler.runUiTeardown(this::refreshPanel, UI_TEARDOWN_TIMEOUT);
+        } catch (RuntimeException failure) {
+            logger.warn("History navigation cancel refresh dispatch failed safely: " + failure.getMessage());
+        }
     }
 
     private void cancelActiveNavigation() {
         final ActiveNavigation current = activeNavigation.getAndSet(null);
         if (current != null) {
             current.cancel(logger);
-            finishNavigation(current);
+            finishNavigation(current, true);
         }
     }
 
@@ -436,10 +513,13 @@ public final class HistoryPanelPlugin implements TurboismPlugin {
     }
 
     private static boolean matchesBinding(
-            final HistorySnapshot expected, final List<String> expectedSequence, final HistorySnapshot current) {
+            final HistorySnapshot expected,
+            final List<String> expectedSequence,
+            final HistorySnapshot current,
+            final boolean allowRevisionAdvance) {
         if (current.availability() != HistorySnapshot.Availability.AVAILABLE
                 || current.generation() != expected.generation()
-                || current.revision() != expected.revision()
+                || (!allowRevisionAdvance && current.revision() != expected.revision())
                 || !current.documentBindingId().equals(expected.documentBindingId())
                 || !current.managerBindingId().equals(expected.managerBindingId())
                 || current.entries().size() != expectedSequence.size()) {
@@ -517,6 +597,7 @@ public final class HistoryPanelPlugin implements TurboismPlugin {
         private final int target;
         private final AtomicBoolean cancelled = new AtomicBoolean();
         private final AtomicBoolean finished = new AtomicBoolean();
+        private final AtomicBoolean executingSlice = new AtomicBoolean();
         private final AtomicReference<Registration> pendingContinuation = new AtomicReference<>();
 
         private ActiveNavigation(final HistoryPanelService sourcePanel, final CubismHistory history, final int target) {
@@ -529,28 +610,63 @@ public final class HistoryPanelPlugin implements TurboismPlugin {
             return cancelled.get();
         }
 
+        private boolean isFinished() {
+            return finished.get();
+        }
+
         private boolean markFinished() {
             return finished.compareAndSet(false, true);
         }
 
-        private void clearPendingContinuation() {
-            pendingContinuation.set(null);
+        private boolean beginSlice() {
+            if (!executingSlice.compareAndSet(false, true)) {
+                return false;
+            }
+            if (cancelled.get() || finished.get()) {
+                executingSlice.set(false);
+                return false;
+            }
+            return true;
         }
 
-        private void setPendingContinuation(final Registration handle) {
+        private void endSlice() {
+            executingSlice.set(false);
+        }
+
+        private boolean trySupersede(final PluginLogger logger) {
+            if (!executingSlice.compareAndSet(false, true)) {
+                return false;
+            }
+            try {
+                if (!finished.compareAndSet(false, true)) {
+                    return false;
+                }
+                cancelled.set(true);
+                closePendingContinuationQuietly(logger);
+                return true;
+            } finally {
+                executingSlice.set(false);
+            }
+        }
+
+        private void clearPendingContinuation(final PluginLogger logger) {
+            closePendingContinuationQuietly(logger);
+        }
+
+        private void setPendingContinuation(final Registration handle, final PluginLogger logger) {
             if (handle == null) {
                 return;
             }
             if (cancelled.get() || finished.get()) {
-                closeQuietly(handle, null);
+                closeQuietly(handle, logger);
                 return;
             }
             final Registration previous = pendingContinuation.getAndSet(handle);
             if (previous != null && previous != handle) {
-                closeQuietly(previous, null);
+                closeQuietly(previous, logger);
             }
             if (cancelled.get() || finished.get()) {
-                closePendingContinuationQuietly(null);
+                closePendingContinuationQuietly(logger);
             }
         }
 

@@ -135,6 +135,7 @@ history.panel.empty
 history.panel.navigation.binding-changed
 history.panel.navigation.entry-missing
 history.panel.navigation.identity-unavailable
+history.panel.navigation.in-progress
 history.panel.navigation.stopped-failed
 history.panel.navigation.stopped-partial
 history.panel.navigation.stopped-stale

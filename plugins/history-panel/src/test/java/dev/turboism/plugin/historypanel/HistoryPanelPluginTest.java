@@ -503,10 +503,133 @@ class HistoryPanelPluginTest {
         }
         assertTrue(continuationSlices >= 2, "20-step jump should span multiple continuation slices");
         assertEquals(0, context.historySnapshot.position());
+        assertEquals(
+                context.scheduledUiRegistrations,
+                context.closedUiRegistrations,
+                "every scheduled continuation Registration must be closed cleanly");
         assertTrue(
                 context.historyReads > readsBeforeJump + 1,
                 "refreshPanel() must synchronize the final snapshot upon reaching the target");
         assertTrue(context.uiHost().notifications().isEmpty(), "successful jump must not emit warning/error status");
+    }
+
+    @Test
+    void secondClickDuringInFlightJumpCancelsAndReplacesActiveNavigation() {
+        final RecordingContext context = new RecordingContext();
+        final List<HistoryEntry> entries = sequentialEntries(20);
+        context.historySnapshot =
+                new HistorySnapshot(HistorySnapshot.Availability.AVAILABLE, 7, 1, 20, entries, true, false);
+        final HistoryPanelPlugin plugin = new HistoryPanelPlugin();
+        plugin.init(context);
+        plugin.enable();
+        context.actions().execute(HistoryPanelPlugin.TOGGLE_ACTION_ID);
+
+        // Start a 20-step jump to entry-0: first slice moves 20 -> 18 and queues continuation.
+        context.actions().execute(HistoryPanelService.MOVE_ACTION_ID, toggleContext("entry-0"));
+        assertEquals(List.of(18), context.movePositions);
+        assertEquals(1, context.pendingUiTasks());
+
+        // Second click on entry-12 cancels the in-flight jump and redirects to target 12.
+        context.actions().execute(HistoryPanelService.MOVE_ACTION_ID, toggleContext("entry-12"));
+        assertEquals(1, context.cancelledUiRegistrations, "superseded navigation registration must be cancelled");
+        assertEquals(List.of(18, 16), context.movePositions);
+
+        // Draining all queued tasks (including the cancelled first navigation) reaches 12, not 0.
+        context.drainUiQueueIncludingCancelled();
+        assertEquals(12, context.historySnapshot.position());
+        assertEquals(
+                context.scheduledUiRegistrations,
+                context.closedUiRegistrations,
+                "all continuation registrations must be closed cleanly");
+        assertTrue(context.uiHost().notifications().isEmpty(), "superseding jump must not emit spurious errors");
+
+        // Follow-up navigation succeeds cleanly after the replaced jump finishes.
+        context.actions().execute(HistoryPanelService.MOVE_ACTION_ID, toggleContext("entry-10"));
+        context.drainUiQueue();
+        assertEquals(10, context.historySnapshot.position());
+    }
+
+    @Test
+    void reentrantClickWhileSliceIsExecutingEmitsInProgressWarningFeedback() {
+        final RecordingContext context = new RecordingContext();
+        final List<HistoryEntry> entries = sequentialEntries(10);
+        context.historySnapshot =
+                new HistorySnapshot(HistorySnapshot.Availability.AVAILABLE, 7, 1, 10, entries, true, false);
+        final HistoryPanelPlugin plugin = new HistoryPanelPlugin();
+        plugin.init(context);
+        plugin.enable();
+        context.actions().execute(HistoryPanelPlugin.TOGGLE_ACTION_ID);
+
+        // Simulate a re-entrant click while history.moveTo is actively executing on the stack.
+        context.afterMove = () -> {
+            context.afterMove = () -> {};
+            context.actions().execute(HistoryPanelService.MOVE_ACTION_ID, toggleContext("entry-4"));
+        };
+
+        context.actions().execute(HistoryPanelService.MOVE_ACTION_ID, toggleContext("entry-0"));
+        final StatusNotification notification =
+                context.uiHost().lastNotification().orElseThrow();
+        assertEquals(HistoryPanelPlugin.NAVIGATION_STATUS_ID, notification.id());
+        assertEquals("WARNING", notification.severity());
+        assertEquals("history.panel.navigation.in-progress", notification.message());
+
+        // Original jump still completes cleanly.
+        context.drainUiQueue();
+        assertEquals(0, context.historySnapshot.position());
+    }
+
+    @Test
+    void nullUiSchedulerHandleReleasesLockNotifiesErrorAndAllowsNextNavigation() {
+        final RecordingContext context = new RecordingContext();
+        final List<HistoryEntry> entries = sequentialEntries(10);
+        context.historySnapshot =
+                new HistorySnapshot(HistorySnapshot.Availability.AVAILABLE, 7, 1, 10, entries, true, false);
+        context.returnNullUiRegistration = true;
+        final HistoryPanelPlugin plugin = new HistoryPanelPlugin();
+        plugin.init(context);
+        plugin.enable();
+        context.actions().execute(HistoryPanelPlugin.TOGGLE_ACTION_ID);
+
+        // First slice moves 10 -> 8, then uiScheduler returns null -> must release lock and notify ERROR.
+        context.actions().execute(HistoryPanelService.MOVE_ACTION_ID, toggleContext("entry-0"));
+        assertEquals(List.of(8), context.movePositions);
+        final StatusNotification notification =
+                context.uiHost().lastNotification().orElseThrow();
+        assertEquals(HistoryPanelPlugin.NAVIGATION_STATUS_ID, notification.id());
+        assertEquals("ERROR", notification.severity());
+        assertEquals("history.panel.navigation.stopped-failed", notification.message());
+
+        // Lock was released: once scheduler returns valid registrations again, subsequent navigation succeeds.
+        context.returnNullUiRegistration = false;
+        context.actions().execute(HistoryPanelService.MOVE_ACTION_ID, toggleContext("entry-6"));
+        context.drainUiQueue();
+        assertEquals(List.of(8, 6), context.movePositions);
+        assertEquals(6, context.historySnapshot.position());
+    }
+
+    @Test
+    void cancelActiveNavigationOffEdtMarshalsRefreshOntoUiTeardown() {
+        final RecordingContext context = new RecordingContext();
+        final List<HistoryEntry> entries = sequentialEntries(20);
+        context.historySnapshot =
+                new HistorySnapshot(HistorySnapshot.Availability.AVAILABLE, 7, 1, 20, entries, true, false);
+        final HistoryPanelPlugin plugin = new HistoryPanelPlugin();
+        plugin.init(context);
+        plugin.enable();
+        context.actions().execute(HistoryPanelPlugin.TOGGLE_ACTION_ID);
+
+        context.actions().execute(HistoryPanelService.MOVE_ACTION_ID, toggleContext("entry-0"));
+        assertEquals(1, context.pendingUiTasks());
+        final int readsBeforeDisable = context.historyReads;
+
+        // Invoking disable() off-EDT must marshal refreshPanel() via runUiTeardown rather than running inline.
+        plugin.disable();
+        assertEquals(1, context.cancelledUiRegistrations);
+        assertEquals(1, context.uiTeardownDispatches, "off-EDT cancel must marshal refreshPanel via runUiTeardown");
+        assertEquals(
+                readsBeforeDisable,
+                context.historyReads,
+                "off-EDT disable must not synchronously invoke refreshPanel on the caller thread");
     }
 
     @Test
@@ -778,8 +901,12 @@ class HistoryPanelPluginTest {
         private HistorySnapshot historySnapshot = HistorySnapshot.unavailable();
         private int historyReads;
         private int delayedUiSchedules;
+        private int scheduledUiRegistrations;
+        private int closedUiRegistrations;
         private int cancelledUiRegistrations;
+        private int uiTeardownDispatches;
         private boolean rejectUiScheduling;
+        private boolean returnNullUiRegistration;
         private boolean failStatusNotify;
         private final List<Integer> movePositions = new ArrayList<>();
         private Runnable afterMove = () -> {};
@@ -901,10 +1028,17 @@ class HistoryPanelPluginTest {
                     if (rejectUiScheduling) {
                         throw new IllegalStateException("UI_SCHEDULER_REJECTED");
                     }
+                    if (returnNullUiRegistration) {
+                        return null;
+                    }
+                    scheduledUiRegistrations++;
                     final QueuedUiTask task = new QueuedUiTask(work);
                     uiQueue.addLast(task);
                     return () -> {
-                        if (task.cancelled.compareAndSet(false, true)) {
+                        if (task.closed.compareAndSet(false, true)) {
+                            closedUiRegistrations++;
+                        }
+                        if (!task.started.get() && task.cancelled.compareAndSet(false, true)) {
                             cancelledUiRegistrations++;
                         }
                     };
@@ -914,6 +1048,13 @@ class HistoryPanelPluginTest {
                 public Registration runOnUiThreadLater(final Runnable work, final java.time.Duration delay) {
                     delayedUiSchedules++;
                     return () -> {};
+                }
+
+                @Override
+                public boolean runUiTeardown(final Runnable cleanup, final java.time.Duration timeout) {
+                    uiTeardownDispatches++;
+                    uiQueue.addLast(new QueuedUiTask(cleanup));
+                    return false;
                 }
             };
         }
@@ -926,6 +1067,7 @@ class HistoryPanelPluginTest {
             while (!uiQueue.isEmpty()) {
                 final QueuedUiTask task = uiQueue.removeFirst();
                 if (!task.cancelled.get()) {
+                    task.started.set(true);
                     task.work.run();
                     return true;
                 }
@@ -941,13 +1083,16 @@ class HistoryPanelPluginTest {
 
         void drainUiQueueIncludingCancelled() {
             while (!uiQueue.isEmpty()) {
-                uiQueue.removeFirst().work.run();
+                final QueuedUiTask task = uiQueue.removeFirst();
+                task.started.set(true);
+                task.work.run();
             }
         }
 
-        private record QueuedUiTask(Runnable work, AtomicBoolean cancelled) {
+        private record QueuedUiTask(
+                Runnable work, AtomicBoolean started, AtomicBoolean cancelled, AtomicBoolean closed) {
             private QueuedUiTask(final Runnable work) {
-                this(work, new AtomicBoolean());
+                this(work, new AtomicBoolean(), new AtomicBoolean(), new AtomicBoolean());
             }
         }
 
