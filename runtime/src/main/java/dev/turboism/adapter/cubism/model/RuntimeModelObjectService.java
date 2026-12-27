@@ -112,8 +112,8 @@ public final class RuntimeModelObjectService implements ModelObjectService {
         boolean succeeded = false;
         String summary = null;
         try {
-            final ModelObjectDescriptor descriptor = lifecycleEvents.runWithinActiveScope(() -> translate(
-                    "Rename model object", () -> {
+            final ModelObjectDescriptor descriptor =
+                    lifecycleEvents.runWithinActiveScope(() -> translate("Rename model object", () -> {
                         final CubismModel model = activeModel();
                         switch (checkedTarget.kind()) {
                             case PART ->
@@ -254,8 +254,8 @@ public final class RuntimeModelObjectService implements ModelObjectService {
         Optional<ModelObjectReference> settledParent = checked.parent();
         String summary = null;
         try {
-            final ModelObjectDescriptor descriptor = lifecycleEvents.runWithinActiveScope(() -> translate(
-                    "Create model object", () -> {
+            final ModelObjectDescriptor descriptor =
+                    lifecycleEvents.runWithinActiveScope(() -> translate("Create model object", () -> {
                         if (createProvider != null) {
                             createProvider.requireCreateSupported(checked);
                         }

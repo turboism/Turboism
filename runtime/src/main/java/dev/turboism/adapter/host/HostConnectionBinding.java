@@ -109,15 +109,20 @@ final class HostConnectionBinding {
         bindSwingUndoIngress(editorUiGeneration, candidate);
         candidate.textureAtlasLayoutProvider().ifPresent(coordinators.textureAtlasLayouts()::connect);
         final var editorCommands = candidate.editorCommands();
-        if (editorCommands instanceof dev.turboism.adapter.cubism.command.VerifiedEditorCommandAdapter verifiedCommands) {
+        if (editorCommands
+                instanceof dev.turboism.adapter.cubism.command.VerifiedEditorCommandAdapter verifiedCommands) {
             verifiedCommands.bindPsdTextureReplaceLifecycleEvents(coordinators.psdTextureReplaceLifecycleEvents());
-            verifiedCommands.bindMeshEditLifecycleEvents(coordinators.meshEditLifecycleEvents());
+            final var meshEvents = coordinators.meshEditLifecycleEvents();
+            verifiedCommands.bindMeshEditCommandLifecycle((operation, commandId, action) -> meshEvents.runLifecycle(
+                    operation,
+                    1,
+                    () -> new dev.turboism.sdk.cubism.command.EditorCommandResult(
+                            dev.turboism.sdk.cubism.command.EditorCommandResult.Status.REJECTED, commandId),
+                    action,
+                    result -> result != null && result.executed()));
         }
         coordinators.dynamicEditorCommands().connect(editorCommands);
-        coordinators
-                .editorObjectLifecycle()
-                .clipboardEvents()
-                .connect(editorCommands.available());
+        coordinators.editorObjectLifecycle().clipboardEvents().connect(editorCommands.available());
         coordinators.editorUiLifecycle().connected(editorUiGeneration);
         bindEditorUiResolverWithdrawals(candidate);
         bindParameterSurfaces(candidate);

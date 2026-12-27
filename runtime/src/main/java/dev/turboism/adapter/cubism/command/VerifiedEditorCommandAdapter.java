@@ -2,7 +2,6 @@ package dev.turboism.adapter.cubism.command;
 
 import dev.turboism.adapter.cubism.editor.PsdTextureReplaceLifecycleEvents;
 import dev.turboism.adapter.cubism.editor.model.NativeModelTemplateBridge;
-import dev.turboism.adapter.cubism.mesh.MeshEditLifecycleEvents;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import dev.turboism.sdk.cubism.command.EditorCommand;
 import dev.turboism.sdk.cubism.command.EditorCommandResult;
@@ -14,6 +13,7 @@ import dev.turboism.sdk.cubism.command.EditorParameterMappingValidationResult;
 import dev.turboism.sdk.cubism.command.EditorParameterizedRequest;
 import dev.turboism.sdk.cubism.command.EditorValidateDeformerDialogRequest;
 import dev.turboism.sdk.cubism.command.EditorValidateParameterMappingDialogRequest;
+import dev.turboism.sdk.cubism.event.MeshEditLifecycleEvent;
 import dev.turboism.sdk.cubism.model.CubismModel;
 import dev.turboism.ui.host.EdtDispatch;
 import java.awt.Component;
@@ -592,17 +592,36 @@ public final class VerifiedEditorCommandAdapter implements EditorCommandAdapter 
     }
 
     /**
-     * Binds the session-owned {@link MeshEditLifecycleEvents} publisher for parameterized mesh commands.
-     *
-     * @param events the session mesh-edit lifecycle publisher
+     * Lifecycle interceptor for parameterized mesh-editing commands, decoupling
+     * {@code adapter.cubism.command} from {@code adapter.cubism.mesh}.
      */
-    public void bindMeshEditLifecycleEvents(final MeshEditLifecycleEvents events) {
-        Objects.requireNonNull(events, "events");
+    @FunctionalInterface
+    public interface MeshEditCommandLifecycle {
+
+        /**
+         * Executes {@code action} within the mesh-edit lifecycle for {@code operation}.
+         *
+         * @param operation the mesh-edit lifecycle operation
+         * @param commandId the command identifier used when returning a rejected result
+         * @param action the underlying command execution
+         * @return the command result, or {@link EditorCommandResult.Status#REJECTED} when vetoed
+         */
+        EditorCommandResult execute(
+                MeshEditLifecycleEvent.Operation operation, String commandId, Supplier<EditorCommandResult> action);
+    }
+
+    /**
+     * Binds the session-owned {@link MeshEditCommandLifecycle} interceptor for parameterized mesh commands.
+     *
+     * @param lifecycle the session mesh-edit command lifecycle interceptor
+     */
+    public void bindMeshEditCommandLifecycle(final MeshEditCommandLifecycle lifecycle) {
+        Objects.requireNonNull(lifecycle, "lifecycle");
         if (typed != null) {
-            typed.bindMeshEditLifecycleEvents(events);
+            typed.bindMeshEditCommandLifecycle(lifecycle);
         }
         if (typedFileCommands != null) {
-            typedFileCommands.bindMeshEditLifecycleEvents(events);
+            typedFileCommands.bindMeshEditCommandLifecycle(lifecycle);
         }
     }
 

@@ -1355,7 +1355,8 @@ final class EditorPartOpacityAccess {
             EditorModelObjectLifecycleSupport.runDelete(
                     modelObjectLifecycleEvents,
                     ModelObjectKind.PART,
-                    new ModelObjectReference(ModelObjectKind.PART, part.id().value()),
+                    EditorModelObjectLifecycleSupport.objectRef(
+                            part, ModelObjectKind.PART, () -> part.id().value()),
                     () -> EditorHostThread.dispatch("Cubism Parts", () -> {
                         removeOnEdt(part);
                         return null;
@@ -1371,11 +1372,17 @@ final class EditorPartOpacityAccess {
         }
     }
 
-    private final class EditorPart implements Part, EditorNativeObjectRef {
+    private final class EditorPart
+            implements Part, EditorNativeObjectRef, EditorModelObjectLifecycleSupport.EditorLifecycleHandle {
         private final String identity;
         private final Object source;
         private final Object model;
         private final PartId id;
+
+        @Override
+        public ModelObjectReference rawLifecycleReference() {
+            return new ModelObjectReference(ModelObjectKind.PART, id.value());
+        }
 
         @Override
         public Object nativeSource() {

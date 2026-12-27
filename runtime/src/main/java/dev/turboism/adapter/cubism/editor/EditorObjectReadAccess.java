@@ -486,9 +486,15 @@ final class EditorObjectReadAccess {
         }
     }
 
-    private final class EditorDrawable extends ObjectView implements Drawable, EditorNativeObjectRef {
+    private final class EditorDrawable extends ObjectView
+            implements Drawable, EditorNativeObjectRef, EditorModelObjectLifecycleSupport.EditorLifecycleHandle {
         EditorDrawable(final String identity, final Object modelSource, final Object model, final ObjectRef ref) {
             super(identity, modelSource, model, ref);
+        }
+
+        @Override
+        public ModelObjectReference rawLifecycleReference() {
+            return new ModelObjectReference(ModelObjectKind.ART_MESH, ref.id());
         }
 
         private dev.turboism.adapter.cubism.core.CoreDrawableDefinition evaluated() {
@@ -1404,8 +1410,8 @@ final class EditorObjectReadAccess {
                                 .filter(ref -> ref.source() == created.source())
                                 .findFirst()
                                 .map(ref -> (Drawable) new EditorDrawable(identity, source, model, ref))
-                                .orElseThrow(() -> unavailable(
-                                        "Created ArtMesh is absent after the Editor instance update."));
+                                .orElseThrow(() ->
+                                        unavailable("Created ArtMesh is absent after the Editor instance update."));
                     },
                     created -> new ModelObjectReference(
                             ModelObjectKind.ART_MESH, created.id().value()),
@@ -1435,8 +1441,7 @@ final class EditorObjectReadAccess {
                                 .map(item -> {
                                     final var ref = current.get(item.source());
                                     if (ref == null)
-                                        throw unavailable(
-                                                "Created ArtMesh is absent after the batch instance update.");
+                                        throw unavailable("Created ArtMesh is absent after the batch instance update.");
                                     return (Drawable) new EditorDrawable(identity, source, model, ref);
                                 })
                                 .toList();
@@ -1450,8 +1455,8 @@ final class EditorObjectReadAccess {
         public Drawable createHitTest(final Drawables.HitTestArtMeshRequest request) {
             final Drawables.HitTestArtMeshRequest checked = Objects.requireNonNull(request, "request");
             requireHierarchyEditAccess();
-            final Optional<ModelObjectReference> parentRef =
-                    checked.parentPartId().map(partId -> new ModelObjectReference(ModelObjectKind.PART, partId.value()));
+            final Optional<ModelObjectReference> parentRef = checked.parentPartId()
+                    .map(partId -> new ModelObjectReference(ModelObjectKind.PART, partId.value()));
             return EditorModelObjectLifecycleSupport.runCreate(
                     modelObjectLifecycleEvents,
                     ModelObjectKind.ART_MESH,
@@ -1480,8 +1485,10 @@ final class EditorObjectReadAccess {
             EditorModelObjectLifecycleSupport.runDelete(
                     modelObjectLifecycleEvents,
                     ModelObjectKind.ART_MESH,
-                    new ModelObjectReference(
-                            ModelObjectKind.ART_MESH, drawable.id().value()),
+                    EditorModelObjectLifecycleSupport.objectRef(
+                            drawable,
+                            ModelObjectKind.ART_MESH,
+                            () -> drawable.id().value()),
                     () -> hierarchyEditAccess.remove(identity, source, model, nodeSource, "Drawable"));
         }
     }

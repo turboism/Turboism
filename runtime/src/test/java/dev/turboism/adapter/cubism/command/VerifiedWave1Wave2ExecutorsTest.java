@@ -18,8 +18,6 @@ import dev.turboism.mapping.verification.TestVerifiedResolvers;
 import dev.turboism.mapping.verification.TopMenuVerificationManifest;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import dev.turboism.permissions.PermissionChecker;
-import dev.turboism.sdk.cubism.event.MeshEditLifecycleEvent;
-import dev.turboism.testkit.RuntimeTestKit;
 import dev.turboism.sdk.cubism.command.EditorAddParameterForRotationDeformerRequest;
 import dev.turboism.sdk.cubism.command.EditorAutoBlend4CornerRequest;
 import dev.turboism.sdk.cubism.command.EditorAutoCreateDeformersRequest;
@@ -37,10 +35,12 @@ import dev.turboism.sdk.cubism.command.EditorInversionOfMovementRequest;
 import dev.turboism.sdk.cubism.command.EditorLipSyncRequest;
 import dev.turboism.sdk.cubism.command.EditorReflectFadeRequest;
 import dev.turboism.sdk.cubism.command.EditorResizeArtMeshWithScaleRequest;
+import dev.turboism.sdk.cubism.event.MeshEditLifecycleEvent;
 import dev.turboism.sdk.cubism.id.ArtMeshId;
 import dev.turboism.sdk.cubism.id.DeformerId;
 import dev.turboism.sdk.cubism.model.AutoCreateDeformersResult;
 import dev.turboism.sdk.cubism.model.AutoDeformerSlot;
+import dev.turboism.testkit.RuntimeTestKit;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -90,7 +90,12 @@ class VerifiedWave1Wave2ExecutorsTest {
 
             final FakeModelingHost host = new FakeModelingHost();
             final VerifiedEditorCommandAdapter adapter53 = host.adapter("5.3.05");
-            adapter53.bindMeshEditLifecycleEvents(meshEvents);
+            adapter53.bindMeshEditCommandLifecycle((operation, commandId, action) -> meshEvents.runLifecycle(
+                    operation,
+                    1,
+                    () -> new EditorCommandResult(EditorCommandResult.Status.REJECTED, commandId),
+                    action,
+                    result -> result != null && result.executed()));
 
             // 1. Vetoed RESIZE_ARTMESH_WITH_SCALE: REJECTED, zero Undo/host mutation, zero Before/On/After.
             final float[] initialPositions = host.form.positions.clone();
@@ -104,7 +109,9 @@ class VerifiedWave1Wave2ExecutorsTest {
             assertEquals(undoPosBeforeVeto, host.undoManager.pos);
             assertEquals(1, recorded.size());
             assertTrue(recorded.get(0) instanceof MeshEditLifecycleEvent.BeforeVeto);
-            assertEquals(MeshEditLifecycleEvent.Operation.RESIZE_WITH_SCALE, recorded.get(0).operation());
+            assertEquals(
+                    MeshEditLifecycleEvent.Operation.RESIZE_WITH_SCALE,
+                    recorded.get(0).operation());
 
             // 2. Vetoed GENERATE_MESH_IN_MODELING_MODE: REJECTED, zero extensions attached, zero Undo.
             recorded.clear();
@@ -116,7 +123,9 @@ class VerifiedWave1Wave2ExecutorsTest {
             assertTrue(host.selectable.getExtensions().isEmpty());
             assertEquals(undoPosBeforeVeto, host.undoManager.pos);
             assertEquals(1, recorded.size());
-            assertEquals(MeshEditLifecycleEvent.Operation.GENERATE_MESH, recorded.get(0).operation());
+            assertEquals(
+                    MeshEditLifecycleEvent.Operation.GENERATE_MESH,
+                    recorded.get(0).operation());
 
             // 3. Allowed path for all three commands emits all 4 phases.
             recorded.clear();

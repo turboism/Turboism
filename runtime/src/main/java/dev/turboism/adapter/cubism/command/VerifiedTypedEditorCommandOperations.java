@@ -3,7 +3,6 @@ package dev.turboism.adapter.cubism.command;
 import dev.turboism.adapter.cubism.editor.EditorRawImagePsdReimportAccess;
 import dev.turboism.adapter.cubism.editor.PsdTextureReplaceLifecycleEvents;
 import dev.turboism.adapter.cubism.editor.model.NativeModelTemplateBridge;
-import dev.turboism.adapter.cubism.mesh.MeshEditLifecycleEvents;
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import dev.turboism.sdk.cubism.command.EditorCommandResult;
@@ -905,12 +904,13 @@ final class VerifiedTypedEditorCommandOperations {
     }
 
     /**
-     * Binds the session-owned {@link MeshEditLifecycleEvents} publisher for parameterized mesh commands.
+     * Binds the session-owned {@link VerifiedEditorCommandAdapter.MeshEditCommandLifecycle}
+     * interceptor for parameterized mesh commands.
      *
-     * @param events the session mesh-edit lifecycle publisher
+     * @param lifecycle the session mesh-edit command lifecycle interceptor
      */
-    void bindMeshEditLifecycleEvents(final MeshEditLifecycleEvents events) {
-        this.modelingMeshExecutor.bindMeshEditLifecycleEvents(Objects.requireNonNull(events, "events"));
+    void bindMeshEditCommandLifecycle(final VerifiedEditorCommandAdapter.MeshEditCommandLifecycle lifecycle) {
+        this.modelingMeshExecutor.bindMeshEditCommandLifecycle(Objects.requireNonNull(lifecycle, "lifecycle"));
     }
 
     private static Map<EditorParameterizedCommand, VerifiedParameterizedCommandExecutor> registerExecutors(

@@ -328,7 +328,8 @@ final class EditorAliasAccess {
                                 .admit((edit, label) -> {
                                     final Object aliasSet =
                                             invoke("cubism.editor-model.model-source.alias-source-set", source);
-                                    final Object created = resolver.construct("cubism.editor-model.alias-source.create");
+                                    final Object created =
+                                            resolver.construct("cubism.editor-model.alias-source.create");
                                     createdHolder[0] = created;
                                     final Object handler = invoke("cubism.editor-model.alias-source.handler", created);
                                     final Object aliasUndo = resolver.invoke(
@@ -379,8 +380,8 @@ final class EditorAliasAccess {
                                     }
                                     verifyModel(source);
                                 })
-                                .verifyApplied(() -> bindings(source, model).stream()
-                                        .anyMatch(b -> b.source() == createdHolder[0]))
+                                .verifyApplied(() ->
+                                        bindings(source, model).stream().anyMatch(b -> b.source() == createdHolder[0]))
                                 .compensate(() -> {
                                     final Object created = createdHolder[0];
                                     if (created == null) {
@@ -398,8 +399,8 @@ final class EditorAliasAccess {
                                     resolver.invoke("cubism.editor-model.alias-source-set.update-map", aliasSet);
                                     resolver.invoke("cubism.editor-model.model-source.update-instances", source);
                                 })
-                                .restored(() -> bindings(source, model).stream()
-                                        .noneMatch(b -> b.source() == createdHolder[0]))
+                                .restored(() ->
+                                        bindings(source, model).stream().noneMatch(b -> b.source() == createdHolder[0]))
                                 .refresh(EnumSet.of(
                                         EditorRefreshRequirement.MODEL_INSTANCES,
                                         EditorRefreshRequirement.PART_PALETTE,
@@ -432,8 +433,7 @@ final class EditorAliasAccess {
                         final AliasBinding target = bindings(source, model).stream()
                                 .filter(b -> b.id().equals(id))
                                 .findFirst()
-                                .orElseThrow(
-                                        () -> new NoSuchElementException("Cubism Alias is absent: " + id.value()));
+                                .orElseThrow(() -> new NoSuchElementException("Cubism Alias is absent: " + id.value()));
                         final Object parentPart = findParentPartSource(source, target.source());
                         final Object app = resolver.invokeStatic("cubism.editor-model.app-controller.instance");
                         authoringWriter.apply(EditorAuthoringWrite.of(OPERATION_ID, "Turboism: Delete Alias")
@@ -473,8 +473,8 @@ final class EditorAliasAccess {
                                     resolver.invoke("cubism.editor-model.alias-source-set.update-map", aliasSet);
                                     verifyModel(source);
                                 })
-                                .verifyApplied(() -> bindings(source, model).stream()
-                                        .noneMatch(b -> b.source() == target.source()))
+                                .verifyApplied(() ->
+                                        bindings(source, model).stream().noneMatch(b -> b.source() == target.source()))
                                 .compensate(() -> {
                                     final Object aliasSet =
                                             invoke("cubism.editor-model.model-source.alias-source-set", source);
@@ -490,8 +490,8 @@ final class EditorAliasAccess {
                                     }
                                     resolver.invoke("cubism.editor-model.model-source.update-instances", source);
                                 })
-                                .restored(() -> bindings(source, model).stream()
-                                        .anyMatch(b -> b.source() == target.source()))
+                                .restored(() ->
+                                        bindings(source, model).stream().anyMatch(b -> b.source() == target.source()))
                                 .refresh(EnumSet.of(
                                         EditorRefreshRequirement.MODEL_INSTANCES,
                                         EditorRefreshRequirement.PART_PALETTE,
@@ -510,12 +510,18 @@ final class EditorAliasAccess {
         }
     }
 
-    private final class EditorAlias implements Alias, EditorNativeObjectRef {
+    private final class EditorAlias
+            implements Alias, EditorNativeObjectRef, EditorModelObjectLifecycleSupport.EditorLifecycleHandle {
         private final String identity;
         private final Object source;
         private final Object model;
         private final AliasId id;
         private final Object expectedSource;
+
+        @Override
+        public ModelObjectReference rawLifecycleReference() {
+            return new ModelObjectReference(ModelObjectKind.ALIAS, id.value());
+        }
 
         private EditorAlias(
                 final String identity,
@@ -692,7 +698,9 @@ final class EditorAliasAccess {
                                 () -> {
                                     if (oldParent != null) {
                                         resolver.invoke(
-                                                "cubism.editor-model.part-source.remove-child", oldParent, cur.source());
+                                                "cubism.editor-model.part-source.remove-child",
+                                                oldParent,
+                                                cur.source());
                                     }
                                     if (newParent != null) {
                                         resolver.invoke(
@@ -706,7 +714,9 @@ final class EditorAliasAccess {
                                 () -> {
                                     if (newParent != null) {
                                         resolver.invoke(
-                                                "cubism.editor-model.part-source.remove-child", newParent, cur.source());
+                                                "cubism.editor-model.part-source.remove-child",
+                                                newParent,
+                                                cur.source());
                                     }
                                     if (oldParent != null) {
                                         resolver.invoke(

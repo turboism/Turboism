@@ -108,7 +108,8 @@ final class EditorDeformerAndGlueReadViews {
         return new EditorGlues(identity, source, model);
     }
 
-    private abstract class DeformerView implements Deformer, EditorNativeObjectRef {
+    private abstract class DeformerView
+            implements Deformer, EditorNativeObjectRef, EditorModelObjectLifecycleSupport.EditorLifecycleHandle {
         final String identity;
         final Object modelSource;
         final Object model;
@@ -119,6 +120,11 @@ final class EditorDeformerAndGlueReadViews {
             this.modelSource = modelSource;
             this.model = model;
             this.ref = ref;
+        }
+
+        @Override
+        public ModelObjectReference rawLifecycleReference() {
+            return new ModelObjectReference(EditorModelObjectLifecycleSupport.deformerKind(this), ref.id());
         }
 
         DeformerRef current() {
@@ -164,15 +170,10 @@ final class EditorDeformerAndGlueReadViews {
         @Override
         public void setName(final String name) {
             final DeformerRef value = current();
-            final ModelObjectKind kind = value.kind() == Kind.WARP
-                    ? ModelObjectKind.WARP_DEFORMER
-                    : ModelObjectKind.ROTATION_DEFORMER;
+            final ModelObjectKind kind =
+                    value.kind() == Kind.WARP ? ModelObjectKind.WARP_DEFORMER : ModelObjectKind.ROTATION_DEFORMER;
             EditorModelObjectLifecycleSupport.runRename(
-                    modelObjectLifecycleEvents,
-                    kind,
-                    new ModelObjectReference(kind, value.id()),
-                    name,
-                    () -> {
+                    modelObjectLifecycleEvents, kind, new ModelObjectReference(kind, value.id()), name, () -> {
                         // Two verified rename seams exist: the Inspector envelope (deformer-source
                         // set-local-name + basic-setting undo + both palette refreshes) and the
                         // hierarchy rename seam (shared parameter-controllable-source set-local-name).
@@ -328,9 +329,8 @@ final class EditorDeformerAndGlueReadViews {
             final DeformerRef value = current();
             final Object parentSource = EditorNativeSources.nativeSourceOf(parent, "Part parent");
             core.requireCurrentPartSource(modelSource, parentSource);
-            final ModelObjectKind kind = value.kind() == Kind.WARP
-                    ? ModelObjectKind.WARP_DEFORMER
-                    : ModelObjectKind.ROTATION_DEFORMER;
+            final ModelObjectKind kind =
+                    value.kind() == Kind.WARP ? ModelObjectKind.WARP_DEFORMER : ModelObjectKind.ROTATION_DEFORMER;
             EditorModelObjectLifecycleSupport.runReparent(
                     modelObjectLifecycleEvents,
                     kind,
@@ -348,9 +348,8 @@ final class EditorDeformerAndGlueReadViews {
             final DeformerRef value = current();
             final Object parentSource = EditorNativeSources.nativeSourceOf(parent, "Deformer parent");
             core.requireCurrentDeformerSource(identity, modelSource, model, parentSource);
-            final ModelObjectKind kind = value.kind() == Kind.WARP
-                    ? ModelObjectKind.WARP_DEFORMER
-                    : ModelObjectKind.ROTATION_DEFORMER;
+            final ModelObjectKind kind =
+                    value.kind() == Kind.WARP ? ModelObjectKind.WARP_DEFORMER : ModelObjectKind.ROTATION_DEFORMER;
             EditorModelObjectLifecycleSupport.runReparent(
                     modelObjectLifecycleEvents,
                     kind,
@@ -444,14 +443,10 @@ final class EditorDeformerAndGlueReadViews {
         @Override
         public dev.turboism.sdk.cubism.model.DeformerDeleteAndReflectResult deleteAndReflectToChildren() {
             final DeformerRef value = current();
-            final ModelObjectKind kind = value.kind() == Kind.WARP
-                    ? ModelObjectKind.WARP_DEFORMER
-                    : ModelObjectKind.ROTATION_DEFORMER;
+            final ModelObjectKind kind =
+                    value.kind() == Kind.WARP ? ModelObjectKind.WARP_DEFORMER : ModelObjectKind.ROTATION_DEFORMER;
             return EditorModelObjectLifecycleSupport.runDeleteAndReflect(
-                    modelObjectLifecycleEvents,
-                    kind,
-                    new ModelObjectReference(kind, value.id()),
-                    () -> {
+                    modelObjectLifecycleEvents, kind, new ModelObjectReference(kind, value.id()), () -> {
                         final List<dev.turboism.sdk.cubism.id.ParameterId> boundParameters =
                                 getParameterBindings().stream()
                                         .map(ParameterBinding::parameterId)
@@ -920,7 +915,8 @@ final class EditorDeformerAndGlueReadViews {
         }
     }
 
-    private final class EditorGlue implements Glue, EditorNativeObjectRef {
+    private final class EditorGlue
+            implements Glue, EditorNativeObjectRef, EditorModelObjectLifecycleSupport.EditorLifecycleHandle {
         final String identity;
         final Object modelSource;
         final Object model;
@@ -931,6 +927,11 @@ final class EditorDeformerAndGlueReadViews {
             this.modelSource = modelSource;
             this.model = model;
             this.ref = ref;
+        }
+
+        @Override
+        public ModelObjectReference rawLifecycleReference() {
+            return new ModelObjectReference(ModelObjectKind.GLUE, ref.id());
         }
 
         @Override
@@ -1296,7 +1297,8 @@ final class EditorDeformerAndGlueReadViews {
             EditorModelObjectLifecycleSupport.runDelete(
                     modelObjectLifecycleEvents,
                     kind,
-                    new ModelObjectReference(kind, deformer.id().value()),
+                    EditorModelObjectLifecycleSupport.objectRef(
+                            deformer, kind, () -> deformer.id().value()),
                     () -> hierarchyEditAccess.remove(identity, source, model, nodeSource, "Deformer"));
         }
 
@@ -1569,14 +1571,14 @@ final class EditorDeformerAndGlueReadViews {
             EditorModelObjectLifecycleSupport.runDelete(
                     modelObjectLifecycleEvents,
                     ModelObjectKind.GLUE,
-                    new ModelObjectReference(ModelObjectKind.GLUE, glue.id().value()),
+                    EditorModelObjectLifecycleSupport.objectRef(
+                            glue, ModelObjectKind.GLUE, () -> glue.id().value()),
                     () -> EditorHostThread.dispatch("Cubism Glue deletion", () -> {
                         final Object nodeSource = EditorNativeSources.nativeSourceOf(glue, "Glue");
                         final boolean present = core.glueRefs(identity, source, model).stream()
                                 .anyMatch(ref -> ref.source() == nodeSource);
                         if (!present) {
-                            throw unavailable(
-                                    "Cubism Glue reference is stale for the active Editor model generation.");
+                            throw unavailable("Cubism Glue reference is stale for the active Editor model generation.");
                         }
                         requireHierarchyEditAccess();
                         hierarchyEditAccess.remove(identity, source, model, nodeSource, "Glue");
@@ -1595,8 +1597,7 @@ final class EditorDeformerAndGlueReadViews {
                         final GlueRef target = core.glueRefs(identity, source, model).stream()
                                 .filter(ref -> ref.id().equals(id.value()))
                                 .findFirst()
-                                .orElseThrow(
-                                        () -> new NoSuchElementException("Cubism Glue is absent: " + id.value()));
+                                .orElseThrow(() -> new NoSuchElementException("Cubism Glue is absent: " + id.value()));
                         requireHierarchyEditAccess();
                         hierarchyEditAccess.remove(identity, source, model, target.source(), "Glue");
                         return null;

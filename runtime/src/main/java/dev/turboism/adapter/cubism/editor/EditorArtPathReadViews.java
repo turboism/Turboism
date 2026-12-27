@@ -99,7 +99,8 @@ final class EditorArtPathReadViews {
         return new EditorArtPaths(identity, source, model);
     }
 
-    private final class EditorArtPath implements ArtPath, EditorNativeObjectRef {
+    private final class EditorArtPath
+            implements ArtPath, EditorNativeObjectRef, EditorModelObjectLifecycleSupport.EditorLifecycleHandle {
         final String identity;
         final Object modelSource;
         final Object model;
@@ -110,6 +111,11 @@ final class EditorArtPathReadViews {
             this.modelSource = modelSource;
             this.model = model;
             this.ref = ref;
+        }
+
+        @Override
+        public ModelObjectReference rawLifecycleReference() {
+            return new ModelObjectReference(ModelObjectKind.ART_PATH, ref.id());
         }
 
         @Override
@@ -626,8 +632,10 @@ final class EditorArtPathReadViews {
             EditorModelObjectLifecycleSupport.runDelete(
                     modelObjectLifecycleEvents,
                     ModelObjectKind.ART_PATH,
-                    new ModelObjectReference(
-                            ModelObjectKind.ART_PATH, artPath.id().value()),
+                    EditorModelObjectLifecycleSupport.objectRef(
+                            artPath,
+                            ModelObjectKind.ART_PATH,
+                            () -> artPath.id().value()),
                     () -> EditorHostThread.dispatch("Cubism ArtPath deletion", () -> {
                         final Object nodeSource = EditorNativeSources.nativeSourceOf(artPath, "ArtPath");
                         final boolean present = core.artPathRefs(identity, source, model).stream()

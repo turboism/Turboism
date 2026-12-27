@@ -5,6 +5,7 @@ import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.sdk.cubism.event.MeshEditLifecycleEvent;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.function.Predicate;
 import java.util.function.Supplier;
 
 /**
@@ -64,6 +65,48 @@ public final class MeshEditLifecycleEvents {
             action.run();
             return null;
         });
+    }
+
+    /**
+     * Executes {@code action} within the full four-phase {@link MeshEditLifecycleEvent} lifecycle
+     * when no outer scope is already active on the current thread.
+     *
+     * @param operation mesh-edit operation kind
+     * @param requestedCount number of requested items
+     * @param onVetoed supplier producing the result when {@code BeforeVeto} cancels the operation
+     * @param action the underlying mesh-edit operation
+     * @param succeededPredicate predicate deciding whether the returned result counts as succeeded
+     * @param <T> the result type
+     * @return the result of {@code action}, or the value supplied by {@code onVetoed} when vetoed
+     */
+    public <T> T runLifecycle(
+            final MeshEditLifecycleEvent.Operation operation,
+            final int requestedCount,
+            final Supplier<T> onVetoed,
+            final Supplier<T> action,
+            final Predicate<T> succeededPredicate) {
+        Objects.requireNonNull(operation, "operation");
+        Objects.requireNonNull(onVetoed, "onVetoed");
+        Objects.requireNonNull(action, "action");
+        Objects.requireNonNull(succeededPredicate, "succeededPredicate");
+        if (isActiveOnCurrentThread()) {
+            return action.get();
+        }
+        if (veto(operation, requestedCount).isPresent()) {
+            return onVetoed.get();
+        }
+        before(operation, requestedCount);
+        boolean succeeded = false;
+        try {
+            final T result = runWithinActiveScope(action);
+            succeeded = succeededPredicate.test(result);
+            if (succeeded) {
+                on(operation, requestedCount, false);
+            }
+            return result;
+        } finally {
+            after(operation, requestedCount, succeeded, false);
+        }
     }
 
     /**

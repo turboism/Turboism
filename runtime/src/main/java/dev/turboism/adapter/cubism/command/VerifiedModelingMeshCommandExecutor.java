@@ -1,7 +1,6 @@
 package dev.turboism.adapter.cubism.command;
 
 import dev.turboism.adapter.cubism.command.VerifiedTypedEditorCommandOperations.Aliases;
-import dev.turboism.adapter.cubism.mesh.MeshEditLifecycleEvents;
 import dev.turboism.mapping.verification.EditorCommandModelingVerificationManifest;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import dev.turboism.sdk.cubism.command.EditorChangeAllMeshDrawOrderRequest;
@@ -20,7 +19,6 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Objects;
-import java.util.Optional;
 import java.util.Set;
 import java.util.function.Supplier;
 
@@ -45,7 +43,8 @@ final class VerifiedModelingMeshCommandExecutor implements VerifiedParameterized
 
     private final VerifiedCommandSupport support;
     private final VerifiedMemberResolver modelingCommandResolver;
-    private volatile MeshEditLifecycleEvents meshEditLifecycleEvents = new MeshEditLifecycleEvents();
+    private volatile VerifiedEditorCommandAdapter.MeshEditCommandLifecycle meshEditCommandLifecycle =
+            (operation, commandId, action) -> action.get();
 
     VerifiedModelingMeshCommandExecutor(
             final VerifiedCommandSupport support, final VerifiedMemberResolver modelingCommandResolver) {
@@ -54,12 +53,13 @@ final class VerifiedModelingMeshCommandExecutor implements VerifiedParameterized
     }
 
     /**
-     * Binds the session-owned {@link MeshEditLifecycleEvents} publisher used for mesh commands.
+     * Binds the session-owned {@link VerifiedEditorCommandAdapter.MeshEditCommandLifecycle}
+     * interceptor used for mesh commands.
      *
-     * @param events the session mesh-edit lifecycle publisher
+     * @param lifecycle the session mesh-edit command lifecycle interceptor
      */
-    void bindMeshEditLifecycleEvents(final MeshEditLifecycleEvents events) {
-        this.meshEditLifecycleEvents = Objects.requireNonNull(events, "events");
+    void bindMeshEditCommandLifecycle(final VerifiedEditorCommandAdapter.MeshEditCommandLifecycle lifecycle) {
+        this.meshEditCommandLifecycle = Objects.requireNonNull(lifecycle, "lifecycle");
     }
 
     @Override
@@ -113,26 +113,7 @@ final class VerifiedModelingMeshCommandExecutor implements VerifiedParameterized
             final MeshEditLifecycleEvent.Operation operation,
             final String commandId,
             final Supplier<EditorCommandResult> action) {
-        final MeshEditLifecycleEvents events = this.meshEditLifecycleEvents;
-        if (events == null || events.isActiveOnCurrentThread()) {
-            return action.get();
-        }
-        final Optional<String> vetoReason = events.veto(operation, 1);
-        if (vetoReason.isPresent()) {
-            return new EditorCommandResult(EditorCommandResult.Status.REJECTED, commandId);
-        }
-        events.before(operation, 1);
-        boolean succeeded = false;
-        try {
-            final EditorCommandResult result = events.runWithinActiveScope(action);
-            succeeded = result != null && result.executed();
-            if (succeeded) {
-                events.on(operation, 1, false);
-            }
-            return result;
-        } finally {
-            events.after(operation, 1, succeeded, false);
-        }
+        return meshEditCommandLifecycle.execute(operation, commandId, action);
     }
 
     private EditorCommandResult resizeArtMeshWithScale(final EditorResizeArtMeshWithScaleRequest request) {

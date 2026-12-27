@@ -30,24 +30,47 @@ final class EditorModelObjectLifecycleSupport {
 
     private EditorModelObjectLifecycleSupport() {}
 
+    /**
+     * Package-private seam allowing Editor view handles to expose their immutable
+     * {@link ModelObjectReference} without triggering {@code current()} staleness lookups
+     * before the target write method performs its own validation.
+     */
+    interface EditorLifecycleHandle {
+        ModelObjectReference rawLifecycleReference();
+    }
+
     static Optional<ModelObjectReference> parentRef(final Part parent) {
-        return parent == null
-                ? Optional.empty()
-                : Optional.of(new ModelObjectReference(
-                        ModelObjectKind.PART, parent.id().value()));
+        if (parent == null) {
+            return Optional.empty();
+        }
+        if (parent instanceof EditorLifecycleHandle handle) {
+            return Optional.of(handle.rawLifecycleReference());
+        }
+        return Optional.of(
+                new ModelObjectReference(ModelObjectKind.PART, parent.id().value()));
     }
 
     static Optional<ModelObjectReference> parentRef(final Deformer parent) {
-        return parent == null
-                ? Optional.empty()
-                : Optional.of(new ModelObjectReference(
-                        deformerKind(parent), parent.id().value()));
+        if (parent == null) {
+            return Optional.empty();
+        }
+        if (parent instanceof EditorLifecycleHandle handle) {
+            return Optional.of(handle.rawLifecycleReference());
+        }
+        return Optional.of(
+                new ModelObjectReference(deformerKind(parent), parent.id().value()));
+    }
+
+    static ModelObjectReference objectRef(
+            final Object handle, final ModelObjectKind kind, final Supplier<String> fallbackId) {
+        if (handle instanceof EditorLifecycleHandle editorHandle) {
+            return editorHandle.rawLifecycleReference();
+        }
+        return new ModelObjectReference(kind, fallbackId.get());
     }
 
     static ModelObjectKind deformerKind(final Deformer deformer) {
-        return deformer instanceof RotationDeformer
-                ? ModelObjectKind.ROTATION_DEFORMER
-                : ModelObjectKind.WARP_DEFORMER;
+        return deformer instanceof RotationDeformer ? ModelObjectKind.ROTATION_DEFORMER : ModelObjectKind.WARP_DEFORMER;
     }
 
     static Optional<String> nonBlankName(final String name) {

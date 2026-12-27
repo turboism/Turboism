@@ -339,7 +339,9 @@ final class Tier1LifecycleWriteBoundariesTest {
                     .filter(MeshEditLifecycleEvent.After.class::isInstance)
                     .map(MeshEditLifecycleEvent.After.class::cast)
                     .toList();
-            assertEquals(newOperations, afters.stream().map(MeshEditLifecycleEvent.After::operation).toList());
+            assertEquals(
+                    newOperations,
+                    afters.stream().map(MeshEditLifecycleEvent.After::operation).toList());
             assertTrue(afters.stream().allMatch(MeshEditLifecycleEvent.After::succeeded));
 
             // 3. Outer active scope suppresses duplicate inner emission.

@@ -165,8 +165,8 @@ final class EditorTexturePsdCoordinator {
         boolean succeeded = false;
         String statusCode = "FAILED";
         try {
-            final PsdReplaceHost.Replacement replacement = events.runWithinActiveScope(() -> executeStagedPsdReplace(
-                    identity, source, model, target, stage, sourceFileName, admission));
+            final PsdReplaceHost.Replacement replacement = events.runWithinActiveScope(
+                    () -> executeStagedPsdReplace(identity, source, model, target, stage, sourceFileName, admission));
             if (replacement != null) {
                 statusCode = replacement.nativeStatus();
             }

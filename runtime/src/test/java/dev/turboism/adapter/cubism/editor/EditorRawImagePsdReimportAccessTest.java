@@ -173,8 +173,8 @@ public class EditorRawImagePsdReimportAccessTest {
 
             // Active outer scope suppresses duplicate publication.
             recorded.clear();
-            final EditorCommandResult suppressed = lifecycleEvents.runWithinActiveScope(
-                    () -> EditorRawImagePsdReimportAccess.replaceRawImages(
+            final EditorCommandResult suppressed =
+                    lifecycleEvents.runWithinActiveScope(() -> EditorRawImagePsdReimportAccess.replaceRawImages(
                             resolver("5.3.05"),
                             app,
                             document,
