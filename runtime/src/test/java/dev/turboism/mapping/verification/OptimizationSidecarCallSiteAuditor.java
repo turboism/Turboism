@@ -51,7 +51,19 @@ final class OptimizationSidecarCallSiteAuditor {
     private static final String CATALOG_REF_PREFIX = "@";
     private static final String STRING_DESC = "Ljava/lang/String;";
     private static final String CLINIT_METHOD = "<clinit>";
+    private static final String MEMBER_KIND_FIELD = "field";
+    private static final String MEMBER_KIND_METHOD = "method";
     private static final int MAX_ALIAS_PASSES = 3;
+
+    private static final List<String> HOST_NAME_CLASS_SIMPLE_NAMES = List.of(
+            "OptimizationAnimationHostNames",
+            "OptimizationAtlasHostNames",
+            "OptimizationCommonHostNames",
+            "OptimizationDeformHostNames",
+            "OptimizationMeshHostNames",
+            "OptimizationModelHostNames",
+            "OptimizationPersistenceHostNames",
+            "OptimizationRenderHostNames");
 
     private static final Set<String> LOOKUP_FIELD_METHODS = Set.of(
             "findGetter", "findSetter", "findStaticGetter", "findStaticSetter", "findVarHandle", "findStaticVarHandle");
@@ -228,7 +240,9 @@ final class OptimizationSidecarCallSiteAuditor {
         if (desc == null || desc.isBlank()) {
             return false;
         }
-        return "method".equals(memberKind) ? desc.startsWith("(") && desc.contains(")") : !desc.startsWith("(");
+        return MEMBER_KIND_METHOD.equals(memberKind)
+                ? desc.startsWith("(") && desc.contains(")")
+                : !desc.startsWith("(");
     }
 
     private static boolean isHostInternalClassName(final String owner) {
@@ -254,17 +268,8 @@ final class OptimizationSidecarCallSiteAuditor {
     }
 
     private static void loadClasspathHostNameConstants(final Map<String, HostKeyRef> target) throws IOException {
-        final List<String> hostNameClasses = List.of(
-                "OptimizationAnimationHostNames",
-                "OptimizationAtlasHostNames",
-                "OptimizationCommonHostNames",
-                "OptimizationDeformHostNames",
-                "OptimizationMeshHostNames",
-                "OptimizationModelHostNames",
-                "OptimizationPersistenceHostNames",
-                "OptimizationRenderHostNames");
         final ClassLoader loader = OptimizationSidecarCallSiteAuditor.class.getClassLoader();
-        for (final String simpleName : hostNameClasses) {
+        for (final String simpleName : HOST_NAME_CLASS_SIMPLE_NAMES) {
             final String resource = OPTIMIZATION_PACKAGE_PREFIX + simpleName + ".class";
             try (InputStream in = loader.getResourceAsStream(resource)) {
                 if (in != null) {
@@ -635,43 +640,45 @@ final class OptimizationSidecarCallSiteAuditor {
         private void inspectInvocation(
                 final String owner, final String name, final String descriptor, final SymVal[] args) {
             if (METHOD_VISITOR_OWNER.equals(owner) && "visitFieldInsn".equals(name) && args.length == 4) {
-                recordIfHostRef(args[2], "field", resolveLiteral(args[1]), resolveLiteral(args[3]), false);
+                recordIfHostRef(args[2], MEMBER_KIND_FIELD, resolveLiteral(args[1]), resolveLiteral(args[3]), false);
                 return;
             }
             if (METHOD_VISITOR_OWNER.equals(owner) && "visitMethodInsn".equals(name) && args.length >= 4) {
-                recordIfHostRef(args[2], "method", resolveLiteral(args[1]), resolveLiteral(args[3]), false);
+                recordIfHostRef(args[2], MEMBER_KIND_METHOD, resolveLiteral(args[1]), resolveLiteral(args[3]), false);
                 return;
             }
             if (CLASS_VISITOR_OWNER.equals(owner) && "visitField".equals(name) && args.length == 5) {
-                recordIfHostRef(args[1], "field", null, resolveLiteral(args[2]), false);
+                recordIfHostRef(args[1], MEMBER_KIND_FIELD, null, resolveLiteral(args[2]), false);
                 return;
             }
             if (CLASS_VISITOR_OWNER.equals(owner) && "visitMethod".equals(name) && args.length == 5) {
-                recordIfHostRef(args[1], "method", null, resolveLiteral(args[2]), false);
+                recordIfHostRef(args[1], MEMBER_KIND_METHOD, null, resolveLiteral(args[2]), false);
                 return;
             }
             if (CLASS_OWNER.equals(owner) && CLASS_FIELD_METHODS.contains(name) && args.length >= 1) {
-                recordIfHostRef(args[0], "field", null, null, false);
+                recordIfHostRef(args[0], MEMBER_KIND_FIELD, null, null, false);
                 return;
             }
             if (CLASS_OWNER.equals(owner) && CLASS_METHOD_METHODS.contains(name) && args.length >= 1) {
-                recordIfHostRef(args[0], "method", null, null, false);
+                recordIfHostRef(args[0], MEMBER_KIND_METHOD, null, null, false);
                 return;
             }
             if (LOOKUP_OWNER.equals(owner) && args.length >= 2) {
                 if (LOOKUP_FIELD_METHODS.contains(name)) {
-                    recordIfHostRef(args[1], "field", null, null, false);
+                    recordIfHostRef(args[1], MEMBER_KIND_FIELD, null, null, false);
                 } else if (LOOKUP_METHOD_METHODS.contains(name)) {
-                    recordIfHostRef(args[1], "method", null, null, false);
+                    recordIfHostRef(args[1], MEMBER_KIND_METHOD, null, null, false);
                 }
                 return;
             }
             if ((owner.endsWith(REFLECT_ACCESS_SUFFIX) || owner.endsWith(HOST_HANDLES_SUFFIX)) && args.length >= 2) {
                 final String lower = name.toLowerCase(java.util.Locale.ROOT);
-                if (lower.contains("field") || lower.contains("getter") || lower.contains("setter")) {
-                    recordIfHostRef(args[1], "field", null, null, false);
-                } else if (lower.contains("method") || lower.contains("virtual") || lower.contains("static")) {
-                    recordIfHostRef(args[1], "method", null, null, false);
+                if (lower.contains(MEMBER_KIND_FIELD) || lower.contains("getter") || lower.contains("setter")) {
+                    recordIfHostRef(args[1], MEMBER_KIND_FIELD, null, null, false);
+                } else if (lower.contains(MEMBER_KIND_METHOD)
+                        || lower.contains("virtual")
+                        || lower.contains("static")) {
+                    recordIfHostRef(args[1], MEMBER_KIND_METHOD, null, null, false);
                 }
             }
         }

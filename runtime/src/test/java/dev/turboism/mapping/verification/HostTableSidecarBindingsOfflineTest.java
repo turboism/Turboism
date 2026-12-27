@@ -358,6 +358,72 @@ final class HostTableSidecarBindingsOfflineTest {
     }
 
     @Test
+    void offlineGateValidatesAdditionalDescriptorsAndAdditionalMemberKinds(@TempDir final Path tempDir)
+            throws Exception {
+        final Path catalog = tempDir.resolve("host-class-catalog.json");
+        final Path table = tempDir.resolve("sample.json");
+        final Path sidecar = tempDir.resolve("sidecar.json");
+        Files.writeString(catalog, """
+                {
+                  "format": "turboism.host-class-catalog/v1",
+                  "schemaVersion": 1,
+                  "symbols": {}
+                }
+                """);
+        Files.writeString(table, """
+                {
+                  "format": "turboism.host-table/v2",
+                  "schemaVersion": 2,
+                  "default": [],
+                  "values": {
+                    "default": {
+                      "ownerClass": "com/live2d/sample/Foo",
+                      "badExtraDesc": "a",
+                      "badExtraKind": "b",
+                      "mismatchedExtraDesc": "c"
+                    }
+                  }
+                }
+                """);
+        Files.writeString(sidecar, """
+                {
+                  "format": "turboism.host-table-member-bindings/v1",
+                  "schemaVersion": 1,
+                  "tables": {
+                    "sample.json": {
+                      "badExtraDesc": {
+                        "owner": "@value:ownerClass",
+                        "memberKind": "method",
+                        "descriptor": "()V",
+                        "additionalDescriptors": ["(INVALID"]
+                      },
+                      "badExtraKind": {
+                        "owner": "@value:ownerClass",
+                        "memberKind": "field",
+                        "descriptor": "I",
+                        "additionalMemberKinds": ["constructor"]
+                      },
+                      "mismatchedExtraDesc": {
+                        "owner": "@value:ownerClass",
+                        "memberKind": "method",
+                        "descriptor": "()V",
+                        "additionalDescriptors": ["I"]
+                      }
+                    }
+                  }
+                }
+                """);
+
+        final HostTableJarVerifier.VerificationResult result = HostTableJarVerifier.verifySidecarBindingsOffline(
+                List.of("5.3.05"), catalog, null, List.of(table), sidecar);
+        assertFalse(result.isSuccess(), "Expected invalid additionalDescriptors/additionalMemberKinds to be rejected");
+        final String summary = result.formatFailureSummary();
+        assertTrue(summary.contains("invalid JVM method descriptor in additionalDescriptors '(INVALID'"), summary);
+        assertTrue(summary.contains("invalid additionalMemberKinds entry 'constructor'"), summary);
+        assertTrue(summary.contains("additionalDescriptors/memberKind mismatch: field descriptor 'I'"), summary);
+    }
+
+    @Test
     void everyCompiledOptimizationCallSiteMatchesSidecarBinding() throws Exception {
         final Path projectRoot = EditorSelectorContractTestPaths.projectRoot();
         final List<String> reviewedVersions =

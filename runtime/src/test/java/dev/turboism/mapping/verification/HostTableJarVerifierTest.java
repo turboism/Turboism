@@ -2040,6 +2040,83 @@ final class HostTableJarVerifierTest {
         assertTrue(summary.contains("missing IncrementalUpdateTarget dependency"), summary);
     }
 
+    @Test
+    void hasFieldInHierarchySupportsOptionalNullDescriptorOnOwnerAndSuperclass() throws Exception {
+        final Map<String, byte[]> bytecode = Map.of(
+                "com/live2d/sample/BaseHost",
+                generateClassBytesWithStructure(
+                        "com/live2d/sample/BaseHost",
+                        "java/lang/Object",
+                        null,
+                        Map.of("inheritedField", "I"),
+                        Map.of()),
+                "com/live2d/sample/SubHost",
+                generateClassBytesWithStructure(
+                        "com/live2d/sample/SubHost",
+                        "com/live2d/sample/BaseHost",
+                        null,
+                        Map.of("ownField", "Ljava/lang/String;"),
+                        Map.of()));
+        final var inventory = HostTableJarVerifier.JarInventory.fromClassesAndBytecode(bytecode.keySet(), bytecode);
+        assertTrue(inventory.hasFieldInHierarchy("com/live2d/sample/SubHost", "ownField", null));
+        assertTrue(inventory.hasFieldInHierarchy("com/live2d/sample/SubHost", "inheritedField", null));
+        assertTrue(inventory.hasFieldInHierarchy("com/live2d/sample/SubHost", "inheritedField", "I"));
+        assertFalse(inventory.hasFieldInHierarchy("com/live2d/sample/SubHost", "inheritedField", "J"));
+        assertFalse(inventory.hasFieldInHierarchy("com/live2d/sample/SubHost", "missingField", null));
+    }
+
+    @Test
+    void jarVerificationRecordsMissingDescriptorDiagnosticOnlyOncePerVersion() throws Exception {
+        final Path catalog = writeFile("catalog-dedup.json", """
+                {
+                  "format": "turboism.host-class-catalog/v1",
+                  "schemaVersion": 1,
+                  "symbols": {}
+                }
+                """);
+        final Path table = writeFile("dedup-table.json", """
+                {
+                  "format": "turboism.host-table/v2",
+                  "schemaVersion": 2,
+                  "default": [],
+                  "values": {
+                    "default": {
+                      "ownerClass": "com/live2d/sample/Foo",
+                      "targetMethod": "a"
+                    }
+                  }
+                }
+                """);
+        final Path sidecar = writeFile("dedup-sidecar.json", """
+                {
+                  "format": "turboism.host-table-member-bindings/v1",
+                  "schemaVersion": 1,
+                  "tables": {
+                    "dedup-table.json": {
+                      "targetMethod": {
+                        "owner": "@value:ownerClass",
+                        "memberKind": "method"
+                      }
+                    }
+                  }
+                }
+                """);
+        final Map<String, byte[]> bytecode = Map.of(
+                "com/live2d/sample/Foo", generateClassBytes("com/live2d/sample/Foo", Map.of(), Map.of("a", "()V")));
+        final var result = HostTableJarVerifier.verifyInventories(
+                Map.of("5.3.05", HostTableJarVerifier.JarInventory.fromClassesAndBytecode(bytecode.keySet(), bytecode)),
+                catalog,
+                null,
+                List.of(table),
+                sidecar);
+        assertFalse(result.isSuccess());
+        final List<HostTableJarVerifier.MissingEntry> missingDescEntries = result.missingEntries().stream()
+                .filter(e -> "<missing required JVM descriptor for member binding>".equals(e.className()))
+                .toList();
+        assertEquals(1, missingDescEntries.size());
+        assertEquals(List.of("5.3.05"), missingDescEntries.get(0).missingVersions());
+    }
+
     private Path writeJar(final String fileName, final Map<String, byte[]> classes) throws Exception {
         final Path jarPath = tempDir.resolve(fileName);
         try (JarOutputStream out = new JarOutputStream(Files.newOutputStream(jarPath))) {
