@@ -155,5 +155,9 @@
     "removed_versions": [ "5.0.00", "5.0.01", "5.0.02", "5.0.03", "5.0.04", "5.0.05", "5.0.06" ],
     "allow_bound_narrowing": true,
     "rationale": "Nested type of ModelTemplateService; inherits @CubismEditor(from = \"5.1.00\") narrowing matching Cubism Editor 5.1.00 introduction (compatibility/cubism/version-boundaries.json)."
+  } ],
+  "python_stub_exceptions": [ {
+    "symbol": "turboism.cubism.model.CubismModel.bake_motion_sync",
+    "rationale": "Legacy .pyi overload bake_motion_sync(self, arg_0: MotionSyncSettings.BakeRequest) retained via LEGACY_PYTHON_COMPAT_PYI_OVERLOADS for backward compatibility with pre-capability-safe snapshots while runtime .py dispatches only UserFileBakeRequest."
   } ]
 }

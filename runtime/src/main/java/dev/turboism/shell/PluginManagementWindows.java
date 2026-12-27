@@ -35,11 +35,13 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.Deque;
 import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.OptionalLong;
 import java.util.TooManyListenersException;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.RejectedExecutionException;
@@ -63,6 +65,9 @@ import javax.swing.JTextField;
 import javax.swing.KeyStroke;
 import javax.swing.ListSelectionModel;
 import javax.swing.RowFilter;
+import javax.swing.RowSorter;
+import javax.swing.SortOrder;
+import javax.swing.SwingConstants;
 import javax.swing.SwingUtilities;
 import javax.swing.TransferHandler;
 import javax.swing.border.Border;
@@ -70,6 +75,7 @@ import javax.swing.event.DocumentEvent;
 import javax.swing.event.DocumentListener;
 import javax.swing.event.HyperlinkEvent;
 import javax.swing.table.AbstractTableModel;
+import javax.swing.table.DefaultTableCellRenderer;
 import javax.swing.table.TableColumnModel;
 import javax.swing.table.TableRowSorter;
 
@@ -104,6 +110,15 @@ final class PluginManagementWindows {
     private static final String WINDOW_PLUGIN_DETAILS_TITLE_KEY = "window.plugin-details.title";
     private static final String PLUGINS_COUNT_KEY = "plugins.count";
     private static final String PLUGINS_COUNT_FILTERED_KEY = "plugins.count.filtered";
+    private static final String PLUGINS_STARTUP_TIME_MS_KEY = "plugins.startup-time.ms";
+    private static final String PLUGINS_STARTUP_SUMMARY_KEY = "plugins.startup-summary";
+    private static final String PLUGINS_STARTUP_SUMMARY_WITH_EDT_KEY = "plugins.startup-summary.with-edt";
+    private static final String PLUGINS_DETAILS_STARTUP_TIME_KEY = "plugins.details.startup-time";
+    private static final String PLUGINS_DETAILS_EDT_WAIT_KEY = "plugins.details.edt-wait";
+    private static final String PLUGINS_DETAILS_EDT_WAIT_VALUE_KEY = "plugins.details.edt-wait.value";
+    private static final String PLUGINS_DETAILS_EDT_WAIT_NONE_KEY = "plugins.details.edt-wait.none";
+    private static final String PLUGINS_DETAILS_STARTUP_PHASES_KEY = "plugins.details.startup-phases";
+    private static final String STARTUP_TIME_PLACEHOLDER = "-";
     private static final String PLUGINS_REFRESHING_KEY = "plugins.refreshing";
     private static final String PENDING_UPDATE_PREFIX = "UPDATE (";
     private static final String PLUGINS_DETAILS_HINT_KEY = "plugins.details.hint";
@@ -183,6 +198,7 @@ final class PluginManagementWindows {
     private boolean highlightPendingBanner;
     private ActionFeedback pluginFeedback;
     private JLabel pluginCountLabel;
+    private Optional<CorePluginManagement.StartupSummary> latestStartupSummary;
     private JTextField pluginFilterField;
     private JComboBox<String> pluginRuntimeFilter;
     private JButton checkUpdatesButton;
@@ -449,6 +465,7 @@ final class PluginManagementWindows {
         pluginTable.getTableHeader().setReorderingAllowed(false);
         configurePluginTableColumns(pluginTable);
         pluginSorter = new TableRowSorter<>(pluginTableModel);
+        configurePluginTableSorter(pluginSorter);
         pluginTable.setRowSorter(pluginSorter);
         pluginTable.getSelectionModel().addListSelectionListener(ignored -> updateActionButtons());
         pluginTable.setToolTipText(text(PLUGINS_DETAILS_HINT_KEY));
@@ -850,11 +867,29 @@ final class PluginManagementWindows {
                 techRow,
                 "plugins.details.event-exports",
                 valueOrNone(formatEventExports(details.eventExports())));
-        detail(
+        techRow = detail(
                 technicalContent,
                 techRow,
                 "plugins.details.event-imports",
                 valueOrNone(formatEventImports(i18n, details.eventImports())));
+        final Optional<CorePluginManagement.StartupMetrics> startupMetrics = plugin.startupMetrics();
+        techRow = detail(
+                technicalContent,
+                techRow,
+                PLUGINS_DETAILS_STARTUP_TIME_KEY,
+                startupMetrics
+                        .map(metrics -> formatStartupMillis(i18n, metrics.loadMillis()))
+                        .orElse(text(COMMON_NONE_KEY)));
+        techRow = detail(
+                technicalContent,
+                techRow,
+                PLUGINS_DETAILS_EDT_WAIT_KEY,
+                startupMetrics.map(this::formatEdtWait).orElse(text(COMMON_NONE_KEY)));
+        final String phaseTimeline = startupMetrics
+                .map(CorePluginManagement.StartupMetrics::phaseTimeline)
+                .filter(timeline -> !timeline.isBlank())
+                .orElse(text(COMMON_NONE_KEY));
+        wrappedDetail(technicalContent, techRow, PLUGINS_DETAILS_STARTUP_PHASES_KEY, phaseTimeline);
 
         final JPanel technicalSection = CollapsibleSection.create(
                 text(PLUGINS_DETAILS_TECHNICAL_SECTION_KEY), technicalContent, false, i18n.locale());
@@ -950,6 +985,13 @@ final class PluginManagementWindows {
         return row + 1;
     }
 
+    private int wrappedDetail(final JPanel panel, final int row, final String labelKey, final String value) {
+        final String escaped = ShellHtml.escape(value).replace("\n", "<br>");
+        final JLabel content = new JLabel("<html><div style='width: 360px'>" + escaped + "</div></html>");
+        ShellWindowHost.addFormRow(panel, row, new JLabel(text(labelKey)), content);
+        return row + 1;
+    }
+
     private String formatVersions(final List<String> versions) {
         if (versions.isEmpty()) {
             return text(COMMON_NONE_KEY);
@@ -1040,12 +1082,90 @@ final class PluginManagementWindows {
         if (columns.getColumnCount() != PluginTableModel.COLUMN_COUNT) {
             return;
         }
-        setColumnWidth(columns, PluginTableModel.COLUMN_NAME, 220, 140);
-        setColumnWidth(columns, PluginTableModel.COLUMN_VERSION, 85, 65);
-        setColumnWidth(columns, PluginTableModel.COLUMN_STATUS, 200, 120);
-        setColumnWidth(columns, PluginTableModel.COLUMN_CATEGORY, 115, 85);
-        setColumnWidth(columns, PluginTableModel.COLUMN_RUNTIME, 80, 65);
-        setColumnWidth(columns, PluginTableModel.COLUMN_AUTHOR, 160, 100);
+        setColumnWidth(columns, PluginTableModel.COLUMN_NAME, 200, 140);
+        setColumnWidth(columns, PluginTableModel.COLUMN_VERSION, 80, 65);
+        setColumnWidth(columns, PluginTableModel.COLUMN_STATUS, 185, 120);
+        setColumnWidth(columns, PluginTableModel.COLUMN_CATEGORY, 105, 80);
+        setColumnWidth(columns, PluginTableModel.COLUMN_RUNTIME, 75, 65);
+        setColumnWidth(columns, PluginTableModel.COLUMN_AUTHOR, 150, 95);
+        setColumnWidth(columns, PluginTableModel.COLUMN_STARTUP_TIME, 90, 75);
+        final DefaultTableCellRenderer rightAligned = new DefaultTableCellRenderer();
+        rightAligned.setHorizontalAlignment(SwingConstants.RIGHT);
+        columns.getColumn(PluginTableModel.COLUMN_STARTUP_TIME).setCellRenderer(rightAligned);
+    }
+
+    static void configurePluginTableSorter(final TableRowSorter<PluginTableModel> sorter) {
+        sorter.setComparator(PluginTableModel.COLUMN_STARTUP_TIME, startupTimeComparator(sorter));
+    }
+
+    private static Comparator<Object> startupTimeComparator(final TableRowSorter<PluginTableModel> sorter) {
+        return (left, right) -> {
+            final OptionalLong leftMillis = parseStartupTimeMillis(left);
+            final OptionalLong rightMillis = parseStartupTimeMillis(right);
+            if (leftMillis.isEmpty() && rightMillis.isEmpty()) {
+                return 0;
+            }
+            // Keep rows without startup metrics pinned at the bottom in both ascending and descending sorts.
+            final boolean descending =
+                    sortOrderForColumn(sorter, PluginTableModel.COLUMN_STARTUP_TIME) == SortOrder.DESCENDING;
+            if (leftMillis.isEmpty()) {
+                return descending ? -1 : 1;
+            }
+            if (rightMillis.isEmpty()) {
+                return descending ? 1 : -1;
+            }
+            return Long.compare(leftMillis.getAsLong(), rightMillis.getAsLong());
+        };
+    }
+
+    private static SortOrder sortOrderForColumn(final TableRowSorter<?> sorter, final int column) {
+        for (final RowSorter.SortKey key : sorter.getSortKeys()) {
+            if (key.getColumn() == column) {
+                return key.getSortOrder();
+            }
+        }
+        return SortOrder.UNSORTED;
+    }
+
+    static OptionalLong parseStartupTimeMillis(final Object value) {
+        if (value == null) {
+            return OptionalLong.empty();
+        }
+        final String text = value.toString().trim();
+        if (text.isEmpty() || STARTUP_TIME_PLACEHOLDER.equals(text)) {
+            return OptionalLong.empty();
+        }
+        int end = 0;
+        while (end < text.length() && Character.isDigit(text.charAt(end))) {
+            end++;
+        }
+        if (end == 0) {
+            return OptionalLong.empty();
+        }
+        try {
+            return OptionalLong.of(Long.parseLong(text.substring(0, end)));
+        } catch (NumberFormatException ignored) {
+            return OptionalLong.empty();
+        }
+    }
+
+    static String formatStartupMillis(final PluginLocalization i18n, final long loadMillis) {
+        final long nonNegative = Math.max(0L, loadMillis);
+        final String millisText = Long.toString(nonNegative);
+        return i18n.contains(PLUGINS_STARTUP_TIME_MS_KEY)
+                ? i18n.format(PLUGINS_STARTUP_TIME_MS_KEY, millisText)
+                : millisText + " ms";
+    }
+
+    private String formatEdtWait(final CorePluginManagement.StartupMetrics metrics) {
+        if (metrics.edtCalls() <= 0L) {
+            return i18n.contains(PLUGINS_DETAILS_EDT_WAIT_NONE_KEY) ? text(PLUGINS_DETAILS_EDT_WAIT_NONE_KEY) : "0 ms";
+        }
+        final String waitText = Long.toString(metrics.edtWaitMillis());
+        final String callsText = Long.toString(metrics.edtCalls());
+        return i18n.contains(PLUGINS_DETAILS_EDT_WAIT_VALUE_KEY)
+                ? i18n.format(PLUGINS_DETAILS_EDT_WAIT_VALUE_KEY, waitText, callsText)
+                : waitText + " ms (" + callsText + ")";
     }
 
     private static void setColumnWidth(
@@ -1601,6 +1721,7 @@ final class PluginManagementWindows {
                             "", PendingChangesBanner.CODE_UNAVAILABLE, List.of());
                 }
                 final CorePluginManagement.PendingChanges observedPending = pending;
+                final Optional<CorePluginManagement.StartupSummary> observedStartupSummary = safeStartupSummary();
                 CoreDialogs.onEdt(() -> {
                     if (windowHost.isClosed()) {
                         return;
@@ -1609,6 +1730,7 @@ final class PluginManagementWindows {
                         setOperationBusy(false, null);
                         return;
                     }
+                    latestStartupSummary = observedStartupSummary;
                     pluginTableModel.setPlugins(installed);
                     updatePluginCount();
                     updatePluginTableEmptyState();
@@ -1650,16 +1772,46 @@ final class PluginManagementWindows {
                 || (pluginRuntimeFilter != null && pluginRuntimeFilter.getSelectedIndex() > 0);
     }
 
+    private Optional<CorePluginManagement.StartupSummary> safeStartupSummary() {
+        try {
+            final Optional<CorePluginManagement.StartupSummary> summary = plugins.startupSummary();
+            return summary == null ? Optional.empty() : summary;
+        } catch (RuntimeException unavailable) {
+            return Optional.empty();
+        }
+    }
+
     private void updatePluginCount() {
         if (pluginCountLabel == null || pluginTableModel == null) {
             return;
         }
+        final String baseCount;
         if (hasPluginFilter() && pluginTable != null) {
-            pluginCountLabel.setText(
-                    i18n.format(PLUGINS_COUNT_FILTERED_KEY, pluginTable.getRowCount(), pluginTableModel.getRowCount()));
+            baseCount =
+                    i18n.format(PLUGINS_COUNT_FILTERED_KEY, pluginTable.getRowCount(), pluginTableModel.getRowCount());
         } else {
-            pluginCountLabel.setText(i18n.format(PLUGINS_COUNT_KEY, pluginTableModel.installedPluginCount()));
+            baseCount = i18n.format(PLUGINS_COUNT_KEY, pluginTableModel.installedPluginCount());
         }
+        final Optional<CorePluginManagement.StartupSummary> summary =
+                latestStartupSummary != null ? latestStartupSummary : safeStartupSummary();
+        if (summary.isEmpty()) {
+            pluginCountLabel.setText(baseCount);
+            return;
+        }
+        pluginCountLabel.setText(baseCount + " · " + formatStartupSummary(summary.get()));
+    }
+
+    private String formatStartupSummary(final CorePluginManagement.StartupSummary summary) {
+        final String windowText = Long.toString(summary.loadWindowMillis());
+        if (summary.edtWaitMillis() > 0L) {
+            final String edtText = Long.toString(summary.edtWaitMillis());
+            return i18n.contains(PLUGINS_STARTUP_SUMMARY_WITH_EDT_KEY)
+                    ? i18n.format(PLUGINS_STARTUP_SUMMARY_WITH_EDT_KEY, windowText, edtText)
+                    : "Startup: " + windowText + " ms (EDT wait: " + edtText + " ms)";
+        }
+        return i18n.contains(PLUGINS_STARTUP_SUMMARY_KEY)
+                ? i18n.format(PLUGINS_STARTUP_SUMMARY_KEY, windowText)
+                : "Startup: " + windowText + " ms";
     }
 
     private void updatePluginTableEmptyState() {
@@ -1762,7 +1914,8 @@ final class PluginManagementWindows {
         static final int COLUMN_CATEGORY = 3;
         static final int COLUMN_RUNTIME = 4;
         static final int COLUMN_AUTHOR = 5;
-        static final int COLUMN_COUNT = 6;
+        static final int COLUMN_STARTUP_TIME = 6;
+        static final int COLUMN_COUNT = 7;
 
         private final PluginLocalization i18n;
         private List<CorePluginManagement.PluginInfo> rows = List.of();
@@ -1776,7 +1929,8 @@ final class PluginManagementWindows {
                 i18n.text("plugins.column.status"),
                 i18n.text("plugins.column.category"),
                 i18n.text("plugins.column.runtime"),
-                i18n.text("plugins.column.author")
+                i18n.text("plugins.column.author"),
+                i18n.text("plugins.column.startup-time")
             };
         }
 
@@ -1824,10 +1978,15 @@ final class PluginManagementWindows {
                 case COLUMN_CATEGORY -> i18n.text(PLUGINS_CATEGORY_PREFIX + plugin.category());
                 case COLUMN_RUNTIME ->
                     plugin.isPython() ? i18n.text("plugins.runtime.python") : i18n.text("plugins.runtime.java");
-                default ->
+                case COLUMN_AUTHOR ->
                     plugin.authors().stream()
                             .map(CorePluginManagement.Author::name)
                             .collect(Collectors.joining(", "));
+                case COLUMN_STARTUP_TIME ->
+                    plugin.startupMetrics()
+                            .map(metrics -> formatStartupMillis(i18n, metrics.loadMillis()))
+                            .orElse(STARTUP_TIME_PLACEHOLDER);
+                default -> "";
             };
         }
     }

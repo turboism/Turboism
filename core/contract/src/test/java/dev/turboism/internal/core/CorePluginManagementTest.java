@@ -70,7 +70,55 @@ class CorePluginManagementTest {
         final PluginInfo plugin =
                 new PluginInfo("a", "n", "1", "d", "E", "E", true, Optional.empty(), "c", List.of("t"));
         assertEquals(List.of(), plugin.authors());
+        assertEquals(Optional.empty(), plugin.startupMetrics());
         assertTrue(plugin.core());
+    }
+
+    @Test
+    void startupMetricsAndSummaryValidateNonNegativeAndNormalizePhaseTimeline() {
+        final var metrics = new CorePluginManagement.StartupMetrics(
+                142L, 3L, 18L, " queue=0 classloader=4 construct=20 init=90 enable=25 commit=3 ");
+        assertEquals(142L, metrics.loadMillis());
+        assertEquals(3L, metrics.edtCalls());
+        assertEquals(18L, metrics.edtWaitMillis());
+        assertEquals("queue=0 classloader=4 construct=20 init=90 enable=25 commit=3", metrics.phaseTimeline());
+
+        final var zero = new CorePluginManagement.StartupMetrics(0L, 0L, 0L, null);
+        assertEquals(0L, zero.loadMillis());
+        assertEquals("", zero.phaseTimeline());
+
+        assertThrows(IllegalArgumentException.class, () -> new CorePluginManagement.StartupMetrics(-1L, 0L, 0L, ""));
+        assertThrows(IllegalArgumentException.class, () -> new CorePluginManagement.StartupMetrics(0L, -1L, 0L, ""));
+        assertThrows(IllegalArgumentException.class, () -> new CorePluginManagement.StartupMetrics(0L, 0L, -1L, ""));
+
+        final var summary = new CorePluginManagement.StartupSummary(320L, 540L, 45L);
+        assertEquals(320L, summary.loadWindowMillis());
+        assertEquals(540L, summary.workerBusyMillis());
+        assertEquals(45L, summary.edtWaitMillis());
+        assertThrows(IllegalArgumentException.class, () -> new CorePluginManagement.StartupSummary(-1L, 0L, 0L));
+        assertThrows(IllegalArgumentException.class, () -> new CorePluginManagement.StartupSummary(0L, -1L, 0L));
+        assertThrows(IllegalArgumentException.class, () -> new CorePluginManagement.StartupSummary(0L, 0L, -1L));
+
+        final PluginInfo withMetrics = new PluginInfo(
+                "a",
+                "n",
+                "1",
+                "d",
+                "ENABLED",
+                "ENABLED",
+                false,
+                Optional.empty(),
+                "c",
+                List.of("t"),
+                List.of(),
+                Optional.of(metrics));
+        assertEquals(Optional.of(metrics), withMetrics.startupMetrics());
+
+        final PluginInfo nullMetrics = new PluginInfo(
+                "a", "n", "1", "d", "ENABLED", "ENABLED", false, Optional.empty(), "c", List.of(), List.of(), null);
+        assertEquals(Optional.empty(), nullMetrics.startupMetrics());
+
+        assertEquals(Optional.empty(), new Stub(List.of()).startupSummary());
     }
 
     @Test
