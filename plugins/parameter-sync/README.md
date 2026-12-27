@@ -39,7 +39,7 @@ Synchronizes Cubism parameter values in real time with normalized range mapping 
 ## Requirements and compatibility
 
 - **SDK API range:** `[0.67.0,)`.
-- **Cubism:** Requires Cubism. Turboism currently admits exact reviewed Editor artifacts `5.0.00` through `5.3.04`; this plugin exposes each host-facing feature only when its declared services and capabilities are available.
+- **Cubism:** Requires Cubism. Turboism currently admits exact reviewed Editor artifacts listed in the compatibility block below; this plugin exposes each host-facing feature only when its declared services and capabilities are available.
 - **Interface mode:** `swing`.
 - **Plugin dependencies:** None declared.
 
@@ -123,6 +123,7 @@ Plugin lifecycle and failure records can appear in Turboism's session log and Cu
 ### 0.68.7
 
 - Migrate model lifecycle hooks to typed `EventBus` subscriptions (`ProjectFileLifecycleEvent.On`) and remove redundant deprecated `ParameterHooks` override.
+- Repair localized READMEs and align Cubism compatibility documentation with the generated compatibility matrix.
 
 ### 0.68.6
 

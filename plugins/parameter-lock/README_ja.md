@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.parameter-lock
-version: 0.68.6
+version: 0.68.7
 kind: feature
 status: preview
 delivery: store-candidate
@@ -20,7 +20,7 @@ Cubism パラメータ値の誤編集を防ぎ、セッション間での永続�
 
 | 詳細 | 値 |
 |---|---|
-| バージョン | `0.68.6` |
+| バージョン | `0.68.7` |
 | プラグイン ID | `dev.turboism.plugin.parameter-lock` |
 | カテゴリ | `workflow` |
 | タグ | parameter, lock, palette, safety |
@@ -43,7 +43,7 @@ Cubism パラメータ値の誤編集を防ぎ、セッション間での永続�
 ## 要件と互換性
 
 - **SDK API 範囲:** `[0.67.0,)`。
-- **Cubism:** Cubism が必要です。Turboism は現在、審査済みの Editor アーティファクト `5.0.00` から `5.3.04`（`5.3.03` を含む）を厳密に認可しています。
+- **Cubism:** Cubism が必要です。Turboism は現在、下記の互換性ブロックに記載された審査済みの Editor アーティファクトを厳密に認可しています。
 - **インターフェースモード:** `embedded`。
 - **プラグイン依存関係:** 未宣言。
 
@@ -92,8 +92,9 @@ Cubism パラメータ値の誤編集を防ぎ、セッション間での永続�
 |---|---|---|
 | `turboism.ui.appearance.modify` | `application` | パラメータおよびパラメータグループのパレット行前置アクションをオーバーライドしてネイティブロックアイコンを表示します。 |
 | `turboism.cubism.model.read` | `application` | アクティブなモデルパラメータ ID とネイティブモデル GUID を読み取ります。 |
-| `turboism.cubism.model.observe` | `application` | ロックの永続化を管理するためモデルのオープン/作成/クローズライフサイクルコールバックを受信します。 |
+| `turboism.cubism.model.observe` | `application` | ロックの永続化を管理するためモデルのオープン/作成/クローズライフサイクルイベントを監視します。 |
 | `turboism.cubism.model.intercept` | `application` | ロックされたパラメータの変更を防ぐため、ホストに届く前にパラメータ値の書き込みをインターセプトします。 |
+| `turboism.event.subscribe` | `application` | パラメータ値のインターセプトおよびモデルファイルライフサイクルイベントを購読します。 |
 | `turboism.file.read` | `application` | プラグインストレージから保存されたパラメータロック状態を読み取ります。 |
 | `turboism.file.write` | `application` | プラグインストレージにパラメータロック状態を永続化します。 |
 
@@ -129,6 +130,10 @@ Cubism パラメータ値の誤編集を防ぎ、セッション間での永続�
 | 再起動後にロックが復元されない | モデルが保存されており、`.cmo3` ファイルのネイティブ GUID が改変されていないことを確認します。 |
 
 ## 変更履歴
+
+### 0.68.7
+
+- ローカライズされた README を修正し、Cubism 互換性ドキュメントを自動生成の互換性マトリクスと整合させました。
 
 ### 0.1.0
 

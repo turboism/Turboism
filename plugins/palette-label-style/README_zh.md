@@ -37,7 +37,7 @@ interface: embedded
 ## 要求与兼容性
 
 - **SDK API 范围：** `[0.70.19,)`。
-- **Cubism：** 需要 Cubism。Turboism 当前仅接受经过审查的精确 Editor 构件 `5.0.00` 至 `5.3.04`；本插件仅在其声明的服务和能力可用时公开每项面向宿主的功能。
+- **Cubism：** 需要 Cubism。Turboism 当前仅接受下方兼容性说明中列出的经过审查的精确 Editor 构件；本插件仅在其声明的服务和能力可用时公开每项面向宿主的功能。
 - **接口模式：** `embedded`。
 - **插件依赖项：** 未声明。
 
@@ -81,7 +81,8 @@ interface: embedded
 | `turboism.cubism.model.write` | `application` | 为变形器标签背景菜单写入原生变形器标签颜色。 |
 | `turboism.cubism.model.read` | `application` | 解析选定面板对象，并在模型打开时重新应用已持久化的颜色。 |
 | `turboism.cubism.project.read` | `application` | 解析活动项目 ID，以便按项目持久化标签颜色。 |
-| `turboism.cubism.model.observe` | `application` | 接收模型打开/创建生命周期回调以重新应用已持久化的标签颜色；未声明时，生命周期注册表会将这些回调过滤掉。 |
+| `turboism.cubism.model.observe` | `application` | 监听模型打开/创建生命周期事件以重新应用已持久化的标签颜色。 |
+| `turboism.event.subscribe` | `application` | 订阅模型文件生命周期事件，在模型打开或创建时重新应用已持久化的标签颜色。 |
 | `turboism.file.read` | `application` | 读取已持久化的按项目标签颜色以供重新应用。 |
 | `turboism.file.write` | `application` | 每次应用或清除后持久化按项目标签文字/背景颜色。 |
 
@@ -116,6 +117,10 @@ interface: embedded
 | 自定义颜色被拒绝 | 通过提供的对话框输入有效的六位 RGB 颜色。 |
 
 ## 更新日志
+
+### 0.68.6
+
+- 修复本地化 README 并使 Cubism 兼容性文档与自动生成的兼容性矩阵保持一致。
 
 ### 0.1.0
 

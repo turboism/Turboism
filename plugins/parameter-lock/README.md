@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.parameter-lock
-version: 0.68.6
+version: 0.68.7
 kind: feature
 status: preview
 delivery: store-candidate
@@ -20,7 +20,7 @@ Protects Cubism parameter values from accidental editing, with cross-session per
 
 | Detail | Value |
 |---|---|
-| Version | `0.68.6` |
+| Version | `0.68.7` |
 | Plugin ID | `dev.turboism.plugin.parameter-lock` |
 | Category | `workflow` |
 | Tags | parameter, lock, palette, safety |
@@ -43,7 +43,7 @@ Protects Cubism parameter values from accidental editing, with cross-session per
 ## Requirements and compatibility
 
 - **SDK API range:** `[0.67.0,)`.
-- **Cubism:** Requires Cubism. Turboism currently admits exact reviewed Editor artifacts `5.0.00` through `5.3.04`, including `5.3.03`; this plugin exposes each host-facing feature only when its declared services and capabilities are available.
+- **Cubism:** Requires Cubism. Turboism currently admits exact reviewed Editor artifacts listed in the compatibility block below; this plugin exposes each host-facing feature only when its declared services and capabilities are available.
 - **Interface mode:** `embedded`.
 - **Plugin dependencies:** None declared.
 
@@ -92,8 +92,9 @@ This preview plugin is published through **Plugin Market** and is not bundled wi
 |---|---|---|
 | `turboism.ui.appearance.modify` | `application` | Override parameter and parameter group palette entry leading actions with native lock icons. |
 | `turboism.cubism.model.read` | `application` | Read active model parameter IDs and native model GUID for locking. |
-| `turboism.cubism.model.observe` | `application` | Receive model open/create/close lifecycle callbacks to manage lock persistence. |
+| `turboism.cubism.model.observe` | `application` | Observe model open/create/close lifecycle events to manage lock persistence. |
 | `turboism.cubism.model.intercept` | `application` | Intercept parameter value writes before they reach the host to prevent modification of locked parameters. |
+| `turboism.event.subscribe` | `application` | Subscribe to parameter value interception and model file lifecycle events. |
 | `turboism.file.read` | `application` | Read persisted parameter lock states from plugin storage. |
 | `turboism.file.write` | `application` | Persist parameter lock states to plugin storage. |
 
@@ -131,6 +132,10 @@ No telemetry is sent by this plugin.
 | Locks not restored after reopening | Ensure the model was saved and that the `.cmo3` file's native GUID has not been manually altered. |
 
 ## Changelog
+
+### 0.68.7
+
+- Repair localized READMEs and align Cubism compatibility documentation with the generated compatibility matrix.
 
 ### 0.68.6
 

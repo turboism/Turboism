@@ -37,7 +37,7 @@ interface: embedded
 ## 要件と互換性
 
 - **SDK API 範囲:** `[0.70.19,)`。
-- **Cubism:** Cubism が必要です。Turboism は現在、レビュー済みの正確な Editor アーティファクト `5.0.00` から `5.3.04` を受け入れます。本プラグインは、宣言されたサービスと機能が利用できる場合にのみ、各ホスト向け機能を公開します。
+- **Cubism:** Cubism が必要です。Turboism は現在、下記の互換性ブロックに記載されたレビュー済みの正確な Editor アーティファクト を受け入れます。本プラグインは、宣言されたサービスと機能が利用できる場合にのみ、各ホスト向け機能を公開します。
 - **インターフェースモード:** `embedded`。
 - **プラグイン依存関係:** 宣言されていません。
 
@@ -81,7 +81,8 @@ interface: embedded
 | `turboism.cubism.model.write` | `application` | デフォーマタブ背景メニュー用にネイティブなデフォーマラベル色を書き込みます。 |
 | `turboism.cubism.model.read` | `application` | 選択されたパレットオブジェクトを解決し、モデルを開いた際に保存済みの色を再適用します。 |
 | `turboism.cubism.project.read` | `application` | プロジェクトごとのラベル色永続化のため、アクティブなプロジェクト ID を解決します。 |
-| `turboism.cubism.model.observe` | `application` | モデルのオープン/作成ライフサイクルコールバックを受け取り、保存済みのラベル色を再適用します。未宣言の場合、ライフサイクルレジストリがこれらをフィルタリングします。 |
+| `turboism.cubism.model.observe` | `application` | モデルのオープン/作成ライフサイクルイベントを監視して保存済みのラベル色を再適用します。 |
+| `turboism.event.subscribe` | `application` | モデルファイルライフサイクルイベントを購読し、モデルのオープン・作成時に保存済みのラベル色を再適用します。 |
 | `turboism.file.read` | `application` | 再適用のために、プロジェクトごとに保存されたラベル色を読み取ります。 |
 | `turboism.file.write` | `application` | 各適用またはクリアの後、プロジェクトごとのラベルテキスト/背景色を永続化します。 |
 
@@ -116,6 +117,10 @@ interface: embedded
 | カスタムカラーが拒否される | 提供されるダイアログで、有効な 6 桁の RGB カラーを入力します。 |
 
 ## 変更履歴
+
+### 0.68.6
+
+- ローカライズされた README を修正し、Cubism 互換性ドキュメントを自動生成の互換性マトリクスと整合させました。
 
 ### 0.1.0
 

@@ -94,6 +94,7 @@ Full matrix: [compatibility matrix](../../compatibility/cubism/plugins.md)
 
 ### 0.68.17
 
+- Repair localized READMEs and align Cubism compatibility documentation with the generated compatibility matrix.
 - Coexist docked and sidebar flyout palette views through a shared live portal with independent scroll, selection, filter-box, and expand-state isolation (configurable under View Synchronization in Plugin Settings, all unchecked by default).
 - Reuse Cubism's native search controls in Parts palettes, place the Parameter filter box above the top toolbar, and refine the filter clear button hit area and cursor stability.
 

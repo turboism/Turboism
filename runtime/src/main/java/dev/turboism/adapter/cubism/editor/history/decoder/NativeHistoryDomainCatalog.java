@@ -130,6 +130,8 @@ public final class NativeHistoryDomainCatalog {
             case "MOTION_SYNC_EXTENDED" ->
                 EditorHistorySemanticSelectorContract.MOTION_SYNC_EXTENDED_DOMAIN_REQUIRED_ALIASES;
             case "TEXTURE_RESOURCES" -> EditorHistorySemanticSelectorContract.TEXTURE_RESOURCES_DOMAIN_REQUIRED_ALIASES;
+            case "PARAMETER_SET" -> EditorHistorySemanticSelectorContract.PARAMETER_SET_DOMAIN_REQUIRED_ALIASES;
+            case "TEMPORARY_HANDLER" -> EditorHistorySemanticSelectorContract.TEMPORARY_HANDLER_DOMAIN_REQUIRED_ALIASES;
             default -> Set.of();
         };
     }
