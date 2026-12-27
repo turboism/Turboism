@@ -27,6 +27,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Objects;
 import java.util.Set;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -454,7 +455,7 @@ class VerifiedWave1CommandExecutorsTest {
                             Aliases.EXPORT_WRITE_IMAGE,
                             bridgeOwner,
                             "writeImage",
-                            "(Ljava/io/File;Ljava/lang/Object;)V",
+                            "(Ljava/io/File;)V",
                             StaticSelector.ACCESS_PUBLIC),
                     StaticSelector.method(
                             Aliases.EXPORT_RENDER_PSD,
@@ -537,8 +538,8 @@ class VerifiedWave1CommandExecutorsTest {
                 return new FakeExportBridge();
             }
 
-            public void writeImage(final File file, final Object opt) {
-                activeHost.lastPngWritten = file;
+            public void writeImage(final File file) {
+                activeHost.lastPngWritten = Objects.requireNonNull(file, "file");
             }
 
             public void writePsd(final File file) {

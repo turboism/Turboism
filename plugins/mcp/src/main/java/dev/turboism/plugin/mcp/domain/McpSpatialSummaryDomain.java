@@ -12,10 +12,12 @@ import dev.turboism.plugin.mcp.support.ReviewedVersions;
 import dev.turboism.plugin.mcp.transport.McpExecutionAffinity;
 import dev.turboism.plugin.mcp.transport.McpExecutionBridge;
 import dev.turboism.plugin.mcp.transport.McpRegisteredTool;
+import dev.turboism.sdk.cubism.event.ProjectDocumentLifecycleEvent;
 import dev.turboism.sdk.cubism.model.Canvas;
 import dev.turboism.sdk.cubism.model.CubismModel;
 import dev.turboism.sdk.cubism.model.Deformer;
 import dev.turboism.sdk.cubism.model.Drawable;
+import dev.turboism.sdk.cubism.model.Parameter;
 import dev.turboism.sdk.cubism.model.Part;
 import dev.turboism.sdk.cubism.model.PartId;
 import dev.turboism.sdk.cubism.model.Point2;
@@ -23,10 +25,15 @@ import dev.turboism.sdk.cubism.model.RotationDeformer;
 import dev.turboism.sdk.cubism.model.RotationDeformerForm;
 import dev.turboism.sdk.cubism.model.WarpDeformer;
 import dev.turboism.sdk.cubism.model.WarpGrid;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.HexFormat;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -43,6 +50,8 @@ public final class McpSpatialSummaryDomain {
     /** Cross-package constant or field for read. */
     public static final String READ = "turboism.authoring.spatial_summary.read";
 
+    static final int DEFAULT_MAX_CACHE_ENTRIES = 8;
+    private static final float CACHE_LOAD_FACTOR = 0.75f;
     private static final int MAX_PART_FILTER_IDS = 128;
     private static final int MAX_ART_MESH_ROWS = 1024;
     private static final int MAX_TEXT_LENGTH = 4096;
@@ -65,6 +74,8 @@ public final class McpSpatialSummaryDomain {
 
     private final McpExecutionBridge execution;
     private final Supplier<McpStoredAuthoringDomain.Context> contextSupplier;
+    private final int maxCacheEntries;
+    private final LinkedHashMap<SnapshotCacheKey, SpatialSnapshot> snapshotCache;
 
     /**
      * Creates a new {@code McpSpatialSummaryDomain} instance.
@@ -74,8 +85,51 @@ public final class McpSpatialSummaryDomain {
      */
     public McpSpatialSummaryDomain(
             final McpExecutionBridge execution, final Supplier<McpStoredAuthoringDomain.Context> contextSupplier) {
+        this(execution, contextSupplier, DEFAULT_MAX_CACHE_ENTRIES);
+    }
+
+    McpSpatialSummaryDomain(
+            final McpExecutionBridge execution,
+            final Supplier<McpStoredAuthoringDomain.Context> contextSupplier,
+            final int maxCacheEntries) {
         this.execution = Objects.requireNonNull(execution, "execution");
         this.contextSupplier = Objects.requireNonNull(contextSupplier, "contextSupplier");
+        if (maxCacheEntries < 0) {
+            throw new IllegalArgumentException("maxCacheEntries must be non-negative");
+        }
+        this.maxCacheEntries = maxCacheEntries;
+        this.snapshotCache = new LinkedHashMap<>(Math.max(1, maxCacheEntries) + 1, CACHE_LOAD_FACTOR, true) {
+            @Override
+            protected boolean removeEldestEntry(final Map.Entry<SnapshotCacheKey, SpatialSnapshot> eldest) {
+                return size() > McpSpatialSummaryDomain.this.maxCacheEntries;
+            }
+        };
+    }
+
+    /**
+     * Invalidates cached spatial summaries when a project document lifecycle transition occurs.
+     *
+     * @param event the completed project document lifecycle event
+     */
+    public void onProjectDocumentLifecycle(final ProjectDocumentLifecycleEvent.After event) {
+        if (event == null || !event.succeeded()) {
+            return;
+        }
+        if (event.operation() != ProjectDocumentLifecycleEvent.Operation.SAVE) {
+            clearCache();
+        }
+    }
+
+    void clearCache() {
+        synchronized (snapshotCache) {
+            snapshotCache.clear();
+        }
+    }
+
+    int cacheSizeForTests() {
+        synchronized (snapshotCache) {
+            return snapshotCache.size();
+        }
     }
 
     /**
@@ -131,122 +185,48 @@ public final class McpSpatialSummaryDomain {
             final McpExpectedState.Snapshot snapshot = query.resolveState(binding);
 
             final CubismModel model = active.model();
-            final Map<String, Object> canvasInfo = safeCanvas(model);
-            final List<Part> allParts = model.parts().all();
-            final List<Drawable> allDrawables = model.drawables().all();
-            final List<WarpDeformer> allWarps = model.warpDeformers().all();
-            final List<RotationDeformer> allRotations =
-                    model.rotationDeformers().all();
+            final SpatialSnapshot spatialSnapshot = resolveSpatialSnapshot(model, snapshot, includeBindings);
 
-            final Map<String, List<String>> childParts = new HashMap<>();
-            final Map<String, String> parentPartOfPart = new HashMap<>();
-            for (Part part : allParts) {
-                final String id = part.id().value();
-                final String parentId = safeParentPartId(part);
-                parentPartOfPart.put(id, parentId);
-                if (parentId != null) {
-                    childParts
-                            .computeIfAbsent(parentId, ignored -> new ArrayList<>())
-                            .add(id);
-                }
-            }
-
-            final Set<String> allowedPartIds = resolveAllowedParts(requestedPartIds, childParts, includeDescendants);
-            final BoundsAccumulator modelBounds = new BoundsAccumulator();
-            final Map<String, PartStats> partStatsById = new LinkedHashMap<>();
-            for (Part part : allParts) {
-                partStatsById.put(part.id().value(), new PartStats());
-            }
+            final Set<String> allowedPartIds =
+                    resolveAllowedParts(requestedPartIds, spatialSnapshot.childParts(), includeDescendants);
 
             final List<Map<String, Object>> artMeshRows = new ArrayList<>();
             boolean artMeshesTruncated = false;
-
-            for (Drawable drawable : allDrawables) {
-                final String parentDeformerId = safeParentDeformerId(drawable);
-                final McpBoundsUtils.MeshMeasurement measured =
-                        McpBoundsUtils.measureDrawable(drawable, parentDeformerId != null);
-                final BoundsAccumulator meshBounds = new BoundsAccumulator();
-                measured.bounds().ifPresent(b -> {
-                    meshBounds.includePoint(b.minX(), b.minY());
-                    meshBounds.includePoint(b.maxX(), b.maxY());
-                });
-                modelBounds.include(meshBounds);
-
-                final String partId = safeParentPartId(drawable);
-                final int drawOrder = safeDrawOrder(drawable);
-                if (partId != null) {
-                    final PartStats direct = partStatsById.get(partId);
-                    if (direct != null) {
-                        direct.directMeshCount++;
-                    }
-                    String cursor = partId;
-                    final Set<String> visited = new HashSet<>();
-                    while (cursor != null && visited.add(cursor)) {
-                        final PartStats stats = partStatsById.get(cursor);
-                        if (stats != null) {
-                            stats.totalMeshCount++;
-                            stats.bounds.include(meshBounds);
-                            stats.includeDrawOrder(drawOrder);
+            if (includeArtMeshes) {
+                for (ArtMeshEntry entry : spatialSnapshot.artMeshes()) {
+                    final String partId = entry.partId();
+                    if ((allowedPartIds == null || (partId != null && allowedPartIds.contains(partId)))
+                            && query.accept(entry.id(), entry.name())) {
+                        if (artMeshRows.size() < MAX_ART_MESH_ROWS) {
+                            artMeshRows.add(entry.row());
+                        } else {
+                            artMeshesTruncated = true;
                         }
-                        cursor = parentPartOfPart.get(cursor);
-                    }
-                }
-
-                if (includeArtMeshes
-                        && (allowedPartIds == null || (partId != null && allowedPartIds.contains(partId)))
-                        && query.accept(drawable.id().value(), safeName(drawable))) {
-                    if (artMeshRows.size() < MAX_ART_MESH_ROWS) {
-                        artMeshRows.add(artMeshRow(
-                                drawable,
-                                partId,
-                                parentDeformerId,
-                                drawOrder,
-                                measured.vertexCount(),
-                                meshBounds,
-                                includeBindings));
-                    } else {
-                        artMeshesTruncated = true;
                     }
                 }
             }
 
             final List<Map<String, Object>> partRows = new ArrayList<>();
-            for (Part part : allParts) {
-                final String id = part.id().value();
-                if (allowedPartIds != null && !allowedPartIds.contains(id)) {
+            for (PartEntry entry : spatialSnapshot.parts()) {
+                if (allowedPartIds != null && !allowedPartIds.contains(entry.id())) {
                     continue;
                 }
-                final String name = safeName(part);
-                if (!query.accept(id, name)) {
+                if (!query.accept(entry.id(), entry.name())) {
                     continue;
                 }
-                final PartStats stats = partStatsById.get(id);
-                partRows.add(linked(
-                        entry("id", id),
-                        entry("name", name),
-                        entry("parentId", parentPartOfPart.get(id)),
-                        entry("visible", safeVisible(part)),
-                        entry("directArtMeshCount", stats.directMeshCount),
-                        entry("totalArtMeshCount", stats.totalMeshCount),
-                        entry("drawOrderMin", stats.hasDrawOrder ? stats.drawOrderMin : null),
-                        entry("drawOrderMax", stats.hasDrawOrder ? stats.drawOrderMax : null),
-                        entry("bounds", stats.bounds.toMapOrNull())));
+                partRows.add(entry.row());
             }
 
             final List<Map<String, Object>> deformerRows = new ArrayList<>();
             if (includeDeformers) {
-                final Set<String> warpIds = new HashSet<>(allWarps.size());
-                for (WarpDeformer warp : allWarps) {
-                    warpIds.add(warp.id().value());
-                }
-                for (WarpDeformer warp : allWarps) {
-                    if (query.accept(warp.id().value(), safeName(warp))) {
-                        deformerRows.add(warpRow(warp, warpIds, includeBindings));
+                for (DeformerEntry entry : spatialSnapshot.warpDeformers()) {
+                    if (query.accept(entry.id(), entry.name())) {
+                        deformerRows.add(entry.row());
                     }
                 }
-                for (RotationDeformer rotation : allRotations) {
-                    if (query.accept(rotation.id().value(), safeName(rotation))) {
-                        deformerRows.add(rotationRow(rotation, warpIds, includeBindings));
+                for (DeformerEntry entry : spatialSnapshot.rotationDeformers()) {
+                    if (query.accept(entry.id(), entry.name())) {
+                        deformerRows.add(entry.row());
                     }
                 }
             }
@@ -256,15 +236,9 @@ public final class McpSpatialSummaryDomain {
                             entry("ok", true),
                             entry("state", binding),
                             entry("coordinateSpace", COORDINATE_SPACE),
-                            entry("canvas", canvasInfo),
-                            entry("modelBounds", modelBounds.toMapOrNull()),
-                            entry(
-                                    "counts",
-                                    linked(
-                                            entry("parts", allParts.size()),
-                                            entry("artMeshes", allDrawables.size()),
-                                            entry("warpDeformers", allWarps.size()),
-                                            entry("rotationDeformers", allRotations.size()))),
+                            entry("canvas", spatialSnapshot.canvasInfo()),
+                            entry("modelBounds", spatialSnapshot.modelBounds()),
+                            entry("counts", spatialSnapshot.counts()),
                             entry("parts", List.copyOf(partRows)),
                             entry("deformers", List.copyOf(deformerRows)),
                             entry("artMeshes", List.copyOf(artMeshRows)),
@@ -288,15 +262,259 @@ public final class McpSpatialSummaryDomain {
         }
     }
 
+    private SpatialSnapshot resolveSpatialSnapshot(
+            final CubismModel model, final McpExpectedState.Snapshot snapshot, final boolean includeBindings) {
+        if (snapshot == null || maxCacheEntries == 0) {
+            return buildSpatialSnapshot(model, includeBindings);
+        }
+        final String parameterFingerprint = computeParameterFingerprint(model);
+        if (parameterFingerprint == null) {
+            return buildSpatialSnapshot(model, includeBindings);
+        }
+        final SnapshotCacheKey key = new SnapshotCacheKey(snapshot, parameterFingerprint, includeBindings);
+        synchronized (snapshotCache) {
+            final SpatialSnapshot cached = snapshotCache.get(key);
+            if (cached != null) {
+                return cached;
+            }
+        }
+        final SpatialSnapshot computed = buildSpatialSnapshot(model, includeBindings);
+        synchronized (snapshotCache) {
+            snapshotCache.put(key, computed);
+        }
+        return computed;
+    }
+
+    private static String computeParameterFingerprint(final CubismModel model) {
+        try {
+            final List<Parameter> parameters = model.parameters().all();
+            final MessageDigest digest = MessageDigest.getInstance("SHA-256");
+            updateInt(digest, parameters.size());
+            for (Parameter parameter : parameters) {
+                final byte[] idBytes = parameter.id().value().getBytes(StandardCharsets.UTF_8);
+                updateInt(digest, idBytes.length);
+                digest.update(idBytes);
+                updateInt(digest, Float.floatToRawIntBits(parameter.getValue()));
+            }
+            return HexFormat.of().formatHex(digest.digest());
+        } catch (NoSuchAlgorithmException impossible) {
+            throw new IllegalStateException("SHA-256 unavailable", impossible);
+        } catch (RuntimeException ignored) {
+            return null;
+        }
+    }
+
+    private static void updateInt(final MessageDigest digest, final int value) {
+        digest.update((byte) (value >>> 24));
+        digest.update((byte) (value >>> 16));
+        digest.update((byte) (value >>> 8));
+        digest.update((byte) value);
+    }
+
+    private static SpatialSnapshot buildSpatialSnapshot(final CubismModel model, final boolean includeBindings) {
+        final Map<String, Object> canvasInfo = safeCanvas(model);
+        final List<Part> allParts = model.parts().all();
+        final List<Drawable> allDrawables = model.drawables().all();
+        final List<WarpDeformer> allWarps = model.warpDeformers().all();
+        final List<RotationDeformer> allRotations = model.rotationDeformers().all();
+
+        final Map<String, List<String>> mutableChildParts = new HashMap<>();
+        final Map<String, String> parentPartOfPart = new HashMap<>(allParts.size());
+        for (Part part : allParts) {
+            final String id = part.id().value();
+            final String parentId = safeParentPartId(part);
+            parentPartOfPart.put(id, parentId);
+            if (parentId != null) {
+                mutableChildParts
+                        .computeIfAbsent(parentId, ignored -> new ArrayList<>())
+                        .add(id);
+            }
+        }
+        final Map<String, List<String>> immutableChildParts = new HashMap<>(mutableChildParts.size());
+        for (Map.Entry<String, List<String>> entry : mutableChildParts.entrySet()) {
+            immutableChildParts.put(entry.getKey(), List.copyOf(entry.getValue()));
+        }
+
+        final Map<String, List<String>> ancestorsByPart = computeAncestorsByPart(parentPartOfPart);
+        final BoundsAccumulator modelBounds = new BoundsAccumulator();
+        final Map<String, PartStats> partStatsById = new LinkedHashMap<>(allParts.size());
+        for (Part part : allParts) {
+            partStatsById.put(part.id().value(), new PartStats());
+        }
+
+        final List<ArtMeshEntry> artMeshes = new ArrayList<>(allDrawables.size());
+        for (Drawable drawable : allDrawables) {
+            final String parentDeformerId = safeParentDeformerId(drawable);
+            final McpBoundsUtils.MeshMeasurement measured =
+                    McpBoundsUtils.measureDrawable(drawable, parentDeformerId != null);
+            final BoundsAccumulator meshBounds = new BoundsAccumulator();
+            measured.bounds().ifPresent(b -> {
+                meshBounds.includePoint(b.minX(), b.minY());
+                meshBounds.includePoint(b.maxX(), b.maxY());
+            });
+            modelBounds.include(meshBounds);
+
+            final String partId = safeParentPartId(drawable);
+            final int drawOrder = safeDrawOrder(drawable);
+            if (partId != null) {
+                final PartStats direct = partStatsById.get(partId);
+                if (direct != null) {
+                    direct.directMeshCount++;
+                }
+                final List<String> ancestors = ancestorsByPart.get(partId);
+                if (ancestors != null) {
+                    for (String ancestorId : ancestors) {
+                        final PartStats stats = partStatsById.get(ancestorId);
+                        if (stats != null) {
+                            stats.totalMeshCount++;
+                            stats.bounds.include(meshBounds);
+                            stats.includeDrawOrder(drawOrder);
+                        }
+                    }
+                }
+            }
+
+            final String drawableId = drawable.id().value();
+            final String drawableName = safeName(drawable);
+            artMeshes.add(new ArtMeshEntry(
+                    drawableId,
+                    drawableName,
+                    partId,
+                    artMeshRow(
+                            drawableId,
+                            drawableName,
+                            drawable,
+                            partId,
+                            parentDeformerId,
+                            drawOrder,
+                            measured.vertexCount(),
+                            meshBounds,
+                            includeBindings)));
+        }
+
+        final List<PartEntry> parts = new ArrayList<>(allParts.size());
+        for (Part part : allParts) {
+            final String id = part.id().value();
+            final String name = safeName(part);
+            final PartStats stats = partStatsById.get(id);
+            final Map<String, Object> row = Collections.unmodifiableMap(linked(
+                    entry("id", id),
+                    entry("name", name),
+                    entry("parentId", parentPartOfPart.get(id)),
+                    entry("visible", safeVisible(part)),
+                    entry("directArtMeshCount", stats.directMeshCount),
+                    entry("totalArtMeshCount", stats.totalMeshCount),
+                    entry("drawOrderMin", stats.hasDrawOrder ? stats.drawOrderMin : null),
+                    entry("drawOrderMax", stats.hasDrawOrder ? stats.drawOrderMax : null),
+                    entry("bounds", stats.bounds.toMapOrNull())));
+            parts.add(new PartEntry(id, name, row));
+        }
+
+        final Set<String> warpIds = new HashSet<>(allWarps.size());
+        for (WarpDeformer warp : allWarps) {
+            warpIds.add(warp.id().value());
+        }
+        final List<DeformerEntry> warpDeformers = new ArrayList<>(allWarps.size());
+        for (WarpDeformer warp : allWarps) {
+            final String id = warp.id().value();
+            final String name = safeName(warp);
+            warpDeformers.add(new DeformerEntry(id, name, warpRow(id, name, warp, warpIds, includeBindings)));
+        }
+        final List<DeformerEntry> rotationDeformers = new ArrayList<>(allRotations.size());
+        for (RotationDeformer rotation : allRotations) {
+            final String id = rotation.id().value();
+            final String name = safeName(rotation);
+            rotationDeformers.add(
+                    new DeformerEntry(id, name, rotationRow(id, name, rotation, warpIds, includeBindings)));
+        }
+
+        final Map<String, Object> counts = Collections.unmodifiableMap(linked(
+                entry("parts", allParts.size()),
+                entry("artMeshes", allDrawables.size()),
+                entry("warpDeformers", allWarps.size()),
+                entry("rotationDeformers", allRotations.size())));
+
+        return new SpatialSnapshot(
+                canvasInfo,
+                modelBounds.toMapOrNull(),
+                counts,
+                Map.copyOf(immutableChildParts),
+                List.copyOf(parts),
+                List.copyOf(artMeshes),
+                List.copyOf(warpDeformers),
+                List.copyOf(rotationDeformers));
+    }
+
+    /**
+     * Precomputes cycle-safe ancestor part chains (inclusive of the part itself) for every known part ID.
+     * Uses an iterative walk with memoization so deep trees never overflow the call stack.
+     */
+    static Map<String, List<String>> computeAncestorsByPart(final Map<String, String> parentPartOfPart) {
+        final Map<String, List<String>> ancestorsByPart = new HashMap<>(parentPartOfPart.size());
+        final List<String> path = new ArrayList<>();
+        final Map<String, Integer> indexInPath = new HashMap<>();
+        for (String startId : parentPartOfPart.keySet()) {
+            if (ancestorsByPart.containsKey(startId)) {
+                continue;
+            }
+            path.clear();
+            indexInPath.clear();
+            String cursor = startId;
+            while (cursor != null
+                    && parentPartOfPart.containsKey(cursor)
+                    && !ancestorsByPart.containsKey(cursor)
+                    && !indexInPath.containsKey(cursor)) {
+                indexInPath.put(cursor, path.size());
+                path.add(cursor);
+                cursor = parentPartOfPart.get(cursor);
+            }
+
+            if (cursor != null && indexInPath.containsKey(cursor)) {
+                final int cycleStart = indexInPath.get(cursor);
+                final int pathSize = path.size();
+                final int cycleLen = pathSize - cycleStart;
+                for (int k = cycleStart; k < pathSize; k++) {
+                    final List<String> cycleChain = new ArrayList<>(cycleLen);
+                    for (int j = k; j < pathSize; j++) {
+                        cycleChain.add(path.get(j));
+                    }
+                    for (int j = cycleStart; j < k; j++) {
+                        cycleChain.add(path.get(j));
+                    }
+                    ancestorsByPart.put(path.get(k), List.copyOf(cycleChain));
+                }
+                for (int i = cycleStart - 1; i >= 0; i--) {
+                    ancestorsByPart.put(path.get(i), List.copyOf(path.subList(i, pathSize)));
+                }
+            } else {
+                final List<String> tail = cursor == null ? List.of() : ancestorsByPart.getOrDefault(cursor, List.of());
+                final int pathSize = path.size();
+                for (int i = pathSize - 1; i >= 0; i--) {
+                    if (tail.isEmpty()) {
+                        ancestorsByPart.put(path.get(i), List.copyOf(path.subList(i, pathSize)));
+                    } else {
+                        final List<String> chain = new ArrayList<>((pathSize - i) + tail.size());
+                        for (int j = i; j < pathSize; j++) {
+                            chain.add(path.get(j));
+                        }
+                        chain.addAll(tail);
+                        ancestorsByPart.put(path.get(i), List.copyOf(chain));
+                    }
+                }
+            }
+        }
+        return ancestorsByPart;
+    }
+
     private static Map<String, Object> safeCanvas(final CubismModel model) {
         try {
             final Canvas canvas = model.canvas();
-            return linked(
+            return Collections.unmodifiableMap(linked(
                     entry("widthPixels", (double) canvas.widthPixels()),
                     entry("heightPixels", (double) canvas.heightPixels()),
                     entry("pixelsPerUnit", (double) canvas.pixelsPerUnit()),
                     entry("originXPixels", (double) canvas.originXPixels()),
-                    entry("originYPixels", (double) canvas.originYPixels()));
+                    entry("originYPixels", (double) canvas.originYPixels())));
         } catch (RuntimeException ignored) {
             return null;
         }
@@ -326,6 +544,8 @@ public final class McpSpatialSummaryDomain {
     }
 
     private static Map<String, Object> artMeshRow(
+            final String id,
+            final String name,
             final Drawable drawable,
             final String partId,
             final String parentDeformerId,
@@ -334,8 +554,8 @@ public final class McpSpatialSummaryDomain {
             final BoundsAccumulator bounds,
             final boolean includeBindings) {
         final LinkedHashMap<String, Object> row = linked(
-                entry("id", drawable.id().value()),
-                entry("name", safeName(drawable)),
+                entry("id", id),
+                entry("name", name),
                 entry("parentPartId", partId),
                 entry("parentDeformerId", parentDeformerId),
                 entry("visible", safeVisible(drawable)),
@@ -346,11 +566,15 @@ public final class McpSpatialSummaryDomain {
         if (includeBindings) {
             row.put("parameterIds", safeParameterIds(drawable));
         }
-        return row;
+        return Collections.unmodifiableMap(row);
     }
 
     private static Map<String, Object> warpRow(
-            final WarpDeformer warp, final Set<String> warpIds, final boolean includeBindings) {
+            final String id,
+            final String name,
+            final WarpDeformer warp,
+            final Set<String> warpIds,
+            final boolean includeBindings) {
         final BoundsAccumulator bounds = new BoundsAccumulator();
         Integer rows = null;
         Integer columns = null;
@@ -369,8 +593,8 @@ public final class McpSpatialSummaryDomain {
                 "deformer".equals(parent.kind()) && warpIds.contains(parent.id()) ? "WARP_NORMALIZED" : "LOCAL_PIXELS";
         final LinkedHashMap<String, Object> row = linked(
                 entry("kind", "warp_deformer"),
-                entry("id", warp.id().value()),
-                entry("name", safeName(warp)),
+                entry("id", id),
+                entry("name", name),
                 entry("parentKind", parent.kind()),
                 entry("parentId", parent.id()),
                 entry("storedCoordinateSpace", coordSpace),
@@ -384,11 +608,15 @@ public final class McpSpatialSummaryDomain {
         if (includeBindings) {
             row.put("parameterIds", safeParameterIds(warp));
         }
-        return row;
+        return Collections.unmodifiableMap(row);
     }
 
     private static Map<String, Object> rotationRow(
-            final RotationDeformer rotation, final Set<String> warpIds, final boolean includeBindings) {
+            final String id,
+            final String name,
+            final RotationDeformer rotation,
+            final Set<String> warpIds,
+            final boolean includeBindings) {
         Double originX = null;
         Double originY = null;
         Double angle = null;
@@ -407,8 +635,8 @@ public final class McpSpatialSummaryDomain {
                 "deformer".equals(parent.kind()) && warpIds.contains(parent.id()) ? "WARP_NORMALIZED" : "LOCAL_PIXELS";
         final LinkedHashMap<String, Object> row = linked(
                 entry("kind", "rotation_deformer"),
-                entry("id", rotation.id().value()),
-                entry("name", safeName(rotation)),
+                entry("id", id),
+                entry("name", name),
                 entry("parentKind", parent.kind()),
                 entry("parentId", parent.id()),
                 entry("storedCoordinateSpace", coordSpace),
@@ -422,7 +650,7 @@ public final class McpSpatialSummaryDomain {
         if (includeBindings) {
             row.put("parameterIds", safeParameterIds(rotation));
         }
-        return row;
+        return Collections.unmodifiableMap(row);
     }
 
     private static List<String> safeParameterIds(final Drawable drawable) {
@@ -725,6 +953,25 @@ public final class McpSpatialSummaryDomain {
                                 "openWorldHint", false)));
     }
 
+    private record SnapshotCacheKey(
+            McpExpectedState.Snapshot snapshot, String parameterFingerprint, boolean includeBindings) {}
+
+    private record SpatialSnapshot(
+            Map<String, Object> canvasInfo,
+            Map<String, Object> modelBounds,
+            Map<String, Object> counts,
+            Map<String, List<String>> childParts,
+            List<PartEntry> parts,
+            List<ArtMeshEntry> artMeshes,
+            List<DeformerEntry> warpDeformers,
+            List<DeformerEntry> rotationDeformers) {}
+
+    private record PartEntry(String id, String name, Map<String, Object> row) {}
+
+    private record ArtMeshEntry(String id, String name, String partId, Map<String, Object> row) {}
+
+    private record DeformerEntry(String id, String name, Map<String, Object> row) {}
+
     private record ParentRef(String kind, String id) {}
 
     private static final class PartStats {
@@ -772,7 +1019,7 @@ public final class McpSpatialSummaryDomain {
             if (!populated) {
                 return null;
             }
-            return linked(
+            return Collections.unmodifiableMap(linked(
                     entry("minX", minX),
                     entry("minY", minY),
                     entry("maxX", maxX),
@@ -780,7 +1027,7 @@ public final class McpSpatialSummaryDomain {
                     entry("width", maxX - minX),
                     entry("height", maxY - minY),
                     entry("centerX", (minX + maxX) * HALF),
-                    entry("centerY", (minY + maxY) * HALF));
+                    entry("centerY", (minY + maxY) * HALF)));
         }
     }
 }

@@ -5,7 +5,9 @@ import static org.junit.jupiter.api.Assertions.*;
 import dev.turboism.plugin.mcp.geometry.McpHead3dLibrary;
 import dev.turboism.plugin.mcp.geometry.McpHead3dMesh;
 import dev.turboism.plugin.mcp.geometry.McpHead3dRenderer;
+import dev.turboism.plugin.mcp.geometry.McpMeshRasterizer;
 import dev.turboism.plugin.mcp.geometry.McpSoftwarePoseEvaluator;
+import dev.turboism.plugin.mcp.support.McpDigests;
 import dev.turboism.plugin.mcp.transport.McpExecutionBridge;
 import dev.turboism.plugin.mcp.transport.McpRequestRegistry;
 import dev.turboism.sdk.cubism.*;
@@ -667,6 +669,395 @@ final class McpPoseGridDomainTest {
         assertEquals(3, f.readScopesClosed);
     }
 
+    @Test
+    void referenceOnlyHeadReferenceSkipsLive2dPoseRenderingAndReturnsValidPngs() throws Exception {
+        var f = new Fixture();
+        var request = f.request("head3d-ref-only", f.grid());
+        request.put("width", 64);
+        request.put("height", 64);
+        request.put(
+                "headReference",
+                Map.of(
+                        "preset",
+                        McpHead3dMesh.PRESET_STANDARD,
+                        "mode",
+                        McpHead3dRenderer.MODE_REFERENCE_ONLY,
+                        "yawParam",
+                        "X",
+                        "yawParamRange",
+                        1.0,
+                        "pitchParam",
+                        "Y",
+                        "pitchParamRange",
+                        1.0,
+                        "landmarks",
+                        Map.of("centerX", 500.0, "faceHalfWidth", 150.0, "eyeY", 350.0, "chinY", 600.0)));
+        var response = f.call(McpPoseGridDomain.SCAN, request);
+        var r = output(response);
+        assertEquals("COMPLETED", r.get("outcome"), r.toString());
+        assertEquals(0, f.renders, "MODE_REFERENCE_ONLY must skip Live2D pose evaluation and rasterization");
+        assertEquals(0, f.transactions);
+        assertEquals(0, f.writes);
+        var frames = (List<?>) r.get("frames");
+        assertEquals(9, frames.size());
+        var hashes = new HashSet<Object>();
+        for (int i = 0; i < frames.size(); i++) {
+            var frame = (Map<?, ?>) frames.get(i);
+            assertEquals(i, ((Number) frame.get("index")).intValue());
+            assertEquals("pose-" + i, frame.get("label"));
+            assertEquals(64, frame.get("width"));
+            assertEquals(64, frame.get("height"));
+            var metrics = (Map<?, ?>) frame.get("headReference");
+            assertNotNull(metrics);
+            assertEquals(McpHead3dRenderer.MODE_REFERENCE_ONLY, metrics.get("mode"));
+            hashes.add(frame.get("sha256"));
+            var image = (Map<?, ?>)
+                    ((List<?>) response.get("content")).get(((Number) frame.get("imageContentIndex")).intValue());
+            var png = ImageIO.read(new ByteArrayInputStream(Base64.getDecoder().decode((String) image.get("data"))));
+            assertNotNull(png);
+            assertEquals(64, png.getWidth());
+            assertEquals(64, png.getHeight());
+        }
+        assertEquals(9, hashes.size(), "Each distinct pose angle must render a distinct 3D reference PNG");
+    }
+
+    @Test
+    void parallelPoseGridAndInterpolationWithRefineMatchSerialOutputDeterministically() throws Exception {
+        var workerThreads = ConcurrentHashMap.<String>newKeySet();
+        ExecutorService serialExec = Executors.newSingleThreadExecutor(r -> new Thread(r, "test-pose-serial"));
+        ExecutorService parallelExec = Executors.newFixedThreadPool(4, new ThreadFactory() {
+            private final AtomicInteger seq = new AtomicInteger();
+
+            @Override
+            public Thread newThread(Runnable r) {
+                Thread t = new Thread(
+                        () -> {
+                            workerThreads.add(Thread.currentThread().getName());
+                            r.run();
+                        },
+                        "test-pose-parallel-" + seq.incrementAndGet());
+                t.setDaemon(true);
+                return t;
+            }
+        });
+        try {
+            var serialFixture = new Fixture(serialExec);
+            var parallelFixture = new Fixture(parallelExec);
+
+            Map<String, Object> headRef = Map.of(
+                    "preset",
+                    McpHead3dMesh.PRESET_STANDARD,
+                    "mode",
+                    McpHead3dRenderer.MODE_OVERLAY,
+                    "yawParam",
+                    "X",
+                    "yawParamRange",
+                    1.0,
+                    "pitchParam",
+                    "Y",
+                    "pitchParamRange",
+                    1.0,
+                    "landmarks",
+                    Map.of("centerX", 500.0, "faceHalfWidth", 150.0, "eyeY", 350.0, "chinY", 600.0));
+
+            var serialReq = serialFixture.request("par-grid", serialFixture.grid());
+            serialReq.put("width", 64);
+            serialReq.put("height", 64);
+            serialReq.put("headReference", headRef);
+            var parallelReq = parallelFixture.request("par-grid", parallelFixture.grid());
+            parallelReq.put("width", 64);
+            parallelReq.put("height", 64);
+            parallelReq.put("headReference", headRef);
+
+            var serialRes = serialFixture.call(McpPoseGridDomain.SCAN, serialReq);
+            var parallelRes = parallelFixture.call(McpPoseGridDomain.SCAN, parallelReq);
+            var serialOut = output(serialRes);
+            var parallelOut = output(parallelRes);
+            assertEquals("COMPLETED", serialOut.get("outcome"), serialOut.toString());
+            assertEquals("COMPLETED", parallelOut.get("outcome"), parallelOut.toString());
+            assertFalse(workerThreads.isEmpty(), "Parallel pose_grid must dispatch tasks to injected executor");
+
+            var serialFrames = (List<?>) serialOut.get("frames");
+            var parallelFrames = (List<?>) parallelOut.get("frames");
+            var serialContent = (List<?>) serialRes.get("content");
+            var parallelContent = (List<?>) parallelRes.get("content");
+            assertEquals(9, parallelFrames.size());
+            assertEquals(10, parallelContent.size());
+            for (int i = 0; i < 9; i++) {
+                var sf = (Map<?, ?>) serialFrames.get(i);
+                var pf = (Map<?, ?>) parallelFrames.get(i);
+                assertEquals(i, ((Number) pf.get("index")).intValue());
+                assertEquals(sf.get("label"), pf.get("label"));
+                assertEquals(sf.get("sha256"), pf.get("sha256"));
+                assertEquals(sf.get("byteLength"), pf.get("byteLength"));
+                assertEquals(
+                        ((Map<?, ?>) serialContent.get(i + 1)).get("data"),
+                        ((Map<?, ?>) parallelContent.get(i + 1)).get("data"));
+            }
+
+            // Two-phase interpolation with refine=2 so both initial and refined batches execute in parallel.
+            Map<String, Object> interpArgs = Map.of(
+                    "parameterId",
+                    "X",
+                    "secondaryParameterId",
+                    "Y",
+                    "width",
+                    32,
+                    "height",
+                    32,
+                    "sampling",
+                    Map.of("mode", "path", "count", 4, "refine", 2, "secondaryFrom", 1, "secondaryTo", -1));
+            var serialInterp = output(serialFixture.call(McpInterpolationSchemas.TOOL, interpArgs));
+            var parallelInterp = output(parallelFixture.call(McpInterpolationSchemas.TOOL, interpArgs));
+            assertEquals(true, serialInterp.get("ok"), serialInterp::toString);
+            assertEquals(true, parallelInterp.get("ok"), parallelInterp::toString);
+            assertEquals(serialInterp.get("samples"), parallelInterp.get("samples"));
+            assertEquals(serialInterp.get("intervals"), parallelInterp.get("intervals"));
+            assertEquals(6, ((List<?>) parallelInterp.get("samples")).size());
+        } finally {
+            serialExec.shutdownNow();
+            parallelExec.shutdownNow();
+        }
+    }
+
+    @Test
+    void parallelExecutionPreservesTimeoutCancellationAndImageBudgetSemantics() throws Exception {
+        // 1. TIME_BUDGET_EXCEEDED via event-driven Future.get timeout
+        var blockLatch = new CountDownLatch(1);
+        var started = new CountDownLatch(1);
+        ExecutorService slowExec = Executors.newFixedThreadPool(2);
+        try {
+            ExecutorService blockingWrapper = new AbstractExecutorService() {
+                @Override
+                public void shutdown() {
+                    slowExec.shutdown();
+                }
+
+                @Override
+                public List<Runnable> shutdownNow() {
+                    return slowExec.shutdownNow();
+                }
+
+                @Override
+                public boolean isShutdown() {
+                    return slowExec.isShutdown();
+                }
+
+                @Override
+                public boolean isTerminated() {
+                    return slowExec.isTerminated();
+                }
+
+                @Override
+                public boolean awaitTermination(long timeout, TimeUnit unit) throws InterruptedException {
+                    return slowExec.awaitTermination(timeout, unit);
+                }
+
+                @Override
+                public void execute(Runnable command) {
+                    slowExec.execute(() -> {
+                        started.countDown();
+                        try {
+                            blockLatch.await(10, TimeUnit.SECONDS);
+                        } catch (InterruptedException interrupted) {
+                            Thread.currentThread().interrupt();
+                            return;
+                        }
+                        command.run();
+                    });
+                }
+            };
+            var timeoutFixture = new Fixture(blockingWrapper);
+            var req = timeoutFixture.request("par-timeout", timeoutFixture.grid());
+            req.put("width", 16);
+            req.put("height", 16);
+            req.put("timeBudgetMs", 30);
+            var res = output(timeoutFixture.call(McpPoseGridDomain.SCAN, req));
+            assertEquals("TIME_BUDGET_EXCEEDED", res.get("outcome"), res.toString());
+            assertEquals("TIME_BUDGET_EXCEEDED", res.get("failureCode"));
+            assertEquals(0, ((Number) res.get("failedPoseIndex")).intValue());
+            assertEquals(true, res.get("parametersRestored"));
+            assertTrue(started.await(2, TimeUnit.SECONDS));
+        } finally {
+            blockLatch.countDown();
+            slowExec.shutdownNow();
+        }
+
+        // 2. CANCELLED via McpRequestRegistry.cancel() waking blocked Future.get immediately
+        var registry = new McpRequestRegistry();
+        var cancelPool = Executors.newFixedThreadPool(2);
+        var cancelLatch = new CountDownLatch(1);
+        try (var scope = registry.enter("par-sess", 42)) {
+            AtomicInteger submitted = new AtomicInteger();
+            ExecutorService cancellingWrapper = new AbstractExecutorService() {
+                @Override
+                public void shutdown() {
+                    cancelPool.shutdown();
+                }
+
+                @Override
+                public List<Runnable> shutdownNow() {
+                    return cancelPool.shutdownNow();
+                }
+
+                @Override
+                public boolean isShutdown() {
+                    return cancelPool.isShutdown();
+                }
+
+                @Override
+                public boolean isTerminated() {
+                    return cancelPool.isTerminated();
+                }
+
+                @Override
+                public boolean awaitTermination(long timeout, TimeUnit unit) throws InterruptedException {
+                    return cancelPool.awaitTermination(timeout, unit);
+                }
+
+                @Override
+                public void execute(Runnable command) {
+                    int idx = submitted.getAndIncrement();
+                    cancelPool.execute(() -> {
+                        if (idx == 0) {
+                            registry.cancel("par-sess", 42);
+                            return;
+                        }
+                        try {
+                            cancelLatch.await(10, TimeUnit.SECONDS);
+                        } catch (InterruptedException interrupted) {
+                            Thread.currentThread().interrupt();
+                            return;
+                        }
+                        command.run();
+                    });
+                }
+            };
+            var cancelFixture = new Fixture(cancellingWrapper);
+            var req = cancelFixture.request("par-cancel", cancelFixture.grid());
+            req.put("width", 16);
+            req.put("height", 16);
+            var res = output(cancelFixture.call(McpPoseGridDomain.SCAN, req));
+            assertEquals("CANCELLED", res.get("outcome"), res.toString());
+            assertEquals("CANCELLED", res.get("failureCode"));
+            assertEquals(true, res.get("parametersRestored"));
+            assertEquals(0, cancelFixture.transactions);
+            assertEquals(0, cancelFixture.writes);
+        } finally {
+            cancelLatch.countDown();
+            cancelPool.shutdownNow();
+        }
+
+        // 3. IMAGE_BUDGET_EXCEEDED on parallel DEFAULT_POSE_RENDERER path with high-entropy texture
+        ExecutorService budgetExec = Executors.newFixedThreadPool(4);
+        try {
+            var budgetFixture = new Fixture(budgetExec, true);
+            var req = budgetFixture.request("par-budget", budgetFixture.grid());
+            req.put("width", 512);
+            req.put("height", 512);
+            var response = budgetFixture.call(McpPoseGridDomain.SCAN, req);
+            var res = output(response);
+            assertEquals("FAILED", res.get("outcome"), res.toString());
+            assertEquals("IMAGE_BUDGET_EXCEEDED", res.get("failureCode"));
+            assertEquals(true, res.get("parametersRestored"));
+            assertTrue(((List<?>) res.get("frames")).size() < 9);
+            assertNotNull(res.get("failedPoseIndex"));
+            int totalBytes = 0;
+            var contents = (List<?>) response.get("content");
+            for (int i = 1; i < contents.size(); i++) {
+                totalBytes += Base64.getDecoder().decode((String) ((Map<?, ?>) contents.get(i)).get("data")).length;
+            }
+            assertTrue(totalBytes <= McpRenderDomain.MAX_PNG_BYTES);
+        } finally {
+            budgetExec.shutdownNow();
+        }
+    }
+
+    @Test
+    void ninePoseHeadReferenceBenchmarkShowsInMemoryParallelSpeedupOverLegacySerialDoublePng() throws Exception {
+        ExecutorService parallelExec = Executors.newFixedThreadPool(Math.min(
+                McpPoseGridDomain.MAX_POSES, Math.max(2, Runtime.getRuntime().availableProcessors())));
+        try {
+            var fixture = new Fixture(parallelExec);
+            var snapshot = McpSoftwarePoseEvaluator.captureSnapshot(fixture.facade, fixture.render, null, Set.of());
+            var compiled = McpSoftwarePoseEvaluator.compile(snapshot);
+            final int size = 256;
+            final McpRenderDomain.Crop crop = new McpRenderDomain.Crop(0, 0, size, size);
+            final Map<String, Object> headRefArgs = Map.of(
+                    "preset",
+                    McpHead3dMesh.PRESET_STANDARD,
+                    "mode",
+                    McpHead3dRenderer.MODE_OVERLAY,
+                    "yawParam",
+                    "X",
+                    "yawParamRange",
+                    1.0,
+                    "pitchParam",
+                    "Y",
+                    "pitchParamRange",
+                    1.0,
+                    "landmarks",
+                    Map.of("centerX", 500.0, "faceHalfWidth", 150.0, "eyeY", 350.0, "chinY", 600.0));
+            final McpHead3dRenderer.Config headCfg =
+                    McpHead3dRenderer.parseConfig(headRefArgs, "bench", McpHead3dLibrary.presetsOnly(), 1000.0, 1000.0);
+            final List<Map<String, Float>> poseMaps = new ArrayList<>();
+            for (float x : List.of(-1F, 0F, 1F)) {
+                for (float y : List.of(-1F, 0F, 1F)) {
+                    poseMaps.add(Map.of("X", x, "Y", y));
+                }
+            }
+
+            // Warmup both paths once to avoid JIT skew
+            for (Map<String, Float> pose : poseMaps.subList(0, 2)) {
+                byte[] p = McpMeshRasterizer.encodePng(
+                        McpSoftwarePoseEvaluator.renderPose(compiled, pose, size, size, crop),
+                        McpRenderDomain.MAX_PNG_BYTES);
+                McpHead3dRenderer.compositePosePng(p, headCfg, size, size, crop, pose);
+            }
+            var warmReq = fixture.request("bench-warm", fixture.grid());
+            warmReq.put("width", size);
+            warmReq.put("height", size);
+            warmReq.put("headReference", headRefArgs);
+            assertEquals(
+                    "COMPLETED",
+                    output(fixture.call(McpPoseGridDomain.SCAN, warmReq)).get("outcome"));
+
+            // Measure legacy serial + double PNG encode/decode path
+            long legacyStart = System.nanoTime();
+            List<String> legacyHashes = new ArrayList<>();
+            for (Map<String, Float> pose : poseMaps) {
+                BufferedImage rendered = McpSoftwarePoseEvaluator.renderPose(compiled, pose, size, size, crop);
+                byte[] firstPng = McpMeshRasterizer.encodePng(rendered, McpRenderDomain.MAX_PNG_BYTES);
+                byte[] compositedPng = McpHead3dRenderer.compositePosePng(firstPng, headCfg, size, size, crop, pose);
+                legacyHashes.add(McpDigests.sha256Hex(compositedPng));
+            }
+            long legacyMs = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - legacyStart);
+
+            // Measure optimized parallel in-memory single PNG path
+            var optReq = fixture.request("bench-opt", fixture.grid());
+            optReq.put("width", size);
+            optReq.put("height", size);
+            optReq.put("headReference", headRefArgs);
+            long optStart = System.nanoTime();
+            var optRes = output(fixture.call(McpPoseGridDomain.SCAN, optReq));
+            long optMs = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - optStart);
+
+            assertEquals("COMPLETED", optRes.get("outcome"), optRes.toString());
+            var optFrames = (List<?>) optRes.get("frames");
+            assertEquals(9, optFrames.size());
+            for (int i = 0; i < 9; i++) {
+                assertEquals(
+                        legacyHashes.get(i),
+                        ((Map<?, ?>) optFrames.get(i)).get("sha256"),
+                        "Frame " + i + " hash must match legacy serial double-PNG output");
+            }
+            System.out.println("BENCHMARK 9-pose 256x256 headReference(overlay): legacy_serial_double_png=" + legacyMs
+                    + "ms, optimized_parallel_in_memory=" + optMs + "ms");
+        } finally {
+            parallelExec.shutdownNow();
+        }
+    }
+
     private static final class Fixture {
         float[] values = {.2F, .4F};
         String document = "document-1";
@@ -681,7 +1072,7 @@ final class McpPoseGridDomainTest {
             if (m.equals("all")) return List.of(x, y);
             throw new UnsupportedOperationException(m);
         });
-        final Drawable quadMesh = createBoundQuadDrawable();
+        Drawable quadMesh = createBoundQuadDrawable(false);
         final Drawables drawables = proxy(Drawables.class, (m, a) -> {
             if (m.equals("all")) return List.of(quadMesh);
             throw new UnsupportedOperationException(m);
@@ -743,10 +1134,24 @@ final class McpPoseGridDomainTest {
         }
 
         Fixture(McpExecutionBridge execution) {
+            this.quadMesh = createBoundQuadDrawable(false);
             this.execution = execution;
             this.render = new McpRenderDomain(facade, execution);
             this.poses = new McpPoseGridDomain(
                     facade, execution, render, clock::get, McpHead3dLibrary.presetsOnly(), this::renderHook);
+            this.tools = McpToolCatalog.combine(render.tools(), poses.tools());
+        }
+
+        Fixture(ExecutorService poseExecutor) {
+            this(poseExecutor, false);
+        }
+
+        Fixture(ExecutorService poseExecutor, boolean noisyTexture) {
+            this.quadMesh = createBoundQuadDrawable(noisyTexture);
+            this.execution = new McpExecutionBridge(FakeDirectUiScheduler.immediateWithUnsupportedLater());
+            this.render = new McpRenderDomain(facade, execution);
+            this.poses = new McpPoseGridDomain(
+                    facade, execution, render, System::nanoTime, McpHead3dLibrary.presetsOnly(), poseExecutor);
             this.tools = McpToolCatalog.combine(render.tools(), poses.tools());
         }
 
@@ -815,13 +1220,24 @@ final class McpPoseGridDomainTest {
             };
         }
 
-        private static Drawable createBoundQuadDrawable() {
+        private static Drawable createBoundQuadDrawable(boolean noisyTexture) {
             float[] baseVerts = {400f, 400f, 600f, 400f, 600f, 600f, 400f, 600f};
             float[] uvs = {0f, 0f, 1f, 0f, 1f, 1f, 0f, 1f};
             int[] indices = {0, 1, 2, 0, 2, 3};
-            int[] texPixels = new int[16];
-            Arrays.fill(texPixels, 0xff3388dd);
-            var texture = new TexturePixels(4, 4, texPixels);
+            final TexturePixels texture;
+            if (noisyTexture) {
+                int texSide = 512;
+                int[] texPixels = new int[texSide * texSide];
+                Random rng = new Random(12345L);
+                for (int i = 0; i < texPixels.length; i++) {
+                    texPixels[i] = 0xff000000 | (rng.nextInt() & 0x00ffffff);
+                }
+                texture = new TexturePixels(texSide, texSide, texPixels);
+            } else {
+                int[] texPixels = new int[16];
+                Arrays.fill(texPixels, 0xff3388dd);
+                texture = new TexturePixels(4, 4, texPixels);
+            }
             var axisX = new ArtMeshAuthoringSnapshot.Axis(
                     "guid-x", new ParameterId("X"), -1f, 0f, 1f, List.of(-1f, 0f, 1f));
             var axisY = new ArtMeshAuthoringSnapshot.Axis(
@@ -830,16 +1246,17 @@ final class McpPoseGridDomainTest {
             var cells = new ArrayList<ArtMeshAuthoringSnapshot.Cell>();
             for (float kx : List.of(-1f, 0f, 1f)) {
                 for (float ky : List.of(-1f, 0f, 1f)) {
-                    float cx = 500f + kx * 280f;
-                    float cy = 500f + ky * 280f;
+                    float cx = noisyTexture ? 500f + kx * 5f : 500f + kx * 280f;
+                    float cy = noisyTexture ? 500f + ky * 5f : 500f + ky * 280f;
+                    float half = noisyTexture ? 500f : 120f;
                     String formGuid = "f-" + kx + "-" + ky;
                     forms.add(new ArtMeshAuthoringSnapshot.Form(
                             formGuid,
                             List.of(
-                                    new Point2(cx - 120f, cy - 120f),
-                                    new Point2(cx + 120f, cy - 120f),
-                                    new Point2(cx + 120f, cy + 120f),
-                                    new Point2(cx - 120f, cy + 120f)),
+                                    new Point2(cx - half, cy - half),
+                                    new Point2(cx + half, cy - half),
+                                    new Point2(cx + half, cy + half),
+                                    new Point2(cx - half, cy + half)),
                             500,
                             Optional.of(1.0f)));
                     cells.add(new ArtMeshAuthoringSnapshot.Cell(

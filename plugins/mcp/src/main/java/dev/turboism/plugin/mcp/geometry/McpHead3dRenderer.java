@@ -17,6 +17,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import javax.imageio.ImageIO;
 
@@ -113,34 +114,34 @@ public final class McpHead3dRenderer {
     }
 
     /**
-     * Composites the aligned 3D anime head reference onto one rendered PNG pose frame.
+     * Composites the aligned 3D anime head reference directly onto an in-memory character frame
+     * and always flushes {@code source} before returning.
      *
-     * @param characterPng the character png
-     * @param config the config
-     * @param fullWidth the full width
-     * @param fullHeight the full height
-     * @param crop the crop
-     * @param poseValues the pose values
-     * @return the result
+     * @param source the in-memory character image to composite onto
+     * @param config the head reference configuration
+     * @param fullWidth the full canvas render width
+     * @param fullHeight the full canvas render height
+     * @param crop the render crop region
+     * @param poseValues the pose parameter values
+     * @return the composited image
      */
-    public static byte[] compositePosePng(
-            final byte[] characterPng,
+    public static BufferedImage compositePoseImage(
+            final BufferedImage source,
             final Config config,
             final int fullWidth,
             final int fullHeight,
             final McpRenderDomain.Crop crop,
             final Map<String, Float> poseValues) {
-        final double yaw = poseValues.getOrDefault(config.yawParam(), 0.0F) * config.yawDegPerUnit();
-        final double pitch = poseValues.getOrDefault(config.pitchParam(), 0.0F) * config.pitchDegPerUnit();
-        final double roll = poseValues.getOrDefault(config.rollParam(), 0.0F) * config.rollDegPerUnit();
-
+        Objects.requireNonNull(source, "source");
         try {
-            final BufferedImage source = ImageIO.read(new ByteArrayInputStream(characterPng));
-            if (source == null) {
-                throw new IllegalStateException("Failed to decode rendered pose PNG");
-            }
             final int cw = source.getWidth();
             final int ch = source.getHeight();
+            if (MODE_REFERENCE_ONLY.equals(config.mode())) {
+                return renderReferenceImage(config, cw, ch, fullWidth, fullHeight, crop, poseValues);
+            }
+            final double yaw = poseValues.getOrDefault(config.yawParam(), 0.0F) * config.yawDegPerUnit();
+            final double pitch = poseValues.getOrDefault(config.pitchParam(), 0.0F) * config.pitchDegPerUnit();
+            final double roll = poseValues.getOrDefault(config.rollParam(), 0.0F) * config.rollDegPerUnit();
             final double scale = Math.min(fullWidth / config.canvasWidth(), fullHeight / config.canvasHeight());
             final double offsetX = (fullWidth - config.canvasWidth() * scale) * 0.5 - crop.x();
             final double offsetY = (fullHeight - config.canvasHeight() * scale) * 0.5 - crop.y();
@@ -161,16 +162,6 @@ public final class McpHead3dRenderer {
                 } finally {
                     g.dispose();
                 }
-            } else if (MODE_REFERENCE_ONLY.equals(config.mode())) {
-                output = new BufferedImage(cw, ch, BufferedImage.TYPE_INT_ARGB);
-                final Graphics2D g = output.createGraphics();
-                try {
-                    g.setColor(REFERENCE_BG);
-                    g.fillRect(0, 0, cw, ch);
-                    drawHead3d(g, config.projector(), yaw, pitch, roll, scale, offsetX, offsetY, OPAQUE_ALPHA);
-                } finally {
-                    g.dispose();
-                }
             } else {
                 output = new BufferedImage(cw, ch, BufferedImage.TYPE_INT_ARGB);
                 final Graphics2D g = output.createGraphics();
@@ -181,7 +172,82 @@ public final class McpHead3dRenderer {
                     g.dispose();
                 }
             }
+            return output;
+        } finally {
             source.flush();
+        }
+    }
+
+    /**
+     * Renders only the aligned 3D anime head reference onto a clean canvas without a character frame.
+     *
+     * @param config the head reference configuration
+     * @param fullWidth the full canvas render width
+     * @param fullHeight the full canvas render height
+     * @param crop the render crop region
+     * @param poseValues the pose parameter values
+     * @return the rendered head reference image
+     */
+    public static BufferedImage renderReferenceOnly(
+            final Config config,
+            final int fullWidth,
+            final int fullHeight,
+            final McpRenderDomain.Crop crop,
+            final Map<String, Float> poseValues) {
+        return renderReferenceImage(config, crop.width(), crop.height(), fullWidth, fullHeight, crop, poseValues);
+    }
+
+    private static BufferedImage renderReferenceImage(
+            final Config config,
+            final int cw,
+            final int ch,
+            final int fullWidth,
+            final int fullHeight,
+            final McpRenderDomain.Crop crop,
+            final Map<String, Float> poseValues) {
+        final double yaw = poseValues.getOrDefault(config.yawParam(), 0.0F) * config.yawDegPerUnit();
+        final double pitch = poseValues.getOrDefault(config.pitchParam(), 0.0F) * config.pitchDegPerUnit();
+        final double roll = poseValues.getOrDefault(config.rollParam(), 0.0F) * config.rollDegPerUnit();
+        final double scale = Math.min(fullWidth / config.canvasWidth(), fullHeight / config.canvasHeight());
+        final double offsetX = (fullWidth - config.canvasWidth() * scale) * 0.5 - crop.x();
+        final double offsetY = (fullHeight - config.canvasHeight() * scale) * 0.5 - crop.y();
+
+        final BufferedImage output = new BufferedImage(cw, ch, BufferedImage.TYPE_INT_ARGB);
+        final Graphics2D g = output.createGraphics();
+        try {
+            g.setColor(REFERENCE_BG);
+            g.fillRect(0, 0, cw, ch);
+            drawHead3d(g, config.projector(), yaw, pitch, roll, scale, offsetX, offsetY, OPAQUE_ALPHA);
+        } finally {
+            g.dispose();
+        }
+        return output;
+    }
+
+    /**
+     * Composites the aligned 3D anime head reference onto one rendered PNG pose frame.
+     *
+     * @param characterPng the character png
+     * @param config the config
+     * @param fullWidth the full width
+     * @param fullHeight the full height
+     * @param crop the crop
+     * @param poseValues the pose values
+     * @return the result
+     */
+    public static byte[] compositePosePng(
+            final byte[] characterPng,
+            final Config config,
+            final int fullWidth,
+            final int fullHeight,
+            final McpRenderDomain.Crop crop,
+            final Map<String, Float> poseValues) {
+        try {
+            final BufferedImage source = ImageIO.read(new ByteArrayInputStream(characterPng));
+            if (source == null) {
+                throw new IllegalStateException("Failed to decode rendered pose PNG");
+            }
+            final BufferedImage output = compositePoseImage(source, config, fullWidth, fullHeight, crop, poseValues);
             final ByteArrayOutputStream baos = new ByteArrayOutputStream();
             try {
                 if (!ImageIO.write(output, "png", baos)) {

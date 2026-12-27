@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.warp-deformer-alt-symmetry
-version: 0.68.6
+version: 0.68.7
 kind: feature
 status: preview
 delivery: store-candidate
@@ -20,7 +20,7 @@ interface: none
 
 | 项目 | 值 |
 |---|---|
-| 版本 | `0.68.6` |
+| 版本 | `0.68.7` |
 | 插件 ID | `dev.turboism.plugin.warp-deformer-alt-symmetry` |
 | 分类 | `modeling` |
 | 标签 | deformer, warp, editing, symmetry |
@@ -39,7 +39,7 @@ interface: none
 ## 要求与兼容性
 
 - **SDK API 范围：** `[0.70.19,)`。
-- **Cubism：** 需要 Cubism。Turboism 当前支持全部已审核的 Editor 版本 `5.0.00` 至 `5.3.04`；仅当声明的服务与能力可用时暴露对应宿主功能。
+- **Cubism：** 需要 Cubism。Turboism 当前支持全部下方兼容性说明中列出的已审核 Editor 版本；仅当声明的服务与能力可用时暴露对应宿主功能。
 - **界面模式：** `none`。
 - **插件依赖：** 无。
 
@@ -111,6 +111,10 @@ interface: none
 | 未显示画布提示 | 检查是否已授予画布提示权限，以及宿主是否提供原生提示表面。 |
 
 ## 更新日志
+
+### 0.68.7
+
+- 修复本地化 README 并使 Cubism 兼容性文档与自动生成的兼容性矩阵保持一致。
 
 ### 0.1.0
 

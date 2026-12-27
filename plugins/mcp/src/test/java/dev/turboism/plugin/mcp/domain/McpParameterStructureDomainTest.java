@@ -330,7 +330,7 @@ class McpParameterStructureDomainTest {
                     case "repeat" -> Optional.of(false);
                     case "combined" -> Optional.ofNullable(p.flag);
                     case "combinedWith" -> Optional.ofNullable(p.partner).map(ParameterId::new);
-                    case "getMinimumValue", "getDefaultValue" -> 0f;
+                    case "getValue", "getMinimumValue", "getDefaultValue" -> 0f;
                     case "getMaximumValue" -> p.max;
                     default -> throw new AssertionError("Unexpected parameter call " + name);
                 };

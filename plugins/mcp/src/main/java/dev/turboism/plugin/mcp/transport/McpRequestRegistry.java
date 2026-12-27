@@ -99,7 +99,13 @@ public final class McpRequestRegistry {
         return currentCancellation().cancelled();
     }
 
-    static Registration onCancellation(final Runnable action) {
+    /**
+     * Registers a cancellation listener for the current MCP request.
+     *
+     * @param action the callback to run when the current request is cancelled
+     * @return a registration handle to unregister the listener
+     */
+    public static Registration onCancellation(final Runnable action) {
         final Token token = CURRENT.get();
         if (token == null) return () -> {};
         return token.onCancellation(action);

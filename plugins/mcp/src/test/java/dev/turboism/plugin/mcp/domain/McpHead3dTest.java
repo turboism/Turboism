@@ -235,6 +235,84 @@ final class McpHead3dTest {
     }
 
     @Test
+    void compositePoseImageAndRenderReferenceOnlyMatchCompositePosePngPixelForPixel() throws Exception {
+        final Map<String, Object> landmarksMap = Map.of(
+                "centerX", 3000.0,
+                "faceHalfWidth", 520.0,
+                "eyeY", 1650.0,
+                "chinY", 2180.0,
+                "neckBaseY", 2500.0);
+        final Map<String, Float> pose = Map.of("ParamAngleX", 24.0F, "ParamAngleY", -18.0F, "ParamAngleZ", 8.0F);
+        final List<McpRenderDomain.Crop> crops =
+                List.of(new McpRenderDomain.Crop(0, 0, 128, 128), new McpRenderDomain.Crop(16, 12, 96, 80));
+
+        for (McpRenderDomain.Crop crop : crops) {
+            final BufferedImage template = new BufferedImage(crop.width(), crop.height(), BufferedImage.TYPE_INT_ARGB);
+            for (int y = 0; y < crop.height(); y++) {
+                for (int x = 0; x < crop.width(); x++) {
+                    final int argb = ((x + y) % 3 == 0)
+                            ? new Color((x * 2) & 0xFF, (y * 3) & 0xFF, 180, 220).getRGB()
+                            : new Color(40, 120, 200, 255).getRGB();
+                    template.setRGB(x, y, argb);
+                }
+            }
+            final ByteArrayOutputStream baos = new ByteArrayOutputStream();
+            assertTrue(ImageIO.write(template, "png", baos));
+            final byte[] basePng = baos.toByteArray();
+
+            for (String mode : List.of(
+                    McpHead3dRenderer.MODE_OVERLAY,
+                    McpHead3dRenderer.MODE_SIDE_BY_SIDE,
+                    McpHead3dRenderer.MODE_REFERENCE_ONLY)) {
+                final McpHead3dRenderer.Config cfg = McpHead3dRenderer.parseConfig(
+                        Map.of("preset", McpHead3dMesh.PRESET_STANDARD, "mode", mode, "landmarks", landmarksMap),
+                        "sess-parity",
+                        McpHead3dLibrary.presetsOnly(),
+                        6000.0,
+                        8000.0);
+                final BufferedImage legacy = ImageIO.read(new ByteArrayInputStream(
+                        McpHead3dRenderer.compositePosePng(basePng, cfg, 128, 128, crop, pose)));
+                assertNotNull(legacy);
+
+                final BufferedImage copy = new BufferedImage(crop.width(), crop.height(), BufferedImage.TYPE_INT_ARGB);
+                for (int y = 0; y < crop.height(); y++) {
+                    for (int x = 0; x < crop.width(); x++) {
+                        copy.setRGB(x, y, template.getRGB(x, y));
+                    }
+                }
+                final BufferedImage inMemory = McpHead3dRenderer.compositePoseImage(copy, cfg, 128, 128, crop, pose);
+                try {
+                    assertImagesPixelEqual(legacy, inMemory, mode + " crop=" + crop);
+                } finally {
+                    inMemory.flush();
+                }
+
+                if (McpHead3dRenderer.MODE_REFERENCE_ONLY.equals(mode)) {
+                    final BufferedImage refOnly = McpHead3dRenderer.renderReferenceOnly(cfg, 128, 128, crop, pose);
+                    try {
+                        assertImagesPixelEqual(legacy, refOnly, "renderReferenceOnly crop=" + crop);
+                    } finally {
+                        refOnly.flush();
+                    }
+                }
+            }
+            template.flush();
+        }
+    }
+
+    private static void assertImagesPixelEqual(
+            final BufferedImage expected, final BufferedImage actual, final String label) {
+        assertEquals(expected.getWidth(), actual.getWidth(), label + " width");
+        assertEquals(expected.getHeight(), actual.getHeight(), label + " height");
+        for (int y = 0; y < expected.getHeight(); y++) {
+            for (int x = 0; x < expected.getWidth(); x++) {
+                assertEquals(
+                        expected.getRGB(x, y), actual.getRGB(x, y), label + " pixel mismatch at (" + x + "," + y + ")");
+            }
+        }
+    }
+
+    @Test
     void libraryRegistersResolvesAndDropsSessionCustomMeshes() {
         final McpHead3dLibrary lib = McpHead3dLibrary.presetsOnly();
         final McpHead3dMesh custom = McpHead3dMesh.parseGlb(buildMinimalGlb(), true, 0.0);

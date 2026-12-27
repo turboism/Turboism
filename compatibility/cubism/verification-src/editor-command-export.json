@@ -148,7 +148,7 @@
         "kind": "method",
         "ownerInternalName": "com/live2d/graphics/CWritableImage",
         "memberName": "writeImage",
-        "descriptor": "(Ljava/io/File;Ljp/noids/framework/e/c;)V",
+        "descriptor": "(Ljava/io/File;)V",
         "requiredAccessFlags": 17,
         "forbiddenAccessFlags": 8,
         "status": "VERIFIED_STATIC"
