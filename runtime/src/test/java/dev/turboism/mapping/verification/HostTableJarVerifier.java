@@ -56,6 +56,10 @@ final class HostTableJarVerifier {
     private static final String SIDECAR_KIND_PREFIX = "prefix";
     private static final String SIDECAR_KIND_SYNTHETIC = "synthetic";
     private static final Pattern NON_OBFUSCATED_PACKAGE_SEGMENT = Pattern.compile("[A-Za-z_][A-Za-z0-9_]+");
+    private static final Pattern FIELD_KEY_NAME_TOKEN =
+            Pattern.compile("(?:^|[^A-Za-z])field(?=$|[A-Z0-9_])|Field(?=$|[A-Z0-9_])");
+    private static final Pattern METHOD_KEY_NAME_TOKEN =
+            Pattern.compile("(?:^|[^A-Za-z])method(?=$|[A-Z0-9_])|Method(?=$|[A-Z0-9_])");
     private static final String VALUE_REF_PREFIX = "@value:";
     private static final String HOST_SYMBOL_REF_PREFIX = "@hostSymbol:";
     private static final List<String> SIBLING_DESCRIPTOR_SUFFIXES = List.of("Descriptor", "Desc");
@@ -145,19 +149,19 @@ final class HostTableJarVerifier {
         }
 
         boolean hasField(final String name, final String expectedDescriptor) {
-            final Set<String> descriptors = fields.get(name);
-            if (descriptors == null) {
+            if (expectedDescriptor == null || expectedDescriptor.isBlank()) {
                 return false;
             }
-            return expectedDescriptor == null || descriptors.contains(expectedDescriptor);
+            final Set<String> descriptors = fields.get(name);
+            return descriptors != null && descriptors.contains(expectedDescriptor);
         }
 
         boolean hasMethod(final String name, final String expectedDescriptor) {
-            final Set<String> descriptors = methods.get(name);
-            if (descriptors == null) {
+            if (expectedDescriptor == null || expectedDescriptor.isBlank()) {
                 return false;
             }
-            return expectedDescriptor == null || descriptors.contains(expectedDescriptor);
+            final Set<String> descriptors = methods.get(name);
+            return descriptors != null && descriptors.contains(expectedDescriptor);
         }
 
         int methodOverloadCount(final String name) {
@@ -167,6 +171,14 @@ final class HostTableJarVerifier {
 
         Integer methodAccess(final String name, final String descriptor) {
             return methodAccess.get(new MethodKey(name, descriptor));
+        }
+
+        boolean hasAnyField(final String name) {
+            return fields.containsKey(name);
+        }
+
+        boolean hasAnyMethod(final String name) {
+            return methods.containsKey(name);
         }
 
         boolean hasAnyMember(final String name) {
@@ -1325,18 +1337,113 @@ final class HostTableJarVerifier {
         if (binding.descriptor() == null || binding.descriptor().isBlank()) {
             checkMissingDescriptorAndSiblings(
                     tableName, key, resolvedValues, missingByKey, missingDescriptorMembers, version);
+            recordMissing(
+                    missingByKey,
+                    tableName,
+                    "values." + key,
+                    "<missing required descriptor for member binding>",
+                    version);
             return;
         }
-        if (binding.descriptor().startsWith(VALUE_REF_PREFIX)) {
-            final String descriptor = resolveSidecarDescriptor(binding.descriptor(), resolvedValues);
-            if (descriptor == null || descriptor.isBlank()) {
+        final String resolvedDescriptor = resolveSidecarDescriptor(binding.descriptor(), resolvedValues);
+        if (binding.descriptor().startsWith(VALUE_REF_PREFIX)
+                && (resolvedDescriptor == null || resolvedDescriptor.isBlank())) {
+            recordMissing(
+                    missingByKey,
+                    tableName,
+                    "values." + key,
+                    "<unresolved sidecar descriptor '" + binding.descriptor() + "'>",
+                    version);
+            return;
+        }
+        validateMemberDescriptorAndKeyConsistency(
+                tableName,
+                key,
+                binding.memberKind(),
+                resolvedDescriptor,
+                binding.allowKeyNameKindMismatch(),
+                binding.reason(),
+                missingByKey,
+                version);
+        verifyAdditionalMemberBindingsOffline(
+                tableName,
+                key,
+                sidecarSpec.get("additionalBindings"),
+                binding,
+                resolvedValues,
+                resolvedHostSymbols,
+                catalogSymbols,
+                missingByKey,
+                version);
+    }
+
+    private static void verifyAdditionalMemberBindingsOffline(
+            final String tableName,
+            final String key,
+            final JsonNode additionalBindings,
+            final ResolvedSidecarBinding parent,
+            final Map<String, String> resolvedValues,
+            final Map<String, String> resolvedHostSymbols,
+            final JsonNode catalogSymbols,
+            final Map<MissingKey, List<String>> missingByKey,
+            final String version) {
+        if (additionalBindings == null || !additionalBindings.isArray()) {
+            return;
+        }
+        for (final JsonNode item : additionalBindings) {
+            if (item == null || !item.isObject()) {
+                continue;
+            }
+            final ResolvedSidecarBinding sub = resolveSidecarBinding(item, version);
+            if (sub.skipped()) {
+                continue;
+            }
+            final List<String> owners = sub.owners().isEmpty() ? parent.owners() : sub.owners();
+            final String memberKind = sub.memberKind() != null ? sub.memberKind() : parent.memberKind();
+            if (owners.isEmpty()) {
                 recordMissing(
                         missingByKey,
                         tableName,
                         "values." + key,
-                        "<unresolved sidecar descriptor '" + binding.descriptor() + "'>",
+                        "<unresolved sidecar additionalBinding owner 'null'>",
                         version);
+                continue;
             }
+            for (final String rawOwner : owners) {
+                final String owner =
+                        resolveSidecarOwner(rawOwner, resolvedValues, resolvedHostSymbols, catalogSymbols, version);
+                if (owner == null || owner.isBlank()) {
+                    recordMissing(
+                            missingByKey,
+                            tableName,
+                            "values." + key,
+                            "<unresolved sidecar additionalBinding owner '" + rawOwner + "'>",
+                            version);
+                    return;
+                }
+            }
+            if (sub.descriptor() == null || sub.descriptor().isBlank()) {
+                recordMissing(
+                        missingByKey,
+                        tableName,
+                        "values." + key,
+                        "<missing required descriptor for additionalBinding>",
+                        version);
+                continue;
+            }
+            final String resolvedDescriptor = resolveSidecarDescriptor(sub.descriptor(), resolvedValues);
+            if (sub.descriptor().startsWith(VALUE_REF_PREFIX)
+                    && (resolvedDescriptor == null || resolvedDescriptor.isBlank())) {
+                recordMissing(
+                        missingByKey,
+                        tableName,
+                        "values." + key,
+                        "<unresolved sidecar additionalBinding descriptor '" + sub.descriptor() + "'>",
+                        version);
+                continue;
+            }
+            validateMemberDescriptorAndKeyConsistency(
+                    tableName, key, memberKind, resolvedDescriptor, true, "additionalBinding", missingByKey, version);
         }
     }
 
@@ -1772,6 +1879,12 @@ final class HostTableJarVerifier {
         if (rawDescriptor == null || rawDescriptor.isBlank()) {
             checkMissingDescriptorAndSiblings(
                     tableName, key, resolvedValues, missingByKey, missingDescriptorMembers, version);
+            recordMissing(
+                    missingByKey,
+                    tableName,
+                    "values." + key,
+                    "<missing required descriptor for member binding>",
+                    version);
             descriptor = null;
         } else {
             descriptor = resolveSidecarDescriptor(rawDescriptor, resolvedValues);
@@ -1782,6 +1895,17 @@ final class HostTableJarVerifier {
                         "values." + key,
                         "<unresolved sidecar descriptor '" + rawDescriptor + "'>",
                         version);
+                return;
+            }
+            if (!validateMemberDescriptorAndKeyConsistency(
+                    tableName,
+                    key,
+                    binding.memberKind(),
+                    descriptor,
+                    binding.allowKeyNameKindMismatch(),
+                    binding.reason(),
+                    missingByKey,
+                    version)) {
                 return;
             }
         }
@@ -1813,6 +1937,112 @@ final class HostTableJarVerifier {
                         missingByKey,
                         overloadRisksByEntryId,
                         version);
+            }
+        }
+        verifyAdditionalMemberBindings(
+                tableName,
+                key,
+                value,
+                sidecarSpec.get("additionalBindings"),
+                binding,
+                resolvedValues,
+                resolvedHostSymbols,
+                catalogSymbols,
+                inventory,
+                missingByKey,
+                overloadRisksByEntryId,
+                version);
+    }
+
+    private static void verifyAdditionalMemberBindings(
+            final String tableName,
+            final String key,
+            final String value,
+            final JsonNode additionalBindings,
+            final ResolvedSidecarBinding parent,
+            final Map<String, String> resolvedValues,
+            final Map<String, String> resolvedHostSymbols,
+            final JsonNode catalogSymbols,
+            final JarInventory inventory,
+            final Map<MissingKey, List<String>> missingByKey,
+            final Map<String, OverloadRiskEntry> overloadRisksByEntryId,
+            final String version)
+            throws IOException {
+        if (additionalBindings == null || !additionalBindings.isArray()) {
+            return;
+        }
+        for (final JsonNode item : additionalBindings) {
+            if (item == null || !item.isObject()) {
+                continue;
+            }
+            final ResolvedSidecarBinding sub = resolveSidecarBinding(item, version);
+            if (sub.skipped()) {
+                continue;
+            }
+            final List<String> owners = sub.owners().isEmpty() ? parent.owners() : sub.owners();
+            final String memberKind = sub.memberKind() != null ? sub.memberKind() : parent.memberKind();
+            if (owners.isEmpty()) {
+                recordMissing(
+                        missingByKey,
+                        tableName,
+                        "values." + key,
+                        "<unresolved sidecar additionalBinding owner 'null'>",
+                        version);
+                continue;
+            }
+            final String rawDesc = sub.descriptor();
+            if (rawDesc == null || rawDesc.isBlank()) {
+                recordMissing(
+                        missingByKey,
+                        tableName,
+                        "values." + key,
+                        "<missing required descriptor for additionalBinding>",
+                        version);
+                continue;
+            }
+            final String resolvedDesc = resolveSidecarDescriptor(rawDesc, resolvedValues);
+            if (rawDesc.startsWith(VALUE_REF_PREFIX) && (resolvedDesc == null || resolvedDesc.isBlank())) {
+                recordMissing(
+                        missingByKey,
+                        tableName,
+                        "values." + key,
+                        "<unresolved sidecar additionalBinding descriptor '" + rawDesc + "'>",
+                        version);
+                continue;
+            }
+            if (!validateMemberDescriptorAndKeyConsistency(
+                    tableName, key, memberKind, resolvedDesc, true, "additionalBinding", missingByKey, version)) {
+                continue;
+            }
+            for (final String rawOwner : owners) {
+                final String owner =
+                        resolveSidecarOwner(rawOwner, resolvedValues, resolvedHostSymbols, catalogSymbols, version);
+                if (owner == null || owner.isBlank()) {
+                    recordMissing(
+                            missingByKey,
+                            tableName,
+                            "values." + key,
+                            "<unresolved sidecar additionalBinding owner '" + rawOwner + "'>",
+                            version);
+                    continue;
+                }
+                if (!inventory.classes().contains(owner)) {
+                    recordMissing(missingByKey, tableName, "values." + key, owner, version);
+                    continue;
+                }
+                if (inventory.hasMemberInspection()) {
+                    verifyExplicitMember(
+                            tableName,
+                            key,
+                            owner,
+                            value,
+                            resolvedDesc,
+                            memberKind,
+                            inventory,
+                            missingByKey,
+                            overloadRisksByEntryId,
+                            version);
+                }
             }
         }
     }
@@ -1874,6 +2104,8 @@ final class HostTableJarVerifier {
         String memberKind = textOrNull(spec.get("memberKind"));
         String descriptor = textOrNull(spec.get("descriptor"));
         String reason = textOrNull(spec.get("reason"));
+        boolean allowKeyNameKindMismatch = spec.has("allowKeyNameKindMismatch")
+                && spec.get("allowKeyNameKindMismatch").asBoolean(false);
 
         final JsonNode overrides = spec.get("overrides");
         if (overrides != null && overrides.isObject()) {
@@ -1885,7 +2117,7 @@ final class HostTableJarVerifier {
                 }
                 final JsonNode patch = entry.getValue();
                 if (patch == null || patch.isNull()) {
-                    return new ResolvedSidecarBinding(null, List.of(), null, null, null, null, null, true);
+                    return new ResolvedSidecarBinding(null, List.of(), null, null, null, null, null, false, true);
                 }
                 if (patch.isTextual()) {
                     owners = List.of(patch.asText());
@@ -1908,6 +2140,10 @@ final class HostTableJarVerifier {
                     if (patch.has("reason")) {
                         reason = textOrNull(patch.get("reason"));
                     }
+                    if (patch.has("allowKeyNameKindMismatch")) {
+                        allowKeyNameKindMismatch =
+                                patch.get("allowKeyNameKindMismatch").asBoolean(false);
+                    }
                 }
             }
         }
@@ -1916,7 +2152,15 @@ final class HostTableJarVerifier {
         }
         final ClassIdentityContract classContract = resolveClassIdentityContract(spec, version);
         return new ResolvedSidecarBinding(
-                kind, List.copyOf(owners), base, memberKind, descriptor, reason, classContract, false);
+                kind,
+                List.copyOf(owners),
+                base,
+                memberKind,
+                descriptor,
+                reason,
+                classContract,
+                allowKeyNameKindMismatch,
+                false);
     }
 
     private static void verifySidecarCatalogAndTableCoverage(
@@ -2576,21 +2820,22 @@ final class HostTableJarVerifier {
             if (members == null || !members.hasMethod(memberName, descriptor)) {
                 final String detail = owner + "." + memberName + (descriptor != null ? descriptor : "()");
                 recordMissing(missingByKey, tableName, "values." + key, detail, version);
-            } else if (descriptor == null) {
-                final int overloadCount = members.methodOverloadCount(memberName);
-                if (overloadCount >= 2) {
-                    final String entryId = tableName + "#" + key;
-                    final OverloadRiskEntry existing = overloadRisksByEntryId.get(entryId);
-                    if (existing == null || overloadCount > existing.maxOverloadCount()) {
-                        overloadRisksByEntryId.put(
-                                entryId,
-                                new OverloadRiskEntry(
-                                        entryId,
-                                        owner,
-                                        memberName,
-                                        overloadCount,
-                                        memberName.length() <= SHORT_OBFUSCATED_NAME_MAX_LENGTH,
-                                        version));
+                if (descriptor == null && members != null) {
+                    final int overloadCount = members.methodOverloadCount(memberName);
+                    if (overloadCount >= 2) {
+                        final String entryId = tableName + "#" + key;
+                        final OverloadRiskEntry existing = overloadRisksByEntryId.get(entryId);
+                        if (existing == null || overloadCount > existing.maxOverloadCount()) {
+                            overloadRisksByEntryId.put(
+                                    entryId,
+                                    new OverloadRiskEntry(
+                                            entryId,
+                                            owner,
+                                            memberName,
+                                            overloadCount,
+                                            memberName.length() <= SHORT_OBFUSCATED_NAME_MAX_LENGTH,
+                                            version));
+                        }
                     }
                 }
             }
@@ -2800,6 +3045,126 @@ final class HostTableJarVerifier {
                 .add(version);
     }
 
+    private static boolean validateMemberDescriptorAndKeyConsistency(
+            final String tableName,
+            final String key,
+            final String memberKind,
+            final String descriptor,
+            final boolean allowKeyNameKindMismatch,
+            final String reason,
+            final Map<MissingKey, List<String>> missingByKey,
+            final String version) {
+        if (descriptor == null || descriptor.isBlank()) {
+            recordMissing(
+                    missingByKey,
+                    tableName,
+                    "values." + key,
+                    "<missing required descriptor for member binding>",
+                    version);
+            return false;
+        }
+        if (memberKind != null && !"field".equals(memberKind) && !"method".equals(memberKind)) {
+            recordMissing(
+                    missingByKey,
+                    tableName,
+                    "values." + key,
+                    "<invalid memberKind '" + memberKind + "': expected 'field' or 'method'>",
+                    version);
+            return false;
+        }
+        final String effectiveKind =
+                memberKind != null ? memberKind : (descriptor.startsWith("(") ? "method" : "field");
+        if ("method".equals(effectiveKind)) {
+            if (!descriptor.startsWith("(")) {
+                recordMissing(
+                        missingByKey,
+                        tableName,
+                        "values." + key,
+                        "<memberKind/descriptor mismatch: method binding requires descriptor starting with '(', got '"
+                                + descriptor
+                                + "'>",
+                        version);
+                return false;
+            }
+            if (!isValidMethodDescriptor(descriptor)) {
+                recordMissing(
+                        missingByKey,
+                        tableName,
+                        "values." + key,
+                        "<invalid JVM method descriptor '" + descriptor + "'>",
+                        version);
+                return false;
+            }
+        } else {
+            if (descriptor.startsWith("(") || "V".equals(descriptor)) {
+                recordMissing(
+                        missingByKey,
+                        tableName,
+                        "values." + key,
+                        "<memberKind/descriptor mismatch: field binding requires non-method, non-void descriptor, got '"
+                                + descriptor
+                                + "'>",
+                        version);
+                return false;
+            }
+            if (!isValidFieldDescriptor(descriptor)) {
+                recordMissing(
+                        missingByKey,
+                        tableName,
+                        "values." + key,
+                        "<invalid JVM field descriptor '" + descriptor + "'>",
+                        version);
+                return false;
+            }
+        }
+        final boolean hasFieldToken = FIELD_KEY_NAME_TOKEN.matcher(key).find();
+        final boolean hasMethodToken = METHOD_KEY_NAME_TOKEN.matcher(key).find();
+        final boolean fieldAsMethod = hasFieldToken && !hasMethodToken && "method".equals(effectiveKind);
+        final boolean methodAsField = hasMethodToken && !hasFieldToken && "field".equals(effectiveKind);
+        if (fieldAsMethod || methodAsField) {
+            if (!allowKeyNameKindMismatch || reason == null || reason.isBlank()) {
+                recordMissing(
+                        missingByKey,
+                        tableName,
+                        "values." + key,
+                        "<key-name/memberKind contradiction: key '"
+                                + key
+                                + "' contradicts memberKind='"
+                                + effectiveKind
+                                + "'>",
+                        version);
+                return false;
+            }
+        }
+        return true;
+    }
+
+    static boolean isValidMethodDescriptor(final String descriptor) {
+        if (descriptor == null || !descriptor.startsWith("(")) {
+            return false;
+        }
+        try {
+            final Type methodType = Type.getMethodType(descriptor);
+            return methodType.getSort() == Type.METHOD && descriptor.equals(methodType.getDescriptor());
+        } catch (IllegalArgumentException | IndexOutOfBoundsException invalid) {
+            return false;
+        }
+    }
+
+    static boolean isValidFieldDescriptor(final String descriptor) {
+        if (descriptor == null || descriptor.isBlank() || descriptor.startsWith("(") || "V".equals(descriptor)) {
+            return false;
+        }
+        try {
+            final Type fieldType = Type.getType(descriptor);
+            return fieldType.getSort() != Type.METHOD
+                    && fieldType.getSort() != Type.VOID
+                    && descriptor.equals(fieldType.getDescriptor());
+        } catch (IllegalArgumentException | IndexOutOfBoundsException invalid) {
+            return false;
+        }
+    }
+
     private record ResolvedSidecarBinding(
             String kind,
             List<String> owners,
@@ -2808,6 +3173,7 @@ final class HostTableJarVerifier {
             String descriptor,
             String reason,
             ClassIdentityContract classContract,
+            boolean allowKeyNameKindMismatch,
             boolean skipped) {}
 
     private record MissingKey(String tableName, String entryKey, String className) {}

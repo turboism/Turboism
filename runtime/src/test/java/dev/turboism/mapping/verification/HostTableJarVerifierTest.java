@@ -561,8 +561,8 @@ final class HostTableJarVerifierTest {
                       "knownSymbol": { "kind": "class" }
                     },
                     "offline-valid.json": {
-                      "memberViaValue": { "owner": "@value:ownerClass", "memberKind": "method" },
-                      "memberViaHostSymbol": { "owner": "@hostSymbol:knownSymbol", "memberKind": "field" },
+                      "memberViaValue": { "owner": "@value:ownerClass", "memberKind": "method", "descriptor": "()V" },
+                      "memberViaHostSymbol": { "owner": "@hostSymbol:knownSymbol", "memberKind": "field", "descriptor": "I" },
                       "flag": { "kind": "literal" }
                     }
                   }
@@ -782,7 +782,10 @@ final class HostTableJarVerifierTest {
                 """);
 
         final var result = HostTableJarVerifier.verifyInventories(jars, catalog, null, List.of(table), sidecar);
-        assertTrue(result.isSuccess(), result.formatFailureSummary());
+        assertFalse(result.isSuccess(), "Expected missing descriptor on kind='member' binding to fail verification");
+        assertTrue(
+                result.formatFailureSummary().contains("missing required descriptor for member binding"),
+                result.formatFailureSummary());
         assertEquals(Set.of("ratchet-sample.json#overloadedShortMethod"), result.missingDescriptorMembers());
         assertEquals(1, result.highRiskOverloads().size());
         final var risk = result.highRiskOverloads().get(0);
@@ -1480,7 +1483,8 @@ final class HostTableJarVerifierTest {
                     "host-symbols-glj.json": {
                       "sharedDrawable.wrapper": {
                         "owner": "@value:sharedDrawable.panelClass",
-                        "memberKind": "field"
+                        "memberKind": "field",
+                        "descriptor": "Lcom/live2d/graphics3d/view/glWrapper/GLJPanelWrapper;"
                       }
                     }
                   }
@@ -1512,7 +1516,8 @@ final class HostTableJarVerifierTest {
                     "host-symbols-glj-tampered.json": {
                       "sharedDrawable.wrapper": {
                         "owner": "@value:sharedDrawable.panelClass",
-                        "memberKind": "field"
+                        "memberKind": "field",
+                        "descriptor": "Lcom/live2d/graphics3d/view/glWrapper/GLJPanelWrapper;"
                       }
                     }
                   }
