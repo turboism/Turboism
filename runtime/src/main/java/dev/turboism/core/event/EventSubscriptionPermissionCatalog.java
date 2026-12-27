@@ -1,5 +1,6 @@
 package dev.turboism.core.event;
 
+import dev.turboism.core.reflect.ReflectCaches;
 import dev.turboism.permissions.PermissionChecker;
 import dev.turboism.sdk.action.ActionInvocationEvent;
 import dev.turboism.sdk.appearance.AppearanceChangedEvent;
@@ -65,17 +66,14 @@ public final class EventSubscriptionPermissionCatalog {
      * Caches per-event-class required permissions and prebuilt operation names using
      * {@link ClassValue} so hot-reloaded plugin event classes remain collectible.
      */
-    private static final ClassValue<CachedEventPermissions> CACHE = new ClassValue<>() {
-        @Override
-        protected CachedEventPermissions computeValue(final Class<?> type) {
-            // ClassValue is only queried with Class<? extends TurboismEvent> keys.
-            @SuppressWarnings("unchecked")
-            final Set<String> permissions = computeRequiredPermissions((Class<? extends EventBus.TurboismEvent>) type);
-            final String[] array = permissions.toArray(String[]::new);
-            return new CachedEventPermissions(
-                    permissions, array, SUBSCRIBE_OP_PREFIX + type.getName(), DELIVER_OP_PREFIX + type.getName());
-        }
-    };
+    private static final ReflectCaches.PerClassCache<CachedEventPermissions> CACHE = ReflectCaches.perClass(type -> {
+        // Cache is only queried with Class<? extends TurboismEvent> keys.
+        @SuppressWarnings("unchecked")
+        final Set<String> permissions = computeRequiredPermissions((Class<? extends EventBus.TurboismEvent>) type);
+        final String[] array = permissions.toArray(String[]::new);
+        return new CachedEventPermissions(
+                permissions, array, SUBSCRIBE_OP_PREFIX + type.getName(), DELIVER_OP_PREFIX + type.getName());
+    });
 
     private EventSubscriptionPermissionCatalog() {}
 
