@@ -129,6 +129,10 @@ final class EditorTextureLibraryAccess {
 
     List<AtlasTexture> textureAtlases(final String identity, final Object source, final Object model) {
         modelGuard.requireCurrent(identity, model);
+        final boolean canReadLockedCached = resolver.authorizesFeature(
+                EditorTextureSelectorContract.ADAPTER_SLICE_ID,
+                EditorTextureSelectorContract.READ_CAPABILITY_ID,
+                Set.of(EditorTextureSelectorContract.ATLAS_LOCK_CACHED_IMAGE_ALIAS));
         final List<AtlasTexture> values = new ArrayList<>();
         for (Object atlas : list(TEXTURE_ATLASES, textureManager(source), "texture atlas")) {
             if (!resolver.isInstance("cubism.editor-model.texture-atlas.class", atlas)) {
@@ -144,8 +148,17 @@ final class EditorTextureLibraryAccess {
             final int modelImageCount = list(
                             "cubism.editor-model.texture-atlas.model-images", atlas, "texture atlas images")
                     .size();
+            final boolean lockedCachedAtlas = canReadLockedCached
+                    && Boolean.TRUE.equals(
+                            resolver.invoke(EditorTextureSelectorContract.ATLAS_LOCK_CACHED_IMAGE_ALIAS, atlas));
             values.add(new SimpleAtlasTexture(
-                    new TextureAtlasId(id), atlasName, width, height, atlasVersion, modelImageCount));
+                    new TextureAtlasId(id),
+                    atlasName,
+                    width,
+                    height,
+                    atlasVersion,
+                    modelImageCount,
+                    lockedCachedAtlas));
         }
         return List.copyOf(values);
     }
@@ -591,6 +604,12 @@ final class EditorTextureLibraryAccess {
             implements ModelImageGroup {}
 
     private record SimpleAtlasTexture(
-            TextureAtlasId id, String name, int width, int height, int atlasVersion, int modelImageCount)
+            TextureAtlasId id,
+            String name,
+            int width,
+            int height,
+            int atlasVersion,
+            int modelImageCount,
+            boolean lockedCachedAtlas)
             implements AtlasTexture {}
 }

@@ -60,6 +60,7 @@ final class EditorTextureAccess {
     private final EditorTextureAtlasAppendAccess atlasAppendAccess;
     private final EditorTextureRegistrationBindingAccess registrationBindingAccess;
     private final EditorTextureLibraryAccess libraryAccess;
+    private final EditorTextureModeAndAtlasRestoreAccess modeAndRestoreAccess;
 
     EditorTextureAccess(final VerifiedMemberResolver resolver, final EditorModelGuard modelGuard) {
         this(resolver, modelGuard, () -> 0L, null);
@@ -117,6 +118,7 @@ final class EditorTextureAccess {
         this.atlasAppendAccess = new EditorTextureAtlasAppendAccess(
                 resolver, modelGuard, authoringWriter, this.registrationBindingAccess::observeTextureInput);
         this.libraryAccess = new EditorTextureLibraryAccess(resolver, modelGuard, authoringWriter);
+        this.modeAndRestoreAccess = new EditorTextureModeAndAtlasRestoreAccess(resolver, modelGuard, authoringWriter);
     }
 
     ModelTextures textures(final String identity, final Object source, final Object model) {
@@ -325,6 +327,46 @@ final class EditorTextureAccess {
                 final boolean removePreviousInputs) {
             return registrationBindingAccess.rebindTextureAtlasRegion(
                     identity, source, model, target, atlas, syncSourceUvs, removePreviousInputs);
+        }
+
+        @Override
+        public boolean supportsTextureInputModeControl() {
+            return modeAndRestoreAccess.supportsTextureInputModeControl(identity, model);
+        }
+
+        @Override
+        public TextureInputMode textureInputMode() {
+            return modeAndRestoreAccess.textureInputMode(identity, source, model);
+        }
+
+        @Override
+        public void setTextureInputMode(final TextureInputMode mode) {
+            modeAndRestoreAccess.setTextureInputMode(identity, source, model, mode);
+        }
+
+        @Override
+        public boolean supportsPreviewReductionRatioControl() {
+            return modeAndRestoreAccess.supportsPreviewReductionRatioControl(identity, model);
+        }
+
+        @Override
+        public int previewReductionRatio() {
+            return modeAndRestoreAccess.previewReductionRatio(identity, source, model);
+        }
+
+        @Override
+        public void setPreviewReductionRatio(final int ratio) {
+            modeAndRestoreAccess.setPreviewReductionRatio(identity, source, model, ratio);
+        }
+
+        @Override
+        public boolean supportsGenerateRawImagesFromTextureAtlas() {
+            return modeAndRestoreAccess.supportsGenerateRawImagesFromTextureAtlas(identity, model);
+        }
+
+        @Override
+        public RawImagesFromAtlasResult generateRawImagesFromTextureAtlas(final List<ArtMeshId> targets) {
+            return modeAndRestoreAccess.generateRawImagesFromTextureAtlas(identity, source, model, targets);
         }
     }
 }

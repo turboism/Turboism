@@ -37,7 +37,7 @@ final class McpTextureProjection {
                 entry("height", value.height()));
     }
 
-    /** Wire form of one texture atlas: identity, dimensions, and atlas membership counts. */
+    /** Wire form of one texture atlas: identity, dimensions, atlas membership counts, and locked-cache status. */
     static Map<String, Object> atlasTexture(final AtlasTexture value) {
         return linked(
                 entry("id", value.id().value()),
@@ -45,6 +45,7 @@ final class McpTextureProjection {
                 entry("width", value.width()),
                 entry("height", value.height()),
                 entry("atlasVersion", value.atlasVersion()),
-                entry("modelImageCount", value.modelImageCount()));
+                entry("modelImageCount", value.modelImageCount()),
+                entry("lockedCachedAtlas", value.lockedCachedAtlas()));
     }
 }

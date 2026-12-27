@@ -48,4 +48,15 @@ public interface AtlasTexture {
      * @return the model image count
      */
     int modelImageCount();
+
+    /**
+     * Returns whether this atlas holds a locked cached atlas image eligible for
+     * raw-image restoration.
+     *
+     * @return {@code true} if the cached atlas image is locked
+     */
+    @CubismEditor(from = "5.0.00")
+    default boolean lockedCachedAtlas() {
+        return false;
+    }
 }

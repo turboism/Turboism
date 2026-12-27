@@ -68,6 +68,9 @@ final class McpTextureDomain {
     private static final String OP_REMOVE_TEXTURE_ATLAS = "remove_texture_atlas";
     private static final String OP_REMOVE_RAW_IMAGE = "remove_raw_image";
     private static final String OP_REBIND_ARTMESH_TEXTURE_INPUT = "rebind_artmesh_texture_input";
+    private static final String OP_SET_TEXTURE_INPUT_MODE = "set_texture_input_mode";
+    private static final String OP_SET_PREVIEW_REDUCTION_RATIO = "set_preview_reduction_ratio";
+    private static final String OP_GENERATE_RAW_IMAGES_FROM_ATLAS = "generate_raw_images_from_atlas";
 
     private final CubismFacade cubism;
 
@@ -188,11 +191,20 @@ final class McpTextureDomain {
         }
         final List<Map<String, Object>> projectedGroups =
                 projectModelImageGroups(groups, includeModelImages, modelImageOffset, modelImageLimit);
+        final ModelTextures.TextureInputMode textureInputMode = textures.textureInputMode();
+        Integer previewReductionRatio = null;
+        try {
+            previewReductionRatio = textures.previewReductionRatio();
+        } catch (UnsupportedOperationException ignored) {
+            // Provider does not expose previewReductionRatio; emit null.
+        }
         final Map<String, Object> output = new LinkedHashMap<>();
         output.put("ok", true);
         output.put("operation", "list");
         output.put("stateToken", state.token());
         output.put("state", state.expose());
+        output.put("textureInputMode", textureInputMode.name());
+        output.put("previewReductionRatio", previewReductionRatio);
         output.put(
                 "rawImages",
                 rawImages.stream().map(McpTextureProjection::rawTexture).toList());
@@ -208,7 +220,14 @@ final class McpTextureDomain {
                         entry("textureAtlases", atlases.size()),
                         entry("modelImages", totalModelImages)));
         output.put(
-                "capabilities", linked(entry("appendTextureAtlasPages", textures.supportsAppendTextureAtlasPages())));
+                "capabilities",
+                linked(
+                        entry("appendTextureAtlasPages", textures.supportsAppendTextureAtlasPages()),
+                        entry("textureInputModeControl", textures.supportsTextureInputModeControl()),
+                        entry("previewReductionRatioControl", textures.supportsPreviewReductionRatioControl()),
+                        entry(
+                                "generateRawImagesFromTextureAtlas",
+                                textures.supportsGenerateRawImagesFromTextureAtlas())));
         return output;
     }
 
@@ -304,6 +323,9 @@ final class McpTextureDomain {
                 case OP_REMOVE_TEXTURE_ATLAS -> executeRemoveTextureAtlas(arguments, current);
                 case OP_REMOVE_RAW_IMAGE -> executeRemoveRawImage(arguments, current);
                 case OP_REBIND_ARTMESH_TEXTURE_INPUT -> executeRebindArtMeshTextureInput(arguments, current);
+                case OP_SET_TEXTURE_INPUT_MODE -> executeSetTextureInputMode(arguments, current);
+                case OP_SET_PREVIEW_REDUCTION_RATIO -> executeSetPreviewReductionRatio(arguments, current);
+                case OP_GENERATE_RAW_IMAGES_FROM_ATLAS -> executeGenerateRawImagesFromAtlas(arguments, current);
                 default ->
                     writeFailure(
                             "INVALID_ARGUMENT",
@@ -315,7 +337,10 @@ final class McpTextureDomain {
                                     + OP_RESIZE_TEXTURE_ATLAS + ", "
                                     + OP_REMOVE_TEXTURE_ATLAS + ", "
                                     + OP_REMOVE_RAW_IMAGE + ", "
-                                    + OP_REBIND_ARTMESH_TEXTURE_INPUT);
+                                    + OP_REBIND_ARTMESH_TEXTURE_INPUT + ", "
+                                    + OP_SET_TEXTURE_INPUT_MODE + ", "
+                                    + OP_SET_PREVIEW_REDUCTION_RATIO + ", "
+                                    + OP_GENERATE_RAW_IMAGES_FROM_ATLAS);
             };
         } catch (TextureWriteException rejected) {
             return writeFailure(rejected.code, rejected.getMessage());
@@ -769,6 +794,143 @@ final class McpTextureDomain {
         return preview;
     }
 
+    private Map<String, Object> executeSetTextureInputMode(
+            final Map<String, Object> arguments, final CurrentSnapshot current) {
+        only(arguments, "expectedState", "operation", "mode");
+        final String modeRaw = boundedString(arguments, "mode", MAX_NAME_LENGTH, "mode");
+        final ModelTextures.TextureInputMode mode =
+                switch (modeRaw) {
+                    case "MODEL_IMAGE" -> ModelTextures.TextureInputMode.MODEL_IMAGE;
+                    case "TEXTURE_ATLAS" -> ModelTextures.TextureInputMode.TEXTURE_ATLAS;
+                    default ->
+                        throw new TextureWriteException(
+                                "INVALID_ARGUMENT", "mode must be MODEL_IMAGE or TEXTURE_ATLAS");
+                };
+        if (!current.textures().supportsTextureInputModeControl()) {
+            throw new TextureWriteException(
+                    "CAPABILITY_UNAVAILABLE", "setTextureInputMode is not supported by the active Cubism host");
+        }
+        final String receipt = UUID.randomUUID().toString();
+        try {
+            current.textures().setTextureInputMode(mode);
+        } catch (IllegalArgumentException invalid) {
+            throw new TextureWriteException("INVALID_ARGUMENT", invalid.getMessage());
+        } catch (RuntimeException failure) {
+            throw new TextureWriteException(
+                    nativeFailureCode(failure),
+                    "Native setTextureInputMode did not complete normally; do not retry automatically");
+        }
+        final Map<String, Object> preview = new LinkedHashMap<>();
+        preview.put("ok", true);
+        preview.put("operation", OP_SET_TEXTURE_INPUT_MODE);
+        preview.put("receipt", receipt);
+        preview.put("textureInputMode", mode.name());
+        preview.put("diagnosticId", "mcp.textures.write.applied");
+        return preview;
+    }
+
+    private Map<String, Object> executeSetPreviewReductionRatio(
+            final Map<String, Object> arguments, final CurrentSnapshot current) {
+        only(arguments, "expectedState", "operation", "ratio");
+        final long ratio = exactNonNegativeLong(arguments.get("ratio"), "ratio");
+        if (ratio != 1L && ratio != 2L && ratio != 4L && ratio != 8L) {
+            throw new TextureWriteException("INVALID_ARGUMENT", "ratio must be one of 1, 2, 4, or 8");
+        }
+        if (!current.textures().supportsPreviewReductionRatioControl()) {
+            throw new TextureWriteException(
+                    "CAPABILITY_UNAVAILABLE", "setPreviewReductionRatio is not supported by the active Cubism host");
+        }
+        final String receipt = UUID.randomUUID().toString();
+        try {
+            current.textures().setPreviewReductionRatio((int) ratio);
+        } catch (IllegalArgumentException invalid) {
+            throw new TextureWriteException("INVALID_ARGUMENT", invalid.getMessage());
+        } catch (RuntimeException failure) {
+            throw new TextureWriteException(
+                    nativeFailureCode(failure),
+                    "Native setPreviewReductionRatio did not complete normally; do not retry automatically");
+        }
+        final Map<String, Object> preview = new LinkedHashMap<>();
+        preview.put("ok", true);
+        preview.put("operation", OP_SET_PREVIEW_REDUCTION_RATIO);
+        preview.put("receipt", receipt);
+        preview.put("previewReductionRatio", (int) ratio);
+        preview.put("diagnosticId", "mcp.textures.write.applied");
+        return preview;
+    }
+
+    private Map<String, Object> executeGenerateRawImagesFromAtlas(
+            final Map<String, Object> arguments, final CurrentSnapshot current) {
+        only(arguments, "expectedState", "operation", "artMeshIds");
+        final List<ArtMeshId> targets = parseOptionalArtMeshIds(arguments.get("artMeshIds"));
+        if (!current.textures().supportsGenerateRawImagesFromTextureAtlas()) {
+            throw new TextureWriteException(
+                    "CAPABILITY_UNAVAILABLE",
+                    "generateRawImagesFromTextureAtlas is not supported by the active Cubism host");
+        }
+        final boolean hasLockedCachedAtlas =
+                current.textures().textureAtlases().stream().anyMatch(AtlasTexture::lockedCachedAtlas);
+        if (!hasLockedCachedAtlas) {
+            throw new TextureWriteException(
+                    "PRECONDITION_FAILED",
+                    "No locked cached texture atlas image is available for raw-image restoration");
+        }
+        final String receipt = UUID.randomUUID().toString();
+        final ModelTextures.RawImagesFromAtlasResult result;
+        try {
+            result = current.textures().generateRawImagesFromTextureAtlas(targets);
+        } catch (NoSuchElementException missing) {
+            throw new TextureWriteException("UNKNOWN_TARGET", missing.getMessage());
+        } catch (IllegalArgumentException invalid) {
+            throw new TextureWriteException("INVALID_ARGUMENT", invalid.getMessage());
+        } catch (IllegalStateException precondition) {
+            throw new TextureWriteException("PRECONDITION_FAILED", precondition.getMessage());
+        } catch (RuntimeException failure) {
+            throw new TextureWriteException(
+                    nativeFailureCode(failure),
+                    "Native generateRawImagesFromTextureAtlas did not complete normally; do not retry automatically");
+        }
+        final Map<String, Object> preview = new LinkedHashMap<>();
+        preview.put("ok", true);
+        preview.put("operation", OP_GENERATE_RAW_IMAGES_FROM_ATLAS);
+        preview.put("receipt", receipt);
+        preview.put(
+                "rawImageIds",
+                result.rawImageIds().stream().map(RawImageId::value).toList());
+        preview.put("modelImageGroupName", result.modelImageGroupName());
+        preview.put(
+                "affectedArtMeshIds",
+                result.affectedArtMeshIds().stream().map(ArtMeshId::value).toList());
+        preview.put("diagnosticId", "mcp.textures.write.applied");
+        return preview;
+    }
+
+    private static List<ArtMeshId> parseOptionalArtMeshIds(final Object raw) {
+        if (raw == null) return List.of();
+        if (!(raw instanceof List<?> list)) {
+            throw new TextureWriteException("INVALID_ARGUMENT", "artMeshIds must be an array");
+        }
+        if (list.size() > MAX_ITEMS) {
+            throw new TextureWriteException("INVALID_ARGUMENT", "artMeshIds exceeds maximum of " + MAX_ITEMS);
+        }
+        final List<ArtMeshId> result = new java.util.ArrayList<>(list.size());
+        for (Object item : list) {
+            if (!(item instanceof String id) || id.isBlank()) {
+                throw new TextureWriteException("INVALID_ARGUMENT", "artMeshIds entries must be non-blank strings");
+            }
+            if (id.codePointCount(0, id.length()) > MAX_ID_LENGTH) {
+                throw new TextureWriteException(
+                        "INVALID_ARGUMENT", "artMeshIds entry exceeds max length of " + MAX_ID_LENGTH);
+            }
+            if (id.chars().anyMatch(Character::isISOControl)) {
+                throw new TextureWriteException(
+                        "INVALID_ARGUMENT", "artMeshIds entries must not contain control characters");
+            }
+            result.add(new ArtMeshId(id));
+        }
+        return List.copyOf(result);
+    }
+
     private static Map<String, Object> projectArtMeshTextureInputs(final ArtMeshTextureInputs snapshot) {
         final List<Map<String, Object>> projectedInputs = snapshot.inputs().stream()
                 .map(McpTextureDomain::projectTextureInputBinding)
@@ -1047,7 +1209,10 @@ final class McpTextureDomain {
                                 OP_RESIZE_TEXTURE_ATLAS,
                                 OP_REMOVE_TEXTURE_ATLAS,
                                 OP_REMOVE_RAW_IMAGE,
-                                OP_REBIND_ARTMESH_TEXTURE_INPUT)
+                                OP_REBIND_ARTMESH_TEXTURE_INPUT,
+                                OP_SET_TEXTURE_INPUT_MODE,
+                                OP_SET_PREVIEW_REDUCTION_RATIO,
+                                OP_GENERATE_RAW_IMAGES_FROM_ATLAS)
                         .stream()
                         .map(operation -> McpVersionSupport.OperationSupport.available(
                                 operation,
@@ -1154,6 +1319,26 @@ final class McpTextureDomain {
                         entry("syncSourceUvs", linked(entry("type", "boolean"))),
                         entry("removePreviousInputs", linked(entry("type", "boolean")))),
                 List.of("operation", "expectedState", "artMeshId", "targetKind"));
+        final Map<String, Object> setTextureInputMode = object(
+                linked(
+                        entry("operation", enumSchema(List.of(OP_SET_TEXTURE_INPUT_MODE))),
+                        entry("expectedState", state),
+                        entry("mode", enumSchema(List.of("MODEL_IMAGE", "TEXTURE_ATLAS")))),
+                List.of("operation", "expectedState", "mode"));
+        final Map<String, Object> setPreviewReductionRatio = object(
+                linked(
+                        entry("operation", enumSchema(List.of(OP_SET_PREVIEW_REDUCTION_RATIO))),
+                        entry("expectedState", state),
+                        entry("ratio", linked(entry("type", "integer"), entry("enum", List.of(1, 2, 4, 8))))),
+                List.of("operation", "expectedState", "ratio"));
+        final Map<String, Object> generateRawImagesFromAtlas = object(
+                linked(
+                        entry("operation", enumSchema(List.of(OP_GENERATE_RAW_IMAGES_FROM_ATLAS))),
+                        entry("expectedState", state),
+                        entry(
+                                "artMeshIds",
+                                linked(entry("type", "array"), entry("maxItems", MAX_ITEMS), entry("items", idField)))),
+                List.of("operation", "expectedState"));
         return linked(
                 entry("type", "object"),
                 entry(
@@ -1174,7 +1359,10 @@ final class McpTextureDomain {
                                                                 OP_RESIZE_TEXTURE_ATLAS,
                                                                 OP_REMOVE_TEXTURE_ATLAS,
                                                                 OP_REMOVE_RAW_IMAGE,
-                                                                OP_REBIND_ARTMESH_TEXTURE_INPUT)))))),
+                                                                OP_REBIND_ARTMESH_TEXTURE_INPUT,
+                                                                OP_SET_TEXTURE_INPUT_MODE,
+                                                                OP_SET_PREVIEW_REDUCTION_RATIO,
+                                                                OP_GENERATE_RAW_IMAGES_FROM_ATLAS)))))),
                 entry("required", List.of("expectedState", "operation")),
                 entry(
                         "oneOf",
@@ -1186,7 +1374,10 @@ final class McpTextureDomain {
                                 resizeAtlas,
                                 removeAtlas,
                                 removeRaw,
-                                rebindArtMesh)));
+                                rebindArtMesh,
+                                setTextureInputMode,
+                                setPreviewReductionRatio,
+                                generateRawImagesFromAtlas)));
     }
 
     private static Map<String, Object> readOutputSchema() {
@@ -1204,6 +1395,8 @@ final class McpTextureDomain {
                                                 entry("minLength", 1),
                                                 entry("maxLength", 256))),
                                 entry("state", stateSchema()),
+                                entry("textureInputMode", enumSchema(List.of("MODEL_IMAGE", "TEXTURE_ATLAS", "UNSET"))),
+                                entry("previewReductionRatio", linked(entry("type", List.of("integer", "null")))),
                                 entry(
                                         "rawImages",
                                         linked(
@@ -1256,9 +1449,24 @@ final class McpTextureDomain {
                                 entry(
                                         "capabilities",
                                         object(
-                                                linked(entry(
-                                                        "appendTextureAtlasPages", linked(entry("type", "boolean")))),
-                                                List.of("appendTextureAtlasPages"))))),
+                                                linked(
+                                                        entry(
+                                                                "appendTextureAtlasPages",
+                                                                linked(entry("type", "boolean"))),
+                                                        entry(
+                                                                "textureInputModeControl",
+                                                                linked(entry("type", "boolean"))),
+                                                        entry(
+                                                                "previewReductionRatioControl",
+                                                                linked(entry("type", "boolean"))),
+                                                        entry(
+                                                                "generateRawImagesFromTextureAtlas",
+                                                                linked(entry("type", "boolean")))),
+                                                List.of(
+                                                        "appendTextureAtlasPages",
+                                                        "textureInputModeControl",
+                                                        "previewReductionRatioControl",
+                                                        "generateRawImagesFromTextureAtlas"))))),
                 entry(
                         "required",
                         List.of(
@@ -1266,6 +1474,8 @@ final class McpTextureDomain {
                                 "operation",
                                 "stateToken",
                                 "state",
+                                "textureInputMode",
+                                "previewReductionRatio",
                                 "rawImages",
                                 "modelImageGroups",
                                 "textureAtlases",
@@ -1320,7 +1530,16 @@ final class McpTextureDomain {
                         entry(
                                 "stateToken",
                                 linked(entry("type", "string"), entry("minLength", 1), entry("maxLength", 256))),
-                        entry("textureInputs", artMeshTextureInputsSchema())),
+                        entry("textureInputs", artMeshTextureInputsSchema()),
+                        entry("textureInputMode", enumSchema(List.of("MODEL_IMAGE", "TEXTURE_ATLAS"))),
+                        entry(
+                                "previewReductionRatio",
+                                linked(entry("type", "integer"), entry("enum", List.of(1, 2, 4, 8)))),
+                        entry("rawImageIds", linked(entry("type", "array"), entry("items", idField))),
+                        entry(
+                                "modelImageGroupName",
+                                linked(entry("type", "string"), entry("maxLength", MAX_NAME_LENGTH))),
+                        entry("affectedArtMeshIds", linked(entry("type", "array"), entry("items", idField)))),
                 List.of("ok", "operation", "receipt", "outcome", "retryable", "postState"));
         final Map<String, Object> okWithWarning = object(
                 linked(
@@ -1347,7 +1566,16 @@ final class McpTextureDomain {
                         entry("pageHeight", linked(entry("type", "integer"), entry("minimum", 1))),
                         entry("placementCount", linked(entry("type", "integer"), entry("minimum", 0))),
                         entry("artMeshId", idField),
-                        entry("textureInputs", artMeshTextureInputsSchema())),
+                        entry("textureInputs", artMeshTextureInputsSchema()),
+                        entry("textureInputMode", enumSchema(List.of("MODEL_IMAGE", "TEXTURE_ATLAS"))),
+                        entry(
+                                "previewReductionRatio",
+                                linked(entry("type", "integer"), entry("enum", List.of(1, 2, 4, 8)))),
+                        entry("rawImageIds", linked(entry("type", "array"), entry("items", idField))),
+                        entry(
+                                "modelImageGroupName",
+                                linked(entry("type", "string"), entry("maxLength", MAX_NAME_LENGTH))),
+                        entry("affectedArtMeshIds", linked(entry("type", "array"), entry("items", idField)))),
                 List.of("ok", "operation", "receipt", "outcome", "retryable", "postState", "readbackWarning"));
         final Map<String, Object> failure = object(
                 linked(
@@ -1476,8 +1704,9 @@ final class McpTextureDomain {
                         entry("width", linked(entry("type", "integer"), entry("minimum", 0))),
                         entry("height", linked(entry("type", "integer"), entry("minimum", 0))),
                         entry("atlasVersion", linked(entry("type", "integer"))),
-                        entry("modelImageCount", linked(entry("type", "integer"), entry("minimum", 0)))),
-                List.of("id", "name", "width", "height", "atlasVersion", "modelImageCount"));
+                        entry("modelImageCount", linked(entry("type", "integer"), entry("minimum", 0))),
+                        entry("lockedCachedAtlas", linked(entry("type", "boolean")))),
+                List.of("id", "name", "width", "height", "atlasVersion", "modelImageCount", "lockedCachedAtlas"));
     }
 
     private static Map<String, Object> artMeshTextureInputsSchema() {

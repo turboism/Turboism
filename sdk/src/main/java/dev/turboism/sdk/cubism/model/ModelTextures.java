@@ -398,6 +398,131 @@ public interface ModelTextures {
         throw unavailable("Append texture atlas pages");
     }
 
+    /**
+     * Model-level texture input mode controlling whether ArtMeshes render from
+     * individual model images or baked texture atlases.
+     */
+    @CubismEditor(from = "5.0.00")
+    enum TextureInputMode {
+        /** Render and edit using individual model images (raw image workflow). */
+        MODEL_IMAGE,
+        /** Render using baked texture atlas pages. */
+        TEXTURE_ATLAS,
+        /** Mode has not yet been initialized on the underlying texture manager. */
+        UNSET
+    }
+
+    /**
+     * Result of headless raw-image restoration from locked cached texture atlases.
+     *
+     * @param rawImageIds newly created raw layered image identifiers
+     * @param modelImageGroupName name of the newly created model image group (may be empty if none was added)
+     * @param affectedArtMeshIds identifiers of the ArtMeshes processed by the restore
+     */
+    @CubismEditor(from = "5.0.00")
+    record RawImagesFromAtlasResult(
+            List<RawImageId> rawImageIds, String modelImageGroupName, List<ArtMeshId> affectedArtMeshIds) {
+        public RawImagesFromAtlasResult {
+            rawImageIds = List.copyOf(Objects.requireNonNull(rawImageIds, "rawImageIds"));
+            modelImageGroupName = Objects.requireNonNull(modelImageGroupName, "modelImageGroupName");
+            affectedArtMeshIds = List.copyOf(Objects.requireNonNull(affectedArtMeshIds, "affectedArtMeshIds"));
+        }
+    }
+
+    /**
+     * Reports whether reading and switching the model-level texture input mode is supported
+     * by the active runtime.
+     *
+     * @return {@code true} if texture input mode control is supported
+     */
+    @CubismEditor(from = "5.0.00")
+    default boolean supportsTextureInputModeControl() {
+        return false;
+    }
+
+    /**
+     * Reads the active model's texture input mode.
+     *
+     * @return the current texture input mode, or {@link TextureInputMode#UNSET} when unset or unavailable
+     */
+    @CubismEditor(from = "5.0.00")
+    default TextureInputMode textureInputMode() {
+        return TextureInputMode.UNSET;
+    }
+
+    /**
+     * Switches the active model's texture input mode to {@link TextureInputMode#MODEL_IMAGE}
+     * or {@link TextureInputMode#TEXTURE_ATLAS} inside the native Undo envelope and refreshes
+     * model instances and canvas.
+     *
+     * @param mode the target texture input mode (must not be {@code null} or {@link TextureInputMode#UNSET})
+     */
+    @CubismEditor(from = "5.0.00")
+    default void setTextureInputMode(final TextureInputMode mode) {
+        Objects.requireNonNull(mode, "mode");
+        throw unavailable("Set texture input mode");
+    }
+
+    /**
+     * Reports whether reading and setting the preview reduction ratio is supported
+     * by the active runtime.
+     *
+     * @return {@code true} if preview reduction ratio control is supported
+     */
+    @CubismEditor(from = "5.0.00")
+    default boolean supportsPreviewReductionRatioControl() {
+        return false;
+    }
+
+    /**
+     * Reads the active model's texture preview reduction ratio (e.g. {@code 1}, {@code 2}, {@code 4}, or {@code 8}).
+     *
+     * @return the current preview reduction ratio
+     */
+    @CubismEditor(from = "5.0.00")
+    default int previewReductionRatio() {
+        throw unavailable("Preview reduction ratio");
+    }
+
+    /**
+     * Sets the active model's texture preview reduction ratio to {@code 1}, {@code 2}, {@code 4},
+     * or {@code 8} inside the native Undo envelope and refreshes model instances and canvas.
+     *
+     * @param ratio the preview reduction ratio ({@code 1}, {@code 2}, {@code 4}, or {@code 8})
+     */
+    @CubismEditor(from = "5.0.00")
+    default void setPreviewReductionRatio(final int ratio) {
+        throw unavailable("Set preview reduction ratio");
+    }
+
+    /**
+     * Reports whether headless raw-image restoration from locked cached texture atlases is supported
+     * by the active runtime.
+     *
+     * @return {@code true} if headless atlas-to-raw-image restoration is supported
+     */
+    @CubismEditor(from = "5.0.00")
+    default boolean supportsGenerateRawImagesFromTextureAtlas() {
+        return false;
+    }
+
+    /**
+     * Generates editable raw images and a new model image group from locked cached texture atlases
+     * without displaying modal dialogs, inside a single native {@code GroupUndo} transaction.
+     *
+     * <p>Passing an empty list targets all eligible unlocked ArtMeshes bound to a locked cached
+     * texture atlas. Passing a non-empty list validates that every specified ArtMesh exists, is
+     * unlocked, and references a locked cached texture atlas before mutating host state.</p>
+     *
+     * @param targets target ArtMesh identifiers, or an empty list for all eligible ArtMeshes
+     * @return the newly created raw image identifiers, model image group name, and affected ArtMesh identifiers
+     */
+    @CubismEditor(from = "5.0.00")
+    default RawImagesFromAtlasResult generateRawImagesFromTextureAtlas(final List<ArtMeshId> targets) {
+        Objects.requireNonNull(targets, "targets");
+        throw unavailable("Generate raw images from texture atlas");
+    }
+
     private static UnsupportedOperationException unavailable(final String feature) {
         return new UnsupportedOperationException(feature + " is unavailable.");
     }

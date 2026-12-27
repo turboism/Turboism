@@ -15474,6 +15474,66 @@
         "versions": "5.0.00-5.3.05",
         "template": 90
       }
+    ],
+    "cubism.editor-model.texture-manager.is-model-image-mode": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 8
+      }
+    ],
+    "cubism.editor-model.texture-manager.preview-reduction-ratio": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 8
+      }
+    ],
+    "cubism.editor-model.texture-manager.set-preview-reduction-ratio": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 8
+      }
+    ],
+    "cubism.editor-model.texture-manager.change-input-to-model-image": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 8
+      }
+    ],
+    "cubism.editor-model.texture-manager.change-input-to-atlas": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 8
+      }
+    ],
+    "cubism.editor-model.texture-manager.internal-set-model-image-mode": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 8
+      }
+    ],
+    "cubism.editor-model.texture-manager.reinit-model-texture-input": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 8
+      }
+    ],
+    "cubism.editor-model.texture-atlas.lock-cached-atlas-image": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 8
+      }
+    ],
+    "cubism.editor-model.texture-atlas.cached-atlas-image": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 8
+      }
+    ],
+    "cubism.editor-model.texture-handler.generate-raw-images-from-atlas": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 8
+      }
     ]
   },
   "envelopes": [
