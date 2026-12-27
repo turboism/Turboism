@@ -853,6 +853,73 @@ class EditorDocumentReadAccessTest {
     }
 
     @Test
+    void moc3TrackSupportsEyeBlinkAndLipSyncWithSingleUndoWhileRejectingFormEditAndFormAnimation() {
+        final Fixture fixture = new Fixture();
+        Host.document = fixture.document;
+        final var model = new EditorBackedCubismModelAccess(writeResolver("5.3.05"), "session-moc3-effects").active();
+        final AnimationScene scene = model.animationDocuments().get(0).scenes().get(0);
+        final SceneEditMode editMode = sceneDocument(fixture, 0).currentEditMode();
+
+        final var moc3Track = scene.addTrack(AnimationTrackKind.MOC3, "ExportedMoc3");
+        assertEquals(AnimationTrackKind.MOC3, moc3Track.kind());
+        final int undoAfterCreate = editMode.began;
+
+        // Read & write EyeBlink on MOC3 track in a single undo step
+        final var initialEyeBlink = moc3Track.eyeBlinkEffect().orElseThrow();
+        assertTrue(initialEyeBlink.active());
+        assertEquals("EyeBlink", initialEyeBlink.name());
+        assertEquals(List.of(new ParameterId("ParamEyeLOpen")), initialEyeBlink.targetParameterIds());
+
+        moc3Track.setEyeBlinkEffect(new dev.turboism.sdk.cubism.model.AnimationEyeBlinkEffect(
+                false,
+                "Moc3Blink",
+                List.of(new ParameterId("ParamEyeLOpen"), new ParameterId("ParamEyeROpen")),
+                true,
+                true));
+        final var updatedEyeBlink = moc3Track.eyeBlinkEffect().orElseThrow();
+        assertFalse(updatedEyeBlink.active());
+        assertEquals("Moc3Blink", updatedEyeBlink.name());
+        assertEquals(
+                List.of(new ParameterId("ParamEyeLOpen"), new ParameterId("ParamEyeROpen")),
+                updatedEyeBlink.targetParameterIds());
+        assertTrue(updatedEyeBlink.invert());
+        assertTrue(updatedEyeBlink.relative());
+        assertEquals(undoAfterCreate + 1, editMode.began);
+        assertEquals(undoAfterCreate + 1, editMode.ended);
+
+        // Read & write LipSync on MOC3 track in a single undo step
+        final var initialLipSync = moc3Track.lipSyncEffect().orElseThrow();
+        assertTrue(initialLipSync.active());
+        assertEquals("LipSync", initialLipSync.name());
+        assertTrue(initialLipSync.relative());
+
+        final String syncUuid = "22222222-3333-4444-5555-666666666666";
+        moc3Track.setLipSyncEffect(new dev.turboism.sdk.cubism.model.AnimationLipSyncEffect(
+                false,
+                "Moc3Voice",
+                List.of(new ParameterId("ParamMouthOpenY")),
+                java.util.Optional.of(syncUuid),
+                true,
+                false));
+        final var updatedLipSync = moc3Track.lipSyncEffect().orElseThrow();
+        assertFalse(updatedLipSync.active());
+        assertEquals("Moc3Voice", updatedLipSync.name());
+        assertEquals(java.util.Optional.of(syncUuid), updatedLipSync.syncTrackGuid());
+        assertTrue(updatedLipSync.invert());
+        assertFalse(updatedLipSync.relative());
+        assertEquals(undoAfterCreate + 2, editMode.began);
+        assertEquals(undoAfterCreate + 2, editMode.ended);
+
+        // Source-model-only FormEdit and FormAnimation remain restricted to LIVE2D_MODEL
+        assertTrue(moc3Track.formEditEffect().isEmpty());
+        assertTrue(moc3Track.formAnimation().isEmpty());
+        assertThrows(
+                IllegalStateException.class,
+                () -> moc3Track.setFormEditEffect(
+                        new dev.turboism.sdk.cubism.model.AnimationFormEditEffect(true, false, false)));
+    }
+
+    @Test
     void applyCurveTypeRejectsNonFloatAttributesAndBadRanges() {
         final Fixture fixture = new Fixture();
         Host.document = fixture.document;
@@ -2885,14 +2952,16 @@ class EditorDocumentReadAccessTest {
                 "()L" + internal(Model.class) + ";"));
         values.add(method("cubism.editor-model.effect.active", Effect.class, "active", "()Z"));
         values.add(method("cubism.editor-model.effect.set-active", Effect.class, "setActive", "(Z)V"));
+        values.add(StaticSelector.classSelector(
+                "cubism.editor-model.track-motion-exportable.class", internal(MotionExportableTrack.class)));
         values.add(method(
                 "cubism.editor-model.track-model.eye-blink",
-                ModelTrack.class,
+                MotionExportableTrack.class,
                 "eyeBlink",
                 "()L" + internal(EyeBlinkEffect.class) + ";"));
         values.add(method(
                 "cubism.editor-model.track-model.lip-sync",
-                ModelTrack.class,
+                MotionExportableTrack.class,
                 "lipSync",
                 "()L" + internal(LipSyncEffect.class) + ";"));
         values.add(StaticSelector.constructor(

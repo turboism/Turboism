@@ -24,12 +24,14 @@ import dev.turboism.testkit.RuntimeTestKit;
 import java.io.File;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.Objects;
 import java.util.Set;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -94,6 +96,7 @@ class VerifiedExportCommandExecutorTest {
                     executor.execute(pngRequest, pngTarget).status());
             assertTrue(settled.await());
             assertEquals(1, host.pngWriteCalls.get());
+            assertEquals(pngTarget.toFile(), host.lastPngTarget.get());
             assertEquals(List.of("BeforeVeto:MODEL_PNG:character.png", "Before", "On", "After:true"), phases);
 
             // 3. Allowed PSD publishes all four phases.
@@ -139,6 +142,7 @@ class VerifiedExportCommandExecutorTest {
         static volatile FakeExportHost current;
 
         final AtomicInteger pngWriteCalls = new AtomicInteger();
+        final AtomicReference<File> lastPngTarget = new AtomicReference<>();
         final AtomicInteger psdWriteCalls = new AtomicInteger();
         final FakeApp app = new FakeApp();
         final FakeViewContext viewContext = new FakeViewContext();
@@ -212,10 +216,7 @@ class VerifiedExportCommandExecutorTest {
                                             + ";",
                                     0),
                             StaticSelector.method(
-                                    Aliases.EXPORT_WRITE_IMAGE,
-                                    internal(imgClass),
-                                    "write",
-                                    "(Ljava/io/File;Ljava/lang/Object;)V"),
+                                    Aliases.EXPORT_WRITE_IMAGE, internal(imgClass), "write", "(Ljava/io/File;)V"),
                             StaticSelector.method(
                                     Aliases.EXPORT_RENDER_PSD,
                                     internal(srcClass),
@@ -299,7 +300,8 @@ class VerifiedExportCommandExecutorTest {
         }
 
         public static final class FakeImage {
-            public void write(final File target, final Object options) {
+            public void write(final File target) {
+                current.lastPngTarget.set(Objects.requireNonNull(target, "target"));
                 current.pngWriteCalls.incrementAndGet();
             }
         }

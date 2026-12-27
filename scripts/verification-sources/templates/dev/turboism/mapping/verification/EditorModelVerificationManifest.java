@@ -592,7 +592,9 @@ public final class EditorModelVerificationManifest {
             EditorHistorySemanticSelectorContract.BLEND_SHAPE_CONSTRAINT_DOMAIN_REQUIRED_ALIASES,
             EditorHistorySemanticSelectorContract.ART_PATH_BINDING_DOMAIN_REQUIRED_ALIASES,
             EditorHistorySemanticSelectorContract.MODEL_VIEWER_DOMAIN_REQUIRED_ALIASES,
-            EditorHistorySemanticSelectorContract.MOTION_SYNC_EXTENDED_DOMAIN_REQUIRED_ALIASES);
+            EditorHistorySemanticSelectorContract.MOTION_SYNC_EXTENDED_DOMAIN_REQUIRED_ALIASES,
+            EditorHistorySemanticSelectorContract.PARAMETER_SET_DOMAIN_REQUIRED_ALIASES,
+            EditorHistorySemanticSelectorContract.TEMPORARY_HANDLER_DOMAIN_REQUIRED_ALIASES);
 
     public static final Set<String> REQUIRED_ALIASES = union(
             union(SIMPLE_UNDO_50_ALIASES, EditorArtMeshExtensionsSelectorContract.REQUIRED_ALIASES),
@@ -1627,6 +1629,7 @@ public final class EditorModelVerificationManifest {
                         SIMPLE_UNDO_50_ALIASES,
                         Set.of(
                                 "cubism.editor-model.track-model-instance.model-instance",
+                                "cubism.editor-model.track-motion-exportable.class",
                                 "cubism.editor-model.track-model.eye-blink",
                                 "cubism.editor-model.track-model.lip-sync",
                                 "cubism.editor-model.track-model.form-edit",

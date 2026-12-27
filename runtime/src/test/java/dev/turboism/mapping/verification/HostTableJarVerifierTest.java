@@ -10,6 +10,8 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.jar.JarEntry;
+import java.util.jar.JarOutputStream;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.objectweb.asm.ClassWriter;
@@ -613,6 +615,221 @@ final class HostTableJarVerifierTest {
                 summary);
         assertTrue(summary.contains("offline-broken.json [sidecar.staleKey] -> <stale sidecar binding"), summary);
         assertTrue(summary.contains("ghost-table.json [sidecar] -> <stale sidecar table"), summary);
+    }
+
+    @Test
+    void multiJarInventoryMergesPrimaryAndCompanionJarsWithPrimaryPrecedenceAndMultiOwnerChecks() throws Exception {
+        final Path primaryJar = writeJar(
+                "Live2D_Cubism.jar",
+                Map.of(
+                        "com/live2d/type/CRect",
+                        generateClassBytes(
+                                "com/live2d/type/CRect", Map.of(), Map.of("getCenter", "()Lcom/live2d/type/CPoint;")),
+                        "com/live2d/shared/Collision",
+                        generateClassBytes("com/live2d/shared/Collision", Map.of(), Map.of("fromPrimary", "()V"))));
+        final Path companionJar = writeJar(
+                "Live2DCubismCore.jar",
+                Map.of(
+                        "com/live2d/sdk/cubism/core/CubismModel",
+                        generateClassBytes(
+                                "com/live2d/sdk/cubism/core/CubismModel",
+                                Map.of(),
+                                Map.of("getDrawableViews", "()[Lcom/live2d/sdk/cubism/core/CubismDrawableView;")),
+                        "com/live2d/sdk/cubism/core/CubismDrawableView",
+                        generateClassBytes(
+                                "com/live2d/sdk/cubism/core/CubismDrawableView",
+                                Map.of(),
+                                Map.of("getId", "()Ljava/lang/String;")),
+                        "com/live2d/sdk/cubism/core/CubismPartView",
+                        generateClassBytes(
+                                "com/live2d/sdk/cubism/core/CubismPartView",
+                                Map.of(),
+                                Map.of("getId", "()Ljava/lang/String;")),
+                        "com/live2d/shared/Collision",
+                        generateClassBytes("com/live2d/shared/Collision", Map.of(), Map.of("fromCompanion", "()V"))));
+
+        final Path catalog = writeFile("multi-jar-catalog.json", """
+                {
+                  "format": "turboism.host-class-catalog/v1",
+                  "schemaVersion": 1,
+                  "symbols": {}
+                }
+                """);
+        final Path table = writeFile("multi-jar-table.json", """
+                {
+                  "format": "turboism.host-table/v2",
+                  "schemaVersion": 2,
+                  "default": ["com/live2d/type/CRect"],
+                  "values": {
+                    "default": {
+                      "rectGetCenterMethod": "getCenter",
+                      "coreModelDrawableViewsGetter": "getDrawableViews",
+                      "coreItemGetIdMethod": "getId",
+                      "collisionPrimaryMethod": "fromPrimary"
+                    }
+                  }
+                }
+                """);
+        final Path sidecar = writeFile("multi-jar-sidecar.json", """
+                {
+                  "format": "turboism.host-table-member-bindings/v1",
+                  "schemaVersion": 1,
+                  "tables": {
+                    "multi-jar-table.json": {
+                      "rectGetCenterMethod": {
+                        "kind": "member",
+                        "owner": "com/live2d/type/CRect",
+                        "memberKind": "method",
+                        "descriptor": "()Lcom/live2d/type/CPoint;"
+                      },
+                      "coreModelDrawableViewsGetter": {
+                        "kind": "member",
+                        "owner": "com/live2d/sdk/cubism/core/CubismModel",
+                        "memberKind": "method",
+                        "descriptor": "()[Lcom/live2d/sdk/cubism/core/CubismDrawableView;"
+                      },
+                      "coreItemGetIdMethod": {
+                        "kind": "member",
+                        "owners": [
+                          "com/live2d/sdk/cubism/core/CubismDrawableView",
+                          "com/live2d/sdk/cubism/core/CubismPartView"
+                        ],
+                        "memberKind": "method",
+                        "descriptor": "()Ljava/lang/String;"
+                      },
+                      "collisionPrimaryMethod": {
+                        "kind": "member",
+                        "owner": "com/live2d/shared/Collision",
+                        "memberKind": "method",
+                        "descriptor": "()V"
+                      }
+                    }
+                  }
+                }
+                """);
+
+        try (HostTableJarVerifier.JarInventory combined =
+                HostTableJarVerifier.JarInventory.fromJars(List.of(primaryJar, companionJar))) {
+            final var passed = HostTableJarVerifier.verifyInventories(
+                    Map.of("5.3.05", combined), catalog, null, List.of(table), sidecar);
+            assertTrue(passed.isSuccess(), passed.formatFailureSummary());
+        }
+
+        // Without companion JAR, companion classes fail cleanly
+        try (HostTableJarVerifier.JarInventory primaryOnly = HostTableJarVerifier.JarInventory.fromJar(primaryJar)) {
+            final var missingCompanion = HostTableJarVerifier.verifyInventories(
+                    Map.of("5.3.05", primaryOnly), catalog, null, List.of(table), sidecar);
+            assertFalse(missingCompanion.isSuccess());
+            final String summary = missingCompanion.formatFailureSummary();
+            assertTrue(summary.contains("com/live2d/sdk/cubism/core/CubismModel"), summary);
+            assertTrue(summary.contains("com/live2d/sdk/cubism/core/CubismDrawableView"), summary);
+            assertTrue(summary.contains("com/live2d/sdk/cubism/core/CubismPartView"), summary);
+        }
+
+        // Signature drift on one owner in multi-owner binding fails accurately
+        final Path driftedCompanionJar = writeJar(
+                "Live2DCubismCore-drifted.jar",
+                Map.of(
+                        "com/live2d/sdk/cubism/core/CubismModel",
+                        generateClassBytes(
+                                "com/live2d/sdk/cubism/core/CubismModel",
+                                Map.of(),
+                                Map.of("getDrawableViews", "()[Lcom/live2d/sdk/cubism/core/CubismDrawableView;")),
+                        "com/live2d/sdk/cubism/core/CubismDrawableView",
+                        generateClassBytes(
+                                "com/live2d/sdk/cubism/core/CubismDrawableView",
+                                Map.of(),
+                                Map.of("getId", "()Ljava/lang/String;")),
+                        "com/live2d/sdk/cubism/core/CubismPartView",
+                        generateClassBytes(
+                                "com/live2d/sdk/cubism/core/CubismPartView", Map.of(), Map.of("getId", "()I"))));
+        try (HostTableJarVerifier.JarInventory drifted =
+                HostTableJarVerifier.JarInventory.fromJars(List.of(primaryJar, driftedCompanionJar))) {
+            final var failed = HostTableJarVerifier.verifyInventories(
+                    Map.of("5.3.05", drifted), catalog, null, List.of(table), sidecar);
+            assertFalse(failed.isSuccess());
+            final String summary = failed.formatFailureSummary();
+            assertTrue(
+                    summary.contains("com/live2d/sdk/cubism/core/CubismPartView.getId()Ljava/lang/String;"), summary);
+        }
+    }
+
+    @Test
+    void offlineGateForbidsNonBooleanLiteralOnMemberLikeKeysAndRequiresReasonForExternalMember() throws Exception {
+        final Path catalog = writeFile("anti-escape-catalog.json", """
+                {
+                  "format": "turboism.host-class-catalog/v1",
+                  "schemaVersion": 1,
+                  "symbols": {}
+                }
+                """);
+        final Path table = writeFile("anti-escape-table.json", """
+                {
+                  "format": "turboism.host-table/v2",
+                  "schemaVersion": 2,
+                  "default": [],
+                  "values": {
+                    "default": {
+                      "hasFeatureMethod": "true",
+                      "escapedMethod": "getSecret",
+                      "escapedGetter": "getThing",
+                      "escapedSetter": "setThing",
+                      "escapedField": "secretField",
+                      "validExternalField": "INSTANCE",
+                      "reasonlessExternalField": "INSTANCE"
+                    }
+                  }
+                }
+                """);
+        final Path sidecar = writeFile("anti-escape-sidecar.json", """
+                {
+                  "format": "turboism.host-table-member-bindings/v1",
+                  "schemaVersion": 1,
+                  "tables": {
+                    "anti-escape-table.json": {
+                      "hasFeatureMethod": { "kind": "literal" },
+                      "escapedMethod": { "kind": "literal" },
+                      "escapedGetter": { "kind": "literal" },
+                      "escapedSetter": { "kind": "literal" },
+                      "escapedField": { "kind": "literal" },
+                      "validExternalField": {
+                        "kind": "external_member",
+                        "reason": "External stdlib singleton"
+                      },
+                      "reasonlessExternalField": {
+                        "kind": "external_member"
+                      }
+                    }
+                  }
+                }
+                """);
+
+        final var result = HostTableJarVerifier.verifySidecarBindingsOffline(
+                List.of("5.3.05"), catalog, null, List.of(table), sidecar);
+        assertFalse(result.isSuccess());
+        final String summary = result.formatFailureSummary();
+        assertFalse(summary.contains("hasFeatureMethod"), summary);
+        assertFalse(summary.contains("validExternalField"), summary);
+        assertTrue(summary.contains("values.escapedMethod") && summary.contains("forbidden literal binding"), summary);
+        assertTrue(summary.contains("values.escapedGetter") && summary.contains("forbidden literal binding"), summary);
+        assertTrue(summary.contains("values.escapedSetter") && summary.contains("forbidden literal binding"), summary);
+        assertTrue(summary.contains("values.escapedField") && summary.contains("forbidden literal binding"), summary);
+        assertTrue(
+                summary.contains("values.reasonlessExternalField")
+                        && summary.contains("external_member binding requires non-blank 'reason'"),
+                summary);
+    }
+
+    private Path writeJar(final String fileName, final Map<String, byte[]> classes) throws Exception {
+        final Path jarPath = tempDir.resolve(fileName);
+        try (JarOutputStream out = new JarOutputStream(Files.newOutputStream(jarPath))) {
+            for (final Map.Entry<String, byte[]> entry : classes.entrySet()) {
+                out.putNextEntry(new JarEntry(entry.getKey() + ".class"));
+                out.write(entry.getValue());
+                out.closeEntry();
+            }
+        }
+        return jarPath;
     }
 
     private static byte[] generateClassBytes(
