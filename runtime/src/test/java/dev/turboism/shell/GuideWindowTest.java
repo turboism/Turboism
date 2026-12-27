@@ -41,8 +41,10 @@ class GuideWindowTest {
     }
 
     @Test
-    void pluginsPageUsesIntroBulletsWithoutInteractiveCheckboxes() {
-        final List<TurboismCardPageView> views = GuideWindow.buildPages(I18N, ignored -> {});
+    void pluginsPageUsesIntroBulletsWithoutInteractiveCheckboxes() throws Exception {
+        final AtomicReference<List<TurboismCardPageView>> built = new AtomicReference<>();
+        SwingUtilities.invokeAndWait(() -> built.set(GuideWindow.buildPages(I18N, ignored -> {})));
+        final List<TurboismCardPageView> views = built.get();
 
         assertEquals(3, views.size());
         final TurboismCardPageView pluginsPage = views.get(1);
