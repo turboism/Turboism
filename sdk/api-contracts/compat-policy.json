@@ -24,6 +24,16 @@
   }, {
     "symbol": "dev.turboism.sdk.cubism.event.TextureAtlasLifecycleEvent",
     "rationale": "Lifecycle event family that evolves with new synchronous veto/phase variants; callers switching on it must include a default branch."
+  }, {
+    "symbol": "dev.turboism.sdk.cubism.export.ExportLifecycleEvent",
+    "rationale": "Lifecycle event family that evolves with new synchronous veto/phase variants; callers switching on it must include a default branch."
+  } ],
+  "closed_sealed_types": [ {
+    "symbol": "dev.turboism.sdk.cubism.event.CubismOperationLifecycleEvent",
+    "rationale": "Closed three-phase (Before/On/After) observation lifecycle family for Runtime-confirmed semantic Cubism operations; callers may switch exhaustively without a default branch."
+  }, {
+    "symbol": "dev.turboism.sdk.cubism.event.ProjectDocumentLifecycleEvent",
+    "rationale": "Closed three-phase (Before/On/After) document operation lifecycle family; callers may switch exhaustively without a default branch."
   } ],
   "cubism_narrowing_exceptions": [ ]
 }
