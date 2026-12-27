@@ -75,7 +75,11 @@ public final class TemporaryDeformCoordinator implements AutoCloseable, NativeTe
         this.toolDetailAdapter = Objects.requireNonNull(toolDetailAdapter, "toolDetailAdapter");
     }
 
-    /** Attaches the session event broker used to publish temporary-deform lifecycle events. */
+    /**
+     * Attaches the session event broker used to publish temporary-deform lifecycle events.
+     *
+     * @param broker the session event broker
+     */
     public void attachEventBroker(final RuntimeEventBroker broker) {
         lifecycleEvents.attachEventBroker(broker);
     }

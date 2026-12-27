@@ -22494,7 +22494,11 @@
           "methods": {}
         }
       },
-      "constants": {},
+      "constants": {
+        "Kind": {
+          "annotation": null
+        }
+      },
       "exports": [
         "CancellableEvent",
         "CubismActivityChangedEvent",
@@ -22515,6 +22519,7 @@
         "EditorStartupEvent",
         "ExternalAppLinkStateChangedEvent",
         "HistoryLifecycleEvent",
+        "Kind",
         "ModelUpdateEvent",
         "ParameterValueEvent",
         "PartNameEvent",

@@ -19,7 +19,11 @@ public final class EditSessionLifecycleEvents {
 
     private volatile RuntimeEventBroker eventBroker;
 
-    /** Attaches the session broker used for runtime-owned edit-session observations and vetoes. */
+    /**
+     * Attaches the session broker used for runtime-owned edit-session observations and vetoes.
+     *
+     * @param broker the session event broker
+     */
     public void attachEventBroker(final RuntimeEventBroker broker) {
         final RuntimeEventBroker value = Objects.requireNonNull(broker, "broker");
         synchronized (this) {
@@ -80,7 +84,14 @@ public final class EditSessionLifecycleEvents {
         }
     }
 
-    /** Announces synchronously that one admitted edit-session transition is starting. */
+    /**
+     * Announces synchronously that one admitted edit-session transition is starting.
+     *
+     * @param kind the transition that is starting
+     * @param document the target modeling document
+     * @param pluginId the owning plugin identifier
+     * @param cancelSource the cancellation source, empty for {@code OPEN} and {@code COMMIT}
+     */
     public void before(
             final EditSessionLifecycleEvent.Kind kind,
             final DocumentId document,
@@ -93,7 +104,14 @@ public final class EditSessionLifecycleEvents {
                 Objects.requireNonNull(cancelSource, "cancelSource")));
     }
 
-    /** Announces that one edit-session transition took effect. */
+    /**
+     * Announces that one edit-session transition took effect.
+     *
+     * @param kind the transition that took effect
+     * @param document the target modeling document
+     * @param pluginId the owning plugin identifier
+     * @param cancelSource the cancellation source, empty for {@code OPEN} and {@code COMMIT}
+     */
     public void on(
             final EditSessionLifecycleEvent.Kind kind,
             final DocumentId document,
@@ -106,7 +124,15 @@ public final class EditSessionLifecycleEvents {
                 Objects.requireNonNull(cancelSource, "cancelSource")));
     }
 
-    /** Announces that one edit-session transition settled. */
+    /**
+     * Announces that one edit-session transition settled.
+     *
+     * @param kind the transition that settled
+     * @param document the target modeling document
+     * @param pluginId the owning plugin identifier
+     * @param succeeded whether the transition succeeded
+     * @param cancelSource the cancellation source, empty for {@code OPEN} and {@code COMMIT}
+     */
     public void after(
             final EditSessionLifecycleEvent.Kind kind,
             final DocumentId document,

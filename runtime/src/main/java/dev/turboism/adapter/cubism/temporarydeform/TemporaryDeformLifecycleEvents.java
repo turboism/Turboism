@@ -17,7 +17,11 @@ public final class TemporaryDeformLifecycleEvents {
 
     private volatile RuntimeEventBroker eventBroker;
 
-    /** Attaches the session broker used for runtime-owned temporary-deform observations and vetoes. */
+    /**
+     * Attaches the session broker used for runtime-owned temporary-deform observations and vetoes.
+     *
+     * @param broker the session event broker
+     */
     public void attachEventBroker(final RuntimeEventBroker broker) {
         final RuntimeEventBroker value = Objects.requireNonNull(broker, "broker");
         synchronized (this) {
@@ -78,7 +82,14 @@ public final class TemporaryDeformLifecycleEvents {
         }
     }
 
-    /** Announces synchronously that one admitted temporary-deform transition is starting. */
+    /**
+     * Announces synchronously that one admitted temporary-deform transition is starting.
+     *
+     * @param kind the transition that is starting
+     * @param pluginId the owning plugin identifier
+     * @param toolId the plugin-local tool identifier
+     * @param qualifiedId the generation-qualified tool identifier
+     */
     public void before(
             final TemporaryDeformLifecycleEvent.Kind kind,
             final String pluginId,
@@ -91,7 +102,14 @@ public final class TemporaryDeformLifecycleEvents {
                 Objects.requireNonNull(qualifiedId, "qualifiedId")));
     }
 
-    /** Announces that one temporary-deform transition took effect. */
+    /**
+     * Announces that one temporary-deform transition took effect.
+     *
+     * @param kind the transition that took effect
+     * @param pluginId the owning plugin identifier
+     * @param toolId the plugin-local tool identifier
+     * @param qualifiedId the generation-qualified tool identifier
+     */
     public void on(
             final TemporaryDeformLifecycleEvent.Kind kind,
             final String pluginId,
@@ -104,7 +122,15 @@ public final class TemporaryDeformLifecycleEvents {
                 Objects.requireNonNull(qualifiedId, "qualifiedId")));
     }
 
-    /** Announces that one temporary-deform transition settled. */
+    /**
+     * Announces that one temporary-deform transition settled.
+     *
+     * @param kind the transition that settled
+     * @param pluginId the owning plugin identifier
+     * @param toolId the plugin-local tool identifier
+     * @param qualifiedId the generation-qualified tool identifier
+     * @param succeeded whether the transition succeeded
+     */
     public void after(
             final TemporaryDeformLifecycleEvent.Kind kind,
             final String pluginId,
