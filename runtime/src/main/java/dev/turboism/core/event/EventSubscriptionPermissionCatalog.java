@@ -44,6 +44,7 @@ import dev.turboism.sdk.cubism.event.TextureAtlasLifecycleEvent;
 import dev.turboism.sdk.cubism.event.WarpDeformerGridEvent;
 import dev.turboism.sdk.cubism.export.ExportLifecycleEvent;
 import dev.turboism.sdk.cubism.mirror.MirrorConflictEvent;
+import dev.turboism.sdk.cubism.mirror.MirrorParametersAutoMappedEvent;
 import dev.turboism.sdk.cubism.mirror.MirrorRelationHealthEvent;
 import dev.turboism.sdk.cubism.preview.PreviewFocusEvent;
 import dev.turboism.sdk.cubism.worktime.ProjectWorkTimeChangedEvent;
@@ -348,6 +349,7 @@ public final class EventSubscriptionPermissionCatalog {
                 || subscriptionType.isAssignableFrom(ModelUpdateEvent.On.class)
                 || subscriptionType.isAssignableFrom(ModelUpdateEvent.After.class)
                 || subscriptionType.isAssignableFrom(MirrorConflictEvent.class)
+                || subscriptionType.isAssignableFrom(MirrorParametersAutoMappedEvent.class)
                 || subscriptionType.isAssignableFrom(MirrorRelationHealthEvent.class)) {
             permissions.add(PermissionIds.TURBOISM_CUBISM_MODEL_OBSERVE);
         }

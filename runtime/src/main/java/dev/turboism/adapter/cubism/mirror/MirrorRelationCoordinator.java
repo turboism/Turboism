@@ -16,6 +16,7 @@ import dev.turboism.sdk.cubism.mirror.MirrorConflictEvent;
 import dev.turboism.sdk.cubism.mirror.MirrorDirection;
 import dev.turboism.sdk.cubism.mirror.MirrorObjectKind;
 import dev.turboism.sdk.cubism.mirror.MirrorParameterRule;
+import dev.turboism.sdk.cubism.mirror.MirrorParametersAutoMappedEvent;
 import dev.turboism.sdk.cubism.mirror.MirrorRelationDefinition;
 import dev.turboism.sdk.cubism.mirror.MirrorRelationHealthEvent;
 import dev.turboism.sdk.cubism.mirror.MirrorRelationListener;
@@ -97,7 +98,10 @@ public final class MirrorRelationCoordinator implements AutoCloseable {
     }
 
     private record OwnedRelation(
-            String pluginId, MirrorRelationDefinition definition, MirrorRelationListener listener) {}
+            String pluginId,
+            MirrorRelationDefinition definition,
+            MirrorRelationListener listener,
+            Object registrationToken) {}
 
     private record NativeBinding(NativeMirrorOperations operations, NativeMirrorSyncEngine syncEngine) {}
 
@@ -172,12 +176,32 @@ public final class MirrorRelationCoordinator implements AutoCloseable {
         return result;
     }
 
+    /**
+     * Activates live bidirectional synchronization for one relation owned by {@code pluginId} without
+     * registering a direct synchronous listener; mirror events are delivered asynchronously via the
+     * attached {@link RuntimeEventBroker}.
+     *
+     * @param pluginId owning plugin identifier
+     * @param definition relation definition to activate
+     * @return idempotent registration handle that deactivates this relation when closed
+     */
+    public Registration activateRelation(final String pluginId, final MirrorRelationDefinition definition) {
+        return activateRelationInternal(
+                Objects.requireNonNull(pluginId, "pluginId"), Objects.requireNonNull(definition, "definition"), null);
+    }
+
     /** Activates live bidirectional synchronization for one relation owned by {@code pluginId}. */
     public Registration activateRelation(
             final String pluginId, final MirrorRelationDefinition definition, final MirrorRelationListener listener) {
-        Objects.requireNonNull(pluginId, "pluginId");
-        Objects.requireNonNull(definition, "definition");
-        Objects.requireNonNull(listener, "listener");
+        return activateRelationInternal(
+                Objects.requireNonNull(pluginId, "pluginId"),
+                Objects.requireNonNull(definition, "definition"),
+                Objects.requireNonNull(listener, "listener"));
+    }
+
+    private Registration activateRelationInternal(
+            final String pluginId, final MirrorRelationDefinition definition, final MirrorRelationListener listener) {
+        final Object registrationToken = new Object();
         synchronized (mutationLock) {
             final Map<String, OwnedRelation> perModel =
                     relationsByModel.computeIfAbsent(definition.modelGuid(), ignored -> new ConcurrentHashMap<>());
@@ -186,7 +210,7 @@ public final class MirrorRelationCoordinator implements AutoCloseable {
             perModel.entrySet()
                     .removeIf(entry -> !entry.getKey().equals(definition.relationId())
                             && sameEndpointPair(entry.getValue().definition(), definition));
-            final OwnedRelation owned = new OwnedRelation(pluginId, definition, listener);
+            final OwnedRelation owned = new OwnedRelation(pluginId, definition, listener, registrationToken);
             perModel.put(definition.relationId(), owned);
             recomputeRelationFlags();
         }
@@ -204,7 +228,8 @@ public final class MirrorRelationCoordinator implements AutoCloseable {
                     if (map != null) {
                         map.computeIfPresent(
                                 definition.relationId(),
-                                (k, existing) -> existing.pluginId().equals(pluginId) && existing.listener() == listener
+                                (k, existing) -> existing.pluginId().equals(pluginId)
+                                                && existing.registrationToken() == registrationToken
                                         ? null
                                         : existing);
                         if (map.isEmpty()) {
@@ -238,7 +263,7 @@ public final class MirrorRelationCoordinator implements AutoCloseable {
             perModel.computeIfPresent(
                     definition.relationId(),
                     (id, existing) -> existing.pluginId().equals(pluginId)
-                            ? new OwnedRelation(pluginId, definition, existing.listener())
+                            ? new OwnedRelation(pluginId, definition, existing.listener(), existing.registrationToken())
                             : existing);
             recomputeRelationFlags();
         }
@@ -339,12 +364,18 @@ public final class MirrorRelationCoordinator implements AutoCloseable {
         }
         final List<MirrorParameterRule> finalized = List.copyOf(merged.values());
         final MirrorRelationDefinition updated = current.definition().withParameterRules(finalized);
-        map.replace(relationId, current, new OwnedRelation(current.pluginId(), updated, current.listener()));
-        try {
-            current.listener().onParametersAutoMapped(relationId, finalized);
-        } catch (final Throwable failure) {
-            FatalErrors.rethrowIfFatal(failure);
+        map.replace(
+                relationId,
+                current,
+                new OwnedRelation(current.pluginId(), updated, current.listener(), current.registrationToken()));
+        if (current.listener() != null) {
+            try {
+                current.listener().onParametersAutoMapped(relationId, finalized);
+            } catch (final Throwable failure) {
+                FatalErrors.rethrowIfFatal(failure);
+            }
         }
+        publishEvent(new MirrorParametersAutoMappedEvent(relationId, modelGuid, finalized));
     }
 
     /** Inspects bound parameters on a live target object. */
@@ -389,10 +420,12 @@ public final class MirrorRelationCoordinator implements AutoCloseable {
         if (owned == null) {
             return;
         }
-        try {
-            owned.listener().onSimultaneousEditBlocked(event);
-        } catch (final Throwable failure) {
-            FatalErrors.rethrowIfFatal(failure);
+        if (owned.listener() != null) {
+            try {
+                owned.listener().onSimultaneousEditBlocked(event);
+            } catch (final Throwable failure) {
+                FatalErrors.rethrowIfFatal(failure);
+            }
         }
         publishEvent(event);
     }
@@ -404,10 +437,12 @@ public final class MirrorRelationCoordinator implements AutoCloseable {
         if (owned == null) {
             return;
         }
-        try {
-            owned.listener().onHealthChanged(event);
-        } catch (final Throwable failure) {
-            FatalErrors.rethrowIfFatal(failure);
+        if (owned.listener() != null) {
+            try {
+                owned.listener().onHealthChanged(event);
+            } catch (final Throwable failure) {
+                FatalErrors.rethrowIfFatal(failure);
+            }
         }
         publishEvent(event);
     }

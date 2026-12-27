@@ -645,6 +645,8 @@ public final class McpRequestRegistry {
     }
 
     private static final class Token {
+        private static final System.Logger LOG = System.getLogger(Token.class.getName());
+
         private final String sessionId;
         private final AtomicBoolean cancelled = new AtomicBoolean();
         private final AtomicBoolean hostSubmitted = new AtomicBoolean();
@@ -664,24 +666,38 @@ public final class McpRequestRegistry {
 
         private boolean cancel() {
             if (!cancelled.compareAndSet(false, true)) return false;
-            for (Runnable listener : listeners) listener.run();
+            final List<Runnable> snapshot = List.copyOf(listeners);
             listeners.clear();
+            for (Runnable listener : snapshot) runListenerSafely(listener);
             return true;
         }
 
         private Registration onCancellation(final Runnable action) {
             final Runnable checked = Objects.requireNonNull(action, "action");
             if (cancelled()) {
-                checked.run();
+                runListenerSafely(checked);
                 return () -> {};
             }
             listeners.add(checked);
-            if (cancelled() && listeners.remove(checked)) checked.run();
+            if (cancelled() && listeners.remove(checked)) runListenerSafely(checked);
             return () -> listeners.remove(checked);
         }
 
         private boolean cancelled() {
             return cancelled.get();
+        }
+
+        private static void runListenerSafely(final Runnable listener) {
+            try {
+                listener.run();
+            } catch (final ThreadDeath | VirtualMachineError fatal) {
+                throw fatal;
+            } catch (final Throwable failure) {
+                if (failure instanceof InterruptedException) {
+                    Thread.currentThread().interrupt();
+                }
+                LOG.log(System.Logger.Level.WARNING, "MCP request cancellation listener failed", failure);
+            }
         }
     }
 }

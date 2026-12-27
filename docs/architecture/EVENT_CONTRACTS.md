@@ -91,15 +91,16 @@ This boundary is an exception, not a gap. Every event family that brackets a con
 
 Single-point events report immutable facts, telemetry samples, state snapshots, or value/input payloads. They intentionally do **not** declare artificial `Before` / `On` / `After` wrappers.
 
-#### EventBus-Deliverable Single-Point Events (`implements TurboismEvent`, 18 types)
+#### EventBus-Deliverable Single-Point Events (`implements TurboismEvent`, 19 types)
 
 - **State / Snapshot / Domain Facts**:
   - `BackupCompletedEvent` (`dev.turboism.sdk.cubism.backup`)
   - `CubismActivityChangedEvent` (`dev.turboism.sdk.cubism.event`)
   - `ExternalAppLinkStateChangedEvent` (`dev.turboism.sdk.cubism.event`)
   - `SelectionChangedEvent` (`dev.turboism.sdk.cubism.event`)
-  - `MirrorConflictEvent` (`dev.turboism.sdk.cubism.mirror`) — dual-published alongside `MirrorRelationListener`
-  - `MirrorRelationHealthEvent` (`dev.turboism.sdk.cubism.mirror`) — dual-published alongside `MirrorRelationListener`
+  - `MirrorConflictEvent` (`dev.turboism.sdk.cubism.mirror`) — published on `EventBus` and bridged asynchronously to `MirrorRelationListener`
+  - `MirrorParametersAutoMappedEvent` (`dev.turboism.sdk.cubism.mirror`) — published on `EventBus` and bridged asynchronously to `MirrorRelationListener`
+  - `MirrorRelationHealthEvent` (`dev.turboism.sdk.cubism.mirror`) — published on `EventBus` and bridged asynchronously to `MirrorRelationListener`
   - `PreviewFocusEvent` (`dev.turboism.sdk.cubism.preview`) — retained on `EventBus` alongside `RuntimePreviewFrameService.subscribeFocusChanges`
   - `RecentPreviewCapturedEvent` (`dev.turboism.sdk.cubism.recentpreview`)
   - `RecentPreviewDeletedEvent` (`dev.turboism.sdk.cubism.recentpreview`)

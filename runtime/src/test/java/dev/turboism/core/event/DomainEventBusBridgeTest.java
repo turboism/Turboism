@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import dev.turboism.core.runtime.RuntimeScheduler;
 import dev.turboism.permissions.PermissionChecker;
 import dev.turboism.sdk.cubism.mirror.MirrorConflictEvent;
+import dev.turboism.sdk.cubism.mirror.MirrorParametersAutoMappedEvent;
 import dev.turboism.sdk.cubism.mirror.MirrorRelationHealthEvent;
 import dev.turboism.sdk.cubism.mirror.MirrorRelationHealthStatus;
 import dev.turboism.sdk.cubism.preview.PreviewFocusEvent;
@@ -62,6 +63,9 @@ class DomainEventBusBridgeTest {
                     CubismPermissionException.class,
                     () -> deniedBus.subscribe(MirrorRelationHealthEvent.class, ignored -> {}));
             assertThrows(
+                    CubismPermissionException.class,
+                    () -> deniedBus.subscribe(MirrorParametersAutoMappedEvent.class, ignored -> {}));
+            assertThrows(
                     CubismPermissionException.class, () -> deniedBus.subscribe(PreviewFocusEvent.class, ignored -> {}));
             assertThrows(
                     CubismPermissionException.class, () -> deniedBus.subscribe(HostTableEvent.class, ignored -> {}));
@@ -75,10 +79,13 @@ class DomainEventBusBridgeTest {
                     allowOnly(PermissionIds.TURBOISM_CUBISM_MODEL_OBSERVE));
             final Registration conflictReg = modelObserveBus.subscribe(MirrorConflictEvent.class, ignored -> {});
             final Registration healthReg = modelObserveBus.subscribe(MirrorRelationHealthEvent.class, ignored -> {});
+            final Registration autoMapReg =
+                    modelObserveBus.subscribe(MirrorParametersAutoMappedEvent.class, ignored -> {});
             final Registration tableReg = modelObserveBus.subscribe(HostTableEvent.class, ignored -> {});
             final Registration panelReg = modelObserveBus.subscribe(HostPanelSurfaceEvent.class, ignored -> {});
             conflictReg.close();
             healthReg.close();
+            autoMapReg.close();
             tableReg.close();
             panelReg.close();
 

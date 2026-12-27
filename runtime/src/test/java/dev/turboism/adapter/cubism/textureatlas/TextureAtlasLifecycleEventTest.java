@@ -99,6 +99,63 @@ class TextureAtlasLifecycleEventTest {
     }
 
     @Test
+    void invalidationListenerFailuresDoNotBlockRemainingListenersLifecycleEventsOrClose() throws Exception {
+        final var scheduler = RuntimeTestKit.scheduler();
+        try {
+            final RuntimeEventBroker broker = new RuntimeEventBroker(scheduler);
+            final RuntimeEventBroker.Owner owner = broker.admit("atlas-fault-isolation");
+            final CountDownLatch lifecyclePublished = new CountDownLatch(1);
+            broker.subscribe(owner.key(), TextureAtlasLifecycleEvent.After.class, event -> {
+                if (event.operation() == TextureAtlasLifecycleEvent.Operation.OPEN_EDITOR) {
+                    lifecyclePublished.countDown();
+                }
+            });
+            owner.activate();
+
+            final TextureAtlasDataModelCapture capture = new TextureAtlasDataModelCapture();
+            capture.attachEventBroker(broker);
+            final List<String> calls = new CopyOnWriteArrayList<>();
+
+            capture.addInvalidationListener(() -> {
+                calls.add("first");
+                throw new IllegalStateException("invalidation runtime failure");
+            });
+            capture.addInvalidationListener(() -> {
+                calls.add("second");
+                throw new NoClassDefFoundError("invalidation.MissingType");
+            });
+            capture.addInvalidationListener(() -> calls.add("third"));
+
+            capture.capture(new Object());
+            assertEquals(List.of("first", "second", "third"), calls);
+            assertTrue(lifecyclePublished.await(2, TimeUnit.SECONDS));
+
+            calls.clear();
+            capture.close();
+            assertEquals(List.of("first", "second", "third"), calls);
+
+            // Late listener registered after close runs immediately and isolates non-fatal errors.
+            final List<String> lateCalls = new CopyOnWriteArrayList<>();
+            capture.addInvalidationListener(() -> {
+                lateCalls.add("late");
+                throw new IllegalStateException("late invalidation failure");
+            });
+            assertEquals(List.of("late"), lateCalls);
+        } finally {
+            scheduler.shutdown();
+        }
+    }
+
+    @Test
+    void invalidationListenerPropagatesVirtualMachineError() {
+        final TextureAtlasDataModelCapture capture = new TextureAtlasDataModelCapture();
+        capture.addInvalidationListener(() -> {
+            throw new OutOfMemoryError("synthetic atlas oom");
+        });
+        org.junit.jupiter.api.Assertions.assertThrows(OutOfMemoryError.class, () -> capture.capture(new Object()));
+    }
+
+    @Test
     void rejectedApplySettlesWithAFailureAndNoOnState() throws Exception {
         final var scheduler = RuntimeTestKit.scheduler();
         try {

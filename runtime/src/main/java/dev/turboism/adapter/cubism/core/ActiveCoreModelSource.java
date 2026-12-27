@@ -1,5 +1,7 @@
 package dev.turboism.adapter.cubism.core;
 
+import dev.turboism.sdk.plugin.Registration;
+
 /**
  * Adapter-internal source of short-lived borrowed references to the Editor's active Core model.
  *
@@ -56,7 +58,22 @@ interface ActiveCoreModelSource extends AutoCloseable {
      * explicit clear, or close). The default ignores it; sources that can clear a borrowed model
      * override this. Listeners run outside the source monitor.
      */
-    default void onModelCleared(Runnable listener) {}
+    default void onModelCleared(Runnable listener) {
+        registerModelClearedListener(listener);
+    }
+
+    /**
+     * Registers a listener notified after the active model reference becomes null (idle release,
+     * explicit clear, or close) and returns an idempotent {@link Registration} handle to unregister
+     * it. The default returns a no-op registration; sources that can clear a borrowed model
+     * override this. Listeners run outside the source monitor.
+     *
+     * @param listener callback invoked after the active model reference is cleared
+     * @return idempotent registration handle to unregister the listener
+     */
+    default Registration registerModelClearedListener(Runnable listener) {
+        return () -> {};
+    }
 
     /** Returns the current model generation without taking a lease. */
     long currentGeneration();

@@ -1,5 +1,6 @@
 package dev.turboism.ui.panel;
 
+import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.ui.host.SharedViewStateAdapter;
 import java.awt.BorderLayout;
 import java.awt.CardLayout;
@@ -52,6 +53,7 @@ import javax.swing.SwingUtilities;
  */
 final class SharedComponentPortal {
 
+    private static final System.Logger LOG = System.getLogger(SharedComponentPortal.class.getName());
     static final String PORTAL_VIEW_CLIENT_PROPERTY = "turboism.sharedPortal.view";
 
     private static final String DOCK_VIEW_NAME_PREFIX = "turboism.sharedPortal.dock.";
@@ -695,11 +697,34 @@ final class SharedComponentPortal {
             originalParent.revalidate();
             originalParent.repaint();
         }
+        Throwable fatalFailure = null;
         for (final Runnable callback : callbacks) {
-            callback.run();
+            fatalFailure = runReclaimActionMergingFatal("externalReclaimCallback", callback, fatalFailure);
         }
         if (onDisposed != null) {
-            onDisposed.run();
+            fatalFailure = runReclaimActionMergingFatal("onDisposed", onDisposed, fatalFailure);
+        }
+        if (fatalFailure != null) {
+            throw FatalErrors.propagate(fatalFailure);
+        }
+    }
+
+    private static Throwable runReclaimActionMergingFatal(
+            final String actionName, final Runnable action, final Throwable accumulatedFatal) {
+        try {
+            action.run();
+            return accumulatedFatal;
+        } catch (final Throwable failure) {
+            // @containment-exempt: defer fatal error via FatalErrors.mergeForCleanup until all reclaim callbacks and
+            // onDisposed run
+            if (FatalErrors.isFatal(failure)) {
+                return FatalErrors.mergeForCleanup(accumulatedFatal, failure);
+            }
+            if (failure instanceof InterruptedException) {
+                Thread.currentThread().interrupt();
+            }
+            LOG.log(System.Logger.Level.WARNING, "SharedComponentPortal " + actionName + " failed", failure);
+            return accumulatedFatal;
         }
     }
 

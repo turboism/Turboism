@@ -16,6 +16,7 @@ import dev.turboism.sdk.cubism.mirror.MirrorDefaultParamPolicy;
 import dev.turboism.sdk.cubism.mirror.MirrorDirection;
 import dev.turboism.sdk.cubism.mirror.MirrorObjectKind;
 import dev.turboism.sdk.cubism.mirror.MirrorParameterRule;
+import dev.turboism.sdk.cubism.mirror.MirrorParametersAutoMappedEvent;
 import dev.turboism.sdk.cubism.mirror.MirrorRelationDefinition;
 import dev.turboism.sdk.cubism.mirror.MirrorRelationHealthEvent;
 import dev.turboism.sdk.cubism.mirror.MirrorRelationHealthStatus;
@@ -120,10 +121,10 @@ public final class MirrorRelationPlugin implements CubismPlugin {
     });
 
     private static final class ActiveRelation {
-        MirrorRelationDefinition definition;
+        volatile MirrorRelationDefinition definition;
         Registration liveRegistration;
-        MirrorRelationHealthStatus health = MirrorRelationHealthStatus.HEALTHY;
-        String healthMessage = "";
+        volatile MirrorRelationHealthStatus health = MirrorRelationHealthStatus.HEALTHY;
+        volatile String healthMessage = "";
 
         ActiveRelation(final MirrorRelationDefinition definition, final Registration liveRegistration) {
             this.definition = definition;
@@ -1327,12 +1328,16 @@ public final class MirrorRelationPlugin implements CubismPlugin {
 
             @Override
             public void onParametersAutoMapped(final String relationId, final List<MirrorParameterRule> updatedRules) {
-                final ActiveRelation active = findActive(modelGuid, relationId);
-                if (active != null) {
-                    active.definition = active.definition.withParameterRules(updatedRules);
-                }
+                applyAutoMappedParameters(new MirrorParametersAutoMappedEvent(relationId, modelGuid, updatedRules));
             }
         };
+    }
+
+    private void applyAutoMappedParameters(final MirrorParametersAutoMappedEvent event) {
+        final ActiveRelation active = findActive(event.modelGuid(), event.relationId());
+        if (active != null) {
+            active.definition = active.definition.withParameterRules(event.updatedRules());
+        }
     }
 
     private void showConflictDialog(final MirrorConflictEvent event) {
