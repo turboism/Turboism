@@ -144,6 +144,49 @@ public final class PluginEventBus implements EventBus {
     }
 
     /**
+     * Registers a validated {@link EventSubscriberDescriptor} on the backing broker while enforcing
+     * this bus's subscription permissions, thread-affinity contract, and optional plugin classloader
+     * context.
+     *
+     * @param descriptor validated subscriber descriptor carrying failure-isolation metadata
+     * @return registration handle that unsubscribes the descriptor when closed
+     */
+    public Registration registerDescriptor(final EventSubscriberDescriptor descriptor) {
+        final EventSubscriberDescriptor target = Objects.requireNonNull(descriptor, "descriptor");
+        permissionChecker.check(PermissionIds.TURBOISM_EVENT_SUBSCRIBE, "event.subscribe");
+        if (!target.isCustomEvent()) {
+            EventSubscriptionPermissionCatalog.check(target.eventType(), permissionChecker);
+        }
+        RuntimeEventContractCatalog.requireThreadAffinityAllowed(target.eventType(), target.threadAffinity());
+        final EventSubscriberDescriptor effective = wrapDescriptorForClassLoader(target);
+        return broker.registerDescriptor(owner, effective, this.remoteAsyncDelivery || effective.isBridged());
+    }
+
+    private EventSubscriberDescriptor wrapDescriptorForClassLoader(final EventSubscriberDescriptor descriptor) {
+        if (pluginClassLoader == null) {
+            return descriptor;
+        }
+        return new EventSubscriberDescriptor(
+                descriptor.entrypoint(),
+                descriptor.method(),
+                descriptor.eventType(),
+                descriptor.priority(),
+                descriptor.threadAffinity(),
+                descriptor.entrypointOrdinal(),
+                descriptor.methodOrdinal(),
+                descriptor.canonicalSignature(),
+                event -> {
+                    try (ContextClassLoaderScope ignored = ContextClassLoaderScope.bind(pluginClassLoader)) {
+                        descriptor.handler().handle(event);
+                    }
+                },
+                descriptor.explicitFailureBoundary(),
+                descriptor.explicitNoFailureInterception(),
+                descriptor.customProviderId(),
+                descriptor.customEventId());
+    }
+
+    /**
      * Returns the slow-delivery threshold configured on the backing {@link RuntimeEventBroker}.
      *
      * @return non-null slow-delivery threshold duration

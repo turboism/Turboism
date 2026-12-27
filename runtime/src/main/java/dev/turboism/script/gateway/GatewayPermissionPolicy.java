@@ -1647,6 +1647,23 @@ final class GatewayPermissionPolicy {
         return bus instanceof NarrowedEventBus narrowedBus ? narrowedBus.delegate : bus;
     }
 
+    static PermissionChecker narrowedEventBusChecker(final EventBus bus) {
+        return bus instanceof NarrowedEventBus narrowedBus ? narrowedBus.narrowedChecker : null;
+    }
+
+    static <T extends EventBus.TurboismEvent> Consumer<T> filterListener(
+            final Consumer<T> listener, final PermissionChecker checker) {
+        final Consumer<T> callback = Objects.requireNonNull(listener, "listener");
+        final PermissionChecker effectiveChecker = Objects.requireNonNull(checker, "checker");
+        return event -> {
+            if (event != null
+                    && EventSubscriptionPermissionCatalog.isPermitted(
+                            event.getClass().asSubclass(EventBus.TurboismEvent.class), effectiveChecker)) {
+                callback.accept(event);
+            }
+        };
+    }
+
     static EventBus mapNarrowedEventBusDelegate(
             final EventBus bus, final java.util.function.UnaryOperator<EventBus> transform) {
         Objects.requireNonNull(transform, "transform");
@@ -1941,14 +1958,7 @@ final class GatewayPermissionPolicy {
         }
 
         private <T extends TurboismEvent> Consumer<T> filterListener(final Consumer<T> listener) {
-            final Consumer<T> callback = Objects.requireNonNull(listener, "listener");
-            return event -> {
-                if (event != null
-                        && EventSubscriptionPermissionCatalog.isPermitted(
-                                event.getClass().asSubclass(EventBus.TurboismEvent.class), narrowedChecker)) {
-                    callback.accept(event);
-                }
-            };
+            return GatewayPermissionPolicy.filterListener(listener, narrowedChecker);
         }
     }
 
