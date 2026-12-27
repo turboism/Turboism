@@ -195,7 +195,7 @@ final class McpDocumentFileSchemas {
                 required.addAll(List.of("grantId", "documentSnapshotId", "overwritePolicy"));
                 title = "Export motion3.json from active animation scene";
                 description =
-                        "Invokes typed EXPORT_MOTION on the active animation document using a same-session one-use WRITE grant restricted to allowedExtensions=[json] and a current documents.read snapshot. Optional targetTrack selects a specific Live2D model track by zero-based trackIndex or trackId (GUID/name), and optional exporter flags configure the 9 CMotionExporter parameters. EXTERNAL_SIDE_EFFECT, no Undo, no persistence proof. No raw paths/handles.";
+                        "Invokes typed EXPORT_MOTION on the active animation document using a same-session one-use WRITE grant restricted to allowedExtensions=[json] and a current documents.read snapshot. Optional targetTrack selects a specific motion-exportable track (LIVE2D_MODEL or MOC3) in scene order by zero-based trackIndex or trackId (GUID/name), and optional exporter flags configure the 9 CMotionExporter parameters. EXTERNAL_SIDE_EFFECT, no Undo, no persistence proof. No raw paths/handles.";
             }
             case McpDocumentFileDomain.IMPORT_MOTION -> {
                 input.put("grantId", text(128));
@@ -207,7 +207,7 @@ final class McpDocumentFileSchemas {
                 required.addAll(List.of("grantId", "documentSnapshotId"));
                 title = "Import motion3.json or legacy .mtn into active animation scene";
                 description =
-                        "Invokes typed IMPORT_MOTION on the active animation document using a same-session one-use READ grant restricted to allowedExtensions=[json, mtn] and a current documents.read snapshot. Normalizes legacy .mtn files via pure-SDK MtnMotionNormalizer and dispatches through the host's non-modal .motion3.json importer. Optional targetTrack selects a specific Live2D model track by zero-based trackIndex or trackId (GUID/name). EXTERNAL_SIDE_EFFECT; rediscover animation state after EXECUTED. No raw paths/handles.";
+                        "Invokes typed IMPORT_MOTION on the active animation document using a same-session one-use READ grant restricted to allowedExtensions=[json, mtn] and a current documents.read snapshot. Normalizes legacy .mtn files via pure-SDK MtnMotionNormalizer and dispatches through the host's non-modal .motion3.json importer. Optional targetTrack selects a specific motion-exportable track (LIVE2D_MODEL or MOC3) in scene order by zero-based trackIndex or trackId (GUID/name). EXTERNAL_SIDE_EFFECT; rediscover animation state after EXECUTED. No raw paths/handles.";
             }
             case McpDocumentFileDomain.EXPORT_PHYSICS_SETTINGS -> {
                 input.put("grantId", text(128));
