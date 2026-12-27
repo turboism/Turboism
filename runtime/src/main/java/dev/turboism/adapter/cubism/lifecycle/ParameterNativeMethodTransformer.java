@@ -1,9 +1,9 @@
 package dev.turboism.adapter.cubism.lifecycle;
 
 import dev.turboism.adapter.bytecode.AdapterBytecode;
-import dev.turboism.adapter.cubism.optimization.TargetClassTable;
 import dev.turboism.internal.Requirements;
 import dev.turboism.mapping.verification.BytecodeContractTable;
+import dev.turboism.mapping.verification.ReviewedResourceTable;
 import java.lang.instrument.ClassFileTransformer;
 import java.security.ProtectionDomain;
 import org.objectweb.asm.Label;
@@ -18,16 +18,16 @@ public final class ParameterNativeMethodTransformer implements ClassFileTransfor
     private static final String BRIDGE = "dev/turboism/adapter/cubism/lifecycle/NativeParameterLifecycleBridge";
     private static final String PALETTE_HOST_TABLE = "palette-host";
     private static final String SOURCE_OWNER =
-            TargetClassTable.baselineValue(PALETTE_HOST_TABLE, "parameterSourceOwner");
+            ReviewedResourceTable.baselineValue(PALETTE_HOST_TABLE, "parameterSourceOwner");
     private static final String SOURCE_ID_METHOD =
-            TargetClassTable.baselineValue(PALETTE_HOST_TABLE, "parameterSourceIdMethod");
+            ReviewedResourceTable.baselineValue(PALETTE_HOST_TABLE, "parameterSourceIdMethod");
     private static final String SOURCE_ID_DESCRIPTOR =
-            TargetClassTable.baselineValue(PALETTE_HOST_TABLE, "parameterSourceIdDescriptor");
-    private static final String ID_OWNER = TargetClassTable.baselineValue(PALETTE_HOST_TABLE, "coreIdOwner");
+            ReviewedResourceTable.baselineValue(PALETTE_HOST_TABLE, "parameterSourceIdDescriptor");
+    private static final String ID_OWNER = ReviewedResourceTable.baselineValue(PALETTE_HOST_TABLE, "coreIdOwner");
     private static final String ID_VALUE_METHOD =
-            TargetClassTable.baselineValue(PALETTE_HOST_TABLE, "coreIdValueMethod");
+            ReviewedResourceTable.baselineValue(PALETTE_HOST_TABLE, "coreIdValueMethod");
     private static final String ID_VALUE_DESCRIPTOR =
-            TargetClassTable.baselineValue(PALETTE_HOST_TABLE, "coreIdValueDescriptor");
+            ReviewedResourceTable.baselineValue(PALETTE_HOST_TABLE, "coreIdValueDescriptor");
 
     private final String ownerInternalName;
     private final String methodName;
