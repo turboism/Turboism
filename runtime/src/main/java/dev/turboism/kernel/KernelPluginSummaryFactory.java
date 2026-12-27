@@ -42,7 +42,8 @@ final class KernelPluginSummaryFactory {
                 scopeCleanupState,
                 classloaderCleanupState,
                 failures,
-                loadedPlugin.cleanupEvidence().snapshot());
+                loadedPlugin.cleanupEvidence().snapshot(),
+                loadedPlugin.loadProfile());
     }
 
     static List<LocalPluginRuntime.LoadedPluginSummary> sorted(

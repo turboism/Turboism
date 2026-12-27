@@ -27,6 +27,8 @@ class PluginTableModelTest {
                 case "plugins.column.version" -> "Version";
                 case "plugins.column.status" -> "Status";
                 case "plugins.column.author" -> "Author";
+                case "plugins.column.startup-time" -> "Startup";
+                case "plugins.startup-time.ms" -> "{0} ms";
                 case "plugins.column.category" -> "Category";
                 case "plugins.status.after-restart" -> "After restart: {0}";
                 case "plugin.category.modeling" -> "Modeling";
@@ -98,23 +100,110 @@ class PluginTableModelTest {
     }
 
     @Test
-    void tableShowsSixStreamlinedColumnsInOrder() {
+    void tableShowsSevenStreamlinedColumnsInOrder() {
         final PluginManagementWindows.PluginTableModel model = new PluginManagementWindows.PluginTableModel(I18N);
         model.setPlugins(List.of(row("a.plugin", "Localized A", "modeling", List.of("parameter"), false)));
 
-        assertEquals(6, model.getColumnCount());
+        assertEquals(7, model.getColumnCount());
         assertEquals("Name", model.getColumnName(0));
         assertEquals("Version", model.getColumnName(1));
         assertEquals("Status", model.getColumnName(2));
         assertEquals("Category", model.getColumnName(3));
         assertEquals("Runtime", model.getColumnName(4));
         assertEquals("Author", model.getColumnName(5));
+        assertEquals("Startup", model.getColumnName(6));
         assertEquals("Localized A", model.getValueAt(0, 0));
         assertEquals("1.0.0", model.getValueAt(0, 1));
         assertEquals("Enabled", model.getValueAt(0, 2));
         assertEquals("Modeling", model.getValueAt(0, 3));
         assertEquals("Java", model.getValueAt(0, 4));
         assertEquals("First Author, Second Author", model.getValueAt(0, 5));
+        assertEquals("-", model.getValueAt(0, 6));
+    }
+
+    @Test
+    void startupTimeColumnFormatsMillisecondsAndSortsNumericallyWithMissingRowsLast() {
+        final PluginManagementWindows.PluginTableModel model = new PluginManagementWindows.PluginTableModel(I18N);
+        model.setPlugins(List.of(
+                new CorePluginManagement.PluginInfo(
+                        "core", "Core", "1.0.0", "", "ENABLED", "ENABLED", true, Optional.empty(), "system", List.of()),
+                new CorePluginManagement.PluginInfo(
+                        "fast.plugin",
+                        "Fast",
+                        "1.0.0",
+                        "",
+                        "ENABLED",
+                        "ENABLED",
+                        false,
+                        Optional.empty(),
+                        "modeling",
+                        List.of(),
+                        List.of(),
+                        Optional.of(new CorePluginManagement.StartupMetrics(0L, 0L, 0L, "queue=0 commit=0"))),
+                new CorePluginManagement.PluginInfo(
+                        "slow.plugin",
+                        "Slow",
+                        "1.0.0",
+                        "",
+                        "ENABLED",
+                        "ENABLED",
+                        false,
+                        Optional.empty(),
+                        "modeling",
+                        List.of(),
+                        List.of(),
+                        Optional.of(new CorePluginManagement.StartupMetrics(142L, 3L, 18L, "init=120"))),
+                new CorePluginManagement.PluginInfo(
+                        "mid.plugin",
+                        "Mid",
+                        "1.0.0",
+                        "",
+                        "ENABLED",
+                        "ENABLED",
+                        false,
+                        Optional.empty(),
+                        "workflow",
+                        List.of(),
+                        List.of(),
+                        Optional.of(new CorePluginManagement.StartupMetrics(25L, 1L, 4L, "init=20"))),
+                new CorePluginManagement.PluginInfo(
+                        "disabled.plugin",
+                        "Disabled",
+                        "1.0.0",
+                        "",
+                        "DISABLED",
+                        "DISABLED",
+                        false,
+                        Optional.empty(),
+                        "other",
+                        List.of())));
+
+        assertEquals("-", model.getValueAt(0, PluginManagementWindows.PluginTableModel.COLUMN_STARTUP_TIME));
+        assertEquals("0 ms", model.getValueAt(1, PluginManagementWindows.PluginTableModel.COLUMN_STARTUP_TIME));
+        assertEquals("142 ms", model.getValueAt(2, PluginManagementWindows.PluginTableModel.COLUMN_STARTUP_TIME));
+        assertEquals("25 ms", model.getValueAt(3, PluginManagementWindows.PluginTableModel.COLUMN_STARTUP_TIME));
+        assertEquals("-", model.getValueAt(4, PluginManagementWindows.PluginTableModel.COLUMN_STARTUP_TIME));
+
+        final TableRowSorter<PluginManagementWindows.PluginTableModel> sorter = new TableRowSorter<>(model);
+        PluginManagementWindows.configurePluginTableSorter(sorter);
+
+        // Descending: slowest first (142 ms -> 25 ms -> 0 ms), missing rows pinned at bottom.
+        sorter.setSortKeys(List.of(new javax.swing.RowSorter.SortKey(
+                PluginManagementWindows.PluginTableModel.COLUMN_STARTUP_TIME, javax.swing.SortOrder.DESCENDING)));
+        assertEquals("142 ms", model.getValueAt(sorter.convertRowIndexToModel(0), 6));
+        assertEquals("25 ms", model.getValueAt(sorter.convertRowIndexToModel(1), 6));
+        assertEquals("0 ms", model.getValueAt(sorter.convertRowIndexToModel(2), 6));
+        assertEquals("-", model.getValueAt(sorter.convertRowIndexToModel(3), 6));
+        assertEquals("-", model.getValueAt(sorter.convertRowIndexToModel(4), 6));
+
+        // Ascending: fastest first (0 ms -> 25 ms -> 142 ms), missing rows still pinned at bottom.
+        sorter.setSortKeys(List.of(new javax.swing.RowSorter.SortKey(
+                PluginManagementWindows.PluginTableModel.COLUMN_STARTUP_TIME, javax.swing.SortOrder.ASCENDING)));
+        assertEquals("0 ms", model.getValueAt(sorter.convertRowIndexToModel(0), 6));
+        assertEquals("25 ms", model.getValueAt(sorter.convertRowIndexToModel(1), 6));
+        assertEquals("142 ms", model.getValueAt(sorter.convertRowIndexToModel(2), 6));
+        assertEquals("-", model.getValueAt(sorter.convertRowIndexToModel(3), 6));
+        assertEquals("-", model.getValueAt(sorter.convertRowIndexToModel(4), 6));
     }
 
     @Test

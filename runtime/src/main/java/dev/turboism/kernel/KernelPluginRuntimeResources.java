@@ -206,7 +206,15 @@ record KernelPluginRuntimeResources(
                                                     .map(author ->
                                                             new dev.turboism.internal.core.CorePluginManagement.Author(
                                                                     author.name(), author.email()))
-                                                    .toList());
+                                                    .toList(),
+                                            plugin.loadProfile()
+                                                    .map(profile ->
+                                                            new dev.turboism.internal.core.CorePluginManagement
+                                                                    .StartupMetrics(
+                                                                    profile.loadMillis(),
+                                                                    profile.edtCalls(),
+                                                                    profile.edtWaitMillis(),
+                                                                    profile.phaseTimeline())));
                                 })
                                 .toList(),
                         (dev.turboism.pluginmanagement.RuntimePluginManagementService.MetadataLocaleProvider)
@@ -309,6 +317,10 @@ record KernelPluginRuntimeResources(
                 sessionSafeMode);
         pluginManagement.bindHotReloadCoordinator(coordinator.hotReloadCoordinator());
         pluginManagement.bindCubismVersion(hostAccess::cubismEditorVersion);
+        pluginManagement.bindStartupSummary(() -> coordinator
+                .lastStartupSummary()
+                .map(summary -> new dev.turboism.internal.core.CorePluginManagement.StartupSummary(
+                        summary.loadWindowMillis(), summary.workerBusyMillis(), summary.edtWaitMillis())));
         contextFactory.pythonHost().setPluginCrashListener((pluginId, reason) -> {
             log.warn(pluginId, "Python plugin worker terminated unexpectedly; unloading plugin: " + reason);
             coordinator.hotReloadCoordinator().unloadCrashedPlugin(pluginId, reason);
