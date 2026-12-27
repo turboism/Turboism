@@ -630,9 +630,29 @@ final class VerifiedTypedEditorCommandOperations {
     private static final String MODEL_DOC_EDIT_MODE = "cubism.editor-model.modeling-document.edit-mode";
     private static final String MODEL_EDIT_MODE_BEGIN = "cubism.editor-model.edit-mode.begin";
     private static final String MODEL_EDIT_MODE_END = "cubism.editor-model.edit-mode.end";
+    private static final String MODEL_EDIT_MODE_CURRENT_UNDO = "cubism.editor-model.edit-mode.current-undo";
     private static final String MODEL_UNDO_GROUP_UNDO = "cubism.editor-model.undo.group-undo";
     private static final String MODEL_DOC_MARK_DIRTY = "cubism.editor-model.modeling-document.mark-dirty";
+    private static final String MODEL_SOURCE_UPDATE_INSTANCES = "cubism.editor-model.model-source.update-instances";
+    private static final String MODEL_APP_COMPLETE_PACK = "cubism.editor-model.app-controller.complete-pack";
+    private static final String MODEL_COMPLETE_PACK_UPDATE_PARAMETER =
+            "cubism.editor-model.complete-pack.update-parameter";
+    private static final String MODEL_COMPLETE_PACK_UPDATE_PART_PALETTE =
+            "cubism.editor-model.complete-pack.update-part-palette";
+    private static final String MODEL_COMPLETE_PACK_UPDATE_DEFORMER_PALETTE =
+            "cubism.editor-model.complete-pack.update-deformer-palette";
+    private static final String MODEL_COMPLETE_PACK_REPAINT_CANVAS = "cubism.editor-model.complete-pack.repaint-canvas";
+    private static final String HISTORY_DOC_UNDO_MANAGER = "cubism.editor-history.document.undo-manager";
+    private static final String HISTORY_MANAGER_POSITION = "cubism.editor-history.manager.position";
+
+    /**
+     * Kotlin {@code $default} bitmask for {@code IEditMode$b.a(IEditMode, boolean isCancel,
+     * Function1 callback, int mask, Object marker)}: bit 0 ({@code 1}) defaults {@code isCancel} to
+     * {@code false}, while bit 1 ({@code 2}) omits only the trailing {@code callback} parameter so
+     * the caller's {@code isCancel} value is preserved.
+     */
     private static final int CANVAS_END_EDIT_DEFAULT_OMIT_CALLBACK_MASK = 2;
+
     private static final String PSD_REIMPORT_UNDO_LABEL = "Import PSD";
     static final String EXTERNAL_APP_REMOTE_CONFIG_KEY = "CExternalAppSettingDialog.RemoteConnect";
     static final String CANVAS_EDIT_LABEL = "Change Canvas Size";
@@ -1128,6 +1148,7 @@ final class VerifiedTypedEditorCommandOperations {
                 && editorModelResolver.hasAlias(Aliases.CANVAS_IS_EDITING)
                 && editorModelResolver.hasAlias(MODEL_EDIT_MODE_BEGIN)
                 && editorModelResolver.hasAlias(MODEL_EDIT_MODE_END)
+                && editorModelResolver.hasAlias(MODEL_EDIT_MODE_CURRENT_UNDO)
                 && editorModelResolver.hasAlias(MODEL_UNDO_GROUP_UNDO)
                 && editorModelResolver.hasAlias(MODEL_DOC_MARK_DIRTY);
         final boolean useCanvasTx = resolver.hasAlias(Aliases.CANVAS_EDIT_MODE)
@@ -1172,8 +1193,8 @@ final class VerifiedTypedEditorCommandOperations {
                 return postParseFailure;
             }
             final Object editMode = txResolver.invoke(editModeAlias, document);
-            final VerifiedMemberResolver undoPosResolver = resolveUndoPositionResolver(useEditorModelTx);
-            final Integer undoPosBefore = undoPosResolver == null ? null : readUndoPosition(undoPosResolver, editMode);
+            final UndoPositionReader undoPosReader = resolveUndoPositionReader(useEditorModelTx);
+            final Integer undoPosBefore = undoPosReader == null ? null : undoPosReader.read(document, editMode);
             final Object groupUndo = useEditorModelTx
                     ? editorModelResolver.invoke(MODEL_EDIT_MODE_BEGIN, editMode, PSD_REIMPORT_UNDO_LABEL)
                     : resolver.invoke(Aliases.CANVAS_BEGIN_EDIT, editMode, PSD_REIMPORT_UNDO_LABEL);
@@ -1195,14 +1216,34 @@ final class VerifiedTypedEditorCommandOperations {
                 rollbackAddLayeredImageEdit(
                         useEditorModelTx,
                         txResolver,
-                        undoPosResolver,
+                        undoPosReader,
+                        app,
+                        document,
+                        modelSource,
                         editMode,
                         groupUndo,
                         undoPosBefore,
                         operationFailure);
                 return new EditorCommandResult(EditorCommandResult.Status.FAILED, command.commandId());
             }
-            closeAddLayeredImageEdit(useEditorModelTx, editMode, false);
+            try {
+                closeAddLayeredImageEdit(useEditorModelTx, editMode, false);
+            } catch (RuntimeException | Error endFailure) {
+                // @containment-exempt: fatal Error prioritized and rethrown after rollback via
+                // FatalErrors.mergeForCleanup
+                rollbackAddLayeredImageEdit(
+                        useEditorModelTx,
+                        txResolver,
+                        undoPosReader,
+                        app,
+                        document,
+                        modelSource,
+                        editMode,
+                        groupUndo,
+                        undoPosBefore,
+                        endFailure);
+                return new EditorCommandResult(EditorCommandResult.Status.FAILED, command.commandId());
+            }
             if (useEditorModelTx) {
                 editorModelResolver.invoke(MODEL_DOC_MARK_DIRTY, document);
             } else {
@@ -1212,22 +1253,36 @@ final class VerifiedTypedEditorCommandOperations {
         });
     }
 
-    private VerifiedMemberResolver resolveUndoPositionResolver(final boolean useEditorModelTx) {
+    private UndoPositionReader resolveUndoPositionReader(final boolean useEditorModelTx) {
+        if (editorModelResolver != null
+                && editorModelResolver.hasAlias(HISTORY_DOC_UNDO_MANAGER)
+                && editorModelResolver.hasAlias(HISTORY_MANAGER_POSITION)) {
+            return (document, editMode) -> {
+                final Object undoManager = editorModelResolver.invoke(HISTORY_DOC_UNDO_MANAGER, document);
+                return (Integer) editorModelResolver.invoke(HISTORY_MANAGER_POSITION, undoManager);
+            };
+        }
         if (resolver.hasAlias(Aliases.CANVAS_UNDO_MANAGER) && resolver.hasAlias(Aliases.CANVAS_UNDO_POS)) {
-            return resolver;
+            return (document, editMode) -> {
+                final Object undoManager = resolver.invoke(Aliases.CANVAS_UNDO_MANAGER, editMode);
+                return (Integer) resolver.invoke(Aliases.CANVAS_UNDO_POS, undoManager);
+            };
         }
         if (useEditorModelTx
                 && editorModelResolver != null
                 && editorModelResolver.hasAlias(Aliases.CANVAS_UNDO_MANAGER)
                 && editorModelResolver.hasAlias(Aliases.CANVAS_UNDO_POS)) {
-            return editorModelResolver;
+            return (document, editMode) -> {
+                final Object undoManager = editorModelResolver.invoke(Aliases.CANVAS_UNDO_MANAGER, editMode);
+                return (Integer) editorModelResolver.invoke(Aliases.CANVAS_UNDO_POS, undoManager);
+            };
         }
         return null;
     }
 
-    private static int readUndoPosition(final VerifiedMemberResolver undoPosResolver, final Object editMode) {
-        final Object undoManager = undoPosResolver.invoke(Aliases.CANVAS_UNDO_MANAGER, editMode);
-        return (Integer) undoPosResolver.invoke(Aliases.CANVAS_UNDO_POS, undoManager);
+    @FunctionalInterface
+    private interface UndoPositionReader {
+        int read(Object document, Object editMode);
     }
 
     private void closeAddLayeredImageEdit(final boolean useEditorModelTx, final Object editMode, final boolean cancel) {
@@ -1244,52 +1299,128 @@ final class VerifiedTypedEditorCommandOperations {
         }
     }
 
+    private boolean confirmAddLayeredImageBracketOwnership(
+            final boolean useEditorModelTx,
+            final VerifiedMemberResolver txResolver,
+            final Object editMode,
+            final Object expectedGroupUndo) {
+        final Object editing = txResolver.invoke(Aliases.CANVAS_IS_EDITING, editMode);
+        if (!Boolean.TRUE.equals(editing)) {
+            return false;
+        }
+        if (useEditorModelTx) {
+            final Object currentUndo = editorModelResolver.invoke(MODEL_EDIT_MODE_CURRENT_UNDO, editMode);
+            return currentUndo == expectedGroupUndo;
+        }
+        if (resolver.hasAlias(MODEL_EDIT_MODE_CURRENT_UNDO)) {
+            final Object currentUndo = resolver.invoke(MODEL_EDIT_MODE_CURRENT_UNDO, editMode);
+            return currentUndo == expectedGroupUndo;
+        }
+        return true;
+    }
+
+    private void resyncAndRefreshAfterRollback(final Object app, final Object modelSource) {
+        if (editorModelResolver != null) {
+            if (editorModelResolver.hasAlias(MODEL_SOURCE_UPDATE_INSTANCES)) {
+                editorModelResolver.invoke(MODEL_SOURCE_UPDATE_INSTANCES, modelSource);
+            }
+            if (editorModelResolver.hasAlias(MODEL_APP_COMPLETE_PACK)) {
+                final Object completePack = editorModelResolver.invoke(MODEL_APP_COMPLETE_PACK, app);
+                if (completePack != null) {
+                    if (editorModelResolver.hasAlias(MODEL_COMPLETE_PACK_UPDATE_PARAMETER)) {
+                        editorModelResolver.invoke(MODEL_COMPLETE_PACK_UPDATE_PARAMETER, completePack, Boolean.TRUE);
+                    }
+                    if (editorModelResolver.hasAlias(MODEL_COMPLETE_PACK_UPDATE_PART_PALETTE)) {
+                        editorModelResolver.invoke(MODEL_COMPLETE_PACK_UPDATE_PART_PALETTE, completePack, Boolean.TRUE);
+                    }
+                    if (editorModelResolver.hasAlias(MODEL_COMPLETE_PACK_UPDATE_DEFORMER_PALETTE)) {
+                        editorModelResolver.invoke(
+                                MODEL_COMPLETE_PACK_UPDATE_DEFORMER_PALETTE, completePack, Boolean.TRUE);
+                    }
+                    if (editorModelResolver.hasAlias(MODEL_COMPLETE_PACK_REPAINT_CANVAS)) {
+                        editorModelResolver.invoke(MODEL_COMPLETE_PACK_REPAINT_CANVAS, completePack, Boolean.TRUE);
+                    }
+                }
+            }
+        } else if (resolver.hasAlias(Aliases.GRID_UPDATE_MANAGER) && resolver.hasAlias(Aliases.GRID_REPAINT_DEFAULT)) {
+            final Object updateManager = resolver.invoke(Aliases.GRID_UPDATE_MANAGER, app);
+            if (updateManager != null) {
+                resolver.invokeStatic(Aliases.GRID_REPAINT_DEFAULT, updateManager, null, 1, null);
+            }
+        }
+        PsdModelImporter.refreshEditorPalettes(app);
+    }
+
     private void rollbackAddLayeredImageEdit(
             final boolean useEditorModelTx,
             final VerifiedMemberResolver txResolver,
-            final VerifiedMemberResolver undoPosResolver,
+            final UndoPositionReader undoPosReader,
+            final Object app,
+            final Object document,
+            final Object modelSource,
             final Object editMode,
             final Object groupUndo,
             final Integer undoPosBefore,
             final Throwable operationFailure) {
         Throwable cleanupFailure = null;
+        boolean bracketOwned = false;
         try {
-            if (useEditorModelTx) {
-                editorModelResolver.invoke(MODEL_UNDO_GROUP_UNDO, groupUndo);
-            } else {
-                resolver.invoke(Aliases.CANVAS_GROUP_UNDO, groupUndo);
-            }
-        } catch (RuntimeException | Error undoFailure) {
-            // @containment-exempt: best-effort undo failure merged with fatal prioritized via
+            bracketOwned = confirmAddLayeredImageBracketOwnership(useEditorModelTx, txResolver, editMode, groupUndo);
+        } catch (RuntimeException | Error ownershipFailure) {
+            // @containment-exempt: ownership check failure merged with fatal prioritized via
             // FatalErrors.mergeForCleanup
-            cleanupFailure = FatalErrors.mergeForCleanup(cleanupFailure, undoFailure);
+            cleanupFailure = FatalErrors.mergeForCleanup(cleanupFailure, ownershipFailure);
         }
-        try {
-            closeAddLayeredImageEdit(useEditorModelTx, editMode, true);
-        } catch (RuntimeException | Error endFailure) {
-            // @containment-exempt: best-effort endEdit failure merged with fatal prioritized via
-            // FatalErrors.mergeForCleanup
-            cleanupFailure = FatalErrors.mergeForCleanup(cleanupFailure, endFailure);
-        }
+
         boolean editingClosed = false;
         boolean undoPosRestored = true;
-        try {
-            final Object editingAfter = txResolver.invoke(Aliases.CANVAS_IS_EDITING, editMode);
-            editingClosed = Boolean.FALSE.equals(editingAfter);
-            if (undoPosResolver != null && undoPosBefore != null) {
-                undoPosRestored = readUndoPosition(undoPosResolver, editMode) == undoPosBefore;
+        if (bracketOwned) {
+            try {
+                if (useEditorModelTx) {
+                    editorModelResolver.invoke(MODEL_UNDO_GROUP_UNDO, groupUndo);
+                } else {
+                    resolver.invoke(Aliases.CANVAS_GROUP_UNDO, groupUndo);
+                }
+            } catch (RuntimeException | Error undoFailure) {
+                // @containment-exempt: best-effort undo failure merged with fatal prioritized via
+                // FatalErrors.mergeForCleanup
+                cleanupFailure = FatalErrors.mergeForCleanup(cleanupFailure, undoFailure);
             }
-        } catch (RuntimeException | Error readbackFailure) {
-            // @containment-exempt: readback failure merged with fatal prioritized via FatalErrors.mergeForCleanup
-            cleanupFailure = FatalErrors.mergeForCleanup(cleanupFailure, readbackFailure);
+            try {
+                closeAddLayeredImageEdit(useEditorModelTx, editMode, true);
+            } catch (RuntimeException | Error endFailure) {
+                // @containment-exempt: best-effort endEdit failure merged with fatal prioritized via
+                // FatalErrors.mergeForCleanup
+                cleanupFailure = FatalErrors.mergeForCleanup(cleanupFailure, endFailure);
+            }
+            try {
+                final Object editingAfter = txResolver.invoke(Aliases.CANVAS_IS_EDITING, editMode);
+                editingClosed = Boolean.FALSE.equals(editingAfter);
+                if (undoPosReader != null && undoPosBefore != null) {
+                    undoPosRestored = undoPosReader.read(document, editMode) == undoPosBefore;
+                }
+            } catch (RuntimeException | Error readbackFailure) {
+                // @containment-exempt: readback failure merged with fatal prioritized via FatalErrors.mergeForCleanup
+                cleanupFailure = FatalErrors.mergeForCleanup(cleanupFailure, readbackFailure);
+            }
+            if (editingClosed) {
+                try {
+                    resyncAndRefreshAfterRollback(app, modelSource);
+                } catch (RuntimeException | Error refreshFailure) {
+                    // @containment-exempt: post-rollback resync/refresh failure merged with fatal prioritized via
+                    // FatalErrors.mergeForCleanup
+                    cleanupFailure = FatalErrors.mergeForCleanup(cleanupFailure, refreshFailure);
+                }
+            }
         }
         final Throwable prioritized = FatalErrors.mergeForCleanup(cleanupFailure, operationFailure);
         if (FatalErrors.isFatal(prioritized) || prioritized instanceof Error) {
             throw FatalErrors.propagate(prioritized);
         }
-        if (cleanupFailure != null || !editingClosed || !undoPosRestored) {
+        if (!bracketOwned || cleanupFailure != null || !editingClosed || !undoPosRestored) {
             throw new RollbackFailed(
-                    "PSD re-import rollback unverified: cleanupFailure=" + cleanupFailure
+                    "PSD re-import rollback unverified: bracketOwned=" + bracketOwned
+                            + " cleanupFailure=" + cleanupFailure
                             + " editingClosed=" + editingClosed
                             + " undoPosRestored=" + undoPosRestored,
                     prioritized);
