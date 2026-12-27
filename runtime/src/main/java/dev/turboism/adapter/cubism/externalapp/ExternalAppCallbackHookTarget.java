@@ -1,6 +1,5 @@
 package dev.turboism.adapter.cubism.externalapp;
 
-import dev.turboism.adapter.cubism.optimization.TargetClassTable;
 import dev.turboism.internal.Requirements;
 import dev.turboism.mapping.verification.HostArtifactDigest;
 import dev.turboism.mapping.verification.ReviewedHostArtifacts;
@@ -50,10 +49,22 @@ public record ExternalAppCallbackHookTarget(
     private static final String CALLBACK_FIELD = "callbackField";
     private static final String CALLBACK_FIELD_DESCRIPTOR = "callbackFieldDescriptor";
 
-    private static final Set<String> SUPPORTED_VERSIONS = TargetClassTable.supportedVersions(TARGET_CLASSES_RESOURCE);
+    private static final Set<String> SUPPORTED_VERSIONS =
+            ReviewedResourceTable.supportedVersions(TARGET_CLASSES_RESOURCE);
 
     private static final Map<String, ExternalAppCallbackHookTarget> TARGETS = loadTargets();
 
+    /**
+     * Validates required target fields and stores an immutable copy of {@code targetClasses}.
+     *
+     * @param version reviewed Cubism release version
+     * @param serverOwner internal name of the WebSocket server class owning {@code SET_CALLBACK}
+     * @param setCallbackMethod name of the {@code SET_CALLBACK} method
+     * @param setCallbackDescriptor exact JVM descriptor of {@code SET_CALLBACK}
+     * @param callbackField name of the single-slot callback field
+     * @param callbackFieldDescriptor exact JVM descriptor of the callback field
+     * @param targetClasses reviewed host internal class names for this release
+     */
     public ExternalAppCallbackHookTarget {
         Requirements.text(version, "version");
         Requirements.text(serverOwner, "serverOwner");
@@ -97,7 +108,7 @@ public record ExternalAppCallbackHookTarget(
         if (!SUPPORTED_VERSIONS.contains(version)) {
             return List.of();
         }
-        return TargetClassTable.classes(TARGET_CLASSES_RESOURCE, version);
+        return ReviewedResourceTable.classes(TARGET_CLASSES_RESOURCE, version);
     }
 
     private static Map<String, ExternalAppCallbackHookTarget> loadTargets() {

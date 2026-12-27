@@ -340,6 +340,7 @@ private val runtimeCubismSubPackageAllowedTargets: Map<String, Set<String>> =
         "backup" to emptySet(),
         "bytecode/automesh" to setOf("optimization"),
         "bytecode/export" to setOf("optimization", "profile"),
+        "bytecode/externalapp" to setOf("externalapp"),
         "bytecode/ui" to setOf("optimization"),
         "command" to
             setOf("editor", "editor/transaction", "lifecycle", "optimization/interpolation"),
