@@ -1,5 +1,6 @@
 package dev.turboism.kernel.context;
 
+import dev.turboism.core.reflect.ReflectCaches;
 import java.lang.reflect.Array;
 import java.lang.reflect.GenericArrayType;
 import java.lang.reflect.Method;
@@ -47,55 +48,44 @@ public final class SdkCarrierTraversal {
 
     // Interface shape and modifiers never change for a loaded class. Cache the fast-path
     // decision per raw return type so hot calls avoid repeated hierarchy and modifier checks.
-    private static final ClassValue<Boolean> RETURN_WRAPPING_REQUIRED = new ClassValue<>() {
-        @Override
-        protected Boolean computeValue(final Class<?> returnType) {
-            if (returnType == void.class || returnType.isPrimitive() || returnType.isEnum()) {
-                return Boolean.FALSE;
-            }
-            // Arrays are defensively copied even when their component type is final.
-            if (returnType.isArray()) {
-                return Boolean.TRUE;
-            }
-            if (!Modifier.isFinal(returnType.getModifiers())) {
-                return Boolean.TRUE;
-            }
-            // Optional is final but still a carrier; a final CompletionStage subclass is
-            // traversed too because wrapValue checks that carrier by assignability.
-            return returnType == Optional.class || CompletionStage.class.isAssignableFrom(returnType);
-        }
-    };
+    private static final ReflectCaches.PerClassCache<Boolean> RETURN_WRAPPING_REQUIRED =
+            ReflectCaches.perClass(returnType -> {
+                if (returnType == void.class || returnType.isPrimitive() || returnType.isEnum()) {
+                    return Boolean.FALSE;
+                }
+                // Arrays are defensively copied even when their component type is final.
+                if (returnType.isArray()) {
+                    return Boolean.TRUE;
+                }
+                if (!Modifier.isFinal(returnType.getModifiers())) {
+                    return Boolean.TRUE;
+                }
+                // Optional is final but still a carrier; a final CompletionStage subclass is
+                // traversed too because wrapValue checks that carrier by assignability.
+                return returnType == Optional.class || CompletionStage.class.isAssignableFrom(returnType);
+            });
 
     // Generic signatures are immutable but expensive to resolve. Cache the resolved return
     // type per declaring class so repeated calls through one SDK proxy reuse the parse result.
-    private static final ClassValue<ConcurrentMap<Method, Type>> GENERIC_RETURN_TYPES = new ClassValue<>() {
-        @Override
-        protected ConcurrentMap<Method, Type> computeValue(final Class<?> type) {
-            return new ConcurrentHashMap<>();
-        }
-    };
+    private static final ReflectCaches.PerClassCache<ConcurrentMap<Method, Type>> GENERIC_RETURN_TYPES =
+            ReflectCaches.perClass(type -> new ConcurrentHashMap<>());
 
     // Most SDK arguments are immutable leaves (ids, floats, strings, enums) that cannot be
     // proxies or carriers. Cache the classification per class so a hot call skips both the
     // unwrapper callback and the carrier instanceof chain. JDK immutable collections are final
     // but still carriers, so carrier assignability is checked before the final-class shortcut.
-    private static final ClassValue<Boolean> LEAF_ARGUMENT = new ClassValue<>() {
-        @Override
-        protected Boolean computeValue(final Class<?> type) {
-            if (type.isArray() || Proxy.isProxyClass(type) || type == Optional.class) {
-                return Boolean.FALSE;
-            }
-            if (List.class.isAssignableFrom(type)
-                    || Set.class.isAssignableFrom(type)
-                    || Map.class.isAssignableFrom(type)) {
-                return Boolean.FALSE;
-            }
-            return type == String.class
-                    || isPrimitiveWrapper(type)
-                    || Enum.class.isAssignableFrom(type)
-                    || Modifier.isFinal(type.getModifiers());
+    private static final ReflectCaches.PerClassCache<Boolean> LEAF_ARGUMENT = ReflectCaches.perClass(type -> {
+        if (type.isArray() || Proxy.isProxyClass(type) || type == Optional.class) {
+            return Boolean.FALSE;
         }
-    };
+        if (List.class.isAssignableFrom(type) || Set.class.isAssignableFrom(type) || Map.class.isAssignableFrom(type)) {
+            return Boolean.FALSE;
+        }
+        return type == String.class
+                || isPrimitiveWrapper(type)
+                || Enum.class.isAssignableFrom(type)
+                || Modifier.isFinal(type.getModifiers());
+    });
 
     private SdkCarrierTraversal() {}
 

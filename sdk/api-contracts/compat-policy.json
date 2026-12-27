@@ -10,6 +10,9 @@
     "symbol": "dev.turboism.sdk.cubism.command.EditorParameterizedRequest",
     "rationale": "Open command-request family that grows with newly supported parameterized Cubism Editor actions; callers switching on it must include a default branch."
   }, {
+    "symbol": "dev.turboism.sdk.cubism.event.EditSessionLifecycleEvent",
+    "rationale": "Lifecycle event family that evolves with new synchronous veto/phase variants; callers switching on it must include a default branch."
+  }, {
     "symbol": "dev.turboism.sdk.cubism.event.EditorClipboardLifecycleEvent",
     "rationale": "Lifecycle event family that evolves with new synchronous veto/phase variants; callers switching on it must include a default branch."
   }, {
@@ -22,11 +25,24 @@
     "symbol": "dev.turboism.sdk.cubism.event.ProjectFileLifecycleEvent",
     "rationale": "Lifecycle event family that evolves with new synchronous veto/phase variants; callers switching on it must include a default branch."
   }, {
+    "symbol": "dev.turboism.sdk.cubism.event.TemporaryDeformLifecycleEvent",
+    "rationale": "Lifecycle event family that evolves with new synchronous veto/phase variants; callers switching on it must include a default branch."
+  }, {
     "symbol": "dev.turboism.sdk.cubism.event.TextureAtlasLifecycleEvent",
+    "rationale": "Lifecycle event family that evolves with new synchronous veto/phase variants; callers switching on it must include a default branch."
+  }, {
+    "symbol": "dev.turboism.sdk.cubism.export.ExportLifecycleEvent",
     "rationale": "Lifecycle event family that evolves with new synchronous veto/phase variants; callers switching on it must include a default branch."
   }, {
     "symbol": "dev.turboism.sdk.ui.PanelView",
     "rationale": "Declarative panel UI widget hierarchy that evolves as new host-rendered controls are added; callers switching on it must include a default branch."
+  } ],
+  "closed_sealed_types": [ {
+    "symbol": "dev.turboism.sdk.cubism.event.CubismOperationLifecycleEvent",
+    "rationale": "Closed three-phase (Before/On/After) observation lifecycle family for Runtime-confirmed semantic Cubism operations; callers may switch exhaustively without a default branch."
+  }, {
+    "symbol": "dev.turboism.sdk.cubism.event.ProjectDocumentLifecycleEvent",
+    "rationale": "Closed three-phase (Before/On/After) document operation lifecycle family; callers may switch exhaustively without a default branch."
   } ],
   "cubism_narrowing_exceptions": [ {
     "symbol": "dev.turboism.sdk.cubism.core.CoreCapabilities#parameterRepeat()Z",
@@ -136,5 +152,9 @@
     "removed_versions": [ "5.0.00", "5.0.01", "5.0.02", "5.0.03", "5.0.04", "5.0.05", "5.0.06" ],
     "allow_bound_narrowing": true,
     "rationale": "Nested type of ModelTemplateService; inherits @CubismEditor(from = \"5.1.00\") narrowing matching Cubism Editor 5.1.00 introduction (compatibility/cubism/version-boundaries.json)."
+  } ],
+  "python_stub_exceptions": [ {
+    "symbol": "turboism.cubism.model.CubismModel.bake_motion_sync",
+    "rationale": "Legacy .pyi overload bake_motion_sync(self, arg_0: MotionSyncSettings.BakeRequest) retained via LEGACY_PYTHON_COMPAT_PYI_OVERLOADS for backward compatibility with pre-capability-safe snapshots while runtime .py dispatches only UserFileBakeRequest."
   } ]
 }

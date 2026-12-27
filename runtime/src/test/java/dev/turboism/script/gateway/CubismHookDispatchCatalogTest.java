@@ -134,6 +134,60 @@ final class CubismHookDispatchCatalogTest {
                 () -> CubismHookDispatchCatalog.classify(Object.class.getMethod("toString")));
     }
 
+    private static volatile Object catalogAllocationSink;
+
+    @Test
+    void preCachedHookDispatchMetadataMatchesCatalogAndAllocatesZeroBytesAfterWarmup() throws Exception {
+        final List<Method> allHookMethods = new ArrayList<>();
+        for (final Class<?> hookInterface : CubismHookDispatchCatalog.hookInterfaces()) {
+            for (final Method method : hookInterface.getDeclaredMethods()) {
+                if (method.isSynthetic() || method.isBridge()) {
+                    continue;
+                }
+                allHookMethods.add(method);
+                final CubismHookDispatchCatalog.HookDispatchMetadata metadata =
+                        CubismHookDispatchCatalog.metadata(method);
+                assertNotNull(metadata, () -> "Pre-cached metadata missing for " + method);
+                assertEquals(CubismHookDispatchCatalog.classify(method), metadata.mode());
+                assertEquals(CubismHookDispatchCatalog.isSynchronousVoidHook(method), metadata.synchronousVoid());
+                assertEquals(CubismHookDispatchCatalog.diagnosticName(method), metadata.diagnosticName());
+            }
+        }
+        assertEquals(72, allHookMethods.size());
+        assertNull(CubismHookDispatchCatalog.metadata(null));
+        assertNull(CubismHookDispatchCatalog.metadata(Object.class.getMethod("toString")));
+
+        final var bean = java.lang.management.ManagementFactory.getThreadMXBean();
+        org.junit.jupiter.api.Assumptions.assumeTrue(bean instanceof com.sun.management.ThreadMXBean);
+        final var allocations = (com.sun.management.ThreadMXBean) bean;
+        org.junit.jupiter.api.Assumptions.assumeTrue(allocations.isThreadAllocatedMemorySupported());
+        allocations.setThreadAllocatedMemoryEnabled(true);
+
+        final Method[] methods = allHookMethods.toArray(Method[]::new);
+        for (int i = 0; i < 500; i++) {
+            for (final Method method : methods) {
+                final var meta = CubismHookDispatchCatalog.metadata(method);
+                catalogAllocationSink = meta.diagnosticName();
+                catalogAllocationSink = CubismHookDispatchCatalog.isSynchronousVoidHook(method);
+                catalogAllocationSink = CubismHookDispatchCatalog.diagnosticName(method);
+            }
+        }
+
+        final long threadId = Thread.currentThread().getId();
+        final long before = allocations.getThreadAllocatedBytes(threadId);
+        for (int i = 0; i < 200; i++) {
+            for (final Method method : methods) {
+                final var meta = CubismHookDispatchCatalog.metadata(method);
+                catalogAllocationSink = meta.diagnosticName();
+                catalogAllocationSink = CubismHookDispatchCatalog.isSynchronousVoidHook(method);
+                catalogAllocationSink = CubismHookDispatchCatalog.diagnosticName(method);
+            }
+        }
+        final long bytes = allocations.getThreadAllocatedBytes(threadId) - before;
+        assertNotNull(catalogAllocationSink);
+        assertEquals(0L, bytes, "Pre-cached CubismHookDispatchCatalog lookups must allocate zero bytes after warmup");
+    }
+
     @Test
     void invokeHookCallbackRoutesAllSeventyTwoHooksAccordingToCatalogAndTelemetryPolicy() throws Exception {
         final RuntimeScheduler scheduler = RuntimeTestKit.scheduler();

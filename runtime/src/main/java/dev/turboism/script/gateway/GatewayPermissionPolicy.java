@@ -1,6 +1,7 @@
 package dev.turboism.script.gateway;
 
 import dev.turboism.core.event.EventSubscriptionPermissionCatalog;
+import dev.turboism.core.reflect.ReflectCaches;
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.permissions.BoundaryNarrowingPolicy;
 import dev.turboism.permissions.CubismFacadeNarrowable;
@@ -317,12 +318,8 @@ final class GatewayPermissionPolicy {
     private static final Map<String, PermissionDecision> UI_HOST_DECISIONS = buildUiHostDecisions();
     private static final Map<Class<?>, ServiceGateBinding> SERVICE_GATE_BINDINGS_BY_API = buildServiceGateBindings();
 
-    private static final ClassValue<ClassPermissionMetadata> CLASS_METADATA = new ClassValue<>() {
-        @Override
-        protected ClassPermissionMetadata computeValue(final Class<?> concreteClass) {
-            return computeClassMetadata(concreteClass);
-        }
-    };
+    private static final ReflectCaches.PerClassCache<ClassPermissionMetadata> CLASS_METADATA =
+            ReflectCaches.perClass(GatewayPermissionPolicy::computeClassMetadata);
 
     private GatewayPermissionPolicy() {}
 
@@ -1458,6 +1455,22 @@ final class GatewayPermissionPolicy {
 
     static EventBus narrowEventBus(final EventBus delegate, final PermissionChecker narrowedChecker) {
         return new NarrowedEventBus(delegate, narrowedChecker);
+    }
+
+    static EventBus unwrapNarrowedEventBus(final EventBus bus) {
+        return bus instanceof NarrowedEventBus narrowedBus ? narrowedBus.delegate : bus;
+    }
+
+    static EventBus mapNarrowedEventBusDelegate(
+            final EventBus bus, final java.util.function.UnaryOperator<EventBus> transform) {
+        Objects.requireNonNull(transform, "transform");
+        if (bus instanceof NarrowedEventBus narrowedBus) {
+            final EventBus updated = Objects.requireNonNull(transform.apply(narrowedBus.delegate), "transform result");
+            return updated == narrowedBus.delegate
+                    ? narrowedBus
+                    : new NarrowedEventBus(updated, narrowedBus.narrowedChecker);
+        }
+        return null;
     }
 
     private static CubismFacade narrowCubismFacadeCached(
