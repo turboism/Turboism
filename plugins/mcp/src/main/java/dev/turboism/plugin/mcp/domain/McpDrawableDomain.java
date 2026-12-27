@@ -32,6 +32,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.NoSuchElementException;
 import java.util.Objects;
+import java.util.Optional;
+import java.util.OptionalInt;
 import java.util.Set;
 
 /**
@@ -39,6 +41,7 @@ import java.util.Set;
  * {@link Drawables#find(ArtMeshId)}, {@link Drawables#select(List)},
  * {@link Drawables#create(String, Part, int, ArtMeshGeometry)},
  * {@link Drawables#createWithSourceGeometry(String, Part, int, ArtMeshGeometry, List)},
+ * {@link Drawables#createHitTest(Drawables.HitTestArtMeshRequest)},
  * and {@link Drawables#remove(Drawable)} with history CAS and explicit delete confirmation.
  */
 public final class McpDrawableDomain {
@@ -54,6 +57,7 @@ public final class McpDrawableDomain {
     private static final String OP_FIND = "find";
     private static final String OP_CREATE = "create";
     private static final String OP_CREATE_WITH_SOURCE_GEOMETRY = "create_with_source_geometry";
+    private static final String OP_CREATE_HIT_TEST = "create_hit_test";
     private static final String OP_REMOVE = "remove";
 
     private static final List<String> SUPPORTED_VERSIONS =
@@ -193,12 +197,13 @@ public final class McpDrawableDomain {
                     switch (operation) {
                         case OP_CREATE -> executeCreate(arguments, model);
                         case OP_CREATE_WITH_SOURCE_GEOMETRY -> executeCreateWithSourceGeometry(arguments, model);
+                        case OP_CREATE_HIT_TEST -> executeCreateHitTest(arguments, model);
                         case OP_REMOVE -> executeRemove(arguments, model);
                         default ->
                             throw new DrawableDomainException(
                                     "INVALID_ARGUMENT",
                                     "operation must be one of: " + OP_CREATE + ", " + OP_CREATE_WITH_SOURCE_GEOMETRY
-                                            + ", " + OP_REMOVE);
+                                            + ", " + OP_CREATE_HIT_TEST + ", " + OP_REMOVE);
                     };
             payload.put("postState", captureState().toMap());
             return successEnvelope(payload);
@@ -255,6 +260,51 @@ public final class McpDrawableDomain {
         out.put("name", safeName(created, name));
         out.put("vertexCount", sourceGeometry.positions().size());
         out.put("triangleCount", sourceGeometry.triangleIndices().size() / 3);
+        return out;
+    }
+
+    private Map<String, Object> executeCreateHitTest(final Map<String, Object> arguments, final CubismModel model) {
+        only(
+                arguments,
+                "expectedState",
+                "operation",
+                "name",
+                "id",
+                "parentPartId",
+                "index",
+                "bounds",
+                "drawOrder",
+                "opacity");
+        final String name = requireNonBlank(arguments, "name", MAX_NAME_LENGTH);
+        final Optional<ArtMeshId> customId =
+                optionalNonBlank(arguments, "id", MAX_ID_LENGTH).map(ArtMeshId::new);
+        final Optional<PartId> parentPartId =
+                optionalNonBlank(arguments, "parentPartId", MAX_ID_LENGTH).map(PartId::new);
+        final int index = optionalIndex(arguments);
+        if (index < Drawables.HitTestArtMeshRequest.APPEND_INDEX) {
+            throw new DrawableDomainException("INVALID_ARGUMENT", "index must be >= -1");
+        }
+        final Optional<Drawables.HitTestBounds> bounds = optionalBounds(arguments.get("bounds"));
+        final OptionalInt drawOrder = optionalDrawOrder(arguments);
+        final Optional<Float> opacity = optionalOpacity(arguments);
+
+        final Drawables.HitTestArtMeshRequest request;
+        try {
+            request = new Drawables.HitTestArtMeshRequest(
+                    name, customId, parentPartId, index, bounds, drawOrder, opacity);
+        } catch (IllegalArgumentException invalid) {
+            throw new DrawableDomainException("INVALID_ARGUMENT", invalid.getMessage());
+        }
+
+        final Drawable created = model.drawables().createHitTest(request);
+        final Map<String, Object> out = new LinkedHashMap<>();
+        out.put("ok", true);
+        out.put("operation", OP_CREATE_HIT_TEST);
+        out.put("id", created.id().value());
+        out.put("name", safeName(created, name));
+        out.put("drawOrder", safeDrawOrder(created, request.effectiveDrawOrder()));
+        out.put("opacity", safeOpacity(created, request.effectiveOpacity()));
+        out.put("isHitTest", safeIsHitTest(created, true));
         return out;
     }
 
@@ -324,6 +374,58 @@ public final class McpDrawableDomain {
     private static int optionalIndex(final Map<String, Object> arguments) {
         if (!arguments.containsKey("index") || arguments.get("index") == null) return -1;
         return exactInt(arguments.get("index"), "index");
+    }
+
+    private static Optional<String> optionalNonBlank(
+            final Map<String, Object> values, final String key, final int maxLen) {
+        if (!values.containsKey(key) || values.get(key) == null) {
+            return Optional.empty();
+        }
+        return Optional.of(requireNonBlank(values, key, maxLen));
+    }
+
+    private static Optional<Drawables.HitTestBounds> optionalBounds(final Object raw) {
+        if (raw == null) {
+            return Optional.empty();
+        }
+        if (!(raw instanceof Map<?, ?> map)) {
+            throw new DrawableDomainException(
+                    "INVALID_ARGUMENT", "bounds must be an object with keys x, y, width, height");
+        }
+        if (!map.keySet().equals(Set.of("x", "y", "width", "height"))) {
+            throw new DrawableDomainException("INVALID_ARGUMENT", "bounds must have exact keys x, y, width, height");
+        }
+        final float x = finiteFloat(map.get("x"), "bounds.x");
+        final float y = finiteFloat(map.get("y"), "bounds.y");
+        final float width = finiteFloat(map.get("width"), "bounds.width");
+        final float height = finiteFloat(map.get("height"), "bounds.height");
+        if (width <= 0.0f || height <= 0.0f) {
+            throw new DrawableDomainException("INVALID_ARGUMENT", "bounds.width and bounds.height must be positive");
+        }
+        return Optional.of(new Drawables.HitTestBounds(x, y, width, height));
+    }
+
+    private static OptionalInt optionalDrawOrder(final Map<String, Object> arguments) {
+        if (!arguments.containsKey("drawOrder") || arguments.get("drawOrder") == null) {
+            return OptionalInt.empty();
+        }
+        final int order = exactInt(arguments.get("drawOrder"), "drawOrder");
+        if (order < Drawables.HitTestArtMeshRequest.MIN_DRAW_ORDER
+                || order > Drawables.HitTestArtMeshRequest.MAX_DRAW_ORDER) {
+            throw new DrawableDomainException("INVALID_ARGUMENT", "drawOrder must be in [0, 1000]");
+        }
+        return OptionalInt.of(order);
+    }
+
+    private static Optional<Float> optionalOpacity(final Map<String, Object> arguments) {
+        if (!arguments.containsKey("opacity") || arguments.get("opacity") == null) {
+            return Optional.empty();
+        }
+        final float alpha = finiteFloat(arguments.get("opacity"), "opacity");
+        if (alpha < 0.0f || alpha > 1.0f) {
+            throw new DrawableDomainException("INVALID_ARGUMENT", "opacity must be in [0, 1]");
+        }
+        return Optional.of(alpha);
     }
 
     private static List<ArtMeshId> parseArtMeshIds(final Object raw) {
@@ -460,9 +562,38 @@ public final class McpDrawableDomain {
         } catch (UnsupportedOperationException ignored) {
             // Optional on minimal hosts.
         }
+        try {
+            out.put("isHitTest", drawable.isHitTest());
+        } catch (UnsupportedOperationException ignored) {
+            // Optional on minimal hosts.
+        }
         out.put("vertexCount", drawable.vertexPositions().size() / 2);
         out.put("triangleCount", drawable.indices().size() / 3);
         return out;
+    }
+
+    private static int safeDrawOrder(final Drawable drawable, final int fallback) {
+        try {
+            return drawable.drawOrder();
+        } catch (UnsupportedOperationException ignored) {
+            return fallback;
+        }
+    }
+
+    private static float safeOpacity(final Drawable drawable, final float fallback) {
+        try {
+            return drawable.getOpacity();
+        } catch (UnsupportedOperationException ignored) {
+            return fallback;
+        }
+    }
+
+    private static boolean safeIsHitTest(final Drawable drawable, final boolean fallback) {
+        try {
+            return drawable.isHitTest();
+        } catch (UnsupportedOperationException ignored) {
+            return fallback;
+        }
     }
 
     private static String safeName(final Drawable drawable, final String fallback) {
@@ -567,7 +698,7 @@ public final class McpDrawableDomain {
         return McpVersionSupport.exact(
                 "cubism.editor-model.drawables.write",
                 SUPPORTED_VERSIONS,
-                List.of(OP_CREATE, OP_CREATE_WITH_SOURCE_GEOMETRY, OP_REMOVE).stream()
+                List.of(OP_CREATE, OP_CREATE_WITH_SOURCE_GEOMETRY, OP_CREATE_HIT_TEST, OP_REMOVE).stream()
                         .map(op -> McpVersionSupport.OperationSupport.available(
                                 op,
                                 McpOperationEffect.UNDOABLE_WRITE,
@@ -622,6 +753,16 @@ public final class McpDrawableDomain {
                 List.of("positions", "uvs", "triangleIndices"));
     }
 
+    private static Map<String, Object> boundsSchema() {
+        return object(
+                linked(
+                        entry("x", linked(entry("type", "number"))),
+                        entry("y", linked(entry("type", "number"))),
+                        entry("width", linked(entry("type", "number"), entry("exclusiveMinimum", 0))),
+                        entry("height", linked(entry("type", "number"), entry("exclusiveMinimum", 0)))),
+                List.of("x", "y", "width", "height"));
+    }
+
     private static Map<String, Object> drawableSummarySchema() {
         return object(
                 linked(
@@ -634,6 +775,7 @@ public final class McpDrawableDomain {
                         entry("blendMode", linked(entry("type", "string"))),
                         entry("parentPartId", idSchema()),
                         entry("parentDeformerId", idSchema()),
+                        entry("isHitTest", linked(entry("type", "boolean"))),
                         entry("vertexCount", linked(entry("type", "integer"), entry("minimum", 0))),
                         entry("triangleCount", linked(entry("type", "integer"), entry("minimum", 0)))),
                 List.of(
@@ -774,6 +916,23 @@ public final class McpDrawableDomain {
                                         entry("maxItems", MAX_VERTICES),
                                         entry("items", pointSchema())))),
                 List.of("expectedState", "operation", "name", "sourceGeometry", "defaultPositions"));
+        final Map<String, Object> createHitTestInput = object(
+                linked(
+                        entry("expectedState", McpExpectedState.schema()),
+                        entry("operation", constant(OP_CREATE_HIT_TEST)),
+                        entry("name", nameSchema()),
+                        entry("id", idSchema()),
+                        entry("parentPartId", idSchema()),
+                        entry("index", linked(entry("type", "integer"), entry("minimum", -1))),
+                        entry("bounds", boundsSchema()),
+                        entry(
+                                "drawOrder",
+                                linked(
+                                        entry("type", "integer"),
+                                        entry("minimum", Drawables.HitTestArtMeshRequest.MIN_DRAW_ORDER),
+                                        entry("maximum", Drawables.HitTestArtMeshRequest.MAX_DRAW_ORDER))),
+                        entry("opacity", linked(entry("type", "number"), entry("minimum", 0), entry("maximum", 1)))),
+                List.of("expectedState", "operation", "name"));
         final Map<String, Object> removeInput = object(
                 linked(
                         entry("expectedState", McpExpectedState.schema()),
@@ -792,6 +951,17 @@ public final class McpDrawableDomain {
                         entry("triangleCount", linked(entry("type", "integer"), entry("minimum", 0))),
                         entry("postState", McpExpectedState.schema())),
                 List.of("ok", "operation", "id", "name", "vertexCount", "triangleCount", "postState"));
+        final Map<String, Object> createHitTestOk = object(
+                linked(
+                        entry("ok", constant(true)),
+                        entry("operation", constant(OP_CREATE_HIT_TEST)),
+                        entry("id", idSchema()),
+                        entry("name", linked(entry("type", "string"))),
+                        entry("drawOrder", linked(entry("type", "integer"))),
+                        entry("opacity", linked(entry("type", "number"))),
+                        entry("isHitTest", linked(entry("type", "boolean"))),
+                        entry("postState", McpExpectedState.schema())),
+                List.of("ok", "operation", "id", "name", "drawOrder", "opacity", "isHitTest", "postState"));
         final Map<String, Object> removeOk = object(
                 linked(
                         entry("ok", constant(true)),
@@ -805,9 +975,9 @@ public final class McpDrawableDomain {
                 entry("title", "Create or remove a drawable"),
                 entry(
                         "description",
-                        "Creates a single ArtMesh drawable (create or create_with_source_geometry) or removes an "
-                                + "existing drawable (remove, requiring confirmDelete=true) under native Undo with "
-                                + "expectedState compare-and-set."),
+                        "Creates a single ArtMesh drawable (create, create_with_source_geometry, or create_hit_test) "
+                                + "or removes an existing drawable (remove, requiring confirmDelete=true) under native "
+                                + "Undo with expectedState compare-and-set."),
                 entry(
                         "inputSchema",
                         linked(
@@ -821,14 +991,17 @@ public final class McpDrawableDomain {
                                                         enumSchema(List.of(
                                                                 OP_CREATE,
                                                                 OP_CREATE_WITH_SOURCE_GEOMETRY,
+                                                                OP_CREATE_HIT_TEST,
                                                                 OP_REMOVE))))),
                                 entry("required", List.of("expectedState", "operation")),
-                                entry("oneOf", List.of(createInput, createWithSourceInput, removeInput)))),
+                                entry(
+                                        "oneOf",
+                                        List.of(createInput, createWithSourceInput, createHitTestInput, removeInput)))),
                 entry(
                         "outputSchema",
                         linked(
                                 entry("$schema", "https://json-schema.org/draft/2020-12/schema"),
-                                entry("oneOf", List.of(createOk, removeOk, failureOutputSchema())))),
+                                entry("oneOf", List.of(createOk, createHitTestOk, removeOk, failureOutputSchema())))),
                 entry(
                         "annotations",
                         linked(

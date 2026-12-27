@@ -8,6 +8,7 @@ import dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringTransaction
 import dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringWriter;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import dev.turboism.mapping.verification.selector.EditorHistoryReadSelectorContract;
+import dev.turboism.mapping.verification.selector.EditorObjectReadSelectorContract;
 import dev.turboism.mapping.verification.selector.EditorParameterStructureSelectorContract;
 import dev.turboism.mapping.verification.selector.EditorPartNameSelectorContract;
 import dev.turboism.sdk.cubism.clipmask.ClipMaskReplacement;
@@ -496,6 +497,39 @@ final class EditorObjectReadAccess {
         @Override
         public boolean doubleSided() {
             return !culling();
+        }
+
+        @Override
+        public boolean isHitTest() {
+            final Object meshSource = current().source();
+            if (!resolver.authorizesFeature(
+                    EditorObjectReadSelectorContract.ADAPTER_SLICE_ID,
+                    EditorObjectReadSelectorContract.CAPABILITY_ID,
+                    EditorObjectReadSelectorContract.HIT_TEST_READ_ALIASES)) {
+                throw unavailable("ArtMesh hit-test state is unavailable without exact verified host evidence.");
+            }
+            final Object extension =
+                    resolver.invoke("cubism.editor-model.art-mesh-source.texture-input-extension", meshSource);
+            if (extension == null
+                    || !resolver.isInstance("cubism.editor-model.texture-input-extension.class", extension)) {
+                return false;
+            }
+            final Object currentInput =
+                    resolver.invoke("cubism.editor-model.texture-input-extension.current-input", extension);
+            if (currentInput == null
+                    || !resolver.isInstance("cubism.editor-model.texture-input-model-image.class", currentInput)) {
+                return false;
+            }
+            final Object inputGuid =
+                    resolver.invoke("cubism.editor-model.texture-input-model-image.model-image-guid", currentInput);
+            if (inputGuid == null) {
+                return false;
+            }
+            final Object emptyGuid = resolver.invokeStatic("cubism.editor-model.model-image-guid.empty");
+            if (emptyGuid == null) {
+                return false;
+            }
+            return core.guidValue(emptyGuid).equals(core.guidValue(inputGuid));
         }
 
         @Override
@@ -1307,6 +1341,22 @@ final class EditorObjectReadAccess {
                             return (Drawable) new EditorDrawable(identity, source, model, ref);
                         })
                         .toList();
+            });
+        }
+
+        @Override
+        public Drawable createHitTest(final Drawables.HitTestArtMeshRequest request) {
+            final Drawables.HitTestArtMeshRequest checked = Objects.requireNonNull(request, "request");
+            requireHierarchyEditAccess();
+            return EditorHostThread.dispatch("Create Hit-Test ArtMesh", () -> {
+                final EditorObjectHierarchyEditAccess.CreatedSource created =
+                        hierarchyEditAccess.createHitTestArtMeshSource(identity, source, model, checked);
+                return core.artMeshes(identity, source, model).stream()
+                        .filter(ref -> ref.source() == created.source())
+                        .findFirst()
+                        .map(ref -> (Drawable) new EditorDrawable(identity, source, model, ref))
+                        .orElseThrow(() ->
+                                unavailable("Created Hit-Test ArtMesh is absent after the Editor instance update."));
             });
         }
 

@@ -177,6 +177,163 @@ final class McpDrawableDomainTest {
         assertFalse(harness.drawables.containsKey("ArtMesh1"));
     }
 
+    @Test
+    void createHitTestSupportsDefaultsCustomOptionsValidationAndIsHitTestProjection() {
+        final DrawableHarness harness = new DrawableHarness();
+        final McpDrawableDomain domain = new McpDrawableDomain(harness.facade(), harness.execution());
+        final McpToolCatalog tools = domain.tools();
+
+        // 1. Default request (only name).
+        final Map<String, Object> defaultCreated = object(tools.call(
+                        McpDrawableDomain.WRITE,
+                        Map.of(
+                                "operation",
+                                "create_hit_test",
+                                "expectedState",
+                                harness.expectedState(),
+                                "name",
+                                "Head Hit Area"))
+                .get("structuredContent"));
+        assertEquals(Boolean.TRUE, defaultCreated.get("ok"), defaultCreated.toString());
+        assertEquals("create_hit_test", defaultCreated.get("operation"));
+        assertEquals("ArtMesh1", defaultCreated.get("id"));
+        assertEquals("Head Hit Area", defaultCreated.get("name"));
+        assertEquals(1000, defaultCreated.get("drawOrder"));
+        assertEquals(1.0, ((Number) defaultCreated.get("opacity")).doubleValue(), 1e-6);
+        assertEquals(Boolean.TRUE, defaultCreated.get("isHitTest"));
+        assertTrue(defaultCreated.containsKey("postState"));
+        assertEquals("Head Hit Area", harness.lastHitTestRequest.name());
+        assertEquals(Optional.empty(), harness.lastHitTestRequest.id());
+        assertEquals(Optional.empty(), harness.lastHitTestRequest.parentPartId());
+        assertEquals(-1, harness.lastHitTestRequest.index());
+        assertEquals(Optional.empty(), harness.lastHitTestRequest.bounds());
+
+        // 2. Full custom request.
+        final Map<String, Object> customArgs = new LinkedHashMap<>();
+        customArgs.put("operation", "create_hit_test");
+        customArgs.put("expectedState", harness.expectedState());
+        customArgs.put("name", "Body Hit Area");
+        customArgs.put("id", "HitAreaBody");
+        customArgs.put("parentPartId", "PartRoot");
+        customArgs.put("index", 0);
+        customArgs.put("bounds", Map.of("x", 10.0, "y", 20.0, "width", 200.0, "height", 300.0));
+        customArgs.put("drawOrder", 750);
+        customArgs.put("opacity", 0.5);
+        final Map<String, Object> customCreated =
+                object(tools.call(McpDrawableDomain.WRITE, customArgs).get("structuredContent"));
+        assertEquals(Boolean.TRUE, customCreated.get("ok"), customCreated.toString());
+        assertEquals("HitAreaBody", customCreated.get("id"));
+        assertEquals("Body Hit Area", customCreated.get("name"));
+        assertEquals(750, customCreated.get("drawOrder"));
+        assertEquals(0.5, ((Number) customCreated.get("opacity")).doubleValue(), 1e-6);
+        assertEquals(Boolean.TRUE, customCreated.get("isHitTest"));
+        assertEquals(Optional.of(new ArtMeshId("HitAreaBody")), harness.lastHitTestRequest.id());
+        assertEquals(
+                Optional.of(new dev.turboism.sdk.cubism.model.PartId("PartRoot")),
+                harness.lastHitTestRequest.parentPartId());
+        assertEquals(0, harness.lastHitTestRequest.index());
+        assertEquals(
+                Optional.of(new Drawables.HitTestBounds(10.0f, 20.0f, 200.0f, 300.0f)),
+                harness.lastHitTestRequest.bounds());
+
+        // 3. Read projection includes isHitTest (false for regular, true for hit-test).
+        final Map<String, Object> regularRead =
+                object(tools.call(McpDrawableDomain.READ, Map.of("operation", "find", "id", "ArtMesh0"))
+                        .get("structuredContent"));
+        assertEquals(Boolean.FALSE, object(regularRead.get("drawable")).get("isHitTest"));
+        final Map<String, Object> hitTestRead =
+                object(tools.call(McpDrawableDomain.READ, Map.of("operation", "find", "id", "HitAreaBody"))
+                        .get("structuredContent"));
+        assertEquals(Boolean.TRUE, object(hitTestRead.get("drawable")).get("isHitTest"));
+
+        // 4. Validation errors: blank name returns INVALID_ARGUMENT; numeric schema violations throw SchemaMismatch.
+        final Map<String, Object> blankName = object(tools.call(
+                        McpDrawableDomain.WRITE,
+                        Map.of(
+                                "operation", "create_hit_test",
+                                "expectedState", harness.expectedState(),
+                                "name", "   "))
+                .get("structuredContent"));
+        assertEquals(Boolean.FALSE, blankName.get("ok"));
+        assertEquals("INVALID_ARGUMENT", blankName.get("code"));
+
+        org.junit.jupiter.api.Assertions.assertThrows(
+                McpToolCatalog.SchemaMismatch.class,
+                () -> tools.call(
+                        McpDrawableDomain.WRITE,
+                        Map.of(
+                                "operation",
+                                "create_hit_test",
+                                "expectedState",
+                                harness.expectedState(),
+                                "name",
+                                "Bad Bounds",
+                                "bounds",
+                                Map.of("x", 0.0, "y", 0.0, "width", 0.0, "height", 10.0))));
+
+        org.junit.jupiter.api.Assertions.assertThrows(
+                McpToolCatalog.SchemaMismatch.class,
+                () -> tools.call(
+                        McpDrawableDomain.WRITE,
+                        Map.of(
+                                "operation",
+                                "create_hit_test",
+                                "expectedState",
+                                harness.expectedState(),
+                                "name",
+                                "Bad Order",
+                                "drawOrder",
+                                1001)));
+
+        org.junit.jupiter.api.Assertions.assertThrows(
+                McpToolCatalog.SchemaMismatch.class,
+                () -> tools.call(
+                        McpDrawableDomain.WRITE,
+                        Map.of(
+                                "operation",
+                                "create_hit_test",
+                                "expectedState",
+                                harness.expectedState(),
+                                "name",
+                                "Bad Opacity",
+                                "opacity",
+                                1.5)));
+
+        // 5. Stale expectedState is rejected with STALE_STATE.
+        final Map<String, Object> stale = object(tools.call(
+                        McpDrawableDomain.WRITE,
+                        Map.of(
+                                "operation",
+                                "create_hit_test",
+                                "expectedState",
+                                Map.of(
+                                        "documentId",
+                                        "doc-1",
+                                        "modelId",
+                                        "model-1",
+                                        "historyGeneration",
+                                        1,
+                                        "historyRevision",
+                                        99),
+                                "name",
+                                "Stale"))
+                .get("structuredContent"));
+        assertEquals(Boolean.FALSE, stale.get("ok"));
+        assertEquals("STALE_STATE", stale.get("code"));
+
+        // 6. Missing parentPartId surfaces as UNKNOWN_TARGET.
+        final Map<String, Object> missingParent = object(tools.call(
+                        McpDrawableDomain.WRITE,
+                        Map.of(
+                                "operation", "create_hit_test",
+                                "expectedState", harness.expectedState(),
+                                "name", "Orphan",
+                                "parentPartId", "MissingPart"))
+                .get("structuredContent"));
+        assertEquals(Boolean.FALSE, missingParent.get("ok"));
+        assertEquals("UNKNOWN_TARGET", missingParent.get("code"));
+    }
+
     @SuppressWarnings("unchecked")
     private static Map<String, Object> object(final Object value) {
         return (Map<String, Object>) value;
@@ -186,9 +343,10 @@ final class McpDrawableDomainTest {
         final Map<String, Drawable> drawables = new LinkedHashMap<>();
         List<ArtMeshId> selectedIds = List.of();
         int nextId = 1;
+        Drawables.HitTestArtMeshRequest lastHitTestRequest;
 
         DrawableHarness() {
-            drawables.put("ArtMesh0", drawableStub("ArtMesh0", "InitialMesh"));
+            drawables.put("ArtMesh0", drawableStub("ArtMesh0", "InitialMesh", 500, 1.0f, false));
         }
 
         McpExecutionBridge execution() {
@@ -222,7 +380,7 @@ final class McpDrawableDomainTest {
                 public Drawable create(
                         final String name, final Part parent, final int index, final ArtMeshGeometry geometry) {
                     final String id = "ArtMesh" + nextId++;
-                    final Drawable created = drawableStub(id, name);
+                    final Drawable created = drawableStub(id, name, 500, 1.0f, false);
                     drawables.put(id, created);
                     return created;
                 }
@@ -235,7 +393,22 @@ final class McpDrawableDomainTest {
                         final ArtMeshGeometry sourceGeometry,
                         final List<Point2> defaultPositions) {
                     final String id = "ArtMesh" + nextId++;
-                    final Drawable created = drawableStub(id, name);
+                    final Drawable created = drawableStub(id, name, 500, 1.0f, false);
+                    drawables.put(id, created);
+                    return created;
+                }
+
+                @Override
+                public Drawable createHitTest(final HitTestArtMeshRequest request) {
+                    lastHitTestRequest = request;
+                    if (request.parentPartId().isPresent()
+                            && "MissingPart"
+                                    .equals(request.parentPartId().orElseThrow().value())) {
+                        throw new NoSuchElementException("Hit-test ArtMesh parent Part is absent: MissingPart");
+                    }
+                    final String id = request.id().map(ArtMeshId::value).orElseGet(() -> "ArtMesh" + nextId++);
+                    final Drawable created = drawableStub(
+                            id, request.name(), request.effectiveDrawOrder(), request.effectiveOpacity(), true);
                     drawables.put(id, created);
                     return created;
                 }
@@ -282,7 +455,8 @@ final class McpDrawableDomainTest {
                     });
         }
 
-        private static Drawable drawableStub(final String id, final String name) {
+        private static Drawable drawableStub(
+                final String id, final String name, final int drawOrder, final float opacity, final boolean hitTest) {
             return (Drawable) Proxy.newProxyInstance(
                     Drawable.class.getClassLoader(),
                     new Class<?>[] {Drawable.class},
@@ -290,9 +464,10 @@ final class McpDrawableDomainTest {
                         case "id" -> new ArtMeshId(id);
                         case "name" -> name;
                         case "textureIndex" -> 0;
-                        case "drawOrder" -> 500;
+                        case "drawOrder" -> drawOrder;
                         case "renderOrder" -> 1;
-                        case "getOpacity" -> 1.0f;
+                        case "getOpacity" -> opacity;
+                        case "isHitTest" -> hitTest;
                         case "blendMode" -> dev.turboism.sdk.cubism.model.BlendMode.NORMAL;
                         case "parentPartId" -> Optional.empty();
                         case "parentDeformerId" -> Optional.empty();

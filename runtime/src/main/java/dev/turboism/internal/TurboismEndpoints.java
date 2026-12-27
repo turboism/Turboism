@@ -38,6 +38,12 @@ public final class TurboismEndpoints {
     public static final String SPONSOR_PAGE_URL = SITE_ORIGIN + "/sponsor";
     public static final String PLUGIN_MARKET_URL = SITE_ORIGIN + "/plugins";
     public static final String PLUGIN_MARKET_ITEM_PREFIX = PLUGIN_MARKET_URL + "/";
+    /** Links to the plugin development guide. */
+    public static final String PLUGIN_DEV_DOCS_URL = DOCS_ORIGIN + "/build-a-plugin/overview";
+    /** Points to the official Discord community invite. */
+    public static final String DISCORD_INVITE_URL = "https://discord.gg/bect4anknH";
+    /** Provides the official QQ support group number. */
+    public static final String QQ_GROUP_NUMBER = "726739398";
 
     private TurboismEndpoints() {}
 }

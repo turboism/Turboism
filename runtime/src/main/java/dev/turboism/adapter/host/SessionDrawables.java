@@ -99,6 +99,14 @@ final class SessionDrawables implements Drawables {
     }
 
     @Override
+    public Drawable createHitTest(final HitTestArtMeshRequest request) {
+        final HitTestArtMeshRequest checked = Objects.requireNonNull(request, "request");
+        return host.guarded(
+                generation,
+                () -> new SessionDrawable(host, generation, modelGeneration, modelId, delegate.createHitTest(checked)));
+    }
+
+    @Override
     public ArtMeshSourceTriangulation previewSourceTriangulation(final ArtMeshGeometry geometry) {
         return host.guarded(
                 generation, () -> delegate.previewSourceTriangulation(Objects.requireNonNull(geometry, "geometry")));
@@ -160,6 +168,11 @@ final class SessionDrawable implements Drawable {
     @Override
     public boolean doubleSided() {
         return host.guarded(generation, delegate::doubleSided);
+    }
+
+    @Override
+    public boolean isHitTest() {
+        return host.guarded(generation, delegate::isHitTest);
     }
 
     @Override

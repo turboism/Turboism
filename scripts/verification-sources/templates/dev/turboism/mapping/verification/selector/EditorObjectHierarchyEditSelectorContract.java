@@ -248,6 +248,64 @@ public final class EditorObjectHierarchyEditSelectorContract {
                     "cubism.editor-model.part-handler.add-part-child",
                     "cubism.editor-model.undo.execute-undo"));
 
+    /**
+     * Exact aliases required for headless Hit-Test ArtMesh creation with lazy
+     * {@code CModelImageGuid.EMPTY_MODEL_IMAGE} initialization inside a single native
+     * {@code GroupUndo} transaction.
+     */
+    public static final Set<String> HIT_TEST_ART_MESH_CREATE_REQUIRED_ALIASES = unionAll(
+            ART_MESH_PART_CREATE_5302_REQUIRED_ALIASES,
+            Set.of(
+                    "cubism.editor-model.model-source.canvas",
+                    "cubism.editor-model.image-canvas.width",
+                    "cubism.editor-model.image-canvas.height",
+                    "cubism.editor-model.drawable-form.set-draw-order",
+                    "cubism.editor-model.drawable-form.set-opacity",
+                    "cubism.editor-model.model-source.texture-manager",
+                    "cubism.editor-model.texture-manager.model-image-groups",
+                    "cubism.editor-model.texture-manager.all-model-images",
+                    "cubism.editor-model.model-image-group.class",
+                    "cubism.editor-model.model-image-group.create",
+                    "cubism.editor-model.model-image-group.group-name",
+                    "cubism.editor-model.model-image-group.model-images",
+                    "cubism.editor-model.model-image-guid.empty",
+                    "cubism.editor-model.guid.value",
+                    "cubism.editor-model.model-image.class",
+                    "cubism.editor-model.model-image.create",
+                    "cubism.editor-model.model-image.guid",
+                    "cubism.editor-model.model-image.input-filter",
+                    "cubism.editor-model.model-image-filter-env.companion",
+                    "cubism.editor-model.model-image-filter-env.output-image",
+                    "cubism.editor-model.model-image-filter-env.output-transform",
+                    "cubism.editor-model.filter-value.create",
+                    "cubism.editor-model.filter-value.id",
+                    "cubism.editor-model.empty-filter.create",
+                    "cubism.editor-model.filter-set.add-filter",
+                    "cubism.editor-model.filter-instance.set-input",
+                    "cubism.editor-model.const-value-connector.create",
+                    "cubism.editor-model.caffine.create",
+                    "cubism.editor-model.filter-set.connect-env-output",
+                    "cubism.editor-model.filter-set.verify",
+                    "cubism.editor-model.verify-collector.create",
+                    "cubism.editor-model.image-resource.create",
+                    "cubism.editor-model.image-color-type.int-argb",
+                    "cubism.editor-model.image-resource.image",
+                    "cubism.editor-model.undo-add-remove-model-image-group.create",
+                    "cubism.editor-model.undo-add-remove-model-image.create",
+                    "cubism.texture-atlas.undo.force-redo",
+                    "cubism.editor-model.texture-input-extension.class",
+                    "cubism.editor-model.texture-input-extension.create",
+                    "cubism.editor-model.texture-input-extension.add-input",
+                    "cubism.editor-model.texture-input-extension.set-current-input",
+                    "cubism.editor-model.texture-input-model-image.create",
+                    "cubism.editor-model.texture-input-model-image.cached-image",
+                    "cubism.editor-model.cached-image-param.companion",
+                    "cubism.editor-model.cached-image-param.default",
+                    "cubism.editor-model.cached-image.texture",
+                    "cubism.editor-model.art-mesh-source.set-texture",
+                    "cubism.editor-model.art-mesh-source.set-texture-state",
+                    "cubism.editor-model.texture-state.model-image"));
+
     @SafeVarargs
     private static Set<String> unionAll(final Set<String>... sets) {
         final HashSet<String> values = new HashSet<>();

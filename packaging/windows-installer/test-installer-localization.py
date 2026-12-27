@@ -31,6 +31,18 @@ if len(plugin_page_keys) != 4 or any(
 ):
     raise SystemExit("plugin selection page localization keys are not in parity")
 
+cubism_selection_keys = {}
+for key, language in re.findall(
+    r"^LangString (Cubism(?:Selection|SelectAll)\w+) \$\{LANG_(\w+)\}", nsis, re.M
+):
+    if language in cubism_selection_keys.setdefault(key, set()):
+        raise SystemExit(f"duplicate Cubism selection localization: {key} {language}")
+    cubism_selection_keys[key].add(language)
+if len(cubism_selection_keys) != 2 or any(
+    languages != expected_languages for languages in cubism_selection_keys.values()
+):
+    raise SystemExit("Cubism selection localization keys are not in parity")
+
 LANGPACK = ROOT / "packaging/java-installer/CustomLangPack.xml"
 variants = [
     LANGPACK,

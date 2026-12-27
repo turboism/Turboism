@@ -53,7 +53,9 @@ public final class WrapFlowLayout extends FlowLayout {
                     continue;
                 }
                 final Dimension memberSize = preferred ? member.getPreferredSize() : member.getMinimumSize();
-                if (rowWidth > 0 && rowWidth + hgap + memberSize.width > maxWidth) {
+                // Match FlowLayout.layoutContainer's exact line-break predicate so preferred height
+                // never reserves a phantom blank row when all controls fit on one line.
+                if (rowWidth > 0 && rowWidth + memberSize.width > maxWidth) {
                     appendRow(size, rowWidth, rowHeight);
                     rowWidth = 0;
                     rowHeight = 0;
@@ -78,24 +80,22 @@ public final class WrapFlowLayout extends FlowLayout {
     }
 
     private static int resolveTargetWidth(final Container target) {
-        final Container parent = target.getParent();
-        if (parent != null) {
-            final int parentWidth = parent.getWidth();
-            if (parentWidth > 0) {
-                final Insets parentInsets = parent.getInsets();
-                final int availableWidth = parentWidth - parentInsets.left - parentInsets.right;
+        int horizontalInsets = 0;
+        Container current = target.getParent();
+        while (current != null) {
+            final Insets insets = current.getInsets();
+            horizontalInsets += insets.left + insets.right;
+            final int currentWidth = current.getSize().width;
+            if (currentWidth > 0) {
+                final int availableWidth = currentWidth - horizontalInsets;
                 if (availableWidth > 0) {
                     return availableWidth;
                 }
             }
-        }
-        int width = target.getSize().width;
-        Container current = target;
-        while (width == 0 && current.getParent() != null) {
             current = current.getParent();
-            width = current.getSize().width;
         }
-        return width == 0 ? Integer.MAX_VALUE : width;
+        final int ownWidth = target.getSize().width;
+        return ownWidth > 0 ? ownWidth : Integer.MAX_VALUE;
     }
 
     private void appendRow(final Dimension size, final int rowWidth, final int rowHeight) {

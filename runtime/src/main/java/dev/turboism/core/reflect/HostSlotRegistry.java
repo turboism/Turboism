@@ -1,5 +1,6 @@
 package dev.turboism.core.reflect;
 
+import dev.turboism.runtime.log.RuntimeDiagnostics;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
@@ -12,7 +13,6 @@ import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Function;
-import java.util.logging.Logger;
 
 /**
  * Unified lifecycle registry for host callback slots published into {@link System#getProperties()}.
@@ -34,7 +34,7 @@ public final class HostSlotRegistry {
      */
     public static final String SLOT_CELL_RESOLVER_PROPERTY = "turboism.host-slot.cell-resolver";
 
-    private static final Logger LOGGER = Logger.getLogger(HostSlotRegistry.class.getName());
+    private static final String DIAGNOSTIC_COMPONENT = "host-slot";
     private static final int MAX_RECORDED_CONFLICTS = 64;
 
     private static final ConcurrentHashMap<String, Object> ACTIVE_PUBLISHED = new ConcurrentHashMap<>();
@@ -593,7 +593,8 @@ public final class HostSlotRegistry {
         if (CONFLICTS.size() < MAX_RECORDED_CONFLICTS) {
             CONFLICTS.add(new SlotConflict(key, previousValue, newValue));
         }
-        LOGGER.warning("Duplicate host slot key published while previous lease active: " + key);
+        RuntimeDiagnostics.warn(
+                DIAGNOSTIC_COMPONENT, "Duplicate host slot key published while previous lease active: " + key);
     }
 
     private static void validateKey(final String key) {

@@ -16,6 +16,19 @@ public final class EditorObjectReadSelectorContract {
     public static final String TEXTURE_PIXELS_CAPABILITY_ID = "cubism.editor-model.texture-pixels.read";
 
     /**
+     * Exact aliases required to determine whether an ArtMesh is bound to
+     * {@code CModelImageGuid.EMPTY_MODEL_IMAGE} (a Hit-Test ArtMesh).
+     */
+    public static final Set<String> HIT_TEST_READ_ALIASES = Set.of(
+            "cubism.editor-model.art-mesh-source.texture-input-extension",
+            "cubism.editor-model.texture-input-extension.class",
+            "cubism.editor-model.texture-input-extension.current-input",
+            "cubism.editor-model.texture-input-model-image.class",
+            "cubism.editor-model.texture-input-model-image.model-image-guid",
+            "cubism.editor-model.model-image-guid.empty",
+            "cubism.editor-model.guid.value");
+
+    /**
      * ArtMesh texture-pixel read chain: the drawable's current texture input (the model image
      * when the project has no atlas, the atlas tile otherwise) to its cached image and ARGB
      * raster. Mesh uvs are normalized over that cached-image canvas.

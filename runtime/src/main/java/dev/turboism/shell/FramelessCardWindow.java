@@ -5,10 +5,20 @@ import dev.turboism.internal.TurboismEndpoints;
 import dev.turboism.sdk.i18n.PluginLocalization;
 import dev.turboism.sdk.ui.window.TurboismCardPageView;
 import dev.turboism.sdk.ui.window.TurboismCardWindow;
+import java.awt.BorderLayout;
+import java.awt.Component;
+import java.io.IOException;
 import java.util.List;
 import java.util.Objects;
 import java.util.function.Consumer;
 import java.util.function.Function;
+import javax.swing.JEditorPane;
+import javax.swing.JScrollPane;
+import javax.swing.text.BadLocationException;
+import javax.swing.text.Element;
+import javax.swing.text.StyleConstants;
+import javax.swing.text.html.HTML;
+import javax.swing.text.html.HTMLDocument;
 
 /**
  * Core shell wrapper over {@link TurboismCardWindow} that adds host link-failure alerts and author-support links.
@@ -20,6 +30,12 @@ final class FramelessCardWindow {
 
     private static final String AUTHOR_SUPPORT_TITLE_KEY = "card.author-support.title";
     private static final String AUTHOR_SUPPORT_BODY_KEY = "card.author-support.body";
+    private static final String COMMUNITY_TITLE_KEY = "card.community.title";
+    private static final String COMMUNITY_BODY_KEY = "card.community.body";
+    private static final String COMMUNITY_LINK_SEPARATOR = " / ";
+    private static final String COMMUNITY_CODE_FORMAT = "<code>%s</code>";
+    private static final String COMMUNITY_SECTION_FORMAT =
+            "<h2>%s</h2><p class=\"body\">%s</p><p class=\"body\"><a href=\"%s\">%s</a>%s%s</p>";
     private static final String NAV_PREVIOUS_KEY = "guide.nav.previous";
     private static final String NAV_NEXT_KEY = "guide.nav.next";
     private static final String NAV_FINISH_KEY = "guide.nav.finish";
@@ -35,6 +51,47 @@ final class FramelessCardWindow {
                 i18n.text(AUTHOR_SUPPORT_BODY_KEY),
                 new TurboismCardPageView.Link(
                         i18n.text(InfoWindows.ABOUT_SPONSOR_LABEL_KEY), TurboismEndpoints.SPONSOR_PAGE_URL));
+    }
+
+    /** Appends the community closing subsection to a card page without changing the public SDK surface. */
+    static TurboismCardPageView appendCommunitySection(final TurboismCardPageView page, final PluginLocalization i18n) {
+        Objects.requireNonNull(page, "page");
+        Objects.requireNonNull(i18n, "i18n");
+        if (page.getLayout() instanceof BorderLayout layout) {
+            final Component center = layout.getLayoutComponent(BorderLayout.CENTER);
+            if (center instanceof JScrollPane scroll
+                    && scroll.getViewport().getView() instanceof JEditorPane editor
+                    && editor.getDocument() instanceof HTMLDocument doc) {
+                final Element body =
+                        doc.getElement(doc.getDefaultRootElement(), StyleConstants.NameAttribute, HTML.Tag.BODY);
+                if (body != null) {
+                    try {
+                        doc.insertBeforeEnd(body, communitySectionHtml(i18n));
+                        editor.setCaretPosition(0);
+                    } catch (BadLocationException | IOException ignored) {
+                        // Preserves the base page if Swing rejects document mutation.
+                    }
+                }
+            }
+        }
+        return page;
+    }
+
+    static String communitySectionHtml(final PluginLocalization i18n) {
+        final String title = ShellHtml.escape(i18n.text(COMMUNITY_TITLE_KEY));
+        final String body = ShellHtml.escape(i18n.text(COMMUNITY_BODY_KEY));
+        final String discordLabel = ShellHtml.escape(i18n.text(InfoWindows.ABOUT_DISCORD_LABEL_KEY));
+        final String qqNumber = ShellHtml.escape(TurboismEndpoints.QQ_GROUP_NUMBER);
+        final String qqText = ShellHtml.escape(
+                        i18n.format(InfoWindows.ABOUT_QQ_GROUP_KEY, TurboismEndpoints.QQ_GROUP_NUMBER))
+                .replace(qqNumber, COMMUNITY_CODE_FORMAT.formatted(qqNumber));
+        return COMMUNITY_SECTION_FORMAT.formatted(
+                title,
+                body,
+                ShellHtml.escape(TurboismEndpoints.DISCORD_INVITE_URL),
+                discordLabel,
+                COMMUNITY_LINK_SEPARATOR,
+                qqText);
     }
 
     FramelessCardWindow(
