@@ -1,7 +1,6 @@
 package dev.turboism.adapter.cubism.optimization.paramrow;
 
-import dev.turboism.adapter.cubism.optimization.OptimizationCommonHostNames;
-import dev.turboism.adapter.cubism.optimization.OptimizationModelHostNames;
+import dev.turboism.adapter.cubism.optimization.ModelingUiBindings;
 import dev.turboism.adapter.cubism.optimization.TargetClassTable;
 import dev.turboism.mapping.verification.HostArtifactDigest;
 import dev.turboism.mapping.verification.ReviewedHostArtifacts;
@@ -22,8 +21,8 @@ public record ParameterRowRepaintTarget(
         String highlightField,
         String showKeyformsMethod) {
 
-    public static final String ROW_INFO_BASE_OWNER = OptimizationModelHostNames.ROW_INFO_BASE_OWNER;
-    public static final String GET_KEYS_LIST_METHOD = OptimizationModelHostNames.GET_KEYS_LIST_METHOD2;
+    public static final String ROW_INFO_BASE_OWNER = ModelingUiBindings.CLASS_ROW_INFO_BASE;
+    public static final String GET_KEYS_LIST_METHOD = ModelingUiBindings.ROW_INFO_GET_KEYS_LIST.member();
     public static final String CARRAY_LIST_GETTER_DESCRIPTOR = "()Lcom/live2d/type/CArrayList;";
 
     public static final String MORPH_TARGET_SET_IMPL_OWNER =
@@ -33,7 +32,8 @@ public record ParameterRowRepaintTarget(
     public static final String EXT_MORPH_TARGET_SET_IMPL_OWNER =
             "com/live2d/cubism/doc/model/morphTarget/extendedInterpolation/ExtendedKeyFormMorphTargetSet";
 
-    public static final String MORPH_ROW_INFO_METHOD = OptimizationModelHostNames.MORPH_ROW_INFO_METHOD;
+    public static final String MORPH_ROW_INFO_METHOD =
+            ModelingUiBindings.morphRowInfoBuildDefault().member();
     public static final String MORPH_ROW_INFO_DESCRIPTOR =
             "(Lcom/live2d/cubism/doc/model/CModel;Lcom/live2d/type/CParameterGuid;)V";
 
@@ -41,7 +41,7 @@ public record ParameterRowRepaintTarget(
     public static final String REINIT_METHOD = "reinit";
 
     /** JVM descriptor of {@code reinit(ICopyable, a)} sourced from reviewed host names. */
-    public static final String KEYFORM_REINIT_DESCRIPTOR = OptimizationCommonHostNames.KEYFORM_REINIT_DESCRIPTOR;
+    public static final String KEYFORM_REINIT_DESCRIPTOR = ModelingUiBindings.DESC_KEYFORM_REINIT;
 
     /** Exact mutator method names and descriptors on {@code KeyformGridSource}. */
     public static final Map<String, String> KEYFORM_GRID_MUTATOR_DESCRIPTORS = Map.ofEntries(
@@ -58,7 +58,7 @@ public record ParameterRowRepaintTarget(
                             + "Lcom/live2d/cubism/doc/model/interpolator/extendedInterpolation/"
                             + "CExtendedInterpolationExtension;)V"),
             Map.entry("removeKey", "(FLcom/live2d/type/CParameterGuid;)V"),
-            Map.entry("importCubism21", OptimizationCommonHostNames.KEYFORM_GRID_MUTATOR_DESCRIPTORS),
+            Map.entry("importCubism21", ModelingUiBindings.DESC_KEYFORM_GRID_IMPORT_CUBISM21),
             Map.entry("import", "(Lcom/live2d/cubism/doc/model/CModelSource;Ljava/util/List;Ljava/util/List;)V"),
             Map.entry("addKeyformBinding", "(Lcom/live2d/cubism/doc/model/interpolator/KeyformBindingSource;)V"),
             Map.entry("deserialize", "(Lorg/jdom/Element;Lcom/live2d/serialize/XmlReader;)V"));
@@ -114,7 +114,8 @@ public record ParameterRowRepaintTarget(
             TargetClassTable.load(TABLE).keySet();
 
     /** Controller palette refresh entry point. */
-    public static final String UPDATE_METHOD = OptimizationCommonHostNames.UPDATE_METHOD;
+    public static final String UPDATE_METHOD =
+            ModelingUiBindings.parameterPaletteUpdateDefault().member();
 
     /** Descriptor of the controller palette refresh entry point. */
     public static final String UPDATE_DESCRIPTOR = "(Z)V";
@@ -126,38 +127,44 @@ public record ParameterRowRepaintTarget(
     public static final String STRUCTURE_LOG_MARKER = "Update Parameter Structure";
 
     /** Controller per-parameter value update helper method name. */
-    public static final String VALUE_SYNC_METHOD = OptimizationModelHostNames.VALUE_SYNC_METHOD;
+    public static final String VALUE_SYNC_METHOD =
+            ModelingUiBindings.parameterValueSyncDefault().member();
 
     /** Descriptor of the controller per-parameter value update helper. */
     public static final String VALUE_SYNC_DESCRIPTOR =
             "(Lcom/live2d/cubism/doc/modeling/CModelingDocument;Lcom/live2d/cubism/doc/model/CModel;)V";
 
     /** Controller field storing the root {@code RowLayoutVBox}. */
-    public static final String CHILDREN_BOX_FIELD = OptimizationModelHostNames.CHILDREN_BOX_FIELD;
+    public static final String CHILDREN_BOX_FIELD =
+            ModelingUiBindings.parameterChildrenBoxDefault().member();
 
     /** Field descriptor of {@link #CHILDREN_BOX_FIELD}. */
     public static final String CHILDREN_BOX_DESCRIPTOR = "Lcom/live2d/cubism/view/palette/parameter/ui/RowLayoutVBox;";
 
     /** Controller field storing the flat {@code CArrayList} of active parameter rows. */
-    public static final String ROW_LIST_FIELD = OptimizationModelHostNames.ROW_LIST_FIELD;
+    public static final String ROW_LIST_FIELD =
+            ModelingUiBindings.parameterRowListDefault().member();
 
     /** Field descriptor of {@link #ROW_LIST_FIELD}. */
     public static final String ROW_LIST_DESCRIPTOR = "Lcom/live2d/type/CArrayList;";
 
     /** Controller field storing the currently selected model controllable sources. */
-    public static final String SELECTED_OBJECTS_FIELD = OptimizationModelHostNames.SELECTED_OBJECTS_FIELD;
+    public static final String SELECTED_OBJECTS_FIELD =
+            ModelingUiBindings.parameterSelectedObjectsDefault().member();
 
     /** Field descriptor of {@link #SELECTED_OBJECTS_FIELD}. */
     public static final String SELECTED_OBJECTS_DESCRIPTOR = "Ljava/util/List;";
 
     /** Highlight record suffix on the controller owner. */
-    public static final String HIGHLIGHT_INNER_SUFFIX = OptimizationModelHostNames.HIGHLIGHT_INNER_SUFFIX;
+    public static final String HIGHLIGHT_INNER_SUFFIX = "$b";
 
     /** Parameter GUID accessor on the highlight record. */
-    public static final String HIGHLIGHT_GUID_METHOD = OptimizationModelHostNames.HIGHLIGHT_GUID_METHOD;
+    public static final String HIGHLIGHT_GUID_METHOD =
+            ModelingUiBindings.highlightGuidDefault().member();
 
     /** Selected palette rows accessor on the controller. */
-    public static final String GET_SELECTED_ROWS_METHOD = OptimizationModelHostNames.GET_SELECTED_ROWS_METHOD;
+    public static final String GET_SELECTED_ROWS_METHOD =
+            ModelingUiBindings.parameterSelectedRowsDefault().member();
 
     /** List getter descriptor. */
     public static final String LIST_GETTER_DESCRIPTOR = "()Ljava/util/List;";
@@ -184,7 +191,7 @@ public record ParameterRowRepaintTarget(
     public static final String GET_CHILDREN_METHOD = "getChildren";
 
     /** Parameter row value interface owner. */
-    public static final String PARAM_ROW_INTERFACE = OptimizationModelHostNames.PARAM_ROW_INTERFACE;
+    public static final String PARAM_ROW_INTERFACE = ModelingUiBindings.CLASS_PARAM_ROW_INTERFACE;
 
     /** Primary parameter ID accessor on {@code B}. */
     public static final String GET_PARAM1_ID_METHOD = "getParameter1_id";

@@ -283,24 +283,27 @@ class TestTurboismDevClassPins(unittest.TestCase):
         import generate_host_table_bindings as bindings
 
         paths = bindings.validate_all_tables(REPO_ROOT)
-        self.assertEqual(78, len(paths))
-        rendered_by_path = bindings.render_optimization_host_name_bindings(REPO_ROOT)
-        self.assertEqual(len(bindings.OPTIMIZATION_HOST_TABLE_BINDINGS), len(rendered_by_path))
+        self.assertEqual(70, len(paths))
+        binding_paths = bindings.validate_host_binding_tables(REPO_ROOT)
+        self.assertGreaterEqual(len(binding_paths), len(bindings.DOMAIN_HOST_BINDING_CLASSES))
+        rendered_by_path = bindings.render_domain_host_binding_classes(REPO_ROOT)
+        self.assertEqual(len(bindings.DOMAIN_HOST_BINDING_CLASSES), len(rendered_by_path))
         combined = "\n".join(rendered_by_path.values())
-        for _, class_name in bindings.OPTIMIZATION_HOST_TABLE_BINDINGS:
+        for _, class_name in bindings.DOMAIN_HOST_BINDING_CLASSES:
             self.assertIn(f"public final class {class_name} {{", combined)
         for method in (
             "classEdgeHelper",
-            "errorOwner",
-            "textureUploadPreparationTarget",
-            "docLoadDesc",
-            "renderSystem",
-            "renderImplDescriptor",
-            "shaderHelper",
-            "math",
-            "legacyOverlayMethod",
+            "classShaderHelper",
+            "descDocLoad",
+            "classRenderSystem",
+            "descRenderImpl",
+            "classMathUtil",
         ):
             self.assertIn(f"public static String {method}(final String version)", combined)
+        self.assertIn(
+            "public static HostBindingTable.BindingSpec legacyOverlay(final String version)",
+            combined,
+        )
         versions_java = bindings.render_host_table_versions(REPO_ROOT)
         self.assertIn("package dev.turboism.internal;", versions_java)
         self.assertIn('"host-symbols"', versions_java)

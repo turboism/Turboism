@@ -5,7 +5,7 @@ import dev.turboism.adapter.cubism.optimization.DynamicLocalAllocator;
 import dev.turboism.adapter.cubism.optimization.HostClassWriters;
 import dev.turboism.adapter.cubism.optimization.HostCodeSource;
 import dev.turboism.adapter.cubism.optimization.OptimizationProperties;
-import dev.turboism.adapter.cubism.optimization.OptimizationRenderHostNames;
+import dev.turboism.adapter.cubism.optimization.RenderPassBindings;
 import dev.turboism.adapter.cubism.optimization.ReviewedMethodShape;
 import dev.turboism.adapter.cubism.optimization.SlotBridgeEmitter;
 import dev.turboism.mapping.verification.BytecodeContractTable;
@@ -75,11 +75,14 @@ public final class RenderPassTraversalTransformer implements ClassFileTransforme
     private static final String PRE_DRAW_TEMPLATE = "pre draw[" + '\001' + "]";
     private static final String POST_DRAW_TEMPLATE = "post draw[" + '\001' + "]";
 
-    private static final String FIELD_DEBUG_FLAG_D = OptimizationRenderHostNames.FIELD_DEBUG_FLAG_D;
-    private static final String FIELD_RENDERERS_H = OptimizationRenderHostNames.FIELD_RENDERERS_H;
+    private static final String FIELD_DEBUG_FLAG_D =
+            RenderPassBindings.debugFlagDDefault().member();
+    private static final String FIELD_RENDERERS_H =
+            RenderPassBindings.renderersHDefault().member();
     private static final String BOOLEAN_DESCRIPTOR = "Z";
     private static final String CARRAY_LIST_DESCRIPTOR = "Lcom/live2d/type/CArrayList;";
-    private static final String ROOT_ENTITY_GETTER_METHOD = OptimizationRenderHostNames.ROOT_ENTITY_GETTER_METHOD;
+    private static final String ROOT_ENTITY_GETTER_METHOD =
+            RenderPassBindings.rootEntityGetterDefault().member();
     private static final String ROOT_ENTITY_GETTER_DESCRIPTOR = "()Lcom/live2d/graphics3d/entity/GEntity;";
     private static final String CLEAR_METHOD = "clear";
     private static final String VOID_DESCRIPTOR = "()V";
@@ -92,7 +95,7 @@ public final class RenderPassTraversalTransformer implements ClassFileTransforme
     private static final String GET_RENDERER_METHOD = "getRenderer";
     private static final String GET_RENDERER_DESCRIPTOR = "()Lcom/live2d/graphics3d/component/AGRenderer;";
     private static final String GET_SORTING_INFO_METHOD = "getSortingInfo";
-    private static final String GET_SORTING_INFO_DESCRIPTOR = OptimizationRenderHostNames.GET_SORTING_INFO_DESCRIPTOR2;
+    private static final String GET_SORTING_INFO_DESCRIPTOR = RenderPassBindings.DESC_GET_SORTING_INFO;
     private static final String TRAVERSE_OLD_METHOD = "traverse";
     private static final String TRAVERSE_OLD_DESCRIPTOR = "(Lkotlin/jvm/functions/Function2;)Ljava/lang/Iterable;";
 

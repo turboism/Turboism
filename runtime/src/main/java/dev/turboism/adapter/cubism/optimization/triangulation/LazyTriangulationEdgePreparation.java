@@ -1,8 +1,6 @@
 package dev.turboism.adapter.cubism.optimization.triangulation;
 
-import dev.turboism.adapter.cubism.optimization.OptimizationCommonHostNames;
-import dev.turboism.adapter.cubism.optimization.OptimizationMeshHostNames;
-import dev.turboism.adapter.cubism.optimization.TargetClassTable;
+import dev.turboism.adapter.cubism.optimization.TriangulationBindings;
 import dev.turboism.core.reflect.ReflectAccess;
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.mapping.verification.ArtifactJarSession;
@@ -28,13 +26,13 @@ import java.util.zip.ZipFile;
 /** Complete-JAR admission and immutable dependency plans for the lazy-edge weave. */
 final class LazyTriangulationEdgePreparation {
     private static final String P = "com.live2d.graphics3d.editableMesh.triangulation.";
-    private static final String H = P + OptimizationMeshHostNames.LAZY_TRIANGULATION_EDGE_PREPARATION_H,
-            J = P + OptimizationMeshHostNames.LAZY_TRIANGULATION_EDGE_PREPARATION_J,
+    private static final String H = TriangulationBindings.CLASS_DELAUNAY_SOLVER.replace('/', '.'),
+            J = TriangulationBindings.CLASS_EDGE.replace('/', '.'),
             T = P + "TriPoint",
-            L = P + OptimizationMeshHostNames.LAZY_TRIANGULATION_EDGE_PREPARATION_L,
-            R = P + OptimizationMeshHostNames.LAZY_TRIANGULATION_EDGE_PREPARATION_R;
-    private static final String K = P + OptimizationMeshHostNames.LAZY_TRIANGULATION_EDGE_PREPARATION_K,
-            TL = P + "TriangleList";
+            L = TriangulationBindings.CLASS_TRIANGLE.replace('/', '.'),
+            R = TriangulationBindings.CLASS_TRIANGULATION_GEOMETRY.replace('/', '.');
+    private static final String K = TriangulationBindings.CLASS_EDGE_SET.replace('/', '.'),
+            TL = TriangulationBindings.CLASS_TRIANGLE_LIST.replace('/', '.');
     private static final String V = "com.live2d.graphics3d.type.GVector2";
     private static final String ASSERTIONS = "kotlin._Assertions", INTRINSICS = "kotlin.jvm.internal.Intrinsics";
     private static final String KOTLIN_JAR = "kotlin-stdlib-1.7.21.jar";
@@ -123,16 +121,18 @@ final class LazyTriangulationEdgePreparation {
     static String mathSingleton(final String cubismVersion) {
         if (cubismVersion != null
                 && ReviewedHostArtifacts.reviewedCubismVersions().contains(cubismVersion)) {
-            return OptimizationMeshHostNames.math(cubismVersion);
+            return TriangulationBindings.classMathUtil(cubismVersion).replace('/', '.');
         }
         Matcher version = VERSION.matcher(cubismVersion == null ? "" : cubismVersion);
         require(version.matches(), "unreviewed host version");
         int major = Integer.parseInt(version.group(VERSION_MAJOR_GROUP));
         int minor = Integer.parseInt(version.group(VERSION_MINOR_GROUP));
-        return major < MATH_SINGLETON_MOVED_MAJOR
-                        || (major == MATH_SINGLETON_MOVED_MAJOR && minor < MATH_SINGLETON_MOVED_MINOR)
-                ? TargetClassTable.baselineValue("optimization-mesh-host-names", "math")
-                : OptimizationMeshHostNames.mathDefault();
+        List<String> mathOwners = List.copyOf(TriangulationBindings.classMathUtilValues());
+        return (major < MATH_SINGLETON_MOVED_MAJOR
+                                || (major == MATH_SINGLETON_MOVED_MAJOR && minor < MATH_SINGLETON_MOVED_MINOR)
+                        ? mathOwners.get(1)
+                        : mathOwners.get(0))
+                .replace('/', '.');
     }
 
     /**
@@ -253,28 +253,32 @@ final class LazyTriangulationEdgePreparation {
                 "dependency finality");
         final var unusedConstructor = ReflectAccess.declaredConstructor(edge, point, point);
         for (String name :
-                new String[] {OptimizationMeshHostNames.CAPTURE_MEMBER_A, OptimizationMeshHostNames.CAPTURE_MEMBER_B})
+                new String[] {TriangulationBindings.EDGE_START.member(), TriangulationBindings.EDGE_END.member()})
             require(ReflectAccess.declaredMethod(edge, name).getReturnType() == point, "edge endpoint link");
         for (String name : new String[] {
-            OptimizationMeshHostNames.CAPTURE_MEMBER_A2,
-            OptimizationMeshHostNames.CAPTURE_MEMBER_B2,
-            OptimizationMeshHostNames.CAPTURE_MEMBER_C
+            TriangulationBindings.TRIANGLE_CORNER_A.member(),
+            TriangulationBindings.TRIANGLE_CORNER_B.member(),
+            TriangulationBindings.TRIANGLE_CORNER_C.member()
         }) require(ReflectAccess.declaredMethod(face, name).getReturnType() == point, "face endpoint link");
         require(ReflectAccess.declaredMethod(point, "getIndex").getReturnType() == int.class, "point index link");
         require(
-                ReflectAccess.declaredField(geometry, OptimizationMeshHostNames.GEOMETRY_FIELD_A)
+                ReflectAccess.declaredField(geometry, TriangulationBindings.GEOMETRY_SINGLETON.member())
                                 .getType()
                         == geometry,
                 "geometry singleton link");
         require(
-                ReflectAccess.declaredMethod(geometry, OptimizationMeshHostNames.GEOMETRY_METHOD_A, edge, edge)
+                ReflectAccess.declaredMethod(
+                                        geometry,
+                                        TriangulationBindings.GEOMETRY_SEGMENT_INTERSECTS.member(),
+                                        edge,
+                                        edge)
                                 .getReturnType()
                         == vector,
                 "edge intersection link");
         require(
                 ReflectAccess.declaredMethod(
                                         geometry,
-                                        OptimizationMeshHostNames.GEOMETRY_METHOD_A2,
+                                        TriangulationBindings.GEOMETRY_SEGMENT_INTERSECTS.member(),
                                         vector,
                                         vector,
                                         vector,
@@ -282,7 +286,8 @@ final class LazyTriangulationEdgePreparation {
                                 .getReturnType()
                         == vector,
                 "endpoint intersection link");
-        var angle = ReflectAccess.declaredMethod(geometry, OptimizationMeshHostNames.ANGLE, vector, vector);
+        var angle =
+                ReflectAccess.declaredMethod(geometry, TriangulationBindings.GEOMETRY_ANGLE.member(), vector, vector);
         require(angle.getReturnType() == float.class && Modifier.isFinal(angle.getModifiers()), "native angle link");
         for (String name : new String[] {"getX", "getY"}) {
             var getter = ReflectAccess.declaredMethod(vector, name);
@@ -293,30 +298,33 @@ final class LazyTriangulationEdgePreparation {
         require(
                 Modifier.isFinal(math.getModifiers()) && math.getSuperclass() == Object.class,
                 "angle threshold hierarchy");
-        var threshold = ReflectAccess.declaredMethod(math, OptimizationMeshHostNames.THRESHOLD);
+        var threshold = ReflectAccess.declaredMethod(
+                math, TriangulationBindings.mathThresholdDefault().member());
         require(
                 threshold.getReturnType() == float.class && Modifier.isFinal(threshold.getModifiers()),
                 "angle threshold method link");
-        var epsilon = ReflectAccess.declaredField(math, OptimizationMeshHostNames.EPSILON);
+        var epsilon = ReflectAccess.declaredField(
+                math, TriangulationBindings.mathEpsilonDefault().member());
         require(
                 epsilon.getType() == float.class
                         && Modifier.isPrivate(epsilon.getModifiers())
                         && Modifier.isStatic(epsilon.getModifiers())
                         && Modifier.isFinal(epsilon.getModifiers()),
                 "immutable angle threshold field");
-        var mathSingleton = ReflectAccess.declaredField(math, OptimizationMeshHostNames.MATH_SINGLETON);
+        var mathSingleton = ReflectAccess.declaredField(
+                math, TriangulationBindings.mathSingletonDefault().member());
         require(
                 mathSingleton.getType() == math
                         && Modifier.isStatic(mathSingleton.getModifiers())
                         && Modifier.isFinal(mathSingleton.getModifiers()),
                 "angle threshold singleton link");
         require(
-                ReflectAccess.declaredMethod(host, OptimizationCommonHostNames.HOST_METHOD_D)
+                ReflectAccess.declaredMethod(host, TriangulationBindings.SOLVER_COLLINEAR.member())
                                 .getReturnType()
                         == void.class,
                 "native angle operation link");
         require(
-                ReflectAccess.declaredMethod(host, OptimizationMeshHostNames.HOST_METHOD_C)
+                ReflectAccess.declaredMethod(host, TriangulationBindings.SOLVER_CONSTRAINTS.member())
                                 .getReturnType()
                         == void.class,
                 "host operation link");
@@ -325,23 +333,26 @@ final class LazyTriangulationEdgePreparation {
                 Modifier.isFinal(collection.getModifiers()) && Modifier.isFinal(list.getModifiers()),
                 "builder finality");
         require(
-                ReflectAccess.declaredMethod(list, OptimizationMeshHostNames.LIST_METHOD_B)
+                ReflectAccess.declaredMethod(list, TriangulationBindings.TRIANGLE_LIST_EDGE_SET.member())
                                 .getReturnType()
                         == collection,
                 "builder return link");
         require(
                 ReflectAccess.declaredMethod(
-                                        collection, OptimizationMeshHostNames.COLLECTION_METHOD_A, edge, boolean.class)
+                                        collection,
+                                        TriangulationBindings.EDGE_SET_CONTAINS.member(),
+                                        edge,
+                                        boolean.class)
                                 .getReturnType()
                         == boolean.class,
                 "builder membership link");
         require(
-                ReflectAccess.declaredMethod(collection, OptimizationMeshHostNames.COLLECTION_METHOD_A2, edge)
+                ReflectAccess.declaredMethod(collection, TriangulationBindings.EDGE_SET_ADD.member(), edge)
                                 .getReturnType()
                         == boolean.class,
                 "builder append link");
         require(
-                ReflectAccess.declaredMethod(host, OptimizationMeshHostNames.HOST_METHOD_A, face, face, edge)
+                ReflectAccess.declaredMethod(host, TriangulationBindings.SOLVER_FLIP_EDGE.member(), face, face, edge)
                                 .getReturnType()
                         == java.util.List.class,
                 "host membership link");

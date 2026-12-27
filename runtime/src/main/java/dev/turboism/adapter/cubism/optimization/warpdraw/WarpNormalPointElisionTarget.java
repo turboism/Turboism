@@ -1,8 +1,10 @@
 package dev.turboism.adapter.cubism.optimization.warpdraw;
 
-import dev.turboism.adapter.cubism.optimization.TargetClassTable;
+import dev.turboism.adapter.cubism.optimization.WarpDeformBindings;
 import dev.turboism.mapping.verification.HostArtifactDigest;
+import dev.turboism.mapping.verification.HostBindingTable;
 import dev.turboism.mapping.verification.ReviewedHostArtifacts;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
@@ -25,8 +27,13 @@ public record WarpNormalPointElisionTarget(HostArtifactDigest digest, String ver
     public static final String ENABLE_PROPERTY = "turboism.optimization.warpNormalPointElision";
 
     /** Reviewed Cubism versions carrying {@code selectOutSideOfParentPoint}. */
-    public static final Set<String> SUPPORTED_VERSIONS = TargetClassTable.supportedVersions(
-            "optimization-deform-host-names", "warpNormalPointElision.supportedSince");
+    public static final Set<String> SUPPORTED_VERSIONS =
+            HostBindingTable.supportedVersions(WarpDeformBindings.TABLE).stream()
+                    .filter(v ->
+                            WarpDeformBindings.outsideSelectPointOptional(v).isPresent())
+                    .collect(java.util.stream.Collectors.collectingAndThen(
+                            java.util.stream.Collectors.toCollection(LinkedHashSet::new),
+                            java.util.Collections::unmodifiableSet));
 
     /** Warp deformer overlay entity owner. */
     public static final String OWNER = "com/live2d/cubism/doc/model/deformer/warp/WarpDeformer_Draw";

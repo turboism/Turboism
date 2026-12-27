@@ -1,7 +1,6 @@
 package dev.turboism.adapter.cubism.optimization.lineupload;
 
-import dev.turboism.adapter.cubism.optimization.OptimizationCommonHostNames;
-import dev.turboism.adapter.cubism.optimization.OptimizationRenderHostNames;
+import dev.turboism.adapter.cubism.optimization.GlShaderUploadBindings;
 import dev.turboism.mapping.verification.HostArtifactDigest;
 import dev.turboism.mapping.verification.ReviewedHostArtifacts;
 import java.util.List;
@@ -25,13 +24,13 @@ public record LineRendererUploadSplitTarget(HostArtifactDigest digest, String ve
     /** {@code updateMeshData() void}. */
     public static final String DESCRIPTOR = "()V";
     /** Float buffer wrapper returned by positions/colors getters. */
-    public static final String FLOAT_BUFFER_OWNER = OptimizationCommonHostNames.FLOAT_BUFFER_OWNER;
+    public static final String FLOAT_BUFFER_OWNER = GlShaderUploadBindings.CLASS_FLOAT_BUFFER_OWNER;
     /** Integer buffer wrapper returned by the indices getter. */
-    public static final String INT_BUFFER_OWNER = OptimizationRenderHostNames.INT_BUFFER_OWNER;
+    public static final String INT_BUFFER_OWNER = GlShaderUploadBindings.CLASS_INDEX_BUFFER_OWNER;
     /** Base buffer wrapper owning the dirty marker {@code l()}. */
-    public static final String BUFFER_BASE_OWNER = OptimizationRenderHostNames.BUFFER_BASE_OWNER;
+    public static final String BUFFER_BASE_OWNER = GlShaderUploadBindings.CLASS_BUFFER_BASE_OWNER;
     /** Host dirty-marker method. */
-    public static final String DIRTY_METHOD = OptimizationRenderHostNames.DIRTY_METHOD;
+    public static final String DIRTY_METHOD = GlShaderUploadBindings.BUFFER_DIRTY.member();
     /** {@code l() void}. */
     public static final String DIRTY_DESCRIPTOR = "()V";
 

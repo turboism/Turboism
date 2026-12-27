@@ -73,6 +73,9 @@ public final class BytecodeContractValidator extends AbstractJsonValidator {
     private static final Pattern TARGET_TABLE_KEY_PATTERN = Pattern.compile("[A-Za-z0-9_.$][A-Za-z0-9_.$-]*");
     private static final String RANGE_SEPARATOR = "..";
     private static final String TARGET_TABLE_REF_PREFIX = "@targetTable:";
+    private static final String HOST_BINDING_REF_PREFIX = "@hostBinding:";
+    private static final Pattern HOST_BINDING_SELECTOR_PATTERN = Pattern.compile(
+            "^(class:[A-Za-z0-9_.-]+|desc:[A-Za-z0-9_.-]+|binding:[A-Za-z0-9_.-]+\\.(owner|member|descriptor))$");
     private static final String BASELINE_RESOURCE = "META-INF/turboism/bytecode-contract-coverage-baseline.json";
 
     private static volatile Set<String> bundledAllowedWildcardKeys;
@@ -470,6 +473,29 @@ public final class BytecodeContractValidator extends AbstractJsonValidator {
                 errors.add(error(
                         "BYTECODE_CONTRACT_BAD_REFERENCE",
                         field + " targetTable reference has invalid tableId or key: " + value,
+                        path + "." + field,
+                        source));
+            }
+            return;
+        }
+        if (value.startsWith(HOST_BINDING_REF_PREFIX)) {
+            final String rest = value.substring(HOST_BINDING_REF_PREFIX.length());
+            final int hash = rest.indexOf('#');
+            if (hash <= 0 || hash != rest.lastIndexOf('#') || hash == rest.length() - 1) {
+                errors.add(error(
+                        "BYTECODE_CONTRACT_BAD_REFERENCE",
+                        field + " hostBinding reference must match @hostBinding:<tableId>#<selector>: " + value,
+                        path + "." + field,
+                        source));
+                return;
+            }
+            final String tableId = rest.substring(0, hash);
+            final String selector = rest.substring(hash + 1);
+            if (!CONTRACT_ID_PATTERN.matcher(tableId).matches()
+                    || !HOST_BINDING_SELECTOR_PATTERN.matcher(selector).matches()) {
+                errors.add(error(
+                        "BYTECODE_CONTRACT_BAD_REFERENCE",
+                        field + " hostBinding reference has invalid tableId or selector: " + value,
                         path + "." + field,
                         source));
             }

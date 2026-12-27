@@ -9,7 +9,6 @@ import java.io.InputStream;
 import java.lang.invoke.MethodType;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
-import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayDeque;
@@ -784,53 +783,6 @@ final class HostTableJarVerifier {
         }
     }
 
-    /** Bidirectional ratchet result for {@code host-table-descriptor-coverage-baseline.json}. */
-    record DescriptorBaselineCheckResult(
-            Set<String> unexpectedMissingDescriptorMembers,
-            Set<String> staleBaselineEntries,
-            List<OverloadRiskEntry> highRiskOverloads) {
-
-        boolean isSuccess() {
-            return unexpectedMissingDescriptorMembers.isEmpty() && staleBaselineEntries.isEmpty();
-        }
-
-        String formatFailureSummary() {
-            final Map<String, OverloadRiskEntry> riskByEntryId = new HashMap<>(highRiskOverloads.size());
-            for (final OverloadRiskEntry risk : highRiskOverloads) {
-                riskByEntryId.put(risk.entryId(), risk);
-            }
-            final StringBuilder sb = new StringBuilder("Host table descriptor coverage ratchet failed:");
-            if (!unexpectedMissingDescriptorMembers.isEmpty()) {
-                sb.append('\n')
-                        .append("  Unexpected new member bindings omitting descriptor (")
-                        .append(unexpectedMissingDescriptorMembers.size())
-                        .append("):");
-                for (final String entry : unexpectedMissingDescriptorMembers) {
-                    sb.append('\n').append("    - ").append(entry);
-                    final OverloadRiskEntry risk = riskByEntryId.get(entry);
-                    if (risk != null) {
-                        sb.append(" [overloads=").append(risk.maxOverloadCount());
-                        if (risk.shortObfuscatedName()) {
-                            sb.append(", short-obfuscated");
-                        }
-                        sb.append(']');
-                    }
-                }
-            }
-            if (!staleBaselineEntries.isEmpty()) {
-                sb.append('\n')
-                        .append(
-                                "  Stale missingDescriptorMembers baseline entries (remove fixed entries from baseline) (")
-                        .append(staleBaselineEntries.size())
-                        .append("):");
-                for (final String entry : staleBaselineEntries) {
-                    sb.append('\n').append("    - ").append(entry);
-                }
-            }
-            return sb.toString();
-        }
-    }
-
     record VerificationResult(
             int versionsChecked,
             int tablesChecked,
@@ -877,40 +829,6 @@ final class HostTableJarVerifier {
             }
             return sb.toString();
         }
-    }
-
-    /**
-     * Evaluates the strict bidirectional ratchet between observed descriptor-omitting member
-     * bindings and the externalized JSON baseline manifest.
-     */
-    static DescriptorBaselineCheckResult verifyDescriptorBaseline(
-            final VerificationResult result, final Path baselinePath) throws IOException {
-        final JsonNode root = MAPPER.readTree(Files.readString(baselinePath, StandardCharsets.UTF_8));
-        final JsonNode array = root.get("missingDescriptorMembers");
-        if (array == null || !array.isArray()) {
-            throw new IllegalStateException("Missing missingDescriptorMembers array in " + baselinePath);
-        }
-        final Set<String> baselineEntries = new TreeSet<>();
-        for (final JsonNode item : array) {
-            baselineEntries.add(item.asText());
-        }
-        final Set<String> observed = result.missingDescriptorMembers();
-        final Set<String> unexpected = new TreeSet<>();
-        for (final String entry : observed) {
-            if (!baselineEntries.contains(entry)) {
-                unexpected.add(entry);
-            }
-        }
-        final Set<String> stale = new TreeSet<>();
-        for (final String entry : baselineEntries) {
-            if (!observed.contains(entry)) {
-                stale.add(entry);
-            }
-        }
-        return new DescriptorBaselineCheckResult(
-                Collections.unmodifiableSet(unexpected),
-                Collections.unmodifiableSet(stale),
-                result.highRiskOverloads());
     }
 
     /** Reads internal class names (e.g. {@code com/live2d/...}) from a JAR file. */
@@ -2524,6 +2442,13 @@ final class HostTableJarVerifier {
                     "<unlinked same-table descriptor key(s) "
                             + siblingDescriptorKeys
                             + ": declare descriptor via '@value:' or explicit JVM descriptor>",
+                    version);
+        } else {
+            recordMissing(
+                    missingByKey,
+                    tableName,
+                    "values." + key,
+                    "<member binding omits required JVM descriptor>",
                     version);
         }
     }

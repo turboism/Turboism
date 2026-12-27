@@ -4,8 +4,8 @@ import static org.objectweb.asm.Opcodes.*;
 
 import dev.turboism.adapter.bytecode.AdapterBytecode;
 import dev.turboism.adapter.cubism.optimization.DynamicLocalAllocator;
+import dev.turboism.adapter.cubism.optimization.ExportPersistenceBindings;
 import dev.turboism.adapter.cubism.optimization.HostClassWriters;
-import dev.turboism.adapter.cubism.optimization.OptimizationPersistenceHostNames;
 import dev.turboism.mapping.verification.BytecodeContractTable;
 import org.objectweb.asm.ClassReader;
 import org.objectweb.asm.ClassVisitor;
@@ -25,7 +25,7 @@ final class ArchiveWriterPatcher {
     private static final String FILE_NAME_SET_FIELD = "fileNameSet";
     private static final String FILE_NAME_SET_DESC = "Ljava/util/HashSet;";
     private static final String HEADER_FIELD = "header";
-    private static final String HEADER_DESC = OptimizationPersistenceHostNames.HEADER_DESC;
+    private static final String HEADER_DESC = ExportPersistenceBindings.DESC_ARCHIVE_HEADER;
     private static final String FILE_MAP_FIELD = "filePathToFileInfoMap";
     private static final String FILE_MAP_DESC = "Ljava/util/LinkedHashMap;";
 
@@ -51,14 +51,14 @@ final class ArchiveWriterPatcher {
     private static final String BAOS_INTERNAL = "java/io/ByteArrayOutputStream";
     private static final String INIT_NAME = "<init>";
     private static final String VOID_DESC = "()V";
-    private static final String ARCHIVE_INFO_INTERNAL = OptimizationPersistenceHostNames.ARCHIVE_INFO_INTERNAL;
+    private static final String ARCHIVE_INFO_INTERNAL = ExportPersistenceBindings.CLASS_ARCHIVE_INFO_INTERNAL;
     private static final String ARCHIVE_INFO_INIT_DESC =
             "(Ljava/lang/String;Ljava/lang/String;JIZLcom/live2d/serialize/CompressOption;)V";
-    private static final String ARCHIVE_HEADER_INTERNAL = OptimizationPersistenceHostNames.ARCHIVE_HEADER_INTERNAL;
-    private static final String HEADER_OBFUSCATE_METHOD = OptimizationPersistenceHostNames.HEADER_OBFUSCATE_METHOD;
+    private static final String ARCHIVE_HEADER_INTERNAL = ExportPersistenceBindings.CLASS_ARCHIVE_HEADER_INTERNAL;
+    private static final String HEADER_OBFUSCATE_METHOD = ExportPersistenceBindings.HEADER_OBFUSCATE.member();
     private static final String HEADER_OBFUSCATE_DESC = "()I";
     private static final String ARCHIVE_INFO_SET_BYTES_METHOD =
-            OptimizationPersistenceHostNames.ARCHIVE_INFO_SET_BYTES_METHOD;
+            ExportPersistenceBindings.ARCHIVE_INFO_SET_BYTES.member();
     private static final String ARCHIVE_INFO_SET_BYTES_DESC = "([B)V";
     private static final String LINKED_HASH_MAP_INTERNAL = "java/util/LinkedHashMap";
     private static final String MAP_PUT_METHOD = "put";

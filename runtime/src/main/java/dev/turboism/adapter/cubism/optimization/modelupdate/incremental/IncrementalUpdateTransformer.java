@@ -3,7 +3,7 @@ package dev.turboism.adapter.cubism.optimization.modelupdate.incremental;
 import dev.turboism.adapter.bytecode.AdapterBytecode;
 import dev.turboism.adapter.cubism.optimization.HostClassWriters;
 import dev.turboism.adapter.cubism.optimization.HostCodeSource;
-import dev.turboism.adapter.cubism.optimization.OptimizationModelHostNames;
+import dev.turboism.adapter.cubism.optimization.ModelUpdateBindings;
 import dev.turboism.adapter.cubism.optimization.ReviewedMethodShape;
 import dev.turboism.adapter.cubism.optimization.SlotBridgeEmitter;
 import dev.turboism.mapping.verification.BytecodeContractTable;
@@ -78,16 +78,17 @@ public final class IncrementalUpdateTransformer implements ClassFileTransformer 
     private List<Site> sites() {
         final String up = target.updater();
         return List.of(
-                new Site("updaterCore", up, OptimizationModelHostNames.UP_METHOD_A, target.coreDescriptor()),
+                new Site(
+                        "updaterCore", up, ModelUpdateBindings.updaterADefault().member(), target.coreDescriptor()),
                 new Site(
                         "updaterDeformer",
                         up,
-                        OptimizationModelHostNames.UP_METHOD_A2,
+                        ModelUpdateBindings.updaterADefault().member(),
                         target.deformerUpdateDescriptor()),
                 new Site(
                         "updaterArtMesh",
                         up,
-                        OptimizationModelHostNames.UP_METHOD_A3,
+                        ModelUpdateBindings.updaterADefault().member(),
                         target.artMeshUpdateDescriptor()),
                 new Site(
                         "rotationFormInterpolate",
@@ -689,7 +690,7 @@ public final class IncrementalUpdateTransformer implements ClassFileTransformer 
                             && x.opcode == Opcodes.INVOKEVIRTUAL
                             && x.owner.equals(target.deformerBinary())
                             && x.name.equals("getCreateLocalToCanvasTransform")
-                            && x.descriptor.equals(OptimizationModelHostNames.CLASS_VISITOR_HOST_DESCRIPTOR);
+                            && x.descriptor.equals(ModelUpdateBindings.DESC_LOCAL_TO_CANVAS_TRANSFORM);
                 case 4 ->
                     x.kind == 3
                             && x.opcode == Opcodes.CHECKCAST
@@ -699,7 +700,7 @@ public final class IncrementalUpdateTransformer implements ClassFileTransformer 
                             && x.opcode == Opcodes.INVOKEVIRTUAL
                             && x.owner.equals(target.meshFormBinary())
                             && x.name.equals("transform")
-                            && x.descriptor.equals(OptimizationModelHostNames.CLASS_VISITOR_HOST_DESCRIPTOR2
+                            && x.descriptor.equals(ModelUpdateBindings.DESC_FORM_TRANSFORM_PREFIX
                                     + "Lcom/live2d/cubism/doc/model/drawable/artMesh/CArtMeshForm;");
             };
         }
@@ -862,7 +863,7 @@ public final class IncrementalUpdateTransformer implements ClassFileTransformer 
                     Opcodes.INVOKEVIRTUAL,
                     target.deformerBinary(),
                     "getCreateLocalToCanvasTransform",
-                    OptimizationModelHostNames.DEFORMER_BINARY_HOST_DESCRIPTOR,
+                    ModelUpdateBindings.DESC_LOCAL_TO_CANVAS_TRANSFORM,
                     false);
             super.visitVarInsn(Opcodes.ALOAD, outSlot);
             super.visitTypeInsn(Opcodes.CHECKCAST, "com/live2d/cubism/doc/model/ACForm");
@@ -870,7 +871,7 @@ public final class IncrementalUpdateTransformer implements ClassFileTransformer 
                     Opcodes.INVOKEVIRTUAL,
                     target.meshFormBinary(),
                     "transform",
-                    OptimizationModelHostNames.MESH_FORM_BINARY_HOST_DESCRIPTOR
+                    ModelUpdateBindings.DESC_FORM_TRANSFORM_PREFIX
                             + "Lcom/live2d/cubism/doc/model/drawable/artMesh/CArtMeshForm;",
                     false);
             super.visitLabel(done);

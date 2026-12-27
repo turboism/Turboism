@@ -3,8 +3,8 @@ package dev.turboism.adapter.cubism.optimization.atlas;
 import static org.objectweb.asm.Opcodes.*;
 
 import dev.turboism.adapter.bytecode.AdapterBytecode;
+import dev.turboism.adapter.cubism.optimization.AtlasCompositingBindings;
 import dev.turboism.adapter.cubism.optimization.ModuleClassFileTransformer;
-import dev.turboism.adapter.cubism.optimization.OptimizationAtlasHostNames;
 import dev.turboism.mapping.verification.BytecodeContractTable;
 import java.security.ProtectionDomain;
 import org.objectweb.asm.ClassReader;
@@ -25,14 +25,14 @@ public final class TextureAtlasEdgeFillTransformer implements ModuleClassFileTra
     private static final String CONTRACT_ID = "atlas-edge-fill";
     private static final BytecodeContractTable.BytecodeContract CONTRACT = BytecodeContractTable.load(CONTRACT_ID);
 
-    public static final String TARGET = OptimizationAtlasHostNames.TEXTURE_ATLAS_EDGE_FILL_TARGET;
-    private static final String EDGE_FILL_METHOD = OptimizationAtlasHostNames.EDGE_FILL_METHOD;
+    public static final String TARGET = AtlasCompositingBindings.CLASS_EDGE_FILL_HOST;
+    private static final String EDGE_FILL_METHOD = AtlasCompositingBindings.EDGE_FILL_METHOD.member();
     private static final String EDGE_FILL_DESC = "(Ljava/awt/image/BufferedImage;I)V";
     private static final String HELPER_INTERNAL = Type.getInternalName(TextureAtlasEdgeFillDelegate.class);
     private static final String HELPER_METHOD = "tryEdgeFill";
     private static final String HELPER_DESC = "(Ljava/awt/image/BufferedImage;I)Z";
-    private static final String BUFFER_HELPER = OptimizationAtlasHostNames.BUFFER_HELPER;
-    private static final String BUFFER_EXTRACT = OptimizationAtlasHostNames.BUFFER_EXTRACT;
+    private static final String BUFFER_HELPER = AtlasCompositingBindings.CLASS_BUFFER_HELPER;
+    private static final String BUFFER_EXTRACT = AtlasCompositingBindings.BUFFER_EXTRACT.member();
     private static final int FALLBACK_GREY_PIXEL = 0x0080_8080;
 
     @Override

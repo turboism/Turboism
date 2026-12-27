@@ -1,0 +1,136 @@
+{
+  "format": "turboism.host-bindings/v1",
+  "schemaVersion": 1,
+  "supportedSince": "5.0.00",
+  "classes": {
+    "canvasDisplayListener": "com/live2d/graphics3d/view/glWrapper/GLJPanelWrapper$c",
+    "inspectorInternal": "com/live2d/cubism/view/palette/inspector/d",
+    "parameterController": {
+      "default": "com/live2d/cubism/view/palette/parameter/s",
+      "overrides": {
+        "5.0.00..5.0.02": "com/live2d/cubism/view/palette/parameter/k",
+        "5.0.03..5.1.03": "com/live2d/cubism/view/palette/parameter/m"
+      }
+    },
+    "parameterHighlightRecord": {
+      "default": "com/live2d/cubism/view/palette/parameter/s$b",
+      "overrides": {
+        "5.0.00..5.0.02": "com/live2d/cubism/view/palette/parameter/k$b",
+        "5.0.03..5.1.03": "com/live2d/cubism/view/palette/parameter/m$b"
+      }
+    },
+    "morphRowInfo": {
+      "default": "com/live2d/cubism/doc/model/morphTarget/ag$h",
+      "overrides": {
+        "5.0.00..5.2.03": "com/live2d/cubism/doc/model/morphTarget/Y$f",
+        "5.3.00..5.3.03": "com/live2d/cubism/doc/model/morphTarget/ab$h"
+      }
+    },
+    "rowInfoBase": "com/live2d/cubism/view/palette/parameter/ui/SingleParameterRowWidget$a$a",
+    "paramRowInterface": "com/live2d/cubism/view/palette/parameter/ui/B",
+    "deformerGuidCompanion": "com/live2d/type/CDeformerGuid$a",
+    "artMeshAlphaOwner": {
+      "default": "com/live2d/cubism/view/palette/inspector/editPalette/ArtMesh_wrapperForInspector$alphaComposition$1",
+      "supportedSince": "5.3.00"
+    },
+    "partsAlphaOwner": {
+      "default": "com/live2d/cubism/view/palette/inspector/editPalette/Parts_wrapperForInspector$alphaComposition$1",
+      "supportedSince": "5.3.00"
+    },
+    "aliasAlphaOwner": {
+      "default": "com/live2d/cubism/view/palette/inspector/editPalette/Alias_wrapperForInspector$DrawingSetting$alphaComposition$1",
+      "supportedSince": "5.3.00"
+    },
+    "stopwatchUtil": {
+      "default": "com/live2d/util/h",
+      "overrides": {
+        "5.0.00..5.1.03": "com/live2d/util/g"
+      }
+    },
+    "colorChooserOwner": "com/live2d/ui/window/colorChooser/CColorChooser"
+  },
+  "descriptors": {
+    "keyformReinit": "(Lcom/live2d/core/ICopyable;Lcom/live2d/core/a;)V",
+    "keyformGridImportCubism21": "(Lcom/live2d/cubism/doc/model/CModelSource;Ljava/util/List;Ljava/util/List;Lcom/live2d/cubism/doc/model/io/b/c;)V"
+  },
+  "bindings": {
+    "displayCanvas": {
+      "owner": "@class:canvasDisplayListener",
+      "kind": "field",
+      "member": "a",
+      "descriptor": "Lcom/live2d/graphics3d/view/glWrapper/GLJPanelWrapper;"
+    },
+    "inspectorApplyList": {
+      "owner": "@class:inspectorInternal",
+      "kind": "virtual",
+      "member": "a",
+      "descriptor": "(Ljava/util/List;)V"
+    },
+    "parameterPaletteUpdate": {
+      "owner": "@class:parameterController",
+      "kind": "virtual",
+      "member": "a",
+      "descriptor": "(Z)V"
+    },
+    "parameterValueSync": {
+      "owner": "@class:parameterController",
+      "kind": "virtual",
+      "member": "a",
+      "descriptor": "(Lcom/live2d/cubism/doc/modeling/CModelingDocument;Lcom/live2d/cubism/doc/model/CModel;)V"
+    },
+    "parameterChildrenBox": {
+      "owner": "@class:parameterController",
+      "kind": "field",
+      "member": "d",
+      "descriptor": "Lcom/live2d/cubism/view/palette/parameter/ui/RowLayoutVBox;"
+    },
+    "parameterRowList": {
+      "owner": "@class:parameterController",
+      "kind": "field",
+      "member": "h",
+      "descriptor": "Lcom/live2d/type/CArrayList;"
+    },
+    "parameterSelectedObjects": {
+      "owner": "@class:parameterController",
+      "kind": "field",
+      "member": "n",
+      "descriptor": "Ljava/util/List;"
+    },
+    "parameterSelectedRows": {
+      "owner": "@class:parameterController",
+      "kind": "virtual",
+      "member": "g",
+      "descriptor": "()Ljava/util/List;"
+    },
+    "highlightGuid": {
+      "owner": "@class:parameterHighlightRecord",
+      "kind": "virtual",
+      "member": "a",
+      "descriptor": "()Lcom/live2d/type/CParameterGuid;"
+    },
+    "rowInfoGetKeysList": {
+      "owner": "@class:rowInfoBase",
+      "kind": "virtual",
+      "member": "b",
+      "descriptor": "()Lcom/live2d/type/CArrayList;"
+    },
+    "morphRowInfoBuild": {
+      "owner": "@class:morphRowInfo",
+      "kind": "virtual",
+      "member": "a",
+      "descriptor": "(Lcom/live2d/cubism/doc/model/CModel;Lcom/live2d/type/CParameterGuid;)V"
+    },
+    "stopwatchLog": {
+      "owner": "@class:stopwatchUtil",
+      "kind": "virtual",
+      "member": "a",
+      "descriptor": "(Ljava/lang/String;)V"
+    },
+    "rootDeformerGuid": {
+      "owner": "@class:deformerGuidCompanion",
+      "kind": "virtual",
+      "member": "a",
+      "descriptor": "()Lcom/live2d/type/CDeformerGuid;"
+    }
+  }
+}

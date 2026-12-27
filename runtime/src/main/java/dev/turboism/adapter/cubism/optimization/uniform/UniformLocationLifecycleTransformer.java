@@ -2,9 +2,9 @@ package dev.turboism.adapter.cubism.optimization.uniform;
 
 import dev.turboism.adapter.bytecode.AdapterBytecode;
 import dev.turboism.adapter.cubism.optimization.GlFrameLifecycleOwners;
+import dev.turboism.adapter.cubism.optimization.GlShaderUploadBindings;
 import dev.turboism.adapter.cubism.optimization.HostClassWriters;
 import dev.turboism.adapter.cubism.optimization.HostCodeSource;
-import dev.turboism.adapter.cubism.optimization.OptimizationRenderHostNames;
 import dev.turboism.adapter.cubism.optimization.ReviewedMethodShape;
 import dev.turboism.adapter.cubism.optimization.SlotBridgeEmitter;
 import dev.turboism.adapter.cubism.optimization.TargetClassTable;
@@ -51,12 +51,14 @@ public final class UniformLocationLifecycleTransformer implements ClassFileTrans
     /** The fixed, individually attested class and method families. */
     public enum Role {
         /** Render scope with cleanup on both normal and exceptional exit. */
-        FRAME(FRAME_OWNER_ID, null, Map.of("render3d", OptimizationRenderHostNames.FRAME_HOST_DESCRIPTOR)),
+        FRAME(FRAME_OWNER_ID, null, Map.of("render3d", GlShaderUploadBindings.DESC_FRAME_RENDER3D)),
         /** Existing native shader error observation, not an additional query. */
         ERROR(
                 ERROR_OWNER_ID,
                 null,
-                Map.of(OptimizationRenderHostNames.ERROR_MEMBER_A, "(Lcom/jogamp/opengl/GL;Ljava/lang/String;Z)I")),
+                Map.of(
+                        GlShaderUploadBindings.checkErrorDefault().member(),
+                        GlShaderUploadBindings.checkErrorDefault().descriptor())),
         /** Concrete core and ARB program lifecycle operations used by this host. */
         MUTATIONS(
                 null,

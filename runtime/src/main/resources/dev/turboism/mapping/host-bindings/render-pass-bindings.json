@@ -1,0 +1,137 @@
+{
+  "format": "turboism.host-bindings/v1",
+  "schemaVersion": 1,
+  "supportedSince": "5.0.00",
+  "classes": {
+    "renderSystem": {
+      "default": "com/live2d/graphics3d/rendering/e",
+      "overrides": {
+        "5.0.00..5.2.03": "com/live2d/graphics3d/rendering/d"
+      }
+    },
+    "sortingInfoOwner": "com/live2d/graphics3d/component/a/b",
+    "componentsOwner": "com/live2d/graphics3d/entity/Components",
+    "poolLeaseOwner": "com/live2d/graphics3d/rendering/b",
+    "poolEntryOwner": {
+      "default": "com/live2d/graphics3d/rendering/b$a",
+      "supportedSince": "5.3.00"
+    },
+    "leaseOwner": "com/live2d/graphics3d/rendering/a"
+  },
+  "descriptors": {
+    "getSortingInfo": "(Lcom/live2d/graphics3d/GCamera;)Lcom/live2d/graphics3d/component/a/b;",
+    "renderImpl": {
+      "default": "(Lcom/live2d/graphics3d/a;Lcom/live2d/type/CRect;ZZ)V",
+      "overrides": {
+        "5.0.00..5.2.03": "(Lcom/live2d/graphics3d/a;Lcom/live2d/type/CRect;Z)V"
+      }
+    },
+    "inputEvent": "(Lcom/live2d/ui/event/h;)V"
+  },
+  "bindings": {
+    "maskPass": {
+      "owner": "@class:renderSystem",
+      "kind": "virtual",
+      "member": "a",
+      "descriptor": "(Lcom/live2d/graphics3d/component/AGRenderer;Lcom/live2d/graphics3d/a;Lcom/live2d/type/CRect;)V"
+    },
+    "endClipping": {
+      "owner": "@class:renderSystem",
+      "kind": "virtual",
+      "member": "a",
+      "descriptor": "(Lcom/live2d/graphics3d/component/AGRenderer;Lcom/live2d/graphics3d/a;)V"
+    },
+    "render": {
+      "owner": "@class:renderSystem",
+      "kind": "virtual",
+      "member": "a",
+      "descriptor": "(Lcom/live2d/graphics3d/a;Lcom/live2d/type/CRect;ZZ)V",
+      "overrides": {
+        "5.0.00..5.2.03": {
+          "descriptor": "(Lcom/live2d/graphics3d/a;Lcom/live2d/type/CRect;Z)V"
+        }
+      }
+    },
+    "renderImpl": {
+      "owner": "@class:renderSystem",
+      "kind": "virtual",
+      "member": "b",
+      "descriptor": "(Lcom/live2d/graphics3d/a;Lcom/live2d/type/CRect;ZZ)V",
+      "overrides": {
+        "5.0.00..5.2.03": {
+          "descriptor": "(Lcom/live2d/graphics3d/a;Lcom/live2d/type/CRect;Z)V"
+        }
+      }
+    },
+    "traverse": {
+      "owner": "@class:renderSystem",
+      "kind": "virtual",
+      "member": "a",
+      "descriptor": "(Lcom/live2d/graphics3d/entity/GEntity;ZZZLjava/util/ArrayList;)V",
+      "supportedSince": "5.3.00"
+    },
+    "debugFlagD": {
+      "owner": "@class:renderSystem",
+      "kind": "field",
+      "member": "d",
+      "descriptor": "Z"
+    },
+    "renderersH": {
+      "owner": "@class:renderSystem",
+      "kind": "field",
+      "member": "h",
+      "descriptor": "Lcom/live2d/type/CArrayList;"
+    },
+    "rootEntityGetter": {
+      "owner": "@class:renderSystem",
+      "kind": "virtual",
+      "member": "a",
+      "descriptor": "()Lcom/live2d/graphics3d/entity/GEntity;"
+    },
+    "acquireLease": {
+      "owner": "@class:poolLeaseOwner",
+      "kind": "virtual",
+      "member": "a",
+      "descriptor": "(Lcom/live2d/graphics3d/a;IILcom/live2d/graphics3d/texture/GRenderTexture$PresetColorType;Z)Lcom/live2d/graphics3d/rendering/a;",
+      "supportedSince": "5.3.00"
+    },
+    "getFreeSet": {
+      "owner": "@class:poolEntryOwner",
+      "kind": "virtual",
+      "member": "e",
+      "descriptor": "()Ljava/util/HashSet;",
+      "supportedSince": "5.3.00"
+    },
+    "getRenderTexture": {
+      "owner": "@class:leaseOwner",
+      "kind": "virtual",
+      "member": "b",
+      "descriptor": "()Lcom/live2d/graphics3d/texture/GRenderTexture;",
+      "supportedSince": "5.3.00"
+    },
+    "sortingRefresh": {
+      "owner": "@class:sortingInfoOwner",
+      "kind": "virtual",
+      "member": "a",
+      "descriptor": "(Lcom/live2d/graphics3d/GCamera;)V"
+    },
+    "sortingFieldC": {
+      "owner": "@class:sortingInfoOwner",
+      "kind": "field",
+      "member": "c",
+      "descriptor": "J"
+    },
+    "sortingFieldE": {
+      "owner": "@class:sortingInfoOwner",
+      "kind": "field",
+      "member": "e",
+      "descriptor": "I"
+    },
+    "componentsList": {
+      "owner": "@class:componentsOwner",
+      "kind": "virtual",
+      "member": "a",
+      "descriptor": "()Ljava/util/List;"
+    }
+  }
+}

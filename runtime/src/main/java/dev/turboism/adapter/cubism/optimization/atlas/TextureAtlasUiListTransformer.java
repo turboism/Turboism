@@ -3,8 +3,8 @@ package dev.turboism.adapter.cubism.optimization.atlas;
 import static org.objectweb.asm.Opcodes.*;
 
 import dev.turboism.adapter.bytecode.AdapterBytecode;
+import dev.turboism.adapter.cubism.optimization.AtlasCompositingBindings;
 import dev.turboism.adapter.cubism.optimization.ModuleClassFileTransformer;
-import dev.turboism.adapter.cubism.optimization.OptimizationAtlasHostNames;
 import dev.turboism.mapping.verification.BytecodeContractTable;
 import java.security.ProtectionDomain;
 import org.objectweb.asm.ClassReader;
@@ -28,9 +28,9 @@ public final class TextureAtlasUiListTransformer implements ModuleClassFileTrans
             "com/live2d/cubism/doc/modeling/ui/atlasEditor/impl/TAE__EditLayer_ModelImage";
     public static final String MODEL_IMAGE_LIST =
             "com/live2d/cubism/doc/modeling/ui/atlasEditor/modelImageList/TAE_ModelImageList";
-    public static final String PATH_WRAPPER = OptimizationAtlasHostNames.PATH_WRAPPER;
-    public static final String CONFIRM_TASK = OptimizationAtlasHostNames.CONFIRM_TASK;
-    public static final String CONFIRM_BRIDGE = OptimizationAtlasHostNames.CONFIRM_BRIDGE;
+    public static final String PATH_WRAPPER = AtlasCompositingBindings.CLASS_PATH_WRAPPER;
+    public static final String CONFIRM_TASK = AtlasCompositingBindings.CLASS_CONFIRM_TASK;
+    public static final String CONFIRM_BRIDGE = AtlasCompositingBindings.CLASS_CONFIRM_BRIDGE;
 
     private static final String MODEL_SOURCE_INTERNAL = "com/live2d/cubism/doc/model/CModelSource";
     private static final String IMAGE_RESOURCE_INTERNAL = "com/live2d/graphics/CImageResource";
@@ -46,7 +46,7 @@ public final class TextureAtlasUiListTransformer implements ModuleClassFileTrans
     private static final String CONSTRUCTOR = "<init>";
     private static final String UPDATE_LIST = "updateList";
     private static final String VOID_DESC = "()V";
-    private static final String METHOD_A = OptimizationAtlasHostNames.METHOD_A;
+    private static final String METHOD_A = AtlasCompositingBindings.CONFIRM_TASK_RUN.member();
     private static final String GET_IMAGE = "getImage";
     private static final String CREATE_SCALED = "createScaled";
     private static final String SCHEDULE_PREVIEW = "acquireOrSchedule";

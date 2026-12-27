@@ -13,8 +13,7 @@ import static org.objectweb.asm.Opcodes.PUTFIELD;
 import static org.objectweb.asm.Opcodes.RETURN;
 
 import dev.turboism.adapter.cubism.optimization.HostClassWriters;
-import dev.turboism.adapter.cubism.optimization.OptimizationAtlasHostNames;
-import dev.turboism.adapter.cubism.optimization.OptimizationCommonHostNames;
+import dev.turboism.adapter.cubism.optimization.PsdImportBindings;
 import dev.turboism.mapping.verification.BytecodeContractTable;
 import org.objectweb.asm.ClassReader;
 import org.objectweb.asm.ClassVisitor;
@@ -34,16 +33,16 @@ final class PsdLayerEncodePatcher {
     private static final String CONTRACT_ID = "psd-optimization";
     private static final BytecodeContractTable.BytecodeContract CONTRACT = BytecodeContractTable.load(CONTRACT_ID);
 
-    static final String TARGET_INTERNAL_NAME = OptimizationAtlasHostNames.TARGET_INTERNAL_NAME3;
+    static final String TARGET_INTERNAL_NAME = PsdImportBindings.CLASS_PSD_LAYER_ENCODER;
 
     private static final String BRIDGE_OWNER = "dev/turboism/adapter/cubism/optimization/psd/PsdExportEncodeBridge";
     private static final String CTOR_NAME = "<init>";
     private static final String CTOR_DESC = "(Ljava/awt/image/BufferedImage;I)V";
-    private static final String FIELD_F_NAME = OptimizationAtlasHostNames.FIELD_F_NAME;
-    private static final String FIELD_F_DESC = OptimizationAtlasHostNames.FIELD_F_DESC;
-    private static final String WRITE_METHOD_NAME = OptimizationCommonHostNames.WRITE_METHOD_NAME;
-    private static final String WRITE_METHOD_DESC = OptimizationAtlasHostNames.WRITE_METHOD_DESC;
-    private static final String SERIALIZE_METHOD_NAME = OptimizationAtlasHostNames.SERIALIZE_METHOD_NAME;
+    private static final String FIELD_F_NAME = PsdImportBindings.LAYER_ENCODER_HEADER_FIELD.member();
+    private static final String FIELD_F_DESC = PsdImportBindings.LAYER_ENCODER_HEADER_FIELD.descriptor();
+    private static final String WRITE_METHOD_NAME = PsdImportBindings.WRITE_LAYER_CHANNEL.member();
+    private static final String WRITE_METHOD_DESC = PsdImportBindings.WRITE_LAYER_CHANNEL.descriptor();
+    private static final String SERIALIZE_METHOD_NAME = PsdImportBindings.SERIALIZE_LAYER.member();
     private static final String SERIALIZE_METHOD_DESC = "()[B";
     private static final String BRIDGE_INIT_METHOD = "tryInitializeLayerChannels";
     private static final String BRIDGE_INIT_DESC = "(Ljava/lang/Object;Ljava/awt/image/BufferedImage;I)Z";

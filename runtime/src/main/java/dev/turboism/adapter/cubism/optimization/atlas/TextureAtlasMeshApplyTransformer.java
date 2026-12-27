@@ -3,8 +3,8 @@ package dev.turboism.adapter.cubism.optimization.atlas;
 import static org.objectweb.asm.Opcodes.*;
 
 import dev.turboism.adapter.bytecode.AdapterBytecode;
+import dev.turboism.adapter.cubism.optimization.AtlasSolverBindings;
 import dev.turboism.adapter.cubism.optimization.ModuleClassFileTransformer;
-import dev.turboism.adapter.cubism.optimization.OptimizationAtlasHostNames;
 import dev.turboism.mapping.verification.BytecodeContractTable;
 import java.security.ProtectionDomain;
 import org.objectweb.asm.ClassReader;
@@ -26,8 +26,7 @@ public final class TextureAtlasMeshApplyTransformer implements ModuleClassFileTr
 
     public static final String MESH = TextureAtlasMeshSolverTransformer.MESH;
     public static final String MESH_OPS = TextureAtlasMeshSolverTransformer.MESH_OPS;
-    public static final String NON_DELAUNAY_SOLVER =
-            TextureAtlasMeshSolverTransformer.TRIANGULATION + OptimizationAtlasHostNames.NON_DELAUNAY_SOLVER;
+    public static final String NON_DELAUNAY_SOLVER = AtlasSolverBindings.CLASS_NON_DELAUNAY_SOLVER;
 
     private static final String UTIL_PREFIX = "com/live2d/util/";
     private static final String UPDATE_INDICES_METHOD = "updateIndices";
@@ -40,7 +39,8 @@ public final class TextureAtlasMeshApplyTransformer implements ModuleClassFileTr
     private static final String FAST_OPS = Type.getInternalName(TextureAtlasMeshFastOps.class);
     private static final String BUILD_INCIDENCE = "buildIncidentEdgeTable";
     private static final String BUILD_INCIDENCE_DESC = "(Ljava/util/List;Ljava/util/List;)[[I";
-    private static final String NON_DELAUNAY_METHOD = OptimizationAtlasHostNames.NON_DELAUNAY_METHOD;
+    private static final String NON_DELAUNAY_METHOD =
+            AtlasSolverBindings.nonDelaunaySolveDefault().member();
     private static final String SYSTEM_INTERNAL = "java/lang/System";
     private static final String ARRAYCOPY_METHOD = "arraycopy";
     private static final int INCIDENT_ARRAY_SLOT = 8;

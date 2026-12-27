@@ -1,0 +1,86 @@
+{
+  "format": "turboism.host-bindings/v1",
+  "schemaVersion": 1,
+  "supportedSince": "5.0.00",
+  "classes": {
+    "extendedInterpolationSibling": "com/live2d/cubism/doc/model/interpolator/extendedInterpolation/l",
+    "extendedInterpolationHandler": "com/live2d/cubism/doc/model/interpolator/extendedInterpolation/i",
+    "extendedInterpolationKey": "com/live2d/cubism/doc/model/interpolator/extendedInterpolation/CExtendedInterpolationExtension$b",
+    "extendedInterpolationType": "com/live2d/cubism/doc/model/interpolator/extendedInterpolation/ExtendedInterpolationType",
+    "extendedInterpolationCalculator": "com/live2d/cubism/doc/model/interpolator/extendedInterpolation/a",
+    "mathConstants": "jp/noids/util/ap",
+    "xmlArchiveHelper": {
+      "default": "com/live2d/util/aL",
+      "supportedSince": "5.3.00"
+    }
+  },
+  "bindings": {
+    "handlerRecordUndo": {
+      "owner": "@class:extendedInterpolationHandler",
+      "kind": "virtual",
+      "member": "a",
+      "descriptor": "(Lcom/live2d/undo/GroupUndo;Ljava/lang/String;Z)V"
+    },
+    "siblingUpdate": {
+      "owner": "@class:extendedInterpolationSibling",
+      "kind": "virtual",
+      "member": "a",
+      "descriptor": "(Lcom/live2d/cubism/doc/model/ACParameterControllableSource;)V"
+    },
+    "xmlArchiveSingleton": {
+      "owner": "@class:xmlArchiveHelper",
+      "kind": "field",
+      "member": "a",
+      "descriptor": "Lcom/live2d/util/aL;",
+      "supportedSince": "5.3.00"
+    },
+    "mathRadians": {
+      "owner": "@class:mathConstants",
+      "kind": "field",
+      "member": "c",
+      "descriptor": "D"
+    },
+    "keyInserted": {
+      "owner": "@class:extendedInterpolationKey",
+      "kind": "virtual",
+      "member": "b",
+      "descriptor": "()Z"
+    },
+    "keyValue": {
+      "owner": "@class:extendedInterpolationKey",
+      "kind": "virtual",
+      "member": "a",
+      "descriptor": "()F"
+    },
+    "keyInterval": {
+      "owner": "@class:extendedInterpolationKey",
+      "kind": "virtual",
+      "member": "c",
+      "descriptor": "()I"
+    },
+    "keyFraction": {
+      "owner": "@class:extendedInterpolationKey",
+      "kind": "virtual",
+      "member": "d",
+      "descriptor": "()F"
+    },
+    "typeCalculator": {
+      "owner": "@class:extendedInterpolationType",
+      "kind": "virtual",
+      "member": "b",
+      "descriptor": "()Lcom/live2d/cubism/doc/model/interpolator/extendedInterpolation/a;"
+    },
+    "calculatorInitialize": {
+      "owner": "@class:extendedInterpolationCalculator",
+      "kind": "virtual",
+      "member": "a",
+      "descriptor": "(Ljava/util/List;ZLjava/util/List;Ljava/util/List;)V"
+    },
+    "calculatorEvaluate": {
+      "owner": "@class:extendedInterpolationCalculator",
+      "kind": "virtual",
+      "member": "a",
+      "descriptor": "(IFLcom/live2d/graphics3d/type/GVector2;)Lcom/live2d/graphics3d/type/GVector2;"
+    }
+  }
+}

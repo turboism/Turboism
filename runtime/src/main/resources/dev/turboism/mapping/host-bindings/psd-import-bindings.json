@@ -1,0 +1,397 @@
+{
+  "format": "turboism.host-bindings/v1",
+  "schemaVersion": 1,
+  "supportedSince": "5.0.00",
+  "classes": {
+    "step001PreAnalyze": "com/live2d/cubism/process/psd/algorithm/Step001_PreAnalyze",
+    "edgeFilter": "com/live2d/graphics/image/a/a",
+    "step003EdgeBlur": "com/live2d/cubism/process/psd/algorithm/Step003_EdgeBlur_A",
+    "psdLayerEncoder": "com/live2d/graphics/psd/layer/b",
+    "psdLayerEncoderCompanion": "com/live2d/graphics/psd/layer/b$a",
+    "psdRleCodec": "com/live2d/graphics/psd/d/c",
+    "psdRleResult": "com/live2d/graphics/psd/d/c$a",
+    "psdWriter": "com/live2d/graphics/psd/d/b",
+    "colorType": "com/live2d/graphics/n",
+    "colorTypeCompanion": "com/live2d/graphics/n$a",
+    "edgeCleanHost": "jp/noids/graphics/h",
+    "layerInfo": "com/live2d/graphics/psd/layer/k",
+    "layerInfoReader": "com/live2d/graphics/psd/layer/k$a",
+    "psdReader": "com/live2d/graphics/psd/b",
+    "psdDataReader": "com/live2d/graphics/psd/d/a",
+    "psdDocument": "com/live2d/graphics/psd/CPsdDocument",
+    "psdLayer": {
+      "default": "com/live2d/graphics/psd/layer/o",
+      "overrides": {
+        "5.0.00..5.2.03": "com/live2d/graphics/psd/layer/n"
+      }
+    },
+    "psdLayerEnum": {
+      "default": "com/live2d/graphics/psd/layer/o$b",
+      "overrides": {
+        "5.0.00..5.2.03": "com/live2d/graphics/psd/layer/n$b"
+      }
+    },
+    "layerMeta": "com/live2d/graphics/psd/layer/m",
+    "layerMask": "com/live2d/graphics/psd/layer/l",
+    "channelMeta": "com/live2d/graphics/psd/layer/d",
+    "ldImage": "jp/live2d/type_editor/image/LDImage",
+    "ldRect": "jp/live2d/type_editor/LDRect",
+    "writableImage": "com/live2d/graphics/CWritableImage",
+    "passThroughBlend": "com/live2d/graphics/psd/blend/ACBlend$a"
+  },
+  "descriptors": {
+    "createFit": "(IILcom/live2d/graphics/n;)Lcom/live2d/graphics/CWritableImage;"
+  },
+  "bindings": {
+    "step001Run": {
+      "owner": "@class:step001PreAnalyze",
+      "kind": "virtual",
+      "member": "a",
+      "descriptor": "(Lcom/live2d/cubism/process/psd/algorithm/Step001_PreAnalyze$a;Lcom/live2d/cubism/process/psd/algorithm/d;)Lcom/live2d/cubism/process/psd/algorithm/Step001_PreAnalyze$Result;"
+    },
+    "edgeFilterConvolve": {
+      "owner": "@class:edgeFilter",
+      "kind": "virtual",
+      "member": "a",
+      "descriptor": "(Lcom/live2d/graphics/CWritableImage;Lcom/live2d/graphics/CWritableImage;)Lcom/live2d/graphics/CWritableImage;"
+    },
+    "edgeFilterKernel": {
+      "owner": "@class:edgeFilter",
+      "kind": "field",
+      "member": "b",
+      "descriptor": "[I"
+    },
+    "edgeFilterWidth": {
+      "owner": "@class:edgeFilter",
+      "kind": "field",
+      "member": "c",
+      "descriptor": "I"
+    },
+    "edgeFilterHeight": {
+      "owner": "@class:edgeFilter",
+      "kind": "field",
+      "member": "d",
+      "descriptor": "I"
+    },
+    "step003Convolve": {
+      "owner": "@class:step003EdgeBlur",
+      "kind": "virtual",
+      "member": "a",
+      "descriptor": "(Lcom/live2d/graphics/CWritableImage;Lcom/live2d/graphics/CWritableImage;)Lcom/live2d/graphics/CWritableImage;"
+    },
+    "step003Kernel": {
+      "owner": "@class:step003EdgeBlur",
+      "kind": "field",
+      "member": "c",
+      "descriptor": "[I"
+    },
+    "step003Radius": {
+      "owner": "@class:step003EdgeBlur",
+      "kind": "field",
+      "member": "d",
+      "descriptor": "I"
+    },
+    "layerChannelsField": {
+      "owner": "@class:psdLayerEncoder",
+      "kind": "field",
+      "member": "b",
+      "descriptor": "[[B"
+    },
+    "layerCompressionField": {
+      "owner": "@class:psdLayerEncoder",
+      "kind": "field",
+      "member": "c",
+      "descriptor": "[I"
+    },
+    "layerRleInfoField": {
+      "owner": "@class:psdLayerEncoder",
+      "kind": "field",
+      "member": "d",
+      "descriptor": "[Lcom/live2d/graphics/psd/d/c$a;"
+    },
+    "layerEncoderHeaderField": {
+      "owner": "@class:psdLayerEncoder",
+      "kind": "field",
+      "member": "f",
+      "descriptor": "Lcom/live2d/graphics/psd/layer/c;"
+    },
+    "channelCompanionInstance": {
+      "owner": "@class:psdLayerEncoder",
+      "kind": "field",
+      "member": "a",
+      "descriptor": "Lcom/live2d/graphics/psd/layer/b$a;"
+    },
+    "writeLayerChannel": {
+      "owner": "@class:psdLayerEncoder",
+      "kind": "virtual",
+      "member": "a",
+      "descriptor": "([BILcom/live2d/graphics/psd/d/b;)V"
+    },
+    "serializeLayer": {
+      "owner": "@class:psdLayerEncoder",
+      "kind": "virtual",
+      "member": "f",
+      "descriptor": "()[B"
+    },
+    "decodeChannels": {
+      "owner": "@class:psdLayerEncoderCompanion",
+      "kind": "virtual",
+      "member": "a",
+      "descriptor": "(Lcom/live2d/graphics/psd/b;Lcom/live2d/graphics/psd/layer/o;)V",
+      "overrides": {
+        "5.0.00..5.2.03": {
+          "descriptor": "(Lcom/live2d/graphics/psd/b;Lcom/live2d/graphics/psd/layer/n;)V"
+        }
+      }
+    },
+    "rleHeadersField": {
+      "owner": "@class:psdRleResult",
+      "kind": "field",
+      "member": "a",
+      "descriptor": "[I"
+    },
+    "rleScanlineLengthsField": {
+      "owner": "@class:psdRleResult",
+      "kind": "field",
+      "member": "b",
+      "descriptor": "[I"
+    },
+    "writerPosField": {
+      "owner": "@class:psdWriter",
+      "kind": "field",
+      "member": "a",
+      "descriptor": "I"
+    },
+    "writerBufField": {
+      "owner": "@class:psdWriter",
+      "kind": "field",
+      "member": "c",
+      "descriptor": "[B"
+    },
+    "decodeChannel": {
+      "owner": "@class:psdRleCodec",
+      "kind": "staticCall",
+      "member": "a",
+      "descriptor": "(Lcom/live2d/graphics/psd/b;II[B)Lcom/live2d/graphics/psd/d/c$a;"
+    },
+    "decodeMerged": {
+      "owner": "@class:psdRleCodec",
+      "kind": "staticCall",
+      "member": "a",
+      "descriptor": "(Lcom/live2d/graphics/psd/b;III[[B)Lcom/live2d/graphics/psd/d/c$a;"
+    },
+    "encodeChannel": {
+      "owner": "@class:psdRleCodec",
+      "kind": "staticCall",
+      "member": "b",
+      "descriptor": "([BI)Lcom/live2d/graphics/psd/d/c$a;"
+    },
+    "colorTypeCompanion": {
+      "owner": "@class:colorType",
+      "kind": "field",
+      "member": "a",
+      "descriptor": "Lcom/live2d/graphics/n$a;"
+    },
+    "colorTypeArgb": {
+      "owner": "@class:colorType",
+      "kind": "field",
+      "member": "c",
+      "descriptor": "Lcom/live2d/graphics/n;"
+    },
+    "colorTypeGray": {
+      "owner": "@class:colorType",
+      "kind": "field",
+      "member": "f",
+      "descriptor": "Lcom/live2d/graphics/n;"
+    },
+    "colorTypeDefault": {
+      "owner": "@class:colorTypeCompanion",
+      "kind": "virtual",
+      "member": "a",
+      "descriptor": "()Lcom/live2d/graphics/n;"
+    },
+    "hostEdgeClean": {
+      "owner": "@class:edgeCleanHost",
+      "kind": "staticCall",
+      "member": "a",
+      "descriptor": "(Ljava/awt/image/BufferedImage;IZ)Ljava/awt/image/BufferedImage;"
+    },
+    "readLayerInfo": {
+      "owner": "@class:layerInfoReader",
+      "kind": "virtual",
+      "member": "a",
+      "descriptor": "(Lcom/live2d/graphics/psd/b;)Lcom/live2d/graphics/psd/layer/k;"
+    },
+    "layerInfoList": {
+      "owner": "@class:layerInfo",
+      "kind": "virtual",
+      "member": "a",
+      "descriptor": "()Ljava/util/concurrent/CopyOnWriteArrayList;"
+    },
+    "readerWrapperField": {
+      "owner": "@class:psdReader",
+      "kind": "field",
+      "member": "a",
+      "descriptor": "Lcom/live2d/graphics/psd/d/a;"
+    },
+    "readerFlagC": {
+      "owner": "@class:psdReader",
+      "kind": "field",
+      "member": "c",
+      "descriptor": "Z"
+    },
+    "readerPsdDoc": {
+      "owner": "@class:psdReader",
+      "kind": "virtual",
+      "member": "a",
+      "descriptor": "()Lcom/live2d/graphics/psd/CPsdDocument;"
+    },
+    "readerFlagD": {
+      "owner": "@class:psdReader",
+      "kind": "virtual",
+      "member": "b",
+      "descriptor": "()Z"
+    },
+    "readerSetFlagC": {
+      "owner": "@class:psdReader",
+      "kind": "virtual",
+      "member": "a",
+      "descriptor": "(Z)V"
+    },
+    "readerSetFlagD": {
+      "owner": "@class:psdReader",
+      "kind": "virtual",
+      "member": "b",
+      "descriptor": "(Z)V"
+    },
+    "readerIndent": {
+      "owner": "@class:psdReader",
+      "kind": "virtual",
+      "member": "e",
+      "descriptor": "(I)V"
+    },
+    "streamBytesField": {
+      "owner": "@class:psdDataReader",
+      "kind": "field",
+      "member": "b",
+      "descriptor": "[B"
+    },
+    "streamPosField": {
+      "owner": "@class:psdDataReader",
+      "kind": "field",
+      "member": "c",
+      "descriptor": "I"
+    },
+    "psdDocLayers": {
+      "owner": "@class:psdDocument",
+      "kind": "virtual",
+      "member": "h",
+      "descriptor": "()[Lcom/live2d/graphics/psd/layer/o;",
+      "overrides": {
+        "5.0.00..5.2.03": {
+          "descriptor": "()[Lcom/live2d/graphics/psd/layer/n;"
+        }
+      }
+    },
+    "layerAssembleFromReader": {
+      "owner": "@class:psdLayer",
+      "kind": "virtual",
+      "member": "a",
+      "descriptor": "(Lcom/live2d/graphics/psd/b;)V"
+    },
+    "layerAssembleFlag": {
+      "owner": "@class:psdLayer",
+      "kind": "virtual",
+      "member": "b",
+      "descriptor": "(Z)V"
+    },
+    "layerWidth": {
+      "owner": "@class:psdLayer",
+      "kind": "virtual",
+      "member": "m",
+      "descriptor": "()I"
+    },
+    "layerHeight": {
+      "owner": "@class:psdLayer",
+      "kind": "virtual",
+      "member": "n",
+      "descriptor": "()I"
+    },
+    "layerChannelCount": {
+      "owner": "@class:psdLayer",
+      "kind": "virtual",
+      "member": "o",
+      "descriptor": "()I"
+    },
+    "layerType": {
+      "owner": "@class:psdLayer",
+      "kind": "virtual",
+      "member": "d",
+      "descriptor": "()Lcom/live2d/graphics/psd/layer/o$b;",
+      "overrides": {
+        "5.0.00..5.2.03": {
+          "descriptor": "()Lcom/live2d/graphics/psd/layer/n$b;"
+        }
+      }
+    },
+    "layerMetaGetter": {
+      "owner": "@class:psdLayer",
+      "kind": "virtual",
+      "member": "a",
+      "descriptor": "()Lcom/live2d/graphics/psd/layer/m;"
+    },
+    "layerLdImageField": {
+      "owner": "@class:psdLayer",
+      "kind": "field",
+      "member": "c",
+      "descriptor": "Ljp/live2d/type_editor/image/LDImage;"
+    },
+    "leafEnumValue": {
+      "owner": "@class:psdLayerEnum",
+      "kind": "field",
+      "member": "c",
+      "descriptor": "Lcom/live2d/graphics/psd/layer/o$b;",
+      "overrides": {
+        "5.0.00..5.2.03": {
+          "descriptor": "Lcom/live2d/graphics/psd/layer/n$b;"
+        }
+      }
+    },
+    "metaChannelList": {
+      "owner": "@class:layerMeta",
+      "kind": "virtual",
+      "member": "c",
+      "descriptor": "()Ljava/util/ArrayList;"
+    },
+    "metaMaskInfo": {
+      "owner": "@class:layerMeta",
+      "kind": "virtual",
+      "member": "n",
+      "descriptor": "()Lcom/live2d/graphics/psd/layer/l;"
+    },
+    "maskRect": {
+      "owner": "@class:layerMask",
+      "kind": "virtual",
+      "member": "b",
+      "descriptor": "()Ljp/live2d/type_editor/LDRect;"
+    },
+    "channelIsMask": {
+      "owner": "@class:channelMeta",
+      "kind": "virtual",
+      "member": "c",
+      "descriptor": "()Z"
+    },
+    "channelDataLength": {
+      "owner": "@class:channelMeta",
+      "kind": "virtual",
+      "member": "b",
+      "descriptor": "()I"
+    },
+    "passThroughBlendLookup": {
+      "owner": "@class:passThroughBlend",
+      "kind": "virtual",
+      "member": "a",
+      "descriptor": "(Ljava/lang/String;)Lcom/live2d/graphics/psd/blend/ACBlend;"
+    }
+  }
+}

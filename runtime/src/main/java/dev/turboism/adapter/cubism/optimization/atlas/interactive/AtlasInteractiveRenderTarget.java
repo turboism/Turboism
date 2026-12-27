@@ -1,6 +1,6 @@
 package dev.turboism.adapter.cubism.optimization.atlas.interactive;
 
-import dev.turboism.adapter.cubism.optimization.OptimizationAtlasHostNames;
+import dev.turboism.adapter.cubism.optimization.AtlasCompositingBindings;
 import dev.turboism.adapter.cubism.optimization.TargetClassTable;
 import dev.turboism.mapping.verification.HostArtifactDigest;
 import dev.turboism.mapping.verification.ReviewedHostArtifacts;
@@ -53,40 +53,37 @@ public record AtlasInteractiveRenderTarget(HostArtifactDigest digest, String ver
     public static final String EDIT_LAYER_OWNER = ATLAS_IMPL_PREFIX + "TAE__EditLayer_ModelImage";
 
     /** Shared inspector panel class across every reviewed Cubism build. */
-    public static final String INSPECTOR_OWNER = ATLAS_IMPL_PREFIX + OptimizationAtlasHostNames.INSPECTOR_OWNER;
+    public static final String INSPECTOR_OWNER = AtlasCompositingBindings.CLASS_INSPECTOR;
 
     /** Shared layer edit controller class across every reviewed Cubism build. */
-    public static final String EDIT_CONTROLLER_OWNER =
-            ATLAS_IMPL_PREFIX + OptimizationAtlasHostNames.EDIT_CONTROLLER_OWNER;
+    public static final String EDIT_CONTROLLER_OWNER = AtlasCompositingBindings.CLASS_EDIT_CONTROLLER;
 
     /** Shared layer update event class delivered to the unit panel listener. */
-    public static final String LAYER_UPDATE_EVENT_OWNER =
-            ATLAS_IMPL_PREFIX + OptimizationAtlasHostNames.LAYER_UPDATE_EVENT_OWNER;
+    public static final String LAYER_UPDATE_EVENT_OWNER = AtlasCompositingBindings.CLASS_LAYER_UPDATE_EVENT;
 
     /** Shared atlas data-model owner holding overlay fill and stroke colors. */
-    public static final String DATA_MODEL_OWNER = ATLAS_IMPL_PREFIX + "TAE_DataModel";
+    public static final String DATA_MODEL_OWNER = AtlasCompositingBindings.CLASS_DATA_MODEL;
 
     /** Companion owner for default overlay fill and stroke colors. */
-    public static final String DATA_MODEL_COMPANION_OWNER =
-            ATLAS_IMPL_PREFIX + OptimizationAtlasHostNames.DATA_MODEL_COMPANION_OWNER;
+    public static final String DATA_MODEL_COMPANION_OWNER = AtlasCompositingBindings.CLASS_DATA_MODEL_COMPANION;
 
     /** Render-mode enum owner separating interactive display passes from final atlas bakes. */
-    public static final String RENDER_MODE_OWNER = OptimizationAtlasHostNames.RENDER_MODE_OWNER;
+    public static final String RENDER_MODE_OWNER = AtlasCompositingBindings.CLASS_RENDER_MODE;
 
     /** Viewport zoom panel owner shared across reviewed builds. */
-    public static final String VIEWPORT_CANVAS_OWNER = OptimizationAtlasHostNames.VIEWPORT_CANVAS_OWNER;
+    public static final String VIEWPORT_CANVAS_OWNER = AtlasCompositingBindings.CLASS_VIEWPORT_CANVAS;
 
     /** Color wrapper owner storing Java AWT colors. */
     public static final String COLOR_OWNER = "com/live2d/type/CColor";
 
     /** Cursor-warp Robot helper owner. */
-    public static final String ROBOT_OWNER = OptimizationAtlasHostNames.ROBOT_OWNER;
+    public static final String ROBOT_OWNER = AtlasCompositingBindings.CLASS_ROBOT_HELPER;
 
     /** Method name of the model-image layer draw routine. */
     public static final String DRAW_EXE_METHOD = "draw_exe";
 
     /** Method descriptor of {@link #DRAW_EXE_METHOD}. */
-    public static final String DRAW_EXE_DESCRIPTOR = OptimizationAtlasHostNames.DRAW_EXE_DESCRIPTOR;
+    public static final String DRAW_EXE_DESCRIPTOR = AtlasCompositingBindings.DESC_DRAW_EXE;
 
     /** Canvas Swing paint override name. */
     public static final String CANVAS_PAINT_METHOD = "paint";
@@ -95,16 +92,19 @@ public record AtlasInteractiveRenderTarget(HostArtifactDigest digest, String ver
     public static final String CANVAS_PAINT_DESCRIPTOR = "(Ljava/awt/Graphics;)V";
 
     /** Canvas internal render helper name. */
-    public static final String CANVAS_RENDER_METHOD = OptimizationAtlasHostNames.CANVAS_RENDER_METHOD;
+    public static final String CANVAS_RENDER_METHOD =
+            AtlasCompositingBindings.canvasRenderDefault().member();
 
     /** Method descriptor of {@link #CANVAS_RENDER_METHOD}. */
     public static final String CANVAS_RENDER_DESCRIPTOR = "(Ljava/awt/Graphics;Z)V";
 
     /** Unit-panel layer-update listener method name. */
-    public static final String UNIT_LAYER_UPDATED_METHOD = OptimizationAtlasHostNames.UNIT_LAYER_UPDATED_METHOD;
+    public static final String UNIT_LAYER_UPDATED_METHOD =
+            AtlasCompositingBindings.unitLayerUpdatedDefault().member();
 
     /** Method descriptor of {@link #UNIT_LAYER_UPDATED_METHOD}. */
-    public static final String UNIT_LAYER_UPDATED_DESCRIPTOR = OptimizationAtlasHostNames.UNIT_LAYER_UPDATED_DESCRIPTOR;
+    public static final String UNIT_LAYER_UPDATED_DESCRIPTOR =
+            AtlasCompositingBindings.unitLayerUpdatedDefault().descriptor();
 
     /** Mouse-dragged handler on the atlas scroll-pan listener. */
     public static final String MOUSE_DRAGGED_METHOD = "mouseDragged";
@@ -116,26 +116,27 @@ public record AtlasInteractiveRenderTarget(HostArtifactDigest digest, String ver
     public static final String VOID_METHOD_DESCRIPTOR = "()V";
 
     /** Linked camera list accessor method name. */
-    public static final String LINKED_CAMERAS_METHOD = OptimizationAtlasHostNames.LINKED_CAMERAS_METHOD;
+    public static final String LINKED_CAMERAS_METHOD =
+            AtlasCompositingBindings.cameraLinkedCamerasDefault().member();
 
     /** Method descriptor returning linked camera panels. */
     public static final String ARRAY_LIST_GETTER_DESCRIPTOR = "()Ljava/util/ArrayList;";
 
     /** Viewport zoom-application method name on {@link #VIEWPORT_CANVAS_OWNER}. */
-    public static final String VIEWPORT_SET_ZOOM_METHOD = OptimizationAtlasHostNames.VIEWPORT_SET_ZOOM_METHOD;
+    public static final String VIEWPORT_SET_ZOOM_METHOD = AtlasCompositingBindings.VIEWPORT_SET_ZOOM.member();
 
     /** Method descriptor of {@link #VIEWPORT_SET_ZOOM_METHOD}. */
     public static final String VIEWPORT_SET_ZOOM_DESCRIPTOR = "(Ljava/awt/Point;D)D";
 
     /** Layer transform setter whose round-trip overwrite runs in inspector sync. */
-    public static final String LAYER_REF_OWNER = OptimizationAtlasHostNames.LAYER_REF_OWNER;
+    public static final String LAYER_REF_OWNER = AtlasCompositingBindings.CLASS_LAYER_REF;
 
     /** Method name on {@link #LAYER_REF_OWNER}. */
     public static final String SET_TRANSFORM_TO_PARENT_METHOD = "setTransformToParent";
 
     /** Method descriptor of {@link #SET_TRANSFORM_TO_PARENT_METHOD}. */
     public static final String SET_TRANSFORM_TO_PARENT_DESCRIPTOR =
-            OptimizationAtlasHostNames.SET_TRANSFORM_TO_PARENT_DESCRIPTOR;
+            AtlasCompositingBindings.DESC_SET_TRANSFORM_TO_PARENT;
 
     /** Shape list field on {@link #EDIT_LAYER_OWNER}. */
     public static final String DRAW_DATA_SHAPES_FIELD = "drawDataShapes";
@@ -150,7 +151,7 @@ public record AtlasInteractiveRenderTarget(HostArtifactDigest digest, String ver
     public static final String TEX_RELOC_MODEL_DESCRIPTOR = "L" + DATA_MODEL_OWNER + ";";
 
     /** Legacy boolean field holding active drag state on {@link #LAYER_UPDATE_EVENT_OWNER}. */
-    public static final String EVENT_DRAGGING_FIELD = OptimizationAtlasHostNames.EVENT_DRAGGING_FIELD;
+    public static final String EVENT_DRAGGING_FIELD = AtlasCompositingBindings.EVENT_DRAGGING_FIELD.member();
 
     /** Field descriptor of {@link #EVENT_DRAGGING_FIELD}. */
     public static final String BOOLEAN_DESCRIPTOR = "Z";
@@ -162,17 +163,19 @@ public record AtlasInteractiveRenderTarget(HostArtifactDigest digest, String ver
     public static final String ICON_UPDATE_TIMER_KEY = "TEX_RELOC_UPDATE_ICON";
 
     /** Viewport scroll-pane accessor name on modern/mid camera panels. */
-    public static final String SCROLL_PANE_GETTER_METHOD = OptimizationAtlasHostNames.SCROLL_PANE_GETTER_METHOD;
+    public static final String SCROLL_PANE_GETTER_METHOD =
+            AtlasCompositingBindings.cameraScrollPaneDefault().member();
 
     /** Scroll pane descriptor. */
     public static final String SCROLL_PANE_GETTER_DESCRIPTOR = "()Ljavax/swing/JScrollPane;";
 
     /** Viewport canvas getter on camera panels. */
-    public static final String VIEWPORT_CANVAS_GETTER_METHOD = OptimizationAtlasHostNames.VIEWPORT_CANVAS_GETTER_METHOD;
+    public static final String VIEWPORT_CANVAS_GETTER_METHOD =
+            AtlasCompositingBindings.cameraViewportCanvasDefault().member();
 
     /** Viewport canvas getter descriptor. */
     public static final String VIEWPORT_CANVAS_GETTER_DESCRIPTOR =
-            OptimizationAtlasHostNames.VIEWPORT_CANVAS_GETTER_DESCRIPTOR;
+            AtlasCompositingBindings.cameraViewportCanvasDefault().descriptor();
 
     /** Total number of rewritten host classes required across all reviewed builds. */
     public static final int EXPECTED_MATCHES = 6;
@@ -368,16 +371,22 @@ public record AtlasInteractiveRenderTarget(HostArtifactDigest digest, String ver
                 new MethodDep(VIEWPORT_CANVAS_OWNER, VIEWPORT_SET_ZOOM_METHOD, VIEWPORT_SET_ZOOM_DESCRIPTOR)));
         if (!generation.staticOverlayColors()) {
             deps.add(new MethodDep(
-                    DATA_MODEL_OWNER, OptimizationAtlasHostNames.DATA_MODEL_MEMBER_I, "()L" + COLOR_OWNER + ";"));
+                    DATA_MODEL_OWNER,
+                    AtlasCompositingBindings.dataModelFillColorDefault().member(),
+                    "()L" + COLOR_OWNER + ";"));
             deps.add(new MethodDep(
-                    DATA_MODEL_OWNER, OptimizationAtlasHostNames.DATA_MODEL_MEMBER_J, "()L" + COLOR_OWNER + ";"));
-            deps.add(new MethodDep(
-                    DATA_MODEL_COMPANION_OWNER,
-                    OptimizationAtlasHostNames.DATA_MODEL_COMPANION_MEMBER_B,
+                    DATA_MODEL_OWNER,
+                    AtlasCompositingBindings.dataModelStrokeColorDefault().member(),
                     "()L" + COLOR_OWNER + ";"));
             deps.add(new MethodDep(
                     DATA_MODEL_COMPANION_OWNER,
-                    OptimizationAtlasHostNames.DATA_MODEL_COMPANION_MEMBER_C,
+                    AtlasCompositingBindings.dataModelCompanionFillColorDefault()
+                            .member(),
+                    "()L" + COLOR_OWNER + ";"));
+            deps.add(new MethodDep(
+                    DATA_MODEL_COMPANION_OWNER,
+                    AtlasCompositingBindings.dataModelCompanionStrokeColorDefault()
+                            .member(),
                     "()L" + COLOR_OWNER + ";"));
             deps.add(new MethodDep(COLOR_OWNER, "getJColor", "()Ljava/awt/Color;"));
         }
@@ -400,7 +409,7 @@ public record AtlasInteractiveRenderTarget(HostArtifactDigest digest, String ver
             deps.add(new FieldDep(EDIT_LAYER_OWNER, TEX_RELOC_MODEL_FIELD, TEX_RELOC_MODEL_DESCRIPTOR));
             deps.add(new FieldDep(
                     DATA_MODEL_OWNER,
-                    OptimizationAtlasHostNames.DATA_MODEL_MEMBER_A,
+                    AtlasCompositingBindings.dataModelCompanionFieldDefault().member(),
                     "L" + DATA_MODEL_COMPANION_OWNER + ";"));
         }
         return List.copyOf(deps);

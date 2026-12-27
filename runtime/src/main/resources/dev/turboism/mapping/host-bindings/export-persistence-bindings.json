@@ -1,0 +1,318 @@
+{
+  "format": "turboism.host-bindings/v1",
+  "schemaVersion": 1,
+  "supportedSince": "5.0.00",
+  "classes": {
+    "archiveInfoInternal": "com/live2d/serialize/archiver/ArchiveFormat$b",
+    "archiveHeaderInternal": "com/live2d/serialize/archiver/ArchiveFormat$c",
+    "edgeExtendTarget": "com/live2d/util/d/a",
+    "edgeCleanTarget": "jp/noids/graphics/h",
+    "edgeCleanAltTarget": "jp/live2d/l/a/a",
+    "edgeCleanUtilC": "com/live2d/util/C",
+    "edgeCleanUtilD": "com/live2d/util/D",
+    "downscaleTarget": {
+      "default": "com/live2d/util/d/g",
+      "supportedUntil": "5.0.02"
+    },
+    "copyParamOwner": "com/live2d/core/a",
+    "copyParamKindOwner": "com/live2d/core/a$c",
+    "verifyContextOwner": "com/live2d/util/verify/a",
+    "extendedInterpolationOwner": "com/live2d/cubism/doc/model/interpolator/extendedInterpolation/l",
+    "exporterC": "com/live2d/cubism/doc/model/exporter/c",
+    "byteSinkOwner": {
+      "default": "com/live2d/util/w",
+      "overrides": {
+        "5.0.00..5.1.03": "com/live2d/util/v"
+      }
+    },
+    "utilByteStreamTarget": "com/live2d/util/c/b",
+    "utilLOwner": "com/live2d/util/l",
+    "utilKOwner": "com/live2d/util/k",
+    "pngExportTarget": "com/live2d/cubism/doc/model/exporter/b$a",
+    "modelExporterTarget": "com/live2d/cubism/doc/model/exporter/b",
+    "progressOwner": "com/live2d/util/a/a",
+    "exportBundleOwner": {
+      "default": "com/live2d/cubism/doc/model/exporter/dE",
+      "overrides": {
+        "5.0.00..5.0.04": "com/live2d/cubism/doc/model/exporter/di",
+        "5.0.05..5.1.03": "com/live2d/cubism/doc/model/exporter/dj",
+        "5.2.00..5.2.03": "com/live2d/cubism/doc/model/exporter/di",
+        "5.3.00..5.3.04": "com/live2d/cubism/doc/model/exporter/dD"
+      }
+    },
+    "exportFormatOwner": {
+      "default": "com/live2d/cubism/doc/model/exporter/C",
+      "overrides": {
+        "5.0.00..5.0.04": "com/live2d/cubism/doc/model/exporter/B",
+        "5.2.00..5.3.04": "com/live2d/cubism/doc/model/exporter/B"
+      }
+    },
+    "mocBuilderOwner": {
+      "default": "com/live2d/cubism/doc/model/exporter/q",
+      "overrides": {
+        "5.0.00..5.0.04": "com/live2d/cubism/doc/model/exporter/o",
+        "5.0.05..5.3.04": "com/live2d/cubism/doc/model/exporter/p"
+      }
+    },
+    "modelExporterCloner": {
+      "default": "com/live2d/cubism/doc/model/exporter/x$a",
+      "overrides": {
+        "5.0.00..5.0.04": "com/live2d/cubism/doc/model/exporter/v$a",
+        "5.0.05..5.3.04": "com/live2d/cubism/doc/model/exporter/w$a"
+      }
+    },
+    "deformerReparentHelper": "com/live2d/cubism/doc/model/deformer/k",
+    "floatArraySerializer": "com/live2d/serialize/impl/G",
+    "physicsIoAnchor": "com/live2d/cubism/doc/gameData/a/a"
+  },
+  "descriptors": {
+    "archiveHeader": "Lcom/live2d/serialize/archiver/ArchiveFormat$c;",
+    "exportMethod": "(Lcom/live2d/util/a/a;)V"
+  },
+  "bindings": {
+    "headerObfuscate": {
+      "owner": "@class:archiveHeaderInternal",
+      "kind": "virtual",
+      "member": "e",
+      "descriptor": "()I"
+    },
+    "archiveInfoSetBytes": {
+      "owner": "@class:archiveInfoInternal",
+      "kind": "virtual",
+      "member": "a",
+      "descriptor": "([B)V"
+    },
+    "extendPublic": {
+      "owner": "@class:edgeExtendTarget",
+      "kind": "staticCall",
+      "member": "a",
+      "descriptor": "(Ljava/awt/image/BufferedImage;ILkotlin/jvm/functions/Function2;)V",
+      "supportedSince": "5.0.03"
+    },
+    "extendImpl": {
+      "owner": "@class:edgeExtendTarget",
+      "kind": "staticCall",
+      "member": "b",
+      "descriptor": "(Ljava/awt/image/BufferedImage;ILkotlin/jvm/functions/Function2;)V",
+      "supportedSince": "5.0.03"
+    },
+    "edgeClean": {
+      "owner": "@class:edgeCleanTarget",
+      "kind": "staticCall",
+      "member": "a",
+      "descriptor": "(Ljava/awt/image/BufferedImage;IZ)Ljava/awt/image/BufferedImage;"
+    },
+    "edgeCleanSpiral": {
+      "owner": "@class:edgeCleanTarget",
+      "kind": "staticCall",
+      "member": "b",
+      "descriptor": "(Ljava/awt/image/BufferedImage;IZ)Ljava/awt/image/BufferedImage;"
+    },
+    "edgeCleanAlt": {
+      "owner": "@class:edgeCleanAltTarget",
+      "kind": "staticCall",
+      "member": "a",
+      "descriptor": "(Ljava/awt/image/BufferedImage;IZ)Ljava/awt/image/BufferedImage;"
+    },
+    "edgeCleanUtilC": {
+      "owner": "@class:edgeCleanUtilC",
+      "kind": "staticCall",
+      "member": "a",
+      "descriptor": "(Ljava/awt/image/BufferedImage;)Ljava/awt/image/BufferedImage;",
+      "supportedUntil": "5.1.03"
+    },
+    "edgeCleanUtilD": {
+      "owner": "@class:edgeCleanUtilD",
+      "kind": "staticCall",
+      "member": "a",
+      "descriptor": "(Ljava/awt/image/BufferedImage;)Ljava/awt/image/BufferedImage;",
+      "supportedSince": "5.2.00"
+    },
+    "downscale": {
+      "owner": "@class:downscaleTarget",
+      "kind": "staticCall",
+      "member": "a",
+      "descriptor": "(I[III[IIII)V",
+      "supportedUntil": "5.0.02"
+    },
+    "copyKindNewIdentities": {
+      "owner": "@class:copyParamKindOwner",
+      "kind": "field",
+      "member": "a",
+      "descriptor": "Lcom/live2d/core/a$c;"
+    },
+    "copyDriver": {
+      "owner": "@class:copyParamOwner",
+      "kind": "virtual",
+      "member": "a",
+      "descriptor": "(Lkotlin/jvm/functions/Function0;)Ljava/lang/Object;"
+    },
+    "progressSetter": {
+      "owner": "@class:progressOwner",
+      "kind": "virtual",
+      "member": "b",
+      "descriptor": "(I)V"
+    },
+    "extendedInterpolationEnabled": {
+      "owner": "@class:extendedInterpolationOwner",
+      "kind": "virtual",
+      "member": "a",
+      "descriptor": "()Z"
+    },
+    "extendedInterpolationSingleton": {
+      "owner": "@class:extendedInterpolationOwner",
+      "kind": "field",
+      "member": "a",
+      "descriptor": "Lcom/live2d/cubism/doc/model/interpolator/extendedInterpolation/l;"
+    },
+    "exportMethod": {
+      "owner": "@class:exporterC",
+      "kind": "virtual",
+      "member": "a",
+      "descriptor": "(Lcom/live2d/util/a/a;)V"
+    },
+    "byteSink": {
+      "owner": "@class:byteSinkOwner",
+      "kind": "staticCall",
+      "member": "a",
+      "descriptor": "(Ljava/io/File;[B)V"
+    },
+    "fieldStream": {
+      "owner": "@class:utilByteStreamTarget",
+      "kind": "field",
+      "member": "b",
+      "descriptor": "Ljava/io/ByteArrayOutputStream;"
+    },
+    "fieldLittleEndian": {
+      "owner": "@class:utilByteStreamTarget",
+      "kind": "field",
+      "member": "e",
+      "descriptor": "Z"
+    },
+    "byteStreamWriteByte": {
+      "owner": "@class:utilByteStreamTarget",
+      "kind": "virtual",
+      "member": "a",
+      "descriptor": "(B)V"
+    },
+    "byteStreamWriteBytes": {
+      "owner": "@class:utilByteStreamTarget",
+      "kind": "virtual",
+      "member": "a",
+      "descriptor": "([B)V"
+    },
+    "byteStreamWriteObject": {
+      "owner": "@class:utilByteStreamTarget",
+      "kind": "virtual",
+      "member": "a",
+      "descriptor": "(Ljava/lang/Object;)V"
+    },
+    "byteStreamToByteList": {
+      "owner": "@class:utilByteStreamTarget",
+      "kind": "virtual",
+      "member": "c",
+      "descriptor": "()Ljava/util/List;"
+    },
+    "utilLIntern": {
+      "owner": "@class:utilLOwner",
+      "kind": "staticCall",
+      "member": "b",
+      "descriptor": "(Ljava/util/Collection;Ljava/lang/Object;)Ljava/lang/Object;",
+      "supportedSince": "5.2.00"
+    },
+    "utilKIntern": {
+      "owner": "@class:utilKOwner",
+      "kind": "staticCall",
+      "member": "b",
+      "descriptor": "(Ljava/util/Collection;Ljava/lang/Object;)Ljava/lang/Object;",
+      "supportedUntil": "5.1.03"
+    },
+    "bundleGetTextureResources": {
+      "owner": "@class:exportBundleOwner",
+      "kind": "virtual",
+      "member": "b",
+      "descriptor": "()Ljava/util/List;"
+    },
+    "bundleGetSetting": {
+      "owner": "@class:exportBundleOwner",
+      "kind": "virtual",
+      "member": "c",
+      "descriptor": "()Lcom/live2d/cubism/doc/model/exporter/CMocExportSetting;",
+      "supportedSince": "5.0.03"
+    },
+    "exportFormatMethod": {
+      "owner": "@class:exportFormatOwner",
+      "kind": "virtual",
+      "member": "a",
+      "descriptor": "(Lcom/live2d/cubism/doc/model/exporter/CMocExportFormat;)V"
+    },
+    "mocBuilderAssert": {
+      "owner": "@class:mocBuilderOwner",
+      "kind": "virtual",
+      "member": "d",
+      "descriptor": "()V"
+    },
+    "modelExporterRun": {
+      "owner": "@class:modelExporterTarget",
+      "kind": "virtual",
+      "member": "a",
+      "descriptor": "(Lcom/live2d/cubism/doc/model/CModelSource;Lcom/live2d/util/a/a;)Lcom/live2d/cubism/doc/model/exporter/dE;",
+      "overrides": {
+        "5.0.00..5.0.04": {
+          "descriptor": "(Lcom/live2d/cubism/doc/model/CModelSource;Lcom/live2d/util/a/a;)Lcom/live2d/cubism/doc/model/exporter/di;"
+        },
+        "5.0.05..5.1.03": {
+          "descriptor": "(Lcom/live2d/cubism/doc/model/CModelSource;Lcom/live2d/util/a/a;)Lcom/live2d/cubism/doc/model/exporter/dj;"
+        },
+        "5.2.00..5.2.03": {
+          "descriptor": "(Lcom/live2d/cubism/doc/model/CModelSource;Lcom/live2d/util/a/a;)Lcom/live2d/cubism/doc/model/exporter/di;"
+        },
+        "5.3.00..5.3.04": {
+          "descriptor": "(Lcom/live2d/cubism/doc/model/CModelSource;Lcom/live2d/util/a/a;)Lcom/live2d/cubism/doc/model/exporter/dD;"
+        }
+      }
+    },
+    "pngExportDialogData": {
+      "owner": "@class:pngExportTarget",
+      "kind": "virtual",
+      "member": "a",
+      "descriptor": "(Lcom/live2d/cubism/doc/model/CModelSource;)Lcom/live2d/cubism/doc/model/exporter/CModelExportSettingDialogData;"
+    },
+    "cloneModelSource": {
+      "owner": "@class:modelExporterCloner",
+      "kind": "virtual",
+      "member": "a",
+      "descriptor": "(Lcom/live2d/cubism/doc/model/CModelSource;Lcom/live2d/util/a/a;)Lcom/live2d/cubism/doc/model/CModelSource;"
+    },
+    "progressSetIndeterminate": {
+      "owner": "@class:progressOwner",
+      "kind": "virtual",
+      "member": "b",
+      "descriptor": "(Z)V"
+    },
+    "originReparent": {
+      "owner": "@class:modelExporterCloner",
+      "kind": "virtual",
+      "member": "a",
+      "descriptor": "(Lcom/live2d/cubism/doc/model/CModel;Lcom/live2d/cubism/doc/model/exporter/CMocExportSetting;)V"
+    },
+    "deformerReparent": {
+      "owner": "@class:deformerReparentHelper",
+      "kind": "virtual",
+      "member": "a",
+      "descriptor": "(Lcom/live2d/cubism/doc/model/CModel;Lcom/live2d/cubism/doc/model/ACParameterControllableSource;Lcom/live2d/type/CDeformerGuid;Lcom/live2d/undo/GroupUndo;ZZ)V"
+    },
+    "createElementHelper": {
+      "owner": "@class:floatArraySerializer",
+      "kind": "virtual",
+      "member": "a",
+      "descriptor": "(Ljava/lang/String;Ljava/lang/Object;ILjava/lang/String;Lcom/live2d/serialize/XmlWriter;)Lorg/jdom/Element;"
+    },
+    "floatListDecode": {
+      "owner": "@class:floatArraySerializer",
+      "kind": "virtual",
+      "member": "a",
+      "descriptor": "(ILjava/util/List;)Ljava/lang/Object;"
+    }
+  }
+}

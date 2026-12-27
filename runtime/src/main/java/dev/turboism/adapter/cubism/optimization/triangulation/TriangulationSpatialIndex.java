@@ -1,7 +1,7 @@
 package dev.turboism.adapter.cubism.optimization.triangulation;
 
 import dev.turboism.adapter.cubism.optimization.HashMix64;
-import dev.turboism.adapter.cubism.optimization.OptimizationMeshHostNames;
+import dev.turboism.adapter.cubism.optimization.TriangulationBindings;
 import dev.turboism.adapter.cubism.optimization.WeakIdentityMap;
 import dev.turboism.core.reflect.ReflectAccess;
 import dev.turboism.core.reflect.ReflectCaches;
@@ -76,10 +76,10 @@ public final class TriangulationSpatialIndex {
         return EdgeAccess.resolve(type);
     });
     private static final ReflectCaches.PerClassCache<MethodHandle> LIST_SIZE_ACCESS = ReflectCaches.perClass(type -> {
-        return resolveIntMethod(type, OptimizationMeshHostNames.LIST_SIZE_ACCESS);
+        return resolveIntMethod(type, TriangulationBindings.TRIANGLE_LIST_SIZE.member());
     });
     private static final ReflectCaches.PerClassCache<MethodHandle> EDGE_LIST_ACCESS = ReflectCaches.perClass(type -> {
-        return resolveObjectMethod(type, OptimizationMeshHostNames.EDGE_LIST_ACCESS);
+        return resolveObjectMethod(type, TriangulationBindings.EDGE_SET_EDGES.member());
     });
     private static final Comparator<TriEntry> BY_SEQ = Comparator.comparingLong(entry -> entry.seq);
 
@@ -562,9 +562,9 @@ public final class TriangulationSpatialIndex {
 
         static TriangleAccess resolve(final Class<?> type) {
             return new TriangleAccess(
-                    resolveObjectMethod(type, OptimizationMeshHostNames.RESOLVE_MEMBER_A),
-                    resolveObjectMethod(type, OptimizationMeshHostNames.RESOLVE_MEMBER_B),
-                    resolveObjectMethod(type, OptimizationMeshHostNames.RESOLVE_MEMBER_C));
+                    resolveObjectMethod(type, TriangulationBindings.TRIANGLE_CORNER_A.member()),
+                    resolveObjectMethod(type, TriangulationBindings.TRIANGLE_CORNER_B.member()),
+                    resolveObjectMethod(type, TriangulationBindings.TRIANGLE_CORNER_C.member()));
         }
 
         Object a(final Object tri) throws Throwable {
@@ -619,8 +619,8 @@ public final class TriangulationSpatialIndex {
 
         static EdgeAccess resolve(final Class<?> type) {
             return new EdgeAccess(
-                    resolveObjectMethod(type, OptimizationMeshHostNames.RESOLVE_MEMBER_A2),
-                    resolveObjectMethod(type, OptimizationMeshHostNames.RESOLVE_MEMBER_B2));
+                    resolveObjectMethod(type, TriangulationBindings.EDGE_START.member()),
+                    resolveObjectMethod(type, TriangulationBindings.EDGE_END.member()));
         }
 
         Object a(final Object edge) throws Throwable {

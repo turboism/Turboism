@@ -15,7 +15,7 @@ import static org.objectweb.asm.Opcodes.POP;
 import static org.objectweb.asm.Opcodes.RETURN;
 import static org.objectweb.asm.Opcodes.V17;
 
-import dev.turboism.adapter.cubism.optimization.OptimizationPersistenceHostNames;
+import dev.turboism.adapter.cubism.optimization.ExportPersistenceBindings;
 import java.net.URL;
 import java.net.URLClassLoader;
 import org.junit.jupiter.api.Test;
@@ -71,7 +71,7 @@ final class ExportSingleTargetShortCircuitTest {
         cw.visit(V17, ACC_PUBLIC | ACC_SUPER, internalName, null, "java/lang/Object", null);
 
         final MethodVisitor downscale = cw.visitMethod(
-                ACC_PUBLIC, OptimizationPersistenceHostNames.DOWNSCALE_METHOD, "(I[III[IIII)V", null, null);
+                ACC_PUBLIC, ExportPersistenceBindings.downscaleDefault().member(), "(I[III[IIII)V", null, null);
         downscale.visitCode();
         downscale.visitInsn(RETURN);
         downscale.visitMaxs(0, 9);
@@ -94,8 +94,8 @@ final class ExportSingleTargetShortCircuitTest {
 
         final MethodVisitor mv = cw.visitMethod(
                 ACC_PUBLIC,
-                OptimizationPersistenceHostNames.EXPORT_METHOD_NAME,
-                OptimizationPersistenceHostNames.EXPORT_METHOD_DESC,
+                ExportPersistenceBindings.EXPORT_METHOD.member(),
+                ExportPersistenceBindings.EXPORT_METHOD.descriptor(),
                 null,
                 null);
         mv.visitCode();
@@ -110,7 +110,7 @@ final class ExportSingleTargetShortCircuitTest {
         mv.visitMethodInsn(
                 INVOKEVIRTUAL,
                 internalName,
-                OptimizationPersistenceHostNames.BYTE_SINK_NAME,
+                ExportPersistenceBindings.byteSinkDefault().member(),
                 "(Ljava/io/File;[B)V",
                 false);
         mv.visitLabel(exit);

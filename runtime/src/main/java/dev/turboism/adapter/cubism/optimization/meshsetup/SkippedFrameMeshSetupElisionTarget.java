@@ -1,7 +1,7 @@
 package dev.turboism.adapter.cubism.optimization.meshsetup;
 
-import dev.turboism.adapter.cubism.optimization.OptimizationCommonHostNames;
-import dev.turboism.adapter.cubism.optimization.OptimizationMeshHostNames;
+import dev.turboism.adapter.cubism.optimization.GeometryMatrixBindings;
+import dev.turboism.adapter.cubism.optimization.GlShaderUploadBindings;
 import dev.turboism.mapping.verification.HostArtifactDigest;
 import dev.turboism.mapping.verification.ReviewedHostArtifacts;
 import java.nio.charset.StandardCharsets;
@@ -37,28 +37,28 @@ public record SkippedFrameMeshSetupElisionTarget(HostArtifactDigest digest, Stri
     public static final String METHOD = "setup";
 
     /** {@code setup(GFrame) void}. */
-    public static final String DESCRIPTOR = OptimizationMeshHostNames.SKIPPED_FRAME_MESH_SETUP_ELISION_DESCRIPTOR;
+    public static final String DESCRIPTOR = GeometryMatrixBindings.DESC_MESH_SETUP;
 
     /** Persistent buffer base class owning the protected name/dirty accessors. */
-    public static final String BASE_OWNER = OptimizationCommonHostNames.BASE_OWNER;
+    public static final String BASE_OWNER = GlShaderUploadBindings.CLASS_BUFFER_BASE_OWNER;
 
     /** Reviewed frame owner exposing {@code a()GL3}. */
-    public static final String FRAME_OWNER = OptimizationMeshHostNames.FRAME_OWNER2;
+    public static final String FRAME_OWNER = GeometryMatrixBindings.CLASS_RENDER_CONTEXT;
 
     /** Reviewed frame accessor used for GL-context validation. */
-    public static final String FRAME_METHOD = OptimizationCommonHostNames.FRAME_METHOD;
+    public static final String FRAME_METHOD = GlShaderUploadBindings.GL_ACCESSOR.member();
 
     /** {@code a()GL3}. */
     public static final String FRAME_DESCRIPTOR = "()Lcom/jogamp/opengl/GL3;";
 
     /** Protected buffer-name accessor {@code i()IntBuffer}. */
-    public static final String NAME_METHOD = OptimizationMeshHostNames.NAME_METHOD;
+    public static final String NAME_METHOD = GeometryMatrixBindings.BUFFER_NAME.member();
 
     /** {@code i()IntBuffer}. */
     public static final String NAME_DESCRIPTOR = "()Ljava/nio/IntBuffer;";
 
     /** Protected dirty-flag accessor {@code k()Z}. */
-    public static final String DIRTY_METHOD = OptimizationMeshHostNames.DIRTY_METHOD2;
+    public static final String DIRTY_METHOD = GeometryMatrixBindings.BUFFER_DIRTY.member();
 
     /** {@code k()Z}. */
     public static final String DIRTY_DESCRIPTOR = "()Z";
@@ -73,13 +73,13 @@ public record SkippedFrameMeshSetupElisionTarget(HostArtifactDigest digest, Stri
     private static final String INTRINSICS_DESCRIPTOR = "(Ljava/lang/Object;Ljava/lang/String;)V";
 
     /** Persistent float-attribute wrapper declaring {@code a(float[])void}. */
-    private static final String FLOAT_BUFFER_OWNER = OptimizationMeshHostNames.FLOAT_BUFFER_OWNER2;
+    private static final String FLOAT_BUFFER_OWNER = GeometryMatrixBindings.CLASS_FLOAT_BUFFER;
 
     /** Persistent integer wrapper declaring {@code a(int[])void}. */
-    private static final String INDEX_BUFFER_OWNER = OptimizationMeshHostNames.INDEX_BUFFER_OWNER;
+    private static final String INDEX_BUFFER_OWNER = GeometryMatrixBindings.CLASS_INDEX_BUFFER;
 
     /** Reviewed upload method shared by both persistent buffer wrappers. */
-    private static final String REFRESH_METHOD = OptimizationCommonHostNames.REFRESH_METHOD;
+    private static final String REFRESH_METHOD = GlShaderUploadBindings.FLOAT_BUFFER_REFRESH.member();
 
     /** {@code a(float[])void}. */
     private static final String FLOAT_REFRESH_DESCRIPTOR = "([F)V";

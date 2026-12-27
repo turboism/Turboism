@@ -4,7 +4,7 @@ import dev.turboism.adapter.bytecode.AdapterBytecode;
 import dev.turboism.adapter.cubism.optimization.HostClassWriters;
 import dev.turboism.adapter.cubism.optimization.HostCodeSource;
 import dev.turboism.adapter.cubism.optimization.OptimizationProperties;
-import dev.turboism.adapter.cubism.optimization.OptimizationRenderHostNames;
+import dev.turboism.adapter.cubism.optimization.RenderPassBindings;
 import dev.turboism.adapter.cubism.optimization.ReviewedMethodShape;
 import dev.turboism.adapter.cubism.optimization.SlotBridgeEmitter;
 import java.lang.instrument.ClassFileTransformer;
@@ -230,7 +230,7 @@ public final class SortingInfoCacheTransformer implements ClassFileTransformer {
             super.visitFieldInsn(
                     Opcodes.GETFIELD,
                     SortingInfoCacheTarget.SORTING_OWNER,
-                    OptimizationRenderHostNames.SORTING_FIELD_C,
+                    RenderPassBindings.SORTING_FIELD_C.member(),
                     "J");
             super.visitInsn(Opcodes.LCONST_0);
             super.visitInsn(Opcodes.LCMP);
@@ -241,7 +241,7 @@ public final class SortingInfoCacheTransformer implements ClassFileTransformer {
             super.visitFieldInsn(
                     Opcodes.GETFIELD,
                     SortingInfoCacheTarget.SORTING_OWNER,
-                    OptimizationRenderHostNames.SORTING_FIELD_E,
+                    RenderPassBindings.SORTING_FIELD_E.member(),
                     "I");
             super.visitJumpInsn(Opcodes.IFLT, nativePath);
 

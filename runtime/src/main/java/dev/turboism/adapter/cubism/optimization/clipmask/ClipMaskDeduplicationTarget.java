@@ -1,6 +1,6 @@
 package dev.turboism.adapter.cubism.optimization.clipmask;
 
-import dev.turboism.adapter.cubism.optimization.OptimizationRenderHostNames;
+import dev.turboism.adapter.cubism.optimization.RenderPassBindings;
 import dev.turboism.adapter.cubism.optimization.TargetClassTable;
 import dev.turboism.mapping.verification.HostArtifactDigest;
 import dev.turboism.mapping.verification.ReviewedHostArtifacts;
@@ -42,19 +42,24 @@ public final class ClipMaskDeduplicationTarget {
     private static final String MASK_LEASE_POOL_OWNER = "maskLeasePoolOwner";
 
     /** Mask pass method name in the render system. */
-    public static final String MASK_PASS_METHOD = OptimizationRenderHostNames.MASK_PASS_METHOD;
+    public static final String MASK_PASS_METHOD =
+            RenderPassBindings.maskPassDefault().member();
 
     /** Mask pass method descriptor. */
-    public static final String MASK_PASS_DESCRIPTOR = OptimizationRenderHostNames.MASK_PASS_DESCRIPTOR;
+    public static final String MASK_PASS_DESCRIPTOR =
+            RenderPassBindings.maskPassDefault().descriptor();
 
     /** End clipping companion method name in the render system. */
-    public static final String END_CLIPPING_METHOD = OptimizationRenderHostNames.END_CLIPPING_METHOD;
+    public static final String END_CLIPPING_METHOD =
+            RenderPassBindings.endClippingDefault().member();
 
     /** End clipping companion method descriptor. */
-    public static final String END_CLIPPING_DESCRIPTOR = OptimizationRenderHostNames.END_CLIPPING_DESCRIPTOR;
+    public static final String END_CLIPPING_DESCRIPTOR =
+            RenderPassBindings.endClippingDefault().descriptor();
 
     /** Top-level render method name in the render system (frame boundary). */
-    public static final String RENDER_METHOD = OptimizationRenderHostNames.RENDER_METHOD;
+    public static final String RENDER_METHOD =
+            RenderPassBindings.renderDefault().member();
 
     private ClipMaskDeduplicationTarget() {}
 

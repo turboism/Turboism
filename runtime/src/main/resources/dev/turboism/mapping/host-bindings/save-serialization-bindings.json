@@ -1,0 +1,92 @@
+{
+  "format": "turboism.host-bindings/v1",
+  "schemaVersion": 1,
+  "supportedSince": "5.0.00",
+  "classes": {
+    "bufferedRandomAccessTarget": "com/live2d/serialize/archiver/RandomAccess$d",
+    "floatSerializer": "com/live2d/serialize/impl/G",
+    "intSerializer": "com/live2d/serialize/impl/H",
+    "xmlStringOwner": {
+      "default": "com/live2d/util/aL",
+      "overrides": {
+        "5.0.00..5.0.02": "com/live2d/util/ax",
+        "5.0.03..5.1.00": "com/live2d/util/aD",
+        "5.1.01": "com/live2d/util/aE",
+        "5.1.02..5.1.03": "com/live2d/util/aF",
+        "5.2.00..5.2.03": "com/live2d/util/aJ"
+      }
+    },
+    "utImagePngTarget": "jp/noids/graphics/UtImage"
+  },
+  "descriptors": {
+    "saveImageExe": "(Ljava/awt/image/BufferedImage;Ljava/lang/Object;Ljava/lang/String;FLjp/noids/framework/e/c;)Z"
+  },
+  "bindings": {
+    "rafField": {
+      "owner": "@class:bufferedRandomAccessTarget",
+      "kind": "field",
+      "member": "b",
+      "descriptor": "Ljava/io/RandomAccessFile;"
+    },
+    "getRaf": {
+      "owner": "@class:bufferedRandomAccessTarget",
+      "kind": "virtual",
+      "member": "a",
+      "descriptor": "()Ljava/io/RandomAccessFile;"
+    },
+    "close": {
+      "owner": "@class:bufferedRandomAccessTarget",
+      "kind": "virtual",
+      "member": "b",
+      "descriptor": "()V"
+    },
+    "seek": {
+      "owner": "@class:bufferedRandomAccessTarget",
+      "kind": "virtual",
+      "member": "a",
+      "descriptor": "(J)V"
+    },
+    "filePointer": {
+      "owner": "@class:bufferedRandomAccessTarget",
+      "kind": "virtual",
+      "member": "c",
+      "descriptor": "()J"
+    },
+    "zeros": {
+      "owner": "@class:bufferedRandomAccessTarget",
+      "kind": "virtual",
+      "member": "a",
+      "descriptor": "(I)V"
+    },
+    "writeByte": {
+      "owner": "@class:bufferedRandomAccessTarget",
+      "kind": "virtual",
+      "member": "a",
+      "descriptor": "(BI)V"
+    },
+    "floatArrayParse": {
+      "owner": "@class:floatSerializer",
+      "kind": "virtual",
+      "member": "a",
+      "descriptor": "(ILjava/util/List;)Ljava/lang/Object;"
+    },
+    "intArrayParse": {
+      "owner": "@class:intSerializer",
+      "kind": "virtual",
+      "member": "a",
+      "descriptor": "(ILjava/util/List;)Ljava/lang/Object;"
+    },
+    "xmlToString": {
+      "owner": "@class:xmlStringOwner",
+      "kind": "staticCall",
+      "member": "a",
+      "descriptor": "(Lorg/jdom/Document;Ljava/lang/String;Z)Ljava/lang/String;"
+    },
+    "saveImageExe": {
+      "owner": "@class:utImagePngTarget",
+      "kind": "staticCall",
+      "member": "saveImage_exe",
+      "descriptor": "(Ljava/awt/image/BufferedImage;Ljava/lang/Object;Ljava/lang/String;FLjp/noids/framework/e/c;)Z"
+    }
+  }
+}

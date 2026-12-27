@@ -1,6 +1,6 @@
 package dev.turboism.adapter.cubism.optimization.memory;
 
-import dev.turboism.adapter.cubism.optimization.OptimizationPersistenceHostNames;
+import dev.turboism.adapter.cubism.optimization.MemoryLeakBindings;
 import dev.turboism.adapter.cubism.optimization.OptimizationRuntimeSignals;
 import dev.turboism.adapter.cubism.optimization.WeakIdentityMap;
 import dev.turboism.core.reflect.HostHandles;
@@ -36,11 +36,11 @@ final class PartsPaletteHelper {
     private static final String GET_PART_METHOD = "getPart";
     private static final String GET_ALIAS_METHOD = "getAlias";
     private static final String GET_DRAW_ORDER_METHOD = "getDrawOrder";
-    private static final String PARTS_INTERACTION_CLASS = OptimizationPersistenceHostNames.PARTS_INTERACTION_CLASS;
+    private static final String PARTS_INTERACTION_CLASS = MemoryLeakBindings.CLASS_PARTS_INTERACTION_OWNER;
     private static final String INTERACTION_FULL_SYNC_METHOD =
-            OptimizationPersistenceHostNames.INTERACTION_FULL_SYNC_METHOD;
+            MemoryLeakBindings.partsInteractionFullSyncDefault().member();
     private static final String INTERACTION_LEGACY_SYNC_METHOD =
-            OptimizationPersistenceHostNames.INTERACTION_LEGACY_SYNC_METHOD;
+            MemoryLeakBindings.partsInteractionLegacySyncDefault().member();
 
     private final ParameterRefresh parameterRefresh;
 
@@ -230,8 +230,7 @@ final class PartsPaletteHelper {
             repaintCanvasPartsFlag = binder.field("repaintCanvasPartsFlag").get(null);
         } catch (final Throwable failure) {
             FatalErrors.rethrowIfFatal(failure);
-            throw new ReflectiveOperationException(
-                    OptimizationPersistenceHostNames.COVERS_CANVAS_MEMBER_FRAGMENT, failure);
+            throw new ReflectiveOperationException("Cannot read CEUpdateManager repaint canvas flag", failure);
         }
         updateMgrSelectionGuids =
                 binder.virtual("updateMgrSelectionGuids", MethodType.methodType(List.class, Object.class));

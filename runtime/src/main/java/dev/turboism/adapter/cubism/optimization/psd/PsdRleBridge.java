@@ -1,6 +1,6 @@
 package dev.turboism.adapter.cubism.optimization.psd;
 
-import dev.turboism.adapter.cubism.optimization.OptimizationAtlasHostNames;
+import dev.turboism.adapter.cubism.optimization.PsdImportBindings;
 import dev.turboism.core.reflect.ReflectAccess;
 import dev.turboism.core.reflect.ReflectCaches;
 import dev.turboism.core.runtime.work.FatalErrors;
@@ -24,10 +24,10 @@ public final class PsdRleBridge {
     private static final int INITIAL_HEADER_PADDING = 16;
     private static final int PACKBITS_MIN_FACTOR = 2;
 
-    private static final String READER_WRAPPER_FIELD = OptimizationAtlasHostNames.READER_WRAPPER_FIELD;
-    private static final String STREAM_BYTES_FIELD = OptimizationAtlasHostNames.STREAM_BYTES_FIELD;
-    private static final String STREAM_POS_FIELD = OptimizationAtlasHostNames.STREAM_POS_FIELD;
-    private static final String RESULT_CLASS = OptimizationAtlasHostNames.RESULT_CLASS2;
+    private static final String READER_WRAPPER_FIELD = PsdImportBindings.READER_WRAPPER_FIELD.member();
+    private static final String STREAM_BYTES_FIELD = PsdImportBindings.STREAM_BYTES_FIELD.member();
+    private static final String STREAM_POS_FIELD = PsdImportBindings.STREAM_POS_FIELD.member();
+    private static final String RESULT_CLASS = PsdImportBindings.CLASS_PSD_RLE_RESULT.replace('/', '.');
 
     private static final Object HANDLES_LOCK = new Object();
     private static final ReflectCaches.PerClassLoaderCache<Handles> HANDLES_BY_LOADER = ReflectCaches.perClassLoader();

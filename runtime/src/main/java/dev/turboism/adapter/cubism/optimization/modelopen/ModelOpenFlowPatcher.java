@@ -13,7 +13,7 @@ import static org.objectweb.asm.Opcodes.RETURN;
 
 import dev.turboism.adapter.bytecode.AdapterBytecode;
 import dev.turboism.adapter.cubism.optimization.HostClassWriters;
-import dev.turboism.adapter.cubism.optimization.OptimizationModelHostNames;
+import dev.turboism.adapter.cubism.optimization.ModelOpenBindings;
 import dev.turboism.mapping.verification.BytecodeContractTable;
 import org.objectweb.asm.ClassReader;
 import org.objectweb.asm.ClassVisitor;
@@ -32,15 +32,15 @@ final class ModelOpenFlowPatcher {
     private static final BytecodeContractTable.BytecodeContract CONTRACT = BytecodeContractTable.load(CONTRACT_ID);
 
     static final String MODEL_SOURCE = "com/live2d/cubism/doc/model/CModelSource";
-    static final String MODEL_SOURCE_COMPANION = OptimizationModelHostNames.MODEL_SOURCE_COMPANION;
-    static final String DOCUMENT_LOADER = OptimizationModelHostNames.DOCUMENT_LOADER;
+    static final String MODEL_SOURCE_COMPANION = ModelOpenBindings.CLASS_MODEL_SOURCE_COMPANION;
+    static final String DOCUMENT_LOADER = ModelOpenBindings.CLASS_DOCUMENT_LOADER;
 
     private static final String SETUP_METHOD_NAME = "setup";
     private static final String SETUP_METHOD_DESC = "()V";
 
-    private static final String COMPANION_LOAD_NAME = OptimizationModelHostNames.COMPANION_LOAD_NAME;
+    private static final String COMPANION_LOAD_NAME = ModelOpenBindings.MODEL_SOURCE_COMPANION_LOAD.member();
     private static final String COMPANION_LOAD_DESC = "(Ljava/io/File;Z)Lcom/live2d/cubism/doc/model/CModelSource;";
-    private static final String DOC_LOAD_NAME = OptimizationModelHostNames.DOC_LOAD_NAME;
+    private static final String DOC_LOAD_NAME = ModelOpenBindings.DOCUMENT_LOADER_LOAD.member();
     private static final String DOC_LOAD_DESC = "(Ljava/io/File;)V";
 
     private static final String OBJECT_VOID_DESC = "(Ljava/lang/Object;)V";

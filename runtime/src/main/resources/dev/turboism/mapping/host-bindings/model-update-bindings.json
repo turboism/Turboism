@@ -1,0 +1,208 @@
+{
+  "format": "turboism.host-bindings/v1",
+  "schemaVersion": 1,
+  "supportedSince": "5.0.00",
+  "classes": {
+    "colorChooser": "com/live2d/ui/window/colorChooser/CColorChooser",
+    "formAnimation": "com/live2d/cubism/doc/animation/formAnimation/t",
+    "updater": {
+      "default": "com/live2d/cubism/view/ay",
+      "overrides": {
+        "5.0.00..5.0.02": "com/live2d/cubism/view/aj",
+        "5.0.03..5.0.05": "com/live2d/cubism/view/ak",
+        "5.0.06": "com/live2d/cubism/view/al",
+        "5.1.00..5.1.03": "com/live2d/cubism/view/ao",
+        "5.2.00..5.2.02": "com/live2d/cubism/view/at",
+        "5.2.03": "com/live2d/cubism/view/au"
+      }
+    },
+    "updateContext": {
+      "default": "com/live2d/cubism/doc/model/az",
+      "overrides": {
+        "5.0.00..5.0.06": "com/live2d/cubism/doc/model/au",
+        "5.1.00..5.2.03": "com/live2d/cubism/doc/model/ay",
+        "5.3.00..5.3.03": "com/live2d/cubism/doc/model/ax"
+      }
+    },
+    "developSetting": {
+      "default": "com/live2d/cubism/view/context/bT$b",
+      "overrides": {
+        "5.0.00..5.0.06": "com/live2d/cubism/view/context/bG$b",
+        "5.1.00..5.1.03": "com/live2d/cubism/view/context/bJ$b",
+        "5.2.00..5.2.02": "com/live2d/cubism/view/context/bO$b",
+        "5.2.03..5.3.02": "com/live2d/cubism/view/context/bR$b",
+        "5.3.03": "com/live2d/cubism/view/context/bS$b"
+      }
+    },
+    "appearanceSetting": {
+      "default": "com/live2d/cubism/view/context/bT$a",
+      "overrides": {
+        "5.0.00..5.0.06": "com/live2d/cubism/view/context/bG$a",
+        "5.1.00..5.1.03": "com/live2d/cubism/view/context/bJ$a",
+        "5.2.00..5.2.02": "com/live2d/cubism/view/context/bO$a",
+        "5.2.03..5.3.02": "com/live2d/cubism/view/context/bR$a",
+        "5.3.03": "com/live2d/cubism/view/context/bS$a"
+      }
+    }
+  },
+  "descriptors": {
+    "colorChooserNotify": "(Lcom/live2d/type/CColor;Lcom/live2d/type/CColor;Z)V",
+    "modelingViewCurrentViewMode": "()Lcom/live2d/cubism/view/context/CEViewContext_ModelingView$c;",
+    "localToCanvasTransform": "()Lcom/live2d/doc/selection/d;",
+    "formTransformPrefix": "(Lcom/live2d/doc/selection/d;Lcom/live2d/cubism/doc/model/ACForm;)"
+  },
+  "bindings": {
+    "colorChooserNotify": {
+      "owner": "@class:colorChooser",
+      "kind": "virtual",
+      "member": "a",
+      "descriptor": "(Lcom/live2d/type/CColor;Lcom/live2d/type/CColor;Z)V"
+    },
+    "formAnimationGate": {
+      "owner": "@class:formAnimation",
+      "kind": "virtual",
+      "member": "a",
+      "descriptor": "(Lcom/live2d/cubism/view/context/CEViewContext;)Z"
+    },
+    "developH": {
+      "owner": "@class:developSetting",
+      "kind": "virtual",
+      "member": "h",
+      "descriptor": "()Z"
+    },
+    "developK": {
+      "owner": "@class:developSetting",
+      "kind": "virtual",
+      "member": "k",
+      "descriptor": "()Z"
+    },
+    "appearanceD": {
+      "owner": "@class:appearanceSetting",
+      "kind": "virtual",
+      "member": "d",
+      "descriptor": "()F"
+    },
+    "ucA": {
+      "owner": "@class:updateContext",
+      "kind": "virtual",
+      "member": "a",
+      "descriptor": "()Z"
+    },
+    "ucB": {
+      "owner": "@class:updateContext",
+      "kind": "virtual",
+      "member": "b",
+      "descriptor": "()Z"
+    },
+    "ucC": {
+      "owner": "@class:updateContext",
+      "kind": "virtual",
+      "member": "c",
+      "descriptor": "()F"
+    },
+    "ucD": {
+      "owner": "@class:updateContext",
+      "kind": "virtual",
+      "member": "d",
+      "descriptor": "()Z"
+    },
+    "ucE": {
+      "owner": "@class:updateContext",
+      "kind": "virtual",
+      "member": "e",
+      "descriptor": "()Z"
+    },
+    "ucF": {
+      "owner": "@class:updateContext",
+      "kind": "virtual",
+      "member": "f",
+      "descriptor": "()Z"
+    },
+    "ucG": {
+      "owner": "@class:updateContext",
+      "kind": "virtual",
+      "member": "g",
+      "descriptor": "()Lcom/live2d/cubism/view/context/CEViewContext_ModelingView;"
+    },
+    "ucH": {
+      "owner": "@class:updateContext",
+      "kind": "virtual",
+      "member": "h",
+      "descriptor": "()Lcom/live2d/cubism/doc/modeling/CModelingEditMode_Main;"
+    },
+    "ucI": {
+      "owner": "@class:updateContext",
+      "kind": "virtual",
+      "member": "i",
+      "descriptor": "()Ljava/util/List;"
+    },
+    "ucL": {
+      "owner": "@class:updateContext",
+      "kind": "virtual",
+      "member": "l",
+      "descriptor": "()Ljava/util/ArrayList;",
+      "supportedSince": "5.3.00"
+    },
+    "ucM": {
+      "owner": "@class:updateContext",
+      "kind": "virtual",
+      "member": "m",
+      "descriptor": "()Ljava/lang/Integer;",
+      "supportedSince": "5.3.00"
+    },
+    "ucN": {
+      "owner": "@class:updateContext",
+      "kind": "virtual",
+      "member": "n",
+      "descriptor": "()Ljava/util/ArrayList;",
+      "supportedSince": "5.3.00"
+    },
+    "updaterA": {
+      "owner": "@class:updater",
+      "kind": "virtual",
+      "member": "a",
+      "descriptor": "()Z"
+    },
+    "updaterB": {
+      "owner": "@class:updater",
+      "kind": "virtual",
+      "member": "b",
+      "descriptor": "()Z"
+    },
+    "updaterSetSkipInterpolation": {
+      "owner": "@class:updater",
+      "kind": "virtual",
+      "member": "b",
+      "descriptor": "(Z)V"
+    },
+    "canvasHints": {
+      "owner": "@class:updater",
+      "kind": "virtual",
+      "member": "a",
+      "descriptor": "(Lcom/live2d/cubism/doc/model/CModel;Lcom/live2d/cubism/doc/model/az;Lcom/live2d/cubism/view/context/CEViewContext;)V",
+      "overrides": {
+        "5.0.00..5.0.06": {
+          "descriptor": "(Lcom/live2d/cubism/doc/model/CModel;Lcom/live2d/cubism/doc/model/au;Lcom/live2d/cubism/view/context/CEViewContext;)V"
+        },
+        "5.1.00..5.2.03": {
+          "descriptor": "(Lcom/live2d/cubism/doc/model/CModel;Lcom/live2d/cubism/doc/model/ay;Lcom/live2d/cubism/view/context/CEViewContext;)V"
+        },
+        "5.3.00..5.3.03": {
+          "descriptor": "(Lcom/live2d/cubism/doc/model/CModel;Lcom/live2d/cubism/doc/model/ax;Lcom/live2d/cubism/view/context/CEViewContext;)V"
+        }
+      }
+    },
+    "conflictHints": {
+      "owner": "@class:updater",
+      "kind": "virtual",
+      "member": "b",
+      "descriptor": "(Lcom/live2d/cubism/doc/model/CModel;Lcom/live2d/cubism/doc/model/az;Lcom/live2d/cubism/view/context/CEViewContext;)V",
+      "supportedSince": "5.3.00",
+      "overrides": {
+        "5.3.00..5.3.03": {
+          "descriptor": "(Lcom/live2d/cubism/doc/model/CModel;Lcom/live2d/cubism/doc/model/ax;Lcom/live2d/cubism/view/context/CEViewContext;)V"
+        }
+      }
+    }
+  }
+}

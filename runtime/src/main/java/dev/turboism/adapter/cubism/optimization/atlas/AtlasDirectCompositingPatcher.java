@@ -3,8 +3,8 @@ package dev.turboism.adapter.cubism.optimization.atlas;
 import static org.objectweb.asm.Opcodes.*;
 
 import dev.turboism.adapter.bytecode.AdapterBytecode;
-import dev.turboism.adapter.cubism.optimization.OptimizationAtlasHostNames;
-import dev.turboism.adapter.cubism.optimization.OptimizationCommonHostNames;
+import dev.turboism.adapter.cubism.optimization.AtlasCompositingBindings;
+import dev.turboism.adapter.cubism.optimization.AtlasSolverBindings;
 import dev.turboism.mapping.verification.BytecodeContractTable;
 import java.util.Set;
 import org.objectweb.asm.ClassReader;
@@ -25,26 +25,24 @@ import org.objectweb.asm.Type;
 public final class AtlasDirectCompositingPatcher {
 
     public static final String TEXTURE_ATLAS = "com/live2d/cubism/doc/model/texture/textureAtlas/CTextureAtlas";
-    public static final String CONFIRM_LOOP = OptimizationAtlasHostNames.CONFIRM_LOOP;
-    public static final String TEXTURE_UPDATE_LOOP = OptimizationAtlasHostNames.TEXTURE_UPDATE_LOOP;
-    static final Set<String> TILE_HELPER_TARGETS = Set.of(
-            OptimizationAtlasHostNames.tileHelperTargets1Default(),
-            OptimizationAtlasHostNames.tileHelperTargets2Default(),
-            OptimizationAtlasHostNames.tileHelperTargets3Default());
+    public static final String CONFIRM_LOOP = AtlasCompositingBindings.CLASS_CONFIRM_LOOP;
+    public static final String TEXTURE_UPDATE_LOOP = AtlasCompositingBindings.CLASS_TEXTURE_UPDATE_LOOP;
+    static final Set<String> TILE_HELPER_TARGETS = AtlasCompositingBindings.classTileHelperValues();
 
     private static final String SETUP_CACHE_NAME = "setupCacheImage$cubism";
-    private static final String SETUP_CACHE_DESC = OptimizationAtlasHostNames.SETUP_CACHE_DESC;
+    private static final String SETUP_CACHE_DESC = AtlasCompositingBindings.DESC_SETUP_CACHE;
     private static final String SETUP_CACHE_ORIG = "setupCacheImage$turboismOrig";
     private static final String SETUP_CACHE_COMMIT = "setupCacheImage$turboismCommit";
-    private static final String SETUP_CACHE_COMMIT_DESC = OptimizationAtlasHostNames.SETUP_CACHE_COMMIT_DESC;
+    private static final String SETUP_CACHE_COMMIT_DESC = AtlasCompositingBindings.DESC_SETUP_CACHE_COMMIT;
 
-    private static final String G_TILE_METHOD = OptimizationAtlasHostNames.G_TILE_METHOD;
+    private static final String G_TILE_METHOD =
+            AtlasCompositingBindings.tileHelperBlitDefault().member();
     private static final String G_TILE_DESC =
             "(Ljava/awt/image/BufferedImage;Ljava/awt/Graphics;Ljava/awt/image/BufferedImage;IIDZ)V";
     private static final String G_TILE_ORIG = "a$turboismOrig";
 
-    private static final String CONFIRM_METHOD = OptimizationAtlasHostNames.CONFIRM_METHOD;
-    private static final String CONFIRM_DESC = OptimizationAtlasHostNames.CONFIRM_DESC;
+    private static final String CONFIRM_METHOD = AtlasCompositingBindings.CONFIRM_LOOP_RUN.member();
+    private static final String CONFIRM_DESC = AtlasCompositingBindings.CONFIRM_LOOP_RUN.descriptor();
     private static final String CONFIRM_ORIG = "a$turboismOrig";
 
     private static final String COMPOSITOR_INTERNAL = Type.getInternalName(AtlasTilePageCompositor.class);
@@ -59,12 +57,12 @@ public final class AtlasDirectCompositingPatcher {
     private static final String COORDINATOR_RUN_DESC =
             "(Ljava/lang/Class;Ljava/lang/Object;Ljava/lang/Object;Ljava/lang/invoke/MethodHandle;)V";
 
-    private static final String PROGRESS_INTERNAL = OptimizationCommonHostNames.PROGRESS_INTERNAL;
+    private static final String PROGRESS_INTERNAL = AtlasSolverBindings.CLASS_PROGRESS_CALLBACK;
     private static final String PROGRESS_SUB_DESC = "(ILkotlin/jvm/functions/Function1;)V";
-    private static final String CONFIRM_TASK_CTOR_OWNER = OptimizationAtlasHostNames.CONFIRM_TASK_CTOR_OWNER;
+    private static final String CONFIRM_TASK_CTOR_OWNER = AtlasCompositingBindings.CLASS_CONFIRM_TASK_CTOR;
 
     private static final String IMAGE_RESOURCE_INTERNAL = "com/live2d/graphics/CImageResource";
-    private static final String IMAGE_RESOURCE_CTOR_DESC = OptimizationAtlasHostNames.IMAGE_RESOURCE_CTOR_DESC;
+    private static final String IMAGE_RESOURCE_CTOR_DESC = AtlasCompositingBindings.DESC_IMAGE_RESOURCE_CTOR;
     private static final int IMAGE_RESOURCE_DEFAULT_MASK = 6;
 
     private AtlasDirectCompositingPatcher() {}
@@ -110,7 +108,9 @@ public final class AtlasDirectCompositingPatcher {
                             final String signature,
                             final String[] exceptions) {
                         final MethodVisitor output = super.visitMethod(access, name, descriptor, signature, exceptions);
-                        if (!OptimizationAtlasHostNames.CONFIRM_METHOD_A.equals(name)
+                        if (!AtlasCompositingBindings.TEXTURE_UPDATE_RUN
+                                        .member()
+                                        .equals(name)
                                 || !CONFIRM_DESC.equals(descriptor)) {
                             return output;
                         }
@@ -123,7 +123,7 @@ public final class AtlasDirectCompositingPatcher {
                                 super.visitFieldInsn(
                                         GETFIELD,
                                         TEXTURE_UPDATE_LOOP,
-                                        OptimizationAtlasHostNames.TEXTURE_UPDATE_FIELD_A,
+                                        AtlasCompositingBindings.TEXTURE_UPDATE_LIST_FIELD.member(),
                                         "Ljava/util/List;");
                                 super.visitVarInsn(ALOAD, 1);
                                 super.visitMethodInsn(
@@ -213,7 +213,7 @@ public final class AtlasDirectCompositingPatcher {
         mv.visitFieldInsn(PUTFIELD, TEXTURE_ATLAS, "atlasVersion", "I");
         mv.visitVarInsn(ALOAD, 2);
         mv.visitMethodInsn(
-                INVOKEVIRTUAL, PROGRESS_INTERNAL, OptimizationCommonHostNames.PROGRESS_METHOD_B, "()V", false);
+                INVOKEVIRTUAL, PROGRESS_INTERNAL, AtlasSolverBindings.PROGRESS_ADVANCE.member(), "()V", false);
         mv.visitInsn(RETURN);
         mv.visitMaxs(0, 0);
         mv.visitEnd();
@@ -345,8 +345,9 @@ public final class AtlasDirectCompositingPatcher {
                                         final boolean isInterface) {
                                     if (opcode == INVOKEVIRTUAL
                                             && PROGRESS_INTERNAL.equals(owner)
-                                            && OptimizationCommonHostNames.COORDINATOR_ENQUEUE_DESC_MEMBER_A.equals(
-                                                    mName)
+                                            && AtlasSolverBindings.PROGRESS_SUBTASK
+                                                    .member()
+                                                    .equals(mName)
                                             && PROGRESS_SUB_DESC.equals(mDesc)) {
                                         super.visitMethodInsn(
                                                 INVOKESTATIC,
@@ -474,7 +475,9 @@ public final class AtlasDirectCompositingPatcher {
                                     scan.taskCtorCalls++;
                                 } else if (opcode == INVOKEVIRTUAL
                                         && PROGRESS_INTERNAL.equals(owner)
-                                        && OptimizationAtlasHostNames.PROGRESS_MEMBER_A.equals(mName)
+                                        && AtlasCompositingBindings.PROGRESS_SUBTASK
+                                                .member()
+                                                .equals(mName)
                                         && PROGRESS_SUB_DESC.equals(mDesc)) {
                                     scan.progressSubCalls++;
                                 }
@@ -516,7 +519,7 @@ public final class AtlasDirectCompositingPatcher {
     }
 
     private static final class TextureUpdateScan extends ClassVisitor {
-        private static final String PAGE_LAMBDA = OptimizationAtlasHostNames.PAGE_LAMBDA;
+        private static final String PAGE_LAMBDA = AtlasCompositingBindings.CLASS_PAGE_LAMBDA;
         private static final String LEGACY_PARALLELIZER =
                 "dev/turboism/adapter/cubism/optimization/export/AtlasRebuildParallelizer";
         private boolean hasAtlasListField;
@@ -539,7 +542,7 @@ public final class AtlasDirectCompositingPatcher {
                 final String descriptor,
                 final String signature,
                 final Object value) {
-            if (OptimizationAtlasHostNames.ATLAS_DIRECT_COMPOSITING_METHOD_A.equals(name)
+            if (AtlasCompositingBindings.TEXTURE_UPDATE_LIST_FIELD.member().equals(name)
                     && "Ljava/util/List;".equals(descriptor)) {
                 hasAtlasListField = true;
             }
@@ -553,7 +556,8 @@ public final class AtlasDirectCompositingPatcher {
                 final String descriptor,
                 final String signature,
                 final String[] exceptions) {
-            if (!OptimizationAtlasHostNames.CONFIRM_METHOD_A2.equals(name) || !CONFIRM_DESC.equals(descriptor)) {
+            if (!AtlasCompositingBindings.TEXTURE_UPDATE_RUN.member().equals(name)
+                    || !CONFIRM_DESC.equals(descriptor)) {
                 return null;
             }
             hasRunMethod = true;

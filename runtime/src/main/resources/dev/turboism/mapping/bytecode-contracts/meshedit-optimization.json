@@ -6,9 +6,9 @@
   "cubismVersion": "5.0-5.3",
   "methods": {
     "contourBuildMask": {
-      "owner": "@targetTable:optimization-mesh-host-names#contourTargetInternal",
-      "method": "@targetTable:optimization-mesh-host-names#buildMaskName",
-      "descriptor": "@targetTable:optimization-mesh-host-names#buildMaskDesc",
+      "owner": "@hostBinding:mesh-edit-bindings#class:contourHelper",
+      "method": "@hostBinding:mesh-edit-bindings#binding:contourBuildMask.member",
+      "descriptor": "@hostBinding:mesh-edit-bindings#binding:contourBuildMask.descriptor",
       "scratchSlots": {
         "budget": 0,
         "safetyMargin": 0
@@ -106,8 +106,8 @@
       }
     },
     "thinningApply": {
-      "owner": "@targetTable:optimization-mesh-host-names#thinningTargetInternal",
-      "method": "@targetTable:optimization-mesh-host-names#targetMethodName",
+      "owner": "@hostBinding:mesh-edit-bindings#class:thinningHelper",
+      "method": "@hostBinding:mesh-edit-bindings#binding:thinningApply.member",
       "descriptor": "(Ljava/awt/image/BufferedImage;)Ljava/awt/image/BufferedImage;",
       "scratchSlots": {
         "budget": 0,
@@ -125,7 +125,7 @@
     },
     "subdivisionBuild": {
       "owner": "com/live2d/cubism/doc/model/drawable/artMesh/subdivision/SubdivisionUtils",
-      "method": "@targetTable:optimization-mesh-host-names#buildMethodName",
+      "method": "@hostBinding:mesh-edit-bindings#binding:subdivisionBuild.member",
       "descriptor": "(Lcom/live2d/cubism/doc/model/drawable/artMesh/CArtMeshSource;Lcom/live2d/cubism/doc/model/drawable/artMesh/CArtMesh;Lcom/live2d/cubism/doc/model/drawable/artMesh/CArtMeshForm;Lcom/live2d/graphics3d/mesh/a;I)V",
       "scratchSlots": {
         "budget": 0,

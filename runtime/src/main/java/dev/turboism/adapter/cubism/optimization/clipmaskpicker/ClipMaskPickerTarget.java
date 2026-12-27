@@ -1,6 +1,6 @@
 package dev.turboism.adapter.cubism.optimization.clipmaskpicker;
 
-import dev.turboism.adapter.cubism.optimization.OptimizationRenderHostNames;
+import dev.turboism.adapter.cubism.optimization.ClipMaskPickerBindings;
 import dev.turboism.adapter.cubism.optimization.TargetClassTable;
 import dev.turboism.mapping.verification.HostArtifactDigest;
 import dev.turboism.mapping.verification.ReviewedHostArtifacts;
@@ -38,7 +38,8 @@ public record ClipMaskPickerTarget(
     public static final String POPUP_CTOR_DESCRIPTOR_PREFIX = "(Lcom/live2d/cubism/doc/model/CModelSource;";
 
     /** Popup field holding the tree widget. */
-    public static final String POPUP_TREE_FIELD = OptimizationRenderHostNames.POPUP_TREE_FIELD;
+    public static final String POPUP_TREE_FIELD =
+            ClipMaskPickerBindings.popupTreeFieldDefault().member();
 
     /** Field descriptor for {@link #POPUP_TREE_FIELD}. */
     public static final String CTREE_DESCRIPTOR = "Lcom/live2d/ui/tree/CTree;";
@@ -56,11 +57,10 @@ public record ClipMaskPickerTarget(
     public static final String CTREE_SET_EXPANDED_METHOD = "setExpanded";
 
     /** Descriptor of {@code CTree.setExpanded(a, boolean)}. */
-    public static final String CTREE_SET_EXPANDED_DESCRIPTOR =
-            OptimizationRenderHostNames.CTREE_SET_EXPANDED_DESCRIPTOR;
+    public static final String CTREE_SET_EXPANDED_DESCRIPTOR = ClipMaskPickerBindings.CTREE_SET_EXPANDED.descriptor();
 
     /** Cubism tree node wrapper owner. */
-    public static final String TREE_NODE_OWNER = OptimizationRenderHostNames.TREE_NODE_OWNER;
+    public static final String TREE_NODE_OWNER = ClipMaskPickerBindings.CLASS_TREE_NODE_OWNER;
 
     /** List getter descriptor. */
     public static final String LIST_GETTER_DESCRIPTOR = "()Ljava/util/List;";
@@ -129,14 +129,14 @@ public record ClipMaskPickerTarget(
     public static final String GET_JIMAGE_DESCRIPTOR = "()Ljava/awt/Image;";
 
     /** Native ArtMesh thumbnail helper owner. */
-    public static final String THUMBNAIL_HELPER_OWNER = OptimizationRenderHostNames.THUMBNAIL_HELPER_OWNER;
+    public static final String THUMBNAIL_HELPER_OWNER = ClipMaskPickerBindings.CLASS_THUMBNAIL_HELPER_OWNER;
 
     /** Singleton field name on the thumbnail helper. */
     public static final String THUMBNAIL_HELPER_INSTANCE_FIELD =
-            OptimizationRenderHostNames.THUMBNAIL_HELPER_INSTANCE_FIELD;
+            ClipMaskPickerBindings.THUMBNAIL_HELPER_INSTANCE.member();
 
     /** Thumbnail generation method name on the thumbnail helper. */
-    public static final String THUMBNAIL_HELPER_METHOD = OptimizationRenderHostNames.THUMBNAIL_HELPER_METHOD;
+    public static final String THUMBNAIL_HELPER_METHOD = ClipMaskPickerBindings.THUMBNAIL_HELPER_GENERATE.member();
 
     /** Descriptor of the native thumbnail generation method. */
     public static final String THUMBNAIL_HELPER_DESCRIPTOR =
@@ -158,8 +158,7 @@ public record ClipMaskPickerTarget(
     public static final String GET_JFILLED_BG_ICON_METHOD = "getJFilledBGIcon";
 
     /** Descriptor of {@code CImageIcon.getJFilledBGIcon()}. */
-    public static final String GET_JFILLED_BG_ICON_DESCRIPTOR =
-            OptimizationRenderHostNames.GET_JFILLED_BG_ICON_DESCRIPTOR;
+    public static final String GET_JFILLED_BG_ICON_DESCRIPTOR = ClipMaskPickerBindings.GET_JFILLED_BG_ICON.descriptor();
 
     /** Total expected weave sites across all three rewritten classes. */
     public static final int EXPECTED_SITES = 4;

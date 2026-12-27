@@ -1,7 +1,7 @@
 package dev.turboism.adapter.cubism.optimization.triangulation;
 
 import dev.turboism.adapter.bytecode.AdapterBytecode;
-import dev.turboism.adapter.cubism.optimization.OptimizationMeshHostNames;
+import dev.turboism.adapter.cubism.optimization.TriangulationBindings;
 import dev.turboism.mapping.verification.BytecodeContractTable;
 import java.util.ArrayList;
 import java.util.List;
@@ -13,7 +13,8 @@ final class FreshTriangulationEdgePatcher implements Opcodes {
     private static final String CONTRACT_ID = "triangulation-optimization";
     private static final BytecodeContractTable.BytecodeContract CONTRACT = BytecodeContractTable.load(CONTRACT_ID);
     private static final String P = "com/live2d/graphics3d/editableMesh/triangulation/";
-    private static final String INIT = P + OptimizationMeshHostNames.INIT + P + "TriPoint;L" + P + "TriPoint;)V";
+    private static final String INIT =
+            TriangulationBindings.CLASS_EDGE + ".<init>(L" + P + "TriPoint;L" + P + "TriPoint;)V";
     private static final String LIST = "java/util/ArrayList";
     private static final String CONTAINS = LIST + ".contains(Ljava/lang/Object;)Z";
 
@@ -29,7 +30,7 @@ final class FreshTriangulationEdgePatcher implements Opcodes {
     // intentionally not advertised as a general escape/control-flow proof.
     static byte[] patchShape(final byte[] bytes) {
         final ClassReader reader = AdapterBytecode.newClassReader(bytes);
-        require((P + OptimizationMeshHostNames.PATCH_SHAPE_CLASS).equals(reader.getClassName()), "caller owner");
+        require(TriangulationBindings.CLASS_DELAUNAY_SOLVER.equals(reader.getClassName()), "caller owner");
         final List<Op> ops = new ArrayList<>();
         final int[] methods = {0};
         reader.accept(
@@ -37,7 +38,7 @@ final class FreshTriangulationEdgePatcher implements Opcodes {
                     @Override
                     public MethodVisitor visitMethod(
                             int access, String name, String descriptor, String signature, String[] exceptions) {
-                        if (!name.equals(OptimizationMeshHostNames.FRESH_TRIANGULATION_EDGE_METHOD_C)
+                        if (!name.equals(TriangulationBindings.SOLVER_CONSTRAINTS.member())
                                 || !descriptor.equals("()V")) return null;
                         require(access == (ACC_PUBLIC | ACC_FINAL), "c access");
                         methods[0]++;
@@ -158,7 +159,7 @@ final class FreshTriangulationEdgePatcher implements Opcodes {
                     public MethodVisitor visitMethod(
                             int access, String name, String descriptor, String signature, String[] exceptions) {
                         MethodVisitor output = super.visitMethod(access, name, descriptor, signature, exceptions);
-                        if (!name.equals(OptimizationMeshHostNames.FRESH_TRIANGULATION_EDGE_METHOD_C2)
+                        if (!name.equals(TriangulationBindings.SOLVER_CONSTRAINTS.member())
                                 || !descriptor.equals("()V")) return output;
                         return new MethodVisitor(ASM9, output) {
                             @Override

@@ -1,0 +1,55 @@
+{
+  "format": "turboism.host-bindings/v1",
+  "schemaVersion": 1,
+  "supportedSince": "5.0.00",
+  "classes": {
+    "popupOwner": {
+      "default": "com/live2d/cubism/view/palette/inspector/editPalette/properties/am",
+      "overrides": {
+        "5.0.00..5.1.03": "com/live2d/cubism/view/palette/inspector/editPalette/properties/W",
+        "5.2.00..5.2.03": "com/live2d/cubism/view/palette/inspector/editPalette/properties/ai",
+        "5.3.00..5.3.02": "com/live2d/cubism/view/palette/inspector/editPalette/properties/al"
+      }
+    },
+    "treeNodeOwner": "com/live2d/ui/tree/a",
+    "cTreeOwner": "com/live2d/ui/tree/CTree",
+    "thumbnailHelperOwner": "com/live2d/cubism/doc/model/drawable/artMesh/e",
+    "cImageIconOwner": "com/live2d/type/CImageIcon"
+  },
+  "descriptors": {
+    "ctreeSetExpanded": "(Lcom/live2d/ui/tree/a;Z)V",
+    "getJfilledBgIcon": "()Lcom/live2d/type/ah;"
+  },
+  "bindings": {
+    "popupTreeField": {
+      "owner": "@class:popupOwner",
+      "kind": "field",
+      "member": "c",
+      "descriptor": "Lcom/live2d/ui/tree/CTree;"
+    },
+    "ctreeSetExpanded": {
+      "owner": "@class:cTreeOwner",
+      "kind": "virtual",
+      "member": "setExpanded",
+      "descriptor": "(Lcom/live2d/ui/tree/a;Z)V"
+    },
+    "thumbnailHelperInstance": {
+      "owner": "@class:thumbnailHelperOwner",
+      "kind": "field",
+      "member": "a",
+      "descriptor": "Lcom/live2d/cubism/doc/model/drawable/artMesh/e;"
+    },
+    "thumbnailHelperGenerate": {
+      "owner": "@class:thumbnailHelperOwner",
+      "kind": "virtual",
+      "member": "a",
+      "descriptor": "(Lcom/live2d/cubism/doc/model/drawable/artMesh/CArtMeshSource;I)Lcom/live2d/graphics/CWritableImage;"
+    },
+    "getJfilledBgIcon": {
+      "owner": "@class:cImageIconOwner",
+      "kind": "virtual",
+      "member": "getJFilledBGIcon",
+      "descriptor": "()Lcom/live2d/type/ah;"
+    }
+  }
+}

@@ -3,7 +3,7 @@ package dev.turboism.adapter.cubism.optimization.export;
 import static org.objectweb.asm.Opcodes.*;
 
 import dev.turboism.adapter.bytecode.AdapterBytecode;
-import dev.turboism.adapter.cubism.optimization.OptimizationPersistenceHostNames;
+import dev.turboism.adapter.cubism.optimization.ExportPersistenceBindings;
 import dev.turboism.mapping.verification.BytecodeContractTable;
 import java.util.HashSet;
 import java.util.Set;
@@ -24,12 +24,12 @@ final class MocBuilderPatcher {
     private static final String CONTRACT_ID = "export-optimization";
     private static final BytecodeContractTable.BytecodeContract CONTRACT = BytecodeContractTable.load(CONTRACT_ID);
 
-    static final String UTIL_BYTE_STREAM_TARGET = OptimizationPersistenceHostNames.UTIL_BYTE_STREAM_TARGET;
+    static final String UTIL_BYTE_STREAM_TARGET = ExportPersistenceBindings.CLASS_UTIL_BYTE_STREAM_TARGET;
     private static final String EXPORTER_PKG_PREFIX = "com/live2d/cubism/doc/model/exporter/";
     private static final String HELPER_INTERNAL = Type.getInternalName(MocExportIndexAccelerator.class);
     private static final String BINARY_HELPER_INTERNAL = Type.getInternalName(MocBinaryWriterSupport.class);
-    private static final String UTIL_L_OWNER = OptimizationPersistenceHostNames.UTIL_L_OWNER;
-    private static final String UTIL_K_OWNER = OptimizationPersistenceHostNames.UTIL_K_OWNER;
+    private static final String UTIL_L_OWNER = ExportPersistenceBindings.CLASS_UTIL_L_OWNER;
+    private static final String UTIL_K_OWNER = ExportPersistenceBindings.CLASS_UTIL_K_OWNER;
     private static final String BYTE_ARRAY_OUT_INTERNAL = "java/io/ByteArrayOutputStream";
     private static final String BYTE_ARRAY_OUT_DESC = "Ljava/io/ByteArrayOutputStream;";
     private static final String INTRINSICS_OWNER = "kotlin/jvm/internal/Intrinsics";
@@ -53,8 +53,8 @@ final class MocBuilderPatcher {
     private static final String MAP_DESC = "Ljava/util/Map;";
     private static final String RETURN_LIST_SUFFIX = ")Ljava/util/List;";
     private static final String THROWABLE_INTERNAL = "java/lang/Throwable";
-    private static final String FIELD_STREAM = OptimizationPersistenceHostNames.FIELD_STREAM;
-    private static final String FIELD_LITTLE_ENDIAN = OptimizationPersistenceHostNames.FIELD_LITTLE_ENDIAN;
+    private static final String FIELD_STREAM = ExportPersistenceBindings.FIELD_STREAM.member();
+    private static final String FIELD_LITTLE_ENDIAN = ExportPersistenceBindings.FIELD_LITTLE_ENDIAN.member();
     private static final String DESC_BOOLEAN = "Z";
     private static final String DESC_WRITE_BYTE = "(Ljava/io/ByteArrayOutputStream;B)V";
     private static final String DESC_WRITE_SHORT = "(Ljava/io/ByteArrayOutputStream;ZS)V";
@@ -129,7 +129,9 @@ final class MocBuilderPatcher {
                         if ("<init>".equals(name) && "()V".equals(desc) && scan.hasNewBaosPattern) {
                             return new ByteStreamInitVisitor(mv);
                         }
-                        if (OptimizationPersistenceHostNames.DESC_WRITE_BYTE_METHOD_A.equals(name)) {
+                        if (ExportPersistenceBindings.BYTE_STREAM_WRITE_BYTE
+                                .member()
+                                .equals(name)) {
                             if ("(B)V".equals(desc)) {
                                 writeSingleArgStreamDelegation(mv, ILOAD, "writeByte", DESC_WRITE_BYTE, 2, 2);
                                 return null;
@@ -167,7 +169,9 @@ final class MocBuilderPatcher {
                                 return null;
                             }
                         }
-                        if (OptimizationPersistenceHostNames.MOC_BUILDER_METHOD_C.equals(name)
+                        if (ExportPersistenceBindings.BYTE_STREAM_TO_BYTE_LIST
+                                        .member()
+                                        .equals(name)
                                 && "()Ljava/util/List;".equals(desc)) {
                             writeToByteListBody(mv);
                             return null;
@@ -307,7 +311,7 @@ final class MocBuilderPatcher {
         mv.visitMethodInsn(
                 INVOKEVIRTUAL,
                 UTIL_BYTE_STREAM_TARGET,
-                OptimizationPersistenceHostNames.UTIL_BYTE_STREAM_METHOD_A,
+                ExportPersistenceBindings.BYTE_STREAM_WRITE_OBJECT.member(),
                 "(Ljava/lang/Object;)V",
                 false);
         mv.visitIincInsn(2, 1);
@@ -335,7 +339,7 @@ final class MocBuilderPatcher {
         mv.visitMethodInsn(
                 INVOKEVIRTUAL,
                 UTIL_BYTE_STREAM_TARGET,
-                OptimizationPersistenceHostNames.UTIL_BYTE_STREAM_METHOD_A,
+                ExportPersistenceBindings.BYTE_STREAM_WRITE_OBJECT.member(),
                 "(Ljava/lang/Object;)V",
                 false);
         mv.visitJumpInsn(GOTO, iteratorLoop);
@@ -398,7 +402,7 @@ final class MocBuilderPatcher {
                 final int access, final String name, final String desc, final String sig, final String[] ex) {
             final boolean isInit = "<init>".equals(name) && "()V".equals(desc);
             final boolean isWriteBytes =
-                    OptimizationPersistenceHostNames.IS_WRITE_BYTES.equals(name) && "([B)V".equals(desc);
+                    ExportPersistenceBindings.BYTE_STREAM_WRITE_BYTES.member().equals(name) && "([B)V".equals(desc);
             if (isInit) {
                 hasInit = true;
             }
@@ -584,8 +588,7 @@ final class MocBuilderPatcher {
         }
 
         boolean isClonerWithLinearScans() {
-            return className.endsWith(OptimizationPersistenceHostNames.IS_CLONER_WITH_LINEAR_SCANS_CLASS_SUFFIX)
-                    && hasAnchorString;
+            return className.endsWith("$a") && hasAnchorString;
         }
 
         boolean isClonerRewrittenMethod(final String name, final String desc) {
@@ -624,17 +627,18 @@ final class MocBuilderPatcher {
         @Override
         public MethodVisitor visitMethod(
                 final int access, final String name, final String desc, final String sig, final String[] ex) {
-            if (OptimizationPersistenceHostNames.EXPORT_FORMAT_METHOD_A.equals(name)
+            if (ExportPersistenceBindings.exportFormatMethodDefault().member().equals(name)
                     && EXPORT_FORMAT_DESC.equals(desc)) {
                 hasExportFormatMethod = true;
             }
-            final boolean isCandidateMocMethod = OptimizationPersistenceHostNames.IS_CANDIDATE_MOC_METHOD.equals(name)
-                    && desc.startsWith("(" + "L" + EXPORTER_PKG_PREFIX)
-                    && desc.endsWith(RETURN_LIST_SUFFIX)
-                    && Type.getArgumentTypes(desc).length == 1
-                    && Type.getArgumentTypes(desc)[0].getSort() == Type.OBJECT;
+            final boolean isCandidateMocMethod =
+                    ExportPersistenceBindings.modelExporterRunDefault().member().equals(name)
+                            && desc.startsWith("(" + "L" + EXPORTER_PKG_PREFIX)
+                            && desc.endsWith(RETURN_LIST_SUFFIX)
+                            && Type.getArgumentTypes(desc).length == 1
+                            && Type.getArgumentTypes(desc)[0].getSort() == Type.OBJECT;
             final boolean isAssertMethod =
-                    OptimizationPersistenceHostNames.IS_ASSERT_METHOD.equals(name) && "()V".equals(desc);
+                    ExportPersistenceBindings.mocBuilderAssertDefault().member().equals(name) && "()V".equals(desc);
             final boolean scanLinear = !"<clinit>".equals(name) && !isAssertMethod;
             final boolean isNonConstructorMethod =
                     !"<clinit>".equals(name) && !"<init>".equals(name) && (access & (ACC_ABSTRACT | ACC_NATIVE)) == 0;
@@ -642,9 +646,7 @@ final class MocBuilderPatcher {
                 hasAssertDMethod = true;
             }
             final MocInlineIndexOfRewriter inlineProbe =
-                    (className.endsWith(OptimizationPersistenceHostNames.INLINE_PROBE) && !"<clinit>".equals(name))
-                            ? new MocInlineIndexOfRewriter(null)
-                            : null;
+                    (className.endsWith("$a") && !"<clinit>".equals(name)) ? new MocInlineIndexOfRewriter(null) : null;
 
             return new MethodVisitor(ASM9, inlineProbe) {
                 private boolean firstInsnSeen;
@@ -718,8 +720,7 @@ final class MocBuilderPatcher {
                         hasAssertionError = true;
                     } else if (type.endsWith("/KeyformBindingSource")) {
                         hasKeyformBinding = true;
-                    } else if (type.endsWith(OptimizationPersistenceHostNames.VISIT_TYPE_INSN_CLASS_SUFFIX)
-                            || type.endsWith("/KeyFormMorphTarget")) {
+                    } else if (type.endsWith("/KeyFormMorphTarget$a") || type.endsWith("/KeyFormMorphTarget")) {
                         hasKeyformMorph = true;
                     }
                     super.visitTypeInsn(opcode, type);
@@ -754,7 +755,7 @@ final class MocBuilderPatcher {
                     }
                     if (owner.endsWith("/KeyformBindingSource") || mDesc.contains("/KeyformBindingSource;")) {
                         hasKeyformBinding = true;
-                    } else if (owner.endsWith(OptimizationPersistenceHostNames.MOC_BUILDER_CLASS_SUFFIX)
+                    } else if (owner.endsWith("/KeyFormMorphTarget$a")
                             || owner.endsWith("/KeyFormMorphTarget")
                             || mDesc.contains("/KeyFormMorphTarget;")) {
                         hasKeyformMorph = true;
@@ -855,13 +856,15 @@ final class MocBuilderPatcher {
             }
             if (scan.isMocTopSerializer()
                     && !scan.alreadyScopedMoc
-                    && OptimizationPersistenceHostNames.MOC_TOP_SERIALIZER_METHOD_A.equals(name)
+                    && ExportPersistenceBindings.modelExporterRunDefault()
+                            .member()
+                            .equals(name)
                     && scan.mocTopMethodDesc.equals(desc)) {
                 mv = new MocBufferScopeVisitor(mv, METHOD_ENTER_MOC_BUFFER_SCOPE, METHOD_EXIT_MOC_BUFFER_SCOPE);
             }
             final TableKind kind = scan.tableKind();
             final boolean isAssertMethod =
-                    OptimizationPersistenceHostNames.IS_ASSERT_METHOD.equals(name) && "()V".equals(desc);
+                    ExportPersistenceBindings.mocBuilderAssertDefault().member().equals(name) && "()V".equals(desc);
             final boolean isNonConstructorMethod =
                     !"<clinit>".equals(name) && !"<init>".equals(name) && (access & (ACC_ABSTRACT | ACC_NATIVE)) == 0;
             final boolean scopeClonerMethod = scan.isClonerWithLinearScans()
@@ -1093,7 +1096,7 @@ final class MocBuilderPatcher {
     private static boolean isInternCall(final int opcode, final String owner, final String name, final String desc) {
         return opcode == INVOKESTATIC
                 && (UTIL_L_OWNER.equals(owner) || UTIL_K_OWNER.equals(owner))
-                && OptimizationPersistenceHostNames.IS_INTERN_CALL_METHOD_B.equals(name)
+                && ExportPersistenceBindings.utilLInternDefault().member().equals(name)
                 && "(Ljava/util/Collection;Ljava/lang/Object;)Ljava/lang/Object;".equals(desc);
     }
 

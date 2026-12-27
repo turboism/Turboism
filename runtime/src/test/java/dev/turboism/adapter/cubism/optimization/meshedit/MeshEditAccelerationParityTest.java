@@ -8,7 +8,7 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import dev.turboism.adapter.cubism.optimization.OptimizationMeshHostNames;
+import dev.turboism.adapter.cubism.optimization.MeshEditBindings;
 import java.awt.Color;
 import java.awt.Graphics2D;
 import java.awt.image.BufferedImage;
@@ -2661,13 +2661,12 @@ final class MeshEditAccelerationParityTest {
 
         private static final String SOURCE_INTERNAL = "com/live2d/cubism/doc/model/drawable/artMesh/CArtMeshSource";
         private static final String FORM_INTERNAL = "com/live2d/cubism/doc/model/drawable/artMesh/CArtMeshForm";
-        private static final String GL_MESH_INTERNAL = OptimizationMeshHostNames.GL_MESH_CLASS.replace('.', '/');
-        private static final String FLOAT_BUF_INTERNAL = OptimizationMeshHostNames.FLOAT_BUF_CLASS.replace('.', '/');
-        private static final String INT_BUF_INTERNAL = OptimizationMeshHostNames.INT_BUF_CLASS.replace('.', '/');
-        private static final String DEFORMER_INTERNAL =
-                OptimizationMeshHostNames.SUBDIV_DEFORMER_CLASS.replace('.', '/');
-        private static final String MARK_UPDATED = OptimizationMeshHostNames.MARK_BUFFER_UPDATED;
-        private static final String APPLY_FORM = OptimizationMeshHostNames.DEFORMER_APPLY_FORM;
+        private static final String GL_MESH_INTERNAL = MeshEditBindings.CLASS_GRAPHICS_MESH;
+        private static final String FLOAT_BUF_INTERNAL = MeshEditBindings.CLASS_FLOAT_BUFFER;
+        private static final String INT_BUF_INTERNAL = MeshEditBindings.CLASS_INDEX_BUFFER;
+        private static final String DEFORMER_INTERNAL = MeshEditBindings.CLASS_SUBDIVISION_DEFORMER;
+        private static final String MARK_UPDATED = MeshEditBindings.BUFFER_MARK_UPDATED.member();
+        private static final String APPLY_FORM = MeshEditBindings.SUBDIVISION_DEFORMER_APPLY_FORM.member();
 
         private final Class<?> sourceClass;
         private final Class<?> formClass;

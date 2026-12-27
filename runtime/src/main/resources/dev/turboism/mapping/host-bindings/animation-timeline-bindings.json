@@ -1,0 +1,150 @@
+{
+  "format": "turboism.host-bindings/v1",
+  "schemaVersion": 1,
+  "supportedSince": "5.0.00",
+  "classes": {
+    "frameTimeOwner": "com/live2d/cubism/doc/animation/movie/core/a",
+    "coreTimelineOwner": "com/live2d/cubism/doc/animation/movie/core/b",
+    "graphEditorOwner": "com/live2d/cubism/view/palette/timeline/insidePanel/graphEditor/GraphEditor",
+    "graphEditorCompanion": "com/live2d/cubism/view/palette/timeline/insidePanel/graphEditor/GraphEditor$g",
+    "graphHandleOwner": "com/live2d/cubism/view/palette/timeline/insidePanel/graphEditor/GraphEditor$e",
+    "graphSwitchMapOwner": "com/live2d/cubism/view/palette/timeline/insidePanel/graphEditor/GraphEditor$m",
+    "trackContextEOwner": "com/live2d/cubism/doc/animation/movie/track/E",
+    "trackContextFOwner": {
+      "default": "com/live2d/cubism/doc/animation/movie/track/F",
+      "supportedSince": "5.2.00"
+    },
+    "trackContextHOwner": {
+      "default": "com/live2d/cubism/doc/animation/movie/track/H",
+      "supportedSince": "5.2.03",
+      "supportedUntil": "5.2.03"
+    },
+    "timelineUtilsSOwner": "com/live2d/cubism/view/palette/timeline/Utils/s",
+    "timelineUtilsVOwner": "com/live2d/cubism/view/palette/timeline/Utils/v",
+    "graphicsWrapperOwner": "com/live2d/ui/g",
+    "logOwner": {
+      "default": "com/live2d/util/aD",
+      "overrides": {
+        "5.0.00..5.0.02": "com/live2d/util/as",
+        "5.0.03..5.1.00": "com/live2d/util/ay",
+        "5.1.01": "com/live2d/util/az",
+        "5.1.02..5.1.03": "com/live2d/util/aA",
+        "5.2.00..5.2.03": "com/live2d/util/aB"
+      }
+    }
+  },
+  "descriptors": {
+    "paintExe": "(Lcom/live2d/ui/g;)V",
+    "drawCurve": "(Lcom/live2d/ui/g;Lcom/live2d/cubism/doc/animation/movie/effect/attr/value/CMutableSequence;Z)V"
+  },
+  "bindings": {
+    "timelineFrameB": {
+      "owner": "@class:coreTimelineOwner",
+      "kind": "virtual",
+      "member": "b",
+      "descriptor": "()I"
+    },
+    "timelineFrameC": {
+      "owner": "@class:coreTimelineOwner",
+      "kind": "virtual",
+      "member": "c",
+      "descriptor": "()I",
+      "supportedSince": "5.3.00"
+    },
+    "logSingleton": {
+      "owner": "@class:logOwner",
+      "kind": "field",
+      "member": "a",
+      "descriptor": "Lcom/live2d/util/aD;",
+      "overrides": {
+        "5.0.00..5.0.02": {
+          "descriptor": "Lcom/live2d/util/as;"
+        },
+        "5.0.03..5.1.00": {
+          "descriptor": "Lcom/live2d/util/ay;"
+        },
+        "5.1.01": {
+          "descriptor": "Lcom/live2d/util/az;"
+        },
+        "5.1.02..5.1.03": {
+          "descriptor": "Lcom/live2d/util/aA;"
+        },
+        "5.2.00..5.2.03": {
+          "descriptor": "Lcom/live2d/util/aB;"
+        }
+      }
+    },
+    "logMessage": {
+      "owner": "@class:logOwner",
+      "kind": "virtual",
+      "member": "c",
+      "descriptor": "(Lkotlin/jvm/functions/Function0;)V"
+    },
+    "graphicsSetColor": {
+      "owner": "@class:graphicsWrapperOwner",
+      "kind": "virtual",
+      "member": "b",
+      "descriptor": "(Lcom/live2d/type/CColor;)V"
+    },
+    "graphicsDrawShape": {
+      "owner": "@class:graphicsWrapperOwner",
+      "kind": "virtual",
+      "member": "b",
+      "descriptor": "(Ljava/awt/Shape;)V"
+    },
+    "graphicsSetStroke": {
+      "owner": "@class:graphicsWrapperOwner",
+      "kind": "virtual",
+      "member": "a",
+      "descriptor": "(Ljava/awt/Stroke;)V"
+    },
+    "graphicsDrawLineWithWidth": {
+      "owner": "@class:graphicsWrapperOwner",
+      "kind": "virtual",
+      "member": "a",
+      "descriptor": "(IIIIF)V"
+    },
+    "graphicsDrawLine": {
+      "owner": "@class:graphicsWrapperOwner",
+      "kind": "virtual",
+      "member": "a",
+      "descriptor": "(IIII)V"
+    },
+    "graphicsDrawRect": {
+      "owner": "@class:graphicsWrapperOwner",
+      "kind": "virtual",
+      "member": "f",
+      "descriptor": "(IIII)V"
+    },
+    "graphicsFillRect": {
+      "owner": "@class:graphicsWrapperOwner",
+      "kind": "virtual",
+      "member": "c",
+      "descriptor": "(IIII)V"
+    },
+    "graphicsGetFont": {
+      "owner": "@class:graphicsWrapperOwner",
+      "kind": "virtual",
+      "member": "j",
+      "descriptor": "()Lcom/live2d/type/CFont;"
+    },
+    "graphicsDrawText": {
+      "owner": "@class:graphicsWrapperOwner",
+      "kind": "virtual",
+      "member": "a",
+      "descriptor": "(Ljava/lang/String;FF)V"
+    },
+    "graphEditorCompanionField": {
+      "owner": "@class:graphEditorOwner",
+      "kind": "field",
+      "member": "Companion",
+      "descriptor": "Lcom/live2d/cubism/view/palette/timeline/insidePanel/graphEditor/GraphEditor$g;"
+    },
+    "graphEditorMovieInfoScale": {
+      "owner": "@class:graphEditorCompanion",
+      "kind": "staticCall",
+      "member": "a",
+      "descriptor": "(Lcom/live2d/cubism/view/palette/timeline/insidePanel/graphEditor/GraphEditor$g;Lcom/live2d/cubism/doc/animation/movie/core/CMvMovieInfo;D)D"
+    }
+  }
+}

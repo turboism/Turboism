@@ -357,6 +357,82 @@ public final class HostBindingTable {
             return Boolean.TRUE.equals(bindingOptionalById.get(id));
         }
 
+        /**
+         * Returns the single distinct internal class name declared for {@code alias} across all
+         * supported versions in this table.
+         *
+         * @param alias class alias declared in the table
+         * @return the unique resolved internal class name
+         * @throws IllegalStateException if {@code alias} is absent or multi-valued across versions
+         */
+        public String baselineClassName(final String alias) {
+            Objects.requireNonNull(alias, "alias");
+            final List<ClassSpec> candidates = classCandidates(alias);
+            if (candidates.size() != 1) {
+                throw new IllegalStateException("host binding table '" + name + "' declares " + candidates.size()
+                        + " classes for '" + alias + "'; use versioned className(version, alias) lookup");
+            }
+            return candidates.get(0).internalName();
+        }
+
+        /**
+         * Returns distinct internal class names declared for {@code alias} in latest-first order.
+         *
+         * @param alias class alias declared in the table
+         * @return unmodifiable set of distinct internal class names
+         */
+        public Set<String> classNameValues(final String alias) {
+            final List<ClassSpec> candidates = classCandidates(alias);
+            final Set<String> values = new LinkedHashSet<>(candidates.size());
+            for (final ClassSpec spec : candidates) {
+                values.add(spec.internalName());
+            }
+            return Collections.unmodifiableSet(values);
+        }
+
+        /**
+         * Returns distinct JVM descriptors declared for {@code id} in latest-first order.
+         *
+         * @param id descriptor key declared in the table
+         * @return unmodifiable set of distinct JVM descriptors
+         * @throws IllegalStateException if {@code id} is not declared in this table
+         */
+        public Set<String> descriptorValues(final String id) {
+            Objects.requireNonNull(id, "id");
+            final List<String> versions = new ArrayList<>(descriptorsByVersion.keySet());
+            Collections.reverse(versions);
+            final Set<String> values = new LinkedHashSet<>();
+            for (final String version : versions) {
+                final String value = descriptorsByVersion.get(version).get(id);
+                if (value != null) {
+                    values.add(value);
+                }
+            }
+            if (values.isEmpty()) {
+                throw new IllegalStateException(
+                        "host binding table '" + name + "' declares no descriptor '" + id + "'");
+            }
+            return Collections.unmodifiableSet(values);
+        }
+
+        /**
+         * Returns the single distinct member binding declared for {@code id} across all supported
+         * versions in this table.
+         *
+         * @param id binding key declared in the table
+         * @return the unique resolved member binding
+         * @throws IllegalStateException if {@code id} is absent or multi-valued across versions
+         */
+        public BindingSpec baselineBinding(final String id) {
+            Objects.requireNonNull(id, "id");
+            final List<BindingSpec> candidates = bindingCandidates(id);
+            if (candidates.size() != 1) {
+                throw new IllegalStateException("host binding table '" + name + "' declares " + candidates.size()
+                        + " bindings for '" + id + "'; use versioned binding(version, id) lookup");
+            }
+            return candidates.get(0);
+        }
+
         Map<String, ClassSpec> classesForVersion(final String version) {
             return classesByVersion.getOrDefault(version, Map.of());
         }
@@ -389,6 +465,17 @@ public final class HostBindingTable {
     }
 
     /**
+     * Returns the immutable set of reviewed Cubism Editor versions supported by a host-binding
+     * table.
+     *
+     * @param tableName resource base name under {@code dev/turboism/mapping/host-bindings/} without {@code .json}
+     * @return unmodifiable set of supported Cubism version strings
+     */
+    public static Set<String> supportedVersions(final String tableName) {
+        return load(tableName).supportedVersions();
+    }
+
+    /**
      * Loads a baseline JVM descriptor from a declarative host-binding table.
      *
      * @param tableName resource base name without {@code .json}
@@ -412,6 +499,17 @@ public final class HostBindingTable {
     }
 
     /**
+     * Loads distinct JVM descriptors declared for {@code id} in latest-first order.
+     *
+     * @param tableName resource base name without {@code .json}
+     * @param id descriptor key declared in the table's {@code descriptors} block
+     * @return unmodifiable set of distinct JVM descriptors
+     */
+    public static Set<String> descriptorValues(final String tableName, final String id) {
+        return load(tableName).descriptorValues(id);
+    }
+
+    /**
      * Loads a baseline internal class name from a declarative host-binding table.
      *
      * @param tableName resource base name without {@code .json}
@@ -428,6 +526,17 @@ public final class HostBindingTable {
     }
 
     /**
+     * Loads the unique invariant internal class name from a declarative host-binding table.
+     *
+     * @param tableName resource base name without {@code .json}
+     * @param alias class alias declared in the table's {@code classes} block
+     * @return the unique declared internal class name across all supported versions
+     */
+    public static String baselineClassName(final String tableName, final String alias) {
+        return load(tableName).baselineClassName(alias);
+    }
+
+    /**
      * Loads a version-specific internal class name from a declarative host-binding table.
      *
      * @param tableName resource base name without {@code .json}
@@ -437,6 +546,75 @@ public final class HostBindingTable {
      */
     public static String className(final String tableName, final String version, final String alias) {
         return load(tableName).requireClass(version, alias).internalName();
+    }
+
+    /**
+     * Loads an optional version-specific internal class name from a declarative host-binding table.
+     *
+     * @param tableName resource base name without {@code .json}
+     * @param version reviewed Cubism Editor version
+     * @param alias class alias declared in the table's {@code classes} block
+     * @return optional internal class name for {@code version}
+     */
+    public static Optional<String> optionalClassName(final String tableName, final String version, final String alias) {
+        return load(tableName).optionalClass(version, alias).map(ClassSpec::internalName);
+    }
+
+    /**
+     * Loads distinct internal class names declared for {@code alias} in latest-first order.
+     *
+     * @param tableName resource base name without {@code .json}
+     * @param alias class alias declared in the table's {@code classes} block
+     * @return unmodifiable set of distinct internal class names
+     */
+    public static Set<String> classNameValues(final String tableName, final String alias) {
+        return load(tableName).classNameValues(alias);
+    }
+
+    /**
+     * Loads the unique invariant member binding from a declarative host-binding table.
+     *
+     * @param tableName resource base name without {@code .json}
+     * @param id binding key declared in the table's {@code bindings} block
+     * @return the unique resolved member binding across all supported versions
+     */
+    public static BindingSpec baselineBinding(final String tableName, final String id) {
+        return load(tableName).baselineBinding(id);
+    }
+
+    /**
+     * Loads a version-specific member binding from a declarative host-binding table.
+     *
+     * @param tableName resource base name without {@code .json}
+     * @param version reviewed Cubism Editor version
+     * @param id binding key declared in the table's {@code bindings} block
+     * @return the resolved member binding for {@code version}
+     */
+    public static BindingSpec binding(final String tableName, final String version, final String id) {
+        return load(tableName).requireBinding(version, id);
+    }
+
+    /**
+     * Loads an optional version-specific member binding from a declarative host-binding table.
+     *
+     * @param tableName resource base name without {@code .json}
+     * @param version reviewed Cubism Editor version
+     * @param id binding key declared in the table's {@code bindings} block
+     * @return optional resolved member binding for {@code version}
+     */
+    public static Optional<BindingSpec> optionalBinding(final String tableName, final String version, final String id) {
+        return load(tableName).optionalBinding(version, id);
+    }
+
+    /**
+     * Loads distinct member binding candidates for {@code id} in latest-first order.
+     *
+     * @param tableName resource base name without {@code .json}
+     * @param id binding key declared in the table's {@code bindings} block
+     * @return unmodifiable list of distinct member bindings in latest-first order
+     */
+    public static List<BindingSpec> bindingCandidates(final String tableName, final String id) {
+        return load(tableName).bindingCandidates(id);
     }
 
     /** Parses an in-memory JSON document for unit tests without touching the global resource cache. */

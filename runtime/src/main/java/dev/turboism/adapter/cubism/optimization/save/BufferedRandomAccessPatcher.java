@@ -5,7 +5,7 @@ import dev.turboism.adapter.cubism.optimization.BufferedRandomAccessPatchScaffol
 import dev.turboism.adapter.cubism.optimization.BufferedRandomAccessPatchScaffold.LocalLoad;
 import dev.turboism.adapter.cubism.optimization.BufferedRandomAccessPatchScaffold.PatchSpec;
 import dev.turboism.adapter.cubism.optimization.BufferedRandomAccessPatchScaffold.ReturnKind;
-import dev.turboism.adapter.cubism.optimization.OptimizationPersistenceHostNames;
+import dev.turboism.adapter.cubism.optimization.SaveSerializationBindings;
 import dev.turboism.mapping.verification.BytecodeContractTable;
 import java.util.List;
 import java.util.Set;
@@ -16,26 +16,26 @@ import java.util.Set;
  */
 public final class BufferedRandomAccessPatcher {
 
-    public static final String TARGET = OptimizationPersistenceHostNames.BUFFERED_RANDOM_ACCESS_TARGET;
+    public static final String TARGET = SaveSerializationBindings.CLASS_BUFFERED_RANDOM_ACCESS_TARGET;
 
     private static final String WRITER_INTERNAL =
             "dev/turboism/adapter/cubism/optimization/save/BufferedRandomAccessWriter";
     private static final String BUFFERED_FIELD = "turboism$buffered";
-    private static final String RAF_FIELD = OptimizationPersistenceHostNames.RAF_FIELD2;
+    private static final String RAF_FIELD = SaveSerializationBindings.RAF_FIELD.member();
     private static final String INIT_NAME = "<init>";
     private static final String INIT_FILE_DESC = "(Ljava/io/File;)V";
 
-    private static final String METHOD_GET_RAF = OptimizationPersistenceHostNames.METHOD_GET_RAF2;
+    private static final String METHOD_GET_RAF = SaveSerializationBindings.GET_RAF.member();
     private static final String DESC_GET_RAF = "()Ljava/io/RandomAccessFile;";
-    private static final String METHOD_CLOSE = OptimizationPersistenceHostNames.METHOD_CLOSE2;
+    private static final String METHOD_CLOSE = SaveSerializationBindings.CLOSE.member();
     private static final String DESC_VOID = "()V";
-    private static final String METHOD_SEEK = OptimizationPersistenceHostNames.METHOD_SEEK2;
+    private static final String METHOD_SEEK = SaveSerializationBindings.SEEK.member();
     private static final String DESC_SEEK = "(J)V";
-    private static final String METHOD_FILE_POINTER = OptimizationPersistenceHostNames.METHOD_FILE_POINTER;
+    private static final String METHOD_FILE_POINTER = SaveSerializationBindings.FILE_POINTER.member();
     private static final String DESC_LONG = "()J";
-    private static final String METHOD_ZEROS = OptimizationPersistenceHostNames.METHOD_ZEROS;
+    private static final String METHOD_ZEROS = SaveSerializationBindings.ZEROS.member();
     private static final String DESC_ZEROS = "(I)V";
-    private static final String METHOD_WRITE = OptimizationPersistenceHostNames.METHOD_WRITE;
+    private static final String METHOD_WRITE = SaveSerializationBindings.WRITE_BYTE.member();
     private static final String DESC_BYTE = "(BI)V";
     private static final String DESC_SHORT = "(SI)V";
     private static final String DESC_INT = "(II)V";

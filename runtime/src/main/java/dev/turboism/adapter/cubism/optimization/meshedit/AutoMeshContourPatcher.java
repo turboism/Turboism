@@ -1,6 +1,6 @@
 package dev.turboism.adapter.cubism.optimization.meshedit;
 
-import dev.turboism.adapter.cubism.optimization.OptimizationMeshHostNames;
+import dev.turboism.adapter.cubism.optimization.MeshEditBindings;
 import dev.turboism.mapping.verification.BytecodeContractTable;
 import org.objectweb.asm.ClassReader;
 import org.objectweb.asm.ClassVisitor;
@@ -22,21 +22,21 @@ final class AutoMeshContourPatcher {
     private static final String CONTRACT_ID = "meshedit-optimization";
     private static final BytecodeContractTable.BytecodeContract CONTRACT = BytecodeContractTable.load(CONTRACT_ID);
 
-    static final String CONTOUR_TARGET_INTERNAL = OptimizationMeshHostNames.CONTOUR_TARGET_INTERNAL;
+    static final String CONTOUR_TARGET_INTERNAL = MeshEditBindings.CLASS_CONTOUR_HELPER;
 
     private static final String ACCELERATOR_INTERNAL =
             "dev/turboism/adapter/cubism/optimization/meshedit/AutoMeshContourAccelerator";
-    private static final String BUILD_MASK_NAME = OptimizationMeshHostNames.BUILD_MASK_NAME;
-    private static final String BUILD_MASK_DESC = OptimizationMeshHostNames.BUILD_MASK_DESC;
+    private static final String BUILD_MASK_NAME = MeshEditBindings.CONTOUR_BUILD_MASK.member();
+    private static final String BUILD_MASK_DESC = MeshEditBindings.CONTOUR_BUILD_MASK.descriptor();
     private static final String BRIDGE_BUILD_MASK_NAME = "tryBuildRegionMask";
     private static final String BRIDGE_BUILD_MASK_DESC = "(Ljava/lang/Object;I)Ljava/awt/image/BufferedImage;";
 
-    private static final String FIND_WHITE_NAME = OptimizationMeshHostNames.FIND_WHITE_NAME;
-    private static final String FIND_WHITE_DESC = OptimizationMeshHostNames.FIND_WHITE_DESC;
+    private static final String FIND_WHITE_NAME = MeshEditBindings.CONTOUR_FIND_WHITE.member();
+    private static final String FIND_WHITE_DESC = MeshEditBindings.CONTOUR_FIND_WHITE.descriptor();
     private static final String BRIDGE_FIND_WHITE_NAME = "findFirstWhitePixel";
     private static final String BRIDGE_FIND_WHITE_DESC =
             "(Ljava/awt/image/BufferedImage;Ljava/lang/Class;)Ljava/lang/Object;";
-    private static final String INT_POINT_INTERNAL = OptimizationMeshHostNames.INT_POINT_INTERNAL;
+    private static final String INT_POINT_INTERNAL = MeshEditBindings.CLASS_INT_POINT;
 
     private static final int ARG_SLOT_1 = 1;
     private static final int ARG_SLOT_2 = 2;

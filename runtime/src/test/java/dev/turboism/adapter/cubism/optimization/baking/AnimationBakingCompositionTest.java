@@ -5,7 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import dev.turboism.adapter.cubism.optimization.OptimizationAnimationHostNames;
+import dev.turboism.adapter.cubism.optimization.AnimationTimelineBindings;
 import dev.turboism.adapter.cubism.optimization.animation.AnimationAccelerationTarget;
 import dev.turboism.adapter.cubism.optimization.animation.AnimationAccelerationTransformer;
 import dev.turboism.adapter.cubism.optimization.drag.EditDragResponsivenessTarget;
@@ -909,9 +909,9 @@ final class AnimationBakingCompositionTest {
         mv.visitInsn(Opcodes.ACONST_NULL);
         mv.visitMethodInsn(
                 Opcodes.INVOKEVIRTUAL,
-                OptimizationAnimationHostNames.CORE_TIMELINE_OWNER,
-                OptimizationAnimationHostNames.METHOD_TIMELINE_FRAME_B,
-                "()I",
+                AnimationTimelineBindings.TIMELINE_FRAME_B.owner(),
+                AnimationTimelineBindings.TIMELINE_FRAME_B.member(),
+                AnimationTimelineBindings.TIMELINE_FRAME_B.descriptor(),
                 false);
         mv.visitInsn(Opcodes.POP);
         mv.visitInsn(Opcodes.RETURN);

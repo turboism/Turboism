@@ -6,8 +6,8 @@
   "cubismVersion": "5.0-5.3",
   "methods": {
     "partsRebuild": {
-      "owner": "@targetTable:optimization-persistence-host-names#partsPanelOwner",
-      "method": "@targetTable:optimization-persistence-host-names#partsRebuildMethod",
+      "owner": "@hostBinding:memory-leak-bindings#class:partsPanelOwner",
+      "method": "@hostBinding:memory-leak-bindings#binding:partsRebuild.member",
       "descriptor": "(ZZ)V",
       "scratchSlots": {
         "budget": 0,
@@ -20,8 +20,8 @@
       } ]
     },
     "partsSetTree": {
-      "owner": "@targetTable:optimization-persistence-host-names#partsPanelOwner",
-      "method": "@targetTable:optimization-persistence-host-names#partsSetTreeMethod",
+      "owner": "@hostBinding:memory-leak-bindings#class:partsPanelOwner",
+      "method": "@hostBinding:memory-leak-bindings#binding:partsSetTree.member",
       "descriptor": "(Lcom/live2d/ui/treeTable/CTreeTable;)V",
       "scratchSlots": {
         "budget": 0,
@@ -29,8 +29,8 @@
       }
     },
     "deformerUpdate": {
-      "owner": "@targetTable:optimization-persistence-host-names#deformerHandlerOwner",
-      "method": "@targetTable:optimization-persistence-host-names#deformerUpdateMethod",
+      "owner": "@hostBinding:memory-leak-bindings#class:deformerHandlerOwner",
+      "method": "@hostBinding:memory-leak-bindings#binding:deformerUpdate.member",
       "descriptor": "(Z)V",
       "scratchSlots": {
         "budget": 0,
@@ -38,8 +38,8 @@
       }
     },
     "glBufferFloatUpload": {
-      "owner": "@targetTable:optimization-persistence-host-names#glBufferFloatOwner",
-      "method": "@targetTable:optimization-persistence-host-names#glBufferUploadMethod",
+      "owner": "@hostBinding:memory-leak-bindings#class:glBufferFloatOwner",
+      "method": "@hostBinding:memory-leak-bindings#binding:glBufferFloatUpload.member",
       "descriptor": "(Lcom/jogamp/opengl/GL2ES2;I)V",
       "scratchSlots": {
         "budget": 0,
@@ -47,8 +47,8 @@
       }
     },
     "glBufferIntUpload": {
-      "owner": "@targetTable:optimization-persistence-host-names#glBufferIntOwner",
-      "method": "@targetTable:optimization-persistence-host-names#glBufferUploadMethod",
+      "owner": "@hostBinding:memory-leak-bindings#class:glBufferIntOwner",
+      "method": "@hostBinding:memory-leak-bindings#binding:glBufferFloatUpload.member",
       "descriptor": "(Lcom/jogamp/opengl/GL2ES2;I)V",
       "scratchSlots": {
         "budget": 0,
@@ -56,8 +56,8 @@
       }
     },
     "sentinelImage": {
-      "owner": "@targetTable:optimization-persistence-host-names#cImageCompanionOwner",
-      "method": "@targetTable:optimization-persistence-host-names#sentinelImageMethod",
+      "owner": "@hostBinding:memory-leak-bindings#class:cImageCompanionOwner",
+      "method": "@hostBinding:memory-leak-bindings#binding:sentinelImage.member",
       "descriptor": "()Ljava/awt/image/BufferedImage;",
       "scratchSlots": {
         "budget": 0,

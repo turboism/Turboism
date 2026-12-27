@@ -11,8 +11,7 @@ import static org.objectweb.asm.Opcodes.INVOKESTATIC;
 import static org.objectweb.asm.Opcodes.POP;
 
 import dev.turboism.adapter.cubism.optimization.HostClassWriters;
-import dev.turboism.adapter.cubism.optimization.OptimizationAtlasHostNames;
-import dev.turboism.adapter.cubism.optimization.OptimizationCommonHostNames;
+import dev.turboism.adapter.cubism.optimization.PsdImportBindings;
 import dev.turboism.mapping.verification.BytecodeContractTable;
 import org.objectweb.asm.ClassReader;
 import org.objectweb.asm.ClassVisitor;
@@ -31,17 +30,17 @@ final class PsdRlePatcher {
     private static final String CONTRACT_ID = "psd-optimization";
     private static final BytecodeContractTable.BytecodeContract CONTRACT = BytecodeContractTable.load(CONTRACT_ID);
 
-    static final String TARGET_INTERNAL_NAME = OptimizationAtlasHostNames.TARGET_INTERNAL_NAME4;
+    static final String TARGET_INTERNAL_NAME = PsdImportBindings.CLASS_PSD_RLE_CODEC;
 
     private static final String BRIDGE_OWNER = "dev/turboism/adapter/cubism/optimization/psd/PsdRleBridge";
     private static final String ENCODE_BRIDGE_OWNER =
             "dev/turboism/adapter/cubism/optimization/psd/PsdExportEncodeBridge";
-    private static final String RESULT_INTERNAL_NAME = OptimizationAtlasHostNames.RESULT_INTERNAL_NAME;
-    private static final String DECODE_METHOD_NAME = OptimizationCommonHostNames.DECODE_METHOD_NAME;
-    private static final String ENCODE_METHOD_NAME = OptimizationAtlasHostNames.ENCODE_METHOD_NAME;
-    private static final String CHANNEL_DECODE_DESC = OptimizationAtlasHostNames.CHANNEL_DECODE_DESC;
-    private static final String MERGED_DECODE_DESC = OptimizationAtlasHostNames.MERGED_DECODE_DESC;
-    private static final String CHANNEL_ENCODE_DESC = OptimizationAtlasHostNames.CHANNEL_ENCODE_DESC;
+    private static final String RESULT_INTERNAL_NAME = PsdImportBindings.CLASS_PSD_RLE_RESULT;
+    private static final String DECODE_METHOD_NAME = PsdImportBindings.DECODE_CHANNEL.member();
+    private static final String ENCODE_METHOD_NAME = PsdImportBindings.ENCODE_CHANNEL.member();
+    private static final String CHANNEL_DECODE_DESC = PsdImportBindings.DECODE_CHANNEL.descriptor();
+    private static final String MERGED_DECODE_DESC = PsdImportBindings.DECODE_MERGED.descriptor();
+    private static final String CHANNEL_ENCODE_DESC = PsdImportBindings.ENCODE_CHANNEL.descriptor();
     private static final String BRIDGE_CHANNEL_METHOD = "tryDecodeChannel";
     private static final String BRIDGE_CHANNEL_DESC = "(Ljava/lang/Object;II[B)Ljava/lang/Object;";
     private static final String BRIDGE_MERGED_METHOD = "tryDecodeMerged";

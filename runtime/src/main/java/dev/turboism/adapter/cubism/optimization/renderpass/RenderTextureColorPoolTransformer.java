@@ -3,7 +3,7 @@ package dev.turboism.adapter.cubism.optimization.renderpass;
 import dev.turboism.adapter.bytecode.AdapterBytecode;
 import dev.turboism.adapter.cubism.optimization.HostClassWriters;
 import dev.turboism.adapter.cubism.optimization.HostCodeSource;
-import dev.turboism.adapter.cubism.optimization.OptimizationRenderHostNames;
+import dev.turboism.adapter.cubism.optimization.RenderPassBindings;
 import dev.turboism.adapter.cubism.optimization.ReviewedMethodShape;
 import dev.turboism.adapter.cubism.optimization.TargetedClassFileTransformer;
 import dev.turboism.mapping.verification.BytecodeContractTable;
@@ -53,15 +53,15 @@ public final class RenderTextureColorPoolTransformer implements TargetedClassFil
     public static final String GET_PRESET_COLOR_TYPE_DESCRIPTOR = "()L" + PRESET_COLOR_TYPE_OWNER + ";";
 
     /** Internal name of the Cubism 5.3 clipping-mask render-texture pool manager. */
-    public static final String POOL_LEASE_OWNER = OptimizationRenderHostNames.POOL_LEASE_OWNER;
+    public static final String POOL_LEASE_OWNER = RenderPassBindings.CLASS_POOL_LEASE_OWNER;
 
     /** Lease acquisition method on {@code rendering/b}. */
-    public static final String ACQUIRE_LEASE_METHOD = OptimizationRenderHostNames.ACQUIRE_LEASE_METHOD;
+    public static final String ACQUIRE_LEASE_METHOD =
+            RenderPassBindings.acquireLeaseDefault().member();
 
     /** Descriptor of {@code rendering/b.a(a, int, int, PresetColorType, boolean)}. */
-    public static final String ACQUIRE_LEASE_DESCRIPTOR = OptimizationRenderHostNames.ACQUIRE_LEASE_DESCRIPTOR1
-            + PRESET_COLOR_TYPE_OWNER
-            + OptimizationRenderHostNames.ACQUIRE_LEASE_DESCRIPTOR2;
+    public static final String ACQUIRE_LEASE_DESCRIPTOR =
+            RenderPassBindings.acquireLeaseDefault().descriptor();
 
     private static final String PRESET_ARRAY_DESCRIPTOR = "[L" + PRESET_COLOR_TYPE_OWNER + ";";
     private static final String VALUES_METHOD = "values";
@@ -71,14 +71,17 @@ public final class RenderTextureColorPoolTransformer implements TargetedClassFil
             "(Ljava/lang/invoke/MethodHandles$Lookup;Ljava/lang/String;Ljava/lang/Class;Ljava/lang/invoke/MethodHandle;[Ljava/lang/Object;)Ljava/lang/Object;";
     private static final String CONDY_NAME = "presetColorTypes";
 
-    private static final String POOL_ENTRY_OWNER = OptimizationRenderHostNames.poolEntryOwnerDefault();
-    private static final String LEASE_OWNER = OptimizationRenderHostNames.LEASE_OWNER;
+    private static final String POOL_ENTRY_OWNER = RenderPassBindings.classPoolEntryOwnerDefault();
+    private static final String LEASE_OWNER = RenderPassBindings.CLASS_LEASE_OWNER;
     private static final String HASH_SET_OWNER = "java/util/HashSet";
     private static final String ITERATOR_OWNER = "java/util/Iterator";
     private static final String ARRAY_LIST_OWNER = "java/util/ArrayList";
-    private static final String GET_FREE_SET_METHOD = OptimizationRenderHostNames.GET_FREE_SET_METHOD;
-    private static final String GET_FREE_SET_DESCRIPTOR = "()Ljava/util/HashSet;";
-    private static final String GET_RENDER_TEXTURE_METHOD = OptimizationRenderHostNames.GET_RENDER_TEXTURE_METHOD;
+    private static final String GET_FREE_SET_METHOD =
+            RenderPassBindings.getFreeSetDefault().member();
+    private static final String GET_FREE_SET_DESCRIPTOR =
+            RenderPassBindings.getFreeSetDefault().descriptor();
+    private static final String GET_RENDER_TEXTURE_METHOD =
+            RenderPassBindings.getRenderTextureDefault().member();
     private static final String GET_RENDER_TEXTURE_DESCRIPTOR = "()L" + RENDER_TEXTURE_OWNER + ";";
     private static final String GET_WIDTH_METHOD = "getWidth";
     private static final String GET_HEIGHT_METHOD = "getHeight";
@@ -293,7 +296,7 @@ public final class RenderTextureColorPoolTransformer implements TargetedClassFil
                 },
                 ClassReader.EXPAND_FRAMES | ClassReader.SKIP_DEBUG);
         if (applied[0] != 1) {
-            throw new IllegalStateException(OptimizationRenderHostNames.CLASS_VISITOR_HOST_CLASS + applied[0]);
+            throw new IllegalStateException("render texture pool lease rewrite sites != 1: " + applied[0]);
         }
         matches++;
         sites += applied[0];

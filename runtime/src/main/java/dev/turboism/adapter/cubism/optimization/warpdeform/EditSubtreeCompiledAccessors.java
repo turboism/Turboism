@@ -1,7 +1,7 @@
 package dev.turboism.adapter.cubism.optimization.warpdeform;
 
 import dev.turboism.adapter.cubism.optimization.HostClassWriters;
-import dev.turboism.adapter.cubism.optimization.OptimizationDeformHostNames;
+import dev.turboism.adapter.cubism.optimization.WarpDeformBindings;
 import dev.turboism.core.reflect.HostAccessorFactory;
 import dev.turboism.core.reflect.ReflectAccess;
 import dev.turboism.core.runtime.work.FatalErrors;
@@ -210,8 +210,8 @@ public final class EditSubtreeCompiledAccessors {
             {GLINE_RENDERER, "updateMeshData"},
             {GMESH_CONTAINER, "getMesh"},
             {GMESH_BASE, "getIndices"},
-            {FLOAT_BUFFER, OptimizationDeformHostNames.FLOAT_BUFFER_MEMBER_L},
-            {INT_BUFFER, OptimizationDeformHostNames.INT_BUFFER_MEMBER_L},
+            {FLOAT_BUFFER, WarpDeformBindings.FLOAT_BUFFER_UPLOAD.member()},
+            {INT_BUFFER, WarpDeformBindings.INT_BUFFER_UPLOAD.member()},
             {CCOLOR, "getRed"}
         };
         for (final String[] check : checks) {
@@ -308,18 +308,8 @@ public final class EditSubtreeCompiledAccessors {
                 "()L" + FLOAT_BUFFER + ";");
         emitUnaryVirtual(
                 cw, "meshGetIndicesBuffer", DESC_OBJ_TO_OBJ, GMESH_BASE, "getIndicesBuffer", "()L" + INT_BUFFER + ";");
-        emitVoidVirtual(
-                cw,
-                "floatBufferUpload",
-                FLOAT_BUFFER,
-                OptimizationDeformHostNames.FLOAT_BUFFER_GENERATE_OVERLAY_BYTECODE_MEMBER_L,
-                "()V");
-        emitVoidVirtual(
-                cw,
-                "intBufferUpload",
-                INT_BUFFER,
-                OptimizationDeformHostNames.INT_BUFFER_GENERATE_OVERLAY_BYTECODE_MEMBER_L,
-                "()V");
+        emitVoidVirtual(cw, "floatBufferUpload", FLOAT_BUFFER, WarpDeformBindings.FLOAT_BUFFER_UPLOAD.member(), "()V");
+        emitVoidVirtual(cw, "intBufferUpload", INT_BUFFER, WarpDeformBindings.INT_BUFFER_UPLOAD.member(), "()V");
         emitUnaryVirtual(cw, "colorGetRed", DESC_OBJ_TO_FLOAT, CCOLOR, "getRed", "()F", Opcodes.FRETURN);
         emitUnaryVirtual(cw, "colorGetGreen", DESC_OBJ_TO_FLOAT, CCOLOR, "getGreen", "()F", Opcodes.FRETURN);
         emitUnaryVirtual(cw, "colorGetBlue", DESC_OBJ_TO_FLOAT, CCOLOR, "getBlue", "()F", Opcodes.FRETURN);

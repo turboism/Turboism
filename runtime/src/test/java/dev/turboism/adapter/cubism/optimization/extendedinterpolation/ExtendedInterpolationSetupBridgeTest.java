@@ -9,7 +9,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.objectweb.asm.Opcodes.*;
 
-import dev.turboism.adapter.cubism.optimization.OptimizationCommonHostNames;
+import dev.turboism.adapter.cubism.optimization.ModelingUiBindings;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -36,7 +36,7 @@ final class ExtendedInterpolationSetupBridgeTest {
     private static final String PARAMETER_GUID = "com/live2d/type/CParameterGuid";
     private static final String CARRAY_LIST = "com/live2d/type/CArrayList";
     private static final String DEFORMER_GUID = "com/live2d/type/CDeformerGuid";
-    private static final String DEFORMER_GUID_COMPANION = OptimizationCommonHostNames.DEFORMER_GUID_COMPANION_OWNER;
+    private static final String DEFORMER_GUID_COMPANION = ModelingUiBindings.CLASS_DEFORMER_GUID_COMPANION;
     private static final String FORM = "com/live2d/cubism/doc/model/ACForm";
     private static final String GRID = "com/live2d/cubism/doc/model/interpolator/KeyformGridSource";
     private static final String BINDING = "com/live2d/cubism/doc/model/interpolator/KeyformBindingSource";
@@ -763,7 +763,7 @@ final class ExtendedInterpolationSetupBridgeTest {
         final Object companion = loader.getStatic(DEFORMER_GUID, "Companion");
         return companion
                 .getClass()
-                .getMethod(OptimizationCommonHostNames.GUID_ROOT_ACCESSOR)
+                .getMethod(ModelingUiBindings.ROOT_DEFORMER_GUID.member())
                 .invoke(companion);
     }
 
@@ -1060,7 +1060,7 @@ final class ExtendedInterpolationSetupBridgeTest {
         emitFieldGetter(
                 writer,
                 DEFORMER_GUID_COMPANION,
-                OptimizationCommonHostNames.GUID_ROOT_ACCESSOR,
+                ModelingUiBindings.ROOT_DEFORMER_GUID.member(),
                 "root",
                 deformerGuidDesc);
         writer.visitEnd();

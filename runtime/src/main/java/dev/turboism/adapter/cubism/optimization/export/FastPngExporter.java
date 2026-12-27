@@ -2,8 +2,8 @@ package dev.turboism.adapter.cubism.optimization.export;
 
 import dev.turboism.adapter.cubism.optimization.DownscaleFastOp;
 import dev.turboism.adapter.cubism.optimization.EdgeCleanFastOp;
+import dev.turboism.adapter.cubism.optimization.ExportPersistenceBindings;
 import dev.turboism.adapter.cubism.optimization.FastPngEncoder;
-import dev.turboism.adapter.cubism.optimization.OptimizationPersistenceHostNames;
 import dev.turboism.adapter.cubism.optimization.PreparedPngExportHook;
 import dev.turboism.adapter.cubism.optimization.RuntimeExportScope;
 import dev.turboism.core.reflect.ReflectAccess;
@@ -980,9 +980,12 @@ public final class FastPngExporter {
         ExportHandles(final Class<?> bundleClass) throws NoSuchMethodException, ClassNotFoundException {
             this.bundleClass = bundleClass;
             final ClassLoader loader = bundleClass.getClassLoader();
-            this.getTextureResources =
-                    ReflectAccess.publicMethod(bundleClass, OptimizationPersistenceHostNames.GET_TEXTURE_RESOURCES);
-            this.getSetting = ReflectAccess.publicMethod(bundleClass, OptimizationPersistenceHostNames.GET_SETTING);
+            this.getTextureResources = ReflectAccess.publicMethod(
+                    bundleClass,
+                    ExportPersistenceBindings.bundleGetTextureResourcesDefault().member());
+            this.getSetting = ReflectAccess.publicMethod(
+                    bundleClass,
+                    ExportPersistenceBindings.bundleGetSettingDefault().member());
             this.getEnableExtendEdgeColor =
                     ReflectAccess.publicMethod(this.getSetting.getReturnType(), EXTEND_EDGE_METHOD);
 

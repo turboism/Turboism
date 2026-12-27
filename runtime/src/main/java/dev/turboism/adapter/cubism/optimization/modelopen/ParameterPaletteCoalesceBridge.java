@@ -1,6 +1,6 @@
 package dev.turboism.adapter.cubism.optimization.modelopen;
 
-import dev.turboism.adapter.cubism.optimization.OptimizationModelHostNames;
+import dev.turboism.adapter.cubism.optimization.ModelOpenBindings;
 import dev.turboism.core.reflect.ReflectAccess;
 import dev.turboism.core.runtime.work.FatalErrors;
 import java.lang.ref.WeakReference;
@@ -242,7 +242,9 @@ public final class ParameterPaletteCoalesceBridge {
                             force);
                 } else {
                     final var method = ReflectAccess.publicMethod(
-                            target.getClass(), OptimizationModelHostNames.TARGET_METHOD_A, boolean.class);
+                            target.getClass(),
+                            ModelOpenBindings.controllerUpdateDefault().member(),
+                            boolean.class);
                     invokeDirectWithFlags(
                             () -> {
                                 try {

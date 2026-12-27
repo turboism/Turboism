@@ -11,7 +11,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.turboism.adapter.cubism.optimization.FastPngEncoder;
-import dev.turboism.adapter.cubism.optimization.OptimizationPersistenceHostNames;
+import dev.turboism.adapter.cubism.optimization.SaveSerializationBindings;
 import dev.turboism.runtime.exec.RuntimeThreads;
 import java.awt.image.BufferedImage;
 import java.awt.image.DataBufferInt;
@@ -1699,7 +1699,7 @@ final class SaveOptimizationParityTest {
         final MethodVisitor mv = cw.visitMethod(
                 Opcodes.ACC_PUBLIC | Opcodes.ACC_STATIC,
                 "saveImage_exe",
-                OptimizationPersistenceHostNames.SAVE_IMAGE_EXE_DESC,
+                SaveSerializationBindings.SAVE_IMAGE_EXE.descriptor(),
                 null,
                 null);
         mv.visitCode();
@@ -1741,7 +1741,7 @@ final class SaveOptimizationParityTest {
 
         final MethodVisitor xmlToString = cw.visitMethod(
                 Opcodes.ACC_PUBLIC,
-                OptimizationPersistenceHostNames.XML_STRING_METHOD_NAME,
+                SaveSerializationBindings.xmlToStringDefault().member(),
                 "(Lorg/jdom/Document;Ljava/lang/String;Z)Ljava/lang/String;",
                 null,
                 null);
@@ -1816,7 +1816,7 @@ final class SaveOptimizationParityTest {
         exe.visitMethodInsn(
                 Opcodes.INVOKEVIRTUAL,
                 "com/live2d/util/aL",
-                OptimizationPersistenceHostNames.XML_STRING_METHOD_NAME,
+                SaveSerializationBindings.xmlToStringDefault().member(),
                 "(Lorg/jdom/Document;Ljava/lang/String;Z)Ljava/lang/String;",
                 false);
         exe.visitInsn(Opcodes.POP);
@@ -1828,7 +1828,7 @@ final class SaveOptimizationParityTest {
         exe.visitMethodInsn(
                 Opcodes.INVOKEVIRTUAL,
                 "com/live2d/util/aL",
-                OptimizationPersistenceHostNames.XML_STRING_METHOD_NAME,
+                SaveSerializationBindings.xmlToStringDefault().member(),
                 "(Lorg/jdom/Document;Ljava/lang/String;Z)Ljava/lang/String;",
                 false);
         exe.visitVarInsn(Opcodes.ASTORE, 9);

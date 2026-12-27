@@ -1,6 +1,6 @@
 package dev.turboism.adapter.cubism.optimization.meshedit;
 
-import dev.turboism.adapter.cubism.optimization.OptimizationMeshHostNames;
+import dev.turboism.adapter.cubism.optimization.MeshEditBindings;
 import dev.turboism.mapping.verification.BytecodeContractTable;
 import org.objectweb.asm.ClassReader;
 import org.objectweb.asm.ClassVisitor;
@@ -21,28 +21,28 @@ final class AutoMeshPolygonMakerPatcher {
     private static final String CONTRACT_ID = "meshedit-optimization";
     private static final BytecodeContractTable.BytecodeContract CONTRACT = BytecodeContractTable.load(CONTRACT_ID);
 
-    static final String POLYGON_MAKER_TARGET_INTERNAL = OptimizationMeshHostNames.POLYGON_MAKER_TARGET_INTERNAL;
+    static final String POLYGON_MAKER_TARGET_INTERNAL = MeshEditBindings.CLASS_POLYGON_MAKER;
 
     private static final String ACCELERATOR_INTERNAL =
             "dev/turboism/adapter/cubism/optimization/meshedit/AutoMeshPolygonMakerAccelerator";
 
-    private static final String MERGE_METHOD_NAME = OptimizationMeshHostNames.MERGE_METHOD_NAME;
-    private static final String MERGE_METHOD_DESC = "(Ljava/util/ArrayList;D)V";
+    private static final String MERGE_METHOD_NAME = MeshEditBindings.POLYGON_MERGE.member();
+    private static final String MERGE_METHOD_DESC = MeshEditBindings.POLYGON_MERGE.descriptor();
     private static final String BRIDGE_MERGE_NAME = "tryMergeClosePoints";
     private static final String BRIDGE_MERGE_DESC = "(Ljava/util/ArrayList;D)Z";
 
-    private static final String COMPACT_METHOD_NAME = OptimizationMeshHostNames.COMPACT_METHOD_NAME;
-    private static final String COMPACT_METHOD_DESC = "(Ljava/util/ArrayList;)V";
+    private static final String COMPACT_METHOD_NAME = MeshEditBindings.POLYGON_COMPACT.member();
+    private static final String COMPACT_METHOD_DESC = MeshEditBindings.POLYGON_COMPACT.descriptor();
     private static final String BRIDGE_COMPACT_NAME = "tryCompactAdjacentDuplicates";
     private static final String BRIDGE_COMPACT_DESC = "(Ljava/util/ArrayList;)Z";
 
-    private static final String DIST_METHOD_NAME = OptimizationMeshHostNames.DIST_METHOD_NAME;
-    private static final String DIST_METHOD_DESC = OptimizationMeshHostNames.DIST_METHOD_DESC;
+    private static final String DIST_METHOD_NAME = MeshEditBindings.POLYGON_DIST.member();
+    private static final String DIST_METHOD_DESC = MeshEditBindings.POLYGON_DIST.descriptor();
     private static final String BRIDGE_DIST_NAME = "tryComputeDistanceMap";
     private static final String BRIDGE_DIST_DESC = "(Ljava/lang/Object;)Z";
 
-    private static final String DILATE_METHOD_NAME = OptimizationMeshHostNames.DILATE_METHOD_NAME;
-    private static final String DILATE_METHOD_DESC = "(III)V";
+    private static final String DILATE_METHOD_NAME = MeshEditBindings.POLYGON_DILATE.member();
+    private static final String DILATE_METHOD_DESC = MeshEditBindings.POLYGON_DILATE.descriptor();
     private static final String BRIDGE_DILATE_NAME = "tryExpandLabels";
     private static final String BRIDGE_DILATE_DESC = "(Ljava/lang/Object;III)Z";
 

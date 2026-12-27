@@ -1,6 +1,6 @@
 package dev.turboism.adapter.cubism.optimization.memory;
 
-import dev.turboism.adapter.cubism.optimization.OptimizationPersistenceHostNames;
+import dev.turboism.adapter.cubism.optimization.MemoryLeakBindings;
 import dev.turboism.adapter.cubism.optimization.WeakIdentityMap;
 import dev.turboism.core.reflect.HostHandles;
 import dev.turboism.core.reflect.ReflectAccess;
@@ -713,7 +713,7 @@ final class GlDeleteQueue {
                 || name.equals("com.live2d.graphics3d.geometry.GSimpleLinesEntity")
                 || name.equals("com.live2d.cubism.doc.model.drawable.artMesh.DrawEntity_EditableMesh")
                 || name.equals("com.live2d.cubism.view.context.drawImpl.EditableMeshSelectionEntity")
-                || name.equals(OptimizationPersistenceHostNames.IS_INTERESTING_RESOURCE_TYPE_CLASS_SUFFIX)
+                || name.equals(MemoryLeakBindings.CLASS_EDITABLE_MESH_SELECTION_INNER.replace('/', '.'))
                 || name.equals("com.live2d.cubism.view.context.CEViewContext_MeshEditor$ImageAndMeshEntity")
                 || (Map.class.isAssignableFrom(type) && name.equals("java.util.HashMap"))
                 || (Iterable.class.isAssignableFrom(type) && name.equals("com.live2d.type.CArrayList"));

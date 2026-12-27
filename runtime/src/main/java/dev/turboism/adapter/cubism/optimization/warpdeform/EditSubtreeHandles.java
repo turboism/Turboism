@@ -1,7 +1,7 @@
 package dev.turboism.adapter.cubism.optimization.warpdeform;
 
 import dev.turboism.adapter.cubism.optimization.HashMix64;
-import dev.turboism.adapter.cubism.optimization.OptimizationDeformHostNames;
+import dev.turboism.adapter.cubism.optimization.WarpDeformBindings;
 import dev.turboism.core.reflect.HostHandles;
 import dev.turboism.core.reflect.ReflectAccess;
 import dev.turboism.core.runtime.work.FatalErrors;
@@ -777,7 +777,7 @@ final class EditSubtreeHandles {
         actionPackGetEditMode = binder.virtual("actionPackGetEditMode", objUnary);
         actionPackGetSelected = binder.virtual("actionPackGetSelected", objUnary);
         actionPackQIsAbstract =
-                isAbstractVirtualMethod(actionPackBaseClass, OptimizationDeformHostNames.ACTION_PACK_Q_IS_ABSTRACT);
+                isAbstractVirtualMethod(actionPackBaseClass, WarpDeformBindings.ACTION_PACK_GET_Q.member());
         actionPackGetQ = actionPackQIsAbstract ? null : binder.optionalVirtual("actionPackGetQ", objUnary);
         actionPackGetS = binder.optionalVirtual("actionPackGetS", objUnary);
         actionPackGetU = binder.optionalVirtual("actionPackGetU", objUnary);
@@ -789,7 +789,7 @@ final class EditSubtreeHandles {
         actionPackGetD = binder.optionalVirtual("actionPackGetD", objUnary);
         actionPackGetLList = binder.optionalVirtual("actionPackGetLList", objUnary);
         actionPackGetAm = tryOptionalMethodReturnType(
-                actionPackBaseClass, OptimizationDeformHostNames.ACTION_PACK_GET_AM, objUnary);
+                actionPackBaseClass, WarpDeformBindings.actionPackGetAmDefault().member(), objUnary);
         actionPackGetL = binder.virtual("actionPackGetL", boolUnary);
         actionPackGetM = binder.virtual("actionPackGetM", boolUnary);
         actionPackGetP = binder.optionalVirtual("actionPackGetP", boolUnary);

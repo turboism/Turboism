@@ -1,6 +1,6 @@
 package dev.turboism.adapter.cubism.optimization.meshedit;
 
-import dev.turboism.adapter.cubism.optimization.OptimizationMeshHostNames;
+import dev.turboism.adapter.cubism.optimization.MeshEditBindings;
 import dev.turboism.core.reflect.ReflectAccess;
 import dev.turboism.core.reflect.ReflectCaches;
 import dev.turboism.core.runtime.work.FatalErrors;
@@ -30,14 +30,14 @@ public final class AutoMeshContourAccelerator {
     private static final int UNIT_PIXEL_STRIDE = 1;
     private static final int ZERO_OFFSET = 0;
 
-    private static final String INT_POINT_CLASS = OptimizationMeshHostNames.INT_POINT_CLASS;
-    private static final String REGION_WIDTH_METHOD = OptimizationMeshHostNames.REGION_WIDTH_METHOD;
-    private static final String REGION_HEIGHT_METHOD = OptimizationMeshHostNames.REGION_HEIGHT_METHOD;
-    private static final String REGION_PIXEL_METHOD = OptimizationMeshHostNames.REGION_PIXEL_METHOD;
-    private static final String REGION_MAKER_FIELD = OptimizationMeshHostNames.REGION_MAKER_FIELD;
-    private static final String MAKER_LABEL_MAP_FIELD = OptimizationMeshHostNames.MAKER_LABEL_MAP_FIELD;
-    private static final String LABEL_DATA_FIELD = OptimizationMeshHostNames.LABEL_DATA_FIELD;
-    private static final String LABEL_WIDTH_FIELD = OptimizationMeshHostNames.LABEL_WIDTH_FIELD;
+    private static final String INT_POINT_CLASS = MeshEditBindings.CLASS_INT_POINT.replace('/', '.');
+    private static final String REGION_WIDTH_METHOD = MeshEditBindings.REGION_WIDTH.member();
+    private static final String REGION_HEIGHT_METHOD = MeshEditBindings.REGION_HEIGHT.member();
+    private static final String REGION_PIXEL_METHOD = MeshEditBindings.REGION_PIXEL.member();
+    private static final String REGION_MAKER_FIELD = MeshEditBindings.REGION_MAKER.member();
+    private static final String MAKER_LABEL_MAP_FIELD = MeshEditBindings.MAKER_LABEL_MAP.member();
+    private static final String LABEL_DATA_FIELD = MeshEditBindings.LABEL_DATA.member();
+    private static final String LABEL_WIDTH_FIELD = MeshEditBindings.LABEL_WIDTH.member();
     private static final int MAX_UNSIGNED_SHORT = 0xFFFF;
 
     private static final ReflectCaches.PerClassCache<PointBindings> POINT_BINDINGS =

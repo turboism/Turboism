@@ -49,8 +49,8 @@
       } ]
     },
     "bufferedRandomAccessGetRaf": {
-      "owner": "@targetTable:optimization-model-host-names#bufferedRandomAccessReadTarget",
-      "method": "@targetTable:optimization-model-host-names#methodGetRaf",
+      "owner": "@hostBinding:model-open-bindings#class:randomAccessFileImpl",
+      "method": "@hostBinding:model-open-bindings#binding:randomAccessGetRaf.member",
       "descriptor": "()Ljava/io/RandomAccessFile;",
       "scratchSlots": {
         "budget": 0,
@@ -76,7 +76,7 @@
       }
     },
     "eventDropFiles": {
-      "owner": "@targetTable:optimization-model-host-names#eventDropHelper",
+      "owner": "@hostBinding:model-open-bindings#class:eventDropHelper",
       "method": "a",
       "descriptor": "(Ljava/awt/dnd/DropTargetDropEvent;)Ljava/util/List;",
       "scratchSlots": {
@@ -94,7 +94,7 @@
       }
     },
     "floatArrayDeserializer": {
-      "owner": "@targetTable:optimization-common-host-names#targetInternalName",
+      "owner": "@hostBinding:model-open-bindings#class:floatArraySerializer",
       "method": "a",
       "descriptor": "(ILjava/util/List;)Ljava/lang/Object;",
       "scratchSlots": {
@@ -103,7 +103,7 @@
       }
     },
     "intArrayDeserializer": {
-      "owner": "@targetTable:optimization-model-host-names#targetInternalName2",
+      "owner": "@hostBinding:model-open-bindings#class:intArraySerializer",
       "method": "a",
       "descriptor": "(ILjava/util/List;)Ljava/lang/Object;",
       "scratchSlots": {

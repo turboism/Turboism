@@ -1,0 +1,292 @@
+{
+  "format": "turboism.host-bindings/v1",
+  "schemaVersion": 1,
+  "supportedSince": "5.0.00",
+  "classes": {
+    "delaunaySolver": "com/live2d/graphics3d/editableMesh/triangulation/h",
+    "solverBase": "com/live2d/graphics3d/editableMesh/triangulation/a",
+    "contourInput": "com/live2d/graphics3d/editableMesh/triangulation/c",
+    "triangleList": "com/live2d/graphics3d/editableMesh/triangulation/TriangleList",
+    "edgeSet": "com/live2d/graphics3d/editableMesh/triangulation/k",
+    "triangle": "com/live2d/graphics3d/editableMesh/triangulation/l",
+    "edge": "com/live2d/graphics3d/editableMesh/triangulation/j",
+    "contourInputCompanion": "com/live2d/graphics3d/editableMesh/triangulation/c$a",
+    "triangulationGeometry": "com/live2d/graphics3d/editableMesh/triangulation/r",
+    "mathUtil": {
+      "default": "com/live2d/util/L",
+      "overrides": {
+        "5.0.00..5.1.03": "com/live2d/util/K"
+      }
+    }
+  },
+  "bindings": {
+    "solverPointLocate": {
+      "owner": "@class:delaunaySolver",
+      "kind": "virtual",
+      "member": "a",
+      "descriptor": "(Lcom/live2d/graphics3d/editableMesh/triangulation/TriPoint;Lcom/live2d/graphics3d/editableMesh/triangulation/TriangleList;Lcom/live2d/graphics3d/editableMesh/triangulation/k;)V",
+      "overrides": {
+        "5.0.00..5.2.03": {
+          "descriptor": "(Ljava/util/List;Lcom/live2d/graphics3d/editableMesh/triangulation/TriPoint;Lcom/live2d/graphics3d/editableMesh/triangulation/TriangleList;Lcom/live2d/graphics3d/editableMesh/triangulation/k;)V"
+        }
+      }
+    },
+    "solverConstraints": {
+      "owner": "@class:delaunaySolver",
+      "kind": "virtual",
+      "member": "c",
+      "descriptor": "()V"
+    },
+    "solverCollinear": {
+      "owner": "@class:delaunaySolver",
+      "kind": "virtual",
+      "member": "d",
+      "descriptor": "()V"
+    },
+    "baseSolverInput": {
+      "owner": "@class:solverBase",
+      "kind": "field",
+      "member": "a",
+      "descriptor": "Lcom/live2d/graphics3d/editableMesh/triangulation/c;"
+    },
+    "baseSolverExecute": {
+      "owner": "@class:solverBase",
+      "kind": "virtual",
+      "member": "b",
+      "descriptor": "()V"
+    },
+    "contourInputPoints": {
+      "owner": "@class:contourInput",
+      "kind": "virtual",
+      "member": "a",
+      "descriptor": "()Ljava/util/List;"
+    },
+    "contourInputEdgeSet": {
+      "owner": "@class:contourInput",
+      "kind": "virtual",
+      "member": "b",
+      "descriptor": "()Lcom/live2d/graphics3d/editableMesh/triangulation/k;"
+    },
+    "contourInputContours": {
+      "owner": "@class:contourInput",
+      "kind": "virtual",
+      "member": "c",
+      "descriptor": "()Ljava/util/List;"
+    },
+    "contourInputTriangles": {
+      "owner": "@class:contourInput",
+      "kind": "virtual",
+      "member": "d",
+      "descriptor": "()Lcom/live2d/graphics3d/editableMesh/triangulation/TriangleList;"
+    },
+    "triangleListBackingSet": {
+      "owner": "@class:triangleList",
+      "kind": "field",
+      "member": "b",
+      "descriptor": "Ljava/util/LinkedHashSet;"
+    },
+    "triangleListAdd": {
+      "owner": "@class:triangleList",
+      "kind": "virtual",
+      "member": "a",
+      "descriptor": "(Lcom/live2d/graphics3d/editableMesh/triangulation/l;)Z"
+    },
+    "triangleListRemove": {
+      "owner": "@class:triangleList",
+      "kind": "virtual",
+      "member": "b",
+      "descriptor": "(Lcom/live2d/graphics3d/editableMesh/triangulation/l;)Z"
+    },
+    "triangleListEdgeSet": {
+      "owner": "@class:triangleList",
+      "kind": "virtual",
+      "member": "b",
+      "descriptor": "()Lcom/live2d/graphics3d/editableMesh/triangulation/k;"
+    },
+    "triangleListClear": {
+      "owner": "@class:triangleList",
+      "kind": "virtual",
+      "member": "c",
+      "descriptor": "()V"
+    },
+    "edgeSetBackingList": {
+      "owner": "@class:edgeSet",
+      "kind": "field",
+      "member": "a",
+      "descriptor": "Ljava/util/ArrayList;"
+    },
+    "edgeSetAdd": {
+      "owner": "@class:edgeSet",
+      "kind": "virtual",
+      "member": "a",
+      "descriptor": "(Lcom/live2d/graphics3d/editableMesh/triangulation/j;)Z"
+    },
+    "edgeSetContains": {
+      "owner": "@class:edgeSet",
+      "kind": "virtual",
+      "member": "a",
+      "descriptor": "(Lcom/live2d/graphics3d/editableMesh/triangulation/j;Z)Z"
+    },
+    "edgeSetRemove": {
+      "owner": "@class:edgeSet",
+      "kind": "virtual",
+      "member": "b",
+      "descriptor": "(Lcom/live2d/graphics3d/editableMesh/triangulation/j;)Z",
+      "supportedSince": "5.3.00"
+    },
+    "edgeSetIterator": {
+      "owner": "@class:edgeSet",
+      "kind": "virtual",
+      "member": "c",
+      "descriptor": "()Ljava/util/Iterator;",
+      "overrides": {
+        "5.0.00..5.2.03": {
+          "member": "b"
+        }
+      }
+    },
+    "triangleCornerA": {
+      "owner": "@class:triangle",
+      "kind": "virtual",
+      "member": "a",
+      "descriptor": "()Lcom/live2d/graphics3d/editableMesh/triangulation/TriPoint;"
+    },
+    "triangleCornerB": {
+      "owner": "@class:triangle",
+      "kind": "virtual",
+      "member": "b",
+      "descriptor": "()Lcom/live2d/graphics3d/editableMesh/triangulation/TriPoint;"
+    },
+    "triangleCornerC": {
+      "owner": "@class:triangle",
+      "kind": "virtual",
+      "member": "c",
+      "descriptor": "()Lcom/live2d/graphics3d/editableMesh/triangulation/TriPoint;"
+    },
+    "triangleContainsPoint": {
+      "owner": "@class:triangle",
+      "kind": "virtual",
+      "member": "a",
+      "descriptor": "(Lcom/live2d/graphics3d/type/GVector2;)Z"
+    },
+    "triangleHasVertexIndex": {
+      "owner": "@class:triangle",
+      "kind": "virtual",
+      "member": "a",
+      "descriptor": "(I)Z"
+    },
+    "contourInputCompanionField": {
+      "owner": "@class:contourInput",
+      "kind": "field",
+      "member": "a",
+      "descriptor": "Lcom/live2d/graphics3d/editableMesh/triangulation/c$a;"
+    },
+    "contourInputDebugFlag": {
+      "owner": "@class:contourInputCompanion",
+      "kind": "virtual",
+      "member": "b",
+      "descriptor": "()Z"
+    },
+    "geometrySingleton": {
+      "owner": "@class:triangulationGeometry",
+      "kind": "field",
+      "member": "a",
+      "descriptor": "Lcom/live2d/graphics3d/editableMesh/triangulation/r;"
+    },
+    "geometryAngle": {
+      "owner": "@class:triangulationGeometry",
+      "kind": "virtual",
+      "member": "a",
+      "descriptor": "(Lcom/live2d/graphics3d/type/GVector2;Lcom/live2d/graphics3d/type/GVector2;Lcom/live2d/graphics3d/type/GVector2;)F"
+    },
+    "geometrySegmentIntersects": {
+      "owner": "@class:triangulationGeometry",
+      "kind": "virtual",
+      "member": "a",
+      "descriptor": "(Lcom/live2d/graphics3d/type/GVector2;Lcom/live2d/graphics3d/type/GVector2;Lcom/live2d/graphics3d/type/GVector2;Lcom/live2d/graphics3d/type/GVector2;Z)Z"
+    },
+    "edgeStart": {
+      "owner": "@class:edge",
+      "kind": "virtual",
+      "member": "a",
+      "descriptor": "()Lcom/live2d/graphics3d/editableMesh/triangulation/TriPoint;"
+    },
+    "edgeEnd": {
+      "owner": "@class:edge",
+      "kind": "virtual",
+      "member": "b",
+      "descriptor": "()Lcom/live2d/graphics3d/editableMesh/triangulation/TriPoint;"
+    },
+    "edgeSetEdges": {
+      "owner": "@class:edgeSet",
+      "kind": "virtual",
+      "member": "a",
+      "descriptor": "()Ljava/util/ArrayList;"
+    },
+    "triangleCornerFieldA": {
+      "owner": "@class:triangle",
+      "kind": "field",
+      "member": "a",
+      "descriptor": "Lcom/live2d/graphics3d/editableMesh/triangulation/TriPoint;"
+    },
+    "triangleCornerFieldB": {
+      "owner": "@class:triangle",
+      "kind": "field",
+      "member": "b",
+      "descriptor": "Lcom/live2d/graphics3d/editableMesh/triangulation/TriPoint;"
+    },
+    "triangleCornerFieldC": {
+      "owner": "@class:triangle",
+      "kind": "field",
+      "member": "c",
+      "descriptor": "Lcom/live2d/graphics3d/editableMesh/triangulation/TriPoint;"
+    },
+    "triangleListSize": {
+      "owner": "@class:triangleList",
+      "kind": "virtual",
+      "member": "a",
+      "descriptor": "()I"
+    },
+    "triangleListContains": {
+      "owner": "@class:triangleList",
+      "kind": "virtual",
+      "member": "c",
+      "descriptor": "(Lcom/live2d/graphics3d/editableMesh/triangulation/l;)Z"
+    },
+    "triangleListByEdge": {
+      "owner": "@class:triangleList",
+      "kind": "virtual",
+      "member": "a",
+      "descriptor": "(Lcom/live2d/graphics3d/editableMesh/triangulation/j;)Ljava/util/List;"
+    },
+    "solverFlipEdge": {
+      "owner": "@class:delaunaySolver",
+      "kind": "virtual",
+      "member": "a",
+      "descriptor": "(Lcom/live2d/graphics3d/editableMesh/triangulation/l;Lcom/live2d/graphics3d/editableMesh/triangulation/l;Lcom/live2d/graphics3d/editableMesh/triangulation/j;)Ljava/util/List;"
+    },
+    "mathSingleton": {
+      "owner": "@class:mathUtil",
+      "kind": "field",
+      "member": "a",
+      "descriptor": "Lcom/live2d/util/L;",
+      "overrides": {
+        "5.0.00..5.1.03": {
+          "descriptor": "Lcom/live2d/util/K;"
+        }
+      }
+    },
+    "mathEpsilon": {
+      "owner": "@class:mathUtil",
+      "kind": "field",
+      "member": "i",
+      "descriptor": "F"
+    },
+    "mathThreshold": {
+      "owner": "@class:mathUtil",
+      "kind": "virtual",
+      "member": "f",
+      "descriptor": "()F"
+    }
+  }
+}

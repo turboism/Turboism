@@ -1,6 +1,6 @@
 package dev.turboism.adapter.cubism.optimization.export;
 
-import dev.turboism.adapter.cubism.optimization.OptimizationPersistenceHostNames;
+import dev.turboism.adapter.cubism.optimization.ExportPersistenceBindings;
 import dev.turboism.adapter.cubism.optimization.RuntimeExportScope;
 import dev.turboism.core.reflect.ReflectAccess;
 import dev.turboism.core.runtime.work.FatalErrors;
@@ -33,29 +33,31 @@ import java.util.List;
  */
 public final class ExportDeepCopySupport {
 
-    private static final String COPY_PARAM_CLASS = OptimizationPersistenceHostNames.COPY_PARAM_CLASS;
-    private static final String COPY_PARAM_KIND_CLASS = OptimizationPersistenceHostNames.COPY_PARAM_KIND_CLASS;
+    private static final String COPY_PARAM_CLASS = ExportPersistenceBindings.CLASS_COPY_PARAM_OWNER.replace('/', '.');
+    private static final String COPY_PARAM_KIND_CLASS =
+            ExportPersistenceBindings.CLASS_COPY_PARAM_KIND_OWNER.replace('/', '.');
     private static final String FUNCTION0_CLASS = "kotlin.jvm.functions.Function0";
-    private static final String VERIFY_CONTEXT_CLASS = OptimizationPersistenceHostNames.VERIFY_CONTEXT_CLASS;
+    private static final String VERIFY_CONTEXT_CLASS =
+            ExportPersistenceBindings.CLASS_VERIFY_CONTEXT_OWNER.replace('/', '.');
     private static final String EXTENDED_INTERPOLATION_CLASS =
-            OptimizationPersistenceHostNames.EXTENDED_INTERPOLATION_CLASS;
+            ExportPersistenceBindings.CLASS_EXTENDED_INTERPOLATION_OWNER.replace('/', '.');
 
     /** Copy-context kind whose copy result must carry freshly generated guids. */
-    private static final String COPY_KIND_NEW_IDENTITIES = OptimizationPersistenceHostNames.COPY_KIND_NEW_IDENTITIES;
+    private static final String COPY_KIND_NEW_IDENTITIES = ExportPersistenceBindings.COPY_KIND_NEW_IDENTITIES.member();
 
     /** Copy-context entry point that drives one copy and finishes its post-processing. */
-    private static final String COPY_DRIVER = OptimizationPersistenceHostNames.COPY_DRIVER;
+    private static final String COPY_DRIVER = ExportPersistenceBindings.COPY_DRIVER.member();
 
     private static final String DEEP_COPY = "deepCopy";
     private static final String VERIFY = "verify";
     private static final String SETUP = "setup";
     private static final String GET_TEXTURE_MANAGER = "getTextureManager";
     private static final String GET_TEXTURE_ATLASES = "getTextureAtlases";
-    private static final String PROGRESS_SETTER = OptimizationPersistenceHostNames.PROGRESS_SETTER;
+    private static final String PROGRESS_SETTER = ExportPersistenceBindings.PROGRESS_SETTER.member();
     private static final String EXTENDED_INTERPOLATION_ENABLED =
-            OptimizationPersistenceHostNames.EXTENDED_INTERPOLATION_ENABLED;
+            ExportPersistenceBindings.EXTENDED_INTERPOLATION_ENABLED.member();
     private static final String EXTENDED_INTERPOLATION_SINGLETON =
-            OptimizationPersistenceHostNames.EXTENDED_INTERPOLATION_SINGLETON;
+            ExportPersistenceBindings.EXTENDED_INTERPOLATION_SINGLETON.member();
     private static final String FUNCTION0_INVOKE = "invoke";
     private static final String FUNCTION0_ARITY = "getArity";
     private static final String OBJECT_HASH_CODE = "hashCode";

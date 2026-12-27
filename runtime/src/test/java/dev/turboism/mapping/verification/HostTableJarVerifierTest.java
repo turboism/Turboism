@@ -561,8 +561,8 @@ final class HostTableJarVerifierTest {
                       "knownSymbol": { "kind": "class" }
                     },
                     "offline-valid.json": {
-                      "memberViaValue": { "owner": "@value:ownerClass", "memberKind": "method" },
-                      "memberViaHostSymbol": { "owner": "@hostSymbol:knownSymbol", "memberKind": "field" },
+                      "memberViaValue": { "owner": "@value:ownerClass", "memberKind": "method", "descriptor": "()V" },
+                      "memberViaHostSymbol": { "owner": "@hostSymbol:knownSymbol", "memberKind": "field", "descriptor": "I" },
                       "flag": { "kind": "literal" }
                     }
                   }
@@ -722,7 +722,7 @@ final class HostTableJarVerifierTest {
     }
 
     @Test
-    void enforcesBidirectionalDescriptorBaselineRatchetAndAnnotatesHighRiskOverloads() throws Exception {
+    void failsClosedWhenMemberBindingOmitsDescriptorAndAnnotatesHighRiskOverloads() throws Exception {
         final ClassWriter writer = new ClassWriter(0);
         writer.visit(Opcodes.V17, Opcodes.ACC_PUBLIC, "com/live2d/cubism/Overloaded", null, "java/lang/Object", null);
         for (final String desc : List.of("()V", "(I)V", "(II)V")) {
@@ -782,7 +782,10 @@ final class HostTableJarVerifierTest {
                 """);
 
         final var result = HostTableJarVerifier.verifyInventories(jars, catalog, null, List.of(table), sidecar);
-        assertTrue(result.isSuccess(), result.formatFailureSummary());
+        assertFalse(result.isSuccess(), "Expected fail-closed rejection for member binding omitting descriptor");
+        assertTrue(
+                result.formatFailureSummary().contains("member binding omits required JVM descriptor"),
+                result.formatFailureSummary());
         assertEquals(Set.of("ratchet-sample.json#overloadedShortMethod"), result.missingDescriptorMembers());
         assertEquals(1, result.highRiskOverloads().size());
         final var risk = result.highRiskOverloads().get(0);
@@ -791,48 +794,13 @@ final class HostTableJarVerifierTest {
         assertTrue(risk.shortObfuscatedName());
         assertTrue(result.formatOverloadRiskSummary(5).contains("overloads=3"), result.formatOverloadRiskSummary(5));
 
-        final Path matchingBaseline = writeFile("baseline-match.json", """
-                {
-                  "format": "turboism.host-table-descriptor-coverage-baseline/v1",
-                  "schemaVersion": 1,
-                  "missingDescriptorMembers": ["ratchet-sample.json#overloadedShortMethod"]
-                }
-                """);
-        final var matchCheck = HostTableJarVerifier.verifyDescriptorBaseline(result, matchingBaseline);
-        assertTrue(matchCheck.isSuccess(), matchCheck.formatFailureSummary());
-
-        final Path emptyBaseline = writeFile("baseline-empty.json", """
-                {
-                  "format": "turboism.host-table-descriptor-coverage-baseline/v1",
-                  "schemaVersion": 1,
-                  "missingDescriptorMembers": []
-                }
-                """);
-        final var newEntryCheck = HostTableJarVerifier.verifyDescriptorBaseline(result, emptyBaseline);
-        assertFalse(newEntryCheck.isSuccess());
-        assertEquals(
-                Set.of("ratchet-sample.json#overloadedShortMethod"),
-                newEntryCheck.unexpectedMissingDescriptorMembers());
+        final var offlineResult = HostTableJarVerifier.verifySidecarBindingsOffline(
+                List.of("5.3.05"), catalog, null, List.of(table), sidecar);
+        assertFalse(offlineResult.isSuccess(), "Expected offline fail-closed rejection for missing descriptor");
         assertTrue(
-                newEntryCheck.formatFailureSummary().contains("[overloads=3, short-obfuscated]"),
-                newEntryCheck.formatFailureSummary());
-
-        final Path staleBaseline = writeFile("baseline-stale.json", """
-                {
-                  "format": "turboism.host-table-descriptor-coverage-baseline/v1",
-                  "schemaVersion": 1,
-                  "missingDescriptorMembers": [
-                    "ratchet-sample.json#overloadedShortMethod",
-                    "ratchet-sample.json#uniqueUnboundMethod"
-                  ]
-                }
-                """);
-        final var staleCheck = HostTableJarVerifier.verifyDescriptorBaseline(result, staleBaseline);
-        assertFalse(staleCheck.isSuccess());
-        assertEquals(Set.of("ratchet-sample.json#uniqueUnboundMethod"), staleCheck.staleBaselineEntries());
-        assertTrue(
-                staleCheck.formatFailureSummary().contains("Stale missingDescriptorMembers baseline entries"),
-                staleCheck.formatFailureSummary());
+                offlineResult.formatFailureSummary().contains("member binding omits required JVM descriptor"),
+                offlineResult.formatFailureSummary());
+        assertEquals(Set.of("ratchet-sample.json#overloadedShortMethod"), offlineResult.missingDescriptorMembers());
     }
 
     @Test
@@ -1480,7 +1448,8 @@ final class HostTableJarVerifierTest {
                     "host-symbols-glj.json": {
                       "sharedDrawable.wrapper": {
                         "owner": "@value:sharedDrawable.panelClass",
-                        "memberKind": "field"
+                        "memberKind": "field",
+                        "descriptor": "Lcom/live2d/graphics3d/view/glWrapper/GLJPanelWrapper;"
                       }
                     }
                   }
@@ -1512,7 +1481,8 @@ final class HostTableJarVerifierTest {
                     "host-symbols-glj-tampered.json": {
                       "sharedDrawable.wrapper": {
                         "owner": "@value:sharedDrawable.panelClass",
-                        "memberKind": "field"
+                        "memberKind": "field",
+                        "descriptor": "Lcom/live2d/graphics3d/view/glWrapper/GLJPanelWrapper;"
                       }
                     }
                   }

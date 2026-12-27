@@ -1,7 +1,7 @@
 package dev.turboism.adapter.cubism.optimization.triangulation;
 
-import dev.turboism.adapter.cubism.optimization.OptimizationMeshHostNames;
 import dev.turboism.adapter.cubism.optimization.TransformOutcome;
+import dev.turboism.adapter.cubism.optimization.TriangulationBindings;
 import java.lang.instrument.ClassFileTransformer;
 import java.security.ProtectionDomain;
 
@@ -16,7 +16,7 @@ import java.security.ProtectionDomain;
 public final class MeshTriangulationHashTransformer implements ClassFileTransformer {
 
     /** Internal name of the reviewed host class; nothing else is eligible. */
-    static final String TARGET_INTERNAL_NAME = OptimizationMeshHostNames.TARGET_INTERNAL_NAME5;
+    static final String TARGET_INTERNAL_NAME = TriangulationBindings.CLASS_TRIANGLE;
     /** Descriptor of the corner point type referenced by the target's three fields. */
     static final String POINT_DESCRIPTOR = "Lcom/live2d/graphics3d/editableMesh/triangulation/TriPoint;";
     /** What the transformer concluded, for diagnostics and tests. */

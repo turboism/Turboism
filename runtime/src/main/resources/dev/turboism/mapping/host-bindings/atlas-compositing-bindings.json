@@ -1,0 +1,383 @@
+{
+  "format": "turboism.host-bindings/v1",
+  "schemaVersion": 1,
+  "supportedSince": "5.0.00",
+  "classes": {
+    "confirmLoop": "com/live2d/cubism/doc/modeling/ui/atlasEditor/impl/c",
+    "confirmTaskCtor": "com/live2d/cubism/doc/modeling/ui/atlasEditor/impl/d",
+    "confirmTask": "com/live2d/cubism/doc/modeling/ui/atlasEditor/impl/g",
+    "confirmBridge": "com/live2d/cubism/doc/model/texture/r",
+    "textureUpdateLoop": "com/live2d/cubism/doc/model/texture/G",
+    "pageLambda": "com/live2d/cubism/doc/model/texture/H",
+    "tileHelper": {
+      "default": "com/live2d/util/f/g",
+      "overrides": {
+        "5.0.00..5.0.02": "com/live2d/util/d/g",
+        "5.0.03..5.2.03": "com/live2d/util/e/g"
+      }
+    },
+    "edgeHelper": {
+      "default": "com/live2d/util/D",
+      "overrides": {
+        "5.0.00..5.1.03": "com/live2d/util/C"
+      }
+    },
+    "progressCallback": "com/live2d/util/a/a",
+    "progressCompanion": "com/live2d/util/a/a$a",
+    "colorType": "com/live2d/graphics/n",
+    "graphicsHints": "jp/noids/graphics/i",
+    "uiGraphics": "com/live2d/ui/g",
+    "cachedImageManager": "com/live2d/graphics/cachedImage/CCachedImageManager",
+    "edgeFillHost": "jp/noids/graphics/h",
+    "bufferHelper": "jp/noids/graphics/f",
+    "containerLayer": "jp/noids/design/layer/core/ContainerLayer",
+    "layerSelHolder": "jp/noids/design/layer/c/b",
+    "layerRef": "jp/noids/design/layer/core/LayerRef",
+    "listModel": "com/live2d/ui/control/CList$b",
+    "uiListSwitch": "com/live2d/cubism/doc/modeling/ui/atlasEditor/modelImageList/TAE_ModelImageList$e",
+    "uiListItem": "com/live2d/cubism/doc/modeling/ui/atlasEditor/modelImageList/TAE_ModelImageList$d",
+    "pathWrapper": "com/live2d/graphics3d/type/d",
+    "inspector": "com/live2d/cubism/doc/modeling/ui/atlasEditor/impl/v",
+    "editController": "com/live2d/cubism/doc/modeling/ui/atlasEditor/impl/b/a",
+    "layerUpdateEvent": "com/live2d/cubism/doc/modeling/ui/atlasEditor/impl/b/a/a",
+    "dataModel": "com/live2d/cubism/doc/modeling/ui/atlasEditor/impl/TAE_DataModel",
+    "dataModelCompanion": "com/live2d/cubism/doc/modeling/ui/atlasEditor/impl/TAE_DataModel$a",
+    "renderMode": "com/live2d/cubism/doc/modeling/ui/atlasEditor/f$c",
+    "viewportCanvas": "jp/noids/graphics/f/w",
+    "robotHelper": "com/live2d/ui/h",
+    "utThread": "jp/noids/thread/UtThread",
+    "layerCore": "jp/noids/design/layer/core/a",
+    "noidsGraphics": "jp/noids/graphics/a",
+    "canvas": {
+      "default": "com/live2d/cubism/doc/modeling/ui/atlasEditor/impl/T",
+      "overrides": {
+        "5.0.00..5.0.04": "com/live2d/cubism/doc/modeling/ui/atlasEditor/impl/P",
+        "5.0.05..5.1.03": "com/live2d/cubism/doc/modeling/ui/atlasEditor/impl/R"
+      }
+    },
+    "unitPanel": {
+      "default": "com/live2d/cubism/doc/modeling/ui/atlasEditor/impl/V",
+      "overrides": {
+        "5.0.00..5.0.04": "com/live2d/cubism/doc/modeling/ui/atlasEditor/impl/R",
+        "5.0.05..5.1.03": "com/live2d/cubism/doc/modeling/ui/atlasEditor/impl/T"
+      }
+    },
+    "camera": {
+      "default": "com/live2d/cubism/doc/modeling/ui/atlasEditor/impl/H",
+      "overrides": {
+        "5.0.00..5.0.04": "com/live2d/cubism/doc/modeling/ui/atlasEditor/impl/D",
+        "5.0.05..5.1.03": "com/live2d/cubism/doc/modeling/ui/atlasEditor/impl/F"
+      }
+    }
+  },
+  "descriptors": {
+    "setupCache": "(ZLcom/live2d/util/a/a;)V",
+    "setupCacheCommit": "(Lcom/live2d/graphics/CWritableImage;Lcom/live2d/util/a/a;)V",
+    "updateTexture": "(ZZLcom/live2d/util/a/a;)V",
+    "imageResourceCtor": "(Lcom/live2d/graphics/CWritableImage;Lcom/live2d/graphics/n;ZILkotlin/jvm/internal/DefaultConstructorMarker;)V",
+    "drawExe": "(Ljp/noids/design/layer/core/a;)V",
+    "setTransformToParent": "(Ljp/live2d/type_editor/a;)V"
+  },
+  "bindings": {
+    "confirmLoopRun": {
+      "owner": "@class:confirmLoop",
+      "kind": "virtual",
+      "member": "a",
+      "descriptor": "(Lcom/live2d/util/a/a;)V"
+    },
+    "confirmTaskRun": {
+      "owner": "@class:confirmTask",
+      "kind": "virtual",
+      "member": "a",
+      "descriptor": "(Lcom/live2d/util/a/a;)V"
+    },
+    "confirmBridgeApply": {
+      "owner": "@class:confirmBridge",
+      "kind": "virtual",
+      "member": "a",
+      "descriptor": "(Lcom/live2d/cubism/doc/model/CModelSource;)V"
+    },
+    "textureUpdateListField": {
+      "owner": "@class:textureUpdateLoop",
+      "kind": "field",
+      "member": "a",
+      "descriptor": "Ljava/util/List;"
+    },
+    "textureUpdateRun": {
+      "owner": "@class:textureUpdateLoop",
+      "kind": "virtual",
+      "member": "a",
+      "descriptor": "(Lcom/live2d/util/a/a;)V"
+    },
+    "pageLambdaRun": {
+      "owner": "@class:pageLambda",
+      "kind": "virtual",
+      "member": "a",
+      "descriptor": "(Lcom/live2d/util/a/a;)V"
+    },
+    "tileHelperInstance": {
+      "owner": "@class:tileHelper",
+      "kind": "field",
+      "member": "a",
+      "descriptor": "Lcom/live2d/util/f/g;",
+      "overrides": {
+        "5.0.00..5.0.02": {
+          "descriptor": "Lcom/live2d/util/d/g;"
+        },
+        "5.0.03..5.2.03": {
+          "descriptor": "Lcom/live2d/util/e/g;"
+        }
+      }
+    },
+    "tileHelperBlit": {
+      "owner": "@class:tileHelper",
+      "kind": "virtual",
+      "member": "a",
+      "descriptor": "(Ljava/awt/image/BufferedImage;Ljava/awt/Graphics;Ljava/awt/image/BufferedImage;IIDZ)V"
+    },
+    "tileHelperAlphaWorkaround": {
+      "owner": "@class:tileHelper",
+      "kind": "virtual",
+      "member": "a",
+      "descriptor": "(Ljava/awt/image/BufferedImage;Ljava/awt/Graphics2D;Ljava/awt/image/BufferedImage;II)V"
+    },
+    "edgeHelperInstance": {
+      "owner": "@class:edgeHelper",
+      "kind": "field",
+      "member": "a",
+      "descriptor": "Lcom/live2d/util/D;",
+      "overrides": {
+        "5.0.00..5.1.03": {
+          "descriptor": "Lcom/live2d/util/C;"
+        }
+      }
+    },
+    "edgeHelperDraw": {
+      "owner": "@class:edgeHelper",
+      "kind": "virtual",
+      "member": "a",
+      "descriptor": "(Lcom/live2d/graphics/CWritableImage;Lcom/live2d/ui/g;Lcom/live2d/graphics/CWritableImage;IIZ)V"
+    },
+    "edgeHelperFill": {
+      "owner": "@class:edgeHelper",
+      "kind": "virtual",
+      "member": "a",
+      "descriptor": "(Ljava/awt/image/BufferedImage;I)V"
+    },
+    "progressCompanionField": {
+      "owner": "@class:progressCallback",
+      "kind": "field",
+      "member": "a",
+      "descriptor": "Lcom/live2d/util/a/a$a;"
+    },
+    "progressIsCancelled": {
+      "owner": "@class:progressCallback",
+      "kind": "virtual",
+      "member": "c",
+      "descriptor": "()Z"
+    },
+    "progressSubtask": {
+      "owner": "@class:progressCallback",
+      "kind": "virtual",
+      "member": "a",
+      "descriptor": "(ILkotlin/jvm/functions/Function1;)V"
+    },
+    "progressBeginTask": {
+      "owner": "@class:progressCallback",
+      "kind": "virtual",
+      "member": "a",
+      "descriptor": "(ILjava/lang/String;Z)V"
+    },
+    "progressSetMessage": {
+      "owner": "@class:progressCallback",
+      "kind": "virtual",
+      "member": "a",
+      "descriptor": "(Ljava/lang/String;)V"
+    },
+    "progressSetStep": {
+      "owner": "@class:progressCallback",
+      "kind": "virtual",
+      "member": "b",
+      "descriptor": "(I)V"
+    },
+    "progressUnwrap": {
+      "owner": "@class:progressCompanion",
+      "kind": "virtual",
+      "member": "a",
+      "descriptor": "(Lcom/live2d/util/a/a;)Lcom/live2d/util/a/a;"
+    },
+    "colorTypeArgb": {
+      "owner": "@class:colorType",
+      "kind": "field",
+      "member": "c",
+      "descriptor": "Lcom/live2d/graphics/n;"
+    },
+    "graphicsHintsApply": {
+      "owner": "@class:graphicsHints",
+      "kind": "staticCall",
+      "member": "a",
+      "descriptor": "(Ljava/awt/Graphics;)V"
+    },
+    "uiGraphicsAwt": {
+      "owner": "@class:uiGraphics",
+      "kind": "virtual",
+      "member": "a",
+      "descriptor": "()Ljava/awt/Graphics2D;"
+    },
+    "uiGraphicsPush": {
+      "owner": "@class:uiGraphics",
+      "kind": "virtual",
+      "member": "e",
+      "descriptor": "()V"
+    },
+    "uiGraphicsPop": {
+      "owner": "@class:uiGraphics",
+      "kind": "virtual",
+      "member": "d",
+      "descriptor": "()V"
+    },
+    "uiGraphicsSetTransform": {
+      "owner": "@class:uiGraphics",
+      "kind": "virtual",
+      "member": "a",
+      "descriptor": "(Lcom/live2d/type/CAffine;)V"
+    },
+    "uiGraphicsDrawImage": {
+      "owner": "@class:uiGraphics",
+      "kind": "virtual",
+      "member": "a",
+      "descriptor": "(Lcom/live2d/graphics/CImage;II)Z"
+    },
+    "cachedImageManagerRegister": {
+      "owner": "@class:cachedImageManager",
+      "kind": "virtual",
+      "member": "a",
+      "descriptor": "(Lcom/live2d/graphics/CImageResource;)V"
+    },
+    "edgeFillMethod": {
+      "owner": "@class:edgeFillHost",
+      "kind": "staticCall",
+      "member": "a",
+      "descriptor": "(Ljava/awt/image/BufferedImage;I)V"
+    },
+    "bufferExtract": {
+      "owner": "@class:bufferHelper",
+      "kind": "staticCall",
+      "member": "c",
+      "descriptor": "(Ljava/awt/image/BufferedImage;)[I"
+    },
+    "uiListSwitchMapField": {
+      "owner": "@class:uiListSwitch",
+      "kind": "field",
+      "member": "a",
+      "descriptor": "[I"
+    },
+    "uiListItemImage": {
+      "owner": "@class:uiListItem",
+      "kind": "virtual",
+      "member": "a",
+      "descriptor": "()Lcom/live2d/cubism/doc/model/texture/modelImage/CModelImage;"
+    },
+    "selectedLayers": {
+      "owner": "@class:layerSelHolder",
+      "kind": "virtual",
+      "member": "a",
+      "descriptor": "()[Ljp/noids/design/layer/core/ILayer;"
+    },
+    "dataModelIsConfirmed": {
+      "owner": "@class:dataModel",
+      "kind": "virtual",
+      "member": "g",
+      "descriptor": "()Z"
+    },
+    "dataModelCompanionField": {
+      "owner": "@class:dataModel",
+      "kind": "field",
+      "member": "a",
+      "descriptor": "Lcom/live2d/cubism/doc/modeling/ui/atlasEditor/impl/TAE_DataModel$a;",
+      "supportedSince": "5.0.05"
+    },
+    "dataModelFillColor": {
+      "owner": "@class:dataModel",
+      "kind": "virtual",
+      "member": "i",
+      "descriptor": "()Lcom/live2d/type/CColor;",
+      "supportedSince": "5.0.05"
+    },
+    "dataModelStrokeColor": {
+      "owner": "@class:dataModel",
+      "kind": "virtual",
+      "member": "j",
+      "descriptor": "()Lcom/live2d/type/CColor;",
+      "supportedSince": "5.0.05"
+    },
+    "dataModelCompanionFillColor": {
+      "owner": "@class:dataModelCompanion",
+      "kind": "virtual",
+      "member": "b",
+      "descriptor": "()Lcom/live2d/type/CColor;",
+      "supportedSince": "5.0.05"
+    },
+    "dataModelCompanionStrokeColor": {
+      "owner": "@class:dataModelCompanion",
+      "kind": "virtual",
+      "member": "c",
+      "descriptor": "()Lcom/live2d/type/CColor;",
+      "supportedSince": "5.0.05"
+    },
+    "canvasRender": {
+      "owner": "@class:canvas",
+      "kind": "virtual",
+      "member": "a",
+      "descriptor": "(Ljava/awt/Graphics;Z)V"
+    },
+    "unitLayerUpdated": {
+      "owner": "@class:unitPanel",
+      "kind": "virtual",
+      "member": "a",
+      "descriptor": "(Lcom/live2d/cubism/doc/modeling/ui/atlasEditor/impl/b/a/a;)V"
+    },
+    "eventDraggingField": {
+      "owner": "@class:layerUpdateEvent",
+      "kind": "field",
+      "member": "a",
+      "descriptor": "Z"
+    },
+    "cameraLinkedCameras": {
+      "owner": "@class:camera",
+      "kind": "virtual",
+      "member": "i",
+      "descriptor": "()Ljava/util/ArrayList;"
+    },
+    "cameraScrollPane": {
+      "owner": "@class:camera",
+      "kind": "virtual",
+      "member": "d",
+      "descriptor": "()Ljavax/swing/JScrollPane;"
+    },
+    "cameraViewportCanvas": {
+      "owner": "@class:camera",
+      "kind": "virtual",
+      "member": "c",
+      "descriptor": "()Ljp/noids/graphics/f/w;"
+    },
+    "viewportSetZoom": {
+      "owner": "@class:viewportCanvas",
+      "kind": "virtual",
+      "member": "a",
+      "descriptor": "(Ljava/awt/Point;D)D"
+    },
+    "layerCoreGraphics": {
+      "owner": "@class:layerCore",
+      "kind": "virtual",
+      "member": "k",
+      "descriptor": "()Ljp/noids/graphics/a;"
+    },
+    "layerCoreProperty": {
+      "owner": "@class:layerCore",
+      "kind": "virtual",
+      "member": "b",
+      "descriptor": "(Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;"
+    }
+  }
+}

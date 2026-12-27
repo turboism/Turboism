@@ -1,7 +1,7 @@
 package dev.turboism.adapter.cubism.optimization.memory;
 
-import dev.turboism.adapter.cubism.optimization.OptimizationCommonHostNames;
-import dev.turboism.adapter.cubism.optimization.OptimizationPersistenceHostNames;
+import dev.turboism.adapter.cubism.optimization.MemoryLeakBindings;
+import dev.turboism.adapter.cubism.optimization.ModelingUiBindings;
 import dev.turboism.adapter.cubism.optimization.TargetClassTable;
 import dev.turboism.mapping.verification.HostArtifactDigest;
 import dev.turboism.mapping.verification.ReviewedHostArtifacts;
@@ -63,37 +63,40 @@ public record MemoryLeakMitigationTarget(
     private static final List<MemoryLeakMitigationTarget> ALL = List.copyOf(BY_DIGEST.values());
 
     // ---- Key listener registry members ----
-    public static final String KEY_REGISTRY_MAP_FIELD = OptimizationPersistenceHostNames.KEY_REGISTRY_MAP_FIELD;
+    public static final String KEY_REGISTRY_MAP_FIELD =
+            MemoryLeakBindings.keyRegistryMapFieldDefault().member();
     public static final String KEY_REGISTRY_MAP_DESCRIPTOR = "Ljava/util/HashMap;";
 
     // ---- Rendering FBO cache members ----
-    public static final String RENDERING_CACHE_LOCK_FIELD = OptimizationPersistenceHostNames.RENDERING_CACHE_LOCK_FIELD;
-    public static final String RENDERING_CACHE_MAP_FIELD = OptimizationPersistenceHostNames.RENDERING_CACHE_MAP_FIELD;
+    public static final String RENDERING_CACHE_LOCK_FIELD =
+            MemoryLeakBindings.renderingCacheLockFieldDefault().member();
+    public static final String RENDERING_CACHE_MAP_FIELD =
+            MemoryLeakBindings.renderingCacheMapFieldDefault().member();
 
     // ---- Priority 1: Parts palette & tree table ----
-    public static final String PARTS_PANEL_OWNER = OptimizationPersistenceHostNames.PARTS_PANEL_OWNER;
-    public static final String PARTS_REBUILD_METHOD = OptimizationPersistenceHostNames.PARTS_REBUILD_METHOD;
-    public static final String PARTS_UPDATE_METHOD = OptimizationPersistenceHostNames.PARTS_UPDATE_METHOD;
-    public static final String PARTS_SET_TREE_METHOD = OptimizationPersistenceHostNames.PARTS_SET_TREE_METHOD;
+    public static final String PARTS_PANEL_OWNER = MemoryLeakBindings.CLASS_PARTS_PANEL_OWNER;
+    public static final String PARTS_REBUILD_METHOD = MemoryLeakBindings.PARTS_REBUILD.member();
+    public static final String PARTS_UPDATE_METHOD = MemoryLeakBindings.PARTS_UPDATE.member();
+    public static final String PARTS_SET_TREE_METHOD = MemoryLeakBindings.PARTS_SET_TREE.member();
     public static final String PARTS_SET_TREE_DESCRIPTOR = "(Lcom/live2d/ui/treeTable/CTreeTable;)V";
     public static final String PARTS_BOOLEAN_PAIR_DESCRIPTOR = "(ZZ)V";
     public static final String TREE_TABLE_OWNER = "com/live2d/ui/treeTable/CTreeTable";
-    public static final String TREE_TABLE_FIELD = OptimizationPersistenceHostNames.TREE_TABLE_FIELD;
-    public static final String UI_EVENT_HANDLER_OWNER = OptimizationPersistenceHostNames.UI_EVENT_HANDLER_OWNER;
+    public static final String TREE_TABLE_FIELD = MemoryLeakBindings.TREE_TABLE_FIELD.member();
+    public static final String UI_EVENT_HANDLER_OWNER = MemoryLeakBindings.CLASS_UI_EVENT_HANDLER_OWNER;
     public static final String C_WIDGET_OWNER = "com/live2d/ui/CWidget";
     public static final String CVBOX_OWNER = "com/live2d/ui/container/CVBox";
     public static final String REMOVE_ALL_METHOD = "removeAll";
 
     // ---- Deformer palette & tree table ----
-    public static final String DEFORMER_HANDLER_OWNER = OptimizationPersistenceHostNames.DEFORMER_HANDLER_OWNER;
-    public static final String DEFORMER_UPDATE_METHOD = OptimizationPersistenceHostNames.DEFORMER_UPDATE_METHOD;
+    public static final String DEFORMER_HANDLER_OWNER = MemoryLeakBindings.CLASS_DEFORMER_HANDLER_OWNER;
+    public static final String DEFORMER_UPDATE_METHOD = MemoryLeakBindings.DEFORMER_UPDATE.member();
     public static final String DEFORMER_UPDATE_DESCRIPTOR = "(Z)V";
 
     // ---- Priority 2: GL VBO, entity, texture & offscreen context lifecycle ----
-    public static final String GL_BUFFER_BASE_OWNER = OptimizationPersistenceHostNames.GL_BUFFER_BASE_OWNER;
-    public static final String GL_BUFFER_FLOAT_OWNER = OptimizationPersistenceHostNames.GL_BUFFER_FLOAT_OWNER;
-    public static final String GL_BUFFER_INT_OWNER = OptimizationPersistenceHostNames.GL_BUFFER_INT_OWNER;
-    public static final String GL_BUFFER_UPLOAD_METHOD = OptimizationPersistenceHostNames.GL_BUFFER_UPLOAD_METHOD;
+    public static final String GL_BUFFER_BASE_OWNER = MemoryLeakBindings.CLASS_GL_BUFFER_BASE_OWNER;
+    public static final String GL_BUFFER_FLOAT_OWNER = MemoryLeakBindings.CLASS_GL_BUFFER_FLOAT_OWNER;
+    public static final String GL_BUFFER_INT_OWNER = MemoryLeakBindings.CLASS_GL_BUFFER_INT_OWNER;
+    public static final String GL_BUFFER_UPLOAD_METHOD = MemoryLeakBindings.GL_BUFFER_FLOAT_UPLOAD.member();
     public static final String GL_BUFFER_UPLOAD_DESCRIPTOR = "(Lcom/jogamp/opengl/GL2ES2;I)V";
     public static final String GL2ES2_OWNER = "com/jogamp/opengl/GL2ES2";
     public static final String GL_DELETE_BUFFERS_METHOD = "glDeleteBuffers";
@@ -115,20 +118,19 @@ public record MemoryLeakMitigationTarget(
     public static final String G_TEXTURE_OWNER = "com/live2d/graphics3d/texture/GTexture";
     public static final String G_TEXTURE_2D_OWNER = "com/live2d/graphics3d/texture/GTexture2D";
     public static final String TEXTURE_SETUP_EXE_METHOD = "setup_exe";
-    public static final String TEXTURE_SETUP_EXE_DESCRIPTOR =
-            OptimizationPersistenceHostNames.TEXTURE_SETUP_EXE_DESCRIPTOR;
+    public static final String TEXTURE_SETUP_EXE_DESCRIPTOR = MemoryLeakBindings.DESC_TEXTURE_GL_CONTEXT;
     public static final String TEXTURE_RELEASE_GL_METHOD = "releaseGLResource_for41";
-    public static final String TEXTURE_RELEASE_GL_DESCRIPTOR =
-            OptimizationPersistenceHostNames.TEXTURE_RELEASE_GL_DESCRIPTOR;
+    public static final String TEXTURE_RELEASE_GL_DESCRIPTOR = MemoryLeakBindings.DESC_TEXTURE_GL_CONTEXT;
 
-    public static final String GL_WRAPPER_OWNER = OptimizationPersistenceHostNames.GL_WRAPPER_OWNER;
-    public static final String GL_WRAPPER_LISTENER_OWNER = OptimizationPersistenceHostNames.GL_WRAPPER_LISTENER_OWNER;
+    public static final String GL_WRAPPER_OWNER = MemoryLeakBindings.CLASS_GL_WRAPPER_OWNER;
+    public static final String GL_WRAPPER_LISTENER_OWNER = MemoryLeakBindings.CLASS_GL_WRAPPER_LISTENER_OWNER;
     public static final String GL_JPANEL_WRAPPER_LISTENER_OWNER =
-            OptimizationPersistenceHostNames.GL_JPANEL_WRAPPER_LISTENER_OWNER;
-    public static final String GL_WRAPPER_DESTROY_METHOD = OptimizationPersistenceHostNames.GL_WRAPPER_DESTROY_METHOD;
+            MemoryLeakBindings.CLASS_GL_JPANEL_WRAPPER_LISTENER_OWNER;
+    public static final String GL_WRAPPER_DESTROY_METHOD = MemoryLeakBindings.GL_WRAPPER_DESTROY.member();
 
     // ---- Parts draw-order traversal members ----
-    public static final String PARTS_TRAVERSAL_METHOD = OptimizationPersistenceHostNames.PARTS_TRAVERSAL_METHOD;
+    public static final String PARTS_TRAVERSAL_METHOD =
+            MemoryLeakBindings.partsTraversalDefault().member();
     public static final String GL_EVENT_DISPOSE_METHOD = "dispose";
     public static final String GL_EVENT_DISPOSE_DESCRIPTOR = "(Lcom/jogamp/opengl/GLAutoDrawable;)V";
     public static final String ENTITY_DISPOSE_METHOD = "dispose";
@@ -150,19 +152,18 @@ public record MemoryLeakMitigationTarget(
 
     // ---- Priority 4: CImageResource & CWritableImage ----
     public static final String IMAGE_RESOURCE_OWNER = "com/live2d/graphics/CImageResource";
-    public static final String IMAGE_RESOURCE_COMPANION_OWNER =
-            OptimizationPersistenceHostNames.IMAGE_RESOURCE_COMPANION_OWNER;
+    public static final String IMAGE_RESOURCE_COMPANION_OWNER = MemoryLeakBindings.CLASS_IMAGE_RESOURCE_COMPANION_OWNER;
     public static final String RELEASE_RESOURCE_METHOD = "releaseResource";
     public static final String RELEASE_RESOURCE_DESCRIPTOR = "(Lcom/live2d/graphics/ICImageResourceUser;)V";
     public static final String RELEASED_DEBUG_FIELD = "releasedRetainUserData_forDebug";
-    public static final String IMAGE_CLEANUP_METHOD = OptimizationPersistenceHostNames.IMAGE_CLEANUP_METHOD;
+    public static final String IMAGE_CLEANUP_METHOD = MemoryLeakBindings.IMAGE_CLEANUP.member();
     public static final String ARCHIVE_IF_IDLE_METHOD = "archiveIfIdle";
     public static final String WRITABLE_IMAGE_OWNER = "com/live2d/graphics/CWritableImage";
     public static final String FLUSH_METHOD = "flush";
 
     // ---- Priority 5: Inspector, ViewContext & ParameterGroupRowWidget ----
-    public static final String INSPECTOR_CTRL_OWNER = OptimizationPersistenceHostNames.INSPECTOR_CTRL_OWNER;
-    public static final String INSPECTOR_UPDATE_METHOD = OptimizationPersistenceHostNames.INSPECTOR_UPDATE_METHOD;
+    public static final String INSPECTOR_CTRL_OWNER = MemoryLeakBindings.CLASS_INSPECTOR_CTRL_OWNER;
+    public static final String INSPECTOR_UPDATE_METHOD = MemoryLeakBindings.INSPECTOR_UPDATE.member();
     public static final String INSPECTOR_UPDATE_DESCRIPTOR = "(Ljava/util/List;)V";
     public static final String VIEW_CONTEXT_OWNER = "com/live2d/cubism/view/context/CEViewContext";
     public static final String CLOSE_VIEW_METHOD = "closeView";
@@ -202,7 +203,7 @@ public record MemoryLeakMitigationTarget(
     static final String INTERNAL_SET_PARENT_DESCRIPTOR = "(Lcom/live2d/cubism/doc/model/parts/CPartSource;)V";
     static final String INTERNAL_SET_VIS_LOCK_METHOD = "internal_setVisibilityAndLockInHierarchy$cubism";
     static final String REINIT_METHOD = "reinit";
-    static final String REINIT_DESCRIPTOR = OptimizationCommonHostNames.REINIT_DESCRIPTOR;
+    static final String REINIT_DESCRIPTOR = ModelingUiBindings.DESC_KEYFORM_REINIT;
     static final String SET_ID_METHOD = "setId";
     static final String SET_PART_ID_DESCRIPTOR = "(Lcom/live2d/cubism/doc/model/id/CPartId;)V";
     static final String SET_DRAWABLE_ID_DESCRIPTOR = "(Lcom/live2d/cubism/doc/model/id/CDrawableId;)V";

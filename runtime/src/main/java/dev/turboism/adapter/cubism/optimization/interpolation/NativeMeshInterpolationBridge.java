@@ -1,6 +1,6 @@
 package dev.turboism.adapter.cubism.optimization.interpolation;
 
-import dev.turboism.adapter.cubism.optimization.OptimizationDeformHostNames;
+import dev.turboism.adapter.cubism.optimization.InterpolationBindings;
 import dev.turboism.core.reflect.ReflectAccess;
 import dev.turboism.core.reflect.ReflectCaches;
 import dev.turboism.core.runtime.work.FatalErrors;
@@ -414,30 +414,31 @@ public final class NativeMeshInterpolationBridge {
             MethodHandle morphExtended = MethodHandles.publicLookup()
                     .unreflect(ReflectAccess.publicMethod(extension, "getMorphTargetExtendedKeyforms"))
                     .asType(MethodType.methodType(List.class, Object.class));
-            keyClass = host(EXTENSION + OptimizationDeformHostNames.KEY_CLASS, loader, artifact);
+            keyClass = host(InterpolationBindings.CLASS_EXTENDED_INTERPOLATION_KEY.replace('/', '.'), loader, artifact);
             Class<?> typeClass = host(
                     "com.live2d.cubism.doc.model.interpolator.extendedInterpolation.ExtendedInterpolationType",
                     loader,
                     artifact);
             Class<?> vectorClass = host("com.live2d.graphics3d.type.GVector2", loader, artifact);
-            Class<?> calculatorClass = host(OptimizationDeformHostNames.CALCULATOR_CLASS, loader, artifact);
-            Class<?> constants = host(OptimizationDeformHostNames.CONSTANTS, loader, artifact);
+            Class<?> calculatorClass = host(
+                    InterpolationBindings.CLASS_EXTENDED_INTERPOLATION_CALCULATOR.replace('/', '.'), loader, artifact);
+            Class<?> constants = host(InterpolationBindings.CLASS_MATH_CONSTANTS.replace('/', '.'), loader, artifact);
             MethodHandle radians = MethodHandles.publicLookup()
-                    .findStaticGetter(constants, OptimizationDeformHostNames.RADIANS, double.class);
+                    .findStaticGetter(constants, InterpolationBindings.MATH_RADIANS.member(), double.class);
             ellipse = ReflectAccess.publicField(typeClass, "ELLIPSE").get(null);
             sns = ReflectAccess.publicField(typeClass, "SNS_CURVE").get(null);
             MethodHandle inserted = method(
-                    keyClass, OptimizationDeformHostNames.INSERTED, boolean.class, new Class<?>[0], Object.class);
-            MethodHandle value = method(
                     keyClass,
-                    OptimizationDeformHostNames.CLEAR_REFERENCES_METHOD_A,
-                    float.class,
+                    InterpolationBindings.KEY_INSERTED.member(),
+                    boolean.class,
                     new Class<?>[0],
                     Object.class);
-            MethodHandle interval =
-                    method(keyClass, OptimizationDeformHostNames.INTERVAL, int.class, new Class<?>[0], Object.class);
-            MethodHandle fraction =
-                    method(keyClass, OptimizationDeformHostNames.FRACTION, float.class, new Class<?>[0], Object.class);
+            MethodHandle value = method(
+                    keyClass, InterpolationBindings.KEY_VALUE.member(), float.class, new Class<?>[0], Object.class);
+            MethodHandle interval = method(
+                    keyClass, InterpolationBindings.KEY_INTERVAL.member(), int.class, new Class<?>[0], Object.class);
+            MethodHandle fraction = method(
+                    keyClass, InterpolationBindings.KEY_FRACTION.member(), float.class, new Class<?>[0], Object.class);
             MethodHandle vector = MethodHandles.publicLookup()
                     .findConstructor(vectorClass, MethodType.methodType(void.class))
                     .asType(MethodType.methodType(Object.class));
@@ -452,10 +453,14 @@ public final class NativeMeshInterpolationBridge {
             MethodHandle vectorX = method(vectorClass, "getX", float.class, new Class<?>[0], Object.class);
             MethodHandle vectorY = method(vectorClass, "getY", float.class, new Class<?>[0], Object.class);
             MethodHandle calculator = method(
-                    typeClass, OptimizationDeformHostNames.CALCULATOR, Object.class, new Class<?>[0], Object.class);
+                    typeClass,
+                    InterpolationBindings.TYPE_CALCULATOR.member(),
+                    Object.class,
+                    new Class<?>[0],
+                    Object.class);
             MethodHandle initialize = method(
                     calculatorClass,
-                    OptimizationDeformHostNames.INITIALIZE,
+                    InterpolationBindings.CALCULATOR_INITIALIZE.member(),
                     void.class,
                     new Class<?>[] {List.class, boolean.class, List.class, List.class},
                     Object.class,
@@ -465,7 +470,7 @@ public final class NativeMeshInterpolationBridge {
                     List.class);
             MethodHandle evaluate = method(
                     calculatorClass,
-                    OptimizationDeformHostNames.EVALUATE,
+                    InterpolationBindings.CALCULATOR_EVALUATE.member(),
                     Object.class,
                     new Class<?>[] {int.class, float.class, vectorClass},
                     Object.class,

@@ -1,7 +1,7 @@
 package dev.turboism.adapter.cubism.optimization.triangulation;
 
 import dev.turboism.adapter.bytecode.AdapterBytecode;
-import dev.turboism.adapter.cubism.optimization.OptimizationMeshHostNames;
+import dev.turboism.adapter.cubism.optimization.TriangulationBindings;
 import dev.turboism.mapping.verification.BytecodeContractTable;
 import java.util.ArrayList;
 import java.util.IdentityHashMap;
@@ -20,12 +20,11 @@ import org.objectweb.asm.TypePath;
 
 /** Guarded fusion of two reviewed contains/add sites using only the admitted core ASM module. */
 final class TriangulationMembershipPatcher implements Opcodes {
-    private static final String P = "com/live2d/graphics3d/editableMesh/triangulation/";
-    private static final String OWNER = P + OptimizationMeshHostNames.TRIANGULATION_MEMBERSHIP_OWNER;
-    private static final String LIST = P + "TriangleList";
-    private static final String ARG = "(L" + P + "l;)Z";
-    private static final String METHOD = "(L" + P + OptimizationMeshHostNames.TRIANGULATION_MEMBERSHIP_METHOD + P
-            + OptimizationMeshHostNames.TRIANGULATION_MEMBERSHIP_METHOD + P + "j;)Ljava/util/List;";
+    private static final String OWNER = TriangulationBindings.CLASS_DELAUNAY_SOLVER;
+    private static final String LIST = TriangulationBindings.CLASS_TRIANGLE_LIST;
+    private static final String ARG = "(L" + TriangulationBindings.CLASS_TRIANGLE + ";)Z";
+    private static final String METHOD = "(L" + TriangulationBindings.CLASS_TRIANGLE + ";L"
+            + TriangulationBindings.CLASS_TRIANGLE + ";L" + TriangulationBindings.CLASS_EDGE + ";)Ljava/util/List;";
 
     private TriangulationMembershipPatcher() {}
 
@@ -44,8 +43,8 @@ final class TriangulationMembershipPatcher implements Opcodes {
                             final String signature,
                             final String[] exceptions) {
                         final MethodVisitor output = super.visitMethod(access, name, descriptor, signature, exceptions);
-                        if (!name.equals(OptimizationMeshHostNames.TRIANGULATION_MEMBERSHIP_METHOD_A)
-                                || !descriptor.equals(METHOD)) return output;
+                        if (!name.equals(TriangulationBindings.SOLVER_FLIP_EDGE.member()) || !descriptor.equals(METHOD))
+                            return output;
                         require(access == (ACC_PUBLIC | ACC_FINAL), "method access");
                         methods[0]++;
                         return new RecordingMethod(output);
@@ -226,15 +225,14 @@ final class TriangulationMembershipPatcher implements Opcodes {
             final List<Event> ops = events.stream().filter(e -> e.opcode >= 0).toList();
             final Map<Event, Event[]> sites = new IdentityHashMap<>();
             for (int i = 2; i + 6 < ops.size(); i++) {
-                if (!call(ops.get(i), OptimizationMeshHostNames.TRIANGULATION_MEMBERSHIP_METHOD_C)
+                if (!call(ops.get(i), TriangulationBindings.TRIANGLE_LIST_CONTAINS.member())
                         || ops.get(i + 1).opcode != IFNE) continue;
                 final Event[] block = ops.subList(i - 2, i + 6).toArray(Event[]::new);
                 require(load(block[0], receiverSlot) && load(block[4], receiverSlot), "receiver local");
                 final int argument = sites.isEmpty() ? 7 : 8;
                 require(load(block[1], argument) && load(block[5], argument), "argument local");
                 require(
-                        call(block[6], OptimizationMeshHostNames.TRIANGULATION_MEMBERSHIP_METHOD_A2)
-                                && block[7].opcode == POP,
+                        call(block[6], TriangulationBindings.TRIANGLE_LIST_ADD.member()) && block[7].opcode == POP,
                         "conditional add");
                 require(nextAt(block[3].label) == ops.get(i + 6), "branch skips more than add");
                 final Event frame = frameBefore(block[0]);
@@ -250,19 +248,20 @@ final class TriangulationMembershipPatcher implements Opcodes {
                     final Label original = new Label();
                     mv.visitFieldInsn(
                             GETSTATIC,
-                            P + OptimizationMeshHostNames.P_CLASS_SUFFIX,
-                            OptimizationMeshHostNames.P_FIELD_A,
-                            "L" + P + OptimizationMeshHostNames.P_MEMBER_FRAGMENT);
+                            TriangulationBindings.CLASS_CONTOUR_INPUT,
+                            TriangulationBindings.CONTOUR_INPUT_COMPANION_FIELD.member(),
+                            "L" + TriangulationBindings.CLASS_CONTOUR_INPUT_COMPANION + ";");
                     mv.visitMethodInsn(
                             INVOKEVIRTUAL,
-                            P + OptimizationMeshHostNames.P_BOOL_CLASS_SUFFIX,
-                            OptimizationMeshHostNames.P_BOOL_METHOD_B,
+                            TriangulationBindings.CLASS_CONTOUR_INPUT_COMPANION,
+                            TriangulationBindings.CONTOUR_INPUT_DEBUG_FLAG.member(),
                             "()Z",
                             false);
                     mv.visitJumpInsn(IFNE, original);
                     mv.visitVarInsn(ALOAD, receiverSlot);
                     mv.visitVarInsn(ALOAD, block[1].variable);
-                    mv.visitMethodInsn(INVOKEVIRTUAL, LIST, OptimizationMeshHostNames.LIST_ARG_METHOD_A, ARG, false);
+                    mv.visitMethodInsn(
+                            INVOKEVIRTUAL, LIST, TriangulationBindings.TRIANGLE_LIST_ADD.member(), ARG, false);
                     mv.visitInsn(POP);
                     mv.visitJumpInsn(GOTO, block[3].label);
                     mv.visitLabel(original);

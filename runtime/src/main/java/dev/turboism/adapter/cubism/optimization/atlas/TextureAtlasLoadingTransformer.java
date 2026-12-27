@@ -1,7 +1,7 @@
 package dev.turboism.adapter.cubism.optimization.atlas;
 
 import dev.turboism.adapter.bytecode.AdapterBytecode;
-import dev.turboism.adapter.cubism.optimization.OptimizationAtlasHostNames;
+import dev.turboism.adapter.cubism.optimization.AtlasSolverBindings;
 import dev.turboism.adapter.cubism.optimization.TargetedClassFileTransformer;
 import dev.turboism.mapping.verification.BytecodeContractTable;
 import java.security.ProtectionDomain;
@@ -41,7 +41,8 @@ public final class TextureAtlasLoadingTransformer implements TargetedClassFileTr
     private static final String RESOLVE_DRAWABLES_DESC =
             "(Ljava/lang/Object;Ljava/lang/Object;Ljava/lang/Class;Ljava/lang/invoke/MethodHandle;)Ljava/lang/Object;";
     private static final String HASH_MAP_INTERNAL = "java/util/HashMap";
-    private static final String DRAWABLE_GROUPS_METHOD = OptimizationAtlasHostNames.DRAWABLE_GROUPS_METHOD;
+    private static final String DRAWABLE_GROUPS_METHOD =
+            AtlasSolverBindings.drawableGroupsDefault().member();
     private static final String DRAWABLE_GROUPS_DESC =
             "(Lcom/live2d/cubism/doc/model/CModelSource;)Ljava/util/HashMap;";
 

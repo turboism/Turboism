@@ -1,0 +1,114 @@
+{
+  "format": "turboism.host-bindings/v1",
+  "schemaVersion": 1,
+  "supportedSince": "5.0.00",
+  "classes": {
+    "warpGridInterpolation": "com/live2d/cubism/doc/model/deformer/warp/o",
+    "borderGrid": "com/live2d/cubism/doc/model/deformer/warp/grid/a",
+    "borderGridItem": "com/live2d/cubism/doc/model/deformer/warp/grid/a$b"
+  },
+  "bindings": {
+    "warpGridTransform": {
+      "owner": "@class:warpGridInterpolation",
+      "kind": "virtual",
+      "member": "a",
+      "descriptor": "([F[FIII[FIIZ)V"
+    },
+    "warpGridSingleton": {
+      "owner": "@class:warpGridInterpolation",
+      "kind": "field",
+      "member": "a",
+      "descriptor": "Lcom/live2d/cubism/doc/model/deformer/warp/o;"
+    },
+    "borderGridLookup": {
+      "owner": "@class:borderGrid",
+      "kind": "virtual",
+      "member": "a",
+      "descriptor": "(FFLcom/live2d/graphics3d/type/GVector2;[F)[F"
+    },
+    "borderItems": {
+      "owner": "@class:borderGrid",
+      "kind": "field",
+      "member": "i",
+      "descriptor": "Ljava/util/ArrayList;"
+    },
+    "borderTimestamp": {
+      "owner": "@class:borderGrid",
+      "kind": "field",
+      "member": "g",
+      "descriptor": "J"
+    },
+    "borderVersion": {
+      "owner": "@class:borderGrid",
+      "kind": "field",
+      "member": "c",
+      "descriptor": "I"
+    },
+    "borderVecD": {
+      "owner": "@class:borderGrid",
+      "kind": "field",
+      "member": "d",
+      "descriptor": "Lcom/live2d/graphics3d/type/GVector2;"
+    },
+    "borderVecE": {
+      "owner": "@class:borderGrid",
+      "kind": "field",
+      "member": "e",
+      "descriptor": "Lcom/live2d/graphics3d/type/GVector2;"
+    },
+    "borderVecF": {
+      "owner": "@class:borderGrid",
+      "kind": "field",
+      "member": "f",
+      "descriptor": "Lcom/live2d/graphics3d/type/GVector2;"
+    },
+    "itemVecB": {
+      "owner": "@class:borderGridItem",
+      "kind": "field",
+      "member": "b",
+      "descriptor": "Lcom/live2d/graphics3d/type/GVector2;"
+    },
+    "itemVecC": {
+      "owner": "@class:borderGridItem",
+      "kind": "field",
+      "member": "c",
+      "descriptor": "Lcom/live2d/graphics3d/type/GVector2;"
+    },
+    "itemVecD": {
+      "owner": "@class:borderGridItem",
+      "kind": "field",
+      "member": "d",
+      "descriptor": "Lcom/live2d/graphics3d/type/GVector2;"
+    },
+    "itemVecE": {
+      "owner": "@class:borderGridItem",
+      "kind": "field",
+      "member": "e",
+      "descriptor": "Lcom/live2d/graphics3d/type/GVector2;"
+    },
+    "itemFloatF": {
+      "owner": "@class:borderGridItem",
+      "kind": "field",
+      "member": "f",
+      "descriptor": "F"
+    },
+    "itemFloatG": {
+      "owner": "@class:borderGridItem",
+      "kind": "field",
+      "member": "g",
+      "descriptor": "F"
+    },
+    "itemFloatH": {
+      "owner": "@class:borderGridItem",
+      "kind": "field",
+      "member": "h",
+      "descriptor": "F"
+    },
+    "itemFloatI": {
+      "owner": "@class:borderGridItem",
+      "kind": "field",
+      "member": "i",
+      "descriptor": "F"
+    }
+  }
+}

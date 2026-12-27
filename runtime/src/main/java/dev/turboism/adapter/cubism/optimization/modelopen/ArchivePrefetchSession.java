@@ -1,6 +1,6 @@
 package dev.turboism.adapter.cubism.optimization.modelopen;
 
-import dev.turboism.adapter.cubism.optimization.OptimizationModelHostNames;
+import dev.turboism.adapter.cubism.optimization.ModelOpenBindings;
 import dev.turboism.core.reflect.ReflectAccess;
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.runtime.exec.RuntimeThreads;
@@ -47,16 +47,17 @@ final class ArchivePrefetchSession {
     private static final String FIELD_INPUT = "input";
     private static final String FIELD_HEADER = "header";
     private static final String FIELD_PATH_TO_FILE_INFO_MAP = "pathToFileInfoMap";
-    private static final String FIELD_RANDOM_ACCESS_FILE = OptimizationModelHostNames.FIELD_RANDOM_ACCESS_FILE;
-    private static final String RANDOM_ACCESS_FILE_IMPL = OptimizationModelHostNames.RANDOM_ACCESS_FILE_IMPL;
-    private static final String ARCHIVE_FORMAT_ENTRY = OptimizationModelHostNames.ARCHIVE_FORMAT_ENTRY;
-    private static final String ARCHIVE_FORMAT_HEADER = OptimizationModelHostNames.ARCHIVE_FORMAT_HEADER;
+    private static final String FIELD_RANDOM_ACCESS_FILE = ModelOpenBindings.RANDOM_ACCESS_FILE_FIELD.member();
+    private static final String RANDOM_ACCESS_FILE_IMPL =
+            ModelOpenBindings.CLASS_RANDOM_ACCESS_FILE_IMPL.replace('/', '.');
+    private static final String ARCHIVE_FORMAT_ENTRY = ModelOpenBindings.CLASS_ARCHIVE_FORMAT_ENTRY.replace('/', '.');
+    private static final String ARCHIVE_FORMAT_HEADER = ModelOpenBindings.CLASS_ARCHIVE_FORMAT_HEADER.replace('/', '.');
     private static final String COMPRESS_OPTION_CLASS = "com.live2d.serialize.CompressOption";
     private static final String COMPRESS_OPTION_RAW = "RAW";
-    private static final String METHOD_ENTRY_OFFSET = OptimizationModelHostNames.METHOD_ENTRY_OFFSET;
-    private static final String METHOD_ENTRY_SIZE = OptimizationModelHostNames.METHOD_ENTRY_SIZE;
-    private static final String METHOD_ENTRY_COMPRESS_OPTION = OptimizationModelHostNames.METHOD_ENTRY_COMPRESS_OPTION;
-    private static final String METHOD_HEADER_XOR_KEY = OptimizationModelHostNames.METHOD_HEADER_XOR_KEY;
+    private static final String METHOD_ENTRY_OFFSET = ModelOpenBindings.ARCHIVE_ENTRY_OFFSET.member();
+    private static final String METHOD_ENTRY_SIZE = ModelOpenBindings.ARCHIVE_ENTRY_SIZE.member();
+    private static final String METHOD_ENTRY_COMPRESS_OPTION = ModelOpenBindings.ARCHIVE_ENTRY_COMPRESS_OPTION.member();
+    private static final String METHOD_HEADER_XOR_KEY = ModelOpenBindings.ARCHIVE_HEADER_XOR_KEY.member();
 
     private static final int STATE_QUEUED = 0;
     private static final int STATE_IN_PROGRESS = 1;

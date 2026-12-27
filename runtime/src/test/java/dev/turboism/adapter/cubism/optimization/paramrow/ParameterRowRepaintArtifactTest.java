@@ -7,7 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
-import dev.turboism.adapter.cubism.optimization.OptimizationCommonHostNames;
+import dev.turboism.adapter.cubism.optimization.ModelingUiBindings;
 import dev.turboism.adapter.cubism.optimization.ReviewedMethodShape;
 import dev.turboism.mapping.verification.HostArtifactDigest;
 import dev.turboism.mapping.verification.ReviewedHostArtifacts;
@@ -1942,7 +1942,7 @@ public class ParameterRowRepaintArtifactTest {
                 "com/live2d/cubism/doc/model/interpolator/extendedInterpolation/CExtendedInterpolationExtension",
                 "java/lang/Object",
                 cw -> addDefaultInit(cw, "java/lang/Object"));
-        for (final Type argType : Type.getArgumentTypes(OptimizationCommonHostNames.KEYFORM_GRID_MUTATOR_DESCRIPTORS)) {
+        for (final Type argType : Type.getArgumentTypes(ModelingUiBindings.DESC_KEYFORM_GRID_IMPORT_CUBISM21)) {
             if (argType.getSort() == Type.OBJECT) {
                 final String internalName = argType.getInternalName();
                 if (internalName.startsWith("com/live2d/") && !out.containsKey(internalName.replace('/', '.'))) {

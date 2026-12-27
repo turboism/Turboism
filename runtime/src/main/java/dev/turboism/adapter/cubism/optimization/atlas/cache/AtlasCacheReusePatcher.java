@@ -1,8 +1,8 @@
 package dev.turboism.adapter.cubism.optimization.atlas.cache;
 
 import dev.turboism.adapter.bytecode.AdapterBytecode;
+import dev.turboism.adapter.cubism.optimization.AtlasCompositingBindings;
 import dev.turboism.adapter.cubism.optimization.HostClassWriters;
-import dev.turboism.adapter.cubism.optimization.OptimizationAtlasHostNames;
 import dev.turboism.mapping.verification.BytecodeContractTable;
 import java.util.LinkedHashMap;
 import java.util.Map;
@@ -49,10 +49,10 @@ public final class AtlasCacheReusePatcher {
     private static final BytecodeContractTable.BytecodeContract CONTRACT = BytecodeContractTable.load(CONTRACT_ID);
 
     static final String METHOD_NAME = "updateTexture";
-    static final String METHOD_DESC = OptimizationAtlasHostNames.METHOD_DESC;
+    static final String METHOD_DESC = AtlasCompositingBindings.DESC_UPDATE_TEXTURE;
     static final String OWNER = "com/live2d/cubism/doc/model/texture/textureAtlas/CTextureAtlas";
     static final String SETUP_NAME = "setupCacheImage$cubism";
-    static final String SETUP_DESC = OptimizationAtlasHostNames.SETUP_DESC;
+    static final String SETUP_DESC = AtlasCompositingBindings.DESC_SETUP_CACHE;
     static final String MANAGER = "com/live2d/graphics/cachedImage/CCachedImageManager";
     static final String DELEGATE = "dev/turboism/adapter/cubism/optimization/atlas/cache/AtlasCacheReuseDelegate";
 
@@ -142,7 +142,7 @@ public final class AtlasCacheReusePatcher {
                                 if (owner.equals(OWNER) && nm.equals(SETUP_NAME) && desc.equals(SETUP_DESC)) {
                                     anchors.merge("setup", 1, Integer::sum);
                                 } else if (owner.equals(MANAGER)
-                                        && nm.equals(OptimizationAtlasHostNames.MANAGER_MEMBER_A)) {
+                                        && nm.equals(AtlasCompositingBindings.CACHED_IMAGE_MANAGER_REGISTER.member())) {
                                     anchors.merge("managerRegister", 1, Integer::sum);
                                 }
                             }
@@ -245,7 +245,7 @@ public final class AtlasCacheReusePatcher {
                                 delegate.visitMethodInsn(
                                         Opcodes.INVOKEVIRTUAL,
                                         MANAGER,
-                                        OptimizationAtlasHostNames.MANAGER_METHOD_A,
+                                        AtlasCompositingBindings.CACHED_IMAGE_MANAGER_REGISTER.member(),
                                         "(Lcom/live2d/graphics/CImageResource;)V",
                                         false);
                                 delegate.visitInsn(Opcodes.RETURN);

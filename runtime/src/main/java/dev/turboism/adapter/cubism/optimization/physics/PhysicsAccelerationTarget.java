@@ -1,7 +1,7 @@
 package dev.turboism.adapter.cubism.optimization.physics;
 
-import dev.turboism.adapter.cubism.optimization.OptimizationAnimationHostNames;
 import dev.turboism.adapter.cubism.optimization.OptimizationProperties;
+import dev.turboism.adapter.cubism.optimization.PhysicsAccelerationBindings;
 import dev.turboism.adapter.cubism.optimization.TargetClassTable;
 import dev.turboism.mapping.verification.HostArtifactDigest;
 import dev.turboism.mapping.verification.ReviewedHostArtifacts;
@@ -43,16 +43,16 @@ public record PhysicsAccelerationTarget(
     public static final String TARGET_CLASSES_RESOURCE = "physics-acceleration";
 
     /** Legacy evaluator class internal name. */
-    public static final String LEGACY_EVALUATOR_OWNER = OptimizationAnimationHostNames.LEGACY_EVALUATOR_OWNER;
+    public static final String LEGACY_EVALUATOR_OWNER = PhysicsAccelerationBindings.CLASS_LEGACY_EVALUATOR_OWNER;
 
     /** Current evaluator class internal name. */
-    public static final String CURRENT_EVALUATOR_OWNER = OptimizationAnimationHostNames.CURRENT_EVALUATOR_OWNER;
+    public static final String CURRENT_EVALUATOR_OWNER = PhysicsAccelerationBindings.CLASS_CURRENT_EVALUATOR_OWNER;
 
     /** Legacy math utilities class internal name. */
-    public static final String LEGACY_MATH_OWNER = OptimizationAnimationHostNames.LEGACY_MATH_OWNER;
+    public static final String LEGACY_MATH_OWNER = PhysicsAccelerationBindings.CLASS_LEGACY_MATH_OWNER;
 
     /** Current math utilities class internal name. */
-    public static final String CURRENT_MATH_OWNER = OptimizationAnimationHostNames.CURRENT_MATH_OWNER;
+    public static final String CURRENT_MATH_OWNER = PhysicsAccelerationBindings.CLASS_CURRENT_MATH_OWNER;
 
     /** Internal name of {@code CPhysicsSettingsSource}. */
     public static final String SETTINGS_SOURCE_OWNER = "com/live2d/cubism/doc/gameData/physics/CPhysicsSettingsSource";
@@ -67,7 +67,8 @@ public record PhysicsAccelerationTarget(
     public static final String OUTPUT_OWNER = "com/live2d/cubism/doc/gameData/physics/CPhysicsOutput";
 
     /** Internal name of {@code CPhysicsController$a}. */
-    public static final String CONTROLLER_COMPANION_OWNER = OptimizationAnimationHostNames.CONTROLLER_COMPANION_OWNER;
+    public static final String CONTROLLER_COMPANION_OWNER =
+            PhysicsAccelerationBindings.CLASS_CONTROLLER_COMPANION_OWNER;
 
     /** Internal name of {@code CPhysicsController$CPhysicsSourceType}. */
     public static final String SOURCE_TYPE_OWNER =
@@ -83,7 +84,7 @@ public record PhysicsAccelerationTarget(
     public static final String PARAMETER_ID_OWNER = "com/live2d/cubism/doc/model/id/CParameterId";
 
     /** Internal name of the physics viewer mask helper. */
-    public static final String VIEWER_MASK_OWNER = OptimizationAnimationHostNames.VIEWER_MASK_OWNER;
+    public static final String VIEWER_MASK_OWNER = PhysicsAccelerationBindings.CLASS_VIEWER_MASK_OWNER;
 
     /** Internal name of {@code GVector2}. */
     public static final String VECTOR2_OWNER = "com/live2d/graphics3d/type/GVector2";
@@ -98,18 +99,11 @@ public record PhysicsAccelerationTarget(
     public static final String PHYSICS_DATA_GUID_OWNER = "com/live2d/type/CPhysicsDataGuid";
 
     /** Hot evaluator method name shared across all four rewritten overloads. */
-    public static final String TARGET_METHOD_NAME = OptimizationAnimationHostNames.TARGET_METHOD_NAME3;
+    public static final String TARGET_METHOD_NAME =
+            PhysicsAccelerationBindings.evaluateSourceDefault().member();
 
     /** Descriptor of {@code evaluateSource} updating inputs, vertices, and outputs. */
-    public static final String EVALUATE_SOURCE_DESCRIPTOR =
-            "(Lcom/live2d/cubism/doc/gameData/physics/CPhysicsSettingsSource;"
-                    + "Lcom/live2d/cubism/doc/model/param/CParameterSet;"
-                    + "Lcom/live2d/graphics3d/type/GVector2;"
-                    + "Lcom/live2d/graphics3d/type/GVector2;"
-                    + "FLkotlin/jvm/functions/Function1;"
-                    + "ZLjava/util/HashMap;"
-                    + OptimizationAnimationHostNames.EVALUATE_SOURCE_DESCRIPTOR
-                    + "Ljava/util/ArrayList;)V";
+    public static final String EVALUATE_SOURCE_DESCRIPTOR = PhysicsAccelerationBindings.DESC_EVALUATE_SOURCE;
 
     /** Descriptor of {@code stepVertices} advancing pendulum chains by {@code deltaTime}. */
     public static final String STEP_VERTICES_DESCRIPTOR =

@@ -1,6 +1,6 @@
 package dev.turboism.adapter.cubism.optimization.uploadelision;
 
-import dev.turboism.adapter.cubism.optimization.OptimizationRenderHostNames;
+import dev.turboism.adapter.cubism.optimization.GlShaderUploadBindings;
 import dev.turboism.adapter.cubism.optimization.TargetClassTable;
 import dev.turboism.mapping.verification.HostArtifactDigest;
 import dev.turboism.mapping.verification.ReviewedHostArtifacts;
@@ -31,13 +31,13 @@ public record SkippedFrameUploadElisionTarget(HostArtifactDigest digest, String 
     private static final String SIZE_OWNER = "sizeOwner";
 
     /** Persistent float-attribute VBO wrapper. */
-    public static final String FLOAT_OWNER = OptimizationRenderHostNames.FLOAT_OWNER;
+    public static final String FLOAT_OWNER = GlShaderUploadBindings.CLASS_FLOAT_BUFFER_OWNER;
     /** Persistent integer/index VBO wrapper. */
-    public static final String INDEX_OWNER = OptimizationRenderHostNames.INDEX_OWNER;
+    public static final String INDEX_OWNER = GlShaderUploadBindings.CLASS_INDEX_BUFFER_OWNER;
     /** Shared wrapper base owning the name holder, dirty flags and accessors. */
-    public static final String BASE_OWNER = OptimizationRenderHostNames.BASE_OWNER2;
+    public static final String BASE_OWNER = GlShaderUploadBindings.CLASS_BUFFER_BASE_OWNER;
     /** Private upload method inside both wrappers: {@code b(GL2ES2,int)}. */
-    public static final String METHOD = OptimizationRenderHostNames.SKIPPED_FRAME_UPLOAD_ELISION_METHOD;
+    public static final String METHOD = GlShaderUploadBindings.FLOAT_BUFFER_UPLOAD.member();
     /** {@code b(GL2ES2,int) void}. */
     public static final String DESCRIPTOR = "(Lcom/jogamp/opengl/GL2ES2;I)V";
 

@@ -1,0 +1,183 @@
+{
+  "format": "turboism.host-bindings/v1",
+  "schemaVersion": 1,
+  "supportedSince": "5.0.00",
+  "classes": {
+    "rotHelper": "com/live2d/cubism/doc/model/deformer/rotation/CRotationDeformer$a",
+    "sortingLayer": "com/live2d/graphics3d/component/a/c",
+    "sortingLayerValue": "com/live2d/graphics3d/component/a/c$c",
+    "meshBase": "com/live2d/graphics3d/mesh/a",
+    "floatBuffer": "com/live2d/graphics3d/mesh/a/b",
+    "intBuffer": "com/live2d/graphics3d/mesh/a/c",
+    "ccolorCompanion": "com/live2d/type/CColor$a",
+    "transformInterface": "com/live2d/doc/selection/d",
+    "copyInfo": "com/live2d/core/a",
+    "copyMode": "com/live2d/core/a$c",
+    "legacySimpleGrid": "jp/noids/grid/bezierGrid/SimpleGrid",
+    "debugFlag": "jp/live2d/cubism/aE",
+    "legacyOverlayView": "com/live2d/cubism/view/context/J",
+    "overlayView": "com/live2d/cubism/view/context/K",
+    "overlayHelper": {
+      "default": "com/live2d/cubism/view/context/K$b",
+      "supportedSince": "5.1.00"
+    },
+    "actionPack": "com/live2d/cubism/view/context/actionManager/aG",
+    "actionPackBase": "com/live2d/cubism/view/context/actionManager/b",
+    "extensionBezierEval": {
+      "default": "com/live2d/cubism/doc/model/extension/a/d",
+      "supportedSince": "5.3.00"
+    },
+    "extensionBezierMath": {
+      "default": "com/live2d/cubism/doc/model/extension/a/f",
+      "supportedSince": "5.3.00"
+    },
+    "extResultJ": {
+      "default": "com/live2d/cubism/doc/model/extension/a/j",
+      "supportedSince": "5.3.00"
+    }
+  },
+  "descriptors": {
+    "actionLegacyTransformFloats": "(Lcom/live2d/cubism/view/context/actionManager/aG;)[F",
+    "rotTransformExePrefix": "(Lcom/live2d/doc/selection/d;Lcom/live2d/doc/selection/d;Lcom/live2d/cubism/doc/model/ACForm;)",
+    "rotHelper": "(Lcom/live2d/doc/selection/d;[F[F[F)V",
+    "drawEntityArtmeshUpdate": "(Lcom/live2d/cubism/view/context/actionManager/b;ZZ)V",
+    "overlayHelperActionPackParam": "Lcom/live2d/cubism/view/context/actionManager/aG;",
+    "extensionBezierDragEval1": {
+      "default": "(Lcom/live2d/cubism/doc/model/extension/a/d;",
+      "supportedSince": "5.3.00"
+    },
+    "extensionBezierDragEval2": {
+      "default": "Lcom/live2d/cubism/doc/model/extension/a/i;",
+      "supportedSince": "5.3.00"
+    },
+    "extensionCoonsEval1": {
+      "default": "(Lcom/live2d/cubism/doc/model/extension/a/c;",
+      "supportedSince": "5.3.00"
+    },
+    "extensionCoonsEval2": {
+      "default": "Lcom/live2d/cubism/doc/model/extension/a/c;",
+      "supportedSince": "5.3.00"
+    },
+    "extensionCoonsInvert1": {
+      "default": "(Lcom/live2d/cubism/doc/model/extension/a/c;",
+      "supportedSince": "5.3.00"
+    },
+    "extensionCoonsInvert2": {
+      "default": "Lcom/live2d/cubism/doc/model/extension/a/c;",
+      "supportedSince": "5.3.00"
+    },
+    "extensionCoonsInvert3": {
+      "default": "FF)Lcom/live2d/cubism/doc/model/extension/a/j;",
+      "supportedSince": "5.3.00"
+    }
+  },
+  "bindings": {
+    "floatBufferUpload": {
+      "owner": "@class:floatBuffer",
+      "kind": "virtual",
+      "member": "l",
+      "descriptor": "()V"
+    },
+    "intBufferUpload": {
+      "owner": "@class:intBuffer",
+      "kind": "virtual",
+      "member": "l",
+      "descriptor": "()V"
+    },
+    "actionPackGetAm": {
+      "owner": "@class:actionPackBase",
+      "kind": "virtual",
+      "member": "am",
+      "descriptor": "()Lcom/live2d/cubism/view/palette/tool/toolMode/AToolGroup;",
+      "overrides": {
+        "5.0.00..5.3.03": {
+          "descriptor": "()Lcom/live2d/doc/selection/ISelector;"
+        }
+      }
+    },
+    "actionPackGetQ": {
+      "owner": "@class:actionPackBase",
+      "kind": "virtual",
+      "member": "Q",
+      "descriptor": "()Ljava/util/List;"
+    },
+    "actionPackBaseDeformers": {
+      "owner": "@class:actionPackBase",
+      "kind": "virtual",
+      "member": "V",
+      "descriptor": "()Ljava/util/List;"
+    },
+    "actionDeformListToFloats": {
+      "owner": "com/live2d/cubism/view/context/action/a$a",
+      "kind": "virtual",
+      "member": "a",
+      "descriptor": "(Ljava/util/List;)[F",
+      "overrides": {
+        "5.0.00..5.2.03": {
+          "owner": "com/live2d/cubism/view/context/action/y$d"
+        },
+        "5.3.00..5.3.03": {
+          "owner": "com/live2d/cubism/view/context/action/z$c"
+        }
+      }
+    },
+    "actionLegacyTransformFloats": {
+      "owner": "com/live2d/cubism/view/context/action/y$c",
+      "kind": "virtual",
+      "member": "e",
+      "descriptor": "(Lcom/live2d/cubism/view/context/actionManager/aG;)[F",
+      "overrides": {
+        "5.3.00..5.3.03": {
+          "owner": "com/live2d/cubism/view/context/action/z$b"
+        },
+        "5.3.04..5.3.05": null
+      }
+    },
+    "actionOffsetFloats": {
+      "owner": "com/live2d/cubism/view/context/action/a",
+      "kind": "virtual",
+      "member": "b",
+      "descriptor": "(Lcom/live2d/graphics3d/type/GVector2;)[F",
+      "supportedSince": "5.3.04"
+    },
+    "rotHelper": {
+      "owner": "@class:rotHelper",
+      "kind": "virtual",
+      "member": "a",
+      "descriptor": "(Lcom/live2d/doc/selection/d;[F[F[F)V"
+    },
+    "overlayHelper": {
+      "owner": "@class:overlayHelper",
+      "kind": "virtual",
+      "member": "a",
+      "descriptor": "(Lcom/live2d/cubism/doc/model/deformer/ACDeformer;Lcom/live2d/graphics3d/sceneGraph/GSceneGraph;ZZLcom/live2d/cubism/setting/AppSetting$RotationDeformer$Mode;Lcom/live2d/cubism/view/context/actionManager/aG;Lkotlin/jvm/functions/Function1;)V",
+      "supportedSince": "5.1.00"
+    },
+    "legacyOverlay": {
+      "owner": "@class:legacyOverlayView",
+      "kind": "virtual",
+      "member": "E",
+      "descriptor": "()V",
+      "overrides": {
+        "5.0.06": {
+          "member": "F"
+        },
+        "5.1.00..5.3.05": null
+      }
+    },
+    "extensionBezierEval": {
+      "owner": "@class:extensionBezierEval",
+      "kind": "virtual",
+      "member": "a",
+      "descriptor": "(Lcom/live2d/cubism/doc/model/extension/a/d;Lcom/live2d/cubism/doc/model/extension/a/i;Lcom/live2d/cubism/doc/model/extension/a/i;II[F)Ljava/util/List;",
+      "supportedSince": "5.3.00"
+    },
+    "outsideSelectPoint": {
+      "owner": "com/live2d/cubism/doc/model/deformer/warp/WarpDeformer_Draw",
+      "kind": "field",
+      "member": "selectOutSideOfParentPoint",
+      "descriptor": "Lcom/live2d/graphics3d/geometry/GSimplePointsEntity;",
+      "supportedSince": "5.0.06"
+    }
+  }
+}

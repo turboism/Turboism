@@ -1,7 +1,7 @@
 package dev.turboism.adapter.cubism.optimization.triangulation;
 
 import dev.turboism.adapter.bytecode.AdapterBytecode;
-import dev.turboism.adapter.cubism.optimization.OptimizationMeshHostNames;
+import dev.turboism.adapter.cubism.optimization.TriangulationBindings;
 import dev.turboism.mapping.verification.BytecodeContractTable;
 import org.objectweb.asm.ClassReader;
 import org.objectweb.asm.ClassVisitor;
@@ -35,9 +35,9 @@ public final class MeshTriangulationHashPatcher {
     private static final String CONTRACT_ID = "triangulation-optimization";
     private static final BytecodeContractTable.BytecodeContract CONTRACT = BytecodeContractTable.load(CONTRACT_ID);
     private static final String[] CORNER_FIELDS = {
-        OptimizationMeshHostNames.CORNER_FIELDS_A,
-        OptimizationMeshHostNames.CORNER_FIELDS_B,
-        OptimizationMeshHostNames.CORNER_FIELDS_C
+        TriangulationBindings.TRIANGLE_CORNER_FIELD_A.member(),
+        TriangulationBindings.TRIANGLE_CORNER_FIELD_B.member(),
+        TriangulationBindings.TRIANGLE_CORNER_FIELD_C.member()
     };
 
     private final String expectedInternalName;

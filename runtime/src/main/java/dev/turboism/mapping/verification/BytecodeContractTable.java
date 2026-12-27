@@ -97,6 +97,12 @@ public final class BytecodeContractTable {
     /** Prefix marking a {@code target-classes/*.json} named-value reference. */
     public static final String TARGET_TABLE_REF_PREFIX = "@targetTable:";
 
+    /** Prefix marking a {@code host-bindings/*.json} reference. */
+    public static final String HOST_BINDING_REF_PREFIX = "@hostBinding:";
+
+    private static final Pattern HOST_BINDING_SELECTOR_PATTERN = Pattern.compile(
+            "^(class:[A-Za-z0-9_.-]+|desc:[A-Za-z0-9_.-]+|binding:[A-Za-z0-9_.-]+\\.(owner|member|descriptor))$");
+
     /** Prefix marking a host catalog alias or target-table reference. */
     private static final char REFERENCE_PREFIX = '@';
 
@@ -123,6 +129,32 @@ public final class BytecodeContractTable {
         Optional<String> resolveCatalogClass(String alias, String version);
 
         Optional<String> resolveTargetTableValue(String tableId, String version, String key);
+
+        default Optional<String> resolveHostBindingValue(
+                final String tableId, final String version, final String selector) {
+            if (selector.startsWith("class:")) {
+                return HostBindingTable.optionalClassName(tableId, version, selector.substring("class:".length()));
+            }
+            if (selector.startsWith("desc:")) {
+                return HostBindingTable.load(tableId).optionalDescriptor(version, selector.substring("desc:".length()));
+            }
+            if (selector.startsWith("binding:")) {
+                final String body = selector.substring("binding:".length());
+                final int dot = body.lastIndexOf('.');
+                if (dot <= 0 || dot == body.length() - 1) {
+                    return Optional.empty();
+                }
+                final String key = body.substring(0, dot);
+                final String attr = body.substring(dot + 1);
+                return HostBindingTable.optionalBinding(tableId, version, key).flatMap(spec -> switch (attr) {
+                    case "owner" -> Optional.of(spec.owner());
+                    case "member" -> Optional.of(spec.member());
+                    case "descriptor" -> Optional.of(spec.descriptor());
+                    default -> Optional.empty();
+                });
+            }
+            return Optional.empty();
+        }
 
         List<String> reviewedVersions();
     }
@@ -978,6 +1010,22 @@ public final class BytecodeContractTable {
             }
             return value;
         }
+        if (value.startsWith(HOST_BINDING_REF_PREFIX)) {
+            final String rest = value.substring(HOST_BINDING_REF_PREFIX.length());
+            final int hash = rest.indexOf('#');
+            if (hash <= 0 || hash != rest.lastIndexOf('#') || hash == rest.length() - 1) {
+                throw new IllegalStateException(
+                        "malformed hostBinding reference '" + value + "' at " + path + " in " + source);
+            }
+            final String tableId = rest.substring(0, hash);
+            final String selector = rest.substring(hash + 1);
+            if (!TABLE_ID_PATTERN.matcher(tableId).matches()
+                    || !HOST_BINDING_SELECTOR_PATTERN.matcher(selector).matches()) {
+                throw new IllegalStateException(
+                        "invalid hostBinding reference '" + value + "' at " + path + " in " + source);
+            }
+            return value;
+        }
         final String alias = value.substring(1);
         if (!REF_TOKEN_PATTERN.matcher(alias).matches()) {
             throw new IllegalStateException(
@@ -999,6 +1047,15 @@ public final class BytecodeContractTable {
             return resolver.resolveTargetTableValue(tableId, version, key)
                     .orElseThrow(() -> new IllegalStateException("unresolved bytecode contract reference '" + value
                             + "' for version " + version + " at " + context));
+        }
+        if (value.startsWith(HOST_BINDING_REF_PREFIX)) {
+            final String rest = value.substring(HOST_BINDING_REF_PREFIX.length());
+            final int hash = rest.indexOf('#');
+            final String tableId = rest.substring(0, hash);
+            final String selector = rest.substring(hash + 1);
+            return resolver.resolveHostBindingValue(tableId, version, selector)
+                    .orElseThrow(() -> new IllegalStateException("unresolved bytecode contract hostBinding reference '"
+                            + value + "' for version " + version + " at " + context));
         }
         final String alias = value.substring(1);
         return resolver.resolveCatalogClass(alias, version)

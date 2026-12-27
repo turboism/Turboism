@@ -1,9 +1,7 @@
 package dev.turboism.adapter.cubism.optimization.deferred;
 
 import dev.turboism.adapter.cubism.optimization.GlFrameLifecycleOwners;
-import dev.turboism.adapter.cubism.optimization.OptimizationCommonHostNames;
-import dev.turboism.adapter.cubism.optimization.OptimizationRenderHostNames;
-import dev.turboism.adapter.cubism.optimization.TargetClassTable;
+import dev.turboism.adapter.cubism.optimization.GlShaderUploadBindings;
 import dev.turboism.mapping.verification.HostArtifactDigest;
 import dev.turboism.mapping.verification.ReviewedHostArtifacts;
 import java.util.List;
@@ -28,26 +26,26 @@ import java.util.Optional;
 public record DeferredGlErrorCheckTarget(
         HostArtifactDigest digest, String version, String errorOwner, String frameOwner) {
 
+    private static final List<String> SHADER_HELPER_OWNERS =
+            List.copyOf(GlShaderUploadBindings.classShaderHelperValues());
     /** Obfuscated shader helper owning the per-draw error-check site (5.3.x). */
-    public static final String ERROR_OWNER = OptimizationRenderHostNames.errorOwnerDefault();
-    /** Same helper on Cubism 5.0.x and 5.1.x. */
-    public static final String ERROR_OWNER_5051 =
-            TargetClassTable.baselineValue("optimization-render-host-names", "errorOwner");
+    public static final String ERROR_OWNER = SHADER_HELPER_OWNERS.get(0);
     /** Same helper on Cubism 5.2.x, where the class kept its earlier name. */
-    public static final String ERROR_OWNER_5203 = OptimizationRenderHostNames.errorOwnerValues().stream()
-            .filter(owner -> !owner.equals(ERROR_OWNER) && !owner.equals(ERROR_OWNER_5051))
-            .findFirst()
-            .orElseThrow();
+    public static final String ERROR_OWNER_5203 = SHADER_HELPER_OWNERS.get(1);
+    /** Same helper on Cubism 5.0.x and 5.1.x. */
+    public static final String ERROR_OWNER_5051 = SHADER_HELPER_OWNERS.get(2);
     /** Render-scope owner whose {@code render3d} exit is the frame boundary. */
-    public static final String FRAME_OWNER = OptimizationCommonHostNames.FRAME_OWNER;
+    public static final String FRAME_OWNER = GlShaderUploadBindings.CLASS_RENDER_SCOPE_FRAME;
     /** Obfuscated error-check method name, identical on all supported artifacts. */
-    public static final String ERROR_METHOD = OptimizationRenderHostNames.ERROR_METHOD;
+    public static final String ERROR_METHOD =
+            GlShaderUploadBindings.checkErrorDefault().member();
     /** {@code a(GL, String, boolean) int} — returns the checked error code. */
-    public static final String ERROR_DESCRIPTOR = "(Lcom/jogamp/opengl/GL;Ljava/lang/String;Z)I";
+    public static final String ERROR_DESCRIPTOR =
+            GlShaderUploadBindings.checkErrorDefault().descriptor();
     /** Frame-boundary method name on the render-scope owner. */
     public static final String FRAME_METHOD = "render3d";
     /** {@code render3d(graphics3d/a) void}. */
-    public static final String FRAME_DESCRIPTOR = OptimizationRenderHostNames.FRAME_DESCRIPTOR;
+    public static final String FRAME_DESCRIPTOR = GlShaderUploadBindings.DESC_FRAME_RENDER3D;
 
     public DeferredGlErrorCheckTarget {
         Objects.requireNonNull(digest, "digest");

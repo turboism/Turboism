@@ -1,0 +1,134 @@
+{
+  "format": "turboism.host-bindings/v1",
+  "schemaVersion": 1,
+  "supportedSince": "5.0.00",
+  "classes": {
+    "mouseListener": "com/live2d/ui/m$b",
+    "mouseDelegate": "com/live2d/ui/m",
+    "meshBase": "com/live2d/graphics3d/mesh/a",
+    "mesh2": "com/live2d/graphics3d/mesh/GMesh2",
+    "matrix44": "com/live2d/graphics3d/type/GMatrix44",
+    "matrixProductHelper": "com/live2d/graphics3d/type/a",
+    "components": "com/live2d/graphics3d/entity/Components",
+    "renderContext": "com/live2d/graphics3d/a",
+    "warpHelper": "com/live2d/graphics3d/type/f",
+    "warpPointRef": "com/live2d/cubism/doc/model/deformer/warp/WarpPointRef",
+    "bounds": "com/live2d/graphics3d/type/GBounds",
+    "bufferBase": "com/live2d/graphics3d/mesh/a/a",
+    "floatBuffer": "com/live2d/graphics3d/mesh/a/b",
+    "indexBuffer": "com/live2d/graphics3d/mesh/a/c",
+    "mathUtil": {
+      "default": "com/live2d/util/L",
+      "overrides": {
+        "5.0.00..5.1.03": "com/live2d/util/K"
+      }
+    }
+  },
+  "descriptors": {
+    "meshSetup": "(Lcom/live2d/graphics3d/a;)V"
+  },
+  "bindings": {
+    "listenerDelegate": {
+      "owner": "@class:mouseListener",
+      "kind": "field",
+      "member": "a",
+      "descriptor": "Lcom/live2d/ui/m;"
+    },
+    "listenerSession": {
+      "owner": "@class:mouseListener",
+      "kind": "field",
+      "member": "b",
+      "descriptor": "Lcom/live2d/ui/event/l;"
+    },
+    "delegateWidget": {
+      "owner": "@class:mouseDelegate",
+      "kind": "virtual",
+      "member": "a",
+      "descriptor": "()Lcom/live2d/ui/a;"
+    },
+    "matrixInvert": {
+      "owner": "@class:matrix44",
+      "kind": "virtual",
+      "member": "b",
+      "descriptor": "(Lcom/live2d/graphics3d/type/GMatrix44;)Lcom/live2d/graphics3d/type/GMatrix44;"
+    },
+    "matrixData": {
+      "owner": "@class:matrix44",
+      "kind": "virtual",
+      "member": "a",
+      "descriptor": "()[F"
+    },
+    "matrixMul": {
+      "owner": "@class:matrix44",
+      "kind": "virtual",
+      "member": "b",
+      "descriptor": "([F[F[FZ)V"
+    },
+    "componentsList": {
+      "owner": "@class:components",
+      "kind": "virtual",
+      "member": "a",
+      "descriptor": "()Ljava/util/List;"
+    },
+    "matrixProduct": {
+      "owner": "@class:matrixProductHelper",
+      "kind": "staticCall",
+      "member": "a",
+      "descriptor": "(Lcom/live2d/graphics3d/type/GMatrix44;Lcom/live2d/graphics3d/type/GMatrix44;)Lcom/live2d/graphics3d/type/GMatrix44;"
+    },
+    "warpInterpolate": {
+      "owner": "@class:warpHelper",
+      "kind": "staticCall",
+      "member": "a",
+      "descriptor": "([FIILcom/live2d/graphics3d/type/GVector2;ILjava/lang/Object;)Lcom/live2d/graphics3d/type/GVector2;"
+    },
+    "warpInterpolateLegacy": {
+      "owner": "@class:warpHelper",
+      "kind": "staticCall",
+      "member": "a",
+      "descriptor": "([FIILcom/live2d/graphics3d/type/GVector2;)Lcom/live2d/graphics3d/type/GVector2;"
+    },
+    "warpRefReadIndex": {
+      "owner": "@class:warpPointRef",
+      "kind": "virtual",
+      "member": "a",
+      "descriptor": "()I"
+    },
+    "boundsContainsDefault": {
+      "owner": "@class:bounds",
+      "kind": "staticCall",
+      "member": "a",
+      "descriptor": "(Lcom/live2d/graphics3d/type/GBounds;Lcom/live2d/graphics3d/type/GVector2;FILjava/lang/Object;)Z"
+    },
+    "boundsContains": {
+      "owner": "@class:bounds",
+      "kind": "virtual",
+      "member": "a",
+      "descriptor": "(Lcom/live2d/graphics3d/type/GVector2;F)Z"
+    },
+    "mathTolerance": {
+      "owner": "@class:mathUtil",
+      "kind": "virtual",
+      "member": "f",
+      "descriptor": "()F"
+    },
+    "meshSetup": {
+      "owner": "@class:mesh2",
+      "kind": "virtual",
+      "member": "setup",
+      "descriptor": "(Lcom/live2d/graphics3d/a;)V"
+    },
+    "bufferName": {
+      "owner": "@class:bufferBase",
+      "kind": "virtual",
+      "member": "i",
+      "descriptor": "()Ljava/nio/IntBuffer;"
+    },
+    "bufferDirty": {
+      "owner": "@class:bufferBase",
+      "kind": "virtual",
+      "member": "k",
+      "descriptor": "()Z"
+    }
+  }
+}

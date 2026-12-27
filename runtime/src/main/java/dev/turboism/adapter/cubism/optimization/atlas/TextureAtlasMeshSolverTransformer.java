@@ -3,9 +3,8 @@ package dev.turboism.adapter.cubism.optimization.atlas;
 import static org.objectweb.asm.Opcodes.*;
 
 import dev.turboism.adapter.bytecode.AdapterBytecode;
+import dev.turboism.adapter.cubism.optimization.AtlasSolverBindings;
 import dev.turboism.adapter.cubism.optimization.ModuleClassFileTransformer;
-import dev.turboism.adapter.cubism.optimization.OptimizationAtlasHostNames;
-import dev.turboism.adapter.cubism.optimization.OptimizationCommonHostNames;
 import dev.turboism.mapping.verification.BytecodeContractTable;
 import java.security.ProtectionDomain;
 import org.objectweb.asm.ClassReader;
@@ -25,7 +24,7 @@ public final class TextureAtlasMeshSolverTransformer implements ModuleClassFileT
     private static final BytecodeContractTable.BytecodeContract CONTRACT = BytecodeContractTable.load(CONTRACT_ID);
 
     static final String MESH_PACKAGE = "com/live2d/graphics3d/editableMesh/";
-    static final String MESH_OPS = MESH_PACKAGE + OptimizationAtlasHostNames.MESH_OPS;
+    static final String MESH_OPS = AtlasSolverBindings.CLASS_MESH_OPS;
     static final String MESH = MESH_PACKAGE + "GEditableMesh2";
     static final String TRIANGULATION = MESH_PACKAGE + "triangulation/";
     static final String CAPTURE_MARKER = "turboismAtlasCaptureAvailable";
@@ -35,12 +34,14 @@ public final class TextureAtlasMeshSolverTransformer implements ModuleClassFileT
     private static final int APPLY_PARAMETER_COUNT = 4;
     private static final int PROGRESS_PARAMETER_INDEX = 3;
 
-    private static final String APPLY_METHOD = OptimizationCommonHostNames.APPLY_METHOD;
-    private static final String OUTLINES_METHOD = OptimizationAtlasHostNames.OUTLINES_METHOD;
+    private static final String APPLY_METHOD =
+            AtlasSolverBindings.applyMeshDefault().member();
+    private static final String OUTLINES_METHOD = AtlasSolverBindings.EXTRACT_OUTLINES.member();
     private static final String OUTLINES_DESC = "(L" + MESH + ";)Ljava/util/List;";
     private static final String CLEAR_AUTO_METHOD = "clearAutoTriangulation";
     private static final String ADD_EDGE_METHOD = "addEdgeIfNotExists$default";
-    private static final String PROGRESS_DONE_METHOD = OptimizationAtlasHostNames.PROGRESS_DONE_METHOD;
+    private static final String PROGRESS_DONE_METHOD =
+            AtlasSolverBindings.progressDoneDefault().member();
     private static final String FAST_OPS = Type.getInternalName(TextureAtlasMeshFastOps.class);
     private static final String EXTRACT_OUTLINES = "extractOutlines";
     private static final String EXTRACT_OUTLINES_DESC = "(Ljava/lang/Object;)Ljava/util/List;";

@@ -3,7 +3,7 @@ package dev.turboism.adapter.cubism.optimization.interpolation;
 import dev.turboism.adapter.bytecode.AdapterBytecode;
 import dev.turboism.adapter.cubism.optimization.DynamicLocalAllocator;
 import dev.turboism.adapter.cubism.optimization.HostClassWriters;
-import dev.turboism.adapter.cubism.optimization.OptimizationDeformHostNames;
+import dev.turboism.adapter.cubism.optimization.InterpolationBindings;
 import dev.turboism.mapping.verification.BytecodeContractTable;
 import org.objectweb.asm.*;
 
@@ -110,8 +110,9 @@ final class DerivedCacheSerializationPatch {
             @Override
             public void visitFieldInsn(int opcode, String owner, String name, String desc) {
                 if (opcode == Opcodes.GETSTATIC
-                        && owner.equals(OptimizationDeformHostNames.derivedCacheSerializationPatchHostClassDefault())
-                        && name.equals(OptimizationDeformHostNames.DERIVED_CACHE_SERIALIZATION_PATCH_METHOD_A)
+                        && owner.equals(InterpolationBindings.classXmlArchiveHelperDefault())
+                        && name.equals(InterpolationBindings.xmlArchiveSingletonDefault()
+                                .member())
                         && ++xmlCalls == 2) {
                     Label official = new Label();
                     super.visitVarInsn(Opcodes.ALOAD, xmlWriterSlot);

@@ -7,7 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import dev.turboism.adapter.cubism.optimization.OptimizationModelHostNames;
+import dev.turboism.adapter.cubism.optimization.ModelOpenBindings;
 import java.io.File;
 import java.io.InputStream;
 import java.lang.reflect.InvocationTargetException;
@@ -237,8 +237,8 @@ final class ParameterPaletteCoalescingTest {
     void docLoadControllerPatchBalancesLoadDepthAcrossAllExitPathsAndVerifies(@TempDir final Path tempDir)
             throws Exception {
         assertTrue(
-                OptimizationModelHostNames.docLoadDescValues().contains(DOC_LOAD_DESC),
-                "Synthetic descriptor must match OptimizationModelHostNames.docLoadDescValues()");
+                ModelOpenBindings.descDocLoadValues().contains(DOC_LOAD_DESC),
+                "Synthetic descriptor must match ModelOpenBindings.descDocLoadValues()");
 
         final byte[] raw = buildSyntheticDocLoadControllerClass();
         final byte[] patched = ParameterPaletteCoalescePatcher.tryPatch(
@@ -263,7 +263,7 @@ final class ParameterPaletteCoalescingTest {
                 loader.loadClass(ParameterPaletteCoalescePatcher.DOC_LOAD_CONTROLLER.replace('/', '.'));
         final Object controller = controllerClass.getDeclaredConstructor().newInstance();
         final Method loadMethod = controllerClass.getDeclaredMethod(
-                OptimizationModelHostNames.DOC_LOAD_NAME2,
+                ModelOpenBindings.docLoadEntryDefault().member(),
                 appCtrlClass,
                 File.class,
                 boolean.class,
@@ -347,7 +347,7 @@ final class ParameterPaletteCoalescingTest {
         init.visitEnd();
 
         final MethodVisitor mv = cw.visitMethod(
-                Opcodes.ACC_PUBLIC, OptimizationModelHostNames.DOC_LOAD_NAME2, DOC_LOAD_DESC, null, null);
+                Opcodes.ACC_PUBLIC, ModelOpenBindings.docLoadEntryDefault().member(), DOC_LOAD_DESC, null, null);
         mv.visitCode();
         final Label afterInternalAthrow = new Label();
         final Label tryStart = new Label();

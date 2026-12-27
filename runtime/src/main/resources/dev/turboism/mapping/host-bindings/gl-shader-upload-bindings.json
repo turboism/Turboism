@@ -1,0 +1,110 @@
+{
+  "format": "turboism.host-bindings/v1",
+  "schemaVersion": 1,
+  "supportedSince": "5.0.00",
+  "classes": {
+    "shaderHelper": {
+      "default": "com/live2d/graphics3d/shader/A",
+      "overrides": {
+        "5.0.00..5.1.03": "com/live2d/graphics3d/shader/w",
+        "5.2.00..5.2.03": "com/live2d/graphics3d/shader/y"
+      }
+    },
+    "glContextOwner": "com/live2d/graphics3d/a",
+    "renderScopeFrame": "com/live2d/cubism/view/gl/SGFramework/g",
+    "logUtil": "com/live2d/util/log/a",
+    "matrixOwner": "com/live2d/graphics3d/type/GMatrix44",
+    "bufferBaseOwner": "com/live2d/graphics3d/mesh/a/a",
+    "floatBufferOwner": "com/live2d/graphics3d/mesh/a/b",
+    "indexBufferOwner": "com/live2d/graphics3d/mesh/a/c"
+  },
+  "descriptors": {
+    "frameRender3d": "(Lcom/live2d/graphics3d/a;)V",
+    "drawPreDraw": "(Lcom/live2d/graphics3d/a;Lcom/live2d/graphics3d/material/GMaterial;Lcom/live2d/graphics3d/type/GMatrix44;)V",
+    "shaderLifecycleInit": "(Lcom/live2d/graphics3d/a;)V",
+    "textureLambdaInit": "(Lcom/live2d/graphics3d/shader/GShader;Lcom/live2d/graphics3d/a;Lcom/jogamp/opengl/GL3;)V",
+    "bindTexture": "(Lcom/live2d/graphics3d/a;Lcom/jogamp/opengl/GL3;Lcom/live2d/graphics3d/texture/GTexture;Ljava/lang/String;)V"
+  },
+  "bindings": {
+    "checkError": {
+      "owner": "@class:shaderHelper",
+      "kind": "virtual",
+      "member": "a",
+      "descriptor": "(Lcom/jogamp/opengl/GL;Ljava/lang/String;Z)I"
+    },
+    "shaderErrorDefault": {
+      "owner": "@class:shaderHelper",
+      "kind": "staticCall",
+      "member": "a",
+      "descriptor": "(Lcom/live2d/graphics3d/shader/A;Lcom/jogamp/opengl/GL;Ljava/lang/String;ZILjava/lang/Object;)I",
+      "overrides": {
+        "5.0.00..5.1.03": {
+          "descriptor": "(Lcom/live2d/graphics3d/shader/w;Lcom/jogamp/opengl/GL;Ljava/lang/String;ZILjava/lang/Object;)I"
+        },
+        "5.2.00..5.2.03": {
+          "descriptor": "(Lcom/live2d/graphics3d/shader/y;Lcom/jogamp/opengl/GL;Ljava/lang/String;ZILjava/lang/Object;)I"
+        }
+      }
+    },
+    "textureUploadPreparation": {
+      "owner": "@class:shaderHelper",
+      "kind": "virtual",
+      "member": "a",
+      "descriptor": "(Lcom/live2d/graphics3d/a;Lcom/live2d/graphics/CWritableImage;ILjava/lang/String;)Lkotlin/Pair;"
+    },
+    "glAccessor": {
+      "owner": "@class:glContextOwner",
+      "kind": "virtual",
+      "member": "a",
+      "descriptor": "()Lcom/jogamp/opengl/GL3;"
+    },
+    "matrixFloats": {
+      "owner": "@class:matrixOwner",
+      "kind": "virtual",
+      "member": "a",
+      "descriptor": "()[F"
+    },
+    "bufferDirty": {
+      "owner": "@class:bufferBaseOwner",
+      "kind": "virtual",
+      "member": "l",
+      "descriptor": "()V"
+    },
+    "floatBufferUpload": {
+      "owner": "@class:floatBufferOwner",
+      "kind": "virtual",
+      "member": "b",
+      "descriptor": "(Lcom/jogamp/opengl/GL2ES2;I)V"
+    },
+    "indexBufferUpload": {
+      "owner": "@class:indexBufferOwner",
+      "kind": "virtual",
+      "member": "b",
+      "descriptor": "(Lcom/jogamp/opengl/GL2ES2;I)V"
+    },
+    "floatBufferRefresh": {
+      "owner": "@class:floatBufferOwner",
+      "kind": "virtual",
+      "member": "a",
+      "descriptor": "([F)V"
+    },
+    "indexBufferRefresh": {
+      "owner": "@class:indexBufferOwner",
+      "kind": "virtual",
+      "member": "a",
+      "descriptor": "([I)V"
+    },
+    "logSingleton": {
+      "owner": "@class:logUtil",
+      "kind": "field",
+      "member": "a",
+      "descriptor": "Lcom/live2d/util/log/a;"
+    },
+    "logError": {
+      "owner": "@class:logUtil",
+      "kind": "staticCall",
+      "member": "b",
+      "descriptor": "(Lcom/live2d/util/log/a;Ljava/lang/Object;ZLjava/lang/String;ILjava/lang/Object;)V"
+    }
+  }
+}

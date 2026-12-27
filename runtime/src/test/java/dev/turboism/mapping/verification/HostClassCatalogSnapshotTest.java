@@ -36,7 +36,7 @@ class HostClassCatalogSnapshotTest {
      * cannot change one resolved class unnoticed.</p>
      */
     private static final String PRE_MIGRATION_SNAPSHOT_SHA256 =
-            "ef647129300bc535225d6be99a850bb038e0879d302d1ac8cfe7f1f31769a8d9";
+            "7c4f6515e2fb8ef10d79c8ec523aa76b6ddd66ba5215edca38fd4cf0d46c98dd";
 
     private static final Path TARGET_CLASSES_DIR =
             Path.of("src/main/resources/dev/turboism/adapter/cubism/target-classes");
@@ -52,12 +52,10 @@ class HostClassCatalogSnapshotTest {
                     .toList();
         }
         assertEquals(
-                77,
+                69,
                 tableNames.size(),
-                "Expected 77 target-classes tables (59 prior + ow-hitarea + ow-motion + ow-userdata"
-                        + " + ow-model-settings + motion-import + ui-host-readiness + ow-preview-diagnostics"
-                        + " + animation-parameter-bookmark + deformer-color + mirror-sync + external-app-callback"
-                        + " + 7 from splitting optimization-host-names into 8 domain tables)");
+                "Expected 69 target-classes tables after migrating the 8 optimization-*-host-names tables"
+                        + " into functional-domain host-bindings tables");
         assertTrue(tableNames.contains("host-conflict-polygons"), "Expected host-conflict-polygons table");
         assertTrue(tableNames.contains("motionsync-presets-ow"), "Expected motionsync-presets-ow table");
         assertTrue(tableNames.contains("ow-hitarea"), "Expected ow-hitarea table");
@@ -71,23 +69,6 @@ class HostClassCatalogSnapshotTest {
         assertTrue(tableNames.contains("deformer-color"), "Expected deformer-color table");
         assertTrue(tableNames.contains("mirror-sync"), "Expected mirror-sync table");
         assertTrue(tableNames.contains("external-app-callback"), "Expected external-app-callback table");
-        assertTrue(
-                tableNames.contains("optimization-animation-host-names"),
-                "Expected optimization-animation-host-names table");
-        assertTrue(
-                tableNames.contains("optimization-atlas-host-names"), "Expected optimization-atlas-host-names table");
-        assertTrue(
-                tableNames.contains("optimization-common-host-names"), "Expected optimization-common-host-names table");
-        assertTrue(
-                tableNames.contains("optimization-deform-host-names"), "Expected optimization-deform-host-names table");
-        assertTrue(tableNames.contains("optimization-mesh-host-names"), "Expected optimization-mesh-host-names table");
-        assertTrue(
-                tableNames.contains("optimization-model-host-names"), "Expected optimization-model-host-names table");
-        assertTrue(
-                tableNames.contains("optimization-persistence-host-names"),
-                "Expected optimization-persistence-host-names table");
-        assertTrue(
-                tableNames.contains("optimization-render-host-names"), "Expected optimization-render-host-names table");
 
         final Map<String, Map<String, List<String>>> resolved = new TreeMap<>();
         for (final String name : tableNames) {

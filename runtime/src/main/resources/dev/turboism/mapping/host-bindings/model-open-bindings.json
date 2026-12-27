@@ -1,0 +1,292 @@
+{
+  "format": "turboism.host-bindings/v1",
+  "schemaVersion": 1,
+  "supportedSince": "5.0.00",
+  "classes": {
+    "modelingDocOpener": {
+      "default": "com/live2d/cubism/appCtrlImpl/ar",
+      "overrides": {
+        "5.0.00..5.0.02": "com/live2d/cubism/appCtrlImpl/ao",
+        "5.0.03..5.0.06": "com/live2d/cubism/appCtrlImpl/aq"
+      }
+    },
+    "floatArraySerializer": "com/live2d/serialize/impl/G",
+    "intArraySerializer": "com/live2d/serialize/impl/H",
+    "randomAccessFileImpl": "com/live2d/serialize/archiver/RandomAccess$c",
+    "randomAccessBase": "com/live2d/serialize/archiver/RandomAccess$e",
+    "archiveFormatEntry": "com/live2d/serialize/archiver/ArchiveFormat$b",
+    "archiveFormatHeader": "com/live2d/serialize/archiver/ArchiveFormat$c",
+    "graphicsReadLambda": "com/live2d/graphics/e",
+    "serializeReadLambda": "com/live2d/serialize/b",
+    "shaderHelper": {
+      "default": "com/live2d/graphics3d/shader/A",
+      "overrides": {
+        "5.0.00..5.1.03": "com/live2d/graphics3d/shader/w",
+        "5.2.00..5.2.03": "com/live2d/graphics3d/shader/y"
+      }
+    },
+    "graphicsEnv": "com/live2d/graphics3d/a",
+    "colorType": "com/live2d/graphics/n",
+    "eventDropHelper": "com/live2d/ui/event/a/a",
+    "gameMotionSet": "com/live2d/cubism/doc/gameData/motions/CGameMotionSet",
+    "stopwatchUtil": {
+      "default": "com/live2d/util/h",
+      "overrides": {
+        "5.0.00..5.1.03": "com/live2d/util/g"
+      }
+    },
+    "utImage": "jp/noids/graphics/UtImage",
+    "imageCacheEntry": "com/live2d/graphics/CImageResource$b",
+    "modelSourceCompanion": "com/live2d/cubism/doc/model/CModelSource$a",
+    "documentLoader": "com/live2d/cubism/doc/a/b/b",
+    "docLoadController": "com/live2d/cubism/appCtrlImpl/O",
+    "parameterController": {
+      "default": "com/live2d/cubism/view/palette/parameter/s",
+      "overrides": {
+        "5.0.00..5.0.02": "com/live2d/cubism/view/palette/parameter/k",
+        "5.0.03..5.1.03": "com/live2d/cubism/view/palette/parameter/m"
+      }
+    },
+    "simpleSerializerIface": "com/live2d/serialize/impl/SimpleSerializer$c",
+    "idClass": "com/live2d/core/id/Id",
+    "cancelException": "jp/noids/framework/e/a",
+    "editorApp": "com/live2d/cubism/CECubismEditorApp"
+  },
+  "descriptors": {
+    "modelingDocOpenTail": "Ljava/io/File;ZLcom/live2d/util/a/a;Z)Lcom/live2d/cubism/doc/modeling/CModelingDocument;",
+    "flaggedTextureUpload": "(Lcom/live2d/graphics3d/a;Lcom/live2d/graphics/CWritableImage;ZZLjava/lang/String;)I",
+    "mipmapTextureUpload": "(Lcom/live2d/graphics3d/a;Lcom/live2d/graphics/CWritableImage;ILjava/lang/String;)Lkotlin/Pair;",
+    "colorTypeGetter": "()Lcom/live2d/graphics/n;",
+    "utImageGetBufferedImage": "(Ljava/io/InputStream;ILjp/noids/framework/e/c;)Ljava/awt/image/BufferedImage;",
+    "docLoad": {
+      "default": "(Lcom/live2d/cubism/CEAppCtrl;Ljava/io/File;ZLcom/live2d/util/a/a;Z)V",
+      "overrides": {
+        "5.0.00": "(Lcom/live2d/cubism/CEAppCtrl;Ljava/io/File;ZLcom/live2d/util/a/a;)V"
+      }
+    }
+  },
+  "bindings": {
+    "openModelingDoc": {
+      "owner": "@class:modelingDocOpener",
+      "kind": "staticCall",
+      "member": "a",
+      "descriptor": "(Lcom/live2d/cubism/CEAppCtrl;Ljava/lang/String;Lcom/live2d/cubism/doc/model/CModelSource;Ljava/io/File;ZLcom/live2d/util/a/a;Z)Lcom/live2d/cubism/doc/modeling/CModelingDocument;"
+    },
+    "decodeFloatList": {
+      "owner": "@class:floatArraySerializer",
+      "kind": "virtual",
+      "member": "a",
+      "descriptor": "(ILjava/util/List;)Ljava/lang/Object;"
+    },
+    "decodeIntList": {
+      "owner": "@class:intArraySerializer",
+      "kind": "virtual",
+      "member": "a",
+      "descriptor": "(ILjava/util/List;)Ljava/lang/Object;"
+    },
+    "randomAccessFileField": {
+      "owner": "@class:randomAccessFileImpl",
+      "kind": "field",
+      "member": "a",
+      "descriptor": "Ljava/io/File;"
+    },
+    "randomAccessRafField": {
+      "owner": "@class:randomAccessFileImpl",
+      "kind": "field",
+      "member": "b",
+      "descriptor": "Ljava/io/RandomAccessFile;"
+    },
+    "randomAccessGetRaf": {
+      "owner": "@class:randomAccessFileImpl",
+      "kind": "virtual",
+      "member": "b",
+      "descriptor": "()Ljava/io/RandomAccessFile;"
+    },
+    "randomAccessClose": {
+      "owner": "@class:randomAccessFileImpl",
+      "kind": "virtual",
+      "member": "a",
+      "descriptor": "()V"
+    },
+    "randomAccessSeek": {
+      "owner": "@class:randomAccessFileImpl",
+      "kind": "virtual",
+      "member": "a",
+      "descriptor": "(J)V"
+    },
+    "randomAccessSkip": {
+      "owner": "@class:randomAccessFileImpl",
+      "kind": "virtual",
+      "member": "a",
+      "descriptor": "(I)V"
+    },
+    "randomAccessReadByte": {
+      "owner": "@class:randomAccessFileImpl",
+      "kind": "virtual",
+      "member": "b",
+      "descriptor": "(I)B"
+    },
+    "randomAccessReadShort": {
+      "owner": "@class:randomAccessFileImpl",
+      "kind": "virtual",
+      "member": "c",
+      "descriptor": "(I)S"
+    },
+    "randomAccessReadInt": {
+      "owner": "@class:randomAccessFileImpl",
+      "kind": "virtual",
+      "member": "d",
+      "descriptor": "(I)I"
+    },
+    "randomAccessReadLong": {
+      "owner": "@class:randomAccessFileImpl",
+      "kind": "virtual",
+      "member": "e",
+      "descriptor": "(I)J"
+    },
+    "randomAccessReadBytes": {
+      "owner": "@class:randomAccessFileImpl",
+      "kind": "virtual",
+      "member": "a",
+      "descriptor": "(I[BI)[B"
+    },
+    "archiveEntryOffset": {
+      "owner": "@class:archiveFormatEntry",
+      "kind": "virtual",
+      "member": "c",
+      "descriptor": "()J"
+    },
+    "archiveEntrySize": {
+      "owner": "@class:archiveFormatEntry",
+      "kind": "virtual",
+      "member": "d",
+      "descriptor": "()I"
+    },
+    "archiveEntryCompressOption": {
+      "owner": "@class:archiveFormatEntry",
+      "kind": "virtual",
+      "member": "f",
+      "descriptor": "()Lcom/live2d/serialize/CompressOption;"
+    },
+    "archiveHeaderXorKey": {
+      "owner": "@class:archiveFormatHeader",
+      "kind": "virtual",
+      "member": "e",
+      "descriptor": "()I"
+    },
+    "graphicsReadLambdaInvoke": {
+      "owner": "@class:graphicsReadLambda",
+      "kind": "virtual",
+      "member": "a",
+      "descriptor": "(Ljava/io/InputStream;)V"
+    },
+    "shaderCheckError": {
+      "owner": "@class:shaderHelper",
+      "kind": "virtual",
+      "member": "a",
+      "descriptor": "(Lcom/jogamp/opengl/GL;Ljava/lang/String;Z)I"
+    },
+    "shaderUploadFlagged": {
+      "owner": "@class:shaderHelper",
+      "kind": "virtual",
+      "member": "a",
+      "descriptor": "(Lcom/live2d/graphics3d/a;Lcom/live2d/graphics/CWritableImage;ZZLjava/lang/String;)I"
+    },
+    "shaderUploadMipmap": {
+      "owner": "@class:shaderHelper",
+      "kind": "virtual",
+      "member": "a",
+      "descriptor": "(Lcom/live2d/graphics3d/a;Lcom/live2d/graphics/CWritableImage;ILjava/lang/String;)Lkotlin/Pair;"
+    },
+    "graphicsEnvGetGl3": {
+      "owner": "@class:graphicsEnv",
+      "kind": "virtual",
+      "member": "a",
+      "descriptor": "()Lcom/jogamp/opengl/GL3;"
+    },
+    "colorTypeCode": {
+      "owner": "@class:colorType",
+      "kind": "virtual",
+      "member": "a",
+      "descriptor": "()I"
+    },
+    "motionSetup": {
+      "owner": "@class:gameMotionSet",
+      "kind": "virtual",
+      "member": "a",
+      "descriptor": "(Lcom/live2d/cubism/doc/model/CModelSource;)V"
+    },
+    "stopwatchStart": {
+      "owner": "@class:stopwatchUtil",
+      "kind": "virtual",
+      "member": "a",
+      "descriptor": "(Ljava/lang/String;)V"
+    },
+    "stopwatchEnd": {
+      "owner": "@class:stopwatchUtil",
+      "kind": "virtual",
+      "member": "b",
+      "descriptor": "(Ljava/lang/String;)V"
+    },
+    "stopwatchThresholdEnd": {
+      "owner": "@class:stopwatchUtil",
+      "kind": "virtual",
+      "member": "a",
+      "descriptor": "(Ljava/lang/String;JJ)V"
+    },
+    "imageCacheEntryRef": {
+      "owner": "@class:imageCacheEntry",
+      "kind": "virtual",
+      "member": "a",
+      "descriptor": "()Ljava/lang/ref/SoftReference;"
+    },
+    "modelSourceCompanionLoad": {
+      "owner": "@class:modelSourceCompanion",
+      "kind": "virtual",
+      "member": "a",
+      "descriptor": "(Ljava/io/File;Z)Lcom/live2d/cubism/doc/model/CModelSource;"
+    },
+    "documentLoaderLoad": {
+      "owner": "@class:documentLoader",
+      "kind": "virtual",
+      "member": "b",
+      "descriptor": "(Ljava/io/File;)V"
+    },
+    "docLoadEntry": {
+      "owner": "@class:docLoadController",
+      "kind": "virtual",
+      "member": "a",
+      "descriptor": "(Lcom/live2d/cubism/CEAppCtrl;Ljava/io/File;ZLcom/live2d/util/a/a;Z)V",
+      "overrides": {
+        "5.0.00": {
+          "descriptor": "(Lcom/live2d/cubism/CEAppCtrl;Ljava/io/File;ZLcom/live2d/util/a/a;)V"
+        }
+      }
+    },
+    "controllerUpdate": {
+      "owner": "@class:parameterController",
+      "kind": "virtual",
+      "member": "a",
+      "descriptor": "(Z)V"
+    },
+    "controllerDeferAe": {
+      "owner": "@class:parameterController",
+      "kind": "virtual",
+      "member": "ae",
+      "descriptor": "()V",
+      "supportedSince": "5.3.00"
+    },
+    "controllerDeferC": {
+      "owner": "@class:parameterController",
+      "kind": "virtual",
+      "member": "c",
+      "descriptor": "(Lcom/live2d/cubism/doc/model/param/CParameterSource;F)V"
+    },
+    "startupEntry": {
+      "owner": "@class:editorApp",
+      "kind": "staticCall",
+      "member": "a",
+      "descriptor": "([Ljava/lang/String;)V"
+    }
+  }
+}

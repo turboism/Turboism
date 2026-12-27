@@ -1,6 +1,6 @@
 package dev.turboism.adapter.cubism.optimization.animation;
 
-import dev.turboism.adapter.cubism.optimization.OptimizationAnimationHostNames;
+import dev.turboism.adapter.cubism.optimization.AnimationTimelineBindings;
 import dev.turboism.adapter.cubism.optimization.OptimizationProperties;
 import dev.turboism.adapter.cubism.optimization.TargetClassTable;
 import dev.turboism.mapping.verification.HostArtifactDigest;
@@ -38,7 +38,7 @@ public record AnimationAccelerationTarget(
             "com/live2d/cubism/doc/animation/movie/track/CMvTrack_Group_Instance";
 
     /** Internal name of the shared frame-time box {@code movie/core/a}. */
-    public static final String FRAME_TIME_OWNER = OptimizationAnimationHostNames.FRAME_TIME_OWNER;
+    public static final String FRAME_TIME_OWNER = AnimationTimelineBindings.CLASS_FRAME_TIME_OWNER;
 
     /** Internal name of {@code CMvMovieInfo}. */
     public static final String MOVIE_INFO_OWNER = "com/live2d/cubism/doc/animation/movie/core/CMvMovieInfo";
@@ -69,10 +69,10 @@ public record AnimationAccelerationTarget(
             "com/live2d/cubism/view/palette/timeline/insidePanel/graphEditor/GraphEditor";
 
     /** Internal name of {@code GraphEditor$e} handle descriptor value object. */
-    public static final String GRAPH_HANDLE_OWNER = OptimizationAnimationHostNames.GRAPH_HANDLE_OWNER;
+    public static final String GRAPH_HANDLE_OWNER = AnimationTimelineBindings.CLASS_GRAPH_HANDLE_OWNER;
 
     /** Internal name of {@code GraphEditor$m} curve-type switch map. */
-    public static final String GRAPH_SWITCH_MAP_OWNER = OptimizationAnimationHostNames.GRAPH_SWITCH_MAP_OWNER;
+    public static final String GRAPH_SWITCH_MAP_OWNER = AnimationTimelineBindings.CLASS_GRAPH_SWITCH_MAP_OWNER;
 
     /** Internal name of {@code CArrayList}. */
     public static final String ARRAY_LIST_OWNER = "com/live2d/type/CArrayList";
@@ -87,19 +87,19 @@ public record AnimationAccelerationTarget(
     public static final String CCOLOR_OWNER = "com/live2d/type/CColor";
 
     /** Internal name of legacy track evaluation context {@code E}. */
-    public static final String TRACK_CONTEXT_E_OWNER = OptimizationAnimationHostNames.TRACK_CONTEXT_E_OWNER;
+    public static final String TRACK_CONTEXT_E_OWNER = AnimationTimelineBindings.CLASS_TRACK_CONTEXT_E_OWNER;
 
     /** Internal name of current track evaluation context {@code F}. */
-    public static final String TRACK_CONTEXT_F_OWNER = OptimizationAnimationHostNames.trackContextFOwnerDefault();
+    public static final String TRACK_CONTEXT_F_OWNER = AnimationTimelineBindings.classTrackContextFOwnerDefault();
 
     /** Internal name of alternate track evaluation context {@code H}. */
-    public static final String TRACK_CONTEXT_H_OWNER = OptimizationAnimationHostNames.trackContextHOwnerDefault();
+    public static final String TRACK_CONTEXT_H_OWNER = AnimationTimelineBindings.classTrackContextHOwnerDefault();
 
     /** Internal name of legacy timeline palette utilities {@code s}. */
-    public static final String TIMELINE_UTILS_S_OWNER = OptimizationAnimationHostNames.TIMELINE_UTILS_S_OWNER;
+    public static final String TIMELINE_UTILS_S_OWNER = AnimationTimelineBindings.CLASS_TIMELINE_UTILS_S_OWNER;
 
     /** Internal name of current timeline palette utilities {@code v}. */
-    public static final String TIMELINE_UTILS_V_OWNER = OptimizationAnimationHostNames.TIMELINE_UTILS_V_OWNER;
+    public static final String TIMELINE_UTILS_V_OWNER = AnimationTimelineBindings.CLASS_TIMELINE_UTILS_V_OWNER;
 
     /** Rewritten owner count across all reviewed host builds. */
     public static final int EXPECTED_OWNERS = 5;
@@ -130,9 +130,9 @@ public record AnimationAccelerationTarget(
     private static final String METHOD_GET_DISPLAY_SUBFRAME = "getDisplayTimeSubFrameString";
     private static final String DESC_GET_DISPLAY_SUBFRAME = "(I)Ljava/lang/String;";
     private static final String METHOD_PAINT_EXE = "paint_exe";
-    private static final String DESC_PAINT_EXE = OptimizationAnimationHostNames.DESC_PAINT_EXE;
+    private static final String DESC_PAINT_EXE = AnimationTimelineBindings.DESC_PAINT_EXE;
     private static final String METHOD_DRAW_CURVE = "drawCurve";
-    private static final String DESC_DRAW_CURVE = OptimizationAnimationHostNames.DESC_DRAW_CURVE;
+    private static final String DESC_DRAW_CURVE = AnimationTimelineBindings.DESC_DRAW_CURVE;
 
     private static final Map<String, List<String>> TARGET_TABLE = TargetClassTable.load(TARGET_CLASSES_RESOURCE);
 

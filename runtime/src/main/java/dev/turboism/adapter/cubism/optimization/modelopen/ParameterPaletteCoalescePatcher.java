@@ -16,7 +16,7 @@ import static org.objectweb.asm.Opcodes.RETURN;
 
 import dev.turboism.adapter.bytecode.AdapterBytecode;
 import dev.turboism.adapter.cubism.optimization.HostClassWriters;
-import dev.turboism.adapter.cubism.optimization.OptimizationModelHostNames;
+import dev.turboism.adapter.cubism.optimization.ModelOpenBindings;
 import dev.turboism.mapping.verification.BytecodeContractTable;
 import java.util.Set;
 import org.objectweb.asm.ClassReader;
@@ -36,22 +36,21 @@ final class ParameterPaletteCoalescePatcher {
     private static final BytecodeContractTable.BytecodeContract CONTRACT = BytecodeContractTable.load(CONTRACT_ID);
 
     static final String UPDATE_MANAGER = "com/live2d/cubism/CEUpdateManager";
-    static final String DOC_LOAD_CONTROLLER = OptimizationModelHostNames.DOC_LOAD_CONTROLLER;
+    static final String DOC_LOAD_CONTROLLER = ModelOpenBindings.CLASS_DOC_LOAD_CONTROLLER;
     static final String PARAM_PALETTE_PREFIX = "com/live2d/cubism/view/palette/parameter/";
 
-    private static final Set<String> CONTROLLER_OWNERS = Set.of(
-            OptimizationModelHostNames.CONTROLLER_OWNERS1,
-            OptimizationModelHostNames.CONTROLLER_OWNERS2,
-            OptimizationModelHostNames.CONTROLLER_OWNERS3);
+    private static final Set<String> CONTROLLER_OWNERS = ModelOpenBindings.classParameterControllerValues();
 
     private static final String BRIDGE_OWNER =
             "dev/turboism/adapter/cubism/optimization/modelopen/ParameterPaletteCoalesceBridge";
     private static final String THROWABLE_INTERNAL = "java/lang/Throwable";
     private static final String UPDATE_PARAM_NAME = "updateParameter";
     private static final String UPDATE_PARAM_DESC = "(Z)V";
-    private static final String DOC_LOAD_NAME = OptimizationModelHostNames.DOC_LOAD_NAME2;
-    private static final Set<String> DOC_LOAD_DESCS = OptimizationModelHostNames.docLoadDescValues();
-    private static final String CONTROLLER_UPDATE_NAME = OptimizationModelHostNames.CONTROLLER_UPDATE_NAME;
+    private static final String DOC_LOAD_NAME =
+            ModelOpenBindings.docLoadEntryDefault().member();
+    private static final Set<String> DOC_LOAD_DESCS = ModelOpenBindings.descDocLoadValues();
+    private static final String CONTROLLER_UPDATE_NAME =
+            ModelOpenBindings.controllerUpdateDefault().member();
     private static final String CONTROLLER_UPDATE_DESC = "(Z)V";
 
     private ParameterPaletteCoalescePatcher() {}
@@ -312,7 +311,7 @@ final class ParameterPaletteCoalescePatcher {
 
     private static boolean isSafeControllerDeferMethod(final String methodName) {
         // Leave a(Z)V untouched for ParameterRowRepaintTransformer; synchronous row actions R/S/b stay immediate.
-        return OptimizationModelHostNames.IS_SAFE_CONTROLLER_DEFER_METHOD_AE.equals(methodName)
-                || OptimizationModelHostNames.IS_SAFE_CONTROLLER_DEFER_METHOD_C.equals(methodName);
+        return ModelOpenBindings.controllerDeferAeDefault().member().equals(methodName)
+                || ModelOpenBindings.controllerDeferCDefault().member().equals(methodName);
     }
 }

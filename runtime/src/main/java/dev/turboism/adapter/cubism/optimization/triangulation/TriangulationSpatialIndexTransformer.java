@@ -4,13 +4,14 @@ import static org.objectweb.asm.Opcodes.*;
 
 import dev.turboism.adapter.bytecode.AdapterBytecode;
 import dev.turboism.adapter.cubism.optimization.HostClassWriters;
-import dev.turboism.adapter.cubism.optimization.OptimizationCommonHostNames;
-import dev.turboism.adapter.cubism.optimization.OptimizationMeshHostNames;
 import dev.turboism.adapter.cubism.optimization.TargetedClassFileTransformer;
 import dev.turboism.adapter.cubism.optimization.TransformOutcome;
+import dev.turboism.adapter.cubism.optimization.TriangulationBindings;
 import dev.turboism.mapping.verification.BytecodeContractTable;
+import dev.turboism.mapping.verification.HostBindingTable;
 import java.security.ProtectionDomain;
 import java.util.Set;
+import java.util.stream.Collectors;
 import org.objectweb.asm.ClassReader;
 import org.objectweb.asm.ClassVisitor;
 import org.objectweb.asm.ClassWriter;
@@ -27,23 +28,20 @@ public final class TriangulationSpatialIndexTransformer implements TargetedClass
     private static final String CONTRACT_ID = "triangulation-optimization";
     private static final BytecodeContractTable.BytecodeContract CONTRACT = BytecodeContractTable.load(CONTRACT_ID);
     private static final String TRIANGULATION_PKG = "com/live2d/graphics3d/editableMesh/triangulation/";
-    public static final String TARGET_LIST_INTERNAL_NAME = TRIANGULATION_PKG + "TriangleList";
-    public static final String TARGET_EDGE_SET_INTERNAL_NAME =
-            TRIANGULATION_PKG + OptimizationMeshHostNames.TARGET_EDGE_SET_INTERNAL_NAME;
-    public static final String TARGET_SOLVER_INTERNAL_NAME =
-            TRIANGULATION_PKG + OptimizationMeshHostNames.TARGET_SOLVER_INTERNAL_NAME;
-    public static final String TARGET_BASE_SOLVER_INTERNAL_NAME =
-            TRIANGULATION_PKG + OptimizationMeshHostNames.TARGET_BASE_SOLVER_INTERNAL_NAME;
+    public static final String TARGET_LIST_INTERNAL_NAME = TriangulationBindings.CLASS_TRIANGLE_LIST;
+    public static final String TARGET_EDGE_SET_INTERNAL_NAME = TriangulationBindings.CLASS_EDGE_SET;
+    public static final String TARGET_SOLVER_INTERNAL_NAME = TriangulationBindings.CLASS_DELAUNAY_SOLVER;
+    public static final String TARGET_BASE_SOLVER_INTERNAL_NAME = TriangulationBindings.CLASS_SOLVER_BASE;
 
-    private static final String TRIANGLE = TRIANGULATION_PKG + OptimizationMeshHostNames.TRIANGLE2;
-    private static final String EDGE = TRIANGULATION_PKG + OptimizationMeshHostNames.EDGE3;
+    private static final String TRIANGLE = TriangulationBindings.CLASS_TRIANGLE;
+    private static final String EDGE = TriangulationBindings.CLASS_EDGE;
     private static final String POINT = TRIANGULATION_PKG + "TriPoint";
-    private static final String CONTOUR_INPUT = TRIANGULATION_PKG + OptimizationCommonHostNames.CONTOUR_INPUT;
+    private static final String CONTOUR_INPUT = TriangulationBindings.CLASS_CONTOUR_INPUT;
     private static final String GVECTOR2 = "com/live2d/graphics3d/type/GVector2";
     private static final String INTRINSICS = "kotlin/jvm/internal/Intrinsics";
-    private static final String LINKED_HASH_SET_FIELD = OptimizationCommonHostNames.LINKED_HASH_SET_FIELD;
+    private static final String LINKED_HASH_SET_FIELD = TriangulationBindings.TRIANGLE_LIST_BACKING_SET.member();
     private static final String LINKED_HASH_SET_DESC = "Ljava/util/LinkedHashSet;";
-    private static final String ARRAY_LIST_FIELD = OptimizationCommonHostNames.ARRAY_LIST_FIELD;
+    private static final String ARRAY_LIST_FIELD = TriangulationBindings.EDGE_SET_BACKING_LIST.member();
     private static final String ARRAY_LIST_DESC = "Ljava/util/ArrayList;";
     private static final String EDGE_SET_DESC = "L" + TARGET_EDGE_SET_INTERNAL_NAME + ";";
     private static final String TRI_DESC = "L" + TRIANGLE + ";";
@@ -72,8 +70,9 @@ public final class TriangulationSpatialIndexTransformer implements TargetedClass
     private static final String SOLVER_A_LEGACY_DESC =
             "(Ljava/util/List;" + POINT_DESC + LIST_DESC + EDGE_SET_DESC + ")V";
     private static final String SOLVER_A_RECENT_DESC = "(" + POINT_DESC + LIST_DESC + EDGE_SET_DESC + ")V";
-    private static final Set<String> EDGE_ITERATOR_METHODS = Set.of(
-            OptimizationCommonHostNames.EDGE_ITERATOR_METHODS_B, OptimizationCommonHostNames.EDGE_ITERATOR_METHODS_C);
+    private static final Set<String> EDGE_ITERATOR_METHODS = TriangulationBindings.edgeSetIteratorCandidates().stream()
+            .map(HostBindingTable.BindingSpec::member)
+            .collect(Collectors.toUnmodifiableSet());
     private static final int PROLOGUE_MAX_INDEX = 4;
 
     private static final Set<String> TARGET_INTERNAL_NAMES = Set.of(
@@ -157,7 +156,9 @@ public final class TriangulationSpatialIndexTransformer implements TargetedClass
                                 if (mv == null) {
                                     return null;
                                 }
-                                if (OptimizationCommonHostNames.BRIDGE_LINKED_HASH_SET_DESC_METHOD_A.equals(name)
+                                if (TriangulationBindings.TRIANGLE_LIST_ADD
+                                                .member()
+                                                .equals(name)
                                         && ("(" + TRI_DESC + ")Z").equals(desc)) {
                                     final int ptLocal = survey.addMaxLocals;
                                     return new MethodVisitor(ASM9, mv) {
@@ -178,20 +179,17 @@ public final class TriangulationSpatialIndexTransformer implements TargetedClass
                                                 emitCorner(
                                                         super.mv,
                                                         1,
-                                                        OptimizationCommonHostNames
-                                                                .BRIDGE_LINKED_HASH_SET_DESC_METHOD_A2,
+                                                        TriangulationBindings.TRIANGLE_CORNER_A.member(),
                                                         ptLocal);
                                                 emitCorner(
                                                         super.mv,
                                                         1,
-                                                        OptimizationCommonHostNames
-                                                                .BRIDGE_LINKED_HASH_SET_DESC_METHOD_B,
+                                                        TriangulationBindings.TRIANGLE_CORNER_B.member(),
                                                         ptLocal);
                                                 emitCorner(
                                                         super.mv,
                                                         1,
-                                                        OptimizationCommonHostNames
-                                                                .BRIDGE_LINKED_HASH_SET_DESC_METHOD_C,
+                                                        TriangulationBindings.TRIANGLE_CORNER_C.member(),
                                                         ptLocal);
                                                 super.visitMethodInsn(
                                                         INVOKESTATIC, BRIDGE, "onAdd", BRIDGE_ON_ADD_DESC, false);
@@ -201,7 +199,9 @@ public final class TriangulationSpatialIndexTransformer implements TargetedClass
                                         }
                                     };
                                 }
-                                if (OptimizationCommonHostNames.BRIDGE_LINKED_HASH_SET_DESC_METHOD_B2.equals(name)
+                                if (TriangulationBindings.TRIANGLE_LIST_REMOVE
+                                                .member()
+                                                .equals(name)
                                         && ("(" + TRI_DESC + ")Z").equals(desc)) {
                                     return new MethodVisitor(ASM9, mv) {
                                         @Override
@@ -226,7 +226,9 @@ public final class TriangulationSpatialIndexTransformer implements TargetedClass
                                         }
                                     };
                                 }
-                                if (OptimizationCommonHostNames.BRIDGE_LINKED_HASH_SET_DESC_METHOD_C2.equals(name)
+                                if (TriangulationBindings.TRIANGLE_LIST_CLEAR
+                                                .member()
+                                                .equals(name)
                                         && "()V".equals(desc)) {
                                     return new MethodVisitor(ASM9, mv) {
                                         @Override
@@ -304,7 +306,9 @@ public final class TriangulationSpatialIndexTransformer implements TargetedClass
                                     final String desc,
                                     final String signature,
                                     final String[] exceptions) {
-                                if (OptimizationCommonHostNames.TRI_METHOD_A.equals(name)
+                                if (TriangulationBindings.TRIANGLE_LIST_ADD
+                                                .member()
+                                                .equals(name)
                                         && ("(" + TRI_DESC + ")Z").equals(desc)) {
                                     s.addFound = true;
                                     return new MethodVisitor(ASM9) {
@@ -321,7 +325,9 @@ public final class TriangulationSpatialIndexTransformer implements TargetedClass
                                         }
                                     };
                                 }
-                                if (OptimizationCommonHostNames.TRI_METHOD_B.equals(name)
+                                if (TriangulationBindings.TRIANGLE_LIST_REMOVE
+                                                .member()
+                                                .equals(name)
                                         && ("(" + TRI_DESC + ")Z").equals(desc)) {
                                     s.removeFound = true;
                                     return new MethodVisitor(ASM9) {
@@ -333,7 +339,10 @@ public final class TriangulationSpatialIndexTransformer implements TargetedClass
                                         }
                                     };
                                 }
-                                if (OptimizationCommonHostNames.ASM9_METHOD_C.equals(name) && "()V".equals(desc)) {
+                                if (TriangulationBindings.TRIANGLE_LIST_CLEAR
+                                                .member()
+                                                .equals(name)
+                                        && "()V".equals(desc)) {
                                     s.clearFound = true;
                                     return new MethodVisitor(ASM9) {
                                         @Override
@@ -382,7 +391,7 @@ public final class TriangulationSpatialIndexTransformer implements TargetedClass
                                 if (mv == null) {
                                     return null;
                                 }
-                                if (OptimizationMeshHostNames.EDGE_ARRAY_LIST_DESC_METHOD_A.equals(name)
+                                if (TriangulationBindings.EDGE_SET_ADD.member().equals(name)
                                         && ("(" + EDGE_DESC + ")Z").equals(desc)) {
                                     final int paLocal = survey.addMaxLocals;
                                     final int pbLocal = survey.addMaxLocals + 1;
@@ -405,7 +414,7 @@ public final class TriangulationSpatialIndexTransformer implements TargetedClass
                                                 super.visitMethodInsn(
                                                         INVOKEVIRTUAL,
                                                         EDGE,
-                                                        OptimizationMeshHostNames.EDGE_ARRAY_LIST_DESC_METHOD_A2,
+                                                        TriangulationBindings.EDGE_START.member(),
                                                         "()" + POINT_DESC,
                                                         false);
                                                 super.visitVarInsn(ASTORE, paLocal);
@@ -413,7 +422,7 @@ public final class TriangulationSpatialIndexTransformer implements TargetedClass
                                                 super.visitMethodInsn(
                                                         INVOKEVIRTUAL,
                                                         EDGE,
-                                                        OptimizationMeshHostNames.EDGE_ARRAY_LIST_DESC_METHOD_B,
+                                                        TriangulationBindings.EDGE_END.member(),
                                                         "()" + POINT_DESC,
                                                         false);
                                                 super.visitVarInsn(ASTORE, pbLocal);
@@ -441,7 +450,9 @@ public final class TriangulationSpatialIndexTransformer implements TargetedClass
                                         }
                                     };
                                 }
-                                if (OptimizationCommonHostNames.BRIDGE_ARRAY_LIST_DESC_METHOD_B.equals(name)
+                                if (TriangulationBindings.edgeSetRemoveDefault()
+                                                .member()
+                                                .equals(name)
                                         && ("(" + EDGE_DESC + ")Z").equals(desc)) {
                                     return new MethodVisitor(ASM9, mv) {
                                         @Override
@@ -469,7 +480,9 @@ public final class TriangulationSpatialIndexTransformer implements TargetedClass
                                         }
                                     };
                                 }
-                                if (OptimizationCommonHostNames.EDGE_ARRAY_LIST_DESC_METHOD_A3.equals(name)
+                                if (TriangulationBindings.EDGE_SET_CONTAINS
+                                                .member()
+                                                .equals(name)
                                         && ("(" + EDGE_DESC + "Z)Z").equals(desc)) {
                                     return new OrdinalMethodVisitor(ASM9, mv) {
                                         @Override
@@ -487,7 +500,7 @@ public final class TriangulationSpatialIndexTransformer implements TargetedClass
                                                 mv.visitMethodInsn(
                                                         INVOKEVIRTUAL,
                                                         EDGE,
-                                                        OptimizationMeshHostNames.EDGE_ARRAY_LIST_DESC_METHOD_A4,
+                                                        TriangulationBindings.EDGE_START.member(),
                                                         "()" + POINT_DESC,
                                                         false);
                                                 mv.visitMethodInsn(INVOKEVIRTUAL, POINT, "getIndex", "()I", false);
@@ -495,7 +508,7 @@ public final class TriangulationSpatialIndexTransformer implements TargetedClass
                                                 mv.visitMethodInsn(
                                                         INVOKEVIRTUAL,
                                                         EDGE,
-                                                        OptimizationMeshHostNames.EDGE_ARRAY_LIST_DESC_METHOD_B2,
+                                                        TriangulationBindings.EDGE_END.member(),
                                                         "()" + POINT_DESC,
                                                         false);
                                                 mv.visitMethodInsn(INVOKEVIRTUAL, POINT, "getIndex", "()I", false);
@@ -560,7 +573,7 @@ public final class TriangulationSpatialIndexTransformer implements TargetedClass
                                     final String desc,
                                     final String signature,
                                     final String[] exceptions) {
-                                if (OptimizationCommonHostNames.EDGE_METHOD_A.equals(name)
+                                if (TriangulationBindings.EDGE_SET_ADD.member().equals(name)
                                         && ("(" + EDGE_DESC + ")Z").equals(desc)) {
                                     s.addFound = true;
                                     return new MethodVisitor(ASM9) {
@@ -577,7 +590,9 @@ public final class TriangulationSpatialIndexTransformer implements TargetedClass
                                         }
                                     };
                                 }
-                                if (OptimizationCommonHostNames.OWNER_MEMBER_A4.equals(name)
+                                if (TriangulationBindings.EDGE_SET_CONTAINS
+                                                .member()
+                                                .equals(name)
                                         && ("(" + EDGE_DESC + "Z)Z").equals(desc)) {
                                     s.containsFound = true;
                                     return new OrdinalScanner() {
@@ -639,15 +654,21 @@ public final class TriangulationSpatialIndexTransformer implements TargetedClass
                                 if (mv == null) {
                                     return null;
                                 }
-                                if (OptimizationCommonHostNames.SOLVER_A_RECENT_METHOD_A.equals(name)
+                                if (TriangulationBindings.solverPointLocateDefault()
+                                                .member()
+                                                .equals(name)
                                         && (SOLVER_A_RECENT_DESC.equals(desc) || SOLVER_A_LEGACY_DESC.equals(desc))) {
                                     return emitSolverPointLocate(mv, survey);
                                 }
-                                if (OptimizationCommonHostNames.TRIANGULATION_SPATIAL_INDEX_METHOD_C.equals(name)
+                                if (TriangulationBindings.SOLVER_CONSTRAINTS
+                                                .member()
+                                                .equals(name)
                                         && "()V".equals(desc)) {
                                     return emitSolverConstraints(mv, survey);
                                 }
-                                if (OptimizationCommonHostNames.TRIANGULATION_SPATIAL_INDEX_METHOD_D.equals(name)
+                                if (TriangulationBindings.SOLVER_COLLINEAR
+                                                .member()
+                                                .equals(name)
                                         && "()V".equals(desc)) {
                                     return emitSolverCollinear(mv, survey);
                                 }
@@ -810,7 +831,9 @@ public final class TriangulationSpatialIndexTransformer implements TargetedClass
                                     final String desc,
                                     final String signature,
                                     final String[] exceptions) {
-                                if (OptimizationCommonHostNames.SOLVER_A_RECENT_METHOD_A2.equals(name)
+                                if (TriangulationBindings.solverPointLocateDefault()
+                                                .member()
+                                                .equals(name)
                                         && (SOLVER_A_RECENT_DESC.equals(desc) || SOLVER_A_LEGACY_DESC.equals(desc))) {
                                     s.aFound = true;
                                     final boolean recent = SOLVER_A_RECENT_DESC.equals(desc);
@@ -818,12 +841,16 @@ public final class TriangulationSpatialIndexTransformer implements TargetedClass
                                     s.aTrisVar = recent ? 2 : 3;
                                     return surveyPointLocate(s);
                                 }
-                                if (OptimizationCommonHostNames.TRIANGULATION_SPATIAL_INDEX_METHOD_C2.equals(name)
+                                if (TriangulationBindings.SOLVER_CONSTRAINTS
+                                                .member()
+                                                .equals(name)
                                         && "()V".equals(desc)) {
                                     s.cFound = true;
                                     return surveyConstraints(s);
                                 }
-                                if (OptimizationCommonHostNames.TRIANGULATION_SPATIAL_INDEX_METHOD_D2.equals(name)
+                                if (TriangulationBindings.SOLVER_COLLINEAR
+                                                .member()
+                                                .equals(name)
                                         && "()V".equals(desc)) {
                                     s.dFound = true;
                                     return surveyCollinear(s);
@@ -930,13 +957,17 @@ public final class TriangulationSpatialIndexTransformer implements TargetedClass
                     sawCheckHasNext = true;
                 } else if (opcode == INVOKEVIRTUAL
                         && TRIANGLE.equals(owner)
-                        && OptimizationCommonHostNames.TRIANGLE_CONTAIN_METHOD_A.equals(name)
+                        && TriangulationBindings.TRIANGLE_CONTAINS_POINT
+                                .member()
+                                .equals(name)
                         && ("(L" + GVECTOR2 + ";)Z").equals(desc)) {
                     sawTriangleContainCall = true;
                 } else if (sawTriangleContainCall
                         && opcode == INVOKEVIRTUAL
                         && TRIANGLE.equals(owner)
-                        && OptimizationCommonHostNames.TRIANGLE_INDEX_METHOD_A.equals(name)
+                        && TriangulationBindings.TRIANGLE_HAS_VERTEX_INDEX
+                                .member()
+                                .equals(name)
                         && "(I)Z".equals(desc)) {
                     sawTriangleIndexCall = true;
                 }
@@ -1027,13 +1058,15 @@ public final class TriangulationSpatialIndexTransformer implements TargetedClass
                 nextOrd();
                 if (opcode == INVOKEVIRTUAL
                         && CONTOUR_INPUT.equals(owner)
-                        && OptimizationCommonHostNames.CONTOUR_INPUT_EDGE_SET_METHOD_B.equals(name)
+                        && TriangulationBindings.CONTOUR_INPUT_EDGE_SET.member().equals(name)
                         && ("()" + EDGE_SET_DESC).equals(desc)
                         && s.cKVar < 0) {
                     expectingKStore = true;
                 } else if (opcode == INVOKEVIRTUAL
                         && CONTOUR_INPUT.equals(owner)
-                        && OptimizationCommonHostNames.TRIANGULATION_SPATIAL_INDEX_METHOD_D3.equals(name)
+                        && TriangulationBindings.CONTOUR_INPUT_TRIANGLES
+                                .member()
+                                .equals(name)
                         && ("()" + LIST_DESC).equals(desc)
                         && s.cTrisVar < 0) {
                     expectingTrisStore = true;
@@ -1130,7 +1163,7 @@ public final class TriangulationSpatialIndexTransformer implements TargetedClass
                 nextOrd();
                 if (opcode == INVOKEVIRTUAL
                         && TARGET_LIST_INTERNAL_NAME.equals(owner)
-                        && OptimizationCommonHostNames.TARGET_LIST_EDGE_SET_METHOD_B.equals(name)
+                        && TriangulationBindings.TRIANGLE_LIST_EDGE_SET.member().equals(name)
                         && ("()" + EDGE_SET_DESC).equals(desc)
                         && s.dEdgesVar < 0) {
                     expectingEdgesStore = true;
@@ -1205,7 +1238,9 @@ public final class TriangulationSpatialIndexTransformer implements TargetedClass
                                     final String[] exceptions) {
                                 final MethodVisitor mv = super.visitMethod(access, name, desc, signature, exceptions);
                                 if (mv == null
-                                        || !OptimizationCommonHostNames.BASE_SOLVER_METHOD_B.equals(name)
+                                        || !TriangulationBindings.BASE_SOLVER_EXECUTE
+                                                .member()
+                                                .equals(name)
                                         || !"()V".equals(desc)) {
                                     return mv;
                                 }
@@ -1218,39 +1253,36 @@ public final class TriangulationSpatialIndexTransformer implements TargetedClass
                                             mv.visitFieldInsn(
                                                     GETFIELD,
                                                     TARGET_BASE_SOLVER_INTERNAL_NAME,
-                                                    OptimizationCommonHostNames
-                                                            .TARGET_BASE_SOLVER_INTERNAL_NAME_INPUT_DESC_FIELD_A,
+                                                    TriangulationBindings.BASE_SOLVER_INPUT.member(),
                                                     INPUT_DESC);
                                             mv.visitMethodInsn(
                                                     INVOKEVIRTUAL,
                                                     CONTOUR_INPUT,
-                                                    OptimizationCommonHostNames.CONTOUR_INPUT_METHOD_A,
+                                                    TriangulationBindings.CONTOUR_INPUT_POINTS.member(),
                                                     "()Ljava/util/List;",
                                                     false);
                                             mv.visitVarInsn(ALOAD, 0);
                                             mv.visitFieldInsn(
                                                     GETFIELD,
                                                     TARGET_BASE_SOLVER_INTERNAL_NAME,
-                                                    OptimizationCommonHostNames
-                                                            .TARGET_BASE_SOLVER_INTERNAL_NAME_INPUT_DESC_FIELD_A,
+                                                    TriangulationBindings.BASE_SOLVER_INPUT.member(),
                                                     INPUT_DESC);
                                             mv.visitMethodInsn(
                                                     INVOKEVIRTUAL,
                                                     CONTOUR_INPUT,
-                                                    OptimizationCommonHostNames.CONTOUR_INPUT_METHOD_C,
+                                                    TriangulationBindings.CONTOUR_INPUT_CONTOURS.member(),
                                                     "()Ljava/util/List;",
                                                     false);
                                             mv.visitVarInsn(ALOAD, 0);
                                             mv.visitFieldInsn(
                                                     GETFIELD,
                                                     TARGET_BASE_SOLVER_INTERNAL_NAME,
-                                                    OptimizationCommonHostNames
-                                                            .TARGET_BASE_SOLVER_INTERNAL_NAME_INPUT_DESC_FIELD_A,
+                                                    TriangulationBindings.BASE_SOLVER_INPUT.member(),
                                                     INPUT_DESC);
                                             mv.visitMethodInsn(
                                                     INVOKEVIRTUAL,
                                                     CONTOUR_INPUT,
-                                                    OptimizationCommonHostNames.CONTOUR_INPUT_LIST_DESC_METHOD_D,
+                                                    TriangulationBindings.CONTOUR_INPUT_TRIANGLES.member(),
                                                     "()" + LIST_DESC,
                                                     false);
                                             mv.visitMethodInsn(
@@ -1298,7 +1330,9 @@ public final class TriangulationSpatialIndexTransformer implements TargetedClass
                                     final String desc,
                                     final String signature,
                                     final Object value) {
-                                if (OptimizationCommonHostNames.BASE_SOLVER_INPUT_FIELD_A.equals(name)
+                                if (TriangulationBindings.BASE_SOLVER_INPUT
+                                                .member()
+                                                .equals(name)
                                         && INPUT_DESC.equals(desc)) {
                                     foundField[0] = true;
                                 }
@@ -1312,7 +1346,9 @@ public final class TriangulationSpatialIndexTransformer implements TargetedClass
                                     final String desc,
                                     final String signature,
                                     final String[] exceptions) {
-                                if (!OptimizationCommonHostNames.BASE_SOLVER_METHOD_B.equals(name)
+                                if (!TriangulationBindings.BASE_SOLVER_EXECUTE
+                                                .member()
+                                                .equals(name)
                                         || !"()V".equals(desc)) {
                                     return null;
                                 }
@@ -1349,7 +1385,8 @@ public final class TriangulationSpatialIndexTransformer implements TargetedClass
                                                 && result[0] < 0
                                                 && opcode == INVOKEVIRTUAL
                                                 && CONTOUR_INPUT.equals(mOwner)
-                                                && OptimizationCommonHostNames.TRIANGULATION_SPATIAL_INDEX_METHOD_D4
+                                                && TriangulationBindings.CONTOUR_INPUT_TRIANGLES
+                                                        .member()
                                                         .equals(mName)
                                                 && ("()" + LIST_DESC).equals(mDesc)) {
                                             result[0] = lastAload0;

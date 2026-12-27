@@ -1,6 +1,6 @@
 package dev.turboism.adapter.cubism.optimization.meshedit;
 
-import dev.turboism.adapter.cubism.optimization.OptimizationMeshHostNames;
+import dev.turboism.adapter.cubism.optimization.MeshEditBindings;
 import dev.turboism.mapping.verification.BytecodeContractTable;
 import org.objectweb.asm.ClassReader;
 import org.objectweb.asm.ClassVisitor;
@@ -24,13 +24,10 @@ final class SubdivisionUtilsPatcher {
 
     private static final String ACCELERATOR_INTERNAL =
             "dev/turboism/adapter/cubism/optimization/meshedit/SubdivisionUtilsAccelerator";
-    private static final String BUILD_METHOD_NAME = OptimizationMeshHostNames.BUILD_METHOD_NAME;
-    private static final String BUILD_METHOD_DESC = "(Lcom/live2d/cubism/doc/model/drawable/artMesh/CArtMeshSource;"
-            + "Lcom/live2d/cubism/doc/model/drawable/artMesh/CArtMesh;"
-            + "Lcom/live2d/cubism/doc/model/drawable/artMesh/CArtMeshForm;"
-            + OptimizationMeshHostNames.BUILD_METHOD_DESC;
-    private static final String INDEX_METHOD_NAME = OptimizationMeshHostNames.INDEX_METHOD_NAME;
-    private static final String INDEX_METHOD_DESC = "(III)I";
+    private static final String BUILD_METHOD_NAME = MeshEditBindings.SUBDIVISION_BUILD.member();
+    private static final String BUILD_METHOD_DESC = MeshEditBindings.SUBDIVISION_BUILD.descriptor();
+    private static final String INDEX_METHOD_NAME = MeshEditBindings.SUBDIVISION_INDEX.member();
+    private static final String INDEX_METHOD_DESC = MeshEditBindings.SUBDIVISION_INDEX.descriptor();
     private static final String BRIDGE_BUILD_NAME = "tryBuildSubdividedMesh";
     private static final String BRIDGE_BUILD_DESC =
             "(Ljava/lang/Object;Ljava/lang/Object;Ljava/lang/Object;Ljava/lang/Object;I)Z";

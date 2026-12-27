@@ -1,6 +1,6 @@
 package dev.turboism.adapter.cubism.optimization.meshedit;
 
-import dev.turboism.adapter.cubism.optimization.OptimizationMeshHostNames;
+import dev.turboism.adapter.cubism.optimization.MeshEditBindings;
 import dev.turboism.mapping.verification.BytecodeContractTable;
 import java.util.Set;
 import org.objectweb.asm.ClassReader;
@@ -23,17 +23,14 @@ final class MeshSubdividePatcher {
     private static final String CONTRACT_ID = "meshedit-optimization";
     private static final BytecodeContractTable.BytecodeContract CONTRACT = BytecodeContractTable.load(CONTRACT_ID);
 
-    private static final String ACTION_MESH_EDITOR_PREFIX = "com/live2d/cubism/view/context/action/action_meshEditor/";
-    static final Set<String> SUPPORTED_INTERNAL_NAMES = Set.of(
-            ACTION_MESH_EDITOR_PREFIX + OptimizationMeshHostNames.SUPPORTED_INTERNAL_NAMES_J,
-            ACTION_MESH_EDITOR_PREFIX + OptimizationMeshHostNames.SUPPORTED_INTERNAL_NAMES_K,
-            ACTION_MESH_EDITOR_PREFIX + OptimizationMeshHostNames.SUPPORTED_INTERNAL_NAMES_P,
-            ACTION_MESH_EDITOR_PREFIX + OptimizationMeshHostNames.SUPPORTED_INTERNAL_NAMES_R);
+    static final Set<String> SUPPORTED_INTERNAL_NAMES = MeshEditBindings.classSubdivideActionValues();
 
     private static final String ACCELERATOR_INTERNAL =
             "dev/turboism/adapter/cubism/optimization/meshedit/MeshSubdivideAccelerator";
-    private static final String TARGET_METHOD_NAME = OptimizationMeshHostNames.TARGET_METHOD_NAME2;
-    private static final String TARGET_METHOD_DESC = "(Lcom/live2d/graphics3d/editableMesh/GEditableMesh2;I)V";
+    private static final String TARGET_METHOD_NAME =
+            MeshEditBindings.subdivideActionRunDefault().member();
+    private static final String TARGET_METHOD_DESC =
+            MeshEditBindings.subdivideActionRunDefault().descriptor();
     private static final String BRIDGE_METHOD_NAME = "trySubdivide";
     private static final String BRIDGE_METHOD_DESC = "(Ljava/lang/Object;I)Z";
     private static final String EDITABLE_MESH_INTERNAL = "com/live2d/graphics3d/editableMesh/GEditableMesh2";
@@ -41,8 +38,8 @@ final class MeshSubdividePatcher {
             "com/live2d/cubism/doc/model/drawable/artMesh/subdivision/SubdivisionUtils";
     private static final String GET_GL_POSITIONS = "getGlPositions";
     private static final String INIT_BY_INDICES = "initByIndices";
-    private static final String SUBDIV_INDEX_METHOD = OptimizationMeshHostNames.SUBDIV_INDEX_METHOD;
-    private static final String SUBDIV_INDEX_DESC = "(III)I";
+    private static final String SUBDIV_INDEX_METHOD = MeshEditBindings.SUBDIVISION_INDEX.member();
+    private static final String SUBDIV_INDEX_DESC = MeshEditBindings.SUBDIVISION_INDEX.descriptor();
     private static final int MESH_ARG_SLOT = 1;
     private static final int DIVISIONS_ARG_SLOT = 2;
 

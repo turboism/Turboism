@@ -258,7 +258,7 @@ val generateHostTableBindings by
     tasks.registering(Exec::class) {
         group = "build"
         description =
-            "Validates all host mapping JSON tables against schema v2 and generates domain Optimization*HostNames.java bindings and HostTableVersions.java."
+            "Validates all host mapping and binding JSON tables and generates domain *Bindings.java classes and HostTableVersions.java."
         inputs.files(
             rootProject.file("scripts/generate_host_table_bindings.py"),
             rootProject.file("scripts/turboism_dev/class_pins.py"),
@@ -270,6 +270,11 @@ val generateHostTableBindings by
                 rootProject.file(
                     "runtime/src/main/resources/dev/turboism/adapter/cubism/target-classes"
                 )
+            ) {
+                include("*.json")
+            },
+            fileTree(
+                rootProject.file("runtime/src/main/resources/dev/turboism/mapping/host-bindings")
             ) {
                 include("*.json")
             },
@@ -529,9 +534,6 @@ val hostTableArtifactTest by
                 "runtime/src/main/resources/dev/turboism/adapter/cubism/editor-history-enums.json"
             ),
             rootProject.file("scripts/verification-sources/host-table-member-bindings.json"),
-            rootProject.file(
-                "scripts/verification-sources/host-table-descriptor-coverage-baseline.json"
-            ),
             rootProject.file(
                 "scripts/verification-sources/bytecode-contract-coverage-baseline.json"
             ),

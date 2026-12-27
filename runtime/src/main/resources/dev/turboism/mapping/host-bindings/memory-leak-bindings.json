@@ -1,0 +1,176 @@
+{
+  "format": "turboism.host-bindings/v1",
+  "schemaVersion": 1,
+  "supportedSince": "5.0.00",
+  "classes": {
+    "keyRegistryOwner": {
+      "default": "com/live2d/util/f/n",
+      "overrides": {
+        "5.0.00..5.0.02": "com/live2d/util/d/m",
+        "5.0.03..5.2.03": "com/live2d/util/e/m"
+      }
+    },
+    "renderingCacheOwner": {
+      "default": "com/live2d/graphics3d/rendering/b",
+      "overrides": {
+        "5.0.00..5.2.03": "com/live2d/graphics3d/rendering/a"
+      }
+    },
+    "partsPanelOwner": "com/live2d/cubism/view/palette/parts/b",
+    "partsInteractionOwner": "com/live2d/cubism/view/palette/parts/T",
+    "partsTraversalOwner": {
+      "default": "com/live2d/cubism/doc/model/parts/r",
+      "overrides": {
+        "5.0.00..5.1.03": "com/live2d/cubism/doc/model/parts/k",
+        "5.2.00..5.2.03": "com/live2d/cubism/doc/model/parts/i"
+      }
+    },
+    "uiEventHandlerOwner": "com/live2d/ui/m",
+    "deformerHandlerOwner": "com/live2d/cubism/view/palette/deformer/b",
+    "glBufferBaseOwner": "com/live2d/graphics3d/mesh/a/a",
+    "glBufferFloatOwner": "com/live2d/graphics3d/mesh/a/b",
+    "glBufferIntOwner": "com/live2d/graphics3d/mesh/a/c",
+    "glWrapperOwner": "com/live2d/graphics3d/view/glWrapper/a",
+    "glWrapperListenerOwner": "com/live2d/graphics3d/view/glWrapper/a$b",
+    "glJpanelWrapperListenerOwner": "com/live2d/graphics3d/view/glWrapper/GLJPanelWrapper$c",
+    "imageResourceCompanionOwner": "com/live2d/graphics/CImageResource$a",
+    "inspectorCtrlOwner": "com/live2d/cubism/view/palette/inspector/d",
+    "cImageCompanionOwner": "com/live2d/graphics/CImage$a",
+    "editableMeshSelectionInner": "com/live2d/cubism/view/context/drawImpl/EditableMeshSelectionEntity$a"
+  },
+  "descriptors": {
+    "textureGlContext": "(Lcom/live2d/graphics3d/a;)V"
+  },
+  "bindings": {
+    "keyRegistryMapField": {
+      "owner": "@class:keyRegistryOwner",
+      "kind": "field",
+      "member": "e",
+      "descriptor": "Ljava/util/HashMap;"
+    },
+    "renderingCacheLockField": {
+      "owner": "@class:renderingCacheOwner",
+      "kind": "field",
+      "member": "b",
+      "descriptor": "Ljava/lang/Object;"
+    },
+    "renderingCacheMapField": {
+      "owner": "@class:renderingCacheOwner",
+      "kind": "field",
+      "member": "c",
+      "descriptor": "Ljava/util/HashMap;"
+    },
+    "partsRebuild": {
+      "owner": "@class:partsPanelOwner",
+      "kind": "virtual",
+      "member": "a",
+      "descriptor": "(ZZ)V"
+    },
+    "partsUpdate": {
+      "owner": "@class:partsPanelOwner",
+      "kind": "virtual",
+      "member": "b",
+      "descriptor": "(ZZ)V"
+    },
+    "partsSetTree": {
+      "owner": "@class:partsPanelOwner",
+      "kind": "virtual",
+      "member": "a",
+      "descriptor": "(Lcom/live2d/ui/treeTable/CTreeTable;)V"
+    },
+    "treeTableField": {
+      "owner": "@class:partsPanelOwner",
+      "kind": "field",
+      "member": "b",
+      "descriptor": "Lcom/live2d/ui/treeTable/CTreeTable;"
+    },
+    "deformerUpdate": {
+      "owner": "@class:deformerHandlerOwner",
+      "kind": "virtual",
+      "member": "a",
+      "descriptor": "(Z)V"
+    },
+    "deformerFullSync": {
+      "owner": "@class:deformerHandlerOwner",
+      "kind": "virtual",
+      "member": "h",
+      "descriptor": "()V"
+    },
+    "deformerTreeSync": {
+      "owner": "@class:deformerHandlerOwner",
+      "kind": "virtual",
+      "member": "g",
+      "descriptor": "()V"
+    },
+    "glBufferIntBufferGetter": {
+      "owner": "@class:glBufferBaseOwner",
+      "kind": "virtual",
+      "member": "i",
+      "descriptor": "()Ljava/nio/IntBuffer;"
+    },
+    "glBufferFloatUpload": {
+      "owner": "@class:glBufferFloatOwner",
+      "kind": "virtual",
+      "member": "b",
+      "descriptor": "(Lcom/jogamp/opengl/GL2ES2;I)V"
+    },
+    "glBufferIntUpload": {
+      "owner": "@class:glBufferIntOwner",
+      "kind": "virtual",
+      "member": "b",
+      "descriptor": "(Lcom/jogamp/opengl/GL2ES2;I)V"
+    },
+    "glWrapperDestroy": {
+      "owner": "@class:glWrapperOwner",
+      "kind": "virtual",
+      "member": "c",
+      "descriptor": "()V"
+    },
+    "partsTraversal": {
+      "owner": "@class:partsTraversalOwner",
+      "kind": "virtual",
+      "member": "a",
+      "descriptor": "(Lcom/live2d/cubism/doc/model/CModel;Lcom/live2d/cubism/doc/model/parts/q;)V",
+      "overrides": {
+        "5.0.00..5.1.03": {
+          "descriptor": "(Lcom/live2d/cubism/doc/model/CModel;Lcom/live2d/cubism/doc/model/parts/j;)V"
+        },
+        "5.2.00..5.2.03": {
+          "descriptor": "(Lcom/live2d/cubism/doc/model/CModel;Lcom/live2d/cubism/doc/model/parts/h;)V"
+        }
+      }
+    },
+    "imageCleanup": {
+      "owner": "@class:imageResourceCompanionOwner",
+      "kind": "virtual",
+      "member": "f",
+      "descriptor": "()V"
+    },
+    "inspectorUpdate": {
+      "owner": "@class:inspectorCtrlOwner",
+      "kind": "virtual",
+      "member": "a",
+      "descriptor": "(Ljava/util/List;)V"
+    },
+    "sentinelImage": {
+      "owner": "@class:cImageCompanionOwner",
+      "kind": "virtual",
+      "member": "a",
+      "descriptor": "()Ljava/awt/image/BufferedImage;"
+    },
+    "partsInteractionFullSync": {
+      "owner": "@class:partsInteractionOwner",
+      "kind": "virtual",
+      "member": "f",
+      "descriptor": "()V",
+      "supportedSince": "5.3.00"
+    },
+    "partsInteractionLegacySync": {
+      "owner": "@class:partsInteractionOwner",
+      "kind": "virtual",
+      "member": "e",
+      "descriptor": "()V",
+      "supportedSince": "5.3.00"
+    }
+  }
+}

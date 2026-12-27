@@ -4,7 +4,7 @@ import static org.objectweb.asm.Opcodes.*;
 
 import dev.turboism.adapter.cubism.optimization.DownscaleFastOp;
 import dev.turboism.adapter.cubism.optimization.EdgeCleanFastOp;
-import dev.turboism.adapter.cubism.optimization.OptimizationPersistenceHostNames;
+import dev.turboism.adapter.cubism.optimization.ExportPersistenceBindings;
 import dev.turboism.adapter.cubism.optimization.SingleTargetPatchTracker;
 import dev.turboism.mapping.verification.BytecodeContractTable;
 import org.objectweb.asm.ClassReader;
@@ -18,23 +18,26 @@ import org.objectweb.asm.Type;
  */
 final class EdgeAndDownscalePatcher {
 
-    static final String EDGE_EXTEND_TARGET = OptimizationPersistenceHostNames.EDGE_EXTEND_TARGET;
-    static final String EDGE_CLEAN_TARGET = OptimizationPersistenceHostNames.EDGE_CLEAN_TARGET;
-    static final String EDGE_CLEAN_UTIL_C = OptimizationPersistenceHostNames.EDGE_CLEAN_UTIL_C;
-    static final String EDGE_CLEAN_UTIL_D = OptimizationPersistenceHostNames.EDGE_CLEAN_UTIL_D;
+    static final String EDGE_EXTEND_TARGET = ExportPersistenceBindings.CLASS_EDGE_EXTEND_TARGET;
+    static final String EDGE_CLEAN_TARGET = ExportPersistenceBindings.CLASS_EDGE_CLEAN_TARGET;
+    static final String EDGE_CLEAN_UTIL_C = ExportPersistenceBindings.CLASS_EDGE_CLEAN_UTIL_C;
+    static final String EDGE_CLEAN_UTIL_D = ExportPersistenceBindings.CLASS_EDGE_CLEAN_UTIL_D;
     static final String UTIL_PACKAGE_PREFIX = "com/live2d/util/";
 
-    private static final String EXTEND_PUBLIC_METHOD = OptimizationPersistenceHostNames.EXTEND_PUBLIC_METHOD;
+    private static final String EXTEND_PUBLIC_METHOD =
+            ExportPersistenceBindings.extendPublicDefault().member();
     private static final String EXTEND_PUBLIC_DESC =
             "(Ljava/awt/image/BufferedImage;ILkotlin/jvm/functions/Function2;)V";
-    private static final String EXTEND_IMPL_METHOD = OptimizationPersistenceHostNames.EXTEND_IMPL_METHOD;
+    private static final String EXTEND_IMPL_METHOD =
+            ExportPersistenceBindings.extendImplDefault().member();
     private static final String EXTEND_IMPL_DESC = "(Ljava/awt/image/BufferedImage;ILkotlin/jvm/functions/Function2;)V";
 
-    private static final String CLEAN_METHOD = OptimizationPersistenceHostNames.CLEAN_METHOD;
+    private static final String CLEAN_METHOD = ExportPersistenceBindings.EDGE_CLEAN.member();
     private static final String CLEAN_DESC = "(Ljava/awt/image/BufferedImage;IZ)Ljava/awt/image/BufferedImage;";
     private static final String UTIL_CLEAN_DESC = "(Ljava/awt/image/BufferedImage;)Ljava/awt/image/BufferedImage;";
 
-    private static final String DOWNSCALE_METHOD = OptimizationPersistenceHostNames.DOWNSCALE_METHOD;
+    private static final String DOWNSCALE_METHOD =
+            ExportPersistenceBindings.downscaleDefault().member();
     private static final String DOWNSCALE_DESC = "(I[III[IIII)V";
 
     private static final String EXTEND_HELPER = Type.getInternalName(EdgeExtendFastOp.class);
@@ -90,7 +93,7 @@ final class EdgeAndDownscalePatcher {
     static boolean isDownscaleCandidate(final String internalName) {
         return internalName != null
                 && internalName.length()
-                        == OptimizationPersistenceHostNames.isDownscaleCandidateHostClassDefault()
+                        == ExportPersistenceBindings.classDownscaleTargetDefault()
                                 .length()
                 && internalName.startsWith("com/live2d/util/")
                 && internalName.endsWith("/g");
@@ -385,7 +388,7 @@ final class EdgeAndDownscalePatcher {
                             mName,
                             mDesc,
                             EDGE_CLEAN_TARGET,
-                            OptimizationPersistenceHostNames.EDGE_AND_DOWNSCALE_METHOD_B,
+                            ExportPersistenceBindings.EDGE_CLEAN_SPIRAL.member(),
                             "(Ljava/awt/image/BufferedImage;IZ)Ljava/awt/image/BufferedImage;")) {
                         callsSpiralHelper = true;
                     }
@@ -426,7 +429,7 @@ final class EdgeAndDownscalePatcher {
                             owner,
                             mName,
                             mDesc,
-                            OptimizationPersistenceHostNames.EDGE_AND_DOWNSCALE_HOST_CLASS,
+                            ExportPersistenceBindings.CLASS_EDGE_CLEAN_ALT_TARGET,
                             CLEAN_METHOD,
                             CLEAN_DESC)) {
                         callsEdgeCleanDelegate = true;

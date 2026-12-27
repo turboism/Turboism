@@ -39,11 +39,7 @@ final class BaselineValueOverrideGuardTest {
      * Explicit, documented baseline-only lookups that intentionally target Cubism 5.0/5.1 baseline values.
      * Format: {@code "<repo-relative-path>|<table-or-host-symbols>#<key>"}.
      */
-    private static final Set<String> ALLOWLIST = Set.of(
-            "runtime/src/main/java/dev/turboism/adapter/cubism/optimization/deferred/DeferredGlErrorCheckTarget.java"
-                    + "|optimization-render-host-names#errorOwner",
-            "runtime/src/main/java/dev/turboism/adapter/cubism/optimization/triangulation/LazyTriangulationEdgePreparation.java"
-                    + "|optimization-mesh-host-names#math");
+    private static final Set<String> ALLOWLIST = Set.of();
 
     private static final Pattern STRING_CONST_PATTERN =
             Pattern.compile("\\bstatic\\s+final\\s+String\\s+([A-Za-z_][A-Za-z0-9_]*)\\s*=\\s*\"([^\"]*)\"\\s*;");

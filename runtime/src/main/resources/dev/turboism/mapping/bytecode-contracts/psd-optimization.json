@@ -7,7 +7,7 @@
   "methods": {
     "step001PreAnalyze": {
       "owner": "com/live2d/cubism/process/psd/algorithm/Step001_PreAnalyze",
-      "method": "@targetTable:optimization-atlas-host-names#convolveMethod",
+      "method": "@hostBinding:psd-import-bindings#binding:step001Run.member",
       "descriptor": "(Lcom/live2d/cubism/process/psd/algorithm/Step001_PreAnalyze$a;Lcom/live2d/cubism/process/psd/algorithm/d;)Lcom/live2d/cubism/process/psd/algorithm/Step001_PreAnalyze$Result;",
       "scratchSlots": {
         "budget": 0,
@@ -36,8 +36,8 @@
       } ]
     },
     "edgeFilterConvolve": {
-      "owner": "@targetTable:optimization-atlas-host-names#edgeFilter",
-      "method": "@targetTable:optimization-atlas-host-names#convolveMethod",
+      "owner": "@hostBinding:psd-import-bindings#class:edgeFilter",
+      "method": "@hostBinding:psd-import-bindings#binding:edgeFilterConvolve.member",
       "descriptor": "(Lcom/live2d/graphics/CWritableImage;Lcom/live2d/graphics/CWritableImage;)Lcom/live2d/graphics/CWritableImage;",
       "scratchSlots": {
         "budget": 0,
@@ -46,7 +46,7 @@
     },
     "step003EdgeBlur": {
       "owner": "com/live2d/cubism/process/psd/algorithm/Step003_EdgeBlur_A",
-      "method": "@targetTable:optimization-atlas-host-names#convolveMethod",
+      "method": "@hostBinding:psd-import-bindings#binding:step003Convolve.member",
       "descriptor": "(Lcom/live2d/graphics/CWritableImage;Lcom/live2d/graphics/CWritableImage;)Lcom/live2d/graphics/CWritableImage;",
       "scratchSlots": {
         "budget": 0,
@@ -54,26 +54,21 @@
       }
     },
     "layerInfoReader": {
-      "owner": "@targetTable:optimization-atlas-host-names#layerInfoReader",
-      "method": "@targetTable:optimization-atlas-host-names#kAMethod",
-      "descriptor": "@targetTable:optimization-atlas-host-names#kADesc",
+      "owner": "@hostBinding:psd-import-bindings#class:layerInfoReader",
+      "method": "@hostBinding:psd-import-bindings#binding:readLayerInfo.member",
+      "descriptor": "@hostBinding:psd-import-bindings#binding:readLayerInfo.descriptor",
       "scratchSlots": {
         "budget": 0,
         "safetyMargin": 0
       }
     },
     "layerAssemble": {
-      "owner": "@targetTable:optimization-atlas-host-names#layerLegacy",
-      "method": "@targetTable:optimization-atlas-host-names#layerAssembleMethod",
+      "owner": "@hostBinding:psd-import-bindings#class:psdLayer",
+      "method": "@hostBinding:psd-import-bindings#binding:layerAssembleFlag.member",
       "descriptor": "(Z)V",
       "scratchSlots": {
         "budget": 0,
         "safetyMargin": 0
-      },
-      "overrides": {
-        "5.3.00..5.3.05": {
-          "owner": "@targetTable:optimization-atlas-host-names#layerModern"
-        }
       }
     },
     "layeredImageCtor": {
@@ -95,7 +90,7 @@
       }
     },
     "layerEncodeCtor": {
-      "owner": "@targetTable:optimization-atlas-host-names#targetInternalName3",
+      "owner": "@hostBinding:psd-import-bindings#class:psdLayerEncoder",
       "method": "<init>",
       "descriptor": "(Ljava/awt/image/BufferedImage;I)V",
       "scratchSlots": {
@@ -104,17 +99,17 @@
       }
     },
     "layerEncodeWrite": {
-      "owner": "@targetTable:optimization-atlas-host-names#targetInternalName3",
-      "method": "@targetTable:optimization-common-host-names#writeMethodName",
-      "descriptor": "@targetTable:optimization-atlas-host-names#writeMethodDesc",
+      "owner": "@hostBinding:psd-import-bindings#class:psdLayerEncoder",
+      "method": "@hostBinding:psd-import-bindings#binding:writeLayerChannel.member",
+      "descriptor": "@hostBinding:psd-import-bindings#binding:writeLayerChannel.descriptor",
       "scratchSlots": {
         "budget": 0,
         "safetyMargin": 0
       }
     },
     "layerEncodeSerialize": {
-      "owner": "@targetTable:optimization-atlas-host-names#targetInternalName3",
-      "method": "@targetTable:optimization-atlas-host-names#serializeMethodName",
+      "owner": "@hostBinding:psd-import-bindings#class:psdLayerEncoder",
+      "method": "@hostBinding:psd-import-bindings#binding:serializeLayer.member",
       "descriptor": "()[B",
       "scratchSlots": {
         "budget": 0,
@@ -122,27 +117,27 @@
       }
     },
     "rleChannelDecode": {
-      "owner": "@targetTable:optimization-atlas-host-names#targetInternalName4",
-      "method": "@targetTable:optimization-common-host-names#decodeMethodName",
-      "descriptor": "@targetTable:optimization-atlas-host-names#channelDecodeDesc",
+      "owner": "@hostBinding:psd-import-bindings#class:psdRleCodec",
+      "method": "@hostBinding:psd-import-bindings#binding:decodeChannel.member",
+      "descriptor": "@hostBinding:psd-import-bindings#binding:decodeChannel.descriptor",
       "scratchSlots": {
         "budget": 0,
         "safetyMargin": 0
       }
     },
     "rleMergedDecode": {
-      "owner": "@targetTable:optimization-atlas-host-names#targetInternalName4",
-      "method": "@targetTable:optimization-common-host-names#decodeMethodName",
-      "descriptor": "@targetTable:optimization-atlas-host-names#mergedDecodeDesc",
+      "owner": "@hostBinding:psd-import-bindings#class:psdRleCodec",
+      "method": "@hostBinding:psd-import-bindings#binding:decodeMerged.member",
+      "descriptor": "@hostBinding:psd-import-bindings#binding:decodeMerged.descriptor",
       "scratchSlots": {
         "budget": 0,
         "safetyMargin": 0
       }
     },
     "rleChannelEncode": {
-      "owner": "@targetTable:optimization-atlas-host-names#targetInternalName4",
-      "method": "@targetTable:optimization-atlas-host-names#encodeMethodName",
-      "descriptor": "@targetTable:optimization-atlas-host-names#channelEncodeDesc",
+      "owner": "@hostBinding:psd-import-bindings#class:psdRleCodec",
+      "method": "@hostBinding:psd-import-bindings#binding:encodeChannel.member",
+      "descriptor": "@hostBinding:psd-import-bindings#binding:encodeChannel.descriptor",
       "scratchSlots": {
         "budget": 0,
         "safetyMargin": 0

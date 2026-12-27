@@ -44,14 +44,9 @@ final class HostTableSidecarBindingsOfflineTest {
         final Path targetClassesDir = resourcesRoot.resolve("adapter/cubism/target-classes");
         final Path memberBindingsPath =
                 projectRoot.resolve("scripts/verification-sources/host-table-member-bindings.json");
-        final Path descriptorBaselinePath =
-                projectRoot.resolve("scripts/verification-sources/host-table-descriptor-coverage-baseline.json");
         assertTrue(Files.isRegularFile(catalogPath), "Missing catalog: " + catalogPath);
         assertTrue(Files.isRegularFile(hostSymbolsPath), "Missing host symbols: " + hostSymbolsPath);
         assertTrue(Files.isRegularFile(memberBindingsPath), "Missing member bindings sidecar: " + memberBindingsPath);
-        assertTrue(
-                Files.isRegularFile(descriptorBaselinePath),
-                "Missing descriptor coverage baseline: " + descriptorBaselinePath);
 
         final List<Path> targetClassTables;
         try (Stream<Path> stream = Files.list(targetClassesDir)) {
@@ -64,12 +59,11 @@ final class HostTableSidecarBindingsOfflineTest {
         final HostTableJarVerifier.VerificationResult result = HostTableJarVerifier.verifySidecarBindingsOffline(
                 reviewedVersions, catalogPath, hostSymbolsPath, targetClassTables, memberBindingsPath);
         assertTrue(result.isSuccess(), result.formatFailureSummary());
+        assertTrue(
+                result.missingDescriptorMembers().isEmpty(),
+                "Expected zero descriptor-less member bindings: " + result.missingDescriptorMembers());
         assertEquals(reviewedVersions.size(), result.versionsChecked());
         assertEquals(targetClassTables.size() + 1, result.tablesChecked());
-
-        final HostTableJarVerifier.DescriptorBaselineCheckResult baselineResult =
-                HostTableJarVerifier.verifyDescriptorBaseline(result, descriptorBaselinePath);
-        assertTrue(baselineResult.isSuccess(), baselineResult.formatFailureSummary());
 
         final Path hostBindingsDir = resourcesRoot.resolve("mapping/host-bindings");
         assertTrue(Files.isDirectory(hostBindingsDir), "Missing host-bindings directory: " + hostBindingsDir);

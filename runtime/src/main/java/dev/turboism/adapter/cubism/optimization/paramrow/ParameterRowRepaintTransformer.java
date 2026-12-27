@@ -3,7 +3,7 @@ package dev.turboism.adapter.cubism.optimization.paramrow;
 import dev.turboism.adapter.bytecode.AdapterBytecode;
 import dev.turboism.adapter.cubism.optimization.HostClassWriters;
 import dev.turboism.adapter.cubism.optimization.HostCodeSource;
-import dev.turboism.adapter.cubism.optimization.OptimizationModelHostNames;
+import dev.turboism.adapter.cubism.optimization.ModelingUiBindings;
 import dev.turboism.adapter.cubism.optimization.ReviewedMethodShape;
 import dev.turboism.adapter.cubism.optimization.SlotBridgeEmitter;
 import java.lang.instrument.ClassFileTransformer;
@@ -43,7 +43,8 @@ public final class ParameterRowRepaintTransformer implements ClassFileTransforme
     private static final String ACCEPT_METHOD = "accept";
     private static final String ACCEPT_DESCRIPTOR = "(Ljava/lang/Object;)V";
     private static final String OBJECT_OWNER = "java/lang/Object";
-    private static final String LOGGER_METHOD_NAME = OptimizationModelHostNames.LOGGER_METHOD_NAME;
+    private static final String LOGGER_METHOD_NAME =
+            ModelingUiBindings.stopwatchLogDefault().member();
     private static final String LOGGER_METHOD_DESCRIPTOR = "(Ljava/lang/String;)V";
     private static final String METHOD_HANDLE_OWNER = "java/lang/invoke/MethodHandle";
     private static final String INVOKE_EXACT_METHOD = "invokeExact";
@@ -60,11 +61,11 @@ public final class ParameterRowRepaintTransformer implements ClassFileTransforme
             "remove(Ljava/lang/Iterable;)V",
             "clear()V",
             "replaceParameter(Lcom/live2d/type/CParameterGuid;Lcom/live2d/type/CParameterGuid;)V",
-            OptimizationModelHostNames.MORPH_SET_MUTATORS);
+            "reinit" + ModelingUiBindings.DESC_KEYFORM_REINIT);
 
     private static final Set<String> MORPH_TARGET_LEGACY_MUTATORS = Set.of(
             "bind(Lcom/live2d/type/CParameterGuid;Ljava/lang/Float;Lcom/live2d/cubism/doc/model/ACForm;)V",
-            OptimizationModelHostNames.MORPH_TARGET_LEGACY_MUTATORS,
+            "reinit" + ModelingUiBindings.DESC_KEYFORM_REINIT,
             "deserialize(Lorg/jdom/Element;Lcom/live2d/serialize/XmlReader;)V",
             "access$setParameterGuid$p(Lcom/live2d/cubism/doc/model/morphTarget/KeyFormMorphTarget;"
                     + "Lcom/live2d/type/CParameterGuid;)V");
@@ -72,7 +73,7 @@ public final class ParameterRowRepaintTransformer implements ClassFileTransforme
     private static final Set<String> MORPH_TARGET_MODERN_MUTATORS = Set.of(
             "setParameterAndKeyValue(Lcom/live2d/type/CParameterGuid;Ljava/lang/Float;)V",
             "setParameter(Lcom/live2d/type/CParameterGuid;)V",
-            OptimizationModelHostNames.MORPH_TARGET_MODERN_MUTATORS,
+            "reinit" + ModelingUiBindings.DESC_KEYFORM_REINIT,
             "deserialize(Lorg/jdom/Element;Lcom/live2d/serialize/XmlReader;)V",
             "access$setParameterGuid$p(Lcom/live2d/cubism/doc/model/morphTarget/KeyFormMorphTarget;"
                     + "Lcom/live2d/type/CParameterGuid;)V");
@@ -137,8 +138,8 @@ public final class ParameterRowRepaintTransformer implements ClassFileTransforme
         this.allowedOwners = Set.copyOf(target.rewrittenOwners());
         this.morphRowInfoOwner = target.morphRowInfoOwner();
         if (expectedUpdateShape == null) {
-            throw new IllegalArgumentException(
-                    target.controllerOwner() + OptimizationModelHostNames.PARAMETER_ROW_REPAINT_MEMBER_FRAGMENT);
+            throw new IllegalArgumentException(target.controllerOwner() + "." + ParameterRowRepaintTarget.UPDATE_METHOD
+                    + ParameterRowRepaintTarget.UPDATE_DESCRIPTOR + " absent from reference");
         }
         this.updateShape = List.copyOf(expectedUpdateShape);
     }
@@ -192,7 +193,8 @@ public final class ParameterRowRepaintTransformer implements ClassFileTransforme
                         target.controllerOwner(),
                         ParameterRowRepaintTarget.UPDATE_METHOD,
                         ParameterRowRepaintTarget.UPDATE_DESCRIPTOR))) {
-            failure = target.controllerOwner() + OptimizationModelHostNames.PARAMETER_ROW_REPAINT_MEMBER_FRAGMENT2;
+            failure = target.controllerOwner() + "." + ParameterRowRepaintTarget.UPDATE_METHOD
+                    + ParameterRowRepaintTarget.UPDATE_DESCRIPTOR + " method shape mismatch";
             return null;
         }
         try {

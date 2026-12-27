@@ -1,7 +1,6 @@
 package dev.turboism.adapter.cubism.optimization.atlas;
 
-import dev.turboism.adapter.cubism.optimization.OptimizationAtlasHostNames;
-import dev.turboism.adapter.cubism.optimization.OptimizationCommonHostNames;
+import dev.turboism.adapter.cubism.optimization.AtlasSolverBindings;
 import dev.turboism.core.reflect.CodeSources;
 import dev.turboism.core.reflect.ReflectAccess;
 import dev.turboism.core.reflect.ReflectCaches;
@@ -56,9 +55,12 @@ public final class TextureAtlasParallelMeshes implements AutoCloseable {
     private static final String SOURCE_PACKAGE = "com.live2d.cubism.doc.model.";
     private static final String ART_MESH = SOURCE_PACKAGE + "drawable.artMesh.CArtMeshSource";
     private static final String ART_PATH = SOURCE_PACKAGE + "drawable.artPath.CArtPathSource";
-    private static final String PROGRESS_DEFAULT = OptimizationCommonHostNames.PROGRESS_DEFAULT;
-    private static final String DEFAULT_PROGRESS_METHOD = OptimizationCommonHostNames.DEFAULT_PROGRESS_METHOD;
-    private static final String DELAUNAY_SOLVER_SUFFIX = OptimizationAtlasHostNames.DELAUNAY_SOLVER_SUFFIX;
+    private static final String PROGRESS_DEFAULT =
+            AtlasSolverBindings.defaultProgressProviderDefault().member();
+    private static final String DEFAULT_PROGRESS_METHOD =
+            AtlasSolverBindings.defaultProgressCreateDefault().member();
+    private static final String DELAUNAY_SOLVER_SUFFIX = AtlasSolverBindings.CLASS_DELAUNAY_SOLVER.substring(
+            AtlasSolverBindings.CLASS_DELAUNAY_SOLVER.lastIndexOf('/') + 1);
     private static final String BRUSH_METHOD = "getBrush";
     private static final String TEXTURE_INPUT_METHOD = "getTextureInput";
     private static final String EDITABLE_MESH_METHOD = "getEditableMesh";
@@ -71,13 +73,15 @@ public final class TextureAtlasParallelMeshes implements AutoCloseable {
             TextureAtlasMeshSolverTransformer.PROGRESS_PACKAGE_PREFIX.replace('/', '.');
     private static final int APPLY_PARAMETER_COUNT = 4;
     private static final int PROGRESS_PARAMETER_INDEX = 3;
-    private static final String APPLY_METHOD = OptimizationCommonHostNames.APPLY_METHOD2;
-    private static final String SOLVER_CONTEXT_METHOD = OptimizationCommonHostNames.SOLVER_CONTEXT_METHOD;
-    private static final String SOLVER_SOLVE_METHOD = OptimizationCommonHostNames.SOLVER_SOLVE_METHOD;
-    private static final String CONTEXT_SET_POINTS_METHOD = OptimizationCommonHostNames.CONTEXT_SET_POINTS_METHOD;
-    private static final String CONTEXT_ADD_EDGE_METHOD = OptimizationCommonHostNames.CONTEXT_ADD_EDGE_METHOD;
-    private static final String CONTEXT_SET_CONTOURS_METHOD = OptimizationCommonHostNames.CONTEXT_SET_CONTOURS_METHOD;
-    private static final String CONTEXT_TRIANGLES_METHOD = OptimizationAtlasHostNames.CONTEXT_TRIANGLES_METHOD;
+    private static final String APPLY_METHOD =
+            AtlasSolverBindings.applyMeshDefault().member();
+    private static final String SOLVER_CONTEXT_METHOD = AtlasSolverBindings.SOLVER_CONTEXT.member();
+    private static final String SOLVER_SOLVE_METHOD =
+            AtlasSolverBindings.solverSolveDefault().member();
+    private static final String CONTEXT_SET_POINTS_METHOD = AtlasSolverBindings.CONTEXT_SET_POINTS.member();
+    private static final String CONTEXT_ADD_EDGE_METHOD = AtlasSolverBindings.CONTEXT_ADD_EDGE.member();
+    private static final String CONTEXT_SET_CONTOURS_METHOD = AtlasSolverBindings.CONTEXT_SET_CONTOURS.member();
+    private static final String CONTEXT_TRIANGLES_METHOD = AtlasSolverBindings.CONTEXT_TRIANGLES.member();
 
     private static final ReflectCaches.PerClassCache<Optional<Host>> HOST = ReflectCaches.perClass(meshOps -> {
         try {
@@ -380,8 +384,7 @@ public final class TextureAtlasParallelMeshes implements AutoCloseable {
                     ReflectAccess.publicField(progressType, PROGRESS_DEFAULT).get(null);
             final Object progress = ReflectAccess.publicMethod(progressProvider.getClass(), DEFAULT_PROGRESS_METHOD)
                     .invoke(progressProvider);
-            final Class<?> solverBase = type(
-                    loader, TextureAtlasMeshSolverTransformer.TRIANGULATION + OptimizationCommonHostNames.SOLVER_BASE);
+            final Class<?> solverBase = type(loader, AtlasSolverBindings.CLASS_SOLVER_BASE);
             final Class<?> solverClass =
                     type(loader, TextureAtlasMeshSolverTransformer.TRIANGULATION + DELAUNAY_SOLVER_SUFFIX);
             final Method solverContext = ReflectAccess.publicMethod(solverBase, SOLVER_CONTEXT_METHOD);

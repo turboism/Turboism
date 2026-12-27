@@ -10,8 +10,7 @@ import static org.objectweb.asm.Opcodes.INVOKEVIRTUAL;
 
 import dev.turboism.adapter.bytecode.AdapterBytecode;
 import dev.turboism.adapter.cubism.optimization.HostClassWriters;
-import dev.turboism.adapter.cubism.optimization.OptimizationCommonHostNames;
-import dev.turboism.adapter.cubism.optimization.OptimizationModelHostNames;
+import dev.turboism.adapter.cubism.optimization.ModelOpenBindings;
 import dev.turboism.mapping.verification.BytecodeContractTable;
 import org.objectweb.asm.ClassReader;
 import org.objectweb.asm.ClassVisitor;
@@ -54,10 +53,10 @@ final class PrimitiveArrayDeserializerPatcher {
     private static final String INT_BRIDGE_DESC = "(ILjava/lang/String;Z)[I";
 
     static final PrimitiveArrayDeserializerPatcher FLOAT =
-            new PrimitiveArrayDeserializerPatcher(OptimizationCommonHostNames.TARGET_INTERNAL_NAME, true);
+            new PrimitiveArrayDeserializerPatcher(ModelOpenBindings.CLASS_FLOAT_ARRAY_SERIALIZER, true);
 
     static final PrimitiveArrayDeserializerPatcher INT =
-            new PrimitiveArrayDeserializerPatcher(OptimizationModelHostNames.TARGET_INTERNAL_NAME2, false);
+            new PrimitiveArrayDeserializerPatcher(ModelOpenBindings.CLASS_INT_ARRAY_SERIALIZER, false);
 
     private final String targetInternalName;
     private final boolean floatArray;

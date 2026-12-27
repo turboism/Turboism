@@ -7,7 +7,7 @@
   "methods": {
     "startupEntry": {
       "owner": "com/live2d/cubism/CECubismEditorApp",
-      "method": "@targetTable:optimization-model-host-names#startupMethod",
+      "method": "@hostBinding:model-open-bindings#binding:startupEntry.member",
       "descriptor": "([Ljava/lang/String;)V",
       "scratchSlots": {
         "budget": 0,

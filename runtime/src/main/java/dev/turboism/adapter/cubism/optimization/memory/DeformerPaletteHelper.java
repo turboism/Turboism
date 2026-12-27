@@ -1,6 +1,6 @@
 package dev.turboism.adapter.cubism.optimization.memory;
 
-import dev.turboism.adapter.cubism.optimization.OptimizationPersistenceHostNames;
+import dev.turboism.adapter.cubism.optimization.MemoryLeakBindings;
 import dev.turboism.adapter.cubism.optimization.OptimizationRuntimeSignals;
 import dev.turboism.adapter.cubism.optimization.WeakIdentityMap;
 import dev.turboism.core.reflect.HostHandles;
@@ -29,9 +29,9 @@ final class DeformerPaletteHelper {
     private static final String GET_SOURCE_METHOD = "get_source";
     private static final String GET_SOURCE_FALLBACK_METHOD = "getSource";
     private static final String EXPAND_DEFORMER_METHOD = "expandByObjectGuidDeformerPalette";
-    private static final String HANDLER_FULL_SYNC_METHOD = OptimizationPersistenceHostNames.HANDLER_FULL_SYNC_METHOD;
-    private static final String HANDLER_TREE_SYNC_METHOD = OptimizationPersistenceHostNames.HANDLER_TREE_SYNC_METHOD;
-    private static final String REPAINT_FLAG_ERROR = OptimizationPersistenceHostNames.REPAINT_FLAG_ERROR;
+    private static final String HANDLER_FULL_SYNC_METHOD = MemoryLeakBindings.DEFORMER_FULL_SYNC.member();
+    private static final String HANDLER_TREE_SYNC_METHOD = MemoryLeakBindings.DEFORMER_TREE_SYNC.member();
+    private static final String REPAINT_FLAG_ERROR = "Cannot read CEUpdateManager repaint default flag";
 
     private final WeakIdentityMap<Object, TreeTableSupport.CachedPanelState> cachedStates = new WeakIdentityMap<>();
     private final Listener statsListener;

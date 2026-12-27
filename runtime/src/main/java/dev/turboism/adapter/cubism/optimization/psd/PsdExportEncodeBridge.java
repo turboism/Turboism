@@ -1,6 +1,6 @@
 package dev.turboism.adapter.cubism.optimization.psd;
 
-import dev.turboism.adapter.cubism.optimization.OptimizationAtlasHostNames;
+import dev.turboism.adapter.cubism.optimization.PsdImportBindings;
 import dev.turboism.core.reflect.ReflectAccess;
 import dev.turboism.core.reflect.ReflectCaches;
 import dev.turboism.core.runtime.work.FatalErrors;
@@ -60,16 +60,16 @@ public final class PsdExportEncodeBridge {
     private static final int BGR_BAND_G = 1;
     private static final int BGR_BAND_B = 0;
 
-    private static final String LAYER_CLASS = OptimizationAtlasHostNames.LAYER_CLASS;
-    private static final String RESULT_CLASS = OptimizationAtlasHostNames.RESULT_CLASS;
-    private static final String WRITER_CLASS = OptimizationAtlasHostNames.WRITER_CLASS;
-    private static final String LAYER_CHANNELS_FIELD = OptimizationAtlasHostNames.LAYER_CHANNELS_FIELD;
-    private static final String LAYER_COMPRESSION_FIELD = OptimizationAtlasHostNames.LAYER_COMPRESSION_FIELD;
-    private static final String LAYER_RLE_INFO_FIELD = OptimizationAtlasHostNames.LAYER_RLE_INFO_FIELD;
-    private static final String RLE_HEADERS_FIELD = OptimizationAtlasHostNames.RLE_HEADERS_FIELD;
-    private static final String RLE_SCANLINE_LENGTHS_FIELD = OptimizationAtlasHostNames.RLE_SCANLINE_LENGTHS_FIELD;
-    private static final String WRITER_POS_FIELD = OptimizationAtlasHostNames.WRITER_POS_FIELD;
-    private static final String WRITER_BUF_FIELD = OptimizationAtlasHostNames.WRITER_BUF_FIELD;
+    private static final String LAYER_CLASS = PsdImportBindings.CLASS_PSD_LAYER_ENCODER.replace('/', '.');
+    private static final String RESULT_CLASS = PsdImportBindings.CLASS_PSD_RLE_RESULT.replace('/', '.');
+    private static final String WRITER_CLASS = PsdImportBindings.CLASS_PSD_WRITER.replace('/', '.');
+    private static final String LAYER_CHANNELS_FIELD = PsdImportBindings.LAYER_CHANNELS_FIELD.member();
+    private static final String LAYER_COMPRESSION_FIELD = PsdImportBindings.LAYER_COMPRESSION_FIELD.member();
+    private static final String LAYER_RLE_INFO_FIELD = PsdImportBindings.LAYER_RLE_INFO_FIELD.member();
+    private static final String RLE_HEADERS_FIELD = PsdImportBindings.RLE_HEADERS_FIELD.member();
+    private static final String RLE_SCANLINE_LENGTHS_FIELD = PsdImportBindings.RLE_SCANLINE_LENGTHS_FIELD.member();
+    private static final String WRITER_POS_FIELD = PsdImportBindings.WRITER_POS_FIELD.member();
+    private static final String WRITER_BUF_FIELD = PsdImportBindings.WRITER_BUF_FIELD.member();
     private static final int UINT16_BYTES = 2;
     private static final int HIGH_BYTE_SHIFT = 8;
 

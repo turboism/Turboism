@@ -1,7 +1,7 @@
 package dev.turboism.adapter.cubism.optimization.meshedit;
 
 import dev.turboism.adapter.cubism.optimization.HashMix64;
-import dev.turboism.adapter.cubism.optimization.OptimizationMeshHostNames;
+import dev.turboism.adapter.cubism.optimization.MeshEditBindings;
 import dev.turboism.adapter.cubism.optimization.WeakIdentityMap;
 import dev.turboism.core.reflect.ReflectCaches;
 import dev.turboism.core.runtime.work.FatalErrors;
@@ -1325,7 +1325,7 @@ public final class EditableMeshRenderOptimizer {
                 mh = MethodHandles.publicLookup()
                         .findVirtual(
                                 weightEntry.getClass(),
-                                OptimizationMeshHostNames.WEIGHT_ENTRY_METHOD_A,
+                                MeshEditBindings.WEIGHT_ENTRY_REF.member(),
                                 MethodType.methodType(ipr))
                         .asType(MethodType.methodType(Object.class, Object.class));
                 entryGetRef = mh;
@@ -1339,7 +1339,7 @@ public final class EditableMeshRenderOptimizer {
                 mh = MethodHandles.publicLookup()
                         .findVirtual(
                                 weightEntry.getClass(),
-                                OptimizationMeshHostNames.WEIGHT_ENTRY_METHOD_B,
+                                MeshEditBindings.WEIGHT_ENTRY_WEIGHT.member(),
                                 MethodType.methodType(float.class))
                         .asType(MethodType.methodType(float.class, Object.class));
                 entryGetWeight = mh;
@@ -1352,26 +1352,30 @@ public final class EditableMeshRenderOptimizer {
                 return -1;
             }
             final String name = ref.getClass().getName();
-            if (OptimizationMeshHostNames.RESOLVE_HOST_CLASS.equals(name)) {
+            if (MeshEditBindings.CLASS_EDITABLE_POINT_REF.replace('/', '.').equals(name)) {
                 MethodHandle mh = refGetIndexEditable;
                 if (mh == null) {
                     mh = MethodHandles.publicLookup()
                             .findVirtual(
                                     ref.getClass(),
-                                    OptimizationMeshHostNames.EDITABLE_REF_INDEX_METHOD_B,
+                                    MeshEditBindings.EDITABLE_POINT_REF_INDEX.member(),
                                     MethodType.methodType(int.class))
                             .asType(MethodType.methodType(int.class, Object.class));
                     refGetIndexEditable = mh;
                 }
                 return (int) mh.invokeExact(ref);
             }
-            if (OptimizationMeshHostNames.RESOLVE_CLASS_SUFFIX.equals(name)) {
+            if (MeshEditBindings.actionPointRefIndexDefault()
+                    .owner()
+                    .replace('/', '.')
+                    .equals(name)) {
                 MethodHandle mh = refGetIndexAction;
                 if (mh == null) {
                     mh = MethodHandles.publicLookup()
                             .findVirtual(
                                     ref.getClass(),
-                                    OptimizationMeshHostNames.ACTION_REF_INDEX_METHOD_B,
+                                    MeshEditBindings.actionPointRefIndexDefault()
+                                            .member(),
                                     MethodType.methodType(int.class))
                             .asType(MethodType.methodType(int.class, Object.class));
                     refGetIndexAction = mh;

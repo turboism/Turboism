@@ -1,7 +1,7 @@
 package dev.turboism.adapter.cubism.optimization.animation;
 
+import dev.turboism.adapter.cubism.optimization.AnimationTimelineBindings;
 import dev.turboism.adapter.cubism.optimization.DynamicLocalAllocator;
-import dev.turboism.adapter.cubism.optimization.OptimizationAnimationHostNames;
 import dev.turboism.adapter.cubism.optimization.SlotBridgeEmitter;
 import dev.turboism.mapping.verification.BytecodeContractTable;
 import org.objectweb.asm.Label;
@@ -41,7 +41,7 @@ final class AnimationMethodEmitters {
     static final String BASIC_STROKE_OWNER = "java/awt/BasicStroke";
     static final String STROKE_OWNER = "java/awt/Stroke";
     static final String SHAPE_OWNER = "java/awt/Shape";
-    static final String GRAPHICS_WRAPPER_OWNER = OptimizationAnimationHostNames.GRAPHICS_WRAPPER_OWNER;
+    static final String GRAPHICS_WRAPPER_OWNER = AnimationTimelineBindings.CLASS_GRAPHICS_WRAPPER_OWNER;
     static final String CCOLOR_OWNER = "com/live2d/type/CColor";
     static final String CFONT_OWNER = "com/live2d/type/CFont";
     static final String AWT_POINT_OWNER = "java/awt/Point";
@@ -55,7 +55,7 @@ final class AnimationMethodEmitters {
     static final String BOOLEAN_BOX_OWNER = "java/lang/Boolean";
     static final String BOOLEAN_VALUE_METHOD = "booleanValue";
     static final String SCENE_SOURCE_OWNER = "com/live2d/cubism/doc/animation/CSceneSource";
-    static final String CORE_TIMELINE_INFO_OWNER = OptimizationAnimationHostNames.CORE_TIMELINE_INFO_OWNER;
+    static final String CORE_TIMELINE_INFO_OWNER = AnimationTimelineBindings.CLASS_CORE_TIMELINE_OWNER;
 
     static final String DECIMAL_FORMAT_OWNER = "java/text/DecimalFormat";
     static final String DECIMAL_FORMAT_METHOD = "format";
@@ -83,21 +83,11 @@ final class AnimationMethodEmitters {
     private static final String INT_VOID_DESC = "()I";
     private static final String BOOL_VOID_DESC = "()Z";
     private static final String STRING_STRING_DESC = "(Ljava/lang/String;)Ljava/lang/String;";
-    private static final String FIELD_SINGLETON_A = OptimizationAnimationHostNames.FIELD_SINGLETON_A;
     private static final String FIELD_SHOW_KF_VALUE = "enableShowKeyframesValue";
     private static final String FIELD_SHOW_ATTR_NAME = "enableDisplayAttributeName";
     private static final String METHOD_IS_EMPTY = "isEmpty";
     private static final String METHOD_CONCAT = "concat";
     private static final String STRING_OWNER = "java/lang/String";
-    private static final String COMPARE_STUB_A = OptimizationAnimationHostNames.COMPARE_STUB_A;
-    private static final String DRAW_LINE_METHOD = OptimizationAnimationHostNames.DRAW_LINE_METHOD;
-    private static final String DRAW_TEXT_METHOD = OptimizationAnimationHostNames.DRAW_TEXT_METHOD;
-    private static final String DRAW_COLOR_METHOD = OptimizationAnimationHostNames.DRAW_COLOR_METHOD;
-    private static final String DRAW_SHAPE_METHOD = OptimizationAnimationHostNames.DRAW_SHAPE_METHOD;
-    private static final String DRAW_STROKE_METHOD = OptimizationAnimationHostNames.DRAW_STROKE_METHOD;
-    private static final String DRAW_FILL_RECT_METHOD = OptimizationAnimationHostNames.DRAW_FILL_RECT_METHOD;
-    private static final String DRAW_RECT_METHOD = OptimizationAnimationHostNames.DRAW_RECT_METHOD;
-    private static final String FONT_QUERY_METHOD = OptimizationAnimationHostNames.FONT_QUERY_METHOD;
 
     private AnimationMethodEmitters() {}
 
@@ -280,7 +270,7 @@ final class AnimationMethodEmitters {
         mv.visitFieldInsn(
                 Opcodes.GETSTATIC,
                 shape.logOwner(),
-                OptimizationAnimationHostNames.LOG_FIELD_A,
+                AnimationTimelineBindings.logSingletonDefault().member(),
                 "L" + shape.logOwner() + ";");
         mv.visitTypeInsn(Opcodes.NEW, shape.lambdaOwner());
         mv.visitInsn(Opcodes.DUP);
@@ -292,8 +282,8 @@ final class AnimationMethodEmitters {
         mv.visitMethodInsn(
                 Opcodes.INVOKEVIRTUAL,
                 shape.logOwner(),
-                OptimizationAnimationHostNames.LOG_METHOD_C,
-                "(Lkotlin/jvm/functions/Function0;)V",
+                AnimationTimelineBindings.logMessageDefault().member(),
+                AnimationTimelineBindings.logMessageDefault().descriptor(),
                 false);
         mv.visitInsn(Opcodes.RETURN);
 
@@ -645,18 +635,18 @@ final class AnimationMethodEmitters {
         mv.visitVarInsn(Opcodes.ALOAD, host.curveColor());
         mv.visitMethodInsn(
                 Opcodes.INVOKEVIRTUAL,
-                GRAPHICS_WRAPPER_OWNER,
-                OptimizationAnimationHostNames.GRAPHICS_WRAPPER_COLOR_METHOD_B,
-                "(L" + CCOLOR_OWNER + ";)V",
+                AnimationTimelineBindings.GRAPHICS_SET_COLOR.owner(),
+                AnimationTimelineBindings.GRAPHICS_SET_COLOR.member(),
+                AnimationTimelineBindings.GRAPHICS_SET_COLOR.descriptor(),
                 false);
         mv.visitVarInsn(Opcodes.ALOAD, host.graphicsWrapper());
         mv.visitVarInsn(Opcodes.ALOAD, host.path());
         mv.visitTypeInsn(Opcodes.CHECKCAST, SHAPE_OWNER);
         mv.visitMethodInsn(
                 Opcodes.INVOKEVIRTUAL,
-                GRAPHICS_WRAPPER_OWNER,
-                OptimizationAnimationHostNames.GRAPHICS_WRAPPER_SHAPE_METHOD_B,
-                "(L" + SHAPE_OWNER + ";)V",
+                AnimationTimelineBindings.GRAPHICS_DRAW_SHAPE.owner(),
+                AnimationTimelineBindings.GRAPHICS_DRAW_SHAPE.member(),
+                AnimationTimelineBindings.GRAPHICS_DRAW_SHAPE.descriptor(),
                 false);
 
         emitLastPointTail(mv, host, locP0, locIdx, locX0, locY0);
@@ -674,9 +664,9 @@ final class AnimationMethodEmitters {
                 "L" + CCOLOR_OWNER + ";");
         mv.visitMethodInsn(
                 Opcodes.INVOKEVIRTUAL,
-                GRAPHICS_WRAPPER_OWNER,
-                OptimizationAnimationHostNames.GRAPHICS_WRAPPER_COLOR_METHOD_B,
-                "(L" + CCOLOR_OWNER + ";)V",
+                AnimationTimelineBindings.GRAPHICS_SET_COLOR.owner(),
+                AnimationTimelineBindings.GRAPHICS_SET_COLOR.member(),
+                AnimationTimelineBindings.GRAPHICS_SET_COLOR.descriptor(),
                 false);
         mv.visitVarInsn(Opcodes.ALOAD, host.graphicsWrapper());
         mv.visitTypeInsn(Opcodes.NEW, BASIC_STROKE_OWNER);
@@ -686,9 +676,9 @@ final class AnimationMethodEmitters {
         mv.visitTypeInsn(Opcodes.CHECKCAST, STROKE_OWNER);
         mv.visitMethodInsn(
                 Opcodes.INVOKEVIRTUAL,
-                GRAPHICS_WRAPPER_OWNER,
-                OptimizationAnimationHostNames.GRAPHICS_WRAPPER_STROKE_METHOD_A,
-                "(L" + STROKE_OWNER + ";)V",
+                AnimationTimelineBindings.GRAPHICS_SET_STROKE.owner(),
+                AnimationTimelineBindings.GRAPHICS_SET_STROKE.member(),
+                AnimationTimelineBindings.GRAPHICS_SET_STROKE.descriptor(),
                 false);
 
         emitDrawSingleHandle(mv, host, locH0, locPx, locPy, locTx, locTy);
@@ -703,9 +693,9 @@ final class AnimationMethodEmitters {
         mv.visitTypeInsn(Opcodes.CHECKCAST, STROKE_OWNER);
         mv.visitMethodInsn(
                 Opcodes.INVOKEVIRTUAL,
-                GRAPHICS_WRAPPER_OWNER,
-                OptimizationAnimationHostNames.GRAPHICS_WRAPPER_STROKE_METHOD_A,
-                "(L" + STROKE_OWNER + ";)V",
+                AnimationTimelineBindings.GRAPHICS_SET_STROKE.owner(),
+                AnimationTimelineBindings.GRAPHICS_SET_STROKE.member(),
+                AnimationTimelineBindings.GRAPHICS_SET_STROKE.descriptor(),
                 false);
 
         // Initialize selected dot/label slots cleanly before visible keyframe loop.
@@ -1386,9 +1376,9 @@ final class AnimationMethodEmitters {
         mv.visitLdcInsn(CURVE_STROKE_WIDTH);
         mv.visitMethodInsn(
                 Opcodes.INVOKEVIRTUAL,
-                GRAPHICS_WRAPPER_OWNER,
-                OptimizationAnimationHostNames.GRAPHICS_WRAPPER_INT4_FLOAT_VOID_METHOD_A,
-                "(IIIIF)V",
+                AnimationTimelineBindings.GRAPHICS_DRAW_LINE_WITH_WIDTH.owner(),
+                AnimationTimelineBindings.GRAPHICS_DRAW_LINE_WITH_WIDTH.member(),
+                AnimationTimelineBindings.GRAPHICS_DRAW_LINE_WITH_WIDTH.descriptor(),
                 false);
         mv.visitJumpInsn(Opcodes.GOTO, skipDraw);
 
@@ -1460,9 +1450,9 @@ final class AnimationMethodEmitters {
         mv.visitVarInsn(Opcodes.ILOAD, locHy);
         mv.visitMethodInsn(
                 Opcodes.INVOKEVIRTUAL,
-                GRAPHICS_WRAPPER_OWNER,
-                OptimizationAnimationHostNames.GRAPHICS_WRAPPER_INT4_VOID_METHOD_A,
-                "(IIII)V",
+                AnimationTimelineBindings.GRAPHICS_DRAW_LINE.owner(),
+                AnimationTimelineBindings.GRAPHICS_DRAW_LINE.member(),
+                AnimationTimelineBindings.GRAPHICS_DRAW_LINE.descriptor(),
                 false);
 
         mv.visitVarInsn(Opcodes.ALOAD, host.graphicsWrapper());
@@ -1476,9 +1466,9 @@ final class AnimationMethodEmitters {
         mv.visitIntInsn(Opcodes.BIPUSH, HANDLE_BOX_SIZE);
         mv.visitMethodInsn(
                 Opcodes.INVOKEVIRTUAL,
-                GRAPHICS_WRAPPER_OWNER,
-                OptimizationAnimationHostNames.GRAPHICS_WRAPPER_INT4_VOID_METHOD_F,
-                "(IIII)V",
+                AnimationTimelineBindings.GRAPHICS_DRAW_RECT.owner(),
+                AnimationTimelineBindings.GRAPHICS_DRAW_RECT.member(),
+                AnimationTimelineBindings.GRAPHICS_DRAW_RECT.descriptor(),
                 false);
         mv.visitLabel(skip);
     }
@@ -1568,9 +1558,9 @@ final class AnimationMethodEmitters {
                 "L" + CCOLOR_OWNER + ";");
         mv.visitMethodInsn(
                 Opcodes.INVOKEVIRTUAL,
-                GRAPHICS_WRAPPER_OWNER,
-                OptimizationAnimationHostNames.GRAPHICS_WRAPPER_COLOR_METHOD_B,
-                "(L" + CCOLOR_OWNER + ";)V",
+                AnimationTimelineBindings.GRAPHICS_SET_COLOR.owner(),
+                AnimationTimelineBindings.GRAPHICS_SET_COLOR.member(),
+                AnimationTimelineBindings.GRAPHICS_SET_COLOR.descriptor(),
                 false);
         mv.visitVarInsn(Opcodes.ALOAD, host.graphicsWrapper());
         mv.visitVarInsn(Opcodes.ILOAD, locPx);
@@ -1583,9 +1573,9 @@ final class AnimationMethodEmitters {
         mv.visitIntInsn(Opcodes.BIPUSH, HANDLE_BOX_SIZE);
         mv.visitMethodInsn(
                 Opcodes.INVOKEVIRTUAL,
-                GRAPHICS_WRAPPER_OWNER,
-                OptimizationAnimationHostNames.GRAPHICS_WRAPPER_INT4_VOID_METHOD_C,
-                "(IIII)V",
+                AnimationTimelineBindings.GRAPHICS_FILL_RECT.owner(),
+                AnimationTimelineBindings.GRAPHICS_FILL_RECT.member(),
+                AnimationTimelineBindings.GRAPHICS_FILL_RECT.descriptor(),
                 false);
 
         mv.visitTypeInsn(Opcodes.NEW, AWT_POINT_OWNER);
@@ -1614,9 +1604,9 @@ final class AnimationMethodEmitters {
                 false);
         mv.visitMethodInsn(
                 Opcodes.INVOKEVIRTUAL,
-                GRAPHICS_WRAPPER_OWNER,
-                OptimizationAnimationHostNames.GRAPHICS_WRAPPER_COLOR_METHOD_B,
-                "(L" + CCOLOR_OWNER + ";)V",
+                AnimationTimelineBindings.GRAPHICS_SET_COLOR.owner(),
+                AnimationTimelineBindings.GRAPHICS_SET_COLOR.member(),
+                AnimationTimelineBindings.GRAPHICS_SET_COLOR.descriptor(),
                 false);
 
         mv.visitVarInsn(Opcodes.ALOAD, host.graphicsWrapper());
@@ -1630,9 +1620,9 @@ final class AnimationMethodEmitters {
         mv.visitIntInsn(Opcodes.BIPUSH, HANDLE_BOX_SIZE);
         mv.visitMethodInsn(
                 Opcodes.INVOKEVIRTUAL,
-                GRAPHICS_WRAPPER_OWNER,
-                OptimizationAnimationHostNames.GRAPHICS_WRAPPER_INT4_VOID_METHOD_F,
-                "(IIII)V",
+                AnimationTimelineBindings.GRAPHICS_DRAW_RECT.owner(),
+                AnimationTimelineBindings.GRAPHICS_DRAW_RECT.member(),
+                AnimationTimelineBindings.GRAPHICS_DRAW_RECT.descriptor(),
                 false);
 
         mv.visitLabel(afterDot);
@@ -1662,9 +1652,9 @@ final class AnimationMethodEmitters {
                 false);
         mv.visitMethodInsn(
                 Opcodes.INVOKEVIRTUAL,
-                GRAPHICS_WRAPPER_OWNER,
-                OptimizationAnimationHostNames.GRAPHICS_WRAPPER_COLOR_METHOD_B,
-                "(L" + CCOLOR_OWNER + ";)V",
+                AnimationTimelineBindings.GRAPHICS_SET_COLOR.owner(),
+                AnimationTimelineBindings.GRAPHICS_SET_COLOR.member(),
+                AnimationTimelineBindings.GRAPHICS_SET_COLOR.descriptor(),
                 false);
 
         final Label aboveText = new Label();
@@ -1681,9 +1671,9 @@ final class AnimationMethodEmitters {
         mv.visitVarInsn(Opcodes.ALOAD, host.graphicsWrapper());
         mv.visitMethodInsn(
                 Opcodes.INVOKEVIRTUAL,
-                GRAPHICS_WRAPPER_OWNER,
-                OptimizationAnimationHostNames.GRAPHICS_WRAPPER_FONT_METHOD_J,
-                "()L" + CFONT_OWNER + ";",
+                AnimationTimelineBindings.GRAPHICS_GET_FONT.owner(),
+                AnimationTimelineBindings.GRAPHICS_GET_FONT.member(),
+                AnimationTimelineBindings.GRAPHICS_GET_FONT.descriptor(),
                 false);
         mv.visitMethodInsn(Opcodes.INVOKEVIRTUAL, CFONT_OWNER, "getSize", "()F", false);
         mv.visitLdcInsn(TEXT_Y_OFFSET_POS);
@@ -1696,10 +1686,9 @@ final class AnimationMethodEmitters {
 
         mv.visitFieldInsn(
                 Opcodes.GETSTATIC,
-                AnimationAccelerationTarget.GRAPH_EDITOR_OWNER,
-                "Companion",
-                "L" + AnimationAccelerationTarget.GRAPH_EDITOR_OWNER
-                        + OptimizationAnimationHostNames.GRAPH_EDITOR_CLASS_DESCRIPTOR_SUFFIX);
+                AnimationTimelineBindings.GRAPH_EDITOR_COMPANION_FIELD.owner(),
+                AnimationTimelineBindings.GRAPH_EDITOR_COMPANION_FIELD.member(),
+                AnimationTimelineBindings.GRAPH_EDITOR_COMPANION_FIELD.descriptor());
         mv.visitVarInsn(Opcodes.ALOAD, host.movieInfo());
         mv.visitVarInsn(Opcodes.DLOAD, locVal);
         mv.visitVarInsn(Opcodes.FLOAD, host.scaleFactor());
@@ -1707,12 +1696,9 @@ final class AnimationMethodEmitters {
         mv.visitInsn(Opcodes.DMUL);
         mv.visitMethodInsn(
                 Opcodes.INVOKESTATIC,
-                AnimationAccelerationTarget.GRAPH_EDITOR_OWNER
-                        + OptimizationAnimationHostNames.GRAPH_EDITOR_MOVIE_INFO_CLASS_SUFFIX,
-                OptimizationAnimationHostNames.GRAPH_EDITOR_MOVIE_INFO_METHOD_A,
-                "(L" + AnimationAccelerationTarget.GRAPH_EDITOR_OWNER
-                        + OptimizationAnimationHostNames.GRAPH_EDITOR_MOVIE_INFO_CLASS_DESCRIPTOR_CONTINUATION
-                        + AnimationAccelerationTarget.MOVIE_INFO_OWNER + ";D)D",
+                AnimationTimelineBindings.GRAPH_EDITOR_MOVIE_INFO_SCALE.owner(),
+                AnimationTimelineBindings.GRAPH_EDITOR_MOVIE_INFO_SCALE.member(),
+                AnimationTimelineBindings.GRAPH_EDITOR_MOVIE_INFO_SCALE.descriptor(),
                 false);
         mv.visitVarInsn(Opcodes.DSTORE, locDispVal);
 
@@ -1774,7 +1760,12 @@ final class AnimationMethodEmitters {
         mv.visitInsn(Opcodes.I2F);
         mv.visitVarInsn(Opcodes.ILOAD, locTy);
         mv.visitInsn(Opcodes.I2F);
-        mv.visitMethodInsn(Opcodes.INVOKEVIRTUAL, GRAPHICS_WRAPPER_OWNER, DRAW_TEXT_METHOD, VOID_STRING_FF_DESC, false);
+        mv.visitMethodInsn(
+                Opcodes.INVOKEVIRTUAL,
+                AnimationTimelineBindings.GRAPHICS_DRAW_TEXT.owner(),
+                AnimationTimelineBindings.GRAPHICS_DRAW_TEXT.member(),
+                AnimationTimelineBindings.GRAPHICS_DRAW_TEXT.descriptor(),
+                false);
 
         mv.visitVarInsn(Opcodes.ILOAD, locSel);
         mv.visitJumpInsn(Opcodes.IFEQ, dotNext);

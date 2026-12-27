@@ -1,7 +1,7 @@
 package dev.turboism.adapter.cubism.optimization.triangulation;
 
-import dev.turboism.adapter.cubism.optimization.OptimizationCommonHostNames;
 import dev.turboism.adapter.cubism.optimization.TextureAtlasLoadingState;
+import dev.turboism.adapter.cubism.optimization.TriangulationBindings;
 import dev.turboism.core.reflect.CodeSources;
 import dev.turboism.core.reflect.ReflectAccess;
 import dev.turboism.core.reflect.ReflectCaches;
@@ -33,9 +33,9 @@ public final class TextureAtlasTriangleSet extends LinkedHashSet<Object> {
     private static final String POINT = TriangulationEdgeIndexPatcher.POINT.replace('/', '.');
     private static final String VECTOR = "com.live2d.graphics3d.type.GVector2";
     private static final String[] CORNER_GETTERS = {
-        OptimizationCommonHostNames.CORNER_GETTERS_A,
-        OptimizationCommonHostNames.CORNER_GETTERS_B,
-        OptimizationCommonHostNames.CORNER_GETTERS_C
+        TriangulationBindings.TRIANGLE_CORNER_A.member(),
+        TriangulationBindings.TRIANGLE_CORNER_B.member(),
+        TriangulationBindings.TRIANGLE_CORNER_C.member()
     };
     private static final String INDEX_GETTER = "getIndex";
     private static final String X_GETTER = "getX";

@@ -25,17 +25,18 @@ public record DeferredGlErrorAccessors(
     public static DeferredGlErrorAccessors resolve(final ClassLoader loader) {
         try {
             final Class<?> gl = Class.forName("com.jogamp.opengl.GL", false, loader);
-            final Class<?> logClass = Class.forName(OptimizationCommonHostNames.LOG_CLASS, false, loader);
+            final Class<?> logClass =
+                    Class.forName(GlShaderUploadBindings.CLASS_LOG_UTIL.replace('/', '.'), false, loader);
             final Class<?> exception = Class.forName("com.jogamp.opengl.GLException", false, loader);
             final MethodHandles.Lookup lookup = MethodHandles.publicLookup();
             return new DeferredGlErrorAccessors(
                     lookup.findVirtual(gl, "glGetError", MethodType.methodType(int.class))
                             .asType(MethodType.methodType(int.class, Object.class)),
-                    lookup.findStaticGetter(logClass, OptimizationCommonHostNames.LOG_FIELD_A2, logClass)
+                    lookup.findStaticGetter(logClass, GlShaderUploadBindings.LOG_SINGLETON.member(), logClass)
                             .invoke(),
                     lookup.findStatic(
                                     logClass,
-                                    OptimizationCommonHostNames.LOOKUP_MEMBER_B,
+                                    GlShaderUploadBindings.LOG_ERROR.member(),
                                     MethodType.methodType(
                                             void.class,
                                             logClass,

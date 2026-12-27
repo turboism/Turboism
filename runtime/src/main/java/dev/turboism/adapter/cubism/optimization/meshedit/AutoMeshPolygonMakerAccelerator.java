@@ -1,6 +1,6 @@
 package dev.turboism.adapter.cubism.optimization.meshedit;
 
-import dev.turboism.adapter.cubism.optimization.OptimizationMeshHostNames;
+import dev.turboism.adapter.cubism.optimization.MeshEditBindings;
 import dev.turboism.core.reflect.ReflectAccess;
 import dev.turboism.core.reflect.ReflectCaches;
 import dev.turboism.core.runtime.work.FatalErrors;
@@ -29,18 +29,18 @@ public final class AutoMeshPolygonMakerAccelerator {
     private static final int DEFAULT_MAX_DISTANCE = 250;
     private static final int ZERO_DISTANCE = 0;
 
-    private static final String DIST_FLAG_FIELD = OptimizationMeshHostNames.DIST_FLAG_FIELD;
-    private static final String DIST_LABELS_FIELD = OptimizationMeshHostNames.DIST_LABELS_FIELD;
-    private static final String DIST_VALUES_FIELD = OptimizationMeshHostNames.DIST_VALUES_FIELD;
-    private static final String DIST_WIDTH_FIELD = OptimizationMeshHostNames.DIST_WIDTH_FIELD;
-    private static final String DIST_HEIGHT_FIELD = OptimizationMeshHostNames.DIST_HEIGHT_FIELD;
-    private static final String DIST_MAX_FIELD = OptimizationMeshHostNames.DIST_MAX_FIELD;
+    private static final String DIST_FLAG_FIELD = MeshEditBindings.DIST_FLAG.member();
+    private static final String DIST_LABELS_FIELD = MeshEditBindings.DIST_LABELS.member();
+    private static final String DIST_VALUES_FIELD = MeshEditBindings.DIST_VALUES.member();
+    private static final String DIST_WIDTH_FIELD = MeshEditBindings.DIST_WIDTH.member();
+    private static final String DIST_HEIGHT_FIELD = MeshEditBindings.DIST_HEIGHT.member();
+    private static final String DIST_MAX_FIELD = MeshEditBindings.DIST_MAX.member();
 
-    private static final String MAKER_LABEL_MAP_FIELD = OptimizationMeshHostNames.MAKER_LABEL_MAP_FIELD2;
-    private static final String LABEL_MAP_DATA_FIELD = OptimizationMeshHostNames.LABEL_MAP_DATA_FIELD;
-    private static final String LABEL_MAP_WIDTH_FIELD = OptimizationMeshHostNames.LABEL_MAP_WIDTH_FIELD;
-    private static final String LABEL_MAP_HEIGHT_FIELD = OptimizationMeshHostNames.LABEL_MAP_HEIGHT_FIELD;
-    private static final String LABEL_MAP_DIRTY_FIELD = OptimizationMeshHostNames.LABEL_MAP_DIRTY_FIELD;
+    private static final String MAKER_LABEL_MAP_FIELD = MeshEditBindings.MAKER_LABEL_MAP.member();
+    private static final String LABEL_MAP_DATA_FIELD = MeshEditBindings.LABEL_DATA.member();
+    private static final String LABEL_MAP_WIDTH_FIELD = MeshEditBindings.LABEL_WIDTH.member();
+    private static final String LABEL_MAP_HEIGHT_FIELD = MeshEditBindings.LABEL_HEIGHT.member();
+    private static final String LABEL_MAP_DIRTY_FIELD = MeshEditBindings.LABEL_DIRTY.member();
 
     private static final ReflectCaches.PerClassCache<DistanceMapBindings> DISTANCE_MAP_BINDINGS =
             ReflectCaches.perClass(type -> {

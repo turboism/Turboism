@@ -15,8 +15,9 @@ import static org.objectweb.asm.Opcodes.NEW;
 import static org.objectweb.asm.Opcodes.RETURN;
 
 import dev.turboism.adapter.cubism.optimization.HostClassWriters;
-import dev.turboism.adapter.cubism.optimization.OptimizationAtlasHostNames;
+import dev.turboism.adapter.cubism.optimization.PsdImportBindings;
 import dev.turboism.mapping.verification.BytecodeContractTable;
+import java.util.List;
 import java.util.Set;
 import org.objectweb.asm.ClassReader;
 import org.objectweb.asm.ClassVisitor;
@@ -33,35 +34,37 @@ final class PsdLayerDecodePatcher {
     private static final String CONTRACT_ID = "psd-optimization";
     private static final BytecodeContractTable.BytecodeContract CONTRACT = BytecodeContractTable.load(CONTRACT_ID);
 
-    static final String LAYER_INFO_READER = OptimizationAtlasHostNames.LAYER_INFO_READER;
-    static final String LAYER_MODERN = OptimizationAtlasHostNames.LAYER_MODERN;
-    static final String LAYER_LEGACY = OptimizationAtlasHostNames.LAYER_LEGACY;
+    private static final List<String> LAYER_OWNERS = List.copyOf(PsdImportBindings.classPsdLayerValues());
+    static final String LAYER_INFO_READER = PsdImportBindings.CLASS_LAYER_INFO_READER;
+    static final String LAYER_MODERN = LAYER_OWNERS.get(0);
+    static final String LAYER_LEGACY = LAYER_OWNERS.get(1);
     static final String LAYERED_IMAGE = "com/live2d/cubism/doc/resources/CLayeredImage";
     static final String LAYER_ENTRY = "com/live2d/cubism/doc/resources/CLayer";
 
     private static final String LAYER_BRIDGE = "dev/turboism/adapter/cubism/optimization/psd/PsdLayerDecodeBridge";
     private static final String IMAGE_OPS = "dev/turboism/adapter/cubism/optimization/psd/PsdImageOps";
     private static final String THROWABLE_INTERNAL = "java/lang/Throwable";
-    private static final String PSD_READER = OptimizationAtlasHostNames.PSD_READER;
+    private static final String PSD_READER = PsdImportBindings.CLASS_PSD_READER;
     private static final String PSD_DOC = "com/live2d/graphics/psd/CPsdDocument";
-    private static final String LDIMAGE = OptimizationAtlasHostNames.LDIMAGE;
-    private static final String EDGE_CLEAN_HOST = OptimizationAtlasHostNames.EDGE_CLEAN_HOST;
+    private static final String LDIMAGE = PsdImportBindings.CLASS_LD_IMAGE;
+    private static final String EDGE_CLEAN_HOST = PsdImportBindings.CLASS_EDGE_CLEAN_HOST;
     private static final String WRITABLE_IMAGE = "com/live2d/graphics/CWritableImage";
 
     private static final Set<String> TARGETS =
             Set.of(LAYER_INFO_READER, LAYER_MODERN, LAYER_LEGACY, LAYERED_IMAGE, LAYER_ENTRY);
 
-    private static final String K_A_METHOD = OptimizationAtlasHostNames.K_A_METHOD;
-    private static final String K_A_DESC = OptimizationAtlasHostNames.K_A_DESC;
+    private static final String K_A_METHOD = PsdImportBindings.READ_LAYER_INFO.member();
+    private static final String K_A_DESC = PsdImportBindings.READ_LAYER_INFO.descriptor();
     private static final String LAYER_RECORDS_LOG = "--- layer records of layer[%d] ---\n";
-    private static final String LAYER_ASSEMBLE_METHOD = OptimizationAtlasHostNames.LAYER_ASSEMBLE_METHOD;
+    private static final String LAYER_ASSEMBLE_METHOD =
+            PsdImportBindings.layerAssembleFlagDefault().member();
     private static final String LAYER_ASSEMBLE_DESC = "(Z)V";
     private static final String LAYERED_IMAGE_CTOR_DESC =
             "(Lcom/live2d/graphics/psd/CPsdDocument;Ljava/io/File;Ljava/lang/String;)V";
     private static final String SETUP_ICON_METHOD = "setupIcon";
     private static final String SETUP_ICON_DESC = "()V";
     private static final String CREATE_FIT_METHOD = "createFit";
-    private static final String CREATE_FIT_DESC = OptimizationAtlasHostNames.CREATE_FIT_DESC;
+    private static final String CREATE_FIT_DESC = PsdImportBindings.DESC_CREATE_FIT;
 
     private PsdLayerDecodePatcher() {}
 
@@ -131,7 +134,9 @@ final class PsdLayerDecodePatcher {
                                         && !sawPreLoopIndent
                                         && opcode == INVOKEVIRTUAL
                                         && PSD_READER.equals(owner)
-                                        && OptimizationAtlasHostNames.PSD_LAYER_DECODE_METHOD_E.equals(mName)
+                                        && PsdImportBindings.READER_INDENT
+                                                .member()
+                                                .equals(mName)
                                         && "(I)V".equals(mDesc)) {
                                     sawPreLoopIndent = true;
                                 }
@@ -210,7 +215,9 @@ final class PsdLayerDecodePatcher {
                                     final boolean isInterface) {
                                 if (opcode == INVOKESTATIC
                                         && EDGE_CLEAN_HOST.equals(owner)
-                                        && OptimizationAtlasHostNames.PSD_LAYER_DECODE_METHOD_A.equals(mName)
+                                        && PsdImportBindings.HOST_EDGE_CLEAN
+                                                .member()
+                                                .equals(mName)
                                         && "(Ljava/awt/image/BufferedImage;IZ)Ljava/awt/image/BufferedImage;"
                                                 .equals(mDesc)) {
                                     patched[0] = true;
@@ -338,7 +345,9 @@ final class PsdLayerDecodePatcher {
                                 super.visitMethodInsn(opcode, owner, mName, mDesc, isInterface);
                                 if (opcode == INVOKEVIRTUAL
                                         && PSD_DOC.equals(owner)
-                                        && OptimizationAtlasHostNames.PSD_LAYER_DECODE_METHOD_H.equals(mName)
+                                        && PsdImportBindings.psdDocLayersDefault()
+                                                .member()
+                                                .equals(mName)
                                         && mDesc != null
                                         && mDesc.startsWith("()[L")) {
                                     patched[0] = true;

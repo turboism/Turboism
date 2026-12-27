@@ -1,9 +1,9 @@
 package dev.turboism.adapter.cubism.optimization.uniform;
 
 import dev.turboism.adapter.bytecode.AdapterBytecode;
+import dev.turboism.adapter.cubism.optimization.GlShaderUploadBindings;
 import dev.turboism.adapter.cubism.optimization.HostClassWriters;
 import dev.turboism.adapter.cubism.optimization.HostCodeSource;
-import dev.turboism.adapter.cubism.optimization.OptimizationRenderHostNames;
 import dev.turboism.adapter.cubism.optimization.ReviewedMethodShape;
 import dev.turboism.adapter.cubism.optimization.SlotBridgeEmitter;
 import java.lang.instrument.ClassFileTransformer;
@@ -49,8 +49,7 @@ public final class UniformLocationCallSiteTransformer implements ClassFileTransf
     /** Reviewed method name, not a global GL interception point. */
     public static final String METHOD = "preDraw_exe";
     /** Reviewed method descriptor used by the verified installer. */
-    public static final String DESCRIPTOR = OptimizationRenderHostNames.UNIFORM_LOCATION_CALL_SITE_DESCRIPTOR
-            + "Lcom/live2d/graphics3d/material/GMaterial;Lcom/live2d/graphics3d/type/GMatrix44;)V";
+    public static final String DESCRIPTOR = GlShaderUploadBindings.DESC_DRAW_PRE_DRAW;
 
     private static final String GL = "com/jogamp/opengl/GL3";
     private static final String QUERY = "glGetUniformLocation";

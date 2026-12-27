@@ -55,9 +55,20 @@ final class AsmEmissionContractScanner {
     private static final String TARGET_CLASS_TABLE_OWNER = "dev/turboism/adapter/cubism/optimization/TargetClassTable";
     private static final String REVIEWED_RESOURCE_TABLE_OWNER =
             "dev/turboism/mapping/verification/ReviewedResourceTable";
+    private static final String HOST_BINDING_TABLE_OWNER = "dev/turboism/mapping/verification/HostBindingTable";
+    private static final String BINDING_SPEC_OWNER = "dev/turboism/mapping/verification/HostBindingTable$BindingSpec";
+    private static final String BINDING_SPEC_DESC = "Ldev/turboism/mapping/verification/HostBindingTable$BindingSpec;";
     private static final String BASELINE_VALUE_METHOD = "baselineValue";
     private static final String UNIQUE_VALUE_METHOD = "uniqueValue";
+    private static final String BASELINE_CLASS_NAME_METHOD = "baselineClassName";
+    private static final String CLASS_NAME_METHOD = "className";
+    private static final String DESCRIPTOR_METHOD = "descriptor";
+    private static final String BASELINE_BINDING_METHOD = "baselineBinding";
+    private static final String BINDING_CANDIDATES_METHOD = "bindingCandidates";
     private static final String BASELINE_VALUE_DESC = "(Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;";
+    private static final String BASELINE_BINDING_DESC =
+            "(Ljava/lang/String;Ljava/lang/String;)Ldev/turboism/mapping/verification/HostBindingTable$BindingSpec;";
+    private static final String BINDING_CANDIDATES_DESC = "(Ljava/lang/String;Ljava/lang/String;)Ljava/util/List;";
     private static final String STRING_CONCAT_FACTORY = "java/lang/invoke/StringConcatFactory";
     private static final String MAKE_CONCAT_WITH_CONSTANTS = "makeConcatWithConstants";
     private static final String VISIT_METHOD_INSN_DESC = "(ILjava/lang/String;Ljava/lang/String;Ljava/lang/String;Z)V";
@@ -177,6 +188,8 @@ final class AsmEmissionContractScanner {
         final Map<String, String> superNames = new HashMap<>();
         final Map<String, String> sourceUnits = new HashMap<>();
         final Map<String, String> staticStrings = new HashMap<>();
+        final Map<String, HostBindingTable.BindingSpec> staticBindings = new HashMap<>();
+        final Map<String, Object> staticMethodReturns = new HashMap<>();
 
         for (final Path classFile : classFiles) {
             final byte[] bytes = Files.readAllBytes(classFile);
@@ -211,14 +224,16 @@ final class AsmEmissionContractScanner {
             sourceUnits.put(internalName, resolveSourceUnitPath(classesRoot, classFile, sourceHolder[0]));
         }
 
-        // Propagate <clinit> static final String constants across classes (including TargetClassTable.baselineValue
-        // and StringConcatFactory.makeConcatWithConstants).
+        // Propagate <clinit> static final String and HostBindingTable.BindingSpec constants across classes
+        // (including TargetClassTable.baselineValue, HostBindingTable.*, 0-arg *Default() accessors,
+        // and StringConcatFactory).
         for (int pass = 0; pass < CONSTANT_FIXPOINT_PASSES; pass++) {
-            final int before = staticStrings.size();
+            final int before = staticStrings.size() + staticBindings.size() + staticMethodReturns.size();
             for (final Map.Entry<String, byte[]> entry : classBytesByName.entrySet()) {
-                collectClinitConstants(entry.getKey(), entry.getValue(), staticStrings, resolver);
+                collectClinitConstants(
+                        entry.getKey(), entry.getValue(), staticStrings, staticBindings, staticMethodReturns, resolver);
             }
-            if (staticStrings.size() == before) {
+            if (staticStrings.size() + staticBindings.size() + staticMethodReturns.size() == before) {
                 break;
             }
         }
@@ -237,6 +252,8 @@ final class AsmEmissionContractScanner {
                     unitPath,
                     entry.getValue(),
                     staticStrings,
+                    staticBindings,
+                    staticMethodReturns,
                     resolver,
                     acc);
         }
@@ -348,6 +365,8 @@ final class AsmEmissionContractScanner {
             final String internalName,
             final byte[] bytes,
             final Map<String, String> staticStrings,
+            final Map<String, HostBindingTable.BindingSpec> staticBindings,
+            final Map<String, Object> staticMethodReturns,
             final BytecodeContractTable.ReferenceResolver resolver) {
         new ClassReader(bytes)
                 .accept(
@@ -359,28 +378,55 @@ final class AsmEmissionContractScanner {
                                     final String descriptor,
                                     final String signature,
                                     final String[] exceptions) {
-                                if (!"<clinit>".equals(name)) {
-                                    return null;
-                                }
-                                return new StackTrackingMethodVisitor(staticStrings, resolver) {
-                                    @Override
-                                    public void visitFieldInsn(
-                                            final int opcode,
-                                            final String owner,
-                                            final String fieldName,
-                                            final String fieldDesc) {
-                                        if (opcode == Opcodes.PUTSTATIC
-                                                && "Ljava/lang/String;".equals(fieldDesc)
-                                                && internalName.equals(owner)) {
-                                            final Object val = pop();
-                                            if (val instanceof String str) {
-                                                staticStrings.putIfAbsent(owner + "#" + fieldName, str);
+                                if ("<clinit>".equals(name)) {
+                                    return new StackTrackingMethodVisitor(
+                                            staticStrings, staticBindings, staticMethodReturns, resolver) {
+                                        @Override
+                                        public void visitFieldInsn(
+                                                final int opcode,
+                                                final String owner,
+                                                final String fieldName,
+                                                final String fieldDesc) {
+                                            if (opcode == Opcodes.PUTSTATIC && internalName.equals(owner)) {
+                                                if ("Ljava/lang/String;".equals(fieldDesc)) {
+                                                    final Object val = pop();
+                                                    if (val instanceof String str) {
+                                                        staticStrings.putIfAbsent(owner + "#" + fieldName, str);
+                                                    }
+                                                    return;
+                                                }
+                                                if (BINDING_SPEC_DESC.equals(fieldDesc)) {
+                                                    final Object val = pop();
+                                                    if (val instanceof HostBindingTable.BindingSpec spec) {
+                                                        staticBindings.putIfAbsent(owner + "#" + fieldName, spec);
+                                                    }
+                                                    return;
+                                                }
                                             }
-                                            return;
+                                            super.visitFieldInsn(opcode, owner, fieldName, fieldDesc);
                                         }
-                                        super.visitFieldInsn(opcode, owner, fieldName, fieldDesc);
-                                    }
-                                };
+                                    };
+                                }
+                                if ((access & Opcodes.ACC_STATIC) != 0
+                                        && name.endsWith("Default")
+                                        && ("()Ljava/lang/String;".equals(descriptor)
+                                                || ("()" + BINDING_SPEC_DESC).equals(descriptor))) {
+                                    return new StackTrackingMethodVisitor(
+                                            staticStrings, staticBindings, staticMethodReturns, resolver) {
+                                        @Override
+                                        public void visitInsn(final int opcode) {
+                                            if (opcode == Opcodes.ARETURN) {
+                                                final Object val = pop();
+                                                if (val instanceof String
+                                                        || val instanceof HostBindingTable.BindingSpec) {
+                                                    staticMethodReturns.putIfAbsent(internalName + "#" + name, val);
+                                                }
+                                            }
+                                            super.visitInsn(opcode);
+                                        }
+                                    };
+                                }
+                                return null;
                             }
                         },
                         ClassReader.SKIP_DEBUG | ClassReader.SKIP_FRAMES);
@@ -392,6 +438,8 @@ final class AsmEmissionContractScanner {
             final String unitPath,
             final byte[] bytes,
             final Map<String, String> staticStrings,
+            final Map<String, HostBindingTable.BindingSpec> staticBindings,
+            final Map<String, Object> staticMethodReturns,
             final BytecodeContractTable.ReferenceResolver resolver,
             final UnitAccumulator acc) {
         final String simpleClassName = simpleName(internalName);
@@ -405,7 +453,8 @@ final class AsmEmissionContractScanner {
                                     final String descriptor,
                                     final String signature,
                                     final String[] exceptions) {
-                                return new StackTrackingMethodVisitor(staticStrings, resolver) {
+                                return new StackTrackingMethodVisitor(
+                                        staticStrings, staticBindings, staticMethodReturns, resolver) {
                                     @Override
                                     protected void onMethodCall(
                                             final int opcode,
@@ -583,6 +632,39 @@ final class AsmEmissionContractScanner {
         return sb.toString();
     }
 
+    private static String resolveHostBindingClassName(final String tableName, final String alias) {
+        try {
+            return HostBindingTable.className(tableName, alias);
+        } catch (final IllegalStateException ignored) {
+            return null;
+        }
+    }
+
+    private static String resolveHostBindingDescriptor(final String tableName, final String id) {
+        try {
+            return HostBindingTable.descriptor(tableName, id);
+        } catch (final IllegalStateException ignored) {
+            return null;
+        }
+    }
+
+    private static HostBindingTable.BindingSpec resolveHostBindingSpec(final String tableName, final String id) {
+        try {
+            return HostBindingTable.baselineBinding(tableName, id);
+        } catch (final IllegalStateException ignored) {
+            return null;
+        }
+    }
+
+    private static List<HostBindingTable.BindingSpec> resolveHostBindingCandidates(
+            final String tableName, final String id) {
+        try {
+            return HostBindingTable.bindingCandidates(tableName, id);
+        } catch (final IllegalStateException ignored) {
+            return null;
+        }
+    }
+
     private static final class UnitAccumulator {
         boolean hasAsmVisitor;
         boolean hasEmittedMemberInsn;
@@ -597,14 +679,21 @@ final class AsmEmissionContractScanner {
     private static class StackTrackingMethodVisitor extends MethodVisitor {
 
         private final Map<String, String> staticStrings;
+        private final Map<String, HostBindingTable.BindingSpec> staticBindings;
+        private final Map<String, Object> staticMethodReturns;
         private final BytecodeContractTable.ReferenceResolver resolver;
         private final Deque<Object> stack = new ArrayDeque<>();
         private final Map<Integer, Object> locals = new HashMap<>();
 
         StackTrackingMethodVisitor(
-                final Map<String, String> staticStrings, final BytecodeContractTable.ReferenceResolver resolver) {
+                final Map<String, String> staticStrings,
+                final Map<String, HostBindingTable.BindingSpec> staticBindings,
+                final Map<String, Object> staticMethodReturns,
+                final BytecodeContractTable.ReferenceResolver resolver) {
             super(Opcodes.ASM9);
             this.staticStrings = staticStrings;
+            this.staticBindings = staticBindings;
+            this.staticMethodReturns = staticMethodReturns;
             this.resolver = resolver;
         }
 
@@ -716,8 +805,14 @@ final class AsmEmissionContractScanner {
         @Override
         public void visitFieldInsn(final int opcode, final String owner, final String name, final String descriptor) {
             if (opcode == Opcodes.GETSTATIC) {
-                final String val =
-                        "Ljava/lang/String;".equals(descriptor) ? staticStrings.get(owner + "#" + name) : null;
+                final Object val;
+                if ("Ljava/lang/String;".equals(descriptor)) {
+                    val = staticStrings.get(owner + "#" + name);
+                } else if (BINDING_SPEC_DESC.equals(descriptor)) {
+                    val = staticBindings.get(owner + "#" + name);
+                } else {
+                    val = null;
+                }
                 push(val != null ? val : UNKNOWN);
             } else if (opcode == Opcodes.GETFIELD) {
                 pop();
@@ -770,9 +865,7 @@ final class AsmEmissionContractScanner {
             for (int i = argc - 1; i >= 0; i--) {
                 callArgs[i] = pop();
             }
-            if (opcode != Opcodes.INVOKESTATIC) {
-                pop();
-            }
+            final Object receiver = opcode != Opcodes.INVOKESTATIC ? pop() : UNKNOWN;
 
             onMethodCall(opcode, owner, name, descriptor, callArgs);
 
@@ -787,6 +880,73 @@ final class AsmEmissionContractScanner {
                 final String resolved = resolveBaselineTableValue(tableId, key, resolver);
                 if (resolved != null) {
                     returnValue = resolved;
+                }
+            } else if (opcode == Opcodes.INVOKESTATIC
+                    && HOST_BINDING_TABLE_OWNER.equals(owner)
+                    && (BASELINE_CLASS_NAME_METHOD.equals(name) || CLASS_NAME_METHOD.equals(name))
+                    && BASELINE_VALUE_DESC.equals(descriptor)
+                    && callArgs.length == 2
+                    && callArgs[0] instanceof String tableId
+                    && callArgs[1] instanceof String alias) {
+                final String resolved = resolveHostBindingClassName(tableId, alias);
+                if (resolved != null) {
+                    returnValue = resolved;
+                }
+            } else if (opcode == Opcodes.INVOKESTATIC
+                    && HOST_BINDING_TABLE_OWNER.equals(owner)
+                    && DESCRIPTOR_METHOD.equals(name)
+                    && BASELINE_VALUE_DESC.equals(descriptor)
+                    && callArgs.length == 2
+                    && callArgs[0] instanceof String tableId
+                    && callArgs[1] instanceof String id) {
+                final String resolved = resolveHostBindingDescriptor(tableId, id);
+                if (resolved != null) {
+                    returnValue = resolved;
+                }
+            } else if (opcode == Opcodes.INVOKESTATIC
+                    && HOST_BINDING_TABLE_OWNER.equals(owner)
+                    && BASELINE_BINDING_METHOD.equals(name)
+                    && BASELINE_BINDING_DESC.equals(descriptor)
+                    && callArgs.length == 2
+                    && callArgs[0] instanceof String tableId
+                    && callArgs[1] instanceof String id) {
+                final HostBindingTable.BindingSpec resolved = resolveHostBindingSpec(tableId, id);
+                if (resolved != null) {
+                    returnValue = resolved;
+                }
+            } else if (opcode == Opcodes.INVOKESTATIC
+                    && HOST_BINDING_TABLE_OWNER.equals(owner)
+                    && BINDING_CANDIDATES_METHOD.equals(name)
+                    && BINDING_CANDIDATES_DESC.equals(descriptor)
+                    && callArgs.length == 2
+                    && callArgs[0] instanceof String tableId
+                    && callArgs[1] instanceof String id) {
+                final List<HostBindingTable.BindingSpec> resolved = resolveHostBindingCandidates(tableId, id);
+                if (resolved != null) {
+                    returnValue = resolved;
+                }
+            } else if (opcode == Opcodes.INVOKEINTERFACE
+                    && "java/util/List".equals(owner)
+                    && "get".equals(name)
+                    && "(I)Ljava/lang/Object;".equals(descriptor)
+                    && receiver instanceof List<?> list
+                    && !list.isEmpty()) {
+                returnValue = list.get(0);
+            } else if (opcode == Opcodes.INVOKESTATIC && callArgs.length == 0) {
+                final Object folded = staticMethodReturns.get(owner + "#" + name);
+                if (folded != null) {
+                    returnValue = folded;
+                }
+            } else if (opcode == Opcodes.INVOKEVIRTUAL
+                    && BINDING_SPEC_OWNER.equals(owner)
+                    && "()Ljava/lang/String;".equals(descriptor)
+                    && receiver instanceof HostBindingTable.BindingSpec spec) {
+                if ("owner".equals(name)) {
+                    returnValue = spec.owner();
+                } else if ("member".equals(name)) {
+                    returnValue = spec.member();
+                } else if ("descriptor".equals(name) && spec.descriptor() != null) {
+                    returnValue = spec.descriptor();
                 }
             } else if (opcode == Opcodes.INVOKESTATIC
                     && "org/objectweb/asm/Type".equals(owner)

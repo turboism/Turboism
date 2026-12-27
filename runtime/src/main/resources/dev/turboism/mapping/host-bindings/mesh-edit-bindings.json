@@ -1,0 +1,327 @@
+{
+  "format": "turboism.host-bindings/v1",
+  "schemaVersion": 1,
+  "supportedSince": "5.0.00",
+  "classes": {
+    "intPoint": "jp/live2d/type_editor/f",
+    "contourHelper": "com/live2d/graphics/image/polygonMaker2/o",
+    "regionMap": "com/live2d/graphics/image/polygonMaker2/q",
+    "polygonMaker": "com/live2d/graphics/image/polygonMaker2/t",
+    "thinningHelper": "com/live2d/graphics/image/polygonMaker2/w",
+    "labelMap": "com/live2d/graphics/image/polygonMaker2/y",
+    "distanceMap": "com/live2d/graphics/image/polygonMaker2/z",
+    "pointInTriangleDCompanion": "com/live2d/cubism/doc/model/drawable/artMesh/PointInTriangleD$a",
+    "pointInTriangleCompanion": "com/live2d/cubism/doc/model/drawable/artMesh/PointInTriangle$a",
+    "meshUtils": "com/live2d/graphics3d/mesh/MeshUtils",
+    "meshGenTransformer": "com/live2d/cubism/doc/model/extension/meshGenerator/a/a",
+    "drawEditableMesh": "com/live2d/cubism/doc/model/drawable/artMesh/DrawEntity_EditableMesh",
+    "drawArtMeshSelection": "com/live2d/cubism/doc/model/drawable/artMesh/DrawEntity_ArtMesh_Selection",
+    "graphicsMesh": "com/live2d/graphics3d/mesh/a",
+    "bufferBase": "com/live2d/graphics3d/mesh/a/a",
+    "floatBuffer": "com/live2d/graphics3d/mesh/a/b",
+    "indexBuffer": "com/live2d/graphics3d/mesh/a/c",
+    "triangulationG": "com/live2d/graphics3d/editableMesh/triangulation/g",
+    "editableMeshHelper": "com/live2d/graphics3d/editableMesh/b",
+    "editableMeshHandler": "com/live2d/graphics3d/editableMesh/GEditableMeshHandler",
+    "editableMesh2": "com/live2d/graphics3d/editableMesh/GEditableMesh2",
+    "editablePointRef": "com/live2d/graphics3d/editableMesh/a",
+    "meshPointRef": "com/live2d/cubism/doc/model/drawable/artMesh/MeshPointRef",
+    "selectionWeightEntry": "com/live2d/doc/selection/o",
+    "coordTypeCompanion": "com/live2d/doc/CoordType$a",
+    "subdivideAction": {
+      "default": "com/live2d/cubism/view/context/action/action_meshEditor/r",
+      "overrides": {
+        "5.0.00..5.2.03": "com/live2d/cubism/view/context/action/action_meshEditor/j",
+        "5.3.00..5.3.01": "com/live2d/cubism/view/context/action/action_meshEditor/k",
+        "5.3.02..5.3.03": "com/live2d/cubism/view/context/action/action_meshEditor/p"
+      }
+    },
+    "subdivisionUtils": "com/live2d/cubism/doc/model/drawable/artMesh/subdivision/SubdivisionUtils",
+    "subdivisionDeformer": "com/live2d/cubism/doc/model/drawable/artMesh/subdivision/a"
+  },
+  "descriptors": {
+    "editableMeshBaseSetting": "Lcom/live2d/cubism/doc/model/drawable/artMesh/DrawEntity_EditableMesh$a;",
+    "editableMeshDrawSetting": "Lcom/live2d/cubism/doc/model/drawable/artMesh/DrawEntity_EditableMesh$c;",
+    "updateExe": "(Lcom/live2d/cubism/view/context/actionManager/N;Lcom/live2d/cubism/doc/model/drawable/artMesh/CArtMeshSource;Lcom/live2d/graphics3d/editableMesh/GEditableMesh2;Lcom/live2d/graphics3d/editableMesh/GEditableMeshSelection;Lcom/live2d/cubism/doc/model/drawable/artMesh/DrawEntity_EditableMesh$c;I)V",
+    "drawPoints": "(Lcom/live2d/graphics3d/editableMesh/GEditableMesh2;Lcom/live2d/cubism/doc/model/drawable/artMesh/DrawEntity_EditableMesh$c;)V",
+    "drawSelectedPoint": "(Lcom/live2d/cubism/doc/model/drawable/artMesh/CArtMeshSource;Lcom/live2d/graphics3d/editableMesh/GEditableMesh2;Lcom/live2d/graphics3d/editableMesh/GEditableMeshSelection;Lcom/live2d/cubism/doc/model/drawable/artMesh/DrawEntity_EditableMesh$c;)V",
+    "drawSoftSelection": "(Lcom/live2d/cubism/view/context/actionManager/b;)V",
+    "getPointRefByUid": "(J)Lcom/live2d/graphics3d/editableMesh/a;"
+  },
+  "bindings": {
+    "regionWidth": {
+      "owner": "@class:regionMap",
+      "kind": "virtual",
+      "member": "j",
+      "descriptor": "()I"
+    },
+    "regionHeight": {
+      "owner": "@class:regionMap",
+      "kind": "virtual",
+      "member": "k",
+      "descriptor": "()I"
+    },
+    "regionPixel": {
+      "owner": "@class:regionMap",
+      "kind": "virtual",
+      "member": "a",
+      "descriptor": "(II)I"
+    },
+    "regionMaker": {
+      "owner": "@class:regionMap",
+      "kind": "field",
+      "member": "b",
+      "descriptor": "Lcom/live2d/graphics/image/polygonMaker2/t;"
+    },
+    "makerLabelMap": {
+      "owner": "@class:polygonMaker",
+      "kind": "field",
+      "member": "j",
+      "descriptor": "Lcom/live2d/graphics/image/polygonMaker2/y;"
+    },
+    "labelData": {
+      "owner": "@class:labelMap",
+      "kind": "field",
+      "member": "a",
+      "descriptor": "[S"
+    },
+    "labelWidth": {
+      "owner": "@class:labelMap",
+      "kind": "field",
+      "member": "b",
+      "descriptor": "I"
+    },
+    "labelHeight": {
+      "owner": "@class:labelMap",
+      "kind": "field",
+      "member": "c",
+      "descriptor": "I"
+    },
+    "labelDirty": {
+      "owner": "@class:labelMap",
+      "kind": "field",
+      "member": "h",
+      "descriptor": "Z"
+    },
+    "contourBuildMask": {
+      "owner": "@class:contourHelper",
+      "kind": "virtual",
+      "member": "c",
+      "descriptor": "(Lcom/live2d/graphics/image/polygonMaker2/q;I)Ljava/awt/image/BufferedImage;"
+    },
+    "contourFindWhite": {
+      "owner": "@class:contourHelper",
+      "kind": "virtual",
+      "member": "a",
+      "descriptor": "(Ljava/awt/image/BufferedImage;)Ljp/live2d/type_editor/f;"
+    },
+    "distFlag": {
+      "owner": "@class:distanceMap",
+      "kind": "field",
+      "member": "b",
+      "descriptor": "Z"
+    },
+    "distLabels": {
+      "owner": "@class:distanceMap",
+      "kind": "field",
+      "member": "c",
+      "descriptor": "[S"
+    },
+    "distValues": {
+      "owner": "@class:distanceMap",
+      "kind": "field",
+      "member": "d",
+      "descriptor": "[B"
+    },
+    "distWidth": {
+      "owner": "@class:distanceMap",
+      "kind": "field",
+      "member": "e",
+      "descriptor": "I"
+    },
+    "distHeight": {
+      "owner": "@class:distanceMap",
+      "kind": "field",
+      "member": "f",
+      "descriptor": "I"
+    },
+    "distMax": {
+      "owner": "@class:distanceMap",
+      "kind": "field",
+      "member": "i",
+      "descriptor": "I"
+    },
+    "polygonMerge": {
+      "owner": "@class:polygonMaker",
+      "kind": "virtual",
+      "member": "a",
+      "descriptor": "(Ljava/util/ArrayList;D)V"
+    },
+    "polygonCompact": {
+      "owner": "@class:polygonMaker",
+      "kind": "virtual",
+      "member": "a",
+      "descriptor": "(Ljava/util/ArrayList;)V"
+    },
+    "polygonDist": {
+      "owner": "@class:polygonMaker",
+      "kind": "virtual",
+      "member": "a",
+      "descriptor": "(Lcom/live2d/graphics/image/polygonMaker2/z;)V"
+    },
+    "polygonDilate": {
+      "owner": "@class:polygonMaker",
+      "kind": "virtual",
+      "member": "b",
+      "descriptor": "(III)V"
+    },
+    "thinningApply": {
+      "owner": "@class:thinningHelper",
+      "kind": "virtual",
+      "member": "a",
+      "descriptor": "(Ljava/awt/image/BufferedImage;)Ljava/awt/image/BufferedImage;"
+    },
+    "pitdFind": {
+      "owner": "@class:pointInTriangleDCompanion",
+      "kind": "virtual",
+      "member": "a",
+      "descriptor": "(Lcom/live2d/graphics3d/type/GVector2;[F[IIZ)Lcom/live2d/cubism/doc/model/drawable/artMesh/PointInTriangleD;"
+    },
+    "pitFind": {
+      "owner": "@class:pointInTriangleCompanion",
+      "kind": "virtual",
+      "member": "a",
+      "descriptor": "(Lcom/live2d/graphics3d/type/GVector2;[F[IIZ)Lcom/live2d/cubism/doc/model/drawable/artMesh/PointInTriangle;"
+    },
+    "meshUtilsFind": {
+      "owner": "@class:meshUtils",
+      "kind": "virtual",
+      "member": "a",
+      "descriptor": "([F[IILcom/live2d/graphics3d/type/GVector2;[I)Z"
+    },
+    "meshGenStride": {
+      "owner": "@class:meshGenTransformer",
+      "kind": "field",
+      "member": "c",
+      "descriptor": "I"
+    },
+    "meshGenSrcPos": {
+      "owner": "@class:meshGenTransformer",
+      "kind": "field",
+      "member": "d",
+      "descriptor": "[F"
+    },
+    "meshGenDstPos": {
+      "owner": "@class:meshGenTransformer",
+      "kind": "field",
+      "member": "e",
+      "descriptor": "[F"
+    },
+    "meshGenIndices": {
+      "owner": "@class:meshGenTransformer",
+      "kind": "field",
+      "member": "f",
+      "descriptor": "[I"
+    },
+    "triangulateMesh": {
+      "owner": "@class:triangulationG",
+      "kind": "virtual",
+      "member": "a",
+      "descriptor": "(Lcom/live2d/graphics3d/editableMesh/GEditableMesh2;Lcom/live2d/util/j/a;)V",
+      "overrides": {
+        "5.0.00..5.0.02": {
+          "descriptor": "(Lcom/live2d/graphics3d/editableMesh/GEditableMesh2;Lcom/live2d/util/h/a;)V"
+        },
+        "5.0.03..5.2.03": {
+          "descriptor": "(Lcom/live2d/graphics3d/editableMesh/GEditableMesh2;Lcom/live2d/util/i/a;)V"
+        }
+      }
+    },
+    "nonDelaunayEdges": {
+      "owner": "@class:editableMeshHelper",
+      "kind": "virtual",
+      "member": "b",
+      "descriptor": "(Lcom/live2d/graphics3d/editableMesh/GEditableMesh2;)Ljava/util/List;"
+    },
+    "duplicatePointGroups": {
+      "owner": "@class:editableMeshHelper",
+      "kind": "virtual",
+      "member": "d",
+      "descriptor": "(Lcom/live2d/graphics3d/editableMesh/GEditableMesh2;)Ljava/util/List;",
+      "supportedSince": "5.3.02"
+    },
+    "findMeshTriangles": {
+      "owner": "@class:editableMeshHandler",
+      "kind": "virtual",
+      "member": "a",
+      "descriptor": "(Lcom/live2d/graphics3d/editableMesh/GEditableMesh2;)Ljava/util/List;"
+    },
+    "weightEntryRef": {
+      "owner": "@class:selectionWeightEntry",
+      "kind": "virtual",
+      "member": "a",
+      "descriptor": "()Lcom/live2d/doc/selection/IPointRef;"
+    },
+    "weightEntryWeight": {
+      "owner": "@class:selectionWeightEntry",
+      "kind": "virtual",
+      "member": "b",
+      "descriptor": "()F"
+    },
+    "editablePointRefIndex": {
+      "owner": "@class:editablePointRef",
+      "kind": "virtual",
+      "member": "b",
+      "descriptor": "()I"
+    },
+    "actionPointRefIndex": {
+      "owner": "com/live2d/cubism/view/context/actionManager/Z$b",
+      "kind": "virtual",
+      "member": "b",
+      "descriptor": "()I",
+      "supportedSince": "5.3.04"
+    },
+    "meshPointRefIndex": {
+      "owner": "@class:meshPointRef",
+      "kind": "virtual",
+      "member": "a",
+      "descriptor": "()I"
+    },
+    "coordTypeModel": {
+      "owner": "@class:coordTypeCompanion",
+      "kind": "virtual",
+      "member": "c",
+      "descriptor": "()Lcom/live2d/doc/CoordType;"
+    },
+    "subdivideActionRun": {
+      "owner": "@class:subdivideAction",
+      "kind": "virtual",
+      "member": "a",
+      "descriptor": "(Lcom/live2d/graphics3d/editableMesh/GEditableMesh2;I)V"
+    },
+    "subdivisionBuild": {
+      "owner": "@class:subdivisionUtils",
+      "kind": "virtual",
+      "member": "a",
+      "descriptor": "(Lcom/live2d/cubism/doc/model/drawable/artMesh/CArtMeshSource;Lcom/live2d/cubism/doc/model/drawable/artMesh/CArtMesh;Lcom/live2d/cubism/doc/model/drawable/artMesh/CArtMeshForm;Lcom/live2d/graphics3d/mesh/a;I)V"
+    },
+    "subdivisionIndex": {
+      "owner": "@class:subdivisionUtils",
+      "kind": "virtual",
+      "member": "a",
+      "descriptor": "(III)I"
+    },
+    "subdivisionDeformerApplyForm": {
+      "owner": "@class:subdivisionDeformer",
+      "kind": "virtual",
+      "member": "a",
+      "descriptor": "([F)V"
+    },
+    "bufferMarkUpdated": {
+      "owner": "@class:bufferBase",
+      "kind": "virtual",
+      "member": "l",
+      "descriptor": "()V"
+    }
+  }
+}

@@ -1,0 +1,180 @@
+{
+  "format": "turboism.host-bindings/v1",
+  "schemaVersion": 1,
+  "supportedSince": "5.0.00",
+  "classes": {
+    "progressCallback": "com/live2d/util/a/a",
+    "meshOps": "com/live2d/graphics3d/editableMesh/b",
+    "atlasProgress": {
+      "default": "com/live2d/util/j/a",
+      "overrides": {
+        "5.0.00..5.0.02": "com/live2d/util/h/a",
+        "5.0.03..5.2.03": "com/live2d/util/i/a"
+      }
+    },
+    "atlasProgressProvider": {
+      "default": "com/live2d/util/j/a$a",
+      "overrides": {
+        "5.0.00..5.0.02": "com/live2d/util/h/a$a",
+        "5.0.03..5.2.03": "com/live2d/util/i/a$a"
+      }
+    },
+    "solverBase": "com/live2d/graphics3d/editableMesh/triangulation/a",
+    "solverContext": "com/live2d/graphics3d/editableMesh/triangulation/c",
+    "nonDelaunaySolver": "com/live2d/graphics3d/editableMesh/triangulation/g",
+    "delaunaySolver": "com/live2d/graphics3d/editableMesh/triangulation/h",
+    "editableMeshCompanion": "com/live2d/graphics3d/editableMesh/GEditableMesh2$a",
+    "edgeType": "com/live2d/graphics3d/editableMesh/MEdge$EdgeType",
+    "drawableGroupsHelper": {
+      "default": "com/live2d/cubism/doc/modeling/ui/atlasEditor/impl/W",
+      "overrides": {
+        "5.0.00..5.0.04": "com/live2d/cubism/doc/modeling/ui/atlasEditor/impl/S",
+        "5.0.05..5.1.03": "com/live2d/cubism/doc/modeling/ui/atlasEditor/impl/U"
+      }
+    }
+  },
+  "bindings": {
+    "progressAdvance": {
+      "owner": "@class:progressCallback",
+      "kind": "virtual",
+      "member": "b",
+      "descriptor": "()V"
+    },
+    "progressSubtask": {
+      "owner": "@class:progressCallback",
+      "kind": "virtual",
+      "member": "a",
+      "descriptor": "(ILkotlin/jvm/functions/Function1;)V"
+    },
+    "applyMesh": {
+      "owner": "@class:meshOps",
+      "kind": "virtual",
+      "member": "a",
+      "descriptor": "(Lcom/live2d/graphics3d/editableMesh/GEditableMesh2;Ljava/util/List;ZLcom/live2d/util/j/a;)V",
+      "overrides": {
+        "5.0.00..5.0.02": {
+          "descriptor": "(Lcom/live2d/graphics3d/editableMesh/GEditableMesh2;Ljava/util/List;ZLcom/live2d/util/h/a;)V"
+        },
+        "5.0.03..5.2.03": {
+          "descriptor": "(Lcom/live2d/graphics3d/editableMesh/GEditableMesh2;Ljava/util/List;ZLcom/live2d/util/i/a;)V"
+        }
+      }
+    },
+    "extractOutlines": {
+      "owner": "@class:meshOps",
+      "kind": "virtual",
+      "member": "b",
+      "descriptor": "(Lcom/live2d/graphics3d/editableMesh/GEditableMesh2;)Ljava/util/List;"
+    },
+    "defaultProgressProvider": {
+      "owner": "@class:atlasProgress",
+      "kind": "field",
+      "member": "b",
+      "descriptor": "Lcom/live2d/util/j/a$a;",
+      "overrides": {
+        "5.0.00..5.0.02": {
+          "descriptor": "Lcom/live2d/util/h/a$a;"
+        },
+        "5.0.03..5.2.03": {
+          "descriptor": "Lcom/live2d/util/i/a$a;"
+        }
+      }
+    },
+    "progressDone": {
+      "owner": "@class:atlasProgress",
+      "kind": "virtual",
+      "member": "d",
+      "descriptor": "()V"
+    },
+    "defaultProgressCreate": {
+      "owner": "@class:atlasProgressProvider",
+      "kind": "virtual",
+      "member": "a",
+      "descriptor": "()Lcom/live2d/util/j/a;",
+      "overrides": {
+        "5.0.00..5.0.02": {
+          "descriptor": "()Lcom/live2d/util/h/a;"
+        },
+        "5.0.03..5.2.03": {
+          "descriptor": "()Lcom/live2d/util/i/a;"
+        }
+      }
+    },
+    "solverContext": {
+      "owner": "@class:solverBase",
+      "kind": "virtual",
+      "member": "a",
+      "descriptor": "()Lcom/live2d/graphics3d/editableMesh/triangulation/c;"
+    },
+    "solverSolve": {
+      "owner": "@class:solverBase",
+      "kind": "virtual",
+      "member": "a",
+      "descriptor": "(Lcom/live2d/util/j/a;)V",
+      "overrides": {
+        "5.0.00..5.0.02": {
+          "descriptor": "(Lcom/live2d/util/h/a;)V"
+        },
+        "5.0.03..5.2.03": {
+          "descriptor": "(Lcom/live2d/util/i/a;)V"
+        }
+      }
+    },
+    "contextSetPoints": {
+      "owner": "@class:solverContext",
+      "kind": "virtual",
+      "member": "a",
+      "descriptor": "(Ljava/util/List;)V"
+    },
+    "contextAddEdge": {
+      "owner": "@class:solverContext",
+      "kind": "virtual",
+      "member": "a",
+      "descriptor": "(II)V"
+    },
+    "contextSetContours": {
+      "owner": "@class:solverContext",
+      "kind": "virtual",
+      "member": "b",
+      "descriptor": "(Ljava/util/List;)V"
+    },
+    "contextTriangles": {
+      "owner": "@class:solverContext",
+      "kind": "virtual",
+      "member": "f",
+      "descriptor": "()[[I"
+    },
+    "nonDelaunaySolve": {
+      "owner": "@class:nonDelaunaySolver",
+      "kind": "virtual",
+      "member": "a",
+      "descriptor": "(Lcom/live2d/graphics3d/editableMesh/GEditableMesh2;Lcom/live2d/util/j/a;)V",
+      "overrides": {
+        "5.0.00..5.0.02": {
+          "descriptor": "(Lcom/live2d/graphics3d/editableMesh/GEditableMesh2;Lcom/live2d/util/h/a;)V"
+        },
+        "5.0.03..5.2.03": {
+          "descriptor": "(Lcom/live2d/graphics3d/editableMesh/GEditableMesh2;Lcom/live2d/util/i/a;)V"
+        }
+      }
+    },
+    "cwPatchFlag": {
+      "owner": "@class:editableMeshCompanion",
+      "kind": "virtual",
+      "member": "a",
+      "descriptor": "()Z"
+    },
+    "edgePriority": {
+      "owner": "@class:edgeType",
+      "kind": "virtual",
+      "member": "a",
+      "descriptor": "()B"
+    },
+    "drawableGroups": {
+      "owner": "@class:drawableGroupsHelper",
+      "kind": "virtual",
+      "member": "a",
+      "descriptor": "(Lcom/live2d/cubism/doc/model/CModelSource;)Ljava/util/HashMap;"
+    }
+  }
+}
