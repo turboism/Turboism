@@ -160,6 +160,8 @@ final class PropertyUndoDecoder implements NativeHistoryDecoder {
             Map.entry("spritedata", "spriteData"),
             Map.entry("textureinput", "textureInput"));
 
+    private static final Set<String> BLANKABLE_TEXT_PROPERTIES = Set.of("memo");
+
     static Set<String> allowlistedProperties() {
         return Set.copyOf(PROPERTY_ALIASES.values());
     }
@@ -197,7 +199,12 @@ final class PropertyUndoDecoder implements NativeHistoryDecoder {
         final Object post = resolver.invoke(POST, entry);
         final Optional<String> encodedBefore = encodeValue(trustedDescriptor.valueKind(), previous);
         final Optional<String> encodedAfter = encodeValue(trustedDescriptor.valueKind(), post);
-        if ((previous != null && encodedBefore.isEmpty()) || (post != null && encodedAfter.isEmpty())) {
+        if ((previous != null
+                        && encodedBefore.isEmpty()
+                        && !isBlankableEmptyText(property, trustedDescriptor.valueKind(), previous))
+                || (post != null
+                        && encodedAfter.isEmpty()
+                        && !isBlankableEmptyText(property, trustedDescriptor.valueKind(), post))) {
             return NativeHistoryDecodeResult.unsupported("history.value-codec-unavailable");
         }
         return NativeHistoryDecodeResult.decoded(SemanticHistoryDetailFactory.set(
@@ -309,6 +316,15 @@ final class PropertyUndoDecoder implements NativeHistoryDecoder {
             case COLOR -> encodeColor(value);
             case BOUNDED_COLLECTION -> Optional.empty();
         };
+    }
+
+    private static boolean isBlankableEmptyText(
+            final String property, final SemanticHistoryOperationCatalog.ValueKind kind, final Object value) {
+        return kind == SemanticHistoryOperationCatalog.ValueKind.TEXT
+                && BLANKABLE_TEXT_PROPERTIES.contains(property)
+                && value instanceof String text
+                && text.strip().isEmpty()
+                && text.codePoints().noneMatch(Character::isISOControl);
     }
 
     private static Optional<String> encodeColor(final Object value) {

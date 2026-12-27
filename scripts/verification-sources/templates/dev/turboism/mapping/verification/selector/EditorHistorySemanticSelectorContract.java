@@ -1165,6 +1165,11 @@ public final class EditorHistorySemanticSelectorContract {
             "cubism.editor-model.model-image.class",
             "cubism.editor-model.model-image.guid",
             "cubism.editor-model.model-image.name",
+            "cubism.editor-model.project-tree-model-image-wrapper.class",
+            "cubism.editor-model.project-tree-model-image-wrapper.guid",
+            "cubism.editor-model.project-tree-model-image-wrapper.name",
+            "cubism.editor-model.project-tree-model-image-group-wrapper.class",
+            "cubism.editor-model.project-tree-model-image-group-wrapper.name",
             "cubism.editor-model.guid.value");
     /** Admission union: every decoder subset this capability can project. */
     public static final Set<String> REQUIRED_ALIASES = unionAll(

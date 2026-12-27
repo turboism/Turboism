@@ -239,7 +239,7 @@
   }, {
     "type": "MODEL_IMAGE_GROUP",
     "category": "ADD_REMOVE",
-    "operations": [ "ADD", "REMOVE" ],
+    "operations": [ "ADD", "REMOVE", "SET" ],
     "i18nKey": "history.target.model-image-group"
   }, {
     "type": "RAW_IMAGE",
@@ -1272,6 +1272,11 @@
     "category": "DOMAIN",
     "operations": [ "SET" ],
     "i18nKey": "history.property.texture-image"
+  }, {
+    "name": "memo",
+    "category": "DOMAIN",
+    "operations": [ "SET" ],
+    "i18nKey": "history.property.memo"
   }, {
     "name": "textureInputBinding",
     "category": "DOMAIN",

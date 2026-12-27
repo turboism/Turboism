@@ -1641,10 +1641,9 @@ Section "-StartMenuAndRegistry" SecStartMenuReg
   WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\Turboism" "InstallLocation" "$INSTDIR"
   WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\Turboism" "UninstallString" "$\"$INSTDIR\uninstall.exe$\""
   WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\Turboism" "DisplayIcon" "$\"$INSTDIR\uninstall.exe$\""
-  WriteRegStr HKCU "Software\Classes\turboism" "" "URL:Turboism Protocol"
-  WriteRegStr HKCU "Software\Classes\turboism" "URL Protocol" ""
-  WriteRegStr HKCU "Software\Classes\turboism\DefaultIcon" "" "$\"$INSTDIR\turboism.ico$\",0"
-  WriteRegStr HKCU "Software\Classes\turboism\shell\open\command" "" "$\"$WINDIR\System32\WindowsPowerShell\v1.0\powershell.exe$\" -WindowStyle Hidden -NoProfile -ExecutionPolicy Bypass -File $\"$INSTDIR\open-turboism-protocol.ps1$\" $\"%1$\""
+  ; Clean up any retired turboism:// URL protocol handler from prior preview installations.
+  DeleteRegKey HKCU "Software\Classes\turboism"
+  Delete "$INSTDIR\open-turboism-protocol.ps1"
 SectionEnd
 
 ; ---------- Final launch configuration ----------

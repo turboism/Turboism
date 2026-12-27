@@ -260,7 +260,7 @@ final class ClipMaskScissorBridgeTest {
                     (proxy, method, args) -> switch (method.getName()) {
                         case "getRenderer" -> maskRenderer;
                         case "getTransform" -> transform;
-                        case "getComponents" -> List.of();
+                        case "getComponents" -> componentsProxy(loader, List.of());
                         default -> throw new UnsupportedOperationException(method.getName());
                     });
             maskEntityHolder[0] = maskEntity;
@@ -274,7 +274,8 @@ final class ClipMaskScissorBridgeTest {
                     new Class<?>[] {loader.loadClass("com.live2d.graphics3d.entity.GEntity")},
                     (proxy, method, args) -> switch (method.getName()) {
                         case "getComponents" ->
-                            (Iterable<Object>) () -> List.of(clipping).iterator();
+                            componentsProxy(loader, (Iterable<Object>)
+                                    () -> List.of(clipping).iterator());
                         default -> null;
                     });
             final Object clippedRenderer = Proxy.newProxyInstance(
@@ -810,7 +811,7 @@ final class ClipMaskScissorBridgeTest {
                 (proxy, method, args) -> switch (method.getName()) {
                     case "getRenderer" -> maskRenderer;
                     case "getTransform" -> transform;
-                    case "getComponents" -> List.of();
+                    case "getComponents" -> componentsProxy(loader, List.of());
                     default -> throw new UnsupportedOperationException(method.getName());
                 });
         maskEntityHolder[0] = maskEntity;
@@ -824,9 +825,11 @@ final class ClipMaskScissorBridgeTest {
                     validMasksCalls.incrementAndGet();
                     return maskList;
                 });
-        final Iterable<Object> components = forbidIterators
-                ? new NoIteratorRandomAccessList<>(List.of(clipping))
-                : () -> List.of(clipping).iterator();
+        final Object components = componentsProxy(
+                loader,
+                forbidIterators
+                        ? new NoIteratorRandomAccessList<>(List.of(clipping))
+                        : (Iterable<Object>) () -> List.of(clipping).iterator());
         final Object clippedEntity = Proxy.newProxyInstance(
                 loader,
                 new Class<?>[] {loader.loadClass("com.live2d.graphics3d.entity.GEntity")},
@@ -1079,7 +1082,7 @@ final class ClipMaskScissorBridgeTest {
                 (proxy, method, args) -> switch (method.getName()) {
                     case "getRenderer" -> maskRenderer;
                     case "getTransform" -> transform;
-                    case "getComponents" -> List.of();
+                    case "getComponents" -> componentsProxy(loader, List.of());
                     default -> throw new UnsupportedOperationException(method.getName());
                 });
         maskEntityHolder[0] = maskEntity;
@@ -1093,7 +1096,8 @@ final class ClipMaskScissorBridgeTest {
                 new Class<?>[] {loader.loadClass("com.live2d.graphics3d.entity.GEntity")},
                 (proxy, method, args) -> switch (method.getName()) {
                     case "getComponents" ->
-                        (Iterable<Object>) () -> List.of(clipping).iterator();
+                        componentsProxy(loader, (Iterable<Object>)
+                                () -> List.of(clipping).iterator());
                     default -> null;
                 });
         final Object clippedRenderer = Proxy.newProxyInstance(
@@ -1177,10 +1181,13 @@ final class ClipMaskScissorBridgeTest {
                         new Method("getPositions", "()[F"),
                         new Method("getStep", "()I")));
         loader.define(
+                "com/live2d/graphics3d/entity/Components",
+                interfaceClass("com/live2d/graphics3d/entity/Components", new String[] {"java/lang/Iterable"}));
+        loader.define(
                 "com/live2d/graphics3d/entity/GEntity",
                 interfaceClass(
                         "com/live2d/graphics3d/entity/GEntity",
-                        new Method("getComponents", "()Ljava/lang/Iterable;"),
+                        new Method("getComponents", "()Lcom/live2d/graphics3d/entity/Components;"),
                         new Method("getRenderer", "()Lcom/live2d/graphics3d/component/AGRenderer;"),
                         new Method("getTransform", "()Lcom/live2d/graphics3d/component/GTransform;")));
         loader.define(
@@ -1228,6 +1235,14 @@ final class ClipMaskScissorBridgeTest {
         }
         writer.visitEnd();
         return writer.toByteArray();
+    }
+
+    private static Object componentsProxy(final Loader loader, final Iterable<Object> backing) throws Exception {
+        final Class<?> componentsType = loader.loadClass("com.live2d.graphics3d.entity.Components");
+        final Class<?>[] interfaces = backing instanceof List<?> && backing instanceof java.util.RandomAccess
+                ? new Class<?>[] {componentsType, List.class, java.util.RandomAccess.class}
+                : new Class<?>[] {componentsType};
+        return Proxy.newProxyInstance(loader, interfaces, (proxy, method, args) -> method.invoke(backing, args));
     }
 
     private record Method(String name, String descriptor) {}

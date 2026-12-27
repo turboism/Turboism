@@ -1802,7 +1802,6 @@ def assert_jar_layout(jar, payload, installer_xml_path):
                     check("jar embeds Windows Graal library %s" % name, f.read() in core_pack)
         for helper in (
             "launch-cubism-turboism.ps1",
-            "open-turboism-protocol.ps1",
             "cubism-launch-common.ps1",
             "configure_turboism.ps1",
             "install-managed-graal.ps1",

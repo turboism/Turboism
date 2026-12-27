@@ -600,6 +600,7 @@ public final class EditorModelVerificationManifest {
             EditorHistorySemanticSelectorContract.PARAMETER_SNAPSHOT_REQUIRED_ALIASES,
             EditorHistorySemanticSelectorContract.PARAMETER_GROUP_SNAPSHOT_REQUIRED_ALIASES,
             EditorHistorySemanticSelectorContract.TEMPORARY_HANDLER_DOMAIN_REQUIRED_ALIASES,
+            EditorHistorySemanticSelectorContract.TEXTURE_RESOURCES_DOMAIN_REQUIRED_ALIASES,
             EditorTextureSelectorContract.TEXTURE_INPUT_MODE_REQUIRED_ALIASES,
             EditorTextureSelectorContract.PREVIEW_REDUCTION_RATIO_REQUIRED_ALIASES,
             EditorTextureSelectorContract.GENERATE_RAW_IMAGES_FROM_ATLAS_REQUIRED_ALIASES);

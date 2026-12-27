@@ -734,9 +734,58 @@ final class ClipMaskDeduplicationTest {
     }
 
     private static byte[] rendererAdapter() {
-        return emptyHostType(
-                "com/live2d/graphics3d/component/AGRenderer",
-                StubRenderer.class.getName().replace('.', '/'));
+        final String owner = "com/live2d/graphics3d/component/AGRenderer";
+        final String superName = StubRenderer.class.getName().replace('.', '/');
+        final var cw = new org.objectweb.asm.ClassWriter(org.objectweb.asm.ClassWriter.COMPUTE_FRAMES);
+        cw.visit(org.objectweb.asm.Opcodes.V17, org.objectweb.asm.Opcodes.ACC_PUBLIC, owner, null, superName, null);
+        final var init = cw.visitMethod(org.objectweb.asm.Opcodes.ACC_PUBLIC, "<init>", "()V", null, null);
+        init.visitCode();
+        init.visitVarInsn(org.objectweb.asm.Opcodes.ALOAD, 0);
+        init.visitMethodInsn(org.objectweb.asm.Opcodes.INVOKESPECIAL, superName, "<init>", "()V", false);
+        init.visitInsn(org.objectweb.asm.Opcodes.RETURN);
+        init.visitMaxs(1, 1);
+        init.visitEnd();
+
+        final var getEnt = cw.visitMethod(
+                org.objectweb.asm.Opcodes.ACC_PUBLIC,
+                "getEntity",
+                "()Lcom/live2d/graphics3d/entity/GEntity;",
+                null,
+                null);
+        getEnt.visitCode();
+        getEnt.visitVarInsn(org.objectweb.asm.Opcodes.ALOAD, 0);
+        getEnt.visitMethodInsn(
+                org.objectweb.asm.Opcodes.INVOKESPECIAL,
+                superName,
+                "getEntity",
+                "()L" + StubEntity.class.getName().replace('.', '/') + ";",
+                false);
+        getEnt.visitTypeInsn(org.objectweb.asm.Opcodes.CHECKCAST, "com/live2d/graphics3d/entity/GEntity");
+        getEnt.visitInsn(org.objectweb.asm.Opcodes.ARETURN);
+        getEnt.visitMaxs(1, 1);
+        getEnt.visitEnd();
+
+        final var getMat = cw.visitMethod(
+                org.objectweb.asm.Opcodes.ACC_PUBLIC,
+                "getCurMaterial",
+                "()Lcom/live2d/graphics3d/material/GMaterial;",
+                null,
+                null);
+        getMat.visitCode();
+        getMat.visitVarInsn(org.objectweb.asm.Opcodes.ALOAD, 0);
+        getMat.visitMethodInsn(
+                org.objectweb.asm.Opcodes.INVOKESPECIAL,
+                superName,
+                "getCurMaterial",
+                "()L" + StubMaterial.class.getName().replace('.', '/') + ";",
+                false);
+        getMat.visitTypeInsn(org.objectweb.asm.Opcodes.CHECKCAST, "com/live2d/graphics3d/material/GMaterial");
+        getMat.visitInsn(org.objectweb.asm.Opcodes.ARETURN);
+        getMat.visitMaxs(1, 1);
+        getMat.visitEnd();
+
+        cw.visitEnd();
+        return cw.toByteArray();
     }
 
     private static byte[] entityAdapter() {

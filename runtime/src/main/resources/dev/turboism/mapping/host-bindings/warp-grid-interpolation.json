@@ -1,0 +1,159 @@
+{
+  "format": "turboism.host-bindings/v1",
+  "schemaVersion": 1,
+  "classes": {
+    "utils": "com/live2d/cubism/doc/model/deformer/warp/o",
+    "warpDeformer": "com/live2d/cubism/doc/model/deformer/warp/CWarpDeformer",
+    "warpForm": "com/live2d/cubism/doc/model/deformer/warp/CWarpDeformerForm",
+    "warpSource": "com/live2d/cubism/doc/model/deformer/warp/CWarpDeformerSource",
+    "vec2": "com/live2d/graphics3d/type/GVector2",
+    "borderGrid": "com/live2d/cubism/doc/model/deformer/warp/grid/a",
+    "borderGridItem": "com/live2d/cubism/doc/model/deformer/warp/grid/a$b"
+  },
+  "bindings": {
+    "utilsSingletonField": {
+      "owner": "@class:utils",
+      "member": "a",
+      "kind": "field",
+      "descriptor": "Lcom/live2d/cubism/doc/model/deformer/warp/o;"
+    },
+    "utilsTransform": {
+      "owner": "@class:utils",
+      "member": "a",
+      "descriptor": "([F[FIII[FIIZ)V",
+      "kind": "virtual"
+    },
+    "warpDeformerGetCalculatedForm": {
+      "owner": "@class:warpDeformer",
+      "member": "getCalculatedForm",
+      "descriptor": "()Lcom/live2d/cubism/doc/model/deformer/warp/CWarpDeformerForm;",
+      "kind": "virtual"
+    },
+    "warpDeformerGetSource": {
+      "owner": "@class:warpDeformer",
+      "member": "getSource",
+      "descriptor": "()Lcom/live2d/cubism/doc/model/deformer/warp/CWarpDeformerSource;",
+      "kind": "virtual"
+    },
+    "warpFormGetPositions": {
+      "owner": "@class:warpForm",
+      "member": "getPositions",
+      "descriptor": "()[F",
+      "kind": "virtual"
+    },
+    "warpSourceGetCol": {
+      "owner": "@class:warpSource",
+      "member": "getCol",
+      "descriptor": "()I",
+      "kind": "virtual"
+    },
+    "warpSourceGetRow": {
+      "owner": "@class:warpSource",
+      "member": "getRow",
+      "descriptor": "()I",
+      "kind": "virtual"
+    },
+    "warpSourceIsQuadTransform": {
+      "owner": "@class:warpSource",
+      "member": "isQuadTransform",
+      "descriptor": "()Z",
+      "kind": "virtual"
+    },
+    "vecGetX": {
+      "owner": "@class:vec2",
+      "member": "getX",
+      "descriptor": "()F",
+      "kind": "virtual"
+    },
+    "vecGetY": {
+      "owner": "@class:vec2",
+      "member": "getY",
+      "descriptor": "()F",
+      "kind": "virtual"
+    },
+    "borderListGetter": {
+      "owner": "@class:borderGrid",
+      "member": "i",
+      "descriptor": "Ljava/util/ArrayList;",
+      "kind": "getter"
+    },
+    "borderTimestampGetter": {
+      "owner": "@class:borderGrid",
+      "member": "g",
+      "descriptor": "J",
+      "kind": "getter"
+    },
+    "borderStepsGetter": {
+      "owner": "@class:borderGrid",
+      "member": "c",
+      "descriptor": "I",
+      "kind": "getter"
+    },
+    "borderDGetter": {
+      "owner": "@class:borderGrid",
+      "member": "d",
+      "descriptor": "Lcom/live2d/graphics3d/type/GVector2;",
+      "kind": "getter"
+    },
+    "borderEGetter": {
+      "owner": "@class:borderGrid",
+      "member": "e",
+      "descriptor": "Lcom/live2d/graphics3d/type/GVector2;",
+      "kind": "getter"
+    },
+    "borderFGetter": {
+      "owner": "@class:borderGrid",
+      "member": "f",
+      "descriptor": "Lcom/live2d/graphics3d/type/GVector2;",
+      "kind": "getter"
+    },
+    "itemBGetter": {
+      "owner": "@class:borderGridItem",
+      "member": "b",
+      "descriptor": "Lcom/live2d/graphics3d/type/GVector2;",
+      "kind": "getter"
+    },
+    "itemCGetter": {
+      "owner": "@class:borderGridItem",
+      "member": "c",
+      "descriptor": "Lcom/live2d/graphics3d/type/GVector2;",
+      "kind": "getter"
+    },
+    "itemDGetter": {
+      "owner": "@class:borderGridItem",
+      "member": "d",
+      "descriptor": "Lcom/live2d/graphics3d/type/GVector2;",
+      "kind": "getter"
+    },
+    "itemEGetter": {
+      "owner": "@class:borderGridItem",
+      "member": "e",
+      "descriptor": "Lcom/live2d/graphics3d/type/GVector2;",
+      "kind": "getter"
+    },
+    "itemFGetter": {
+      "owner": "@class:borderGridItem",
+      "member": "f",
+      "descriptor": "F",
+      "kind": "getter"
+    },
+    "itemGGetter": {
+      "owner": "@class:borderGridItem",
+      "member": "g",
+      "descriptor": "F",
+      "kind": "getter"
+    },
+    "itemHGetter": {
+      "owner": "@class:borderGridItem",
+      "member": "h",
+      "descriptor": "F",
+      "kind": "getter"
+    },
+    "itemIGetter": {
+      "owner": "@class:borderGridItem",
+      "member": "i",
+      "descriptor": "F",
+      "kind": "getter"
+    }
+  }
+}
