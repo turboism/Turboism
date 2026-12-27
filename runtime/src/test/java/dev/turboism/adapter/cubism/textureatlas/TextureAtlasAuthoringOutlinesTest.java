@@ -260,17 +260,16 @@ class TextureAtlasAuthoringOutlinesTest {
         final FakeImage image = new FakeImage("img-large", new AffineTransform(), width, height);
         final Map<String, List<FakeArtMeshSource>> uses = Map.of("img-large", List.of(largeMesh));
 
-        // Brief JIT warmup on a small mesh
-        final FakeArtMeshSource warmupMesh = buildGridMesh(10, 10, 100, 100, 8, 8, false, false, false);
-        final FakeImage warmupImage = new FakeImage("img-warm", new AffineTransform(), 200, 200);
-        final Map<String, List<FakeArtMeshSource>> warmUses = Map.of("img-warm", List.of(warmupMesh));
-        for (int i = 0; i < 3; i++) {
-            TextureAtlasAuthoringOutlines.read(resolver, warmUses, warmupImage, 200, 200, true);
-            TextureAtlasAuthoringOutlines.read(resolver, warmUses, warmupImage, 200, 200, false);
+        // Warm up JIT (C2) on the large mesh so JaCoCo-instrumented fast-path loops are compiled
+        // before measurement, avoiding C1/interpreter variance on busy CI runners.
+        for (int i = 0; i < 5; i++) {
+            TextureAtlasAuthoringOutlines.read(resolver, uses, image, width, height, true);
         }
+        TextureAtlasAuthoringOutlines.read(resolver, uses, image, width, height, false);
 
-        // Take median of 3 trials so a single GC pause in a busy CI JVM cannot flake the assertion.
-        final int trials = 3;
+        // Take median of 5 trials using thread CPU time (when supported) so OS scheduling
+        // preemption from parallel Gradle test forks cannot flake the speedup assertion.
+        final int trials = 5;
         final long[] fastTimes = new long[trials];
         final long[] fastAllocs = new long[trials];
         final long[] baseTimes = new long[trials];
@@ -279,15 +278,15 @@ class TextureAtlasAuthoringOutlinesTest {
         TextureAtlasOutline baseOutline = null;
         for (int t = 0; t < trials; t++) {
             final long fastAllocBefore = currentThreadAllocatedBytes();
-            final long fastStart = System.nanoTime();
+            final long fastStart = currentThreadTimeNanos();
             fastOutline = TextureAtlasAuthoringOutlines.read(resolver, uses, image, width, height, true);
-            fastTimes[t] = System.nanoTime() - fastStart;
+            fastTimes[t] = currentThreadTimeNanos() - fastStart;
             fastAllocs[t] = currentThreadAllocatedBytes() - fastAllocBefore;
 
             final long baseAllocBefore = currentThreadAllocatedBytes();
-            final long baseStart = System.nanoTime();
+            final long baseStart = currentThreadTimeNanos();
             baseOutline = TextureAtlasAuthoringOutlines.read(resolver, uses, image, width, height, false);
-            baseTimes[t] = System.nanoTime() - baseStart;
+            baseTimes[t] = currentThreadTimeNanos() - baseStart;
             baseAllocs[t] = currentThreadAllocatedBytes() - baseAllocBefore;
         }
         java.util.Arrays.sort(fastTimes);
@@ -474,6 +473,17 @@ class TextureAtlasAuthoringOutlinesTest {
             7, 8, 11, 7, 11, 10
         };
         return new FakeArtMeshSource(cleanXy, cleanIdx);
+    }
+
+    private static long currentThreadTimeNanos() {
+        final var bean = java.lang.management.ManagementFactory.getThreadMXBean();
+        if (bean.isCurrentThreadCpuTimeSupported() && bean.isThreadCpuTimeEnabled()) {
+            final long cpu = bean.getCurrentThreadCpuTime();
+            if (cpu >= 0L) {
+                return cpu;
+            }
+        }
+        return System.nanoTime();
     }
 
     private static long currentThreadAllocatedBytes() {

@@ -88,6 +88,22 @@ final class TextureAtlasAuthoringOutlines {
         if (drawableUses == null || width <= 0 || height <= 0) return null;
         try {
             final Object guid = resolver.invoke("cubism.texture-atlas.image.guid", image);
+            return inspectWithGuid(resolver, drawableUses, image, guid, width, height);
+        } catch (RuntimeException unavailable) {
+            return null;
+        }
+    }
+
+    /** Overload avoiding a repeat {@code image.guid} lookup when the caller already resolved it. */
+    static OutlineInputs inspectWithGuid(
+            final VerifiedMemberResolver resolver,
+            final Map<?, ?> drawableUses,
+            final Object image,
+            final Object guid,
+            final int width,
+            final int height) {
+        if (drawableUses == null || width <= 0 || height <= 0) return null;
+        try {
             if (!(drawableUses.get(guid) instanceof Iterable<?> sources)) return null;
             final Object raw = resolver.invoke("cubism.texture-atlas.image.local-to-canvas", image);
             if (!(raw instanceof AffineTransform transform)) return null;
@@ -137,17 +153,20 @@ final class TextureAtlasAuthoringOutlines {
                 hashA = mixA(hashA, xy.length);
                 hashB = mixB(hashB, sourceCount);
                 hashB = mixB(hashB, xy.length);
-                for (float value : xy) {
-                    final int bits = Float.floatToRawIntBits(value);
-                    hashA = mixA(hashA, bits);
-                    hashB = mixB(hashB, bits);
+                for (int i = 0; i < xy.length; i++) {
+                    final int bits = Float.floatToRawIntBits(xy[i]);
+                    hashA = hashA * 0x9E3779B97F4A7C15L + bits;
+                    hashB = hashB * 0xBF58476D1CE4E5B9L + (bits ^ i);
                 }
                 hashA = mixA(hashA, triangles.length);
                 hashB = mixB(hashB, triangles.length);
-                for (int index : triangles) {
-                    hashA = mixA(hashA, index);
-                    hashB = mixB(hashB, index);
+                for (int i = 0; i < triangles.length; i++) {
+                    final int index = triangles[i];
+                    hashA = hashA * 0x9E3779B97F4A7C15L + index;
+                    hashB = hashB * 0xBF58476D1CE4E5B9L + (index ^ i);
                 }
+                hashA = mixA(hashA, totalPositions);
+                hashB = mixB(hashB, totalIndices);
                 meshes.add(new MeshData(xy, triangles));
             }
             final OutlineFingerprint fingerprint = new OutlineFingerprint(
