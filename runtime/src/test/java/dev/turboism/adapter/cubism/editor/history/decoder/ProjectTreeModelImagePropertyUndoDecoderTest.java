@@ -92,6 +92,8 @@ final class ProjectTreeModelImagePropertyUndoDecoderTest {
                 registry.decode(resolver, new PropertyUndoDouble("memo", wrapper, "", "First memo"), "Set image memo");
         assertEquals(NativeHistoryDecodeResult.Outcome.DECODED, addedMemo.outcome());
         final HistoryEntryDetail addedDetail = addedMemo.detail().orElseThrow();
+        assertEquals(HistoryAction.DetailLevel.PARTIAL, addedDetail.detailLevel());
+        assertEquals(Optional.of("history.before-value-unavailable"), addedDetail.degradationCode());
         assertEquals(Optional.empty(), addedDetail.changes().get(0).before());
         assertEquals(Optional.of("First memo"), addedDetail.changes().get(0).after());
         assertEquals(
@@ -102,11 +104,18 @@ final class ProjectTreeModelImagePropertyUndoDecoderTest {
                 resolver, new PropertyUndoDouble("memo", wrapper, "First memo", ""), "Clear image memo");
         assertEquals(NativeHistoryDecodeResult.Outcome.DECODED, clearedMemo.outcome());
         final HistoryEntryDetail clearedDetail = clearedMemo.detail().orElseThrow();
+        assertEquals(HistoryAction.DetailLevel.PARTIAL, clearedDetail.detailLevel());
+        assertEquals(Optional.of("history.after-value-unavailable"), clearedDetail.degradationCode());
         assertEquals(Optional.of("First memo"), clearedDetail.changes().get(0).before());
         assertEquals(Optional.empty(), clearedDetail.changes().get(0).after());
         assertEquals(
                 CubismOperation.UPDATE_MODEL_TEXTURES,
                 NativeHistoryOperations.resolve(clearedDetail).operation());
+
+        final NativeHistoryDecodeResult blankName =
+                registry.decode(resolver, new PropertyUndoDouble("name", wrapper, "HairTexture", ""), "Blank name");
+        assertEquals(NativeHistoryDecodeResult.Outcome.UNSUPPORTED, blankName.outcome());
+        assertEquals("history.value-codec-unavailable", blankName.diagnosticId());
     }
 
     @Test
@@ -155,6 +164,28 @@ final class ProjectTreeModelImagePropertyUndoDecoderTest {
                 resolver, new PropertyUndoDouble("memo", imageWrapper, "Old", "Bad\u0000Memo"), "Control char memo");
         assertEquals(NativeHistoryDecodeResult.Outcome.UNSUPPORTED, controlCharResult.outcome());
         assertEquals("history.value-codec-unavailable", controlCharResult.diagnosticId());
+
+        final NativeHistoryDecodeResult tabInMemoResult = registry.decode(
+                resolver, new PropertyUndoDouble("memo", imageWrapper, "Old", "Bad\tMemo"), "Tab char memo");
+        assertEquals(NativeHistoryDecodeResult.Outcome.UNSUPPORTED, tabInMemoResult.outcome());
+        assertEquals("history.value-codec-unavailable", tabInMemoResult.diagnosticId());
+
+        final NativeHistoryDecodeResult tabOnlyMemoResult =
+                registry.decode(resolver, new PropertyUndoDouble("memo", imageWrapper, "Old", "\t"), "Tab-only memo");
+        assertEquals(NativeHistoryDecodeResult.Outcome.UNSUPPORTED, tabOnlyMemoResult.outcome());
+        assertEquals("history.value-codec-unavailable", tabOnlyMemoResult.diagnosticId());
+
+        final ProjectTreeModelImageGroupWrapperDouble tabNamedGroup =
+                new ProjectTreeModelImageGroupWrapperDouble("Bad\tGroup");
+        final NativeHistoryDecodeResult tabTargetNameResult = registry.decode(
+                resolver,
+                new PropertyUndoDouble("name", tabNamedGroup, "OldGroup", "CleanGroup"),
+                "Rename group with tab in wrapper name");
+        assertEquals(NativeHistoryDecodeResult.Outcome.DECODED, tabTargetNameResult.outcome());
+        final HistoryTarget tabGroupTarget =
+                tabTargetNameResult.detail().orElseThrow().targets().get(0);
+        assertEquals(Optional.of("model-image-group"), tabGroupTarget.id());
+        assertEquals(Optional.empty(), tabGroupTarget.displayName());
 
         final NativeHistoryDecodeResult unmappedGroupMemo = registry.decode(
                 resolver, new PropertyUndoDouble("memo", groupWrapper, "Old", "New"), "Group memo edit");
