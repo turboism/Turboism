@@ -8,7 +8,9 @@ import dev.turboism.sdk.permission.PluginPermission;
 import java.time.Clock;
 import java.util.List;
 import java.util.Objects;
+import java.util.Set;
 import java.util.function.Consumer;
+import java.util.stream.Collectors;
 
 /**
  * Enforces a single plugin's Cubism permission grants at the facade boundary.
@@ -44,6 +46,24 @@ public final class CubismPermissionGate {
      */
     public String pluginId() {
         return pluginId;
+    }
+
+    /**
+     * Derives a narrowed permission gate sharing this gate's plugin identifier, audit sink, and
+     * clock while restricting grants to the intersection of this gate's permissions and
+     * {@code allowedPermissions}.
+     *
+     * @param allowedPermissions narrowed permission grants to permit; must not be null
+     * @return a new immutable permission gate with narrowed grants
+     */
+    public CubismPermissionGate narrow(final List<PluginPermission> allowedPermissions) {
+        Objects.requireNonNull(allowedPermissions, "allowedPermissions");
+        final Set<String> allowedIds =
+                allowedPermissions.stream().map(PluginPermission::id).collect(Collectors.toUnmodifiableSet());
+        final List<PluginPermission> narrowed = grantedPermissions.stream()
+                .filter(permission -> allowedIds.contains(permission.id()))
+                .toList();
+        return new CubismPermissionGate(pluginId, narrowed, auditSink, clock);
     }
 
     /**

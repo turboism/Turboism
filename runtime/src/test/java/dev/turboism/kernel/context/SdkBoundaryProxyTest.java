@@ -3,10 +3,13 @@ package dev.turboism.kernel.context;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNotSame;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import dev.turboism.adapter.cubism.CubismFacadeImpl;
+import dev.turboism.diagnostics.CubismFacadeAuditEvent;
 import dev.turboism.permissions.BoundaryNarrowingPolicy;
 import dev.turboism.permissions.PermissionChecker;
 import dev.turboism.permissions.ServiceGate;
@@ -23,6 +26,8 @@ import dev.turboism.sdk.cubism.model.WarpDeformer;
 import dev.turboism.sdk.cubism.model.WarpGrid;
 import dev.turboism.sdk.diagnostics.DiagnosticReport;
 import dev.turboism.sdk.permission.CubismPermissionException;
+import dev.turboism.sdk.permission.PermissionIds;
+import dev.turboism.sdk.permission.PluginPermission;
 import dev.turboism.sdk.plugin.DisposableScope;
 import dev.turboism.sdk.plugin.GuardedServiceFixture;
 import dev.turboism.sdk.plugin.PluginContext;
@@ -451,6 +456,85 @@ final class SdkBoundaryProxyTest {
         assertTrue(wrapped.equals(wrapped));
         assertNotNull(wrapped.toString());
         assertEquals(wrapped.hashCode(), wrapped.hashCode());
+        assertEquals(0, gate.inFlight());
+    }
+
+    @Test
+    void narrowedContextNarrowsCubismFacadeWithoutMutatingParentAndAuditsDenials() {
+        final List<CubismFacadeAuditEvent> auditEvents = new ArrayList<>();
+        final List<PluginDescriptor.PermissionRef> parentPermissions = List.of(
+                Stubs.permissionRef(PermissionIds.TURBOISM_CUBISM_MODEL_READ),
+                Stubs.permissionRef(PermissionIds.TURBOISM_CUBISM_MODEL_WRITE),
+                Stubs.permissionRef(PermissionIds.TURBOISM_CUBISM_EDIT),
+                Stubs.permissionRef(PermissionIds.TURBOISM_NETWORK),
+                Stubs.permissionRef(PermissionIds.TURBOISM_PROCESS));
+        final PluginDescriptor descriptor = Stubs.descriptorBuilder("dev.turboism.test.CubismNarrowing")
+                .name("Cubism Narrowing Test")
+                .version("0.1.0")
+                .entrypoints("dev.turboism.test.CubismNarrowingPlugin")
+                .license("Project License")
+                .website("https://turboism.dev")
+                .permissions(parentPermissions)
+                .i18n("META-INF/turboism/i18n/messages")
+                .build();
+        final TestGenerationGate gate = new TestGenerationGate();
+        final CorePluginContext rawContext = new CorePluginContext(
+                CorePluginContext.Dependencies.builder(
+                                descriptor,
+                                Stubs.noopLogger(),
+                                FakePluginPaths.of(tempDir),
+                                FakeDirectUiScheduler.immediateOnly(),
+                                RuntimeTestKit.scheduler(CLOCK, 1, 4),
+                                Stubs.diagnostics(CLOCK.instant()),
+                                new DisposableScope())
+                        .hostSnapshotSource(RuntimeTestKit.emptyHostSnapshotSource())
+                        .cubismAuditSink(auditEvents::add)
+                        .clock(CLOCK)
+                        .build(),
+                PluginContextEnvironment.safeMode().generationGate(gate).build());
+
+        final PluginContext parentContext = rawContext.boundaryProxy().wrap(rawContext, PluginContext.class);
+        final List<PluginPermission> narrowedPermissions =
+                List.of(Stubs.permission(PermissionIds.TURBOISM_CUBISM_MODEL_READ, "test", "read"));
+        final BoundaryNarrowingPolicy narrowing = new BoundaryNarrowingPolicy(
+                narrowedPermissions,
+                serviceType -> true,
+                (permission, op) -> {},
+                Map.of(),
+                name -> null,
+                bus -> bus,
+                facade ->
+                        facade instanceof CubismFacadeImpl impl ? impl.narrowPermissions(narrowedPermissions) : facade);
+        final PluginContext narrowedContext = rawContext.narrow(narrowing);
+
+        final CubismFacade parentCubism = parentContext.cubism();
+        final CubismFacade narrowedCubism = narrowedContext.cubism();
+        assertSingleLayerProxy(parentCubism);
+        assertSingleLayerProxy(narrowedCubism);
+        assertNotSame(SdkBoundaryProxy.unwrap(parentCubism), SdkBoundaryProxy.unwrap(narrowedCubism));
+
+        // Narrowed facade denies writes while auditing denials on the parent's audit sink.
+        assertThrows(
+                CubismPermissionException.class, () -> narrowedCubism.skinning().apply("mesh-1", List.of("rot-1")));
+        assertThrows(
+                CubismPermissionException.class,
+                () -> narrowedCubism.deformPaths().remove("mesh-1", Optional.empty()));
+        assertTrue(
+                auditEvents.stream()
+                        .anyMatch(e -> e.severity() == DiagnosticReport.Severity.WARNING
+                                && "skinning.apply".equals(e.operationId())),
+                "Expected denied CubismFacadeAuditEvent for skinning.apply");
+        assertTrue(
+                auditEvents.stream()
+                        .anyMatch(e -> e.severity() == DiagnosticReport.Severity.WARNING
+                                && "deformPaths.remove".equals(e.operationId())),
+                "Expected denied CubismFacadeAuditEvent for deformPaths.remove");
+
+        // Parent facade remains completely unaffected and still passes its permission checks
+        // (reaching the unavailable host adapter instead of throwing CubismPermissionException).
+        assertThrows(
+                UnsupportedOperationException.class,
+                () -> parentCubism.skinning().apply("mesh-1", List.of("rot-1")));
         assertEquals(0, gate.inFlight());
     }
 

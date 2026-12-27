@@ -2,6 +2,7 @@ package dev.turboism.core.event;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.turboism.core.runtime.RuntimeScheduler;
@@ -18,6 +19,7 @@ import dev.turboism.sdk.cubism.event.CubismOperationLifecycleEvent;
 import dev.turboism.sdk.cubism.event.CubismOperationOrigin;
 import dev.turboism.sdk.cubism.event.EditorClipboardLifecycleEvent;
 import dev.turboism.sdk.cubism.event.EditorExitEvent;
+import dev.turboism.sdk.cubism.event.ExternalAppLinkStateChangedEvent;
 import dev.turboism.sdk.cubism.event.HistoryLifecycleEvent;
 import dev.turboism.sdk.cubism.event.ModelUpdateEvent;
 import dev.turboism.sdk.cubism.event.ProjectDocumentLifecycleEvent;
@@ -330,6 +332,60 @@ class EventFamilyPermissionContractTest {
     }
 
     @Test
+    void externalAppLinkStateChangedRequiresNetworkPermissionAndRejectsWithoutIt() {
+        assertEquals(Set.of(PermissionIds.NETWORK), requiredPermissions(ExternalAppLinkStateChangedEvent.class));
+
+        final RuntimeScheduler scheduler = RuntimeTestKit.scheduler();
+        try {
+            final RuntimeEventBroker broker = new RuntimeEventBroker(scheduler);
+            final PluginEventBus subscribeOnlyBus = new PluginEventBus(
+                    broker, broker.pluginOwner("dev.example.no-network"), (permissionId, operation) -> {
+                        if (dev.turboism.sdk.permission.PermissionIds.TURBOISM_EVENT_SUBSCRIBE.equals(permissionId)) {
+                            return;
+                        }
+                        throw new CubismPermissionException("missing " + permissionId);
+                    });
+            assertThrows(
+                    CubismPermissionException.class,
+                    () -> subscribeOnlyBus.subscribe(ExternalAppLinkStateChangedEvent.class, ignored -> {}));
+
+            final PluginEventBus networkBus = new PluginEventBus(
+                    broker, broker.pluginOwner("dev.example.network-ok"), (permissionId, operation) -> {
+                        if (dev.turboism.sdk.permission.PermissionIds.TURBOISM_EVENT_SUBSCRIBE.equals(permissionId)
+                                || PermissionIds.NETWORK.equals(permissionId)) {
+                            return;
+                        }
+                        throw new CubismPermissionException("missing " + permissionId);
+                    });
+            networkBus.subscribe(ExternalAppLinkStateChangedEvent.class, ignored -> {});
+        } finally {
+            scheduler.shutdown();
+        }
+    }
+
+    @Test
+    void everyRuntimeOwnedEventFamilyHasNonEmptyRequiredPermissions() {
+        for (final Class<? extends dev.turboism.sdk.event.EventBus.TurboismEvent> family :
+                RuntimeEventContractCatalog.runtimeOwnedFamilies()) {
+            assertFalse(
+                    EventSubscriptionPermissionCatalog.requiredPermissions(family)
+                            .isEmpty(),
+                    "Runtime-owned event family missing permission mapping: " + family.getName());
+            for (final Class<?> nested : family.getDeclaredClasses()) {
+                if (dev.turboism.sdk.event.EventBus.TurboismEvent.class.isAssignableFrom(nested)) {
+                    @SuppressWarnings("unchecked")
+                    final Class<? extends dev.turboism.sdk.event.EventBus.TurboismEvent> nestedEvent =
+                            (Class<? extends dev.turboism.sdk.event.EventBus.TurboismEvent>) nested;
+                    assertFalse(
+                            EventSubscriptionPermissionCatalog.requiredPermissions(nestedEvent)
+                                    .isEmpty(),
+                            "Nested runtime-owned event missing permission mapping: " + nestedEvent.getName());
+                }
+            }
+        }
+    }
+
+    @Test
     void backupLifecycleAfterCarriesTheSettledCompletion() {
         final BackupCompletedEvent completion = new BackupCompletedEvent(1L, List.of(), List.of());
         final BackupLifecycleEvent.After after = new BackupLifecycleEvent.After(completion);
@@ -382,6 +438,7 @@ class EventFamilyPermissionContractTest {
                 dev.turboism.sdk.permission.PermissionIds.TURBOISM_CUBISM_EXPORT_OBSERVE;
         private static final String EXPORT_INTERCEPT =
                 dev.turboism.sdk.permission.PermissionIds.TURBOISM_CUBISM_EXPORT_INTERCEPT;
+        private static final String NETWORK = dev.turboism.sdk.permission.PermissionIds.TURBOISM_NETWORK;
     }
 
     /** Probes the runtime contract catalog without an escaping exception. */
