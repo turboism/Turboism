@@ -53,7 +53,8 @@ final class NativePhysicsParameterOverviewContractTest {
 
     @Test
     void everyReviewedHostExposesTheNativeOverviewContract() throws IOException {
-        final Path root = Path.of(System.getProperty("user.home"), REFERENCE_DIRECTORY);
+        final Path root = dev.turboism.mapping.verification.ReviewedCubismArtifactRoots.resolveOrDefault(
+                Path.of(System.getProperty("user.home"), REFERENCE_DIRECTORY));
         assumeTrue(Files.isDirectory(root), "reference directory absent: " + root);
         int checked = 0;
         for (final String version : ReviewedHostArtifacts.reviewedCubismVersions()) {

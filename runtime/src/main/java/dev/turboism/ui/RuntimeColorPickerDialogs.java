@@ -2,12 +2,12 @@ package dev.turboism.ui;
 
 import dev.turboism.sdk.ui.ColorPickerResultListener;
 import dev.turboism.sdk.ui.window.TurboismWindowFactory;
+import dev.turboism.ui.host.EdtDispatch;
 import java.awt.Color;
 import java.awt.Window;
 import java.util.concurrent.atomic.AtomicReference;
 import javax.swing.JColorChooser;
 import javax.swing.JDialog;
-import javax.swing.SwingUtilities;
 
 /** Runtime-owned Swing rendering for the bounded SDK color picker. */
 final class RuntimeColorPickerDialogs {
@@ -24,11 +24,7 @@ final class RuntimeColorPickerDialogs {
             return;
         }
         final Runnable showTask = () -> show(title, initialColorHex, listener);
-        if (SwingUtilities.isEventDispatchThread()) {
-            showTask.run();
-        } else {
-            SwingUtilities.invokeLater(showTask);
-        }
+        EdtDispatch.post("color picker dialog open", showTask);
     }
 
     private static void show(

@@ -1,6 +1,7 @@
 package dev.turboism.ui.panel;
 
 import dev.turboism.core.runtime.work.FatalErrors;
+import dev.turboism.ui.host.EdtDispatch;
 import dev.turboism.ui.host.SharedViewStateAdapter;
 import java.awt.BorderLayout;
 import java.awt.CardLayout;
@@ -289,10 +290,10 @@ final class SharedComponentPortal {
     /** Detaches a secondary view and restores the original hierarchy when no secondary views remain. */
     void closeSecondaryView(final SharedComponentView view) {
         Objects.requireNonNull(view, "view");
-        if (!SwingUtilities.isEventDispatchThread()) {
-            SwingUtilities.invokeLater(() -> closeSecondaryView(view));
-            return;
-        }
+        EdtDispatch.post("shared portal close secondary view", () -> closeSecondaryViewOnEdt(view));
+    }
+
+    private void closeSecondaryViewOnEdt(final SharedComponentView view) {
         final boolean shouldRestore;
         final SharedComponentView fallback;
         stateLock.lock();
@@ -317,10 +318,10 @@ final class SharedComponentPortal {
 
     /** Restores {@code target} into its original parent container and closes all portal views. */
     void restoreAndClose() {
-        if (!SwingUtilities.isEventDispatchThread()) {
-            SwingUtilities.invokeLater(this::restoreAndClose);
-            return;
-        }
+        EdtDispatch.post("shared portal restore and close", this::restoreAndCloseOnEdt);
+    }
+
+    private void restoreAndCloseOnEdt() {
         final SharedComponentView previousActive;
         final boolean dockVisible;
         final boolean syncScroll;

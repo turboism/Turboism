@@ -358,22 +358,14 @@ final class RuntimeMeshCanvasSession implements MeshCanvasSession {
         requireCurrent();
         final Preview next = preview(vertices, edgePairs);
         this.preview = next;
-        if (SwingUtilities.isEventDispatchThread()) {
-            refreshOverlayPreview();
-        } else {
-            EdtDispatch.post("mesh canvas preview", this::refreshOverlayPreview);
-        }
+        EdtDispatch.post("mesh canvas preview", this::refreshOverlayPreview);
     }
 
     @Override
     public void clearPreview() {
         requireCurrent();
         this.preview = null;
-        if (SwingUtilities.isEventDispatchThread()) {
-            overlay.clearPreview();
-        } else {
-            EdtDispatch.post("mesh canvas preview clear", overlay::clearPreview);
-        }
+        EdtDispatch.post("mesh canvas preview clear", overlay::clearPreview);
     }
 
     @Override

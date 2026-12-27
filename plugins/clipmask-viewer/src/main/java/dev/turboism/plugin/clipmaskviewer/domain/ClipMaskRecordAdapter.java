@@ -17,12 +17,4 @@ public final class ClipMaskRecordAdapter {
         }
         return guid.length() <= 8 ? guid : guid.substring(0, 8);
     }
-
-    /** Minimal HTML escaping for tooltip content. */
-    public static String escapeHtml(final String value) {
-        if (value == null) {
-            return "";
-        }
-        return value.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;");
-    }
 }

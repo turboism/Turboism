@@ -8,6 +8,7 @@ import dev.turboism.core.io.RecoveryBackups;
 import dev.turboism.core.io.WriteOptions;
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.runtime.json.RuntimeJson;
+import dev.turboism.runtime.json.RuntimeJsonFields;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.LinkOption;
@@ -15,7 +16,6 @@ import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
 import java.nio.file.attribute.BasicFileAttributes;
 import java.time.Instant;
-import java.time.format.DateTimeParseException;
 import java.util.Base64;
 import java.util.LinkedHashMap;
 import java.util.Map;
@@ -244,25 +244,19 @@ public final class PluginCatalogStateStore {
     }
 
     private static OptionalLong optionalPositiveLong(final JsonNode node) throws IOException {
-        if (node == null || node.isNull()) return OptionalLong.empty();
-        if (!node.isIntegralNumber() || !node.canConvertToLong()) {
-            throw new IOException("invalid integer field in catalog state");
-        }
-        final long value = node.longValue();
-        if (value < 1L) throw new IOException("catalogVersion must be positive");
-        return OptionalLong.of(value);
+        return RuntimeJsonFields.optionalPositiveLong(
+                node,
+                Long.MAX_VALUE,
+                ignored -> new IOException("invalid integer field in catalog state"),
+                ignored -> new IOException("catalogVersion must be positive"));
     }
 
     private static Optional<Instant> optionalInstant(final JsonNode node) throws IOException {
-        if (node == null || node.isNull()) return Optional.empty();
-        if (!node.isTextual() || node.textValue().isBlank()) {
-            throw new IOException("invalid timestamp in catalog state");
-        }
-        try {
-            return Optional.of(Instant.parse(node.textValue()));
-        } catch (DateTimeParseException invalid) {
-            throw new IOException("invalid timestamp in catalog state", invalid);
-        }
+        return RuntimeJsonFields.optionalInstant(
+                node,
+                false,
+                ignored -> new IOException("invalid timestamp in catalog state"),
+                (ignored, cause) -> new IOException("invalid timestamp in catalog state", cause));
     }
 
     private static Optional<String> optionalSha256(final JsonNode node) throws IOException {
@@ -274,13 +268,7 @@ public final class PluginCatalogStateStore {
     }
 
     private static Optional<String> optionalEtag(final JsonNode node) throws IOException {
-        if (node == null || node.isNull()) return Optional.empty();
-        if (!node.isTextual()) throw new IOException("invalid etag in catalog state");
-        final String text = node.textValue();
-        if (text.isBlank() || text.length() > 512 || text.indexOf('\r') >= 0 || text.indexOf('\n') >= 0) {
-            throw new IOException("invalid etag in catalog state");
-        }
-        return Optional.of(text);
+        return RuntimeJsonFields.optionalEtag(node, 512, ignored -> new IOException("invalid etag in catalog state"));
     }
 
     private static Optional<byte[]> optionalBase64(final JsonNode node, final int maxBytes) throws IOException {

@@ -6,6 +6,7 @@ import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import dev.turboism.core.io.StrictUtf8;
 import dev.turboism.runtime.json.RuntimeJson;
+import dev.turboism.runtime.json.RuntimeJsonFields;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -254,26 +255,14 @@ public record UpdateManifest(
     }
 
     private static String requireString(final ObjectNode node, final String field) throws IOException {
-        final JsonNode value = node.get(field);
-        if (value == null || !value.isTextual()) {
-            throw new IOException("manifest missing required text field: " + field);
-        }
-        return value.textValue();
+        return RuntimeJsonFields.requireString(node, field, msg -> new IOException("manifest " + msg));
     }
 
     private static int requireInt(final ObjectNode node, final String field) throws IOException {
-        final JsonNode value = node.get(field);
-        if (value == null || !value.isIntegralNumber() || !value.canConvertToInt()) {
-            throw new IOException("manifest missing required integer field: " + field);
-        }
-        return value.intValue();
+        return RuntimeJsonFields.requireInt(node, field, msg -> new IOException("manifest " + msg));
     }
 
     private static long requireLong(final ObjectNode node, final String field) throws IOException {
-        final JsonNode value = node.get(field);
-        if (value == null || !value.isIntegralNumber() || !value.canConvertToLong()) {
-            throw new IOException("manifest missing required long field: " + field);
-        }
-        return value.longValue();
+        return RuntimeJsonFields.requireLong(node, field, msg -> new IOException("manifest " + msg));
     }
 }
