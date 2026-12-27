@@ -107,6 +107,13 @@ them (`RuntimeEventContractCatalog` rejects plugin publication):
 - `sdk.cubism.event.SelectionChangedEvent` — selection transitions.
 - `sdk.cubism.event.CubismActivityChangedEvent` — process foreground-state and
   active-project transitions; requires `turboism.cubism.project.read`.
+- `sdk.cubism.worktime.ProjectWorkTimeChangedEvent` — active-project work-time
+  transitions; requires `turboism.cubism.project.read`.
+- `sdk.cubism.mirror.MirrorConflictEvent` and
+  `sdk.cubism.mirror.MirrorRelationHealthEvent` — mirror relation conflict and
+  health observations; requires `turboism.cubism.model.observe`.
+- `sdk.cubism.preview.PreviewFocusEvent` — retained preview viewport focus
+  changes; requires `turboism.ui.viewport.read`.
 - `sdk.cubism.backup.BackupCompletedEvent` — backup completion.
 - `sdk.cubism.backup.BackupLifecycleEvent` — one auto-backup pass: start,
   discovered artifacts, settled completion; requires
@@ -120,7 +127,13 @@ them (`RuntimeEventContractCatalog` rejects plugin publication):
 - `sdk.action.ActionInvocationEvent` — action invocation lifecycle.
 - `sdk.config.PluginConfigChangedEvent` — plugin configuration writes; the
   `Before` state is a synchronous veto scope, `On`/`After` are observations.
-- `sdk.ui.table` scene-table events — header clicks, item order, snapshots.
+- `sdk.ui.surface.HostPanelSurfaceEvent` — retained host panel surface lifecycle
+  observations; requires `turboism.cubism.model.observe`.
+- `sdk.ui.table.HostTableEvent` — retained host table lifecycle observations;
+  requires `turboism.cubism.model.observe`.
+- `sdk.ui.table` scene-table events (`SceneTableHeaderClickEvent`,
+  `SceneTableItemOrderEvent`, `SceneTableSnapshotEvent`) — header clicks, item
+  order, snapshots; requires `turboism.ui.scene-table.observe`.
 - `sdk.runtime.CubismLogBatchEvent` — batched host log lines.
 - `sdk.runtime.PluginLifecycleEvent` — plugin load/enable/disable/unload verdicts.
 - `sdk.performance.PerformanceSampleEvent` — periodic performance samples.

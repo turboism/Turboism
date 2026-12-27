@@ -901,6 +901,497 @@ class PythonEventSubscriptionTest(unittest.TestCase):
             RT._THREAD_STATE.owner_id = prev_owner
             RT._THREAD_STATE.callback_phase = prev_phase
 
+    def test_async_callback_mailbox_preserves_per_owner_fifo_and_bounds_worker_threads(
+        self,
+    ) -> None:
+        import io
+        import time
+
+        conn = RT.BridgeConnection(io.BytesIO(), io.BytesIO())
+        conn._async_callback_max_workers = 3
+        conn._async_mailbox_capacity = 256
+        conn.send_frame = lambda _frame: None  # type: ignore[method-assign]
+
+        lock = threading.Lock()
+        alpha_order: list[int] = []
+        beta_order: list[int] = []
+        alpha_active = 0
+        alpha_overlap = False
+        seen_threads: set[int] = set()
+        alpha_total = 120
+        beta_total = 20
+        alpha_done = threading.Event()
+        beta_done = threading.Event()
+
+        def on_alpha(seq: int) -> None:
+            nonlocal alpha_active, alpha_overlap
+            with lock:
+                seen_threads.add(threading.get_ident())
+                alpha_active += 1
+                if alpha_active > 1:
+                    alpha_overlap = True
+            if seq % 25 == 0:
+                time.sleep(0.004)
+            with lock:
+                alpha_order.append(seq)
+                alpha_active -= 1
+                if len(alpha_order) == alpha_total:
+                    alpha_done.set()
+
+        def on_beta(seq: int) -> None:
+            with lock:
+                seen_threads.add(threading.get_ident())
+                beta_order.append(seq)
+                if len(beta_order) == beta_total:
+                    beta_done.set()
+
+        cb_alpha = conn.register_callback(on_alpha, owner_id="plugin:alpha", phase="enable")
+        cb_beta = conn.register_callback(on_beta, owner_id="plugin:beta", phase="enable")
+
+        try:
+            for i in range(alpha_total):
+                conn._dispatch_callback_frame({"t": "CB", "cb": cb_alpha, "async": True, "a": [i]})
+                if i < beta_total:
+                    conn._dispatch_callback_frame(
+                        {"t": "CB", "cb": cb_beta, "async": True, "a": [i]}
+                    )
+
+            self.assertTrue(alpha_done.wait(timeout=10.0), "alpha mailbox did not finish draining")
+            self.assertTrue(beta_done.wait(timeout=10.0), "beta mailbox did not finish draining")
+            self.assertFalse(alpha_overlap, "same-owner async callbacks must never overlap")
+            self.assertEqual(alpha_order, list(range(alpha_total)))
+            self.assertEqual(beta_order, list(range(beta_total)))
+            self.assertLessEqual(len(seen_threads), 3)
+        finally:
+            conn._shutdown_callback_executors()
+
+    def test_async_callback_mailbox_eliminates_slow_route_race_and_orders_diag_frames(
+        self,
+    ) -> None:
+        import io
+        import time
+
+        conn = RT.BridgeConnection(io.BytesIO(), io.BytesIO())
+        conn._async_callback_max_workers = 4
+        sent_frames: list[dict[str, Any]] = []
+        sent_lock = threading.Lock()
+        all_done = threading.Event()
+
+        def capture_frame(frame: dict[str, Any]) -> None:
+            with sent_lock:
+                sent_frames.append(frame)
+
+        conn.send_frame = capture_frame  # type: ignore[method-assign]
+
+        def handler(slow: bool) -> None:
+            if slow:
+                time.sleep(0.03)
+            else:
+                all_done.set()
+
+        cb_id = conn.register_callback(handler, owner_id="plugin:slowrace", phase="enable")
+        try:
+            conn._dispatch_callback_frame(
+                {
+                    "t": "CB",
+                    "cb": cb_id,
+                    "owner": "plugin:slowrace",
+                    "async": True,
+                    "evt": "dev.turboism.sdk.runtime.PluginLifecycleEvent$Before",
+                    "slowNs": 10_000_000,
+                    "routeId": 901,
+                    "a": [True],
+                }
+            )
+            conn._dispatch_callback_frame(
+                {
+                    "t": "CB",
+                    "cb": cb_id,
+                    "owner": "plugin:slowrace",
+                    "async": True,
+                    "evt": "dev.turboism.sdk.runtime.PluginLifecycleEvent$Before",
+                    "slowNs": 10_000_000,
+                    "routeId": 901,
+                    "a": [False],
+                }
+            )
+            self.assertTrue(all_done.wait(timeout=5.0))
+            # Wait for the mailbox drain worker to finish sending the final CB_DIAG(ok).
+            pool = conn._async_callback_pool
+            if pool is not None:
+                pool.shutdown(wait=True)
+                conn._async_callback_pool = None
+            statuses = [f["status"] for f in sent_frames if f.get("t") == "CB_DIAG"]
+            self.assertEqual(statuses, ["slow", "ok"])
+            self.assertNotIn(901, conn._slow_routes)
+        finally:
+            conn._shutdown_callback_executors()
+
+    def test_callback_release_paths_clean_slow_routes_and_idle_mailboxes(self) -> None:
+        import io
+        import time
+
+        conn = RT.BridgeConnection(io.BytesIO(), io.BytesIO())
+        conn.send_frame = lambda _frame: None  # type: ignore[method-assign]
+
+        def slow_fn() -> None:
+            time.sleep(0.015)
+
+        cb1 = conn.register_callback(slow_fn, owner_id="plugin:r1", phase="init")
+        cb2 = conn.register_callback(slow_fn, owner_id="plugin:r2", phase="enable")
+        cb3 = conn.register_callback(slow_fn, owner_id="plugin:r3", phase="enable")
+        cb4 = conn.register_callback(slow_fn, owner_id="plugin:r4", phase="init")
+        cb5 = conn.register_callback(slow_fn, owner_id="plugin:r5", phase="init")
+
+        for cid, route_id in ((cb1, 101), (cb2, 102), (cb3, 103), (cb4, 104), (cb5, 105)):
+            conn._handle_callback_frame(
+                {
+                    "cb": cid,
+                    "async": True,
+                    "evt": "dev.turboism.sdk.runtime.PluginLifecycleEvent$Before",
+                    "slowNs": 1_000_000,
+                    "routeId": route_id,
+                    "a": [],
+                }
+            )
+        self.assertEqual(conn._slow_routes, {101, 102, 103, 104, 105})
+
+        # Seed idle mailboxes to verify cleanup on release.
+        for owner in ("plugin:r1", "plugin:r2", "plugin:r3", "plugin:r4", "plugin:r5"):
+            conn._async_mailboxes[owner] = RT._OwnerCallbackMailbox(owner)
+
+        self.assertTrue(conn.release_callback(cb1))
+        self.assertNotIn(101, conn._slow_routes)
+        self.assertNotIn("plugin:r1", conn._async_mailboxes)
+
+        self.assertEqual(conn.release_callbacks([cb2]), 1)
+        self.assertNotIn(102, conn._slow_routes)
+        self.assertNotIn("plugin:r2", conn._async_mailboxes)
+
+        self.assertEqual(conn.release_owner_phase_callbacks("plugin:r3", "enable"), 1)
+        self.assertNotIn(103, conn._slow_routes)
+        self.assertNotIn("plugin:r3", conn._async_mailboxes)
+
+        self.assertEqual(conn.release_owner_callbacks("plugin:r4"), 1)
+        self.assertNotIn(104, conn._slow_routes)
+        self.assertNotIn("plugin:r4", conn._async_mailboxes)
+
+        conn._handle_callback_release_frame({"t": "CB_RELEASE", "cb": cb5})
+        self.assertNotIn(105, conn._slow_routes)
+        self.assertNotIn("plugin:r5", conn._async_mailboxes)
+        self.assertEqual(conn._slow_routes, set())
+        self.assertEqual(conn._callback_routes, {})
+
+    def test_handle_callback_frame_catches_base_exception_for_sync_and_async_without_killing_workers(
+        self,
+    ) -> None:
+        import io
+
+        conn = RT.BridgeConnection(io.BytesIO(), io.BytesIO())
+        conn._async_callback_max_workers = 1
+        conn._sync_callback_max_workers = 1
+        sent_frames: list[dict[str, Any]] = []
+        sent_lock = threading.Lock()
+        sync_events: dict[int, threading.Event] = {}
+        async_diag_done = threading.Event()
+        async_followup_done = threading.Event()
+
+        def capture_frame(frame: dict[str, Any]) -> None:
+            with sent_lock:
+                sent_frames.append(frame)
+                if frame.get("t") == "CBR":
+                    ev = sync_events.get(int(frame["id"]))
+                    if ev is not None:
+                        ev.set()
+                elif frame.get("t") == "CB_DIAG" and frame.get("status") == "failed":
+                    async_diag_done.set()
+
+        conn.send_frame = capture_frame  # type: ignore[method-assign]
+
+        def raise_sys_exit() -> None:
+            raise SystemExit(1)
+
+        def raise_kb_interrupt() -> None:
+            raise KeyboardInterrupt("user interrupt")
+
+        def raise_gen_exit() -> None:
+            raise GeneratorExit()
+
+        def ok_sync() -> str:
+            return "alive"
+
+        def ok_async() -> None:
+            async_followup_done.set()
+
+        cb_sys = conn.register_callback(raise_sys_exit, owner_id="plugin:be", phase="enable")
+        cb_kb = conn.register_callback(raise_kb_interrupt, owner_id="plugin:be", phase="enable")
+        cb_gen = conn.register_callback(raise_gen_exit, owner_id="plugin:be", phase="enable")
+        cb_ok_sync = conn.register_callback(ok_sync, owner_id="plugin:be", phase="enable")
+        cb_ok_async = conn.register_callback(ok_async, owner_id="plugin:be", phase="enable")
+
+        try:
+            for req_id, cid, expected_type in (
+                (1, cb_sys, "SystemExit"),
+                (2, cb_kb, "KeyboardInterrupt"),
+                (3, cb_gen, "GeneratorExit"),
+            ):
+                ev = threading.Event()
+                sync_events[req_id] = ev
+                conn._dispatch_callback_frame(
+                    {"t": "CB", "cb": cid, "id": req_id, "async": False, "a": []}
+                )
+                self.assertTrue(ev.wait(timeout=5.0), f"Missing CBR for {expected_type}")
+                cbr = next(f for f in sent_frames if f.get("t") == "CBR" and f.get("id") == req_id)
+                self.assertIs(cbr["ok"], False)
+                self.assertIn(expected_type, cbr["msg"])
+
+            # Single-worker sync pool must still be alive after BaseException.
+            ok_ev = threading.Event()
+            sync_events[4] = ok_ev
+            conn._dispatch_callback_frame(
+                {"t": "CB", "cb": cb_ok_sync, "id": 4, "async": False, "a": []}
+            )
+            self.assertTrue(ok_ev.wait(timeout=5.0))
+            ok_cbr = next(f for f in sent_frames if f.get("t") == "CBR" and f.get("id") == 4)
+            self.assertIs(ok_cbr["ok"], True)
+            self.assertEqual(ok_cbr["v"], "alive")
+
+            # Async SystemExit must emit CB_DIAG(status="failed", errType="SystemExit")
+            # and keep the single-worker async pool alive for subsequent events.
+            conn._dispatch_callback_frame(
+                {
+                    "t": "CB",
+                    "cb": cb_sys,
+                    "owner": "plugin:be",
+                    "async": True,
+                    "evt": "dev.turboism.sdk.cubism.backup.BackupLifecycleEvent$Before",
+                    "routeId": 555,
+                    "a": [],
+                }
+            )
+            conn._dispatch_callback_frame(
+                {"t": "CB", "cb": cb_ok_async, "owner": "plugin:be", "async": True, "a": []}
+            )
+            self.assertTrue(async_diag_done.wait(timeout=5.0))
+            self.assertTrue(async_followup_done.wait(timeout=5.0))
+            diag = next(f for f in sent_frames if f.get("t") == "CB_DIAG")
+            self.assertEqual(diag["status"], "failed")
+            self.assertEqual(diag["errType"], "SystemExit")
+            self.assertEqual(diag["routeId"], 555)
+        finally:
+            conn._shutdown_callback_executors()
+
+    def test_sync_callback_pool_isolated_from_slow_async_mailbox_and_enforces_capacity_and_close(
+        self,
+    ) -> None:
+        import io
+
+        conn = RT.BridgeConnection(io.BytesIO(), io.BytesIO())
+        conn._async_callback_max_workers = 1
+        conn._sync_callback_max_workers = 2
+        conn._sync_callback_max_in_flight = 2
+        sent_frames: list[dict[str, Any]] = []
+        sent_lock = threading.Lock()
+        cbr_events: dict[int, threading.Event] = {}
+
+        def capture_frame(frame: dict[str, Any]) -> None:
+            with sent_lock:
+                sent_frames.append(frame)
+                if frame.get("t") == "CBR":
+                    ev = cbr_events.get(int(frame["id"]))
+                    if ev is not None:
+                        ev.set()
+
+        conn.send_frame = capture_frame  # type: ignore[method-assign]
+
+        async_entered = threading.Event()
+        release_async = threading.Event()
+        sync_entered = threading.Event()
+        release_sync = threading.Event()
+
+        def blocking_async() -> None:
+            async_entered.set()
+            release_async.wait(timeout=5.0)
+
+        def fast_sync() -> str:
+            return "fast-sync-ok"
+
+        def blocking_sync() -> str:
+            sync_entered.set()
+            release_sync.wait(timeout=5.0)
+            return "unblocked"
+
+        cb_async = conn.register_callback(blocking_async, owner_id="plugin:iso", phase="enable")
+        cb_sync_fast = conn.register_callback(fast_sync, owner_id="plugin:iso", phase="enable")
+
+        cap_conn = RT.BridgeConnection(io.BytesIO(), io.BytesIO())
+        cap_conn._sync_callback_max_workers = 2
+        cap_conn._sync_callback_max_in_flight = 1
+        cap_conn.send_frame = capture_frame  # type: ignore[method-assign]
+        cb_sync_block = cap_conn.register_callback(
+            blocking_sync, owner_id="plugin:cap", phase="enable"
+        )
+        cb_sync_fast2 = cap_conn.register_callback(fast_sync, owner_id="plugin:cap", phase="enable")
+
+        try:
+            # 1. Slow async callback on plugin:iso does NOT block sync callback on plugin:iso.
+            conn._dispatch_callback_frame(
+                {"t": "CB", "cb": cb_async, "owner": "plugin:iso", "async": True, "a": []}
+            )
+            self.assertTrue(async_entered.wait(timeout=5.0))
+
+            ev_fast = threading.Event()
+            cbr_events[10] = ev_fast
+            conn._dispatch_callback_frame(
+                {
+                    "t": "CB",
+                    "cb": cb_sync_fast,
+                    "owner": "plugin:iso",
+                    "id": 10,
+                    "async": False,
+                    "a": [],
+                }
+            )
+            self.assertTrue(ev_fast.wait(timeout=5.0))
+            fast_cbr = next(f for f in sent_frames if f.get("id") == 10)
+            self.assertIs(fast_cbr["ok"], True)
+            self.assertEqual(fast_cbr["v"], "fast-sync-ok")
+
+            # 2. Saturating sync capacity (max_in_flight=1) fails fast with CBR(ok=False).
+            ev_block = threading.Event()
+            cbr_events[11] = ev_block
+            cap_conn._dispatch_callback_frame(
+                {"t": "CB", "cb": cb_sync_block, "id": 11, "async": False, "a": []}
+            )
+            self.assertTrue(sync_entered.wait(timeout=5.0))
+
+            ev_overflow = threading.Event()
+            cbr_events[12] = ev_overflow
+            cap_conn._dispatch_callback_frame(
+                {"t": "CB", "cb": cb_sync_fast2, "id": 12, "async": False, "a": []}
+            )
+            self.assertTrue(ev_overflow.wait(timeout=5.0))
+            overflow_cbr = next(f for f in sent_frames if f.get("id") == 12)
+            self.assertIs(overflow_cbr["ok"], False)
+            self.assertIn("capacity exceeded", overflow_cbr["msg"])
+
+            release_sync.set()
+            self.assertTrue(ev_block.wait(timeout=5.0))
+
+            # 3. Closed connection fails fast with CBR(ok=False).
+            cap_conn._closed = True
+            ev_closed = threading.Event()
+            cbr_events[13] = ev_closed
+            cap_conn._dispatch_callback_frame(
+                {"t": "CB", "cb": cb_sync_fast2, "id": 13, "async": False, "a": []}
+            )
+            self.assertTrue(ev_closed.wait(timeout=5.0))
+            closed_cbr = next(f for f in sent_frames if f.get("id") == 13)
+            self.assertIs(closed_cbr["ok"], False)
+            self.assertIn("closed", closed_cbr["msg"])
+        finally:
+            release_async.set()
+            release_sync.set()
+            conn._shutdown_callback_executors()
+            cap_conn._shutdown_callback_executors()
+
+    def test_async_mailbox_capacity_overflow_drops_deterministically_and_emits_diagnostic(
+        self,
+    ) -> None:
+        import io
+
+        conn = RT.BridgeConnection(io.BytesIO(), io.BytesIO())
+        conn._async_callback_max_workers = 1
+        conn._async_mailbox_capacity = 2
+        sent_frames: list[dict[str, Any]] = []
+        conn.send_frame = lambda frame: sent_frames.append(frame)  # type: ignore[method-assign]
+
+        first_started = threading.Event()
+        release_first = threading.Event()
+        executed: list[int] = []
+        done = threading.Event()
+
+        def handler(seq: int) -> None:
+            if seq == 0:
+                first_started.set()
+                release_first.wait(timeout=5.0)
+            executed.append(seq)
+            if len(executed) == 3:
+                done.set()
+
+        cb_id = conn.register_callback(handler, owner_id="plugin:cap", phase="enable")
+        try:
+            # Frame 0 starts executing and blocks; frames 1 and 2 fill capacity=2; frame 3 overflows.
+            conn._dispatch_callback_frame(
+                {"t": "CB", "cb": cb_id, "owner": "plugin:cap", "async": True, "a": [0]}
+            )
+            self.assertTrue(first_started.wait(timeout=5.0))
+            conn._dispatch_callback_frame(
+                {"t": "CB", "cb": cb_id, "owner": "plugin:cap", "async": True, "a": [1]}
+            )
+            conn._dispatch_callback_frame(
+                {"t": "CB", "cb": cb_id, "owner": "plugin:cap", "async": True, "a": [2]}
+            )
+            conn._dispatch_callback_frame(
+                {
+                    "t": "CB",
+                    "cb": cb_id,
+                    "owner": "plugin:cap",
+                    "async": True,
+                    "evt": "dev.turboism.sdk.runtime.PluginLifecycleEvent$Before",
+                    "routeId": 707,
+                    "a": [3],
+                }
+            )
+            release_first.set()
+            self.assertTrue(done.wait(timeout=5.0))
+            self.assertEqual(executed, [0, 1, 2])
+            self.assertEqual(len(sent_frames), 1)
+            self.assertEqual(sent_frames[0]["t"], "CB_DIAG")
+            self.assertEqual(sent_frames[0]["status"], "failed")
+            self.assertEqual(sent_frames[0]["errType"], "CallbackMailboxOverflow")
+            self.assertEqual(sent_frames[0]["routeId"], 707)
+        finally:
+            release_first.set()
+            conn._shutdown_callback_executors()
+
+    def test_dispatch_loop_shutdown_clears_queues_slow_routes_and_shuts_down_executors(
+        self,
+    ) -> None:
+        import io
+        import struct
+
+        frames_in = [
+            {"t": "SHUTDOWN"},
+        ]
+        raw_in = bytearray()
+        for frame in frames_in:
+            payload = RT.msgpack_encode(frame)
+            raw_in.extend(struct.pack(">I", len(payload)))
+            raw_in.extend(payload)
+
+        reader = io.BytesIO(bytes(raw_in))
+        writer = io.BytesIO()
+        conn = RT.BridgeConnection(reader, writer)  # type: ignore[arg-type]
+        conn._slow_routes.add(42)
+        conn._callback_routes[1] = {42}
+        mailbox = RT._OwnerCallbackMailbox("plugin:shut")
+        mailbox.queue.append({"t": "CB", "cb": 1, "async": True, "a": []})
+        conn._async_mailboxes["plugin:shut"] = mailbox
+        # Force lazy creation of both pools before shutdown.
+        with conn._callback_pool_lock:
+            conn._ensure_async_callback_pool_unlocked()
+            conn._ensure_sync_callback_pool_unlocked()
+
+        conn.dispatch_loop(run_handler=lambda _f: None)
+
+        self.assertTrue(conn._closed)
+        self.assertEqual(conn._slow_routes, set())
+        self.assertEqual(conn._callback_routes, {})
+        self.assertEqual(conn._async_mailboxes, {})
+        self.assertIsNone(conn._async_callback_pool)
+        self.assertIsNone(conn._sync_callback_pool)
+
 
 if __name__ == "__main__":
     unittest.main()
