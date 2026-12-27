@@ -939,10 +939,16 @@ public final class HostBindingTable {
         return Collections.unmodifiableMap(out);
     }
 
-    @SuppressWarnings("unchecked")
     private static Map<String, Object> asObject(final Object value, final String source, final String context) {
         if (value instanceof Map<?, ?> map) {
-            return (Map<String, Object>) map;
+            final Map<String, Object> out = new LinkedHashMap<>(map.size());
+            for (final Map.Entry<?, ?> entry : map.entrySet()) {
+                if (!(entry.getKey() instanceof String key)) {
+                    throw new IllegalStateException("expected string key in " + context + " of " + source);
+                }
+                out.put(key, entry.getValue());
+            }
+            return out;
         }
         throw new IllegalStateException("expected JSON object for " + context + " in " + source);
     }
