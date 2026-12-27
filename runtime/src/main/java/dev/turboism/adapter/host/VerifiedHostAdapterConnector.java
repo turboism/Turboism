@@ -74,6 +74,10 @@ final class VerifiedHostAdapterConnector implements HostAdapterConnector {
     private final EditorFileCommandsResolverFactory editorFileCommandsResolverFactory;
     private final ControlAppearanceResolverFactory controlAppearanceResolverFactory;
     private final ExternalAppIntegrationResolverFactory externalAppIntegrationResolverFactory;
+    private final EditorCommandResolverFactory editorCommandModelingResolverFactory;
+    private final EditorCommandResolverFactory editorCommandAnimationResolverFactory;
+    private final EditorCommandResolverFactory editorCommandExportResolverFactory;
+    private final EditorCommandResolverFactory editorCommandExtendedResolverFactory;
     private final BoundingBoxOverlayResolverFactory boundingBoxOverlayResolverFactory;
     private final EditorUiPluginResourceRegistry editorUiPluginResources;
     private final dev.turboism.ui.action.RuntimeEditorUiActionRouter editorUiActionRouter;
@@ -111,16 +115,18 @@ final class VerifiedHostAdapterConnector implements HostAdapterConnector {
         this.topMenuResolverFactory = builder.topMenuResolverFactory;
         // Typed file commands bind their own record so a host that lacks the unrelated
         // top-menu selectors still admits save and open.
-        this.editorFileCommandsResolverFactory =
-                slice -> resolverForSlice(slice, SliceRegistry.EDITOR_FILE_COMMANDS.resolverFactory());
+        this.editorFileCommandsResolverFactory = builder.editorFileCommandsResolverFactory;
         // Palette filtering reads native member names from the control-appearance record, so the
         // slice binds its own resolver instead of keying on a version map.
         this.controlAppearanceResolverFactory =
                 slice -> resolverForSlice(slice, SliceRegistry.CONTROL_APPEARANCE.resolverFactory());
         // The typed external-application commands own their WebSocket selectors, so the slice
         // binds its own record instead of widening the top-menu requirement.
-        this.externalAppIntegrationResolverFactory =
-                slice -> resolverForSlice(slice, SliceRegistry.EXTERNAL_APP_INTEGRATION.resolverFactory());
+        this.externalAppIntegrationResolverFactory = builder.externalAppIntegrationResolverFactory;
+        this.editorCommandModelingResolverFactory = builder.editorCommandModelingResolverFactory;
+        this.editorCommandAnimationResolverFactory = builder.editorCommandAnimationResolverFactory;
+        this.editorCommandExportResolverFactory = builder.editorCommandExportResolverFactory;
+        this.editorCommandExtendedResolverFactory = builder.editorCommandExtendedResolverFactory;
         this.panelTabMenus = new dev.turboism.ui.panel.PanelTabMenuCoordinator();
         this.dockMaintenance = builder.dockMaintenance;
         this.appearanceProviderFactory = builder.appearanceProviderFactory;
@@ -155,6 +161,18 @@ final class VerifiedHostAdapterConnector implements HostAdapterConnector {
         private RuntimeEmbeddedPanelActivationCoordinator embeddedPanelActivation;
         private TopMenuResolverFactory topMenuResolverFactory =
                 slice -> resolverForSlice(slice, SliceRegistry.TOP_MENU.resolverFactory());
+        private EditorFileCommandsResolverFactory editorFileCommandsResolverFactory =
+                slice -> resolverForSlice(slice, SliceRegistry.EDITOR_FILE_COMMANDS.resolverFactory());
+        private ExternalAppIntegrationResolverFactory externalAppIntegrationResolverFactory =
+                slice -> resolverForSlice(slice, SliceRegistry.EXTERNAL_APP_INTEGRATION.resolverFactory());
+        private EditorCommandResolverFactory editorCommandModelingResolverFactory =
+                slice -> resolverForSlice(slice, SliceRegistry.EDITOR_COMMAND_MODELING.resolverFactory());
+        private EditorCommandResolverFactory editorCommandAnimationResolverFactory =
+                slice -> resolverForSlice(slice, SliceRegistry.EDITOR_COMMAND_ANIMATION.resolverFactory());
+        private EditorCommandResolverFactory editorCommandExportResolverFactory =
+                slice -> resolverForSlice(slice, SliceRegistry.EDITOR_COMMAND_EXPORT.resolverFactory());
+        private EditorCommandResolverFactory editorCommandExtendedResolverFactory =
+                slice -> resolverForSlice(slice, SliceRegistry.EDITOR_COMMAND_EXTENDED.resolverFactory());
         private dev.turboism.ui.panel.RuntimeDockMaintenanceCoordinator dockMaintenance =
                 new dev.turboism.ui.panel.RuntimeDockMaintenanceCoordinator();
         private AppearanceProviderFactory appearanceProviderFactory =
@@ -221,6 +239,42 @@ final class VerifiedHostAdapterConnector implements HostAdapterConnector {
 
         Builder topMenuResolverFactory(final TopMenuResolverFactory topMenuResolverFactory) {
             this.topMenuResolverFactory = topMenuResolverFactory;
+            return this;
+        }
+
+        Builder editorFileCommandsResolverFactory(
+                final EditorFileCommandsResolverFactory editorFileCommandsResolverFactory) {
+            this.editorFileCommandsResolverFactory = editorFileCommandsResolverFactory;
+            return this;
+        }
+
+        Builder externalAppIntegrationResolverFactory(
+                final ExternalAppIntegrationResolverFactory externalAppIntegrationResolverFactory) {
+            this.externalAppIntegrationResolverFactory = externalAppIntegrationResolverFactory;
+            return this;
+        }
+
+        Builder editorCommandModelingResolverFactory(
+                final EditorCommandResolverFactory editorCommandModelingResolverFactory) {
+            this.editorCommandModelingResolverFactory = editorCommandModelingResolverFactory;
+            return this;
+        }
+
+        Builder editorCommandAnimationResolverFactory(
+                final EditorCommandResolverFactory editorCommandAnimationResolverFactory) {
+            this.editorCommandAnimationResolverFactory = editorCommandAnimationResolverFactory;
+            return this;
+        }
+
+        Builder editorCommandExportResolverFactory(
+                final EditorCommandResolverFactory editorCommandExportResolverFactory) {
+            this.editorCommandExportResolverFactory = editorCommandExportResolverFactory;
+            return this;
+        }
+
+        Builder editorCommandExtendedResolverFactory(
+                final EditorCommandResolverFactory editorCommandExtendedResolverFactory) {
+            this.editorCommandExtendedResolverFactory = editorCommandExtendedResolverFactory;
             return this;
         }
 
@@ -441,6 +495,38 @@ final class VerifiedHostAdapterConnector implements HostAdapterConnector {
                         submitWiringTask(lane, parentScope, submitted, () -> controlAppearanceResolver(evidence));
                 final Future<TimedValue<VerifiedMemberResolver>> externalAppFuture =
                         submitWiringTask(lane, parentScope, submitted, () -> externalAppIntegrationResolver(evidence));
+                final Future<TimedValue<EditorCommandSliceResolution>> editorCommandModelingFuture = submitWiringTask(
+                        lane,
+                        parentScope,
+                        submitted,
+                        () -> optionalEditorCommandResolver(
+                                "editor-command-modeling",
+                                evidence.editorCommandModeling(),
+                                editorCommandModelingResolverFactory));
+                final Future<TimedValue<EditorCommandSliceResolution>> editorCommandAnimationFuture = submitWiringTask(
+                        lane,
+                        parentScope,
+                        submitted,
+                        () -> optionalEditorCommandResolver(
+                                "editor-command-animation",
+                                evidence.editorCommandAnimation(),
+                                editorCommandAnimationResolverFactory));
+                final Future<TimedValue<EditorCommandSliceResolution>> editorCommandExportFuture = submitWiringTask(
+                        lane,
+                        parentScope,
+                        submitted,
+                        () -> optionalEditorCommandResolver(
+                                "editor-command-export",
+                                evidence.editorCommandExport(),
+                                editorCommandExportResolverFactory));
+                final Future<TimedValue<EditorCommandSliceResolution>> editorCommandExtendedFuture = submitWiringTask(
+                        lane,
+                        parentScope,
+                        submitted,
+                        () -> optionalEditorCommandResolver(
+                                "editor-command-extended",
+                                evidence.editorCommandExtended(),
+                                editorCommandExtendedResolverFactory));
                 final Future<TimedValue<OverlayMaterial>> overlayFuture =
                         submitWiringTask(lane, parentScope, submitted, () -> optionalOverlayMaterial(evidence));
 
@@ -492,11 +578,17 @@ final class VerifiedHostAdapterConnector implements HostAdapterConnector {
                 final VerifiedMemberResolver controlAppearance =
                         awaitStep(controlAppearanceFuture, wiringTimeline, "controlAppearance");
                 final VerifiedMemberResolver externalApp = awaitStep(externalAppFuture, wiringTimeline, "externalApp");
+                final EditorCommandResolvers editorCommandResolvers = new EditorCommandResolvers(
+                        awaitEditorCommandSlice(editorCommandModelingFuture, wiringTimeline, "editorCommandModeling"),
+                        awaitEditorCommandSlice(editorCommandAnimationFuture, wiringTimeline, "editorCommandAnimation"),
+                        awaitEditorCommandSlice(editorCommandExportFuture, wiringTimeline, "editorCommandExport"),
+                        awaitEditorCommandSlice(editorCommandExtendedFuture, wiringTimeline, "editorCommandExtended"));
                 final OverlayMaterial overlay = awaitStep(overlayFuture, wiringTimeline, "overlay");
                 if (toolbar == null
                         && panel == null
                         && topMenu == null
                         && fileCommands == null
+                        && !editorCommandResolvers.hasAny()
                         && overlay == null
                         && workspace == null
                         && textureAtlasProvider == null
@@ -522,6 +614,7 @@ final class VerifiedHostAdapterConnector implements HostAdapterConnector {
                         fileCommands,
                         controlAppearance,
                         externalApp,
+                        editorCommandResolvers,
                         overlay,
                         appearanceProvider,
                         core,
@@ -612,6 +705,46 @@ final class VerifiedHostAdapterConnector implements HostAdapterConnector {
             appendStepMillis(timeline, step, timed.durationMillis());
         }
         return timed.value();
+    }
+
+    private record EditorCommandSliceResolution(VerifiedMemberResolver resolver, String status) {}
+
+    private static EditorCommandSliceResolution optionalEditorCommandResolver(
+            final String sliceName,
+            final Optional<HostVerificationEvidence.Slice> slice,
+            final EditorCommandResolverFactory resolverFactory) {
+        if (slice.isEmpty() || resolverFactory == null) {
+            return new EditorCommandSliceResolution(null, "absent");
+        }
+        try {
+            final VerifiedMemberResolver resolved = resolverFactory.create(slice.orElseThrow());
+            return new EditorCommandSliceResolution(resolved, resolved == null ? "absent" : "ready");
+        } catch (Exception | LinkageError failure) {
+            dev.turboism.runtime.log.RuntimeDiagnostics.warn(
+                    "host-bind",
+                    "Editor command slice " + sliceName + " degraded: "
+                            + failure.getClass().getSimpleName());
+            return new EditorCommandSliceResolution(null, "degraded");
+        }
+    }
+
+    private static VerifiedMemberResolver awaitEditorCommandSlice(
+            final Future<TimedValue<EditorCommandSliceResolution>> future,
+            final StringBuilder timeline,
+            final String step)
+            throws Throwable {
+        final TimedValue<EditorCommandSliceResolution> timed = awaitTimed(future);
+        final EditorCommandSliceResolution resolution = timed.value();
+        if (timeline != null && step != null) {
+            timeline.append(' ')
+                    .append(step)
+                    .append('=')
+                    .append(timed.durationMillis())
+                    .append('(')
+                    .append(resolution.status())
+                    .append(')');
+        }
+        return resolution.resolver();
     }
 
     private static Throwable drainSubmittedTasks(final List<SubmittedTask> submitted, final Throwable primaryFailure) {
@@ -947,6 +1080,7 @@ final class VerifiedHostAdapterConnector implements HostAdapterConnector {
             final VerifiedMemberResolver fileCommands,
             final VerifiedMemberResolver controlAppearance,
             final VerifiedMemberResolver externalApp,
+            final EditorCommandResolvers editorCommandResolvers,
             final OverlayMaterial overlay,
             final AppearanceHostProvider appearanceProvider,
             final RuntimeCoreModelBackend core,
@@ -1106,7 +1240,7 @@ final class VerifiedHostAdapterConnector implements HostAdapterConnector {
                     // selector to rebuild model instances after the native scale helper
                     // deletes its temporary rotation source; the top-menu slice cannot
                     // resolve editor-model aliases on its own.
-                    if (topMenu == null && fileCommands == null) {
+                    if (topMenu == null && fileCommands == null && !editorCommandResolvers.hasAny()) {
                         return dev.turboism.adapter.cubism.command.EditorCommandAdapter.unavailable();
                     }
                     final dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringWriter writer =
@@ -1119,18 +1253,33 @@ final class VerifiedHostAdapterConnector implements HostAdapterConnector {
                                     : null;
                     final java.util.function.Supplier<dev.turboism.sdk.cubism.model.CubismModel> activeModelSupplier =
                             modelAccess == null ? null : () -> modelAccess.isAvailable() ? modelAccess.active() : null;
+                    final java.util.function.Function<
+                                    java.util.Map<
+                                            dev.turboism.sdk.cubism.id.ArtMeshId,
+                                            dev.turboism.sdk.cubism.model.AutoDeformerSlot>,
+                                    dev.turboism.sdk.cubism.model.AutoCreateDeformersResult>
+                            autoDeformerCreator = modelAccess instanceof EditorBackedCubismModelAccess
+                                    ? assignments ->
+                                            modelAccess.active().deformers().autoCreate(assignments)
+                                    : null;
+                    final java.util.function.Consumer<dev.turboism.sdk.cubism.model.AutoYure.BindingSpec>
+                            autoYureApplier = modelAccess instanceof EditorBackedCubismModelAccess
+                                    ? binding -> modelAccess.active().autoYure().applyBinding(binding)
+                                    : null;
                     return new dev.turboism.adapter.cubism.command.VerifiedEditorCommandAdapter(
                             topMenu == null ? null : topMenu.resolver(),
                             resolver,
                             fileCommands,
                             externalApp,
-                            null,
-                            null,
-                            null,
-                            null,
+                            editorCommandResolvers.modeling(),
+                            editorCommandResolvers.animation(),
+                            editorCommandResolvers.export(),
+                            editorCommandResolvers.extended(),
                             writer,
                             templateApplier,
-                            activeModelSupplier);
+                            activeModelSupplier,
+                            autoDeformerCreator,
+                            autoYureApplier);
                 }
 
                 @Override
@@ -1673,6 +1822,11 @@ final class VerifiedHostAdapterConnector implements HostAdapterConnector {
 
     @FunctionalInterface
     interface ExternalAppIntegrationResolverFactory {
+        VerifiedMemberResolver create(HostVerificationEvidence.Slice slice) throws Exception;
+    }
+
+    @FunctionalInterface
+    interface EditorCommandResolverFactory {
         VerifiedMemberResolver create(HostVerificationEvidence.Slice slice) throws Exception;
     }
 }

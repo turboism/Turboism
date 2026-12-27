@@ -7,6 +7,7 @@ import dev.turboism.automesh.host.AutoMeshHostProfile;
 import dev.turboism.automesh.host.NativeAutoMeshBridge;
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.internal.Requirements;
+import dev.turboism.mapping.verification.BytecodeContractTable;
 import dev.turboism.mapping.verification.StaticSelector;
 import java.lang.instrument.ClassFileTransformer;
 import java.security.ProtectionDomain;
@@ -68,6 +69,7 @@ public final class AutoMeshPanelAttachTransformer implements ClassFileTransforme
         }
     }
 
+    private static final String CONTRACT_ID = "auto-mesh-ingress";
     private static final String FUNCTION_TYPE = "java/util/function/Function";
     private static final String FUNCTION_APPLY = "apply";
     private static final String FUNCTION_APPLY_DESCRIPTOR = "(Ljava/lang/Object;)Ljava/lang/Object;";
@@ -146,6 +148,7 @@ public final class AutoMeshPanelAttachTransformer implements ClassFileTransforme
     }
 
     private byte[] attachContainer(final byte[] original) {
+        BytecodeContractTable.load(CONTRACT_ID);
         final ShapeScan scan = new ShapeScan();
         AdapterBytecode.newClassReader(original).accept(scan, ClassReader.SKIP_DEBUG | ClassReader.SKIP_FRAMES);
         if (scan.carriesAttachMarker()) {

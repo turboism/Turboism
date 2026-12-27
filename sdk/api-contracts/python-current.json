@@ -6873,6 +6873,26 @@
             "EditorParameterizedRequest"
           ],
           "fields": {
+            "apply_bottom_left": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 8
+            },
+            "apply_bottom_right": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 9
+            },
+            "apply_top_left": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 6
+            },
+            "apply_top_right": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 7
+            },
             "blend_deformer": {
               "annotation": "bool",
               "has_default": true,
@@ -6892,6 +6912,16 @@
               "annotation": "bool",
               "has_default": true,
               "order": 2
+            },
+            "parameter1_id": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 4
+            },
+            "parameter2_id": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 5
             }
           },
           "is_dataclass": true,
@@ -6929,6 +6959,11 @@
               "annotation": "str",
               "has_default": true,
               "order": 0
+            },
+            "slot_assignments": {
+              "annotation": "dict[_sdk_cubism_id.ArtMeshId, _sdk_cubism_model.AutoDeformerSlot]",
+              "has_default": true,
+              "order": 2
             }
           },
           "is_dataclass": true,
@@ -8576,6 +8611,21 @@
               "annotation": "bool",
               "has_default": true,
               "order": 2
+            },
+            "left_config": {
+              "annotation": "_sdk_cubism_model.YureDeformConfig.Spec",
+              "has_default": true,
+              "order": 4
+            },
+            "parameter_id": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 3
+            },
+            "right_config": {
+              "annotation": "_sdk_cubism_model.YureDeformConfig.Spec",
+              "has_default": true,
+              "order": 5
             },
             "root_direction": {
               "annotation": "str",
@@ -11105,12 +11155,12 @@
             "MAX_DIMENSION": {
               "annotation": "ClassVar[int]",
               "has_default": false,
-              "order": 4
+              "order": 6
             },
             "MIN_DIMENSION": {
               "annotation": "ClassVar[int]",
               "has_default": false,
-              "order": 3
+              "order": 5
             },
             "atlas_name": {
               "annotation": "str",
@@ -11122,6 +11172,16 @@
               "has_default": true,
               "order": 1
             },
+            "target_atlas_index": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 4
+            },
+            "target_atlas_name": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 3
+            },
             "width": {
               "annotation": "int",
               "has_default": true,
@@ -11130,6 +11190,72 @@
           },
           "is_dataclass": true,
           "methods": {
+            "by_index": [
+              {
+                "is_async": false,
+                "kind": "staticmethod",
+                "params": [
+                  {
+                    "annotation": "int",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "target_atlas_index"
+                  },
+                  {
+                    "annotation": "int",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "width"
+                  },
+                  {
+                    "annotation": "int",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "height"
+                  },
+                  {
+                    "annotation": "str",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "atlas_name"
+                  }
+                ],
+                "return_annotation": "EditorTextureAtlasRequest"
+              }
+            ],
+            "by_name": [
+              {
+                "is_async": false,
+                "kind": "staticmethod",
+                "params": [
+                  {
+                    "annotation": "str",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "target_atlas_name"
+                  },
+                  {
+                    "annotation": "int",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "width"
+                  },
+                  {
+                    "annotation": "int",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "height"
+                  },
+                  {
+                    "annotation": "str",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "atlas_name"
+                  }
+                ],
+                "return_annotation": "EditorTextureAtlasRequest"
+              }
+            ],
             "command": [
               {
                 "is_async": false,
@@ -20050,6 +20176,11 @@
             "ModelUpdateEvent"
           ],
           "fields": {
+            "confirmed": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 1
+            },
             "operation": {
               "annotation": "CubismOperationEvent",
               "has_default": true,
@@ -72967,8 +73098,8 @@
                     "name": "event_id"
                   },
                   {
-                    "annotation": "dict[str, Any]",
-                    "has_default": false,
+                    "annotation": "dict[str, Any] | None",
+                    "has_default": true,
                     "kind": "pos_or_kw",
                     "name": "payload"
                   }
@@ -73471,8 +73602,8 @@
                 "kind": "staticmethod",
                 "params": [
                   {
-                    "annotation": "dict[str, Any]",
-                    "has_default": false,
+                    "annotation": "dict[str, Any] | None",
+                    "has_default": true,
                     "kind": "pos_or_kw",
                     "name": "payload"
                   }

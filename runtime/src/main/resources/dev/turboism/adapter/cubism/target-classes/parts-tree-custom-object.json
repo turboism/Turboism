@@ -9,6 +9,7 @@
       "inspectorCtrlOwner": "com/live2d/cubism/view/palette/inspector/d",
       "partsTreeTablePrefix": "com/live2d/cubism/view/palette/parts/CPartsTreeTable/",
       "buildTreeMethod": "H",
+      "buildTreeDesc": "()Lcom/live2d/cubism/view/palette/parts/CPartsTreeTable/b;",
       "buildTreeDescPrefix": "()Lcom/live2d/cubism/view/palette/parts/CPartsTreeTable/",
       "attachTableMethod": "a",
       "attachTableDesc": "(ZZ)V",
@@ -33,6 +34,7 @@
     "overrides": {
       "5.0.00..5.0.06": {
         "buildTreeMethod": "F",
+        "buildTreeDesc": "()Lcom/live2d/cubism/view/palette/parts/CPartsTreeTable/a;",
         "treeCellRendererClass": "com/live2d/cubism/view/palette/parts/CPartsTreeTable/c",
         "nodeGetUserObjectMethod": "h",
         "nodeSetUserObjectMethod": "b",
@@ -42,6 +44,7 @@
       },
       "5.1.00..5.1.01": {
         "buildTreeMethod": "F",
+        "buildTreeDesc": "()Lcom/live2d/cubism/view/palette/parts/CPartsTreeTable/a;",
         "treeCellRendererClass": "com/live2d/cubism/view/palette/parts/CPartsTreeTable/c",
         "nodeSetUserObjectMethod": "b",
         "nodeSetGuidMethod": "c",
@@ -49,6 +52,7 @@
       },
       "5.1.02..5.1.03": {
         "buildTreeMethod": "F",
+        "buildTreeDesc": "()Lcom/live2d/cubism/view/palette/parts/CPartsTreeTable/a;",
         "treeCellRendererClass": "com/live2d/cubism/view/palette/parts/CPartsTreeTable/c",
         "nodeGetUserObjectMethod": "j",
         "nodeSetUserObjectMethod": "b",
@@ -58,6 +62,7 @@
       },
       "5.2.00..5.2.02": {
         "buildTreeMethod": "G",
+        "buildTreeDesc": "()Lcom/live2d/cubism/view/palette/parts/CPartsTreeTable/a;",
         "treeCellRendererClass": "com/live2d/cubism/view/palette/parts/CPartsTreeTable/c",
         "nodeGetUserObjectMethod": "h",
         "nodeSetUserObjectMethod": "b",
@@ -66,6 +71,7 @@
         "nodeSetIdMethod": "d"
       },
       "5.2.03": {
+        "buildTreeDesc": "()Lcom/live2d/cubism/view/palette/parts/CPartsTreeTable/a;",
         "treeCellRendererClass": "com/live2d/cubism/view/palette/parts/CPartsTreeTable/c",
         "nodeGetUserObjectMethod": "h",
         "nodeSetUserObjectMethod": "b",

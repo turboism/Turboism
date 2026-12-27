@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.scene-palette-enhancer
-version: 0.68.4
+version: 0.68.5
 kind: feature
 status: preview
 delivery: store-candidate
@@ -20,7 +20,7 @@ Cubism の Scene パレットに自然順ソートと、永続化される手動
 
 | 項目 | 値 |
 |---|---|
-| バージョン | `0.68.4` |
+| バージョン | `0.68.5` |
 | プラグイン ID | `dev.turboism.plugin.scene-palette-enhancer` |
 | カテゴリー | `appearance` |
 | タグ | scene, palette, enhancement |
@@ -37,7 +37,7 @@ Cubism の Scene パレットに自然順ソートと、永続化される手動
 ## 要件と互換性
 
 - **SDK API 範囲:** `[0.67.0,)`。
-- **Cubism:** Cubism が必要です。Scene パレットブリッジは、正確にレビュー済みの Editor アーティファクト `5.0.00` から `5.3.04` までをすべて受け入れます。その他のアーティファクトはフェイルクローズします。Scene 専用の 23 個のプライベート UI セレクターは、すべての正確なレビュー済みアーティファクトで構造検証済み（各 jar でメンバー名・descriptor・access flag が一致）であり、バインド時にロード済みホストへ再検証も行います。
+- **Cubism:** Cubism が必要です。Scene パレットブリッジは、下記の互換性ブロックに記載されたレビュー済みの Editor アーティファクトをすべて受け入れます。その他のアーティファクトはフェイルクローズします。Scene 専用の 23 個のプライベート UI セレクターは、すべての正確なレビュー済みアーティファクトで構造検証済み（各 jar でメンバー名・descriptor・access flag が一致）であり、バインド時にロード済みホストへ再検証も行います。
 
 - **インターフェースモード:** `none`。
 - **プラグイン依存関係:** 宣言されていません。
@@ -102,6 +102,10 @@ Cubism の Scene パレットに自然順ソートと、永続化される手動
 | 新しい行が末尾に表示される | 保存された手動順が新規作成されたシーン項目と統合される場合、これは想定された動作です。 |
 
 ## 変更履歴
+
+### 0.68.5
+
+- ローカライズされた README を修正し、Cubism 互換性ドキュメントを自動生成の互換性マトリクスと整合させました。
 
 ### 0.1.0
 
