@@ -341,30 +341,22 @@ final class HostTableJarVerifierTest {
         final Map<String, HostTableJarVerifier.JarInventory> jars = new LinkedHashMap<>();
         jars.put(
                 "5.0.00",
-                HostTableJarVerifier.JarInventory.fromClassesAndMembers(
+                HostTableJarVerifier.JarInventory.fromClassesAndBytecode(
                         Set.of(
                                 "com/live2d/cubism/HolderOld",
                                 "com/live2d/cubism/Helper",
                                 "com/live2d/cubism/Helper$a",
                                 "b/a"),
-                        Map.of(
-                                "com/live2d/cubism/HolderOld",
-                                HostTableJarVerifier.parseClassMembers(holderV1Bytes),
-                                "com/live2d/cubism/Helper",
-                                HostTableJarVerifier.parseClassMembers(helperBytes))));
+                        Map.of("com/live2d/cubism/HolderOld", holderV1Bytes, "com/live2d/cubism/Helper", helperBytes)));
         jars.put(
                 "5.3.05",
-                HostTableJarVerifier.JarInventory.fromClassesAndMembers(
+                HostTableJarVerifier.JarInventory.fromClassesAndBytecode(
                         Set.of(
                                 "com/live2d/cubism/HolderNew",
                                 "com/live2d/cubism/Helper",
                                 "com/live2d/cubism/Helper$a",
                                 "b/a"),
-                        Map.of(
-                                "com/live2d/cubism/HolderNew",
-                                HostTableJarVerifier.parseClassMembers(holderV2Bytes),
-                                "com/live2d/cubism/Helper",
-                                HostTableJarVerifier.parseClassMembers(helperBytes))));
+                        Map.of("com/live2d/cubism/HolderNew", holderV2Bytes, "com/live2d/cubism/Helper", helperBytes)));
 
         final Path catalog = writeFile("host-class-catalog.json", """
                 {
@@ -405,6 +397,11 @@ final class HostTableJarVerifierTest {
                 {
                   "format": "turboism.host-table-member-bindings/v1",
                   "schemaVersion": 1,
+                  "catalog": {
+                    "cubism.holder": {
+                      "expectedSuperName": "java/lang/Object"
+                    }
+                  },
                   "tables": {
                     "sidecar-sample.json": {
                       "holderField": { "owner": "@cubism.holder", "memberKind": "field", "descriptor": "I" },
@@ -554,7 +551,15 @@ final class HostTableJarVerifierTest {
                 {
                   "format": "turboism.host-table-member-bindings/v1",
                   "schemaVersion": 1,
+                  "catalog": {
+                    "cubism.holder": {
+                      "expectedSuperName": "java/lang/Object"
+                    }
+                  },
                   "tables": {
+                    "host-symbols.json": {
+                      "knownSymbol": { "kind": "class" }
+                    },
                     "offline-valid.json": {
                       "memberViaValue": { "owner": "@value:ownerClass", "memberKind": "method" },
                       "memberViaHostSymbol": { "owner": "@hostSymbol:knownSymbol", "memberKind": "field" },
@@ -1038,24 +1043,32 @@ final class HostTableJarVerifierTest {
         final Map<String, HostTableJarVerifier.JarInventory> jars = new LinkedHashMap<>();
         jars.put(
                 "5.0.00",
-                HostTableJarVerifier.JarInventory.fromClasses(Set.of(
-                        "com/live2d/cubism/ui/Q",
-                        "com/live2d/cubism/ui/Q$b",
-                        "com/live2d/cubism/param/k",
-                        "com/live2d/cubism/param/k$b",
-                        "com/live2d/cubism/atlas/b/a/a",
-                        "com/live2d/cubism/sym/Host",
-                        "com/live2d/cubism/sym/Host$a")));
+                HostTableJarVerifier.JarInventory.fromClassesAndBytecode(
+                        Set.of(
+                                "com/live2d/cubism/ui/Q",
+                                "com/live2d/cubism/ui/Q$b",
+                                "com/live2d/cubism/param/k",
+                                "com/live2d/cubism/param/k$b",
+                                "com/live2d/cubism/atlas/b/a/a",
+                                "com/live2d/cubism/sym/Host",
+                                "com/live2d/cubism/sym/Host$a"),
+                        Map.of(
+                                "com/live2d/cubism/param/k",
+                                generateClassBytes("com/live2d/cubism/param/k", Map.of(), Map.of()))));
         jars.put(
                 "5.3.05",
-                HostTableJarVerifier.JarInventory.fromClasses(Set.of(
-                        "com/live2d/cubism/ui/ac",
-                        "com/live2d/cubism/ui/ac$b",
-                        "com/live2d/cubism/param/s",
-                        "com/live2d/cubism/param/s$b",
-                        "com/live2d/cubism/atlas/b/a/a",
-                        "com/live2d/cubism/sym/Host",
-                        "com/live2d/cubism/sym/Host$a")));
+                HostTableJarVerifier.JarInventory.fromClassesAndBytecode(
+                        Set.of(
+                                "com/live2d/cubism/ui/ac",
+                                "com/live2d/cubism/ui/ac$b",
+                                "com/live2d/cubism/param/s",
+                                "com/live2d/cubism/param/s$b",
+                                "com/live2d/cubism/atlas/b/a/a",
+                                "com/live2d/cubism/sym/Host",
+                                "com/live2d/cubism/sym/Host$a"),
+                        Map.of(
+                                "com/live2d/cubism/param/s",
+                                generateClassBytes("com/live2d/cubism/param/s", Map.of(), Map.of()))));
 
         final Path catalog = writeFile("class-suffix-catalog.json", """
                 {
@@ -1107,7 +1120,13 @@ final class HostTableJarVerifierTest {
                 {
                   "format": "turboism.host-table-member-bindings/v1",
                   "schemaVersion": 1,
+                  "catalog": {
+                    "cubism.param.owner": {
+                      "expectedSuperName": "java/lang/Object"
+                    }
+                  },
                   "tables": {
+                    "host-symbols.json": {},
                     "class-suffix-table.json": {
                       "contextSuffix": { "kind": "class_suffix", "base": "@value:owner" },
                       "highlightSuffix": { "kind": "class_suffix", "base": "@cubism.param.owner" },
@@ -1789,6 +1808,80 @@ final class HostTableJarVerifierTest {
                 "Expected semantic contract verification to fail closed when class bytecode is unavailable");
         final String noBytecodeSummary = withoutBytecode.formatFailureSummary();
         assertTrue(noBytecodeSummary.contains("class bytecode unavailable"), noBytecodeSummary);
+    }
+
+    @Test
+    void rejectsMissingOrEmptyCatalogIdentityContractAndUnregisteredSidecarTable() throws Exception {
+        final Map<String, HostTableJarVerifier.JarInventory> jars = Map.of(
+                "5.3.05",
+                HostTableJarVerifier.JarInventory.fromClassesAndBytecode(
+                        Set.of("com/live2d/cubism/Alpha", "com/live2d/cubism/Beta"),
+                        Map.of(
+                                "com/live2d/cubism/Alpha",
+                                generateClassBytes("com/live2d/cubism/Alpha", Map.of(), Map.of("run", "()V")),
+                                "com/live2d/cubism/Beta",
+                                generateClassBytes("com/live2d/cubism/Beta", Map.of(), Map.of("run", "()V")))));
+        final Path catalog = writeFile("enforce-catalog.json", """
+                {
+                  "format": "turboism.host-class-catalog/v1",
+                  "schemaVersion": 1,
+                  "symbols": {
+                    "cubism.alpha": "com/live2d/cubism/Alpha",
+                    "cubism.beta": "com/live2d/cubism/Beta"
+                  }
+                }
+                """);
+        final Path table = writeFile("unregistered-table.json", """
+                {
+                  "format": "turboism.host-table/v2",
+                  "schemaVersion": 2,
+                  "default": ["com/live2d/cubism/Alpha"]
+                }
+                """);
+        final Path incompleteSidecar = writeFile("incomplete-sidecar.json", """
+                {
+                  "format": "turboism.host-table-member-bindings/v1",
+                  "schemaVersion": 1,
+                  "catalog": {
+                    "cubism.alpha": {}
+                  },
+                  "tables": {}
+                }
+                """);
+
+        final var jarResult =
+                HostTableJarVerifier.verifyInventories(jars, catalog, null, List.of(table), incompleteSidecar);
+        assertFalse(jarResult.isSuccess());
+        final String jarSummary = jarResult.formatFailureSummary();
+        assertTrue(
+                jarSummary.contains("sidecar.catalog.cubism.alpha")
+                        && jarSummary.contains("missing or empty sidecar catalog ClassIdentityContract"),
+                jarSummary);
+        assertTrue(
+                jarSummary.contains("sidecar.catalog.cubism.beta")
+                        && jarSummary.contains("missing or empty sidecar catalog ClassIdentityContract"),
+                jarSummary);
+        assertTrue(
+                jarSummary.contains("unregistered-table.json")
+                        && jarSummary.contains("missing sidecar table registration in sidecar.tables"),
+                jarSummary);
+
+        final var offlineResult = HostTableJarVerifier.verifySidecarBindingsOffline(
+                List.of("5.3.05"), catalog, null, List.of(table), incompleteSidecar);
+        assertFalse(offlineResult.isSuccess());
+        final String offlineSummary = offlineResult.formatFailureSummary();
+        assertTrue(
+                offlineSummary.contains("sidecar.catalog.cubism.alpha")
+                        && offlineSummary.contains("missing or empty sidecar catalog ClassIdentityContract"),
+                offlineSummary);
+        assertTrue(
+                offlineSummary.contains("sidecar.catalog.cubism.beta")
+                        && offlineSummary.contains("missing or empty sidecar catalog ClassIdentityContract"),
+                offlineSummary);
+        assertTrue(
+                offlineSummary.contains("unregistered-table.json")
+                        && offlineSummary.contains("missing sidecar table registration in sidecar.tables"),
+                offlineSummary);
     }
 
     private Path writeJar(final String fileName, final Map<String, byte[]> classes) throws Exception {

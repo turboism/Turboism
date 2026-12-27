@@ -242,6 +242,8 @@ public final class RuntimeEditorCommandService implements EditorCommandService {
             if (request.command() == EditorFileCommand.OPEN)
                 permissions.require(WRITE_PERMISSION, "cubism.editor-command.open");
             else if (request.command() == EditorFileCommand.REIMPORT_PSD
+                    || request.command() == EditorFileCommand.REPLACE_MODEL
+                    || request.command() == EditorFileCommand.REPLACE_MODEL_RESOURCE
                     || request.command() == EditorFileCommand.IMPORT_MODEL_PART_PACKAGE)
                 permissions.require(WRITE_PERMISSION, "cubism.editor-command." + request.commandId());
             else if (request.command() == EditorFileCommand.EXPORT_VIDEO)
@@ -484,6 +486,8 @@ public final class RuntimeEditorCommandService implements EditorCommandService {
             case EXPORT_ANIMATED_GIF -> ExportLifecycleEvent.Kind.ANIMATED_GIF;
             case EXPORT_PNG_SEQUENCE -> ExportLifecycleEvent.Kind.PNG_SEQUENCE;
             case EXPORT_COLLECTED_ANIMATION -> ExportLifecycleEvent.Kind.COLLECTED_ANIMATION;
+            case CSV_EXPORT_MODEL_IDS -> ExportLifecycleEvent.Kind.CSV_MODEL_IDS;
+            case CSV_EXPORT_MODEL_IDS_PARAMETER -> ExportLifecycleEvent.Kind.CSV_PARAMETER_VALUES;
             default -> null;
         };
     }

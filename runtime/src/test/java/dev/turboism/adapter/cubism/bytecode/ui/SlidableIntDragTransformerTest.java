@@ -104,6 +104,16 @@ final class SlidableIntDragTransformerTest {
     }
 
     @Test
+    void rejectsUnsupportedListenerOwnerFailClosed() {
+        final ClassLoader loader = getClass().getClassLoader();
+        final SlidableIntDragTransformer mismatched =
+                new SlidableIntDragTransformer("fixture/WrongListener", INT_OWNER, loader);
+        assertNull(mismatched.transform(
+                null, loader, "fixture/WrongListener", null, null, generateSyntheticListenerClass()));
+        assertNotNull(mismatched.failure());
+    }
+
+    @Test
     void transformsEveryReviewedCubismArtifactCleanly() throws Exception {
         final String refRootEnv = System.getenv("TURBOISM_CUBISM_REF_ROOT");
         Assumptions.assumeTrue(

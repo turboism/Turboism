@@ -112,24 +112,35 @@ public final class ParameterRowRepaintTransformer implements ClassFileTransforme
             final Path artifact,
             final byte[] reference,
             final ParameterRowRepaintTarget target) {
+        this(
+                loader,
+                artifact,
+                target,
+                ReviewedMethodShape.resolveExpected(
+                        CONTRACT_ID,
+                        "default",
+                        Objects.requireNonNull(reference, "reference"),
+                        Objects.requireNonNull(target, "target").controllerOwner(),
+                        ParameterRowRepaintTarget.UPDATE_METHOD,
+                        ParameterRowRepaintTarget.UPDATE_DESCRIPTOR));
+    }
+
+    ParameterRowRepaintTransformer(
+            final ClassLoader loader,
+            final Path artifact,
+            final ParameterRowRepaintTarget target,
+            final List<String> expectedUpdateShape) {
         this.loader = Objects.requireNonNull(loader, "loader");
         this.artifact =
                 Objects.requireNonNull(artifact, "artifact").toAbsolutePath().normalize();
-        Objects.requireNonNull(reference, "reference");
         this.target = Objects.requireNonNull(target, "target");
         this.allowedOwners = Set.copyOf(target.rewrittenOwners());
         this.morphRowInfoOwner = target.morphRowInfoOwner();
-        updateShape = ReviewedMethodShape.resolveExpected(
-                CONTRACT_ID,
-                "default",
-                reference,
-                target.controllerOwner(),
-                ParameterRowRepaintTarget.UPDATE_METHOD,
-                ParameterRowRepaintTarget.UPDATE_DESCRIPTOR);
-        if (updateShape == null) {
+        if (expectedUpdateShape == null) {
             throw new IllegalArgumentException(
                     target.controllerOwner() + OptimizationModelHostNames.PARAMETER_ROW_REPAINT_MEMBER_FRAGMENT);
         }
+        this.updateShape = List.copyOf(expectedUpdateShape);
     }
 
     /** Returns the latest fail-closed rejection reason, or {@code null}. */

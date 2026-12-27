@@ -2,6 +2,7 @@ package dev.turboism.adapter.cubism.bytecode.ui;
 
 import dev.turboism.adapter.bytecode.AdapterBytecode;
 import dev.turboism.adapter.cubism.optimization.SlotBridgeEmitter;
+import dev.turboism.adapter.cubism.optimization.TargetClassTable;
 import dev.turboism.mapping.verification.BytecodeContractTable;
 import dev.turboism.mapping.verification.StaticSelector;
 import dev.turboism.ui.overlay.NativeBoundingBoxOverlayButtonBridge;
@@ -48,6 +49,22 @@ public class BoundingBoxOverlayButtonUpdateTransformer implements ClassFileTrans
     private static final String BIFUNCTION_APPLY_DESCRIPTOR =
             "(Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;";
     private static final String CONSUMER_ACCEPT_DESCRIPTOR = "(Ljava/lang/Object;)V";
+    private static final String PALETTE_HOST_TABLE = "palette-host";
+    private static final String BOUNDING_BOX_OWNER =
+            TargetClassTable.baselineValue(PALETTE_HOST_TABLE, "boundingBoxOwner");
+    private static final String SETUP_BUTTON_METHOD =
+            TargetClassTable.baselineValue(PALETTE_HOST_TABLE, "boundingBoxSetupButtonMethod");
+    private static final String SETUP_BUTTON_DESCRIPTOR =
+            TargetClassTable.baselineValue(PALETTE_HOST_TABLE, "boundingBoxSetupButtonDescriptor");
+    private static final String GVECTOR2_OWNER = TargetClassTable.baselineValue(PALETTE_HOST_TABLE, "gVector2Owner");
+    private static final String GVECTOR2_TIMES_METHOD =
+            TargetClassTable.baselineValue(PALETTE_HOST_TABLE, "gVector2TimesMethod");
+    private static final String GVECTOR2_TIMES_DESCRIPTOR =
+            TargetClassTable.baselineValue(PALETTE_HOST_TABLE, "gVector2TimesDescriptor");
+    private static final String GVECTOR2_PLUS_METHOD =
+            TargetClassTable.baselineValue(PALETTE_HOST_TABLE, "gVector2PlusMethod");
+    private static final String GVECTOR2_PLUS_DESCRIPTOR =
+            TargetClassTable.baselineValue(PALETTE_HOST_TABLE, "gVector2PlusDescriptor");
 
     private final ClassLoader expectedLoader;
     private final StaticSelector updateSelector;
@@ -110,6 +127,9 @@ public class BoundingBoxOverlayButtonUpdateTransformer implements ClassFileTrans
         }
         if (!setupOwner.equals(owner)) {
             // The setup helper is an exact private static method of the same exact owner.
+            return null;
+        }
+        if (!matchesEmittedSelectors()) {
             return null;
         }
         final int[] helperCallCount = {0};
@@ -484,23 +504,11 @@ public class BoundingBoxOverlayButtonUpdateTransformer implements ClassFileTrans
         out.visitInsn(Opcodes.IADD);
         out.visitInsn(Opcodes.I2F);
         out.visitMethodInsn(
-                Opcodes.INVOKEVIRTUAL,
-                vectorTimesSelector.ownerInternalName(),
-                vectorTimesSelector.memberName(),
-                vectorTimesSelector.descriptor(),
-                false);
+                Opcodes.INVOKEVIRTUAL, GVECTOR2_OWNER, GVECTOR2_TIMES_METHOD, GVECTOR2_TIMES_DESCRIPTOR, false);
         out.visitMethodInsn(
-                Opcodes.INVOKEVIRTUAL,
-                vectorPlusSelector.ownerInternalName(),
-                vectorPlusSelector.memberName(),
-                vectorPlusSelector.descriptor(),
-                false);
+                Opcodes.INVOKEVIRTUAL, GVECTOR2_OWNER, GVECTOR2_PLUS_METHOD, GVECTOR2_PLUS_DESCRIPTOR, false);
         out.visitMethodInsn(
-                Opcodes.INVOKESTATIC,
-                setupButtonSelector.ownerInternalName(),
-                setupButtonSelector.memberName(),
-                setupButtonSelector.descriptor(),
-                false);
+                Opcodes.INVOKESTATIC, BOUNDING_BOX_OWNER, SETUP_BUTTON_METHOD, SETUP_BUTTON_DESCRIPTOR, false);
         out.visitLabel(next);
         out.visitIincInsn(indexSlot, 1);
         out.visitVarInsn(Opcodes.ILOAD, indexSlot);
@@ -548,6 +556,18 @@ public class BoundingBoxOverlayButtonUpdateTransformer implements ClassFileTrans
         out.visitLabel(diagHandler);
         out.visitInsn(Opcodes.POP);
         out.visitLabel(complete);
+    }
+
+    private boolean matchesEmittedSelectors() {
+        return BOUNDING_BOX_OWNER.equals(setupButtonSelector.ownerInternalName())
+                && SETUP_BUTTON_METHOD.equals(setupButtonSelector.memberName())
+                && SETUP_BUTTON_DESCRIPTOR.equals(setupButtonSelector.descriptor())
+                && GVECTOR2_OWNER.equals(vectorTimesSelector.ownerInternalName())
+                && GVECTOR2_TIMES_METHOD.equals(vectorTimesSelector.memberName())
+                && GVECTOR2_TIMES_DESCRIPTOR.equals(vectorTimesSelector.descriptor())
+                && GVECTOR2_OWNER.equals(vectorPlusSelector.ownerInternalName())
+                && GVECTOR2_PLUS_METHOD.equals(vectorPlusSelector.memberName())
+                && GVECTOR2_PLUS_DESCRIPTOR.equals(vectorPlusSelector.descriptor());
     }
 
     private static boolean matchesAccess(final int access, final StaticSelector selector) {

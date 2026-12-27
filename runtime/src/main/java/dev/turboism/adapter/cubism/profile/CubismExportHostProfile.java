@@ -32,6 +32,9 @@ public final class CubismExportHostProfile {
     /** System property key publishing the Protected Export picked-file redirect callback. */
     public static final String CHOOSER_REDIRECT_KEY = CHOOSER_PROPERTY_PREFIX + "redirect";
 
+    /** System property key publishing the native embedded-model export settlement callback. */
+    public static final String EXPORT_SETTLE_KEY = CHOOSER_PROPERTY_PREFIX + "settle";
+
     private CubismExportHostProfile() {}
 
     public static final String SETTINGS_DIALOG_OWNER = value("settingsDialogOwner");

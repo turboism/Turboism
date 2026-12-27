@@ -1,6 +1,8 @@
 package dev.turboism.script.host;
 
 import dev.turboism.core.diagnostics.PluginWorkBudgetEvent;
+import dev.turboism.core.event.EventSubscriberDescriptor;
+import dev.turboism.core.event.PluginEventBus;
 import dev.turboism.core.io.Sha256;
 import dev.turboism.core.runtime.DefaultWorkBudgetPolicy;
 import dev.turboism.core.runtime.RuntimeScheduler;
@@ -720,16 +722,38 @@ public final class PythonHostManager implements AutoCloseable {
             return;
         }
         final EventBus eventBus = PythonSdkGatewaySession.asRemoteAsyncEventBus(rawEventBus);
+        final PluginEventBus pluginEventBus = PythonSdkGatewaySession.unwrapPluginEventBus(eventBus);
         final List<Registration> registrations = new ArrayList<>(subscribers.size());
         try {
-            for (DiscoveredEventSubscriber sub : subscribers) {
+            for (int methodOrdinal = 0; methodOrdinal < subscribers.size(); methodOrdinal++) {
+                final DiscoveredEventSubscriber sub = subscribers.get(methodOrdinal);
                 final EventThreadAffinity affinity =
                         PythonSdkGatewaySession.requirePythonThreadAffinity(sub.threadAffinity());
+                final String signature = sub.canonicalSignature() != null
+                                && !sub.canonicalSignature().isBlank()
+                        ? sub.canonicalSignature()
+                        : "python#subscriber_" + methodOrdinal;
                 if (sub.isCustomEvent()) {
-                    registrations.add(eventBus.subscribeCustom(
-                            sub.customProviderId(), sub.customEventId(), sub.priority(), affinity, event -> {
-                                invokeStandaloneSubscriber(session, sub, event);
-                            }));
+                    if (pluginEventBus != null) {
+                        final EventSubscriberDescriptor descriptor = EventSubscriberDescriptor.bridgedCustom(
+                                session,
+                                sub.customProviderId(),
+                                sub.customEventId(),
+                                sub.priority(),
+                                affinity,
+                                0,
+                                methodOrdinal,
+                                signature,
+                                sub.failureBoundary(),
+                                sub.noFailureInterception(),
+                                event -> invokeStandaloneSubscriber(session, sub, event));
+                        registrations.add(pluginEventBus.asRemoteAsync().registerDescriptor(descriptor));
+                    } else {
+                        registrations.add(eventBus.subscribeCustom(
+                                sub.customProviderId(), sub.customEventId(), sub.priority(), affinity, event -> {
+                                    invokeStandaloneSubscriber(session, sub, event);
+                                }));
+                    }
                 } else {
                     final Class<?> rawType = Class.forName(sub.eventType(), false, EventBus.class.getClassLoader());
                     if (!EventBus.TurboismEvent.class.isAssignableFrom(rawType)) {
@@ -738,7 +762,8 @@ public final class PythonHostManager implements AutoCloseable {
                     }
                     final Class<? extends EventBus.TurboismEvent> eventType =
                             rawType.asSubclass(EventBus.TurboismEvent.class);
-                    registrations.add(subscribeStandaloneTyped(eventBus, eventType, affinity, session, sub));
+                    registrations.add(subscribeStandaloneTyped(
+                            eventBus, pluginEventBus, eventType, affinity, session, sub, methodOrdinal, signature));
                 }
             }
             session.setStandaloneEventRegistrations(registrations);
@@ -757,10 +782,27 @@ public final class PythonHostManager implements AutoCloseable {
 
     private static <T extends EventBus.TurboismEvent> Registration subscribeStandaloneTyped(
             final EventBus eventBus,
+            final PluginEventBus pluginEventBus,
             final Class<T> eventType,
             final EventThreadAffinity threadAffinity,
             final PluginSession session,
-            final DiscoveredEventSubscriber sub) {
+            final DiscoveredEventSubscriber sub,
+            final int methodOrdinal,
+            final String signature) {
+        if (pluginEventBus != null) {
+            final EventSubscriberDescriptor descriptor = EventSubscriberDescriptor.bridged(
+                    session,
+                    eventType,
+                    sub.priority(),
+                    threadAffinity,
+                    0,
+                    methodOrdinal,
+                    signature,
+                    sub.failureBoundary(),
+                    sub.noFailureInterception(),
+                    event -> invokeStandaloneSubscriber(session, sub, event));
+            return pluginEventBus.asRemoteAsync().registerDescriptor(descriptor);
+        }
         return eventBus.subscribe(
                 eventType, sub.priority(), threadAffinity, event -> invokeStandaloneSubscriber(session, sub, event));
     }
@@ -2941,6 +2983,11 @@ public final class PythonHostManager implements AutoCloseable {
                     final Map<String, Object> wireError) {
                 worker.sendFutureCompleted(futureHandleId, ok, wireValue, wireError);
             }
+
+            @Override
+            public void sendReleaseCallbacks(final List<Integer> callbackIds) {
+                worker.sendReleaseCallbacks(ownerId, callbackIds);
+            }
         };
     }
 
@@ -3132,6 +3179,37 @@ public final class PythonHostManager implements AutoCloseable {
         void sendFrame(final Map<String, Object> frame) throws IOException {
             synchronized (writeMonitor) {
                 MessagePackCodec.writeFrame(out, frame);
+            }
+        }
+
+        void sendReleaseCallbacks(final String ownerId, final List<Integer> callbackIds) {
+            if (!isAlive() || callbackIds == null || callbackIds.isEmpty()) {
+                return;
+            }
+            final List<Integer> ids = List.copyOf(callbackIds);
+            final Runnable sendTask = () -> {
+                final Map<String, Object> frame = new LinkedHashMap<>(4);
+                frame.put("t", "CB_RELEASE");
+                frame.put("owner", ownerId);
+                frame.put("cbs", ids);
+                try {
+                    sendFrame(frame);
+                } catch (IOException sendFailure) {
+                    if (!closed.get() && !closing.get()) {
+                        diagnostics.accept("PYTHON_CB_RELEASE_SEND_FAILED: " + safeMessage(sendFailure));
+                    }
+                }
+            };
+            if (!javax.swing.SwingUtilities.isEventDispatchThread()) {
+                sendTask.run();
+                return;
+            }
+            try {
+                writerLane.execute(sendTask);
+            } catch (RejectedExecutionException saturated) {
+                if (!closed.get() && !closing.get()) {
+                    diagnostics.accept("PYTHON_CB_RELEASE_DROPPED: writer queue saturated");
+                }
             }
         }
 

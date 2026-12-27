@@ -42,7 +42,6 @@ final class AcpIcons {
     private static final int COMPACT_ICON_SIZE = 14;
     private static final int MODE_ICON_SIZE = 16;
     private static final int DEFAULT_ICON_SIZE = 20;
-    private static final int TOOL_STATUS_ICON_SIZE = 16;
     private static final double LUCIDE_VIEWBOX = 24.0;
 
     private static final Map<Kind, Icon> ICONS = loadIcons(DEFAULT_ICON_SIZE);

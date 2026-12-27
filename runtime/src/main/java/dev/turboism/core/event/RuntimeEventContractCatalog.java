@@ -87,7 +87,8 @@ public final class RuntimeEventContractCatalog {
             BackupCompletedEvent.class,
             ExportLifecycleEvent.class,
             EditSessionLifecycleEvent.class,
-            TemporaryDeformLifecycleEvent.class);
+            TemporaryDeformLifecycleEvent.class,
+            ExternalAppLinkLifecycleEvent.class);
 
     // PerformanceSampleEvent is intentionally excluded: RuntimePerformanceEventPublisher already
     // throttles and coalesces samples at the source and carries per-window coalescedSamples counts.
@@ -191,6 +192,16 @@ public final class RuntimeEventContractCatalog {
             RotationDeformerBaseAngleEvent.Before.class,
             RotationDeformerFormEvent.Before.class);
 
+    private static final Set<Class<? extends EventBus.TurboismEvent>> BEFORE_VETO_EVENT_TYPES =
+            collectRuntimeOwnedConcreteSubtypes(
+                    type -> CancellableEvent.class.isAssignableFrom(type) && "BeforeVeto".equals(type.getSimpleName()));
+
+    private static final Set<Class<? extends EventBus.TurboismEvent>> READ_ONLY_BEFORE_OBSERVATION_TYPES =
+            collectRuntimeOwnedConcreteSubtypes(type -> "Before".equals(type.getSimpleName())
+                    && TurboismEvent.declaredDeliveryMode(type)
+                            .filter(mode -> mode == TurboismEvent.DeliveryMode.SYNCHRONOUS_OBSERVATION)
+                            .isPresent());
+
     private static final int MAX_DYNAMIC_EVENT_TYPE_CACHE_SIZE = 512;
     private static final Class<?> UNRESOLVED_EVENT_TYPE = Void.class;
 
@@ -224,6 +235,61 @@ public final class RuntimeEventContractCatalog {
         for (Class<?> nested : type.getDeclaredClasses()) {
             if (EventBus.TurboismEvent.class.isAssignableFrom(nested)) {
                 collectEventHierarchyTypes(nested, out);
+            }
+        }
+    }
+
+    /**
+     * Returns the authoritative unmodifiable set of all Runtime-owned {@code BeforeVeto} event
+     * types discovered from {@link #RUNTIME_OWNED_FAMILIES}.
+     *
+     * @return immutable set of all {@code BeforeVeto} event classes
+     */
+    public static Set<Class<? extends EventBus.TurboismEvent>> beforeVetoEventTypes() {
+        return BEFORE_VETO_EVENT_TYPES;
+    }
+
+    /**
+     * Returns the authoritative unmodifiable set of all Runtime-owned read-only {@code Before}
+     * observation event types declaring {@link TurboismEvent.DeliveryMode#SYNCHRONOUS_OBSERVATION}.
+     *
+     * @return immutable set of all read-only {@code Before} observation event classes
+     */
+    public static Set<Class<? extends EventBus.TurboismEvent>> readOnlyBeforeObservationTypes() {
+        return READ_ONLY_BEFORE_OBSERVATION_TYPES;
+    }
+
+    private static Set<Class<? extends EventBus.TurboismEvent>> collectRuntimeOwnedConcreteSubtypes(
+            final java.util.function.Predicate<Class<? extends EventBus.TurboismEvent>> filter) {
+        final java.util.LinkedHashSet<Class<? extends EventBus.TurboismEvent>> found = new java.util.LinkedHashSet<>();
+        final java.util.Set<Class<?>> visited = new java.util.HashSet<>();
+        for (Class<? extends EventBus.TurboismEvent> family : RUNTIME_OWNED_FAMILIES) {
+            collectConcreteSubtypes(family, visited, found, filter);
+        }
+        return Set.copyOf(found);
+    }
+
+    private static void collectConcreteSubtypes(
+            final Class<?> candidate,
+            final java.util.Set<Class<?>> visited,
+            final java.util.Set<Class<? extends EventBus.TurboismEvent>> found,
+            final java.util.function.Predicate<Class<? extends EventBus.TurboismEvent>> filter) {
+        if (candidate == null || !visited.add(candidate)) {
+            return;
+        }
+        if (EventBus.TurboismEvent.class.isAssignableFrom(candidate)
+                && !candidate.isInterface()
+                && !java.lang.reflect.Modifier.isAbstract(candidate.getModifiers())) {
+            final Class<? extends EventBus.TurboismEvent> eventClass =
+                    candidate.asSubclass(EventBus.TurboismEvent.class);
+            if (filter.test(eventClass)) {
+                found.add(eventClass);
+            }
+        }
+        final Class<?>[] permitted = candidate.getPermittedSubclasses();
+        if (permitted != null) {
+            for (Class<?> sub : permitted) {
+                collectConcreteSubtypes(sub, visited, found, filter);
             }
         }
     }

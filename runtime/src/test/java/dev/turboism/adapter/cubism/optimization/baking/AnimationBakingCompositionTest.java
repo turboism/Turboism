@@ -10,6 +10,7 @@ import dev.turboism.adapter.cubism.optimization.animation.AnimationAccelerationT
 import dev.turboism.adapter.cubism.optimization.animation.AnimationAccelerationTransformer;
 import dev.turboism.adapter.cubism.optimization.drag.EditDragResponsivenessTarget;
 import dev.turboism.adapter.cubism.optimization.drag.EditDragResponsivenessTransformer;
+import dev.turboism.mapping.verification.BytecodeContractTable;
 import dev.turboism.mapping.verification.ReviewedHostArtifacts;
 import java.lang.invoke.MethodType;
 import java.lang.reflect.Method;
@@ -516,7 +517,7 @@ final class AnimationBakingCompositionTest {
 
         // AnimationAcceleration non-shared owners (2)
         classes.put(AnimationAccelerationTarget.MOVIE_INFO_OWNER, buildMovieInfo());
-        classes.put(animTarget.timelineUtilsOwner(), buildTimelineUtils(animTarget.timelineUtilsOwner()));
+        classes.put(animTarget.timelineUtilsOwner(), buildTimelineUtils(animTarget));
 
         return classes;
     }
@@ -871,12 +872,16 @@ final class AnimationBakingCompositionTest {
         return cw.toByteArray();
     }
 
-    private static byte[] buildTimelineUtils(final String utilsOwner) {
+    private static byte[] buildTimelineUtils(final AnimationAccelerationTarget animTarget) {
+        final String utilsOwner = animTarget.timelineUtilsOwner();
+        final String timecodeMethod = BytecodeContractTable.load("animation-acceleration")
+                .method("timelineStatusTimecode", animTarget.version())
+                .method();
         final ClassWriter cw = new ClassWriter(ClassWriter.COMPUTE_FRAMES | ClassWriter.COMPUTE_MAXS);
         cw.visit(Opcodes.V17, Opcodes.ACC_PUBLIC, utilsOwner, null, "java/lang/Object", null);
         emitDefaultCtor(cw);
 
-        final MethodVisitor mv = cw.visitMethod(Opcodes.ACC_PUBLIC, "updateTimecode", "()V", null, null);
+        final MethodVisitor mv = cw.visitMethod(Opcodes.ACC_PUBLIC, timecodeMethod, "()V", null, null);
         mv.visitCode();
         mv.visitLdcInsn("%05d");
         mv.visitInsn(Opcodes.POP);

@@ -63,6 +63,11 @@ final class CoordinatorAuthoringWriter implements EditorAuthoringWriter {
         });
     }
 
+    @Override
+    public EditorAuthoringTransactionCoordinator coordinator() {
+        return coordinator;
+    }
+
     private void applyOnHostThread(final EditorAuthoringWrite write) {
         EditorHostThread.requireHostThread("Cubism authoring write " + write.operationId());
         if (!joinsAmbientRoot()) {

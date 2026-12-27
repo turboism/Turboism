@@ -27,6 +27,32 @@ import java.util.function.BooleanSupplier;
 final class EditorTimelineAccessCore {
 
     private static final String SET_VALUE_CURVE_FAST_PATH_ALIAS = "cubism.editor-model.attr-f.set-value-curve";
+    private static final String SCENE_DOCUMENT_CURRENT_EDIT_MODE =
+            "cubism.editor-model.scene-document.current-edit-mode";
+    private static final String SCENE_DOCUMENT_COMPLETE_PACK = "cubism.editor-model.scene-document.complete-pack";
+    private static final String EDIT_MODE_BASE_BEGIN = "cubism.editor-model.edit-mode-base.begin";
+    private static final String EDIT_MODE_BASE_END = "cubism.editor-model.edit-mode-base.end";
+    private static final String LAMBDA_UNDO_CREATE = "cubism.editor-model.lambda-undo.create";
+    private static final String UNDO_ADD = "cubism.editor-model.undo.add";
+    private static final String UNDO_ADD_LISTENER = "cubism.editor-model.undo.add-listener";
+    private static final String UNDO_GROUP_UNDO = "cubism.editor-model.undo.group-undo";
+    private static final String UNDO_LISTENER_CLASS = "cubism.editor-model.undo-listener.class";
+    private static final String COMPLETE_PACK_UPDATE_PROJECT = "cubism.editor-model.complete-pack.update-project";
+    private static final String COMPLETE_PACK_REPAINT_CANVAS = "cubism.editor-model.complete-pack.repaint-canvas";
+    private static final String SCENE_DOCUMENT_UPDATE_MODIFIED = "cubism.editor-model.scene-document.update-modified";
+    private static final List<String> LAMBDA_UNDO_ENVELOPE_ALIASES = List.of(
+            SCENE_DOCUMENT_CURRENT_EDIT_MODE,
+            SCENE_DOCUMENT_COMPLETE_PACK,
+            EDIT_MODE_BASE_BEGIN,
+            EDIT_MODE_BASE_END,
+            LAMBDA_UNDO_CREATE,
+            UNDO_ADD,
+            UNDO_ADD_LISTENER,
+            UNDO_GROUP_UNDO,
+            UNDO_LISTENER_CLASS,
+            COMPLETE_PACK_UPDATE_PROJECT,
+            COMPLETE_PACK_REPAINT_CANVAS,
+            SCENE_DOCUMENT_UPDATE_MODIFIED);
 
     final VerifiedMemberResolver resolver;
 
@@ -66,6 +92,18 @@ final class EditorTimelineAccessCore {
                 EditorAnimationTimelineEditSelectorContract.ADAPTER_SLICE_ID,
                 EditorAnimationTimelineEditSelectorContract.WRITE_CAPABILITY_ID,
                 EditorAnimationTimelineEditSelectorContract.SET_VALUE_CURVE_EXTENSION_ALIASES);
+    }
+
+    static boolean hasLambdaUndoEnvelopeAliases(final VerifiedMemberResolver resolver) {
+        if (resolver == null) {
+            return false;
+        }
+        for (final String alias : LAMBDA_UNDO_ENVELOPE_ALIASES) {
+            if (!resolver.hasAlias(alias)) {
+                return false;
+            }
+        }
+        return true;
     }
 
     /**
@@ -219,18 +257,17 @@ final class EditorTimelineAccessCore {
                 sceneDocument,
                 label,
                 () -> {
-                    final Object undoFn = resolver.createFunctionalConstructorArgumentProxy(
-                            "cubism.editor-model.lambda-undo.create", 2, ignored -> {
+                    final Object undoFn =
+                            resolver.createFunctionalConstructorArgumentProxy(LAMBDA_UNDO_CREATE, 2, ignored -> {
                                 undoAction.run();
                                 return null;
                             });
-                    final Object redoFn = resolver.createFunctionalConstructorArgumentProxy(
-                            "cubism.editor-model.lambda-undo.create", 3, ignored -> {
+                    final Object redoFn =
+                            resolver.createFunctionalConstructorArgumentProxy(LAMBDA_UNDO_CREATE, 3, ignored -> {
                                 redoAction.run();
                                 return null;
                             });
-                    return resolver.construct(
-                            "cubism.editor-model.lambda-undo.create", label, targetData, undoFn, redoFn, null);
+                    return resolver.construct(LAMBDA_UNDO_CREATE, label, targetData, undoFn, redoFn, null);
                 },
                 mutation,
                 verifyApplied);
@@ -285,36 +322,35 @@ final class EditorTimelineAccessCore {
         if (authoringCoordinator != null) {
             authoringCoordinator.requireNoAmbientTransaction("Animation timeline write: " + label);
         }
-        final Object editMode = resolver.invoke("cubism.editor-model.scene-document.current-edit-mode", sceneDocument);
+        final Object editMode = resolver.invoke(SCENE_DOCUMENT_CURRENT_EDIT_MODE, sceneDocument);
         if (editMode == null) {
             throw unavailable("Editor animation scene edit mode is unavailable.");
         }
-        final Object completePack = resolver.invoke("cubism.editor-model.scene-document.complete-pack", sceneDocument);
-        final Object edit = resolver.invoke("cubism.editor-model.edit-mode-base.begin", editMode, label);
+        final Object completePack = resolver.invoke(SCENE_DOCUMENT_COMPLETE_PACK, sceneDocument);
+        final Object edit = resolver.invoke(EDIT_MODE_BASE_BEGIN, editMode, label);
         boolean undoAdmitted = false;
         boolean completed = false;
         Throwable primaryFailure = null;
         try {
             final Object undo = undoFactory.get();
-            final Object accepted = resolver.invoke("cubism.editor-model.undo.add", edit, undo, Boolean.TRUE);
+            final Object accepted = resolver.invoke(UNDO_ADD, edit, undo, Boolean.TRUE);
             if (!(accepted instanceof Boolean acceptedValue) || !acceptedValue) {
                 throw new IllegalStateException("Cubism rejected the animation timeline Undo entry.");
             }
             undoAdmitted = true;
-            final Object listener =
-                    resolver.createFunctionalProxy("cubism.editor-model.undo-listener.class", ignored -> {
-                        resolver.invoke("cubism.editor-model.complete-pack.update-project", completePack);
-                        resolver.invoke("cubism.editor-model.complete-pack.repaint-canvas", completePack, Boolean.TRUE);
-                        return null;
-                    });
-            resolver.invoke("cubism.editor-model.undo.add-listener", undo, listener);
+            final Object listener = resolver.createFunctionalProxy(UNDO_LISTENER_CLASS, ignored -> {
+                resolver.invoke(COMPLETE_PACK_UPDATE_PROJECT, completePack);
+                resolver.invoke(COMPLETE_PACK_REPAINT_CANVAS, completePack, Boolean.TRUE);
+                return null;
+            });
+            resolver.invoke(UNDO_ADD_LISTENER, undo, listener);
             mutation.run();
             if (!verifyApplied.getAsBoolean()) {
                 throw new IllegalStateException("Animation timeline postcondition failed: " + label);
             }
-            resolver.invoke("cubism.editor-model.complete-pack.update-project", completePack);
-            resolver.invoke("cubism.editor-model.complete-pack.repaint-canvas", completePack, Boolean.TRUE);
-            resolver.invoke("cubism.editor-model.scene-document.update-modified", sceneDocument);
+            resolver.invoke(COMPLETE_PACK_UPDATE_PROJECT, completePack);
+            resolver.invoke(COMPLETE_PACK_REPAINT_CANVAS, completePack, Boolean.TRUE);
+            resolver.invoke(SCENE_DOCUMENT_UPDATE_MODIFIED, sceneDocument);
             completed = true;
         } catch (Throwable failure) {
             primaryFailure = failure;
@@ -348,23 +384,22 @@ final class EditorTimelineAccessCore {
         if (authoringCoordinator != null) {
             authoringCoordinator.requireNoAmbientTransaction("Animation timeline write: " + label);
         }
-        final Object editMode = resolver.invoke("cubism.editor-model.scene-document.current-edit-mode", sceneDocument);
+        final Object editMode = resolver.invoke(SCENE_DOCUMENT_CURRENT_EDIT_MODE, sceneDocument);
         if (editMode == null) {
             throw unavailable("Editor animation scene edit mode is unavailable.");
         }
-        final Object completePack = resolver.invoke("cubism.editor-model.scene-document.complete-pack", sceneDocument);
-        final Object edit = resolver.invoke("cubism.editor-model.edit-mode-base.begin", editMode, label);
+        final Object completePack = resolver.invoke(SCENE_DOCUMENT_COMPLETE_PACK, sceneDocument);
+        final Object edit = resolver.invoke(EDIT_MODE_BASE_BEGIN, editMode, label);
         boolean undoAdmitted = false;
         boolean completed = false;
         Throwable primaryFailure = null;
         try {
-            final Object listener =
-                    resolver.createFunctionalProxy("cubism.editor-model.undo-listener.class", ignored -> {
-                        resolver.invoke("cubism.editor-model.complete-pack.update-project", completePack);
-                        resolver.invoke("cubism.editor-model.complete-pack.repaint-canvas", completePack, Boolean.TRUE);
-                        return null;
-                    });
-            final Object listenerAccepted = resolver.invoke("cubism.editor-model.undo.add-listener", edit, listener);
+            final Object listener = resolver.createFunctionalProxy(UNDO_LISTENER_CLASS, ignored -> {
+                resolver.invoke(COMPLETE_PACK_UPDATE_PROJECT, completePack);
+                resolver.invoke(COMPLETE_PACK_REPAINT_CANVAS, completePack, Boolean.TRUE);
+                return null;
+            });
+            final Object listenerAccepted = resolver.invoke(UNDO_ADD_LISTENER, edit, listener);
             if (!(listenerAccepted instanceof Boolean listenerValue) || !listenerValue) {
                 throw new IllegalStateException("Cubism rejected the animation timeline group Undo listener.");
             }
@@ -372,7 +407,7 @@ final class EditorTimelineAccessCore {
                 Objects.requireNonNull(undoTarget, "undoTarget");
                 final Object undo =
                         resolver.construct("cubism.editor-model.simple-undo.create", label, undoTarget, null);
-                final Object accepted = resolver.invoke("cubism.editor-model.undo.add", edit, undo, Boolean.TRUE);
+                final Object accepted = resolver.invoke(UNDO_ADD, edit, undo, Boolean.TRUE);
                 if (!(accepted instanceof Boolean acceptedValue) || !acceptedValue) {
                     throw new IllegalStateException("Cubism rejected the animation timeline Undo entry.");
                 }
@@ -382,9 +417,9 @@ final class EditorTimelineAccessCore {
             if (!verifyApplied.getAsBoolean()) {
                 throw new IllegalStateException("Animation timeline postcondition failed: " + label);
             }
-            resolver.invoke("cubism.editor-model.complete-pack.update-project", completePack);
-            resolver.invoke("cubism.editor-model.complete-pack.repaint-canvas", completePack, Boolean.TRUE);
-            resolver.invoke("cubism.editor-model.scene-document.update-modified", sceneDocument);
+            resolver.invoke(COMPLETE_PACK_UPDATE_PROJECT, completePack);
+            resolver.invoke(COMPLETE_PACK_REPAINT_CANVAS, completePack, Boolean.TRUE);
+            resolver.invoke(SCENE_DOCUMENT_UPDATE_MODIFIED, sceneDocument);
             completed = true;
         } catch (Throwable failure) {
             primaryFailure = failure;
@@ -404,14 +439,14 @@ final class EditorTimelineAccessCore {
         Throwable cleanupFailure = null;
         if (!completed && undoAdmitted) {
             try {
-                resolver.invoke("cubism.editor-model.undo.group-undo", edit);
+                resolver.invoke(UNDO_GROUP_UNDO, edit);
             } catch (Throwable rollbackFailure) {
                 // @containment-exempt: edit-mode end must run before rethrowing with fatal error prioritized
                 cleanupFailure = FatalErrors.mergeForCleanup(cleanupFailure, rollbackFailure);
             }
         }
         try {
-            resolver.invoke("cubism.editor-model.edit-mode-base.end", editMode, Boolean.valueOf(!completed), null);
+            resolver.invoke(EDIT_MODE_BASE_END, editMode, Boolean.valueOf(!completed), null);
         } catch (Throwable endFailure) {
             // @containment-exempt: cleanup failure merged with fatal error prioritized before rethrow
             cleanupFailure = FatalErrors.mergeForCleanup(cleanupFailure, endFailure);

@@ -1109,6 +1109,15 @@ public final class VerifiedProtectedExportHostOperations implements ProtectedExp
     }
 
     @Override
+    public CubismMocExport exportMocInMemoryProgrammatically(
+            final Object modelSource, final Object modelInstance, final String modelStem, final String mocFileName)
+            throws IOException {
+        final boolean includePhysics = !modelOps.allPhysicsSettings(modelSource).isEmpty();
+        return exportSurfaceOps.exportMocInMemoryProgrammatically(
+                modelSource, modelInstance, modelStem, mocFileName, includePhysics);
+    }
+
+    @Override
     public List<String> exportMocBundleProgrammatically(
             final Object modelSource, final Object modelInstance, final File stagedMocFile) throws IOException {
         final boolean includePhysics = !modelOps.allPhysicsSettings(modelSource).isEmpty();

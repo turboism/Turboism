@@ -451,6 +451,236 @@ class RuntimePsdExportServiceTest {
         }
     }
 
+    @Test
+    void publishesFourPhaseTexturePsdExportLifecycleHonorsBeforeVetoAndSkipsNestedScope() throws Exception {
+        final dev.turboism.core.runtime.RuntimeScheduler scheduler = dev.turboism.testkit.RuntimeTestKit.scheduler();
+        final dev.turboism.core.event.RuntimeEventBroker broker =
+                new dev.turboism.core.event.RuntimeEventBroker(scheduler);
+        final dev.turboism.adapter.cubism.lifecycle.ExportLifecycleCoordinator exportCoordinator =
+                new dev.turboism.adapter.cubism.lifecycle.ExportLifecycleCoordinator(broker);
+        final AtomicBoolean shouldVeto = new AtomicBoolean(false);
+        final List<String> phases = new java.util.concurrent.CopyOnWriteArrayList<>();
+        final AtomicReference<CountDownLatch> settled = new AtomicReference<>(new CountDownLatch(1));
+        final var vetoOwner = broker.admit("psd.export.veto");
+        final var obsOwner = broker.admit("psd.export.observe");
+        broker.subscribe(vetoOwner.key(), dev.turboism.sdk.cubism.export.ExportLifecycleEvent.BeforeVeto.class, e -> {
+            phases.add(
+                    "BeforeVeto:" + e.descriptor().kind() + ":" + e.descriptor().origin());
+            if (shouldVeto.get()) {
+                e.cancel("psd export vetoed");
+            }
+        });
+        broker.subscribe(obsOwner.key(), dev.turboism.sdk.cubism.export.ExportLifecycleEvent.Before.class, e -> {
+            phases.add("Before:" + e.descriptor().kind());
+        });
+        broker.subscribe(obsOwner.key(), dev.turboism.sdk.cubism.export.ExportLifecycleEvent.On.class, e -> {
+            phases.add("On:" + e.descriptor().targetName().orElse(""));
+        });
+        broker.subscribe(obsOwner.key(), dev.turboism.sdk.cubism.export.ExportLifecycleEvent.After.class, e -> {
+            phases.add(
+                    "After:" + e.succeeded() + ":" + e.descriptor().targetName().orElse("") + ":"
+                            + e.failureSummary().orElse(""));
+            settled.get().countDown();
+        });
+        vetoOwner.activate();
+        obsOwner.activate();
+
+        final PsdExportLifecyclePort lifecyclePort = new PsdExportLifecyclePort() {
+            private final java.util.Map<
+                            Invocation, dev.turboism.adapter.cubism.lifecycle.ExportLifecycleCoordinator.Invocation>
+                    delegates = new java.util.concurrent.ConcurrentHashMap<>();
+
+            @Override
+            public boolean isActiveOnCurrentThread() {
+                return exportCoordinator.isActiveOnCurrentThread();
+            }
+
+            @Override
+            public Identity activeIdentity() {
+                return new Identity(java.util.Optional.of("doc-1"), java.util.Optional.of("model-1"));
+            }
+
+            @Override
+            public Invocation begin(final dev.turboism.sdk.cubism.export.ExportLifecycleEvent.Descriptor descriptor) {
+                final var delegate = exportCoordinator.begin(descriptor);
+                final Invocation handle = delegate::isCancelled;
+                delegates.put(handle, delegate);
+                return handle;
+            }
+
+            @Override
+            public <T> T runWithinActiveScope(final java.util.function.Supplier<T> action) {
+                return exportCoordinator.runWithinActiveScope(action);
+            }
+
+            @Override
+            public void complete(
+                    final Invocation invocation,
+                    final boolean succeeded,
+                    final java.util.Optional<String> failureSummary,
+                    final java.util.Optional<String> resolvedTargetName) {
+                final var delegate = delegates.remove(invocation);
+                if (delegate != null) {
+                    exportCoordinator.complete(delegate, succeeded, failureSummary, resolvedTargetName);
+                }
+            }
+
+            @Override
+            public java.util.Optional<String> sanitizeTargetName(final Path path) {
+                return dev.turboism.adapter.cubism.lifecycle.ExportLifecycleCoordinator.sanitizeTargetName(path);
+            }
+
+            @Override
+            public java.util.Optional<String> sanitizeTargetName(final String rawName) {
+                return dev.turboism.adapter.cubism.lifecycle.ExportLifecycleCoordinator.sanitizeTargetName(rawName);
+            }
+        };
+        final AtomicBoolean active = new AtomicBoolean(true);
+        final RuntimePsdExportService service = new RuntimePsdExportService(
+                "test.plugin",
+                allowAll(),
+                active::get,
+                Runnable::run,
+                () -> PsdTemporaryFile.createIn(temporaryRoot),
+                file -> {},
+                new PsdWatchHub("test.plugin"),
+                lifecyclePort);
+        try {
+            // 1. Failure (unbound host) -> BeforeVeto, Before, After(false, FAILED), no On.
+            final PsdExportResult failed = awaitCompletion(service.exportRawImagePsd(
+                    (source, destination, admit) -> {
+                        admit.run();
+                        try {
+                            Files.writeString(destination, "psd");
+                        } catch (IOException e) {
+                            throw new IllegalStateException(e);
+                        }
+                        return new PsdExportHost.Observation(
+                                "EXPORTED",
+                                "MATCHED",
+                                true,
+                                true,
+                                java.util.Optional.empty(),
+                                "/secret/path/texture_00.psd");
+                    },
+                    SOURCE));
+            assertEquals(PsdExportResult.Status.FAILED, failed.status());
+            assertTrue(settled.get().await(3, TimeUnit.SECONDS));
+            assertEquals(
+                    List.of(
+                            "BeforeVeto:TEXTURE_PSD:SDK_PSD_EXPORT",
+                            "Before:TEXTURE_PSD",
+                            "After:false:texture_00.psd:FAILED"),
+                    phases);
+
+            // 2. Vetoed -> REJECTED, host never invoked, no Before/On/After.
+            phases.clear();
+            shouldVeto.set(true);
+            final AtomicInteger hostCalls = new AtomicInteger();
+            final PsdExportResult vetoed = awaitCompletion(service.exportRawImagePsd(
+                    (source, destination, admit) -> {
+                        hostCalls.incrementAndGet();
+                        return new PsdExportHost.Observation(
+                                "EXPORTED", "MATCHED", true, true, java.util.Optional.empty(), "ignored.psd");
+                    },
+                    SOURCE));
+            assertEquals(PsdExportResult.Status.REJECTED, vetoed.status());
+            assertEquals(0, hostCalls.get());
+            assertEquals(List.of("BeforeVeto:TEXTURE_PSD:SDK_PSD_EXPORT"), phases);
+
+            // 3. Success (session-bound host) -> BeforeVeto, Before, On, After(true) with sanitized targetName.
+            phases.clear();
+            shouldVeto.set(false);
+            settled.set(new CountDownLatch(1));
+            final SessionBoundExportHost sessionBoundHost = new SessionBoundExportHost() {
+                @Override
+                public String sessionIdentity() {
+                    return "session-1";
+                }
+
+                @Override
+                public long generation() {
+                    return 1L;
+                }
+
+                @Override
+                public PsdExportHost.Observation exportPsdTo(
+                        final RawImageId source, final Path destination, final Runnable admit) {
+                    admit.run();
+                    try {
+                        Files.writeString(destination, "psd-data");
+                    } catch (IOException e) {
+                        throw new IllegalStateException(e);
+                    }
+                    return new PsdExportHost.Observation(
+                            "EXPORTED", "MATCHED", true, true, java.util.Optional.empty(), "/private/art/body.psd");
+                }
+            };
+            final PsdExportResult exported = awaitCompletion(service.exportRawImagePsd(sessionBoundHost, SOURCE));
+            assertEquals(PsdExportResult.Status.EXPORTED, exported.status());
+            assertTrue(settled.get().await(3, TimeUnit.SECONDS));
+            assertEquals(
+                    List.of(
+                            "BeforeVeto:TEXTURE_PSD:SDK_PSD_EXPORT",
+                            "Before:TEXTURE_PSD",
+                            "On:body.psd",
+                            "After:true:body.psd:"),
+                    phases);
+
+            // 4. Nested scope active on caller thread -> skips duplicate PSD export lifecycle events.
+            phases.clear();
+            final PsdExportResult nested = exportCoordinator.runWithinActiveScope(() -> {
+                try {
+                    return awaitCompletion(service.exportRawImagePsd(sessionBoundHost, SOURCE));
+                } catch (Exception e) {
+                    throw new RuntimeException(e);
+                }
+            });
+            assertEquals(PsdExportResult.Status.EXPORTED, nested.status());
+            assertTrue(phases.isEmpty(), "nested export scope must suppress duplicate lifecycle events: " + phases);
+
+            // 5. Post-export scope deactivation before completion revalidation -> After(false, UNAVAILABLE), no On.
+            phases.clear();
+            settled.set(new CountDownLatch(1));
+            final Queue<Runnable> queuedPublications = new ConcurrentLinkedQueue<>();
+            final CountDownLatch publicationQueued = new CountDownLatch(1);
+            final AtomicBoolean revalidatedActive = new AtomicBoolean(true);
+            final RuntimePsdExportService revalidatedService = new RuntimePsdExportService(
+                    "test.plugin.revalidate",
+                    allowAll(),
+                    revalidatedActive::get,
+                    task -> {
+                        queuedPublications.add(task);
+                        publicationQueued.countDown();
+                    },
+                    () -> PsdTemporaryFile.createIn(temporaryRoot),
+                    file -> {},
+                    new PsdWatchHub("test.plugin.revalidate"),
+                    lifecyclePort);
+            try {
+                final CompletionStage<PsdExportResult> stage =
+                        revalidatedService.exportRawImagePsd(sessionBoundHost, SOURCE);
+                awaitLatch(publicationQueued);
+                revalidatedActive.set(false);
+                queuedPublications.remove().run();
+                final PsdExportResult revalidated = awaitCompletion(stage);
+                assertEquals(PsdExportResult.Status.UNAVAILABLE, revalidated.status());
+                assertTrue(settled.get().await(3, TimeUnit.SECONDS));
+                assertEquals(
+                        List.of(
+                                "BeforeVeto:TEXTURE_PSD:SDK_PSD_EXPORT",
+                                "Before:TEXTURE_PSD",
+                                "After:false:body.psd:UNAVAILABLE"),
+                        phases);
+            } finally {
+                revalidatedService.close();
+            }
+        } finally {
+            service.close();
+            scheduler.shutdown();
+        }
+    }
+
     private RuntimePsdExportService service(
             final AtomicBoolean active,
             final PermissionChecker permissionChecker,

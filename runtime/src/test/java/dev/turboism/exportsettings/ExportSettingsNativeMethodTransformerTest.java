@@ -221,6 +221,39 @@ class ExportSettingsNativeMethodTransformerTest {
         }
     }
 
+    @Test
+    void rejectsMismatchedWindowAndJDialogSelectorsFailClosed() {
+        final FixtureLoader loader = new FixtureLoader();
+        final byte[] bytes = fixtureClass(loader, FixtureShape.VALID);
+        final ExportSettingsNativeMethodTransformer wrongWindowDesc = new ExportSettingsNativeMethodTransformer(
+                OWNER,
+                "b",
+                "()V",
+                "a",
+                SHOW_DESCRIPTOR,
+                "c",
+                "Lfixture/WrongWindow;",
+                WINDOW,
+                "e",
+                "()Ljavax/swing/JDialog;",
+                loader);
+        assertNull(wrongWindowDesc.transform(null, loader, OWNER, null, null, bytes));
+
+        final ExportSettingsNativeMethodTransformer mismatchedLegacyPair = new ExportSettingsNativeMethodTransformer(
+                OWNER,
+                "b",
+                "()V",
+                "a",
+                SHOW_DESCRIPTOR,
+                "c",
+                "Lcom/live2d/ui/window/z;",
+                "com/live2d/ui/window/y",
+                "e",
+                "()Ljavax/swing/JDialog;",
+                loader);
+        assertNull(mismatchedLegacyPair.transform(null, loader, OWNER, null, null, bytes));
+    }
+
     private static ExportSettingsNativeMethodTransformer transformer(final ClassLoader loader) {
         return new ExportSettingsNativeMethodTransformer(
                 OWNER,

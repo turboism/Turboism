@@ -16,7 +16,6 @@ import dev.turboism.sdk.cubism.model.PartId;
 import dev.turboism.sdk.i18n.PluginLocalization;
 import dev.turboism.sdk.ui.window.TurboismWindowFactory;
 import java.awt.BorderLayout;
-import java.awt.Color;
 import java.awt.Dimension;
 import java.awt.FlowLayout;
 import java.awt.GridBagConstraints;
@@ -64,10 +63,6 @@ final class MirrorRelationDialog extends JDialog {
     private static final double SPINNER_MIN_ANGLE = -360.0;
     private static final double SPINNER_MAX_ANGLE = 360.0;
     private static final double DEFAULT_VERTICAL_ANGLE = 90.0;
-    private static final Color PASS_BG = new Color(36, 78, 52);
-    private static final Color PASS_FG = new Color(200, 245, 210);
-    private static final Color FAIL_BG = new Color(96, 36, 36);
-    private static final Color FAIL_FG = new Color(255, 210, 210);
 
     enum Mode {
         DUPLICATE_AND_LINK,
@@ -109,7 +104,6 @@ final class MirrorRelationDialog extends JDialog {
     private final JSpinner angleSpinner =
             new JSpinner(new SpinnerNumberModel(DEFAULT_VERTICAL_ANGLE, SPINNER_MIN_ANGLE, SPINNER_MAX_ANGLE, 1.0));
     private final JPanel customAxisPanel = new JPanel(new FlowLayout(FlowLayout.LEFT, GRID_GAP, 0));
-    private final JLabel topologyBanner = new JLabel();
     private final JButton recheckButton;
     private final ParameterTableModel paramTableModel;
     private final JTable paramTable;

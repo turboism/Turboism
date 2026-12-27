@@ -59,7 +59,13 @@ public sealed interface ExportLifecycleEvent extends TurboismEvent
         /** Layered model PSD export. */
         MODEL_PSD,
         /** Animation scene PNG export. */
-        SCENE_PNG
+        SCENE_PNG,
+        /** Model ID list CSV export. */
+        CSV_MODEL_IDS,
+        /** Parameter values CSV export. */
+        CSV_PARAMETER_VALUES,
+        /** Raw texture image PSD export. */
+        TEXTURE_PSD
     }
 
     /** Runtime entry point that initiated the export operation. */
@@ -72,7 +78,9 @@ public sealed interface ExportLifecycleEvent extends TurboismEvent
         /** Programmatic SDK {@code EditorFileCommand} export invocation. */
         SDK_FILE_COMMAND,
         /** Programmatic SDK {@code EditorParameterizedCommand} export invocation. */
-        SDK_PARAMETERIZED_COMMAND
+        SDK_PARAMETERIZED_COMMAND,
+        /** Programmatic SDK texture raw-image PSD export service. */
+        SDK_PSD_EXPORT
     }
 
     /**

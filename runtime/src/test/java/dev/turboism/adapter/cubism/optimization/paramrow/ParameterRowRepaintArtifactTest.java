@@ -8,6 +8,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 import dev.turboism.adapter.cubism.optimization.OptimizationCommonHostNames;
+import dev.turboism.adapter.cubism.optimization.ReviewedMethodShape;
 import dev.turboism.mapping.verification.HostArtifactDigest;
 import dev.turboism.mapping.verification.ReviewedHostArtifacts;
 import java.awt.Color;
@@ -590,8 +591,17 @@ public class ParameterRowRepaintArtifactTest {
         final InMemoryDefiningLoader loader =
                 new InMemoryDefiningLoader(getClass().getClassLoader(), stubBytecode);
         final Path fakeArtifact = Path.of("synthetic-cubism.jar");
-        final ParameterRowRepaintTransformer transformer =
-                new ParameterRowRepaintTransformer(loader, fakeArtifact, controllerRefBytes, target);
+        final ParameterRowRepaintTransformer transformer = new ParameterRowRepaintTransformer(
+                loader,
+                fakeArtifact,
+                target,
+                ReviewedMethodShape.readObserved(
+                        "parameter-row-repaint",
+                        "default",
+                        controllerRefBytes,
+                        target.controllerOwner(),
+                        ParameterRowRepaintTarget.UPDATE_METHOD,
+                        ParameterRowRepaintTarget.UPDATE_DESCRIPTOR));
 
         final ProtectionDomain domain = domain(fakeArtifact);
         final Map<String, byte[]> wovenBytecode = new LinkedHashMap<>(stubBytecode);
@@ -1054,8 +1064,17 @@ public class ParameterRowRepaintArtifactTest {
         final InMemoryDefiningLoader loader =
                 new InMemoryDefiningLoader(getClass().getClassLoader(), stubBytecode);
         final Path fakeArtifact = Path.of("synthetic-cubism.jar");
-        final ParameterRowRepaintTransformer transformer =
-                new ParameterRowRepaintTransformer(loader, fakeArtifact, controllerRefBytes, target);
+        final ParameterRowRepaintTransformer transformer = new ParameterRowRepaintTransformer(
+                loader,
+                fakeArtifact,
+                target,
+                ReviewedMethodShape.readObserved(
+                        "parameter-row-repaint",
+                        "default",
+                        controllerRefBytes,
+                        target.controllerOwner(),
+                        ParameterRowRepaintTarget.UPDATE_METHOD,
+                        ParameterRowRepaintTarget.UPDATE_DESCRIPTOR));
         final ProtectionDomain domain = domain(fakeArtifact);
         final Map<String, byte[]> wovenBytecode = new LinkedHashMap<>(stubBytecode);
         for (final String owner : target.rewrittenOwners()) {

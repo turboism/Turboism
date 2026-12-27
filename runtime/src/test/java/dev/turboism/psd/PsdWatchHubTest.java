@@ -572,8 +572,11 @@ class PsdWatchHubTest {
                 (alloc, lastVerified) -> {
                     final int attempt = checkAttempts.incrementAndGet();
                     if (attempt == 1) {
-                        initialCheckDone.countDown();
-                        return PsdStableSnapshot.digestIfMetadataChanged(alloc, lastVerified);
+                        try {
+                            return PsdStableSnapshot.digestIfMetadataChanged(alloc, lastVerified);
+                        } finally {
+                            initialCheckDone.countDown();
+                        }
                     }
                     if (attempt == 2) {
                         firstFailureObserved.countDown();
@@ -647,8 +650,11 @@ class PsdWatchHubTest {
                 (alloc, lastVerified) -> {
                     final int attempt = checkAttempts.incrementAndGet();
                     if (attempt == 1) {
-                        initialCheckDone.countDown();
-                        return PsdStableSnapshot.digestIfMetadataChanged(alloc, lastVerified);
+                        try {
+                            return PsdStableSnapshot.digestIfMetadataChanged(alloc, lastVerified);
+                        } finally {
+                            initialCheckDone.countDown();
+                        }
                     }
                     allFailuresDone.countDown();
                     throw new IOException("persistent unreadable file");
