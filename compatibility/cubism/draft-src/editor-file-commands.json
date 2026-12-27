@@ -662,6 +662,18 @@
         "template": 1
       }
     ],
+    "cubism.editor-command.file.resource-manager.update-map": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-command.file.resource-ref.reload": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
     "cubism.editor-command.file.resource.file-base": [
       {
         "versions": "5.0.00-5.3.05",
@@ -692,7 +704,19 @@
         "template": 0
       }
     ],
+    "cubism.editor-command.file.resource.linked-model": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 0
+      }
+    ],
     "cubism.editor-command.file.resource.linked-model-create": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-command.file.resource.linked-model-reload": [
       {
         "versions": "5.0.00-5.3.05",
         "template": 1
@@ -705,6 +729,18 @@
       }
     ],
     "cubism.editor-command.file.resource.linked-sound-create": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-command.file.resource.reload-context-companion": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-command.file.resource.reload-context-create": [
       {
         "versions": "5.0.00-5.3.05",
         "template": 1
@@ -738,6 +774,12 @@
       {
         "versions": "5.0.00-5.3.05",
         "template": 0
+      }
+    ],
+    "cubism.editor-command.file.scene-document.reset-all-view-context": [
+      {
+        "versions": "5.2.00-5.3.05",
+        "template": 1
       }
     ],
     "cubism.editor-command.file.scene-source.deep-copy": [

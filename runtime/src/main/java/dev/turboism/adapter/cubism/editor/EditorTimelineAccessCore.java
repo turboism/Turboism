@@ -68,6 +68,24 @@ final class EditorTimelineAccessCore {
                 EditorAnimationTimelineEditSelectorContract.SET_VALUE_CURVE_EXTENSION_ALIASES);
     }
 
+    static boolean hasLambdaUndoEnvelopeAliases(final VerifiedMemberResolver resolver) {
+        if (resolver == null) {
+            return false;
+        }
+        return resolver.hasAlias("cubism.editor-model.scene-document.current-edit-mode")
+                && resolver.hasAlias("cubism.editor-model.scene-document.complete-pack")
+                && resolver.hasAlias("cubism.editor-model.edit-mode-base.begin")
+                && resolver.hasAlias("cubism.editor-model.edit-mode-base.end")
+                && resolver.hasAlias("cubism.editor-model.lambda-undo.create")
+                && resolver.hasAlias("cubism.editor-model.undo.add")
+                && resolver.hasAlias("cubism.editor-model.undo.add-listener")
+                && resolver.hasAlias("cubism.editor-model.undo.group-undo")
+                && resolver.hasAlias("cubism.editor-model.undo-listener.class")
+                && resolver.hasAlias("cubism.editor-model.complete-pack.update-project")
+                && resolver.hasAlias("cubism.editor-model.complete-pack.repaint-canvas")
+                && resolver.hasAlias("cubism.editor-model.scene-document.update-modified");
+    }
+
     /**
      * Writes one float keyframe value and curve type inside the caller's active {@code ACEditMode}
      * undo envelope, using the single-call host fast path when verified and composing

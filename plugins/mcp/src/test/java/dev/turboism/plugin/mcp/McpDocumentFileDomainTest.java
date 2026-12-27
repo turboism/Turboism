@@ -620,6 +620,24 @@ class McpDocumentFileDomainTest {
     }
 
     @Test
+    void replaceModelToolSchemasDocumentUndoResourceSyncAndWritePermission() {
+        for (String tool : List.of(McpDocumentFileDomain.REPLACE_MODEL, McpDocumentFileDomain.REPLACE_MODEL_RESOURCE)) {
+            String description =
+                    String.valueOf(McpDocumentFileSchemas.definition(tool).get("description"));
+            assertFalse(description.contains("no Undo"), tool + " description must not claim 'no Undo'");
+            assertTrue(description.contains("Undo transaction"), tool + " description must document Undo transaction");
+            assertTrue(description.contains("cubism.write"), tool + " description must document cubism.write");
+        }
+        String replaceModelDesc = String.valueOf(McpDocumentFileSchemas.definition(McpDocumentFileDomain.REPLACE_MODEL)
+                .get("description"));
+        assertTrue(replaceModelDesc.contains("CResourceManager"));
+        String replaceResourceDesc =
+                String.valueOf(McpDocumentFileSchemas.definition(McpDocumentFileDomain.REPLACE_MODEL_RESOURCE)
+                        .get("description"));
+        assertTrue(replaceResourceDesc.contains("resource map"));
+    }
+
+    @Test
     void reimportPsdValidatesModeTargetsExpectedStateGrantsAndReplay() {
         var f = new Fixture();
         f.command = EditorFileCommand.REIMPORT_PSD;

@@ -282,20 +282,20 @@ class VerifiedEditorFileCommandOperationsTest {
         assertEquals(1, host.sceneDoc.content.lastModifiedUpdates);
 
         Path newModel = tempDir.resolve("replacement.cmo3");
-        Files.writeString(newModel, "cmo3");
+        writeValidCmo3(newModel);
         assertEquals(
                 EditorCommandResult.Status.EXECUTED,
                 ops.execute(resolved(EditorFileCommand.REPLACE_MODEL, newModel)).status());
         assertEquals(newModel.toFile(), ((FakeHost.FakeLinkedModel) host.track.lastResetRef).file);
 
         Path newRes = tempDir.resolve("resource.cmo3");
-        Files.writeString(newRes, "cmo3");
+        writeValidCmo3(newRes);
         assertEquals(
                 EditorCommandResult.Status.EXECUTED,
                 ops.execute(resolved(EditorFileCommand.REPLACE_MODEL_RESOURCE, newRes))
                         .status());
-        assertEquals(newRes.toFile(), host.fileResource.srcFile);
-        assertEquals(1, host.fileResource.reloadCount);
+        assertEquals(newRes.toFile(), ((FakeHost.FakeFileResource) host.track.resourceRef()).srcFile);
+        assertEquals(2, ((FakeHost.FakeFileResource) host.track.resourceRef()).reloadWithContextCount);
     }
 
     @Test
@@ -435,7 +435,7 @@ class VerifiedEditorFileCommandOperationsTest {
 
         // Source-model-only commands still reject MOC3-only tracks
         Path dummyCmo3 = tempDir.resolve("source.cmo3");
-        Files.writeString(dummyCmo3, "cmo3");
+        writeValidCmo3(dummyCmo3);
         assertEquals(
                 EditorCommandResult.Status.INVALID_STATE,
                 ops.execute(resolved(EditorFileCommand.REPLACE_MODEL, dummyCmo3))
@@ -766,7 +766,7 @@ class VerifiedEditorFileCommandOperationsTest {
 
         // Replace model on second track by GUID
         Path repByGuid = tempDir.resolve("rep-guid.cmo3");
-        Files.writeString(repByGuid, "cmo3");
+        writeValidCmo3(repByGuid);
         assertEquals(
                 EditorCommandResult.Status.EXECUTED,
                 ops.execute(new ResolvedEditorFileCommand(
@@ -781,7 +781,7 @@ class VerifiedEditorFileCommandOperationsTest {
 
         // Replace model resource on second track by name
         Path repResByName = tempDir.resolve("rep-name.cmo3");
-        Files.writeString(repResByName, "cmo3");
+        writeValidCmo3(repResByName);
         assertEquals(
                 EditorCommandResult.Status.EXECUTED,
                 ops.execute(new ResolvedEditorFileCommand(
@@ -792,8 +792,8 @@ class VerifiedEditorFileCommandOperationsTest {
                                 java.util.Optional.of(new EditorModelTrackSelectionOptions(
                                         EditorModelTrackTarget.byId("SecondModel")))))
                         .status());
-        assertEquals(repResByName.toFile(), host.fileResource2.srcFile);
-        assertEquals(1, host.fileResource2.reloadCount);
+        assertEquals(repResByName.toFile(), ((FakeHost.FakeFileResource) host.track2.resourceRef()).srcFile);
+        assertTrue(((FakeHost.FakeFileResource) host.track2.resourceRef()).reloadWithContextCount >= 1);
 
         // Out-of-range index and unknown ID return INVALID_STATE
         assertEquals(
@@ -2390,6 +2390,174 @@ class VerifiedEditorFileCommandOperationsTest {
         }
     }
 
+    @Test
+    void replaceModelResourceUsesReloadContextWithSymmetricUndoRedoAndVersionAwareViewRefresh() throws Exception {
+        FakeHost host = new FakeHost();
+        host.app.viewContext = host.sceneView;
+        Path initialCmo3 = tempDir.resolve("initial.cmo3");
+        Path replacementCmo3 = tempDir.resolve("replacement.cmo3");
+        writeValidCmo3(initialCmo3);
+        writeValidCmo3(replacementCmo3);
+        host.fileResource.setSrcFile(initialCmo3.toFile());
+
+        // 5.3.05 invokes reload(d), updateMap(), resetAllViewContext(), and updateModified()
+        VerifiedTypedEditorCommandOperations ops53 = host.ops("5.3.05");
+        assertEquals(
+                EditorCommandResult.Status.EXECUTED,
+                ops53.execute(resolved(EditorFileCommand.REPLACE_MODEL_RESOURCE, replacementCmo3))
+                        .status());
+        assertEquals(replacementCmo3.toFile(), host.fileResource.srcFile);
+        assertEquals(1, host.fileResource.reloadWithContextCount);
+        assertEquals(0, host.fileResource.fireReloadCount);
+        assertEquals(1, host.sceneDoc.animation.resourceManager.updateMapCount);
+        assertEquals(1, host.sceneDoc.resetAllViewContextCount);
+        assertTrue(host.sceneDoc.updateModifiedCount >= 1);
+
+        // Undo restores initial file and invokes reload(d) + view refresh symmetrically
+        host.undoLast();
+        assertEquals(initialCmo3.toFile(), host.fileResource.srcFile);
+        assertEquals(2, host.fileResource.reloadWithContextCount);
+        assertEquals(0, host.fileResource.fireReloadCount);
+        assertEquals(2, host.sceneDoc.resetAllViewContextCount);
+
+        // Redo re-applies replacement file and invokes reload(d) + view refresh symmetrically
+        host.redoLast();
+        assertEquals(replacementCmo3.toFile(), host.fileResource.srcFile);
+        assertEquals(3, host.fileResource.reloadWithContextCount);
+        assertEquals(0, host.fileResource.fireReloadCount);
+        assertEquals(3, host.sceneDoc.resetAllViewContextCount);
+
+        // 5.1.03 omits resetAllViewContext() without failing or degrading to UNAVAILABLE
+        FakeHost host51 = new FakeHost();
+        host51.app.viewContext = host51.sceneView;
+        host51.fileResource.setSrcFile(initialCmo3.toFile());
+        VerifiedTypedEditorCommandOperations ops51 = host51.ops("5.1.03");
+        assertEquals(
+                EditorCommandResult.Status.EXECUTED,
+                ops51.execute(resolved(EditorFileCommand.REPLACE_MODEL_RESOURCE, replacementCmo3))
+                        .status());
+        assertEquals(replacementCmo3.toFile(), host51.fileResource.srcFile);
+        assertEquals(1, host51.fileResource.reloadWithContextCount);
+        assertEquals(0, host51.sceneDoc.resetAllViewContextCount);
+        assertTrue(host51.sceneDoc.updateModifiedCount >= 1);
+    }
+
+    @Test
+    void replaceModelReusesOrRegistersResourceTreeEntryWithUndoRedoAndRollback() throws Exception {
+        FakeHost host = new FakeHost();
+        host.app.viewContext = host.sceneView;
+        VerifiedTypedEditorCommandOperations ops = host.ops("5.3.05");
+        Object originalRef = host.track.resourceRef();
+
+        // 1. Unregistered .cmo3: constructs CResource_Linked_Model, adds to rootGroup, calls updateMap + reload(d)
+        Path freshCmo3 = tempDir.resolve("fresh.cmo3");
+        writeValidCmo3(freshCmo3);
+        assertEquals(
+                EditorCommandResult.Status.EXECUTED,
+                ops.execute(resolved(EditorFileCommand.REPLACE_MODEL, freshCmo3))
+                        .status());
+        FakeHost.FakeLinkedModel createdRef = (FakeHost.FakeLinkedModel) host.track.resourceRef();
+        assertEquals(freshCmo3.toFile(), createdRef.file);
+        assertEquals(1, createdRef.reloadWithContextCount);
+        assertEquals(0, createdRef.fireReloadCount);
+        assertEquals(1, host.sceneDoc.animation.resourceManager.rootGroup.entries.size());
+        assertEquals(1, host.sceneDoc.animation.resourceManager.rootGroup.children.size());
+        assertTrue(host.sceneDoc.animation.resourceManager.updateMapCount >= 1);
+        assertEquals(1, host.sceneDoc.resetAllViewContextCount);
+
+        // Undo restores previous track ref and removes newly registered resource tree entry
+        host.undoLast();
+        assertSame(originalRef, host.track.resourceRef());
+        assertEquals(0, host.sceneDoc.animation.resourceManager.rootGroup.entries.size());
+        assertEquals(0, host.sceneDoc.animation.resourceManager.rootGroup.children.size());
+        assertEquals(2, host.sceneDoc.resetAllViewContextCount);
+
+        // Redo re-registers the entry, re-binds track, and reloads
+        host.redoLast();
+        assertSame(createdRef, host.track.resourceRef());
+        assertEquals(1, host.sceneDoc.animation.resourceManager.rootGroup.entries.size());
+        assertEquals(1, host.sceneDoc.animation.resourceManager.rootGroup.children.size());
+        assertEquals(2, createdRef.reloadWithContextCount);
+        assertEquals(3, host.sceneDoc.resetAllViewContextCount);
+
+        // 2. Already-registered .cmo3: reuses existing CResource_Linked_Model without duplicating rootGroup
+        Path existingCmo3 = tempDir.resolve("existing.cmo3");
+        writeValidCmo3(existingCmo3);
+        FakeHost.FakeLinkedModel preRegistered = new FakeHost.FakeLinkedModel(existingCmo3.toFile());
+        host.sceneDoc.animation.resourceManager.rootGroup.add(preRegistered, -1);
+        int entriesBeforeReuse = host.sceneDoc.animation.resourceManager.rootGroup.entries.size();
+
+        assertEquals(
+                EditorCommandResult.Status.EXECUTED,
+                ops.execute(resolved(EditorFileCommand.REPLACE_MODEL, existingCmo3))
+                        .status());
+        assertSame(preRegistered, host.track.resourceRef());
+        assertEquals(1, preRegistered.reloadWithContextCount);
+        assertEquals(entriesBeforeReuse, host.sceneDoc.animation.resourceManager.rootGroup.entries.size());
+
+        // Undo restores previous track ref without removing the pre-existing resource entry
+        host.undoLast();
+        assertSame(createdRef, host.track.resourceRef());
+        assertEquals(entriesBeforeReuse, host.sceneDoc.animation.resourceManager.rootGroup.entries.size());
+    }
+
+    @Test
+    void replaceModelAndResourceRejectInvalidCmo3AndRollBackHostResetFailure() throws Exception {
+        FakeHost host = new FakeHost();
+        host.app.viewContext = host.sceneView;
+        VerifiedTypedEditorCommandOperations ops = host.ops("5.3.05");
+        Path initialCmo3 = tempDir.resolve("initial-ok.cmo3");
+        writeValidCmo3(initialCmo3);
+        host.fileResource.setSrcFile(initialCmo3.toFile());
+        Object originalRef = host.track.resourceRef();
+
+        // Empty, truncated, and non-CAFF .cmo3 files fail preflight without mutating host state
+        Path emptyCmo3 = tempDir.resolve("empty.cmo3");
+        Files.write(emptyCmo3, new byte[0]);
+        Path truncatedCmo3 = tempDir.resolve("truncated.cmo3");
+        Files.write(truncatedCmo3, new byte[] {'C', 'A', 'F', 'F', 0, 1});
+        Path wrongMagicCmo3 = tempDir.resolve("corrupt.cmo3");
+        Files.write(wrongMagicCmo3, new byte[64]);
+
+        for (Path invalid : List.of(emptyCmo3, truncatedCmo3, wrongMagicCmo3)) {
+            assertEquals(
+                    EditorCommandResult.Status.FAILED,
+                    ops.execute(resolved(EditorFileCommand.REPLACE_MODEL, invalid))
+                            .status(),
+                    invalid.getFileName().toString());
+            assertEquals(
+                    EditorCommandResult.Status.FAILED,
+                    ops.execute(resolved(EditorFileCommand.REPLACE_MODEL_RESOURCE, invalid))
+                            .status(),
+                    invalid.getFileName().toString());
+        }
+        assertSame(originalRef, host.track.resourceRef());
+        assertEquals(initialCmo3.toFile(), host.fileResource.srcFile);
+        assertEquals(0, host.fileResource.reloadWithContextCount);
+        assertEquals(0, host.sceneDoc.animation.resourceManager.rootGroup.entries.size());
+
+        // Host resetModel failure returns FAILED (no leaked exception) and rolls back newly added rootGroup entry
+        Path validCmo3 = tempDir.resolve("boom.cmo3");
+        writeValidCmo3(validCmo3);
+        host.track.failNextResetModel = true;
+        assertEquals(
+                EditorCommandResult.Status.FAILED,
+                ops.execute(resolved(EditorFileCommand.REPLACE_MODEL, validCmo3))
+                        .status());
+        assertSame(originalRef, host.track.resourceRef());
+        assertEquals(0, host.sceneDoc.animation.resourceManager.rootGroup.entries.size());
+        assertEquals(0, host.sceneDoc.animation.resourceManager.rootGroup.children.size());
+    }
+
+    private static void writeValidCmo3(final Path path) throws IOException {
+        final byte[] caff = new byte[64];
+        caff[0] = 'C';
+        caff[1] = 'A';
+        caff[2] = 'F';
+        caff[3] = 'F';
+        Files.write(path, caff);
+    }
+
     static final class FakeHost {
         final FakeObject object = new FakeObject("ArtMesh1", "Face");
         final FakeObject object2 = new FakeObject("ArtMesh2", "Body");
@@ -2406,6 +2574,7 @@ class VerifiedEditorFileCommandOperationsTest {
         final FakeSceneViewContext sceneView = new FakeSceneViewContext(sceneDoc);
         final FakeApp app = new FakeApp(modelingView);
         final TestAuthoringWriter authoringWriter = new TestAuthoringWriter();
+        final List<FakeLambdaUndo> undoStack = new ArrayList<>();
         final List<File> appliedTemplates = new ArrayList<>();
         Consumer<File> templateApplier = appliedTemplates::add;
         final List<NativeModelTemplateBridge.ExportTarget> exportedTemplates = new ArrayList<>();
@@ -2447,6 +2616,7 @@ class VerifiedEditorFileCommandOperationsTest {
         }
 
         VerifiedMemberResolver fileModelResolver(final String version) {
+            FakeGroupUndo.sink = undoStack;
             return TestVerifiedResolvers.create(
                     version,
                     EditorMocExportSelectorContract.ADAPTER_SLICE_ID,
@@ -2455,6 +2625,14 @@ class VerifiedEditorFileCommandOperationsTest {
                             EditorMocExportSelectorContract.DISPLAY_INFO_CAPABILITY_ID),
                     mocSelectors(version),
                     FakeHost.class.getClassLoader());
+        }
+
+        void undoLast() {
+            undoStack.get(undoStack.size() - 1).undo();
+        }
+
+        void redoLast() {
+            undoStack.get(undoStack.size() - 1).redo();
         }
 
         VerifiedEditorFileCommandOperations fileOps(
@@ -2690,6 +2868,9 @@ class VerifiedEditorFileCommandOperationsTest {
                     "(" + EditorTestFixtures.type(FakeTimelineHelper.class)
                             + "Ljava/lang/Object;Ljava/lang/Object;Ljava/util/List;)V",
                     9));
+            s.add(StaticSelector.classSelector(
+                    VerifiedEditorFileCommandOperations.RESOURCE_LINKED_MODEL,
+                    EditorTestFixtures.internal(FakeLinkedModel.class)));
             s.add(StaticSelector.constructor(
                     VerifiedEditorFileCommandOperations.RESOURCE_LINKED_MODEL_CREATE,
                     EditorTestFixtures.internal(FakeLinkedModel.class),
@@ -2708,6 +2889,39 @@ class VerifiedEditorFileCommandOperationsTest {
                     FakeFileResource.class,
                     "fireReloadEvent",
                     "()V"));
+            s.add(EditorTestFixtures.method(
+                    VerifiedEditorFileCommandOperations.RESOURCE_REF_RELOAD,
+                    FakeFileResource.class,
+                    "reload",
+                    "(" + EditorTestFixtures.type(FakeReloadContext.class) + ")V"));
+            s.add(EditorTestFixtures.method(
+                    VerifiedEditorFileCommandOperations.RESOURCE_LINKED_MODEL_RELOAD,
+                    FakeLinkedModel.class,
+                    "reload",
+                    "(" + EditorTestFixtures.type(FakeReloadContext.class) + ")V"));
+            s.add(StaticSelector.field(
+                    VerifiedEditorFileCommandOperations.RESOURCE_RELOAD_CONTEXT_COMPANION,
+                    EditorTestFixtures.internal(FakeReloadContextCompanion.class),
+                    "INSTANCE",
+                    EditorTestFixtures.type(FakeReloadContextCompanion.class),
+                    25));
+            s.add(EditorTestFixtures.method(
+                    VerifiedEditorFileCommandOperations.RESOURCE_RELOAD_CONTEXT_CREATE,
+                    FakeReloadContextCompanion.class,
+                    "create",
+                    "()" + EditorTestFixtures.type(FakeReloadContext.class)));
+            s.add(EditorTestFixtures.method(
+                    VerifiedEditorFileCommandOperations.RESOURCE_MANAGER_UPDATE_MAP,
+                    FakeResourceManager.class,
+                    "updateMap",
+                    "()V"));
+            if (version.compareTo("5.2.00") >= 0) {
+                s.add(EditorTestFixtures.method(
+                        VerifiedEditorFileCommandOperations.SCENE_RESET_ALL_VIEW_CONTEXT,
+                        FakeSceneDoc.class,
+                        "resetAllViewContext",
+                        "()V"));
+            }
             if (version.compareTo("5.0.03") >= 0) {
                 s.add(EditorTestFixtures.method(
                         VerifiedEditorFileCommandOperations.SERIALIZE_GET_XML_FROM_FILE,
@@ -3068,6 +3282,167 @@ class VerifiedEditorFileCommandOperationsTest {
                     FakeMotionExportableTrack.class,
                     "name",
                     "()Ljava/lang/String;"));
+            // EditorAnimationModelReplacementService & EditorTimelineAccessCore writeWithLambdaUndo selectors
+            out.add(EditorTestFixtures.method(
+                    "cubism.editor-model.animation.resource-manager",
+                    FakeAnimation.class,
+                    "resourceManager",
+                    "()" + EditorTestFixtures.type(FakeResourceManager.class)));
+            out.add(StaticSelector.classSelector(
+                    "cubism.editor-model.resource-manager.class",
+                    EditorTestFixtures.internal(FakeResourceManager.class)));
+            out.add(EditorTestFixtures.method(
+                    "cubism.editor-model.resource-manager.root-group",
+                    FakeResourceManager.class,
+                    "rootGroup",
+                    "()" + EditorTestFixtures.type(FakeResourceGroup.class)));
+            out.add(EditorTestFixtures.method(
+                    "cubism.editor-model.resource-manager.get-resource-for",
+                    FakeResourceManager.class,
+                    "getResourceFor",
+                    "(Ljava/lang/Object;)Ljava/lang/Object;"));
+            out.add(EditorTestFixtures.method(
+                    "cubism.editor-model.resource-manager.update-map", FakeResourceManager.class, "updateMap", "()V"));
+            out.add(StaticSelector.classSelector(
+                    "cubism.editor-model.resource-group.class", EditorTestFixtures.internal(FakeResourceGroup.class)));
+            out.add(EditorTestFixtures.method(
+                    "cubism.editor-model.resource-group.children",
+                    FakeResourceGroup.class,
+                    "getChildren",
+                    "()Ljava/util/List;"));
+            out.add(EditorTestFixtures.method(
+                    "cubism.editor-model.resource-group.add-entry",
+                    FakeResourceGroup.class,
+                    "addEntry",
+                    "(" + EditorTestFixtures.type(FakeResourceData.class) + "I)V"));
+            out.add(EditorTestFixtures.method(
+                    "cubism.editor-model.resource-group.add-ref",
+                    FakeResourceGroup.class,
+                    "add",
+                    "(Ljava/lang/Object;I)V"));
+            out.add(EditorTestFixtures.method(
+                    "cubism.editor-model.resource-group.remove-entry",
+                    FakeResourceGroup.class,
+                    "removeEntry",
+                    "(" + EditorTestFixtures.type(FakeResourceData.class) + ")V"));
+            out.add(StaticSelector.classSelector(
+                    "cubism.editor-model.resource-data.class", EditorTestFixtures.internal(FakeResourceData.class)));
+            out.add(EditorTestFixtures.method(
+                    "cubism.editor-model.resource-data.resource-ref",
+                    FakeResourceData.class,
+                    "getResourceRef",
+                    "()Ljava/lang/Object;"));
+            out.add(EditorTestFixtures.method(
+                    "cubism.editor-model.resource-ref.src-file",
+                    FakeFileResource.class,
+                    "getSrcFile",
+                    "()Ljava/io/File;"));
+            out.add(EditorTestFixtures.method(
+                    "cubism.editor-model.resource-ref.reload",
+                    FakeFileResource.class,
+                    "reload",
+                    "(" + EditorTestFixtures.type(FakeReloadContext.class) + ")V"));
+            out.add(StaticSelector.classSelector(
+                    "cubism.editor-model.resource-file.class", EditorTestFixtures.internal(FakeFileResource.class)));
+            out.add(EditorTestFixtures.method(
+                    "cubism.editor-model.resource-file.set-src-file",
+                    FakeFileResource.class,
+                    "setSrcFile",
+                    "(Ljava/io/File;)V"));
+            out.add(StaticSelector.classSelector(
+                    "cubism.editor-model.resource-linked-model.class",
+                    EditorTestFixtures.internal(FakeLinkedModel.class)));
+            out.add(StaticSelector.constructor(
+                    "cubism.editor-model.resource-linked-model.create",
+                    EditorTestFixtures.internal(FakeLinkedModel.class),
+                    "(Ljava/io/File;)V",
+                    1));
+            out.add(EditorTestFixtures.method(
+                    "cubism.editor-model.resource-linked-model.reload",
+                    FakeLinkedModel.class,
+                    "reload",
+                    "(" + EditorTestFixtures.type(FakeReloadContext.class) + ")V"));
+            out.add(StaticSelector.field(
+                    "cubism.editor-model.resource-reload-context.companion",
+                    EditorTestFixtures.internal(FakeReloadContextCompanion.class),
+                    "INSTANCE",
+                    EditorTestFixtures.type(FakeReloadContextCompanion.class),
+                    25));
+            out.add(EditorTestFixtures.method(
+                    "cubism.editor-model.resource-reload-context.create",
+                    FakeReloadContextCompanion.class,
+                    "create",
+                    "()" + EditorTestFixtures.type(FakeReloadContext.class)));
+            out.add(EditorTestFixtures.method(
+                    "cubism.editor-model.track-model.resource-ref",
+                    FakeModelTrack.class,
+                    "resourceRef",
+                    "()Ljava/lang/Object;"));
+            out.add(EditorTestFixtures.method(
+                    "cubism.editor-model.track-model.reset-model",
+                    FakeModelTrack.class,
+                    "resetModel",
+                    "(Ljava/lang/Object;)V"));
+            out.add(EditorTestFixtures.method(
+                    "cubism.editor-model.scene-document.current-edit-mode",
+                    FakeSceneDoc.class,
+                    "editMode",
+                    "()" + EditorTestFixtures.type(FakeEditMode.class)));
+            out.add(EditorTestFixtures.method(
+                    "cubism.editor-model.scene-document.complete-pack",
+                    FakeSceneDoc.class,
+                    "sceneCompletePack",
+                    "()" + EditorTestFixtures.type(FakeSceneCompletePack.class)));
+            out.add(EditorTestFixtures.method(
+                    "cubism.editor-model.scene-document.update-modified", FakeSceneDoc.class, "updateModified", "()V"));
+            if (version.compareTo("5.2.00") >= 0) {
+                out.add(EditorTestFixtures.method(
+                        "cubism.editor-model.scene-document.reset-all-view-context",
+                        FakeSceneDoc.class,
+                        "resetAllViewContext",
+                        "()V"));
+            }
+            out.add(EditorTestFixtures.method(
+                    "cubism.editor-model.edit-mode-base.begin",
+                    FakeEditMode.class,
+                    "begin",
+                    "(Ljava/lang/String;)" + EditorTestFixtures.type(FakeGroupUndo.class)));
+            out.add(EditorTestFixtures.method(
+                    "cubism.editor-model.edit-mode-base.end", FakeEditMode.class, "end", "(ZLjava/lang/Object;)Z"));
+            out.add(StaticSelector.constructor(
+                    "cubism.editor-model.lambda-undo.create",
+                    EditorTestFixtures.internal(FakeLambdaUndo.class),
+                    "(Ljava/lang/String;Ljava/lang/Object;"
+                            + EditorTestFixtures.type(FakeAction.class)
+                            + EditorTestFixtures.type(FakeAction.class)
+                            + "Ljava/lang/Object;)V",
+                    StaticSelector.ACCESS_PUBLIC));
+            out.add(StaticSelector.classSelector(
+                    "cubism.editor-model.undo-action.class", EditorTestFixtures.internal(FakeAction.class)));
+            out.add(EditorTestFixtures.method(
+                    "cubism.editor-model.undo.add",
+                    FakeGroupUndo.class,
+                    "add",
+                    "(" + EditorTestFixtures.type(FakeUndo.class) + "Z)Z"));
+            out.add(EditorTestFixtures.method(
+                    "cubism.editor-model.undo.group-undo", FakeGroupUndo.class, "undo", "()V"));
+            out.add(EditorTestFixtures.method(
+                    "cubism.editor-model.undo.add-listener",
+                    FakeUndo.class,
+                    "addListener",
+                    "(" + EditorTestFixtures.type(FakeUndoListener.class) + ")Z"));
+            out.add(StaticSelector.classSelector(
+                    "cubism.editor-model.undo-listener.class", EditorTestFixtures.internal(FakeUndoListener.class)));
+            out.add(EditorTestFixtures.method(
+                    "cubism.editor-model.complete-pack.update-project",
+                    FakeSceneCompletePack.class,
+                    "updateProject",
+                    "()V"));
+            out.add(EditorTestFixtures.method(
+                    "cubism.editor-model.complete-pack.repaint-canvas",
+                    FakeSceneCompletePack.class,
+                    "repaint",
+                    "(Z)V"));
             return out;
         }
 
@@ -3291,7 +3666,11 @@ class VerifiedEditorFileCommandOperationsTest {
         public static final class FakeSceneDoc {
             final FakeAnimationContent content = new FakeAnimationContent();
             final FakeAnimation animation;
+            final FakeEditMode editMode = new FakeEditMode();
+            final FakeSceneCompletePack sceneCompletePack = new FakeSceneCompletePack();
             FakeSceneSource attachedSceneSource;
+            int resetAllViewContextCount;
+            int updateModifiedCount;
 
             FakeSceneDoc(List<?> tracks) {
                 this.animation = new FakeAnimation(new FakeSceneSource(tracks));
@@ -3303,6 +3682,128 @@ class VerifiedEditorFileCommandOperationsTest {
 
             public FakeAnimation animation() {
                 return animation;
+            }
+
+            public FakeEditMode editMode() {
+                return editMode;
+            }
+
+            public FakeSceneCompletePack sceneCompletePack() {
+                return sceneCompletePack;
+            }
+
+            public void resetAllViewContext() {
+                resetAllViewContextCount++;
+            }
+
+            public void updateModified() {
+                updateModifiedCount++;
+            }
+        }
+
+        public interface FakeAction {
+            Object invoke(Object target);
+        }
+
+        public interface FakeUndoListener {
+            void onUndo();
+        }
+
+        public static class FakeUndo {
+            public boolean addListener(final FakeUndoListener listener) {
+                return true;
+            }
+
+            public void undo() {}
+        }
+
+        public static final class FakeLambdaUndo extends FakeUndo {
+            private final Object target;
+            private final FakeAction undoAction;
+            private final FakeAction redoAction;
+
+            public FakeLambdaUndo(
+                    final String label,
+                    final Object target,
+                    final FakeAction undoAction,
+                    final FakeAction redoAction,
+                    final Object ignored) {
+                this.target = target;
+                this.undoAction = undoAction;
+                this.redoAction = redoAction;
+            }
+
+            @Override
+            public void undo() {
+                undoAction.invoke(target);
+            }
+
+            public void redo() {
+                redoAction.invoke(target);
+            }
+        }
+
+        public static final class FakeGroupUndo extends FakeUndo {
+            static List<FakeLambdaUndo> sink = new ArrayList<>();
+            private final List<FakeUndo> edits = new ArrayList<>();
+
+            public boolean add(final FakeUndo undo, final boolean merge) {
+                if (undo instanceof FakeLambdaUndo lu) {
+                    sink.add(lu);
+                }
+                return edits.add(undo);
+            }
+
+            @Override
+            public void undo() {
+                for (int i = edits.size() - 1; i >= 0; i--) {
+                    edits.get(i).undo();
+                }
+            }
+        }
+
+        public static final class FakeEditMode {
+            public FakeGroupUndo begin(final String label) {
+                return new FakeGroupUndo();
+            }
+
+            public boolean end(final boolean aborted, final Object ignored) {
+                return true;
+            }
+        }
+
+        public static final class FakeSceneCompletePack {
+            int updateProjectCount;
+            int repaintCount;
+
+            public void updateProject() {
+                updateProjectCount++;
+            }
+
+            public void repaint(final boolean now) {
+                repaintCount++;
+            }
+        }
+
+        public static final class FakeReloadContext {}
+
+        public static final class FakeReloadContextCompanion {
+            public static final FakeReloadContextCompanion INSTANCE = new FakeReloadContextCompanion();
+
+            public FakeReloadContext create() {
+                return new FakeReloadContext();
+            }
+        }
+
+        public static final class FakeResourceData {
+            final Object resourceRef;
+
+            FakeResourceData(final Object resourceRef) {
+                this.resourceRef = resourceRef;
+            }
+
+            public Object getResourceRef() {
+                return resourceRef;
             }
         }
 
@@ -3336,12 +3837,16 @@ class VerifiedEditorFileCommandOperationsTest {
 
         public static final class FakeResourceManager {
             final FakeResourceGroup rootGroup = new FakeResourceGroup();
+            int updateMapCount;
 
             public Object getResourceFor(Object key) {
                 if (key instanceof File file) {
                     for (Object entry : rootGroup.entries) {
                         if (entry instanceof FakeLinkedSound sound && file.equals(sound.srcFile)) {
                             return sound;
+                        }
+                        if (entry instanceof FakeLinkedModel model && file.equals(model.srcFile)) {
+                            return model;
                         }
                     }
                 }
@@ -3351,16 +3856,43 @@ class VerifiedEditorFileCommandOperationsTest {
             public FakeResourceGroup rootGroup() {
                 return rootGroup;
             }
+
+            public void updateMap() {
+                updateMapCount++;
+            }
         }
 
         public static final class FakeResourceGroup {
             final List<Object> entries = new ArrayList<>();
+            final List<FakeResourceData> children = new ArrayList<>();
             int lastInsertIndex;
 
             public void add(Object resource, int index) {
                 Objects.requireNonNull(resource, "resource");
                 entries.add(resource);
+                if (resource instanceof FakeResourceData data) {
+                    children.add(data);
+                } else {
+                    children.add(new FakeResourceData(resource));
+                }
                 lastInsertIndex = index;
+            }
+
+            public void addEntry(FakeResourceData entry, int index) {
+                Objects.requireNonNull(entry, "entry");
+                children.add(entry);
+                entries.add(entry.resourceRef);
+                lastInsertIndex = index;
+            }
+
+            public void removeEntry(FakeResourceData entry) {
+                if (children.remove(entry)) {
+                    entries.remove(entry.resourceRef);
+                }
+            }
+
+            public List<FakeResourceData> getChildren() {
+                return children;
             }
         }
 
@@ -3577,10 +4109,11 @@ class VerifiedEditorFileCommandOperationsTest {
         }
 
         public static final class FakeModelTrack implements FakeMotionExportableTrack {
-            final FakeFileResource ref;
+            Object ref;
             final FakeGuid guid;
             final String name;
             Object lastResetRef;
+            boolean failNextResetModel;
 
             FakeModelTrack(FakeFileResource ref, String guid, String name) {
                 this.ref = ref;
@@ -3601,27 +4134,51 @@ class VerifiedEditorFileCommandOperationsTest {
             }
 
             public void resetModel(Object ref) {
+                if (failNextResetModel) {
+                    failNextResetModel = false;
+                    throw new IllegalStateException("simulated host resetModel failure");
+                }
+                this.ref = ref;
                 this.lastResetRef = ref;
             }
         }
 
-        public static final class FakeLinkedModel {
+        public static final class FakeLinkedModel extends FakeFileResource {
             final File file;
 
             public FakeLinkedModel(File file) {
                 this.file = file;
+                this.srcFile = file;
+            }
+
+            @Override
+            public void reload(FakeReloadContext context) {
+                super.reload(context);
             }
         }
 
-        public static final class FakeFileResource {
+        public static class FakeFileResource {
             File srcFile;
             int reloadCount;
+            int reloadWithContextCount;
+            int fireReloadCount;
+
+            public File getSrcFile() {
+                return srcFile;
+            }
 
             public void setSrcFile(File file) {
                 this.srcFile = file;
             }
 
+            public void reload(FakeReloadContext context) {
+                Objects.requireNonNull(context, "context");
+                reloadWithContextCount++;
+                reloadCount++;
+            }
+
             public void fireReloadEvent() {
+                fireReloadCount++;
                 reloadCount++;
             }
         }

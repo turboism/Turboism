@@ -241,7 +241,9 @@ public final class RuntimeEditorCommandService implements EditorCommandService {
         try {
             if (request.command() == EditorFileCommand.OPEN)
                 permissions.require(WRITE_PERMISSION, "cubism.editor-command.open");
-            else if (request.command() == EditorFileCommand.REIMPORT_PSD)
+            else if (request.command() == EditorFileCommand.REIMPORT_PSD
+                    || request.command() == EditorFileCommand.REPLACE_MODEL
+                    || request.command() == EditorFileCommand.REPLACE_MODEL_RESOURCE)
                 permissions.require(WRITE_PERMISSION, "cubism.editor-command." + request.commandId());
             else if (request.command() == EditorFileCommand.EXPORT_VIDEO)
                 permissions.require(PermissionIds.TURBOISM_PROCESS, "cubism.editor-command." + request.commandId());
