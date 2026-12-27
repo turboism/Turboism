@@ -268,6 +268,8 @@ class ExportSettingsHostProfileTest {
             final String expectedCallback = version.compareTo("5.1.00") < 0
                     ? "Lkotlin/jvm/functions/Function1;"
                     : "Lkotlin/jvm/functions/Function2;";
+            assertTrue(profile.exportEntry().descriptor().contains(expectedPanel), version);
+            assertTrue(profile.exportEntry().descriptor().contains(expectedCallback), version);
             assertTrue(profile.moc3Chooser().descriptor().contains(expectedPanel), version);
             assertTrue(profile.gatedChooser().descriptor().contains(expectedPanel), version);
             assertTrue(profile.moc3Continuation().descriptor().contains(expectedCallback), version);

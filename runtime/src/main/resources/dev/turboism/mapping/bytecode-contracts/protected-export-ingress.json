@@ -42,6 +42,46 @@
         "budget": 0,
         "safetyMargin": 0
       }
+    },
+    "moc3Continuation": {
+      "owner": "com/live2d/cubism/doc/model/exporter/b",
+      "method": "b",
+      "descriptor": "(Lcom/live2d/ui/window/V;Lcom/live2d/cubism/doc/model/CModelSource;Lkotlin/jvm/functions/Function2;)Z",
+      "overrides": {
+        "5.0.00..5.0.02": {
+          "descriptor": "(Lcom/live2d/ui/window/Y;Lcom/live2d/cubism/doc/model/CModelSource;Lkotlin/jvm/functions/Function1;)Z"
+        },
+        "5.0.03..5.0.06": {
+          "descriptor": "(Lcom/live2d/ui/window/X;Lcom/live2d/cubism/doc/model/CModelSource;Lkotlin/jvm/functions/Function1;)Z"
+        },
+        "5.1.00..5.2.03": {
+          "descriptor": "(Lcom/live2d/ui/window/X;Lcom/live2d/cubism/doc/model/CModelSource;Lkotlin/jvm/functions/Function2;)Z"
+        }
+      },
+      "scratchSlots": {
+        "budget": 0,
+        "safetyMargin": 0
+      }
+    },
+    "gatedContinuation": {
+      "owner": "com/live2d/cubism/doc/model/exporter/b",
+      "method": "c",
+      "descriptor": "(Lcom/live2d/ui/window/V;Lcom/live2d/cubism/doc/model/CModelSource;Lkotlin/jvm/functions/Function2;)Z",
+      "overrides": {
+        "5.0.00..5.0.02": {
+          "descriptor": "(Lcom/live2d/ui/window/Y;Lcom/live2d/cubism/doc/model/CModelSource;Lkotlin/jvm/functions/Function1;)Z"
+        },
+        "5.0.03..5.0.06": {
+          "descriptor": "(Lcom/live2d/ui/window/X;Lcom/live2d/cubism/doc/model/CModelSource;Lkotlin/jvm/functions/Function1;)Z"
+        },
+        "5.1.00..5.2.03": {
+          "descriptor": "(Lcom/live2d/ui/window/X;Lcom/live2d/cubism/doc/model/CModelSource;Lkotlin/jvm/functions/Function2;)Z"
+        }
+      },
+      "scratchSlots": {
+        "budget": 0,
+        "safetyMargin": 0
+      }
     }
   },
   "metadata": {

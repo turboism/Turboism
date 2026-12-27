@@ -10,6 +10,7 @@ import dev.turboism.sdk.cubism.export.ExportSettingsDecision;
 import dev.turboism.sdk.plugin.Registration;
 import java.awt.Container;
 import java.awt.Window;
+import java.io.File;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.IdentityHashMap;
@@ -22,6 +23,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.ResourceBundle;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.BiConsumer;
 import java.util.function.Consumer;
 import java.util.function.Function;
@@ -58,6 +60,11 @@ public final class RuntimeExportSettingsAuthority implements NativeExportSetting
     private static final String MESSAGES_BUNDLE = "dev.turboism.exportsettings.messages";
     private static final String EDIT_SETTINGS_LABEL_KEY = "export-settings.edit-settings";
     private static final String EDIT_SETTINGS_FALLBACK_LABEL = "Edit Protected Export Settings...";
+    private static final String NATIVE_EXPORT_CANCELLED_KEY = "native-export-cancelled";
+    private static final String NATIVE_EXPORT_ABORTED_KEY = "native-export-aborted";
+    private static final String NATIVE_EXPORT_FAILED_KEY = "native-export-failed";
+    private static final String NATIVE_EXPORT_SUPERSEDED_KEY = "native-export-superseded";
+    private static final String AUTHORITY_CLOSED_KEY = "export-settings.authority-closed";
 
     private final Object bindingsLock = new Object();
     private final Map<String, Binding> bindings = new LinkedHashMap<>();
@@ -65,6 +72,8 @@ public final class RuntimeExportSettingsAuthority implements NativeExportSetting
     private final IdentityHashMap<Object, DialogState> dialogs = new IdentityHashMap<>();
     /** Weak-keyed tombstones keyed by dialog owner identity so closed dialogs remain collectible. */
     private final WeakIdentityMap<Object, String> invalidDialogs = new WeakIdentityMap<>();
+    /** Pending native embedded-model export awaiting settlement from the host exporter seam. */
+    private final AtomicReference<PendingNativeExport> pendingNativeExport = new AtomicReference<>();
 
     private final ThreadLocal<Boolean> inFlight = ThreadLocal.withInitial(() -> Boolean.FALSE);
     private final Supplier<Optional<ExportSettingsIdentity>> identitySource;
@@ -255,10 +264,31 @@ public final class RuntimeExportSettingsAuthority implements NativeExportSetting
     @Override
     public Object redirectChooser(final Object picked) {
         final ProtectedExportOrchestrator orchestrator = protectedExportOrchestrator;
-        if (orchestrator == null) {
-            return picked;
+        final Object result = orchestrator == null ? picked : orchestrator.redirectPickedFile(picked);
+        recordPendingNativeTarget(result);
+        return result;
+    }
+
+    @Override
+    public void settleNativeExport(final Boolean succeeded, final Throwable failure) {
+        final PendingNativeExport pending = pendingNativeExport.getAndSet(null);
+        if (pending == null) {
+            return;
         }
-        return orchestrator.redirectPickedFile(picked);
+        final boolean ok = Boolean.TRUE.equals(succeeded) && failure == null;
+        final Optional<String> failureSummary;
+        if (ok) {
+            failureSummary = Optional.empty();
+        } else if (failure != null) {
+            failureSummary = ExportLifecycleCoordinator.optionalText(
+                            failure.getClass().getSimpleName())
+                    .or(() -> Optional.of(NATIVE_EXPORT_FAILED_KEY));
+        } else if (pending.targetName.isEmpty()) {
+            failureSummary = Optional.of(NATIVE_EXPORT_CANCELLED_KEY);
+        } else {
+            failureSummary = Optional.of(NATIVE_EXPORT_ABORTED_KEY);
+        }
+        pending.coordinator.complete(pending.invocation, ok, failureSummary, pending.targetName);
     }
 
     /** Current verified host epoch; the orchestrator keys armed sessions to it. */
@@ -275,6 +305,7 @@ public final class RuntimeExportSettingsAuthority implements NativeExportSetting
         hostGeneration = generation;
         if (changed) {
             invalidateDialogs(STALE_HOST_KEY, true);
+            settlePendingNativeExportAsFailure(STALE_HOST_KEY);
         }
     }
 
@@ -282,6 +313,7 @@ public final class RuntimeExportSettingsAuthority implements NativeExportSetting
     public void resetHost() {
         hostGeneration = 0L;
         invalidateDialogs(STALE_HOST_KEY, true);
+        settlePendingNativeExportAsFailure(STALE_HOST_KEY);
     }
 
     /**
@@ -502,7 +534,7 @@ public final class RuntimeExportSettingsAuthority implements NativeExportSetting
                     reportVeto(EVENT_VETOED_KEY, reason);
                     return Boolean.FALSE;
                 }
-                coordinator.complete(invocation, true, Optional.empty());
+                armPendingNativeExport(coordinator, invocation);
                 return Boolean.TRUE;
             }
 
@@ -542,7 +574,7 @@ public final class RuntimeExportSettingsAuthority implements NativeExportSetting
                 final ExportLifecycleCoordinator coordinator = exportLifecycleCoordinator;
                 if (coordinator != null) {
                     if (decision.allowed()) {
-                        coordinator.complete(nativeInvocation, true, Optional.empty());
+                        armPendingNativeExport(coordinator, nativeInvocation);
                     } else {
                         coordinator.complete(
                                 nativeInvocation, false, ExportLifecycleCoordinator.optionalText(decision.vetoKey()));
@@ -794,6 +826,51 @@ public final class RuntimeExportSettingsAuthority implements NativeExportSetting
             bindings.clear();
         }
         invalidateDialogs(STALE_HOST_KEY, true);
+        settlePendingNativeExportAsFailure(AUTHORITY_CLOSED_KEY);
+    }
+
+    private void armPendingNativeExport(
+            final ExportLifecycleCoordinator coordinator, final ExportLifecycleCoordinator.Invocation invocation) {
+        final PendingNativeExport previous =
+                pendingNativeExport.getAndSet(new PendingNativeExport(coordinator, invocation));
+        if (previous != null) {
+            previous.coordinator.complete(
+                    previous.invocation, false, Optional.of(NATIVE_EXPORT_SUPERSEDED_KEY), previous.targetName);
+        }
+    }
+
+    private void settlePendingNativeExportAsFailure(final String reason) {
+        final PendingNativeExport pending = pendingNativeExport.getAndSet(null);
+        if (pending != null) {
+            pending.coordinator.complete(
+                    pending.invocation, false, ExportLifecycleCoordinator.optionalText(reason), pending.targetName);
+        }
+    }
+
+    private void recordPendingNativeTarget(final Object picked) {
+        if (!(picked instanceof File file)) {
+            return;
+        }
+        final PendingNativeExport pending = pendingNativeExport.get();
+        if (pending == null) {
+            return;
+        }
+        final Optional<String> sanitized = ExportLifecycleCoordinator.sanitizeTargetName(file);
+        if (sanitized.isPresent()) {
+            pending.targetName = sanitized;
+        }
+    }
+
+    private static final class PendingNativeExport {
+        private final ExportLifecycleCoordinator coordinator;
+        private final ExportLifecycleCoordinator.Invocation invocation;
+        private volatile Optional<String> targetName = Optional.empty();
+
+        private PendingNativeExport(
+                final ExportLifecycleCoordinator coordinator, final ExportLifecycleCoordinator.Invocation invocation) {
+            this.coordinator = coordinator;
+            this.invocation = invocation;
+        }
     }
 
     /**

@@ -206,10 +206,22 @@ public final class TemporaryDeformCoordinator implements AutoCloseable, NativeTe
                             key.pluginId(),
                             key.toolId(),
                             entry.qualifiedId());
-                    if (active != null && active.key().equals(key)) {
-                        deactivateOnEdt(true, TemporaryDeformLifecycleEvent.Kind.DEACTIVATE);
+                    try {
+                        if (active != null && active.key().equals(key)) {
+                            deactivateOnEdt(true, TemporaryDeformLifecycleEvent.Kind.DEACTIVATE);
+                        }
+                        reconcileSurfacesOnEdt();
+                    } catch (Throwable failure) {
+                        // @containment-exempt: publishes paired After(false) before rethrowing
+                        FatalErrors.rethrowIfFatal(failure);
+                        lifecycleEvents.after(
+                                TemporaryDeformLifecycleEvent.Kind.UNREGISTER,
+                                key.pluginId(),
+                                key.toolId(),
+                                entry.qualifiedId(),
+                                false);
+                        throw failure;
                     }
-                    reconcileSurfacesOnEdt();
                     lifecycleEvents.on(
                             TemporaryDeformLifecycleEvent.Kind.UNREGISTER,
                             key.pluginId(),
@@ -382,6 +394,9 @@ public final class TemporaryDeformCoordinator implements AutoCloseable, NativeTe
                 .isPresent()) {
             return false;
         }
+        if (active != null) {
+            deactivateOnEdt(true, TemporaryDeformLifecycleEvent.Kind.DEACTIVATE);
+        }
         lifecycleEvents.before(
                 TemporaryDeformLifecycleEvent.Kind.ACTIVATE, key.pluginId(), key.toolId(), entry.qualifiedId());
         try {
@@ -465,29 +480,41 @@ public final class TemporaryDeformCoordinator implements AutoCloseable, NativeTe
                 lifecycleEvents.before(
                         kind, current.key().pluginId(), current.key().toolId(), current.qualifiedId());
             }
-            if (invokeNativeUnbind && resolver != null && hostLoader != null) {
-                try {
-                    final Object completePack = ReflectHandles.invoke1(
-                            ReflectHandles.method(current.modelingView().getClass(), "getCompletePack"),
-                            current.modelingView());
-                    final Object actionCtx = createActionContext(current.manager(), completePack);
-                    if (actionCtx != null) {
-                        ReflectHandles.invoke2(
-                                ReflectHandles.method(
-                                        current.manager().getClass(), MANAGER_UNBIND, actionCtx.getClass()),
-                                current.manager(),
-                                actionCtx);
+            try {
+                if (invokeNativeUnbind && resolver != null && hostLoader != null) {
+                    try {
+                        final Object completePack = ReflectHandles.invoke1(
+                                ReflectHandles.method(current.modelingView().getClass(), "getCompletePack"),
+                                current.modelingView());
+                        final Object actionCtx = createActionContext(current.manager(), completePack);
+                        if (actionCtx != null) {
+                            ReflectHandles.invoke2(
+                                    ReflectHandles.method(
+                                            current.manager().getClass(), MANAGER_UNBIND, actionCtx.getClass()),
+                                    current.manager(),
+                                    actionCtx);
+                        }
+                    } catch (Throwable failure) {
+                        FatalErrors.rethrowIfFatal(failure);
+                        RuntimeDiagnostics.warn(
+                                LOG_COMPONENT,
+                                "Native temporary handler unbind failed safely: "
+                                        + failure.getClass().getSimpleName());
                     }
-                } catch (Throwable failure) {
-                    FatalErrors.rethrowIfFatal(failure);
-                    RuntimeDiagnostics.warn(
-                            LOG_COMPONENT,
-                            "Native temporary handler unbind failed safely: "
-                                    + failure.getClass().getSimpleName());
                 }
+                if (current.handlerAdapter() != null) {
+                    current.handlerAdapter().deactivate();
+                }
+                reconcileToolDetailsOnEdt();
+            } catch (Throwable failure) {
+                // @containment-exempt: publishes paired After(false) before rethrowing
+                FatalErrors.rethrowIfFatal(failure);
+                if (kind != null) {
+                    lifecycleEvents.after(
+                            kind, current.key().pluginId(), current.key().toolId(), current.qualifiedId(), false);
+                }
+                throw failure;
             }
-            current.handlerAdapter().deactivate();
-            reconcileToolDetailsOnEdt();
             if (kind != null) {
                 lifecycleEvents.on(kind, current.key().pluginId(), current.key().toolId(), current.qualifiedId());
                 lifecycleEvents.after(

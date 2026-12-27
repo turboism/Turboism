@@ -794,10 +794,14 @@ class RuntimeExportSettingsAuthorityTest {
             final var obsOwner = broker.pluginOwner("test.observe");
             broker.subscribe(vetoOwner, ExportLifecycleEvent.BeforeVeto.class, e -> phases.add("BeforeVeto"));
             broker.subscribe(obsOwner, ExportLifecycleEvent.Before.class, e -> phases.add("Before"));
-            broker.subscribe(obsOwner, ExportLifecycleEvent.On.class, e -> phases.add("On"));
+            broker.subscribe(
+                    obsOwner,
+                    ExportLifecycleEvent.On.class,
+                    e -> phases.add("On:" + e.descriptor().targetName().orElse("")));
             broker.subscribe(obsOwner, ExportLifecycleEvent.After.class, e -> {
                 phases.add("After:" + e.succeeded() + ":"
-                        + e.descriptor().documentId().orElse(""));
+                        + e.descriptor().documentId().orElse("") + ":"
+                        + e.descriptor().targetName().orElse(""));
                 settled.countDown();
             });
 
@@ -809,8 +813,93 @@ class RuntimeExportSettingsAuthorityTest {
             final Object owner = new Object();
             assertNullResult(authority.attach(owner, new JPanel()));
             assertSame(Boolean.TRUE, authority.decide(owner));
+            // Confirmation gate must NOT eagerly publish On/After before the native exporter finishes.
+            assertEquals(List.of("BeforeVeto", "Before"), phases);
+            assertEquals(1L, settled.getCount());
+
+            final java.io.File picked = new java.io.File("/secret/private/dir/hero.moc3");
+            assertSame(picked, authority.redirectChooser(picked));
+            authority.settleNativeExport(Boolean.TRUE, null);
+            // Subsequent settlement from outer entry method return must be a strict no-op.
+            authority.settleNativeExport(Boolean.FALSE, null);
+
             assertTrue(settled.await(2, TimeUnit.SECONDS));
-            assertEquals(List.of("BeforeVeto", "Before", "On", "After:true:" + DOCUMENT_ID), phases);
+            assertEquals(
+                    List.of("BeforeVeto", "Before", "On:hero.moc3", "After:true:" + DOCUMENT_ID + ":hero.moc3"),
+                    phases);
+        } finally {
+            scheduler.shutdown();
+        }
+    }
+
+    @Test
+    void exportLifecycleSettlesNativeCancelFailureAbortAndFallbackWithoutLeakingPaths() throws Exception {
+        final RuntimeScheduler scheduler = RuntimeTestKit.scheduler();
+        try {
+            final RuntimeEventBroker broker = new RuntimeEventBroker(scheduler);
+            final ExportLifecycleCoordinator coordinator = new ExportLifecycleCoordinator(broker);
+            final List<ExportLifecycleEvent> events = new CopyOnWriteArrayList<>();
+            final AtomicReference<CountDownLatch> afterLatch = new AtomicReference<>(new CountDownLatch(1));
+            final var obsOwner = broker.pluginOwner("test.observe.settlement");
+            broker.subscribe(obsOwner, ExportLifecycleEvent.Before.class, events::add);
+            broker.subscribe(obsOwner, ExportLifecycleEvent.On.class, events::add);
+            broker.subscribe(obsOwner, ExportLifecycleEvent.After.class, e -> {
+                events.add(e);
+                afterLatch.get().countDown();
+            });
+
+            final RuntimeExportSettingsAuthority authority = new RuntimeExportSettingsAuthority(
+                    () -> Optional.of(new ExportSettingsIdentity(DOCUMENT_ID, new ModelId(MODEL_ID))));
+            authority.exportLifecycleCoordinator(coordinator);
+            authority.hostGeneration(1L);
+
+            // 1. Chooser cancelled -> After(false, "native-export-cancelled"), no On.
+            assertSame(Boolean.TRUE, authority.decide(new Object()));
+            assertNull(authority.redirectChooser(null));
+            authority.settleNativeExport(Boolean.FALSE, null);
+            assertTrue(afterLatch.get().await(2, TimeUnit.SECONDS));
+            assertEquals(2, events.size());
+            final ExportLifecycleEvent.After cancelAfter = (ExportLifecycleEvent.After) events.get(1);
+            assertFalse(cancelAfter.succeeded());
+            assertEquals(Optional.of("native-export-cancelled"), cancelAfter.failureSummary());
+            assertTrue(cancelAfter.descriptor().targetName().isEmpty());
+
+            // 2. Exporter throws after chooser pick -> After(false, "IOException") with sanitized targetName.
+            events.clear();
+            afterLatch.set(new CountDownLatch(1));
+            assertSame(Boolean.TRUE, authority.decide(new Object()));
+            final java.io.File picked = new java.io.File("/Users/secret/model_out.moc3");
+            assertSame(picked, authority.redirectChooser(picked));
+            authority.settleNativeExport(Boolean.FALSE, new java.io.IOException("/Users/secret/disk full"));
+            assertTrue(afterLatch.get().await(2, TimeUnit.SECONDS));
+            assertEquals(2, events.size());
+            final ExportLifecycleEvent.After failAfter = (ExportLifecycleEvent.After) events.get(1);
+            assertFalse(failAfter.succeeded());
+            assertEquals(Optional.of("IOException"), failAfter.failureSummary());
+            assertEquals(Optional.of("model_out.moc3"), failAfter.descriptor().targetName());
+            assertFalse(failAfter.toString().contains("/Users/secret"));
+
+            // 3. Event-driven fallback on hostGeneration change settles dangling pending export.
+            events.clear();
+            afterLatch.set(new CountDownLatch(1));
+            assertSame(Boolean.TRUE, authority.decide(new Object()));
+            authority.hostGeneration(2L);
+            assertTrue(afterLatch.get().await(2, TimeUnit.SECONDS));
+            assertEquals(2, events.size());
+            final ExportLifecycleEvent.After staleAfter = (ExportLifecycleEvent.After) events.get(1);
+            assertFalse(staleAfter.succeeded());
+            assertEquals(Optional.of(RuntimeExportSettingsAuthority.STALE_HOST_KEY), staleAfter.failureSummary());
+
+            // 4. Event-driven fallback on authority close settles dangling pending export.
+            events.clear();
+            afterLatch.set(new CountDownLatch(1));
+            assertSame(Boolean.TRUE, authority.decide(new Object()));
+            authority.close();
+            assertTrue(afterLatch.get().await(2, TimeUnit.SECONDS));
+            assertEquals(2, events.size());
+            final ExportLifecycleEvent.After closedAfter = (ExportLifecycleEvent.After) events.get(1);
+            assertFalse(closedAfter.succeeded());
+            assertEquals(Optional.of("export-settings.authority-closed"), closedAfter.failureSummary());
         } finally {
             scheduler.shutdown();
         }

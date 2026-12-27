@@ -427,6 +427,157 @@ class TemporaryDeformCoordinatorTest {
         }
     }
 
+    @Test
+    void deactivateAndUnregisterPublishAfterFalseOnCleanupFailureAndToolSwitchDeactivatesPreviousFirst()
+            throws Exception {
+        final JFrame frame = EdtDispatch.call("create test frame", () -> {
+            final JFrame created = new JFrame();
+            created.setJMenuBar(new JMenuBar());
+            return created;
+        });
+        final AtomicBoolean throwOnReconcile = new AtomicBoolean(false);
+        final NativeTemporaryDeformMenuAdapter menuAdapter =
+                new NativeTemporaryDeformMenuAdapter(() -> new Window[] {frame});
+        final TemporaryDeformCoordinator coordinator =
+                new TemporaryDeformCoordinator(menuAdapter, new NativeTemporaryDeformToolDetailAdapter());
+        final RuntimeEventBroker broker = RuntimeEventBroker.synchronousOnly();
+        coordinator.attachEventBroker(broker);
+        final var owner = broker.admit("observer.tempdeform.failure");
+        owner.activate();
+        final PluginEventBus bus = new PluginEventBus(broker, owner.key(), PermissionChecker.allowAll());
+        final List<TemporaryDeformLifecycleEvent> observed = new CopyOnWriteArrayList<>();
+        bus.subscribe(TemporaryDeformLifecycleEvent.class, event -> {
+            if (!(event instanceof TemporaryDeformLifecycleEvent.BeforeVeto)) {
+                observed.add(event);
+            }
+        });
+        try {
+            final PermissionChecker permissions = allPermissions("plugin.a");
+            final var regA = coordinator.register("plugin.a", 1L, dummyTool("tool-a", "Tool A"), permissions);
+            final TemporaryDeformTool throwingToolB = new TemporaryDeformTool() {
+                @Override
+                public String id() {
+                    return "tool-b";
+                }
+
+                @Override
+                public String label() {
+                    if (throwOnReconcile.get()) {
+                        throw new IllegalStateException("cleanup boom");
+                    }
+                    return "Tool B";
+                }
+
+                @Override
+                public TemporaryDeformSession createSession(final TemporaryDeformContext context) {
+                    return dummyTool("tool-b", "Tool B").createSession(context);
+                }
+            };
+            final var regB = coordinator.register("plugin.a", 1L, throwingToolB, permissions);
+
+            final String selfInternal =
+                    TemporaryDeformCoordinatorTest.class.getName().replace('.', '/');
+            final List<StaticSelector> selectors = ModelingSelectionSelectorContract.REQUIRED_ALIASES.stream()
+                    .map(alias -> ModelingSelectionSelectorContract.APP.equals(alias)
+                            ? new StaticSelector(
+                                    alias,
+                                    alias,
+                                    StaticSelector.Kind.METHOD,
+                                    selfInternal,
+                                    "nullHostApp",
+                                    "()Ljava/lang/Object;",
+                                    9,
+                                    0)
+                            : StaticSelector.classSelector(alias, selfInternal))
+                    .toList();
+            final VerifiedMemberResolver resolver = TestVerifiedResolvers.create(
+                    "5.3.03",
+                    ModelingSelectionSelectorContract.ADAPTER_SLICE_ID,
+                    Set.of(ModelingSelectionSelectorContract.CAPABILITY_ID),
+                    selectors,
+                    TemporaryDeformCoordinatorTest.class.getClassLoader());
+            coordinator.connect(resolver, 1L);
+            coordinator.lifecycleReady(1L, true);
+
+            // Seed an active session for tool-a via reflection to test Req 5 (tool-a -> tool-b switch)
+            // and Req 4 (exception during deactivate cleanup emits After(DEACTIVATE, false)).
+            final java.lang.reflect.Field activeField = TemporaryDeformCoordinator.class.getDeclaredField("active");
+            activeField.setAccessible(true);
+            final Class<?> toolKeyClass =
+                    Class.forName("dev.turboism.adapter.cubism.temporarydeform.TemporaryDeformCoordinator$ToolKey");
+            final var toolKeyCtor = toolKeyClass.getDeclaredConstructor(String.class, long.class, String.class);
+            toolKeyCtor.setAccessible(true);
+            final Object keyA = toolKeyCtor.newInstance("plugin.a", 1L, "tool-a");
+
+            final Class<?> activeSessionClass = Class.forName(
+                    "dev.turboism.adapter.cubism.temporarydeform.TemporaryDeformCoordinator$ActiveSession");
+            final var activeSessionCtor = activeSessionClass.getDeclaredConstructors()[0];
+            activeSessionCtor.setAccessible(true);
+
+            // Req 5: activating tool-b while tool-a is active emits tool-a DEACTIVATE before tool-b ACTIVATE.
+            observed.clear();
+            EdtDispatch.call("seed active tool-a", () -> {
+                try {
+                    activeField.set(
+                            coordinator, activeSessionCtor.newInstance(keyA, "plugin.a:1:tool-a", null, null, null));
+                } catch (Exception e) {
+                    throw new RuntimeException(e);
+                }
+                return null;
+            });
+            coordinator.activate("plugin.a", 1L, "tool-b");
+            assertEquals(
+                    List.of(
+                            "Before:DEACTIVATE:tool-a",
+                            "On:DEACTIVATE:tool-a",
+                            "After:DEACTIVATE:tool-a:true",
+                            "Before:ACTIVATE:tool-b",
+                            "After:ACTIVATE:tool-b:false"),
+                    observed.stream()
+                            .map(e -> e.getClass().getSimpleName() + ":" + e.kind() + ":" + e.toolId()
+                                    + (e instanceof TemporaryDeformLifecycleEvent.After a ? ":" + a.succeeded() : ""))
+                            .toList());
+
+            // Req 4: when deactivate cleanup throws during unregister, paired After(DEACTIVATE, false)
+            // and After(UNREGISTER, false) are both published (no orphaned Before).
+            observed.clear();
+            EdtDispatch.call("seed throwing active tool-a", () -> {
+                try {
+                    activeField.set(
+                            coordinator, activeSessionCtor.newInstance(keyA, "plugin.a:1:tool-a", null, null, null));
+                } catch (Exception e) {
+                    throw new RuntimeException(e);
+                }
+                return null;
+            });
+            throwOnReconcile.set(true);
+            try {
+                regA.close();
+                EdtDispatch.call("flush edt", () -> null);
+            } catch (RuntimeException ignored) {
+                // Expected rethrow from cleanup boom
+            } finally {
+                throwOnReconcile.set(false);
+            }
+            assertTrue(
+                    observed.stream()
+                            .anyMatch(e -> e instanceof TemporaryDeformLifecycleEvent.After a
+                                    && a.kind() == TemporaryDeformLifecycleEvent.Kind.DEACTIVATE
+                                    && !a.succeeded()),
+                    "failed deactivate must publish After(DEACTIVATE, false): " + observed);
+            assertTrue(
+                    observed.stream()
+                            .anyMatch(e -> e instanceof TemporaryDeformLifecycleEvent.After a
+                                    && a.kind() == TemporaryDeformLifecycleEvent.Kind.UNREGISTER
+                                    && !a.succeeded()),
+                    "failed unregister must publish After(UNREGISTER, false): " + observed);
+            regB.close();
+        } finally {
+            coordinator.close();
+            EdtDispatch.runEventually("dispose test frame", frame::dispose);
+        }
+    }
+
     public static Object nullHostApp() {
         return null;
     }

@@ -130,6 +130,7 @@
       "exemptSceneControllerContentMethod": "e",
       "exemptSceneControllerTableDataField": "h",
       "exemptSceneListenerPaletteField": "a",
+      "exportEntryMethod": "a",
       "exporterContextClass": "com.live2d.cubism.doc.model.exporter.b",
       "factoryMethod": "a",
       "factoryMethodName": "a",

@@ -385,7 +385,12 @@ final class DefaultCubismServicesFactory implements CubismServicesFactory {
             psdExportService = null;
         } else {
             psdExportService = new RuntimePsdExportService(
-                    dependencies.descriptor().id(), permissionChecker, activeScope, pluginTasks);
+                    dependencies.descriptor().id(),
+                    permissionChecker,
+                    activeScope,
+                    pluginTasks,
+                    editorObjectLifecycle.exportLifecycle(),
+                    () -> activeExportIdentity(hostAdapters.projectWorkspace()));
             dependencies.disposableScope().register(psdExportService);
         }
         final RuntimePsdReplaceService psdReplaceService;
