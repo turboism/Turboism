@@ -37,13 +37,13 @@ public record UpdateManifestEntry(String relativePath, long bytes, String sha256
             "launch-cubism-turboism.bat",
             "launch-cubism-turboism.ps1",
             "managed-graal.json",
-            "open-turboism-protocol.ps1",
             "retired-plugins.txt",
             "turboism-agent.jar",
             "turboism.ico",
             "turboism.png");
 
-    static final Set<String> RETIRED_FRAMEWORK_ROOT_FILES = Set.of("install-script-engine.ps1", "script-engine.json");
+    static final Set<String> RETIRED_FRAMEWORK_ROOT_FILES =
+            Set.of("install-script-engine.ps1", "open-turboism-protocol.ps1", "script-engine.json");
 
     private static final Pattern GRAAL_LIB_PATTERN = Pattern.compile("graal/lib/[A-Za-z0-9._-]+\\.jar");
 

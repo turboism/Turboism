@@ -195,7 +195,7 @@ def synthetic_test() -> None:
         (stage / "graal/lib").mkdir(parents=True)
         names = (
             "turboism-agent.jar bootstrap-receipt.ps1 install-jar-payload.ps1 launch-cubism-turboism.bat "
-            "launch-cubism-turboism.ps1 open-turboism-protocol.ps1 configure_turboism.ps1 cubism-launch-common.ps1 "
+            "launch-cubism-turboism.ps1 configure_turboism.ps1 cubism-launch-common.ps1 "
             "install-managed-graal.ps1 turboism.ico turboism.png "
             "retired-plugins.txt managed-graal.json "
             "README.txt README.zh.txt README.ja.txt README.ko.txt LICENSE.txt "
@@ -328,7 +328,6 @@ def repack(source: Path, output: Path, version: str) -> None:
         "install-jar-payload.ps1",
         "install-managed-graal.ps1",
         "launch-cubism-turboism.ps1",
-        "open-turboism-protocol.ps1",
         "launch-cubism-turboism.bat",
     ):
         shutil.copy2(PACKAGE / name, stage / name)
@@ -396,8 +395,8 @@ def repack(source: Path, output: Path, version: str) -> None:
     print(json.dumps(provenance, indent=2))
 
 
-def protocol_registration_test() -> None:
-    """Verify installer.nsi registers and cleanly removes the per-user turboism:// protocol."""
+def protocol_retirement_test() -> None:
+    """Verify installer.nsi does not register turboism:// and cleans up legacy protocol artifacts."""
     nsi = (PACKAGE / "installer.nsi").read_text(encoding="utf-8-sig")
     assert "RequestExecutionLevel user" in nsi, (
         "installer must remain per-user without UAC elevation"
@@ -406,27 +405,24 @@ def protocol_registration_test() -> None:
         "SectionEnd", 1
     )[0]
     uninstall_section = nsi.split('Section "Uninstall"', 1)[1].split("SectionEnd", 1)[0]
-    expected_writes = (
-        'WriteRegStr HKCU "Software\\Classes\\turboism" "" "URL:Turboism Protocol"',
-        'WriteRegStr HKCU "Software\\Classes\\turboism" "URL Protocol" ""',
-        'WriteRegStr HKCU "Software\\Classes\\turboism\\DefaultIcon" "" "$\\"$INSTDIR\\turboism.ico$\\",0"',
-        'WriteRegStr HKCU "Software\\Classes\\turboism\\shell\\open\\command" "" "$\\"$WINDIR\\System32\\WindowsPowerShell\\v1.0\\powershell.exe$\\" -WindowStyle Hidden -NoProfile -ExecutionPolicy Bypass -File $\\"$INSTDIR\\open-turboism-protocol.ps1$\\" $\\"%1$\\""',
+    assert 'WriteRegStr HKCU "Software\\Classes\\turboism' not in start_menu_section, (
+        "installer must not register HKCU\\Software\\Classes\\turboism"
     )
-    for line in expected_writes:
-        assert line in start_menu_section, f"missing HKCU protocol registration line: {line}"
-    assert (
-        'Software\\Classes\\turboism\\shell\\open\\command" "" "$\\"$WINDIR\\System32\\WindowsPowerShell\\v1.0\\powershell.exe$\\" -WindowStyle Hidden -NoProfile -ExecutionPolicy Bypass -File $\\"$INSTDIR\\launch-cubism-turboism.ps1$\\"'
-        not in start_menu_section
-    ), "protocol registration must not directly expose launch-cubism-turboism.ps1"
+    assert 'DeleteRegKey HKCU "Software\\Classes\\turboism"' in start_menu_section, (
+        "installer must clean up legacy HKCU\\Software\\Classes\\turboism on upgrade"
+    )
+    assert 'Delete "$INSTDIR\\open-turboism-protocol.ps1"' in start_menu_section, (
+        "installer must remove legacy open-turboism-protocol.ps1 on upgrade"
+    )
     assert 'DeleteRegKey HKCU "Software\\Classes\\turboism"' in uninstall_section, (
-        "uninstaller must remove HKCU\\Software\\Classes\\turboism"
+        "uninstaller must remove legacy HKCU\\Software\\Classes\\turboism"
     )
     assert 'Delete "$INSTDIR\\open-turboism-protocol.ps1"' in uninstall_section, (
-        "uninstaller must remove open-turboism-protocol.ps1"
+        "uninstaller must remove legacy open-turboism-protocol.ps1"
     )
-    assert "HKLM" not in start_menu_section, "protocol registration must not write to HKLM"
+    assert "HKLM" not in start_menu_section, "installer registry section must not write to HKLM"
     print(
-        "PROTOCOL_REGISTRATION_PASS: HKCU turboism:// URL protocol install and uninstall verified"
+        "PROTOCOL_RETIREMENT_PASS: HKCU turboism:// protocol registration removed and legacy cleanup verified"
     )
 
 
@@ -437,7 +433,7 @@ if __name__ == "__main__":
     parser.add_argument("--version", default="0.67.0")
     args = parser.parse_args()
     payload_upgrade_test()
-    protocol_registration_test()
+    protocol_retirement_test()
     synthetic_test()
     if args.repack_existing:
         if args.output is None:
