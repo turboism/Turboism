@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.scene-palette-enhancer
-version: 0.68.4
+version: 0.68.5
 kind: feature
 status: preview
 delivery: store-candidate
@@ -20,7 +20,7 @@ Adds natural sorting and persistent manual row ordering to Cubism's Scene palett
 
 | Detail | Value |
 |---|---|
-| Version | `0.68.4` |
+| Version | `0.68.5` |
 | Plugin ID | `dev.turboism.plugin.scene-palette-enhancer` |
 | Category | `appearance` |
 | Tags | scene, palette, enhancement |
@@ -37,7 +37,7 @@ Adds natural sorting and persistent manual row ordering to Cubism's Scene palett
 ## Requirements and compatibility
 
 - **SDK API range:** `[0.67.0,)`.
-- **Cubism:** Requires Cubism. The Scene palette bridge is admitted for the exact reviewed Editor artifacts `5.0.00` through `5.3.04`; any other artifact fails closed. All 23 Scene-specific private UI selectors were verified structurally against every exact reviewed artifact (member names, descriptors and access flags matching on each jar), and binding re-verifies them against the loaded host at attach time.
+- **Cubism:** Requires Cubism. The Scene palette bridge is admitted for the exact reviewed Editor artifacts listed in the compatibility block below; any other artifact fails closed. All 23 Scene-specific private UI selectors were verified structurally against every exact reviewed artifact (member names, descriptors and access flags matching on each jar), and binding re-verifies them against the loaded host at attach time.
 
 - **Interface mode:** `none`.
 - **Plugin dependencies:** None declared.
@@ -102,6 +102,10 @@ Plugin lifecycle and failure records can appear in Turboism's session log and Cu
 | New rows appear at the end | This is expected when a stored manual order is merged with newly created scene items. |
 
 ## Changelog
+
+### 0.68.5
+
+- Repair localized READMEs and align Cubism compatibility documentation with the generated compatibility matrix.
 
 ### 0.68.4
 

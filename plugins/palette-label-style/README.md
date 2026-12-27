@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.palette-label-style
-version: 0.68.5
+version: 0.68.6
 kind: feature
 status: preview
 delivery: store-candidate
@@ -20,7 +20,7 @@ Adds text and background color controls to Deformer, Part, and Parameter palette
 
 | Detail | Value |
 |---|---|
-| Version | `0.68.5` |
+| Version | `0.68.6` |
 | Plugin ID | `dev.turboism.plugin.palette-label-style` |
 | Category | `appearance` |
 | Tags | palette, labels, typography |
@@ -37,7 +37,7 @@ Adds text and background color controls to Deformer, Part, and Parameter palette
 ## Requirements and compatibility
 
 - **SDK API range:** `[0.70.19,)`.
-- **Cubism:** Requires Cubism. Turboism currently admits exact reviewed Editor artifacts `5.0.00` through `5.3.04`; this plugin exposes each host-facing feature only when its declared services and capabilities are available.
+- **Cubism:** Requires Cubism. Turboism currently admits exact reviewed Editor artifacts listed in the compatibility block below; this plugin exposes each host-facing feature only when its declared services and capabilities are available.
 - **Interface mode:** `embedded`.
 - **Plugin dependencies:** None declared.
 
@@ -116,6 +116,10 @@ Plugin lifecycle and failure records can appear in Turboism's session log and Cu
 | Custom color is rejected | Enter a valid six-digit RGB color through the provided dialog. |
 
 ## Changelog
+
+### 0.68.6
+
+- Repair localized READMEs and align Cubism compatibility documentation with the generated compatibility matrix.
 
 ### 0.68.5
 

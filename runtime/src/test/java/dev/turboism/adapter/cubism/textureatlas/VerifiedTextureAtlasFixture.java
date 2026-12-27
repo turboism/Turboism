@@ -475,6 +475,7 @@ final class VerifiedTextureAtlasFixture {
         final TextureManagerHandler handler = new TextureManagerHandler();
         int atlasInputChangeCount;
         int modelImageInputChangeCount;
+        int handlerLookupCount;
         boolean modelImageMode = true;
 
         public List<Image> images() {
@@ -482,6 +483,7 @@ final class VerifiedTextureAtlasFixture {
         }
 
         public TextureManagerHandler handler() {
+            handlerLookupCount++;
             return handler;
         }
 
@@ -505,8 +507,10 @@ final class VerifiedTextureAtlasFixture {
 
     public static final class TextureManagerHandler {
         final HashMap<Id, Set<Object>> drawableUses = new HashMap<>();
+        int drawableUsesLookupCount;
 
         public HashMap<Id, Set<Object>> drawableUses() {
+            drawableUsesLookupCount++;
             return drawableUses;
         }
     }

@@ -475,6 +475,10 @@ final class NativePhysicsParameterSurfaceSupport {
             return observedComponent;
         }
 
+        boolean wasDisplayed() {
+            return everDisplayable;
+        }
+
         boolean checkDisplayable(final Object candidateComponent) {
             if (candidateComponent instanceof Component swingComponent && swingComponent.isDisplayable()) {
                 everDisplayable = true;

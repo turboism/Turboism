@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.texture-atlas-nesting
-version: 0.68.5
+version: 0.68.6
 kind: feature
 status: preview
 delivery: store-candidate
@@ -20,7 +20,7 @@ interface: none
 
 | 项目 | 值 |
 |---|---|
-| 版本 | `0.68.5` |
+| 版本 | `0.68.6` |
 | 插件 ID | `dev.turboism.plugin.texture-atlas-nesting` |
 | 分类 | `modeling` |
 | 标签 | texture-atlas, packing, polygon, auto-layout |
@@ -71,6 +71,10 @@ interface: none
 算法入口缺失时检查插件启用状态、宿主兼容性和日志。固定倍率下放不下的项遵守框架当前页溢出契约。执行 `./gradlew :plugins:atlas-bitmask-nesting:test` 运行碰撞及几何回归；`:plugins:atlas-bitmask-nesting:nestingBenchmark` 测量合成样例的内核耗时，不等于 Cubism 界面总耗时。
 
 ## 更新日志
+
+### 0.68.6
+
+- 修复本地化 README 并使 Cubism 兼容性文档与自动生成的兼容性矩阵保持一致。
 
 ### 0.1.0
 
