@@ -692,6 +692,9 @@ class PythonEventSubscriptionTest(unittest.TestCase):
             def __init__(self, fail_on_custom: bool = False) -> None:
                 self._fail_on_custom = fail_on_custom
 
+            def has_capability(self, name: str) -> bool:
+                return name == "event_bus.subscribe_descriptor"
+
             def invoke_overload(
                 self, owner: str, member: str, handle_id: int, args: tuple[Any, ...]
             ) -> Any:
@@ -900,6 +903,156 @@ class PythonEventSubscriptionTest(unittest.TestCase):
         finally:
             RT._THREAD_STATE.owner_id = prev_owner
             RT._THREAD_STATE.callback_phase = prev_phase
+
+    def test_bridge_connection_parses_hello_ack_capabilities_and_defaults_empty(self) -> None:
+        import io
+
+        conn = RT.BridgeConnection(
+            io.BufferedReader(io.BytesIO()), io.BufferedWriter(io.BytesIO())
+        )
+        self.assertFalse(conn.has_capability("event_bus.subscribe_descriptor"))
+
+        conn._set_capabilities(None)
+        self.assertFalse(conn.has_capability("event_bus.subscribe_descriptor"))
+
+        conn._set_capabilities(["event_bus.subscribe_descriptor", "", 123])
+        self.assertTrue(conn.has_capability("event_bus.subscribe_descriptor"))
+        self.assertFalse(conn.has_capability("unknown.capability"))
+
+        # Verify dispatch_loop caches capabilities on HELLO_ACK and defaults empty when absent
+        frames_with_caps = iter(
+            [
+                {
+                    "t": "HELLO_ACK",
+                    "v": 3,
+                    "syncRequired": False,
+                    "capabilities": ["event_bus.subscribe_descriptor"],
+                },
+                None,
+            ]
+        )
+        ack_seen: list[dict[str, Any]] = []
+        conn_modern = RT.BridgeConnection(
+            io.BufferedReader(io.BytesIO()), io.BufferedWriter(io.BytesIO())
+        )
+        conn_modern.read_frame = lambda: next(frames_with_caps)  # type: ignore[method-assign]
+        conn_modern.dispatch_loop(
+            run_handler=lambda _f: None,
+            hello_ack_handler=lambda f: ack_seen.append(f),
+        )
+        self.assertEqual(len(ack_seen), 1)
+        self.assertTrue(conn_modern.has_capability("event_bus.subscribe_descriptor"))
+
+        frames_legacy = iter(
+            [
+                {"t": "HELLO_ACK", "v": 3, "syncRequired": False},
+                None,
+            ]
+        )
+        conn_legacy = RT.BridgeConnection(
+            io.BufferedReader(io.BytesIO()), io.BufferedWriter(io.BytesIO())
+        )
+        conn_legacy.read_frame = lambda: next(frames_legacy)  # type: ignore[method-assign]
+        conn_legacy.dispatch_loop(run_handler=lambda _f: None)
+        self.assertFalse(conn_legacy.has_capability("event_bus.subscribe_descriptor"))
+
+    def test_register_event_subscribers_falls_back_on_legacy_host_without_capability(self) -> None:
+        overload_calls: list[tuple[str, str, int, tuple[Any, ...]]] = []
+        fallback_calls: list[tuple[str, tuple[Any, ...]]] = []
+
+        class FakeReg:
+            def __init__(self, label: str) -> None:
+                self.label = label
+
+            def close(self) -> None:
+                pass
+
+        class LegacyConn(RT.BridgeConnection):
+            def __init__(self) -> None:
+                self._capabilities = frozenset()
+                self._warned_missing_capabilities = set()
+
+            def invoke_overload(
+                self, owner: str, member: str, handle_id: int, args: tuple[Any, ...]
+            ) -> Any:
+                overload_calls.append((owner, member, handle_id, args))
+                raise AssertionError("subscribeDescriptor must not be called on legacy host")
+
+        class FakeLegacySdkBus(RT.SdkObject):
+            __turboism_type__: ClassVar[str] = "dev.turboism.sdk.event.EventBus"
+
+            def __init__(self, conn: Any) -> None:
+                self._handle_id = 11
+                self._conn = conn
+
+            def subscribe(self, *args: Any) -> FakeReg:
+                fallback_calls.append(("subscribe", args))
+                return FakeReg("sub")
+
+            def subscribe_custom(self, *args: Any) -> FakeReg:
+                fallback_calls.append(("subscribe_custom", args))
+                return FakeReg("sub_custom")
+
+        class FakeCtx:
+            def __init__(self, bus: FakeLegacySdkBus) -> None:
+                self._bus = bus
+
+            def event_bus(self) -> FakeLegacySdkBus:
+                return self._bus
+
+        class Target:
+            @RT.subscribe_event(
+                _FakeSelectionChangedEvent,
+                priority="HIGH",
+                thread_affinity="UI",
+                failure_boundary="my.typed.boundary",
+                no_failure_interception=True,
+            )
+            def a_first(self, event: Any) -> None:
+                pass
+
+            @RT.subscribe_event(
+                provider_id="dev.example.p",
+                event_id="topic.one",
+                priority="LOW",
+                failure_boundary="my.custom.boundary",
+            )
+            def b_second(self, event: Any) -> None:
+                pass
+
+        prev_conn = getattr(RT._THREAD_STATE, "connection", None)
+        try:
+            legacy_conn = LegacyConn()
+            RT._THREAD_STATE.connection = legacy_conn
+            with warnings.catch_warnings(record=True) as caught:
+                warnings.simplefilter("always")
+                regs = RT.register_event_subscribers(
+                    FakeCtx(FakeLegacySdkBus(legacy_conn)), Target()
+                )
+            self.assertEqual(len(regs), 2)
+            self.assertEqual(overload_calls, [])
+            self.assertEqual(len(fallback_calls), 2)
+            self.assertEqual(fallback_calls[0][0], "subscribe")
+            self.assertEqual(
+                fallback_calls[0][1][0],
+                RT._WireClassRef("dev.turboism.sdk.cubism.event.SelectionChangedEvent"),
+            )
+            self.assertEqual(fallback_calls[0][1][1].name, "HIGH")
+            self.assertEqual(fallback_calls[0][1][2].name, "UI")
+            self.assertEqual(fallback_calls[1][0], "subscribe_custom")
+            self.assertEqual(fallback_calls[1][1][:2], ("dev.example.p", "topic.one"))
+            self.assertEqual(fallback_calls[1][1][2].name, "LOW")
+
+            # One-time warning emitted despite two subscribers having descriptor-only metadata
+            user_warnings = [w for w in caught if issubclass(w.category, UserWarning)]
+            self.assertEqual(len(user_warnings), 1)
+            self.assertIn("event_bus.subscribe_descriptor", str(user_warnings[0].message))
+        finally:
+            if prev_conn is None:
+                if hasattr(RT._THREAD_STATE, "connection"):
+                    delattr(RT._THREAD_STATE, "connection")
+            else:
+                RT._THREAD_STATE.connection = prev_conn
 
 
 if __name__ == "__main__":

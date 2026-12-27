@@ -32,6 +32,16 @@ if str(SCRIPT_DIR) not in sys.path:
 if str(SCRIPTS_ROOT) not in sys.path:
     sys.path.insert(0, str(SCRIPTS_ROOT))
 
+from sdk_api_compat_bridge import (
+    PYTHON_BRIDGE_CONTRACT_REL,
+    PYTHON_GATEWAY_SESSION_REL,
+    PYTHON_HOST_MANAGER_REL,
+    BridgeContractError,
+    check_bridge_wire_compatibility,
+    load_bridge_contract,
+    parse_bridge_contract,
+    validate_bridge_wire_contract,
+)
 from sdk_api_compat_java import (
     CompatPolicy,
     CompatPolicyError,
@@ -269,6 +279,52 @@ def _resolve_python_baselines(
     return baselines
 
 
+def _resolve_bridge_baselines(
+    repo_root: Path,
+    base_ref: str | None,
+    use_git: bool,
+) -> list[tuple[str, dict[str, Any]]]:
+    baselines: list[tuple[str, dict[str, Any]]] = []
+    seen_payloads: set[str] = set()
+
+    def _add_json(label: str, raw: str | None) -> None:
+        if not raw:
+            return
+        parsed = parse_bridge_contract(raw)
+        canonical = json.dumps(parsed, sort_keys=True)
+        if canonical not in seen_payloads:
+            seen_payloads.add(canonical)
+            baselines.append((label, parsed))
+
+    if use_git:
+        latest_stable, latest_prerelease, ordered_desc = _release_tag_inventory(repo_root)
+        candidate_tags: list[str] = []
+        for tag in (latest_stable, latest_prerelease):
+            if tag and tag not in candidate_tags:
+                candidate_tags.append(tag)
+        found_tag_snapshot = False
+        for tag in candidate_tags:
+            raw = _git_show(repo_root, tag, PYTHON_BRIDGE_CONTRACT_REL)
+            if raw:
+                _add_json(f"release tag {tag} ({PYTHON_BRIDGE_CONTRACT_REL})", raw)
+                found_tag_snapshot = True
+        if not found_tag_snapshot:
+            for tag in ordered_desc:
+                if tag in candidate_tags:
+                    continue
+                raw = _git_show(repo_root, tag, PYTHON_BRIDGE_CONTRACT_REL)
+                if raw:
+                    _add_json(f"release tag {tag} ({PYTHON_BRIDGE_CONTRACT_REL})", raw)
+                    break
+        if base_ref:
+            _add_json(
+                f"base ref {base_ref} ({PYTHON_BRIDGE_CONTRACT_REL})",
+                _git_show(repo_root, base_ref, PYTHON_BRIDGE_CONTRACT_REL),
+            )
+
+    return baselines
+
+
 def cmd_dump_python(args: argparse.Namespace) -> int:
     surface = extract_python_package_surface(args.python_sdk_dir)
     args.output.parent.mkdir(parents=True, exist_ok=True)
@@ -492,6 +548,84 @@ def cmd_check(args: argparse.Namespace) -> int:
             if violations:
                 all_failures.append((f"Python SDK vs {label}", violations))
 
+    bridge_contract_path: Path | None = args.bridge_contract
+    if bridge_contract_path is None:
+        default_bridge_contract = repo_root / PYTHON_BRIDGE_CONTRACT_REL
+        if default_bridge_contract.is_file():
+            bridge_contract_path = default_bridge_contract
+
+    if bridge_contract_path is not None:
+        try:
+            current_bridge = load_bridge_contract(bridge_contract_path)
+        except BridgeContractError as exc:
+            all_failures.append(
+                (
+                    f"Python-Java bridge wire contract ({bridge_contract_path.name})",
+                    [
+                        CompatibilityViolation(
+                            surface="bridge",
+                            code="BRIDGE_CONTRACT_INVALID",
+                            symbol=str(bridge_contract_path),
+                            message=str(exc),
+                            remediation=(
+                                f"Fix the schema or entries in {PYTHON_BRIDGE_CONTRACT_REL}."
+                            ),
+                        )
+                    ],
+                )
+            )
+            checked_baselines.append(f"bridge:{bridge_contract_path.name}")
+        else:
+            checked_baselines.append(f"bridge:snapshot {bridge_contract_path.name}")
+            runtime_path = repo_root / PYTHON_RUNTIME_REL
+            host_manager_path = repo_root / PYTHON_HOST_MANAGER_REL
+            gateway_path = repo_root / PYTHON_GATEWAY_SESSION_REL
+            missing_sources = [
+                str(p)
+                for p in (runtime_path, host_manager_path, gateway_path)
+                if not p.is_file()
+            ]
+            if missing_sources:
+                all_failures.append(
+                    (
+                        "Python-Java bridge wire contract sources",
+                        [
+                            CompatibilityViolation(
+                                surface="bridge",
+                                code="BRIDGE_CONTRACT_SOURCE_MISSING",
+                                symbol=", ".join(missing_sources),
+                                message=f"Missing required bridge source file(s): {', '.join(missing_sources)}.",
+                                remediation="Ensure --repo-root points to the Turboism repository root.",
+                            )
+                        ],
+                    )
+                )
+            else:
+                consistency_violations = validate_bridge_wire_contract(
+                    current_bridge,
+                    runtime_source=runtime_path.read_text(encoding="utf-8"),
+                    host_manager_source=host_manager_path.read_text(encoding="utf-8"),
+                    gateway_source=gateway_path.read_text(encoding="utf-8"),
+                )
+                if consistency_violations:
+                    all_failures.append(
+                        (
+                            f"Python-Java bridge wire contract vs {bridge_contract_path.name}",
+                            consistency_violations,
+                        )
+                    )
+                for label, baseline_bridge in _resolve_bridge_baselines(
+                    repo_root, base_ref, use_git
+                ):
+                    checked_baselines.append(f"bridge:{label}")
+                    bridge_violations = check_bridge_wire_compatibility(
+                        baseline_bridge, current_bridge
+                    )
+                    if bridge_violations:
+                        all_failures.append(
+                            (f"Python-Java bridge wire contract vs {label}", bridge_violations)
+                        )
+
     if not checked_baselines:
         print(
             "SDK API compatibility check failed: neither --java-current nor --python-sdk-dir was supplied.",
@@ -569,6 +703,12 @@ def build_parser() -> argparse.ArgumentParser:
         "--python-snapshot",
         type=Path,
         help="Committed Python snapshot (sdk/api-contracts/python-current.json)",
+    )
+    check.add_argument(
+        "--bridge-contract",
+        type=Path,
+        default=None,
+        help="Optional Python-Java bridge wire contract JSON (defaults to <repo-root>/sdk/api-contracts/python-bridge-wire-contract.json)",
     )
     check.add_argument("--repo-root", type=Path, default=REPO_ROOT, help="Git repository root")
     check.add_argument(
