@@ -429,6 +429,35 @@ public final class RuntimeEventBroker {
                 listener);
     }
 
+    /**
+     * Registers a runtime-internal subscription without plugin permission filtering and replays
+     * matching retained runtime events in publication order when {@code owner} is active.
+     *
+     * @param <T> event type
+     * @param owner internal owner key
+     * @param type concrete event class
+     * @param priority dispatch priority
+     * @param listener event callback
+     * @return registration handle that detaches this subscription when closed
+     */
+    public <T extends EventBus.TurboismEvent> Registration subscribeInternalRetained(
+            final PluginEventOwnerKey owner,
+            final Class<T> type,
+            final EventPriority priority,
+            final Consumer<T> listener) {
+        return subscribe(
+                owner,
+                type,
+                Objects.requireNonNull(priority, "priority"),
+                EventThreadAffinity.ASYNC,
+                0,
+                0,
+                false,
+                false,
+                true,
+                listener);
+    }
+
     /** Registers a deterministically ordered adapter subscription for a legacy hook. */
     public <T extends EventBus.TurboismEvent> Registration subscribeAdapter(
             final PluginEventOwnerKey owner,
