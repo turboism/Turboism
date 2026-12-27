@@ -386,6 +386,27 @@ public interface CubismModel {
     }
 
     /**
+     * Runs headless deformer containment and hierarchy validation on this model without opening
+     * any Swing UI dialog.
+     *
+     * @return immutable deformer validation report
+     */
+    @CubismEditor(from = "5.0.00")
+    default DeformerValidationReport validateDeformers() {
+        return DeformerContainmentValidator.validateDeformers(this);
+    }
+
+    /**
+     * Runs headless parameter-mapping validation on this model without opening any Swing UI dialog.
+     *
+     * @return immutable parameter-mapping validation report
+     */
+    @CubismEditor(from = "5.0.00")
+    default ParameterMappingReport validateParameterMappings() {
+        return ParameterMappingValidator.validateAll(this);
+    }
+
+    /**
      * Returns a read-only diagnostic snapshot of native host {@code ConflictPolygon} counts across
      * all drawables of this model.
      *
