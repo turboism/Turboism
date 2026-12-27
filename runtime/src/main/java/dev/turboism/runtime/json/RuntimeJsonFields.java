@@ -5,6 +5,7 @@ import com.fasterxml.jackson.databind.node.ArrayNode;
 import java.time.Instant;
 import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -249,8 +250,6 @@ public final class RuntimeJsonFields {
      * @return the nested map
      * @throws E if the field is absent, {@code null}, or not a {@link Map}
      */
-    // JSON object maps parsed by Json.parse always use String keys.
-    @SuppressWarnings("unchecked")
     public static <E extends Exception> Map<String, Object> requireObject(
             final Map<String, Object> obj, final String key, final MessageExceptionFactory<E> onError) throws E {
         Objects.requireNonNull(obj, "obj");
@@ -261,7 +260,14 @@ public final class RuntimeJsonFields {
         }
         final Object value = obj.get(key);
         if (value instanceof Map<?, ?> map) {
-            return (Map<String, Object>) map;
+            final Map<String, Object> typed = new LinkedHashMap<>(map.size());
+            for (final Map.Entry<?, ?> entry : map.entrySet()) {
+                if (!(entry.getKey() instanceof String entryKey)) {
+                    throw onError.create("expected JSON object at " + key);
+                }
+                typed.put(entryKey, entry.getValue());
+            }
+            return typed;
         }
         throw onError.create("expected JSON object at " + key);
     }
