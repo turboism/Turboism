@@ -3,8 +3,6 @@ package dev.turboism.sdk.cubism.model;
 import dev.turboism.sdk.CubismEditor;
 import dev.turboism.sdk.cubism.id.DeformerId;
 import dev.turboism.sdk.cubism.id.ParameterId;
-import java.util.HashMap;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
@@ -48,7 +46,7 @@ public record WarpAuthoringSnapshot(
      */
     public WarpAuthoringSnapshot {
         Objects.requireNonNull(deformerId, "deformerId");
-        sourceGuid = identity(sourceGuid);
+        sourceGuid = AuthoringSnapshotValidation.requireIdentity(sourceGuid, AuthoringSnapshotValidation.Messages.WARP);
         if (rows < 1 || columns < 1) throw new IllegalArgumentException("positive Warp grid required");
         long count = ((long) rows + 1) * ((long) columns + 1);
         axes = List.copyOf(axes);
@@ -56,27 +54,24 @@ public record WarpAuthoringSnapshot(
         forms = List.copyOf(forms);
         if (count > MAX_CONTROL_SAMPLES || forms.size() > MAX_CONTROL_SAMPLES / count)
             throw new IllegalArgumentException("Warp stored control sample budget exceeded");
-        var dimensions = new HashMap<String, Axis>();
-        for (var axis : axes)
-            if (dimensions.putIfAbsent(axis.parameterGuid(), axis) != null)
-                throw new IllegalArgumentException("duplicate Warp axis GUID");
-        var guids = new HashSet<String>();
-        for (var form : forms) {
-            if (!guids.add(form.formGuid()) || form.controlPoints().size() != count)
-                throw new IllegalArgumentException("duplicate Warp form or wrong grid size");
-        }
-        for (var cell : cells) {
-            if (!guids.contains(cell.formGuid())) throw new IllegalArgumentException("missing Warp form");
-            var seen = new HashSet<String>();
-            for (var coordinate : cell.coordinates()) {
-                var axis = dimensions.get(coordinate.parameterGuid());
-                if (axis == null
-                        || !seen.add(coordinate.parameterGuid())
-                        || !axis.keys().contains(coordinate.value()))
-                    throw new IllegalArgumentException("invalid Warp cell coordinate");
-            }
-            if (seen.size() != axes.size()) throw new IllegalArgumentException("incomplete Warp cell");
-        }
+        AuthoringSnapshotValidation.validateGrid(
+                axes,
+                Axis::parameterGuid,
+                Axis::keys,
+                forms,
+                Form::formGuid,
+                form -> {
+                    if (form.controlPoints().size() != count) {
+                        throw new IllegalArgumentException(
+                                AuthoringSnapshotValidation.Messages.WARP.duplicateFormGuid());
+                    }
+                },
+                cells,
+                Cell::formGuid,
+                Cell::coordinates,
+                Coordinate::parameterGuid,
+                Coordinate::value,
+                AuthoringSnapshotValidation.Messages.WARP);
     }
     /**
      * A declared ordinary parameter dimension; GUIDs distinguish duplicate parameter IDs.
@@ -106,15 +101,14 @@ public record WarpAuthoringSnapshot(
          * @param keys the keys
          */
         public Axis {
-            parameterGuid = identity(parameterGuid);
-            Objects.requireNonNull(parameterId, "parameterId");
-            finite(minimum);
-            finite(defaultValue);
-            finite(maximum);
-            if (minimum > defaultValue || defaultValue > maximum)
-                throw new IllegalArgumentException("invalid Warp axis range");
-            keys = List.copyOf(keys);
-            keys.forEach(WarpAuthoringSnapshot::finite);
+            keys = AuthoringSnapshotValidation.validateAxis(
+                    parameterGuid,
+                    parameterId,
+                    minimum,
+                    defaultValue,
+                    maximum,
+                    keys,
+                    AuthoringSnapshotValidation.Messages.WARP);
         }
     }
     /**
@@ -131,8 +125,9 @@ public record WarpAuthoringSnapshot(
          * @param value the value
          */
         public Coordinate {
-            parameterGuid = identity(parameterGuid);
-            finite(value);
+            parameterGuid = AuthoringSnapshotValidation.requireIdentity(
+                    parameterGuid, AuthoringSnapshotValidation.Messages.WARP);
+            AuthoringSnapshotValidation.requireFinite(value, AuthoringSnapshotValidation.Messages.WARP);
         }
     }
     /**
@@ -149,7 +144,7 @@ public record WarpAuthoringSnapshot(
          * @param coordinates the coordinates
          */
         public Cell {
-            formGuid = identity(formGuid);
+            formGuid = AuthoringSnapshotValidation.requireIdentity(formGuid, AuthoringSnapshotValidation.Messages.WARP);
             coordinates = List.copyOf(coordinates);
         }
     }
@@ -200,21 +195,13 @@ public record WarpAuthoringSnapshot(
          * @param screenColor the stored screen color, if observed
          */
         public Form {
-            formGuid = identity(formGuid);
+            formGuid = AuthoringSnapshotValidation.requireIdentity(formGuid, AuthoringSnapshotValidation.Messages.WARP);
             controlPoints = List.copyOf(controlPoints);
-            Objects.requireNonNull(opacity, "opacity").ifPresent(WarpAuthoringSnapshot::finite);
+            Objects.requireNonNull(opacity, "opacity")
+                    .ifPresent(v ->
+                            AuthoringSnapshotValidation.requireFinite(v, AuthoringSnapshotValidation.Messages.WARP));
             Objects.requireNonNull(multiplyColor, "multiplyColor");
             Objects.requireNonNull(screenColor, "screenColor");
         }
-    }
-
-    private static String identity(String value) {
-        if (Objects.requireNonNull(value, "identity").isBlank())
-            throw new IllegalArgumentException("blank Warp identity");
-        return value;
-    }
-
-    private static void finite(float value) {
-        if (!Float.isFinite(value)) throw new IllegalArgumentException("nonfinite Warp value");
     }
 }

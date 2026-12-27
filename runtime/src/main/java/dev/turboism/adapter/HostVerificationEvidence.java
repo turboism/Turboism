@@ -29,7 +29,64 @@ public record HostVerificationEvidence(
         Optional<Slice> autoBackup,
         Optional<Slice> editorFileCommands,
         Optional<Slice> controlAppearance,
-        Optional<Slice> externalAppIntegration) {
+        Optional<Slice> externalAppIntegration,
+        Optional<Slice> editorCommandModeling,
+        Optional<Slice> editorCommandAnimation,
+        Optional<Slice> editorCommandExport,
+        Optional<Slice> editorCommandExtended) {
+    /**
+     * Compatibility constructor for evidence created before the four domain command slices.
+     *
+     * @param projectWorkspace verified project workspace slice
+     * @param clipMask optional verified clip-mask slice
+     * @param editorModel optional verified editor-model slice
+     * @param coreRuntime optional verified core-runtime slice
+     * @param mainToolbar optional verified main-toolbar slice
+     * @param embeddedPanel optional verified embedded-panel slice
+     * @param topMenu optional verified top-menu slice
+     * @param boundingBoxOverlayButton optional verified bounding-box overlay button slice
+     * @param workspaceControl optional verified workspace-control slice
+     * @param statusBar optional verified status-bar slice
+     * @param autoBackup optional verified auto-backup slice
+     * @param editorFileCommands optional verified editor file-commands slice
+     * @param controlAppearance optional verified control-appearance slice
+     * @param externalAppIntegration optional verified external-app-integration slice
+     */
+    public HostVerificationEvidence(
+            final Slice projectWorkspace,
+            final Optional<Slice> clipMask,
+            final Optional<Slice> editorModel,
+            final Optional<Slice> coreRuntime,
+            final Optional<Slice> mainToolbar,
+            final Optional<Slice> embeddedPanel,
+            final Optional<Slice> topMenu,
+            final Optional<Slice> boundingBoxOverlayButton,
+            final Optional<Slice> workspaceControl,
+            final Optional<Slice> statusBar,
+            final Optional<Slice> autoBackup,
+            final Optional<Slice> editorFileCommands,
+            final Optional<Slice> controlAppearance,
+            final Optional<Slice> externalAppIntegration) {
+        this(
+                projectWorkspace,
+                clipMask,
+                editorModel,
+                coreRuntime,
+                mainToolbar,
+                embeddedPanel,
+                topMenu,
+                boundingBoxOverlayButton,
+                workspaceControl,
+                statusBar,
+                autoBackup,
+                editorFileCommands,
+                controlAppearance,
+                externalAppIntegration,
+                Optional.empty(),
+                Optional.empty(),
+                Optional.empty(),
+                Optional.empty());
+    }
     /** Compatibility constructor for evidence created before the distinct Core artifact slice. */
     public HostVerificationEvidence(
             final Slice projectWorkspace,
@@ -116,6 +173,10 @@ public record HostVerificationEvidence(
         editorFileCommands = Objects.requireNonNull(editorFileCommands, "editorFileCommands");
         controlAppearance = Objects.requireNonNull(controlAppearance, "controlAppearance");
         externalAppIntegration = Objects.requireNonNull(externalAppIntegration, "externalAppIntegration");
+        editorCommandModeling = Objects.requireNonNull(editorCommandModeling, "editorCommandModeling");
+        editorCommandAnimation = Objects.requireNonNull(editorCommandAnimation, "editorCommandAnimation");
+        editorCommandExport = Objects.requireNonNull(editorCommandExport, "editorCommandExport");
+        editorCommandExtended = Objects.requireNonNull(editorCommandExtended, "editorCommandExtended");
         if (clipMask.isPresent()) {
             requireSameHostArtifact(projectWorkspace, clipMask.orElseThrow());
         }
@@ -154,6 +215,18 @@ public record HostVerificationEvidence(
         }
         if (externalAppIntegration.isPresent()) {
             requireSameHostArtifact(projectWorkspace, externalAppIntegration.orElseThrow());
+        }
+        if (editorCommandModeling.isPresent()) {
+            requireSameHostArtifact(projectWorkspace, editorCommandModeling.orElseThrow());
+        }
+        if (editorCommandAnimation.isPresent()) {
+            requireSameHostArtifact(projectWorkspace, editorCommandAnimation.orElseThrow());
+        }
+        if (editorCommandExport.isPresent()) {
+            requireSameHostArtifact(projectWorkspace, editorCommandExport.orElseThrow());
+        }
+        if (editorCommandExtended.isPresent()) {
+            requireSameHostArtifact(projectWorkspace, editorCommandExtended.orElseThrow());
         }
     }
 
@@ -247,7 +320,11 @@ public record HostVerificationEvidence(
                 autoBackup,
                 editorFileCommands,
                 controlAppearance,
-                externalAppIntegration);
+                externalAppIntegration,
+                editorCommandModeling,
+                editorCommandAnimation,
+                editorCommandExport,
+                editorCommandExtended);
     }
 
     /**
@@ -275,7 +352,11 @@ public record HostVerificationEvidence(
                 autoBackup,
                 editorFileCommands,
                 controlAppearance,
-                externalAppIntegration);
+                externalAppIntegration,
+                editorCommandModeling,
+                editorCommandAnimation,
+                editorCommandExport,
+                editorCommandExtended);
     }
 
     /**
@@ -303,7 +384,11 @@ public record HostVerificationEvidence(
                 autoBackup,
                 editorFileCommands,
                 controlAppearance,
-                externalAppIntegration);
+                externalAppIntegration,
+                editorCommandModeling,
+                editorCommandAnimation,
+                editorCommandExport,
+                editorCommandExtended);
     }
 
     /**
@@ -331,7 +416,11 @@ public record HostVerificationEvidence(
                 autoBackup,
                 editorFileCommands,
                 controlAppearance,
-                externalAppIntegration);
+                externalAppIntegration,
+                editorCommandModeling,
+                editorCommandAnimation,
+                editorCommandExport,
+                editorCommandExtended);
     }
 
     /**
@@ -359,7 +448,11 @@ public record HostVerificationEvidence(
                 autoBackup,
                 editorFileCommands,
                 controlAppearance,
-                externalAppIntegration);
+                externalAppIntegration,
+                editorCommandModeling,
+                editorCommandAnimation,
+                editorCommandExport,
+                editorCommandExtended);
     }
 
     /**
@@ -387,7 +480,11 @@ public record HostVerificationEvidence(
                 autoBackup,
                 editorFileCommands,
                 controlAppearance,
-                externalAppIntegration);
+                externalAppIntegration,
+                editorCommandModeling,
+                editorCommandAnimation,
+                editorCommandExport,
+                editorCommandExtended);
     }
 
     /**
@@ -415,7 +512,11 @@ public record HostVerificationEvidence(
                 autoBackup,
                 editorFileCommands,
                 controlAppearance,
-                externalAppIntegration);
+                externalAppIntegration,
+                editorCommandModeling,
+                editorCommandAnimation,
+                editorCommandExport,
+                editorCommandExtended);
     }
 
     /**
@@ -443,7 +544,11 @@ public record HostVerificationEvidence(
                 autoBackup,
                 editorFileCommands,
                 controlAppearance,
-                externalAppIntegration);
+                externalAppIntegration,
+                editorCommandModeling,
+                editorCommandAnimation,
+                editorCommandExport,
+                editorCommandExtended);
     }
 
     /**
@@ -471,7 +576,11 @@ public record HostVerificationEvidence(
                 autoBackup,
                 editorFileCommands,
                 controlAppearance,
-                externalAppIntegration);
+                externalAppIntegration,
+                editorCommandModeling,
+                editorCommandAnimation,
+                editorCommandExport,
+                editorCommandExtended);
     }
 
     /**
@@ -499,7 +608,11 @@ public record HostVerificationEvidence(
                 Optional.of(Objects.requireNonNull(autoBackupSlice, "autoBackup")),
                 editorFileCommands,
                 controlAppearance,
-                externalAppIntegration);
+                externalAppIntegration,
+                editorCommandModeling,
+                editorCommandAnimation,
+                editorCommandExport,
+                editorCommandExtended);
     }
 
     /**
@@ -528,7 +641,11 @@ public record HostVerificationEvidence(
                 autoBackup,
                 Optional.of(Objects.requireNonNull(slice, "editorFileCommands")),
                 controlAppearance,
-                externalAppIntegration);
+                externalAppIntegration,
+                editorCommandModeling,
+                editorCommandAnimation,
+                editorCommandExport,
+                editorCommandExtended);
     }
 
     /**
@@ -557,7 +674,11 @@ public record HostVerificationEvidence(
                 autoBackup,
                 editorFileCommands,
                 Optional.of(Objects.requireNonNull(slice, "controlAppearance")),
-                externalAppIntegration);
+                externalAppIntegration,
+                editorCommandModeling,
+                editorCommandAnimation,
+                editorCommandExport,
+                editorCommandExtended);
     }
 
     /**
@@ -586,7 +707,127 @@ public record HostVerificationEvidence(
                 autoBackup,
                 editorFileCommands,
                 controlAppearance,
-                Optional.of(Objects.requireNonNull(slice, "externalAppIntegration")));
+                Optional.of(Objects.requireNonNull(slice, "externalAppIntegration")),
+                editorCommandModeling,
+                editorCommandAnimation,
+                editorCommandExport,
+                editorCommandExtended);
+    }
+
+    /**
+     * Returns a copy that also carries the verified modeling command slice.
+     *
+     * @param slice the verified modeling command slice
+     * @return a copy with the modeling command slice present
+     * @throws NullPointerException when {@code slice} is null
+     */
+    public HostVerificationEvidence addingEditorCommandModeling(final Slice slice) {
+        return new HostVerificationEvidence(
+                projectWorkspace,
+                clipMask,
+                editorModel,
+                coreRuntime,
+                mainToolbar,
+                embeddedPanel,
+                topMenu,
+                boundingBoxOverlayButton,
+                workspaceControl,
+                statusBar,
+                autoBackup,
+                editorFileCommands,
+                controlAppearance,
+                externalAppIntegration,
+                Optional.of(Objects.requireNonNull(slice, "editorCommandModeling")),
+                editorCommandAnimation,
+                editorCommandExport,
+                editorCommandExtended);
+    }
+
+    /**
+     * Returns a copy that also carries the verified animation command slice.
+     *
+     * @param slice the verified animation command slice
+     * @return a copy with the animation command slice present
+     * @throws NullPointerException when {@code slice} is null
+     */
+    public HostVerificationEvidence addingEditorCommandAnimation(final Slice slice) {
+        return new HostVerificationEvidence(
+                projectWorkspace,
+                clipMask,
+                editorModel,
+                coreRuntime,
+                mainToolbar,
+                embeddedPanel,
+                topMenu,
+                boundingBoxOverlayButton,
+                workspaceControl,
+                statusBar,
+                autoBackup,
+                editorFileCommands,
+                controlAppearance,
+                externalAppIntegration,
+                editorCommandModeling,
+                Optional.of(Objects.requireNonNull(slice, "editorCommandAnimation")),
+                editorCommandExport,
+                editorCommandExtended);
+    }
+
+    /**
+     * Returns a copy that also carries the verified export command slice.
+     *
+     * @param slice the verified export command slice
+     * @return a copy with the export command slice present
+     * @throws NullPointerException when {@code slice} is null
+     */
+    public HostVerificationEvidence addingEditorCommandExport(final Slice slice) {
+        return new HostVerificationEvidence(
+                projectWorkspace,
+                clipMask,
+                editorModel,
+                coreRuntime,
+                mainToolbar,
+                embeddedPanel,
+                topMenu,
+                boundingBoxOverlayButton,
+                workspaceControl,
+                statusBar,
+                autoBackup,
+                editorFileCommands,
+                controlAppearance,
+                externalAppIntegration,
+                editorCommandModeling,
+                editorCommandAnimation,
+                Optional.of(Objects.requireNonNull(slice, "editorCommandExport")),
+                editorCommandExtended);
+    }
+
+    /**
+     * Returns a copy that also carries the verified extended command slice.
+     *
+     * @param slice the verified extended command slice
+     * @return a copy with the extended command slice present
+     * @throws NullPointerException when {@code slice} is null
+     */
+    public HostVerificationEvidence addingEditorCommandExtended(final Slice slice) {
+        return new HostVerificationEvidence(
+                projectWorkspace,
+                clipMask,
+                editorModel,
+                coreRuntime,
+                mainToolbar,
+                embeddedPanel,
+                topMenu,
+                boundingBoxOverlayButton,
+                workspaceControl,
+                statusBar,
+                autoBackup,
+                editorFileCommands,
+                controlAppearance,
+                externalAppIntegration,
+                editorCommandModeling,
+                editorCommandAnimation,
+                editorCommandExport,
+                Optional.of(Objects.requireNonNull(slice, "editorCommandExtended")));
     }
 
     /**

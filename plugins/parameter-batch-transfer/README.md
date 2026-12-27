@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.parameter-batch-transfer
-version: 0.68.9
+version: 0.68.10
 kind: feature
 status: preview
 delivery: store-candidate
@@ -20,7 +20,7 @@ Transfers parameter bindings from one selected ArtMesh or Deformer to multiple t
 
 | Detail | Value |
 |---|---|
-| Version | `0.68.9` |
+| Version | `0.68.10` |
 | Plugin ID | `dev.turboism.plugin.parameter-batch-transfer` |
 | Category | `modeling` |
 | Tags | parameter, batch-edit, transfer |
@@ -37,7 +37,7 @@ Transfers parameter bindings from one selected ArtMesh or Deformer to multiple t
 ## Requirements and compatibility
 
 - **SDK API range:** `[0.70.19,)`.
-- **Cubism:** Requires Cubism. Turboism currently admits exact reviewed Editor artifacts `5.0.00` through `5.3.04`; this plugin exposes each host-facing feature only when its declared services and capabilities are available.
+- **Cubism:** Requires Cubism. Turboism currently admits exact reviewed Editor artifacts listed in the compatibility block below; this plugin exposes each host-facing feature only when its declared services and capabilities are available.
 - **Interface mode:** `swing`.
 - **Plugin dependencies:** None declared.
 
@@ -109,6 +109,10 @@ Plugin lifecycle and failure records can appear in Turboism's session log and Cu
 | A transfer is skipped | Check destination validity, selection state, and the status notification for the rejected row. |
 
 ## Changelog
+
+### 0.68.10
+
+- Repair localized READMEs and align Cubism compatibility documentation with the generated compatibility matrix.
 
 ### 0.68.9
 
