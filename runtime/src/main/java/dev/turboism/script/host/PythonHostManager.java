@@ -136,6 +136,7 @@ public final class PythonHostManager implements AutoCloseable {
     private static final long CANCEL_GRACE_MS = 1500L;
     private static final long STDERR_JOIN_TIMEOUT_MS = 100L;
     private static final Duration PLUGIN_LIFECYCLE_TIMEOUT = Duration.ofSeconds(30);
+    static final String CALLBACK_PHASE_ENABLE = "enable";
 
     private final PythonHostConfiguration configuration;
     private final SdkDispatchTable dispatcher;
@@ -548,6 +549,7 @@ public final class PythonHostManager implements AutoCloseable {
                 vendorDir,
                 requiresPython,
                 descriptor);
+        session.markStandaloneManaged(pluginContext);
         try {
             registerStandaloneEventSubscribers(session, pluginContext);
             runPluginInit(session);
@@ -706,9 +708,8 @@ public final class PythonHostManager implements AutoCloseable {
         frame.put("t", "PL_RUN_INIT");
         frame.put("pluginKey", session.pluginKey);
         final Map<?, ?> initResponse = sendLifecycleCall(session.worker, frame);
-        final Map<String, Integer> updatedHooks = parseDeclaredHooks(initResponse);
-        if (!updatedHooks.isEmpty()) {
-            session.declaredHookCallbacks = updatedHooks;
+        if (initResponse != null && initResponse.containsKey("hooks")) {
+            session.declaredHookCallbacks = parseDeclaredHooks(initResponse);
         }
         session.initialized = true;
     }
@@ -983,11 +984,18 @@ public final class PythonHostManager implements AutoCloseable {
         frame.put("pluginKey", session.pluginKey);
         boolean enabled = false;
         try {
+            if (session.isStandaloneManaged() && !session.hasStandaloneEventRegistrations()) {
+                registerStandaloneEventSubscribers(session, session.standalonePluginContext());
+            }
             sendLifecycleCall(session.worker, frame);
             enabled = true;
         } finally {
             if (!enabled) {
+                if (session.isStandaloneManaged()) {
+                    session.closeStandaloneEventRegistrations();
+                }
                 session.gatewaySession().closeEnablePhaseRegistrations();
+                session.worker.sendReleasePhaseCallbacks(session.ownerId, CALLBACK_PHASE_ENABLE);
             }
         }
     }
@@ -997,8 +1005,9 @@ public final class PythonHostManager implements AutoCloseable {
      * session teardown cleanly if the plugin's worker process has already terminated.
      *
      * <p>Every programmatic {@code Registration} the plugin created while enabled is released after
-     * {@code PL_DISABLE} runs, so a disabled plugin stops receiving events and stops holding host
-     * registrations before it can be enabled again.</p>
+     * {@code PL_DISABLE} runs, followed by a phase-scoped {@code CB_RELEASE} notification so the
+     * Python worker releases {@code enable}-phase callbacks only after Java stops dispatching host
+     * events to them.</p>
      *
      * @param session active plugin session
      * @throws Exception if Python {@code disable()} throws while the worker is alive
@@ -1019,6 +1028,7 @@ public final class PythonHostManager implements AutoCloseable {
             sendLifecycleCall(session.worker, frame);
         } finally {
             session.gatewaySession().closeEnablePhaseRegistrations();
+            session.worker.sendReleasePhaseCallbacks(session.ownerId, CALLBACK_PHASE_ENABLE);
         }
     }
 
@@ -1192,6 +1202,8 @@ public final class PythonHostManager implements AutoCloseable {
         private final PythonSdkGatewaySession gatewaySession;
         private final AtomicBoolean localCleanedUp = new AtomicBoolean(false);
         private final List<Registration> standaloneEventRegistrations = new ArrayList<>();
+        private volatile boolean standaloneManaged;
+        private volatile PluginContext standalonePluginContext;
         private volatile boolean initialized;
         private volatile Map<String, Integer> declaredHookCallbacks = Map.of();
         private volatile Set<String> subscribedEventTypes = Set.of();
@@ -1284,6 +1296,25 @@ public final class PythonHostManager implements AutoCloseable {
          */
         public List<DiscoveredEventSubscriber> eventSubscribers() {
             return eventSubscribers;
+        }
+
+        private void markStandaloneManaged(final PluginContext pluginContext) {
+            this.standalonePluginContext = pluginContext;
+            this.standaloneManaged = true;
+        }
+
+        private boolean isStandaloneManaged() {
+            return standaloneManaged && standalonePluginContext != null;
+        }
+
+        private PluginContext standalonePluginContext() {
+            return standalonePluginContext;
+        }
+
+        private boolean hasStandaloneEventRegistrations() {
+            synchronized (standaloneEventRegistrations) {
+                return !standaloneEventRegistrations.isEmpty();
+            }
         }
 
         private void setStandaloneEventRegistrations(final List<Registration> registrations) {
@@ -2317,17 +2348,24 @@ public final class PythonHostManager implements AutoCloseable {
             processPiggybackedReleases(session.ownerId(), frame.get("rel"));
             final long shmSeqBefore = worker.sharedMemory.writeSequence();
             final Object wireResult;
+            List<Integer> releasedCallbackIds = List.of();
             if ("INV".equals(type)) {
                 final int methodId = ((Number) frame.get("m")).intValue();
                 final Object receiver = frame.get("h");
                 final List<?> args = frame.get("a") instanceof List<?> l ? l : List.of();
-                wireResult = session.handleInvoke(methodId, receiver, args);
+                final PythonSdkGatewaySession.InvokeResponse invokeResponse =
+                        session.handleInvokeWithMetadata(methodId, receiver, args);
+                wireResult = invokeResponse.wireValue();
+                releasedCallbackIds = invokeResponse.releasedCallbackIds();
             } else if ("OVL".equals(type)) {
                 final String owner = String.valueOf(frame.get("o"));
                 final String member = String.valueOf(frame.get("n"));
                 final Object receiver = frame.get("h");
                 final List<?> args = frame.get("a") instanceof List<?> l ? l : List.of();
-                wireResult = session.handleOverload(owner, member, receiver, args);
+                final PythonSdkGatewaySession.InvokeResponse invokeResponse =
+                        session.handleOverloadWithMetadata(owner, member, receiver, args);
+                wireResult = invokeResponse.wireValue();
+                releasedCallbackIds = invokeResponse.releasedCallbackIds();
             } else if ("FUT_CANCEL".equals(type)) {
                 final long futureHandleId = ((Number) frame.get("h")).longValue();
                 wireResult = session.handleFutureCancel(futureHandleId);
@@ -2348,11 +2386,14 @@ public final class PythonHostManager implements AutoCloseable {
             if (worker.sharedMemory.writeSequence() != shmSeqBefore) {
                 worker.lastShmWriteReqId.accumulateAndGet(reqId, Math::max);
             }
-            final Map<String, Object> response = new LinkedHashMap<>(4);
+            final Map<String, Object> response = new LinkedHashMap<>(6);
             response.put("t", "RES");
             response.put("id", reqId);
             response.put("ok", Boolean.TRUE);
             response.put("v", wireResult);
+            if (!releasedCallbackIds.isEmpty()) {
+                response.put("relCbs", releasedCallbackIds);
+            }
             worker.sendFrame(response);
         } catch (CubismPermissionException denied) {
             sendRpcError(worker, reqId, "SCRIPT_PERMISSION_DENIED", safeMessage(denied), denied, session);
@@ -2995,6 +3036,11 @@ public final class PythonHostManager implements AutoCloseable {
             public void sendReleaseCallbacks(final List<Integer> callbackIds) {
                 worker.sendReleaseCallbacks(ownerId, callbackIds);
             }
+
+            @Override
+            public void sendReleaseCallbacksAsync(final List<Integer> callbackIds) {
+                worker.sendReleaseCallbacksAsync(ownerId, callbackIds);
+            }
         };
     }
 
@@ -3189,35 +3235,115 @@ public final class PythonHostManager implements AutoCloseable {
             }
         }
 
+        private java.util.concurrent.Future<?> submitToWriterLane(
+                final Runnable task, final String droppedDiagnostic, final boolean waitOnSaturation) {
+            try {
+                return writerLane.submit(task);
+            } catch (RejectedExecutionException saturated) {
+                if (waitOnSaturation
+                        && writerLane instanceof ThreadPoolExecutor tpe
+                        && !tpe.isShutdown()
+                        && !closed.get()
+                        && !closing.get()
+                        && isAlive()) {
+                    final java.util.concurrent.FutureTask<Void> queued =
+                            new java.util.concurrent.FutureTask<>(task, null);
+                    try {
+                        if (tpe.getQueue().offer(queued, PLUGIN_LIFECYCLE_TIMEOUT.toMillis(), TimeUnit.MILLISECONDS)) {
+                            if (tpe.isShutdown() && tpe.getQueue().remove(queued)) {
+                                if (!closed.get() && !closing.get()) {
+                                    diagnostics.accept(droppedDiagnostic);
+                                }
+                                return null;
+                            }
+                            return queued;
+                        }
+                    } catch (InterruptedException interrupted) {
+                        Thread.currentThread().interrupt();
+                    }
+                }
+                if (!closed.get() && !closing.get()) {
+                    diagnostics.accept(droppedDiagnostic);
+                }
+                return null;
+            }
+        }
+
+        private void awaitWriterLaneFlush(final java.util.concurrent.Future<?> pending, final String waitFailedPrefix) {
+            if (pending == null) {
+                return;
+            }
+            try {
+                pending.get(PLUGIN_LIFECYCLE_TIMEOUT.toMillis(), TimeUnit.MILLISECONDS);
+            } catch (InterruptedException interrupted) {
+                Thread.currentThread().interrupt();
+            } catch (ExecutionException | TimeoutException waitFailure) {
+                if (!closed.get() && !closing.get()) {
+                    diagnostics.accept(waitFailedPrefix + safeMessage(waitFailure));
+                }
+            }
+        }
+
+        void sendReleaseCallbacksAsync(final String ownerId, final List<Integer> callbackIds) {
+            if (!isAlive() || callbackIds == null || callbackIds.isEmpty()) {
+                return;
+            }
+            final List<Integer> ids = List.copyOf(callbackIds);
+            submitToWriterLane(
+                    () -> writeCallbackReleaseFrame(ownerId, ids),
+                    "PYTHON_CB_RELEASE_DROPPED: writer queue saturated",
+                    false);
+        }
+
         void sendReleaseCallbacks(final String ownerId, final List<Integer> callbackIds) {
             if (!isAlive() || callbackIds == null || callbackIds.isEmpty()) {
                 return;
             }
             final List<Integer> ids = List.copyOf(callbackIds);
-            final Runnable sendTask = () -> {
-                final Map<String, Object> frame = new LinkedHashMap<>(4);
-                frame.put("t", "CB_RELEASE");
-                frame.put("owner", ownerId);
-                frame.put("cbs", ids);
-                try {
-                    sendFrame(frame);
-                } catch (IOException sendFailure) {
-                    if (!closed.get() && !closing.get()) {
-                        diagnostics.accept("PYTHON_CB_RELEASE_SEND_FAILED: " + safeMessage(sendFailure));
-                    }
-                }
-            };
+            final java.util.concurrent.Future<?> pending = submitToWriterLane(
+                    () -> writeCallbackReleaseFrame(ownerId, ids),
+                    "PYTHON_CB_RELEASE_DROPPED: writer queue saturated",
+                    false);
             if (!javax.swing.SwingUtilities.isEventDispatchThread()) {
-                sendTask.run();
+                awaitWriterLaneFlush(pending, "PYTHON_CB_RELEASE_WAIT_FAILED: ");
+            }
+        }
+
+        private void writeCallbackReleaseFrame(final String ownerId, final List<Integer> ids) {
+            final Map<String, Object> frame = new LinkedHashMap<>(4);
+            frame.put("t", "CB_RELEASE");
+            frame.put("owner", ownerId);
+            frame.put("cbs", ids);
+            try {
+                sendFrame(frame);
+            } catch (IOException sendFailure) {
+                if (!closed.get() && !closing.get()) {
+                    diagnostics.accept("PYTHON_CB_RELEASE_SEND_FAILED: " + safeMessage(sendFailure));
+                }
+            }
+        }
+
+        void sendReleasePhaseCallbacks(final String ownerId, final String phase) {
+            if (!isAlive() || ownerId == null || ownerId.isEmpty() || phase == null || phase.isEmpty()) {
                 return;
             }
-            try {
-                writerLane.execute(sendTask);
-            } catch (RejectedExecutionException saturated) {
-                if (!closed.get() && !closing.get()) {
-                    diagnostics.accept("PYTHON_CB_RELEASE_DROPPED: writer queue saturated");
-                }
-            }
+            final java.util.concurrent.Future<?> pending = submitToWriterLane(
+                    () -> {
+                        final Map<String, Object> frame = new LinkedHashMap<>(4);
+                        frame.put("t", "CB_RELEASE");
+                        frame.put("owner", ownerId);
+                        frame.put("phase", phase);
+                        try {
+                            sendFrame(frame);
+                        } catch (IOException sendFailure) {
+                            if (!closed.get() && !closing.get()) {
+                                diagnostics.accept("PYTHON_CB_RELEASE_PHASE_SEND_FAILED: " + safeMessage(sendFailure));
+                            }
+                        }
+                    },
+                    "PYTHON_CB_RELEASE_PHASE_DROPPED: writer queue saturated",
+                    true);
+            awaitWriterLaneFlush(pending, "PYTHON_CB_RELEASE_PHASE_WAIT_FAILED: ");
         }
 
         void sendFutureCompleted(
