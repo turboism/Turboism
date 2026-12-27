@@ -747,7 +747,10 @@ final class McpHttpServer implements AutoCloseable {
         final McpDraftStore drafts = new McpDraftStore();
         final List<Registration> eventRegistrations = List.of(
                 checked.eventBus().subscribe(HistoryLifecycleEvent.class, drafts::onHistoryLifecycle),
-                checked.eventBus().subscribe(ProjectDocumentLifecycleEvent.class, drafts::onProjectDocumentLifecycle));
+                checked.eventBus().subscribe(ProjectDocumentLifecycleEvent.class, drafts::onProjectDocumentLifecycle),
+                checked.eventBus()
+                        .subscribe(
+                                ProjectDocumentLifecycleEvent.After.class, spatialSummary::onProjectDocumentLifecycle));
         final AuthoringTransactionService authoringTransactions = optionalAuthoringTransactions(checked.cubism());
         final McpToolCatalog tools = McpTransactionDomain.attach(
                 McpToolCatalog.combine(

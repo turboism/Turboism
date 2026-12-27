@@ -3,8 +3,6 @@ package dev.turboism.sdk.cubism.model;
 import dev.turboism.sdk.CubismEditor;
 import dev.turboism.sdk.cubism.id.DeformerId;
 import dev.turboism.sdk.cubism.id.ParameterId;
-import java.util.HashMap;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
@@ -42,33 +40,28 @@ public record RotationAuthoringSnapshot(
      */
     public RotationAuthoringSnapshot {
         Objects.requireNonNull(deformerId, "deformerId");
-        sourceGuid = identity(sourceGuid);
-        finite(baseAngle);
+        sourceGuid =
+                AuthoringSnapshotValidation.requireIdentity(sourceGuid, AuthoringSnapshotValidation.Messages.ROTATION);
+        AuthoringSnapshotValidation.requireFinite(baseAngle, AuthoringSnapshotValidation.Messages.ROTATION);
         axes = List.copyOf(axes);
         cells = List.copyOf(cells);
         forms = List.copyOf(forms);
-        if (forms.size() > MAX_FORMS)
+        if (forms.size() > MAX_FORMS) {
             throw new IllegalArgumentException("Rotation stored control sample budget exceeded");
-        var dimensions = new HashMap<String, Axis>();
-        for (var axis : axes)
-            if (dimensions.putIfAbsent(axis.parameterGuid(), axis) != null)
-                throw new IllegalArgumentException("duplicate Rotation axis GUID");
-        var guids = new HashSet<String>();
-        for (var form : forms) {
-            if (!guids.add(form.formGuid())) throw new IllegalArgumentException("duplicate Rotation form");
         }
-        for (var cell : cells) {
-            if (!guids.contains(cell.formGuid())) throw new IllegalArgumentException("missing Rotation form");
-            var seen = new HashSet<String>();
-            for (var coordinate : cell.coordinates()) {
-                var axis = dimensions.get(coordinate.parameterGuid());
-                if (axis == null
-                        || !seen.add(coordinate.parameterGuid())
-                        || !axis.keys().contains(coordinate.value()))
-                    throw new IllegalArgumentException("invalid Rotation cell coordinate");
-            }
-            if (seen.size() != axes.size()) throw new IllegalArgumentException("incomplete Rotation cell");
-        }
+        AuthoringSnapshotValidation.validateGrid(
+                axes,
+                Axis::parameterGuid,
+                Axis::keys,
+                forms,
+                Form::formGuid,
+                null,
+                cells,
+                Cell::formGuid,
+                Cell::coordinates,
+                Coordinate::parameterGuid,
+                Coordinate::value,
+                AuthoringSnapshotValidation.Messages.ROTATION);
     }
     /**
      * A declared ordinary parameter dimension; GUIDs distinguish duplicate parameter IDs.
@@ -98,15 +91,14 @@ public record RotationAuthoringSnapshot(
          * @param keys the keys
          */
         public Axis {
-            parameterGuid = identity(parameterGuid);
-            Objects.requireNonNull(parameterId, "parameterId");
-            finite(minimum);
-            finite(defaultValue);
-            finite(maximum);
-            if (minimum > defaultValue || defaultValue > maximum)
-                throw new IllegalArgumentException("invalid Rotation axis range");
-            keys = List.copyOf(keys);
-            keys.forEach(RotationAuthoringSnapshot::finite);
+            keys = AuthoringSnapshotValidation.validateAxis(
+                    parameterGuid,
+                    parameterId,
+                    minimum,
+                    defaultValue,
+                    maximum,
+                    keys,
+                    AuthoringSnapshotValidation.Messages.ROTATION);
         }
     }
     /**
@@ -123,8 +115,9 @@ public record RotationAuthoringSnapshot(
          * @param value the value
          */
         public Coordinate {
-            parameterGuid = identity(parameterGuid);
-            finite(value);
+            parameterGuid = AuthoringSnapshotValidation.requireIdentity(
+                    parameterGuid, AuthoringSnapshotValidation.Messages.ROTATION);
+            AuthoringSnapshotValidation.requireFinite(value, AuthoringSnapshotValidation.Messages.ROTATION);
         }
     }
     /**
@@ -141,7 +134,8 @@ public record RotationAuthoringSnapshot(
          * @param coordinates the coordinates
          */
         public Cell {
-            formGuid = identity(formGuid);
+            formGuid = AuthoringSnapshotValidation.requireIdentity(
+                    formGuid, AuthoringSnapshotValidation.Messages.ROTATION);
             coordinates = List.copyOf(coordinates);
         }
     }
@@ -192,21 +186,14 @@ public record RotationAuthoringSnapshot(
          * @param screenColor the stored screen color, if observed
          */
         public Form {
-            formGuid = identity(formGuid);
+            formGuid = AuthoringSnapshotValidation.requireIdentity(
+                    formGuid, AuthoringSnapshotValidation.Messages.ROTATION);
             Objects.requireNonNull(value, "value");
-            Objects.requireNonNull(opacity, "opacity").ifPresent(RotationAuthoringSnapshot::finite);
+            Objects.requireNonNull(opacity, "opacity")
+                    .ifPresent(v -> AuthoringSnapshotValidation.requireFinite(
+                            v, AuthoringSnapshotValidation.Messages.ROTATION));
             Objects.requireNonNull(multiplyColor, "multiplyColor");
             Objects.requireNonNull(screenColor, "screenColor");
         }
-    }
-
-    private static String identity(String value) {
-        if (Objects.requireNonNull(value, "identity").isBlank())
-            throw new IllegalArgumentException("blank Rotation identity");
-        return value;
-    }
-
-    private static void finite(float value) {
-        if (!Float.isFinite(value)) throw new IllegalArgumentException("nonfinite Rotation value");
     }
 }
