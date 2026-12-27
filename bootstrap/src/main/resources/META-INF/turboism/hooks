@@ -180,3 +180,5 @@ dev.turboism.bootstrap.contributor.SlidableIntDragHookContributor
 dev.turboism.bootstrap.ModelingGuideHookContributor
 # Signals early theme bootstrap as soon as Cubism's dark or light theme setup()Z succeeds.
 dev.turboism.bootstrap.HostDefaultsReadyHookContributor
+# Preserves Turboism's external-application WebSocket callback chain across host SET_CALLBACK overwrites (5.1.00+).
+dev.turboism.bootstrap.ExternalAppCallbackHookContributor

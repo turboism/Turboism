@@ -274,6 +274,26 @@
         "kind": "literal"
       }
     },
+    "external-app-callback.json": {
+      "callbackField": {
+        "owner": "@value:serverOwner",
+        "memberKind": "field"
+      },
+      "callbackFieldDescriptor": {
+        "kind": "non_host_descriptor"
+      },
+      "serverOwner": {
+        "kind": "class"
+      },
+      "setCallbackDescriptor": {
+        "kind": "non_host_descriptor"
+      },
+      "setCallbackMethod": {
+        "owner": "@value:serverOwner",
+        "memberKind": "method",
+        "descriptor": "@value:setCallbackDescriptor"
+      }
+    },
     "file-chooser-history.json": {
       "dialogClass": {
         "kind": "class"

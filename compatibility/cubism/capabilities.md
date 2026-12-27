@@ -86,6 +86,14 @@ Only surfaces whose `@CubismEditor` resolves to a strict subset of the reviewed 
 | `dev.turboism.sdk.cubism.command.EditorDisplayMultiPasteShapeDialogRequest#EditorDisplayMultiPasteShapeDialogRequest()` | method | 5.2.00–5.3.05 |
 | `dev.turboism.sdk.cubism.command.EditorParamControllerDisplaySettingsRequest#EditorParamControllerDisplaySettingsRequest()` | method | 5.2.00–5.3.05 |
 | `dev.turboism.sdk.cubism.command.EditorParameterGroupSettingRequest#EditorParameterGroupSettingRequest()` | method | 5.1.02–5.3.05 |
+| `dev.turboism.sdk.cubism.event.ExternalAppLinkLifecycleEvent` | type | 5.1.00–5.3.05 |
+| `dev.turboism.sdk.cubism.event.ExternalAppLinkLifecycleEvent#After()` | method | 5.1.00–5.3.05 |
+| `dev.turboism.sdk.cubism.event.ExternalAppLinkLifecycleEvent#Before()` | method | 5.1.00–5.3.05 |
+| `dev.turboism.sdk.cubism.event.ExternalAppLinkLifecycleEvent#Descriptor()` | method | 5.1.00–5.3.05 |
+| `dev.turboism.sdk.cubism.event.ExternalAppLinkLifecycleEvent#On()` | method | 5.1.00–5.3.05 |
+| `dev.turboism.sdk.cubism.event.ExternalAppLinkLifecycleEvent.BeforeVeto` | type | 5.1.00–5.3.05 |
+| `dev.turboism.sdk.cubism.event.ExternalAppLinkLifecycleEvent.BeforeVeto.Callback` | type | 5.1.00–5.3.05 |
+| `dev.turboism.sdk.cubism.event.ExternalAppLinkLifecycleEvent.Operation` | type | 5.1.00–5.3.05 |
 | `dev.turboism.sdk.cubism.event.ExternalAppLinkStateChangedEvent#ExternalAppLinkStateChangedEvent()` | method | 5.1.00–5.3.05 |
 | `dev.turboism.sdk.cubism.externalapp.ExternalAppAuthState#ExternalAppAuthState()` | method | 5.1.00–5.3.05 |
 | `dev.turboism.sdk.cubism.externalapp.ExternalAppAuthorizedClient#ExternalAppAuthorizedClient()` | method | 5.1.00–5.3.05 |
@@ -410,6 +418,7 @@ Selector contracts and target-class tables that narrow verified capabilities to 
 | target-classes/`export-clone-bypass.json` | `TargetClassTable` | 5.0.00–5.3.05 |
 | target-classes/`export-host-profile.json` | `TargetClassTable` | 5.0.00–5.3.05 |
 | target-classes/`export-settings.json` | `TargetClassTable` | 5.0.00–5.3.05 |
+| target-classes/`external-app-callback.json` | `TargetClassTable` | 5.0.00–5.3.05 |
 | target-classes/`file-chooser-history.json` | `TargetClassTable` | 5.0.00–5.3.05 |
 | target-classes/`float-array-parse.json` | `TargetClassTable` | 5.0.00–5.3.05 |
 | target-classes/`gl-error-elision.json` | `TargetClassTable` | 5.0.00–5.3.05 |
@@ -472,6 +481,7 @@ Selector contracts and target-class tables that narrow verified capabilities to 
 | `plugins/mcp/src/main/java/dev/turboism/plugin/mcp/McpDrawableDomain.java` | `SUPPORTED_VERSIONS` | 5.0.00–5.3.05 |
 | `plugins/mcp/src/main/java/dev/turboism/plugin/mcp/McpHistoryCommandDomain.java` | `HISTORY_SUPPORTED_VERSIONS` | 5.0.00–5.3.05 |
 | `plugins/mcp/src/main/java/dev/turboism/plugin/mcp/McpPsdRoundTripDomain.java` | `SUPPORTED_VERSIONS` | 5.0.00–5.3.05 |
+| `runtime/src/main/java/dev/turboism/adapter/cubism/externalapp/ExternalAppCallbackHookTarget.java` | `SUPPORTED_VERSIONS` | 5.1.00–5.3.05 |
 | `runtime/src/main/java/dev/turboism/adapter/cubism/optimization/atlas/interactive/AtlasInteractiveRenderTarget.java` | `SUPPORTED_VERSIONS` | 5.0.00–5.3.05 |
 | `runtime/src/main/java/dev/turboism/adapter/cubism/optimization/extinterpsibling/ExtendedInterpolationSiblingTarget.java` | `SUPPORTED_VERSIONS` | 5.0.00–5.3.05 |
 | `runtime/src/main/java/dev/turboism/adapter/cubism/optimization/hittest/MeshHitTestTarget.java` | `SUPPORTED_VERSIONS` | 5.0.00–5.3.05 |

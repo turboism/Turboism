@@ -61,6 +61,7 @@ turboism.file.write
 turboism.performance.stats.read
 turboism.host.unsafe
 turboism.network.fetch
+turboism.cubism.external-app-link.intercept
 turboism.process.run
 turboism.mcp.connection.read
 turboism.mcp.connection.publish

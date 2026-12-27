@@ -176,7 +176,8 @@ final class HostConnectionBinding {
         final var service = new dev.turboism.adapter.cubism.externalapp.RuntimeExternalAppLinkService(
                 externalResolver,
                 candidate.topMenuResolver().orElse(null),
-                coordinators::publishExternalAppLinkStateChanged);
+                coordinators::publishExternalAppLinkStateChanged,
+                coordinators::currentEventBroker);
         try {
             service.installCallbackBridge();
         } catch (RuntimeException callbackFailure) {

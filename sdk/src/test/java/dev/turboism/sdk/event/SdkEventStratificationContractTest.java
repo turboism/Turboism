@@ -51,6 +51,7 @@ class SdkEventStratificationContractTest {
             "dev.turboism.sdk.cubism.event.EditorClipboardLifecycleEvent",
             "dev.turboism.sdk.cubism.event.EditorExitEvent",
             "dev.turboism.sdk.cubism.event.EditorStartupEvent",
+            "dev.turboism.sdk.cubism.event.ExternalAppLinkLifecycleEvent",
             "dev.turboism.sdk.cubism.event.HistoryLifecycleEvent",
             "dev.turboism.sdk.cubism.event.ModelUpdateEvent",
             "dev.turboism.sdk.cubism.event.ParameterValueEvent",

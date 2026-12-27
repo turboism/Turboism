@@ -17,6 +17,7 @@ import dev.turboism.sdk.cubism.event.DrawableOpacityEvent;
 import dev.turboism.sdk.cubism.event.DrawableVisibilityEvent;
 import dev.turboism.sdk.cubism.event.EditorClipboardLifecycleEvent;
 import dev.turboism.sdk.cubism.event.EditorExitEvent;
+import dev.turboism.sdk.cubism.event.ExternalAppLinkLifecycleEvent;
 import dev.turboism.sdk.cubism.event.HistoryLifecycleEvent;
 import dev.turboism.sdk.cubism.event.ModelUpdateEvent;
 import dev.turboism.sdk.cubism.event.ParameterValueEvent;
@@ -102,6 +103,7 @@ final class SynchronousEventContractConsistencyTest {
         expectedAllSyncEvents.add(HistoryLifecycleEvent.BeforeVeto.class);
         expectedAllSyncEvents.add(EditorClipboardLifecycleEvent.BeforeVeto.class);
         expectedAllSyncEvents.add(TextureAtlasLifecycleEvent.BeforeVeto.class);
+        expectedAllSyncEvents.add(ExternalAppLinkLifecycleEvent.BeforeVeto.class);
         assertEquals(expectedAllSyncEvents, discoveredSyncEvents);
 
         assertTrue(RuntimeEventContractCatalog.isSynchronousEventType(CancellableEvent.class));

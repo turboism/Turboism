@@ -296,12 +296,15 @@ final class HostSessionCoordinators {
         return dynamicExternalAppLink;
     }
 
+    RuntimeEventBroker currentEventBroker() {
+        synchronized (eventBrokerLock) {
+            return attachedEventBroker;
+        }
+    }
+
     void publishExternalAppLinkStateChanged(
             final dev.turboism.sdk.cubism.event.ExternalAppLinkStateChangedEvent event) {
-        final RuntimeEventBroker broker;
-        synchronized (eventBrokerLock) {
-            broker = attachedEventBroker;
-        }
+        final RuntimeEventBroker broker = currentEventBroker();
         if (broker != null && event != null) {
             broker.publishRuntime(event);
         }

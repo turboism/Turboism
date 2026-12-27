@@ -18,6 +18,8 @@ import dev.turboism.sdk.cubism.event.DrawableVisibilityEvent;
 import dev.turboism.sdk.cubism.event.EditorClipboardLifecycleEvent;
 import dev.turboism.sdk.cubism.event.EditorExitEvent;
 import dev.turboism.sdk.cubism.event.EditorStartupEvent;
+import dev.turboism.sdk.cubism.event.ExternalAppLinkLifecycleEvent;
+import dev.turboism.sdk.cubism.event.ExternalAppLinkStateChangedEvent;
 import dev.turboism.sdk.cubism.event.HistoryLifecycleEvent;
 import dev.turboism.sdk.cubism.event.ModelUpdateEvent;
 import dev.turboism.sdk.cubism.event.ParameterValueEvent;
@@ -179,6 +181,9 @@ public final class EventSubscriptionPermissionCatalog {
         if (subscriptionType == TextureAtlasLifecycleEvent.BeforeVeto.class) {
             return Set.of(PermissionIds.TURBOISM_CUBISM_TEXTURE_ATLAS_INTERCEPT);
         }
+        if (subscriptionType == ExternalAppLinkLifecycleEvent.BeforeVeto.class) {
+            return Set.of(PermissionIds.TURBOISM_CUBISM_EXTERNAL_APP_LINK_INTERCEPT);
+        }
         final Set<String> permissions = new LinkedHashSet<>();
         if (subscriptionType.isAssignableFrom(ParameterValueEvent.Before.class)
                 || subscriptionType.isAssignableFrom(PartOpacityEvent.Before.class)
@@ -205,6 +210,10 @@ public final class EventSubscriptionPermissionCatalog {
         }
         if (covers(subscriptionType, ExportLifecycleEvent.class)) {
             permissions.add(PermissionIds.TURBOISM_CUBISM_EXPORT_OBSERVE);
+        }
+        if (covers(subscriptionType, ExternalAppLinkStateChangedEvent.class)
+                || covers(subscriptionType, ExternalAppLinkLifecycleEvent.class)) {
+            permissions.add(PermissionIds.TURBOISM_NETWORK);
         }
         if (covers(subscriptionType, PluginConfigChangedEvent.On.class)
                 || covers(subscriptionType, PluginConfigChangedEvent.After.class)) {

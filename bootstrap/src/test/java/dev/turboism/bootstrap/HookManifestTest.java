@@ -156,7 +156,8 @@ final class HookManifestTest {
                         DeformerColorHookContributor.class,
                         SlidableIntDragHookContributor.class,
                         ModelingGuideHookContributor.class,
-                        HostDefaultsReadyHookContributor.class),
+                        HostDefaultsReadyHookContributor.class,
+                        ExternalAppCallbackHookContributor.class),
                 contributors.stream().map(HookContributor::getClass).toList());
     }
 

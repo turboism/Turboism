@@ -2,6 +2,7 @@ package dev.turboism.core.event;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.turboism.core.runtime.RuntimeScheduler;
@@ -18,22 +19,29 @@ import dev.turboism.sdk.cubism.event.CubismOperationLifecycleEvent;
 import dev.turboism.sdk.cubism.event.CubismOperationOrigin;
 import dev.turboism.sdk.cubism.event.EditorClipboardLifecycleEvent;
 import dev.turboism.sdk.cubism.event.EditorExitEvent;
+import dev.turboism.sdk.cubism.event.ExternalAppLinkLifecycleEvent;
+import dev.turboism.sdk.cubism.event.ExternalAppLinkStateChangedEvent;
 import dev.turboism.sdk.cubism.event.HistoryLifecycleEvent;
 import dev.turboism.sdk.cubism.event.ModelUpdateEvent;
 import dev.turboism.sdk.cubism.event.ProjectDocumentLifecycleEvent;
 import dev.turboism.sdk.cubism.event.ProjectFileLifecycleEvent;
 import dev.turboism.sdk.cubism.event.TextureAtlasLifecycleEvent;
 import dev.turboism.sdk.cubism.export.ExportLifecycleEvent;
+import dev.turboism.sdk.cubism.externalapp.ExternalAppLinkStatus;
+import dev.turboism.sdk.cubism.externalapp.ExternalAppOperationResult;
 import dev.turboism.sdk.cubism.mirror.MirrorConflictEvent;
 import dev.turboism.sdk.cubism.mirror.MirrorRelationHealthEvent;
 import dev.turboism.sdk.cubism.mirror.MirrorRelationHealthStatus;
 import dev.turboism.sdk.cubism.preview.PreviewFocusEvent;
 import dev.turboism.sdk.event.CancellableEvent;
+import dev.turboism.sdk.event.TurboismEvent;
 import dev.turboism.sdk.permission.CubismPermissionException;
 import dev.turboism.sdk.runtime.PluginLifecycleEvent;
 import dev.turboism.sdk.ui.surface.HostPanelSurfaceEvent;
 import dev.turboism.sdk.ui.table.HostTableEvent;
 import dev.turboism.testkit.RuntimeTestKit;
+import java.time.Instant;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
@@ -110,6 +118,9 @@ class EventFamilyPermissionContractTest {
         assertEquals(
                 Set.of(PermissionIds.TEXTURE_ATLAS_INTERCEPT),
                 requiredPermissions(TextureAtlasLifecycleEvent.BeforeVeto.class));
+        assertEquals(
+                Set.of(PermissionIds.EXTERNAL_APP_LINK_INTERCEPT),
+                requiredPermissions(ExternalAppLinkLifecycleEvent.BeforeVeto.class));
 
         // The observe permission alone never grants a hook-family veto.
         assertEquals(Set.of(PermissionIds.MODEL_OBSERVE), requiredPermissions(HistoryLifecycleEvent.class));
@@ -130,12 +141,15 @@ class EventFamilyPermissionContractTest {
         assertTrue(EditorExitEvent.class.isAssignableFrom(EditorExitEvent.BeforeVeto.class));
         assertTrue(BackupLifecycleEvent.class.isAssignableFrom(BackupLifecycleEvent.BeforeVeto.class));
         assertTrue(ExportLifecycleEvent.class.isAssignableFrom(ExportLifecycleEvent.BeforeVeto.class));
+        assertTrue(
+                ExternalAppLinkLifecycleEvent.class.isAssignableFrom(ExternalAppLinkLifecycleEvent.BeforeVeto.class));
         for (final Class<?> beforeVeto : List.of(
                 ProjectFileLifecycleEvent.BeforeVeto.class,
                 EditorExitEvent.BeforeVeto.class,
                 BackupLifecycleEvent.BeforeVeto.class,
                 ActionInvocationEvent.BeforeVeto.class,
-                ExportLifecycleEvent.BeforeVeto.class)) {
+                ExportLifecycleEvent.BeforeVeto.class,
+                ExternalAppLinkLifecycleEvent.BeforeVeto.class)) {
             assertTrue(
                     RuntimeEventContractCatalog.runtimeOwnedFamilies().stream()
                             .anyMatch(family -> family.isAssignableFrom(beforeVeto)),
@@ -330,6 +344,124 @@ class EventFamilyPermissionContractTest {
     }
 
     @Test
+    @SuppressWarnings("unchecked")
+    void everyRuntimeOwnedFamilyAndNestedEventHasExplicitRequiredPermissions() {
+        final List<Class<? extends dev.turboism.sdk.event.EventBus.TurboismEvent>> families =
+                RuntimeEventContractCatalog.runtimeOwnedFamilies();
+        assertFalse(families.isEmpty());
+        for (final Class<? extends dev.turboism.sdk.event.EventBus.TurboismEvent> family : families) {
+            assertFalse(
+                    EventSubscriptionPermissionCatalog.requiredPermissions(family)
+                            .isEmpty(),
+                    "Runtime-owned event family has no required permission binding: " + family.getName());
+            for (final Class<?> nested : family.getDeclaredClasses()) {
+                if (dev.turboism.sdk.event.EventBus.TurboismEvent.class.isAssignableFrom(nested)) {
+                    final Class<? extends dev.turboism.sdk.event.EventBus.TurboismEvent> nestedEvent =
+                            (Class<? extends dev.turboism.sdk.event.EventBus.TurboismEvent>) nested;
+                    assertFalse(
+                            EventSubscriptionPermissionCatalog.requiredPermissions(nestedEvent)
+                                    .isEmpty(),
+                            "Nested runtime-owned event subtype has no required permission binding: "
+                                    + nested.getName());
+                }
+            }
+        }
+    }
+
+    @Test
+    void externalAppLinkEventsRequireNetworkOrInterceptPermissionsAndBlockUnauthorizedSubscribersAndForgery() {
+        assertEquals(Set.of(PermissionIds.NETWORK), requiredPermissions(ExternalAppLinkStateChangedEvent.class));
+        assertEquals(Set.of(PermissionIds.NETWORK), requiredPermissions(ExternalAppLinkLifecycleEvent.class));
+        assertEquals(Set.of(PermissionIds.NETWORK), requiredPermissions(ExternalAppLinkLifecycleEvent.Before.class));
+        assertEquals(Set.of(PermissionIds.NETWORK), requiredPermissions(ExternalAppLinkLifecycleEvent.On.class));
+        assertEquals(Set.of(PermissionIds.NETWORK), requiredPermissions(ExternalAppLinkLifecycleEvent.After.class));
+        assertEquals(
+                Set.of(PermissionIds.EXTERNAL_APP_LINK_INTERCEPT),
+                requiredPermissions(ExternalAppLinkLifecycleEvent.BeforeVeto.class));
+
+        final RuntimeScheduler scheduler = RuntimeTestKit.scheduler();
+        try {
+            final RuntimeEventBroker broker = new RuntimeEventBroker(scheduler);
+
+            final RuntimeEventBroker.Owner noNetworkOwner = broker.admit("dev.example.no-network");
+            noNetworkOwner.activate();
+            final PluginEventBus noNetworkBus = new PluginEventBus(broker, noNetworkOwner.key(), (permissionId, op) -> {
+                if (dev.turboism.sdk.permission.PermissionIds.TURBOISM_EVENT_SUBSCRIBE.equals(permissionId)) {
+                    return;
+                }
+                throw new CubismPermissionException("missing " + permissionId);
+            });
+            assertThrows(
+                    CubismPermissionException.class,
+                    () -> noNetworkBus.subscribe(ExternalAppLinkStateChangedEvent.class, ignored -> {}));
+            assertThrows(
+                    CubismPermissionException.class,
+                    () -> noNetworkBus.subscribe(ExternalAppLinkLifecycleEvent.Before.class, ignored -> {}));
+            assertThrows(
+                    CubismPermissionException.class,
+                    () -> noNetworkBus.subscribe(ExternalAppLinkLifecycleEvent.BeforeVeto.class, ignored -> {}));
+
+            final List<TurboismEvent> noNetworkRootReceived = new ArrayList<>();
+            noNetworkBus.subscribe(TurboismEvent.class, noNetworkRootReceived::add);
+
+            final RuntimeEventBroker.Owner networkOnlyOwner = broker.admit("dev.example.network-only");
+            networkOnlyOwner.activate();
+            final PluginEventBus networkOnlyBus =
+                    new PluginEventBus(broker, networkOnlyOwner.key(), (permissionId, op) -> {
+                        if (dev.turboism.sdk.permission.PermissionIds.TURBOISM_EVENT_SUBSCRIBE.equals(permissionId)
+                                || PermissionIds.NETWORK.equals(permissionId)) {
+                            return;
+                        }
+                        throw new CubismPermissionException("missing " + permissionId);
+                    });
+            final List<TurboismEvent> networkOnlyReceived = new ArrayList<>();
+            networkOnlyBus.subscribe(ExternalAppLinkStateChangedEvent.class, networkOnlyReceived::add);
+            networkOnlyBus.subscribe(ExternalAppLinkLifecycleEvent.Before.class, networkOnlyReceived::add);
+            networkOnlyBus.subscribe(ExternalAppLinkLifecycleEvent.On.class, networkOnlyReceived::add);
+            networkOnlyBus.subscribe(ExternalAppLinkLifecycleEvent.After.class, networkOnlyReceived::add);
+            assertThrows(
+                    CubismPermissionException.class,
+                    () -> networkOnlyBus.subscribe(ExternalAppLinkLifecycleEvent.BeforeVeto.class, ignored -> {}));
+
+            final ExternalAppLinkStatus snapshot = ExternalAppLinkStatus.unavailable();
+            final ExternalAppLinkStateChangedEvent stateChanged =
+                    new ExternalAppLinkStateChangedEvent(snapshot, List.of(), Instant.EPOCH);
+            final ExternalAppLinkLifecycleEvent.Descriptor descriptor =
+                    ExternalAppLinkLifecycleEvent.Descriptor.simple(ExternalAppLinkLifecycleEvent.Operation.SAVE_AUTH);
+            final ExternalAppLinkLifecycleEvent.Before before =
+                    new ExternalAppLinkLifecycleEvent.Before(descriptor, snapshot);
+            final ExternalAppLinkLifecycleEvent.On on = new ExternalAppLinkLifecycleEvent.On(descriptor, snapshot);
+            final ExternalAppLinkLifecycleEvent.After after = new ExternalAppLinkLifecycleEvent.After(
+                    descriptor,
+                    snapshot,
+                    new ExternalAppOperationResult(ExternalAppOperationResult.Status.OK, "saved", snapshot));
+
+            broker.publishRuntimeSync(stateChanged);
+            broker.publishRuntimeSync(before);
+            broker.publishRuntimeSync(on);
+            broker.publishRuntimeSync(after);
+
+            assertTrue(
+                    noNetworkRootReceived.isEmpty(),
+                    "Root TurboismEvent subscriber without TURBOISM_NETWORK must not receive external-app events");
+            assertEquals(4, networkOnlyReceived.size(), "Authorized TURBOISM_NETWORK subscriber should receive events");
+
+            // Plugins cannot forge any ExternalAppLink event or lifecycle phase.
+            try (ExternalAppLinkLifecycleEvent.BeforeVeto.Callback cb =
+                    ExternalAppLinkLifecycleEvent.BeforeVeto.openCallback(descriptor, snapshot)) {
+                for (final TurboismEvent forged : List.of(stateChanged, cb.event(), before, on, after)) {
+                    assertFalse(
+                            RuntimeEventContractCatalogAllows.publish(networkOnlyOwner, forged),
+                            "Expected RuntimeEventContractCatalog to block plugin forgery of "
+                                    + forged.getClass().getName());
+                }
+            }
+        } finally {
+            scheduler.shutdown();
+        }
+    }
+
+    @Test
     void backupLifecycleAfterCarriesTheSettledCompletion() {
         final BackupCompletedEvent completion = new BackupCompletedEvent(1L, List.of(), List.of());
         final BackupLifecycleEvent.After after = new BackupLifecycleEvent.After(completion);
@@ -382,6 +514,9 @@ class EventFamilyPermissionContractTest {
                 dev.turboism.sdk.permission.PermissionIds.TURBOISM_CUBISM_EXPORT_OBSERVE;
         private static final String EXPORT_INTERCEPT =
                 dev.turboism.sdk.permission.PermissionIds.TURBOISM_CUBISM_EXPORT_INTERCEPT;
+        private static final String NETWORK = dev.turboism.sdk.permission.PermissionIds.TURBOISM_NETWORK;
+        private static final String EXTERNAL_APP_LINK_INTERCEPT =
+                dev.turboism.sdk.permission.PermissionIds.TURBOISM_CUBISM_EXTERNAL_APP_LINK_INTERCEPT;
     }
 
     /** Probes the runtime contract catalog without an escaping exception. */

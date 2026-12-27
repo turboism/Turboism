@@ -135,6 +135,9 @@ public final class PermissionIds {
     public static final String TURBOISM_HOST_UNSAFE = "turboism.host.unsafe";
     /** Constant for turboism network. */
     public static final String TURBOISM_NETWORK = "turboism.network.fetch";
+    /** Constant for turboism cubism external-app-link intercept. */
+    public static final String TURBOISM_CUBISM_EXTERNAL_APP_LINK_INTERCEPT =
+            "turboism.cubism.external-app-link.intercept";
     /** Constant for turboism process. */
     public static final String TURBOISM_PROCESS = "turboism.process.run";
     /** Constant for turboism MCP connection read. */
