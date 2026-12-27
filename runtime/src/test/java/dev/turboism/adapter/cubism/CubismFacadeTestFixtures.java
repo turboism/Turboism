@@ -1096,6 +1096,53 @@ final class CubismFacadeTestFixtures {
                 calls.add("bindModelImage:" + target.value());
                 return BINDING;
             }
+
+            @Override
+            public boolean supportsTextureInputModeControl() {
+                calls.add("supportsTextureInputModeControl");
+                return true;
+            }
+
+            @Override
+            public TextureInputMode textureInputMode() {
+                calls.add("textureInputMode");
+                return TextureInputMode.MODEL_IMAGE;
+            }
+
+            @Override
+            public void setTextureInputMode(final TextureInputMode mode) {
+                calls.add("setTextureInputMode:" + mode.name());
+            }
+
+            @Override
+            public boolean supportsPreviewReductionRatioControl() {
+                calls.add("supportsPreviewReductionRatioControl");
+                return true;
+            }
+
+            @Override
+            public int previewReductionRatio() {
+                calls.add("previewReductionRatio");
+                return 2;
+            }
+
+            @Override
+            public void setPreviewReductionRatio(final int ratio) {
+                calls.add("setPreviewReductionRatio:" + ratio);
+            }
+
+            @Override
+            public boolean supportsGenerateRawImagesFromTextureAtlas() {
+                calls.add("supportsGenerateRawImagesFromTextureAtlas");
+                return true;
+            }
+
+            @Override
+            public RawImagesFromAtlasResult generateRawImagesFromTextureAtlas(final List<ArtMeshId> targets) {
+                calls.add("generateRawImagesFromTextureAtlas:" + targets.size());
+                return new RawImagesFromAtlasResult(
+                        List.of(new dev.turboism.sdk.cubism.id.RawImageId("raw-1")), "Restored", targets);
+            }
         };
     }
 

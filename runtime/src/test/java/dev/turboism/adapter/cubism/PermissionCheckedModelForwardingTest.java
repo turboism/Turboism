@@ -1182,6 +1182,87 @@ class PermissionCheckedModelForwardingTest {
         assertTrue(calls.isEmpty());
     }
 
+    @Test
+    void textureModeRatioAndAtlasRestoreForwardingEnforcePermissionsAndScope() {
+        final List<String> calls = new ArrayList<>();
+        final boolean[] read = {true}, write = {true}, active = {true};
+        final var delegate = new RecordingModel(calls).withTextures(recordingTextures(calls));
+        final var textures = facade(delegate, List.of(readPermission(read), writePermission(write)), () -> active[0])
+                .model()
+                .active()
+                .textures();
+        calls.clear();
+
+        assertTrue(textures.supportsTextureInputModeControl());
+        assertEquals(
+                dev.turboism.sdk.cubism.model.ModelTextures.TextureInputMode.MODEL_IMAGE, textures.textureInputMode());
+        assertTrue(textures.supportsPreviewReductionRatioControl());
+        assertEquals(2, textures.previewReductionRatio());
+        assertTrue(textures.supportsGenerateRawImagesFromTextureAtlas());
+        textures.setTextureInputMode(dev.turboism.sdk.cubism.model.ModelTextures.TextureInputMode.TEXTURE_ATLAS);
+        textures.setPreviewReductionRatio(4);
+        final var restored = textures.generateRawImagesFromTextureAtlas(List.of(MESH_ID));
+        assertEquals("Restored", restored.modelImageGroupName());
+        assertEquals(List.of(MESH_ID), restored.affectedArtMeshIds());
+        assertEquals(
+                List.of(
+                        "supportsTextureInputModeControl",
+                        "textureInputMode",
+                        "supportsPreviewReductionRatioControl",
+                        "previewReductionRatio",
+                        "supportsGenerateRawImagesFromTextureAtlas",
+                        "setTextureInputMode:TEXTURE_ATLAS",
+                        "setPreviewReductionRatio:4",
+                        "generateRawImagesFromTextureAtlas:1"),
+                calls);
+        calls.clear();
+
+        assertThrows(NullPointerException.class, () -> textures.setTextureInputMode(null));
+        assertThrows(NullPointerException.class, () -> textures.generateRawImagesFromTextureAtlas(null));
+        assertTrue(calls.isEmpty(), "null arguments must fail before reaching delegate");
+
+        write[0] = false;
+        assertThrows(
+                CubismPermissionException.class,
+                () -> textures.setTextureInputMode(
+                        dev.turboism.sdk.cubism.model.ModelTextures.TextureInputMode.MODEL_IMAGE));
+        assertThrows(CubismPermissionException.class, () -> textures.setPreviewReductionRatio(1));
+        assertThrows(
+                CubismPermissionException.class, () -> textures.generateRawImagesFromTextureAtlas(List.of(MESH_ID)));
+        assertTrue(calls.isEmpty(), "revoked write must block texture writes without touching delegate");
+        assertTrue(textures.supportsTextureInputModeControl());
+        assertEquals(
+                dev.turboism.sdk.cubism.model.ModelTextures.TextureInputMode.MODEL_IMAGE, textures.textureInputMode());
+        assertTrue(textures.supportsPreviewReductionRatioControl());
+        assertEquals(2, textures.previewReductionRatio());
+        assertTrue(textures.supportsGenerateRawImagesFromTextureAtlas());
+        calls.clear();
+
+        write[0] = true;
+        read[0] = false;
+        assertThrows(CubismPermissionException.class, textures::supportsTextureInputModeControl);
+        assertThrows(CubismPermissionException.class, textures::textureInputMode);
+        assertThrows(CubismPermissionException.class, textures::supportsPreviewReductionRatioControl);
+        assertThrows(CubismPermissionException.class, textures::previewReductionRatio);
+        assertThrows(CubismPermissionException.class, textures::supportsGenerateRawImagesFromTextureAtlas);
+        assertTrue(calls.isEmpty(), "revoked read must block texture reads and probes without touching delegate");
+
+        read[0] = true;
+        active[0] = false;
+        assertThrows(IllegalStateException.class, textures::supportsTextureInputModeControl);
+        assertThrows(IllegalStateException.class, textures::textureInputMode);
+        assertThrows(IllegalStateException.class, textures::supportsPreviewReductionRatioControl);
+        assertThrows(IllegalStateException.class, textures::previewReductionRatio);
+        assertThrows(IllegalStateException.class, textures::supportsGenerateRawImagesFromTextureAtlas);
+        assertThrows(
+                IllegalStateException.class,
+                () -> textures.setTextureInputMode(
+                        dev.turboism.sdk.cubism.model.ModelTextures.TextureInputMode.TEXTURE_ATLAS));
+        assertThrows(IllegalStateException.class, () -> textures.setPreviewReductionRatio(2));
+        assertThrows(IllegalStateException.class, () -> textures.generateRawImagesFromTextureAtlas(List.of(MESH_ID)));
+        assertTrue(calls.isEmpty(), "inactive scope must block all texture operations without touching delegate");
+    }
+
     // ---------------------------------------------------------------- fixtures
 
 }

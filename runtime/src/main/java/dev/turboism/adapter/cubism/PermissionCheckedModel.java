@@ -781,6 +781,68 @@ final class PermissionCheckedModel implements CubismModel {
                 facade.requireModelRead("model.textures.textureInput");
                 return textures.textureInput(target);
             }
+
+            @Override
+            public boolean supportsTextureInputModeControl() {
+                facade.requireModelRead("model.textures.supportsTextureInputModeControl");
+                return textures.supportsTextureInputModeControl();
+            }
+
+            @Override
+            public dev.turboism.sdk.cubism.model.ModelTextures.TextureInputMode textureInputMode() {
+                facade.requireModelRead("model.textures.textureInputMode");
+                return textures.textureInputMode();
+            }
+
+            @Override
+            public void setTextureInputMode(final dev.turboism.sdk.cubism.model.ModelTextures.TextureInputMode mode) {
+                facade.requireModelWrite("model.textures.setTextureInputMode");
+                final dev.turboism.sdk.cubism.model.ModelTextures.TextureInputMode checked =
+                        java.util.Objects.requireNonNull(mode, "mode");
+                facade.runSemanticConfirmed(
+                        CubismOperation.UPDATE_MODEL_TEXTURES,
+                        delegate.id().value(),
+                        () -> textures.setTextureInputMode(checked));
+            }
+
+            @Override
+            public boolean supportsPreviewReductionRatioControl() {
+                facade.requireModelRead("model.textures.supportsPreviewReductionRatioControl");
+                return textures.supportsPreviewReductionRatioControl();
+            }
+
+            @Override
+            public int previewReductionRatio() {
+                facade.requireModelRead("model.textures.previewReductionRatio");
+                return textures.previewReductionRatio();
+            }
+
+            @Override
+            public void setPreviewReductionRatio(final int ratio) {
+                facade.requireModelWrite("model.textures.setPreviewReductionRatio");
+                facade.runSemanticConfirmed(
+                        CubismOperation.UPDATE_MODEL_TEXTURES,
+                        delegate.id().value(),
+                        () -> textures.setPreviewReductionRatio(ratio));
+            }
+
+            @Override
+            public boolean supportsGenerateRawImagesFromTextureAtlas() {
+                facade.requireModelRead("model.textures.supportsGenerateRawImagesFromTextureAtlas");
+                return textures.supportsGenerateRawImagesFromTextureAtlas();
+            }
+
+            @Override
+            public dev.turboism.sdk.cubism.model.ModelTextures.RawImagesFromAtlasResult
+                    generateRawImagesFromTextureAtlas(final List<dev.turboism.sdk.cubism.id.ArtMeshId> targets) {
+                facade.requireModelWrite("model.textures.generateRawImagesFromTextureAtlas");
+                final List<dev.turboism.sdk.cubism.id.ArtMeshId> checked =
+                        java.util.Objects.requireNonNull(targets, "targets");
+                return facade.runSemanticWithOutcome(
+                        CubismOperation.UPDATE_MODEL_TEXTURES,
+                        delegate.id().value(),
+                        () -> textures.generateRawImagesFromTextureAtlas(checked));
+            }
         };
     }
 

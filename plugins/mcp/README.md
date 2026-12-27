@@ -170,8 +170,8 @@ url = "http://127.0.0.1:43123/mcp"
 | `turboism.textures.psd.release` | Releases retained PSD round-trip job state. |
 | `turboism.glues.read` | Lists or reads exact-version Glue authoring state and vertex weights. |
 | `turboism.glues.write` | Applies one Undo-aware Glue mutation, including `set_vertex_bindings`. |
-| `turboism.textures.read` | Reads bounded texture-library metadata and a fresh state token. |
-| `turboism.textures.write` | Applies one guarded texture-library operation (including `resize_texture_atlas`) with native Undo (`transactionEligible: true`). |
+| `turboism.textures.read` | Reads bounded texture-library metadata (`rawImages`, `modelImageGroups`, `textureAtlases` with `lockedCachedAtlas`, `textureInputMode`, `previewReductionRatio`, and capabilities) and a fresh state token. |
+| `turboism.textures.write` | Applies one guarded texture-library operation (including `resize_texture_atlas`, `set_texture_input_mode`, `set_preview_reduction_ratio`, and `generate_raw_images_from_atlas`) with native Undo (`transactionEligible: true`). |
 | `turboism.atlas.read` | Read a bounded session-retained complete atlas snapshot. |
 | `turboism.atlas.plan` | Build a deterministic shelf plan, invoke a registered third-party packing algorithm (`ALGORITHM`), or patch placements/pages (`EDIT`) without writes. |
 | `turboism.atlas.apply` | Apply a complete texture-atlas layout (rectangle or rotated/scaled polygon placements) with native Undo (`transactionEligible: true`; synchronous inside transactions, async job standalone). |

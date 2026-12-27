@@ -208,4 +208,47 @@ final class SessionModelTextures
         return host.guarded(
                 generation, () -> delegate.appendTextureAtlasPages(java.util.Objects.requireNonNull(plan, "plan")));
     }
+
+    @Override
+    public boolean supportsTextureInputModeControl() {
+        return host.guarded(generation, delegate::supportsTextureInputModeControl);
+    }
+
+    @Override
+    public TextureInputMode textureInputMode() {
+        return host.guarded(generation, delegate::textureInputMode);
+    }
+
+    @Override
+    public void setTextureInputMode(final TextureInputMode mode) {
+        host.guardedVoid(generation, () -> delegate.setTextureInputMode(Objects.requireNonNull(mode, "mode")));
+    }
+
+    @Override
+    public boolean supportsPreviewReductionRatioControl() {
+        return host.guarded(generation, delegate::supportsPreviewReductionRatioControl);
+    }
+
+    @Override
+    public int previewReductionRatio() {
+        return host.guarded(generation, delegate::previewReductionRatio);
+    }
+
+    @Override
+    public void setPreviewReductionRatio(final int ratio) {
+        host.guardedVoid(generation, () -> delegate.setPreviewReductionRatio(ratio));
+    }
+
+    @Override
+    public boolean supportsGenerateRawImagesFromTextureAtlas() {
+        return host.guarded(generation, delegate::supportsGenerateRawImagesFromTextureAtlas);
+    }
+
+    @Override
+    public RawImagesFromAtlasResult generateRawImagesFromTextureAtlas(
+            final List<dev.turboism.sdk.cubism.id.ArtMeshId> targets) {
+        return host.guarded(
+                generation,
+                () -> delegate.generateRawImagesFromTextureAtlas(Objects.requireNonNull(targets, "targets")));
+    }
 }

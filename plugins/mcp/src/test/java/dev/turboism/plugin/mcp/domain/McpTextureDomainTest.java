@@ -103,7 +103,10 @@ final class McpTextureDomainTest {
                         "resize_texture_atlas",
                         "remove_texture_atlas",
                         "remove_raw_image",
-                        "rebind_artmesh_texture_input"),
+                        "rebind_artmesh_texture_input",
+                        "set_texture_input_mode",
+                        "set_preview_reduction_ratio",
+                        "generate_raw_images_from_atlas"),
                 writes.operations().stream()
                         .map(McpVersionSupport.OperationSupport::operation)
                         .collect(java.util.stream.Collectors.toSet()));
@@ -215,6 +218,185 @@ final class McpTextureDomainTest {
                         "modelImageId",
                         "model-image-1"));
         assertEquals("STALE_STATE", codeOf(staleState));
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void readReturnsTextureInputModePreviewReductionRatioLockedCachedAtlasAndCapabilities() {
+        final TextureHarness harness = TextureHarness.create();
+        final ModelStub stub = (ModelStub) harness.activeModel.get();
+        stub.textureInputMode = ModelTextures.TextureInputMode.TEXTURE_ATLAS;
+        stub.previewReductionRatio = 4;
+        stub.supportsTextureInputModeControl = true;
+        stub.supportsPreviewReductionRatioControl = true;
+        stub.supportsGenerateRawImagesFromTextureAtlas = true;
+        harness.atlases.set(List.of(
+                new AtlasTextureStub(new TextureAtlasId("atlas-1"), "Atlas One", 1024, 1024, 3, 2, true),
+                new AtlasTextureStub(new TextureAtlasId("atlas-2"), "Atlas Two", 512, 512, 1, 0, false)));
+
+        final McpToolCatalog tools = new McpTextureDomain(harness.facade()).tools(harness.execution());
+        final Map<String, Object> out = object(tools.call(McpTextureDomain.TEXTURES_READ, Map.of("operation", "list"))
+                .get("structuredContent"));
+        assertEquals("TEXTURE_ATLAS", out.get("textureInputMode"));
+        assertEquals(4, ((Number) out.get("previewReductionRatio")).intValue());
+
+        final Map<String, Object> capabilities = object(out.get("capabilities"));
+        assertEquals(Boolean.TRUE, capabilities.get("textureInputModeControl"));
+        assertEquals(Boolean.TRUE, capabilities.get("previewReductionRatioControl"));
+        assertEquals(Boolean.TRUE, capabilities.get("generateRawImagesFromTextureAtlas"));
+
+        final List<Map<String, Object>> atlases = (List<Map<String, Object>>) out.get("textureAtlases");
+        assertEquals(2, atlases.size());
+        assertEquals(Boolean.TRUE, atlases.get(0).get("lockedCachedAtlas"));
+        assertEquals(Boolean.FALSE, atlases.get(1).get("lockedCachedAtlas"));
+    }
+
+    @Test
+    void setTextureInputModeAppliesValidModesRejectsInvalidAndStaleStateAndSupportsReadbackWarning() {
+        final TextureHarness harness = TextureHarness.create();
+        final ModelStub stub = (ModelStub) harness.activeModel.get();
+        stub.textureInputMode = ModelTextures.TextureInputMode.MODEL_IMAGE;
+
+        final Map<String, Object> out = invokeWrite(
+                harness,
+                Map.of(
+                        "operation",
+                        "set_texture_input_mode",
+                        "expectedState",
+                        harness.state(),
+                        "mode",
+                        "TEXTURE_ATLAS"));
+        assertEquals("APPLIED", out.get("outcome"));
+        assertEquals("TEXTURE_ATLAS", out.get("textureInputMode"));
+        assertEquals(ModelTextures.TextureInputMode.TEXTURE_ATLAS, stub.textureInputMode);
+        assertNotNull(out.get("postState"));
+
+        // Invalid mode fails schema validation before dispatch
+        assertThrows(
+                McpToolCatalog.SchemaMismatch.class,
+                () -> invokeWriteExpectingFailure(
+                        harness,
+                        Map.of(
+                                "operation",
+                                "set_texture_input_mode",
+                                "expectedState",
+                                harness.state(),
+                                "mode",
+                                "UNSET")));
+
+        // Stale state fails closed with STALE_STATE
+        final Map<String, Object> staleState = new LinkedHashMap<>(harness.state());
+        staleState.put("historyRevision", 999);
+        final Map<String, Object> stale = invokeWriteExpectingFailure(
+                harness,
+                Map.of("operation", "set_texture_input_mode", "expectedState", staleState, "mode", "MODEL_IMAGE"));
+        assertEquals("STALE_STATE", codeOf(stale));
+
+        // Readback failure degrades gracefully to APPLIED_WITH_READBACK_WARNING
+        final TextureHarness warnHarness = TextureHarness.create();
+        warnHarness.failReadbackAfterNextWrite();
+        final Map<String, Object> warnOut = invokeWrite(
+                warnHarness,
+                Map.of(
+                        "operation",
+                        "set_texture_input_mode",
+                        "expectedState",
+                        warnHarness.state(),
+                        "mode",
+                        "TEXTURE_ATLAS"));
+        assertEquals("APPLIED_WITH_READBACK_WARNING", warnOut.get("outcome"));
+    }
+
+    @Test
+    void setPreviewReductionRatioAppliesAllowedValuesRejectsInvalidAndStaleState() {
+        final TextureHarness harness = TextureHarness.create();
+        final ModelStub stub = (ModelStub) harness.activeModel.get();
+
+        for (int ratio : new int[] {1, 2, 4, 8}) {
+            final Map<String, Object> out = invokeWrite(
+                    harness,
+                    Map.of(
+                            "operation",
+                            "set_preview_reduction_ratio",
+                            "expectedState",
+                            harness.state(),
+                            "ratio",
+                            ratio));
+            assertEquals("APPLIED", out.get("outcome"));
+            assertEquals(ratio, ((Number) out.get("previewReductionRatio")).intValue());
+            assertEquals(ratio, stub.previewReductionRatio);
+        }
+
+        for (int invalid : new int[] {0, 3, 5, 16}) {
+            assertThrows(
+                    McpToolCatalog.SchemaMismatch.class,
+                    () -> invokeWriteExpectingFailure(
+                            harness,
+                            Map.of(
+                                    "operation",
+                                    "set_preview_reduction_ratio",
+                                    "expectedState",
+                                    harness.state(),
+                                    "ratio",
+                                    invalid)));
+        }
+    }
+
+    @Test
+    void generateRawImagesFromAtlasReturnsResultAndMapsPreconditionAndUnknownTargetErrors() {
+        final TextureHarness harness = TextureHarness.create();
+        final ModelStub stub = (ModelStub) harness.activeModel.get();
+
+        // Missing locked cached atlas on default harness -> PRECONDITION_FAILED
+        final Map<String, Object> noLockedAtlas = invokeWriteExpectingFailure(
+                harness, Map.of("operation", "generate_raw_images_from_atlas", "expectedState", harness.state()));
+        assertEquals("PRECONDITION_FAILED", codeOf(noLockedAtlas));
+
+        // Seed a locked cached atlas for happy-path tests
+        harness.atlases.set(
+                List.of(new AtlasTextureStub(new TextureAtlasId("atlas-1"), "Atlas One", 1024, 1024, 3, 2, true)));
+
+        // Default (omitted artMeshIds) restores all eligible unlocked ArtMeshes
+        final Map<String, Object> defaultOut = invokeWrite(
+                harness, Map.of("operation", "generate_raw_images_from_atlas", "expectedState", harness.state()));
+        assertEquals("APPLIED", defaultOut.get("outcome"));
+        assertEquals(List.of("raw-restored-1"), defaultOut.get("rawImageIds"));
+        assertEquals("Restored Atlas Group", defaultOut.get("modelImageGroupName"));
+        assertEquals(List.of("ArtMesh0"), defaultOut.get("affectedArtMeshIds"));
+        assertEquals(List.of(), stub.lastGenerateTargets);
+
+        // Targeted artMeshIds
+        final Map<String, Object> targetedOut = invokeWrite(
+                harness,
+                Map.of(
+                        "operation",
+                        "generate_raw_images_from_atlas",
+                        "expectedState",
+                        harness.state(),
+                        "artMeshIds",
+                        List.of("ArtMesh0", "ArtMesh1")));
+        assertEquals("APPLIED", targetedOut.get("outcome"));
+        assertEquals(List.of("ArtMesh0", "ArtMesh1"), targetedOut.get("affectedArtMeshIds"));
+        assertEquals(List.of(new ArtMeshId("ArtMesh0"), new ArtMeshId("ArtMesh1")), stub.lastGenerateTargets);
+
+        // Unknown ArtMeshId -> UNKNOWN_TARGET
+        final Map<String, Object> unknown = invokeWriteExpectingFailure(
+                harness,
+                Map.of(
+                        "operation",
+                        "generate_raw_images_from_atlas",
+                        "expectedState",
+                        harness.state(),
+                        "artMeshIds",
+                        List.of("MissingMesh")));
+        assertEquals("UNKNOWN_TARGET", codeOf(unknown));
+
+        // Post-admission Runtime/IllegalStateException -> NATIVE_WRITE_FAILED / OUTCOME_UNKNOWN (never NOT_APPLIED)
+        stub.failGeneratePrecondition = true;
+        final Map<String, Object> nativeFailure = invokeWriteExpectingFailure(
+                harness, Map.of("operation", "generate_raw_images_from_atlas", "expectedState", harness.state()));
+        assertEquals("NATIVE_WRITE_FAILED", codeOf(nativeFailure));
+        assertEquals("OUTCOME_UNKNOWN", nativeFailure.get("outcome"));
     }
 
     @Test
@@ -1390,6 +1572,7 @@ final class McpTextureDomainTest {
         private final int height;
         private final int atlasVersion;
         private final int modelImageCount;
+        private final boolean lockedCachedAtlas;
 
         AtlasTextureStub(
                 final TextureAtlasId id,
@@ -1398,12 +1581,24 @@ final class McpTextureDomainTest {
                 final int height,
                 final int atlasVersion,
                 final int modelImageCount) {
+            this(id, name, width, height, atlasVersion, modelImageCount, false);
+        }
+
+        AtlasTextureStub(
+                final TextureAtlasId id,
+                final String name,
+                final int width,
+                final int height,
+                final int atlasVersion,
+                final int modelImageCount,
+                final boolean lockedCachedAtlas) {
             this.id = id;
             this.name = name;
             this.width = width;
             this.height = height;
             this.atlasVersion = atlasVersion;
             this.modelImageCount = modelImageCount;
+            this.lockedCachedAtlas = lockedCachedAtlas;
         }
 
         @Override
@@ -1435,11 +1630,23 @@ final class McpTextureDomainTest {
         public int modelImageCount() {
             return modelImageCount;
         }
+
+        @Override
+        public boolean lockedCachedAtlas() {
+            return lockedCachedAtlas;
+        }
     }
 
     private static final class ModelStub implements CubismModel, ModelTextures {
         private RuntimeException failureAfterWrite;
         private boolean supportsAppendPages;
+        private boolean supportsTextureInputModeControl = true;
+        private boolean supportsPreviewReductionRatioControl = true;
+        private boolean supportsGenerateRawImagesFromTextureAtlas = true;
+        private ModelTextures.TextureInputMode textureInputMode = ModelTextures.TextureInputMode.MODEL_IMAGE;
+        private int previewReductionRatio = 1;
+        private boolean failGeneratePrecondition;
+        private List<ArtMeshId> lastGenerateTargets;
         private int rejectResizeBelow;
         private final AtomicInteger resizeTextureAtlasCalls = new AtomicInteger();
         private dev.turboism.sdk.cubism.model.AtlasPageAppendPlan lastAppendPlan;
@@ -1660,6 +1867,73 @@ final class McpTextureDomainTest {
                     artMeshId,
                     List.of(TextureInputBinding.atlas(textureAtlasId, TextureInputBinding.ResolutionState.RESOLVED)),
                     OptionalInt.of(0));
+        }
+
+        @Override
+        public boolean supportsTextureInputModeControl() {
+            return supportsTextureInputModeControl;
+        }
+
+        @Override
+        public ModelTextures.TextureInputMode textureInputMode() {
+            return textureInputMode;
+        }
+
+        @Override
+        public void setTextureInputMode(final ModelTextures.TextureInputMode mode) {
+            if (!supportsTextureInputModeControl) {
+                throw new UnsupportedOperationException("textureInputMode unavailable");
+            }
+            if (mode == ModelTextures.TextureInputMode.UNSET) {
+                throw new IllegalArgumentException("UNSET not allowed");
+            }
+            this.textureInputMode = mode;
+        }
+
+        @Override
+        public boolean supportsPreviewReductionRatioControl() {
+            return supportsPreviewReductionRatioControl;
+        }
+
+        @Override
+        public int previewReductionRatio() {
+            return previewReductionRatio;
+        }
+
+        @Override
+        public void setPreviewReductionRatio(final int ratio) {
+            if (!supportsPreviewReductionRatioControl) {
+                throw new UnsupportedOperationException("previewReductionRatio unavailable");
+            }
+            if (ratio != 1 && ratio != 2 && ratio != 4 && ratio != 8) {
+                throw new IllegalArgumentException("Invalid ratio: " + ratio);
+            }
+            this.previewReductionRatio = ratio;
+        }
+
+        @Override
+        public boolean supportsGenerateRawImagesFromTextureAtlas() {
+            return supportsGenerateRawImagesFromTextureAtlas;
+        }
+
+        @Override
+        public ModelTextures.RawImagesFromAtlasResult generateRawImagesFromTextureAtlas(final List<ArtMeshId> targets) {
+            if (!supportsGenerateRawImagesFromTextureAtlas) {
+                throw new UnsupportedOperationException("generateRawImagesFromTextureAtlas unavailable");
+            }
+            if (failGeneratePrecondition) {
+                throw new IllegalStateException("No locked cached texture atlas available.");
+            }
+            for (ArtMeshId id : targets) {
+                if ("MissingMesh".equals(id.value())) {
+                    throw new NoSuchElementException("absent mesh: " + id.value());
+                }
+            }
+            this.lastGenerateTargets = List.copyOf(targets);
+            final List<ArtMeshId> affected =
+                    targets.isEmpty() ? List.of(new ArtMeshId("ArtMesh0")) : List.copyOf(targets);
+            return new ModelTextures.RawImagesFromAtlasResult(
+                    List.of(new RawImageId("raw-restored-1")), "Restored Atlas Group", affected);
         }
     }
 

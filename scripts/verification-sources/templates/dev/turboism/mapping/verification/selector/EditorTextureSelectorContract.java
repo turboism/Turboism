@@ -116,6 +116,23 @@ public final class EditorTextureSelectorContract {
     /** Aliases required for typed ArtMesh texture-input rebinding and UV synchronization. */
     public static final Set<String> REBIND_REQUIRED_ALIASES = rebindAliases();
 
+    /** Alias for reading whether a texture atlas holds a locked cached atlas image. */
+    public static final String ATLAS_LOCK_CACHED_IMAGE_ALIAS =
+            "cubism.editor-model.texture-atlas.lock-cached-atlas-image";
+
+    /** Aliases required for reading and switching the model-level texture input mode. */
+    public static final Set<String> TEXTURE_INPUT_MODE_REQUIRED_ALIASES = textureInputModeAliases();
+
+    /** Aliases required for reading and setting the preview reduction ratio. */
+    public static final Set<String> PREVIEW_REDUCTION_RATIO_REQUIRED_ALIASES = previewReductionRatioAliases();
+
+    /**
+     * Aliases required for headless raw-image restoration from locked cached texture atlases
+     * via the 4-argument {@code TextureManagerHandler} route.
+     */
+    public static final Set<String> GENERATE_RAW_IMAGES_FROM_ATLAS_REQUIRED_ALIASES =
+            generateRawImagesFromAtlasAliases();
+
     /**
      * Private static {@code CImageResource} decode counters. They are pinned in
      * the verification record for the offline decode oracle but are never
@@ -266,6 +283,67 @@ public final class EditorTextureSelectorContract {
                 "cubism.editor-model.texture-atlas.create",
                 "cubism.editor-model.texture-handler.add-texture-atlas",
                 "cubism.editor-model.texture-handler.remove-texture-atlas"));
+        return Set.copyOf(aliases);
+    }
+
+    private static Set<String> textureInputModeAliases() {
+        return Set.of(
+                "cubism.editor-model.model-source.texture-manager",
+                "cubism.editor-model.texture-manager.is-model-image-mode",
+                "cubism.editor-model.texture-manager.change-input-to-model-image",
+                "cubism.editor-model.texture-manager.change-input-to-atlas",
+                "cubism.editor-model.app-controller.instance",
+                "cubism.editor-model.app-controller.complete-pack",
+                "cubism.editor-model.undo.add",
+                "cubism.editor-model.undo.add-listener",
+                "cubism.editor-model.undo-listener.class",
+                "cubism.editor-model.uu-undo.instance",
+                "cubism.editor-model.uu-undo.local-simple-create",
+                "cubism.editor-model.model-source.update-instances",
+                "cubism.editor-model.complete-pack.repaint-canvas");
+    }
+
+    private static Set<String> previewReductionRatioAliases() {
+        return Set.of(
+                "cubism.editor-model.model-source.texture-manager",
+                "cubism.editor-model.texture-manager.preview-reduction-ratio",
+                "cubism.editor-model.texture-manager.set-preview-reduction-ratio",
+                "cubism.editor-model.app-controller.instance",
+                "cubism.editor-model.app-controller.complete-pack",
+                "cubism.editor-model.undo.add",
+                "cubism.editor-model.undo.add-listener",
+                "cubism.editor-model.undo-listener.class",
+                "cubism.editor-model.uu-undo.instance",
+                "cubism.editor-model.uu-undo.local-simple-create",
+                "cubism.editor-model.model-source.update-instances",
+                "cubism.editor-model.complete-pack.repaint-canvas");
+    }
+
+    private static Set<String> generateRawImagesFromAtlasAliases() {
+        final HashSet<String> aliases = new HashSet<>(READ_REQUIRED_ALIASES);
+        aliases.addAll(Set.of(
+                "cubism.editor-model.app-controller.instance",
+                "cubism.editor-model.app-controller.current-document",
+                "cubism.editor-model.app-controller.complete-pack",
+                "cubism.editor-model.modeling-document.class",
+                "cubism.editor-model.model-source.all-art-meshes",
+                "cubism.editor-model.art-mesh-source.class",
+                "cubism.editor-model.parameter-controllable-source.id",
+                "cubism.editor-model.parameter-controllable-source.locked-in-hierarchy",
+                "cubism.editor-model.id.value",
+                "cubism.editor-model.art-mesh-source.texture-input-extension",
+                "cubism.editor-model.texture-input-extension.current-input",
+                "cubism.editor-model.texture-input-texture-atlas-region.class",
+                "cubism.editor-model.texture-atlas-guid",
+                "cubism.editor-model.texture-atlas.lock-cached-atlas-image",
+                "cubism.editor-model.texture-atlas.cached-atlas-image",
+                "cubism.editor-model.texture-handler.generate-raw-images-from-atlas",
+                "cubism.editor-model.undo.add-listener",
+                "cubism.editor-model.undo-listener.class",
+                "cubism.editor-model.model-source.update-instances",
+                "cubism.editor-model.complete-pack.update-part-palette",
+                "cubism.editor-model.complete-pack.update-project",
+                "cubism.editor-model.complete-pack.repaint-canvas"));
         return Set.copyOf(aliases);
     }
 

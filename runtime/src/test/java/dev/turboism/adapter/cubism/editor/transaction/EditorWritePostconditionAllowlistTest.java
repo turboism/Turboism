@@ -65,6 +65,7 @@ class EditorWritePostconditionAllowlistTest {
             "EditorPartStructureAccess#cubism.part.structure-edit",
             "EditorTextureAtlasAppendAccess#cubism.texture.write",
             "EditorTextureLibraryAccess#cubism.texture.write",
+            "EditorTextureModeAndAtlasRestoreAccess#cubism.texture.write",
             "NativeAutoFaceBridge#cubism.model.auto-face.create-deformers",
             "NativeAutoFaceBridge#cubism.model.auto-face.generate-motion",
             "NativeAutoYureBridge#cubism.model.auto-yure.apply",
