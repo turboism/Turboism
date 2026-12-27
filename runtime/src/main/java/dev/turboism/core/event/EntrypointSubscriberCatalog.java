@@ -1,6 +1,7 @@
 package dev.turboism.core.event;
 
 import dev.turboism.core.reflect.ReflectAccess;
+import dev.turboism.core.reflect.ReflectCaches;
 import dev.turboism.sdk.event.EventBus;
 import dev.turboism.sdk.event.SubscribeEvent;
 import java.lang.reflect.Method;
@@ -18,17 +19,14 @@ public final class EntrypointSubscriberCatalog {
      * Validated subscriber metadata per entrypoint class. A loaded {@link Class} never gains or
      * loses members, so one validation serves every later plugin generation of that class.
      */
-    private static final ClassValue<List<Method>> SUBSCRIBERS = new ClassValue<>() {
-        @Override
-        protected List<Method> computeValue(final Class<?> type) {
-            validateDeclaredMethods(type);
-            return Arrays.stream(type.getMethods())
-                    .filter(method -> method.isAnnotationPresent(SubscribeEvent.class))
-                    .filter(method -> !method.isBridge() && !method.isSynthetic())
-                    .sorted(Comparator.comparing(EntrypointSubscriberCatalog::signature))
-                    .toList();
-        }
-    };
+    private static final ReflectCaches.PerClassCache<List<Method>> SUBSCRIBERS = ReflectCaches.perClass(type -> {
+        validateDeclaredMethods(type);
+        return Arrays.stream(type.getMethods())
+                .filter(method -> method.isAnnotationPresent(SubscribeEvent.class))
+                .filter(method -> !method.isBridge() && !method.isSynthetic())
+                .sorted(Comparator.comparing(EntrypointSubscriberCatalog::signature))
+                .toList();
+    });
 
     /** Inspects entrypoints and returns their validated, deterministically ordered subscribers. */
     public List<EventSubscriberDescriptor> inspect(final List<?> entrypoints) {

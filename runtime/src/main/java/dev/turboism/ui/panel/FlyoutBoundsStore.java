@@ -1,5 +1,7 @@
 package dev.turboism.ui.panel;
 
+import dev.turboism.core.io.DurableFile;
+import dev.turboism.core.io.WriteOptions;
 import java.awt.Component;
 import java.awt.GraphicsConfiguration;
 import java.awt.GraphicsDevice;
@@ -9,11 +11,8 @@ import java.awt.Rectangle;
 import java.awt.Toolkit;
 import java.io.IOException;
 import java.io.InputStream;
-import java.io.OutputStream;
-import java.nio.file.AtomicMoveNotSupportedException;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.nio.file.StandardCopyOption;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Properties;
@@ -32,7 +31,6 @@ final class FlyoutBoundsStore {
     private static final String TURBOISM_HOME_PROPERTY = "turboism.home";
     private static final String STATE_RELATIVE_DIR = "state/runtime";
     private static final String BOUNDS_FILE_NAME = "flyout-bounds.properties";
-    private static final String TEMP_SUFFIX = ".tmp";
     private static final String FIELD_SEPARATOR = ",";
     private static final int FIELD_COUNT = 4;
     private static final int MIN_VISIBLE_OVERLAP = 48;
@@ -151,15 +149,9 @@ final class FlyoutBoundsStore {
             if (parent != null) {
                 Files.createDirectories(parent);
             }
-            final Path temp = file.resolveSibling(file.getFileName() + TEMP_SUFFIX);
-            try (OutputStream out = Files.newOutputStream(temp)) {
-                properties.store(out, FILE_HEADER);
-            }
-            try {
-                Files.move(temp, file, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
-            } catch (AtomicMoveNotSupportedException fallback) {
-                Files.move(temp, file, StandardCopyOption.REPLACE_EXISTING);
-            }
+            DurableFile.at(file)
+                    .withOptions(WriteOptions.DEFAULT.withAtomicity(WriteOptions.Atomicity.PREFERRED))
+                    .replaceStreaming(out -> properties.store(out, FILE_HEADER));
         } catch (IOException ignored) {
             // Best-effort persistence: never block UI interaction on filesystem errors.
         }

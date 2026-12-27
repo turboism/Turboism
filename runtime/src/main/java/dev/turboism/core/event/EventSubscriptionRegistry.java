@@ -52,6 +52,8 @@ final class EventSubscriptionRegistry {
             customSubscribers = new ConcurrentHashMap<>();
     private final ConcurrentMap<EventRouteKey, List<EventSubscription<PluginCustomEvent>>> customRoutes =
             new ConcurrentHashMap<>();
+    private final ConcurrentMap<Long, EventSubscription<? extends EventBus.TurboismEvent>> bySequence =
+            new ConcurrentHashMap<>();
 
     /** Adds one route and returns the handle its owner registration closes. */
     <T extends EventBus.TurboismEvent> EventSubscription<T> register(
@@ -65,6 +67,35 @@ final class EventSubscriptionRegistry {
             final boolean permissionFiltered,
             final boolean replayRetained,
             final Consumer<T> listener) {
+        return register(
+                owner,
+                type,
+                priority,
+                threadAffinity,
+                entrypointOrdinal,
+                methodOrdinal,
+                deliverWhileEnabling,
+                permissionFiltered,
+                replayRetained,
+                false,
+                null,
+                listener);
+    }
+
+    /** Adds one route with explicit remote-async and operation metadata. */
+    <T extends EventBus.TurboismEvent> EventSubscription<T> register(
+            final PluginEventOwnerKey owner,
+            final Class<T> type,
+            final EventPriority priority,
+            final EventThreadAffinity threadAffinity,
+            final int entrypointOrdinal,
+            final int methodOrdinal,
+            final boolean deliverWhileEnabling,
+            final boolean permissionFiltered,
+            final boolean replayRetained,
+            final boolean remoteAsyncDelivery,
+            final String operationId,
+            final Consumer<T> listener) {
         final EventSubscription<T> subscription = new EventSubscription<>(
                 sequence.incrementAndGet(),
                 Objects.requireNonNull(owner, "owner"),
@@ -76,12 +107,15 @@ final class EventSubscriptionRegistry {
                 deliverWhileEnabling,
                 permissionFiltered,
                 replayRetained,
+                remoteAsyncDelivery,
+                operationId,
                 Objects.requireNonNull(listener, "listener"));
         synchronized (subscriptionLock) {
             final CopyOnWriteArrayList<EventSubscription<? extends EventBus.TurboismEvent>> route =
                     subscribers.computeIfAbsent(type, ignored -> new CopyOnWriteArrayList<>());
             route.add(subscription);
             route.sort(SUBSCRIPTION_ORDER);
+            bySequence.put(subscription.sequence(), subscription);
             exactRoutes.clear();
             dispatchPlans.clear();
         }
@@ -95,6 +129,7 @@ final class EventSubscriptionRegistry {
      */
     <T extends EventBus.TurboismEvent> boolean remove(final Class<T> type, final EventSubscription<T> subscription) {
         subscription.deactivate();
+        bySequence.remove(subscription.sequence(), subscription);
         synchronized (subscriptionLock) {
             final CopyOnWriteArrayList<EventSubscription<? extends EventBus.TurboismEvent>> eventSubscribers =
                     subscribers.get(type);
@@ -121,6 +156,33 @@ final class EventSubscriptionRegistry {
             final boolean deliverWhileEnabling,
             final boolean permissionFiltered,
             final Consumer<PluginCustomEvent> listener) {
+        return registerCustom(
+                owner,
+                routeKey,
+                priority,
+                threadAffinity,
+                entrypointOrdinal,
+                methodOrdinal,
+                deliverWhileEnabling,
+                permissionFiltered,
+                false,
+                null,
+                listener);
+    }
+
+    /** Adds one custom topic route with explicit remote-async and operation metadata. */
+    EventSubscription<PluginCustomEvent> registerCustom(
+            final PluginEventOwnerKey owner,
+            final EventRouteKey routeKey,
+            final EventPriority priority,
+            final EventThreadAffinity threadAffinity,
+            final int entrypointOrdinal,
+            final int methodOrdinal,
+            final boolean deliverWhileEnabling,
+            final boolean permissionFiltered,
+            final boolean remoteAsyncDelivery,
+            final String operationId,
+            final Consumer<PluginCustomEvent> listener) {
         final EventRouteKey key = Objects.requireNonNull(routeKey, "routeKey");
         final EventSubscription<PluginCustomEvent> subscription = new EventSubscription<>(
                 sequence.incrementAndGet(),
@@ -133,12 +195,15 @@ final class EventSubscriptionRegistry {
                 deliverWhileEnabling,
                 permissionFiltered,
                 false,
+                remoteAsyncDelivery,
+                operationId,
                 Objects.requireNonNull(listener, "listener"));
         synchronized (subscriptionLock) {
             final CopyOnWriteArrayList<EventSubscription<PluginCustomEvent>> route =
                     customSubscribers.computeIfAbsent(key, ignored -> new CopyOnWriteArrayList<>());
             route.add(subscription);
             route.sort(SUBSCRIPTION_ORDER);
+            bySequence.put(subscription.sequence(), subscription);
             customRoutes.remove(key);
         }
         return subscription;
@@ -147,6 +212,7 @@ final class EventSubscriptionRegistry {
     /** Deactivates and removes one custom topic route, dropping its topic when the route was the last. */
     void removeCustom(final EventRouteKey routeKey, final EventSubscription<PluginCustomEvent> subscription) {
         subscription.deactivate();
+        bySequence.remove(subscription.sequence(), subscription);
         synchronized (subscriptionLock) {
             final CopyOnWriteArrayList<EventSubscription<PluginCustomEvent>> route = customSubscribers.get(routeKey);
             if (route == null) {
@@ -174,6 +240,7 @@ final class EventSubscriptionRegistry {
                         return false;
                     }
                     subscription.deactivate();
+                    bySequence.remove(subscription.sequence(), subscription);
                     return true;
                 });
                 if (removed) {
@@ -189,6 +256,7 @@ final class EventSubscriptionRegistry {
                         return false;
                     }
                     subscription.deactivate();
+                    bySequence.remove(subscription.sequence(), subscription);
                     return true;
                 });
                 if (route.isEmpty()) {
@@ -272,6 +340,21 @@ final class EventSubscriptionRegistry {
                 .filter(subscription -> subscription.owner().equals(owner))
                 .sorted(SUBSCRIPTION_ORDER)
                 .toList();
+    }
+
+    /** Looks up an active route owned by {@code owner} by its unique registration sequence ID. */
+    EventSubscription<? extends EventBus.TurboismEvent> findBySequence(
+            final PluginEventOwnerKey owner, final long routeId) {
+        if (routeId <= 0L) {
+            return null;
+        }
+        final EventSubscription<? extends EventBus.TurboismEvent> subscription = bySequence.get(routeId);
+        if (subscription == null
+                || !subscription.active()
+                || !subscription.owner().equals(owner)) {
+            return null;
+        }
+        return subscription;
     }
 
     /** Clears slow-delivery quarantine on every typed and custom route owned by one generation. */

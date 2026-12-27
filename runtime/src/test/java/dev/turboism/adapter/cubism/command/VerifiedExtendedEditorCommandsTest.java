@@ -1,5 +1,6 @@
 package dev.turboism.adapter.cubism.command;
 
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
@@ -899,12 +900,85 @@ final class VerifiedExtendedEditorCommandsTest {
         host.headless = true;
         final VerifiedValidationAndToolsCommandExecutor executor = host.validationAndToolsExecutor();
 
-        // Explicit reorganizeTrackCursorSettings=true works headlessly via CViewerSetting.
+        final List<String> initialSettings = List.copyOf(host.viewerSetting.trackCursorSettings());
+        assertEquals(List.of("StaleParam", "ParamAngleZ"), initialSettings);
+
+        // Active edit state must fail closed with INVALID_STATE before mutating viewer settings.
+        host.editing = true;
+        assertEquals(
+                EditorCommandResult.Status.INVALID_STATE,
+                execute(executor, new EditorShowViewerRequest(true)).status());
+        host.editing = false;
+        assertEquals(0, host.reorganizeCalls);
+        assertEquals(0, host.lastModified);
+        assertEquals(0, host.undoPosition);
+        assertEquals(initialSettings, host.viewerSetting.trackCursorSettings());
+
+        // Explicit reorganizeTrackCursorSettings=true works headlessly in a SimpleUndo transaction.
         assertEquals(
                 EditorCommandResult.Status.EXECUTED,
                 execute(executor, new EditorShowViewerRequest(true)).status());
         assertEquals(1, host.reorganizeCalls);
         assertEquals(0, host.showViewerLaunches);
+        assertEquals(1, host.undoPosition);
+        assertEquals(1, host.lastModified, "reorganizing track cursor settings must mark the document dirty");
+        assertFalse(host.editing, "reorganize transaction must close the edit state");
+        assertEquals(List.of("ParamAngleZ", "ParamAngleX", "ParamMorph"), host.viewerSetting.trackCursorSettings());
+        assertTrue(
+                host.lastAdmittedUndoTargets().contains(host.viewerSetting),
+                "SHOW_VIEWER reorganize must admit native SimpleUndo for ModelViewerSetting");
+
+        // Single Undo restores the exact pre-reorganize track cursor settings list.
+        host.undo();
+        assertEquals(0, host.undoPosition);
+        assertEquals(initialSettings, host.viewerSetting.trackCursorSettings());
+
+        // Mid-reorganize failure rolls back the mutated ModelViewerSetting via SimpleUndo.
+        host.failOnViewerSettingReorganize = true;
+        assertThrows(VerifiedAccessException.class, () -> executor.execute(new EditorShowViewerRequest(true), null));
+        host.failOnViewerSettingReorganize = false;
+        assertEquals(initialSettings, host.viewerSetting.trackCursorSettings());
+        assertEquals(0, host.undoPosition);
+        assertEquals(1, host.lastModified, "failed reorganize must not mark the document dirty");
+        assertFalse(host.editing, "failed reorganize must close the edit state");
+
+        // Unverified rollback (when SimpleUndo fails to restore ModelViewerSetting) must fail closed with
+        // RollbackFailed.
+        host.failOnViewerSettingReorganize = true;
+        host.suppressUndo = true;
+        assertThrows(
+                VerifiedTypedEditorCommandOperations.RollbackFailed.class,
+                () -> executor.execute(new EditorShowViewerRequest(true), null),
+                "showViewer reorganize rollback readback must fail closed when settings are not restored");
+        host.suppressUndo = false;
+        host.failOnViewerSettingReorganize = false;
+        host.viewerSetting.restore(List.of(
+                new FakeTrackCursorSetting(new FakeParameterGuid("guid-angle-z"), "X", 1.0f),
+                new FakeTrackCursorSetting(new FakeParameterGuid("guid-angle-x"), "Y", 1.0f),
+                new FakeTrackCursorSetting(new FakeParameterGuid("guid-morph"), "NONE", 1.0f)));
+
+        // Already-matching track cursor settings must short-circuit as a no-op without Undo or dirty mark.
+        final int reorganizeBeforeNoOp = host.reorganizeCalls;
+        final int undoBeforeNoOp = host.undoPosition;
+        final int dirtyBeforeNoOp = host.lastModified;
+        assertEquals(
+                EditorCommandResult.Status.EXECUTED,
+                execute(executor, new EditorShowViewerRequest(true)).status());
+        assertEquals(reorganizeBeforeNoOp, host.reorganizeCalls, "already-sorted settings must not reorganize");
+        assertEquals(undoBeforeNoOp, host.undoPosition, "no-op reorganize must not create an Undo entry");
+        assertEquals(dirtyBeforeNoOp, host.lastModified, "no-op reorganize must not mark the document dirty");
+        assertFalse(host.editing);
+
+        // Empty parameter list with empty viewer settings must also short-circuit as a no-op.
+        host.parameters.clear();
+        host.viewerSetting.restore(List.of());
+        assertEquals(
+                EditorCommandResult.Status.EXECUTED,
+                execute(executor, new EditorShowViewerRequest(true)).status());
+        assertEquals(reorganizeBeforeNoOp, host.reorganizeCalls, "empty settings and empty parameters must be a no-op");
+        assertEquals(undoBeforeNoOp, host.undoPosition, "empty no-op reorganize must not create an Undo entry");
+        assertEquals(dirtyBeforeNoOp, host.lastModified, "empty no-op reorganize must not mark the document dirty");
+        assertFalse(host.editing);
 
         // Explicit reorganizeTrackCursorSettings=false fails closed in headless mode.
         assertEquals(
@@ -923,17 +997,53 @@ final class VerifiedExtendedEditorCommandsTest {
     @Test
     void blendShapeInterpolatesSelectedFormsRejectsFormAnimationViewAndRollsBackOnFailure() {
         final FakeHost host = new FakeHost();
+        final FakeParameterControllableSource first = new FakeParameterControllableSource("ArtMesh0", "guid-mesh-0");
+        final FakeParameterControllableSource second = new FakeParameterControllableSource("ArtMesh1", "guid-mesh-1");
+        final FakeForm firstKeyform = new FakeForm(new float[] {1.0f, 2.0f});
+        final FakeForm firstCalculated = new FakeForm(new float[] {10.0f, 20.0f});
+        final FakeForm secondKeyform = new FakeForm(new float[] {3.0f, 4.0f});
+        final FakeForm secondCalculated = new FakeForm(new float[] {30.0f, 40.0f});
+        host.registerBlendTarget("guid-mesh-0", firstKeyform, firstCalculated);
+        host.registerBlendTarget("guid-mesh-1", secondKeyform, secondCalculated);
+        host.selected.clear();
+        host.selected.add(first);
+        host.selected.add(second);
+
         final VerifiedWave2ModelingCommandExecutor executor = host.wave2ModelingExecutor();
 
-        // Valid controllable selection interpolates current keyform toward calculated form.
+        // Multi-select blend interpolates all keyforms, admits SimpleUndo for each, updates instances, and refreshes
+        // inspector.
         assertEquals(
                 EditorCommandResult.Status.EXECUTED,
                 execute(executor, new EditorBlendShapeRequest()).status());
-        assertEquals(1, host.blendInterpolations);
+        assertEquals(2, host.blendInterpolations);
         assertEquals(1.0f, host.lastBlendWeight);
+        assertArrayEquals(new float[] {10.0f, 20.0f}, firstKeyform.values());
+        assertArrayEquals(new float[] {30.0f, 40.0f}, secondKeyform.values());
+        assertEquals(1, host.modelInstancesUpdated, "BLEND_SHAPE must synchronously call updateModelInstances");
+        assertEquals(1, host.inspectorRefreshes, "BLEND_SHAPE must synchronously refresh the modeling inspector");
         assertEquals(1, host.undoPosition);
         assertEquals(1, host.lastModified);
         assertFalse(host.editing);
+        assertEquals(
+                List.of(firstKeyform, secondKeyform),
+                host.lastAdmittedUndoTargets(),
+                "BLEND_SHAPE must admit native SimpleUndo for every target ACForm");
+
+        // Single Undo restores all multi-selected ACForm keyforms to their exact pre-blend values.
+        host.undo();
+        assertEquals(0, host.undoPosition);
+        assertArrayEquals(new float[] {1.0f, 2.0f}, firstKeyform.values());
+        assertArrayEquals(new float[] {3.0f, 4.0f}, secondKeyform.values());
+
+        // Active edit state is rejected with INVALID_STATE before mutating any form.
+        host.editing = true;
+        assertEquals(
+                EditorCommandResult.Status.INVALID_STATE,
+                execute(executor, new EditorBlendShapeRequest()).status());
+        host.editing = false;
+        assertArrayEquals(new float[] {1.0f, 2.0f}, firstKeyform.values());
+        assertArrayEquals(new float[] {3.0f, 4.0f}, secondKeyform.values());
 
         // FormAnimationView view context is rejected with INVALID_STATE before opening Undo.
         host.formAnimationViewActive = true;
@@ -941,7 +1051,7 @@ final class VerifiedExtendedEditorCommandsTest {
                 EditorCommandResult.Status.INVALID_STATE,
                 execute(executor, new EditorBlendShapeRequest()).status());
         host.formAnimationViewActive = false;
-        assertEquals(1, host.undoPosition);
+        assertEquals(0, host.undoPosition);
 
         // Empty selection is rejected with INVALID_STATE.
         host.selected.clear();
@@ -949,12 +1059,86 @@ final class VerifiedExtendedEditorCommandsTest {
                 EditorCommandResult.Status.INVALID_STATE,
                 execute(executor, new EditorBlendShapeRequest()).status());
 
-        // Mid-edit failure inside ACForm.interpolate rolls back the Undo group.
-        host.selected.add(new FakeParameterControllableSource());
-        host.failOnBlendInterpolate = true;
+        // Mid-multi-select failure on the 2nd target rolls back the 1st target's in-place mutation via SimpleUndo.
+        host.selected.add(first);
+        host.selected.add(second);
+        host.failOnBlendInterpolateCall = host.blendInterpolations + 2;
         assertThrows(VerifiedAccessException.class, () -> executor.execute(new EditorBlendShapeRequest(), null));
-        host.failOnBlendInterpolate = false;
-        assertEquals(1, host.undoPosition);
+        host.failOnBlendInterpolateCall = -1;
+        assertArrayEquals(
+                new float[] {1.0f, 2.0f},
+                firstKeyform.values(),
+                "rollback must restore already-mutated target 1 when target 2 fails");
+        assertArrayEquals(new float[] {3.0f, 4.0f}, secondKeyform.values());
+        assertEquals(0, host.undoPosition);
+        assertEquals(1, host.lastModified, "failed blendShape must not mark the document dirty");
+        assertEquals(
+                2, host.modelInstancesUpdated, "rollback must re-synchronize updateModelInstances before readback");
+        assertEquals(1, host.inspectorRefreshes, "failed blendShape must not refresh inspector");
+        assertFalse(host.editing);
+
+        // Failure inside updateModelInstances rolls back ACForm snapshots and re-synchronizes updateModelInstances.
+        host.failOnUpdateModelInstancesCall = host.modelInstancesUpdateAttempts + 1;
+        assertThrows(VerifiedAccessException.class, () -> executor.execute(new EditorBlendShapeRequest(), null));
+        host.failOnUpdateModelInstancesCall = -1;
+        assertArrayEquals(new float[] {1.0f, 2.0f}, firstKeyform.values());
+        assertArrayEquals(new float[] {3.0f, 4.0f}, secondKeyform.values());
+        assertEquals(
+                3,
+                host.modelInstancesUpdated,
+                "rollback after updateModelInstances failure must re-run updateModelInstances");
+        assertEquals(0, host.undoPosition);
+        assertEquals(1, host.lastModified);
+        assertFalse(host.editing);
+
+        // Unverified rollback (when SimpleUndo fails to restore ACForm) must fail closed with RollbackFailed.
+        host.failOnBlendInterpolateCall = host.blendInterpolations + 2;
+        host.suppressUndo = true;
+        assertThrows(
+                VerifiedTypedEditorCommandOperations.RollbackFailed.class,
+                () -> executor.execute(new EditorBlendShapeRequest(), null),
+                "blendShape rollback readback must fail closed when keyform values are not restored");
+        host.suppressUndo = false;
+        host.failOnBlendInterpolateCall = -1;
+        firstKeyform.restore(new float[] {1.0f, 2.0f});
+        secondKeyform.restore(new float[] {3.0f, 4.0f});
+
+        // Duplicate selected targets referencing the same keyform are deduplicated so the original snapshot is
+        // preserved.
+        host.selected.clear();
+        host.selected.add(first);
+        host.selected.add(first);
+        final int blendsBeforeDup = host.blendInterpolations;
+        assertEquals(
+                EditorCommandResult.Status.EXECUTED,
+                execute(executor, new EditorBlendShapeRequest()).status());
+        assertEquals(blendsBeforeDup + 1, host.blendInterpolations, "duplicate targets must interpolate only once");
+        assertEquals(
+                List.of(firstKeyform),
+                host.lastAdmittedUndoTargets(),
+                "duplicate selected targets must admit only one SimpleUndo snapshot per keyform");
+        assertArrayEquals(new float[] {10.0f, 20.0f}, firstKeyform.values());
+        host.undo();
+        assertArrayEquals(new float[] {1.0f, 2.0f}, firstKeyform.values());
+
+        // No-op blend (calculatedForm already equals currentKeyform) must not create Undo, dirty mark, or refreshes.
+        final FakeForm alreadyMatched = new FakeForm(new float[] {10.0f, 20.0f});
+        host.registerBlendTarget("guid-mesh-noop", alreadyMatched, new FakeForm(new float[] {10.0f, 20.0f}));
+        host.selected.clear();
+        host.selected.add(new FakeParameterControllableSource("ArtMeshNoOp", "guid-mesh-noop"));
+        final int blendsBeforeNoOp = host.blendInterpolations;
+        final int undoBeforeNoOp = host.undoPosition;
+        final int dirtyBeforeNoOp = host.lastModified;
+        final int instancesBeforeNoOp = host.modelInstancesUpdated;
+        final int refreshesBeforeNoOp = host.inspectorRefreshes;
+        assertEquals(
+                EditorCommandResult.Status.EXECUTED,
+                execute(executor, new EditorBlendShapeRequest()).status());
+        assertEquals(blendsBeforeNoOp, host.blendInterpolations, "no-op blendShape must not interpolate");
+        assertEquals(undoBeforeNoOp, host.undoPosition, "no-op blendShape must not create an Undo entry");
+        assertEquals(dirtyBeforeNoOp, host.lastModified, "no-op blendShape must not mark the document dirty");
+        assertEquals(instancesBeforeNoOp, host.modelInstancesUpdated, "no-op blendShape must not update instances");
+        assertEquals(refreshesBeforeNoOp, host.inspectorRefreshes, "no-op blendShape must not refresh inspector");
         assertFalse(host.editing);
     }
 
@@ -1173,7 +1357,11 @@ final class VerifiedExtendedEditorCommandsTest {
         private final List<Object> selected = new ArrayList<>();
         private final List<Object> textureAtlases = new ArrayList<>();
         private final Map<String, String> idByGuid = new LinkedHashMap<>();
+        private final Map<String, FakeControllableInstance> blendInstancesByGuid = new LinkedHashMap<>();
         private final FakeTextureAtlas defaultAtlas = new FakeTextureAtlas("Texture_00", 1024, 1024);
+        final FakeViewerSetting viewerSetting = new FakeViewerSetting(List.of(
+                new FakeTrackCursorSetting(new FakeParameterGuid("guid-stale"), "X", 1.0f),
+                new FakeTrackCursorSetting(new FakeParameterGuid("guid-angle-z"), "Y", 1.0f)));
 
         private final List<FakeGroupUndo> undoHistory = new ArrayList<>();
         final List<AutoYure.BindingSpec> autoYureBindings = new ArrayList<>();
@@ -1189,6 +1377,8 @@ final class VerifiedExtendedEditorCommandsTest {
         int updatePartCalls;
         int updateDeformerCalls;
         int updateParameterCalls;
+        int modelInstancesUpdateAttempts;
+        int inspectorRefreshes;
         int reorganizeCalls;
         int showViewerLaunches;
         int blendInterpolations;
@@ -1196,6 +1386,7 @@ final class VerifiedExtendedEditorCommandsTest {
         boolean editing;
         boolean headless = true;
         boolean formAnimationViewActive;
+        boolean failOnBeginCanvasEditAfterPartialOpen;
         boolean failOnParameterNameWrite;
         boolean failOnGroupDescriptionWrite;
         boolean failOnConstraintRemove;
@@ -1209,6 +1400,9 @@ final class VerifiedExtendedEditorCommandsTest {
         List<String> lastSyncedParameterIds = List.of();
         final List<String> registeredIdMapEntries = new ArrayList<>();
         boolean failOnBlendInterpolate;
+        int failOnBlendInterpolateCall = -1;
+        int failOnUpdateModelInstancesCall = -1;
+        boolean failOnViewerSettingReorganize;
         boolean suppressUndo;
         CubismModel activeModel = fakeCubismModel();
 
@@ -1239,12 +1433,17 @@ final class VerifiedExtendedEditorCommandsTest {
                     1.0f,
                     0.0f,
                     false));
+            idByGuid.put("guid-stale", "StaleParam");
             parts.add(new FakePart(new FakePartId("__RootPart__")));
             parts.add(new FakePart(new FakePartId("PartBody")));
             deformers.add(new FakeDeformer(new FakeDeformerId("DeformerHead")));
             artMeshes.add(new FakeDrawable(new FakeDrawableId("ArtmeshEye")));
             artPaths.add(new FakeDrawable(new FakeDrawableId("ArtpathHair")));
             selected.add(new FakeParameterControllableSource());
+            blendInstancesByGuid.put(
+                    "guid-controllable-1",
+                    new FakeControllableInstance(
+                            new FakeForm(new float[] {0.0f, 0.0f}), new FakeForm(new float[] {1.0f, 1.0f})));
             textureAtlases.add(defaultAtlas);
             FakeIdConverter.a = new FakeIdConverter();
             FakeIdConverterEngine.INSTANCE = new FakeIdConverterEngine();
@@ -1268,6 +1467,21 @@ final class VerifiedExtendedEditorCommandsTest {
         }
 
         static FakeHost current;
+
+        VerifiedCommandSupport commandSupport() {
+            return new VerifiedCommandSupport(baseResolver(), APP_INSTANCE_ALIAS);
+        }
+
+        void registerBlendTarget(final String guid, final FakeForm currentKeyform, final FakeForm calculatedForm) {
+            blendInstancesByGuid.put(guid, new FakeControllableInstance(currentKeyform, calculatedForm));
+        }
+
+        FakeControllableInstance blendInstance(final FakeParameterGuid guid) {
+            return blendInstancesByGuid.computeIfAbsent(
+                    guid.value(),
+                    ignored -> new FakeControllableInstance(
+                            new FakeForm(new float[] {0.0f, 0.0f}), new FakeForm(new float[] {1.0f, 1.0f})));
+        }
 
         VerifiedParameterSettingsCommandExecutor parameterSettingsExecutor() {
             return new VerifiedParameterSettingsCommandExecutor(
@@ -1338,6 +1552,9 @@ final class VerifiedExtendedEditorCommandsTest {
             final FakeGroupUndo group = new FakeGroupUndo(label);
             undoHistory.add(group);
             undoPosition = undoHistory.size();
+            if (failOnBeginCanvasEditAfterPartialOpen) {
+                throw new IllegalStateException("fake host failed after partially opening canvas edit");
+            }
             return group;
         }
 
@@ -1408,12 +1625,23 @@ final class VerifiedExtendedEditorCommandsTest {
         }
 
         private VerifiedMemberResolver modelingResolver() {
+            final String app = internal(FakeApp.class);
             final String mode = internal(FakeEditMode.class);
             final String selector = internal(FakeSelector.class);
+            final String updateManager = internal(FakeUpdateManager.class);
+            final String updateManagerStatics = internal(FakeUpdateManagerStatics.class);
             final List<StaticSelector> selectors = List.of(
                     StaticSelector.method(Aliases.MODELING_SELECTOR, mode, "selector", "()L" + selector + ";", PUBLIC),
                     StaticSelector.method(
-                            Aliases.MODELING_SELECTED_OBJECTS, selector, "selected", "()Ljava/util/List;", PUBLIC));
+                            Aliases.MODELING_SELECTED_OBJECTS, selector, "selected", "()Ljava/util/List;", PUBLIC),
+                    StaticSelector.method(
+                            Aliases.MODELING_UPDATE_MANAGER, app, "updateManager", "()L" + updateManager + ";", PUBLIC),
+                    StaticSelector.staticMethod(
+                            Aliases.MODELING_UPDATE_INSPECTOR,
+                            updateManagerStatics,
+                            "updateInspector",
+                            "(L" + updateManager + ";IILjava/lang/Object;)V",
+                            PUBLIC | STATIC));
             return TestVerifiedResolvers.create(
                     FAKE_VERSION,
                     "adapter.editor-command.modeling",
@@ -1462,10 +1690,13 @@ final class VerifiedExtendedEditorCommandsTest {
             final String part = internal(FakePart.class);
             final String partId = internal(FakePartId.class);
             final String viewerSetting = internal(FakeViewerSetting.class);
+            final String trackCursorSetting = internal(FakeTrackCursorSetting.class);
             final String formAnimView = internal(FakeFormAnimationViewContext.class);
             final String model = internal(FakeModel.class);
             final String controllableInstance = internal(FakeControllableInstance.class);
             final String form = internal(FakeForm.class);
+            final String pointRef = internal(FakePointRef.class);
+            final String vector2 = internal(FakeVector2.class);
             final List<StaticSelector> selectors = new ArrayList<>(List.of(
                     StaticSelector.method(
                             Aliases.EXTENDED_MODEL_SOURCE_GET_PARAMETER_GROUP_SET,
@@ -1753,6 +1984,30 @@ final class VerifiedExtendedEditorCommandsTest {
                             "(Ljava/util/List;)V",
                             PUBLIC),
                     StaticSelector.method(
+                            Aliases.EXTENDED_VIEWER_SETTING_GET_TRACK_CURSOR_SETTINGS,
+                            viewerSetting,
+                            "getTrackCursorSettingList",
+                            "()Ljava/util/List;",
+                            PUBLIC),
+                    StaticSelector.method(
+                            Aliases.EXTENDED_TRACK_CURSOR_SETTING_GET_GUID,
+                            trackCursorSetting,
+                            "getGuid",
+                            "()L" + guid + ";",
+                            PUBLIC),
+                    StaticSelector.method(
+                            Aliases.EXTENDED_TRACK_CURSOR_SETTING_GET_VALUE,
+                            trackCursorSetting,
+                            "getValue",
+                            "()Ljava/lang/String;",
+                            PUBLIC),
+                    StaticSelector.method(
+                            Aliases.EXTENDED_TRACK_CURSOR_SETTING_GET_WEIGHT,
+                            trackCursorSetting,
+                            "getWeight",
+                            "()F",
+                            PUBLIC),
+                    StaticSelector.method(
                             Aliases.EXTENDED_APP_CTRL_SHOW_VIEWER, app, "command_showViewer", "()V", PUBLIC),
                     StaticSelector.classSelector(Aliases.EXTENDED_VIEW_CONTEXT_FORM_ANIMATION_VIEW, formAnimView),
                     StaticSelector.method(
@@ -1780,7 +2035,17 @@ final class VerifiedExtendedEditorCommandsTest {
                             "()L" + form + ";",
                             PUBLIC),
                     StaticSelector.method(
-                            Aliases.EXTENDED_FORM_INTERPOLATE, form, "interpolate", "(L" + form + ";F)V", PUBLIC)));
+                            Aliases.EXTENDED_FORM_INTERPOLATE, form, "interpolate", "(L" + form + ";F)V", PUBLIC),
+                    StaticSelector.method(
+                            Aliases.EXTENDED_FORM_GET_ALL_POINT_REF,
+                            form,
+                            "getAllPointRef",
+                            "()Ljava/util/List;",
+                            PUBLIC),
+                    StaticSelector.method(
+                            Aliases.EXTENDED_POINT_REF_GET_POS, pointRef, "getPos", "()L" + vector2 + ";", PUBLIC),
+                    StaticSelector.method(Aliases.EXTENDED_VECTOR2_GET_X, vector2, "getX", "()F", PUBLIC),
+                    StaticSelector.method(Aliases.EXTENDED_VECTOR2_GET_Y, vector2, "getY", "()F", PUBLIC)));
             if (version.compareTo("5.1.00") >= 0) {
                 selectors.addAll(List.of(
                         StaticSelector.classSelector(Aliases.EXTENDED_AUTO_YURE_CONFIG, autoYureConfig),
@@ -1881,6 +2146,18 @@ final class VerifiedExtendedEditorCommandsTest {
         public void command_showViewer() {
             FakeHost.current.showViewerLaunches++;
         }
+
+        public FakeUpdateManager updateManager() {
+            return new FakeUpdateManager();
+        }
+    }
+
+    /** Static host helper mirroring {@code CUpdateManager.updateInspector$default}. */
+    static final class FakeUpdateManagerStatics {
+        public static void updateInspector(
+                final FakeUpdateManager manager, final int flags, final int mask, final Object marker) {
+            FakeHost.current.inspectorRefreshes++;
+        }
     }
 
     /** Fake main frame view controller. */
@@ -1940,29 +2217,95 @@ final class VerifiedExtendedEditorCommandsTest {
     /** Fake runtime CModel exposing getObject(guid). */
     static final class FakeModel {
         public FakeControllableInstance getObject(final FakeParameterGuid guid) {
-            return new FakeControllableInstance();
+            return FakeHost.current.blendInstance(guid);
         }
     }
 
     /** Fake ACParameterControllable runtime instance exposing current and calculated forms. */
     static final class FakeControllableInstance {
+        private final FakeForm currentKeyform;
+        private final FakeForm calculatedForm;
+
+        FakeControllableInstance(final FakeForm currentKeyform, final FakeForm calculatedForm) {
+            this.currentKeyform = currentKeyform;
+            this.calculatedForm = calculatedForm;
+        }
+
         public FakeForm getCurrentKeyform() {
-            return new FakeForm();
+            return currentKeyform;
         }
 
         public FakeForm getCalculatedForm() {
-            return new FakeForm();
+            return calculatedForm;
         }
     }
 
-    /** Fake ACForm exposing interpolate(ACForm, float). */
+    /** Fake GVector2 exposing getX() and getY(). */
+    static final class FakeVector2 {
+        private final float x;
+        private final float y;
+
+        FakeVector2(final float x, final float y) {
+            this.x = x;
+            this.y = y;
+        }
+
+        public float getX() {
+            return x;
+        }
+
+        public float getY() {
+            return y;
+        }
+    }
+
+    /** Fake IPointRef exposing getPos(). */
+    static final class FakePointRef {
+        private final FakeVector2 pos;
+
+        FakePointRef(final FakeVector2 pos) {
+            this.pos = pos;
+        }
+
+        public FakeVector2 getPos() {
+            return pos;
+        }
+    }
+
+    /** Fake ACForm exposing interpolate(ACForm, float) and getAllPointRef() with mutable keyform values. */
     static final class FakeForm {
+        private final float[] values;
+
+        FakeForm(final float[] initialValues) {
+            this.values = initialValues.clone();
+        }
+
+        public List<FakePointRef> getAllPointRef() {
+            final List<FakePointRef> refs = new ArrayList<>(values.length);
+            for (float value : values) {
+                refs.add(new FakePointRef(new FakeVector2(value, 0.0f)));
+            }
+            return refs;
+        }
+
         public void interpolate(final FakeForm other, final float weight) {
-            if (FakeHost.current.failOnBlendInterpolate) {
+            final int callNumber = FakeHost.current.blendInterpolations + 1;
+            if (FakeHost.current.failOnBlendInterpolate || FakeHost.current.failOnBlendInterpolateCall == callNumber) {
                 throw new IllegalStateException("fake host refused blend interpolate");
+            }
+            for (int i = 0; i < Math.min(values.length, other.values.length); i++) {
+                values[i] = values[i] + (other.values[i] - values[i]) * weight;
             }
             FakeHost.current.blendInterpolations++;
             FakeHost.current.lastBlendWeight = weight;
+        }
+
+        float[] values() {
+            return values.clone();
+        }
+
+        void restore(final float[] snapshot) {
+            System.arraycopy(snapshot, 0, values, 0, Math.min(values.length, snapshot.length));
         }
     }
 
@@ -2087,6 +2430,12 @@ final class VerifiedExtendedEditorCommandsTest {
                     FakeHost.current.constraints.clear();
                     FakeHost.current.constraints.addAll(prevConstraints);
                 };
+            } else if (target instanceof FakeForm form) {
+                final float[] prevValues = form.values();
+                this.restoreAction = () -> form.restore(prevValues);
+            } else if (target instanceof FakeViewerSetting setting) {
+                final List<FakeTrackCursorSetting> prevSettings = setting.copySettings();
+                this.restoreAction = () -> setting.restore(prevSettings);
             } else {
                 this.restoreAction = () -> {};
             }
@@ -2148,7 +2497,7 @@ final class VerifiedExtendedEditorCommandsTest {
         }
 
         public FakeViewerSetting getViewerSetting() {
-            return new FakeViewerSetting();
+            return FakeHost.current.viewerSetting;
         }
 
         public Object canvas() {
@@ -2160,9 +2509,13 @@ final class VerifiedExtendedEditorCommandsTest {
         }
 
         public void updateModelInstances() {
+            final int attempt = ++FakeHost.current.modelInstancesUpdateAttempts;
             if (FakeHost.current.failOnceOnUpdateModelInstances) {
                 FakeHost.current.failOnceOnUpdateModelInstances = false;
                 throw new IllegalStateException("simulated updateModelInstances failure");
+            }
+            if (FakeHost.current.failOnUpdateModelInstancesCall == attempt) {
+                throw new IllegalStateException("fake host refused updateModelInstances");
             }
             FakeHost.current.modelInstancesUpdated++;
             FakeHost.current.idConvertEvents.add("updateModelInstances");
@@ -2447,10 +2800,92 @@ final class VerifiedExtendedEditorCommandsTest {
         }
     }
 
-    /** Fake viewer setting exposing reorganizeTrackCursorSettings. */
+    /** Fake TrackCursorSetting exposing getGuid(), getValue(), and getWeight(). */
+    static final class FakeTrackCursorSetting {
+        private final FakeParameterGuid guid;
+        private final String value;
+        private final float weight;
+
+        FakeTrackCursorSetting(final FakeParameterGuid guid, final String value, final float weight) {
+            this.guid = guid;
+            this.value = value;
+            this.weight = weight;
+        }
+
+        public FakeParameterGuid getGuid() {
+            return guid;
+        }
+
+        public String getValue() {
+            return value;
+        }
+
+        public float getWeight() {
+            return weight;
+        }
+
+        FakeTrackCursorSetting copy() {
+            return new FakeTrackCursorSetting(guid, value, weight);
+        }
+    }
+
+    /** Fake viewer setting exposing reorganizeTrackCursorSettings and getTrackCursorSettingList. */
     static final class FakeViewerSetting {
+        private final List<FakeTrackCursorSetting> trackCursorSettings = new ArrayList<>();
+
+        FakeViewerSetting(final List<FakeTrackCursorSetting> initialSettings) {
+            for (FakeTrackCursorSetting entry : initialSettings) {
+                trackCursorSettings.add(entry.copy());
+            }
+        }
+
+        public List<FakeTrackCursorSetting> getTrackCursorSettingList() {
+            return trackCursorSettings;
+        }
+
         public void reorganizeTrackCursorSettings(final List<?> parameters) {
+            final List<FakeTrackCursorSetting> previous = copySettings();
+            trackCursorSettings.clear();
+            if (FakeHost.current.failOnViewerSettingReorganize) {
+                throw new IllegalStateException("fake host refused viewer setting reorganize");
+            }
+            for (Object item : parameters) {
+                if (item instanceof FakeParameter parameter) {
+                    FakeTrackCursorSetting matched = null;
+                    for (FakeTrackCursorSetting existing : previous) {
+                        if (existing.getGuid().equals(parameter.getGuid())) {
+                            matched = existing;
+                            break;
+                        }
+                    }
+                    if (matched != null) {
+                        previous.remove(matched);
+                        trackCursorSettings.add(matched);
+                    } else {
+                        trackCursorSettings.add(new FakeTrackCursorSetting(parameter.getGuid(), "NONE", 1.0f));
+                    }
+                }
+            }
             FakeHost.current.reorganizeCalls++;
+        }
+
+        List<String> trackCursorSettings() {
+            return trackCursorSettings.stream()
+                    .map(entry -> FakeHost.current.parameterId(entry.getGuid()))
+                    .toList();
+        }
+
+        List<FakeTrackCursorSetting> copySettings() {
+            return trackCursorSettings.stream()
+                    .map(FakeTrackCursorSetting::copy)
+                    .collect(java.util.stream.Collectors.toCollection(ArrayList::new));
+        }
+
+        void restore(final List<FakeTrackCursorSetting> snapshot) {
+            trackCursorSettings.clear();
+            for (FakeTrackCursorSetting entry : snapshot) {
+                trackCursorSettings.add(entry.copy());
+            }
         }
     }
 
@@ -2507,6 +2942,16 @@ final class VerifiedExtendedEditorCommandsTest {
 
         String value() {
             return value;
+        }
+
+        @Override
+        public boolean equals(final Object other) {
+            return other instanceof FakeParameterGuid that && value.equals(that.value);
+        }
+
+        @Override
+        public int hashCode() {
+            return value.hashCode();
         }
     }
 
@@ -2629,14 +3074,20 @@ final class VerifiedExtendedEditorCommandsTest {
     /** Fake selected modeling object exposing the morph-target set and extensions. */
     static class FakeParameterControllableSource {
         private final FakeId id;
+        private final FakeParameterGuid guid;
         final List<Object> extensions = new ArrayList<>();
 
         FakeParameterControllableSource() {
-            this("ArtMesh0");
+            this("ArtMesh0", "guid-controllable-1");
         }
 
         FakeParameterControllableSource(final String id) {
+            this(id, "guid-controllable-1");
+        }
+
+        FakeParameterControllableSource(final String id, final String guid) {
             this.id = new FakeId(id);
+            this.guid = new FakeParameterGuid(guid);
         }
 
         public FakeId getId() {
@@ -2644,7 +3095,7 @@ final class VerifiedExtendedEditorCommandsTest {
         }
 
         public FakeParameterGuid getGuid() {
-            return new FakeParameterGuid("guid-controllable-1");
+            return guid;
         }
 
         public FakeMorphTargetSet getKeyformMorphTargetSet() {

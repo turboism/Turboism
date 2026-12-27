@@ -1,0 +1,70 @@
+{
+  "description": "Audited exceptions for the shared-utils guardrail (raw StandardCopyOption.ATOMIC_MOVE, raw MessageDigest.getInstance, and handwritten JSON parsers). Every entry requires a category, rationale, and exact max_matches count; stale entries fail closed.",
+  "entries": {
+    "plugins/shared/io-utils/src/main/java/dev/turboism/plugin/ioutils/PluginAtomicFiles.java": {
+      "category": "canonical-atomic-file-utility",
+      "max_matches": 1,
+      "rationale": "Canonical shared atomic file publication utility for first-party plugins."
+    },
+    "plugins/shared/io-utils/src/main/java/dev/turboism/plugin/ioutils/PluginSha256.java": {
+      "category": "canonical-sha256-utility",
+      "max_matches": 1,
+      "rationale": "Canonical shared SHA-256 digest utility for first-party plugins."
+    },
+    "runtime/src/main/java/dev/turboism/adapter/cubism/optimization/export/MotionExportFastSupport.java": {
+      "category": "specialized-json-stream",
+      "max_matches": 1,
+      "rationale": "Audited zero-allocation streaming .motion3.json printer (JsonicStreamPrinter)."
+    },
+    "runtime/src/main/java/dev/turboism/core/io/DurableFiles.java": {
+      "category": "canonical-atomic-file-utility",
+      "max_matches": 2,
+      "rationale": "Canonical runtime durable atomic file publication utility."
+    },
+    "runtime/src/main/java/dev/turboism/core/io/Sha256.java": {
+      "category": "canonical-sha256-utility",
+      "max_matches": 1,
+      "rationale": "Canonical runtime SHA-256 digest utility."
+    },
+    "runtime/src/main/java/dev/turboism/graal/ManagedGraalRuntimeService.java": {
+      "category": "directory-atomic-move",
+      "max_matches": 1,
+      "rationale": "Atomically renames a staged Graal runtime directory rather than a plain file."
+    },
+    "runtime/src/main/java/dev/turboism/update/FrameworkUpdateCache.java": {
+      "category": "directory-atomic-move",
+      "max_matches": 1,
+      "rationale": "Atomically renames a staged framework update cache directory rather than a plain file."
+    },
+    "runtime/src/main/java/dev/turboism/update/FrameworkUpdateStage.java": {
+      "category": "directory-atomic-move",
+      "max_matches": 1,
+      "rationale": "Atomically renames a staged framework update directory rather than a plain file."
+    },
+    "runtime/src/main/java/dev/turboism/update/UpdateFileSupport.java": {
+      "category": "fault-injection-atomic-move",
+      "max_matches": 1,
+      "rationale": "Exposes an explicit fault-injection mover hook to test atomic-move fallback behavior."
+    },
+    "runtime/src/tooling/java/dev/turboism/mapping/draft/AtomicMover.java": {
+      "category": "build-tooling-atomic-move",
+      "max_matches": 1,
+      "rationale": "Build-time mapping review tooling helper compiled outside the runtime JAR."
+    },
+    "runtime/src/tooling/java/dev/turboism/mapping/draft/FileSafety.java": {
+      "category": "build-tooling-sha256",
+      "max_matches": 1,
+      "rationale": "Build-time mapping review tooling digest helper compiled outside the runtime JAR."
+    },
+    "runtime/src/tooling/java/dev/turboism/mapping/draft/MappingReviewService.java": {
+      "category": "build-tooling-sha256",
+      "max_matches": 1,
+      "rationale": "Build-time mapping review tooling digest helper compiled outside the runtime JAR."
+    },
+    "sdk/src/main/java/dev/turboism/sdk/cubism/export/RuntimeExportPreflightEngine.java": {
+      "category": "sdk-internal-sha256",
+      "max_matches": 1,
+      "rationale": "Internal SDK helper kept private to avoid expanding the :sdk public API or dependency surface."
+    }
+  }
+}

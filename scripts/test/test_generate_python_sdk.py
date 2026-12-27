@@ -433,7 +433,7 @@ class GeneratePythonSdkUnitTest(unittest.TestCase):
                 self.assertGreaterEqual(total_constants, 128)
 
                 perm_consts = [k for k in PermissionIds.__dict__ if k.isupper()]
-                self.assertEqual(len(perm_consts), 61)
+                self.assertEqual(len(perm_consts), 63)
                 self.assertEqual(
                     PermissionIds.TURBOISM_CUBISM_MODEL_READ,
                     "turboism.cubism.model.read",
@@ -3754,6 +3754,8 @@ class PluginCliAndWheelTests(unittest.TestCase):
                 "turboism.cubism.history.intercept",
                 "turboism.cubism.clipboard.intercept",
                 "turboism.cubism.texture-atlas.intercept",
+                "turboism.cubism.edit-session.intercept",
+                "turboism.cubism.temporary-deform.intercept",
                 "turboism.cubism.backup.intercept",
                 "turboism.cubism.export.intercept",
                 "turboism.action.invocation.intercept",

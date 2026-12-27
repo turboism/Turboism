@@ -19,10 +19,13 @@ sys.path.insert(0, str(ROOT / "scripts"))
 from sdk_api_baseline import canonical_dump  # noqa: E402
 from sdk_api_compat_cli import main as compat_cli_main  # noqa: E402
 from sdk_api_compat_java import (  # noqa: E402
+    ClosedSealedTypeEntry,
     CompatPolicy,
     CompatPolicyError,
     CubismNarrowingExceptionEntry,
     ExtensibleSealedTypeEntry,
+    JavaApiSurface,
+    JavaClassRecord,
     RetirementManifest,
     RetirementManifestError,
     check_java_compatibility,
@@ -293,6 +296,248 @@ public class ConcreteTool extends BaseWidget implements Marker {
         )
         abstract_violations = [v for v in violations if v.code == "JAVA_ABSTRACT_METHOD_ADDED"]
         self.assertEqual(len(abstract_violations), 2)
+
+    def test_superinterface_injected_abstract_method_fails_and_default_passes(self) -> None:
+        # 1. Injecting a superinterface with an unimplemented abstract method into both a
+        #    non-sealed public interface and an extensible public class MUST fail.
+        breaking_violations = self._check_variant(
+            "superinterface-abstract-break",
+            {
+                "dev/turboism/sdk/ExtraContract.java": """package dev.turboism.sdk;
+public interface ExtraContract {
+    String extraRequired();
+}
+""",
+                "dev/turboism/sdk/Service.java": """package dev.turboism.sdk;
+import java.io.IOException;
+public interface Service extends Marker, ExtraContract {
+    String VERSION = "1.0";
+    String compute(String input) throws IOException;
+    default boolean available() { return true; }
+}
+""",
+                "dev/turboism/sdk/BaseWidget.java": """package dev.turboism.sdk;
+public abstract class BaseWidget implements ExtraContract {
+    public int mutableCount;
+    public BaseWidget() {}
+    protected BaseWidget(int initial) { this.mutableCount = initial; }
+    public String label() { return "widget"; }
+    protected void hook() {}
+    public void tags(String... values) {}
+    public static BaseWidget empty() { return null; }
+}
+""",
+                "dev/turboism/sdk/ConcreteTool.java": """package dev.turboism.sdk;
+public class ConcreteTool extends BaseWidget implements Marker {
+    public static class Nested {}
+    public ConcreteTool(String name) {}
+    @Override public String extraRequired() { return "ok"; }
+}
+""",
+            },
+        )
+        abstract_by_symbol = {
+            v.symbol: v for v in breaking_violations if v.code == "JAVA_ABSTRACT_METHOD_ADDED"
+        }
+        self.assertIn(
+            "dev.turboism.sdk.Service#extraRequired()Ljava/lang/String;", abstract_by_symbol
+        )
+        self.assertIn(
+            "dev.turboism.sdk.ExtraContract",
+            abstract_by_symbol[
+                "dev.turboism.sdk.Service#extraRequired()Ljava/lang/String;"
+            ].message,
+        )
+        self.assertIn(
+            "dev.turboism.sdk.BaseWidget#extraRequired()Ljava/lang/String;", abstract_by_symbol
+        )
+        self.assertIn(
+            "dev.turboism.sdk.ExtraContract",
+            abstract_by_symbol[
+                "dev.turboism.sdk.BaseWidget#extraRequired()Ljava/lang/String;"
+            ].message,
+        )
+        # ConcreteTool overrides extraRequired() concretely, so it must NOT be reported.
+        self.assertNotIn(
+            "dev.turboism.sdk.ConcreteTool#extraRequired()Ljava/lang/String;", abstract_by_symbol
+        )
+
+        # 2. Injecting a superinterface with ONLY a default method MUST pass with 0 violations.
+        safe_violations = self._check_variant(
+            "superinterface-default-safe",
+            {
+                "dev/turboism/sdk/SafeExtraContract.java": """package dev.turboism.sdk;
+public interface SafeExtraContract {
+    default String extraOptional() { return "default"; }
+}
+""",
+                "dev/turboism/sdk/Service.java": """package dev.turboism.sdk;
+import java.io.IOException;
+public interface Service extends Marker, SafeExtraContract {
+    String VERSION = "1.0";
+    String compute(String input) throws IOException;
+    default boolean available() { return true; }
+}
+""",
+                "dev/turboism/sdk/BaseWidget.java": """package dev.turboism.sdk;
+public abstract class BaseWidget implements SafeExtraContract {
+    public int mutableCount;
+    public BaseWidget() {}
+    protected BaseWidget(int initial) { this.mutableCount = initial; }
+    public String label() { return "widget"; }
+    protected void hook() {}
+    public void tags(String... values) {}
+    public static BaseWidget empty() { return null; }
+}
+""",
+            },
+        )
+        self.assertEqual(safe_violations, [])
+
+        # 3. Cyclic supertype graph and external JDK interfaces must not raise or loop infinitely.
+        cyclic_cls_a = JavaClassRecord(
+            name="dev/turboism/sdk/CycleA",
+            flags=frozenset({"public", "interface", "abstract"}),
+            super_name="java/lang/Object",
+            interfaces=("dev/turboism/sdk/CycleB", "java/io/Serializable"),
+            signature="-",
+            permitted=(),
+            annotations="",
+        )
+        cyclic_cls_b = JavaClassRecord(
+            name="dev/turboism/sdk/CycleB",
+            flags=frozenset({"public", "interface", "abstract"}),
+            super_name="java/lang/Object",
+            interfaces=("dev/turboism/sdk/CycleA",),
+            signature="-",
+            permitted=(),
+            annotations="",
+        )
+        cyclic_surface = JavaApiSurface(
+            classes={
+                "dev/turboism/sdk/CycleA": cyclic_cls_a,
+                "dev/turboism/sdk/CycleB": cyclic_cls_b,
+            },
+            fields={},
+            methods={},
+            record_components={},
+        )
+        self.assertEqual(check_java_compatibility(cyclic_surface, cyclic_surface), [])
+
+    def test_public_annotation_default_change_target_narrowing_and_retention_downgrade_fail(
+        self,
+    ) -> None:
+        ann_base_sources = {
+            "dev/turboism/sdk/ThreadMode.java": """package dev.turboism.sdk;
+public enum ThreadMode { ASYNC, EDT }
+""",
+            "dev/turboism/sdk/SampleEvent.java": """package dev.turboism.sdk;
+import java.lang.annotation.ElementType;
+import java.lang.annotation.Retention;
+import java.lang.annotation.RetentionPolicy;
+import java.lang.annotation.Target;
+
+@Retention(RetentionPolicy.RUNTIME)
+@Target({ElementType.METHOD, ElementType.TYPE})
+public @interface SampleEvent {
+    ThreadMode thread() default ThreadMode.ASYNC;
+    String tag() default "v1";
+}
+""",
+            "dev/turboism/sdk/UnrestrictedMark.java": """package dev.turboism.sdk;
+public @interface UnrestrictedMark {}
+""",
+        }
+        ann_baseline = _compile_java_surface(self.tmp, "ann-base", ann_base_sources)
+
+        # Breaking changes: default changed, @Target narrowed (both subset & unannotated->explicit),
+        # and @Retention downgraded (RUNTIME->CLASS and implicit CLASS->SOURCE).
+        ann_broken = _compile_java_surface(
+            self.tmp,
+            "ann-broken",
+            {
+                **ann_base_sources,
+                "dev/turboism/sdk/SampleEvent.java": """package dev.turboism.sdk;
+import java.lang.annotation.ElementType;
+import java.lang.annotation.Retention;
+import java.lang.annotation.RetentionPolicy;
+import java.lang.annotation.Target;
+
+@Retention(RetentionPolicy.CLASS)
+@Target({ElementType.METHOD})
+public @interface SampleEvent {
+    ThreadMode thread() default ThreadMode.EDT;
+    String tag() default "v2";
+}
+""",
+                "dev/turboism/sdk/UnrestrictedMark.java": """package dev.turboism.sdk;
+import java.lang.annotation.ElementType;
+import java.lang.annotation.Retention;
+import java.lang.annotation.RetentionPolicy;
+import java.lang.annotation.Target;
+
+@Retention(RetentionPolicy.SOURCE)
+@Target({ElementType.METHOD})
+public @interface UnrestrictedMark {}
+""",
+            },
+        )
+        violations = check_java_compatibility(ann_baseline, ann_broken)
+        pairs = {(v.code, v.symbol) for v in violations}
+        self.assertIn(
+            (
+                "JAVA_ANNOTATION_DEFAULT_CHANGED",
+                "dev.turboism.sdk.SampleEvent#thread()Ldev/turboism/sdk/ThreadMode;",
+            ),
+            pairs,
+        )
+        self.assertIn(
+            (
+                "JAVA_ANNOTATION_DEFAULT_CHANGED",
+                "dev.turboism.sdk.SampleEvent#tag()Ljava/lang/String;",
+            ),
+            pairs,
+        )
+        self.assertIn(("JAVA_ANNOTATION_TARGET_NARROWED", "dev.turboism.sdk.SampleEvent"), pairs)
+        self.assertIn(
+            ("JAVA_ANNOTATION_RETENTION_DOWNGRADED", "dev.turboism.sdk.SampleEvent"), pairs
+        )
+        self.assertIn(
+            ("JAVA_ANNOTATION_TARGET_NARROWED", "dev.turboism.sdk.UnrestrictedMark"), pairs
+        )
+        self.assertIn(
+            ("JAVA_ANNOTATION_RETENTION_DOWNGRADED", "dev.turboism.sdk.UnrestrictedMark"), pairs
+        )
+
+        # Compatible changes: widening @Target and upgrading @Retention (CLASS->RUNTIME) MUST pass.
+        ann_widened = _compile_java_surface(
+            self.tmp,
+            "ann-widened",
+            {
+                **ann_base_sources,
+                "dev/turboism/sdk/SampleEvent.java": """package dev.turboism.sdk;
+import java.lang.annotation.ElementType;
+import java.lang.annotation.Retention;
+import java.lang.annotation.RetentionPolicy;
+import java.lang.annotation.Target;
+
+@Retention(RetentionPolicy.RUNTIME)
+@Target({ElementType.METHOD, ElementType.TYPE, ElementType.FIELD})
+public @interface SampleEvent {
+    ThreadMode thread() default ThreadMode.ASYNC;
+    String tag() default "v1";
+}
+""",
+                "dev/turboism/sdk/UnrestrictedMark.java": """package dev.turboism.sdk;
+import java.lang.annotation.Retention;
+import java.lang.annotation.RetentionPolicy;
+
+@Retention(RetentionPolicy.RUNTIME)
+public @interface UnrestrictedMark {}
+""",
+            },
+        )
+        self.assertEqual(check_java_compatibility(ann_baseline, ann_widened), [])
 
     def test_hierarchy_modifier_and_field_breaks_fail(self) -> None:
         violations = self._check_variant(
@@ -1658,8 +1903,7 @@ class Req:
 """,
         )
         init_false_codes = {
-            (v.code, v.symbol)
-            for v in check_python_compatibility(base_zero_arg, init_false_dc)
+            (v.code, v.symbol) for v in check_python_compatibility(base_zero_arg, init_false_dc)
         }
         self.assertIn(("PY_METHOD_REMOVED", "turboism.cmd.Req.__init__"), init_false_codes)
 
@@ -1675,8 +1919,7 @@ class Req:
 """,
         )
         initvar_codes = {
-            (v.code, v.symbol)
-            for v in check_python_compatibility(base_zero_arg, initvar_dc)
+            (v.code, v.symbol) for v in check_python_compatibility(base_zero_arg, initvar_dc)
         }
         self.assertIn(("PY_METHOD_REMOVED", "turboism.cmd.Req.__init__"), initvar_codes)
 
@@ -1700,8 +1943,7 @@ class Req:
 """,
         )
         kw_only_codes = {
-            (v.code, v.symbol)
-            for v in check_python_compatibility(base_one_arg, kw_only_dc)
+            (v.code, v.symbol) for v in check_python_compatibility(base_one_arg, kw_only_dc)
         }
         self.assertIn(
             ("PY_METHOD_SIGNATURE_CHANGED", "turboism.cmd.Req.__init__"),
@@ -1720,8 +1962,7 @@ class Req:
 """,
         )
         kw_sentinel_codes = {
-            (v.code, v.symbol)
-            for v in check_python_compatibility(base_one_arg, kw_sentinel_dc)
+            (v.code, v.symbol) for v in check_python_compatibility(base_one_arg, kw_sentinel_dc)
         }
         self.assertIn(
             ("PY_METHOD_SIGNATURE_CHANGED", "turboism.cmd.Req.__init__"),
@@ -2780,6 +3021,270 @@ public sealed interface OpenCommand permits OpenCommand.Beta {
                 )
             self.assertEqual(rc, 1)
             self.assertIn("JAVA_COMPAT_POLICY_INVALID", err.getvalue())
+
+    def test_cubism_narrowing_on_constructor_field_and_record_component_and_exceptions(
+        self,
+    ) -> None:
+        all_target_cubism_ann = """package dev.turboism.sdk;
+import java.lang.annotation.ElementType;
+import java.lang.annotation.Retention;
+import java.lang.annotation.RetentionPolicy;
+import java.lang.annotation.Target;
+
+@Retention(RetentionPolicy.RUNTIME)
+@Target({
+    ElementType.TYPE,
+    ElementType.METHOD,
+    ElementType.CONSTRUCTOR,
+    ElementType.FIELD,
+    ElementType.RECORD_COMPONENT
+})
+public @interface CubismEditor {
+    String[] value() default {};
+    String from() default "";
+    String to() default "";
+    String[] exclude() default {};
+}
+"""
+        member_base_sources = {
+            "dev/turboism/sdk/CubismEditor.java": all_target_cubism_ann,
+            "dev/turboism/sdk/MemberHolder.java": """package dev.turboism.sdk;
+@CubismEditor(from = "5.0.00")
+public class MemberHolder {
+    public static final String INSTANCE = "default";
+    public MemberHolder(String id) {}
+}
+""",
+            "dev/turboism/sdk/MemberRecord.java": """package dev.turboism.sdk;
+@CubismEditor(from = "5.0.00")
+public record MemberRecord(String actionId) {}
+""",
+        }
+        member_baseline = _compile_java_surface(self.tmp, "cubism-member-base", member_base_sources)
+        member_narrowed = _compile_java_surface(
+            self.tmp,
+            "cubism-member-narrowed",
+            {
+                "dev/turboism/sdk/CubismEditor.java": all_target_cubism_ann,
+                "dev/turboism/sdk/MemberHolder.java": """package dev.turboism.sdk;
+@CubismEditor(from = "5.0.00")
+public class MemberHolder {
+    @CubismEditor(from = "5.3.00")
+    public static final String INSTANCE = "default";
+    @CubismEditor(from = "5.3.00")
+    public MemberHolder(String id) {}
+}
+""",
+                "dev/turboism/sdk/MemberRecord.java": """package dev.turboism.sdk;
+@CubismEditor(from = "5.0.00")
+public record MemberRecord(@CubismEditor(from = "5.3.00") String actionId) {}
+""",
+            },
+        )
+        violations = check_java_compatibility(
+            member_baseline,
+            member_narrowed,
+            reviewed_cubism_versions=SAMPLE_REVIEWED_VERSIONS,
+        )
+        narrowed_symbols = {
+            v.symbol for v in violations if v.code == "JAVA_CUBISM_VERSION_SUPPORT_NARROWED"
+        }
+        self.assertIn("dev.turboism.sdk.MemberHolder#<init>(Ljava/lang/String;)V", narrowed_symbols)
+        self.assertIn("dev.turboism.sdk.MemberHolder.INSTANCE", narrowed_symbols)
+        self.assertIn("dev.turboism.sdk.MemberRecord.actionId", narrowed_symbols)
+
+        # Audited exceptions for constructor, field, and record_component allow the narrowed members.
+        removed = ["5.0.00", "5.0.01", "5.1.00", "5.2.00", "5.2.03"]
+        policy = parse_compat_policy(
+            {
+                "schema_version": 1,
+                "extensible_sealed_types": [],
+                "closed_sealed_types": [],
+                "cubism_narrowing_exceptions": [
+                    {
+                        "symbol": "dev.turboism.sdk.MemberHolder#<init>(Ljava/lang/String;)V",
+                        "kind": "constructor",
+                        "removed_versions": removed,
+                        "rationale": "Audited constructor baseline correction.",
+                    },
+                    {
+                        "symbol": "dev.turboism.sdk.MemberHolder.INSTANCE",
+                        "kind": "field",
+                        "removed_versions": removed,
+                        "rationale": "Audited field baseline correction.",
+                    },
+                    {
+                        "symbol": "dev.turboism.sdk.MemberRecord.actionId",
+                        "kind": "record_component",
+                        "removed_versions": removed,
+                        "rationale": "Audited record component baseline correction.",
+                    },
+                    {
+                        "symbol": "dev.turboism.sdk.MemberRecord#actionId()Ljava/lang/String;",
+                        "kind": "method",
+                        "removed_versions": removed,
+                        "rationale": "Audited record accessor baseline correction.",
+                    },
+                ],
+            }
+        )
+        self.assertEqual(
+            validate_compat_policy(policy, member_narrowed, baselines=[member_baseline]), []
+        )
+        self.assertEqual(
+            check_java_compatibility(
+                member_baseline,
+                member_narrowed,
+                compat_policy=policy,
+                reviewed_cubism_versions=SAMPLE_REVIEWED_VERSIONS,
+            ),
+            [],
+        )
+
+        # Invalid symbol formats for constructor/field/record_component are rejected.
+        for bad_entry in (
+            {
+                "symbol": "dev.turboism.sdk.MemberHolder#notACtor()V",
+                "kind": "constructor",
+                "removed_versions": ["5.0.00"],
+                "rationale": "bad ctor",
+            },
+            {
+                "symbol": "dev.turboism.sdk.MemberHolder#INSTANCE",
+                "kind": "field",
+                "removed_versions": ["5.0.00"],
+                "rationale": "bad field",
+            },
+            {
+                "symbol": "dev.turboism.sdk.MemberRecord#actionId()Ljava/lang/String;",
+                "kind": "record_component",
+                "removed_versions": ["5.0.00"],
+                "rationale": "bad record_component",
+            },
+        ):
+            with self.assertRaises(CompatPolicyError):
+                parse_compat_policy(
+                    {
+                        "schema_version": 1,
+                        "extensible_sealed_types": [],
+                        "cubism_narrowing_exceptions": [bad_entry],
+                    }
+                )
+
+    def test_sealed_lifecycle_event_policy_coverage_and_overlap_validation(self) -> None:
+        lifecycle_surface = _compile_java_surface(
+            self.tmp,
+            "sealed-lifecycle-policy",
+            {
+                "dev/turboism/sdk/SampleLifecycleEvent.java": """package dev.turboism.sdk;
+public sealed interface SampleLifecycleEvent permits SampleLifecycleEvent.Before {
+    record Before() implements SampleLifecycleEvent {}
+}
+""",
+            },
+        )
+        # Unregistered sealed *LifecycleEvent MUST fail validate_compat_policy.
+        empty_policy = CompatPolicy()
+        missing_violations = validate_compat_policy(empty_policy, lifecycle_surface)
+        self.assertEqual(
+            [(v.code, v.symbol) for v in missing_violations],
+            [("JAVA_COMPAT_POLICY_INVALID", "dev.turboism.sdk.SampleLifecycleEvent")],
+        )
+
+        # Explicitly classified in closed_sealed_types passes validation.
+        closed_policy = CompatPolicy(
+            closed_sealed_types=(
+                ClosedSealedTypeEntry(
+                    symbol="dev.turboism.sdk.SampleLifecycleEvent",
+                    rationale="Closed lifecycle event family.",
+                ),
+            )
+        )
+        self.assertEqual(validate_compat_policy(closed_policy, lifecycle_surface), [])
+
+        # Overlap between extensible_sealed_types and closed_sealed_types fails parse and validate.
+        with self.assertRaises(CompatPolicyError):
+            parse_compat_policy(
+                {
+                    "schema_version": 1,
+                    "extensible_sealed_types": [
+                        {
+                            "symbol": "dev.turboism.sdk.SampleLifecycleEvent",
+                            "rationale": "extensible",
+                        }
+                    ],
+                    "closed_sealed_types": [
+                        {
+                            "symbol": "dev.turboism.sdk.SampleLifecycleEvent",
+                            "rationale": "closed",
+                        }
+                    ],
+                    "cubism_narrowing_exceptions": [],
+                }
+            )
+        overlap_policy = CompatPolicy(
+            extensible_sealed_types=(
+                ExtensibleSealedTypeEntry(
+                    symbol="dev.turboism.sdk.SampleLifecycleEvent", rationale="extensible"
+                ),
+            ),
+            closed_sealed_types=(
+                ClosedSealedTypeEntry(
+                    symbol="dev.turboism.sdk.SampleLifecycleEvent", rationale="closed"
+                ),
+            ),
+        )
+        overlap_violations = validate_compat_policy(overlap_policy, lifecycle_surface)
+        self.assertEqual(
+            [(v.code, v.symbol) for v in overlap_violations],
+            [("JAVA_COMPAT_POLICY_INVALID", "dev.turboism.sdk.SampleLifecycleEvent")],
+        )
+
+        # Real repo compat-policy.json covers all 8 public sealed *LifecycleEvent types,
+        # and removing any single one triggers JAVA_COMPAT_POLICY_INVALID.
+        repo_surface = parse_java_surface(
+            (ROOT / "sdk" / "api-contracts" / "current.txt").read_text(encoding="utf-8")
+        )
+        repo_policy = load_compat_policy(ROOT / "sdk" / "api-contracts" / "compat-policy.json")
+        self.assertEqual(validate_compat_policy(repo_policy, repo_surface), [])
+        self.assertTrue(
+            repo_policy.is_extensible_sealed_type(
+                "dev.turboism.sdk.cubism.export.ExportLifecycleEvent"
+            )
+        )
+        self.assertTrue(
+            repo_policy.is_closed_sealed_type(
+                "dev.turboism.sdk.cubism.event.CubismOperationLifecycleEvent"
+            )
+        )
+        self.assertTrue(
+            repo_policy.is_closed_sealed_type(
+                "dev.turboism.sdk.cubism.event.ProjectDocumentLifecycleEvent"
+            )
+        )
+
+        lifecycle_symbols = sorted(
+            cls.display_name
+            for cls in repo_surface.classes.values()
+            if "sealed" in cls.flags and cls.display_name.endswith("LifecycleEvent")
+        )
+        self.assertEqual(len(lifecycle_symbols), 10)
+        for omitted in lifecycle_symbols:
+            trimmed = CompatPolicy(
+                schema_version=repo_policy.schema_version,
+                extensible_sealed_types=tuple(
+                    e for e in repo_policy.extensible_sealed_types if e.symbol != omitted
+                ),
+                closed_sealed_types=tuple(
+                    e for e in repo_policy.closed_sealed_types if e.symbol != omitted
+                ),
+                cubism_narrowing_exceptions=repo_policy.cubism_narrowing_exceptions,
+            )
+            trimmed_violations = validate_compat_policy(trimmed, repo_surface)
+            self.assertIn(
+                ("JAVA_COMPAT_POLICY_INVALID", omitted),
+                {(v.code, v.symbol) for v in trimmed_violations},
+            )
 
 
 if __name__ == "__main__":

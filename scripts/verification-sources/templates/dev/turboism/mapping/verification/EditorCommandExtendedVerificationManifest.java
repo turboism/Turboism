@@ -263,6 +263,10 @@ public final class EditorCommandExtendedVerificationManifest {
             "cubism.editor-command.extended.model-source.get-viewer-setting",
             "cubism.editor-command.extended.model-source.get-all-parameters",
             "cubism.editor-command.extended.viewer-setting.reorganize",
+            "cubism.editor-command.extended.viewer-setting.get-track-cursor-settings",
+            "cubism.editor-command.extended.track-cursor-setting.get-guid",
+            "cubism.editor-command.extended.track-cursor-setting.get-value",
+            "cubism.editor-command.extended.track-cursor-setting.get-weight",
             "cubism.editor-command.extended.app-setting.instance",
             "cubism.editor-command.extended.app-setting.animation",
             "cubism.editor-command.extended.animation-setting.parameter-bookmark",
@@ -334,7 +338,12 @@ public final class EditorCommandExtendedVerificationManifest {
             "cubism.editor-command.extended.model.get-object",
             "cubism.editor-command.extended.controllable-instance.get-current-keyform",
             "cubism.editor-command.extended.controllable-instance.get-calculated-form",
-            "cubism.editor-command.extended.form.interpolate");
+            "cubism.editor-command.extended.form.interpolate",
+            "cubism.editor-command.extended.form.get-all-point-ref",
+            "cubism.editor-command.extended.point-ref.get-pos",
+            "cubism.editor-command.extended.vector2.get-x",
+            "cubism.editor-command.extended.vector2.get-y",
+            "cubism.editor-command.extended.model-source.update-instances");
     /** Version-gated selector aliases for AutoYure (Cubism 5.1.00+). */
     public static final Set<String> AUTO_YURE_ALIASES = Set.of(
             "cubism.editor-command.extended.auto-yure-config",

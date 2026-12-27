@@ -419,9 +419,17 @@ def _extract_dataclass_decorator_flags(decorators: list[ast.expr]) -> tuple[bool
         if not is_dc:
             continue
         for kw in dec.keywords:
-            if kw.arg == "init" and isinstance(kw.value, ast.Constant) and isinstance(kw.value.value, bool):
+            if (
+                kw.arg == "init"
+                and isinstance(kw.value, ast.Constant)
+                and isinstance(kw.value.value, bool)
+            ):
                 dc_init = kw.value.value
-            elif kw.arg == "kw_only" and isinstance(kw.value, ast.Constant) and isinstance(kw.value.value, bool):
+            elif (
+                kw.arg == "kw_only"
+                and isinstance(kw.value, ast.Constant)
+                and isinstance(kw.value.value, bool)
+            ):
                 dc_kw_only = kw.value.value
     return dc_init, dc_kw_only
 
@@ -439,9 +447,17 @@ def _extract_dataclass_field_flags(value: ast.expr | None) -> tuple[bool, bool]:
     if not is_field:
         return fld_init, fld_kw_only
     for kw in value.keywords:
-        if kw.arg == "init" and isinstance(kw.value, ast.Constant) and isinstance(kw.value.value, bool):
+        if (
+            kw.arg == "init"
+            and isinstance(kw.value, ast.Constant)
+            and isinstance(kw.value.value, bool)
+        ):
             fld_init = kw.value.value
-        elif kw.arg == "kw_only" and isinstance(kw.value, ast.Constant) and isinstance(kw.value.value, bool):
+        elif (
+            kw.arg == "kw_only"
+            and isinstance(kw.value, ast.Constant)
+            and isinstance(kw.value.value, bool)
+        ):
             fld_kw_only = kw.value.value
     return fld_init, fld_kw_only
 
@@ -1650,8 +1666,7 @@ def check_python_compatibility(
                     and new_cls.get("is_dataclass")
                     and new_cls.get("dataclass_init", True)
                     and not any(
-                        _is_initvar_annotation(fld.get("annotation"))
-                        for fld in new_fields.values()
+                        _is_initvar_annotation(fld.get("annotation")) for fld in new_fields.values()
                     )
                 ):
                     cls_kw_only = bool(new_cls.get("dataclass_kw_only", False))

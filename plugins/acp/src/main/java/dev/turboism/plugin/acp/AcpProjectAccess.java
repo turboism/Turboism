@@ -1,14 +1,13 @@
 package dev.turboism.plugin.acp;
 
+import dev.turboism.plugin.ioutils.PluginAtomicFiles;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.nio.file.StandardCopyOption;
 
 /** Shares one project access preference across all ACP sessions and their live bridges. */
 record AcpProjectAccess(Path directory) {
     private static final String FILE = "project-access";
-    private static final String TEMP_SUFFIX = ".tmp";
     private static final String WRITE = "write";
     private static final String READ = "read";
 
@@ -25,13 +24,6 @@ record AcpProjectAccess(Path directory) {
     }
 
     void save(final boolean writable) throws IOException {
-        Files.createDirectories(directory);
-        final Path temporary = Files.createTempFile(directory, FILE, TEMP_SUFFIX);
-        try {
-            Files.writeString(temporary, writable ? WRITE : READ);
-            Files.move(temporary, file(), StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
-        } finally {
-            Files.deleteIfExists(temporary);
-        }
+        PluginAtomicFiles.writeString(file(), writable ? WRITE : READ);
     }
 }
