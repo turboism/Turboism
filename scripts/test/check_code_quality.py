@@ -474,7 +474,7 @@ JAVADOC_RUNTIME_CONSTRUCTOR_BACKLOG_BY_SUBDOMAIN: dict[str, int] = {
     "update": 29,
     "config": 27,
     "mapping": 32,
-    "kernel": 11,
+    "kernel": 9,
     "runtime": 0,
     "script": 0,
     "other": 77,
