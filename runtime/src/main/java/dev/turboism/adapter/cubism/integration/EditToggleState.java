@@ -44,7 +44,11 @@ public final class EditToggleState {
         this(RuntimeEventBroker.synchronousOnly());
     }
 
-    /** Creates an edit-toggle state backed by the supplied {@link RuntimeEventBroker}. */
+    /**
+     * Creates an edit-toggle state backed by the supplied {@link RuntimeEventBroker}.
+     *
+     * @param eventBroker runtime event broker, or {@code null} to use the synchronous fallback
+     */
     public EditToggleState(final RuntimeEventBroker eventBroker) {
         this.eventBroker = eventBroker != null ? eventBroker : RuntimeEventBroker.synchronousOnly();
     }
