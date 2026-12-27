@@ -1,6 +1,5 @@
 package dev.turboism.plugin.mcp.transport;
 
-import dev.turboism.plugin.mcp.domain.McpServerLauncher;
 import static dev.turboism.plugin.mcp.transport.McpHttpServerTestFixtures.CapturingLogger;
 import static dev.turboism.plugin.mcp.transport.McpHttpServerTestFixtures.FakeReadServices;
 import static dev.turboism.plugin.mcp.transport.McpHttpServerTestFixtures.MutableObjects;
@@ -17,7 +16,7 @@ import dev.turboism.plugin.mcp.domain.McpImageRegistrationDomain;
 import dev.turboism.plugin.mcp.domain.McpImageRegistrationSchemas;
 import dev.turboism.plugin.mcp.domain.McpMocExportDomain;
 import dev.turboism.plugin.mcp.domain.McpPsdRoundTripDomain;
-import dev.turboism.plugin.mcp.domain.McpToolCatalog;
+import dev.turboism.plugin.mcp.domain.McpServerLauncher;
 import dev.turboism.plugin.mcp.support.McpOperationEffect;
 import dev.turboism.plugin.mcp.support.McpVersionSupport;
 import dev.turboism.sdk.cubism.command.EditorCommandService;

@@ -172,8 +172,7 @@ public final class AgentLocator {
         if (!usable(executable)) return false;
         Process process = null;
         try {
-            final List<String> command =
-                    WindowsCommandShim.wrap(List.of(executable.toString(), "--version"));
+            final List<String> command = WindowsCommandShim.wrap(List.of(executable.toString(), "--version"));
             final ProcessBuilder builder = new ProcessBuilder(command);
             builder.redirectOutput(ProcessBuilder.Redirect.DISCARD);
             builder.redirectError(ProcessBuilder.Redirect.DISCARD);

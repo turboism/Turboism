@@ -2,7 +2,6 @@ package dev.turboism.plugin.atlasdalsoo;
 
 import dev.turboism.plugin.atlasdalsoo.layout.PolygonLayoutLockPreset;
 import dev.turboism.plugin.atlasdalsoo.layout.PolygonLayoutSettings;
-
 import dev.turboism.plugin.atlasdalsoo.layout.RectPathPolygonPlanner;
 import dev.turboism.sdk.cubism.textureatlas.TextureAtlasLayoutAlgorithm;
 import dev.turboism.sdk.cubism.textureatlas.TextureAtlasLayoutAlgorithmRegistry;

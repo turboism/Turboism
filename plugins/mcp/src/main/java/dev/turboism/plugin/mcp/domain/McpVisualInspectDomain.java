@@ -1,10 +1,9 @@
 package dev.turboism.plugin.mcp.domain;
 
-import dev.turboism.plugin.mcp.geometry.McpRenderGeometry;
-
 import dev.turboism.plugin.mcp.geometry.McpBoundsUtils;
 import dev.turboism.plugin.mcp.geometry.McpMeshRasterizer;
 import dev.turboism.plugin.mcp.geometry.McpPixelDiagnostics;
+import dev.turboism.plugin.mcp.geometry.McpRenderGeometry;
 import dev.turboism.plugin.mcp.geometry.McpTexturePixelBatch;
 import dev.turboism.plugin.mcp.support.McpDigests;
 import dev.turboism.plugin.mcp.support.McpDomainSupport;

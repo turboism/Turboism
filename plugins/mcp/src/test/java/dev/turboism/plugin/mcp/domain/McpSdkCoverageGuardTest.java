@@ -15,7 +15,6 @@ import dev.turboism.plugin.mcp.support.McpVersionSupport;
 import dev.turboism.plugin.mcp.support.ReviewedVersions;
 import dev.turboism.plugin.mcp.transport.McpExecutionAffinity;
 import dev.turboism.plugin.mcp.transport.McpExecutionBridge;
-import dev.turboism.plugin.mcp.transport.McpHttpServer;
 import dev.turboism.plugin.mcp.transport.McpRegisteredTool;
 import dev.turboism.sdk.cubism.CubismFacade;
 import dev.turboism.sdk.cubism.command.EditorFileCommand;

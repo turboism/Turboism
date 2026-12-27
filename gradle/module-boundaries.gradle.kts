@@ -1895,7 +1895,7 @@ private val pluginSubPackageSpecs: Map<String, PluginSubPackageSpec> =
                             "dalsoo/",
                             setOf("layout/"),
                             "atlasdalsoo.dalsoo must stay pure packing geometry without importing layout",
-                        ),
+                        )
                     ),
             ),
         ":plugins:clipmask-viewer" to
@@ -1909,7 +1909,7 @@ private val pluginSubPackageSpecs: Map<String, PluginSubPackageSpec> =
                             "domain/",
                             setOf("ui/"),
                             "clipmaskviewer.domain must not import ui",
-                        ),
+                        )
                     ),
             ),
         ":plugins:parameter-sync" to

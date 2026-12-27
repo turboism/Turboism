@@ -64,10 +64,7 @@ public final class McpProtocol {
     private final McpRequestRegistry requests;
     private final McpEventBroker events;
 
-    McpProtocol(
-            final McpToolDispatcher tools,
-            final McpResourceProvider resources,
-            final McpPromptProvider prompts) {
+    McpProtocol(final McpToolDispatcher tools, final McpResourceProvider resources, final McpPromptProvider prompts) {
         this(tools, resources, prompts, new McpRequestRegistry(), new McpEventBroker());
     }
 
@@ -109,9 +106,7 @@ public final class McpProtocol {
      * @return the result
      */
     public static McpProtocol forCatalogs(
-            final McpToolDispatcher tools,
-            final McpResourceProvider resources,
-            final McpPromptProvider prompts) {
+            final McpToolDispatcher tools, final McpResourceProvider resources, final McpPromptProvider prompts) {
         return new McpProtocol(tools, resources, prompts);
     }
 
@@ -302,8 +297,7 @@ public final class McpProtocol {
             return Outcome.response(200, error(id, -32602, "Invalid params", unknownTool.getMessage()));
         }
 
-        if (registration.effect() == McpOperationEffect.READ
-                || tools.isReadOnlyCall(registration.name(), arguments)) {
+        if (registration.effect() == McpOperationEffect.READ || tools.isReadOnlyCall(registration.name(), arguments)) {
             try (McpRequestRegistry.Scope ignored = requests.enter(sessionId, id)) {
                 return Outcome.response(200, success(id, tools.call(registration.name(), arguments)));
             } catch (McpToolDispatcher.SchemaMismatchException failure) {

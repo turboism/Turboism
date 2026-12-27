@@ -1,11 +1,10 @@
 package dev.turboism.plugin.mcp.domain;
 
+import static dev.turboism.plugin.mcp.support.McpSchemas.*;
+
 import dev.turboism.plugin.mcp.geometry.McpHead3dMesh;
 import dev.turboism.plugin.mcp.geometry.McpHead3dMeshSource;
 import dev.turboism.plugin.mcp.geometry.McpHead3dRenderer;
-
-import static dev.turboism.plugin.mcp.support.McpSchemas.*;
-
 import dev.turboism.plugin.mcp.support.McpOperationEffect;
 import dev.turboism.plugin.mcp.support.McpVersionMatrix;
 import dev.turboism.plugin.mcp.support.McpVersionSupport;

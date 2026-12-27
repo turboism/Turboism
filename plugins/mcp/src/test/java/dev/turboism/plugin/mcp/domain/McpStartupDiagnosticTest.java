@@ -73,7 +73,8 @@ final class McpStartupDiagnosticTest {
         final McpHttpServerIntegrationTest.FakeReadServices reads = new McpHttpServerIntegrationTest.FakeReadServices();
 
         final McpHttpServer.McpStartupFailure failure = assertThrows(
-                McpHttpServer.McpStartupFailure.class, () -> McpServerLauncher.start(dependencies(logger, reads, port)));
+                McpHttpServer.McpStartupFailure.class,
+                () -> McpServerLauncher.start(dependencies(logger, reads, port)));
 
         assertEquals("connection-file publication", failure.stage());
         assertTrue(failure.getMessage().contains("connection-file publication"));

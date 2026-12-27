@@ -1,10 +1,10 @@
 package dev.turboism.plugin.mcp.transport;
 
-import dev.turboism.plugin.mcp.domain.McpEventBusBridge;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import dev.turboism.plugin.mcp.domain.McpEventBusBridge;
 import dev.turboism.plugin.mcp.domain.McpProductionDomainCatalog;
 import dev.turboism.sdk.cubism.DocumentKind;
 import dev.turboism.sdk.cubism.event.ProjectDocumentLifecycleEvent;

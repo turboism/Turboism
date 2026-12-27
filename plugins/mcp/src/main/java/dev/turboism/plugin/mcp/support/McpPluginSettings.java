@@ -141,7 +141,8 @@ public final class McpPluginSettings {
      * @return the result
      */
     public int port() {
-        return readBoundedInt(KEY_PORT, McpServerDefaults.DEFAULT_PORT, McpServerDefaults.MIN_PORT, McpServerDefaults.MAX_PORT);
+        return readBoundedInt(
+                KEY_PORT, McpServerDefaults.DEFAULT_PORT, McpServerDefaults.MIN_PORT, McpServerDefaults.MAX_PORT);
     }
 
     /** Builds the Plugin Settings contributions for this plugin. */

@@ -1,10 +1,9 @@
 package dev.turboism.plugin.mcp.domain;
 
-import dev.turboism.plugin.mcp.geometry.McpRenderGeometry;
-
 import static dev.turboism.plugin.mcp.domain.McpInterpolationSchemas.*;
 
 import dev.turboism.plugin.mcp.geometry.McpMeshRasterizer;
+import dev.turboism.plugin.mcp.geometry.McpRenderGeometry;
 import dev.turboism.plugin.mcp.geometry.McpSoftwarePoseEvaluator;
 import java.awt.Color;
 import java.awt.Font;

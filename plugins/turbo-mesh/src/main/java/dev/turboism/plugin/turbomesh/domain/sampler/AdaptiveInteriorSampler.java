@@ -1,11 +1,11 @@
 package dev.turboism.plugin.turbomesh.domain.sampler;
 
+import dev.turboism.plugin.turbomesh.domain.features.FeatureField;
+import dev.turboism.plugin.turbomesh.domain.features.FeatureOptions;
 import dev.turboism.plugin.turbomesh.domain.model.DomainMask;
 import dev.turboism.plugin.turbomesh.domain.model.InteriorSampler;
 import dev.turboism.plugin.turbomesh.domain.model.PlacementSettings;
 import dev.turboism.plugin.turbomesh.domain.model.RegionSegmenter;
-import dev.turboism.plugin.turbomesh.domain.features.FeatureField;
-import dev.turboism.plugin.turbomesh.domain.features.FeatureOptions;
 import dev.turboism.sdk.cubism.model.Point2;
 import java.util.ArrayList;
 import java.util.List;

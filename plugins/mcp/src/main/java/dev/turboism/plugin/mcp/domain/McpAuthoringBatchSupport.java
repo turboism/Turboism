@@ -89,7 +89,8 @@ public final class McpAuthoringBatchSupport {
             result.put(
                     "error",
                     innerFailure[0] != null
-                            ? McpDomainSupport.errorCode(innerFailure[0], tx.outcome().name())
+                            ? McpDomainSupport.errorCode(
+                                    innerFailure[0], tx.outcome().name())
                             : tx.outcome().name());
             final String detail = innerFailure[0] != null
                     ? "op[" + currentIndex[0] + "] "

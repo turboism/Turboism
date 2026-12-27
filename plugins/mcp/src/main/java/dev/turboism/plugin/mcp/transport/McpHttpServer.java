@@ -437,8 +437,7 @@ public final class McpHttpServer implements AutoCloseable {
      * A client that connects earlier is served once the surface lands; a build failure surfaces
      * as 503 with the recorded cause instead of blocking the editor's plugin load.</p>
      */
-    private static void startToolSurfaceWarmup(
-            final McpHttpServer transport, final Supplier<Surface> surfaceFactory) {
+    private static void startToolSurfaceWarmup(final McpHttpServer transport, final Supplier<Surface> surfaceFactory) {
         final Thread warmup = new Thread(
                 () -> {
                     final long startedNanos = System.nanoTime();
@@ -690,8 +689,7 @@ public final class McpHttpServer implements AutoCloseable {
                 sendEmpty(exchange, 400);
                 return;
             }
-            final boolean portable =
-                    exchange.getRequestHeaders().containsKey(McpProtocolConstants.PORTABLE_HEADER);
+            final boolean portable = exchange.getRequestHeaders().containsKey(McpProtocolConstants.PORTABLE_HEADER);
             final Object request;
             try {
                 final var parsed = Json.parseObject(body);

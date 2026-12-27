@@ -311,7 +311,8 @@ class ParameterSyncPluginTest {
     @Test
     void dialogPersistsEveryChangeWithoutAFooterButton() throws Exception {
         final SyncRuleSet ruleSet = plugin.getRuleSet("model-guid-1");
-        final ParameterSyncDialog dialog = new ParameterSyncDialog(model, null, ruleSet, plugin::saveRules, context.localization);
+        final ParameterSyncDialog dialog =
+                new ParameterSyncDialog(model, null, ruleSet, plugin::saveRules, context.localization);
         try {
             assertNull(findButton(dialog, "dialog.btn.save"), "the save button must be gone");
             assertNull(findButton(dialog, "dialog.btn.close"), "the close button must be gone");

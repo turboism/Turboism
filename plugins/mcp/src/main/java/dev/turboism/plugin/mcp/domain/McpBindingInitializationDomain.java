@@ -1,9 +1,8 @@
 package dev.turboism.plugin.mcp.domain;
 
-import dev.turboism.plugin.mcp.geometry.McpBindingGridSnapshot;
-
 import static dev.turboism.plugin.mcp.support.McpWriteResults.*;
 
+import dev.turboism.plugin.mcp.geometry.McpBindingGridSnapshot;
 import dev.turboism.plugin.mcp.support.McpDomainSupport;
 import dev.turboism.plugin.mcp.support.McpOperationEffect;
 import dev.turboism.plugin.mcp.support.McpVersionSupport;
@@ -114,13 +113,8 @@ final class McpBindingInitializationDomain {
                     metadata,
                     axes,
                     clock.getAsLong(),
-                    McpDomainSupport.bytes(Map.of(
-                            "source",
-                            projection(original),
-                            "metadata",
-                            metadata,
-                            "parameters",
-                            parameters)));
+                    McpDomainSupport.bytes(
+                            Map.of("source", projection(original), "metadata", metadata, "parameters", parameters)));
             if (prepared.bytes > MAX_BYTES) throw new McpBindingGridSnapshot.Budget();
             verify(prepared, original, true);
             synchronized (plans) {

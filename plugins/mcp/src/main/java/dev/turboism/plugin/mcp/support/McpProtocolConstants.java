@@ -12,8 +12,7 @@ public final class McpProtocolConstants {
     public static final String PARAMETERS_URI = "turboism://active/model/parameters";
 
     /** Recovery hint included in stale-state resource errors. */
-    public static final String STALE_RECOVERY_HINT =
-            "Restart pagination from page 1 to obtain a fresh snapshotState.";
+    public static final String STALE_RECOVERY_HINT = "Restart pagination from page 1 to obtain a fresh snapshotState.";
 
     /** Guide URI for the baseline modeling reference. */
     public static final String MODELING_REFERENCE = "turboism://guides/modeling-reference";

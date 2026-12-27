@@ -78,8 +78,7 @@ public interface McpResourceProvider {
          * @param message error message
          * @param cause optional underlying cause
          */
-        public ResourceFailureException(
-                final FailureKind failureKind, final String message, final Throwable cause) {
+        public ResourceFailureException(final FailureKind failureKind, final String message, final Throwable cause) {
             super(message, cause);
             this.failureKind = Objects.requireNonNull(failureKind, "failureKind");
         }

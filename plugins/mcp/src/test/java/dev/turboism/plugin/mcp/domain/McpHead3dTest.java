@@ -1,12 +1,11 @@
 package dev.turboism.plugin.mcp.domain;
 
-import dev.turboism.plugin.mcp.geometry.McpRenderGeometry;
-
 import static org.junit.jupiter.api.Assertions.*;
 
 import dev.turboism.plugin.mcp.geometry.McpHead3dMesh;
 import dev.turboism.plugin.mcp.geometry.McpHead3dProjector;
 import dev.turboism.plugin.mcp.geometry.McpHead3dRenderer;
+import dev.turboism.plugin.mcp.geometry.McpRenderGeometry;
 import dev.turboism.sdk.cubism.model.Point2;
 import java.awt.Color;
 import java.awt.image.BufferedImage;

@@ -1,9 +1,8 @@
 package dev.turboism.plugin.mcp.domain;
 
-import dev.turboism.plugin.mcp.geometry.McpBindingGridSnapshot;
-
 import static org.junit.jupiter.api.Assertions.*;
 
+import dev.turboism.plugin.mcp.geometry.McpBindingGridSnapshot;
 import dev.turboism.plugin.mcp.geometry.McpKeyformContinuityTest;
 import dev.turboism.sdk.cubism.id.*;
 import dev.turboism.sdk.cubism.model.*;

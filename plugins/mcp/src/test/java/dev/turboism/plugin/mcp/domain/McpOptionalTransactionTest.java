@@ -4,7 +4,6 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
-import dev.turboism.plugin.mcp.transport.McpHttpServer;
 import dev.turboism.sdk.cubism.CubismEditorApiUnavailableException;
 import dev.turboism.sdk.cubism.CubismFacade;
 import dev.turboism.sdk.cubism.history.CubismHistory;
@@ -37,7 +36,8 @@ public class McpOptionalTransactionTest {
             assertSame(
                     failure,
                     assertThrows(
-                            failure.getClass(), () -> McpServerLauncher.optionalAuthoringTransactions(facade(failure))));
+                            failure.getClass(),
+                            () -> McpServerLauncher.optionalAuthoringTransactions(facade(failure))));
         }
     }
 

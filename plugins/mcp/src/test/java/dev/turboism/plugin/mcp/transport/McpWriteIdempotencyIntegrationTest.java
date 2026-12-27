@@ -1,6 +1,5 @@
 package dev.turboism.plugin.mcp.transport;
 
-import dev.turboism.plugin.mcp.domain.McpServerLauncher;
 import static dev.turboism.plugin.mcp.transport.McpHttpServerTestFixtures.CapturingLogger;
 import static dev.turboism.plugin.mcp.transport.McpHttpServerTestFixtures.FakeReadServices;
 import static dev.turboism.plugin.mcp.transport.McpHttpServerTestFixtures.MutableObjects;
@@ -11,6 +10,7 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.turboism.plugin.mcp.domain.McpProductionDomainCatalog;
+import dev.turboism.plugin.mcp.domain.McpServerLauncher;
 import dev.turboism.sdk.cubism.DocumentKind;
 import dev.turboism.sdk.cubism.DocumentSnapshot;
 import dev.turboism.sdk.cubism.ModelSnapshot;

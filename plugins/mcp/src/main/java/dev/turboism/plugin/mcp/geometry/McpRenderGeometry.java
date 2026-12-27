@@ -58,8 +58,7 @@ public final class McpRenderGeometry {
                     ? new BigDecimal(number.toString()).compareTo(new BigDecimal(prior.toString())) == 0
                     : Objects.equals(current, previous);
             if (!same) {
-                throw new McpDomainSupport.Stale(
-                        "Render state changed; read turboism.render.state before retrying");
+                throw new McpDomainSupport.Stale("Render state changed; read turboism.render.state before retrying");
             }
         }
     }

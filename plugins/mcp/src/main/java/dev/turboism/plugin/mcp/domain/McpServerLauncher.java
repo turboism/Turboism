@@ -205,8 +205,8 @@ public final class McpServerLauncher {
         return start(dependencies, new McpHttpServer.StartupStage());
     }
 
-    private static McpHttpServer start(
-            final Dependencies dependencies, final McpHttpServer.StartupStage stage) throws IOException {
+    private static McpHttpServer start(final Dependencies dependencies, final McpHttpServer.StartupStage stage)
+            throws IOException {
         final Dependencies checked = Objects.requireNonNull(dependencies, "dependencies");
         final McpHttpServer.TransportConfig config = new McpHttpServer.TransportConfig(
                 checked.logger(),
@@ -225,7 +225,8 @@ public final class McpServerLauncher {
      * @return the assembled production tool catalog
      */
     public static McpToolCatalog productionToolCatalog(final Dependencies dependencies) {
-        return (McpToolCatalog) buildSurface(Objects.requireNonNull(dependencies, "dependencies")).tools();
+        return (McpToolCatalog) buildSurface(Objects.requireNonNull(dependencies, "dependencies"))
+                .tools();
     }
 
     private static McpHttpServer.Surface buildSurface(final Dependencies checked) {

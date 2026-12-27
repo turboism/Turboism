@@ -2,7 +2,6 @@ package dev.turboism.plugin.turbomesh.domain;
 
 import dev.turboism.plugin.turbomesh.domain.model.DomainMask;
 import dev.turboism.plugin.turbomesh.domain.model.PlacementSettings;
-
 import dev.turboism.sdk.cubism.model.Point2;
 import java.util.ArrayList;
 import java.util.List;

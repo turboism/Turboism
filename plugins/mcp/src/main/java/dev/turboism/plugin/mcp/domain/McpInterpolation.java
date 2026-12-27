@@ -1,9 +1,8 @@
 package dev.turboism.plugin.mcp.domain;
 
-import dev.turboism.plugin.mcp.geometry.McpRenderGeometry;
-
 import static dev.turboism.plugin.mcp.domain.McpInterpolationSchemas.*;
 
+import dev.turboism.plugin.mcp.geometry.McpRenderGeometry;
 import dev.turboism.plugin.mcp.geometry.McpSoftwarePoseEvaluator;
 import dev.turboism.plugin.mcp.support.McpDomainSupport;
 import dev.turboism.sdk.cubism.model.*;

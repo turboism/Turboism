@@ -2,7 +2,6 @@ package dev.turboism.plugin.atlasdalsoo;
 
 import dev.turboism.plugin.atlasdalsoo.layout.PolygonLayoutLockPreset;
 import dev.turboism.plugin.atlasdalsoo.layout.PolygonLayoutSettings;
-
 import dev.turboism.sdk.config.ConfigCodecs;
 import dev.turboism.sdk.config.ConfigDocument;
 import dev.turboism.sdk.config.ConfigKey;

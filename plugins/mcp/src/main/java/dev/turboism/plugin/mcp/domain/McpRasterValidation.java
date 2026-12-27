@@ -1,7 +1,6 @@
 package dev.turboism.plugin.mcp.domain;
 
 import dev.turboism.plugin.mcp.geometry.McpRenderGeometry;
-
 import dev.turboism.plugin.mcp.support.McpDigests;
 import dev.turboism.sdk.json.Json;
 import java.awt.image.BufferedImage;

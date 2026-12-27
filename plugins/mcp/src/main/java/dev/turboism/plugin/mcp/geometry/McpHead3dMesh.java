@@ -33,6 +33,7 @@ public final class McpHead3dMesh {
 
     /** Maximum accepted 3D head mesh file size in bytes. */
     public static final int MAX_FILE_BYTES = 16 * 1024 * 1024;
+
     static final int MAX_VERTICES = 65_536;
     static final int MAX_TRIANGLES = 131_072;
 

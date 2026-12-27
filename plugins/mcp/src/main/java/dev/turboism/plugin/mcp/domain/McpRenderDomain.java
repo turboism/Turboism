@@ -1,9 +1,8 @@
 package dev.turboism.plugin.mcp.domain;
 
-import dev.turboism.plugin.mcp.geometry.McpRenderGeometry;
-
 import static dev.turboism.plugin.mcp.support.McpSchemas.*;
 
+import dev.turboism.plugin.mcp.geometry.McpRenderGeometry;
 import dev.turboism.plugin.mcp.support.McpDigests;
 import dev.turboism.plugin.mcp.support.McpDomainSupport;
 import dev.turboism.plugin.mcp.support.McpJsonSupport;
@@ -15,7 +14,6 @@ import dev.turboism.plugin.mcp.transport.McpExecutionBridge;
 import dev.turboism.plugin.mcp.transport.McpRegisteredTool;
 import dev.turboism.sdk.cubism.CubismFacade;
 import dev.turboism.sdk.cubism.history.HistorySnapshot;
-import dev.turboism.sdk.cubism.model.CubismModel;
 import dev.turboism.sdk.cubism.model.CubismRenderedPixels;
 import dev.turboism.sdk.json.Json;
 import java.awt.image.BufferedImage;
@@ -318,7 +316,7 @@ public final class McpRenderDomain implements McpRenderGeometry.RenderContextSou
                 y = boundedInteger(fields.get("y"), 0, MAX_DIMENSION - 1);
         int width = dimension(fields.get("width")), height = dimension(fields.get("height"));
         if (x + width > renderWidth || y + height > renderHeight)
-            throw new IllegalArgumentException("McpRenderGeometry.Crop exceeds native raster");
+            throw new IllegalArgumentException("Crop exceeds native raster");
         return new McpRenderGeometry.Crop(x, y, width, height);
     }
 
@@ -471,7 +469,8 @@ public final class McpRenderDomain implements McpRenderGeometry.RenderContextSou
         return Map.of("type", "integer", "minimum", 1, "maximum", MAX_DIMENSION);
     }
 
-    private record CaptureRequest(int width, int height, McpRenderGeometry.Crop crop, boolean hasExpectedState, Object expectedState) {}
+    private record CaptureRequest(
+            int width, int height, McpRenderGeometry.Crop crop, boolean hasExpectedState, Object expectedState) {}
 
     private record CaptureSnapshot(
             CaptureRequest request,
