@@ -263,6 +263,10 @@ public final class EditorCommandExtendedVerificationManifest {
             "cubism.editor-command.extended.model-source.get-viewer-setting",
             "cubism.editor-command.extended.model-source.get-all-parameters",
             "cubism.editor-command.extended.viewer-setting.reorganize",
+            "cubism.editor-command.extended.viewer-setting.get-track-cursor-settings",
+            "cubism.editor-command.extended.track-cursor-setting.get-guid",
+            "cubism.editor-command.extended.track-cursor-setting.get-value",
+            "cubism.editor-command.extended.track-cursor-setting.get-weight",
             "cubism.editor-command.extended.app-setting.instance",
             "cubism.editor-command.extended.app-setting.animation",
             "cubism.editor-command.extended.animation-setting.parameter-bookmark",
@@ -298,14 +302,35 @@ public final class EditorCommandExtendedVerificationManifest {
             "cubism.editor-command.extended.texture-manager.get-texture-atlases",
             "cubism.editor-command.extended.texture-atlas.class",
             "cubism.editor-command.extended.id-converter.engine.instance",
-            "cubism.editor-command.extended.id-converter.engine.convert-parameter-id",
-            "cubism.editor-command.extended.id-converter.engine.convert-part-id",
+            "cubism.editor-command.extended.id-converter.engine.convert-to-21",
+            "cubism.editor-command.extended.id-converter.engine.convert-to-30",
             "cubism.editor-command.extended.model-source.get-all-parts",
+            "cubism.editor-command.extended.model-source.get-all-deformers",
+            "cubism.editor-command.extended.model-source.get-all-art-meshes",
+            "cubism.editor-command.extended.model-source.get-all-art-paths",
+            "cubism.editor-command.extended.model-source.get-handler",
+            "cubism.editor-command.extended.model-source.update-instances",
+            "cubism.editor-command.extended.model-handler.create-unique-id",
+            "cubism.editor-command.extended.id-map.ctor",
+            "cubism.editor-command.extended.id-map.register",
             "cubism.editor-command.extended.parameter.set-id",
             "cubism.editor-command.extended.parameter-id.ctor",
             "cubism.editor-command.extended.part.get-id",
             "cubism.editor-command.extended.part.set-id",
             "cubism.editor-command.extended.part-id.ctor",
+            "cubism.editor-command.extended.deformer.get-id",
+            "cubism.editor-command.extended.deformer.set-id",
+            "cubism.editor-command.extended.deformer-id.ctor",
+            "cubism.editor-command.extended.drawable.get-id",
+            "cubism.editor-command.extended.drawable.set-id",
+            "cubism.editor-command.extended.drawable-id.ctor",
+            "cubism.editor-command.extended.parameter-group.set-id",
+            "cubism.editor-command.extended.parameter-group-id.ctor",
+            "cubism.editor-command.extended.view-context.get-complete-pack",
+            "cubism.editor-command.extended.complete-pack.get-update-manager",
+            "cubism.editor-command.extended.update-manager.update-part",
+            "cubism.editor-command.extended.update-manager.update-deformer",
+            "cubism.editor-command.extended.update-manager.update-parameter",
             "cubism.editor-command.extended.app-ctrl.show-viewer",
             "cubism.editor-command.extended.view-context.form-animation-view",
             "cubism.editor-command.extended.controllable.get-guid",
@@ -313,7 +338,11 @@ public final class EditorCommandExtendedVerificationManifest {
             "cubism.editor-command.extended.model.get-object",
             "cubism.editor-command.extended.controllable-instance.get-current-keyform",
             "cubism.editor-command.extended.controllable-instance.get-calculated-form",
-            "cubism.editor-command.extended.form.interpolate");
+            "cubism.editor-command.extended.form.interpolate",
+            "cubism.editor-command.extended.form.get-all-point-ref",
+            "cubism.editor-command.extended.point-ref.get-pos",
+            "cubism.editor-command.extended.vector2.get-x",
+            "cubism.editor-command.extended.vector2.get-y");
     /** Version-gated selector aliases for AutoYure (Cubism 5.1.00+). */
     public static final Set<String> AUTO_YURE_ALIASES = Set.of(
             "cubism.editor-command.extended.auto-yure-config",
@@ -329,13 +358,34 @@ public final class EditorCommandExtendedVerificationManifest {
             "cubism.editor-command.extended.auto-yure-extension.add-config",
             "cubism.editor-command.extended.auto-yure-extension.get-config",
             "cubism.editor-command.extended.controllable.get-extensions",
-            "cubism.editor-command.extended.controllable.add-extension",
-            "cubism.editor-command.extended.model-source.update-instances");
+            "cubism.editor-command.extended.controllable.add-extension");
     /** Version-gated selector aliases for MultiPasteShape dialog toggle (Cubism 5.2.00+). */
     public static final Set<String> MULTI_PASTE_SHAPE_ALIASES = Set.of(
             "cubism.editor-command.extended.multi-paste-shape.instance",
             "cubism.editor-command.extended.multi-paste-shape.get-enabled",
             "cubism.editor-command.extended.multi-paste-shape.set-enabled");
+    /** Version-gated selector aliases for paste-blend settings (Cubism 5.0.00–5.1.03). */
+    public static final Set<String> PASTE_BLEND_V50_ALIASES = Set.of(
+            "cubism.editor-command.extended.paste-blend.v50.setting-class",
+            "cubism.editor-command.extended.paste-blend.v50.setting-ctor",
+            "cubism.editor-command.extended.paste-blend.v50.setting-load",
+            "cubism.editor-command.extended.paste-blend.v50.setting-save",
+            "cubism.editor-command.extended.paste-blend.v50.get-blend-setting",
+            "cubism.editor-command.extended.paste-blend.v50.get-weight100",
+            "cubism.editor-command.extended.paste-blend.v50.set-weight100");
+    /** Version-gated selector aliases for paste-blend settings (Cubism 5.2.00–5.3.05). */
+    public static final Set<String> PASTE_BLEND_V52_ALIASES = Set.of(
+            "cubism.editor-command.extended.paste-blend.v52.manager-instance",
+            "cubism.editor-command.extended.paste-blend.v52.manager-get-data",
+            "cubism.editor-command.extended.paste-blend.v52.data-get-weight",
+            "cubism.editor-command.extended.paste-blend.v52.data-set-weight",
+            "cubism.editor-command.extended.paste-blend.v52.data-get-overwrite",
+            "cubism.editor-command.extended.paste-blend.v52.data-set-overwrite",
+            "cubism.editor-command.extended.paste-blend.v52.state-field",
+            "cubism.editor-command.extended.paste-blend.v52.state-get-weight",
+            "cubism.editor-command.extended.paste-blend.v52.state-set-weight",
+            "cubism.editor-command.extended.paste-blend.v52.state-get-flag",
+            "cubism.editor-command.extended.paste-blend.v52.state-set-flag");
 
     static PinnedVerifiedResolverWorkflow.Manifest forArtifact(final HostArtifactDigest artifact) {
         final ReviewedSliceRecord record =
@@ -346,6 +396,9 @@ public final class EditorCommandExtendedVerificationManifest {
         }
         if (record.cubismVersion().compareTo("5.2.00") >= 0) {
             aliases.addAll(MULTI_PASTE_SHAPE_ALIASES);
+            aliases.addAll(PASTE_BLEND_V52_ALIASES);
+        } else {
+            aliases.addAll(PASTE_BLEND_V50_ALIASES);
         }
         return record.toManifest(ADAPTER_SLICE_ID, CAPABILITY_IDS, Set.copyOf(aliases));
     }

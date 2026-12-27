@@ -52,6 +52,7 @@ PYTHON_SDK_EXACT_PATHS = frozenset(
     {
         "scripts/generate_python_sdk.py",
         "scripts/python-sdk-read-only-manifest.json",
+        "scripts/python-sdk-static-permission-manifest.json",
         "scripts/test/run_host_tooling_selftest.py",
         "scripts/test/test_generate_python_sdk.py",
         "scripts/test/test_python_event_subscription.py",
@@ -132,11 +133,9 @@ ROOT_GATE_RULES: dict[str, RootGateRule] = {
     ),
     "checkHostToolingSelfTest": RootGateRule(
         prefixes=(
-            "scripts/host-validation/",
             "scripts/dev/",
             "scripts/test/",
             "scripts/turboism_dev/",
-            "docs/cubism-version-matrix/",
             "compatibility/",
             "scripts/preview/",
             "scripts/python_sdk_template/",

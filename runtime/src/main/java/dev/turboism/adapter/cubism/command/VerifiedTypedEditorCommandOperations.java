@@ -1,6 +1,7 @@
 package dev.turboism.adapter.cubism.command;
 
 import dev.turboism.adapter.cubism.editor.EditorRawImagePsdReimportAccess;
+import dev.turboism.adapter.cubism.editor.model.NativeModelTemplateBridge;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import dev.turboism.sdk.cubism.command.EditorCommandResult;
 import dev.turboism.sdk.cubism.command.EditorDeformerValidationResult;
@@ -479,6 +480,14 @@ final class VerifiedTypedEditorCommandOperations {
                 "cubism.editor-command.extended.model-source.get-all-parameters";
         static final String EXTENDED_VIEWER_SETTING_REORGANIZE =
                 "cubism.editor-command.extended.viewer-setting.reorganize";
+        static final String EXTENDED_VIEWER_SETTING_GET_TRACK_CURSOR_SETTINGS =
+                "cubism.editor-command.extended.viewer-setting.get-track-cursor-settings";
+        static final String EXTENDED_TRACK_CURSOR_SETTING_GET_GUID =
+                "cubism.editor-command.extended.track-cursor-setting.get-guid";
+        static final String EXTENDED_TRACK_CURSOR_SETTING_GET_VALUE =
+                "cubism.editor-command.extended.track-cursor-setting.get-value";
+        static final String EXTENDED_TRACK_CURSOR_SETTING_GET_WEIGHT =
+                "cubism.editor-command.extended.track-cursor-setting.get-weight";
         static final String EXTENDED_APP_SETTING_INSTANCE = "cubism.editor-command.extended.app-setting.instance";
         static final String EXTENDED_APP_SETTING_ANIMATION = "cubism.editor-command.extended.app-setting.animation";
         static final String EXTENDED_ANIMATION_PARAMETER_BOOKMARK =
@@ -517,20 +526,86 @@ final class VerifiedTypedEditorCommandOperations {
                 "cubism.editor-command.extended.multi-paste-shape.get-enabled";
         static final String EXTENDED_MULTI_PASTE_SET_ENABLED =
                 "cubism.editor-command.extended.multi-paste-shape.set-enabled";
+        static final String EXTENDED_PASTE_BLEND_V50_SETTING_CLASS =
+                "cubism.editor-command.extended.paste-blend.v50.setting-class";
+        static final String EXTENDED_PASTE_BLEND_V50_SETTING_CTOR =
+                "cubism.editor-command.extended.paste-blend.v50.setting-ctor";
+        static final String EXTENDED_PASTE_BLEND_V50_SETTING_LOAD =
+                "cubism.editor-command.extended.paste-blend.v50.setting-load";
+        static final String EXTENDED_PASTE_BLEND_V50_SETTING_SAVE =
+                "cubism.editor-command.extended.paste-blend.v50.setting-save";
+        static final String EXTENDED_PASTE_BLEND_V50_GET_BLEND_SETTING =
+                "cubism.editor-command.extended.paste-blend.v50.get-blend-setting";
+        static final String EXTENDED_PASTE_BLEND_V50_GET_WEIGHT100 =
+                "cubism.editor-command.extended.paste-blend.v50.get-weight100";
+        static final String EXTENDED_PASTE_BLEND_V50_SET_WEIGHT100 =
+                "cubism.editor-command.extended.paste-blend.v50.set-weight100";
+        static final String EXTENDED_PASTE_BLEND_V52_MANAGER_INSTANCE =
+                "cubism.editor-command.extended.paste-blend.v52.manager-instance";
+        static final String EXTENDED_PASTE_BLEND_V52_MANAGER_GET_DATA =
+                "cubism.editor-command.extended.paste-blend.v52.manager-get-data";
+        static final String EXTENDED_PASTE_BLEND_V52_DATA_GET_WEIGHT =
+                "cubism.editor-command.extended.paste-blend.v52.data-get-weight";
+        static final String EXTENDED_PASTE_BLEND_V52_DATA_SET_WEIGHT =
+                "cubism.editor-command.extended.paste-blend.v52.data-set-weight";
+        static final String EXTENDED_PASTE_BLEND_V52_DATA_GET_OVERWRITE =
+                "cubism.editor-command.extended.paste-blend.v52.data-get-overwrite";
+        static final String EXTENDED_PASTE_BLEND_V52_DATA_SET_OVERWRITE =
+                "cubism.editor-command.extended.paste-blend.v52.data-set-overwrite";
+        static final String EXTENDED_PASTE_BLEND_V52_STATE_FIELD =
+                "cubism.editor-command.extended.paste-blend.v52.state-field";
+        static final String EXTENDED_PASTE_BLEND_V52_STATE_GET_WEIGHT =
+                "cubism.editor-command.extended.paste-blend.v52.state-get-weight";
+        static final String EXTENDED_PASTE_BLEND_V52_STATE_SET_WEIGHT =
+                "cubism.editor-command.extended.paste-blend.v52.state-set-weight";
+        static final String EXTENDED_PASTE_BLEND_V52_STATE_GET_FLAG =
+                "cubism.editor-command.extended.paste-blend.v52.state-get-flag";
+        static final String EXTENDED_PASTE_BLEND_V52_STATE_SET_FLAG =
+                "cubism.editor-command.extended.paste-blend.v52.state-set-flag";
         static final String EXTENDED_CONTROLLABLE_GET_ID = "cubism.editor-command.extended.controllable.get-id";
         static final String EXTENDED_ID_CONVERTER_ENGINE_INSTANCE =
                 "cubism.editor-command.extended.id-converter.engine.instance";
-        static final String EXTENDED_ID_CONVERTER_ENGINE_CONVERT_PARAMETER_ID =
-                "cubism.editor-command.extended.id-converter.engine.convert-parameter-id";
-        static final String EXTENDED_ID_CONVERTER_ENGINE_CONVERT_PART_ID =
-                "cubism.editor-command.extended.id-converter.engine.convert-part-id";
+        static final String EXTENDED_ID_CONVERTER_ENGINE_CONVERT_TO_21 =
+                "cubism.editor-command.extended.id-converter.engine.convert-to-21";
+        static final String EXTENDED_ID_CONVERTER_ENGINE_CONVERT_TO_30 =
+                "cubism.editor-command.extended.id-converter.engine.convert-to-30";
         static final String EXTENDED_MODEL_SOURCE_GET_ALL_PARTS =
                 "cubism.editor-command.extended.model-source.get-all-parts";
+        static final String EXTENDED_MODEL_SOURCE_GET_ALL_DEFORMERS =
+                "cubism.editor-command.extended.model-source.get-all-deformers";
+        static final String EXTENDED_MODEL_SOURCE_GET_ALL_ART_MESHES =
+                "cubism.editor-command.extended.model-source.get-all-art-meshes";
+        static final String EXTENDED_MODEL_SOURCE_GET_ALL_ART_PATHS =
+                "cubism.editor-command.extended.model-source.get-all-art-paths";
+        static final String EXTENDED_MODEL_SOURCE_GET_HANDLER =
+                "cubism.editor-command.extended.model-source.get-handler";
+        static final String EXTENDED_MODEL_HANDLER_CREATE_UNIQUE_ID =
+                "cubism.editor-command.extended.model-handler.create-unique-id";
+        static final String EXTENDED_ID_MAP_CTOR = "cubism.editor-command.extended.id-map.ctor";
+        static final String EXTENDED_ID_MAP_REGISTER = "cubism.editor-command.extended.id-map.register";
         static final String EXTENDED_PARAMETER_SET_ID = "cubism.editor-command.extended.parameter.set-id";
         static final String EXTENDED_PARAMETER_ID_CTOR = "cubism.editor-command.extended.parameter-id.ctor";
         static final String EXTENDED_PART_GET_ID = "cubism.editor-command.extended.part.get-id";
         static final String EXTENDED_PART_SET_ID = "cubism.editor-command.extended.part.set-id";
         static final String EXTENDED_PART_ID_CTOR = "cubism.editor-command.extended.part-id.ctor";
+        static final String EXTENDED_DEFORMER_GET_ID = "cubism.editor-command.extended.deformer.get-id";
+        static final String EXTENDED_DEFORMER_SET_ID = "cubism.editor-command.extended.deformer.set-id";
+        static final String EXTENDED_DEFORMER_ID_CTOR = "cubism.editor-command.extended.deformer-id.ctor";
+        static final String EXTENDED_DRAWABLE_GET_ID = "cubism.editor-command.extended.drawable.get-id";
+        static final String EXTENDED_DRAWABLE_SET_ID = "cubism.editor-command.extended.drawable.set-id";
+        static final String EXTENDED_DRAWABLE_ID_CTOR = "cubism.editor-command.extended.drawable-id.ctor";
+        static final String EXTENDED_PARAMETER_GROUP_SET_ID = "cubism.editor-command.extended.parameter-group.set-id";
+        static final String EXTENDED_PARAMETER_GROUP_ID_CTOR = "cubism.editor-command.extended.parameter-group-id.ctor";
+        static final String EXTENDED_VIEW_CONTEXT_GET_COMPLETE_PACK =
+                "cubism.editor-command.extended.view-context.get-complete-pack";
+        static final String EXTENDED_COMPLETE_PACK_GET_UPDATE_MANAGER =
+                "cubism.editor-command.extended.complete-pack.get-update-manager";
+        static final String EXTENDED_UPDATE_MANAGER_UPDATE_PART =
+                "cubism.editor-command.extended.update-manager.update-part";
+        static final String EXTENDED_UPDATE_MANAGER_UPDATE_DEFORMER =
+                "cubism.editor-command.extended.update-manager.update-deformer";
+        static final String EXTENDED_UPDATE_MANAGER_UPDATE_PARAMETER =
+                "cubism.editor-command.extended.update-manager.update-parameter";
         static final String EXTENDED_APP_CTRL_SHOW_VIEWER = "cubism.editor-command.extended.app-ctrl.show-viewer";
         static final String EXTENDED_VIEW_CONTEXT_FORM_ANIMATION_VIEW =
                 "cubism.editor-command.extended.view-context.form-animation-view";
@@ -541,6 +616,10 @@ final class VerifiedTypedEditorCommandOperations {
         static final String EXTENDED_CONTROLLABLE_INSTANCE_GET_CALCULATED_FORM =
                 "cubism.editor-command.extended.controllable-instance.get-calculated-form";
         static final String EXTENDED_FORM_INTERPOLATE = "cubism.editor-command.extended.form.interpolate";
+        static final String EXTENDED_FORM_GET_ALL_POINT_REF = "cubism.editor-command.extended.form.get-all-point-ref";
+        static final String EXTENDED_POINT_REF_GET_POS = "cubism.editor-command.extended.point-ref.get-pos";
+        static final String EXTENDED_VECTOR2_GET_X = "cubism.editor-command.extended.vector2.get-x";
+        static final String EXTENDED_VECTOR2_GET_Y = "cubism.editor-command.extended.vector2.get-y";
 
         private Aliases() {}
     }
@@ -564,6 +643,7 @@ final class VerifiedTypedEditorCommandOperations {
     private final Map<EditorParameterizedCommand, VerifiedParameterizedCommandExecutor> parameterizedExecutors;
     private final dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringWriter authoringWriter;
     private final java.util.function.Consumer<File> templateApplier;
+    private final java.util.function.Consumer<NativeModelTemplateBridge.ExportTarget> templateExporter;
 
     VerifiedTypedEditorCommandOperations(final VerifiedMemberResolver resolver) {
         this(resolver, resolver);
@@ -673,12 +753,75 @@ final class VerifiedTypedEditorCommandOperations {
             final VerifiedMemberResolver editorModelResolver,
             final String appInstanceAlias,
             final VerifiedMemberResolver externalAppResolver,
+            final dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringWriter authoringWriter,
+            final java.util.function.Consumer<File> templateApplier,
+            final java.util.function.Consumer<NativeModelTemplateBridge.ExportTarget> templateExporter) {
+        this(
+                resolver,
+                editorModelResolver,
+                appInstanceAlias,
+                externalAppResolver,
+                null,
+                null,
+                null,
+                null,
+                authoringWriter,
+                templateApplier,
+                templateExporter,
+                null,
+                GraphicsEnvironment::isHeadless,
+                null,
+                null);
+    }
+
+    VerifiedTypedEditorCommandOperations(
+            final VerifiedMemberResolver resolver,
+            final VerifiedMemberResolver editorModelResolver,
+            final String appInstanceAlias,
+            final VerifiedMemberResolver externalAppResolver,
             final VerifiedMemberResolver modelingCommandResolver,
             final VerifiedMemberResolver animationCommandResolver,
             final VerifiedMemberResolver exportCommandResolver,
             final VerifiedMemberResolver extendedCommandResolver,
             final dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringWriter authoringWriter,
             final java.util.function.Consumer<File> templateApplier,
+            final Supplier<CubismModel> activeModelSupplier,
+            final BooleanSupplier headlessChecker,
+            final java.util.function.Function<
+                            Map<dev.turboism.sdk.cubism.id.ArtMeshId, dev.turboism.sdk.cubism.model.AutoDeformerSlot>,
+                            dev.turboism.sdk.cubism.model.AutoCreateDeformersResult>
+                    autoDeformerCreator,
+            final java.util.function.Consumer<dev.turboism.sdk.cubism.model.AutoYure.BindingSpec> autoYureApplier) {
+        this(
+                resolver,
+                editorModelResolver,
+                appInstanceAlias,
+                externalAppResolver,
+                modelingCommandResolver,
+                animationCommandResolver,
+                exportCommandResolver,
+                extendedCommandResolver,
+                authoringWriter,
+                templateApplier,
+                null,
+                activeModelSupplier,
+                headlessChecker,
+                autoDeformerCreator,
+                autoYureApplier);
+    }
+
+    VerifiedTypedEditorCommandOperations(
+            final VerifiedMemberResolver resolver,
+            final VerifiedMemberResolver editorModelResolver,
+            final String appInstanceAlias,
+            final VerifiedMemberResolver externalAppResolver,
+            final VerifiedMemberResolver modelingCommandResolver,
+            final VerifiedMemberResolver animationCommandResolver,
+            final VerifiedMemberResolver exportCommandResolver,
+            final VerifiedMemberResolver extendedCommandResolver,
+            final dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringWriter authoringWriter,
+            final java.util.function.Consumer<File> templateApplier,
+            final java.util.function.Consumer<NativeModelTemplateBridge.ExportTarget> templateExporter,
             final Supplier<CubismModel> activeModelSupplier,
             final BooleanSupplier headlessChecker,
             final java.util.function.Function<
@@ -696,6 +839,11 @@ final class VerifiedTypedEditorCommandOperations {
                     throw new UnsupportedOperationException("Native Model Template service is unavailable");
                 }
                 : templateApplier;
+        this.templateExporter = templateExporter == null
+                ? target -> {
+                    throw new UnsupportedOperationException("Native Model Template service is unavailable");
+                }
+                : templateExporter;
         this.validationAndToolsExecutor = new VerifiedValidationAndToolsCommandExecutor(
                 support,
                 extendedCommandResolver,
@@ -766,7 +914,7 @@ final class VerifiedTypedEditorCommandOperations {
             return new EditorCommandResult(EditorCommandResult.Status.UNSUPPORTED_VERSION, command.commandId());
         }
         final VerifiedEditorFileCommandOperations fileOps = new VerifiedEditorFileCommandOperations(
-                resolver, editorModelResolver, appInstanceAlias, authoringWriter, templateApplier);
+                resolver, editorModelResolver, appInstanceAlias, authoringWriter, templateApplier, templateExporter);
         return switch (command.command()) {
             case SAVE_AS -> saveAs(command);
             case OPEN -> openModel(command);
@@ -788,6 +936,8 @@ final class VerifiedTypedEditorCommandOperations {
             case EXPORT_ANIMATED_GIF -> fileOps.exportSceneAsAnimatedGif(command);
             case EXPORT_PNG_SEQUENCE -> fileOps.exportSceneAsPngSequence(command);
             case EXPORT_COLLECTED_ANIMATION -> fileOps.exportCollectedAnimation(command);
+            case EXPORT_MODEL_PART_PACKAGE -> fileOps.exportModelPartPackage(command);
+            case IMPORT_MODEL_PART_PACKAGE -> fileOps.importModelPartPackage(command);
         };
     }
 
@@ -841,6 +991,12 @@ final class VerifiedTypedEditorCommandOperations {
         final VerifiedEditorFileCommandOperations fileOps = new VerifiedEditorFileCommandOperations(
                 resolver, editorModelResolver, appInstanceAlias, authoringWriter, templateApplier);
         return fileOps.createSceneFromSounds(soundFiles, targetModelName);
+    }
+
+    dev.turboism.sdk.cubism.model.PartPackageSummary inspectModelPartPackage(final Path sourceFile) {
+        final VerifiedEditorFileCommandOperations fileOps = new VerifiedEditorFileCommandOperations(
+                resolver, editorModelResolver, appInstanceAlias, authoringWriter, templateApplier);
+        return fileOps.inspectModelPartPackage(sourceFile);
     }
 
     private EditorCommandResult openModel(final ResolvedEditorFileCommand command) {

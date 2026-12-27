@@ -2,8 +2,8 @@
 #
 # Primary line of defense: local pre-commit/pre-push hooks installed via
 # `python3 scripts/check_remote_hygiene.py --install-hooks`. This workflow is
-# the secondary, server-side net: every push and pull_request scans reachable
-# history with the same stdlib checker.
+# the secondary, server-side net: every push, pull_request and merge_group scans
+# reachable history with the same stdlib checker.
 #
 # The scan stays a reachable-history scan, not a diff scan. The cached boundary
 # is only a speed-up over commits already verified under an identical rules
@@ -21,12 +21,13 @@ on:
   push:
     branches: ["main"]
   pull_request:
+  merge_group:
 
 permissions:
   contents: read
 
 concurrency:
-  group: remote-hygiene-${{ github.ref }}
+  group: remote-hygiene-${{ github.event_name == 'push' && github.sha || github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:

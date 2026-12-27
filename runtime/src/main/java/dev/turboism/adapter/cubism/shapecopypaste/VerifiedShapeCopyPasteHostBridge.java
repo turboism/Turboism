@@ -1,0 +1,496 @@
+package dev.turboism.adapter.cubism.shapecopypaste;
+
+import dev.turboism.core.runtime.work.FatalErrors;
+import dev.turboism.mapping.verification.ShapeCopyPasteVerificationManifest;
+import dev.turboism.mapping.verification.VerifiedMemberResolver;
+import dev.turboism.sdk.cubism.shapecopypaste.ShapeCopyPasteService.PasteBlendSettingsSnapshot;
+import dev.turboism.sdk.cubism.shapecopypaste.ShapeCopyPasteService.ShapeObjectKind;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.Set;
+import java.util.function.BooleanSupplier;
+import java.util.function.Supplier;
+
+/**
+ * Production {@link ShapeCopyPasteHostBridge} backed strictly by {@link VerifiedMemberResolver}
+ * and {@link ShapeCopyPasteVerificationManifest}.
+ *
+ * <p>Contains zero hardcoded obfuscated host class/method/field names, zero bare Cubism version
+ * strings, and zero polling loops.</p>
+ */
+public final class VerifiedShapeCopyPasteHostBridge implements ShapeCopyPasteHostBridge {
+
+    static final String ALIAS_UTIL_INSTANCE = "shape.copypaste.util.instance";
+    static final String ALIAS_UTIL_COPY_ONE = "shape.copypaste.util.copy-one";
+    static final String ALIAS_CONTROLLABLE_GET_CALCULATED_FORM = "shape.copypaste.controllable.get-calculated-form";
+    static final String ALIAS_CONTROLLABLE_GET_GUID = "shape.copypaste.controllable.get-guid";
+    static final String ALIAS_CONTROLLABLE_GET_CURRENT_KEYFORM = "shape.copypaste.controllable.get-current-keyform";
+    static final String ALIAS_CONTROLLABLE_GET_INTERPOLATED_FORM = "shape.copypaste.controllable.get-interpolated-form";
+    static final String ALIAS_CONTROLLABLE_GET_SOURCE = "shape.copypaste.controllable.get-source";
+    static final String ALIAS_CONTROLLABLE_SOURCE_GET_HANDLER = "shape.copypaste.controllable-source.get-handler";
+    static final String ALIAS_CONTROLLABLE_HANDLER_CREATE_UNDO_KEYFORM_EDIT =
+            "shape.copypaste.controllable-handler.create-undo-keyform-edit";
+    static final String ALIAS_COPYABLE_COPY_DEFAULT = "shape.copypaste.copyable.copy-default";
+    static final String ALIAS_FORM_GET_ALL_POINT_REF = "shape.copypaste.form.get-all-point-ref";
+    static final String ALIAS_COPY_DATA_WEIGHT_LIST = "shape.copypaste.copy-data.weight-list";
+    static final String ALIAS_TYPE_ART_MESH = "shape.copypaste.type.art-mesh";
+    static final String ALIAS_TYPE_ART_PATH = "shape.copypaste.type.art-path";
+    static final String ALIAS_TYPE_WARP_DEFORMER = "shape.copypaste.type.warp-deformer";
+    static final String ALIAS_TYPE_ROTATION_DEFORMER = "shape.copypaste.type.rotation-deformer";
+    static final String ALIAS_V50_BLEND_PASTE = "shape.copypaste.v50.blend-paste";
+    static final String ALIAS_V52_APPLY_MAP = "shape.copypaste.v52.apply-map";
+    static final String ALIAS_V52_CACHE_ENTRY_CTOR = "shape.copypaste.v52.cache-entry.ctor";
+    static final String ALIAS_V53_TYPE_PART = "shape.copypaste.v53.type.part";
+    static final String ALIAS_V53_TYPE_ALIAS = "shape.copypaste.v53.type.alias";
+    static final String ALIAS_V53_CONSTRAINT_GET_LIST = "shape.copypaste.v53.constraint-set.get-constraints";
+    static final String ALIAS_V53_CONSTRAINT_CLEAR = "shape.copypaste.v53.constraint-set.clear";
+    static final String ALIAS_V53_CONSTRAINT_TRY_ADD = "shape.copypaste.v53.constraint-set.try-add";
+    static final String ALIAS_V53_CONSTRAINT_CREATE_UNDO = "shape.copypaste.v53.constraint-set.create-undo";
+    static final String ALIAS_V53_CONSTRAINT_MORPH_PARAM = "shape.copypaste.v53.constraint.get-morph-param";
+    static final String ALIAS_V53_CONSTRAINT_CONSTRAINT_PARAM = "shape.copypaste.v53.constraint.get-constraint-param";
+    static final String ALIAS_V53_CONSTRAINT_VALUE = "shape.copypaste.v53.constraint.get-constraint-value";
+    static final String ALIAS_V53_CONSTRAINT_WEIGHT = "shape.copypaste.v53.constraint.get-blend-weight";
+
+    private static final String CAPABILITY_ID = "cubism.shape.copy-paste";
+    private static final Set<String> V52_CAPABILITY_ALIASES = Set.of(ALIAS_V52_APPLY_MAP, ALIAS_V52_CACHE_ENTRY_CTOR);
+    private static final Set<String> V53_CAPABILITY_ALIASES = Set.of(
+            ALIAS_V53_TYPE_PART,
+            ALIAS_V53_TYPE_ALIAS,
+            ALIAS_V53_CONSTRAINT_GET_LIST,
+            ALIAS_V53_CONSTRAINT_CLEAR,
+            ALIAS_V53_CONSTRAINT_TRY_ADD,
+            ALIAS_V53_CONSTRAINT_CREATE_UNDO,
+            ALIAS_V53_CONSTRAINT_MORPH_PARAM,
+            ALIAS_V53_CONSTRAINT_CONSTRAINT_PARAM,
+            ALIAS_V53_CONSTRAINT_VALUE,
+            ALIAS_V53_CONSTRAINT_WEIGHT);
+
+    /** Explicit handle for registering non-null host {@code ACUndoable} entries into an active {@code GroupUndo}. */
+    @FunctionalInterface
+    public interface UndoRegistrar {
+        /**
+         * Admits a non-null host {@code ACUndoable} into the active {@code GroupUndo}.
+         *
+         * @param undoable non-null host {@code ACUndoable} instance
+         */
+        void register(Object undoable);
+    }
+
+    /** Transactional callback executed inside an active host {@code GroupUndo}. */
+    @FunctionalInterface
+    public interface UndoGroupAction {
+        /**
+         * Executes host mutations after registering all required undo items via {@code undoRegistrar}.
+         *
+         * @param undoRegistrar explicit undo registration handle for the active {@code GroupUndo}
+         */
+        void execute(UndoRegistrar undoRegistrar);
+    }
+
+    /** Callback seam for active-document modeling transactions and object lookup. */
+    public interface ModelingSessionAccess {
+        /**
+         * Returns whether the canvas is currently editing.
+         *
+         * @return {@code true} if the canvas is currently in an edit state
+         */
+        boolean isCanvasEditing();
+
+        /**
+         * Resolves a host {@code ACParameterControllable} by ID.
+         *
+         * @param objectId stable model object identifier
+         * @return host object instance if found
+         */
+        Optional<Object> findHostObject(String objectId);
+
+        /**
+         * Resolves the {@code MorphTargetBlendWeightConstraintSet} for a host object (5.3+).
+         *
+         * @param hostObject opaque host model object
+         * @return host constraint set if available
+         */
+        Optional<Object> constraintSetOf(Object hostObject);
+
+        /**
+         * Executes {@code body} inside a single atomic host Undo transaction with non-empty undo
+         * enforcement and rollback on error.
+         *
+         * @param undoLabel undo group label
+         * @param body transactional callback receiving an explicit {@link UndoRegistrar}
+         */
+        void runInUndoGroup(String undoLabel, UndoGroupAction body);
+
+        /**
+         * Reads effective host paste-blend settings.
+         *
+         * @return current paste-blend settings snapshot
+         */
+        PasteBlendSettingsSnapshot readPasteBlendSettings();
+
+        /**
+         * Writes host paste-blend settings with readback verification and rollback on failure.
+         *
+         * @param overwriteKeyform whether paste-blend overwrites existing keyform values
+         * @param blendWeight finite blend weight in {@code [0.0, 1.0]}
+         * @return readback-verified settings snapshot
+         */
+        PasteBlendSettingsSnapshot writePasteBlendSettings(boolean overwriteKeyform, float blendWeight);
+    }
+
+    private final VerifiedMemberResolver resolver;
+    private final ModelingSessionAccess session;
+    private final boolean v52Authorized;
+    private final boolean v53Authorized;
+
+    /**
+     * Creates a verified host bridge bound to a {@link VerifiedMemberResolver} for the active
+     * Cubism Editor JAR.
+     *
+     * @param resolver verified member resolver for the {@code shape-copy-paste} manifest
+     * @param session active modeling session access seam
+     */
+    public VerifiedShapeCopyPasteHostBridge(
+            final VerifiedMemberResolver resolver, final ModelingSessionAccess session) {
+        this.resolver = Objects.requireNonNull(resolver, "resolver");
+        this.session = Objects.requireNonNull(session, "session");
+        this.v53Authorized = resolver.authorizesFeature(
+                ShapeCopyPasteVerificationManifest.ADAPTER_SLICE_ID_V5_3, CAPABILITY_ID, V53_CAPABILITY_ALIASES);
+        this.v52Authorized = resolver.authorizesFeature(
+                        ShapeCopyPasteVerificationManifest.ADAPTER_SLICE_ID_V5_3, CAPABILITY_ID, V52_CAPABILITY_ALIASES)
+                || resolver.authorizesFeature(
+                        ShapeCopyPasteVerificationManifest.ADAPTER_SLICE_ID_V5_2,
+                        CAPABILITY_ID,
+                        V52_CAPABILITY_ALIASES);
+    }
+
+    @Override
+    public String cubismVersion() {
+        return resolver.cubismVersion();
+    }
+
+    @Override
+    public boolean supportsMappedPaste() {
+        return v52Authorized;
+    }
+
+    @Override
+    public boolean supportsConstraintPaste() {
+        return v53Authorized;
+    }
+
+    @Override
+    public boolean isCanvasEditing() {
+        return session.isCanvasEditing();
+    }
+
+    @Override
+    public Optional<ResolvedObject> findObject(final String objectId) {
+        return session.findHostObject(objectId)
+                .flatMap(hostObject -> classify(hostObject)
+                        .map(kind ->
+                                new ResolvedObject(objectId, kind, hostObject, resolveVertexCount(hostObject), 0)));
+    }
+
+    @Override
+    public CapturedShape captureShape(final ResolvedObject source) {
+        final Object util = resolver.readStaticField(ALIAS_UTIL_INSTANCE);
+        final Object copyData = resolver.invoke(ALIAS_UTIL_COPY_ONE, util, source.hostObject());
+        if (copyData == null) {
+            throw new IllegalStateException("Host copy returned null shape data for " + source.objectId());
+        }
+        final int pointWeightCount = resolvePointWeightCount(copyData);
+        final ResolvedObject enrichedSource = new ResolvedObject(
+                source.objectId(), source.kind(), source.hostObject(), source.vertexCount(), pointWeightCount);
+        return new CapturedShape(enrichedSource, copyData);
+    }
+
+    @Override
+    public void applyBlendPaste(
+            final List<Map.Entry<CapturedShape, ResolvedObject>> pairs,
+            final float blendWeight,
+            final boolean overwriteKeyform,
+            final String undoLabel) {
+        if (pairs.isEmpty()) {
+            throw new IllegalArgumentException("At least one blend-paste target pair is required");
+        }
+        session.runInUndoGroup(undoLabel, undoRegistrar -> {
+            final Object util = resolver.readStaticField(ALIAS_UTIL_INSTANCE);
+            if (v52Authorized) {
+                final Map<Object, Object> blendMap = new LinkedHashMap<>(pairs.size());
+                final Map<Object, String> targetIdsByHost = new LinkedHashMap<>(pairs.size());
+                for (final Map.Entry<CapturedShape, ResolvedObject> pair : pairs) {
+                    final ResolvedObject target = pair.getValue();
+                    blendMap.put(target.hostObject(), pair.getKey().hostCopyData());
+                    targetIdsByHost.putIfAbsent(target.hostObject(), target.objectId());
+                }
+                final List<Object> cacheEntries = new ArrayList<>(blendMap.size());
+                final List<Object> undoables = new ArrayList<>(blendMap.size());
+                for (final Map.Entry<Object, String> entry : targetIdsByHost.entrySet()) {
+                    final Object targetHost = entry.getKey();
+                    final String targetId = entry.getValue();
+                    cacheEntries.add(buildV52CacheEntry(targetHost, targetId));
+                    undoables.add(createKeyformEditUndo(targetHost, targetId, undoLabel));
+                }
+                for (final Object undoable : undoables) {
+                    undoRegistrar.register(undoable);
+                }
+                resolver.invoke(ALIAS_V52_APPLY_MAP, util, blendMap, blendWeight, cacheEntries, overwriteKeyform);
+            } else {
+                final List<Object> copyDataList = new ArrayList<>(pairs.size());
+                final List<Object> targetList = new ArrayList<>(pairs.size());
+                final List<Object> baseForms = new ArrayList<>(pairs.size());
+                final Map<Object, String> distinctTargets = new LinkedHashMap<>(pairs.size());
+                for (final Map.Entry<CapturedShape, ResolvedObject> pair : pairs) {
+                    final ResolvedObject target = pair.getValue();
+                    final Object targetHost = target.hostObject();
+                    copyDataList.add(pair.getKey().hostCopyData());
+                    targetList.add(targetHost);
+                    baseForms.add(cloneInterpolatedForm(targetHost, target.objectId()));
+                    distinctTargets.putIfAbsent(targetHost, target.objectId());
+                }
+                final List<Object> undoables = new ArrayList<>(distinctTargets.size());
+                for (final Map.Entry<Object, String> entry : distinctTargets.entrySet()) {
+                    undoables.add(createKeyformEditUndo(entry.getKey(), entry.getValue(), undoLabel));
+                }
+                for (final Object undoable : undoables) {
+                    undoRegistrar.register(undoable);
+                }
+                resolver.invoke(ALIAS_V50_BLEND_PASTE, util, copyDataList, blendWeight, targetList, baseForms);
+            }
+        });
+    }
+
+    @Override
+    public void applyMappedPaste(
+            final List<Map.Entry<CapturedShape, ResolvedObject>> pairs,
+            final float blendWeight,
+            final boolean overwriteKeyform,
+            final String undoLabel) {
+        if (!v52Authorized) {
+            throw new UnsupportedOperationException("Multi-object mapped paste is not verified for this host");
+        }
+        applyBlendPaste(pairs, blendWeight, overwriteKeyform, undoLabel);
+    }
+
+    @Override
+    public void applyConstraintPaste(
+            final ResolvedObject source,
+            final List<ResolvedObject> targets,
+            final boolean overwriteExisting,
+            final String undoLabel) {
+        if (!v53Authorized) {
+            throw new UnsupportedOperationException("Constraint paste is not verified for this host");
+        }
+        if (targets.isEmpty()) {
+            throw new IllegalArgumentException("At least one constraint-paste target is required");
+        }
+        final Object sourceConstraintSet = session.constraintSetOf(source.hostObject())
+                .orElseThrow(() -> new IllegalStateException("Constraint set unavailable for " + source.objectId()));
+        final List<?> sourceConstraints = (List<?>) resolver.invoke(ALIAS_V53_CONSTRAINT_GET_LIST, sourceConstraintSet);
+        if (sourceConstraints == null) {
+            throw new IllegalStateException("Host returned null constraint list for " + source.objectId());
+        }
+        for (final Object constraint : sourceConstraints) {
+            if (constraint == null) {
+                throw new IllegalStateException("Host returned null constraint entry for " + source.objectId());
+            }
+        }
+        session.runInUndoGroup(undoLabel, undoRegistrar -> {
+            for (final ResolvedObject target : targets) {
+                final Object targetConstraintSet = session.constraintSetOf(target.hostObject())
+                        .orElseThrow(
+                                () -> new IllegalStateException("Constraint set unavailable for " + target.objectId()));
+                final Object undo = resolver.invoke(ALIAS_V53_CONSTRAINT_CREATE_UNDO, targetConstraintSet, undoLabel);
+                if (undo == null) {
+                    throw new IllegalStateException("Host returned null constraint undoable for " + target.objectId());
+                }
+                undoRegistrar.register(undo);
+                if (overwriteExisting) {
+                    resolver.invoke(ALIAS_V53_CONSTRAINT_CLEAR, targetConstraintSet);
+                }
+                for (final Object constraint : sourceConstraints) {
+                    final Object morphParam = resolver.invoke(ALIAS_V53_CONSTRAINT_MORPH_PARAM, constraint);
+                    final Object constraintParam = resolver.invoke(ALIAS_V53_CONSTRAINT_CONSTRAINT_PARAM, constraint);
+                    final float constraintValue = (Float) resolver.invoke(ALIAS_V53_CONSTRAINT_VALUE, constraint);
+                    final float blendWeight = (Float) resolver.invoke(ALIAS_V53_CONSTRAINT_WEIGHT, constraint);
+                    final Object added = resolver.invoke(
+                            ALIAS_V53_CONSTRAINT_TRY_ADD,
+                            targetConstraintSet,
+                            morphParam,
+                            constraintParam,
+                            constraintValue,
+                            blendWeight);
+                    if (!Boolean.TRUE.equals(added)) {
+                        throw new IllegalStateException(
+                                "Host rejected constraint addition on target " + target.objectId());
+                    }
+                }
+            }
+        });
+    }
+
+    private Object cloneInterpolatedForm(final Object hostObject, final String objectId) {
+        final Object interpolatedForm = resolver.invoke(ALIAS_CONTROLLABLE_GET_INTERPOLATED_FORM, hostObject);
+        if (interpolatedForm == null) {
+            throw new IllegalStateException("Host returned null interpolated form for " + objectId);
+        }
+        final Object cloned = resolver.invokeStatic(ALIAS_COPYABLE_COPY_DEFAULT, interpolatedForm, null, 1, null);
+        if (cloned == null) {
+            throw new IllegalStateException("Host form clone returned null for " + objectId);
+        }
+        return cloned;
+    }
+
+    private Object buildV52CacheEntry(final Object hostObject, final String objectId) {
+        final Object guid = resolver.invoke(ALIAS_CONTROLLABLE_GET_GUID, hostObject);
+        if (guid == null) {
+            throw new IllegalStateException("Host returned null GUID for " + objectId);
+        }
+        final Object currentKeyform = resolver.invoke(ALIAS_CONTROLLABLE_GET_CURRENT_KEYFORM, hostObject);
+        final Object currentKeyformClone;
+        if (currentKeyform != null) {
+            currentKeyformClone = resolver.invokeStatic(ALIAS_COPYABLE_COPY_DEFAULT, currentKeyform, null, 1, null);
+            if (currentKeyformClone == null) {
+                throw new IllegalStateException("Host keyform clone returned null for " + objectId);
+            }
+        } else {
+            currentKeyformClone = null;
+        }
+        final Object interpolatedFormClone = cloneInterpolatedForm(hostObject, objectId);
+        return resolver.construct(
+                ALIAS_V52_CACHE_ENTRY_CTOR, guid, currentKeyform, currentKeyformClone, interpolatedFormClone);
+    }
+
+    private Object createKeyformEditUndo(final Object hostObject, final String objectId, final String undoLabel) {
+        final Object source = resolver.invoke(ALIAS_CONTROLLABLE_GET_SOURCE, hostObject);
+        if (source == null) {
+            throw new IllegalStateException("Host returned null parameter-controllable source for " + objectId);
+        }
+        final Object handler = resolver.invoke(ALIAS_CONTROLLABLE_SOURCE_GET_HANDLER, source);
+        if (handler == null) {
+            throw new IllegalStateException("Host returned null parameter-controllable handler for " + objectId);
+        }
+        final Object undoable =
+                resolver.invoke(ALIAS_CONTROLLABLE_HANDLER_CREATE_UNDO_KEYFORM_EDIT, handler, undoLabel);
+        if (undoable == null) {
+            throw new IllegalStateException("Host returned null keyform-edit undoable for " + objectId);
+        }
+        return undoable;
+    }
+
+    @Override
+    public PasteBlendSettingsSnapshot readPasteBlendSettings() {
+        return session.readPasteBlendSettings();
+    }
+
+    @Override
+    public PasteBlendSettingsSnapshot writePasteBlendSettings(final boolean overwriteKeyform, final float blendWeight) {
+        return session.writePasteBlendSettings(overwriteKeyform, blendWeight);
+    }
+
+    private int resolveVertexCount(final Object hostObject) {
+        final Object form = resolver.invoke(ALIAS_CONTROLLABLE_GET_CALCULATED_FORM, hostObject);
+        if (form == null) {
+            return 0;
+        }
+        final Object points = resolver.invoke(ALIAS_FORM_GET_ALL_POINT_REF, form);
+        return points instanceof List<?> list ? list.size() : 0;
+    }
+
+    private int resolvePointWeightCount(final Object copyData) {
+        final Object weights = resolver.invoke(ALIAS_COPY_DATA_WEIGHT_LIST, copyData);
+        return weights instanceof float[] array ? array.length : 0;
+    }
+
+    private Optional<ShapeObjectKind> classify(final Object hostObject) {
+        try {
+            if (resolver.isInstance(ALIAS_TYPE_ART_MESH, hostObject)) {
+                return Optional.of(ShapeObjectKind.ART_MESH);
+            }
+            if (resolver.isInstance(ALIAS_TYPE_ART_PATH, hostObject)) {
+                return Optional.of(ShapeObjectKind.ART_PATH);
+            }
+            if (resolver.isInstance(ALIAS_TYPE_WARP_DEFORMER, hostObject)) {
+                return Optional.of(ShapeObjectKind.WARP_DEFORMER);
+            }
+            if (resolver.isInstance(ALIAS_TYPE_ROTATION_DEFORMER, hostObject)) {
+                return Optional.of(ShapeObjectKind.ROTATION_DEFORMER);
+            }
+            if (v53Authorized && resolver.isInstance(ALIAS_V53_TYPE_PART, hostObject)) {
+                return Optional.of(ShapeObjectKind.PART);
+            }
+            if (v53Authorized && resolver.isInstance(ALIAS_V53_TYPE_ALIAS, hostObject)) {
+                return Optional.of(ShapeObjectKind.ALIAS);
+            }
+            return Optional.empty();
+        } catch (Throwable failure) {
+            FatalErrors.rethrowIfFatal(failure);
+            return Optional.empty();
+        }
+    }
+
+    /**
+     * Creates a live delegating service backed by a dynamic provider (fails closed when absent).
+     *
+     * @param provider dynamic supplier of the active host service
+     * @param hostPresent supplier indicating whether the Cubism host is currently present
+     * @return delegating {@link dev.turboism.sdk.cubism.shapecopypaste.ShapeCopyPasteService}
+     */
+    public static dev.turboism.sdk.cubism.shapecopypaste.ShapeCopyPasteService createDelegating(
+            final Supplier<Optional<dev.turboism.sdk.cubism.shapecopypaste.ShapeCopyPasteService>> provider,
+            final BooleanSupplier hostPresent) {
+        Objects.requireNonNull(provider, "provider");
+        Objects.requireNonNull(hostPresent, "hostPresent");
+        final dev.turboism.sdk.cubism.shapecopypaste.ShapeCopyPasteService unavailable =
+                dev.turboism.sdk.cubism.shapecopypaste.ShapeCopyPasteService.unavailable();
+        return new dev.turboism.sdk.cubism.shapecopypaste.ShapeCopyPasteService() {
+            private dev.turboism.sdk.cubism.shapecopypaste.ShapeCopyPasteService resolve() {
+                if (!hostPresent.getAsBoolean()) {
+                    return unavailable;
+                }
+                return provider.get().orElse(unavailable);
+            }
+
+            @Override
+            public ShapeCopySnapshot copyShapes(final List<String> objectIds) {
+                return resolve().copyShapes(objectIds);
+            }
+
+            @Override
+            public ShapeCopyPasteResult blendPaste(final ShapeBlendPasteRequest request) {
+                return resolve().blendPaste(request);
+            }
+
+            @Override
+            public ShapeCopyPasteResult mappedPaste(final ShapeMappedPasteRequest request) {
+                return resolve().mappedPaste(request);
+            }
+
+            @Override
+            public ShapeCopyPasteResult constraintPaste(final ShapeConstraintPasteRequest request) {
+                return resolve().constraintPaste(request);
+            }
+
+            @Override
+            public PasteBlendSettingsSnapshot pasteBlendSettings() {
+                return resolve().pasteBlendSettings();
+            }
+
+            @Override
+            public PasteBlendSettingsSnapshot updatePasteBlendSettings(
+                    final boolean overwriteKeyform, final float blendWeight) {
+                return resolve().updatePasteBlendSettings(overwriteKeyform, blendWeight);
+            }
+
+            @Override
+            public boolean releaseSession(final String sessionId) {
+                return resolve().releaseSession(sessionId);
+            }
+        };
+    }
+}

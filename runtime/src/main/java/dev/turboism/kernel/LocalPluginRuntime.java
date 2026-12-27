@@ -447,6 +447,7 @@ public final class LocalPluginRuntime implements AutoCloseable {
         this.pluginManagement = resources.pluginManagement();
         this.pluginManagement.bindLoadFailures(this::loadFailuresById);
         this.pluginManagement.bindLoadFailureCodes(this::loadFailureCodesById);
+        this.pluginManagement.bindQuarantinedEventRouteResetter(this::resetQuarantinedEventRoutes);
         this.contextFactory = resources.contextFactory();
         this.runtimeSettings = resources.runtimeSettings();
         this.cubismJvmSettings = resources.cubismJvmSettings();
@@ -685,6 +686,25 @@ public final class LocalPluginRuntime implements AutoCloseable {
     }
 
     /**
+     * Clears quarantined event subscriber routes for the specified currently loaded plugin.
+     *
+     * @param pluginId unique identifier of a currently loaded plugin
+     * @return number of quarantined routes cleared, or {@code -1} if {@code pluginId} is not loaded
+     */
+    public int resetQuarantinedEventRoutes(final String pluginId) {
+        if (pluginId == null || pluginId.isBlank()) {
+            return -1;
+        }
+        final String normalized = pluginId.strip();
+        for (final LoadedPlugin plugin : loaded) {
+            if (plugin.runtime().descriptor().id().equals(normalized)) {
+                return plugin.eventOwner().resetQuarantinedRoutes();
+            }
+        }
+        return -1;
+    }
+
+    /**
      * @return the coordinator for runtime hot load, hot unload, and hot reload operations
      */
     public PluginHotReloadCoordinator hotReloadCoordinator() {
@@ -844,6 +864,65 @@ public final class LocalPluginRuntime implements AutoCloseable {
         void run(String pluginId, String phase) throws Throwable;
     }
 
+    /**
+     * Immutable per-plugin startup timing snapshot captured when a plugin finishes loading.
+     *
+     * @param loadMillis total plugin load duration in milliseconds, non-negative
+     * @param edtCalls number of EDT dispatches performed on the loader worker thread, non-negative
+     * @param edtWaitMillis total milliseconds spent waiting on the EDT during load, non-negative
+     * @param phaseTimeline trimmed per-phase timing breakdown string
+     */
+    public record LoadProfile(long loadMillis, long edtCalls, long edtWaitMillis, String phaseTimeline) {
+        /**
+         * Validates non-negative startup timing metrics and normalizes the phase timeline.
+         *
+         * @param loadMillis total plugin load duration in milliseconds, non-negative
+         * @param edtCalls number of EDT dispatches performed on the loader worker thread, non-negative
+         * @param edtWaitMillis total milliseconds spent waiting on the EDT during load, non-negative
+         * @param phaseTimeline per-phase timing breakdown string, normalized to trimmed non-null text
+         */
+        public LoadProfile {
+            if (loadMillis < 0L) {
+                throw new IllegalArgumentException("loadMillis must not be negative");
+            }
+            if (edtCalls < 0L) {
+                throw new IllegalArgumentException("edtCalls must not be negative");
+            }
+            if (edtWaitMillis < 0L) {
+                throw new IllegalArgumentException("edtWaitMillis must not be negative");
+            }
+            phaseTimeline = phaseTimeline == null ? "" : phaseTimeline.trim();
+        }
+    }
+
+    /**
+     * Aggregated startup window timing summary for a plugin load pass.
+     *
+     * @param loadWindowMillis wall-clock duration of the plugin load pass in milliseconds, non-negative
+     * @param workerBusyMillis cumulative worker-thread busy time across loaded plugins in milliseconds, non-negative
+     * @param edtWaitMillis total milliseconds spent waiting on the EDT during the load pass, non-negative
+     */
+    public record StartupWindowSummary(long loadWindowMillis, long workerBusyMillis, long edtWaitMillis) {
+        /**
+         * Validates non-negative aggregated startup window timing values.
+         *
+         * @param loadWindowMillis wall-clock duration of the plugin load pass in milliseconds, non-negative
+         * @param workerBusyMillis cumulative worker-thread busy time across loaded plugins in milliseconds, non-negative
+         * @param edtWaitMillis total milliseconds spent waiting on the EDT during the load pass, non-negative
+         */
+        public StartupWindowSummary {
+            if (loadWindowMillis < 0L) {
+                throw new IllegalArgumentException("loadWindowMillis must not be negative");
+            }
+            if (workerBusyMillis < 0L) {
+                throw new IllegalArgumentException("workerBusyMillis must not be negative");
+            }
+            if (edtWaitMillis < 0L) {
+                throw new IllegalArgumentException("edtWaitMillis must not be negative");
+            }
+        }
+    }
+
     static record LoadedPlugin(
             Path jar,
             PluginRuntime runtime,
@@ -854,10 +933,52 @@ public final class LocalPluginRuntime implements AutoCloseable {
             CleanupEvidenceCollector cleanupEvidence,
             dev.turboism.core.event.RuntimeEventBroker.Owner eventOwner,
             dev.turboism.kernel.context.CorePluginContext context,
-            PluginGenerationGuard guard) {
+            PluginGenerationGuard guard,
+            java.util.Optional<LoadProfile> loadProfile) {
         LoadedPlugin {
             entrypoints = List.copyOf(entrypoints);
             eventOwner = Objects.requireNonNull(eventOwner, "eventOwner");
+            loadProfile = loadProfile == null ? java.util.Optional.empty() : loadProfile;
+        }
+
+        LoadedPlugin(
+                final Path jar,
+                final PluginRuntime runtime,
+                final List<TurboismPlugin> entrypoints,
+                final DisposableScope scope,
+                final URLClassLoader classLoader,
+                final RuntimePluginLocalization localization,
+                final CleanupEvidenceCollector cleanupEvidence,
+                final dev.turboism.core.event.RuntimeEventBroker.Owner eventOwner,
+                final dev.turboism.kernel.context.CorePluginContext context,
+                final PluginGenerationGuard guard) {
+            this(
+                    jar,
+                    runtime,
+                    entrypoints,
+                    scope,
+                    classLoader,
+                    localization,
+                    cleanupEvidence,
+                    eventOwner,
+                    context,
+                    guard,
+                    java.util.Optional.empty());
+        }
+
+        LoadedPlugin withLoadProfile(final LoadProfile profile) {
+            return new LoadedPlugin(
+                    jar,
+                    runtime,
+                    entrypoints,
+                    scope,
+                    classLoader,
+                    localization,
+                    cleanupEvidence,
+                    eventOwner,
+                    context,
+                    guard,
+                    java.util.Optional.ofNullable(profile));
         }
     }
 
@@ -894,6 +1015,7 @@ public final class LocalPluginRuntime implements AutoCloseable {
      * @param classloaderCleanupState outcome of releasing the plugin's classloader
      * @param failures unmodifiable copy of the failures recorded for this plugin
      * @param cleanupEvidence evidence collected about what the plugin left behind; must not be {@code null}
+     * @param loadProfile optional startup timing profile captured during load
      */
     public record LoadedPluginSummary(
             String id,
@@ -910,13 +1032,89 @@ public final class LocalPluginRuntime implements AutoCloseable {
             String scopeCleanupState,
             String classloaderCleanupState,
             List<PluginSummaryFailure> failures,
-            CleanupEvidenceCollector.Snapshot cleanupEvidence)
+            CleanupEvidenceCollector.Snapshot cleanupEvidence,
+            java.util.Optional<LoadProfile> loadProfile)
             implements PluginAdmissionView {
+        /**
+         * Defensively copies list fields and normalizes optional startup profile state.
+         *
+         * @param id plugin identifier
+         * @param name plugin display name
+         * @param version plugin version string
+         * @param state lifecycle state at the time the summary was taken
+         * @param jar path of the plugin JAR this instance was loaded from
+         * @param capabilities capabilities declared by the plugin
+         * @param permissionIds permission IDs declared by the plugin
+         * @param localization report view of the plugin's localization bundles
+         * @param disableState outcome of the disable step
+         * @param shutdownState outcome of the shutdown step
+         * @param unloadState outcome of the unload step
+         * @param scopeCleanupState outcome of releasing the plugin's disposable scope
+         * @param classloaderCleanupState outcome of releasing the plugin's classloader
+         * @param failures failures recorded for this plugin
+         * @param cleanupEvidence evidence collected about what the plugin left behind; must not be {@code null}
+         * @param loadProfile optional startup timing profile captured during load
+         */
         public LoadedPluginSummary {
             capabilities = List.copyOf(capabilities);
             permissionIds = List.copyOf(permissionIds);
             failures = List.copyOf(failures);
             cleanupEvidence = Objects.requireNonNull(cleanupEvidence, "cleanupEvidence");
+            loadProfile = loadProfile == null ? java.util.Optional.empty() : loadProfile;
+        }
+
+        /**
+         * Creates a plugin summary without startup timing metrics.
+         *
+         * @param id plugin identifier
+         * @param name plugin display name
+         * @param version plugin version string
+         * @param state lifecycle state at the time the summary was taken
+         * @param jar path of the plugin JAR this instance was loaded from
+         * @param capabilities capabilities declared by the plugin
+         * @param permissionIds permission IDs declared by the plugin
+         * @param localization report view of the plugin's localization bundles
+         * @param disableState outcome of the disable step
+         * @param shutdownState outcome of the shutdown step
+         * @param unloadState outcome of the unload step
+         * @param scopeCleanupState outcome of releasing the plugin's disposable scope
+         * @param classloaderCleanupState outcome of releasing the plugin's classloader
+         * @param failures failures recorded for this plugin
+         * @param cleanupEvidence evidence collected about what the plugin left behind; must not be {@code null}
+         */
+        public LoadedPluginSummary(
+                final String id,
+                final String name,
+                final String version,
+                final PluginLifecycleState state,
+                final Path jar,
+                final List<String> capabilities,
+                final List<String> permissionIds,
+                final RuntimePluginLocalization.ReportSnapshot localization,
+                final String disableState,
+                final String shutdownState,
+                final String unloadState,
+                final String scopeCleanupState,
+                final String classloaderCleanupState,
+                final List<PluginSummaryFailure> failures,
+                final CleanupEvidenceCollector.Snapshot cleanupEvidence) {
+            this(
+                    id,
+                    name,
+                    version,
+                    state,
+                    jar,
+                    capabilities,
+                    permissionIds,
+                    localization,
+                    disableState,
+                    shutdownState,
+                    unloadState,
+                    scopeCleanupState,
+                    classloaderCleanupState,
+                    failures,
+                    cleanupEvidence,
+                    java.util.Optional.empty());
         }
     }
 
@@ -933,7 +1131,7 @@ public final class LocalPluginRuntime implements AutoCloseable {
     /**
      * Outcome of a whole load pass: what came up, what did not, and what could not be ordered.
      *
-     * <p>All three components are defensively copied. A non-empty {@code failures} or
+     * <p>All three list components are defensively copied. A non-empty {@code failures} or
      * {@code dependencyCycles} does not mean the runtime is unusable — the plugins in
      * {@code loaded} are live regardless.</p>
      *
@@ -941,13 +1139,40 @@ public final class LocalPluginRuntime implements AutoCloseable {
      * @param failures unmodifiable copy of the plugins that failed to load
      * @param dependencyCycles unmodifiable copy of the dependency cycles detected while ordering
      *     the load, whose members could not be loaded
+     * @param startupSummary optional aggregated startup window timing summary for the load pass
      */
     public record LoadReport(
-            List<LoadedPluginSummary> loaded, List<PluginFailure> failures, List<String> dependencyCycles) {
+            List<LoadedPluginSummary> loaded,
+            List<PluginFailure> failures,
+            List<String> dependencyCycles,
+            java.util.Optional<StartupWindowSummary> startupSummary) {
+        /**
+         * Defensively copies report lists and normalizes the optional startup summary.
+         *
+         * @param loaded summaries of successfully loaded plugins
+         * @param failures plugins that failed to load
+         * @param dependencyCycles dependency cycles detected while ordering the load
+         * @param startupSummary optional aggregated startup window timing summary for the load pass
+         */
         public LoadReport {
             loaded = List.copyOf(loaded);
             failures = List.copyOf(failures);
             dependencyCycles = List.copyOf(dependencyCycles);
+            startupSummary = startupSummary == null ? java.util.Optional.empty() : startupSummary;
+        }
+
+        /**
+         * Creates a load report without an aggregated startup window timing summary.
+         *
+         * @param loaded summaries of successfully loaded plugins
+         * @param failures plugins that failed to load
+         * @param dependencyCycles dependency cycles detected while ordering the load
+         */
+        public LoadReport(
+                final List<LoadedPluginSummary> loaded,
+                final List<PluginFailure> failures,
+                final List<String> dependencyCycles) {
+            this(loaded, failures, dependencyCycles, java.util.Optional.empty());
         }
     }
 }

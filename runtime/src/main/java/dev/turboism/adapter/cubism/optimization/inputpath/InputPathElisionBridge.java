@@ -114,18 +114,18 @@ public final class InputPathElisionBridge implements AutoCloseable {
                 throw new IllegalStateException("input path elision slots occupied");
             }
             try {
-                properties.put(FOCUS_PROPERTY, focus);
-                properties.put(CURSOR_PROPERTY, cursor);
-                properties.put(GATE_PROPERTY, gate);
-                properties.put(STATS_PROPERTY, statistics);
+                HostSlotRegistry.put(properties, FOCUS_PROPERTY, focus);
+                HostSlotRegistry.put(properties, CURSOR_PROPERTY, cursor);
+                HostSlotRegistry.put(properties, GATE_PROPERTY, gate);
+                HostSlotRegistry.put(properties, STATS_PROPERTY, statistics);
                 installedProperties = properties;
                 active.set(true);
                 armed = production;
             } catch (RuntimeException | Error failure) {
-                properties.remove(FOCUS_PROPERTY, focus);
-                properties.remove(CURSOR_PROPERTY, cursor);
-                properties.remove(GATE_PROPERTY, gate);
-                properties.remove(STATS_PROPERTY, statistics);
+                HostSlotRegistry.remove(properties, FOCUS_PROPERTY, focus);
+                HostSlotRegistry.remove(properties, CURSOR_PROPERTY, cursor);
+                HostSlotRegistry.remove(properties, GATE_PROPERTY, gate);
+                HostSlotRegistry.remove(properties, STATS_PROPERTY, statistics);
                 throw failure;
             }
         }
@@ -241,10 +241,10 @@ public final class InputPathElisionBridge implements AutoCloseable {
         installedProperties = null;
         if (properties != null)
             synchronized (properties) {
-                properties.remove(FOCUS_PROPERTY, focus);
-                properties.remove(CURSOR_PROPERTY, cursor);
-                properties.remove(GATE_PROPERTY, gate);
-                properties.remove(STATS_PROPERTY, statistics);
+                HostSlotRegistry.remove(properties, FOCUS_PROPERTY, focus);
+                HostSlotRegistry.remove(properties, CURSOR_PROPERTY, cursor);
+                HostSlotRegistry.remove(properties, GATE_PROPERTY, gate);
+                HostSlotRegistry.remove(properties, STATS_PROPERTY, statistics);
             }
     }
 

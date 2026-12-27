@@ -52,6 +52,7 @@ from sdk_api_compat_python import (
     extract_python_module_from_source,
     extract_python_package_surface,
     serialize_python_surface,
+    validate_python_compat_policy,
 )
 from sdk_api_since import STABLE_RANK, TAG, rank_of, version_key
 from turboism_dev.versions import FRAMEWORK_VERSION_RE, framework_version
@@ -326,6 +327,35 @@ def cmd_check(args: argparse.Namespace) -> int:
     all_failures: list[tuple[str, list[CompatibilityViolation]]] = []
     checked_baselines: list[str] = []
 
+    compat_policy = CompatPolicy()
+    if args.java_current is not None or args.python_sdk_dir is not None:
+        policy_path: Path | None = args.compat_policy
+        if policy_path is None and use_git:
+            default_policy = repo_root / JAVA_COMPAT_POLICY_REL
+            if default_policy.is_file():
+                policy_path = default_policy
+        if policy_path is not None:
+            try:
+                compat_policy = load_compat_policy(policy_path)
+            except CompatPolicyError as exc:
+                all_failures.append(
+                    (
+                        f"SDK compatibility policy ({policy_path.name})",
+                        [
+                            CompatibilityViolation(
+                                surface="java",
+                                code="JAVA_COMPAT_POLICY_INVALID",
+                                symbol=str(policy_path),
+                                message=str(exc),
+                                remediation=(
+                                    f"Fix the schema or entries in {JAVA_COMPAT_POLICY_REL} "
+                                    "(valid schema_version, unique symbols, required rationale)."
+                                ),
+                            )
+                        ],
+                    )
+                )
+
     if args.java_current is not None:
         retirements = RetirementManifest()
         manifest_path: Path | None = args.retirements_manifest
@@ -349,34 +379,6 @@ def cmd_check(args: argparse.Namespace) -> int:
                                 remediation=(
                                     f"Fix the schema or entries in {JAVA_RETIREMENTS_REL} "
                                     "(valid schema_version, unique symbols, remove_in_major > 0)."
-                                ),
-                            )
-                        ],
-                    )
-                )
-
-        compat_policy = CompatPolicy()
-        policy_path: Path | None = args.compat_policy
-        if policy_path is None:
-            default_policy = repo_root / JAVA_COMPAT_POLICY_REL
-            if default_policy.is_file():
-                policy_path = default_policy
-        if policy_path is not None:
-            try:
-                compat_policy = load_compat_policy(policy_path)
-            except CompatPolicyError as exc:
-                all_failures.append(
-                    (
-                        f"Java SDK compatibility policy ({policy_path.name})",
-                        [
-                            CompatibilityViolation(
-                                surface="java",
-                                code="JAVA_COMPAT_POLICY_INVALID",
-                                symbol=str(policy_path),
-                                message=str(exc),
-                                remediation=(
-                                    f"Fix the schema or entries in {JAVA_COMPAT_POLICY_REL} "
-                                    "(valid schema_version, unique symbols, required rationale)."
                                 ),
                             )
                         ],
@@ -465,6 +467,9 @@ def cmd_check(args: argparse.Namespace) -> int:
 
     if args.python_sdk_dir is not None:
         current_python = extract_python_package_surface(args.python_sdk_dir)
+        py_policy_violations = validate_python_compat_policy(compat_policy, current_python)
+        if py_policy_violations:
+            all_failures.append(("Python SDK compatibility policy", py_policy_violations))
         python_baselines = _resolve_python_baselines(
             repo_root, args.python_snapshot, base_ref, use_git
         )
@@ -479,7 +484,10 @@ def cmd_check(args: argparse.Namespace) -> int:
             cls_count = sum(len(m["classes"]) for m in baseline_python["modules"].values())
             checked_baselines.append(f"python:{label} [{mod_count} modules, {cls_count} classes]")
             violations = check_python_compatibility(
-                baseline_python, current_python, current_version=current_version
+                baseline_python,
+                current_python,
+                current_version=current_version,
+                compat_policy=compat_policy,
             )
             if violations:
                 all_failures.append((f"Python SDK vs {label}", violations))

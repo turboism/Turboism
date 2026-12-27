@@ -65,6 +65,33 @@ public interface SdkDispatchTable {
     String memberName(int methodId);
 
     /**
+     * Returns the canonical binary class name owning the member assigned to {@code methodId}
+     * (e.g. {@code dev.turboism.sdk.cubism.export.RuntimeExportPreflightEngine}).
+     *
+     * <p>Implementations must return {@code ""} for negative, out-of-bounds, or unmapped method
+     * identifiers.</p>
+     *
+     * @param methodId build-time assigned method identifier
+     * @return canonical owner binary name, or {@code ""} when {@code methodId} is out of bounds
+     */
+    default String ownerBinaryName(final int methodId) {
+        return "";
+    }
+
+    /**
+     * Returns whether {@code methodId} represents a static method or static field getter.
+     *
+     * <p>Implementations must fail closed and return {@code false} for negative, out-of-bounds, or
+     * unmapped method identifiers as well as instance methods and constructors.</p>
+     *
+     * @param methodId build-time assigned method identifier
+     * @return {@code true} when {@code methodId} is a static member invocation
+     */
+    default boolean isStaticCall(final int methodId) {
+        return false;
+    }
+
+    /**
      * Resolves a {@code methodId} by canonical binary owner name, Java member name, and parameter
      * arity when dynamic overload resolution is requested.
      *
@@ -75,6 +102,20 @@ public interface SdkDispatchTable {
      * @return resolved {@code methodId}, or {@code -1} if no matching member exists
      */
     int resolveMethodId(String ownerBinaryName, String memberName, Object[] args, SdkValueBridge bridge);
+
+    /**
+     * Resolves a {@code methodId} by canonical binary owner name, Java member name, and exact
+     * erased parameter types from the dispatch table's overload metadata.
+     *
+     * @param ownerBinaryName public SDK class binary name (e.g. {@code dev.turboism.sdk.cubism.owproject.OwProjectService})
+     * @param memberName Java method name or {@code "<init>"}
+     * @param parameterTypes exact erased parameter types in declaration order
+     * @return matching {@code methodId}, or {@code -1} if no matching member exists or unsupported
+     */
+    default int resolveMethodId(
+            final String ownerBinaryName, final String memberName, final Class<?>... parameterTypes) {
+        return -1;
+    }
 
     /**
      * Serializes a public SDK {@link Record} value into a field map without reflection if the type

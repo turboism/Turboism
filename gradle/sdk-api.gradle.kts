@@ -152,6 +152,7 @@ val checkSdkApiCompatibility by
             cubismReviewedReleases,
             pythonSdkApiCurrent,
             "scripts/python_sdk_template/_runtime.py",
+            "scripts/python_sdk_template/plugin_cli.py",
         )
         inputs.dir(generatedPythonSdkDir)
         val compatToolPath = sdkApiCompatTool.asFile.absolutePath
@@ -206,6 +207,7 @@ val checkPythonSdkApiCurrent by
             sdkApiCompatFiles,
             pythonSdkApiCurrent,
             "scripts/python_sdk_template/_runtime.py",
+            "scripts/python_sdk_template/plugin_cli.py",
         )
         inputs.dir(generatedPythonSdkDir)
         val compatToolPath = sdkApiCompatTool.asFile.absolutePath

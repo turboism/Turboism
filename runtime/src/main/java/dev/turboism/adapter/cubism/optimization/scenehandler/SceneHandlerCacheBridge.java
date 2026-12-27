@@ -155,10 +155,10 @@ public final class SceneHandlerCacheBridge implements AutoCloseable {
                     || properties.containsKey(STATS_PROPERTY)) {
                 throw new IllegalStateException("scene handler cache slots occupied");
             }
-            properties.put(GET_PROPERTY, getCallback);
-            properties.put(PUT_PROPERTY, putCallback);
-            properties.put(INVALIDATE_PROPERTY, invalidateCallback);
-            properties.put(STATS_PROPERTY, statistics);
+            HostSlotRegistry.put(properties, GET_PROPERTY, getCallback);
+            HostSlotRegistry.put(properties, PUT_PROPERTY, putCallback);
+            HostSlotRegistry.put(properties, INVALIDATE_PROPERTY, invalidateCallback);
+            HostSlotRegistry.put(properties, STATS_PROPERTY, statistics);
             installedProperties = properties;
             synchronized (stateLock) {
                 lastHit = null;
@@ -191,10 +191,10 @@ public final class SceneHandlerCacheBridge implements AutoCloseable {
         final Properties properties = installedProperties;
         if (properties != null) {
             synchronized (properties) {
-                properties.remove(GET_PROPERTY, getCallback);
-                properties.remove(PUT_PROPERTY, putCallback);
-                properties.remove(INVALIDATE_PROPERTY, invalidateCallback);
-                properties.remove(STATS_PROPERTY, statistics);
+                HostSlotRegistry.remove(properties, GET_PROPERTY, getCallback);
+                HostSlotRegistry.remove(properties, PUT_PROPERTY, putCallback);
+                HostSlotRegistry.remove(properties, INVALIDATE_PROPERTY, invalidateCallback);
+                HostSlotRegistry.remove(properties, STATS_PROPERTY, statistics);
             }
             installedProperties = null;
         }

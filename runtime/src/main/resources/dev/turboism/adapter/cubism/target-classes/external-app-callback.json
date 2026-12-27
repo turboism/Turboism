@@ -1,0 +1,15 @@
+{
+  "format": "turboism.host-table/v2",
+  "schemaVersion": 2,
+  "supportedSince": "5.1.00",
+  "default": [ "@cubism.doc.webSocket.server" ],
+  "values": {
+    "default": {
+      "serverOwner": "com/live2d/cubism/doc/webSocket/l",
+      "setCallbackMethod": "a",
+      "setCallbackDescriptor": "(Lkotlin/jvm/functions/Function0;)V",
+      "callbackField": "f",
+      "callbackFieldDescriptor": "Lkotlin/jvm/functions/Function0;"
+    }
+  }
+}

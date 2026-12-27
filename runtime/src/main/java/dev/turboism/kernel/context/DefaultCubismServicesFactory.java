@@ -55,6 +55,7 @@ final class DefaultCubismServicesFactory implements CubismServicesFactory {
             textureAtlasAlgorithms;
     private final dev.turboism.adapter.cubism.command.EditorCommandAdapter editorCommands;
     private final dev.turboism.sdk.cubism.externalapp.ExternalAppLinkService externalAppLink;
+    private final dev.turboism.sdk.cubism.shapecopypaste.ShapeCopyPasteService shapeCopyPaste;
     private final dev.turboism.adapter.cubism.command.EditorFileCommandResolver editorFiles;
     private final AutoBackupAdapter autoBackup;
 
@@ -81,6 +82,7 @@ final class DefaultCubismServicesFactory implements CubismServicesFactory {
         this.textureAtlasAlgorithms = builder.textureAtlasAlgorithms;
         this.editorCommands = builder.editorCommands;
         this.externalAppLink = builder.externalAppLink;
+        this.shapeCopyPaste = builder.shapeCopyPaste;
         this.editorFiles = builder.editorFiles;
         this.autoBackup = builder.autoBackup;
         this.history = builder.history;
@@ -118,6 +120,7 @@ final class DefaultCubismServicesFactory implements CubismServicesFactory {
                 .textureAtlasAlgorithms(checkedHostAccess.textureAtlasAlgorithms())
                 .editorCommands(checkedHostAccess.editorCommands())
                 .externalAppLink(checkedHostAccess.externalAppLink())
+                .shapeCopyPaste(checkedHostAccess.shapeCopyPaste())
                 .editorFiles(
                         userFiles instanceof dev.turboism.adapter.cubism.command.EditorFileCommandResolver resolver
                                 ? resolver
@@ -157,6 +160,8 @@ final class DefaultCubismServicesFactory implements CubismServicesFactory {
                 dev.turboism.adapter.cubism.command.EditorCommandAdapter.unavailable();
         private dev.turboism.sdk.cubism.externalapp.ExternalAppLinkService externalAppLink =
                 dev.turboism.sdk.cubism.externalapp.ExternalAppLinkService.unavailable();
+        private dev.turboism.sdk.cubism.shapecopypaste.ShapeCopyPasteService shapeCopyPaste =
+                dev.turboism.sdk.cubism.shapecopypaste.ShapeCopyPasteService.unavailable();
         private dev.turboism.adapter.cubism.command.EditorFileCommandResolver editorFiles =
                 dev.turboism.adapter.cubism.command.EditorFileCommandResolver.unavailable();
         private AutoBackupAdapter autoBackup;
@@ -274,6 +279,11 @@ final class DefaultCubismServicesFactory implements CubismServicesFactory {
             return this;
         }
 
+        Builder shapeCopyPaste(final dev.turboism.sdk.cubism.shapecopypaste.ShapeCopyPasteService shapeCopyPaste) {
+            this.shapeCopyPaste = java.util.Objects.requireNonNull(shapeCopyPaste, "shapeCopyPaste");
+            return this;
+        }
+
         Builder editorFiles(final dev.turboism.adapter.cubism.command.EditorFileCommandResolver editorFiles) {
             this.editorFiles = java.util.Objects.requireNonNull(editorFiles, "editorFiles");
             return this;
@@ -387,6 +397,18 @@ final class DefaultCubismServicesFactory implements CubismServicesFactory {
                     dependencies.descriptor().id(), permissionChecker, activeScope, pluginTasks, psdExportService);
             dependencies.disposableScope().register(psdReplaceService);
         }
+        final dev.turboism.adapter.cubism.command.RuntimeEditorCommandService editorCommandService =
+                new dev.turboism.adapter.cubism.command.RuntimeEditorCommandService(
+                        editorCommands,
+                        permissionGate,
+                        editorFiles,
+                        () -> !scopeClosed.get(),
+                        editorObjectLifecycle.semantic(),
+                        editorObjectLifecycle.exportLifecycle(),
+                        () -> activeExportIdentity(hostAdapters.projectWorkspace()));
+        final dev.turboism.sdk.cubism.model.PartPackageService partPackageService =
+                new dev.turboism.adapter.cubism.command.RuntimePartPackageService(
+                        editorCommandService, editorCommands, editorFiles, permissionGate, () -> !scopeClosed.get());
         final CubismFacadeImpl facade = CubismFacadeImpl.builder(dependencies.hostSnapshotSource(), permissionGate)
                 .modelAccess(pluginModelAccess)
                 .coreRuntime(coreRuntimeInfo)
@@ -410,7 +432,9 @@ final class DefaultCubismServicesFactory implements CubismServicesFactory {
                 .skinningService(capabilities.skinningService())
                 .modelTemplateService(capabilities.modelTemplateService())
                 .deformPathService(capabilities.deformPathService())
+                .partPackageService(partPackageService)
                 .externalAppLink(externalAppLink)
+                .shapeCopyPaste(shapeCopyPaste)
                 .editorBridgeServices(dev.turboism.adapter.cubism.editor.NativeCubismEditorBridgePort.instance())
                 .build();
         final CubismReadCapabilityServiceImpl readCapabilityService = new CubismReadCapabilityServiceImpl(
@@ -482,14 +506,7 @@ final class DefaultCubismServicesFactory implements CubismServicesFactory {
                         ? physicsEditorCoordinator
                         : dev.turboism.sdk.ui.surface.HostPanelSurfaceService.unavailable(),
                 new CubismClipMaskServiceImpl(readCapabilityService, pluginModelAccess),
-                new dev.turboism.adapter.cubism.command.RuntimeEditorCommandService(
-                        editorCommands,
-                        permissionGate,
-                        editorFiles,
-                        () -> !scopeClosed.get(),
-                        editorObjectLifecycle.semantic(),
-                        editorObjectLifecycle.exportLifecycle(),
-                        () -> activeExportIdentity(hostAdapters.projectWorkspace())),
+                editorCommandService,
                 backupCoordinator);
         return CubismEditorApiAvailabilityInterceptor.intercept(services, effectiveBoundaryProxy);
     }

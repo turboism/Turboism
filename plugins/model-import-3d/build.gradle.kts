@@ -2,6 +2,10 @@ plugins {
     id("turboism.plugin-conventions")
 }
 
+dependencies {
+    pluginShared(project(":plugins:shared:io-utils"))
+}
+
 tasks.test {
     maxHeapSize = "2g"
     systemProperty("mi3d.repo", rootProject.projectDir.absolutePath)

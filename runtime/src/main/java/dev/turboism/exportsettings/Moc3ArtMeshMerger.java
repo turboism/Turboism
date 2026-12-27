@@ -752,9 +752,8 @@ final class Moc3ArtMeshMerger {
     private static byte[] rebuildBinary(final Moc3Binary moc, final Map<Integer, byte[]> overrides) {
         final int sectionSlots = moc.sectionSlotCount();
         final int tableBytes = Moc3Binary.HEADER_SIZE_BYTES + sectionSlots * INT_BYTES;
-        final ByteArrayOutputStream out = new ByteArrayOutputStream(moc.toBytes().length);
-        final byte[] original = moc.toBytes();
-        out.write(original, 0, tableBytes);
+        final ByteArrayOutputStream out = new ByteArrayOutputStream(moc.byteLength());
+        moc.writeHeaderTableTo(out, tableBytes);
 
         final int[] newOffsets = new int[sectionSlots];
         for (int i = 0; i < sectionSlots; i++) {

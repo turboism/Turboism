@@ -1,5 +1,6 @@
 package dev.turboism.core.event;
 
+import dev.turboism.core.reflect.ReflectCaches;
 import dev.turboism.sdk.action.ActionInvocationEvent;
 import dev.turboism.sdk.appearance.AppearanceChangedEvent;
 import dev.turboism.sdk.config.PluginConfigChangedEvent;
@@ -14,9 +15,11 @@ import dev.turboism.sdk.cubism.event.DrawableGeometryEvent;
 import dev.turboism.sdk.cubism.event.DrawableLockEvent;
 import dev.turboism.sdk.cubism.event.DrawableOpacityEvent;
 import dev.turboism.sdk.cubism.event.DrawableVisibilityEvent;
+import dev.turboism.sdk.cubism.event.EditSessionLifecycleEvent;
 import dev.turboism.sdk.cubism.event.EditorClipboardLifecycleEvent;
 import dev.turboism.sdk.cubism.event.EditorExitEvent;
 import dev.turboism.sdk.cubism.event.EditorStartupEvent;
+import dev.turboism.sdk.cubism.event.ExternalAppLinkLifecycleEvent;
 import dev.turboism.sdk.cubism.event.ExternalAppLinkStateChangedEvent;
 import dev.turboism.sdk.cubism.event.HistoryLifecycleEvent;
 import dev.turboism.sdk.cubism.event.ModelUpdateEvent;
@@ -28,6 +31,7 @@ import dev.turboism.sdk.cubism.event.ProjectFileLifecycleEvent;
 import dev.turboism.sdk.cubism.event.RotationDeformerBaseAngleEvent;
 import dev.turboism.sdk.cubism.event.RotationDeformerFormEvent;
 import dev.turboism.sdk.cubism.event.SelectionChangedEvent;
+import dev.turboism.sdk.cubism.event.TemporaryDeformLifecycleEvent;
 import dev.turboism.sdk.cubism.event.TextureAtlasLifecycleEvent;
 import dev.turboism.sdk.cubism.event.WarpDeformerGridEvent;
 import dev.turboism.sdk.cubism.export.ExportLifecycleEvent;
@@ -38,6 +42,7 @@ import dev.turboism.sdk.cubism.worktime.ProjectWorkTimeChangedEvent;
 import dev.turboism.sdk.event.CancellableEvent;
 import dev.turboism.sdk.event.EventBus;
 import dev.turboism.sdk.event.EventThreadAffinity;
+import dev.turboism.sdk.event.TurboismEvent;
 import dev.turboism.sdk.performance.PerformanceSampleEvent;
 import dev.turboism.sdk.runtime.CubismLogBatchEvent;
 import dev.turboism.sdk.runtime.PluginLifecycleEvent;
@@ -46,9 +51,14 @@ import dev.turboism.sdk.ui.table.HostTableEvent;
 import dev.turboism.sdk.ui.table.SceneTableHeaderClickEvent;
 import dev.turboism.sdk.ui.table.SceneTableItemOrderEvent;
 import dev.turboism.sdk.ui.table.SceneTableSnapshotEvent;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ConcurrentMap;
 
 /**
  * Runtime authority for event ownership, lane classification, publication rules, and synchronous
@@ -75,36 +85,40 @@ public final class RuntimeEventContractCatalog {
             PluginLifecycleEvent.Family.class,
             BackupLifecycleEvent.class,
             BackupCompletedEvent.class,
-            ExportLifecycleEvent.class);
+            ExportLifecycleEvent.class,
+            EditSessionLifecycleEvent.class,
+            TemporaryDeformLifecycleEvent.class);
 
     // PerformanceSampleEvent is intentionally excluded: RuntimePerformanceEventPublisher already
     // throttles and coalesces samples at the source and carries per-window coalescedSamples counts.
     private static final List<Class<? extends EventBus.TurboismEvent>> COALESCED_SNAPSHOT_FAMILIES =
             List.of(SelectionChangedEvent.class, SceneTableSnapshotEvent.class);
 
-    private static final ClassValue<DeliveryLane> DELIVERY_LANE_CACHE = new ClassValue<>() {
-        @Override
-        protected DeliveryLane computeValue(final Class<?> eventType) {
-            for (Class<? extends EventBus.TurboismEvent> family : CRITICAL_LIFECYCLE_FAMILIES) {
-                if (family.isAssignableFrom(eventType)) {
-                    return DeliveryLane.CRITICAL;
+    private static final ReflectCaches.PerClassCache<DeliveryLane> DELIVERY_LANE_CACHE =
+            ReflectCaches.perClass(eventType -> {
+                for (Class<? extends EventBus.TurboismEvent> family : CRITICAL_LIFECYCLE_FAMILIES) {
+                    if (family.isAssignableFrom(eventType)) {
+                        return DeliveryLane.CRITICAL;
+                    }
                 }
-            }
-            for (Class<? extends EventBus.TurboismEvent> family : COALESCED_SNAPSHOT_FAMILIES) {
-                if (family.isAssignableFrom(eventType)) {
-                    return DeliveryLane.COALESCED;
+                for (Class<? extends EventBus.TurboismEvent> family : COALESCED_SNAPSHOT_FAMILIES) {
+                    if (family.isAssignableFrom(eventType)) {
+                        return DeliveryLane.COALESCED;
+                    }
                 }
-            }
-            return DeliveryLane.NORMAL;
-        }
-    };
+                return DeliveryLane.NORMAL;
+            });
 
-    private static final ClassValue<Boolean> SYNCHRONOUS_CONTRACT_CACHE = new ClassValue<>() {
-        @Override
-        protected Boolean computeValue(final Class<?> eventType) {
-            return isSynchronousEventType(eventType);
-        }
-    };
+    private static final ReflectCaches.PerClassCache<Boolean> SYNCHRONOUS_CONTRACT_CACHE =
+            ReflectCaches.perClass(TurboismEvent::isSynchronous);
+
+    private static final ReflectCaches.PerClassCache<Boolean> INCLUDES_SYNCHRONOUS_SUBTYPES_CACHE =
+            ReflectCaches.perClass(TurboismEvent::includesSynchronousSubtypes);
+
+    private static final ReflectCaches.PerClassCache<Boolean> PYTHON_SYNCHRONOUS_CONTRACT_CACHE =
+            ReflectCaches.perClass(eventType -> TurboismEvent.declaredDeliveryMode(eventType)
+                    .map(TurboismEvent.DeliveryMode::isPythonSynchronous)
+                    .orElse(false));
 
     private static final List<Class<? extends EventBus.TurboismEvent>> RUNTIME_OWNED_FAMILIES = List.of(
             ParameterValueEvent.class,
@@ -126,10 +140,13 @@ public final class RuntimeEventContractCatalog {
             HistoryLifecycleEvent.class,
             EditorClipboardLifecycleEvent.class,
             TextureAtlasLifecycleEvent.class,
+            EditSessionLifecycleEvent.class,
+            TemporaryDeformLifecycleEvent.class,
             CubismActivityChangedEvent.class,
             ProjectWorkTimeChangedEvent.class,
             EditorStartupEvent.class,
             EditorExitEvent.class,
+            ExternalAppLinkLifecycleEvent.class,
             ExternalAppLinkStateChangedEvent.class,
             PartNameEvent.class,
             AppearanceChangedEvent.class,
@@ -174,7 +191,42 @@ public final class RuntimeEventContractCatalog {
             RotationDeformerBaseAngleEvent.Before.class,
             RotationDeformerFormEvent.Before.class);
 
+    private static final int MAX_DYNAMIC_EVENT_TYPE_CACHE_SIZE = 512;
+    private static final Class<?> UNRESOLVED_EVENT_TYPE = Void.class;
+
+    private static final Map<String, Class<?>> KNOWN_EVENT_TYPES_BY_NAME = buildKnownEventTypesByName();
+
+    private static final ConcurrentMap<String, Class<?>> RESOLVED_EVENT_TYPE_CACHE = new ConcurrentHashMap<>();
+
     RuntimeEventContractCatalog() {}
+
+    private static Map<String, Class<?>> buildKnownEventTypesByName() {
+        final Map<String, Class<?>> types = new HashMap<>();
+        for (Class<? extends EventBus.TurboismEvent> family : CRITICAL_LIFECYCLE_FAMILIES) {
+            collectEventHierarchyTypes(family, types);
+        }
+        for (Class<? extends EventBus.TurboismEvent> family : RUNTIME_OWNED_FAMILIES) {
+            collectEventHierarchyTypes(family, types);
+        }
+        return Map.copyOf(types);
+    }
+
+    private static void collectEventHierarchyTypes(final Class<?> type, final Map<String, Class<?>> out) {
+        if (type == null || out.putIfAbsent(type.getName(), type) != null) {
+            return;
+        }
+        final Class<?>[] permitted = type.getPermittedSubclasses();
+        if (permitted != null) {
+            for (Class<?> sub : permitted) {
+                collectEventHierarchyTypes(sub, out);
+            }
+        }
+        for (Class<?> nested : type.getDeclaredClasses()) {
+            if (EventBus.TurboismEvent.class.isAssignableFrom(nested)) {
+                collectEventHierarchyTypes(nested, out);
+            }
+        }
+    }
 
     /**
      * Returns the authoritative unmodifiable set of the 13 mutable object-state {@code Before}
@@ -187,29 +239,47 @@ public final class RuntimeEventContractCatalog {
     }
 
     /**
-     * Reports whether an event type requires synchronous dispatch because it is either a
-     * {@link CancellableEvent} or one of the 13 mutable object-state {@code Before} transform
-     * event types.
+     * Reports whether an event type declares a synchronous delivery contract via
+     * {@link TurboismEvent.Delivery} (or implements {@link CancellableEvent}).
      *
      * @param type candidate event class or interface, may be {@code null}
-     * @return {@code true} when callbacks receiving {@code type} must execute synchronously
+     * @return {@code true} when callbacks receiving {@code type} execute synchronously on the triggering thread
      */
     public static boolean isSynchronousEventType(final Class<?> type) {
         if (type == null) {
             return false;
         }
-        if (CancellableEvent.class.isAssignableFrom(type)) {
-            return true;
-        }
-        if (!EventBus.TurboismEvent.class.isAssignableFrom(type)) {
+        return SYNCHRONOUS_CONTRACT_CACHE.get(type);
+    }
+
+    /**
+     * Reports whether subscribing to {@code type} can receive any synchronous event, either because
+     * {@code type} itself is synchronous or because it is a supertype/sealed family root containing
+     * synchronous concrete subtypes.
+     *
+     * @param type candidate event class or interface, may be {@code null}
+     * @return {@code true} if {@code type} is synchronous or can match synchronous subtypes
+     */
+    public static boolean includesSynchronousSubtypes(final Class<?> type) {
+        if (type == null) {
             return false;
         }
-        for (Class<? extends EventBus.TurboismEvent> syncType : SYNCHRONOUS_TRANSFORM_BEFORE_TYPES) {
-            if (syncType.isAssignableFrom(type)) {
-                return true;
-            }
+        return INCLUDES_SYNCHRONOUS_SUBTYPES_CACHE.get(type);
+    }
+
+    /**
+     * Reports whether Python plugin subscribers must execute synchronously for {@code type}
+     * ({@link TurboismEvent.DeliveryMode#SYNCHRONOUS_INTERCEPT} or
+     * {@link TurboismEvent.DeliveryMode#SYNCHRONOUS_LIFECYCLE_BARRIER}).
+     *
+     * @param type candidate event class or interface, may be {@code null}
+     * @return {@code true} when Python subscribers must wait synchronously for {@code type}
+     */
+    public static boolean isPythonSynchronousEventType(final Class<?> type) {
+        if (type == null) {
+            return false;
         }
-        return false;
+        return PYTHON_SYNCHRONOUS_CONTRACT_CACHE.get(type);
     }
 
     static List<Class<? extends EventBus.TurboismEvent>> runtimeOwnedFamilies() {
@@ -240,21 +310,137 @@ public final class RuntimeEventContractCatalog {
         return deliveryLane(eventType) == DeliveryLane.CRITICAL;
     }
 
-    /** Reports whether {@code eventType} is a synchronous transform or cancellable contract. */
+    /**
+     * Resolves {@code eventTypeName} to a concrete {@link EventBus.TurboismEvent} class that is
+     * assignable to {@code routeType}, falling back to {@code routeType} whenever the reported name
+     * is blank, unresolvable, not a {@code TurboismEvent}, or incompatible with {@code routeType}.
+     */
+    static Class<?> resolveCompatibleEventType(final String eventTypeName, final Class<?> routeType) {
+        final Class<?> fallback = Objects.requireNonNull(routeType, "routeType");
+        if (eventTypeName == null
+                || eventTypeName.isBlank()
+                || fallback.getName().equals(eventTypeName)) {
+            return fallback;
+        }
+        Class<?> resolved = KNOWN_EVENT_TYPES_BY_NAME.get(eventTypeName);
+        if (resolved == null) {
+            resolved = RESOLVED_EVENT_TYPE_CACHE.get(eventTypeName);
+            if (resolved == null) {
+                resolved = loadTurboismEventType(eventTypeName);
+                if (RESOLVED_EVENT_TYPE_CACHE.size() < MAX_DYNAMIC_EVENT_TYPE_CACHE_SIZE) {
+                    RESOLVED_EVENT_TYPE_CACHE.putIfAbsent(eventTypeName, resolved);
+                }
+            }
+        }
+        if (resolved != UNRESOLVED_EVENT_TYPE && fallback.isAssignableFrom(resolved)) {
+            return resolved;
+        }
+        return fallback;
+    }
+
+    private static Class<?> loadTurboismEventType(final String eventTypeName) {
+        try {
+            final Class<?> candidate =
+                    Class.forName(eventTypeName, false, RuntimeEventContractCatalog.class.getClassLoader());
+            if (EventBus.TurboismEvent.class.isAssignableFrom(candidate)) {
+                return candidate;
+            }
+        } catch (ClassNotFoundException | LinkageError ignored) {
+            // Unresolved plugin-private or external event class name; fall back to route type.
+        }
+        return UNRESOLVED_EVENT_TYPE;
+    }
+
+    /**
+     * Reports whether the concrete event identified by binary class name {@code eventTypeName}
+     * belongs to the critical lifecycle lane for a route subscribed to {@code routeType}.
+     *
+     * <p>A critical {@code routeType} is never downgraded regardless of {@code eventTypeName}, and
+     * a non-critical {@code routeType} is only treated as critical when {@code eventTypeName}
+     * resolves to a {@link EventBus.TurboismEvent} subtype assignable to {@code routeType}.</p>
+     */
+    static boolean isCritical(final String eventTypeName, final Class<?> routeType) {
+        if (routeType == null) {
+            return false;
+        }
+        if (isCritical(routeType)) {
+            return true;
+        }
+        return isCritical(resolveCompatibleEventType(eventTypeName, routeType));
+    }
+
+    /** Reports whether {@code eventType} is a synchronous delivery contract. */
     static boolean isSynchronousContract(final Class<?> eventType) {
         return SYNCHRONOUS_CONTRACT_CACHE.get(Objects.requireNonNull(eventType, "eventType"));
     }
 
     /**
-     * Rejects {@link EventThreadAffinity#UI} on synchronous transform or cancellable contracts,
-     * which must always execute synchronously on the invoking host thread.
+     * Rejects {@link EventThreadAffinity#UI} on synchronous event contracts and supertype/sealed
+     * family roots containing synchronous subtypes.
+     *
+     * @param eventType subscribed event class or interface
+     * @param threadAffinity requested delivery thread affinity
      */
-    static void requireThreadAffinityAllowed(final Class<?> eventType, final EventThreadAffinity threadAffinity) {
+    public static void requireThreadAffinityAllowed(
+            final Class<?> eventType, final EventThreadAffinity threadAffinity) {
         final Class<?> type = Objects.requireNonNull(eventType, "eventType");
         final EventThreadAffinity affinity = Objects.requireNonNull(threadAffinity, "threadAffinity");
-        if (affinity == EventThreadAffinity.UI && isSynchronousContract(type)) {
+        if (affinity == EventThreadAffinity.UI && includesSynchronousSubtypes(type)) {
             throw new IllegalArgumentException(
-                    "EventThreadAffinity.UI is not allowed for synchronous event contract: " + type.getName());
+                    "EventThreadAffinity.UI is not permitted for synchronous event type or family root: "
+                            + type.getName()
+                            + "; use EventThreadAffinity.ASYNC");
+        }
+    }
+
+    /** Rejects publishing a synchronous event contract through the asynchronous runtime publish path. */
+    static void requireAsyncDispatchAllowed(final Class<?> eventType) {
+        final Class<?> type = Objects.requireNonNull(eventType, "eventType");
+        if (isSynchronousContract(type)) {
+            throw new IllegalArgumentException("Synchronous event contract "
+                    + type.getName()
+                    + " cannot be published via asynchronous publishRuntime; use a synchronous publishRuntime* method");
+        }
+    }
+
+    /**
+     * Rejects publishing an explicitly asynchronous or intercept-only event contract through
+     * {@link RuntimeEventBroker#publishRuntimeSync}.
+     */
+    static void requireSyncObservationDispatchAllowed(final Class<?> eventType) {
+        final Class<?> type = Objects.requireNonNull(eventType, "eventType");
+        final Optional<TurboismEvent.DeliveryMode> declared = TurboismEvent.declaredDeliveryMode(type);
+        if (declared.isEmpty()) {
+            return;
+        }
+        final TurboismEvent.DeliveryMode mode = declared.get();
+        if (mode == TurboismEvent.DeliveryMode.ASYNC) {
+            throw new IllegalArgumentException("Asynchronous event contract "
+                    + type.getName()
+                    + " cannot be published via publishRuntimeSync; use publishRuntime");
+        }
+        if (mode == TurboismEvent.DeliveryMode.SYNCHRONOUS_INTERCEPT) {
+            throw new IllegalArgumentException(
+                    "Intercept/cancellable event contract "
+                            + type.getName()
+                            + " cannot be published via publishRuntimeSync; use publishRuntimeCancelable or publishRuntimeCancellable*");
+        }
+    }
+
+    /**
+     * Rejects publishing a non-intercept event contract through
+     * {@link RuntimeEventBroker#publishRuntimeCancellableTransform} or
+     * {@link RuntimeEventBroker#publishRuntimeCancellableScoped}.
+     */
+    static void requireSyncInterceptDispatchAllowed(final Class<?> eventType) {
+        final Class<?> type = Objects.requireNonNull(eventType, "eventType");
+        final Optional<TurboismEvent.DeliveryMode> declared = TurboismEvent.declaredDeliveryMode(type);
+        if (declared.isPresent() && declared.get() != TurboismEvent.DeliveryMode.SYNCHRONOUS_INTERCEPT) {
+            throw new IllegalArgumentException("Event contract "
+                    + type.getName()
+                    + " declares "
+                    + declared.get()
+                    + " and cannot be published via synchronous intercept/transform dispatch");
         }
     }
 }

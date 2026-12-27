@@ -176,21 +176,21 @@ public final class AtlasInteractiveRenderBridge implements AutoCloseable {
         if (anySlotOccupied(properties)) {
             throw new IllegalStateException(SLOTS_OCCUPIED_MESSAGE);
         }
-        properties.put(OVERLAY_RENDER_PROPERTY, overlayRenderCallback);
-        properties.put(GEOMETRY_DIRTY_PROPERTY, geometryDirtyCallback);
-        properties.put(ELIDE_TRAILING_REPAINT_PROPERTY, elideTrailingRepaintCallback);
-        properties.put(CLIP_BG_PROPERTY, clipBackgroundCallback);
-        properties.put(ENTER_DRAG_SYNC_PROPERTY, enterDragSyncCallback);
-        properties.put(EXIT_DRAG_SYNC_PROPERTY, exitDragSyncCallback);
-        properties.put(SKIP_DRAG_TRANSFORM_PROPERTY, skipDragTransformCallback);
-        properties.put(SKIP_DRAG_ICON_PROPERTY, skipDragIconCallback);
-        properties.put(SKIP_DRAG_TABLE_PROPERTY, skipDragTableCallback);
-        properties.put(APPLY_TEXT_PROPERTY, applyTextElideCallback);
-        properties.put(WHEEL_ZERO_ROBOT_PROPERTY, wheelRobotElideCallback);
-        properties.put(DEFER_LINKED_ZOOM_PROPERTY, deferLinkedZoomCallback);
-        properties.put(REPAINT_VIEWPORT_ONLY_PROPERTY, repaintViewportOnlyCallback);
-        properties.put(DEFER_LINKED_PAN_PROPERTY, deferLinkedPanCallback);
-        properties.put(STATS_PROPERTY, statsSupplier);
+        HostSlotRegistry.put(properties, OVERLAY_RENDER_PROPERTY, overlayRenderCallback);
+        HostSlotRegistry.put(properties, GEOMETRY_DIRTY_PROPERTY, geometryDirtyCallback);
+        HostSlotRegistry.put(properties, ELIDE_TRAILING_REPAINT_PROPERTY, elideTrailingRepaintCallback);
+        HostSlotRegistry.put(properties, CLIP_BG_PROPERTY, clipBackgroundCallback);
+        HostSlotRegistry.put(properties, ENTER_DRAG_SYNC_PROPERTY, enterDragSyncCallback);
+        HostSlotRegistry.put(properties, EXIT_DRAG_SYNC_PROPERTY, exitDragSyncCallback);
+        HostSlotRegistry.put(properties, SKIP_DRAG_TRANSFORM_PROPERTY, skipDragTransformCallback);
+        HostSlotRegistry.put(properties, SKIP_DRAG_ICON_PROPERTY, skipDragIconCallback);
+        HostSlotRegistry.put(properties, SKIP_DRAG_TABLE_PROPERTY, skipDragTableCallback);
+        HostSlotRegistry.put(properties, APPLY_TEXT_PROPERTY, applyTextElideCallback);
+        HostSlotRegistry.put(properties, WHEEL_ZERO_ROBOT_PROPERTY, wheelRobotElideCallback);
+        HostSlotRegistry.put(properties, DEFER_LINKED_ZOOM_PROPERTY, deferLinkedZoomCallback);
+        HostSlotRegistry.put(properties, REPAINT_VIEWPORT_ONLY_PROPERTY, repaintViewportOnlyCallback);
+        HostSlotRegistry.put(properties, DEFER_LINKED_PAN_PROPERTY, deferLinkedPanCallback);
+        HostSlotRegistry.put(properties, STATS_PROPERTY, statsSupplier);
         installedProperties = properties;
         active.set(true);
         ACTIVE_BRIDGE.set(this);
@@ -727,7 +727,7 @@ public final class AtlasInteractiveRenderBridge implements AutoCloseable {
 
     private static void removeIfSame(final Properties properties, final String key, final Object expected) {
         if (properties.get(key) == expected) {
-            properties.remove(key);
+            HostSlotRegistry.remove(properties, key);
         }
     }
 

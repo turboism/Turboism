@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import dev.turboism.sdk.cubism.edit.EditObjectKind;
 import dev.turboism.sdk.cubism.edit.EditObjectNode;
 import dev.turboism.sdk.cubism.event.EditorClipboardLifecycleEvent;
+import dev.turboism.sdk.cubism.history.HistorySnapshot;
 import dev.turboism.sdk.cubism.id.DeformerId;
 import dev.turboism.sdk.event.EventBus;
 import dev.turboism.sdk.plugin.PluginContext;
@@ -138,7 +139,8 @@ class NativeCopyPasteInterceptorTest {
         }
 
         @Override
-        boolean tryFinishNativePaste(final CopySnapshot snapshot, final PaletteTree beforePaste) {
+        boolean tryFinishNativePaste(
+                final CopySnapshot snapshot, final PaletteTree beforePaste, final HistorySnapshot beforeHistory) {
             finishCalls.incrementAndGet();
             return true;
         }

@@ -12,9 +12,9 @@
       "rationale": "Legacy bootstrap System.getProperties() slot access; pending migration to dev.turboism.core.reflect.HostSlotRegistry."
     },
     "bootstrap/src/main/java/dev/turboism/bootstrap/VerifiedMatrixScratchInstaller.java": {
-      "category": "legacy-reflection-mixed",
-      "maxOccurrences": 19,
-      "rationale": "Legacy bootstrap direct getMethod calls and System.getProperties() slot access; pending migration to dev.turboism.core.reflect."
+      "category": "legacy-direct-reflection",
+      "maxOccurrences": 18,
+      "rationale": "Legacy bootstrap direct getMethod calls; pending migration to dev.turboism.core.reflect.ReflectAccess."
     },
     "bootstrap/src/main/java/dev/turboism/bootstrap/VerifiedSkippedFrameMeshSetupElisionInstaller.java": {
       "category": "legacy-direct-reflection",
@@ -46,35 +46,10 @@
       "maxOccurrences": 5,
       "rationale": "Legacy automesh direct reflection calls; pending migration to dev.turboism.core.reflect.ReflectAccess."
     },
-    "runtime/src/main/java/dev/turboism/automesh/host/NativeAutoMeshBridge.java": {
-      "category": "legacy-sys-properties-slot",
-      "maxOccurrences": 1,
-      "rationale": "Legacy automesh host bridge System.getProperties() slot access; pending migration to dev.turboism.core.reflect.HostSlotRegistry."
-    },
-    "runtime/src/main/java/dev/turboism/core/event/EntrypointSubscriberCatalog.java": {
-      "category": "legacy-classvalue-cache",
-      "maxOccurrences": 2,
-      "rationale": "Legacy hand-rolled ClassValue cache in core/event; pending migration to dev.turboism.core.reflect.ReflectCaches.perClass."
-    },
     "runtime/src/main/java/dev/turboism/core/event/EventSubscriberDescriptor.java": {
       "category": "legacy-direct-reflection",
       "maxOccurrences": 1,
       "rationale": "Legacy direct getMethod call in core/event; pending migration to dev.turboism.core.reflect.ReflectAccess."
-    },
-    "runtime/src/main/java/dev/turboism/core/event/EventSubscriptionPermissionCatalog.java": {
-      "category": "legacy-classvalue-cache",
-      "maxOccurrences": 2,
-      "rationale": "Legacy hand-rolled ClassValue cache in core/event; pending migration to dev.turboism.core.reflect.ReflectCaches.perClass."
-    },
-    "runtime/src/main/java/dev/turboism/core/event/RuntimeEventContractCatalog.java": {
-      "category": "legacy-classvalue-cache",
-      "maxOccurrences": 4,
-      "rationale": "Legacy hand-rolled ClassValue caches in core/event; pending migration to dev.turboism.core.reflect.ReflectCaches.perClass."
-    },
-    "runtime/src/main/java/dev/turboism/exportsettings/NativeExportSettingsDialogBridge.java": {
-      "category": "legacy-sys-properties-slot",
-      "maxOccurrences": 1,
-      "rationale": "Legacy exportsettings System.getProperties() slot access; pending migration to dev.turboism.core.reflect.HostSlotRegistry."
     },
     "runtime/src/main/java/dev/turboism/kernel/CubismLoggerBridge.java": {
       "category": "legacy-direct-reflection",
@@ -96,31 +71,6 @@
       "maxOccurrences": 3,
       "rationale": "Legacy kernel/context ClassValue cache and direct getDeclaredMethod call; pending migration to dev.turboism.core.reflect."
     },
-    "runtime/src/main/java/dev/turboism/kernel/context/SdkBoundaryProxy.java": {
-      "category": "legacy-classvalue-cache",
-      "maxOccurrences": 6,
-      "rationale": "Legacy kernel/context hand-rolled ClassValue caches; pending migration to dev.turboism.core.reflect.ReflectCaches.perClass."
-    },
-    "runtime/src/main/java/dev/turboism/kernel/context/SdkCarrierTraversal.java": {
-      "category": "legacy-classvalue-cache",
-      "maxOccurrences": 6,
-      "rationale": "Legacy kernel/context hand-rolled ClassValue caches; pending migration to dev.turboism.core.reflect.ReflectCaches.perClass."
-    },
-    "runtime/src/main/java/dev/turboism/mapping/verification/VerifiedMemberResolver.java": {
-      "category": "legacy-direct-reflection",
-      "maxOccurrences": 3,
-      "rationale": "Legacy mapping/verification direct reflection calls; pending migration to dev.turboism.core.reflect.ReflectAccess."
-    },
-    "runtime/src/main/java/dev/turboism/script/gateway/GatewayPermissionPolicy.java": {
-      "category": "legacy-classvalue-cache",
-      "maxOccurrences": 2,
-      "rationale": "Legacy script/gateway hand-rolled ClassValue cache; pending migration to dev.turboism.core.reflect.ReflectCaches.perClass."
-    },
-    "runtime/src/main/java/dev/turboism/script/gateway/PythonSdkGatewaySession.java": {
-      "category": "legacy-direct-reflection",
-      "maxOccurrences": 1,
-      "rationale": "Legacy script/gateway direct getConstructor call; pending migration to dev.turboism.core.reflect.ReflectAccess."
-    },
     "runtime/src/main/java/dev/turboism/script/shm/SharedMemoryArena.java": {
       "category": "legacy-direct-reflection",
       "maxOccurrences": 2,
@@ -141,25 +91,10 @@
       "maxOccurrences": 2,
       "rationale": "Legacy ui/appearance direct getMethod calls; pending migration to dev.turboism.core.reflect.ReflectAccess."
     },
-    "runtime/src/main/java/dev/turboism/ui/appearance/control/NativeBridgeMemberCache.java": {
-      "category": "legacy-classvalue-cache",
-      "maxOccurrences": 2,
-      "rationale": "Legacy ui/appearance/control hand-rolled ClassValue cache; pending migration to dev.turboism.core.reflect.ReflectCaches.perClass."
-    },
-    "runtime/src/main/java/dev/turboism/ui/context/NativeObjectContextMenuBridge.java": {
-      "category": "legacy-sys-properties-slot",
-      "maxOccurrences": 1,
-      "rationale": "Legacy ui/context System.getProperties() slot access; pending migration to dev.turboism.core.reflect.HostSlotRegistry."
-    },
     "runtime/src/main/java/dev/turboism/ui/filter/PaletteFilterHostOperations.java": {
       "category": "legacy-direct-reflection",
       "maxOccurrences": 1,
       "rationale": "Legacy ui/filter direct getDeclaredMethod call; pending migration to dev.turboism.core.reflect.ReflectAccess."
-    },
-    "runtime/src/main/java/dev/turboism/ui/overlay/NativeBoundingBoxOverlayButtonBridge.java": {
-      "category": "legacy-sys-properties-slot",
-      "maxOccurrences": 2,
-      "rationale": "Legacy ui/overlay System.getProperties() slot access; pending migration to dev.turboism.core.reflect.HostSlotRegistry."
     },
     "runtime/src/main/java/dev/turboism/ui/overlay/VerifiedBoundingBoxOverlayButtonHostOperations.java": {
       "category": "legacy-direct-reflection",

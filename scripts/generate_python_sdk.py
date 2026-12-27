@@ -73,6 +73,15 @@ LEGACY_PYTHON_COMPAT_PYI_OVERLOADS: dict[tuple[str, str], tuple[str, ...]] = {
         "def bake_motion_sync(self, arg_0: MotionSyncSettings.BakeRequest) -> MotionSyncSettings.BakeResult: ...",
     ),
 }
+# Zero-component Java records originally emitted as non-dataclass proxy classes
+# (which exposed equals/hash_code/to_string) before gaining record components.
+# Keep those Object methods on the evolved @dataclass(SdkRecord) for Python SDK
+# backward compatibility.
+LEGACY_PYTHON_COMPAT_RECORD_OBJECT_METHODS: frozenset[str] = frozenset(
+    {
+        "dev/turboism/sdk/cubism/command/EditorConvertIdModelRequest",
+    }
+)
 
 PYTHON_RESERVED = set(keyword.kwlist) | {"None", "True", "False", "self", "cls"}
 
@@ -863,6 +872,38 @@ class AdmittedConstant:
     deprecated_for_removal: bool = False
 
 
+_EVENT_DELIVERY_DESCRIPTOR = "Ldev/turboism/sdk/event/TurboismEvent$Delivery;"
+_EVENT_DELIVERY_MODE_DESCRIPTOR = "Ldev/turboism/sdk/event/TurboismEvent$DeliveryMode;"
+_VALID_EVENT_DELIVERY_MODES: frozenset[str] = frozenset(
+    {
+        "ASYNC",
+        "SYNCHRONOUS_OBSERVATION",
+        "SYNCHRONOUS_LIFECYCLE_BARRIER",
+        "SYNCHRONOUS_INTERCEPT",
+    }
+)
+
+
+def _extract_event_delivery_mode(attributes: Attributes) -> str | None:
+    """Return declared TurboismEvent.DeliveryMode constant name from bytecode annotations."""
+    prefix = f"enum:{len(_EVENT_DELIVERY_MODE_DESCRIPTOR)}:{_EVENT_DELIVERY_MODE_DESCRIPTOR}:"
+    for ann in attributes.visible_annotations:
+        if ann.descriptor != _EVENT_DELIVERY_DESCRIPTOR:
+            continue
+        for attr_name, enc_val in ann.pairs:
+            if attr_name == "value" and enc_val.startswith(prefix):
+                rest = enc_val[len(prefix) :]
+                const_name = (
+                    decode_encoded_string(rest)
+                    if rest.startswith("string:")
+                    else rest.partition(":")[2]
+                )
+                if const_name in _VALID_EVENT_DELIVERY_MODES:
+                    return const_name
+                raise ValueError(f"Unsupported @TurboismEvent.Delivery value: {enc_val!r}")
+    return None
+
+
 def _extract_deprecation(attributes: Attributes) -> tuple[bool, str, bool]:
     """Return ``(is_deprecated, since, for_removal)`` from JVM bytecode annotations."""
     for ann in attributes.visible_annotations:
@@ -1344,6 +1385,31 @@ _PURE_STATIC_FACTORIES = frozenset(
 DEFAULT_READ_ONLY_MANIFEST_PATH = (
     Path(__file__).resolve().parent / "python-sdk-read-only-manifest.json"
 )
+DEFAULT_STATIC_PERMISSION_MANIFEST_PATH = (
+    Path(__file__).resolve().parent / "python-sdk-static-permission-manifest.json"
+)
+_UNPRIVILEGED_STATIC_PARAM_TYPES = frozenset(
+    {
+        "dev/turboism/sdk/action/ActionRegistry$ActionContext",
+        "dev/turboism/sdk/cubism/model/AnimationKeyframe",
+        "dev/turboism/sdk/diagnostics/DiagnosticReport",
+        "dev/turboism/sdk/geometry/ConstrainedDelaunay$DomainFilter",
+        "dev/turboism/sdk/hostread/AsyncHostReadValue",
+        "dev/turboism/sdk/io/BoundedLineReader",
+        "dev/turboism/sdk/plugin/CancellationToken",
+        "dev/turboism/sdk/plugin/DisposableScope",
+        "dev/turboism/sdk/plugin/PluginDescriptor",
+        "dev/turboism/sdk/plugin/PluginLogger",
+        "dev/turboism/sdk/plugin/PluginPaths",
+        "dev/turboism/sdk/plugin/PluginPermission",
+        "dev/turboism/sdk/plugin/Registration",
+        "dev/turboism/sdk/ui/PanelView",
+        "dev/turboism/sdk/ui/SelectionTableFooter",
+        "dev/turboism/sdk/ui/UiInlineLabel",
+        "dev/turboism/sdk/ui/UiInlineLabel$Run",
+        "dev/turboism/sdk/ui/UiScheduler",
+    }
+)
 _CUBISM_INTERNAL_PREFIX = "dev/turboism/sdk/cubism/"
 _PURE_BUILDER_FORBIDDEN_PARAM_TYPES = frozenset(
     {
@@ -1462,6 +1528,235 @@ def load_read_only_manifest(
     )
 
 
+@dataclass(frozen=True)
+class StaticPermissionEntry:
+    """One declarative static-method permission rule from JSON."""
+
+    owner: str
+    method: str
+    arg_count: int | None
+    required_all_permissions: tuple[str, ...]
+    required_any_permissions: tuple[str, ...]
+    deny_in_narrowed: bool
+    read_only: bool
+
+
+@dataclass(frozen=True)
+class StaticPermissionManifest:
+    """Declarative static-method permission manifest loaded from JSON."""
+
+    by_owner_method: dict[tuple[str, str], StaticPermissionEntry]
+    by_owner_method_arity: dict[tuple[str, str, int], StaticPermissionEntry]
+    source_path: Path | None = None
+
+    def lookup(
+        self,
+        owner_internal: str,
+        method_name: str,
+        arg_count: int,
+    ) -> tuple[StaticPermissionEntry | None, tuple[str, str, int | None] | None]:
+        exact_key = (owner_internal, method_name, arg_count)
+        if exact_key in self.by_owner_method_arity:
+            return self.by_owner_method_arity[exact_key], exact_key
+        base_key = (owner_internal, method_name)
+        if base_key in self.by_owner_method:
+            return self.by_owner_method[base_key], (owner_internal, method_name, None)
+        return None, None
+
+    def all_keys(self) -> set[tuple[str, str, int | None]]:
+        keys: set[tuple[str, str, int | None]] = {
+            (owner, method, None) for owner, method in self.by_owner_method
+        }
+        keys.update(self.by_owner_method_arity.keys())
+        return keys
+
+
+def load_static_permission_manifest(
+    path: Path = DEFAULT_STATIC_PERMISSION_MANIFEST_PATH,
+) -> StaticPermissionManifest:
+    """Load and validate a declarative JSON static-method permission manifest."""
+    raw = json.loads(path.read_text(encoding="utf-8"))
+    if not isinstance(raw, dict):
+        raise ValueError(f"Static permission manifest {path} must be a JSON object")
+    if raw.get("schemaVersion") != 1:
+        raise ValueError(
+            f"Unsupported static permission manifest schemaVersion in {path}: "
+            f"{raw.get('schemaVersion')!r}"
+        )
+    entries = raw.get("entries")
+    if not isinstance(entries, list):
+        raise ValueError(f"Static permission manifest {path} must contain an 'entries' array")
+
+    by_owner_method: dict[tuple[str, str], StaticPermissionEntry] = {}
+    by_owner_method_arity: dict[tuple[str, str, int], StaticPermissionEntry] = {}
+
+    for idx, raw_entry in enumerate(entries):
+        if not isinstance(raw_entry, dict):
+            raise ValueError(
+                f"Static permission manifest {path} entry #{idx} must be a JSON object"
+            )
+        owner = raw_entry.get("owner")
+        method = raw_entry.get("method")
+        if not isinstance(owner, str) or not owner.startswith("dev/turboism/sdk/"):
+            raise ValueError(
+                f"Static permission manifest {path} entry #{idx} has invalid owner: {owner!r}"
+            )
+        if not isinstance(method, str) or not method:
+            raise ValueError(
+                f"Static permission manifest {path} entry #{idx} has invalid method: {method!r}"
+            )
+        arg_count = raw_entry.get("argCount")
+        if arg_count is not None and (
+            not isinstance(arg_count, int) or isinstance(arg_count, bool) or arg_count < 0
+        ):
+            raise ValueError(
+                f"Static permission manifest {path} entry #{idx} has invalid argCount: {arg_count!r}"
+            )
+        req_all = raw_entry.get("requiredAllPermissions", [])
+        req_any = raw_entry.get("requiredAnyPermissions", [])
+        deny_in_narrowed = raw_entry.get("denyInNarrowed", False)
+        read_only = raw_entry.get("readOnly", True)
+        if not isinstance(req_all, list) or not all(isinstance(p, str) and p for p in req_all):
+            raise ValueError(
+                f"Static permission manifest {path} entry #{idx} has invalid requiredAllPermissions"
+            )
+        if not isinstance(req_any, list) or not all(isinstance(p, str) and p for p in req_any):
+            raise ValueError(
+                f"Static permission manifest {path} entry #{idx} has invalid requiredAnyPermissions"
+            )
+        if not isinstance(deny_in_narrowed, bool):
+            raise ValueError(
+                f"Static permission manifest {path} entry #{idx} has non-boolean denyInNarrowed"
+            )
+        if not isinstance(read_only, bool):
+            raise ValueError(
+                f"Static permission manifest {path} entry #{idx} has non-boolean readOnly"
+            )
+        if not deny_in_narrowed and not req_all and not req_any:
+            raise ValueError(
+                f"Static permission manifest {path} entry #{idx} ({owner}#{method}) must declare "
+                "requiredAllPermissions, requiredAnyPermissions, or denyInNarrowed=true"
+            )
+        parsed = StaticPermissionEntry(
+            owner=owner,
+            method=method,
+            arg_count=arg_count,
+            required_all_permissions=tuple(req_all),
+            required_any_permissions=tuple(req_any),
+            deny_in_narrowed=deny_in_narrowed,
+            read_only=read_only,
+        )
+        if arg_count is not None:
+            arity_key = (owner, method, arg_count)
+            if arity_key in by_owner_method_arity:
+                raise ValueError(
+                    f"Duplicate static permission manifest entry for {owner}#{method}/{arg_count}"
+                )
+            by_owner_method_arity[arity_key] = parsed
+        else:
+            base_key = (owner, method)
+            if base_key in by_owner_method:
+                raise ValueError(f"Duplicate static permission manifest entry for {owner}#{method}")
+            by_owner_method[base_key] = parsed
+
+    return StaticPermissionManifest(
+        by_owner_method=by_owner_method,
+        by_owner_method_arity=by_owner_method_arity,
+        source_path=path,
+    )
+
+
+def _is_throwable_class(cls: ClassInfo, by_name: dict[str, ClassInfo]) -> bool:
+    cur: ClassInfo | None = cls
+    seen: set[str] = set()
+    while cur is not None and cur.name not in seen:
+        seen.add(cur.name)
+        if cur.super_name in {
+            "java/lang/Throwable",
+            "java/lang/Exception",
+            "java/lang/RuntimeException",
+            "java/lang/Error",
+        }:
+            return True
+        cur = by_name.get(cur.super_name) if cur.super_name else None
+    return False
+
+
+def _is_privileged_static_param_internal_name(
+    internal_name: str,
+    by_name: dict[str, ClassInfo],
+) -> bool:
+    if not internal_name.startswith("dev/turboism/sdk/"):
+        return False
+    if internal_name in _UNPRIVILEGED_STATIC_PARAM_TYPES:
+        return False
+    cls = by_name.get(internal_name)
+    if cls is None:
+        return False
+    if cls.is_record or bool(cls.access & ACC_ENUM):
+        return False
+    if _is_throwable_class(cls, by_name):
+        return False
+    return True
+
+
+def _member_privileged_param_types(
+    member: AdmittedMember,
+    by_name: dict[str, ClassInfo],
+) -> list[str]:
+    found: list[str] = []
+    for ptype in member.params:
+        base = ptype.internal_name if hasattr(ptype, "internal_name") else None
+        if base and _is_privileged_static_param_internal_name(base, by_name):
+            found.append(base)
+    return found
+
+
+def validate_static_permission_manifest(
+    members: list[AdmittedMember],
+    by_name: dict[str, ClassInfo],
+    manifest: StaticPermissionManifest,
+) -> None:
+    """Validate that every privileged static method is declared and no manifest entries are stale."""
+    matched_keys: set[tuple[str, str, int | None]] = set()
+    unregistered: list[str] = []
+
+    for m in members:
+        if not m.is_static or m.is_field_getter:
+            continue
+        entry, matched_key = manifest.lookup(m.owner_internal, m.name, len(m.params))
+        if matched_key is not None:
+            matched_keys.add(matched_key)
+        privileged_params = _member_privileged_param_types(m, by_name)
+        if privileged_params and entry is None:
+            unregistered.append(
+                f"{m.owner_internal}#{m.name}{m.descriptor} (privileged params: {', '.join(privileged_params)})"
+            )
+
+    errors: list[str] = []
+    stale_keys = sorted(
+        manifest.all_keys() - matched_keys,
+        key=lambda item: (item[0], item[1], -1 if item[2] is None else item[2]),
+    )
+    if stale_keys:
+        formatted_stale = "\n".join(
+            f"  - {owner}#{method}" + (f"/{arity}" if arity is not None else "")
+            for owner, method, arity in stale_keys
+        )
+        errors.append(
+            f"Stale entries in static permission manifest ({len(stale_keys)}):\n{formatted_stale}"
+        )
+    if unregistered:
+        formatted_missing = "\n".join(f"  - {sig}" for sig in sorted(unregistered))
+        errors.append(
+            "Unregistered static SDK methods accepting privileged handle parameters "
+            f"({len(unregistered)}):\n{formatted_missing}\n"
+            "Register each method in scripts/python-sdk-static-permission-manifest.json."
+        )
+    if errors:
+        raise ValueError("\n\n".join(errors))
+
+
 _DEFAULT_READ_ONLY_MANIFEST = load_read_only_manifest(DEFAULT_READ_ONLY_MANIFEST_PATH)
 _READ_ONLY_OVERRIDES = frozenset(
     key for key, value in _DEFAULT_READ_ONLY_MANIFEST.by_owner_method.items() if value
@@ -1474,6 +1769,7 @@ _MUTATING_OVERRIDES = frozenset(
 # emitted as top-level module aliases. Pinning preserves backward compatibility
 # when a later SDK addition introduces another nested class with the same leaf name.
 _LEGACY_NESTED_ALIAS_PINS: dict[tuple[str, str], str] = {
+    ("cubism.event", "Kind"): "HistoryLifecycleEvent.Kind",
     ("cubism.model", "BindingSpec"): "AutoYure.BindingSpec",
     ("cubism.model", "MorphKey"): "ArtMeshAuthoringSnapshot.MorphKey",
 }
@@ -2021,6 +2317,7 @@ def render_java_dispatcher(
 
     lines.append("package dev.turboism.script.gateway;")
     lines.append("")
+    lines.append("import java.util.Arrays;")
     lines.append("import java.util.LinkedHashMap;")
     lines.append("import java.util.List;")
     lines.append("import java.util.Map;")
@@ -2311,6 +2608,32 @@ def render_java_dispatcher(
     lines.append("        return (READ_ONLY_BITS[methodId >>> 6] & (1L << (methodId & 63))) != 0L;")
     lines.append("    }")
     lines.append("")
+
+    # isStaticCall bitset
+    static_words = [0] * ((len(members) + 63) // 64 or 1)
+    for m in members:
+        if m.is_static:
+            static_words[m.method_id // 64] |= 1 << (m.method_id % 64)
+    static_word_literals = ", ".join(
+        f"0x{w & 0xFFFFFFFFFFFFFFFF:016X}L"
+        if w < (1 << 63)
+        else f"0x{(w - (1 << 64)) & 0xFFFFFFFFFFFFFFFF:016X}L"
+        for w in static_words
+    )
+    lines.append(
+        f"    private static final long[] STATIC_CALL_BITS = new long[] {{{static_word_literals}}};"
+    )
+    lines.append("")
+    lines.append("    @Override")
+    lines.append("    public boolean isStaticCall(final int methodId) {")
+    lines.append("        if (methodId < 0 || methodId >= MEMBER_COUNT) {")
+    lines.append("            return false;")
+    lines.append("        }")
+    lines.append(
+        "        return (STATIC_CALL_BITS[methodId >>> 6] & (1L << (methodId & 63))) != 0L;"
+    )
+    lines.append("    }")
+    lines.append("")
     NAME_CHUNK = 500
     num_name_chunks = (len(members) + NAME_CHUNK - 1) // NAME_CHUNK
     lines.append("    private static final String[] MEMBER_NAMES = buildMemberNames();")
@@ -2337,6 +2660,34 @@ def render_java_dispatcher(
     lines.append('            return "";')
     lines.append("        }")
     lines.append("        return MEMBER_NAMES[methodId];")
+    lines.append("    }")
+    lines.append("")
+    lines.append("    private static final String[] OWNER_BINARY_NAMES = buildOwnerBinaryNames();")
+    lines.append("")
+    lines.append("    private static String[] buildOwnerBinaryNames() {")
+    lines.append("        final String[] owners = new String[MEMBER_COUNT];")
+    for idx in range(num_name_chunks):
+        lines.append(f"        populateOwnerBinaryNames{idx}(owners);")
+    lines.append("        return owners;")
+    lines.append("    }")
+    lines.append("")
+    companion_start = len(lines)
+    for idx in range(num_name_chunks):
+        sub = members[idx * NAME_CHUNK : (idx + 1) * NAME_CHUNK]
+        lines.append(
+            f"    private static void populateOwnerBinaryNames{idx}(final String[] owners) {{"
+        )
+        for m in sub:
+            lines.append(f'        owners[{m.method_id}] = "{m.owner_binary}";')
+        lines.append("    }")
+        lines.append("")
+    adopt("owner-binary-names", detach(companion_start))
+    lines.append("    @Override")
+    lines.append("    public String ownerBinaryName(final int methodId) {")
+    lines.append("        if (methodId < 0 || methodId >= MEMBER_COUNT) {")
+    lines.append('            return "";')
+    lines.append("        }")
+    lines.append("        return OWNER_BINARY_NAMES[methodId];")
     lines.append("    }")
     lines.append("")
 
@@ -2376,6 +2727,30 @@ def render_java_dispatcher(
     lines.append("            }")
     lines.append("        }")
     lines.append("        return bestId;")
+    lines.append("    }")
+    lines.append("")
+    lines.append("    @Override")
+    lines.append("    public int resolveMethodId(")
+    lines.append("            final String ownerBinaryName,")
+    lines.append("            final String memberName,")
+    lines.append("            final Class<?>... parameterTypes) {")
+    lines.append(
+        "        if (ownerBinaryName == null || memberName == null || parameterTypes == null) {"
+    )
+    lines.append("            return -1;")
+    lines.append("        }")
+    lines.append(
+        '        final Candidate[] candidates = OVERLOAD_INDEX.get(ownerBinaryName + "#" + memberName + "/" + parameterTypes.length);'
+    )
+    lines.append("        if (candidates == null) {")
+    lines.append("            return -1;")
+    lines.append("        }")
+    lines.append("        for (Candidate candidate : candidates) {")
+    lines.append("            if (Arrays.equals(candidate.paramTypes(), parameterTypes)) {")
+    lines.append("                return candidate.methodId();")
+    lines.append("            }")
+    lines.append("        }")
+    lines.append("        return -1;")
     lines.append("    }")
     lines.append("")
 
@@ -3438,9 +3813,49 @@ def _format_docstring_lines(text: str | None, indent: str) -> list[str]:
     return out
 
 
+_ROOT_MODULE_DOCSTRING = """Python SDK for Turboism plugins and automation scripts.
+
+The ``turboism`` package provides typed bindings organized into submodules such as
+``turboism.plugin``, ``turboism.cubism``, ``turboism.event``, ``turboism.ui``,
+``turboism.task``, and ``turboism.script``.
+
+Top-level exports expose the core runtime helpers and SDK base classes shared by
+both plugin entrypoints and standalone automation scripts:
+
+- Runtime context and script arguments: ``active_context()``, ``script_args()``
+- Atomic authoring batches: ``authoring_transaction()``, ``DeferredAuthoringTransaction``
+- Event subscriptions: ``subscribe_event()``, ``register_event_subscribers()``
+- Async futures, host streams, and shared numerical buffers: ``SdkFuture``,
+  ``SdkInputStream``, ``SharedArrayView``
+- SDK proxy and value base types: ``SdkObject``, ``SdkRecord``, ``SdkEnum``,
+  ``SdkEnumValue``, ``SdkException``"""
+
+_ROOT_PUBLIC_BASE_EXPORTS: tuple[str, ...] = (
+    "SdkEnum",
+    "SdkEnumValue",
+    "SdkException",
+    "SdkObject",
+    "SdkRecord",
+)
+
+_ROOT_PUBLIC_RUNTIME_EXPORTS: tuple[str, ...] = (
+    "DeferredAuthoringTransaction",
+    "SdkFuture",
+    "SdkInputStream",
+    "SharedArrayView",
+    "active_context",
+    "authoring_transaction",
+    "register_event_subscribers",
+    "script_args",
+    "subscribe_event",
+)
+
+
 def _format_module_docstring(mod_key: str, javadoc_catalog: dict[str, Any] | None) -> str:
+    if not mod_key:
+        return _ROOT_MODULE_DOCSTRING
     if javadoc_catalog:
-        pkg_name = f"dev.turboism.sdk.{mod_key}" if mod_key else "dev.turboism.sdk"
+        pkg_name = f"dev.turboism.sdk.{mod_key}"
         pkg_doc = (javadoc_catalog.get("packages") or {}).get(pkg_name)
         if isinstance(pkg_doc, dict):
             desc = (pkg_doc.get("description") or pkg_doc.get("summary") or "").strip()
@@ -3794,6 +4209,7 @@ def render_python_sdk_package(
     # Emit compact dispatch-table fingerprint, canonical member keys, and admitted TurboismEvent types
     table_hash = compute_dispatch_table_hash(members)
     event_types = _collect_turboism_event_types(admitted_by_name)
+    event_delivery_modes = _collect_event_delivery_modes(admitted_by_name, event_types)
     dispatch_table_lines = [
         '"""Build-time generated dispatch table fingerprint and canonical member keys."""',
         "from __future__ import annotations",
@@ -3805,6 +4221,9 @@ def render_python_sdk_package(
         "EVENT_TYPES: frozenset[str] = frozenset((",
         *[f"    {et!r}," for et in event_types],
         "))",
+        "EVENT_DELIVERY_MODES: dict[str, str] = {",
+        *[f"    {et!r}: {mode!r}," for et, mode in event_delivery_modes.items()],
+        "}",
         "",
     ]
     (pkg_root / "_dispatch_table.py").write_text("\n".join(dispatch_table_lines), encoding="utf-8")
@@ -3861,6 +4280,35 @@ def _collect_turboism_event_types(
     ]
     event_types.sort()
     return tuple(event_types)
+
+
+def _collect_event_delivery_modes(
+    admitted_by_name: dict[str, ClassInfo],
+    event_types: tuple[str, ...],
+) -> dict[str, str]:
+    """Extract declared @TurboismEvent.Delivery modes for all concrete admitted SDK event types."""
+    modes: dict[str, str] = {}
+    missing: list[str] = []
+    for binary_name in event_types:
+        internal_name = binary_name.replace(".", "/")
+        if internal_name in _TURBOISM_EVENT_ROOTS:
+            continue
+        cls = admitted_by_name.get(internal_name)
+        if cls is None:
+            continue
+        if cls.access & (ACC_INTERFACE | ACC_ABSTRACT):
+            continue
+        mode = _extract_event_delivery_mode(cls.attributes)
+        if mode is None:
+            missing.append(binary_name)
+        else:
+            modes[binary_name] = mode
+    if missing:
+        raise ValueError(
+            "Concrete SDK TurboismEvent classes missing @TurboismEvent.Delivery: "
+            + ", ".join(missing)
+        )
+    return modes
 
 
 def _resolve_base_expr(
@@ -4157,6 +4605,16 @@ def render_class_def(
             )
             py_lines.append(f"{indent}    def __post_init__(self) -> None:")
             py_lines.append(f"{indent}        {warn_call}")
+        if cls.name in LEGACY_PYTHON_COMPAT_RECORD_OBJECT_METHODS:
+            py_lines.append(f"{indent}    def equals(self, o: Any) -> bool:")
+            py_lines.append(f"{indent}        return self == o")
+            py_lines.append(f"{indent}    def hash_code(self) -> int:")
+            py_lines.append(f"{indent}        return self._record_hash_code()")
+            py_lines.append(f"{indent}    def to_string(self) -> str:")
+            py_lines.append(f"{indent}        return repr(self)")
+            pyi_lines.append(f"{indent}    def equals(self, o: Any) -> bool: ...")
+            pyi_lines.append(f"{indent}    def hash_code(self) -> int: ...")
+            pyi_lines.append(f"{indent}    def to_string(self) -> str: ...")
         if not comps and not nested and not cls_constants and not cls_deprecated:
             py_lines.append(f"{indent}    pass")
     else:
@@ -4808,39 +5266,27 @@ def render_module_files(
         "from __future__ import annotations",
         "from dataclasses import dataclass",
         "from typing import Any, Callable, ClassVar, Final, Sequence, overload",
-        "from turboism._runtime import SdkEnum, SdkException, SdkFuture, SdkInputStream, SdkObject, SdkRecord",
     ]
 
     if not mod_key:
         py_lines.extend(
             [
                 "from turboism._runtime import (",
-                "    DeferredAuthoringTransaction,",
-                "    SdkFuture,",
-                "    SdkInputStream,",
-                "    SharedArrayView,",
-                "    active_context,",
-                "    authoring_transaction,",
-                "    register_event_subscribers,",
-                "    script_args,",
-                "    subscribe_event,",
+                *(f"    {name}," for name in _ROOT_PUBLIC_RUNTIME_EXPORTS),
                 ")",
             ]
         )
+        root_pyi_reexports = sorted({*_ROOT_PUBLIC_BASE_EXPORTS, *_ROOT_PUBLIC_RUNTIME_EXPORTS})
         pyi_lines.extend(
             [
                 "from turboism._runtime import (",
-                "    DeferredAuthoringTransaction as DeferredAuthoringTransaction,",
-                "    SdkFuture as SdkFuture,",
-                "    SdkInputStream as SdkInputStream,",
-                "    SharedArrayView as SharedArrayView,",
-                "    active_context as active_context,",
-                "    authoring_transaction as authoring_transaction,",
-                "    register_event_subscribers as register_event_subscribers,",
-                "    script_args as script_args,",
-                "    subscribe_event as subscribe_event,",
+                *(f"    {name} as {name}," for name in root_pyi_reexports),
                 ")",
             ]
+        )
+    else:
+        pyi_lines.append(
+            "from turboism._runtime import SdkEnum, SdkException, SdkFuture, SdkInputStream, SdkObject, SdkRecord"
         )
 
     # Collect explicit cross-module base imports needed by top-level or nested classes in this module
@@ -5046,6 +5492,24 @@ def render_module_files(
         pyi_lines.append(f"from {full_mod} import *")
         pyi_lines.append(f"import {full_mod} as {sub}")
 
+    if not mod_key:
+        root_all_names = sorted(
+            {
+                *_ROOT_PUBLIC_BASE_EXPORTS,
+                *_ROOT_PUBLIC_RUNTIME_EXPORTS,
+                *(_simple_py_name(c.name) for c in sorted_classes),
+                *child_submodules,
+            }
+        )
+        all_block = [
+            "",
+            "__all__ = [",
+            *(f'    "{name}",' for name in root_all_names),
+            "]",
+        ]
+        py_lines.extend(all_block)
+        pyi_lines.extend(all_block)
+
     py_lines.append("")
     pyi_lines.append("")
     return "\n".join(py_lines), "\n".join(pyi_lines)
@@ -5199,6 +5663,39 @@ def render_pyproject_dist(
                 ver = release["version"].strip()
                 if ver and ver not in reviewed_cubism_versions:
                     reviewed_cubism_versions.append(ver)
+    publish_contract_path = ROOT / "scripts/python_sdk_template/publish-contract.json"
+    if not publish_contract_path.is_file():
+        raise FileNotFoundError(f"Missing shared publish contract: {publish_contract_path}")
+    contract_doc = json.loads(publish_contract_path.read_text(encoding="utf-8"))
+    artifacts = contract_doc.get("artifacts") if isinstance(contract_doc, dict) else None
+    python_contract = artifacts.get("python") if isinstance(artifacts, dict) else None
+    if not isinstance(python_contract, dict):
+        raise ValueError(
+            f"Malformed publish contract (missing artifacts.python object): {publish_contract_path}"
+        )
+
+    required_contract_keys = (
+        "maxDescriptorBytes",
+        "maxCompressedBytes",
+        "maxUncompressedBytes",
+        "maxEntries",
+        "admittedSchemaVersions",
+        "allowedLanguages",
+    )
+    missing_contract_keys = [key for key in required_contract_keys if key not in python_contract]
+    if missing_contract_keys:
+        raise ValueError(
+            f"Malformed publish contract ({publish_contract_path}): "
+            f"missing artifacts.python keys {', '.join(missing_contract_keys)}"
+        )
+
+    max_manifest_bytes = int(python_contract["maxDescriptorBytes"])
+    max_zip_bytes = int(python_contract["maxCompressedBytes"])
+    max_uncompressed_bytes = int(python_contract["maxUncompressedBytes"])
+    max_entries = int(python_contract["maxEntries"])
+    allowed_schema_versions = tuple(int(ver) for ver in python_contract["admittedSchemaVersions"])
+    allowed_languages = tuple(str(lang) for lang in python_contract["allowedLanguages"])
+
     cli_data_lines = [
         '"""Build-time metadata for the ``turboism-plugin`` CLI."""',
         "from __future__ import annotations",
@@ -5212,8 +5709,35 @@ def render_pyproject_dist(
         "REVIEWED_CUBISM_VERSIONS: tuple[str, ...] = (",
         *[f"    {ver!r}," for ver in reviewed_cubism_versions],
         ")",
-        "",
+        f"MAX_MANIFEST_BYTES: int = {max_manifest_bytes!r}",
+        f"MAX_ZIP_BYTES: int = {max_zip_bytes!r}",
+        f"MAX_UNCOMPRESSED_BYTES: int = {max_uncompressed_bytes!r}",
+        f"MAX_ENTRIES: int = {max_entries!r}",
+        f"ALLOWED_SCHEMA_VERSIONS: tuple[int, ...] = {allowed_schema_versions!r}",
+        f"ALLOWED_LANGUAGES: tuple[str, ...] = {allowed_languages!r}",
     ]
+    if "maxCubismVersions" in python_contract:
+        cli_data_lines.append(
+            f"MAX_SIDECAR_VERSIONS: int = {int(python_contract['maxCubismVersions'])!r}"
+        )
+    if "maxCompressionRatio" in python_contract:
+        cli_data_lines.append(
+            f"MAX_COMPRESSION_RATIO: float = {float(python_contract['maxCompressionRatio'])!r}"
+        )
+    if "cubismSidecarFallbackPath" in python_contract:
+        cli_data_lines.append(
+            "CUBISM_SIDECAR_FALLBACK_PATH: str = "
+            f"{str(python_contract['cubismSidecarFallbackPath'])!r}"
+        )
+    if "disallowedArchiveExtensions" in python_contract:
+        disallowed_exts = tuple(str(ext) for ext in python_contract["disallowedArchiveExtensions"])
+        cli_data_lines.append(
+            f"DISALLOWED_ARCHIVE_EXTENSIONS: tuple[str, ...] = {disallowed_exts!r}"
+        )
+    if "nativeExtensionSuffixes" in python_contract:
+        native_exts = tuple(str(ext) for ext in python_contract["nativeExtensionSuffixes"])
+        cli_data_lines.append(f"NATIVE_EXTENSION_SUFFIXES: tuple[str, ...] = {native_exts!r}")
+    cli_data_lines.append("")
     (src_pkg / "_plugin_cli_data.py").write_text("\n".join(cli_data_lines), encoding="utf-8")
 
     pep440_version = to_pep440_version(version)
@@ -5356,6 +5880,18 @@ def main() -> int:
         default=DEFAULT_READ_ONLY_MANIFEST_PATH,
         help="Declarative JSON manifest classifying SDK method read-only status",
     )
+    parser.add_argument(
+        "--static-permission-manifest",
+        type=Path,
+        default=DEFAULT_STATIC_PERMISSION_MANIFEST_PATH,
+        help="Declarative JSON manifest declaring static SDK method permissions",
+    )
+    parser.add_argument(
+        "--static-permission-manifest-output",
+        type=Path,
+        default=None,
+        help="Optional output path to copy the validated static permission manifest resource",
+    )
     args = parser.parse_args()
 
     javadoc_catalog: dict[str, Any] | None = None
@@ -5364,12 +5900,20 @@ def main() -> int:
     elif args.sdk_source_dir is not None:
         javadoc_catalog = extract_javadoc_catalog(args.sdk_source_dir, args.javadoc_catalog_output)
 
-    admitted_classes, members, constants_by_owner, _by_name = collect_sdk_model(
+    admitted_classes, members, constants_by_owner, by_name = collect_sdk_model(
         args.sdk_input,
         javadoc_catalog=javadoc_catalog,
         read_only_manifest=args.read_only_manifest,
         validate_manifest=True,
     )
+    static_manifest = load_static_permission_manifest(args.static_permission_manifest)
+    validate_static_permission_manifest(members, by_name, static_manifest)
+    if args.static_permission_manifest_output is not None:
+        args.static_permission_manifest_output.parent.mkdir(parents=True, exist_ok=True)
+        args.static_permission_manifest_output.write_text(
+            args.static_permission_manifest.read_text(encoding="utf-8"),
+            encoding="utf-8",
+        )
     render_java_dispatcher(admitted_classes, members, args.java_output)
     render_python_sdk_package(
         admitted_classes,

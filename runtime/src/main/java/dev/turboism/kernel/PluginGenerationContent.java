@@ -377,9 +377,21 @@ final class PluginGenerationContent implements AdmittedGeneration.Content<LocalP
         return profilePhases.toString();
     }
 
+    synchronized String normalizedProfileTimeline() {
+        return profilePhases.toString().trim();
+    }
+
+    long edtCalls() {
+        return Math.max(0L, edtCallsAtEnd - edtCallsAtStart);
+    }
+
+    long edtWaitMillis() {
+        return Math.max(0L, edtWaitAtEnd - edtWaitAtStart);
+    }
+
     String edtAttribution() {
-        final long calls = edtCallsAtEnd - edtCallsAtStart;
-        return calls <= 0L ? "" : " edtCalls=" + calls + " edtWaitMs=" + (edtWaitAtEnd - edtWaitAtStart);
+        final long calls = edtCalls();
+        return calls <= 0L ? "" : " edtCalls=" + calls + " edtWaitMs=" + edtWaitMillis();
     }
 
     /** Event-owner generation this attempt admitted, or {@code NO_ADMITTED_GENERATION}. */

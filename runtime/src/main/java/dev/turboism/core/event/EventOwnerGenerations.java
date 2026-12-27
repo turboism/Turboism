@@ -16,6 +16,7 @@ import java.util.Objects;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentMap;
 import java.util.concurrent.atomic.AtomicLong;
+import java.util.function.BooleanSupplier;
 
 /**
  * Owns the admitted plugin generations of one broker session: their lifecycle state, bounded
@@ -430,7 +431,9 @@ final class EventOwnerGenerations {
         }
 
         private record CoalesceKey(
-                EventSubscription<? extends EventBus.TurboismEvent> subscription, Class<?> concreteEventType) {}
+                EventSubscription<? extends EventBus.TurboismEvent> subscription,
+                Class<?> concreteEventType,
+                RetainedEventKey retentionKey) {}
 
         PluginEventOwnerKey key() {
             return key;
@@ -467,16 +470,29 @@ final class EventOwnerGenerations {
          * Admits one delivery into its classified lane under the backpressure contract:
          * critical lifecycle events use an independently reserved lane and dequeue first,
          * coalesced state snapshots overwrite pending copies in O(1) by
-         * {@code (subscription, concreteEventType)}, and normal events use the bounded FIFO lane.
+         * {@code (subscription, concreteEventType, retentionKey)}, and normal events use the
+         * bounded FIFO lane.
          */
         EnqueueResult enqueue(
                 final EventDelivery delivery,
                 final RuntimeEventContractCatalog.DeliveryLane lane,
                 final RetainedEventKey retentionKey,
                 final long sequence) {
+            return enqueue(delivery, lane, retentionKey, sequence, null);
+        }
+
+        EnqueueResult enqueue(
+                final EventDelivery delivery,
+                final RuntimeEventContractCatalog.DeliveryLane lane,
+                final RetainedEventKey retentionKey,
+                final long sequence,
+                final BooleanSupplier stillRetained) {
             synchronized (monitor) {
                 if (!isDeliverableLifecycle()) {
                     return EnqueueResult.REJECTED_LIFECYCLE;
+                }
+                if (stillRetained != null && !stillRetained.getAsBoolean()) {
+                    return EnqueueResult.SUPERSEDED;
                 }
                 switch (lane) {
                     case CRITICAL -> {
@@ -496,7 +512,8 @@ final class EventOwnerGenerations {
                         coalescedMailbox.put(
                                 new CoalesceKey(
                                         delivery.subscription(),
-                                        delivery.event().getClass()),
+                                        delivery.event().getClass(),
+                                        retentionKey),
                                 delivery);
                     }
                     case NORMAL -> {
@@ -519,6 +536,27 @@ final class EventOwnerGenerations {
             }
         }
 
+        /**
+         * Clears the claimed retained sequence and drops any queued retained deliveries whose
+         * sequence is at most {@code maxEvictedSequence} for {@code (subscription, retentionKey)}
+         * under the owner mailbox monitor.
+         */
+        void evictRetained(
+                final EventSubscription<? extends EventBus.TurboismEvent> subscription,
+                final RetainedEventKey retentionKey,
+                final long maxEvictedSequence) {
+            synchronized (monitor) {
+                subscription.evictRetainedSequence(retentionKey, maxEvictedSequence);
+                criticalMailbox.removeIf(
+                        delivery -> delivery.isRetainedReplayFor(subscription, retentionKey, maxEvictedSequence));
+                normalMailbox.removeIf(
+                        delivery -> delivery.isRetainedReplayFor(subscription, retentionKey, maxEvictedSequence));
+                coalescedMailbox
+                        .values()
+                        .removeIf(delivery -> delivery.isRetainedFor(subscription, retentionKey, maxEvictedSequence));
+            }
+        }
+
         private static boolean isSupersededRetained(
                 final EventDelivery delivery, final RetainedEventKey retentionKey, final long sequence) {
             return sequence != EventDeliveryPipeline.UNRETAINED_SEQUENCE
@@ -533,8 +571,32 @@ final class EventOwnerGenerations {
          */
         boolean beginSynchronousDeliverySnapshot(
                 final EventSubscription<? extends EventBus.TurboismEvent> subscription) {
+            return beginSynchronousDeliverySnapshot(
+                    subscription, null, EventDeliveryPipeline.UNRETAINED_SEQUENCE, null);
+        }
+
+        /**
+         * Reserves one synchronous delivery slot and, when {@code sequence} is retained, atomically
+         * claims {@code (retentionKey, sequence)} under the owner mailbox monitor so a later
+         * activation replay does not duplicate the delivery.
+         *
+         * @return {@code false} when the route does not accept this lifecycle state or the
+         *     retained sequence was already claimed or evicted
+         */
+        boolean beginSynchronousDeliverySnapshot(
+                final EventSubscription<? extends EventBus.TurboismEvent> subscription,
+                final RetainedEventKey retentionKey,
+                final long sequence,
+                final BooleanSupplier stillRetained) {
             synchronized (monitor) {
                 if (!subscription.accepts(lifecycle)) {
+                    return false;
+                }
+                if (stillRetained != null && !stillRetained.getAsBoolean()) {
+                    return false;
+                }
+                if (sequence != EventDeliveryPipeline.UNRETAINED_SEQUENCE
+                        && !subscription.claimRetainedSequence(retentionKey, sequence)) {
                     return false;
                 }
                 runningDeliveries++;

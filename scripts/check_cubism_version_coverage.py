@@ -40,6 +40,7 @@ import importlib.util
 import json
 import os
 import re
+import struct
 import sys
 from pathlib import Path
 
@@ -62,9 +63,46 @@ from turboism_dev.versions import cubism_version_key
 
 RELEASES_RELATIVE = Path(SOURCE_RELATIVE)
 VERIFICATION_SRC_RELATIVE = Path("compatibility/cubism/verification-src")
+SELECTOR_CONTRACTS_RELATIVE = Path("compatibility/cubism/selector-contracts.json")
 VERSION_BOUNDARIES_RELATIVE = Path("compatibility/cubism/version-boundaries.json")
 COVERAGE_BOUNDARIES_RELATIVE = Path("scripts/cubism-version-coverage-boundaries.json")
 FAMILIES_RELATIVE = Path("scripts/verification-sources/families")
+SIDECAR_BINDINGS_RELATIVE = Path("scripts/verification-sources/host-table-member-bindings.json")
+HOST_SYMBOLS_RELATIVE = Path("runtime/src/main/resources/dev/turboism/mapping/host-symbols.json")
+TARGET_CLASSES_RELATIVE = Path(
+    "runtime/src/main/resources/dev/turboism/adapter/cubism/target-classes"
+)
+SIDECAR_BINDINGS_FORMAT = "turboism.host-table-member-bindings/v1"
+ALLOWED_SIDECAR_KINDS = frozenset(
+    {
+        "member",
+        "external_member",
+        "class",
+        "class_suffix",
+        "descriptor_fragment",
+        "literal",
+        "non_host_descriptor",
+        "prefix",
+        "synthetic",
+    }
+)
+ALLOWED_PREFIX_BINDINGS = frozenset(
+    {
+        ("off-canvas-background.json", "appearanceSettingsPackage"),
+        ("parts-tree-custom-object.json", "buildTreeDescPrefix"),
+    }
+)
+NON_OBFUSCATED_PACKAGE_SEGMENT_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]+$")
+HOST_CLASS_PATH_PREFIXES = (
+    "com.live2d.",
+    "com/live2d/",
+    "jp.live2d.",
+    "jp/live2d/",
+    "jp.noids.",
+    "jp/noids/",
+    "dev.turboism.",
+    "dev/turboism/",
+)
 MCP_SDK_COVERAGE_RELATIVE = Path(
     "plugins/mcp/src/main/resources/META-INF/turboism/mcp-sdk-coverage.json"
 )
@@ -72,7 +110,7 @@ EDITOR_FILE_COMMAND_RELATIVE = Path(
     "sdk/src/main/java/dev/turboism/sdk/cubism/command/EditorFileCommand.java"
 )
 MCP_REGISTERED_TOOL_RELATIVE = Path(
-    "plugins/mcp/src/main/java/dev/turboism/plugin/mcp/McpRegisteredTool.java"
+    "plugins/mcp/src/main/java/dev/turboism/plugin/mcp/transport/McpRegisteredTool.java"
 )
 RECORD_FILENAME_RE = re.compile(r"^cubism-(5\.\d+\.\d{2})-([a-z][a-z0-9-]*)\.json$")
 BOUNDARY_FORMAT = "turboism.cubism-version-coverage-boundaries/v1"
@@ -84,6 +122,22 @@ def _load_bytecode_verifier():
     spec = importlib.util.spec_from_file_location("_turboism_cubism_bytecode", bytecode_path)
     if spec is None or spec.loader is None:
         raise RuntimeError(f"unable to load bytecode verifier from {bytecode_path}")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def _load_selector_contracts_verifier():
+    """Load scripts/dev/cubism_matrix/selector_contracts.py without triggering cubism_matrix.__init__."""
+    matrix_dir = Path(__file__).resolve().parent / "dev" / "cubism_matrix"
+    if str(matrix_dir) not in sys.path:
+        sys.path.insert(0, str(matrix_dir))
+    contracts_path = matrix_dir / "selector_contracts.py"
+    spec = importlib.util.spec_from_file_location(
+        "_turboism_cubism_selector_contracts", contracts_path
+    )
+    if spec is None or spec.loader is None:
+        raise RuntimeError(f"unable to load selector contracts verifier from {contracts_path}")
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     return module
@@ -366,14 +420,178 @@ def _check_mcp_four_way_consistency(
     return failures
 
 
+def _extract_strict_prefix_package(value: str) -> str | None:
+    """Return normalized internal package prefix for strict kind='prefix', else None."""
+    if not value or not value.strip() or "$" in value:
+        return None
+    if value.startswith(HOST_CLASS_PATH_PREFIXES):
+        if not value.endswith(("/", ".")):
+            return None
+        candidate = value.replace(".", "/")
+    elif value.startswith(("(", "L", "[")) and value.endswith("/"):
+        last_l = value.rfind("L")
+        if last_l < 0 or last_l + 1 >= len(value):
+            return None
+        candidate = value[last_l + 1 :]
+        if not candidate.startswith(HOST_CLASS_PATH_PREFIXES) or ";" in candidate:
+            return None
+    else:
+        return None
+    if not candidate.endswith("/"):
+        return None
+    segments = candidate[:-1].split("/")
+    if len(segments) < 3:
+        return None
+    if not all(NON_OBFUSCATED_PACKAGE_SEGMENT_RE.match(seg) for seg in segments):
+        return None
+    return candidate
+
+
+def _load_table_value_variants(root: Path, table_name: str, key: str) -> list[str]:
+    """Collect all non-null string values declared for key in a host table (default + overrides)."""
+    table_path = root / HOST_SYMBOLS_RELATIVE
+    if table_name != HOST_SYMBOLS_RELATIVE.name:
+        table_path = root / TARGET_CLASSES_RELATIVE / table_name
+    if not table_path.is_file():
+        return []
+    try:
+        doc = json.loads(table_path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError):
+        return []
+    values_node = doc.get("values")
+    if not isinstance(values_node, dict):
+        return []
+    found: list[str] = []
+    default_map = values_node.get("default")
+    if isinstance(default_map, dict) and isinstance(default_map.get(key), str):
+        found.append(default_map[key])
+    overrides = values_node.get("overrides")
+    if isinstance(overrides, dict):
+        for patch in overrides.values():
+            if isinstance(patch, dict) and isinstance(patch.get(key), str):
+                found.append(patch[key])
+    return found
+
+
+def _validate_sidecar_spec(
+    root: Path,
+    table_name: str,
+    key: str,
+    spec: object,
+    *,
+    context: str,
+) -> list[str]:
+    """Validate one sidecar binding spec or override patch."""
+    if not isinstance(spec, dict):
+        return [f"{SIDECAR_BINDINGS_RELATIVE.as_posix()}: {context} must be a JSON object"]
+    failures: list[str] = []
+    kind = spec.get("kind")
+    has_owner = (isinstance(spec.get("owner"), str) and bool(spec["owner"].strip())) or (
+        isinstance(spec.get("owners"), list)
+        and bool(spec["owners"])
+        and all(isinstance(o, str) and bool(o.strip()) for o in spec["owners"])
+    )
+    if kind is None:
+        if has_owner or isinstance(spec.get("memberKind"), str):
+            kind = "member"
+        else:
+            return failures
+    if not isinstance(kind, str) or kind not in ALLOWED_SIDECAR_KINDS:
+        return [
+            f"{SIDECAR_BINDINGS_RELATIVE.as_posix()}: {context} has invalid sidecar kind {kind!r}"
+        ]
+    if kind == "class_suffix":
+        base = spec.get("base")
+        if not isinstance(base, str) or not base.strip():
+            failures.append(
+                f"{SIDECAR_BINDINGS_RELATIVE.as_posix()}: {context} (kind='class_suffix') "
+                "requires a non-blank 'base'"
+            )
+    elif kind == "descriptor_fragment":
+        if not has_owner:
+            failures.append(
+                f"{SIDECAR_BINDINGS_RELATIVE.as_posix()}: {context} (kind='descriptor_fragment') "
+                "requires non-blank 'owner' or 'owners'"
+            )
+        member_kind = spec.get("memberKind")
+        if member_kind is not None and member_kind not in ("field", "method"):
+            failures.append(
+                f"{SIDECAR_BINDINGS_RELATIVE.as_posix()}: {context} (kind='descriptor_fragment') "
+                f"has invalid memberKind {member_kind!r}"
+            )
+    elif kind == "prefix":
+        if (table_name, key) not in ALLOWED_PREFIX_BINDINGS:
+            failures.append(
+                f"{SIDECAR_BINDINGS_RELATIVE.as_posix()}: {context} uses forbidden kind='prefix' "
+                "(only allowlisted non-obfuscated package/descriptor prefixes may use kind='prefix'; "
+                "use 'class_suffix' or 'descriptor_fragment' for obfuscated fragments)"
+            )
+        for val in _load_table_value_variants(root, table_name, key):
+            if _extract_strict_prefix_package(val) is None:
+                failures.append(
+                    f"{SIDECAR_BINDINGS_RELATIVE.as_posix()}: {context} (kind='prefix') "
+                    f"binds invalid obfuscated or non-prefix value {val!r}"
+                )
+    return failures
+
+
+def _check_host_table_sidecar_bindings(root: Path) -> list[str]:
+    """Validate host-table-member-bindings.json structure and strict kind='prefix' allowlist."""
+    sidecar_path = root / SIDECAR_BINDINGS_RELATIVE
+    host_symbols_present = (root / HOST_SYMBOLS_RELATIVE).is_file()
+    if not sidecar_path.is_file():
+        if host_symbols_present:
+            return [f"missing {SIDECAR_BINDINGS_RELATIVE.as_posix()}"]
+        return []
+    try:
+        doc = json.loads(sidecar_path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError) as exc:
+        return [f"{SIDECAR_BINDINGS_RELATIVE.as_posix()}: invalid JSON: {exc}"]
+    if not isinstance(doc, dict) or doc.get("format") != SIDECAR_BINDINGS_FORMAT:
+        return [
+            f"{SIDECAR_BINDINGS_RELATIVE.as_posix()}: format must be {SIDECAR_BINDINGS_FORMAT!r}"
+        ]
+    tables = doc.get("tables")
+    if not isinstance(tables, dict) or not tables:
+        return [f"{SIDECAR_BINDINGS_RELATIVE.as_posix()}: 'tables' must be a non-empty object"]
+
+    failures: list[str] = []
+    for table_name, bindings in sorted(tables.items()):
+        if not isinstance(bindings, dict):
+            failures.append(
+                f"{SIDECAR_BINDINGS_RELATIVE.as_posix()}: table {table_name!r} must be an object"
+            )
+            continue
+        for key, spec in sorted(bindings.items()):
+            ctx = f"{table_name}#{key}"
+            failures.extend(_validate_sidecar_spec(root, table_name, key, spec, context=ctx))
+            if isinstance(spec, dict) and isinstance(spec.get("overrides"), dict):
+                for ver_spec, patch in sorted(spec["overrides"].items()):
+                    if patch is None or isinstance(patch, str):
+                        continue
+                    failures.extend(
+                        _validate_sidecar_spec(
+                            root,
+                            table_name,
+                            key,
+                            patch,
+                            context=f"{ctx}[overrides.{ver_spec}]",
+                        )
+                    )
+    return failures
+
+
 def verify_jars_against_records(
     cubism_ref: Path,
     releases: dict[str, dict],
     materialized_records: dict[str, bytes],
+    *,
+    selector_contracts: dict[str, dict] | None = None,
 ) -> tuple[list[str], int, int]:
     """Verify every reviewed JAR identity and every materialized record's selectors."""
     failures: list[str] = []
     bytecode = _load_bytecode_verifier()
+    contracts_mod = _load_selector_contracts_verifier() if selector_contracts else None
     jar_indices: dict[Path, object] = {}
     verified_jars: dict[Path, tuple[str, int]] = {}
     records_checked = 0
@@ -453,11 +671,186 @@ def verify_jars_against_records(
                         f"{filename}: selector {selector.get('alias')!r} failed static JAR "
                         f"verification on {version}/{jar_name}: {status}"
                     )
+            if filename.endswith("-editor-command-extended.json"):
+                failures.extend(
+                    _verify_id_converter_dispatch_semantics(
+                        filename, version, jar_index, document.get("selectors") or ()
+                    )
+                )
+            if contracts_mod is not None and selector_contracts:
+                failures.extend(
+                    contracts_mod.verify_record_selector_contracts(
+                        jar_index,
+                        document.get("selectors") or [],
+                        selector_contracts,
+                        context_label=f"{filename} ({version}/{jar_name})",
+                    )
+                )
     finally:
         for jar_index in jar_indices.values():
             jar_index.zf.close()
 
     return failures, records_checked, selectors_checked
+
+
+_ID_CONVERTER_OWNER = "com/live2d/cubism/doc/model/io/IdConverter/CubismIdConverter"
+_ID_CONVERTER_ENGINE_OWNER = "com/live2d/cubism/doc/model/io/IdConverter/d"
+_ID_CONVERTER_DISPATCH_DESC = (
+    "(Lcom/live2d/cubism/doc/model/io/IdConverter/"
+    "CubismIdConverter$CubismIdConvertTarget;Ljava/lang/String;Z)Ljava/lang/String;"
+)
+_ID_CONVERTER_METHOD_DESC = "(Ljava/lang/String;Z)Ljava/lang/String;"
+_ID_CONVERTER_ALIAS_BY_TARGET = {
+    "To21": "cubism.editor-command.extended.id-converter.engine.convert-to-21",
+    "To30": "cubism.editor-command.extended.id-converter.engine.convert-to-30",
+}
+
+
+def _extract_id_converter_dispatch_targets(
+    jar_index,
+) -> tuple[dict[str, tuple[str, str, str]], str | None]:
+    """Parse CubismIdConverter dispatch bytecode to map To21/To30 -> (owner, method, desc)."""
+    entry = _ID_CONVERTER_OWNER + ".class"
+    if entry not in jar_index.names:
+        return {}, f"missing {_ID_CONVERTER_OWNER}.class"
+    data = jar_index.zf.read(entry)
+    if len(data) < 10 or data[:4] != b"\xca\xfe\xba\xbe":
+        return {}, f"invalid classfile header for {_ID_CONVERTER_OWNER}"
+    pos = 8
+    (cp_count,) = struct.unpack_from(">H", data, pos)
+    pos += 2
+    cp: list[object] = [None] * cp_count
+    i = 1
+    while i < cp_count:
+        tag = data[pos]
+        pos += 1
+        if tag == 1:
+            (ln,) = struct.unpack_from(">H", data, pos)
+            pos += 2
+            cp[i] = ("utf8", data[pos : pos + ln].decode("utf-8", errors="replace"))
+            pos += ln
+        elif tag in (3, 4):
+            pos += 4
+        elif tag in (5, 6):
+            pos += 8
+            i += 1
+        elif tag in (7, 8, 16, 19, 20):
+            (idx,) = struct.unpack_from(">H", data, pos)
+            cp[i] = (tag, idx)
+            pos += 2
+        elif tag in (9, 10, 11, 12, 17, 18):
+            a, b = struct.unpack_from(">HH", data, pos)
+            cp[i] = (tag, a, b)
+            pos += 4
+        elif tag == 15:
+            pos += 3
+        else:
+            return {}, f"unsupported constant pool tag {tag} in {_ID_CONVERTER_OWNER}"
+        i += 1
+
+    def utf8(idx: int) -> str:
+        return cp[idx][1]
+
+    def cls_name(idx: int) -> str:
+        return utf8(cp[idx][1])
+
+    def member_ref(idx: int) -> tuple[str, str, str]:
+        _, c_idx, nt_idx = cp[idx]
+        _, n_idx, d_idx = cp[nt_idx]
+        return cls_name(c_idx), utf8(n_idx), utf8(d_idx)
+
+    pos += 6  # access, this, super
+    (iface_count,) = struct.unpack_from(">H", data, pos)
+    pos += 2 + iface_count * 2
+    (field_count,) = struct.unpack_from(">H", data, pos)
+    pos += 2
+    for _ in range(field_count):
+        pos += 6
+        (ac,) = struct.unpack_from(">H", data, pos)
+        pos += 2
+        for _ in range(ac):
+            pos += 2
+            (ln,) = struct.unpack_from(">I", data, pos)
+            pos += 4 + ln
+    (method_count,) = struct.unpack_from(">H", data, pos)
+    pos += 2
+    code_bytes = None
+    for _ in range(method_count):
+        _, _n_idx, d_idx = struct.unpack_from(">HHH", data, pos)
+        pos += 6
+        (ac,) = struct.unpack_from(">H", data, pos)
+        pos += 2
+        is_target = utf8(d_idx) == _ID_CONVERTER_DISPATCH_DESC
+        for _ in range(ac):
+            (an_idx,) = struct.unpack_from(">H", data, pos)
+            pos += 2
+            (ln,) = struct.unpack_from(">I", data, pos)
+            pos += 4
+            if is_target and utf8(an_idx) == "Code":
+                (code_len,) = struct.unpack_from(">I", data, pos + 4)
+                code_bytes = data[pos + 8 : pos + 8 + code_len]
+            pos += ln
+    if code_bytes is None:
+        return {}, f"missing dispatch method {_ID_CONVERTER_DISPATCH_DESC} in {_ID_CONVERTER_OWNER}"
+
+    dispatches: dict[str, tuple[str, str, str]] = {}
+    current_enum: str | None = None
+    pc = 0
+    while pc < len(code_bytes):
+        op = code_bytes[pc]
+        if op == 0xB2:  # getstatic
+            (idx,) = struct.unpack_from(">H", code_bytes, pc + 1)
+            c, n, _d = member_ref(idx)
+            if c.endswith("$CubismIdConvertTarget") and n in _ID_CONVERTER_ALIAS_BY_TARGET:
+                current_enum = n
+            pc += 3
+        elif op == 0xB6:  # invokevirtual
+            (idx,) = struct.unpack_from(">H", code_bytes, pc + 1)
+            c, n, d = member_ref(idx)
+            if (
+                current_enum is not None
+                and c == _ID_CONVERTER_ENGINE_OWNER
+                and d == _ID_CONVERTER_METHOD_DESC
+            ):
+                dispatches[current_enum] = (c, n, d)
+            pc += 3
+        elif op in (0xA5, 0xA6, 0x99, 0x9A, 0xA7):  # if_acmpeq/ne, ifeq/ifne, goto
+            pc += 3
+        elif op in (0x15, 0x19):  # iload, aload
+            pc += 2
+        else:
+            pc += 1
+    return dispatches, None
+
+
+def _verify_id_converter_dispatch_semantics(
+    filename: str, version: str, jar_index, selectors: list[dict]
+) -> list[str]:
+    """Verify CubismIdConverter To21/To30 bytecode dispatch aligns with manifest selectors."""
+    dispatches, error = _extract_id_converter_dispatch_targets(jar_index)
+    if error is not None:
+        return [f"{filename}: CubismIdConverter semantic check failed on {version}: {error}"]
+    by_alias = {sel.get("alias"): sel for sel in selectors if isinstance(sel, dict)}
+    failures: list[str] = []
+    for target_enum, alias in _ID_CONVERTER_ALIAS_BY_TARGET.items():
+        actual = dispatches.get(target_enum)
+        if actual is None:
+            failures.append(
+                f"{filename}: CubismIdConverter on {version} did not dispatch {target_enum} to "
+                f"{_ID_CONVERTER_ENGINE_OWNER}"
+            )
+            continue
+        sel = by_alias.get(alias)
+        if sel is None:
+            failures.append(f"{filename}: missing required selector {alias!r} on {version}")
+            continue
+        declared = (sel.get("ownerInternalName"), sel.get("memberName"), sel.get("descriptor"))
+        if declared != actual:
+            failures.append(
+                f"{filename}: selector {alias!r} on {version} declares {declared} but "
+                f"CubismIdConverter.{target_enum} dispatches to {actual}"
+            )
+    return failures
 
 
 def check_cubism_version_coverage(
@@ -683,11 +1076,22 @@ def check_cubism_version_coverage(
             )
 
     failures.extend(_check_mcp_four_way_consistency(root, ordered_versions))
+    failures.extend(_check_host_table_sidecar_bindings(root))
+
+    selector_contracts: dict[str, dict] = {}
+    contracts_path = root / SELECTOR_CONTRACTS_RELATIVE
+    if contracts_path.is_file():
+        contracts_mod = _load_selector_contracts_verifier()
+        selector_contracts, sc_errors = contracts_mod.load_selector_contracts(contracts_path)
+        failures.extend(sc_errors)
 
     jar_summary = {"jarsVerified": False, "recordsChecked": 0, "selectorsChecked": 0}
     if cubism_ref is not None:
         jar_failures, rec_count, sel_count = verify_jars_against_records(
-            cubism_ref, releases_by_version, materialized_records
+            cubism_ref,
+            releases_by_version,
+            materialized_records,
+            selector_contracts=selector_contracts,
         )
         failures.extend(jar_failures)
         jar_summary = {

@@ -16,6 +16,7 @@ import dev.turboism.sdk.cubism.DocumentSnapshot;
 import dev.turboism.sdk.cubism.ModelSnapshot;
 import dev.turboism.sdk.cubism.ProjectSnapshot;
 import dev.turboism.sdk.cubism.SelectionSnapshot;
+import dev.turboism.sdk.cubism.event.ParameterValueEvent;
 import dev.turboism.sdk.cubism.id.ModelId;
 import dev.turboism.sdk.cubism.id.ParameterId;
 import dev.turboism.sdk.cubism.model.CubismModel;
@@ -127,7 +128,7 @@ class ParameterSyncPluginTest {
         context.transactionLabels.clear();
 
         paramA.setValue(0.5f);
-        plugin.onParameterValueChanged(paramA, 0.0f, 0.5f);
+        plugin.onParameterChanged(new ParameterValueEvent.On(paramA, 0.0f, 0.5f));
 
         assertEquals(0.5f, paramB.getValue(), 0.001f);
         assertEquals(0.0f, paramC.getValue(), 0.001f);
@@ -143,7 +144,7 @@ class ParameterSyncPluginTest {
         ruleSet.setSynchronized("ParamB", true);
 
         paramA.setValue(0.75f);
-        plugin.onParameterValueChanged(paramA, 0.0f, 0.75f);
+        plugin.onParameterChanged(new ParameterValueEvent.On(paramA, 0.0f, 0.75f));
 
         assertEquals(
                 0.75f,
@@ -166,7 +167,7 @@ class ParameterSyncPluginTest {
         ruleSet.setSynchronized("ParamB", true);
 
         paramA.setValue(0.75f);
-        plugin.onParameterValueChanged(paramA, 0.0f, 0.75f);
+        plugin.onParameterChanged(new ParameterValueEvent.On(paramA, 0.0f, 0.75f));
 
         assertEquals(
                 0.0f,
@@ -184,7 +185,7 @@ class ParameterSyncPluginTest {
         ruleSet.setSynchronized("ParamC", true);
 
         // Move ParamA to 0.75 (75%)
-        plugin.onParameterValueChanged(paramA, 0.0f, 0.75f);
+        plugin.onParameterChanged(new ParameterValueEvent.On(paramA, 0.0f, 0.75f));
 
         assertEquals(0.75f, paramB.getValue(), 1e-4f);
         // ParamC 75% in [-10, 10] is 5.0
@@ -199,11 +200,11 @@ class ParameterSyncPluginTest {
 
         // User drags ParamA to 0.85
         paramA.setValue(0.85f);
-        plugin.onParameterValueChanged(paramA, 0.0f, 0.85f);
+        plugin.onParameterChanged(new ParameterValueEvent.On(paramA, 0.0f, 0.85f));
         assertEquals(0.85f, paramB.getValue(), 1e-4f);
 
         // Host emits secondary callback for ParamB
-        plugin.onParameterValueChanged(paramB, 0.0f, 0.85f);
+        plugin.onParameterChanged(new ParameterValueEvent.On(paramB, 0.0f, 0.85f));
 
         // ParamA was NOT bounced or corrupted by the secondary callback
         assertEquals(0.85f, paramA.getValue(), 1e-4f);
@@ -217,21 +218,21 @@ class ParameterSyncPluginTest {
 
         // 1. User drags ParamA to 0.5 -> ParamB becomes 0.5
         paramA.setValue(0.5f);
-        plugin.onParameterValueChanged(paramA, 0.0f, 0.5f);
+        plugin.onParameterChanged(new ParameterValueEvent.On(paramA, 0.0f, 0.5f));
         assertEquals(0.5f, paramB.getValue(), 1e-4f);
         // Consume secondary callback from ParamB
-        plugin.onParameterValueChanged(paramB, 0.0f, 0.5f);
+        plugin.onParameterChanged(new ParameterValueEvent.On(paramB, 0.0f, 0.5f));
 
         // 2. User manually drags ParamB to 0.8 -> ParamA becomes 0.8
         paramB.setValue(0.8f);
-        plugin.onParameterValueChanged(paramB, 0.5f, 0.8f);
+        plugin.onParameterChanged(new ParameterValueEvent.On(paramB, 0.5f, 0.8f));
         assertEquals(0.8f, paramA.getValue(), 1e-4f);
         // Consume secondary callback from ParamA
-        plugin.onParameterValueChanged(paramA, 0.5f, 0.8f);
+        plugin.onParameterChanged(new ParameterValueEvent.On(paramA, 0.5f, 0.8f));
 
         // 3. User drags ParamA back to 0.5 -> ParamB must sync back to 0.5
         paramA.setValue(0.5f);
-        plugin.onParameterValueChanged(paramA, 0.8f, 0.5f);
+        plugin.onParameterChanged(new ParameterValueEvent.On(paramA, 0.8f, 0.5f));
         assertEquals(0.5f, paramB.getValue(), 1e-4f);
     }
 
@@ -249,7 +250,7 @@ class ParameterSyncPluginTest {
 
         context.setActiveModel(model2);
         m2ParamA.setValue(0.4f);
-        plugin.onParameterValueChanged(m2ParamA, 0.0f, 0.4f);
+        plugin.onParameterChanged(new ParameterValueEvent.On(m2ParamA, 0.0f, 0.4f));
 
         assertEquals(40.0f, m2ParamB.getValue(), 1e-4f);
         assertEquals(0.0f, paramB.getValue(), 1e-4f);
@@ -348,12 +349,12 @@ class ParameterSyncPluginTest {
         ruleSet.setSynchronized("ParamB", true);
 
         paramA.setValue(0.75f);
-        plugin.onParameterValueChanged(paramA, 0.0f, 0.75f);
+        plugin.onParameterChanged(new ParameterValueEvent.On(paramA, 0.0f, 0.75f));
         assertEquals(0.75f, paramB.getValue(), 1e-4f);
 
         // User immediately edits ParamB to a distinct value before the programmatic echo arrives.
         paramB.setValue(0.20f);
-        plugin.onParameterValueChanged(paramB, 0.75f, 0.20f);
+        plugin.onParameterChanged(new ParameterValueEvent.On(paramB, 0.75f, 0.20f));
 
         assertEquals(0.20f, paramA.getValue(), 1e-4f);
         assertFalse(plugin.engine().suppressionGuard().shouldSuppress("ParamB", 0.75f));
@@ -373,7 +374,7 @@ class ParameterSyncPluginTest {
         ruleSet.setSynchronized("ParamB", true);
 
         paramA.setValue(0.60f);
-        plugin.onParameterValueChanged(paramA, 0.0f, 0.60f);
+        plugin.onParameterChanged(new ParameterValueEvent.On(paramA, 0.0f, 0.60f));
 
         assertEquals(0.0f, lockedParamB.getValue(), 1e-4f);
         assertFalse(plugin.engine().suppressionGuard().shouldSuppress("ParamB", 0.60f));
@@ -386,7 +387,7 @@ class ParameterSyncPluginTest {
         ruleSet.setSynchronized("ParamB", true);
 
         paramA.setValue(0.50f);
-        plugin.onParameterValueChanged(paramA, 0.0f, 0.50f);
+        plugin.onParameterChanged(new ParameterValueEvent.On(paramA, 0.0f, 0.50f));
         assertEquals(0.50f, paramB.getValue(), 1e-4f);
 
         // Invalidate old handles while reloading a model with the exact same GUID.
@@ -400,7 +401,7 @@ class ParameterSyncPluginTest {
         context.setActiveModel(reloaded);
 
         freshA.setValue(0.80f);
-        plugin.onParameterValueChanged(freshA, 0.0f, 0.80f);
+        plugin.onParameterChanged(new ParameterValueEvent.On(freshA, 0.0f, 0.80f));
 
         assertEquals(0.80f, freshB.getValue(), 1e-4f);
     }

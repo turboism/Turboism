@@ -7,7 +7,7 @@ status: preview
 delivery: store-candidate
 category: workflow
 tags: launcher, commands, shortcut
-turboismApi: "[0.70.0,)"
+turboismApi: "[0.70.19,)"
 requiresCubism: true
 interface: swing
 ---
@@ -41,7 +41,7 @@ Editor의 지원 메뉴 명령과 다른 플러그인이 등록한 액션을 ID 
 
 ## 요구 사항 및 호환성
 
-- **SDK API 범위:** `[0.70.0,)`.
+- **SDK API 범위:** `[0.70.19,)`.
 - **Cubism:** Cubism이 필요합니다. 지원되는 정확한 Cubism Editor 버전은 아래 자동 생성된 호환성 블록을 참조하십시오. 선언된 서비스와 기능을 사용할 수 있을 때만 각 호스트 기능을 노출합니다.
 - **인터페이스 모드:** `swing`.
 - **플러그인 의존성:** 선언되지 않음.
@@ -123,7 +123,7 @@ Turboism 공식 배포판에 기본 포함되어 있습니다. 설치 관리자�
 
 ### 0.68.9
 
-- 최근 `.cmo3` 및 `.can3` 프로젝트를 퍼지 이름/경로 검색, 고정(`Alt+P`), 원스텝 열기와 함께 명령 팔레트에 색인하고 최소 Turboism API를 `[0.70.0,)`으로 상향했습니다.
+- 최근 `.cmo3` 및 `.can3` 프로젝트를 퍼지 이름/경로 검색, 고정(`Alt+P`), 원스텝 열기와 함께 명령 팔레트에 색인하고 최소 Turboism API를 `[0.70.19,)`으로 상향했습니다.
 
 ### 0.68.8
 

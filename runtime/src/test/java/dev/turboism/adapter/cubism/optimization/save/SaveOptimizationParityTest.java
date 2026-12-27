@@ -68,6 +68,8 @@ import org.objectweb.asm.Opcodes;
  */
 final class SaveOptimizationParityTest {
 
+    private static final int PRE_ENCODE_CANDIDATE_COUNT = 4;
+
     @Test
     void floatAndIntFormattingMatchesJavaToStringAcrossEdgeCases() {
         final float[] edgeFloats = {
@@ -957,6 +959,7 @@ final class SaveOptimizationParityTest {
     void preEncoderCancelsRemainingFuturesAndReleasesBudgetOnInterrupt() throws Exception {
         final InMemoryClassLoader loader = newPreEncoderStubLoader();
         final CountDownLatch firstTaskStarted = new CountDownLatch(1);
+        final CountDownLatch allTasksSubmitted = new CountDownLatch(PRE_ENCODE_CANDIDATE_COUNT);
         final CountDownLatch releaseFallback = new CountDownLatch(1);
         final AtomicBoolean runningTaskInterrupted = new AtomicBoolean();
         final AtomicInteger queuedFallbackCalls = new AtomicInteger();
@@ -973,7 +976,7 @@ final class SaveOptimizationParityTest {
             }
             return null;
         }));
-        for (int i = 1; i < 4; i++) {
+        for (int i = 1; i < PRE_ENCODE_CANDIDATE_COUNT; i++) {
             resources.add(newSyntheticImageResource(loader, unsupported, () -> {
                 queuedFallbackCalls.incrementAndGet();
                 return new byte[] {1, 2, 3};
@@ -1019,6 +1022,7 @@ final class SaveOptimizationParityTest {
             public <T> Future<T> submit(final Callable<T> task) {
                 final Future<T> future = rawPool.submit(task);
                 trackedFutures.add(future);
+                allTasksSubmitted.countDown();
                 return future;
             }
         };
@@ -1039,12 +1043,18 @@ final class SaveOptimizationParityTest {
         try {
             caller.start();
             assertTrue(firstTaskStarted.await(10, TimeUnit.SECONDS), "First worker task should start");
+            assertTrue(
+                    allTasksSubmitted.await(10, TimeUnit.SECONDS),
+                    "All candidate tasks should be submitted before interruption");
             caller.interrupt();
             caller.join(10_000L);
             assertFalse(caller.isAlive(), "Caller thread should exit promptly after interrupt");
             assertNull(callerFailure.get(), "Interrupted pre-encode must not throw");
             assertTrue(callerInterruptRestored.get(), "Caller interrupt flag must be restored");
-            assertEquals(4, trackedFutures.size(), "All 4 candidate tasks should have been submitted");
+            assertEquals(
+                    PRE_ENCODE_CANDIDATE_COUNT,
+                    trackedFutures.size(),
+                    "All 4 candidate tasks should have been submitted");
             for (final Future<?> future : trackedFutures) {
                 assertTrue(future.isDone(), "Every submitted future must be done or cancelled");
                 assertTrue(future.isCancelled(), "Incomplete futures must be cancelled on interrupt");

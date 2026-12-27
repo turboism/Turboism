@@ -76,7 +76,9 @@ public final class TurboismMcpBridge {
     private static final int ACCESS_FILE_INDEX = 1;
     private static final int NAME_MODE_INDEX = ACCESS_FILE_INDEX + 1;
     private static final String PORTABLE_NAMES = "--portable-tool-names";
-    static final String PORTABLE_HEADER = "X-Turboism-Portable-Names";
+    /** Cross-package constant or field for portable header. */
+    public static final String PORTABLE_HEADER = "X-Turboism-Portable-Names";
+
     private final boolean portableNames;
     private static final String READ_ONLY_HEADER = "X-Turboism-Read-Only";
     private static final String WRITE_MODE = "write";
@@ -88,6 +90,11 @@ public final class TurboismMcpBridge {
             "Turboism MCP authentication failed (HTTP 401). Reconnect the stdio bridge;"
                     + " this is a credential failure, not a read-only tool limitation.";
     private static final String UNREACHABLE_MESSAGE = "Turboism MCP server is unreachable";
+    private static final String TRANSPORT_INTERRUPTED_MESSAGE =
+            "MCP transport interrupted before response was received; request outcome is unknown.";
+    private static final String TRANSPORT_INTERRUPTED_RECOVERY =
+            "Resend the exact original JSON-RPC request with the same id in this MCP session to safely recover "
+                    + "the cached outcome without re-executing a committed write.";
 
     private final Path stateDir;
     private final HttpClient client;
@@ -256,7 +263,7 @@ public final class TurboismMcpBridge {
                 // The wire error is fixed text; the exception detail (paths, class
                 // names, endpoint internals) stays on stderr of the bridge process.
                 System.err.println("turboism-mcp-bridge: relay failure: " + failure);
-                return id == null ? null : error(id, RELAY_FAILURE_CODE, "bridge relay failure");
+                return id == null ? null : transportInterruptedError(id, sessionId);
             } catch (IllegalArgumentException failure) {
                 System.err.println("turboism-mcp-bridge: relay failure: " + failure);
                 return id == null ? null : error(id, RELAY_FAILURE_CODE, "bridge relay failure");
@@ -265,8 +272,13 @@ public final class TurboismMcpBridge {
         return id == null ? null : error(id, RELAY_FAILURE_CODE, UNREACHABLE_MESSAGE);
     }
 
-    /** Each ACP request uses the current plugin preference, even during a long turn. */
-    static boolean permitsWrites(final Path accessFile) {
+    /**
+     * Each ACP request uses the current plugin preference, even during a long turn.
+     *
+     * @param accessFile the access file
+     * @return the result
+     */
+    public static boolean permitsWrites(final Path accessFile) {
         if (accessFile == null) return true;
         try {
             return WRITE_MODE.equals(Files.readString(accessFile));
@@ -807,10 +819,29 @@ public final class TurboismMcpBridge {
         return error(id, RELAY_FAILURE_CODE, message);
     }
 
+    static String transportInterruptedError(final String id, final String currentSession) {
+        final StringBuilder data = new StringBuilder(256);
+        data.append("{\"code\":\"OUTCOME_UNKNOWN\",\"retryWithSameId\":true");
+        if (currentSession != null && !currentSession.isBlank()) {
+            data.append(",\"sessionId\":\"").append(escape(currentSession)).append('"');
+        }
+        data.append(",\"recovery\":\"")
+                .append(escape(TRANSPORT_INTERRUPTED_RECOVERY))
+                .append("\"}");
+        return errorWithData(id, RELAY_FAILURE_CODE, TRANSPORT_INTERRUPTED_MESSAGE, data.toString());
+    }
+
     private static String error(final String id, final int code, final String message) {
         return "{\"jsonrpc\":\"2.0\",\"id\":" + id
                 + ",\"error\":{\"code\":" + code + ",\"message\":\""
                 + escape(message) + "\"}}";
+    }
+
+    private static String errorWithData(
+            final String id, final int code, final String message, final String rawJsonData) {
+        return "{\"jsonrpc\":\"2.0\",\"id\":" + id
+                + ",\"error\":{\"code\":" + code + ",\"message\":\""
+                + escape(message) + "\",\"data\":" + rawJsonData + "}}";
     }
 
     private static String escape(final String value) {

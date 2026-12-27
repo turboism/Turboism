@@ -109,6 +109,17 @@ public interface CubismFacade {
     }
 
     /**
+     * Returns the optional native {@code .cmp3} reusable model part package inspection, export,
+     * and import service.
+     *
+     * @return the part package service
+     */
+    @dev.turboism.sdk.CubismEditor(from = "5.0.00")
+    default dev.turboism.sdk.cubism.model.PartPackageService partPackages() {
+        return dev.turboism.sdk.cubism.model.PartPackageService.unavailable();
+    }
+
+    /**
      * Returns the optional native Original Workflow preview canvas control service.
      *
      * @return the Original Workflow preview service
@@ -428,6 +439,17 @@ public interface CubismFacade {
      */
     default dev.turboism.sdk.cubism.textureatlas.TextureAtlasLayoutAlgorithmRegistry textureAtlasAlgorithms() {
         return dev.turboism.sdk.cubism.textureatlas.TextureAtlasLayoutAlgorithmRegistry.unavailable();
+    }
+
+    /**
+     * Returns headless shape copy/paste, multi-object mapped paste, and constraint paste access
+     * for the active modeling document.
+     *
+     * @return the shape copy/paste service
+     */
+    @dev.turboism.sdk.CubismEditor(from = "5.0.00")
+    default dev.turboism.sdk.cubism.shapecopypaste.ShapeCopyPasteService shapeCopyPaste() {
+        return dev.turboism.sdk.cubism.shapecopypaste.ShapeCopyPasteService.unavailable();
     }
 
     /**

@@ -12,7 +12,24 @@
       "scratchSlots": {
         "budget": 0,
         "safetyMargin": 0
-      }
+      },
+      "referencedCallees": [ {
+        "owner": "com/live2d/graphics3d/mesh/a",
+        "method": "containsInMesh",
+        "descriptor": "(Lcom/live2d/graphics3d/type/GVector2;[I)Z"
+      }, {
+        "owner": "com/live2d/graphics3d/mesh/a",
+        "method": "getPositions",
+        "descriptor": "()[F"
+      }, {
+        "owner": "com/live2d/graphics3d/type/GVector2",
+        "method": "getX",
+        "descriptor": "()F"
+      }, {
+        "owner": "com/live2d/graphics3d/type/GVector2",
+        "method": "getY",
+        "descriptor": "()F"
+      } ]
     }
   },
   "metadata": {

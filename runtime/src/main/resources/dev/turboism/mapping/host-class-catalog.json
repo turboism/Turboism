@@ -74,6 +74,18 @@
         "5.0.00..5.3.03": null
       }
     },
+    "cubism.doc.webSocket.server": {
+      "default": "com/live2d/cubism/doc/webSocket/l",
+      "overrides": {
+        "5.0.00..5.0.06": null
+      }
+    },
+    "cubism.partPackageConstants": {
+      "default": "com/live2d/cubism/h",
+      "overrides": {
+        "5.0.00..5.0.06": "com/live2d/cubism/g"
+      }
+    },
     "cubism.view.context.J": {
       "default": "com/live2d/cubism/view/context/J"
     },
@@ -269,7 +281,10 @@
       }
     },
     "ui.window.y": {
-      "default": "com/live2d/ui/window/y"
+      "default": "com/live2d/ui/window/y",
+      "overrides": {
+        "5.0.00..5.0.02": "com/live2d/ui/window/z"
+      }
     },
     "util.a.a": {
       "default": "com/live2d/util/a/a"

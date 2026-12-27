@@ -24,5 +24,6 @@ status.noCopies
 status.noModel
 status.noSelection
 status.pasteFailed
+status.selectionChanged
 status.unsupported
 transaction.label

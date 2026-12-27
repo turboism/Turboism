@@ -349,12 +349,12 @@ public final class ClipMaskDeduplicationBridge implements AutoCloseable {
                 active.set(false);
                 throw new IllegalStateException("clip mask deduplication slots occupied");
             }
-            properties.put(DEDUPE_PROPERTY, passEntry);
-            properties.put(RECORD_PROPERTY, passExit);
-            properties.put(RELEASE_PROPERTY, releaseConsult);
-            properties.put(FRAME_ENTER_PROPERTY, frameEnter);
-            properties.put(FRAME_PROPERTY, frameBoundary);
-            properties.put(STATS_PROPERTY, statistics);
+            HostSlotRegistry.put(properties, DEDUPE_PROPERTY, passEntry);
+            HostSlotRegistry.put(properties, RECORD_PROPERTY, passExit);
+            HostSlotRegistry.put(properties, RELEASE_PROPERTY, releaseConsult);
+            HostSlotRegistry.put(properties, FRAME_ENTER_PROPERTY, frameEnter);
+            HostSlotRegistry.put(properties, FRAME_PROPERTY, frameBoundary);
+            HostSlotRegistry.put(properties, STATS_PROPERTY, statistics);
             installedProperties = properties;
         }
         current = this;

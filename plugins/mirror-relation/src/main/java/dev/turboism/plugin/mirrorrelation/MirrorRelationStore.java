@@ -9,10 +9,10 @@ import dev.turboism.sdk.cubism.mirror.MirrorParameterRule;
 import dev.turboism.sdk.cubism.mirror.MirrorRelationDefinition;
 import dev.turboism.sdk.cubism.mirror.MirrorSyncChannels;
 import dev.turboism.sdk.cubism.model.PartId;
+import dev.turboism.sdk.json.Json;
 import dev.turboism.sdk.storage.StoragePath;
 import dev.turboism.sdk.storage.StorageRoot;
 import java.util.ArrayList;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -68,10 +68,7 @@ final class MirrorRelationStore {
             return Optional.empty();
         }
         try {
-            final Object parsed = new JsonParser(json).parseValue();
-            if (!(parsed instanceof Map<?, ?> root)) {
-                return Optional.empty();
-            }
+            final Map<String, ?> root = Json.parseObject(json);
             final Map<?, ?> axisMap = mapOf(root.get("lastAxis"));
             final String modeStr = stringOf(axisMap, "mode");
             if (modeStr.isBlank()) {
@@ -108,10 +105,7 @@ final class MirrorRelationStore {
         if (json == null || json.isBlank()) {
             return List.of();
         }
-        final Object parsed = new JsonParser(json).parseValue();
-        if (!(parsed instanceof Map<?, ?> root)) {
-            return List.of();
-        }
+        final Map<String, ?> root = Json.parseObject(json);
         final Object rawList = root.get("relations");
         if (!(rawList instanceof List<?> items)) {
             return List.of();
@@ -346,167 +340,5 @@ final class MirrorRelationStore {
     private static boolean boolOf(final Map<?, ?> map, final String key, final boolean fallback) {
         final Object v = map.get(key);
         return v instanceof Boolean b ? b : fallback;
-    }
-
-    /** Minimal strict RFC-8259 JSON parser avoiding external runtime dependencies in SDK plugins. */
-    private static final class JsonParser {
-        private final String input;
-        private int pos;
-
-        JsonParser(final String input) {
-            this.input = input;
-        }
-
-        Object parseValue() {
-            skipWhitespace();
-            if (pos >= input.length()) {
-                return null;
-            }
-            final char c = input.charAt(pos);
-            return switch (c) {
-                case '{' -> parseObject();
-                case '[' -> parseArray();
-                case '"' -> parseString();
-                case 't', 'f' -> parseBoolean();
-                case 'n' -> parseNull();
-                default -> parseNumber();
-            };
-        }
-
-        private Map<String, Object> parseObject() {
-            pos++;
-            final Map<String, Object> map = new LinkedHashMap<>();
-            skipWhitespace();
-            if (peek('}')) {
-                pos++;
-                return map;
-            }
-            while (pos < input.length()) {
-                skipWhitespace();
-                final String key = parseString();
-                skipWhitespace();
-                expect(':');
-                final Object val = parseValue();
-                map.put(key, val);
-                skipWhitespace();
-                if (peek(',')) {
-                    pos++;
-                } else if (peek('}')) {
-                    pos++;
-                    break;
-                } else {
-                    throw new IllegalArgumentException("Expected ',' or '}' in JSON object.");
-                }
-            }
-            return map;
-        }
-
-        private List<Object> parseArray() {
-            pos++;
-            final List<Object> list = new ArrayList<>();
-            skipWhitespace();
-            if (peek(']')) {
-                pos++;
-                return list;
-            }
-            while (pos < input.length()) {
-                list.add(parseValue());
-                skipWhitespace();
-                if (peek(',')) {
-                    pos++;
-                } else if (peek(']')) {
-                    pos++;
-                    break;
-                } else {
-                    throw new IllegalArgumentException("Expected ',' or ']' in JSON array.");
-                }
-            }
-            return list;
-        }
-
-        private String parseString() {
-            expect('"');
-            final StringBuilder sb = new StringBuilder();
-            while (pos < input.length()) {
-                final char c = input.charAt(pos++);
-                if (c == '"') {
-                    return sb.toString();
-                }
-                if (c == '\\' && pos < input.length()) {
-                    final char esc = input.charAt(pos++);
-                    switch (esc) {
-                        case '"', '\\', '/' -> sb.append(esc);
-                        case 'b' -> sb.append('\b');
-                        case 'f' -> sb.append('\f');
-                        case 'n' -> sb.append('\n');
-                        case 'r' -> sb.append('\r');
-                        case 't' -> sb.append('\t');
-                        case 'u' -> {
-                            final String hex = input.substring(pos, pos + 4);
-                            sb.append((char) Integer.parseInt(hex, 16));
-                            pos += 4;
-                        }
-                        default -> sb.append(esc);
-                    }
-                } else {
-                    sb.append(c);
-                }
-            }
-            throw new IllegalArgumentException("Unterminated JSON string.");
-        }
-
-        private Boolean parseBoolean() {
-            if (input.startsWith("true", pos)) {
-                pos += 4;
-                return Boolean.TRUE;
-            }
-            if (input.startsWith("false", pos)) {
-                pos += 5;
-                return Boolean.FALSE;
-            }
-            throw new IllegalArgumentException("Invalid JSON boolean.");
-        }
-
-        private Object parseNull() {
-            if (input.startsWith("null", pos)) {
-                pos += 4;
-                return null;
-            }
-            throw new IllegalArgumentException("Invalid JSON null.");
-        }
-
-        private Number parseNumber() {
-            final int start = pos;
-            while (pos < input.length()) {
-                final char c = input.charAt(pos);
-                if ((c >= '0' && c <= '9') || c == '-' || c == '+' || c == '.' || c == 'e' || c == 'E') {
-                    pos++;
-                } else {
-                    break;
-                }
-            }
-            final String token = input.substring(start, pos);
-            if (token.indexOf('.') >= 0 || token.indexOf('e') >= 0 || token.indexOf('E') >= 0) {
-                return Double.parseDouble(token);
-            }
-            return Long.parseLong(token);
-        }
-
-        private void skipWhitespace() {
-            while (pos < input.length() && Character.isWhitespace(input.charAt(pos))) {
-                pos++;
-            }
-        }
-
-        private boolean peek(final char expected) {
-            return pos < input.length() && input.charAt(pos) == expected;
-        }
-
-        private void expect(final char expected) {
-            if (pos >= input.length() || input.charAt(pos) != expected) {
-                throw new IllegalArgumentException("Expected '" + expected + "' in JSON.");
-            }
-            pos++;
-        }
     }
 }

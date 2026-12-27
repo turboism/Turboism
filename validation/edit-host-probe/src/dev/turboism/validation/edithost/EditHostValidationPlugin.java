@@ -86,6 +86,8 @@ public final class EditHostValidationPlugin implements TurboismPlugin {
     private static final long EDT_TIMEOUT_MILLIS = 30_000L;
     private static final long STATE_AWAIT_MILLIS = 20_000L;
     private static final long SILENT_REVEAL_AWAIT_MILLIS = 20_000L;
+    private static final String STATUS_DIALOG_NAME = "turboism.edit-session.status";
+    private static final String STATUS_CANCEL_BUTTON_NAME = "turboism.edit-session.cancel";
     private static final String STATUS_DIALOG_TITLE = "Cubism Edit Session";
     private static final String INVISIBLE_MODAL_TITLE = "Invisible Modal Dialog";
     private static final String PROBE_NAME_SUFFIX = " (edit-probe)";
@@ -424,7 +426,7 @@ public final class EditHostValidationPlugin implements TurboismPlugin {
                 if (dialog == null) {
                     return false;
                 }
-                final JButton cancel = findButton(dialog.getContentPane(), "Cancel");
+                final JButton cancel = findCancelButton(dialog.getContentPane());
                 if (cancel == null) {
                     return false;
                 }
@@ -1430,11 +1432,34 @@ public final class EditHostValidationPlugin implements TurboismPlugin {
     }
 
     private JDialog statusDialog() {
-        return dialogTitled(STATUS_DIALOG_TITLE);
+        final JDialog byName = dialogNamed(STATUS_DIALOG_NAME);
+        if (byName != null && byName.isShowing()) {
+            return byName;
+        }
+        final JDialog byTitle = dialogTitled(STATUS_DIALOG_TITLE);
+        if (byTitle != null && byTitle.isShowing()) {
+            return byTitle;
+        }
+        return byName != null ? byName : byTitle;
     }
 
     private JDialog invisibleModalDialog() {
         return dialogTitled(INVISIBLE_MODAL_TITLE);
+    }
+
+    private JDialog dialogNamed(final String name) {
+        JDialog stale = null;
+        for (final Window window : Window.getWindows()) {
+            if (window instanceof JDialog dialog && name.equals(dialog.getName())) {
+                if (dialog.isShowing()) {
+                    return dialog;
+                }
+                if (stale == null) {
+                    stale = dialog;
+                }
+            }
+        }
+        return stale;
     }
 
     /**
@@ -1457,6 +1482,26 @@ public final class EditHostValidationPlugin implements TurboismPlugin {
             }
         }
         return stale;
+    }
+
+    private JButton findCancelButton(final Container root) {
+        final JButton byName = findButtonByName(root, STATUS_CANCEL_BUTTON_NAME);
+        return byName != null ? byName : findButton(root, "Cancel");
+    }
+
+    private JButton findButtonByName(final Container root, final String name) {
+        for (final Component component : root.getComponents()) {
+            if (component instanceof JButton button && name.equals(button.getName())) {
+                return button;
+            }
+            if (component instanceof Container container) {
+                final JButton found = findButtonByName(container, name);
+                if (found != null) {
+                    return found;
+                }
+            }
+        }
+        return null;
     }
 
     private JButton findButton(final Container root, final String text) {

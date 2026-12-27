@@ -93,6 +93,11 @@ public final class PermissionIds {
     public static final String TURBOISM_CUBISM_CLIPBOARD_INTERCEPT = "turboism.cubism.clipboard.intercept";
     /** Constant for turboism cubism texture-atlas intercept. */
     public static final String TURBOISM_CUBISM_TEXTURE_ATLAS_INTERCEPT = "turboism.cubism.texture-atlas.intercept";
+    /** Constant for turboism cubism edit-session intercept. */
+    public static final String TURBOISM_CUBISM_EDIT_SESSION_INTERCEPT = "turboism.cubism.edit-session.intercept";
+    /** Constant for turboism cubism temporary-deform intercept. */
+    public static final String TURBOISM_CUBISM_TEMPORARY_DEFORM_INTERCEPT =
+            "turboism.cubism.temporary-deform.intercept";
     /** Constant for turboism cubism backup observe. */
     public static final String TURBOISM_CUBISM_BACKUP_OBSERVE = "turboism.cubism.backup.observe";
     /** Constant for turboism cubism backup intercept. */
@@ -135,6 +140,9 @@ public final class PermissionIds {
     public static final String TURBOISM_HOST_UNSAFE = "turboism.host.unsafe";
     /** Constant for turboism network. */
     public static final String TURBOISM_NETWORK = "turboism.network.fetch";
+    /** Constant for turboism cubism external-app-link intercept. */
+    public static final String TURBOISM_CUBISM_EXTERNAL_APP_LINK_INTERCEPT =
+            "turboism.cubism.external-app-link.intercept";
     /** Constant for turboism process. */
     public static final String TURBOISM_PROCESS = "turboism.process.run";
     /** Constant for turboism MCP connection read. */

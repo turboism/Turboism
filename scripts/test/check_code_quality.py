@@ -45,6 +45,11 @@ import sys
 import tempfile
 from pathlib import Path
 
+_SCRIPTS_DIR = str(Path(__file__).resolve().parents[1])
+if _SCRIPTS_DIR not in sys.path:
+    sys.path.insert(0, _SCRIPTS_DIR)
+from turboism_dev.plugin_sources import iter_plugin_main_java_files
+
 
 PRODUCTION_ROOTS = (
     "sdk/src/main/java",
@@ -79,9 +84,11 @@ SOURCE_SCAN_ROOTS = PRODUCTION_ROOTS + (
 RETIRED_ASSET_TOKENS = ("m14", "m15")
 ASSET_ROOT = "compatibility/cubism"
 
-# Synchronous EDT dispatch is centralized in EdtDispatch so interrupt/timeout abandonment is
-# provable. The unqualified token is banned in runtime production sources (comments included)
-# outside the dispatcher itself; invokeLater posts do not block and stay legal.
+# Synchronous EDT dispatch is centralized in EdtDispatch (and exposed to plugins via
+# UiScheduler.callOnUiThread / runUiTeardown) so interrupt/timeout abandonment is provable.
+# The unqualified token is banned in runtime and plugin production sources (after stripping
+# comments and string/char literals) outside the dispatcher itself; invokeLater posts do not
+# block and stay legal.
 EDT_DISPATCH_SCAN_ROOT = "runtime/src/main/java"
 EDT_DISPATCH_EXEMPT = "runtime/src/main/java/dev/turboism/ui/host/EdtDispatch.java"
 EDT_DISPATCH_TOKEN = re.compile(r"\binvokeAndWait\b")
@@ -106,7 +113,7 @@ JAVA_TYPE_DECLARATION = re.compile(
 
 
 def _strip_java_comments_and_strings(source: str) -> str:
-    """Blank out // and /* */ comments plus string/char literals, preserving newlines."""
+    """Blank out // and /* */ comments plus string/text-block/char literals, preserving newlines."""
     output = []
     state = "code"
     escaped = False
@@ -123,13 +130,20 @@ def _strip_java_comments_and_strings(source: str) -> str:
                 output.append(" ")
                 state = "block"
                 index += 2
+            elif source.startswith('"""', index):
+                output.append(" ")
+                state = "text_block"
+                escaped = False
+                index += 3
             elif character == '"':
                 output.append(" ")
                 state = "string"
+                escaped = False
                 index += 1
             elif character == "'":
                 output.append(" ")
                 state = "char"
+                escaped = False
                 index += 1
             else:
                 output.append(character)
@@ -148,12 +162,31 @@ def _strip_java_comments_and_strings(source: str) -> str:
                 if character == "\n":
                     output.append("\n")
                 index += 1
+        elif state == "text_block":
+            if character == "\\" and not escaped:
+                escaped = True
+                index += 1
+            elif escaped:
+                if character == "\n":
+                    output.append("\n")
+                escaped = False
+                index += 1
+            elif source.startswith('"""', index):
+                output.append(" ")
+                state = "code"
+                index += 3
+            else:
+                if character == "\n":
+                    output.append("\n")
+                index += 1
         else:
             closing = '"' if state == "string" else "'"
             if character == "\\" and not escaped:
                 escaped = True
                 index += 1
             elif escaped:
+                if character == "\n":
+                    output.append("\n")
                 escaped = False
                 index += 1
             elif character == closing:
@@ -181,6 +214,7 @@ ALL_RULES = (
     "controlchars",
     "startup-dialogs",
     "no-timers",
+    "shared-utils",
     "host-mapping-externalization",
     "adapter-reflection-guardrail",
     "python-runtime-docstrings",
@@ -332,6 +366,18 @@ HOST_VERSION_BRANCH_PATTERN = re.compile(
 # Any narrow unavoidable exception (animations, single-shot UI debounce, or OS/host boundaries)
 # must be explicitly documented in TIMER_GUARDRAIL_ALLOWLIST_PATH; stale entries fail closed.
 TIMER_GUARDRAIL_ALLOWLIST_PATH = "scripts/test/timer-guardrail-allowlist.json"
+SHARED_UTILS_GUARDRAIL_ALLOWLIST_PATH = "scripts/test/shared-utils-guardrail-allowlist.json"
+FORBIDDEN_ATOMIC_MOVE_PATTERN = re.compile(r"\bStandardCopyOption\.ATOMIC_MOVE\b")
+FORBIDDEN_SHA256_PATTERN = re.compile(r"\bMessageDigest\.getInstance\s*\(")
+FORBIDDEN_JSON_PARSER_TYPE_PATTERN = re.compile(
+    r"\b(?:class|record)\s+(?:Json(?:Parser|Reader|Lexer|Scanner|Tokenizer))\b"
+)
+FORBIDDEN_JSON_PARSER_METHOD_PATTERNS = (
+    re.compile(r"\b(?:parseObject|readObject)\s*\("),
+    re.compile(r"\b(?:parseArray|readArray)\s*\("),
+    re.compile(r"\b(?:parseValue|readValue)\s*\("),
+    re.compile(r"\b(?:parseString|readString)\s*\("),
+)
 FORBIDDEN_TIMER_PATTERN = re.compile(
     r"\bjavax\.swing\.Timer\b"
     r"|\bjava\.util\.Timer\b"
@@ -421,14 +467,14 @@ RUNTIME_JAVADOC_SUBDOMAINS = (*RUNTIME_JAVADOC_NAMED_SUBDOMAINS, "other")
 
 JAVADOC_RUNTIME_CONSTRUCTOR_BACKLOG_BY_SUBDOMAIN: dict[str, int] = {
     "adapter": 247,
-    "ui": 126,
+    "ui": 125,
     "core": 37,
     "exportsettings": 20,
     "pluginmanagement": 23,
     "update": 29,
     "config": 27,
     "mapping": 32,
-    "kernel": 11,
+    "kernel": 9,
     "runtime": 0,
     "script": 0,
     "other": 77,
@@ -450,16 +496,16 @@ JAVADOC_RUNTIME_MEMBER_BACKLOG_BY_SUBDOMAIN: dict[str, int] = {
 JAVADOC_RUNTIME_TAG_BACKLOG_BY_SUBDOMAIN: dict[str, int] = {
     "adapter": 2680,
     "ui": 450,
-    "core": 284,
+    "core": 279,
     "exportsettings": 473,
     "pluginmanagement": 228,
     "update": 182,
-    "config": 96,
+    "config": 95,
     "mapping": 75,
     "kernel": 87,
     "runtime": 0,
     "script": 0,
-    "other": 93,
+    "other": 89,
 }
 
 JAVADOC_PLUGIN_BACKLOG_PATH = Path(__file__).resolve().parent / "javadoc-plugin-backlog.json"
@@ -506,7 +552,7 @@ JAVADOC_MEMBER_BACKLOG_BY_MODULE: dict[str, int] = {
     "bootstrap": 0,
     "runtime": sum(JAVADOC_RUNTIME_MEMBER_BACKLOG_BY_SUBDOMAIN.values()),
     "plugins": sum(JAVADOC_PLUGIN_MEMBER_BACKLOG_BY_PLUGIN.values()),
-    "scripts": 541,
+    "scripts": 540,
 }
 JAVADOC_TAG_BACKLOG_BY_MODULE: dict[str, int] = {
     "sdk": 0,
@@ -822,15 +868,23 @@ def check_assets(root: Path) -> list[str]:
 
 def check_edt_dispatch(root: Path) -> list[str]:
     failures = []
-    for source in java_sources(root, EDT_DISPATCH_SCAN_ROOT):
+    sources = sorted(
+        {
+            *java_sources(root, EDT_DISPATCH_SCAN_ROOT),
+            *iter_plugin_main_java_files(root),
+        },
+        key=lambda path: path.relative_to(root).as_posix(),
+    )
+    for source in sources:
         relative = source.relative_to(root).as_posix()
         if relative == EDT_DISPATCH_EXEMPT:
             continue
-        for lineno, line in enumerate(source.read_text(encoding="utf-8").splitlines(), 1):
+        stripped = _strip_java_comments_and_strings(source.read_text(encoding="utf-8"))
+        for lineno, line in enumerate(stripped.splitlines(), 1):
             if EDT_DISPATCH_TOKEN.search(line):
                 failures.append(
-                    "direct invokeAndWait dispatch is forbidden; route through EdtDispatch: "
-                    f"{relative}:{lineno}"
+                    "direct invokeAndWait dispatch is forbidden; route through EdtDispatch "
+                    f"(or UiScheduler for plugins): {relative}:{lineno}"
                 )
     return failures
 
@@ -961,6 +1015,146 @@ def check_no_timers(root: Path) -> list[str]:
         failures.append(
             f"stale timer-guardrail allowlist entry (remove from "
             f"{TIMER_GUARDRAIL_ALLOWLIST_PATH}): {rel_path}"
+        )
+    return sorted(failures)
+
+
+def _load_shared_utils_allowlist(root: Path) -> dict[str, dict[str, object]]:
+    allowlist_file = root / SHARED_UTILS_GUARDRAIL_ALLOWLIST_PATH
+    if not allowlist_file.exists():
+        return {}
+    try:
+        payload = json.loads(allowlist_file.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError) as error:
+        raise QualityToolError(
+            f"failed to parse {SHARED_UTILS_GUARDRAIL_ALLOWLIST_PATH}: {error}"
+        ) from error
+    if not isinstance(payload, dict) or not isinstance(payload.get("entries"), dict):
+        raise QualityToolError(
+            f"{SHARED_UTILS_GUARDRAIL_ALLOWLIST_PATH} must contain an 'entries' object"
+        )
+    entries: dict[str, dict[str, object]] = {}
+    for rel_path, meta in payload["entries"].items():
+        max_matches = meta.get("max_matches") if isinstance(meta, dict) else None
+        if (
+            not isinstance(rel_path, str)
+            or not rel_path
+            or not isinstance(meta, dict)
+            or not isinstance(meta.get("category"), str)
+            or not meta["category"].strip()
+            or not isinstance(meta.get("rationale"), str)
+            or not meta["rationale"].strip()
+            or isinstance(max_matches, bool)
+            or not isinstance(max_matches, int)
+            or max_matches < 1
+        ):
+            raise QualityToolError(
+                f"invalid allowlist entry in {SHARED_UTILS_GUARDRAIL_ALLOWLIST_PATH}: {rel_path!r}"
+            )
+        entries[rel_path] = meta
+    return entries
+
+
+def _shared_utils_findings_for_source(source: Path) -> list[tuple[int, str, str]]:
+    """Returns (line, kind, detail) tuples for raw atomic-move, SHA-256, or JSON parser code."""
+    text = source.read_text(encoding="utf-8")
+    stripped = _strip_java_comments_and_strings(text)
+    code_only = _strip_java_comments(text)
+    findings: list[tuple[int, str, str]] = []
+
+    for match in FORBIDDEN_ATOMIC_MOVE_PATTERN.finditer(stripped):
+        line = stripped.count("\n", 0, match.start()) + 1
+        findings.append(
+            (
+                line,
+                "atomic-move",
+                "raw StandardCopyOption.ATOMIC_MOVE (use DurableFile in :runtime or "
+                "PluginAtomicFiles in plugins)",
+            )
+        )
+
+    for match in FORBIDDEN_SHA256_PATTERN.finditer(code_only):
+        line = code_only.count("\n", 0, match.start()) + 1
+        findings.append(
+            (
+                line,
+                "sha256",
+                "raw MessageDigest.getInstance (use dev.turboism.core.io.Sha256 in :runtime "
+                "or PluginSha256 in plugins)",
+            )
+        )
+
+    type_matches = list(FORBIDDEN_JSON_PARSER_TYPE_PATTERN.finditer(stripped))
+    if type_matches:
+        for match in type_matches:
+            line = stripped.count("\n", 0, match.start()) + 1
+            findings.append(
+                (
+                    line,
+                    "json-parser",
+                    f"handwritten JSON parser type ({match.group().strip()}); "
+                    "use dev.turboism.sdk.json.Json or RuntimeJson.strict()",
+                )
+            )
+    else:
+        cluster_hits = [
+            match
+            for pattern in FORBIDDEN_JSON_PARSER_METHOD_PATTERNS
+            if (match := pattern.search(stripped)) is not None
+        ]
+        if len(cluster_hits) >= 3:
+            first = min(cluster_hits, key=lambda m: m.start())
+            line = stripped.count("\n", 0, first.start()) + 1
+            findings.append(
+                (
+                    line,
+                    "json-parser",
+                    "handwritten recursive-descent JSON parser; "
+                    "use dev.turboism.sdk.json.Json or RuntimeJson.strict()",
+                )
+            )
+
+    return findings
+
+
+def check_shared_utils(root: Path) -> list[str]:
+    allowlist = _load_shared_utils_allowlist(root)
+    candidates: list[Path] = []
+    for relative in PRODUCTION_ROOTS:
+        candidates.extend(java_sources(root, relative))
+    candidates.extend(java_sources(root, PLUGIN_ROOT))
+
+    matched_allowlisted: set[str] = set()
+    failures: list[str] = []
+    for source in sorted(set(candidates)):
+        relative_path = source.relative_to(root).as_posix()
+        findings = _shared_utils_findings_for_source(source)
+        if not findings:
+            continue
+        if relative_path in allowlist:
+            matched_allowlisted.add(relative_path)
+            max_matches = int(allowlist[relative_path]["max_matches"])
+            actual = len(findings)
+            if actual > max_matches:
+                details = ", ".join(f"L{line}:{kind}" for line, kind, _ in findings)
+                failures.append(
+                    f"shared-utils allowlist count exceeded for {relative_path}: "
+                    f"found {actual} match(es), max_matches={max_matches} ({details})"
+                )
+            elif actual < max_matches:
+                failures.append(
+                    f"stale shared-utils allowlist max_matches for {relative_path}: "
+                    f"found {actual} match(es), lower max_matches from {max_matches} "
+                    f"to {actual} in {SHARED_UTILS_GUARDRAIL_ALLOWLIST_PATH}"
+                )
+            continue
+        for line, _kind, message in findings:
+            failures.append(f"{message}: {relative_path}:{line}")
+
+    for rel_path in sorted(set(allowlist) - matched_allowlisted):
+        failures.append(
+            f"stale shared-utils allowlist entry (remove from "
+            f"{SHARED_UTILS_GUARDRAIL_ALLOWLIST_PATH}): {rel_path}"
         )
     return sorted(failures)
 
@@ -1693,6 +1887,7 @@ CHECKS = {
     "controlchars": check_controlchars,
     "startup-dialogs": check_startup_dialogs,
     "no-timers": check_no_timers,
+    "shared-utils": check_shared_utils,
     "host-mapping-externalization": check_host_mapping_externalization,
     "adapter-reflection-guardrail": check_adapter_reflection_guardrail,
     "python-runtime-docstrings": check_python_runtime_docstrings,

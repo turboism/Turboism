@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.mcp
-version: 0.68.40
+version: 0.68.41
 kind: feature
 status: preview
 delivery: store-candidate
@@ -20,9 +20,9 @@ Runs a token-gated MCP Streamable HTTP server on the local loopback interface, p
 
 | Detail | Value |
 |---|---|
-| Version | `0.68.40` |
+| Version | `0.68.41` |
 | Plugin ID | `dev.turboism.plugin.mcp` |
-| Public catalog | 207 tools · 24 resources · 2 templates · 11 prompts |
+| Public catalog | 215 tools · 24 resources · 2 templates · 11 prompts |
 | Requires Cubism | Yes |
 | Interface | `swing` |
 
@@ -259,6 +259,9 @@ url = "http://127.0.0.1:43123/mcp"
 | `turboism.documents.apply_modeling_template` | Apply a `.cmo3` modeling template through an authorized READ grant. |
 | `turboism.documents.replace_model` | Replace a model reference in an animation track through an authorized READ grant. |
 | `turboism.documents.replace_model_resource` | Replace a model resource through an authorized READ grant. |
+| `turboism.documents.inspect_part_package` | Inspect a `.cmp3` Cubism part package header and metadata through an authorized READ grant without mutating the active model. |
+| `turboism.documents.export_part_package` | Export selected model parts to a reusable `.cmp3` part package through an authorized WRITE grant. |
+| `turboism.documents.import_part_package` | Import a `.cmp3` Cubism part package into the active modeling document through an authorized READ grant. |
 | `turboism.documents.file_result` | Read a retained native file-command outcome without waiting for UI. |
 | `turboism.files.inspect` | Asynchronously observe byte count and SHA-256 through a one-use READ grant. |
 | `turboism.files.inspect_result` | Read the retained bounded file observation without waiting for I/O. |
@@ -377,6 +380,11 @@ url = "http://127.0.0.1:43123/mcp"
 | `turboism.render.inspect` | Renders a read-only diagnostic composite PNG of the active model with optional bounding boxes, pivots, and labels. |
 | `turboism.render.pick` | Hit-tests visible ArtMeshes and deformers at explicit canvas coordinates without mutating selection or state. |
 | `turboism.validation.check` | Runs direct warp Jacobian fold checks, ArtMesh topology/overlap checks, and keyform slope continuity checks across up to 64 active model objects without prior snapshot tokens. |
+| `turboism.shape.copy` | Copies current interpolated shapes for explicit model object IDs into a headless session snapshot without opening dialogs or mutating the system clipboard. |
+| `turboism.shape.blend_paste` | Applies a single-target or multi-target blend paste from a copied shape session within a single atomic native Undo transaction. |
+| `turboism.shape.mapped_paste` | Applies explicit source-to-target multi-object mapped shape paste (Cubism 5.2.00+; includes `CPart` and `CAlias` on 5.3.00+) within a single atomic native Undo transaction. |
+| `turboism.shape.constraint_paste` | Copies morph-target blend-weight constraints from one source object to target objects (Cubism 5.3.00+) within a single atomic native Undo transaction. |
+| `turboism.shape.paste_blend_settings` | Reads or updates host paste-blend settings (`overwriteKeyform`, `blendWeight`) with readback verification and rollback on failure across Cubism 5.0.00–5.3.05. |
 
 The complete batch is checked against its input schema before the first write. A malformed later entry rejects the request without applying earlier entries. Valid-shaped batches can still partially succeed when a runtime operation fails; completed results are preserved and `stopOnError` controls subsequent execution. A native atomic sub-operation does not make the whole MCP batch a transaction.
 
@@ -414,6 +422,13 @@ The server checks creation ranges before writes. Runtime failures can leave earl
 ##### Write outcomes and inversion migration
 
 Confirmed parameter writes retain `outcome`, `retryable: false`, and their identity even when subsequent reads fail. A detail read failure returns `APPLIED_WITH_READBACK_WARNING`. If the optional final parameter snapshot fails, `parameters` is `null` and `parameterSnapshotWarning` explains why; completed `results` remain intact. Do not retry a confirmed write just because its readback is unavailable.
+
+**Protocol-level write idempotency and response replay:** If an HTTP connection drops, the stdio bridge reports an interrupted transport (`OUTCOME_UNKNOWN` with `retryWithSameId: true`), or a client read times out while calling any non-read tool (`McpOperationEffect != READ`), do **not** generate a new JSON-RPC `id` and blindly re-submit the mutation. Instead, resend the **exact original JSON-RPC `tools/call` envelope** (the same `MCP-Session-Id`, `id`, tool `name`, and `arguments`) within the same MCP session:
+
+- **Completed write:** When the canonical request digest matches (normalizing object key order and equivalent JSON numeric representations such as `1` and `1.0`), the server replays the cached response envelope with a normalized JSON-RPC `id` (whether success or a structured business failure) without re-executing the host write or adding a duplicate Undo entry.
+- **In-flight write:** When the original call is still executing, the duplicate request is offloaded from the host-work lane and waits with a bounded timeout for the original call to finish, receiving the same outcome without aborting the primary write if the waiter times out or disconnects (returning JSON-RPC `-32000` with `REQUEST_IN_FLIGHT` and `retryWithSameId: true` if still running).
+- **Conflicting reuse:** Reusing a previous `id` in the same session with a different tool or different `arguments` is rejected before execution with JSON-RPC `-32602` (`IDEMPOTENCY_CONFLICT`); generate a new unique `id` for a distinct write.
+- **Scope and bounds:** Read-only tools (`McpOperationEffect.READ`) and pre-execution rejections (HTTP `401`/`403`/`429`/`503`, schema validation failures, or strictly pre-commit cancellations before host submission) are never cached. Cancellations after host submission (or without a pre-commit guarantee) return a cached non-retryable `OUTCOME_UNKNOWN` receipt so retries cannot re-execute an ambiguous write. Oversized write responses degrade to a compact non-replayable receipt (`REPLAY_PAYLOAD_TOO_LARGE`, `replayable: false`) to bound per-session memory. The replay cache is session-scoped (bounded by entry count, byte budget, and idle TTL), cleared immediately on `DELETE /mcp` or session idle expiry (failing any pending in-flight waiters with `SESSION_CLOSED`), and does not persist across Cubism process restarts.
 
 The ambiguous parameter-binding operation `invert` is rejected before dispatch. To explicitly reverse **every normal keyform binding** on selected targets, use:
 
@@ -574,7 +589,7 @@ Prompts accept no arguments. The two diagnostic prompts explicitly prohibit muta
 | Capability | User effect |
 |---|---|
 | `mcp.streamable-http` | Serves token-gated MCP Streamable HTTP on numeric loopback (bearer required for mutating operations). |
-| `mcp.tools` | Publishes 207 typed tool workflows. |
+| `mcp.tools` | Publishes 215 typed tool workflows. |
 | `mcp.resources` | Publishes static and templated JSON resources. |
 | `mcp.prompts` | Publishes user-controlled workflow prompts. |
 | `cubism.workspace.read` | Reads typed workspace status and dock-layout snapshots. |
@@ -655,6 +670,11 @@ No telemetry is sent by this plugin. Plugin lifecycle and failure records can ap
 | Resource returns permission denied | Check the plugin descriptor grant and the specific runtime permission named above. |
 
 ## Changelog
+
+### 0.68.41
+
+- Add modal-free `.cmp3` Cubism part package inspection, export, and import tools (`turboism.documents.inspect_part_package`, `turboism.documents.export_part_package`, `turboism.documents.import_part_package`) backed by `PartPackageService` and `UserFileAccessService` grants.
+- Subscribe to `ExternalAppLinkLifecycleEvent.After` alongside `ExternalAppLinkStateChangedEvent` to push MCP resource updates on external-application link lifecycle changes.
 
 ### 0.68.40
 

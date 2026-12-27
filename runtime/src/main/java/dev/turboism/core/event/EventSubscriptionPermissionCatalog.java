@@ -1,5 +1,6 @@
 package dev.turboism.core.event;
 
+import dev.turboism.core.reflect.ReflectCaches;
 import dev.turboism.permissions.PermissionChecker;
 import dev.turboism.sdk.action.ActionInvocationEvent;
 import dev.turboism.sdk.appearance.AppearanceChangedEvent;
@@ -15,9 +16,12 @@ import dev.turboism.sdk.cubism.event.DrawableGeometryEvent;
 import dev.turboism.sdk.cubism.event.DrawableLockEvent;
 import dev.turboism.sdk.cubism.event.DrawableOpacityEvent;
 import dev.turboism.sdk.cubism.event.DrawableVisibilityEvent;
+import dev.turboism.sdk.cubism.event.EditSessionLifecycleEvent;
 import dev.turboism.sdk.cubism.event.EditorClipboardLifecycleEvent;
 import dev.turboism.sdk.cubism.event.EditorExitEvent;
 import dev.turboism.sdk.cubism.event.EditorStartupEvent;
+import dev.turboism.sdk.cubism.event.ExternalAppLinkLifecycleEvent;
+import dev.turboism.sdk.cubism.event.ExternalAppLinkStateChangedEvent;
 import dev.turboism.sdk.cubism.event.HistoryLifecycleEvent;
 import dev.turboism.sdk.cubism.event.ModelUpdateEvent;
 import dev.turboism.sdk.cubism.event.ParameterValueEvent;
@@ -28,6 +32,7 @@ import dev.turboism.sdk.cubism.event.ProjectFileLifecycleEvent;
 import dev.turboism.sdk.cubism.event.RotationDeformerBaseAngleEvent;
 import dev.turboism.sdk.cubism.event.RotationDeformerFormEvent;
 import dev.turboism.sdk.cubism.event.SelectionChangedEvent;
+import dev.turboism.sdk.cubism.event.TemporaryDeformLifecycleEvent;
 import dev.turboism.sdk.cubism.event.TextureAtlasLifecycleEvent;
 import dev.turboism.sdk.cubism.event.WarpDeformerGridEvent;
 import dev.turboism.sdk.cubism.export.ExportLifecycleEvent;
@@ -62,17 +67,14 @@ public final class EventSubscriptionPermissionCatalog {
      * Caches per-event-class required permissions and prebuilt operation names using
      * {@link ClassValue} so hot-reloaded plugin event classes remain collectible.
      */
-    private static final ClassValue<CachedEventPermissions> CACHE = new ClassValue<>() {
-        @Override
-        protected CachedEventPermissions computeValue(final Class<?> type) {
-            // ClassValue is only queried with Class<? extends TurboismEvent> keys.
-            @SuppressWarnings("unchecked")
-            final Set<String> permissions = computeRequiredPermissions((Class<? extends EventBus.TurboismEvent>) type);
-            final String[] array = permissions.toArray(String[]::new);
-            return new CachedEventPermissions(
-                    permissions, array, SUBSCRIBE_OP_PREFIX + type.getName(), DELIVER_OP_PREFIX + type.getName());
-        }
-    };
+    private static final ReflectCaches.PerClassCache<CachedEventPermissions> CACHE = ReflectCaches.perClass(type -> {
+        // Cache is only queried with Class<? extends TurboismEvent> keys.
+        @SuppressWarnings("unchecked")
+        final Set<String> permissions = computeRequiredPermissions((Class<? extends EventBus.TurboismEvent>) type);
+        final String[] array = permissions.toArray(String[]::new);
+        return new CachedEventPermissions(
+                permissions, array, SUBSCRIBE_OP_PREFIX + type.getName(), DELIVER_OP_PREFIX + type.getName());
+    });
 
     private EventSubscriptionPermissionCatalog() {}
 
@@ -179,6 +181,15 @@ public final class EventSubscriptionPermissionCatalog {
         if (subscriptionType == TextureAtlasLifecycleEvent.BeforeVeto.class) {
             return Set.of(PermissionIds.TURBOISM_CUBISM_TEXTURE_ATLAS_INTERCEPT);
         }
+        if (subscriptionType == ExternalAppLinkLifecycleEvent.BeforeVeto.class) {
+            return Set.of(PermissionIds.TURBOISM_CUBISM_EXTERNAL_APP_LINK_INTERCEPT);
+        }
+        if (subscriptionType == EditSessionLifecycleEvent.BeforeVeto.class) {
+            return Set.of(PermissionIds.TURBOISM_CUBISM_EDIT_SESSION_INTERCEPT);
+        }
+        if (subscriptionType == TemporaryDeformLifecycleEvent.BeforeVeto.class) {
+            return Set.of(PermissionIds.TURBOISM_CUBISM_TEMPORARY_DEFORM_INTERCEPT);
+        }
         final Set<String> permissions = new LinkedHashSet<>();
         if (subscriptionType.isAssignableFrom(ParameterValueEvent.Before.class)
                 || subscriptionType.isAssignableFrom(PartOpacityEvent.Before.class)
@@ -206,6 +217,10 @@ public final class EventSubscriptionPermissionCatalog {
         if (covers(subscriptionType, ExportLifecycleEvent.class)) {
             permissions.add(PermissionIds.TURBOISM_CUBISM_EXPORT_OBSERVE);
         }
+        if (covers(subscriptionType, ExternalAppLinkStateChangedEvent.class)
+                || covers(subscriptionType, ExternalAppLinkLifecycleEvent.class)) {
+            permissions.add(PermissionIds.TURBOISM_NETWORK);
+        }
         if (covers(subscriptionType, PluginConfigChangedEvent.On.class)
                 || covers(subscriptionType, PluginConfigChangedEvent.After.class)) {
             permissions.add(PermissionIds.TURBOISM_CONFIG_PLUGIN_READ);
@@ -218,7 +233,9 @@ public final class EventSubscriptionPermissionCatalog {
         }
         if (covers(subscriptionType, HistoryLifecycleEvent.class)
                 || covers(subscriptionType, EditorClipboardLifecycleEvent.class)
-                || covers(subscriptionType, TextureAtlasLifecycleEvent.class)) {
+                || covers(subscriptionType, TextureAtlasLifecycleEvent.class)
+                || covers(subscriptionType, EditSessionLifecycleEvent.class)
+                || covers(subscriptionType, TemporaryDeformLifecycleEvent.class)) {
             permissions.add(PermissionIds.TURBOISM_CUBISM_MODEL_OBSERVE);
         }
         if (subscriptionType.isAssignableFrom(SelectionChangedEvent.class)) {
@@ -252,7 +269,7 @@ public final class EventSubscriptionPermissionCatalog {
         }
         if (subscriptionType.isAssignableFrom(HostTableEvent.class)
                 || subscriptionType.isAssignableFrom(HostPanelSurfaceEvent.class)) {
-            permissions.add(PermissionIds.TURBOISM_CUBISM_MODEL_WRITE);
+            permissions.add(PermissionIds.TURBOISM_CUBISM_MODEL_OBSERVE);
         }
         if (subscriptionType.isAssignableFrom(ParameterValueEvent.On.class)
                 || subscriptionType.isAssignableFrom(ParameterValueEvent.After.class)

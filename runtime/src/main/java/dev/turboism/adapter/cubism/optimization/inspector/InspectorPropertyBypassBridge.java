@@ -105,8 +105,8 @@ public final class InspectorPropertyBypassBridge implements AutoCloseable {
             try {
                 ExternalMutationVersion.acquire(properties);
                 mutationVersionAcquired = true;
-                properties.put(BYPASS_CALLBACK_PROPERTY, bypass);
-                properties.put(STATS_PROPERTY, statistics);
+                HostSlotRegistry.put(properties, BYPASS_CALLBACK_PROPERTY, bypass);
+                HostSlotRegistry.put(properties, STATS_PROPERTY, statistics);
                 installedProperties = properties;
                 active.set(true);
                 installed = true;
@@ -184,8 +184,8 @@ public final class InspectorPropertyBypassBridge implements AutoCloseable {
     }
 
     private void removeSlots(final Properties properties) {
-        properties.remove(BYPASS_CALLBACK_PROPERTY, bypass);
-        properties.remove(STATS_PROPERTY, statistics);
+        HostSlotRegistry.remove(properties, BYPASS_CALLBACK_PROPERTY, bypass);
+        HostSlotRegistry.remove(properties, STATS_PROPERTY, statistics);
     }
 
     /** Minimal host surface, kept separate so the state machine is unit-testable. */

@@ -640,10 +640,16 @@ final class ExternalPsdEditTestFixtures {
         final PluginLogger logger;
         final FixedCubismFacade cubism = new FixedCubismFacade();
         final RecordingTaskScheduler taskScheduler = new RecordingTaskScheduler();
+        dev.turboism.sdk.ui.UiScheduler uiSchedulerOverride;
 
         RecordingPluginContext(final PluginLogger logger) {
             super(FakePluginContext.builder().localization(passThroughLocalization()));
             this.logger = logger;
+        }
+
+        @Override
+        public dev.turboism.sdk.ui.UiScheduler uiScheduler() {
+            return uiSchedulerOverride != null ? uiSchedulerOverride : super.uiScheduler();
         }
 
         @Override

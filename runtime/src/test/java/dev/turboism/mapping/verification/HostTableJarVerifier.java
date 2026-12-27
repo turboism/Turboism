@@ -7,12 +7,14 @@ import java.io.InputStream;
 import java.lang.invoke.MethodType;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
+import java.util.Comparator;
 import java.util.Deque;
 import java.util.HashMap;
 import java.util.Iterator;
@@ -21,6 +23,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.TreeSet;
 import java.util.jar.JarEntry;
 import java.util.jar.JarFile;
 import java.util.regex.Matcher;
@@ -51,26 +54,99 @@ final class HostTableJarVerifier {
     private static final String SIDECAR_KIND_MEMBER = "member";
     private static final String SIDECAR_KIND_EXTERNAL_MEMBER = "external_member";
     private static final String SIDECAR_KIND_CLASS = "class";
+    private static final String SIDECAR_KIND_CLASS_SUFFIX = "class_suffix";
+    private static final String SIDECAR_KIND_DESCRIPTOR_FRAGMENT = "descriptor_fragment";
     private static final String SIDECAR_KIND_LITERAL = "literal";
     private static final String SIDECAR_KIND_NON_HOST_DESCRIPTOR = "non_host_descriptor";
     private static final String SIDECAR_KIND_PREFIX = "prefix";
     private static final String SIDECAR_KIND_SYNTHETIC = "synthetic";
+    private static final Pattern NON_OBFUSCATED_PACKAGE_SEGMENT = Pattern.compile("[A-Za-z_][A-Za-z0-9_]+");
     private static final String VALUE_REF_PREFIX = "@value:";
     private static final String HOST_SYMBOL_REF_PREFIX = "@hostSymbol:";
+    private static final List<String> SIBLING_DESCRIPTOR_SUFFIXES = List.of("Descriptor", "Desc");
+    private static final List<String> SIBLING_MEMBER_KEY_SUFFIXES = List.of("Method", "Field", "Name");
+    private static final int SHORT_OBFUSCATED_NAME_MAX_LENGTH = 2;
+    private static final Set<String> DEFAULT_FORBIDDEN_SUPER_NAMES =
+            Set.of("kotlin/jvm/internal/Lambda", "java/lang/Enum");
 
     private HostTableJarVerifier() {}
 
-    /** Declared field and method descriptors plus method access flags parsed from a class file via ASM. */
+    /** Structural class metadata parsed in a single ASM9 pass without reading method bodies. */
+    record ClassStructure(
+            int access, String superName, Set<String> interfaces, Set<String> constructors, ClassMembers members) {
+        ClassStructure {
+            interfaces = interfaces == null ? Set.of() : Collections.unmodifiableSet(new LinkedHashSet<>(interfaces));
+            constructors =
+                    constructors == null ? Set.of() : Collections.unmodifiableSet(new LinkedHashSet<>(constructors));
+        }
+    }
+
+    /** Required field or method member assertion inside a {@link ClassIdentityContract}. */
+    record RequiredMemberContract(String memberKind, String name, String descriptor) {}
+
+    /** Declarative semantic identity contract verifying that a resolved host class matches its expected role. */
+    record ClassIdentityContract(
+            String expectedSuperName,
+            Set<String> allowedSuperNames,
+            Set<String> forbiddenSuperNames,
+            Set<String> requiredInterfaces,
+            Set<String> requiredConstructors,
+            List<RequiredMemberContract> requiredMembers) {
+        ClassIdentityContract {
+            allowedSuperNames = allowedSuperNames == null
+                    ? Set.of()
+                    : Collections.unmodifiableSet(new LinkedHashSet<>(allowedSuperNames));
+            forbiddenSuperNames = forbiddenSuperNames == null
+                    ? Set.of()
+                    : Collections.unmodifiableSet(new LinkedHashSet<>(forbiddenSuperNames));
+            requiredInterfaces = requiredInterfaces == null
+                    ? Set.of()
+                    : Collections.unmodifiableSet(new LinkedHashSet<>(requiredInterfaces));
+            requiredConstructors = requiredConstructors == null
+                    ? Set.of()
+                    : Collections.unmodifiableSet(new LinkedHashSet<>(requiredConstructors));
+            requiredMembers = requiredMembers == null ? List.of() : List.copyOf(requiredMembers);
+        }
+
+        /**
+         * Effective forbidden superclasses: defaults to {@code kotlin/jvm/internal/Lambda} and
+         * {@code java/lang/Enum} unless explicitly allowed by {@code expectedSuperName} or
+         * {@code allowedSuperNames}.
+         */
+        Set<String> effectiveForbiddenSuperNames() {
+            final Set<String> effective = new LinkedHashSet<>(DEFAULT_FORBIDDEN_SUPER_NAMES);
+            effective.addAll(forbiddenSuperNames);
+            if (expectedSuperName != null) {
+                effective.remove(expectedSuperName);
+            }
+            effective.removeAll(allowedSuperNames);
+            return Collections.unmodifiableSet(effective);
+        }
+    }
+
+    /** Declared field and method descriptors plus method access flags and supertypes parsed from a class file via ASM. */
     record ClassMembers(
-            Map<String, Set<String>> fields, Map<String, Set<String>> methods, Map<MethodKey, Integer> methodAccess) {
+            Map<String, Set<String>> fields,
+            Map<String, Set<String>> methods,
+            Map<MethodKey, Integer> methodAccess,
+            String superName,
+            List<String> interfaces) {
 
         ClassMembers {
             methodAccess =
                     methodAccess == null ? Map.of() : Collections.unmodifiableMap(new LinkedHashMap<>(methodAccess));
+            interfaces = interfaces == null ? List.of() : List.copyOf(interfaces);
         }
 
         ClassMembers(final Map<String, Set<String>> fields, final Map<String, Set<String>> methods) {
-            this(fields, methods, Map.of());
+            this(fields, methods, Map.of(), null, List.of());
+        }
+
+        ClassMembers(
+                final Map<String, Set<String>> fields,
+                final Map<String, Set<String>> methods,
+                final Map<MethodKey, Integer> methodAccess) {
+            this(fields, methods, methodAccess, null, List.of());
         }
 
         boolean hasField(final String name, final String expectedDescriptor) {
@@ -89,12 +165,48 @@ final class HostTableJarVerifier {
             return expectedDescriptor == null || descriptors.contains(expectedDescriptor);
         }
 
+        int methodOverloadCount(final String name) {
+            final Set<String> descriptors = methods.get(name);
+            return descriptors == null ? 0 : descriptors.size();
+        }
+
         Integer methodAccess(final String name, final String descriptor) {
             return methodAccess.get(new MethodKey(name, descriptor));
         }
 
         boolean hasAnyMember(final String name) {
             return fields.containsKey(name) || methods.containsKey(name);
+        }
+
+        boolean matchesDescriptorFragment(final String owner, final String fragment, final String memberKind) {
+            if (fragment == null || fragment.isEmpty()) {
+                return false;
+            }
+            final boolean checkFields = memberKind == null || "field".equals(memberKind);
+            final boolean checkMethods = memberKind == null || "method".equals(memberKind);
+            if (checkFields) {
+                for (final Map.Entry<String, Set<String>> entry : fields.entrySet()) {
+                    final String fieldName = entry.getKey();
+                    for (final String descriptor : entry.getValue()) {
+                        if (descriptor.contains(fragment)
+                                || (owner + "." + fieldName + ":" + descriptor).contains(fragment)) {
+                            return true;
+                        }
+                    }
+                }
+            }
+            if (checkMethods) {
+                for (final Map.Entry<String, Set<String>> entry : methods.entrySet()) {
+                    final String methodName = entry.getKey();
+                    for (final String descriptor : entry.getValue()) {
+                        if (descriptor.contains(fragment)
+                                || (owner + "." + methodName + descriptor).contains(fragment)) {
+                            return true;
+                        }
+                    }
+                }
+            }
+            return false;
         }
     }
 
@@ -118,6 +230,7 @@ final class HostTableJarVerifier {
         private final List<JarFile> jarFiles;
         private final Map<String, JarFile> classOwners;
         private final boolean memberInspectionEnabled;
+        private final Map<String, ClassStructure> structureCache;
         private final Map<String, ClassMembers> memberCache;
         private final Map<String, Set<String>> interfacesCache;
         private final Map<String, String> superNameCache;
@@ -135,6 +248,7 @@ final class HostTableJarVerifier {
             this.jarFiles = List.copyOf(jarFiles);
             this.classOwners = Collections.unmodifiableMap(new HashMap<>(classOwners));
             this.memberInspectionEnabled = memberInspectionEnabled;
+            this.structureCache = new HashMap<>();
             this.memberCache = new HashMap<>(initialMembers);
             this.interfacesCache = new HashMap<>();
             this.superNameCache = new HashMap<>();
@@ -155,10 +269,14 @@ final class HostTableJarVerifier {
         /** Creates an offline synthetic inventory backed by raw class bytecode for full member and slot checks. */
         static JarInventory fromClassesAndBytecode(final Set<String> classes, final Map<String, byte[]> classBytes) {
             final Map<String, ClassMembers> members = new LinkedHashMap<>();
+            final JarInventory inventory = new JarInventory(classes, List.of(), Map.of(), true, members, classBytes);
             for (final Map.Entry<String, byte[]> entry : classBytes.entrySet()) {
-                members.put(entry.getKey(), parseClassMembers(entry.getValue()));
+                final ClassStructure structure = parseClassStructure(entry.getValue());
+                inventory.structureCache.put(entry.getKey(), structure);
+                inventory.memberCache.put(entry.getKey(), structure.members());
+                inventory.interfacesCache.put(entry.getKey(), structure.interfaces());
             }
-            return new JarInventory(classes, List.of(), Map.of(), true, members, classBytes);
+            return inventory;
         }
 
         /** Opens a single real JAR file and enables lazy, cached ASM9 bytecode member inspection. */
@@ -224,22 +342,34 @@ final class HostTableJarVerifier {
             return memberInspectionEnabled;
         }
 
+        /**
+         * Reads and caches single-pass ASM9 structural metadata (access, superName, interfaces,
+         * constructor descriptors, and declared members) for a class, or {@code null} when absent.
+         */
+        ClassStructure readStructure(final String internalClassName) throws IOException {
+            if (structureCache.containsKey(internalClassName)) {
+                return structureCache.get(internalClassName);
+            }
+            final byte[] bytes = readClassBytes(internalClassName);
+            if (bytes == null) {
+                structureCache.put(internalClassName, null);
+                memberCache.putIfAbsent(internalClassName, null);
+                interfacesCache.putIfAbsent(internalClassName, null);
+                return null;
+            }
+            final ClassStructure parsed = parseClassStructure(bytes);
+            structureCache.put(internalClassName, parsed);
+            memberCache.put(internalClassName, parsed.members());
+            interfacesCache.put(internalClassName, parsed.interfaces());
+            return parsed;
+        }
+
         ClassMembers readMembers(final String internalClassName) throws IOException {
             if (memberCache.containsKey(internalClassName)) {
                 return memberCache.get(internalClassName);
             }
-            final byte[] bytes = readClassBytes(internalClassName);
-            if (bytes == null) {
-                memberCache.put(internalClassName, null);
-                interfacesCache.putIfAbsent(internalClassName, null);
-                superNameCache.putIfAbsent(internalClassName, null);
-                return null;
-            }
-            final ClassMembers parsed = parseClassMembers(bytes);
-            memberCache.put(internalClassName, parsed);
-            interfacesCache.putIfAbsent(internalClassName, parseClassInterfaces(bytes));
-            superNameCache.putIfAbsent(internalClassName, new ClassReader(bytes).getSuperName());
-            return parsed;
+            final ClassStructure structure = readStructure(internalClassName);
+            return structure == null ? null : structure.members();
         }
 
         /**
@@ -250,12 +380,8 @@ final class HostTableJarVerifier {
             if (superNameCache.containsKey(internalClassName)) {
                 return superNameCache.get(internalClassName);
             }
-            final byte[] bytes = readClassBytes(internalClassName);
-            if (bytes == null) {
-                superNameCache.put(internalClassName, null);
-                return null;
-            }
-            final String superName = new ClassReader(bytes).getSuperName();
+            final ClassStructure structure = readStructure(internalClassName);
+            final String superName = structure == null ? null : structure.superName();
             superNameCache.put(internalClassName, superName);
             return superName;
         }
@@ -390,14 +516,8 @@ final class HostTableJarVerifier {
             if (interfacesCache.containsKey(internalClassName)) {
                 return interfacesCache.get(internalClassName);
             }
-            final byte[] bytes = readClassBytes(internalClassName);
-            if (bytes == null) {
-                interfacesCache.put(internalClassName, null);
-                return null;
-            }
-            final Set<String> parsed = parseClassInterfaces(bytes);
-            interfacesCache.put(internalClassName, parsed);
-            return parsed;
+            final ClassStructure structure = readStructure(internalClassName);
+            return structure == null ? null : structure.interfaces();
         }
 
         /**
@@ -421,14 +541,11 @@ final class HostTableJarVerifier {
 
         /** Reads the raw JVM access flags for a class in this inventory, or {@code null} when absent. */
         Integer readClassAccess(final String internalClassName) throws IOException {
-            final byte[] bytes = readClassBytes(internalClassName);
-            if (bytes == null) {
-                return null;
-            }
-            return new ClassReader(bytes).getAccess();
+            final ClassStructure structure = readStructure(internalClassName);
+            return structure == null ? null : structure.access();
         }
 
-        private byte[] readClassBytes(final String internalClassName) throws IOException {
+        byte[] readClassBytes(final String internalClassName) throws IOException {
             final byte[] synthetic = syntheticBytecode.get(internalClassName);
             if (synthetic != null) {
                 return synthetic;
@@ -478,14 +595,33 @@ final class HostTableJarVerifier {
         return Collections.unmodifiableSet(result);
     }
 
-    /** Parses declared field and method descriptors and method access flags from raw class bytecode using ASM9. */
-    static ClassMembers parseClassMembers(final byte[] bytecode) {
+    /** Parses class structure (access, superName, interfaces, constructors, and members) in a single ASM9 pass. */
+    static ClassStructure parseClassStructure(final byte[] bytecode) {
+        final int[] classAccess = new int[1];
+        final String[] classSuperName = new String[1];
+        final Set<String> classInterfaces = new LinkedHashSet<>();
+        final Set<String> constructors = new LinkedHashSet<>();
         final Map<String, Set<String>> fields = new LinkedHashMap<>();
         final Map<String, Set<String>> methods = new LinkedHashMap<>();
         final Map<MethodKey, Integer> methodAccess = new LinkedHashMap<>();
         final ClassReader reader = new ClassReader(bytecode);
         reader.accept(
                 new ClassVisitor(Opcodes.ASM9) {
+                    @Override
+                    public void visit(
+                            final int version,
+                            final int access,
+                            final String name,
+                            final String signature,
+                            final String superName,
+                            final String[] interfaces) {
+                        classAccess[0] = access;
+                        classSuperName[0] = superName;
+                        if (interfaces != null) {
+                            Collections.addAll(classInterfaces, interfaces);
+                        }
+                    }
+
                     @Override
                     public FieldVisitor visitField(
                             final int access,
@@ -508,11 +644,24 @@ final class HostTableJarVerifier {
                         methods.computeIfAbsent(name, ignored -> new LinkedHashSet<>())
                                 .add(descriptor);
                         methodAccess.put(new MethodKey(name, descriptor), access);
+                        if ("<init>".equals(name)) {
+                            constructors.add(descriptor);
+                        }
                         return null;
                     }
                 },
                 ClassReader.SKIP_CODE | ClassReader.SKIP_DEBUG | ClassReader.SKIP_FRAMES);
-        return new ClassMembers(fields, methods, methodAccess);
+        return new ClassStructure(
+                classAccess[0],
+                classSuperName[0],
+                classInterfaces,
+                constructors,
+                new ClassMembers(fields, methods, methodAccess, classSuperName[0], List.copyOf(classInterfaces)));
+    }
+
+    /** Parses declared field and method descriptors, method access flags, and supertypes from raw class bytecode using ASM9. */
+    static ClassMembers parseClassMembers(final byte[] bytecode) {
+        return parseClassStructure(bytecode).members();
     }
 
     /**
@@ -579,8 +728,89 @@ final class HostTableJarVerifier {
         }
     }
 
+    /**
+     * Overload-risk annotation for a historical descriptor-omitting method binding whose target host
+     * class declares multiple same-name overloads.
+     */
+    record OverloadRiskEntry(
+            String entryId,
+            String owner,
+            String memberName,
+            int maxOverloadCount,
+            boolean shortObfuscatedName,
+            String versionWithMaxOverloads) {
+
+        String format() {
+            final String tag = shortObfuscatedName ? "HIGH-RISK short-obfuscated" : "multi-overload";
+            return entryId
+                    + " ("
+                    + owner
+                    + "."
+                    + memberName
+                    + ", overloads="
+                    + maxOverloadCount
+                    + " in "
+                    + versionWithMaxOverloads
+                    + ", "
+                    + tag
+                    + ")";
+        }
+    }
+
+    /** Bidirectional ratchet result for {@code host-table-descriptor-coverage-baseline.json}. */
+    record DescriptorBaselineCheckResult(
+            Set<String> unexpectedMissingDescriptorMembers,
+            Set<String> staleBaselineEntries,
+            List<OverloadRiskEntry> highRiskOverloads) {
+
+        boolean isSuccess() {
+            return unexpectedMissingDescriptorMembers.isEmpty() && staleBaselineEntries.isEmpty();
+        }
+
+        String formatFailureSummary() {
+            final Map<String, OverloadRiskEntry> riskByEntryId = new HashMap<>(highRiskOverloads.size());
+            for (final OverloadRiskEntry risk : highRiskOverloads) {
+                riskByEntryId.put(risk.entryId(), risk);
+            }
+            final StringBuilder sb = new StringBuilder("Host table descriptor coverage ratchet failed:");
+            if (!unexpectedMissingDescriptorMembers.isEmpty()) {
+                sb.append('\n')
+                        .append("  Unexpected new member bindings omitting descriptor (")
+                        .append(unexpectedMissingDescriptorMembers.size())
+                        .append("):");
+                for (final String entry : unexpectedMissingDescriptorMembers) {
+                    sb.append('\n').append("    - ").append(entry);
+                    final OverloadRiskEntry risk = riskByEntryId.get(entry);
+                    if (risk != null) {
+                        sb.append(" [overloads=").append(risk.maxOverloadCount());
+                        if (risk.shortObfuscatedName()) {
+                            sb.append(", short-obfuscated");
+                        }
+                        sb.append(']');
+                    }
+                }
+            }
+            if (!staleBaselineEntries.isEmpty()) {
+                sb.append('\n')
+                        .append(
+                                "  Stale missingDescriptorMembers baseline entries (remove fixed entries from baseline) (")
+                        .append(staleBaselineEntries.size())
+                        .append("):");
+                for (final String entry : staleBaselineEntries) {
+                    sb.append('\n').append("    - ").append(entry);
+                }
+            }
+            return sb.toString();
+        }
+    }
+
     record VerificationResult(
-            int versionsChecked, int tablesChecked, int catalogSymbolsChecked, List<MissingEntry> missingEntries) {
+            int versionsChecked,
+            int tablesChecked,
+            int catalogSymbolsChecked,
+            List<MissingEntry> missingEntries,
+            Set<String> missingDescriptorMembers,
+            List<OverloadRiskEntry> highRiskOverloads) {
 
         boolean isSuccess() {
             return missingEntries.isEmpty();
@@ -602,6 +832,58 @@ final class HostTableJarVerifier {
             }
             return sb.toString();
         }
+
+        /** Formats top high-risk overloaded baseline entries sorted by overload count descending. */
+        String formatOverloadRiskSummary(final int limit) {
+            final long shortCount = highRiskOverloads.stream()
+                    .filter(OverloadRiskEntry::shortObfuscatedName)
+                    .count();
+            final StringBuilder sb = new StringBuilder();
+            sb.append("High-risk descriptor-omitting method bindings: ")
+                    .append(highRiskOverloads.size())
+                    .append(" multi-overload (")
+                    .append(shortCount)
+                    .append(" short 1-2 char obfuscated)");
+            final int shown = Math.min(Math.max(limit, 0), highRiskOverloads.size());
+            for (int i = 0; i < shown; i++) {
+                sb.append('\n').append("  - ").append(highRiskOverloads.get(i).format());
+            }
+            return sb.toString();
+        }
+    }
+
+    /**
+     * Evaluates the strict bidirectional ratchet between observed descriptor-omitting member
+     * bindings and the externalized JSON baseline manifest.
+     */
+    static DescriptorBaselineCheckResult verifyDescriptorBaseline(
+            final VerificationResult result, final Path baselinePath) throws IOException {
+        final JsonNode root = MAPPER.readTree(Files.readString(baselinePath, StandardCharsets.UTF_8));
+        final JsonNode array = root.get("missingDescriptorMembers");
+        if (array == null || !array.isArray()) {
+            throw new IllegalStateException("Missing missingDescriptorMembers array in " + baselinePath);
+        }
+        final Set<String> baselineEntries = new TreeSet<>();
+        for (final JsonNode item : array) {
+            baselineEntries.add(item.asText());
+        }
+        final Set<String> observed = result.missingDescriptorMembers();
+        final Set<String> unexpected = new TreeSet<>();
+        for (final String entry : observed) {
+            if (!baselineEntries.contains(entry)) {
+                unexpected.add(entry);
+            }
+        }
+        final Set<String> stale = new TreeSet<>();
+        for (final String entry : baselineEntries) {
+            if (!observed.contains(entry)) {
+                stale.add(entry);
+            }
+        }
+        return new DescriptorBaselineCheckResult(
+                Collections.unmodifiableSet(unexpected),
+                Collections.unmodifiableSet(stale),
+                result.highRiskOverloads());
     }
 
     /** Reads internal class names (e.g. {@code com/live2d/...}) from a JAR file. */
@@ -653,12 +935,32 @@ final class HostTableJarVerifier {
         final List<String> allVersions = List.copyOf(inventoriesByVersion.keySet());
         final JsonNode catalogRoot = MAPPER.readTree(catalogPath.toFile());
         final JsonNode symbolsNode = catalogRoot.path("symbols");
-        final JsonNode sidecarTablesNode = memberBindingsPath != null
-                ? MAPPER.readTree(memberBindingsPath.toFile()).path("tables")
-                : null;
+        final JsonNode sidecarRoot = memberBindingsPath != null ? MAPPER.readTree(memberBindingsPath.toFile()) : null;
+        final JsonNode sidecarTablesNode = sidecarRoot != null ? sidecarRoot.path("tables") : null;
+        final JsonNode sidecarCatalogNode = sidecarRoot != null ? sidecarRoot.path("catalog") : null;
         final JsonNode hostSymbolsTable = hostSymbolsPath != null ? MAPPER.readTree(hostSymbolsPath.toFile()) : null;
 
         final Map<MissingKey, List<String>> missingByKey = new LinkedHashMap<>();
+        final Set<String> missingDescriptorMembers = new TreeSet<>();
+        final Map<String, OverloadRiskEntry> overloadRisksByEntryId = new LinkedHashMap<>();
+
+        if (sidecarCatalogNode != null && sidecarCatalogNode.isObject()) {
+            final Iterator<Map.Entry<String, JsonNode>> catalogContractIt = sidecarCatalogNode.fields();
+            while (catalogContractIt.hasNext()) {
+                final Map.Entry<String, JsonNode> contractEntry = catalogContractIt.next();
+                final String contractSymbolId = contractEntry.getKey();
+                if (!symbolsNode.has(contractSymbolId)) {
+                    recordMissing(
+                            missingByKey,
+                            catalogPath.getFileName().toString(),
+                            "sidecar.catalog." + contractSymbolId,
+                            "<stale sidecar catalog contract: symbol not found in host-class-catalog.json>",
+                            "<schema>");
+                }
+                validateClassIdentityContractSchema(
+                        catalogPath.getFileName().toString(), contractSymbolId, contractEntry.getValue(), missingByKey);
+            }
+        }
 
         // 1. Verify host-class-catalog.json across all provided JAR versions.
         int catalogSymbolCount = 0;
@@ -667,12 +969,28 @@ final class HostTableJarVerifier {
             final Map.Entry<String, JsonNode> entry = symIt.next();
             final String symbolId = entry.getKey();
             final JsonNode spec = entry.getValue();
+            final JsonNode catalogContractSpec = sidecarCatalogNode != null && sidecarCatalogNode.isObject()
+                    ? sidecarCatalogNode.get(symbolId)
+                    : null;
             catalogSymbolCount++;
             for (String version : allVersions) {
                 final String resolved = resolveCatalogSymbol(spec, version);
-                if (resolved != null
-                        && !inventoriesByVersion.get(version).classes().contains(resolved)) {
+                if (resolved == null) {
+                    continue;
+                }
+                final JarInventory inventory = inventoriesByVersion.get(version);
+                if (!inventory.classes().contains(resolved)) {
                     recordMissing(missingByKey, catalogPath.getFileName().toString(), symbolId, resolved, version);
+                } else if (catalogContractSpec != null && !catalogContractSpec.isNull()) {
+                    final ClassIdentityContract contract = resolveClassIdentityContract(catalogContractSpec, version);
+                    verifyClassIdentityContract(
+                            catalogPath.getFileName().toString(),
+                            symbolId,
+                            resolved,
+                            contract,
+                            inventory,
+                            missingByKey,
+                            version);
                 }
             }
         }
@@ -686,8 +1004,11 @@ final class HostTableJarVerifier {
                     symbolsNode,
                     hostSymbolsTable,
                     sidecarTablesNode,
+                    sidecarCatalogNode,
                     inventoriesByVersion,
                     missingByKey,
+                    missingDescriptorMembers,
+                    overloadRisksByEntryId,
                     true);
             tablesChecked++;
         }
@@ -698,8 +1019,11 @@ final class HostTableJarVerifier {
                     symbolsNode,
                     hostSymbolsTable,
                     sidecarTablesNode,
+                    sidecarCatalogNode,
                     inventoriesByVersion,
                     missingByKey,
+                    missingDescriptorMembers,
+                    overloadRisksByEntryId,
                     true);
             tablesChecked++;
         }
@@ -710,8 +1034,19 @@ final class HostTableJarVerifier {
             missingEntries.add(
                     new MissingEntry(key.tableName(), key.entryKey(), key.className(), List.copyOf(entry.getValue())));
         }
+        final List<OverloadRiskEntry> sortedOverloadRisks = new ArrayList<>(overloadRisksByEntryId.values());
+        sortedOverloadRisks.sort(Comparator.comparingInt(OverloadRiskEntry::maxOverloadCount)
+                .reversed()
+                .thenComparing(Comparator.comparing(OverloadRiskEntry::shortObfuscatedName)
+                        .reversed())
+                .thenComparing(OverloadRiskEntry::entryId));
         return new VerificationResult(
-                allVersions.size(), tablesChecked, catalogSymbolCount, List.copyOf(missingEntries));
+                allVersions.size(),
+                tablesChecked,
+                catalogSymbolCount,
+                List.copyOf(missingEntries),
+                Collections.unmodifiableSet(missingDescriptorMembers),
+                List.copyOf(sortedOverloadRisks));
     }
 
     /**
@@ -854,18 +1189,37 @@ final class HostTableJarVerifier {
         final Set<String> versionSet = new LinkedHashSet<>(allVersions);
         final JsonNode catalogRoot = MAPPER.readTree(catalogPath.toFile());
         final JsonNode symbolsNode = catalogRoot.path("symbols");
-        final JsonNode sidecarTablesNode = memberBindingsPath != null
-                ? MAPPER.readTree(memberBindingsPath.toFile()).path("tables")
-                : null;
+        final JsonNode sidecarRoot = memberBindingsPath != null ? MAPPER.readTree(memberBindingsPath.toFile()) : null;
+        final JsonNode sidecarTablesNode = sidecarRoot != null ? sidecarRoot.path("tables") : null;
+        final JsonNode sidecarCatalogNode = sidecarRoot != null ? sidecarRoot.path("catalog") : null;
         final JsonNode hostSymbolsTable = hostSymbolsPath != null ? MAPPER.readTree(hostSymbolsPath.toFile()) : null;
 
         final Map<MissingKey, List<String>> missingByKey = new LinkedHashMap<>();
+        final Set<String> missingDescriptorMembers = new TreeSet<>();
 
         int catalogSymbolCount = 0;
         final Iterator<Map.Entry<String, JsonNode>> symIt = symbolsNode.fields();
         while (symIt.hasNext()) {
             symIt.next();
             catalogSymbolCount++;
+        }
+
+        if (sidecarCatalogNode != null && sidecarCatalogNode.isObject()) {
+            final Iterator<Map.Entry<String, JsonNode>> catalogContractIt = sidecarCatalogNode.fields();
+            while (catalogContractIt.hasNext()) {
+                final Map.Entry<String, JsonNode> contractEntry = catalogContractIt.next();
+                final String contractSymbolId = contractEntry.getKey();
+                if (!symbolsNode.has(contractSymbolId)) {
+                    recordMissing(
+                            missingByKey,
+                            catalogPath.getFileName().toString(),
+                            "sidecar.catalog." + contractSymbolId,
+                            "<stale sidecar catalog contract: symbol not found in host-class-catalog.json>",
+                            "<schema>");
+                }
+                validateClassIdentityContractSchema(
+                        catalogPath.getFileName().toString(), contractSymbolId, contractEntry.getValue(), missingByKey);
+            }
         }
 
         final Set<String> knownTableNames = new LinkedHashSet<>();
@@ -899,7 +1253,8 @@ final class HostTableJarVerifier {
                     hostSymbolsTable,
                     sidecarTablesNode,
                     versionSet,
-                    missingByKey);
+                    missingByKey,
+                    missingDescriptorMembers);
             tablesChecked++;
         }
         for (Path tablePath : targetClassTablePaths) {
@@ -910,7 +1265,8 @@ final class HostTableJarVerifier {
                     hostSymbolsTable,
                     sidecarTablesNode,
                     versionSet,
-                    missingByKey);
+                    missingByKey,
+                    missingDescriptorMembers);
             tablesChecked++;
         }
 
@@ -921,7 +1277,12 @@ final class HostTableJarVerifier {
                     new MissingEntry(key.tableName(), key.entryKey(), key.className(), List.copyOf(entry.getValue())));
         }
         return new VerificationResult(
-                allVersions.size(), tablesChecked, catalogSymbolCount, List.copyOf(missingEntries));
+                allVersions.size(),
+                tablesChecked,
+                catalogSymbolCount,
+                List.copyOf(missingEntries),
+                Collections.unmodifiableSet(missingDescriptorMembers),
+                List.of());
     }
 
     private static void verifyTableSidecarOffline(
@@ -931,7 +1292,8 @@ final class HostTableJarVerifier {
             final JsonNode hostSymbolsTable,
             final JsonNode sidecarTablesNode,
             final Set<String> availableVersions,
-            final Map<MissingKey, List<String>> missingByKey) {
+            final Map<MissingKey, List<String>> missingByKey,
+            final Set<String> missingDescriptorMembers) {
         final String tableName = tablePath.getFileName().toString();
         final List<String> supportedVersions = resolveSupportedVersions(table, availableVersions);
         final JsonNode sidecarTableNode =
@@ -1001,6 +1363,7 @@ final class HostTableJarVerifier {
                         catalogSymbols,
                         sidecarTableNode,
                         missingByKey,
+                        missingDescriptorMembers,
                         version);
             }
         }
@@ -1015,6 +1378,7 @@ final class HostTableJarVerifier {
             final JsonNode catalogSymbols,
             final JsonNode sidecarTableNode,
             final Map<MissingKey, List<String>> missingByKey,
+            final Set<String> missingDescriptorMembers,
             final String version) {
         if (value.indexOf('#') >= 0 && value.split("#", -1).length == 3) {
             return;
@@ -1027,6 +1391,11 @@ final class HostTableJarVerifier {
         }
         final String rawOwner = resolvedValues.get(key + OWNER_SUFFIX);
         if (rawOwner != null && !rawOwner.isBlank()) {
+            final String inlineDesc = resolvedValues.get(key + DESCRIPTOR_SUFFIX);
+            if (inlineDesc == null || inlineDesc.isBlank()) {
+                checkMissingDescriptorAndSiblings(
+                        tableName, key, resolvedValues, missingByKey, missingDescriptorMembers, version);
+            }
             return;
         }
 
@@ -1042,6 +1411,7 @@ final class HostTableJarVerifier {
                     resolvedHostSymbols,
                     catalogSymbols,
                     missingByKey,
+                    missingDescriptorMembers,
                     version);
             return;
         }
@@ -1065,6 +1435,7 @@ final class HostTableJarVerifier {
             final Map<String, String> resolvedHostSymbols,
             final JsonNode catalogSymbols,
             final Map<MissingKey, List<String>> missingByKey,
+            final Set<String> missingDescriptorMembers,
             final String version) {
         final ResolvedSidecarBinding binding = resolveSidecarBinding(sidecarSpec, version);
         if (binding.skipped()) {
@@ -1097,10 +1468,83 @@ final class HostTableJarVerifier {
             }
             return;
         }
-        if (SIDECAR_KIND_NON_HOST_DESCRIPTOR.equals(kind)
-                || SIDECAR_KIND_PREFIX.equals(kind)
-                || SIDECAR_KIND_SYNTHETIC.equals(kind)
-                || SIDECAR_KIND_CLASS.equals(kind)) {
+        if (SIDECAR_KIND_PREFIX.equals(kind)) {
+            if (extractStrictPrefixPackage(value) == null) {
+                recordMissing(
+                        missingByKey,
+                        tableName,
+                        "values." + key,
+                        "<invalid prefix binding '"
+                                + value
+                                + "': must be a non-obfuscated host package or descriptor prefix without '$'>",
+                        version);
+            }
+            return;
+        }
+        if (SIDECAR_KIND_CLASS_SUFFIX.equals(kind)) {
+            validateClassIdentityContractSchema(tableName, "values." + key, sidecarSpec, missingByKey);
+            if (binding.base() == null || binding.base().isBlank()) {
+                recordMissing(missingByKey, tableName, "values." + key, "<unresolved sidecar base 'null'>", version);
+                return;
+            }
+            final String resolvedBase =
+                    resolveSidecarOwner(binding.base(), resolvedValues, resolvedHostSymbols, catalogSymbols, version);
+            if (resolvedBase == null || resolvedBase.isBlank()) {
+                recordMissing(
+                        missingByKey,
+                        tableName,
+                        "values." + key,
+                        "<unresolved sidecar base '" + binding.base() + "'>",
+                        version);
+                return;
+            }
+            final String composed = composeClassSuffixTarget(resolvedBase, value);
+            if (composed == null) {
+                recordMissing(
+                        missingByKey,
+                        tableName,
+                        "values." + key,
+                        "<invalid class_suffix target '" + resolvedBase + value + "'>",
+                        version);
+            }
+            return;
+        }
+        if (SIDECAR_KIND_DESCRIPTOR_FRAGMENT.equals(kind)) {
+            if (binding.memberKind() != null
+                    && !"field".equals(binding.memberKind())
+                    && !"method".equals(binding.memberKind())) {
+                recordMissing(
+                        missingByKey,
+                        tableName,
+                        "values." + key,
+                        "<invalid descriptor_fragment memberKind '" + binding.memberKind() + "'>",
+                        version);
+                return;
+            }
+            if (binding.owners().isEmpty()) {
+                recordMissing(missingByKey, tableName, "values." + key, "<unresolved sidecar owner 'null'>", version);
+                return;
+            }
+            for (final String rawOwner : binding.owners()) {
+                final String owner =
+                        resolveSidecarOwner(rawOwner, resolvedValues, resolvedHostSymbols, catalogSymbols, version);
+                if (owner == null || owner.isBlank()) {
+                    recordMissing(
+                            missingByKey,
+                            tableName,
+                            "values." + key,
+                            "<unresolved sidecar owner '" + rawOwner + "'>",
+                            version);
+                    return;
+                }
+            }
+            return;
+        }
+        if (SIDECAR_KIND_CLASS.equals(kind)) {
+            validateClassIdentityContractSchema(tableName, "values." + key, sidecarSpec, missingByKey);
+            return;
+        }
+        if (SIDECAR_KIND_NON_HOST_DESCRIPTOR.equals(kind) || SIDECAR_KIND_SYNTHETIC.equals(kind)) {
             return;
         }
         if (!SIDECAR_KIND_MEMBER.equals(kind)) {
@@ -1124,7 +1568,12 @@ final class HostTableJarVerifier {
                 return;
             }
         }
-        if (binding.descriptor() != null && binding.descriptor().startsWith(VALUE_REF_PREFIX)) {
+        if (binding.descriptor() == null || binding.descriptor().isBlank()) {
+            checkMissingDescriptorAndSiblings(
+                    tableName, key, resolvedValues, missingByKey, missingDescriptorMembers, version);
+            return;
+        }
+        if (binding.descriptor().startsWith(VALUE_REF_PREFIX)) {
             final String descriptor = resolveSidecarDescriptor(binding.descriptor(), resolvedValues);
             if (descriptor == null || descriptor.isBlank()) {
                 recordMissing(
@@ -1143,8 +1592,11 @@ final class HostTableJarVerifier {
             final JsonNode catalogSymbols,
             final JsonNode hostSymbolsTable,
             final JsonNode sidecarTablesNode,
+            final JsonNode sidecarCatalogNode,
             final Map<String, JarInventory> inventoriesByVersion,
             final Map<MissingKey, List<String>> missingByKey,
+            final Set<String> missingDescriptorMembers,
+            final Map<String, OverloadRiskEntry> overloadRisksByEntryId,
             final boolean verifyValues)
             throws IOException {
         final String tableName = tablePath.getFileName().toString();
@@ -1189,6 +1641,18 @@ final class HostTableJarVerifier {
                         recordMissing(missingByKey, tableName, raw, "<null catalog reference>", version);
                     } else if (!jarClasses.contains(resolved)) {
                         recordMissing(missingByKey, tableName, raw, resolved, version);
+                    } else if (sidecarCatalogNode != null && sidecarCatalogNode.isObject()) {
+                        final JsonNode catalogContractSpec = sidecarCatalogNode.get(symbolId);
+                        if (catalogContractSpec != null && !catalogContractSpec.isNull()) {
+                            verifyClassIdentityContract(
+                                    tableName,
+                                    raw,
+                                    resolved,
+                                    resolveClassIdentityContract(catalogContractSpec, version),
+                                    inventory,
+                                    missingByKey,
+                                    version);
+                        }
                     }
                 } else {
                     final String internal = normalizeInternalName(raw);
@@ -1236,6 +1700,8 @@ final class HostTableJarVerifier {
                         sidecarTableNode,
                         inventory,
                         missingByKey,
+                        missingDescriptorMembers,
+                        overloadRisksByEntryId,
                         version);
             }
         }
@@ -1252,6 +1718,8 @@ final class HostTableJarVerifier {
             final JsonNode sidecarTableNode,
             final JarInventory inventory,
             final Map<MissingKey, List<String>> missingByKey,
+            final Set<String> missingDescriptorMembers,
+            final Map<String, OverloadRiskEntry> overloadRisksByEntryId,
             final String version)
             throws IOException {
         final Set<String> jarClasses = inventory.classes();
@@ -1314,13 +1782,26 @@ final class HostTableJarVerifier {
         // Values paired with explicit <key>.owner metadata in JSON are verified against ASM bytecode.
         final String rawOwner = resolvedValues.get(key + OWNER_SUFFIX);
         if (rawOwner != null && !rawOwner.isBlank()) {
+            final String descriptor = resolvedValues.get(key + DESCRIPTOR_SUFFIX);
+            if (descriptor == null || descriptor.isBlank()) {
+                checkMissingDescriptorAndSiblings(
+                        tableName, key, resolvedValues, missingByKey, missingDescriptorMembers, version);
+            }
             if (inventory.hasMemberInspection()) {
                 final String owner = normalizeInternalName(rawOwner);
                 if (jarClasses.contains(owner)) {
-                    final String descriptor = resolvedValues.get(key + DESCRIPTOR_SUFFIX);
                     final String memberKind = resolvedValues.get(key + MEMBER_KIND_SUFFIX);
                     verifyExplicitMember(
-                            tableName, key, owner, value, descriptor, memberKind, inventory, missingByKey, version);
+                            tableName,
+                            key,
+                            owner,
+                            value,
+                            descriptor,
+                            memberKind,
+                            inventory,
+                            missingByKey,
+                            overloadRisksByEntryId,
+                            version);
                 }
             }
             return;
@@ -1340,6 +1821,8 @@ final class HostTableJarVerifier {
                     catalogSymbols,
                     inventory,
                     missingByKey,
+                    missingDescriptorMembers,
+                    overloadRisksByEntryId,
                     version);
             return;
         }
@@ -1364,6 +1847,8 @@ final class HostTableJarVerifier {
             final JsonNode catalogSymbols,
             final JarInventory inventory,
             final Map<MissingKey, List<String>> missingByKey,
+            final Set<String> missingDescriptorMembers,
+            final Map<String, OverloadRiskEntry> overloadRisksByEntryId,
             final String version)
             throws IOException {
         final ResolvedSidecarBinding binding = resolveSidecarBinding(sidecarSpec, version);
@@ -1397,15 +1882,126 @@ final class HostTableJarVerifier {
             }
             return;
         }
-        if (SIDECAR_KIND_NON_HOST_DESCRIPTOR.equals(kind)
-                || SIDECAR_KIND_PREFIX.equals(kind)
-                || SIDECAR_KIND_SYNTHETIC.equals(kind)) {
+        if (SIDECAR_KIND_PREFIX.equals(kind)) {
+            final String packagePrefix = extractStrictPrefixPackage(value);
+            if (packagePrefix == null) {
+                recordMissing(
+                        missingByKey,
+                        tableName,
+                        "values." + key,
+                        "<invalid prefix binding '"
+                                + value
+                                + "': must be a non-obfuscated host package or descriptor prefix without '$'>",
+                        version);
+                return;
+            }
+            if (!hasPackagePrefix(inventory.classes(), packagePrefix)) {
+                recordMissing(missingByKey, tableName, "values." + key, packagePrefix + "*", version);
+            }
+            return;
+        }
+        if (SIDECAR_KIND_CLASS_SUFFIX.equals(kind)) {
+            if (binding.base() == null || binding.base().isBlank()) {
+                recordMissing(missingByKey, tableName, "values." + key, "<unresolved sidecar base 'null'>", version);
+                return;
+            }
+            final String resolvedBase =
+                    resolveSidecarOwner(binding.base(), resolvedValues, resolvedHostSymbols, catalogSymbols, version);
+            if (resolvedBase == null || resolvedBase.isBlank()) {
+                recordMissing(
+                        missingByKey,
+                        tableName,
+                        "values." + key,
+                        "<unresolved sidecar base '" + binding.base() + "'>",
+                        version);
+                return;
+            }
+            final String composed = composeClassSuffixTarget(resolvedBase, value);
+            if (composed == null) {
+                recordMissing(
+                        missingByKey,
+                        tableName,
+                        "values." + key,
+                        "<invalid class_suffix target '" + resolvedBase + value + "'>",
+                        version);
+                return;
+            }
+            if (!inventory.classes().contains(composed)) {
+                recordMissing(missingByKey, tableName, "values." + key, composed, version);
+            } else if (binding.classContract() != null) {
+                verifyClassIdentityContract(
+                        tableName,
+                        "values." + key,
+                        composed,
+                        binding.classContract(),
+                        inventory,
+                        missingByKey,
+                        version);
+            }
+            return;
+        }
+        if (SIDECAR_KIND_DESCRIPTOR_FRAGMENT.equals(kind)) {
+            if (binding.memberKind() != null
+                    && !"field".equals(binding.memberKind())
+                    && !"method".equals(binding.memberKind())) {
+                recordMissing(
+                        missingByKey,
+                        tableName,
+                        "values." + key,
+                        "<invalid descriptor_fragment memberKind '" + binding.memberKind() + "'>",
+                        version);
+                return;
+            }
+            if (binding.owners().isEmpty()) {
+                recordMissing(missingByKey, tableName, "values." + key, "<unresolved sidecar owner 'null'>", version);
+                return;
+            }
+            for (final String rawOwner : binding.owners()) {
+                final String owner =
+                        resolveSidecarOwner(rawOwner, resolvedValues, resolvedHostSymbols, catalogSymbols, version);
+                if (owner == null || owner.isBlank()) {
+                    recordMissing(
+                            missingByKey,
+                            tableName,
+                            "values." + key,
+                            "<unresolved sidecar owner '" + rawOwner + "'>",
+                            version);
+                    continue;
+                }
+                if (!inventory.classes().contains(owner)) {
+                    recordMissing(missingByKey, tableName, "values." + key, owner, version);
+                    continue;
+                }
+                if (inventory.hasMemberInspection()) {
+                    final ClassMembers members = inventory.readMembers(owner);
+                    if (members == null || !members.matchesDescriptorFragment(owner, value, binding.memberKind())) {
+                        recordMissing(
+                                missingByKey,
+                                tableName,
+                                "values." + key,
+                                owner + "<descriptor_fragment:" + value + ">",
+                                version);
+                    }
+                }
+            }
+            return;
+        }
+        if (SIDECAR_KIND_NON_HOST_DESCRIPTOR.equals(kind) || SIDECAR_KIND_SYNTHETIC.equals(kind)) {
             return;
         }
         if (SIDECAR_KIND_CLASS.equals(kind)) {
-            final String internal = normalizeInternalName(value);
+            final String internal = normalizeClassReference(value);
             if (!inventory.classes().contains(internal)) {
                 recordMissing(missingByKey, tableName, "values." + key, internal, version);
+            } else if (binding.classContract() != null) {
+                verifyClassIdentityContract(
+                        tableName,
+                        "values." + key,
+                        internal,
+                        binding.classContract(),
+                        inventory,
+                        missingByKey,
+                        version);
             }
             return;
         }
@@ -1417,7 +2013,24 @@ final class HostTableJarVerifier {
             recordMissing(missingByKey, tableName, "values." + key, "<unresolved sidecar owner 'null'>", version);
             return;
         }
-        final String descriptor = resolveSidecarDescriptor(binding.descriptor(), resolvedValues);
+        final String rawDescriptor = binding.descriptor();
+        final String descriptor;
+        if (rawDescriptor == null || rawDescriptor.isBlank()) {
+            checkMissingDescriptorAndSiblings(
+                    tableName, key, resolvedValues, missingByKey, missingDescriptorMembers, version);
+            descriptor = null;
+        } else {
+            descriptor = resolveSidecarDescriptor(rawDescriptor, resolvedValues);
+            if (rawDescriptor.startsWith(VALUE_REF_PREFIX) && (descriptor == null || descriptor.isBlank())) {
+                recordMissing(
+                        missingByKey,
+                        tableName,
+                        "values." + key,
+                        "<unresolved sidecar descriptor '" + rawDescriptor + "'>",
+                        version);
+                return;
+            }
+        }
         for (final String rawOwner : binding.owners()) {
             final String owner =
                     resolveSidecarOwner(rawOwner, resolvedValues, resolvedHostSymbols, catalogSymbols, version);
@@ -1444,14 +2057,66 @@ final class HostTableJarVerifier {
                         binding.memberKind(),
                         inventory,
                         missingByKey,
+                        overloadRisksByEntryId,
                         version);
             }
         }
     }
 
+    private static void checkMissingDescriptorAndSiblings(
+            final String tableName,
+            final String key,
+            final Map<String, String> resolvedValues,
+            final Map<MissingKey, List<String>> missingByKey,
+            final Set<String> missingDescriptorMembers,
+            final String version) {
+        missingDescriptorMembers.add(tableName + "#" + key);
+        final List<String> siblingDescriptorKeys = findSiblingDescriptorKeys(key, resolvedValues);
+        if (!siblingDescriptorKeys.isEmpty()) {
+            recordMissing(
+                    missingByKey,
+                    tableName,
+                    "values." + key,
+                    "<unlinked same-table descriptor key(s) "
+                            + siblingDescriptorKeys
+                            + ": declare descriptor via '@value:' or explicit JVM descriptor>",
+                    version);
+        }
+    }
+
+    /**
+     * Detects sibling {@code *Descriptor} or {@code *Desc} keys in the same table's resolved values
+     * that correspond to {@code key} (either by direct suffix or by replacing trailing
+     * {@code Method}/{@code Field}/{@code Name}).
+     */
+    static List<String> findSiblingDescriptorKeys(final String key, final Map<String, String> resolvedValues) {
+        final Set<String> candidates = new TreeSet<>();
+        for (final String descSuffix : SIBLING_DESCRIPTOR_SUFFIXES) {
+            final String direct = key + descSuffix;
+            if (hasNonBlankValue(resolvedValues, direct)) {
+                candidates.add(direct);
+            }
+            for (final String memberSuffix : SIBLING_MEMBER_KEY_SUFFIXES) {
+                if (key.endsWith(memberSuffix) && key.length() > memberSuffix.length()) {
+                    final String replaced = key.substring(0, key.length() - memberSuffix.length()) + descSuffix;
+                    if (hasNonBlankValue(resolvedValues, replaced)) {
+                        candidates.add(replaced);
+                    }
+                }
+            }
+        }
+        return List.copyOf(candidates);
+    }
+
+    private static boolean hasNonBlankValue(final Map<String, String> values, final String key) {
+        final String val = values.get(key);
+        return val != null && !val.isBlank();
+    }
+
     private static ResolvedSidecarBinding resolveSidecarBinding(final JsonNode spec, final String version) {
         String kind = textOrNull(spec.get("kind"));
         List<String> owners = readSidecarOwners(spec);
+        String base = textOrNull(spec.get("base"));
         String memberKind = textOrNull(spec.get("memberKind"));
         String descriptor = textOrNull(spec.get("descriptor"));
         String reason = textOrNull(spec.get("reason"));
@@ -1466,7 +2131,7 @@ final class HostTableJarVerifier {
                 }
                 final JsonNode patch = entry.getValue();
                 if (patch == null || patch.isNull()) {
-                    return new ResolvedSidecarBinding(null, List.of(), null, null, null, true);
+                    return new ResolvedSidecarBinding(null, List.of(), null, null, null, null, null, true);
                 }
                 if (patch.isTextual()) {
                     owners = List.of(patch.asText());
@@ -1476,6 +2141,9 @@ final class HostTableJarVerifier {
                     }
                     if (patch.has("owner") || patch.has("owners")) {
                         owners = readSidecarOwners(patch);
+                    }
+                    if (patch.has("base")) {
+                        base = textOrNull(patch.get("base"));
                     }
                     if (patch.has("memberKind")) {
                         memberKind = textOrNull(patch.get("memberKind"));
@@ -1492,7 +2160,421 @@ final class HostTableJarVerifier {
         if (kind == null && (!owners.isEmpty() || memberKind != null)) {
             kind = SIDECAR_KIND_MEMBER;
         }
-        return new ResolvedSidecarBinding(kind, List.copyOf(owners), memberKind, descriptor, reason, false);
+        final ClassIdentityContract classContract = resolveClassIdentityContract(spec, version);
+        return new ResolvedSidecarBinding(
+                kind, List.copyOf(owners), base, memberKind, descriptor, reason, classContract, false);
+    }
+
+    private static boolean hasClassIdentityContractFields(final JsonNode node) {
+        if (node == null || !node.isObject()) {
+            return false;
+        }
+        return node.has("expectedSuperName")
+                || node.has("allowedSuperNames")
+                || node.has("forbiddenSuperNames")
+                || node.has("requiredInterfaces")
+                || node.has("requiredConstructors")
+                || node.has("requiredMembers");
+    }
+
+    private static ClassIdentityContract resolveClassIdentityContract(final JsonNode spec, final String version) {
+        if (spec == null || !spec.isObject()) {
+            return null;
+        }
+        boolean hasContract = hasClassIdentityContractFields(spec);
+        String expectedSuperName = normalizeOptionalInternalName(textOrNull(spec.get("expectedSuperName")));
+        Set<String> allowedSuperNames = readNormalizedInternalNameSet(spec.get("allowedSuperNames"));
+        Set<String> forbiddenSuperNames = readNormalizedInternalNameSet(spec.get("forbiddenSuperNames"));
+        Set<String> requiredInterfaces = readNormalizedInternalNameSet(spec.get("requiredInterfaces"));
+        Set<String> requiredConstructors = new LinkedHashSet<>(readStringArray(spec.get("requiredConstructors")));
+        List<RequiredMemberContract> requiredMembers = readRequiredMembers(spec.get("requiredMembers"));
+
+        final JsonNode overrides = spec.get("overrides");
+        if (overrides != null && overrides.isObject()) {
+            final Iterator<Map.Entry<String, JsonNode>> it = overrides.fields();
+            while (it.hasNext()) {
+                final Map.Entry<String, JsonNode> entry = it.next();
+                if (!matchesVersionSpec(version, entry.getKey())) {
+                    continue;
+                }
+                final JsonNode patch = entry.getValue();
+                if (patch == null || patch.isNull()) {
+                    return null;
+                }
+                if (patch.isObject()) {
+                    if (hasClassIdentityContractFields(patch)) {
+                        hasContract = true;
+                    }
+                    if (patch.has("expectedSuperName")) {
+                        expectedSuperName = normalizeOptionalInternalName(textOrNull(patch.get("expectedSuperName")));
+                    }
+                    if (patch.has("allowedSuperNames")) {
+                        allowedSuperNames = readNormalizedInternalNameSet(patch.get("allowedSuperNames"));
+                    }
+                    if (patch.has("forbiddenSuperNames")) {
+                        forbiddenSuperNames = readNormalizedInternalNameSet(patch.get("forbiddenSuperNames"));
+                    }
+                    if (patch.has("requiredInterfaces")) {
+                        requiredInterfaces = readNormalizedInternalNameSet(patch.get("requiredInterfaces"));
+                    }
+                    if (patch.has("requiredConstructors")) {
+                        requiredConstructors = new LinkedHashSet<>(readStringArray(patch.get("requiredConstructors")));
+                    }
+                    if (patch.has("requiredMembers")) {
+                        requiredMembers = readRequiredMembers(patch.get("requiredMembers"));
+                    }
+                }
+            }
+        }
+        if (!hasContract) {
+            return null;
+        }
+        return new ClassIdentityContract(
+                expectedSuperName,
+                allowedSuperNames,
+                forbiddenSuperNames,
+                requiredInterfaces,
+                requiredConstructors,
+                requiredMembers);
+    }
+
+    private static void validateClassIdentityContractSchema(
+            final String tableName,
+            final String entryKey,
+            final JsonNode spec,
+            final Map<MissingKey, List<String>> missingByKey) {
+        if (spec == null || !spec.isObject()) {
+            recordMissing(
+                    missingByKey,
+                    tableName,
+                    entryKey,
+                    "<invalid class identity contract: expected JSON object>",
+                    "<schema>");
+            return;
+        }
+        validateClassIdentityContractObject(tableName, entryKey, spec, missingByKey);
+        final JsonNode overrides = spec.get("overrides");
+        if (overrides != null && overrides.isObject()) {
+            final Iterator<Map.Entry<String, JsonNode>> it = overrides.fields();
+            while (it.hasNext()) {
+                final Map.Entry<String, JsonNode> entry = it.next();
+                final JsonNode patch = entry.getValue();
+                if (patch != null && patch.isObject()) {
+                    validateClassIdentityContractObject(tableName, entryKey, patch, missingByKey);
+                }
+            }
+        }
+    }
+
+    private static void validateClassIdentityContractObject(
+            final String tableName,
+            final String entryKey,
+            final JsonNode obj,
+            final Map<MissingKey, List<String>> missingByKey) {
+        if (obj.has("expectedSuperName") && !obj.get("expectedSuperName").isNull()) {
+            final JsonNode node = obj.get("expectedSuperName");
+            if (!node.isTextual() || node.asText().isBlank()) {
+                recordMissing(
+                        missingByKey,
+                        tableName,
+                        entryKey,
+                        "<invalid class identity contract: expectedSuperName must be a non-blank string>",
+                        "<schema>");
+            }
+        }
+        for (final String arrayField : List.of("allowedSuperNames", "forbiddenSuperNames", "requiredInterfaces")) {
+            if (obj.has(arrayField) && !obj.get(arrayField).isNull()) {
+                final JsonNode arr = obj.get(arrayField);
+                if (!arr.isArray()) {
+                    recordMissing(
+                            missingByKey,
+                            tableName,
+                            entryKey,
+                            "<invalid class identity contract: " + arrayField + " must be a string array>",
+                            "<schema>");
+                } else {
+                    for (final JsonNode elem : arr) {
+                        if (!elem.isTextual() || elem.asText().isBlank()) {
+                            recordMissing(
+                                    missingByKey,
+                                    tableName,
+                                    entryKey,
+                                    "<invalid class identity contract: " + arrayField
+                                            + " contains non-string or blank entry>",
+                                    "<schema>");
+                        }
+                    }
+                }
+            }
+        }
+        if (obj.has("requiredConstructors") && !obj.get("requiredConstructors").isNull()) {
+            final JsonNode arr = obj.get("requiredConstructors");
+            if (!arr.isArray()) {
+                recordMissing(
+                        missingByKey,
+                        tableName,
+                        entryKey,
+                        "<invalid class identity contract: requiredConstructors must be a string array>",
+                        "<schema>");
+            } else {
+                for (final JsonNode elem : arr) {
+                    if (!elem.isTextual()
+                            || !elem.asText().startsWith("(")
+                            || !elem.asText().endsWith(")V")) {
+                        recordMissing(
+                                missingByKey,
+                                tableName,
+                                entryKey,
+                                "<invalid class identity contract: requiredConstructors entry must be a (<args>)V descriptor>",
+                                "<schema>");
+                    }
+                }
+            }
+        }
+        if (obj.has("requiredMembers") && !obj.get("requiredMembers").isNull()) {
+            final JsonNode arr = obj.get("requiredMembers");
+            if (!arr.isArray()) {
+                recordMissing(
+                        missingByKey,
+                        tableName,
+                        entryKey,
+                        "<invalid class identity contract: requiredMembers must be an array>",
+                        "<schema>");
+            } else {
+                for (final JsonNode elem : arr) {
+                    if (!elem.isObject()) {
+                        recordMissing(
+                                missingByKey,
+                                tableName,
+                                entryKey,
+                                "<invalid class identity contract: requiredMembers entry must be an object>",
+                                "<schema>");
+                        continue;
+                    }
+                    final String name = textOrNull(elem.get("name"));
+                    final String memberKind = textOrNull(elem.get("memberKind"));
+                    final String descriptor = textOrNull(elem.get("descriptor"));
+                    if (name == null || name.isBlank()) {
+                        recordMissing(
+                                missingByKey,
+                                tableName,
+                                entryKey,
+                                "<invalid class identity contract: requiredMembers entry requires non-blank 'name'>",
+                                "<schema>");
+                    }
+                    if (memberKind != null && !"field".equals(memberKind) && !"method".equals(memberKind)) {
+                        recordMissing(
+                                missingByKey,
+                                tableName,
+                                entryKey,
+                                "<invalid class identity contract: requiredMembers memberKind must be 'field' or 'method'>",
+                                "<schema>");
+                    }
+                    if (elem.has("descriptor") && !elem.get("descriptor").isNull()) {
+                        if (descriptor == null || descriptor.isBlank()) {
+                            recordMissing(
+                                    missingByKey,
+                                    tableName,
+                                    entryKey,
+                                    "<invalid class identity contract: requiredMembers descriptor must be non-blank>",
+                                    "<schema>");
+                        } else if ("method".equals(memberKind) && !descriptor.startsWith("(")) {
+                            recordMissing(
+                                    missingByKey,
+                                    tableName,
+                                    entryKey,
+                                    "<invalid class identity contract: method requiredMembers descriptor must start with '('>",
+                                    "<schema>");
+                        } else if ("field".equals(memberKind) && descriptor.startsWith("(")) {
+                            recordMissing(
+                                    missingByKey,
+                                    tableName,
+                                    entryKey,
+                                    "<invalid class identity contract: field requiredMembers descriptor must not start with '('>",
+                                    "<schema>");
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    private static void verifyClassIdentityContract(
+            final String tableName,
+            final String entryKey,
+            final String internalClassName,
+            final ClassIdentityContract contract,
+            final JarInventory inventory,
+            final Map<MissingKey, List<String>> missingByKey,
+            final String version)
+            throws IOException {
+        if (contract == null) {
+            return;
+        }
+        if (!inventory.hasMemberInspection()) {
+            recordMissing(
+                    missingByKey,
+                    tableName,
+                    entryKey,
+                    internalClassName + "<semantic_contract: class structure inspection unavailable>",
+                    version);
+            return;
+        }
+        final ClassStructure structure = inventory.readStructure(internalClassName);
+        if (structure == null) {
+            recordMissing(
+                    missingByKey,
+                    tableName,
+                    entryKey,
+                    internalClassName + "<semantic_contract: class bytecode unavailable>",
+                    version);
+            return;
+        }
+        final String actualSuper = structure.superName();
+        final Set<String> forbidden = contract.effectiveForbiddenSuperNames();
+        if (actualSuper != null && forbidden.contains(actualSuper)) {
+            recordMissing(
+                    missingByKey,
+                    tableName,
+                    entryKey,
+                    internalClassName + "<semantic_contract: forbidden superName '" + actualSuper + "'>",
+                    version);
+        }
+        if (contract.expectedSuperName() != null
+                && !contract.expectedSuperName().equals(actualSuper)) {
+            recordMissing(
+                    missingByKey,
+                    tableName,
+                    entryKey,
+                    internalClassName
+                            + "<semantic_contract: expected superName '"
+                            + contract.expectedSuperName()
+                            + "' but found '"
+                            + actualSuper
+                            + "'>",
+                    version);
+        }
+        if (!contract.allowedSuperNames().isEmpty()
+                && (actualSuper == null || !contract.allowedSuperNames().contains(actualSuper))) {
+            recordMissing(
+                    missingByKey,
+                    tableName,
+                    entryKey,
+                    internalClassName
+                            + "<semantic_contract: superName '"
+                            + actualSuper
+                            + "' not in allowedSuperNames "
+                            + contract.allowedSuperNames()
+                            + ">",
+                    version);
+        }
+        for (final String requiredInterface : contract.requiredInterfaces()) {
+            if (!structure.interfaces().contains(requiredInterface)) {
+                recordMissing(
+                        missingByKey,
+                        tableName,
+                        entryKey,
+                        internalClassName
+                                + "<semantic_contract: missing required interface '"
+                                + requiredInterface
+                                + "'>",
+                        version);
+            }
+        }
+        for (final String requiredCtor : contract.requiredConstructors()) {
+            if (!structure.constructors().contains(requiredCtor)) {
+                recordMissing(
+                        missingByKey,
+                        tableName,
+                        entryKey,
+                        internalClassName
+                                + "<semantic_contract: missing required constructor <init>"
+                                + requiredCtor
+                                + ">",
+                        version);
+            }
+        }
+        final ClassMembers members = structure.members();
+        for (final RequiredMemberContract req : contract.requiredMembers()) {
+            final boolean isField = "field".equals(req.memberKind())
+                    || (req.memberKind() == null
+                            && req.descriptor() != null
+                            && !req.descriptor().startsWith("("));
+            final boolean isMethod = "method".equals(req.memberKind())
+                    || (req.memberKind() == null
+                            && req.descriptor() != null
+                            && req.descriptor().startsWith("("));
+            if (isField) {
+                if (!members.hasField(req.name(), req.descriptor())) {
+                    recordMissing(
+                            missingByKey,
+                            tableName,
+                            entryKey,
+                            internalClassName
+                                    + "<semantic_contract: missing required field "
+                                    + req.name()
+                                    + (req.descriptor() != null ? ":" + req.descriptor() : "")
+                                    + ">",
+                            version);
+                }
+            } else if (isMethod) {
+                if (!members.hasMethod(req.name(), req.descriptor())) {
+                    recordMissing(
+                            missingByKey,
+                            tableName,
+                            entryKey,
+                            internalClassName
+                                    + "<semantic_contract: missing required method "
+                                    + req.name()
+                                    + (req.descriptor() != null ? req.descriptor() : "()")
+                                    + ">",
+                            version);
+                }
+            } else if (!members.hasAnyMember(req.name())) {
+                recordMissing(
+                        missingByKey,
+                        tableName,
+                        entryKey,
+                        internalClassName + "<semantic_contract: missing required member " + req.name() + ">",
+                        version);
+            }
+        }
+    }
+
+    private static String normalizeOptionalInternalName(final String raw) {
+        return raw == null || raw.isBlank() ? null : normalizeInternalName(raw);
+    }
+
+    private static Set<String> readNormalizedInternalNameSet(final JsonNode node) {
+        if (node == null || !node.isArray()) {
+            return Set.of();
+        }
+        final Set<String> result = new LinkedHashSet<>(node.size());
+        for (final JsonNode elem : node) {
+            if (elem.isTextual() && !elem.asText().isBlank()) {
+                result.add(normalizeInternalName(elem.asText()));
+            }
+        }
+        return result;
+    }
+
+    private static List<RequiredMemberContract> readRequiredMembers(final JsonNode node) {
+        if (node == null || !node.isArray()) {
+            return List.of();
+        }
+        final List<RequiredMemberContract> result = new ArrayList<>(node.size());
+        for (final JsonNode elem : node) {
+            if (!elem.isObject()) {
+                continue;
+            }
+            final String name = textOrNull(elem.get("name"));
+            if (name == null || name.isBlank()) {
+                continue;
+            }
+            result.add(new RequiredMemberContract(
+                    textOrNull(elem.get("memberKind")), name, textOrNull(elem.get("descriptor"))));
+        }
+        return result;
     }
 
     private static List<String> readSidecarOwners(final JsonNode node) {
@@ -1550,6 +2632,59 @@ final class HostTableJarVerifier {
         return rawDescriptor;
     }
 
+    private static String composeClassSuffixTarget(final String resolvedBase, final String suffix) {
+        if (resolvedBase == null || resolvedBase.isBlank() || suffix == null || suffix.isBlank()) {
+            return null;
+        }
+        final String composed = normalizeClassReference(resolvedBase + suffix);
+        if (composed.isBlank() || composed.contains("//")) {
+            return null;
+        }
+        return composed;
+    }
+
+    /**
+     * Extracts the internal package prefix from a strict {@code kind: "prefix"} binding value,
+     * rejecting inner-class {@code $} tokens, single-segment obfuscated identifiers, and fragments.
+     */
+    static String extractStrictPrefixPackage(final String value) {
+        if (value == null || value.isBlank() || value.indexOf('$') >= 0) {
+            return null;
+        }
+        final String candidate;
+        if (isHostClassPath(value)) {
+            if (!value.endsWith("/") && !value.endsWith(".")) {
+                return null;
+            }
+            candidate = normalizeInternalName(value);
+        } else if ((value.startsWith("(") || value.startsWith("L") || value.startsWith("[")) && value.endsWith("/")) {
+            final int lastL = value.lastIndexOf('L');
+            if (lastL < 0 || lastL + 1 >= value.length()) {
+                return null;
+            }
+            candidate = value.substring(lastL + 1);
+            if (!isHostClassPath(candidate) || candidate.indexOf(';') >= 0) {
+                return null;
+            }
+        } else {
+            return null;
+        }
+        if (!candidate.endsWith("/")) {
+            return null;
+        }
+        final String withoutTrailingSlash = candidate.substring(0, candidate.length() - 1);
+        final String[] segments = withoutTrailingSlash.split("/", -1);
+        if (segments.length < 3) {
+            return null;
+        }
+        for (final String segment : segments) {
+            if (!NON_OBFUSCATED_PACKAGE_SEGMENT.matcher(segment).matches()) {
+                return null;
+            }
+        }
+        return candidate;
+    }
+
     private static String normalizeClassReference(final String raw) {
         final String stripped =
                 raw.endsWith(CLASS_SUFFIX) ? raw.substring(0, raw.length() - CLASS_SUFFIX.length()) : raw;
@@ -1605,6 +2740,7 @@ final class HostTableJarVerifier {
             final String memberKind,
             final JarInventory inventory,
             final Map<MissingKey, List<String>> missingByKey,
+            final Map<String, OverloadRiskEntry> overloadRisksByEntryId,
             final String version)
             throws IOException {
         final ClassMembers members = inventory.readMembers(owner);
@@ -1621,6 +2757,23 @@ final class HostTableJarVerifier {
             if (members == null || !members.hasMethod(memberName, descriptor)) {
                 final String detail = owner + "." + memberName + (descriptor != null ? descriptor : "()");
                 recordMissing(missingByKey, tableName, "values." + key, detail, version);
+            } else if (descriptor == null) {
+                final int overloadCount = members.methodOverloadCount(memberName);
+                if (overloadCount >= 2) {
+                    final String entryId = tableName + "#" + key;
+                    final OverloadRiskEntry existing = overloadRisksByEntryId.get(entryId);
+                    if (existing == null || overloadCount > existing.maxOverloadCount()) {
+                        overloadRisksByEntryId.put(
+                                entryId,
+                                new OverloadRiskEntry(
+                                        entryId,
+                                        owner,
+                                        memberName,
+                                        overloadCount,
+                                        memberName.length() <= SHORT_OBFUSCATED_NAME_MAX_LENGTH,
+                                        version));
+                    }
+                }
             }
         } else if (members == null || !members.hasAnyMember(memberName)) {
             recordMissing(missingByKey, tableName, "values." + key, owner + "#" + memberName, version);
@@ -1829,7 +2982,14 @@ final class HostTableJarVerifier {
     }
 
     private record ResolvedSidecarBinding(
-            String kind, List<String> owners, String memberKind, String descriptor, String reason, boolean skipped) {}
+            String kind,
+            List<String> owners,
+            String base,
+            String memberKind,
+            String descriptor,
+            String reason,
+            ClassIdentityContract classContract,
+            boolean skipped) {}
 
     private record MissingKey(String tableName, String entryKey, String className) {}
 }

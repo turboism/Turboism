@@ -461,23 +461,23 @@ public final class SkippedFrameUploadElisionBridge implements AutoCloseable {
                     throw new IllegalStateException("upload elision slots occupied");
                 }
                 try {
-                    properties.put(PREDICATE_PROPERTY, predicate);
-                    properties.put(GATE_PROPERTY, gate);
-                    properties.put(LIFECYCLE_PROPERTY, lifecycle);
-                    properties.put(FAILURE_PROPERTY, failureNotify);
-                    properties.put(RETURN_PROPERTY, uploadReturn);
-                    properties.put(ERROR_PROPERTY, errorObserver);
-                    properties.put(STATS_PROPERTY, statistics);
+                    HostSlotRegistry.put(properties, PREDICATE_PROPERTY, predicate);
+                    HostSlotRegistry.put(properties, GATE_PROPERTY, gate);
+                    HostSlotRegistry.put(properties, LIFECYCLE_PROPERTY, lifecycle);
+                    HostSlotRegistry.put(properties, FAILURE_PROPERTY, failureNotify);
+                    HostSlotRegistry.put(properties, RETURN_PROPERTY, uploadReturn);
+                    HostSlotRegistry.put(properties, ERROR_PROPERTY, errorObserver);
+                    HostSlotRegistry.put(properties, STATS_PROPERTY, statistics);
                     installedProperties = properties;
                     active.set(true);
                 } catch (RuntimeException | Error failure) {
-                    properties.remove(PREDICATE_PROPERTY, predicate);
-                    properties.remove(GATE_PROPERTY, gate);
-                    properties.remove(LIFECYCLE_PROPERTY, lifecycle);
-                    properties.remove(FAILURE_PROPERTY, failureNotify);
-                    properties.remove(RETURN_PROPERTY, uploadReturn);
-                    properties.remove(ERROR_PROPERTY, errorObserver);
-                    properties.remove(STATS_PROPERTY, statistics);
+                    HostSlotRegistry.remove(properties, PREDICATE_PROPERTY, predicate);
+                    HostSlotRegistry.remove(properties, GATE_PROPERTY, gate);
+                    HostSlotRegistry.remove(properties, LIFECYCLE_PROPERTY, lifecycle);
+                    HostSlotRegistry.remove(properties, FAILURE_PROPERTY, failureNotify);
+                    HostSlotRegistry.remove(properties, RETURN_PROPERTY, uploadReturn);
+                    HostSlotRegistry.remove(properties, ERROR_PROPERTY, errorObserver);
+                    HostSlotRegistry.remove(properties, STATS_PROPERTY, statistics);
                     throw failure;
                 }
             }
@@ -634,13 +634,13 @@ public final class SkippedFrameUploadElisionBridge implements AutoCloseable {
             installedProperties = null;
             if (properties != null) {
                 synchronized (properties) {
-                    properties.remove(PREDICATE_PROPERTY, predicate);
-                    properties.remove(GATE_PROPERTY, gate);
-                    properties.remove(LIFECYCLE_PROPERTY, lifecycle);
-                    properties.remove(FAILURE_PROPERTY, failureNotify);
-                    properties.remove(RETURN_PROPERTY, uploadReturn);
-                    properties.remove(ERROR_PROPERTY, errorObserver);
-                    properties.remove(STATS_PROPERTY, statistics);
+                    HostSlotRegistry.remove(properties, PREDICATE_PROPERTY, predicate);
+                    HostSlotRegistry.remove(properties, GATE_PROPERTY, gate);
+                    HostSlotRegistry.remove(properties, LIFECYCLE_PROPERTY, lifecycle);
+                    HostSlotRegistry.remove(properties, FAILURE_PROPERTY, failureNotify);
+                    HostSlotRegistry.remove(properties, RETURN_PROPERTY, uploadReturn);
+                    HostSlotRegistry.remove(properties, ERROR_PROPERTY, errorObserver);
+                    HostSlotRegistry.remove(properties, STATS_PROPERTY, statistics);
                 }
             }
             synchronized (trackerLock) {

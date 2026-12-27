@@ -286,6 +286,16 @@ public final class EditorBackedCubismModelAccess
         this.editSessionManager.bindCommitPublisher(publisher);
     }
 
+    /**
+     * Binds the session lifecycle event publisher for external edit-session transitions.
+     *
+     * @param events the lifecycle event publisher owned by the host session
+     */
+    public void bindEditSessionLifecycleEvents(
+            final dev.turboism.adapter.cubism.edit.EditSessionLifecycleEvents events) {
+        this.editSessionManager.bindLifecycleEvents(events);
+    }
+
     /** Returns the authoring runtime shared with host-scoped physics simulator mutations. */
     public PhysicsAuthoringRuntime physicsAuthoringRuntime() {
         return physicsAuthoringRuntime;

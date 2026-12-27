@@ -95,13 +95,13 @@ public final class LineRendererUploadSplitBridge implements AutoCloseable {
                 throw new IllegalStateException("line-renderer upload split slots occupied");
             }
             try {
-                properties.put(PREDICATE_PROPERTY, predicate);
-                properties.put(STATS_PROPERTY, statistics);
+                HostSlotRegistry.put(properties, PREDICATE_PROPERTY, predicate);
+                HostSlotRegistry.put(properties, STATS_PROPERTY, statistics);
                 installedProperties = properties;
                 active.set(true);
             } catch (RuntimeException | Error failure) {
-                properties.remove(PREDICATE_PROPERTY, predicate);
-                properties.remove(STATS_PROPERTY, statistics);
+                HostSlotRegistry.remove(properties, PREDICATE_PROPERTY, predicate);
+                HostSlotRegistry.remove(properties, STATS_PROPERTY, statistics);
                 throw failure;
             }
         }
@@ -290,8 +290,8 @@ public final class LineRendererUploadSplitBridge implements AutoCloseable {
         installedProperties = null;
         if (properties != null) {
             synchronized (properties) {
-                properties.remove(PREDICATE_PROPERTY, predicate);
-                properties.remove(STATS_PROPERTY, statistics);
+                HostSlotRegistry.remove(properties, PREDICATE_PROPERTY, predicate);
+                HostSlotRegistry.remove(properties, STATS_PROPERTY, statistics);
             }
         }
         synchronized (stateLock) {

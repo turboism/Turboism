@@ -72,6 +72,20 @@ interface HostAdapterConnection extends AutoCloseable {
         return java.util.Optional.empty();
     }
 
+    /**
+     * Optional verified shape-copy-paste resolver used for headless shape copy/paste services.
+     */
+    default java.util.Optional<VerifiedMemberResolver> shapeCopyPasteResolver() {
+        return java.util.Optional.empty();
+    }
+
+    /**
+     * Optional verified editor-command-extended resolver used for paste-blend settings access.
+     */
+    default java.util.Optional<VerifiedMemberResolver> editorCommandExtendedResolver() {
+        return java.util.Optional.empty();
+    }
+
     default dev.turboism.adapter.cubism.textureatlas.TextureAtlasDataModelCapture textureAtlasDataModelCapture() {
         throw new IllegalStateException("Verified texture-atlas capture is unavailable.");
     }

@@ -1,12 +1,17 @@
 package dev.turboism.script.gateway;
 
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import dev.turboism.core.event.EventSubscriptionPermissionCatalog;
+import dev.turboism.core.reflect.ReflectCaches;
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.permissions.BoundaryNarrowingPolicy;
+import dev.turboism.permissions.CubismFacadeNarrowable;
 import dev.turboism.permissions.PermissionChecker;
 import dev.turboism.permissions.SdkBoundaryNarrowable;
 import dev.turboism.permissions.ServiceGate;
 import dev.turboism.permissions.ServiceGateInstaller;
+import dev.turboism.runtime.json.RuntimeJson;
 import dev.turboism.sdk.action.ActionCatalogService;
 import dev.turboism.sdk.action.ActionRegistry;
 import dev.turboism.sdk.appearance.AppearanceService;
@@ -16,7 +21,9 @@ import dev.turboism.sdk.cubism.CubismFacade;
 import dev.turboism.sdk.cubism.backup.BackupArtifactHandle;
 import dev.turboism.sdk.cubism.backup.EditorAutoBackupService;
 import dev.turboism.sdk.cubism.command.EditorCommandService;
+import dev.turboism.sdk.cubism.deformpath.DeformPathService;
 import dev.turboism.sdk.cubism.export.ExportSettingsContributionService;
+import dev.turboism.sdk.cubism.externalapp.ExternalAppLinkService;
 import dev.turboism.sdk.cubism.filechooser.FileChooserHistoryService;
 import dev.turboism.sdk.cubism.guide.ModelingGuideService;
 import dev.turboism.sdk.cubism.mesh.ArtMeshMirrorService;
@@ -28,6 +35,7 @@ import dev.turboism.sdk.cubism.mesh.automesh.AutoMeshAlgorithmRegistry;
 import dev.turboism.sdk.cubism.mirror.ObjectMirrorRelationService;
 import dev.turboism.sdk.cubism.model.ModelObjectService;
 import dev.turboism.sdk.cubism.modeling.ModelingToolRegistry;
+import dev.turboism.sdk.cubism.owproject.OwProjectService;
 import dev.turboism.sdk.cubism.physics.PhysicsEditorService;
 import dev.turboism.sdk.cubism.preview.PreviewFrameService;
 import dev.turboism.sdk.cubism.recentfile.RecentFileService;
@@ -38,6 +46,7 @@ import dev.turboism.sdk.cubism.service.clipmask.CubismClipMaskService;
 import dev.turboism.sdk.cubism.service.query.ModelHierarchyQueryService;
 import dev.turboism.sdk.cubism.service.query.SelectionQueryService;
 import dev.turboism.sdk.cubism.service.read.CubismReadCapabilityService;
+import dev.turboism.sdk.cubism.skinning.SkinningService;
 import dev.turboism.sdk.cubism.temporarydeform.TemporaryDeformToolRegistry;
 import dev.turboism.sdk.cubism.transaction.AuthoringTransactionService;
 import dev.turboism.sdk.cubism.warp.WarpAltMirrorParticipation;
@@ -78,13 +87,16 @@ import dev.turboism.sdk.ui.HostViewPanel;
 import dev.turboism.sdk.ui.UiHostCapabilityService;
 import dev.turboism.sdk.ui.UiScheduler;
 import dev.turboism.sdk.ui.UserFileAccessService;
+import dev.turboism.sdk.ui.UserFileHandle;
 import dev.turboism.sdk.ui.appearance.PaletteEntry;
 import dev.turboism.sdk.ui.context.ContextMenuRegistry;
 import dev.turboism.sdk.ui.dialog.HostDialogAutomationService;
 import dev.turboism.sdk.ui.filter.PaletteFilterRegistry;
 import dev.turboism.sdk.ui.partstree.PartsTreeCustomObjectRegistry;
 import dev.turboism.sdk.ui.resource.UiResourceService;
+import dev.turboism.sdk.ui.surface.HostPanelSurface;
 import dev.turboism.sdk.ui.surface.HostPanelSurfaceService;
+import dev.turboism.sdk.ui.table.HostTableSurface;
 import dev.turboism.sdk.ui.table.HostTableSurfaceService;
 import dev.turboism.sdk.ui.table.SceneTableService;
 import dev.turboism.sdk.ui.toolbar.MainToolbarRegistry;
@@ -92,6 +104,9 @@ import dev.turboism.sdk.ui.toolbar.PaletteToolbarRegistry;
 import dev.turboism.sdk.ui.viewcontext.ViewContextMenuRegistry;
 import dev.turboism.sdk.ui.workspace.WorkspaceService;
 import dev.turboism.sdk.ui.workspace.layout.WorkspaceLayoutService;
+import java.io.IOException;
+import java.io.InputStream;
+import java.lang.reflect.InvocationHandler;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
@@ -127,6 +142,14 @@ final class GatewayPermissionPolicy {
 
     private static final Set<String> TERMINAL_VERBS = Set.of("close", "cancel", "dispose", "release", "unregister");
     private static final Set<String> OBJECT_ZERO_ARG_READ_METHODS = Set.of("hashCode", "toString");
+    private static final Set<String> EXTERNAL_APP_LINK_READ_METHODS =
+            Set.of("isAvailable", "status", "activeSessions", "getAuth", "listAuthorizedClients");
+    private static final Set<String> DEFORM_PATH_READ_METHODS = Set.of("inspect", "inspectTarget");
+    private static final Set<String> OW_PROJECT_READ_METHODS = Set.of("capabilities", "readState");
+    private static final Set<String> HOST_TABLE_SURFACE_READ_METHODS =
+            Set.of("tableId", "scopeId", "rows", "subscribeRowChanges");
+    private static final Set<String> HOST_PANEL_SURFACE_READ_METHODS =
+            Set.of("surfaceId", "physicsParameterState", "subscribePhysicsParameterState");
 
     private static final Set<Class<?>> TOP_LEVEL_CORE_SERVICES = Set.of(
             PluginContext.class,
@@ -212,6 +235,8 @@ final class GatewayPermissionPolicy {
             Map.entry("contributePaletteFilter", PermissionIds.TURBOISM_UI_TOOLBAR_PALETTE_CONTRIBUTE));
 
     private static final Map<Class<?>, Map<String, ServiceGate>> SERVICE_GATE_ROWS_BY_API = indexServiceGateRows();
+    private static final String STATIC_PERMISSION_MANIFEST_RESOURCE = "python-sdk-static-permission-manifest.json";
+    private static final StaticPermissionManifest STATIC_PERMISSION_MANIFEST = loadStaticPermissionManifest();
 
     private static final HandleCapabilityScope SCOPE_EVENT_PUBLISH =
             HandleCapabilityScope.full(PermissionIds.TURBOISM_EVENT_PUBLISH);
@@ -258,6 +283,8 @@ final class GatewayPermissionPolicy {
             HandleCapabilityScope.full(PermissionIds.TURBOISM_UI_APPEARANCE_MODIFY);
     private static final HandleCapabilityScope SCOPE_CUBISM_MODEL_WRITE =
             HandleCapabilityScope.full(PermissionIds.TURBOISM_CUBISM_MODEL_WRITE);
+    private static final HandleCapabilityScope SCOPE_CUBISM_MODEL_OBSERVE_READ = HandleCapabilityScope.readOnlyAny(
+            Set.of(PermissionIds.TURBOISM_CUBISM_MODEL_OBSERVE, PermissionIds.TURBOISM_CUBISM_MODEL_WRITE));
     private static final HandleCapabilityScope SCOPE_CUBISM_MODEL_READ =
             HandleCapabilityScope.readOnly(PermissionIds.TURBOISM_CUBISM_MODEL_READ);
     private static final HandleCapabilityScope SCOPE_CUBISM_ANY_READ =
@@ -288,6 +315,16 @@ final class GatewayPermissionPolicy {
             HandleCapabilityScope.readOnly(PermissionIds.TURBOISM_CUBISM_BACKUP_OBSERVE);
     private static final HandleCapabilityScope SCOPE_CUBISM_EDIT =
             HandleCapabilityScope.full(PermissionIds.TURBOISM_CUBISM_EDIT);
+    private static final HandleCapabilityScope SCOPE_NETWORK_READ =
+            HandleCapabilityScope.readOnly(PermissionIds.TURBOISM_NETWORK);
+    private static final HandleCapabilityScope SCOPE_NETWORK_PROCESS = HandleCapabilityScope.full(
+            Set.of(PermissionIds.TURBOISM_NETWORK, PermissionIds.TURBOISM_PROCESS), Set.of());
+    private static final HandleCapabilityScope SCOPE_CUBISM_MODEL_WRITE_AND_EDIT = HandleCapabilityScope.full(
+            Set.of(
+                    PermissionIds.TURBOISM_CUBISM_MODEL_READ,
+                    PermissionIds.TURBOISM_CUBISM_MODEL_WRITE,
+                    PermissionIds.TURBOISM_CUBISM_EDIT),
+            Set.of());
     private static final HandleCapabilityScope SCOPE_UI_FILE_CHOOSER_READ =
             HandleCapabilityScope.readOnly(PermissionIds.TURBOISM_UI_FILE_CHOOSER_REQUEST);
     private static final HandleCapabilityScope SCOPE_AUTOMESH_CONTRIBUTE =
@@ -296,12 +333,8 @@ final class GatewayPermissionPolicy {
     private static final Map<String, PermissionDecision> UI_HOST_DECISIONS = buildUiHostDecisions();
     private static final Map<Class<?>, ServiceGateBinding> SERVICE_GATE_BINDINGS_BY_API = buildServiceGateBindings();
 
-    private static final ClassValue<ClassPermissionMetadata> CLASS_METADATA = new ClassValue<>() {
-        @Override
-        protected ClassPermissionMetadata computeValue(final Class<?> concreteClass) {
-            return computeClassMetadata(concreteClass);
-        }
-    };
+    private static final ReflectCaches.PerClassCache<ClassPermissionMetadata> CLASS_METADATA =
+            ReflectCaches.perClass(GatewayPermissionPolicy::computeClassMetadata);
 
     private GatewayPermissionPolicy() {}
 
@@ -532,6 +565,12 @@ final class GatewayPermissionPolicy {
         if (SceneTableService.class.isAssignableFrom(concreteClass)) {
             return ExplicitDomain.SCENE_TABLE;
         }
+        if (HostTableSurface.class.isAssignableFrom(concreteClass)) {
+            return ExplicitDomain.HOST_TABLE_SURFACE;
+        }
+        if (HostPanelSurface.class.isAssignableFrom(concreteClass)) {
+            return ExplicitDomain.HOST_PANEL_SURFACE;
+        }
         if (ActionCatalogService.class.isAssignableFrom(concreteClass)) {
             return ExplicitDomain.ACTION_CATALOG;
         }
@@ -590,6 +629,18 @@ final class GatewayPermissionPolicy {
         if (UiHostCapabilityService.class.isAssignableFrom(concreteClass)) {
             return ExplicitDomain.UI_HOST_CAPABILITY;
         }
+        if (ExternalAppLinkService.class.isAssignableFrom(concreteClass)) {
+            return ExplicitDomain.EXTERNAL_APP_LINK;
+        }
+        if (SkinningService.class.isAssignableFrom(concreteClass)) {
+            return ExplicitDomain.SKINNING;
+        }
+        if (DeformPathService.class.isAssignableFrom(concreteClass)) {
+            return ExplicitDomain.DEFORM_PATH;
+        }
+        if (OwProjectService.class.isAssignableFrom(concreteClass)) {
+            return ExplicitDomain.OW_PROJECT;
+        }
         return ExplicitDomain.NONE;
     }
 
@@ -607,6 +658,10 @@ final class GatewayPermissionPolicy {
             }
         }
         return found == null ? Set.of() : Set.copyOf(found);
+    }
+
+    static HandleCapabilityScope eventSubscriberCapabilityScope() {
+        return SCOPE_EVENT_SUBSCRIBE;
     }
 
     static ClassPermissionMetadata metadataFor(final Class<?> concreteClass) {
@@ -629,6 +684,110 @@ final class GatewayPermissionPolicy {
             frozen.put(entry.getKey(), Map.copyOf(entry.getValue()));
         }
         return Map.copyOf(frozen);
+    }
+
+    record StaticHandleArgument(Object target, HandleCapabilityScope scope) {}
+
+    static HandleCapabilityScope checkStaticCallPermissions(
+            final String ownerBinaryName,
+            final String memberName,
+            final int argCount,
+            final boolean staticCall,
+            final List<StaticHandleArgument> handleArgs,
+            final Set<String> grantedPermissionIds,
+            final boolean narrowed) {
+        final String owner = ownerBinaryName == null ? "" : ownerBinaryName;
+        final String member = memberName == null ? "" : memberName;
+        final StaticPermissionEntry entry = STATIC_PERMISSION_MANIFEST.lookup(owner, member, argCount);
+        HandleCapabilityScope resultScope = null;
+        if (entry != null) {
+            if (entry.denyInNarrowed() && narrowed) {
+                throw new CubismPermissionException(
+                        "Narrowed script session denied static method " + owner + "#" + member);
+            }
+            for (final String permissionId : entry.requiredAllPermissions()) {
+                requirePermission(grantedPermissionIds, permissionId);
+            }
+            if (!entry.requiredAnyPermissions().isEmpty()) {
+                boolean matchedAny = false;
+                for (final String permissionId : entry.requiredAnyPermissions()) {
+                    if (grantedPermissionIds.contains(permissionId)) {
+                        matchedAny = true;
+                        break;
+                    }
+                }
+                if (!matchedAny) {
+                    throw new CubismPermissionException("Script or plugin did not declare required permission: "
+                            + entry.requiredAnyPermissions().iterator().next());
+                }
+            }
+            resultScope = entry.toScope();
+        }
+        if (handleArgs != null && !handleArgs.isEmpty()) {
+            for (final StaticHandleArgument arg : handleArgs) {
+                if (arg == null || arg.target() == null) {
+                    continue;
+                }
+                final Object target = arg.target();
+                final HandleCapabilityScope argScope = arg.scope();
+                final ClassPermissionMetadata metadata = CLASS_METADATA.get(target.getClass());
+                if (argScope != null && !argScope.isSatisfiedBy(grantedPermissionIds)) {
+                    throw new CubismPermissionException(
+                            "Narrowed script session lacks capability scope for argument handle "
+                                    + metadata.primarySdkTypeName()
+                                    + " passed to "
+                                    + owner
+                                    + "#"
+                                    + member);
+                }
+                if (argScope != null && argScope.readOnly() && entry != null && !entry.readOnly()) {
+                    throw new CubismPermissionException(
+                            "Read-only capability scope denied non-read-only static method " + owner + "#" + member);
+                }
+                final boolean privileged = isPrivilegedStaticArgument(metadata, argScope);
+                if (privileged) {
+                    if (entry == null && narrowed) {
+                        final String callKind = staticCall ? "static method" : "constructor";
+                        throw new CubismPermissionException("Narrowed script session denied unregistered "
+                                + callKind
+                                + " "
+                                + owner
+                                + "#"
+                                + member
+                                + " with privileged handle argument "
+                                + metadata.primarySdkTypeName());
+                    }
+                    if ((metadata.cubismSdkType() || metadata.cubismImplFallback())
+                            && !hasAnyCubismReadPermission(grantedPermissionIds)) {
+                        throw new CubismPermissionException(
+                                "Missing required permission: " + PermissionIds.TURBOISM_CUBISM_MODEL_READ);
+                    }
+                    resultScope = HandleCapabilityScope.merge(resultScope, argScope);
+                }
+            }
+        }
+        return resultScope;
+    }
+
+    private static boolean isPrivilegedStaticArgument(
+            final ClassPermissionMetadata metadata, final HandleCapabilityScope argScope) {
+        if (metadata.unprivilegedSdkValueType()) {
+            return false;
+        }
+        if (metadata.contextOrDirectory()
+                || !metadata.serviceGates().isEmpty()
+                || metadata.explicitDomain() != ExplicitDomain.NONE
+                || metadata.cubismSdkType()
+                || metadata.cubismImplFallback()
+                || metadata.topLevelService()) {
+            return true;
+        }
+        if (argScope != null
+                && (!argScope.requiredAllPermissions().isEmpty()
+                        || !argScope.requiredAnyPermissions().isEmpty())) {
+            return true;
+        }
+        return !metadata.unprivilegedInfrastructure() && !metadata.eventPayload();
     }
 
     static HandleCapabilityScope checkReceiverPermissions(
@@ -675,12 +834,19 @@ final class GatewayPermissionPolicy {
         }
 
         // 2. Explicit non-ServiceGateInstaller service domains (PluginContext + PluginServiceDirectory + SDK helpers).
-        if (metadata.cubismFacadeBeforeExplicitDomain() && argCount == 0 && "edit".equals(memberName)) {
-            requirePermission(grantedPermissionIds, PermissionIds.TURBOISM_CUBISM_EDIT);
-            return SCOPE_CUBISM_EDIT;
+        if (metadata.cubismFacadeBeforeExplicitDomain() && argCount == 0) {
+            if ("edit".equals(memberName)) {
+                requirePermission(grantedPermissionIds, PermissionIds.TURBOISM_CUBISM_EDIT);
+                return SCOPE_CUBISM_EDIT;
+            }
+            if ("externalAppLink".equals(memberName)) {
+                requirePermission(grantedPermissionIds, PermissionIds.TURBOISM_NETWORK);
+                return SCOPE_NETWORK_READ;
+            }
         }
         if (metadata.explicitDomain() != ExplicitDomain.NONE) {
-            return enforceExplicitDomain(metadata, memberName, argCount, grantedPermissionIds, narrowed);
+            return enforceExplicitDomain(
+                    metadata, capabilityScope, memberName, argCount, grantedPermissionIds, narrowed);
         }
 
         // 2b. Event payloads already authorized and delivered via EventBus/hook delivery.
@@ -771,6 +937,7 @@ final class GatewayPermissionPolicy {
 
     private static HandleCapabilityScope enforceExplicitDomain(
             final ClassPermissionMetadata metadata,
+            final HandleCapabilityScope capabilityScope,
             final String memberName,
             final int argCount,
             final Set<String> grantedPermissionIds,
@@ -907,6 +1074,24 @@ final class GatewayPermissionPolicy {
                 requirePermission(grantedPermissionIds, PermissionIds.TURBOISM_UI_SCENE_TABLE_OBSERVE);
                 yield SCOPE_UI_SCENE_TABLE;
             }
+            case HOST_TABLE_SURFACE ->
+                enforceHostSurface(
+                        metadata,
+                        capabilityScope,
+                        memberName,
+                        argCount,
+                        HOST_TABLE_SURFACE_READ_METHODS,
+                        grantedPermissionIds,
+                        narrowed);
+            case HOST_PANEL_SURFACE ->
+                enforceHostSurface(
+                        metadata,
+                        capabilityScope,
+                        memberName,
+                        argCount,
+                        HOST_PANEL_SURFACE_READ_METHODS,
+                        grantedPermissionIds,
+                        narrowed);
             case ACTION_CATALOG -> {
                 requirePermission(grantedPermissionIds, PermissionIds.TURBOISM_ACTION_INVOKE);
                 yield SCOPE_ACTION_INVOKE;
@@ -996,8 +1181,79 @@ final class GatewayPermissionPolicy {
                 yield SCOPE_CUBISM_MODEL_WRITE;
             }
             case UI_HOST_CAPABILITY -> enforceUiHostCapability(memberName, grantedPermissionIds, narrowed);
+            case EXTERNAL_APP_LINK -> {
+                requirePermission(grantedPermissionIds, PermissionIds.TURBOISM_NETWORK);
+                if (EXTERNAL_APP_LINK_READ_METHODS.contains(memberName) || isObjectReadMethod(memberName, argCount)) {
+                    yield SCOPE_NETWORK_READ;
+                }
+                requirePermission(grantedPermissionIds, PermissionIds.TURBOISM_PROCESS);
+                yield SCOPE_NETWORK_PROCESS;
+            }
+            case SKINNING -> {
+                requirePermission(grantedPermissionIds, PermissionIds.TURBOISM_CUBISM_MODEL_READ);
+                if ("inspect".equals(memberName) || isObjectReadMethod(memberName, argCount)) {
+                    yield SCOPE_CUBISM_MODEL_READ;
+                }
+                requirePermission(grantedPermissionIds, PermissionIds.TURBOISM_CUBISM_MODEL_WRITE);
+                requirePermission(grantedPermissionIds, PermissionIds.TURBOISM_CUBISM_EDIT);
+                yield SCOPE_CUBISM_MODEL_WRITE_AND_EDIT;
+            }
+            case DEFORM_PATH -> {
+                requirePermission(grantedPermissionIds, PermissionIds.TURBOISM_CUBISM_MODEL_READ);
+                if (DEFORM_PATH_READ_METHODS.contains(memberName) || isObjectReadMethod(memberName, argCount)) {
+                    yield SCOPE_CUBISM_MODEL_READ;
+                }
+                requirePermission(grantedPermissionIds, PermissionIds.TURBOISM_CUBISM_MODEL_WRITE);
+                requirePermission(grantedPermissionIds, PermissionIds.TURBOISM_CUBISM_EDIT);
+                yield SCOPE_CUBISM_MODEL_WRITE_AND_EDIT;
+            }
+            case OW_PROJECT -> {
+                requirePermission(grantedPermissionIds, PermissionIds.TURBOISM_CUBISM_MODEL_READ);
+                if (OW_PROJECT_READ_METHODS.contains(memberName) || isObjectReadMethod(memberName, argCount)) {
+                    yield SCOPE_CUBISM_MODEL_READ;
+                }
+                requirePermission(grantedPermissionIds, PermissionIds.TURBOISM_CUBISM_MODEL_WRITE);
+                yield SCOPE_CUBISM_MODEL_WRITE;
+            }
             case NONE -> null;
         };
+    }
+
+    private static HandleCapabilityScope enforceHostSurface(
+            final ClassPermissionMetadata metadata,
+            final HandleCapabilityScope capabilityScope,
+            final String memberName,
+            final int argCount,
+            final Set<String> readMethods,
+            final Set<String> grantedPermissionIds,
+            final boolean narrowed) {
+        if (narrowed && capabilityScope == null) {
+            throw new CubismPermissionException("Narrowed script session denied unscoped access to "
+                    + metadata.primarySdkTypeName()
+                    + "#"
+                    + memberName);
+        }
+        if (capabilityScope != null && !capabilityScope.isSatisfiedBy(grantedPermissionIds)) {
+            throw new CubismPermissionException("Narrowed script session lacks propagated capability scope for "
+                    + metadata.primarySdkTypeName()
+                    + "#"
+                    + memberName);
+        }
+        if ((memberName != null && readMethods.contains(memberName)) || isObjectReadMethod(memberName, argCount)) {
+            requireAnyPermission(
+                    grantedPermissionIds,
+                    PermissionIds.TURBOISM_CUBISM_MODEL_OBSERVE,
+                    PermissionIds.TURBOISM_CUBISM_MODEL_WRITE);
+            return SCOPE_CUBISM_MODEL_OBSERVE_READ;
+        }
+        if (capabilityScope != null && capabilityScope.readOnly()) {
+            throw new CubismPermissionException("Read-only capability scope denied write method "
+                    + metadata.primarySdkTypeName()
+                    + "#"
+                    + memberName);
+        }
+        requirePermission(grantedPermissionIds, PermissionIds.TURBOISM_CUBISM_MODEL_WRITE);
+        return SCOPE_CUBISM_MODEL_WRITE;
     }
 
     private static HandleCapabilityScope enforceUserFileAccess(
@@ -1209,6 +1465,10 @@ final class GatewayPermissionPolicy {
         }
     }
 
+    static void checkOwProjectSaveAsUserFileHandle(final Set<String> grantedPermissionIds) {
+        requirePermission(grantedPermissionIds, PermissionIds.TURBOISM_FILE_WRITE);
+    }
+
     private static void requireAnyPermission(
             final Set<String> grantedPermissionIds,
             final String primaryPermissionId,
@@ -1237,6 +1497,7 @@ final class GatewayPermissionPolicy {
                 filteredPermissions.stream().map(PluginPermission::id).collect(Collectors.toUnmodifiableSet());
         final PermissionChecker narrowedChecker = checkerForPermissionIds(effectivePermissionIds);
         final AtomicReference<NarrowedEventBus> narrowedEventBusRef = new AtomicReference<>();
+        final AtomicReference<NarrowedCubismFacadeEntry> narrowedCubismRef = new AtomicReference<>();
         final BoundaryNarrowingPolicy narrowingPolicy = new BoundaryNarrowingPolicy(
                 filteredPermissions,
                 serviceType -> isServicePermittedInNarrowedSession(serviceType, scriptPermissions),
@@ -1254,7 +1515,9 @@ final class GatewayPermissionPolicy {
                     }
                     final NarrowedEventBus winner = narrowedEventBusRef.get();
                     return winner != null && winner.delegate == delegateEventBus ? winner : wrapped;
-                });
+                },
+                delegateCubism -> narrowCubismFacadeCached(
+                        delegateCubism, filteredPermissions, effectivePermissionIds, narrowedCubismRef));
         if (delegate instanceof SdkBoundaryNarrowable narrowable) {
             return narrowable.narrow(narrowingPolicy);
         }
@@ -1332,13 +1595,16 @@ final class GatewayPermissionPolicy {
                         if ("eventBus".equals(method.getName())) {
                             return narrowingPolicy.narrowEventBus(delegate.eventBus());
                         }
+                        if ("cubism".equals(method.getName())) {
+                            return narrowingPolicy.narrowCubismFacade(delegate.cubism());
+                        }
                         final Object unavailable = narrowingPolicy.unavailableContextAccessor(method.getName());
                         if (unavailable != null) {
                             return unavailable;
                         }
                     }
                     try {
-                        return invokeContextMethod(delegate, method, args);
+                        return invokeDelegateMethod(delegate, method, args);
                     } catch (InvocationTargetException targetFailure) {
                         final Throwable cause = targetFailure.getCause();
                         FatalErrors.rethrowIfFatal(cause);
@@ -1377,6 +1643,195 @@ final class GatewayPermissionPolicy {
         return new NarrowedEventBus(delegate, narrowedChecker);
     }
 
+    static EventBus unwrapNarrowedEventBus(final EventBus bus) {
+        return bus instanceof NarrowedEventBus narrowedBus ? narrowedBus.delegate : bus;
+    }
+
+    static EventBus mapNarrowedEventBusDelegate(
+            final EventBus bus, final java.util.function.UnaryOperator<EventBus> transform) {
+        Objects.requireNonNull(transform, "transform");
+        if (bus instanceof NarrowedEventBus narrowedBus) {
+            final EventBus updated = Objects.requireNonNull(transform.apply(narrowedBus.delegate), "transform result");
+            return updated == narrowedBus.delegate
+                    ? narrowedBus
+                    : new NarrowedEventBus(updated, narrowedBus.narrowedChecker);
+        }
+        return null;
+    }
+
+    private static CubismFacade narrowCubismFacadeCached(
+            final CubismFacade delegateCubism,
+            final List<PluginPermission> filteredPermissions,
+            final Set<String> effectivePermissionIds,
+            final AtomicReference<NarrowedCubismFacadeEntry> cache) {
+        if (delegateCubism == null) {
+            throw new CubismPermissionException(
+                    "Narrowed script session denied CubismFacade access because delegate CubismFacade is null");
+        }
+        final NarrowedCubismFacadeEntry cached = cache.get();
+        if (cached != null && cached.delegate == delegateCubism) {
+            return cached.narrowed;
+        }
+        final CubismFacade narrowedFacade = delegateCubism instanceof CubismFacadeNarrowable narrowable
+                ? Objects.requireNonNull(narrowable.narrowPermissions(filteredPermissions), "narrowedCubismFacade")
+                : wrapFallbackCubismFacade(delegateCubism, effectivePermissionIds);
+        final NarrowedCubismFacadeEntry entry = new NarrowedCubismFacadeEntry(delegateCubism, narrowedFacade);
+        if (cache.compareAndSet(cached, entry)) {
+            return narrowedFacade;
+        }
+        final NarrowedCubismFacadeEntry winner = cache.get();
+        return winner != null && winner.delegate == delegateCubism ? winner.narrowed : narrowedFacade;
+    }
+
+    private static CubismFacade wrapFallbackCubismFacade(
+            final CubismFacade delegateCubism, final Set<String> effectivePermissionIds) {
+        return (CubismFacade) Proxy.newProxyInstance(
+                CubismFacade.class.getClassLoader(),
+                new Class<?>[] {CubismFacade.class},
+                new FallbackCubismInvocationHandler(delegateCubism, CubismFacade.class, effectivePermissionIds, null));
+    }
+
+    private static Object wrapFallbackResult(
+            final Object result,
+            final Class<?> declaredReturnType,
+            final Set<String> effectivePermissionIds,
+            final HandleCapabilityScope propagatedScope) {
+        if (result == null) {
+            return null;
+        }
+        if (result instanceof Optional<?> opt) {
+            if (opt.isEmpty()) {
+                return opt;
+            }
+            final Object inner = opt.get();
+            final Object wrapped = wrapFallbackSdkObject(inner, null, effectivePermissionIds, propagatedScope);
+            return wrapped == inner ? opt : Optional.of(wrapped);
+        }
+        if (result instanceof List<?> list) {
+            if (list.isEmpty()) {
+                return list;
+            }
+            boolean changed = false;
+            final List<Object> wrappedItems = new ArrayList<>(list.size());
+            for (final Object item : list) {
+                final Object wrapped = wrapFallbackSdkObject(item, null, effectivePermissionIds, propagatedScope);
+                if (wrapped != item) {
+                    changed = true;
+                }
+                wrappedItems.add(wrapped);
+            }
+            return changed ? Collections.unmodifiableList(wrappedItems) : list;
+        }
+        return wrapFallbackSdkObject(result, declaredReturnType, effectivePermissionIds, propagatedScope);
+    }
+
+    private static Object wrapFallbackSdkObject(
+            final Object value,
+            final Class<?> declaredReturnType,
+            final Set<String> effectivePermissionIds,
+            final HandleCapabilityScope propagatedScope) {
+        if (value == null || value instanceof Enum<?>) {
+            return value;
+        }
+        if (Proxy.isProxyClass(value.getClass())
+                && Proxy.getInvocationHandler(value) instanceof FallbackCubismInvocationHandler) {
+            return value;
+        }
+        if (declaredReturnType != null && declaredReturnType != Object.class && !declaredReturnType.isInterface()) {
+            return value;
+        }
+        final ClassPermissionMetadata metadata = CLASS_METADATA.get(value.getClass());
+        if (metadata.unprivilegedSdkValueType() || metadata.unprivilegedInfrastructure()) {
+            return value;
+        }
+        final LinkedHashSet<Class<?>> proxyInterfaces = new LinkedHashSet<>();
+        for (final Class<?> sdkType : metadata.publicSdkTypes()) {
+            if (sdkType.isInterface() && Modifier.isPublic(sdkType.getModifiers())) {
+                proxyInterfaces.add(sdkType);
+            }
+        }
+        if (declaredReturnType != null && declaredReturnType != Object.class && declaredReturnType.isInterface()) {
+            if (!declaredReturnType.isInstance(value)) {
+                return value;
+            }
+            proxyInterfaces.add(declaredReturnType);
+        }
+        if (proxyInterfaces.isEmpty()) {
+            return value;
+        }
+        final Class<?> primaryInterface =
+                declaredReturnType != null && declaredReturnType != Object.class && declaredReturnType.isInterface()
+                        ? declaredReturnType
+                        : proxyInterfaces.iterator().next();
+        return Proxy.newProxyInstance(
+                primaryInterface.getClassLoader(),
+                proxyInterfaces.toArray(new Class<?>[0]),
+                new FallbackCubismInvocationHandler(value, primaryInterface, effectivePermissionIds, propagatedScope));
+    }
+
+    private static boolean isGeneratedReadOnly(final Class<?> primaryInterface, final Method method) {
+        int methodId = GeneratedSdkDispatcher.INSTANCE.resolveMethodId(
+                primaryInterface.getName(), method.getName(), method.getParameterTypes());
+        if (methodId < 0 && method.getDeclaringClass() != primaryInterface) {
+            methodId = GeneratedSdkDispatcher.INSTANCE.resolveMethodId(
+                    method.getDeclaringClass().getName(), method.getName(), method.getParameterTypes());
+        }
+        return methodId >= 0 && GeneratedSdkDispatcher.INSTANCE.isReadOnly(methodId);
+    }
+
+    private record NarrowedCubismFacadeEntry(CubismFacade delegate, CubismFacade narrowed) {}
+
+    private static final class FallbackCubismInvocationHandler implements InvocationHandler {
+
+        private final Object delegate;
+        private final Class<?> primaryInterface;
+        private final Set<String> effectivePermissionIds;
+        private final HandleCapabilityScope capabilityScope;
+
+        private FallbackCubismInvocationHandler(
+                final Object delegate,
+                final Class<?> primaryInterface,
+                final Set<String> effectivePermissionIds,
+                final HandleCapabilityScope capabilityScope) {
+            this.delegate = Objects.requireNonNull(delegate, "delegate");
+            this.primaryInterface = Objects.requireNonNull(primaryInterface, "primaryInterface");
+            this.effectivePermissionIds = Objects.requireNonNull(effectivePermissionIds, "effectivePermissionIds");
+            this.capabilityScope = capabilityScope;
+        }
+
+        @Override
+        public Object invoke(final Object proxy, final Method method, final Object[] args) throws Throwable {
+            if (method.getDeclaringClass() == Object.class) {
+                return switch (method.getName()) {
+                    case "equals" -> proxy == args[0];
+                    case "hashCode" -> System.identityHashCode(proxy);
+                    case "toString" -> "NarrowedCubismFallbackProxy[" + primaryInterface.getName() + "]";
+                    default -> throw new IllegalStateException("Unexpected Object method: " + method);
+                };
+            }
+            final int argCount = args == null ? 0 : args.length;
+            final boolean readOnly = isGeneratedReadOnly(primaryInterface, method);
+            final HandleCapabilityScope nextScope = checkReceiverPermissions(
+                    delegate, capabilityScope, method.getName(), argCount, readOnly, effectivePermissionIds, true);
+            if (delegate instanceof OwProjectService
+                    && "saveProjectAs".equals(method.getName())
+                    && argCount == 1
+                    && (args[0] instanceof UserFileHandle
+                            || (method.getParameterCount() == 1
+                                    && UserFileHandle.class.isAssignableFrom(method.getParameterTypes()[0])))) {
+                checkOwProjectSaveAsUserFileHandle(effectivePermissionIds);
+            }
+            try {
+                final Object result = invokeDelegateMethod(delegate, method, args);
+                return wrapFallbackResult(result, method.getReturnType(), effectivePermissionIds, nextScope);
+            } catch (InvocationTargetException targetFailure) {
+                final Throwable cause = targetFailure.getCause();
+                FatalErrors.rethrowIfFatal(cause);
+                throw cause;
+            }
+        }
+    }
+
     private static final class NarrowedEventBus implements EventBus {
 
         private final EventBus delegate;
@@ -1404,8 +1859,9 @@ final class GatewayPermissionPolicy {
         public <T extends TurboismEvent> Registration subscribe(
                 final Class<T> type, final EventThreadAffinity threadAffinity, final Consumer<T> listener) {
             checkEventSubscriptionPermissions(type, narrowedChecker);
-            return delegate.subscribe(
-                    type, Objects.requireNonNull(threadAffinity, "threadAffinity"), filterListener(listener));
+            final EventThreadAffinity effectiveAffinity = Objects.requireNonNull(threadAffinity, "threadAffinity");
+            dev.turboism.core.event.RuntimeEventContractCatalog.requireThreadAffinityAllowed(type, effectiveAffinity);
+            return delegate.subscribe(type, effectiveAffinity, filterListener(listener));
         }
 
         @Override
@@ -1415,11 +1871,10 @@ final class GatewayPermissionPolicy {
                 final EventThreadAffinity threadAffinity,
                 final Consumer<T> listener) {
             checkEventSubscriptionPermissions(type, narrowedChecker);
+            final EventThreadAffinity effectiveAffinity = Objects.requireNonNull(threadAffinity, "threadAffinity");
+            dev.turboism.core.event.RuntimeEventContractCatalog.requireThreadAffinityAllowed(type, effectiveAffinity);
             return delegate.subscribe(
-                    type,
-                    Objects.requireNonNull(priority, "priority"),
-                    Objects.requireNonNull(threadAffinity, "threadAffinity"),
-                    filterListener(listener));
+                    type, Objects.requireNonNull(priority, "priority"), effectiveAffinity, filterListener(listener));
         }
 
         @Override
@@ -1704,7 +2159,7 @@ final class GatewayPermissionPolicy {
         return false;
     }
 
-    private static Object invokeContextMethod(final PluginContext delegate, final Method method, final Object[] args)
+    private static Object invokeDelegateMethod(final Object delegate, final Method method, final Object[] args)
             throws IllegalAccessException, InvocationTargetException {
         return method.invoke(delegate, args);
     }
@@ -1766,6 +2221,8 @@ final class GatewayPermissionPolicy {
         APPEARANCE_MODEL,
         WORKSPACE,
         SCENE_TABLE,
+        HOST_TABLE_SURFACE,
+        HOST_PANEL_SURFACE,
         ACTION_CATALOG,
         RECENT_FILE,
         SCREENSHOT_OR_PREVIEW,
@@ -1782,7 +2239,11 @@ final class GatewayPermissionPolicy {
         TEMPORARY_DEFORM_TOOL,
         EDITOR_COMMAND,
         AUTHORING_TRANSACTION,
-        UI_HOST_CAPABILITY
+        UI_HOST_CAPABILITY,
+        EXTERNAL_APP_LINK,
+        SKINNING,
+        DEFORM_PATH,
+        OW_PROJECT
     }
 
     private record ServiceGateBinding(
@@ -1838,6 +2299,97 @@ final class GatewayPermissionPolicy {
                     yield scope;
                 }
             };
+        }
+    }
+
+    private static StaticPermissionManifest loadStaticPermissionManifest() {
+        final ObjectMapper mapper = RuntimeJson.strict();
+        try (InputStream resource =
+                GatewayPermissionPolicy.class.getResourceAsStream(STATIC_PERMISSION_MANIFEST_RESOURCE)) {
+            if (resource == null) {
+                throw new IllegalStateException(
+                        "Missing static permission manifest resource: " + STATIC_PERMISSION_MANIFEST_RESOURCE);
+            }
+            return parseStaticPermissionManifest(mapper.readTree(resource), STATIC_PERMISSION_MANIFEST_RESOURCE);
+        } catch (IOException failure) {
+            throw new IllegalStateException(
+                    "Failed to load static permission manifest resource: " + STATIC_PERMISSION_MANIFEST_RESOURCE,
+                    failure);
+        }
+    }
+
+    private static StaticPermissionManifest parseStaticPermissionManifest(final JsonNode root, final String source) {
+        if (root == null || !root.isObject() || root.path("schemaVersion").asInt(-1) != 1) {
+            throw new IllegalStateException("Invalid static permission manifest schema in " + source);
+        }
+        final JsonNode entries = root.path("entries");
+        if (!entries.isArray()) {
+            throw new IllegalStateException("Static permission manifest missing entries array in " + source);
+        }
+        final Map<String, StaticPermissionEntry> byOwnerMethod = new LinkedHashMap<>();
+        final Map<String, StaticPermissionEntry> byOwnerMethodArity = new LinkedHashMap<>();
+        for (final JsonNode node : entries) {
+            final String ownerInternal = node.path("owner").asText("");
+            final String method = node.path("method").asText("");
+            if (ownerInternal.isEmpty() || method.isEmpty()) {
+                throw new IllegalStateException("Malformed static permission manifest entry in " + source);
+            }
+            final String ownerBinary = ownerInternal.replace('/', '.');
+            final Set<String> reqAll = readStringSet(node.path("requiredAllPermissions"));
+            final Set<String> reqAny = readStringSet(node.path("requiredAnyPermissions"));
+            final boolean denyInNarrowed = node.path("denyInNarrowed").asBoolean(false);
+            final boolean readOnly = node.path("readOnly").asBoolean(true);
+            final StaticPermissionEntry parsed = new StaticPermissionEntry(reqAll, reqAny, denyInNarrowed, readOnly);
+            if (node.hasNonNull("argCount")) {
+                final int argCount = node.path("argCount").asInt(-1);
+                byOwnerMethodArity.put(ownerBinary + "#" + method + "/" + argCount, parsed);
+            } else {
+                byOwnerMethod.put(ownerBinary + "#" + method, parsed);
+            }
+        }
+        return new StaticPermissionManifest(Map.copyOf(byOwnerMethod), Map.copyOf(byOwnerMethodArity));
+    }
+
+    private static Set<String> readStringSet(final JsonNode arrayNode) {
+        if (arrayNode == null || !arrayNode.isArray() || arrayNode.isEmpty()) {
+            return Set.of();
+        }
+        final Set<String> values = new LinkedHashSet<>();
+        for (final JsonNode item : arrayNode) {
+            final String text = item.asText("");
+            if (!text.isEmpty()) {
+                values.add(text);
+            }
+        }
+        return Set.copyOf(values);
+    }
+
+    private record StaticPermissionEntry(
+            Set<String> requiredAllPermissions,
+            Set<String> requiredAnyPermissions,
+            boolean denyInNarrowed,
+            boolean readOnly) {
+        private HandleCapabilityScope toScope() {
+            if (requiredAllPermissions.isEmpty() && requiredAnyPermissions.isEmpty()) {
+                return null;
+            }
+            return readOnly
+                    ? HandleCapabilityScope.readOnly(requiredAllPermissions, requiredAnyPermissions)
+                    : HandleCapabilityScope.full(requiredAllPermissions, requiredAnyPermissions);
+        }
+    }
+
+    private record StaticPermissionManifest(
+            Map<String, StaticPermissionEntry> byOwnerMethod, Map<String, StaticPermissionEntry> byOwnerMethodArity) {
+        private StaticPermissionEntry lookup(final String ownerBinary, final String method, final int argCount) {
+            if (ownerBinary == null || ownerBinary.isEmpty() || method == null || method.isEmpty()) {
+                return null;
+            }
+            final StaticPermissionEntry exact = byOwnerMethodArity.get(ownerBinary + "#" + method + "/" + argCount);
+            if (exact != null) {
+                return exact;
+            }
+            return byOwnerMethod.get(ownerBinary + "#" + method);
         }
     }
 

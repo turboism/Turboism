@@ -196,6 +196,7 @@ val generatePythonSdkBindings by
         inputs.files(
             rootProject.file("scripts/generate_python_sdk.py"),
             rootProject.file("scripts/python-sdk-read-only-manifest.json"),
+            rootProject.file("scripts/python-sdk-static-permission-manifest.json"),
             fileTree(rootProject.file("scripts/sdk-api")) { include("*.py") },
             javadocExtractorSource,
             fileTree(sdkSourceDir) { include("**/*.java") },
@@ -228,6 +229,14 @@ val generatePythonSdkBindings by
                 sdkSourceDir.absolutePath,
                 "--read-only-manifest",
                 rootProject.file("scripts/python-sdk-read-only-manifest.json").absolutePath,
+                "--static-permission-manifest",
+                rootProject.file("scripts/python-sdk-static-permission-manifest.json").absolutePath,
+                "--static-permission-manifest-output",
+                generatedPythonSdkResourceRoot
+                    .get()
+                    .file("dev/turboism/script/gateway/python-sdk-static-permission-manifest.json")
+                    .asFile
+                    .absolutePath,
                 "--javadoc-catalog-output",
                 generatedPythonSdkJavadocCatalogFile.get().asFile.absolutePath,
                 "--java-output",
@@ -517,6 +526,9 @@ val hostTableArtifactTest by
                 "runtime/src/main/resources/dev/turboism/adapter/cubism/editor-history-domains.json"
             ),
             rootProject.file("scripts/verification-sources/host-table-member-bindings.json"),
+            rootProject.file(
+                "scripts/verification-sources/host-table-descriptor-coverage-baseline.json"
+            ),
             rootProject.file(
                 "scripts/verification-sources/bytecode-contract-coverage-baseline.json"
             ),

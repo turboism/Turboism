@@ -96,6 +96,79 @@ final class SettingsBindingTest {
         assertEquals("abcd", bridge.read(LABEL_KEY));
     }
 
+    @Test
+    void supportBuildsDirectBindingControlsWithoutBridge() {
+        final SettingsTab tab = new SettingsTab("direct-test", "Direct Test");
+        final SettingsContributionSupport support = new SettingsContributionSupport(tab, "direct.");
+
+        assertEquals("direct.note", support.controlId("note"));
+        assertThrows(IllegalStateException.class, () -> support.toggle(1, ENABLED_KEY, "Needs bridge"));
+
+        final SettingsContribution note = support.note("direct.note", "Helpful note");
+        assertTrue(note.index().isEmpty());
+        assertEquals(
+                "Helpful note",
+                assertInstanceOf(SettingsControl.Note.class, note.control()).label());
+
+        final boolean[] enabled = {false};
+        final SettingsContribution toggle = support.toggle(
+                "direct.enabled",
+                "Enable",
+                dev.turboism.sdk.ui.settings.SettingsBinding.of(() -> enabled[0], value -> enabled[0] = value));
+        assertTrue(toggle.index().isEmpty());
+        final SettingsControl.Toggle toggleControl = assertInstanceOf(SettingsControl.Toggle.class, toggle.control());
+        toggleControl.binding().write(true);
+        assertTrue(enabled[0]);
+
+        final String[] mode = {"fast"};
+        final SettingsContribution choice = support.choice(
+                10,
+                "direct.mode",
+                "Mode",
+                List.of(new SettingsControl.Option("fast", "Fast"), new SettingsControl.Option("slow", "Slow")),
+                dev.turboism.sdk.ui.settings.SettingsBinding.of(() -> mode[0], value -> mode[0] = value));
+        assertEquals(10, choice.index().orElseThrow());
+        assertInstanceOf(SettingsControl.Choice.class, choice.control())
+                .binding()
+                .write("slow");
+        assertEquals("slow", mode[0]);
+
+        final String[] path = {"/tmp/app"};
+        final SettingsContribution filePath = support.filePath(
+                "direct.path",
+                "Executable",
+                24,
+                dev.turboism.sdk.ui.settings.SettingsBinding.of(() -> path[0], value -> path[0] = value),
+                "Browse...",
+                () -> Optional.of("/tmp/picked"));
+        final SettingsControl.FilePath filePathControl =
+                assertInstanceOf(SettingsControl.FilePath.class, filePath.control());
+        assertEquals(24, filePathControl.columns());
+        assertEquals(Optional.of("/tmp/picked"), filePathControl.browse().get());
+
+        final int[] port = {8080};
+        final SettingsContribution bounded = support.boundedIntText(
+                20,
+                "direct.port",
+                "Port",
+                8,
+                1,
+                65535,
+                "Invalid port",
+                "Enter 1-65535",
+                () -> port[0],
+                value -> port[0] = value);
+        final SettingsControl.Text boundedControl = assertInstanceOf(SettingsControl.Text.class, bounded.control());
+        assertEquals(8, boundedControl.columns());
+        assertEquals("8080", boundedControl.binding().read());
+        assertFalse(boundedControl.validator().validate("8080", "99999").accepted());
+        assertTrue(boundedControl.validator().validate("8080", "9090").accepted());
+        boundedControl.binding().write("9090");
+        assertEquals(9090, port[0]);
+        boundedControl.binding().write("not-a-number");
+        assertEquals(9090, port[0]);
+    }
+
     private static final class InMemoryConfigRegistry implements PluginConfigRegistry {
         private final Map<String, Object> values = new HashMap<>();
         private final AtomicLong revision = new AtomicLong(1L);

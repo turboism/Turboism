@@ -312,18 +312,18 @@ public final class EditDragResponsivenessBridge implements AutoCloseable {
             try {
                 ExternalMutationVersion.acquire(properties);
                 mutationVersionAcquired = true;
-                properties.put(PRESS_PROPERTY, pressCallback);
-                properties.put(DRAG_PROPERTY, dragCallback);
-                properties.put(RELEASE_BEGIN_PROPERTY, releaseBeginCallback);
-                properties.put(RELEASE_END_PROPERTY, releaseEndCallback);
-                properties.put(DEFER_INSPECTOR_PROPERTY, deferInspectorCallback);
-                properties.put(DEFER_INSPECTOR_APPLY_PROPERTY, deferInspectorApplyCallback);
-                properties.put(DEFER_DEFORMER_SELECTOR_PROPERTY, deferDeformerSelectorCallback);
-                properties.put(DEFER_DEFORMER_PALETTE_PROPERTY, deferDeformerPaletteCallback);
-                properties.put(CURSOR_PROPERTY, cursorElideCallback);
-                properties.put(PRE_RENDER_DRAG_PROPERTY, preRenderDragCallback);
-                properties.put(REPAINT_ELIDE_PROPERTY, repaintElideCallback);
-                properties.put(STATS_PROPERTY, statisticsCallback);
+                HostSlotRegistry.put(properties, PRESS_PROPERTY, pressCallback);
+                HostSlotRegistry.put(properties, DRAG_PROPERTY, dragCallback);
+                HostSlotRegistry.put(properties, RELEASE_BEGIN_PROPERTY, releaseBeginCallback);
+                HostSlotRegistry.put(properties, RELEASE_END_PROPERTY, releaseEndCallback);
+                HostSlotRegistry.put(properties, DEFER_INSPECTOR_PROPERTY, deferInspectorCallback);
+                HostSlotRegistry.put(properties, DEFER_INSPECTOR_APPLY_PROPERTY, deferInspectorApplyCallback);
+                HostSlotRegistry.put(properties, DEFER_DEFORMER_SELECTOR_PROPERTY, deferDeformerSelectorCallback);
+                HostSlotRegistry.put(properties, DEFER_DEFORMER_PALETTE_PROPERTY, deferDeformerPaletteCallback);
+                HostSlotRegistry.put(properties, CURSOR_PROPERTY, cursorElideCallback);
+                HostSlotRegistry.put(properties, PRE_RENDER_DRAG_PROPERTY, preRenderDragCallback);
+                HostSlotRegistry.put(properties, REPAINT_ELIDE_PROPERTY, repaintElideCallback);
+                HostSlotRegistry.put(properties, STATS_PROPERTY, statisticsCallback);
                 installedProperties = properties;
                 closed = false;
                 armed = initialArmed;
@@ -1322,18 +1322,18 @@ public final class EditDragResponsivenessBridge implements AutoCloseable {
     }
 
     private void removeSlots(final Properties properties) {
-        properties.remove(PRESS_PROPERTY, pressCallback);
-        properties.remove(DRAG_PROPERTY, dragCallback);
-        properties.remove(RELEASE_BEGIN_PROPERTY, releaseBeginCallback);
-        properties.remove(RELEASE_END_PROPERTY, releaseEndCallback);
-        properties.remove(DEFER_INSPECTOR_PROPERTY, deferInspectorCallback);
-        properties.remove(DEFER_INSPECTOR_APPLY_PROPERTY, deferInspectorApplyCallback);
-        properties.remove(DEFER_DEFORMER_SELECTOR_PROPERTY, deferDeformerSelectorCallback);
-        properties.remove(DEFER_DEFORMER_PALETTE_PROPERTY, deferDeformerPaletteCallback);
-        properties.remove(CURSOR_PROPERTY, cursorElideCallback);
-        properties.remove(PRE_RENDER_DRAG_PROPERTY, preRenderDragCallback);
-        properties.remove(REPAINT_ELIDE_PROPERTY, repaintElideCallback);
-        properties.remove(STATS_PROPERTY, statisticsCallback);
+        HostSlotRegistry.remove(properties, PRESS_PROPERTY, pressCallback);
+        HostSlotRegistry.remove(properties, DRAG_PROPERTY, dragCallback);
+        HostSlotRegistry.remove(properties, RELEASE_BEGIN_PROPERTY, releaseBeginCallback);
+        HostSlotRegistry.remove(properties, RELEASE_END_PROPERTY, releaseEndCallback);
+        HostSlotRegistry.remove(properties, DEFER_INSPECTOR_PROPERTY, deferInspectorCallback);
+        HostSlotRegistry.remove(properties, DEFER_INSPECTOR_APPLY_PROPERTY, deferInspectorApplyCallback);
+        HostSlotRegistry.remove(properties, DEFER_DEFORMER_SELECTOR_PROPERTY, deferDeformerSelectorCallback);
+        HostSlotRegistry.remove(properties, DEFER_DEFORMER_PALETTE_PROPERTY, deferDeformerPaletteCallback);
+        HostSlotRegistry.remove(properties, CURSOR_PROPERTY, cursorElideCallback);
+        HostSlotRegistry.remove(properties, PRE_RENDER_DRAG_PROPERTY, preRenderDragCallback);
+        HostSlotRegistry.remove(properties, REPAINT_ELIDE_PROPERTY, repaintElideCallback);
+        HostSlotRegistry.remove(properties, STATS_PROPERTY, statisticsCallback);
     }
 
     private static EventQueue systemEventQueue() {

@@ -439,11 +439,11 @@ public final class ModelUpdateSkipBridge implements AutoCloseable {
                 skippedFrameEpoch.set(0L);
                 mutationVersion = ExternalMutationVersion.acquire(properties);
                 mutationVersionAcquired = true;
-                properties.put(CALLBACK_PROPERTY, callback);
-                properties.put(AFTER_PROPERTY, afterUpdate);
-                properties.put(STATS_PROPERTY, statistics);
-                properties.put(SKIPPED_FRAME_PROPERTY, skippedFrame);
-                properties.put(SKIPPED_FRAME_EPOCH_PROPERTY, skippedFrameEpoch);
+                HostSlotRegistry.put(properties, CALLBACK_PROPERTY, callback);
+                HostSlotRegistry.put(properties, AFTER_PROPERTY, afterUpdate);
+                HostSlotRegistry.put(properties, STATS_PROPERTY, statistics);
+                HostSlotRegistry.put(properties, SKIPPED_FRAME_PROPERTY, skippedFrame);
+                HostSlotRegistry.put(properties, SKIPPED_FRAME_EPOCH_PROPERTY, skippedFrameEpoch);
                 installedProperties = properties;
                 registerCloseListenerLocked();
                 active.set(true);
@@ -451,11 +451,11 @@ public final class ModelUpdateSkipBridge implements AutoCloseable {
             } finally {
                 if (!installed) {
                     unregisterCloseListenerLocked();
-                    properties.remove(CALLBACK_PROPERTY, callback);
-                    properties.remove(AFTER_PROPERTY, afterUpdate);
-                    properties.remove(STATS_PROPERTY, statistics);
-                    properties.remove(SKIPPED_FRAME_PROPERTY, skippedFrame);
-                    properties.remove(SKIPPED_FRAME_EPOCH_PROPERTY, skippedFrameEpoch);
+                    HostSlotRegistry.remove(properties, CALLBACK_PROPERTY, callback);
+                    HostSlotRegistry.remove(properties, AFTER_PROPERTY, afterUpdate);
+                    HostSlotRegistry.remove(properties, STATS_PROPERTY, statistics);
+                    HostSlotRegistry.remove(properties, SKIPPED_FRAME_PROPERTY, skippedFrame);
+                    HostSlotRegistry.remove(properties, SKIPPED_FRAME_EPOCH_PROPERTY, skippedFrameEpoch);
                     installedProperties = null;
                     if (mutationVersionAcquired) {
                         mutationVersionAcquired = false;
@@ -1276,11 +1276,11 @@ public final class ModelUpdateSkipBridge implements AutoCloseable {
         installedProperties = null;
         if (properties != null)
             synchronized (properties) {
-                properties.remove(CALLBACK_PROPERTY, callback);
-                properties.remove(AFTER_PROPERTY, afterUpdate);
-                properties.remove(STATS_PROPERTY, statistics);
-                properties.remove(SKIPPED_FRAME_PROPERTY, skippedFrame);
-                properties.remove(SKIPPED_FRAME_EPOCH_PROPERTY, skippedFrameEpoch);
+                HostSlotRegistry.remove(properties, CALLBACK_PROPERTY, callback);
+                HostSlotRegistry.remove(properties, AFTER_PROPERTY, afterUpdate);
+                HostSlotRegistry.remove(properties, STATS_PROPERTY, statistics);
+                HostSlotRegistry.remove(properties, SKIPPED_FRAME_PROPERTY, skippedFrame);
+                HostSlotRegistry.remove(properties, SKIPPED_FRAME_EPOCH_PROPERTY, skippedFrameEpoch);
                 if (mutationVersionAcquired) {
                     mutationVersionAcquired = false;
                     mutationVersion = null;

@@ -20,6 +20,7 @@ public sealed interface DrawableLockEvent extends TurboismEvent
     Drawable drawable();
 
     /** Synchronous state published before the host lock-state write. */
+    @TurboismEvent.Delivery(TurboismEvent.DeliveryMode.SYNCHRONOUS_INTERCEPT)
     final class Before implements DrawableLockEvent, CancellableEvent {
         private final Drawable drawable;
         private final boolean requestedLocked;
@@ -173,6 +174,7 @@ public sealed interface DrawableLockEvent extends TurboismEvent
      * @param oldLocked the old locked
      * @param newLocked the new locked
      */
+    @TurboismEvent.Delivery(TurboismEvent.DeliveryMode.ASYNC)
     record On(Drawable drawable, boolean oldLocked, boolean newLocked) implements DrawableLockEvent {
         /**
          * Creates a new {@code On} instance.
@@ -192,6 +194,7 @@ public sealed interface DrawableLockEvent extends TurboismEvent
      * @param drawable the drawable
      * @param finalLocked the final locked
      */
+    @TurboismEvent.Delivery(TurboismEvent.DeliveryMode.ASYNC)
     record After(Drawable drawable, boolean finalLocked) implements DrawableLockEvent {
         /**
          * Creates a new {@code After} instance.

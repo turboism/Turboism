@@ -8,9 +8,25 @@ import dev.turboism.permissions.PermissionChecker;
 import dev.turboism.sdk.event.EventBus;
 import dev.turboism.sdk.event.EventThreadAffinity;
 import dev.turboism.sdk.event.PluginCustomEvent;
+import dev.turboism.sdk.permission.PermissionIds;
+import dev.turboism.sdk.plugin.Registration;
+import dev.turboism.sdk.ui.surface.HostPanelSection;
+import dev.turboism.sdk.ui.surface.HostPanelSurface;
+import dev.turboism.sdk.ui.surface.HostPanelSurfaceEvent;
+import dev.turboism.sdk.ui.surface.PhysicsSimulatorParameterState;
+import dev.turboism.sdk.ui.surface.SlotPosition;
+import dev.turboism.sdk.ui.table.HeaderCheckState;
+import dev.turboism.sdk.ui.table.HostTableEvent;
+import dev.turboism.sdk.ui.table.HostTableRow;
+import dev.turboism.sdk.ui.table.HostTableSurface;
+import java.util.List;
+import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentMap;
+import java.util.function.BooleanSupplier;
+import java.util.function.Consumer;
 import javax.swing.SwingUtilities;
 
 /**
@@ -30,6 +46,20 @@ import javax.swing.SwingUtilities;
 final class EventDeliveryPipeline {
 
     static final long UNRETAINED_SEQUENCE = 0L;
+    private static final String OP_TABLE_SET_COLUMN_HEADER_CHECKBOX =
+            "cubism.ui.table.surface.set-column-header-checkbox";
+    private static final String OP_TABLE_UPDATE_COLUMN_HEADER_CHECKBOX =
+            "cubism.ui.table.surface.update-column-header-checkbox";
+    private static final String OP_TABLE_APPLY_ROW_ENABLED_STATES = "cubism.ui.table.surface.apply-row-enabled-states";
+    private static final String OP_PANEL_ATTACH_SECTIONED_CONTENT = "cubism.ui.panel.surface.attach-sectioned-content";
+    private static final String OP_PANEL_UPDATE_SECTIONED_CONTENT = "cubism.ui.panel.surface.update-sectioned-content";
+    private static final ThreadLocal<Long> CURRENT_DELIVERY_ROUTE_ID = new ThreadLocal<>();
+
+    /** Returns the active route sequence ID during an in-flight delivery on the current thread, or {@code 0L}. */
+    static long currentDeliveryRouteId() {
+        final Long routeId = CURRENT_DELIVERY_ROUTE_ID.get();
+        return routeId == null ? 0L : routeId;
+    }
 
     private final RuntimeScheduler scheduler;
     private final EventOwnerGenerations generations;
@@ -110,30 +140,54 @@ final class EventDeliveryPipeline {
      * synchronous document cleanup) that must complete before the host call returns.
      */
     <T extends EventBus.TurboismEvent> void publishSynchronous(final T event) {
+        publishSynchronous(event, null, UNRETAINED_SEQUENCE);
+    }
+
+    /**
+     * Routes one Runtime-owned event synchronously on the caller's thread in deterministic
+     * dispatch-plan order, optionally claiming {@code (retentionKey, sequence)} on each admitted
+     * subscription so subsequent retained replay does not duplicate the delivery.
+     */
+    <T extends EventBus.TurboismEvent> void publishSynchronous(
+            final T event, final RetainedEventKey retentionKey, final long sequence) {
         final Class<?> concreteType = event.getClass();
         for (EventSubscription<? extends EventBus.TurboismEvent> subscription : registry.dispatchPlan(concreteType)) {
-            if (!subscription.active() || !publicRoutes.mayReceive(subscription.owner(), concreteType)) {
-                continue;
-            }
-            final EventOwnerGenerations.OwnerMailbox owner = generations.find(subscription.owner());
-            if (owner == null
-                    || !mayDeliver(subscription, concreteType)
-                    || !owner.beginSynchronousDeliverySnapshot(subscription)) {
-                continue;
-            }
-            final long startedNanos = System.nanoTime();
-            try {
-                subscription.deliverDispatched(event);
-            } catch (Throwable failure) {
-                FatalErrors.rethrowIfFatal(failure);
-                diagnostics.report(
-                        owner.key(),
-                        concreteType.getName(),
-                        RuntimeEventBroker.DeliveryDiagnostic.Code.SUBSCRIBER_FAILED);
-            } finally {
-                owner.deliveryFinished();
-                diagnostics.reportSlowDeliveryIfOverrun(owner.key(), concreteType, startedNanos);
-            }
+            deliverSynchronous(event, subscription, retentionKey, sequence, null);
+        }
+    }
+
+    /**
+     * Delivers one event synchronously to a single subscription with exception containment,
+     * slow-delivery diagnostics, and optional retained-sequence claiming.
+     */
+    void deliverSynchronous(
+            final EventBus.TurboismEvent event,
+            final EventSubscription<? extends EventBus.TurboismEvent> subscription,
+            final RetainedEventKey retentionKey,
+            final long sequence,
+            final BooleanSupplier stillRetained) {
+        final Class<?> concreteType = event.getClass();
+        if (!subscription.active()
+                || !subscription.type().isInstance(event)
+                || !publicRoutes.mayReceive(subscription.owner(), concreteType)) {
+            return;
+        }
+        final EventOwnerGenerations.OwnerMailbox owner = generations.find(subscription.owner());
+        if (owner == null
+                || !mayDeliver(subscription, concreteType)
+                || !owner.beginSynchronousDeliverySnapshot(subscription, retentionKey, sequence, stillRetained)) {
+            return;
+        }
+        final long startedNanos = System.nanoTime();
+        try {
+            subscription.deliverDispatched(wrapEventForDelivery(subscription, event));
+        } catch (Throwable failure) {
+            FatalErrors.rethrowIfFatal(failure);
+            diagnostics.report(
+                    owner.key(), concreteType.getName(), RuntimeEventBroker.DeliveryDiagnostic.Code.SUBSCRIBER_FAILED);
+        } finally {
+            owner.deliveryFinished();
+            diagnostics.reportSlowDeliveryIfOverrun(owner.key(), concreteType, startedNanos);
         }
     }
 
@@ -149,6 +203,29 @@ final class EventDeliveryPipeline {
             final EventSubscription<? extends EventBus.TurboismEvent> subscription,
             final RetainedEventKey retentionKey,
             final long sequence) {
+        enqueueInternal(event, subscription, retentionKey, sequence, false, null);
+    }
+
+    /**
+     * Admits one retained replay snapshot into its owner mailbox lane, tagged so a concurrent or
+     * subsequent eviction can suppress or drop it without touching live events.
+     */
+    void enqueueRetainedReplay(
+            final EventBus.TurboismEvent event,
+            final EventSubscription<? extends EventBus.TurboismEvent> subscription,
+            final RetainedEventKey retentionKey,
+            final long sequence,
+            final BooleanSupplier stillRetained) {
+        enqueueInternal(event, subscription, retentionKey, sequence, true, stillRetained);
+    }
+
+    private void enqueueInternal(
+            final EventBus.TurboismEvent event,
+            final EventSubscription<? extends EventBus.TurboismEvent> subscription,
+            final RetainedEventKey retentionKey,
+            final long sequence,
+            final boolean retainedReplay,
+            final BooleanSupplier stillRetained) {
         if (!subscription.active() || !subscription.type().isInstance(event)) {
             return;
         }
@@ -164,8 +241,9 @@ final class EventDeliveryPipeline {
                 || !mayDeliver(subscription, concreteType)) {
             return;
         }
-        final EventDelivery delivery = new EventDelivery(event, subscription);
-        final EventOwnerGenerations.EnqueueResult result = owner.enqueue(delivery, lane, retentionKey, sequence);
+        final EventDelivery delivery = new EventDelivery(event, subscription, retentionKey, sequence, retainedReplay);
+        final EventOwnerGenerations.EnqueueResult result =
+                owner.enqueue(delivery, lane, retentionKey, sequence, stillRetained);
         if (result == EventOwnerGenerations.EnqueueResult.SCHEDULE) {
             scheduleDrain(owner);
         } else if (result == EventOwnerGenerations.EnqueueResult.SATURATED) {
@@ -266,17 +344,27 @@ final class EventDeliveryPipeline {
             final EventDelivery delivery,
             final Class<?> concreteType,
             final boolean criticalEvent) {
+        final EventSubscription<? extends EventBus.TurboismEvent> subscription = delivery.subscription();
         final long startedNanos = System.nanoTime();
+        final Long previousRouteId = CURRENT_DELIVERY_ROUTE_ID.get();
+        CURRENT_DELIVERY_ROUTE_ID.set(subscription.sequence());
         try {
-            delivery.deliver(owner.key());
+            delivery.deliver(owner.key(), wrapEventForDelivery(subscription, delivery.event()));
         } catch (Throwable failure) {
             FatalErrors.rethrowIfFatal(failure);
             diagnostics.report(
                     owner.key(), concreteType.getName(), RuntimeEventBroker.DeliveryDiagnostic.Code.SUBSCRIBER_FAILED);
         } finally {
+            if (previousRouteId == null) {
+                CURRENT_DELIVERY_ROUTE_ID.remove();
+            } else {
+                CURRENT_DELIVERY_ROUTE_ID.set(previousRouteId);
+            }
             owner.deliveryFinished();
-            diagnostics.recordDeliveryDuration(
-                    owner.key(), delivery.subscription(), concreteType, criticalEvent, startedNanos);
+            if (!subscription.remoteAsyncDelivery()) {
+                diagnostics.recordDeliveryDuration(
+                        owner.key(), subscription, concreteType, criticalEvent, startedNanos);
+            }
         }
     }
 
@@ -312,5 +400,161 @@ final class EventDeliveryPipeline {
                     RuntimeEventBroker.DeliveryDiagnostic.Code.DELIVERY_PERMISSION_DENIED);
         }
         return false;
+    }
+
+    private EventBus.TurboismEvent wrapEventForDelivery(
+            final EventSubscription<? extends EventBus.TurboismEvent> subscription,
+            final EventBus.TurboismEvent event) {
+        if (!subscription.permissionFiltered()) {
+            return event;
+        }
+        final PermissionChecker checker = ownerPermissions.get(subscription.owner());
+        if (checker == null) {
+            return event;
+        }
+        if (event instanceof HostTableEvent tableEvent) {
+            return new HostTableEvent(
+                    tableEvent.kind(), new PermissionGatedHostTableSurface(tableEvent.surface(), checker));
+        }
+        if (event instanceof HostPanelSurfaceEvent panelEvent) {
+            return new HostPanelSurfaceEvent(
+                    panelEvent.kind(), new PermissionGatedHostPanelSurface(panelEvent.surface(), checker));
+        }
+        return event;
+    }
+
+    private static final class PermissionGatedHostTableSurface implements HostTableSurface {
+
+        private final HostTableSurface delegate;
+        private final PermissionChecker permissionChecker;
+
+        private PermissionGatedHostTableSurface(
+                final HostTableSurface delegate, final PermissionChecker permissionChecker) {
+            this.delegate = Objects.requireNonNull(delegate, "delegate");
+            this.permissionChecker = Objects.requireNonNull(permissionChecker, "permissionChecker");
+        }
+
+        @Override
+        public String tableId() {
+            return delegate.tableId();
+        }
+
+        @Override
+        public String scopeId() {
+            return delegate.scopeId();
+        }
+
+        @Override
+        public List<HostTableRow> rows() {
+            return delegate.rows();
+        }
+
+        @Override
+        public Registration setColumnHeaderCheckBox(
+                final int columnIndex, final HeaderCheckState state, final Runnable onClick) {
+            permissionChecker.check(PermissionIds.TURBOISM_CUBISM_MODEL_WRITE, OP_TABLE_SET_COLUMN_HEADER_CHECKBOX);
+            return delegate.setColumnHeaderCheckBox(columnIndex, state, onClick);
+        }
+
+        @Override
+        public void updateColumnHeaderCheckBox(final int columnIndex, final HeaderCheckState state) {
+            permissionChecker.check(PermissionIds.TURBOISM_CUBISM_MODEL_WRITE, OP_TABLE_UPDATE_COLUMN_HEADER_CHECKBOX);
+            delegate.updateColumnHeaderCheckBox(columnIndex, state);
+        }
+
+        @Override
+        public Registration subscribeRowChanges(final Consumer<List<HostTableRow>> listener) {
+            return delegate.subscribeRowChanges(listener);
+        }
+
+        @Override
+        public void applyRowEnabledStates(final Map<String, Boolean> desiredStates) {
+            permissionChecker.check(PermissionIds.TURBOISM_CUBISM_MODEL_WRITE, OP_TABLE_APPLY_ROW_ENABLED_STATES);
+            delegate.applyRowEnabledStates(desiredStates);
+        }
+
+        @Override
+        public boolean equals(final Object obj) {
+            if (this == obj) {
+                return true;
+            }
+            if (!(obj instanceof PermissionGatedHostTableSurface other)) {
+                return false;
+            }
+            return Objects.equals(delegate, other.delegate);
+        }
+
+        @Override
+        public int hashCode() {
+            return Objects.hashCode(delegate);
+        }
+
+        @Override
+        public String toString() {
+            return delegate.toString();
+        }
+    }
+
+    private static final class PermissionGatedHostPanelSurface implements HostPanelSurface {
+
+        private final HostPanelSurface delegate;
+        private final PermissionChecker permissionChecker;
+
+        private PermissionGatedHostPanelSurface(
+                final HostPanelSurface delegate, final PermissionChecker permissionChecker) {
+            this.delegate = Objects.requireNonNull(delegate, "delegate");
+            this.permissionChecker = Objects.requireNonNull(permissionChecker, "permissionChecker");
+        }
+
+        @Override
+        public String surfaceId() {
+            return delegate.surfaceId();
+        }
+
+        @Override
+        public Registration attachSectionedContent(
+                final SlotPosition position,
+                final List<HostPanelSection> sections,
+                final Consumer<String> onSectionHeaderClick) {
+            permissionChecker.check(PermissionIds.TURBOISM_CUBISM_MODEL_WRITE, OP_PANEL_ATTACH_SECTIONED_CONTENT);
+            return delegate.attachSectionedContent(position, sections, onSectionHeaderClick);
+        }
+
+        @Override
+        public void updateSectionedContent(final Registration handle, final List<HostPanelSection> sections) {
+            permissionChecker.check(PermissionIds.TURBOISM_CUBISM_MODEL_WRITE, OP_PANEL_UPDATE_SECTIONED_CONTENT);
+            delegate.updateSectionedContent(handle, sections);
+        }
+
+        @Override
+        public Optional<PhysicsSimulatorParameterState> physicsParameterState() {
+            return delegate.physicsParameterState();
+        }
+
+        @Override
+        public Registration subscribePhysicsParameterState(final Consumer<PhysicsSimulatorParameterState> listener) {
+            return delegate.subscribePhysicsParameterState(listener);
+        }
+
+        @Override
+        public boolean equals(final Object obj) {
+            if (this == obj) {
+                return true;
+            }
+            if (!(obj instanceof PermissionGatedHostPanelSurface other)) {
+                return false;
+            }
+            return Objects.equals(delegate, other.delegate);
+        }
+
+        @Override
+        public int hashCode() {
+            return Objects.hashCode(delegate);
+        }
+
+        @Override
+        public String toString() {
+            return delegate.toString();
+        }
     }
 }

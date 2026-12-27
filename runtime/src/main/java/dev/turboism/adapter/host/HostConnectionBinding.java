@@ -120,6 +120,7 @@ final class HostConnectionBinding {
         bindPhysicsAuthoring(candidate);
         bindExpressionPose(candidate);
         bindExternalAppLink(candidate);
+        bindShapeCopyPaste(candidate);
     }
 
     private void bindEditorUiResolverWithdrawals(final HostAdapterConnection candidate) {
@@ -176,7 +177,8 @@ final class HostConnectionBinding {
         final var service = new dev.turboism.adapter.cubism.externalapp.RuntimeExternalAppLinkService(
                 externalResolver,
                 candidate.topMenuResolver().orElse(null),
-                coordinators::publishExternalAppLinkStateChanged);
+                coordinators::publishExternalAppLinkStateChanged,
+                coordinators::currentEventBroker);
         try {
             service.installCallbackBridge();
         } catch (RuntimeException callbackFailure) {
@@ -189,6 +191,31 @@ final class HostConnectionBinding {
                                     : FAILURE_SEPARATOR + callbackFailure.getMessage()));
         }
         coordinators.dynamicExternalAppLink().connect(service);
+    }
+
+    private void bindShapeCopyPaste(final HostAdapterConnection candidate) {
+        final Optional<VerifiedMemberResolver> shapeResolverOpt = candidate.shapeCopyPasteResolver();
+        if (shapeResolverOpt.isEmpty()) {
+            coordinators.dynamicShapeCopyPaste().deactivate();
+            return;
+        }
+        final VerifiedMemberResolver editorModelResolver;
+        try {
+            editorModelResolver = candidate.editorModelResolver();
+        } catch (IllegalStateException unavailable) {
+            coordinators.dynamicShapeCopyPaste().deactivate();
+            return;
+        }
+        final VerifiedMemberResolver shapeResolver = shapeResolverOpt.orElseThrow();
+        final HostShapeCopyPasteModelingSessionAccess modelingSession = new HostShapeCopyPasteModelingSessionAccess(
+                editorModelResolver,
+                candidate.topMenuResolver().orElse(null),
+                candidate.editorCommandExtendedResolver().orElse(null),
+                shapeResolver.cubismVersion());
+        final var bridge = new dev.turboism.adapter.cubism.shapecopypaste.VerifiedShapeCopyPasteHostBridge(
+                shapeResolver, modelingSession);
+        final var service = new dev.turboism.adapter.cubism.shapecopypaste.VerifiedShapeCopyPasteService(bridge);
+        coordinators.dynamicShapeCopyPaste().connect(service);
     }
 
     private void bindPhysicsAuthoring(final HostAdapterConnection candidate) {
@@ -223,6 +250,10 @@ final class HostConnectionBinding {
                             dev.turboism.sdk.cubism.event.CubismOperationOrigin.TURBOISM_API,
                             subjectId,
                             label));
+            editorAccess.bindEditSessionLifecycleEvents(coordinators.editSessionLifecycleEvents());
+            final var resolver = candidate.editorModelResolver();
+            dev.turboism.adapter.cubism.editor.physics.NativePhysicsSimulatorBridge.setHostCubismVersion(
+                    resolver != null ? resolver.admittedCubismVersion() : null);
             dev.turboism.adapter.cubism.editor.physics.NativePhysicsSimulatorBridge.connectAuthoringRuntime(
                     editorAccess.physicsAuthoringRuntime());
             coordinators.mirrorRelations().bindAuthoringWriter(editorAccess.authoringWriter());
@@ -809,7 +840,8 @@ final class HostConnectionBinding {
                         evidence.editorCommandModeling(),
                         evidence.editorCommandAnimation(),
                         evidence.editorCommandExport(),
-                        evidence.editorCommandExtended())
+                        evidence.editorCommandExtended(),
+                        evidence.shapeCopyPaste())
                 .forEach(slice -> slice.ifPresent(s -> capabilities.addAll(s.capabilities())));
         return Set.copyOf(capabilities);
     }

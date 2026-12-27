@@ -216,10 +216,10 @@ public final class WarpGridInterpolationBridge implements AutoCloseable {
     public void install() {
         active.set(true);
         final Properties props = HostSlotRegistry.backingProperties();
-        props.put(ACTIVE_PROPERTY, active);
-        props.put(OOB_PROPERTY, oobHandle);
-        props.put(BORDER_GRID_PROPERTY, borderHandle);
-        props.put(STATS_PROPERTY, statsSupplier);
+        HostSlotRegistry.put(props, ACTIVE_PROPERTY, active);
+        HostSlotRegistry.put(props, OOB_PROPERTY, oobHandle);
+        HostSlotRegistry.put(props, BORDER_GRID_PROPERTY, borderHandle);
+        HostSlotRegistry.put(props, STATS_PROPERTY, statsSupplier);
     }
 
     /** Disables the fast-path gate and removes published slots when unchanged. */
@@ -232,10 +232,10 @@ public final class WarpGridInterpolationBridge implements AutoCloseable {
             retireStats(stats);
         }
         final Properties props = HostSlotRegistry.backingProperties();
-        props.remove(ACTIVE_PROPERTY, active);
-        props.remove(OOB_PROPERTY, oobHandle);
-        props.remove(BORDER_GRID_PROPERTY, borderHandle);
-        props.remove(STATS_PROPERTY, statsSupplier);
+        HostSlotRegistry.remove(props, ACTIVE_PROPERTY, active);
+        HostSlotRegistry.remove(props, OOB_PROPERTY, oobHandle);
+        HostSlotRegistry.remove(props, BORDER_GRID_PROPERTY, borderHandle);
+        HostSlotRegistry.remove(props, STATS_PROPERTY, statsSupplier);
     }
 
     /** Returns the number of currently tracked per-thread counter records. */

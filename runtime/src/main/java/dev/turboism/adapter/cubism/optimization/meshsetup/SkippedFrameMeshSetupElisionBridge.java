@@ -138,17 +138,17 @@ public final class SkippedFrameMeshSetupElisionBridge implements AutoCloseable {
                 throw new IllegalStateException("mesh setup elision slots occupied");
             }
             try {
-                properties.put(PREDICATE_PROPERTY, predicate);
-                properties.put(COMPLETE_PROPERTY, complete);
-                properties.put(FAILURE_PROPERTY, failed);
-                properties.put(STATS_PROPERTY, statistics);
+                HostSlotRegistry.put(properties, PREDICATE_PROPERTY, predicate);
+                HostSlotRegistry.put(properties, COMPLETE_PROPERTY, complete);
+                HostSlotRegistry.put(properties, FAILURE_PROPERTY, failed);
+                HostSlotRegistry.put(properties, STATS_PROPERTY, statistics);
                 installedProperties = properties;
                 active.set(true);
             } catch (RuntimeException | Error failure) {
-                properties.remove(PREDICATE_PROPERTY, predicate);
-                properties.remove(COMPLETE_PROPERTY, complete);
-                properties.remove(FAILURE_PROPERTY, failed);
-                properties.remove(STATS_PROPERTY, statistics);
+                HostSlotRegistry.remove(properties, PREDICATE_PROPERTY, predicate);
+                HostSlotRegistry.remove(properties, COMPLETE_PROPERTY, complete);
+                HostSlotRegistry.remove(properties, FAILURE_PROPERTY, failed);
+                HostSlotRegistry.remove(properties, STATS_PROPERTY, statistics);
                 throw failure;
             }
         }
@@ -435,10 +435,10 @@ public final class SkippedFrameMeshSetupElisionBridge implements AutoCloseable {
         installedProperties = null;
         if (properties != null)
             synchronized (properties) {
-                properties.remove(PREDICATE_PROPERTY, predicate);
-                properties.remove(COMPLETE_PROPERTY, complete);
-                properties.remove(FAILURE_PROPERTY, failed);
-                properties.remove(STATS_PROPERTY, statistics);
+                HostSlotRegistry.remove(properties, PREDICATE_PROPERTY, predicate);
+                HostSlotRegistry.remove(properties, COMPLETE_PROPERTY, complete);
+                HostSlotRegistry.remove(properties, FAILURE_PROPERTY, failed);
+                HostSlotRegistry.remove(properties, STATS_PROPERTY, statistics);
             }
     }
 

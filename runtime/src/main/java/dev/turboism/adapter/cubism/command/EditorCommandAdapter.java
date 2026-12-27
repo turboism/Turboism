@@ -74,6 +74,16 @@ public interface EditorCommandAdapter {
     }
 
     /**
+     * Preflights a resolved {@code .cmp3} part package file without mutating the active model.
+     *
+     * @param sourceFile validated host {@code .cmp3} file path
+     * @return immutable package summary
+     */
+    default dev.turboism.sdk.cubism.model.PartPackageSummary inspectModelPartPackage(final Path sourceFile) {
+        throw new UnsupportedOperationException("Part package inspection is not available");
+    }
+
+    /**
      * Executes {@link EditorParameterizedCommand#MODELING_STATISTICS} and returns the structured
      * modeling statistics payload when executed.
      *

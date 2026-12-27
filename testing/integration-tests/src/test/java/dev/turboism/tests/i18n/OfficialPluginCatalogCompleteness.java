@@ -97,7 +97,11 @@ final class OfficialPluginCatalogCompleteness {
             "settings.cubism-jvm.gc.shenandoah",
             // Runtime badges name the execution environment, so every catalog keeps them verbatim.
             "plugins.runtime.java",
-            "plugins.runtime.python");
+            "plugins.runtime.python",
+            // Percentage progress format ({0}%) is identical across en, zh, ja, and ko.
+            "edit-session.status.progress",
+            // SI millisecond duration format ("{0} ms") is intentionally identical across locales.
+            "plugins.startup-time.ms");
 
     private OfficialPluginCatalogCompleteness() {}
 

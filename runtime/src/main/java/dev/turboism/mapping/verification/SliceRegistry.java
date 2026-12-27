@@ -101,6 +101,10 @@ public final class SliceRegistry {
     public static final SliceDescriptor PROTECTED_EXPORT = new SliceDescriptor(
             ProtectedExportVerificationManifest.ADAPTER_SLICE_ID, ProtectedExportVerificationManifest::forArtifact);
 
+    /** Headless shape copy/paste slice descriptor. */
+    public static final SliceDescriptor SHAPE_COPY_PASTE = new SliceDescriptor(
+            ShapeCopyPasteVerificationManifest.ADAPTER_SLICE_ID_V5_3, ShapeCopyPasteVerificationManifest::forArtifact);
+
     /** Status bar slice descriptor. */
     public static final SliceDescriptor STATUS_BAR = new SliceDescriptor(
             StatusBarVerificationManifest.ADAPTER_SLICE_ID, StatusBarVerificationManifest::forArtifact);
@@ -133,6 +137,7 @@ public final class SliceRegistry {
             MAIN_TOOLBAR,
             PROJECT_WORKSPACE,
             PROTECTED_EXPORT,
+            SHAPE_COPY_PASTE,
             STATUS_BAR,
             TOP_MENU,
             WORKSPACE_CONTROL);

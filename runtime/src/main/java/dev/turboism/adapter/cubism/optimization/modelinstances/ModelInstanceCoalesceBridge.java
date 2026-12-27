@@ -123,12 +123,12 @@ public final class ModelInstanceCoalesceBridge implements AutoCloseable {
                 }
             }
             try {
-                properties.put(UPDATE_CALLBACK_PROPERTY, updateCallback);
-                properties.put(AFTER_UPDATE_PROPERTY, afterUpdate);
-                properties.put(COMMIT_CALLBACK_PROPERTY, commitCallback);
-                properties.put(AFTER_COMMIT_PROPERTY, afterCommitCallback);
-                properties.put(INVALIDATE_CALLBACK_PROPERTY, invalidateCallback);
-                properties.put(STATS_PROPERTY, statistics);
+                HostSlotRegistry.put(properties, UPDATE_CALLBACK_PROPERTY, updateCallback);
+                HostSlotRegistry.put(properties, AFTER_UPDATE_PROPERTY, afterUpdate);
+                HostSlotRegistry.put(properties, COMMIT_CALLBACK_PROPERTY, commitCallback);
+                HostSlotRegistry.put(properties, AFTER_COMMIT_PROPERTY, afterCommitCallback);
+                HostSlotRegistry.put(properties, INVALIDATE_CALLBACK_PROPERTY, invalidateCallback);
+                HostSlotRegistry.put(properties, STATS_PROPERTY, statistics);
                 installedProperties = properties;
                 active.set(true);
                 ACTIVE.set(this);
@@ -335,12 +335,12 @@ public final class ModelInstanceCoalesceBridge implements AutoCloseable {
     }
 
     private void removeSlots(final Properties properties) {
-        properties.remove(UPDATE_CALLBACK_PROPERTY, updateCallback);
-        properties.remove(AFTER_UPDATE_PROPERTY, afterUpdate);
-        properties.remove(COMMIT_CALLBACK_PROPERTY, commitCallback);
-        properties.remove(AFTER_COMMIT_PROPERTY, afterCommitCallback);
-        properties.remove(INVALIDATE_CALLBACK_PROPERTY, invalidateCallback);
-        properties.remove(STATS_PROPERTY, statistics);
+        HostSlotRegistry.remove(properties, UPDATE_CALLBACK_PROPERTY, updateCallback);
+        HostSlotRegistry.remove(properties, AFTER_UPDATE_PROPERTY, afterUpdate);
+        HostSlotRegistry.remove(properties, COMMIT_CALLBACK_PROPERTY, commitCallback);
+        HostSlotRegistry.remove(properties, AFTER_COMMIT_PROPERTY, afterCommitCallback);
+        HostSlotRegistry.remove(properties, INVALIDATE_CALLBACK_PROPERTY, invalidateCallback);
+        HostSlotRegistry.remove(properties, STATS_PROPERTY, statistics);
     }
 
     static final class Token {

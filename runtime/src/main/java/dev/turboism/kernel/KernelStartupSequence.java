@@ -10,9 +10,9 @@ import dev.turboism.core.runtime.work.PluginWorkExecutorRegistry;
 import dev.turboism.diagnostics.RecentPreviewDiagnostics;
 import dev.turboism.home.LegacyHomeMigration;
 import dev.turboism.home.TurboismHomeLayout;
+import dev.turboism.ingress.HostRuntimeIngress;
 import dev.turboism.kernel.report.KernelReportWriter;
 import dev.turboism.mapping.verification.CompatibilityResolution;
-import dev.turboism.runtime.ingress.HostRuntimeIngress;
 import java.io.IOException;
 import java.nio.file.Path;
 import java.time.Clock;
@@ -330,6 +330,18 @@ final class KernelStartupSequence {
                         verifiedHostClassLoader,
                         hostResolution,
                         "editor-command-extended"));
+            }
+            if (editorCommandSliceRecords.shapeCopyPaste().isPresent()) {
+                evidence = evidence.addingShapeCopyPaste(KernelHostAdmission.editorSlice(
+                        editorCommandSliceRecords
+                                .shapeCopyPaste()
+                                .orElseThrow()
+                                .toAbsolutePath()
+                                .normalize(),
+                        normalizedHostArtifact,
+                        verifiedHostClassLoader,
+                        hostResolution,
+                        dev.turboism.mapping.verification.CompatibilityResolution.SHAPE_COPY_PASTE_SLICE));
             }
             final HostVerificationEvidence evidenceWithCore = evidence;
             final HostVerificationEvidence evidenceWithStatus = statusBarVerificationRecord

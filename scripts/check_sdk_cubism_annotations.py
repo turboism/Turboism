@@ -143,6 +143,10 @@ SDK_FAMILY_BOUNDARIES: tuple[tuple[str, tuple[str, ...]], ...] = (
         "dev.turboism.sdk.cubism.event.ExternalAppLinkStateChangedEvent",
         ("cubism.integration.external-app.command",),
     ),
+    (
+        "dev.turboism.sdk.cubism.event.ExternalAppLinkLifecycleEvent",
+        ("cubism.integration.external-app.command",),
+    ),
 )
 
 ANNOTATION = re.compile(r"@(?:dev\.turboism\.sdk\.)?CubismEditor\b")
@@ -266,7 +270,7 @@ class SdkTypeIndex:
         self.types: dict[str, dict] = {}
         self.supers: dict[str, list[str]] = {}
 
-    def load(self, root: Path) -> None:
+    def load(self, root: Path, *, scope: str | None = SCOPE) -> None:
         base = root / SDK_MAIN
         if not base.is_dir():
             raise AnnotationCheckError(f"{SDK_MAIN}: directory missing")
@@ -276,7 +280,7 @@ class SdkTypeIndex:
             if package_match is None:
                 continue
             package = package_match.group(1)
-            if package != SCOPE and not package.startswith(SCOPE + "."):
+            if scope is not None and package != scope and not package.startswith(scope + "."):
                 continue
             stripped = strip_java(text)
             spans = type_spans(stripped)
@@ -336,6 +340,40 @@ class SdkTypeIndex:
             ):
                 return True
         return False
+
+    def effective_versions(
+        self,
+        fqn: str,
+        direct_versions: dict[str, set[str]],
+        reviewed_set: set[str],
+        seen: frozenset[str] = frozenset(),
+    ) -> set[str]:
+        """Compute the effective @CubismEditor version set for ``fqn``.
+
+        Mirrors ``CubismEditorAvailabilityPolicy``: a type's effective versions
+        are the intersection of its own declaration (unrestricted if absent),
+        its lexically enclosing type's effective versions, and every resolved
+        interface parent's effective versions.
+        """
+        if fqn in seen:
+            return set(reviewed_set)
+        branch_seen = seen | {fqn}
+        versions = set(direct_versions.get(fqn, reviewed_set))
+        info = self.types.get(fqn)
+        if info is None:
+            return versions
+        enclosing = info["enclosing"]
+        if enclosing:
+            versions &= self.effective_versions(
+                enclosing, direct_versions, reviewed_set, branch_seen
+            )
+        for name in self.supers.get(fqn, []):
+            resolved = self._resolve_super(fqn, name)
+            if resolved and self.types[resolved]["kind"] in ("interface", "@interface"):
+                versions &= self.effective_versions(
+                    resolved, direct_versions, reviewed_set, branch_seen
+                )
+        return versions
 
     def unannotated_public_types(self) -> list[str]:
         return sorted(
@@ -473,14 +511,21 @@ def _load_verified_capabilities(root: Path, reviewed: list[str]) -> dict[str, se
     return verified
 
 
-def check_restrictive_annotations(root: Path) -> list[str]:
+def check_restrictive_annotations(
+    root: Path,
+    *,
+    reviewed: list[str] | None = None,
+    parsed: tuple[list[dict], dict[str, list[dict]]] | None = None,
+) -> list[str]:
     """Fail when any restrictive @CubismEditor lacks matching boundary or exception backing."""
-    reviewed = _load_reviewed_versions(root)
+    reviewed = reviewed if reviewed is not None else _load_reviewed_versions(root)
     reviewed_set = set(reviewed)
     boundaries = _load_version_boundaries(root)
     exceptions = _load_annotation_exceptions(root)
     verified_caps = _load_verified_capabilities(root, reviewed)
-    sdk_entries, accessor_map = parse_sdk_annotations(root, reviewed)
+    sdk_entries, accessor_map = (
+        parsed if parsed is not None else parse_sdk_annotations(root, reviewed)
+    )
 
     accessor_returns: dict[str, set[str]] = {}
     for return_fqn, accessors in accessor_map.items():
@@ -538,6 +583,107 @@ def check_restrictive_annotations(root: Path) -> list[str]:
     return failures
 
 
+def _load_overpromise_exceptions(root: Path) -> list[dict]:
+    path = root / MONOTONICITY_EXCEPTIONS
+    if not path.is_file():
+        return []
+    document = read_json(path)
+    entries = document.get("exceptions")
+    if not isinstance(entries, list):
+        raise AnnotationCheckError(f"{MONOTONICITY_EXCEPTIONS}: 'exceptions' must be a list")
+    result: list[dict] = []
+    for entry in entries:
+        if not isinstance(entry, dict) or entry.get("kind") != "java-annotation-overpromise":
+            continue
+        reason = entry.get("reason")
+        if not isinstance(reason, str) or not reason.strip():
+            raise AnnotationCheckError(
+                f"{MONOTONICITY_EXCEPTIONS}: java-annotation-overpromise entry must include a non-empty 'reason'"
+            )
+        result.append(entry)
+    return result
+
+
+def check_overpromising_annotations(
+    root: Path,
+    *,
+    reviewed: list[str] | None = None,
+    parsed: tuple[list[dict], dict[str, list[dict]]] | None = None,
+) -> list[str]:
+    """Fail when any public SDK type or member's effective @CubismEditor set overlaps absentOn."""
+    reviewed = reviewed if reviewed is not None else _load_reviewed_versions(root)
+    reviewed_set = set(reviewed)
+    boundaries = _load_version_boundaries(root)
+    exceptions = _load_overpromise_exceptions(root)
+    sdk_entries, _ = parsed if parsed is not None else parse_sdk_annotations(root, reviewed)
+
+    direct_type_versions: dict[str, set[str]] = {}
+    direct_member_entries: dict[str, list[dict]] = {}
+    for entry in sdk_entries:
+        if entry["kind"] == "type":
+            api = entry["api"]
+            if api in direct_type_versions:
+                direct_type_versions[api] &= set(entry["versions"])
+            else:
+                direct_type_versions[api] = set(entry["versions"])
+        elif entry["kind"] == "method":
+            member_key = entry["api"].rstrip("()")
+            direct_member_entries.setdefault(member_key, []).append(entry)
+
+    index = SdkTypeIndex()
+    index.load(root, scope=None)
+
+    failures: list[str] = []
+    for boundary_id, raw_absent in sorted(boundaries.items()):
+        if not boundary_id.startswith("dev.turboism.sdk."):
+            continue
+        absent_on = raw_absent & reviewed_set
+        if not absent_on:
+            continue
+
+        if "#" in boundary_id:
+            owner, member = boundary_id.split("#", 1)
+            if owner not in index.types:
+                continue
+            member_key = f"{owner}#{member.rstrip('()')}"
+            file_rel = index.types[owner]["file"]
+            owner_effective = index.effective_versions(owner, direct_type_versions, reviewed_set)
+            member_entries = direct_member_entries.get(member_key)
+            if member_entries:
+                effective: set[str] = set()
+                for m_entry in member_entries:
+                    effective |= owner_effective & set(m_entry["versions"])
+            else:
+                effective = owner_effective
+            site_keys = {boundary_id, member_key, f"{member_key}()"}
+        else:
+            if boundary_id not in index.types:
+                continue
+            file_rel = index.types[boundary_id]["file"]
+            effective = index.effective_versions(boundary_id, direct_type_versions, reviewed_set)
+            site_keys = {boundary_id}
+
+        overpromised = effective & absent_on
+        if not overpromised:
+            continue
+
+        exempted: set[str] = set()
+        for exc in exceptions:
+            if exc.get("path") == file_rel and exc.get("site") in site_keys:
+                exempted |= {v for v in exc.get("missing", []) if isinstance(v, str)}
+                exempted |= {v for v in exc.get("versions", []) if isinstance(v, str)}
+
+        remaining = overpromised - exempted
+        if remaining:
+            ordered = ", ".join(sorted(remaining, key=cubism_version_key))
+            failures.append(
+                f"overpromising @CubismEditor on {boundary_id} ({file_rel}): "
+                f"effective annotation admits {ordered}, which {VERSION_BOUNDARIES} "
+                f"marks as absentOn; narrow @CubismEditor on this declaration or its owner"
+            )
+    return failures
+
+
 def run(root: Path, update: bool) -> int:
     index = SdkTypeIndex()
     index.load(root)
@@ -564,7 +710,10 @@ def run(root: Path, update: bool) -> int:
             failures.append(
                 f"stale baseline entry: {fqn} is now annotated; remove it from {BASELINE}"
             )
-    failures.extend(check_restrictive_annotations(root))
+    reviewed = _load_reviewed_versions(root)
+    parsed = parse_sdk_annotations(root, reviewed)
+    failures.extend(check_restrictive_annotations(root, reviewed=reviewed, parsed=parsed))
+    failures.extend(check_overpromising_annotations(root, reviewed=reviewed, parsed=parsed))
     for failure in failures:
         print(f"FAIL: {failure}")
     if failures:
@@ -572,8 +721,8 @@ def run(root: Path, update: bool) -> int:
         return 1
     print(
         f"PASS: every public {SCOPE} type is @CubismEditor-annotated or baselined "
-        f"({len(baseline)} legacy entrant(s) frozen) and every restrictive @CubismEditor "
-        f"annotation is backed by verified boundaries"
+        f"({len(baseline)} legacy entrant(s) frozen) and every @CubismEditor "
+        f"annotation is bidirectionally consistent with verified boundaries"
     )
     return 0
 

@@ -82,37 +82,46 @@
 | API | 종류 | 버전 |
 |---|---|---|
 | `dev.turboism.sdk.cubism.CubismFacade#externalAppLink()` | method | 5.1.00–5.3.05 |
-| `dev.turboism.sdk.cubism.command.EditorCreateYureRequest#EditorCreateYureRequest()` | method | 5.1.00–5.3.05 |
-| `dev.turboism.sdk.cubism.command.EditorDisplayMultiPasteShapeDialogRequest#EditorDisplayMultiPasteShapeDialogRequest()` | method | 5.2.00–5.3.05 |
-| `dev.turboism.sdk.cubism.command.EditorParamControllerDisplaySettingsRequest#EditorParamControllerDisplaySettingsRequest()` | method | 5.2.00–5.3.05 |
-| `dev.turboism.sdk.cubism.command.EditorParameterGroupSettingRequest#EditorParameterGroupSettingRequest()` | method | 5.1.02–5.3.05 |
-| `dev.turboism.sdk.cubism.event.ExternalAppLinkStateChangedEvent#ExternalAppLinkStateChangedEvent()` | method | 5.1.00–5.3.05 |
-| `dev.turboism.sdk.cubism.externalapp.ExternalAppAuthState#ExternalAppAuthState()` | method | 5.1.00–5.3.05 |
-| `dev.turboism.sdk.cubism.externalapp.ExternalAppAuthorizedClient#ExternalAppAuthorizedClient()` | method | 5.1.00–5.3.05 |
-| `dev.turboism.sdk.cubism.externalapp.ExternalAppLinkConfig#ExternalAppLinkConfig()` | method | 5.1.00–5.3.05 |
+| `dev.turboism.sdk.cubism.command.EditorCreateYureRequest` | type | 5.1.00–5.3.05 |
+| `dev.turboism.sdk.cubism.command.EditorDisplayMultiPasteShapeDialogRequest` | type | 5.2.00–5.3.05 |
+| `dev.turboism.sdk.cubism.command.EditorParamControllerDisplaySettingsRequest` | type | 5.2.00–5.3.05 |
+| `dev.turboism.sdk.cubism.command.EditorParameterGroupSettingRequest` | type | 5.1.02–5.3.05 |
+| `dev.turboism.sdk.cubism.core.CoreCapabilities#parameterRepeat()` | method | 5.3.00–5.3.05 |
+| `dev.turboism.sdk.cubism.event.ExternalAppLinkLifecycleEvent` | type | 5.1.00–5.3.05 |
+| `dev.turboism.sdk.cubism.event.ExternalAppLinkLifecycleEvent.After` | type | 5.1.00–5.3.05 |
+| `dev.turboism.sdk.cubism.event.ExternalAppLinkLifecycleEvent.Before` | type | 5.1.00–5.3.05 |
+| `dev.turboism.sdk.cubism.event.ExternalAppLinkLifecycleEvent.BeforeVeto` | type | 5.1.00–5.3.05 |
+| `dev.turboism.sdk.cubism.event.ExternalAppLinkLifecycleEvent.BeforeVeto.Callback` | type | 5.1.00–5.3.05 |
+| `dev.turboism.sdk.cubism.event.ExternalAppLinkLifecycleEvent.Descriptor` | type | 5.1.00–5.3.05 |
+| `dev.turboism.sdk.cubism.event.ExternalAppLinkLifecycleEvent.On` | type | 5.1.00–5.3.05 |
+| `dev.turboism.sdk.cubism.event.ExternalAppLinkLifecycleEvent.Operation` | type | 5.1.00–5.3.05 |
+| `dev.turboism.sdk.cubism.event.ExternalAppLinkStateChangedEvent` | type | 5.1.00–5.3.05 |
+| `dev.turboism.sdk.cubism.externalapp.ExternalAppAuthState` | type | 5.1.00–5.3.05 |
+| `dev.turboism.sdk.cubism.externalapp.ExternalAppAuthorizedClient` | type | 5.1.00–5.3.05 |
+| `dev.turboism.sdk.cubism.externalapp.ExternalAppLinkConfig` | type | 5.1.00–5.3.05 |
 | `dev.turboism.sdk.cubism.externalapp.ExternalAppLinkService` | type | 5.1.00–5.3.05 |
-| `dev.turboism.sdk.cubism.externalapp.ExternalAppLinkStatus#ExternalAppLinkStatus()` | method | 5.1.00–5.3.05 |
-| `dev.turboism.sdk.cubism.externalapp.ExternalAppOperationResult#ExternalAppOperationResult()` | method | 5.1.00–5.3.05 |
-| `dev.turboism.sdk.cubism.externalapp.ExternalAppSessionSummary#ExternalAppSessionSummary()` | method | 5.1.00–5.3.05 |
-| `dev.turboism.sdk.cubism.externalapp.Status` | type | 5.1.00–5.3.05 |
+| `dev.turboism.sdk.cubism.externalapp.ExternalAppLinkStatus` | type | 5.1.00–5.3.05 |
+| `dev.turboism.sdk.cubism.externalapp.ExternalAppOperationResult` | type | 5.1.00–5.3.05 |
+| `dev.turboism.sdk.cubism.externalapp.ExternalAppOperationResult.Status` | type | 5.1.00–5.3.05 |
+| `dev.turboism.sdk.cubism.externalapp.ExternalAppSessionSummary` | type | 5.1.00–5.3.05 |
 | `dev.turboism.sdk.cubism.model.Alias` | type | 5.3.00–5.3.05 |
-| `dev.turboism.sdk.cubism.model.AliasAuthoringSnapshot#AliasAuthoringSnapshot()` | method | 5.3.00–5.3.05 |
-| `dev.turboism.sdk.cubism.model.AliasId#AliasId()` | method | 5.3.00–5.3.05 |
+| `dev.turboism.sdk.cubism.model.AliasAuthoringSnapshot` | type | 5.3.00–5.3.05 |
+| `dev.turboism.sdk.cubism.model.AliasId` | type | 5.3.00–5.3.05 |
 | `dev.turboism.sdk.cubism.model.AliasKeyform` | type | 5.3.00–5.3.05 |
-| `dev.turboism.sdk.cubism.model.AliasKeyformValues#AliasKeyformValues()` | method | 5.3.00–5.3.05 |
+| `dev.turboism.sdk.cubism.model.AliasKeyformValues` | type | 5.3.00–5.3.05 |
 | `dev.turboism.sdk.cubism.model.Aliases` | type | 5.3.00–5.3.05 |
 | `dev.turboism.sdk.cubism.model.AlphaComposition` | type | 5.3.00–5.3.05 |
 | `dev.turboism.sdk.cubism.model.AnimationScene#loopMotionEditAssist()` | method | 5.2.00–5.3.05 |
 | `dev.turboism.sdk.cubism.model.AnimationScene#setLoopMotionEditAssist()` | method | 5.2.00–5.3.05 |
-| `dev.turboism.sdk.cubism.model.AutoCreateDeformersResult#AutoCreateDeformersResult()` | method | 5.1.00–5.3.05 |
+| `dev.turboism.sdk.cubism.model.AutoCreateDeformersResult` | type | 5.1.00–5.3.05 |
 | `dev.turboism.sdk.cubism.model.AutoDeformerSlot` | type | 5.1.00–5.3.05 |
 | `dev.turboism.sdk.cubism.model.AutoYure` | type | 5.1.00–5.3.05 |
-| `dev.turboism.sdk.cubism.model.AutoYure#BindingSpec()` | method | 5.1.00–5.3.05 |
 | `dev.turboism.sdk.cubism.model.AutoYure#applyBinding()` | method | 5.1.00–5.3.05 |
 | `dev.turboism.sdk.cubism.model.AutoYure#removeBinding()` | method | 5.1.00–5.3.05 |
+| `dev.turboism.sdk.cubism.model.AutoYure.BindingSpec` | type | 5.1.00–5.3.05 |
 | `dev.turboism.sdk.cubism.model.AutoYureBinding` | type | 5.1.00–5.3.05 |
 | `dev.turboism.sdk.cubism.model.AutoYureConfig` | type | 5.1.00–5.3.05 |
-| `dev.turboism.sdk.cubism.model.AutoYureConfig#Spec()` | method | 5.1.00–5.3.05 |
+| `dev.turboism.sdk.cubism.model.AutoYureConfig.Spec` | type | 5.1.00–5.3.05 |
 | `dev.turboism.sdk.cubism.model.CubismModel#aliases()` | method | 5.3.00–5.3.05 |
 | `dev.turboism.sdk.cubism.model.CubismModel#autoYure()` | method | 5.1.00–5.3.05 |
 | `dev.turboism.sdk.cubism.model.CubismModel#clearHostConflictPolygons()` | method | 5.3.00–5.3.05 |
@@ -129,28 +138,22 @@
 | `dev.turboism.sdk.cubism.model.Deformer#updateOriginalShape()` | method | 5.2.00–5.3.05 |
 | `dev.turboism.sdk.cubism.model.Deformers#autoCreate()` | method | 5.1.00–5.3.05 |
 | `dev.turboism.sdk.cubism.model.Drawable#setAlphaComposition()` | method | 5.3.00–5.3.05 |
-| `dev.turboism.sdk.cubism.model.DrawableConflictPolygonCount#DrawableConflictPolygonCount()` | method | 5.3.00–5.3.05 |
-| `dev.turboism.sdk.cubism.model.DrawableConflictPolygonDiagnostic#DrawableConflictPolygonDiagnostic()` | method | 5.3.00–5.3.05 |
-| `dev.turboism.sdk.cubism.model.HostConflictPolygonDiagnosticReport#HostConflictPolygonDiagnosticReport()` | method | 5.3.00–5.3.05 |
-| `dev.turboism.sdk.cubism.model.HostConflictPolygonHighlightState#HostConflictPolygonHighlightState()` | method | 5.3.00–5.3.05 |
-| `dev.turboism.sdk.cubism.model.HostConflictPolygonQuery#HostConflictPolygonQuery()` | method | 5.3.00–5.3.05 |
-| `dev.turboism.sdk.cubism.model.HostConflictPolygonReport#HostConflictPolygonReport()` | method | 5.3.00–5.3.05 |
+| `dev.turboism.sdk.cubism.model.DrawableConflictPolygonCount` | type | 5.3.00–5.3.05 |
+| `dev.turboism.sdk.cubism.model.DrawableConflictPolygonDiagnostic` | type | 5.3.00–5.3.05 |
+| `dev.turboism.sdk.cubism.model.HostConflictPolygonDiagnosticReport` | type | 5.3.00–5.3.05 |
+| `dev.turboism.sdk.cubism.model.HostConflictPolygonHighlightState` | type | 5.3.00–5.3.05 |
+| `dev.turboism.sdk.cubism.model.HostConflictPolygonQuery` | type | 5.3.00–5.3.05 |
+| `dev.turboism.sdk.cubism.model.HostConflictPolygonReport` | type | 5.3.00–5.3.05 |
 | `dev.turboism.sdk.cubism.model.ParameterControllerAssessorMode` | type | 5.2.00–5.3.05 |
 | `dev.turboism.sdk.cubism.model.ParameterControllerKind` | type | 5.2.00–5.3.05 |
 | `dev.turboism.sdk.cubism.model.ParameterControllerMarker` | type | 5.2.00–5.3.05 |
 | `dev.turboism.sdk.cubism.model.ParameterControllerMarker#pointColor()` | method | 5.2.00–5.3.05 |
 | `dev.turboism.sdk.cubism.model.ParameterControllerMarker#selectLock()` | method | 5.3.00–5.3.05 |
-| `dev.turboism.sdk.cubism.model.ParameterControllerPoint#ParameterControllerPoint()` | method | 5.2.00–5.3.05 |
+| `dev.turboism.sdk.cubism.model.ParameterControllerPoint` | type | 5.2.00–5.3.05 |
 | `dev.turboism.sdk.cubism.model.ParameterControllerPointKind` | type | 5.2.00–5.3.05 |
-| `dev.turboism.sdk.cubism.model.ParameterControllerTargetTracking#ParameterControllerTargetTracking()` | method | 5.2.00–5.3.05 |
-| `dev.turboism.sdk.cubism.model.ParameterControllerTrianglePoint#ParameterControllerTrianglePoint()` | method | 5.2.00–5.3.05 |
+| `dev.turboism.sdk.cubism.model.ParameterControllerTargetTracking` | type | 5.2.00–5.3.05 |
+| `dev.turboism.sdk.cubism.model.ParameterControllerTrianglePoint` | type | 5.2.00–5.3.05 |
 | `dev.turboism.sdk.cubism.model.ParameterControllers` | type | 5.2.00–5.3.05 |
-| `dev.turboism.sdk.cubism.model.ParameterControllers#CalculationOrderEntry()` | method | 5.2.00–5.3.05 |
-| `dev.turboism.sdk.cubism.model.ParameterControllers#CalculationOrderUpdate()` | method | 5.2.00–5.3.05 |
-| `dev.turboism.sdk.cubism.model.ParameterControllers#ControllerSpec()` | method | 5.2.00–5.3.05 |
-| `dev.turboism.sdk.cubism.model.ParameterControllers#PointPosition()` | method | 5.2.00–5.3.05 |
-| `dev.turboism.sdk.cubism.model.ParameterControllers#PointSpec()` | method | 5.2.00–5.3.05 |
-| `dev.turboism.sdk.cubism.model.ParameterControllers#PreviewBakeResult()` | method | 5.2.00–5.3.05 |
 | `dev.turboism.sdk.cubism.model.ParameterControllers#calculationOrder()` | method | 5.2.00–5.3.05 |
 | `dev.turboism.sdk.cubism.model.ParameterControllers#convertToLineController()` | method | 5.2.00–5.3.05 |
 | `dev.turboism.sdk.cubism.model.ParameterControllers#exportJson()` | method | 5.2.00–5.3.05 |
@@ -165,6 +168,12 @@
 | `dev.turboism.sdk.cubism.model.ParameterControllers#splitLineController()` | method | 5.2.00–5.3.05 |
 | `dev.turboism.sdk.cubism.model.ParameterControllers#upsertController()` | method | 5.2.00–5.3.05 |
 | `dev.turboism.sdk.cubism.model.ParameterControllers#upsertPoint()` | method | 5.2.00–5.3.05 |
+| `dev.turboism.sdk.cubism.model.ParameterControllers.CalculationOrderEntry` | type | 5.2.00–5.3.05 |
+| `dev.turboism.sdk.cubism.model.ParameterControllers.CalculationOrderUpdate` | type | 5.2.00–5.3.05 |
+| `dev.turboism.sdk.cubism.model.ParameterControllers.ControllerSpec` | type | 5.2.00–5.3.05 |
+| `dev.turboism.sdk.cubism.model.ParameterControllers.PointPosition` | type | 5.2.00–5.3.05 |
+| `dev.turboism.sdk.cubism.model.ParameterControllers.PointSpec` | type | 5.2.00–5.3.05 |
+| `dev.turboism.sdk.cubism.model.ParameterControllers.PreviewBakeResult` | type | 5.2.00–5.3.05 |
 | `dev.turboism.sdk.cubism.model.Part#alphaComposition()` | method | 5.3.00–5.3.05 |
 | `dev.turboism.sdk.cubism.model.Part#authoringSnapshot()` | method | 5.3.00–5.3.05 |
 | `dev.turboism.sdk.cubism.model.Part#blendMode()` | method | 5.3.00–5.3.05 |
@@ -185,25 +194,28 @@
 | `dev.turboism.sdk.cubism.model.Part#setScreenColor()` | method | 5.3.00–5.3.05 |
 | `dev.turboism.sdk.cubism.model.Part#setUseOffscreen()` | method | 5.3.00–5.3.05 |
 | `dev.turboism.sdk.cubism.model.Part#useOffscreen()` | method | 5.3.00–5.3.05 |
-| `dev.turboism.sdk.cubism.model.PartAuthoringSnapshot#PartAuthoringSnapshot()` | method | 5.3.00–5.3.05 |
+| `dev.turboism.sdk.cubism.model.PartAuthoringSnapshot` | type | 5.3.00–5.3.05 |
 | `dev.turboism.sdk.cubism.model.PartKeyform` | type | 5.3.00–5.3.05 |
-| `dev.turboism.sdk.cubism.model.PartKeyformValues#PartKeyformValues()` | method | 5.3.00–5.3.05 |
+| `dev.turboism.sdk.cubism.model.PartKeyformValues` | type | 5.3.00–5.3.05 |
 | `dev.turboism.sdk.cubism.model.Rotate3D` | type | 5.1.00–5.3.05 |
-| `dev.turboism.sdk.cubism.model.Rotate3D#BindingSpec()` | method | 5.1.00–5.3.05 |
 | `dev.turboism.sdk.cubism.model.Rotate3D#applyBinding()` | method | 5.1.00–5.3.05 |
 | `dev.turboism.sdk.cubism.model.Rotate3D#removeBinding()` | method | 5.1.00–5.3.05 |
+| `dev.turboism.sdk.cubism.model.Rotate3D.BindingSpec` | type | 5.1.00–5.3.05 |
 | `dev.turboism.sdk.cubism.model.Rotate3DBinding` | type | 5.1.00–5.3.05 |
 | `dev.turboism.sdk.cubism.model.Rotate3DConfig` | type | 5.1.00–5.3.05 |
-| `dev.turboism.sdk.cubism.model.Rotate3DConfig#Spec()` | method | 5.1.00–5.3.05 |
+| `dev.turboism.sdk.cubism.model.Rotate3DConfig.Spec` | type | 5.1.00–5.3.05 |
 | `dev.turboism.sdk.cubism.model.Rotate3DKeyformScope` | type | 5.1.00–5.3.05 |
 | `dev.turboism.sdk.cubism.model.Rotate3DMethod` | type | 5.1.00–5.3.05 |
 | `dev.turboism.sdk.cubism.model.Rotate3DTargetKind` | type | 5.1.00–5.3.05 |
 | `dev.turboism.sdk.cubism.model.WarpDeformer#smartExpand()` | method | 5.3.00–5.3.05 |
 | `dev.turboism.sdk.cubism.model.YureDeformConfig` | type | 5.1.00–5.3.05 |
-| `dev.turboism.sdk.cubism.model.YureDeformConfig#Spec()` | method | 5.1.00–5.3.05 |
-| `dev.turboism.sdk.cubism.motionsync.MotionSyncService#OwAnalyzedFrameSample()` | method | 5.2.00–5.3.05 |
-| `dev.turboism.sdk.cubism.motionsync.MotionSyncService#OwAnalyzedResult()` | method | 5.2.00–5.3.05 |
+| `dev.turboism.sdk.cubism.model.YureDeformConfig.Spec` | type | 5.1.00–5.3.05 |
 | `dev.turboism.sdk.cubism.motionsync.MotionSyncService#owAnalyzedResult()` | method | 5.2.00–5.3.05 |
+| `dev.turboism.sdk.cubism.motionsync.MotionSyncService.OwAnalyzedFrameSample` | type | 5.2.00–5.3.05 |
+| `dev.turboism.sdk.cubism.motionsync.MotionSyncService.OwAnalyzedResult` | type | 5.2.00–5.3.05 |
+| `dev.turboism.sdk.cubism.shapecopypaste.ShapeCopyPasteService#constraintPaste()` | method | 5.3.00–5.3.05 |
+| `dev.turboism.sdk.cubism.shapecopypaste.ShapeCopyPasteService#mappedPaste()` | method | 5.2.00–5.3.05 |
+| `dev.turboism.sdk.cubism.template.ModelTemplateService` | type | 5.1.00–5.3.05 |
 
 ## 일부 버전에서만 사용 가능한 Editor 명령
 
@@ -380,10 +392,12 @@ Cubism Editor 자체에 기능이 없는 확인된 호스트 경계. 공식 업�
 | `dev.turboism.sdk.cubism.model.AliasKeyform` | 5.0.00–5.2.03 | [5.3.00](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history/) | Model Alias ordinary keyform handle was introduced in Cubism 5.3. |
 | `dev.turboism.sdk.cubism.model.AliasKeyformValues` | 5.0.00–5.2.03 | [5.3.00](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history/) | Model Alias ordinary keyform batch values were introduced in Cubism 5.3. |
 | `dev.turboism.sdk.cubism.motionsync.MotionSyncService#owAnalyzedResult` | 5.0.00–5.1.03 | [5.2.00](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history/) | OWData_MotionSync#getAnalyzedResult() was introduced in Cubism Editor 5.2.00 (verified across all 21 reviewed Cubism Editor JARs 5.0.00..5.3.05). |
-| `dev.turboism.sdk.cubism.motionsync.MotionSyncService#OwAnalyzedFrameSample` | 5.0.00–5.1.03 | [5.2.00](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history/) | OWData_MotionSync#getAnalyzedResult() was introduced in Cubism Editor 5.2.00 (verified across all 21 reviewed Cubism Editor JARs 5.0.00..5.3.05). |
-| `dev.turboism.sdk.cubism.motionsync.MotionSyncService#OwAnalyzedResult` | 5.0.00–5.1.03 | [5.2.00](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history/) | OWData_MotionSync#getAnalyzedResult() was introduced in Cubism Editor 5.2.00 (verified across all 21 reviewed Cubism Editor JARs 5.0.00..5.3.05). |
+| `dev.turboism.sdk.cubism.motionsync.MotionSyncService.OwAnalyzedFrameSample` | 5.0.00–5.1.03 | [5.2.00](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history/) | OWData_MotionSync#getAnalyzedResult() was introduced in Cubism Editor 5.2.00 (verified across all 21 reviewed Cubism Editor JARs 5.0.00..5.3.05). |
+| `dev.turboism.sdk.cubism.motionsync.MotionSyncService.OwAnalyzedResult` | 5.0.00–5.1.03 | [5.2.00](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history/) | OWData_MotionSync#getAnalyzedResult() was introduced in Cubism Editor 5.2.00 (verified across all 21 reviewed Cubism Editor JARs 5.0.00..5.3.05). |
 | `dev.turboism.sdk.cubism.model.AnimationScene#loopMotionEditAssist` | 5.0.00–5.1.03 | [5.2.00](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history5-2/) | CSceneSource.getLoopMotionEditAssist() was introduced in Cubism 5.2.00. |
 | `dev.turboism.sdk.cubism.model.AnimationScene#setLoopMotionEditAssist` | 5.0.00–5.1.03 | [5.2.00](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history5-2/) | CSceneSource.setLoopMotionEditAssist(boolean) was introduced in Cubism 5.2.00. |
+| `dev.turboism.sdk.cubism.shapecopypaste.ShapeCopyPasteService#mappedPaste` | 5.0.00–5.1.03 | [5.2.00](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history5-2/) | Multi-object mapped shape paste (MultiPasteDialog and ModelingUtil_CopyAndPaste Map-based blend paste) was introduced in Cubism Editor 5.2.00. |
+| `dev.turboism.sdk.cubism.shapecopypaste.ShapeCopyPasteService#constraintPaste` | 5.0.00–5.2.03 | [5.3.00](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history/) | Morph-target blend-weight constraint paste (ConstraintPasteDialog and MorphTargetBlendWeightConstraintSet) was introduced in Cubism Editor 5.3.00. |
 
 ## 런타임 허용 핀
 
@@ -407,6 +421,7 @@ Cubism Editor 자체에 기능이 없는 확인된 호스트 경계. 공식 업�
 | target-classes/`export-clone-bypass.json` | `TargetClassTable` | 5.0.00–5.3.05 |
 | target-classes/`export-host-profile.json` | `TargetClassTable` | 5.0.00–5.3.05 |
 | target-classes/`export-settings.json` | `TargetClassTable` | 5.0.00–5.3.05 |
+| target-classes/`external-app-callback.json` | `TargetClassTable` | 5.0.00–5.3.05 |
 | target-classes/`file-chooser-history.json` | `TargetClassTable` | 5.0.00–5.3.05 |
 | target-classes/`float-array-parse.json` | `TargetClassTable` | 5.0.00–5.3.05 |
 | target-classes/`gl-error-elision.json` | `TargetClassTable` | 5.0.00–5.3.05 |
@@ -467,9 +482,10 @@ Cubism Editor 자체에 기능이 없는 확인된 호스트 경계. 공식 업�
 | target-classes/`warp-alt-mirror.json` | `TargetClassTable` | 5.0.00–5.3.05 |
 | target-classes/`warp-deform-edit-acceleration.json` | `TargetClassTable` | 5.0.00–5.3.05 |
 | target-classes/`warp-position-projection.json` | `TargetClassTable` | 5.0.00–5.3.05 |
-| `plugins/mcp/src/main/java/dev/turboism/plugin/mcp/McpDrawableDomain.java` | `SUPPORTED_VERSIONS` | 5.0.00–5.3.05 |
-| `plugins/mcp/src/main/java/dev/turboism/plugin/mcp/McpHistoryCommandDomain.java` | `HISTORY_SUPPORTED_VERSIONS` | 5.0.00–5.3.05 |
-| `plugins/mcp/src/main/java/dev/turboism/plugin/mcp/McpPsdRoundTripDomain.java` | `SUPPORTED_VERSIONS` | 5.0.00–5.3.05 |
+| `plugins/mcp/src/main/java/dev/turboism/plugin/mcp/domain/McpDrawableDomain.java` | `SUPPORTED_VERSIONS` | 5.0.00–5.3.05 |
+| `plugins/mcp/src/main/java/dev/turboism/plugin/mcp/domain/McpHistoryCommandDomain.java` | `HISTORY_SUPPORTED_VERSIONS` | 5.0.00–5.3.05 |
+| `plugins/mcp/src/main/java/dev/turboism/plugin/mcp/domain/McpPsdRoundTripDomain.java` | `SUPPORTED_VERSIONS` | 5.0.00–5.3.05 |
+| `runtime/src/main/java/dev/turboism/adapter/cubism/externalapp/ExternalAppCallbackHookTarget.java` | `SUPPORTED_VERSIONS` | 5.1.00–5.3.05 |
 | `runtime/src/main/java/dev/turboism/adapter/cubism/optimization/atlas/interactive/AtlasInteractiveRenderTarget.java` | `SUPPORTED_VERSIONS` | 5.0.00–5.3.05 |
 | `runtime/src/main/java/dev/turboism/adapter/cubism/optimization/extinterpsibling/ExtendedInterpolationSiblingTarget.java` | `SUPPORTED_VERSIONS` | 5.0.00–5.3.05 |
 | `runtime/src/main/java/dev/turboism/adapter/cubism/optimization/hittest/MeshHitTestTarget.java` | `SUPPORTED_VERSIONS` | 5.0.00–5.3.05 |

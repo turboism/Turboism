@@ -2,10 +2,12 @@ package dev.turboism.kernel;
 
 import dev.turboism.adapter.cubism.lifecycle.DynamicHookEntrypoint;
 import dev.turboism.core.event.EventSubscriberDescriptor;
+import dev.turboism.script.gateway.PythonSdkGatewaySession;
 import dev.turboism.script.host.PythonHostManager;
 import dev.turboism.script.host.PythonPluginSpec;
 import dev.turboism.sdk.cubism.CubismPlugin;
 import dev.turboism.sdk.event.EventBus;
+import dev.turboism.sdk.event.EventThreadAffinity;
 import dev.turboism.sdk.plugin.DisposableScope;
 import dev.turboism.sdk.plugin.PluginContext;
 import dev.turboism.sdk.plugin.PluginDescriptor;
@@ -96,12 +98,15 @@ final class PythonPluginBridge implements TurboismPlugin, DynamicHookEntrypoint 
         final List<EventSubscriberDescriptor> descriptors = new ArrayList<>(discovered.size());
         for (int methodOrdinal = 0; methodOrdinal < discovered.size(); methodOrdinal++) {
             final PythonHostManager.DiscoveredEventSubscriber sub = discovered.get(methodOrdinal);
+            final EventThreadAffinity affinity =
+                    PythonSdkGatewaySession.requirePythonThreadAffinity(sub.threadAffinity());
             if (sub.isCustomEvent()) {
                 descriptors.add(EventSubscriberDescriptor.bridgedCustom(
                         entrypointProxy,
                         sub.customProviderId(),
                         sub.customEventId(),
                         sub.priority(),
+                        affinity,
                         0,
                         methodOrdinal,
                         sub.canonicalSignature(),
@@ -117,7 +122,8 @@ final class PythonPluginBridge implements TurboismPlugin, DynamicHookEntrypoint 
                 }
                 final Class<? extends EventBus.TurboismEvent> eventType =
                         rawType.asSubclass(EventBus.TurboismEvent.class);
-                descriptors.add(bridgedTypedSubscriber(entrypointProxy, eventType, active, sub, methodOrdinal));
+                descriptors.add(
+                        bridgedTypedSubscriber(entrypointProxy, eventType, affinity, active, sub, methodOrdinal));
             }
         }
         return List.copyOf(descriptors);
@@ -126,6 +132,7 @@ final class PythonPluginBridge implements TurboismPlugin, DynamicHookEntrypoint 
     private static <T extends EventBus.TurboismEvent> EventSubscriberDescriptor bridgedTypedSubscriber(
             final Object entrypointProxy,
             final Class<T> eventType,
+            final EventThreadAffinity threadAffinity,
             final PythonHostManager.PluginSession active,
             final PythonHostManager.DiscoveredEventSubscriber sub,
             final int methodOrdinal) {
@@ -133,6 +140,7 @@ final class PythonPluginBridge implements TurboismPlugin, DynamicHookEntrypoint 
                 entrypointProxy,
                 eventType,
                 sub.priority(),
+                threadAffinity,
                 0,
                 methodOrdinal,
                 sub.canonicalSignature(),

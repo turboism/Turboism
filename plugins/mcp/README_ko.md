@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.mcp
-version: 0.68.40
+version: 0.68.41
 kind: feature
 status: preview
 delivery: store-candidate
@@ -20,9 +20,9 @@ interface: swing
 
 | 세부 정보 | 값 |
 |---|---|
-| 버전 | `0.68.40` |
+| 버전 | `0.68.41` |
 | 플러그인 ID | `dev.turboism.plugin.mcp` |
-| 공개 카탈로그 | 207 도구 · 24 리소스 · 2 템플릿 · 11 프롬프트 |
+| 공개 카탈로그 | 215 도구 · 24 리소스 · 2 템플릿 · 11 프롬프트 |
 | Cubism 필요 여부 | 예 |
 | 인터페이스 | `swing` |
 
@@ -293,6 +293,11 @@ url = "http://127.0.0.1:43123/mcp"
 | `turboism.ow.project` | `OWData_Project` 상태를 조회·갱신하고 헤드리스 저장 또는 권한 기반 다른 이름으로 저장을 실행합니다. |
 | `turboism.ow.diagnostics` | OWViewer에서 모델 통계 및 Cubism `5.3.00+` 렌더 순서 스냅샷을 조회합니다. |
 | `turboism.animation.keyframe.batch_write` | 단일 네이티브 Undo 단계에서 애니메이션 키프레임, 커브 및 속성을 일괄 기록합니다. |
+| `turboism.shape.copy` | 대화 상자를 열거나 시스템 클립보드를 변경하지 않고 지정된 모델 객체 ID의 현재 보간된 셰이프를 헤드리스 세션 스냅샷으로 복사합니다. |
+| `turboism.shape.blend_paste` | 복사된 셰이프 세션에서 단일 또는 다중 대상 블렌드 붙여넣기를 단일 원자적 네이티브 Undo 트랜잭션으로 적용합니다. |
+| `turboism.shape.mapped_paste` | 명시적 원본-대상 매핑 기반의 다중 객체 셰이프 붙여넣기를 단일 원자적 네이티브 Undo 트랜잭션으로 적용합니다(Cubism `5.2.00+`, `5.3.00+`에서는 `CPart` 및 `CAlias` 포함). |
+| `turboism.shape.constraint_paste` | 단일 원본 객체의 모프 타깃 블렌드 가중치 제약을 대상 객체들로 단일 원자적 네이티브 Undo 트랜잭션으로 복사합니다(Cubism `5.3.00+`). |
+| `turboism.shape.paste_blend_settings` | Cubism `5.0.00–5.3.05` 전반에서 호스트 붙여넣기 블렌드 설정(`overwriteKeyform`, `blendWeight`)을 읽거나 업데이트하며, 리드백 검증과 실패 시 롤백을 수행합니다. |
 
 첫 번째 쓰기 전에 전체 배치의 입력 스키마를 검증합니다. 뒤쪽 항목의 형식이 잘못된 경우 앞쪽 항목도 실행하지 않고 요청을 거부합니다. 형식이 올바른 배치라도 런타임 작업 실패로 부분 성공할 수 있으며, 완료된 결과는 보존되고 `stopOnError`가 이후 실행을 제어합니다. 개별 네이티브 하위 작업이 원자적이라고 해서 MCP 배치 전체가 하나의 트랜잭션이 되지는 않습니다.
 
@@ -426,7 +431,7 @@ Cubism이 그룹 ID를 할당합니다. 같은 배치 내 후속 작업에서 �
 | 기능 | 사용자 효과 |
 |---|---|
 | `mcp.streamable-http` | 숫자 루프백 인터페이스에서 토큰 보호 MCP Streamable HTTP 서비스를 제공합니다(변경 작업은 Bearer 필수). |
-| `mcp.tools` | 207개의 타입화된 도구 워크플로우를 제공합니다. |
+| `mcp.tools` | 215개의 타입화된 도구 워크플로우를 제공합니다. |
 | `mcp.resources` | 정적 및 템플릿화된 JSON 리소스를 공개합니다. |
 | `mcp.prompts` | 사용자 제어 워크플로우 프롬프트를 공개합니다. |
 | `cubism.workspace.read` | 타입화된 워크스페이스 상태와 도크 레이아웃 스냅샷을 읽습니다. |
@@ -497,6 +502,11 @@ Cubism이 그룹 ID를 할당합니다. 같은 배치 내 후속 작업에서 �
 | 리소스가 권한 거부를 반환함 | 플러그인 디스크립터 승인과 위에 명시된 특정 런타임 권한을 확인하십시오. |
 
 ## 변경 이력
+
+### 0.68.41
+
+- `PartPackageService`와 `UserFileAccessService` 파일 권한을 기반으로 하는 대화 상자 없는 `.cmp3` Cubism 파츠 패키지 검사·내보내기·가져오기 도구(`turboism.documents.inspect_part_package`, `turboism.documents.export_part_package`, `turboism.documents.import_part_package`)를 추가했습니다.
+- `ExternalAppLinkStateChangedEvent`와 함께 `ExternalAppLinkLifecycleEvent.After`를 구독하여 외부 애플리케이션 링크 수명 주기 변경 시 MCP 리소스 업데이트 알림을 푸시합니다.
 
 ### 0.68.40
 
