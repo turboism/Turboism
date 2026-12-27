@@ -9,6 +9,7 @@
       ],
       "testImplementation": [
         ":compatibility-policy",
+        ":runtime",
         ":testing:test-support"
       ]
     },
