@@ -8,8 +8,6 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import dev.turboism.sdk.action.ActionRegistry;
 import dev.turboism.sdk.cubism.CubismFacade;
 import dev.turboism.sdk.cubism.DocumentKind;
-import dev.turboism.sdk.cubism.ProjectContentKind;
-import dev.turboism.sdk.cubism.ProjectContentSnapshot;
 import dev.turboism.sdk.cubism.event.ProjectDocumentLifecycleEvent;
 import dev.turboism.sdk.cubism.id.ModelId;
 import dev.turboism.sdk.cubism.mirror.MirrorAxisSpec;
@@ -259,9 +257,11 @@ final class MirrorRelationStoreTest {
         plugin.init(ctx);
         plugin.enable();
 
-        final ProjectContentSnapshot firstOpen =
-                new ProjectContentSnapshot("model:1111", "Hero", ProjectContentKind.MODEL, Optional.empty(), List.of());
-        plugin.onModelOpened(firstOpen);
+        plugin.onProjectDocumentLifecycle(new ProjectDocumentLifecycleEvent.After(
+                ProjectDocumentLifecycleEvent.Operation.OPEN,
+                true,
+                Optional.of("model:1111"),
+                Optional.of(DocumentKind.MODEL)));
         plugin.awaitStorageIdleForTest();
 
         final MirrorRelationDefinition def = new MirrorRelationDefinition(
@@ -327,16 +327,22 @@ final class MirrorRelationStoreTest {
         assertTrue(files.containsKey(MirrorRelationStore.storagePathForModel(persistentModelGuid)));
 
         activeGuid.set(null);
-        plugin.onModelClosed(firstOpen);
+        plugin.onProjectDocumentLifecycle(new ProjectDocumentLifecycleEvent.After(
+                ProjectDocumentLifecycleEvent.Operation.CLOSE,
+                true,
+                Optional.of("model:1111"),
+                Optional.of(DocumentKind.MODEL)));
         assertEquals(1, closedRegistrations.get());
         assertTrue(removedModels.contains(persistentModelGuid));
 
         activated.clear();
         upsertedNodes.clear();
         activeGuid.set(persistentModelGuid);
-        final ProjectContentSnapshot secondOpen =
-                new ProjectContentSnapshot("model:2222", "Hero", ProjectContentKind.MODEL, Optional.empty(), List.of());
-        plugin.onModelOpened(secondOpen);
+        plugin.onProjectDocumentLifecycle(new ProjectDocumentLifecycleEvent.After(
+                ProjectDocumentLifecycleEvent.Operation.OPEN,
+                true,
+                Optional.of("model:2222"),
+                Optional.of(DocumentKind.MODEL)));
         plugin.awaitStorageIdleForTest();
 
         assertEquals(1, activated.size());

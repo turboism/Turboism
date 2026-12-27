@@ -2666,7 +2666,7 @@
       }
     },
     {
-      "id": "dev.turboism.sdk.cubism.motionsync.MotionSyncService#OwAnalyzedFrameSample",
+      "id": "dev.turboism.sdk.cubism.motionsync.MotionSyncService.OwAnalyzedFrameSample",
       "absentOn": [
         "5.0.00",
         "5.0.01",
@@ -2688,7 +2688,7 @@
       }
     },
     {
-      "id": "dev.turboism.sdk.cubism.motionsync.MotionSyncService#OwAnalyzedResult",
+      "id": "dev.turboism.sdk.cubism.motionsync.MotionSyncService.OwAnalyzedResult",
       "absentOn": [
         "5.0.00",
         "5.0.01",

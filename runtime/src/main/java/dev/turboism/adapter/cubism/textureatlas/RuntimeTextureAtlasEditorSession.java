@@ -86,8 +86,33 @@ public final class RuntimeTextureAtlasEditorSession implements TextureAtlasEdito
     private static final String ATLAS_WIDTH = "cubism.texture-atlas.atlas.width";
     private static final String ATLAS_HEIGHT = "cubism.texture-atlas.atlas.height";
     private static final String ATLAS_ENTRIES = "cubism.texture-atlas.atlas.entries";
+    private static final String ATLAS_CREATE = "cubism.texture-atlas.atlas.create";
+    private static final String DATA_MODEL_MODEL_SOURCE = "cubism.texture-atlas.data-model.model-source";
     private static final String ENTRY_IMAGE = "cubism.texture-atlas.entry.image";
     private static final String ENTRY_TRANSFORM = "cubism.texture-atlas.entry.transform";
+    private static final String PAGE_EDIT_DATA_MODEL_PAGES = "cubism.texture-atlas.page-edit.data-model.pages";
+    private static final String PAGE_EDIT_DATA_MODEL_UNDO_MANAGER =
+            "cubism.texture-atlas.page-edit.data-model.undo-manager";
+    private static final String PAGE_EDIT_UNDO_MANAGER_ADD_EDIT =
+            "cubism.texture-atlas.page-edit.undo-manager.add-edit";
+    private static final String PAGE_EDIT_PAGE_STATE_CREATE = "cubism.texture-atlas.page-edit.page-state.create";
+    private static final String PAGE_EDIT_PAGE_STATE_WIDTH = "cubism.texture-atlas.page-edit.page-state.width";
+    private static final String PAGE_EDIT_PAGE_STATE_HEIGHT = "cubism.texture-atlas.page-edit.page-state.height";
+    private static final String PAGE_EDIT_CONTAINER_CHILD_COUNT =
+            "cubism.texture-atlas.page-edit.container.child-count";
+    private static final String PAGE_EDIT_CONTAINER_SET_DIRTY = "cubism.texture-atlas.page-edit.container.set-dirty";
+    private static final String PAGE_EDIT_COMMAND_ADD_CREATE = "cubism.texture-atlas.page-edit.command.add.create";
+    private static final String PAGE_EDIT_COMMAND_ADD_REDO = "cubism.texture-atlas.page-edit.command.add.redo";
+    private static final String PAGE_EDIT_COMMAND_DELETE_CREATE =
+            "cubism.texture-atlas.page-edit.command.delete.create";
+    private static final String PAGE_EDIT_COMMAND_DELETE_REDO = "cubism.texture-atlas.page-edit.command.delete.redo";
+    private static final String PAGE_EDIT_COMMAND_RESIZE_CREATE =
+            "cubism.texture-atlas.page-edit.command.resize.create";
+    private static final String PAGE_EDIT_COMMAND_RESIZE_REDO = "cubism.texture-atlas.page-edit.command.resize.redo";
+    private static final String PAGE_EDIT_COMMAND_SET_CAN_REDO = "cubism.texture-atlas.page-edit.command.set-can-redo";
+    private static final String PAGE_EDIT_COMMAND_ADD_LISTENER = "cubism.texture-atlas.page-edit.command.add-listener";
+    private static final String PAGE_EDIT_VIEW_REBUILD_TABS = "cubism.texture-atlas.page-edit.view.rebuild-tabs";
+    private static final Set<String> REQUIRED_PAGE_EDIT_ALIASES = buildRequiredPageEditAliases();
     private static final long OPEN_WAIT_TIMEOUT_MS = 8_000L;
     private static final long CLOSE_WAIT_TIMEOUT_MS = 30_000L;
     private static final Set<String> OK_LABELS = Set.of("ok", "确定", "確定", "확인");
@@ -302,90 +327,13 @@ public final class RuntimeTextureAtlasEditorSession implements TextureAtlasEdito
         if (widthPixels < 1 || heightPixels < 1 || widthPixels > 16384 || heightPixels > 16384) {
             throw new IllegalArgumentException("Atlas page dimensions must be between 1 and 16384");
         }
-        final GenerationBinding current = binding.get();
-        if (current == null) return -1;
-        final List<LivePage> existing = collectLivePages(current);
-        if (existing.size() >= 32) {
-            throw new IllegalArgumentException("Atlas page count exceeds maximum of 32");
-        }
-        final String pageName = (name != null && !name.isBlank()) ? name.strip() : "Texture " + existing.size();
-        final Object view = current.view();
-        final Object dataModel = safeInvoke(current.resolver(), STATISTICS_VIEW_DATA_MODEL, view);
-        final Integer direct = invokeAddPage(view, pageName, widthPixels, heightPixels, existing.size());
-        if (direct != null) {
-            repaintView(view);
-            return direct;
-        }
-        final Integer modelDirect = invokeAddPage(dataModel, pageName, widthPixels, heightPixels, existing.size());
-        if (modelDirect != null) {
-            repaintView(view);
-            return modelDirect;
-        }
-        final Optional<Object> managerOpt = textureManager(current.resolver(), view);
-        if (managerOpt.isEmpty() || dataModel == null) return -1;
-        final Object modelSource =
-                safeInvoke(current.resolver(), "cubism.texture-atlas.data-model.model-source", dataModel);
-        if (modelSource == null) return -1;
-        final Object newAtlas = constructAtlas(current.resolver(), modelSource, pageName, widthPixels, heightPixels);
-        if (newAtlas == null) return -1;
-        final Object rawAtlases =
-                safeInvoke(current.resolver(), "cubism.texture-atlas.texture-manager.atlases", managerOpt.get());
-        if (!(rawAtlases instanceof List<?> list)) return -1;
-        try {
-            // Verified host texture-atlas list is narrowed to mutable List<Object>.
-            @SuppressWarnings("unchecked")
-            final List<Object> mutable = (List<Object>) list;
-            mutable.add(newAtlas);
-            repaintView(view);
-            return mutable.size() - 1;
-        } catch (UnsupportedOperationException immutable) {
-            return -1;
-        }
+        return runOnEdt("add Texture Atlas page", () -> addPageOnEdt(name, widthPixels, heightPixels));
     }
 
     @Override
     public boolean deletePage(final int pageIndex) {
-        final GenerationBinding current = binding.get();
-        if (current == null || pageIndex < 0) return false;
-        final List<LivePage> existing = collectLivePages(current);
-        if (pageIndex >= existing.size()) return false;
-        final Object view = current.view();
-        final Object dataModel = safeInvoke(current.resolver(), STATISTICS_VIEW_DATA_MODEL, view);
-        final Boolean direct = invokeDeletePage(view, pageIndex);
-        if (direct != null) {
-            repaintView(view);
-            return direct;
-        }
-        final Boolean modelDirect = invokeDeletePage(dataModel, pageIndex);
-        if (modelDirect != null) {
-            repaintView(view);
-            return modelDirect;
-        }
-        boolean mutated = false;
-        final JTabbedPane tabs = findTabbedPane(view);
-        if (tabs != null && pageIndex < tabs.getTabCount()) {
-            tabs.removeTabAt(pageIndex);
-            mutated = true;
-        }
-        final Object targetAtlas = existing.get(pageIndex).atlas();
-        final Optional<Object> managerOpt = textureManager(current.resolver(), view);
-        if (managerOpt.isPresent() && targetAtlas != null) {
-            final Object rawAtlases =
-                    safeInvoke(current.resolver(), "cubism.texture-atlas.texture-manager.atlases", managerOpt.get());
-            if (rawAtlases instanceof List<?> list) {
-                try {
-                    if (list.remove(targetAtlas)) {
-                        mutated = true;
-                    }
-                } catch (UnsupportedOperationException ignored) {
-                    // Tab removal alone succeeded if tabs were present.
-                }
-            }
-        }
-        if (mutated) {
-            repaintView(view);
-        }
-        return mutated;
+        if (pageIndex < 0) return false;
+        return runOnEdt("delete Texture Atlas page", () -> deletePageOnEdt(pageIndex));
     }
 
     @Override
@@ -393,126 +341,149 @@ public final class RuntimeTextureAtlasEditorSession implements TextureAtlasEdito
         if (widthPixels < 1 || heightPixels < 1 || widthPixels > 16384 || heightPixels > 16384) {
             throw new IllegalArgumentException("Atlas page dimensions must be between 1 and 16384");
         }
+        if (pageIndex < 0) return false;
+        return runOnEdt("resize Texture Atlas page", () -> resizePageOnEdt(pageIndex, widthPixels, heightPixels));
+    }
+
+    private int addPageOnEdt(final String name, final int widthPixels, final int heightPixels) {
         final GenerationBinding current = binding.get();
-        if (current == null || pageIndex < 0) return false;
-        final List<LivePage> existing = collectLivePages(current);
-        if (pageIndex >= existing.size()) return false;
+        if (current == null || !hasPageEditSupport(current.resolver())) return -1;
+        final VerifiedMemberResolver resolver = current.resolver();
         final Object view = current.view();
-        final Object dataModel = safeInvoke(current.resolver(), STATISTICS_VIEW_DATA_MODEL, view);
-        final Boolean direct = invokeResizePage(view, pageIndex, widthPixels, heightPixels);
-        if (direct != null) {
-            repaintView(view);
-            return direct;
+        final Object dataModel = safeInvoke(resolver, STATISTICS_VIEW_DATA_MODEL, view);
+        if (dataModel == null) return -1;
+        final Object rawPages = safeInvoke(resolver, PAGE_EDIT_DATA_MODEL_PAGES, dataModel);
+        if (!(rawPages instanceof List<?> pages)) return -1;
+        if (pages.size() >= 32) {
+            throw new IllegalArgumentException("Atlas page count exceeds maximum of 32");
         }
-        final Boolean modelDirect = invokeResizePage(dataModel, pageIndex, widthPixels, heightPixels);
-        if (modelDirect != null) {
-            repaintView(view);
-            return modelDirect;
+        final Object undoManager = safeInvoke(resolver, PAGE_EDIT_DATA_MODEL_UNDO_MANAGER, dataModel);
+        final Object modelSource = safeInvoke(resolver, DATA_MODEL_MODEL_SOURCE, dataModel);
+        if (undoManager == null || modelSource == null) return -1;
+        final String pageName = (name != null && !name.isBlank()) ? name.strip() : "Texture " + pages.size();
+        final Object newAtlas = resolver.construct(ATLAS_CREATE, modelSource, pageName, widthPixels, heightPixels);
+        if (newAtlas == null) return -1;
+        final Object pageState = resolver.construct(
+                PAGE_EDIT_PAGE_STATE_CREATE, newAtlas, pages.size(), pageName, widthPixels, heightPixels, undoManager);
+        final Object command = resolver.construct(PAGE_EDIT_COMMAND_ADD_CREATE, dataModel, pageState, -1);
+        resolver.invoke(PAGE_EDIT_COMMAND_SET_CAN_REDO, command, Boolean.TRUE);
+        resolver.invoke(PAGE_EDIT_COMMAND_ADD_REDO, command);
+        resolver.invoke(PAGE_EDIT_UNDO_MANAGER_ADD_EDIT, undoManager, command);
+        attachTabRebuildOnUndoRedo(resolver, view, command);
+        resolver.invoke(PAGE_EDIT_VIEW_REBUILD_TABS, view);
+        final int addedIndex = pages.size() - 1;
+        final JTabbedPane tabs = findTabbedPane(view);
+        if (tabs != null && addedIndex >= 0 && addedIndex < tabs.getTabCount()) {
+            tabs.setSelectedIndex(addedIndex);
         }
-        final LivePage target = existing.get(pageIndex);
-        if (resizeAtlasObject(target.atlas(), widthPixels, heightPixels)
-                || resizeAtlasObject(target.pageState(), widthPixels, heightPixels)) {
-            if (target.container() != null) {
-                invokeIfPresent(target.container(), "setDirty");
-            }
-            repaintView(view);
-            return true;
-        }
-        return false;
+        repaintView(view);
+        return addedIndex;
     }
 
-    private static Integer invokeAddPage(
-            final Object target, final String name, final int width, final int height, final int previousCount) {
-        if (target == null) return null;
-        for (String methodName : List.of("addPage", "addTextureAtlas")) {
-            try {
-                final Method method =
-                        ReflectAccess.publicMethod(target.getClass(), methodName, String.class, int.class, int.class);
-                final Object result = method.invoke(target, name, width, height);
-                if (result instanceof Integer index) return index;
-                if (result instanceof Boolean ok) return ok ? previousCount : -1;
-                return previousCount;
-            } catch (NoSuchMethodException ignored) {
-                // Try next method name.
-            } catch (Exception failure) {
-                throw new IllegalStateException("Failed to invoke " + methodName + ": " + failure, failure);
-            }
-        }
-        return null;
+    private boolean deletePageOnEdt(final int pageIndex) {
+        final GenerationBinding current = binding.get();
+        if (current == null || !hasPageEditSupport(current.resolver())) return false;
+        final VerifiedMemberResolver resolver = current.resolver();
+        final Object view = current.view();
+        final Object dataModel = safeInvoke(resolver, STATISTICS_VIEW_DATA_MODEL, view);
+        if (dataModel == null) return false;
+        final Object rawPages = safeInvoke(resolver, PAGE_EDIT_DATA_MODEL_PAGES, dataModel);
+        if (!(rawPages instanceof List<?> pages)) return false;
+        if (pageIndex >= pages.size() || pages.size() <= 1) return false;
+        final Object targetPageState = pages.get(pageIndex);
+        if (targetPageState == null) return false;
+        final Object container = safeInvoke(resolver, IMPL_CONTAINER, targetPageState);
+        if (container == null) return false;
+        if (intValue(resolver.invoke(PAGE_EDIT_CONTAINER_CHILD_COUNT, container)) > 0) return false;
+        final Object undoManager = safeInvoke(resolver, PAGE_EDIT_DATA_MODEL_UNDO_MANAGER, dataModel);
+        if (undoManager == null) return false;
+        final Object command = resolver.construct(PAGE_EDIT_COMMAND_DELETE_CREATE, dataModel, targetPageState);
+        resolver.invoke(PAGE_EDIT_COMMAND_SET_CAN_REDO, command, Boolean.TRUE);
+        resolver.invoke(PAGE_EDIT_COMMAND_DELETE_REDO, command);
+        resolver.invoke(PAGE_EDIT_UNDO_MANAGER_ADD_EDIT, undoManager, command);
+        attachTabRebuildOnUndoRedo(resolver, view, command);
+        resolver.invoke(PAGE_EDIT_VIEW_REBUILD_TABS, view);
+        repaintView(view);
+        return true;
     }
 
-    private static Boolean invokeDeletePage(final Object target, final int pageIndex) {
-        if (target == null) return null;
-        for (String methodName : List.of("deletePage", "removePage")) {
-            try {
-                final Method method = ReflectAccess.publicMethod(target.getClass(), methodName, int.class);
-                final Object result = method.invoke(target, pageIndex);
-                return result instanceof Boolean ok ? ok : Boolean.TRUE;
-            } catch (NoSuchMethodException ignored) {
-                // Try next method name.
-            } catch (Exception failure) {
-                throw new IllegalStateException("Failed to invoke " + methodName + ": " + failure, failure);
-            }
+    private boolean resizePageOnEdt(final int pageIndex, final int widthPixels, final int heightPixels) {
+        final GenerationBinding current = binding.get();
+        if (current == null || !hasPageEditSupport(current.resolver())) return false;
+        final VerifiedMemberResolver resolver = current.resolver();
+        final Object view = current.view();
+        final Object dataModel = safeInvoke(resolver, STATISTICS_VIEW_DATA_MODEL, view);
+        if (dataModel == null) return false;
+        final Object rawPages = safeInvoke(resolver, PAGE_EDIT_DATA_MODEL_PAGES, dataModel);
+        if (!(rawPages instanceof List<?> pages)) return false;
+        if (pageIndex >= pages.size()) return false;
+        final Object targetPageState = pages.get(pageIndex);
+        if (targetPageState == null) return false;
+        final Object undoManager = safeInvoke(resolver, PAGE_EDIT_DATA_MODEL_UNDO_MANAGER, dataModel);
+        if (undoManager == null) return false;
+        final int oldWidth = intValue(resolver.invoke(PAGE_EDIT_PAGE_STATE_WIDTH, targetPageState));
+        final int oldHeight = intValue(resolver.invoke(PAGE_EDIT_PAGE_STATE_HEIGHT, targetPageState));
+        final Object command = resolver.construct(
+                PAGE_EDIT_COMMAND_RESIZE_CREATE, targetPageState, oldWidth, oldHeight, widthPixels, heightPixels);
+        resolver.invoke(PAGE_EDIT_COMMAND_SET_CAN_REDO, command, Boolean.TRUE);
+        resolver.invoke(PAGE_EDIT_COMMAND_RESIZE_REDO, command);
+        attachTabRebuildOnUndoRedo(resolver, view, command);
+        resolver.invoke(PAGE_EDIT_UNDO_MANAGER_ADD_EDIT, undoManager, command);
+        final Object container = safeInvoke(resolver, IMPL_CONTAINER, targetPageState);
+        if (container != null) {
+            safeInvoke(resolver, PAGE_EDIT_CONTAINER_SET_DIRTY, container);
         }
-        return null;
+        final JTabbedPane tabs = findTabbedPane(view);
+        final int previousSelectedIndex = tabs != null ? tabs.getSelectedIndex() : -1;
+        resolver.invoke(PAGE_EDIT_VIEW_REBUILD_TABS, view);
+        if (tabs != null && previousSelectedIndex >= 0 && previousSelectedIndex < tabs.getTabCount()) {
+            tabs.setSelectedIndex(previousSelectedIndex);
+        }
+        repaintView(view);
+        return true;
     }
 
-    private static Boolean invokeResizePage(
-            final Object target, final int pageIndex, final int width, final int height) {
-        if (target == null) return null;
-        for (String methodName : List.of("resizePage", "setPageSize")) {
-            try {
-                final Method method =
-                        ReflectAccess.publicMethod(target.getClass(), methodName, int.class, int.class, int.class);
-                final Object result = method.invoke(target, pageIndex, width, height);
-                return result instanceof Boolean ok ? ok : Boolean.TRUE;
-            } catch (NoSuchMethodException ignored) {
-                // Try next method name.
-            } catch (Exception failure) {
-                throw new IllegalStateException("Failed to invoke " + methodName + ": " + failure, failure);
+    private static boolean hasPageEditSupport(final VerifiedMemberResolver resolver) {
+        for (final String alias : REQUIRED_PAGE_EDIT_ALIASES) {
+            if (!resolver.hasAlias(alias)) {
+                return false;
             }
         }
-        return null;
+        return true;
     }
 
-    private static Object constructAtlas(
-            final VerifiedMemberResolver resolver,
-            final Object modelSource,
-            final String name,
-            final int width,
-            final int height) {
-        for (String alias : List.of("cubism.texture-atlas.atlas.create", "cubism.editor-model.texture-atlas.create")) {
-            try {
-                return resolver.construct(alias, modelSource, name, width, height);
-            } catch (RuntimeException ignored) {
-                // Try next alias.
+    private static Set<String> buildRequiredPageEditAliases() {
+        final java.util.LinkedHashSet<String> aliases =
+                new java.util.LinkedHashSet<>(VerifiedTextureAtlasSelectorContract.PAGE_EDIT_ALIASES);
+        aliases.add(STATISTICS_VIEW_DATA_MODEL);
+        aliases.add(DATA_MODEL_MODEL_SOURCE);
+        aliases.add(ATLAS_CREATE);
+        aliases.add(IMPL_CONTAINER);
+        return Set.copyOf(aliases);
+    }
+
+    private static void attachTabRebuildOnUndoRedo(
+            final VerifiedMemberResolver resolver, final Object view, final Object command) {
+        final Object listener = resolver.createFunctionalArgumentProxy(PAGE_EDIT_COMMAND_ADD_LISTENER, 0, ignored -> {
+            if (SwingUtilities.isEventDispatchThread()) {
+                safeInvoke(resolver, PAGE_EDIT_VIEW_REBUILD_TABS, view);
+                repaintView(view);
+            } else {
+                SwingUtilities.invokeLater(() -> {
+                    safeInvoke(resolver, PAGE_EDIT_VIEW_REBUILD_TABS, view);
+                    repaintView(view);
+                });
             }
-        }
-        return null;
+            return null;
+        });
+        resolver.invoke(PAGE_EDIT_COMMAND_ADD_LISTENER, command, listener);
     }
 
-    private static boolean resizeAtlasObject(final Object target, final int width, final int height) {
-        if (target == null) return false;
-        try {
-            final Method setSize = ReflectAccess.publicMethod(target.getClass(), "setSize", int.class, int.class);
-            setSize.invoke(target, width, height);
-            return true;
-        } catch (NoSuchMethodException ignored) {
-            // Try separate width/height setters.
-        } catch (Exception failure) {
-            throw new IllegalStateException("Failed to resize texture atlas page: " + failure, failure);
+    private static <T> T runOnEdt(final String label, final Supplier<T> action) {
+        if (SwingUtilities.isEventDispatchThread()) {
+            return action.get();
         }
-        try {
-            final Method setWidth = ReflectAccess.publicMethod(target.getClass(), "setWidth", int.class);
-            final Method setHeight = ReflectAccess.publicMethod(target.getClass(), "setHeight", int.class);
-            setWidth.invoke(target, width);
-            setHeight.invoke(target, height);
-            return true;
-        } catch (NoSuchMethodException ignored) {
-            return false;
-        } catch (Exception failure) {
-            throw new IllegalStateException("Failed to resize texture atlas page: " + failure, failure);
-        }
+        return dev.turboism.ui.host.EdtDispatch.call(label, action::get);
     }
 
     @Override
@@ -716,8 +687,8 @@ public final class RuntimeTextureAtlasEditorSession implements TextureAtlasEdito
                 final Object atlas = resolver.invoke(STATISTICS_PAGE_STATE_ATLAS, pageState);
                 final Object container = safeInvoke(resolver, IMPL_CONTAINER, pageState);
                 final String name = atlasName(resolver, atlas, tabs.getTitleAt(index), index);
-                final int width = atlas != null ? intValue(resolver.invoke(ATLAS_WIDTH, atlas)) : 0;
-                final int height = atlas != null ? intValue(resolver.invoke(ATLAS_HEIGHT, atlas)) : 0;
+                final int width = pageDimension(resolver, pageState, PAGE_EDIT_PAGE_STATE_WIDTH, atlas, ATLAS_WIDTH);
+                final int height = pageDimension(resolver, pageState, PAGE_EDIT_PAGE_STATE_HEIGHT, atlas, ATLAS_HEIGHT);
                 pages.add(
                         new LivePage(index, name, width, height, index == selectedIndex, pageState, atlas, container));
             }
@@ -726,6 +697,28 @@ public final class RuntimeTextureAtlasEditorSession implements TextureAtlasEdito
         final Object dataModel = resolver.invoke(STATISTICS_VIEW_DATA_MODEL, view);
         if (dataModel == null) return List.of();
         final Object currentPageState = resolver.invoke(STATISTICS_DATA_MODEL_CURRENT_PAGE, dataModel);
+        if (resolver.hasAlias(PAGE_EDIT_DATA_MODEL_PAGES)) {
+            final Object rawPages = safeInvoke(resolver, PAGE_EDIT_DATA_MODEL_PAGES, dataModel);
+            if (rawPages instanceof List<?> stagedPages && !stagedPages.isEmpty()) {
+                final int selectedTab = tabs != null ? tabs.getSelectedIndex() : -1;
+                final List<LivePage> pages = new ArrayList<>(stagedPages.size());
+                for (int index = 0; index < stagedPages.size(); index++) {
+                    final Object pageState = stagedPages.get(index);
+                    if (pageState == null) continue;
+                    final Object atlas = resolver.invoke(STATISTICS_PAGE_STATE_ATLAS, pageState);
+                    final Object container = safeInvoke(resolver, IMPL_CONTAINER, pageState);
+                    final String tabTitle = tabs != null && index < tabs.getTabCount() ? tabs.getTitleAt(index) : null;
+                    final String name = atlasName(resolver, atlas, tabTitle, index);
+                    final int width =
+                            pageDimension(resolver, pageState, PAGE_EDIT_PAGE_STATE_WIDTH, atlas, ATLAS_WIDTH);
+                    final int height =
+                            pageDimension(resolver, pageState, PAGE_EDIT_PAGE_STATE_HEIGHT, atlas, ATLAS_HEIGHT);
+                    final boolean selected = selectedTab >= 0 ? index == selectedTab : pageState == currentPageState;
+                    pages.add(new LivePage(index, name, width, height, selected, pageState, atlas, container));
+                }
+                if (!pages.isEmpty()) return pages;
+            }
+        }
         final Object currentAtlas =
                 currentPageState == null ? null : resolver.invoke(STATISTICS_PAGE_STATE_ATLAS, currentPageState);
         final Optional<Object> manager = textureManager(resolver, view);
@@ -733,17 +726,11 @@ public final class RuntimeTextureAtlasEditorSession implements TextureAtlasEdito
             if (currentAtlas == null) return List.of();
             final Object container = safeInvoke(resolver, IMPL_CONTAINER, currentPageState);
             final String name = atlasName(resolver, currentAtlas, null, 0);
-            final Object rawW = safeInvoke(resolver, ATLAS_WIDTH, currentAtlas);
-            final Object rawH = safeInvoke(resolver, ATLAS_HEIGHT, currentAtlas);
-            return List.of(new LivePage(
-                    0,
-                    name,
-                    rawW != null ? intValue(rawW) : 0,
-                    rawH != null ? intValue(rawH) : 0,
-                    true,
-                    currentPageState,
-                    currentAtlas,
-                    container));
+            final int width =
+                    pageDimension(resolver, currentPageState, PAGE_EDIT_PAGE_STATE_WIDTH, currentAtlas, ATLAS_WIDTH);
+            final int height =
+                    pageDimension(resolver, currentPageState, PAGE_EDIT_PAGE_STATE_HEIGHT, currentAtlas, ATLAS_HEIGHT);
+            return List.of(new LivePage(0, name, width, height, true, currentPageState, currentAtlas, container));
         }
         final List<?> atlases =
                 listOrEmpty(resolver.invoke("cubism.texture-atlas.texture-manager.atlases", manager.get()));
@@ -759,6 +746,21 @@ public final class RuntimeTextureAtlasEditorSession implements TextureAtlasEdito
             pages.add(new LivePage(index, name, width, height, selected, pageState, atlas, container));
         }
         return pages;
+    }
+
+    private static int pageDimension(
+            final VerifiedMemberResolver resolver,
+            final Object pageState,
+            final String pageStateAlias,
+            final Object atlas,
+            final String atlasAlias) {
+        if (pageState != null && resolver.hasAlias(pageStateAlias)) {
+            final Object value = safeInvoke(resolver, pageStateAlias, pageState);
+            if (value != null) {
+                return intValue(value);
+            }
+        }
+        return atlas != null && resolver.hasAlias(atlasAlias) ? intValue(resolver.invoke(atlasAlias, atlas)) : 0;
     }
 
     private List<TextureAtlasEditorItem> readPageItems(final VerifiedMemberResolver resolver, final LivePage page) {

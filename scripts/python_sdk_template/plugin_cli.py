@@ -31,16 +31,11 @@ from typing import Any
 
 MANIFEST_FILE = "plugin.json"
 CANONICAL_FORMAT = "turboism.plugin.meta"
-MAX_MANIFEST_BYTES = 64 * 1024
 CUBISM_SIDECAR_FILE = "cubism-versions.json"
 CUBISM_SIDECAR_FORMAT = "turboism.plugin-cubism-versions/v1"
 MAX_SIDECAR_BYTES = 64 * 1024
-MAX_SIDECAR_VERSIONS = 256
 MAX_SIDECAR_VERSION_LENGTH = 32
-MAX_ZIP_BYTES = 32 * 1024 * 1024
-MAX_UNCOMPRESSED_BYTES = 128 * 1024 * 1024
-MAX_ENTRIES = 2048
-MAX_COMPRESSION_RATIO = 200.0
+MAX_PROPERTIES_BYTES = 256 * 1024
 MAX_PERMISSIONS = 64
 MAX_TAGS = 12
 DETERMINISTIC_ZIP_TIMESTAMP = (1980, 1, 1, 0, 0, 0)
@@ -75,17 +70,68 @@ EXCLUDED_DIR_NAMES = frozenset(
         ".ruff_cache",
     }
 )
-EXCLUDED_FILE_SUFFIXES = frozenset({".pyc", ".pyo"})
 
-ALLOWED_SCHEMA_VERSIONS = frozenset({2, 3, 4, 5})
-ALLOWED_LANGUAGES = frozenset({"py", "python"})
+DEFAULT_MAX_SIDECAR_VERSIONS: int = 100
+DEFAULT_MAX_COMPRESSION_RATIO: float = 100.0
+DEFAULT_CUBISM_SIDECAR_FALLBACK_PATH: str = "META-INF/turboism/cubism-versions.json"
+DEFAULT_DISALLOWED_ARCHIVE_EXTENSIONS: frozenset[str] = frozenset({".pyc", ".pyo", ".whl", ".egg"})
+DEFAULT_NATIVE_EXTENSION_SUFFIXES: tuple[str, ...] = (".so", ".pyd", ".dll", ".dylib")
+
+JAVA_MAX_INT = 2_147_483_647
+PLUGIN_CUSTOM_EVENT_TYPE = "dev.turboism.sdk.event.PluginCustomEvent"
+RESERVED_RESOURCE_PREFIX = "meta-inf/turboism/"
+
+_REQUIRED_PYTHON_CONTRACT_KEYS = (
+    "maxDescriptorBytes",
+    "maxCompressedBytes",
+    "maxUncompressedBytes",
+    "maxEntries",
+    "admittedSchemaVersions",
+    "allowedLanguages",
+)
+
+PYTHON_BASE_FIELDS = frozenset(
+    {
+        "format",
+        "schemaVersion",
+        "id",
+        "name",
+        "version",
+        "description",
+        "turboismApi",
+        "language",
+        "entry",
+        "authors",
+        "license",
+        "website",
+        "permissions",
+        "dependencies",
+        "environment",
+        "lifecycle",
+        "python",
+        "i18n",
+        "capabilities",
+        "resources",
+    }
+)
+ALLOWED_FIELDS_BY_SCHEMA: dict[int, frozenset[str]] = {
+    2: PYTHON_BASE_FIELDS | {"hotReload"},
+    3: PYTHON_BASE_FIELDS | {"category", "tags"},
+    4: PYTHON_BASE_FIELDS | {"category", "tags", "eventExports", "eventImports"},
+    5: PYTHON_BASE_FIELDS | {"category", "tags", "eventExports", "eventImports", "eventContracts"},
+}
+ALL_KNOWN_FIELDS = ALLOWED_FIELDS_BY_SCHEMA[5] | {"hotReload"}
 ALLOWED_PYTHON_FIELDS = frozenset({"requiresPython", "vendorDir"})
 ALLOWED_ENVIRONMENT_FIELDS = frozenset({"requiresCubism", "ui"})
 ALLOWED_ENV_UI = frozenset({"none", "swing", "embedded"})
 ALLOWED_LIFECYCLE_FIELDS = frozenset({"hotReload"})
+ALLOWED_I18N_FIELDS = frozenset({"baseName", "locales"})
 ALLOWED_PERMISSION_SCOPES = frozenset({"application", "user"})
+ALLOWED_DEPENDENCY_FIELDS = frozenset({"id", "version", "type", "ordering", "reason"})
+ALLOWED_DEPENDENCY_FIELDS_V2 = ALLOWED_DEPENDENCY_FIELDS | {"versionRange", "optional"}
 ALLOWED_DEPENDENCY_TYPES = frozenset({"required", "optional"})
 ALLOWED_DEPENDENCY_ORDERINGS = frozenset({"none", "before", "after"})
+LEGACY_EVENT_FIELDS = frozenset({"abiSha256"})
 OFFICIAL_CATEGORIES = frozenset(
     {
         "modeling",
@@ -125,6 +171,8 @@ _FALLBACK_PERMISSION_IDS = frozenset(
         "turboism.config.plugin.read",
         "turboism.config.plugin.write",
         "turboism.cubism.project.read",
+        "turboism.cubism.project.intercept",
+        "turboism.cubism.editor.intercept",
         "turboism.cubism.model.read",
         "turboism.cubism.model.write",
         "turboism.cubism.edit",
@@ -133,12 +181,19 @@ _FALLBACK_PERMISSION_IDS = frozenset(
         "turboism.cubism.mesh.automesh.contribute",
         "turboism.cubism.model.observe",
         "turboism.cubism.model.intercept",
+        "turboism.cubism.history.intercept",
+        "turboism.cubism.clipboard.intercept",
+        "turboism.cubism.texture-atlas.intercept",
         "turboism.cubism.backup.observe",
+        "turboism.cubism.backup.intercept",
+        "turboism.cubism.export.observe",
+        "turboism.cubism.export.intercept",
         "turboism.cubism.selection.observe",
         "turboism.ui.scene-table.observe",
         "turboism.cubism.log.observe",
         "turboism.performance.sample.observe",
         "turboism.action.invocation.observe",
+        "turboism.action.invocation.intercept",
         "turboism.plugin.lifecycle.observe",
         "turboism.cubism.recent-file.read",
         "turboism.ui.recent-preview.contribute",
@@ -157,14 +212,60 @@ _FALLBACK_PERMISSION_IDS = frozenset(
 )
 
 
-def _load_fallback_reviewed_cubism_versions() -> tuple[str, ...]:
-    try:
+def _load_fallback_permission_ids() -> frozenset[str]:
+    parents = Path(__file__).resolve().parents
+    if len(parents) > 2:
         candidate = (
-            Path(__file__).resolve().parents[2]
-            / "compatibility"
-            / "cubism"
-            / "reviewed-releases.json"
+            parents[2]
+            / "sdk"
+            / "src"
+            / "main"
+            / "resources"
+            / "dev"
+            / "turboism"
+            / "sdk"
+            / "permission"
+            / "permission-ids.txt"
         )
+        if candidate.is_file():
+            loaded = {
+                line.strip()
+                for line in candidate.read_text(encoding="utf-8").splitlines()
+                if line.strip() and not line.strip().startswith("#")
+            }
+            if loaded:
+                return frozenset(loaded)
+    return _FALLBACK_PERMISSION_IDS
+
+
+def _load_python_publish_contract(contract_path: Path | None = None) -> dict[str, Any]:
+    candidate = (
+        contract_path
+        if contract_path is not None
+        else Path(__file__).resolve().parent / "publish-contract.json"
+    )
+    if not candidate.is_file():
+        raise FileNotFoundError(f"Missing shared publish contract: {candidate}")
+    data = json.loads(candidate.read_text(encoding="utf-8"))
+    artifacts = data.get("artifacts") if isinstance(data, dict) else None
+    python_contract = artifacts.get("python") if isinstance(artifacts, dict) else None
+    if not isinstance(python_contract, dict):
+        raise ValueError(
+            f"Malformed publish contract (missing artifacts.python object): {candidate}"
+        )
+    missing_keys = [key for key in _REQUIRED_PYTHON_CONTRACT_KEYS if key not in python_contract]
+    if missing_keys:
+        raise ValueError(
+            f"Malformed publish contract ({candidate}): "
+            f"missing artifacts.python keys {', '.join(missing_keys)}"
+        )
+    return python_contract
+
+
+def _load_fallback_reviewed_cubism_versions() -> tuple[str, ...]:
+    parents = Path(__file__).resolve().parents
+    if len(parents) > 2:
+        candidate = parents[2] / "compatibility" / "cubism" / "reviewed-releases.json"
         if candidate.is_file():
             data = json.loads(candidate.read_text(encoding="utf-8"))
             versions: list[str] = []
@@ -175,8 +276,6 @@ def _load_fallback_reviewed_cubism_versions() -> tuple[str, ...]:
                         versions.append(ver)
             if versions:
                 return tuple(versions)
-    except Exception:
-        pass
     return ("5.3.05",)
 
 
@@ -186,10 +285,67 @@ try:
     DEFAULT_SDK_VERSION: str = str(_cli_data.SDK_VERSION)
     KNOWN_PERMISSION_IDS: frozenset[str] = frozenset(_cli_data.KNOWN_PERMISSION_IDS)
     REVIEWED_CUBISM_VERSIONS: tuple[str, ...] = tuple(_cli_data.REVIEWED_CUBISM_VERSIONS)
-except Exception:
+    MAX_MANIFEST_BYTES: int = int(_cli_data.MAX_MANIFEST_BYTES)
+    MAX_ZIP_BYTES: int = int(_cli_data.MAX_ZIP_BYTES)
+    MAX_UNCOMPRESSED_BYTES: int = int(_cli_data.MAX_UNCOMPRESSED_BYTES)
+    MAX_ENTRIES: int = int(_cli_data.MAX_ENTRIES)
+    ALLOWED_SCHEMA_VERSIONS: frozenset[int] = frozenset(
+        int(ver) for ver in _cli_data.ALLOWED_SCHEMA_VERSIONS
+    )
+    ALLOWED_LANGUAGES: frozenset[str] = frozenset(
+        str(lang).lower() for lang in _cli_data.ALLOWED_LANGUAGES
+    )
+    MAX_SIDECAR_VERSIONS: int = int(
+        getattr(_cli_data, "MAX_SIDECAR_VERSIONS", DEFAULT_MAX_SIDECAR_VERSIONS)
+    )
+    MAX_COMPRESSION_RATIO: float = float(
+        getattr(_cli_data, "MAX_COMPRESSION_RATIO", DEFAULT_MAX_COMPRESSION_RATIO)
+    )
+    CUBISM_SIDECAR_FALLBACK_PATH: str = str(
+        getattr(_cli_data, "CUBISM_SIDECAR_FALLBACK_PATH", DEFAULT_CUBISM_SIDECAR_FALLBACK_PATH)
+    )
+    DISALLOWED_ARCHIVE_EXTENSIONS: frozenset[str] = frozenset(
+        str(ext).lower()
+        for ext in getattr(
+            _cli_data, "DISALLOWED_ARCHIVE_EXTENSIONS", DEFAULT_DISALLOWED_ARCHIVE_EXTENSIONS
+        )
+    )
+    NATIVE_EXTENSION_SUFFIXES: tuple[str, ...] = tuple(
+        str(ext).lower()
+        for ext in getattr(
+            _cli_data, "NATIVE_EXTENSION_SUFFIXES", DEFAULT_NATIVE_EXTENSION_SUFFIXES
+        )
+    )
+except ImportError:
+    _contract = _load_python_publish_contract()
     DEFAULT_SDK_VERSION = "0.70.17"
-    KNOWN_PERMISSION_IDS = _FALLBACK_PERMISSION_IDS
+    KNOWN_PERMISSION_IDS = _load_fallback_permission_ids()
     REVIEWED_CUBISM_VERSIONS = _load_fallback_reviewed_cubism_versions()
+    MAX_MANIFEST_BYTES = int(_contract["maxDescriptorBytes"])
+    MAX_ZIP_BYTES = int(_contract["maxCompressedBytes"])
+    MAX_UNCOMPRESSED_BYTES = int(_contract["maxUncompressedBytes"])
+    MAX_ENTRIES = int(_contract["maxEntries"])
+    ALLOWED_SCHEMA_VERSIONS = frozenset(int(ver) for ver in _contract["admittedSchemaVersions"])
+    ALLOWED_LANGUAGES = frozenset(str(lang).lower() for lang in _contract["allowedLanguages"])
+    MAX_SIDECAR_VERSIONS = int(_contract.get("maxCubismVersions", DEFAULT_MAX_SIDECAR_VERSIONS))
+    MAX_COMPRESSION_RATIO = float(
+        _contract.get("maxCompressionRatio", DEFAULT_MAX_COMPRESSION_RATIO)
+    )
+    CUBISM_SIDECAR_FALLBACK_PATH = str(
+        _contract.get("cubismSidecarFallbackPath", DEFAULT_CUBISM_SIDECAR_FALLBACK_PATH)
+    )
+    DISALLOWED_ARCHIVE_EXTENSIONS = frozenset(
+        str(ext).lower()
+        for ext in _contract.get(
+            "disallowedArchiveExtensions", DEFAULT_DISALLOWED_ARCHIVE_EXTENSIONS
+        )
+    )
+    NATIVE_EXTENSION_SUFFIXES = tuple(
+        str(ext).lower()
+        for ext in _contract.get("nativeExtensionSuffixes", DEFAULT_NATIVE_EXTENSION_SUFFIXES)
+    )
+
+EXCLUDED_FILE_SUFFIXES = DISALLOWED_ARCHIVE_EXTENSIONS
 
 RE_PLUGIN_ID = re.compile(r"^[a-z][a-z0-9-]*(?:\.[a-z][a-z0-9-]*)+$")
 RE_SEMVER = re.compile(r"^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$")
@@ -198,6 +354,10 @@ RE_VERSION_RANGE_INTERVAL = re.compile(
     r"^\[((?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)),"
     r"((?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*))?\)$"
 )
+RE_EVENT_ID = re.compile(r"^[a-z][a-z0-9]*(?:[.-][a-z][a-z0-9-]*)*$")
+RE_BINARY_TYPE = re.compile(r"^[A-Za-z_$][A-Za-z0-9_$]*(?:\.[A-Za-z_$][A-Za-z0-9_$]*)+$")
+RE_LOCALE_ID = re.compile(r"^[A-Za-z]{2,8}(?:[-_][A-Za-z0-9]{1,8})*$")
+RE_VERSIONED_SO = re.compile(r"\.so\.\d+(?:\.\d+)*$")
 RE_KEBAB_TOKEN = re.compile(r"^[a-z0-9]+(?:-[a-z0-9]+)*$")
 RE_PEP440_CLAUSE = re.compile(r"^\s*(===|~=|==|!=|<=|>=|<|>)\s*([^\s,;]+)\s*$")
 RE_PEP440_VERSION = re.compile(
@@ -226,6 +386,72 @@ class ValidationIssue:
     code: str
     path: str
     message: str
+    severity: str = "error"
+
+
+def is_blocking_issue(issue: ValidationIssue) -> bool:
+    """Return True when a validation finding blocks validation/packaging."""
+    return issue.severity != "warning"
+
+
+def _match_disallowed_archive_extension(entry_name: str) -> str | None:
+    lower = entry_name.lower()
+    for ext in sorted(DISALLOWED_ARCHIVE_EXTENSIONS):
+        if lower.endswith(ext):
+            return ext
+    return None
+
+
+def _match_native_extension_suffix(entry_name: str) -> str | None:
+    lower = entry_name.lower()
+    for suffix in NATIVE_EXTENSION_SUFFIXES:
+        if lower.endswith(suffix):
+            return suffix
+    if RE_VERSIONED_SO.search(lower):
+        return ".so"
+    return None
+
+
+def _is_normalized_resource_root(value: Any) -> bool:
+    if not isinstance(value, str):
+        return False
+    if (
+        not value.strip()
+        or value.startswith("/")
+        or "\\" in value
+        or "\x00" in value
+        or not value.endswith("/")
+        or value.lower().startswith(RESERVED_RESOURCE_PREFIX)
+    ):
+        return False
+    parts = value.split("/")
+    for idx, part in enumerate(parts):
+        if part == "" and idx == len(parts) - 1:
+            continue
+        if part in ("", ".", ".."):
+            return False
+    return True
+
+
+def _is_normalized_resource_base_name(value: Any) -> bool:
+    if not isinstance(value, str):
+        return False
+    if (
+        not value.strip()
+        or value.startswith("/")
+        or "\\" in value
+        or "\x00" in value
+        or value.endswith(".properties")
+        or value.endswith("/")
+    ):
+        return False
+    return all(part not in ("", ".", "..") for part in value.split("/"))
+
+
+def _i18n_catalog_path(base_name: str, locale: str) -> str:
+    if locale == "base":
+        return f"{base_name}.properties"
+    return f"{base_name}_{locale.replace('-', '_')}.properties"
 
 
 def _base_semver(version: str) -> str:
@@ -238,20 +464,38 @@ def _is_strict_int(value: Any) -> bool:
     return isinstance(value, int) and not isinstance(value, bool)
 
 
+def _parse_semver_tuple(value: Any) -> tuple[int, int, int] | None:
+    """Parse strict ``MAJOR.MINOR.PATCH`` with Java 32-bit signed int bounds."""
+    if not isinstance(value, str) or not RE_SEMVER.fullmatch(value):
+        return None
+    parts = tuple(int(part) for part in value.split("."))
+    if any(part > JAVA_MAX_INT for part in parts):
+        return None
+    return parts[0], parts[1], parts[2]
+
+
+def _is_valid_semver(value: Any) -> bool:
+    return _parse_semver_tuple(value) is not None
+
+
 def is_valid_version_range(value: str) -> bool:
     """Return True when ``value`` is a valid exact version or half-open interval."""
     if not isinstance(value, str) or not value:
         return False
-    if RE_SEMVER.fullmatch(value):
+    if _parse_semver_tuple(value) is not None:
         return True
     match = RE_VERSION_RANGE_INTERVAL.fullmatch(value)
     if not match:
         return False
-    lower = tuple(int(part) for part in match.group(1).split("."))
+    lower = _parse_semver_tuple(match.group(1))
+    if lower is None:
+        return False
     upper_text = match.group(2)
     if upper_text is None:
         return True
-    upper = tuple(int(part) for part in upper_text.split("."))
+    upper = _parse_semver_tuple(upper_text)
+    if upper is None:
+        return False
     return lower < upper
 
 
@@ -380,7 +624,8 @@ def _validate_manifest_dict(
         ]
 
     schema_version = manifest.get("schemaVersion")
-    if not _is_strict_int(schema_version) or schema_version not in ALLOWED_SCHEMA_VERSIONS:
+    valid_schema = _is_strict_int(schema_version) and schema_version in ALLOWED_SCHEMA_VERSIONS
+    if not valid_schema:
         issues.append(
             ValidationIssue(
                 "PLUGIN_META_BAD_SCHEMA_VERSION",
@@ -391,6 +636,40 @@ def _validate_manifest_dict(
         effective_schema = 3
     else:
         effective_schema = int(schema_version)
+
+    allowed_root_fields = (
+        ALLOWED_FIELDS_BY_SCHEMA.get(effective_schema, ALL_KNOWN_FIELDS)
+        if valid_schema
+        else ALL_KNOWN_FIELDS
+    )
+    for field in manifest:
+        if field not in allowed_root_fields:
+            if field == "entrypoints":
+                issues.append(
+                    ValidationIssue(
+                        "PLUGIN_META_UNKNOWN_FIELD",
+                        "entrypoints",
+                        "Python plugin.json must declare 'entry' instead of 'entrypoints'",
+                    )
+                )
+            elif field == "hotReload" and effective_schema >= 3:
+                issues.append(
+                    ValidationIssue(
+                        "PLUGIN_META_UNKNOWN_FIELD",
+                        "hotReload",
+                        "Use lifecycle.hotReload instead of top-level hotReload in schemaVersion >= 3",
+                    )
+                )
+            else:
+                issues.append(
+                    ValidationIssue(
+                        "PLUGIN_META_UNKNOWN_FIELD",
+                        field,
+                        f"Unknown plugin.json field for schemaVersion {effective_schema}: {field}"
+                        if valid_schema
+                        else f"Unknown plugin.json field: {field}",
+                    )
+                )
 
     fmt = manifest.get("format")
     if fmt is not None and fmt != CANONICAL_FORMAT:
@@ -427,7 +706,7 @@ def _validate_manifest_dict(
         )
 
     version = manifest.get("version")
-    if not isinstance(version, str) or not RE_SEMVER.fullmatch(version):
+    if not _is_valid_semver(version):
         issues.append(
             ValidationIssue(
                 "PLUGIN_META_BAD_VERSION", "version", "version must be strict MAJOR.MINOR.PATCH"
@@ -449,15 +728,6 @@ def _validate_manifest_dict(
         issues.append(
             ValidationIssue(
                 "PYTHON_PLUGIN_BAD_LANGUAGE", "language", "language must be 'py' or 'python'"
-            )
-        )
-
-    if "entrypoints" in manifest:
-        issues.append(
-            ValidationIssue(
-                "PLUGIN_META_UNKNOWN_FIELD",
-                "entrypoints",
-                "Python plugin.json must declare 'entry' instead of 'entrypoints'",
             )
         )
 
@@ -568,15 +838,7 @@ def _validate_manifest_dict(
                 )
             )
 
-    if effective_schema >= 3 and "hotReload" in manifest:
-        issues.append(
-            ValidationIssue(
-                "PLUGIN_META_UNKNOWN_FIELD",
-                "hotReload",
-                "Use lifecycle.hotReload instead of top-level hotReload in schemaVersion >= 3",
-            )
-        )
-    elif "hotReload" in manifest and "lifecycle" in manifest:
+    if "hotReload" in manifest and "lifecycle" in manifest and effective_schema == 2:
         issues.append(
             ValidationIssue(
                 "PLUGIN_META_BAD_LIFECYCLE",
@@ -857,6 +1119,538 @@ def _validate_manifest_dict(
                             )
                         )
 
+    declared_dep_ids: set[str] = set()
+    dependencies = manifest.get("dependencies")
+    if dependencies is not None:
+        if not isinstance(dependencies, list):
+            issues.append(
+                ValidationIssue(
+                    "PLUGIN_META_BAD_DEPENDENCIES",
+                    "dependencies",
+                    "dependencies must be an array",
+                )
+            )
+        else:
+            is_legacy_v2 = effective_schema == 2
+            allowed_dep_fields = (
+                ALLOWED_DEPENDENCY_FIELDS_V2 if is_legacy_v2 else ALLOWED_DEPENDENCY_FIELDS
+            )
+            for idx, item in enumerate(dependencies):
+                item_path = f"dependencies[{idx}]"
+                if not isinstance(item, dict):
+                    issues.append(
+                        ValidationIssue(
+                            "PLUGIN_META_BAD_DEPENDENCY",
+                            item_path,
+                            "Dependency must be an object",
+                        )
+                    )
+                    continue
+                for key in item:
+                    if key not in allowed_dep_fields and key not in ("versionRange", "optional"):
+                        issues.append(
+                            ValidationIssue(
+                                "PLUGIN_META_BAD_DEPENDENCY",
+                                f"{item_path}.{key}",
+                                f"Unknown dependency field '{key}'",
+                            )
+                        )
+                dep_id = item.get("id")
+                if (
+                    not isinstance(dep_id, str)
+                    or not RE_PLUGIN_ID.fullmatch(dep_id)
+                    or len(dep_id) > 128
+                ):
+                    issues.append(
+                        ValidationIssue(
+                            "PLUGIN_META_BAD_DEPENDENCY",
+                            f"{item_path}.id",
+                            "Dependency id must be a lowercase reverse-domain plugin id",
+                        )
+                    )
+                else:
+                    declared_dep_ids.add(dep_id)
+
+                has_version = "version" in item and item["version"] is not None
+                has_version_range = "versionRange" in item
+                has_type = "type" in item and item["type"] is not None
+                has_optional = "optional" in item
+
+                if not is_legacy_v2 and has_version_range:
+                    issues.append(
+                        ValidationIssue(
+                            "PLUGIN_META_BAD_DEPENDENCY",
+                            f"{item_path}.versionRange",
+                            "dependency.versionRange is only allowed in schemaVersion 2; use version in schemaVersion 3-5",
+                        )
+                    )
+                    continue
+                if not is_legacy_v2 and has_optional:
+                    issues.append(
+                        ValidationIssue(
+                            "PLUGIN_META_BAD_DEPENDENCY",
+                            f"{item_path}.optional",
+                            "dependency.optional is only allowed in schemaVersion 2; use type in schemaVersion 3-5",
+                        )
+                    )
+                    continue
+                if has_version and has_version_range:
+                    issues.append(
+                        ValidationIssue(
+                            "PLUGIN_META_BAD_DEPENDENCY",
+                            item_path,
+                            "Dependency cannot declare both version and versionRange",
+                        )
+                    )
+                    continue
+                if has_type and has_optional:
+                    issues.append(
+                        ValidationIssue(
+                            "PLUGIN_META_BAD_DEPENDENCY",
+                            item_path,
+                            "Dependency cannot declare both type and optional",
+                        )
+                    )
+                    continue
+                if has_optional and not isinstance(item["optional"], bool):
+                    issues.append(
+                        ValidationIssue(
+                            "PLUGIN_META_BAD_DEPENDENCY",
+                            f"{item_path}.optional",
+                            "Dependency optional must be boolean",
+                        )
+                    )
+                    continue
+
+                if has_version_range:
+                    vr = item["versionRange"]
+                    if vr is not None and (
+                        not isinstance(vr, str)
+                        or (vr.strip() and not is_valid_version_range(vr.strip()))
+                    ):
+                        issues.append(
+                            ValidationIssue(
+                                "PLUGIN_META_BAD_DEPENDENCY",
+                                f"{item_path}.versionRange",
+                                "Dependency versionRange must be a valid version range string",
+                            )
+                        )
+                        continue
+                elif has_version:
+                    ver = item["version"]
+                    if (
+                        not isinstance(ver, str)
+                        or not ver.strip()
+                        or not is_valid_version_range(ver.strip())
+                    ):
+                        issues.append(
+                            ValidationIssue(
+                                "PLUGIN_META_BAD_DEPENDENCY",
+                                f"{item_path}.version",
+                                "Dependency version must be a valid version range string",
+                            )
+                        )
+                        continue
+                elif not is_legacy_v2:
+                    issues.append(
+                        ValidationIssue(
+                            "PLUGIN_META_BAD_DEPENDENCY",
+                            f"{item_path}.version",
+                            "Dependency version must be a non-empty string",
+                        )
+                    )
+                    continue
+
+                if has_type and (
+                    not isinstance(item["type"], str)
+                    or item["type"] not in ALLOWED_DEPENDENCY_TYPES
+                ):
+                    issues.append(
+                        ValidationIssue(
+                            "PLUGIN_META_BAD_DEPENDENCY",
+                            f"{item_path}.type",
+                            f"Dependency type must be one of {sorted(ALLOWED_DEPENDENCY_TYPES)}",
+                        )
+                    )
+                    continue
+
+                ordering = item.get("ordering")
+                if ordering is not None and (
+                    not isinstance(ordering, str) or ordering not in ALLOWED_DEPENDENCY_ORDERINGS
+                ):
+                    issues.append(
+                        ValidationIssue(
+                            "PLUGIN_META_BAD_DEPENDENCY",
+                            f"{item_path}.ordering",
+                            f"Dependency ordering must be one of {sorted(ALLOWED_DEPENDENCY_ORDERINGS)}",
+                        )
+                    )
+                    continue
+
+                if "reason" in item:
+                    dep_reason = item["reason"]
+                    if not isinstance(dep_reason, str) or not dep_reason.strip():
+                        issues.append(
+                            ValidationIssue(
+                                "PLUGIN_META_BAD_DEPENDENCY",
+                                f"{item_path}.reason",
+                                "Dependency reason must be a non-empty string",
+                            )
+                        )
+                        continue
+
+    i18n = manifest.get("i18n")
+    if i18n is not None:
+        if not isinstance(i18n, dict):
+            issues.append(
+                ValidationIssue(
+                    "PLUGIN_META_BAD_I18N", "i18n", "i18n must be an object when provided"
+                )
+            )
+        else:
+            for key in i18n:
+                if key not in ALLOWED_I18N_FIELDS:
+                    issues.append(
+                        ValidationIssue(
+                            "PLUGIN_META_UNKNOWN_I18N_FIELD",
+                            f"i18n.{key}",
+                            f"Unknown i18n field '{key}'",
+                        )
+                    )
+            base_name = i18n.get("baseName")
+            base_name_valid = _is_normalized_resource_base_name(base_name)
+            if not base_name_valid:
+                issues.append(
+                    ValidationIssue(
+                        "PLUGIN_META_BAD_I18N",
+                        "i18n.baseName",
+                        "i18n.baseName must be a normalized relative resource base name without .properties extension",
+                    )
+                )
+            locales = i18n.get("locales")
+            valid_locales: list[str] = []
+            if not isinstance(locales, list):
+                issues.append(
+                    ValidationIssue(
+                        "PLUGIN_META_BAD_I18N", "i18n.locales", "i18n.locales must be an array"
+                    )
+                )
+            else:
+                seen_locales: set[str] = set()
+                for idx, locale in enumerate(locales):
+                    if not isinstance(locale, str) or not RE_LOCALE_ID.fullmatch(locale):
+                        issues.append(
+                            ValidationIssue(
+                                "PLUGIN_META_BAD_I18N",
+                                f"i18n.locales[{idx}]",
+                                "Invalid locale catalog ID",
+                            )
+                        )
+                    elif locale in seen_locales:
+                        issues.append(
+                            ValidationIssue(
+                                "PLUGIN_META_BAD_I18N",
+                                f"i18n.locales[{idx}]",
+                                f'Duplicate locale catalog ID "{locale}"',
+                            )
+                        )
+                    else:
+                        seen_locales.add(locale)
+                        valid_locales.append(locale)
+
+            if base_name_valid:
+                assert isinstance(base_name, str)
+                expected_bundles: list[str] = [f"{base_name}.properties"]
+                for locale in valid_locales:
+                    cat_path = _i18n_catalog_path(base_name, locale)
+                    if cat_path not in expected_bundles:
+                        expected_bundles.append(cat_path)
+                for bundle_path in expected_bundles:
+                    bundle_bytes = relative_files.get(bundle_path)
+                    if bundle_bytes is None:
+                        issues.append(
+                            ValidationIssue(
+                                "PLUGIN_I18N_MISSING_BUNDLE",
+                                bundle_path,
+                                f"Missing i18n properties bundle: {bundle_path}",
+                            )
+                        )
+                    elif len(bundle_bytes) > MAX_PROPERTIES_BYTES:
+                        issues.append(
+                            ValidationIssue(
+                                "PLUGIN_I18N_INVALID_BUNDLE",
+                                bundle_path,
+                                f"i18n properties bundle exceeds {MAX_PROPERTIES_BYTES} bytes: {bundle_path}",
+                            )
+                        )
+                    else:
+                        try:
+                            bundle_bytes.decode("utf-8")
+                        except UnicodeDecodeError as exc:
+                            issues.append(
+                                ValidationIssue(
+                                    "PLUGIN_I18N_INVALID_BUNDLE",
+                                    bundle_path,
+                                    f"i18n properties bundle is not valid UTF-8 ({bundle_path}): {exc}",
+                                )
+                            )
+
+    resources = manifest.get("resources")
+    if resources is not None:
+        if not isinstance(resources, list):
+            issues.append(
+                ValidationIssue(
+                    "PLUGIN_META_BAD_RESOURCES",
+                    "resources",
+                    "resources must be an array when provided",
+                )
+            )
+        else:
+            seen_resources: set[str] = set()
+            for idx, res_root in enumerate(resources):
+                res_path = f"resources[{idx}]"
+                if not _is_normalized_resource_root(res_root):
+                    issues.append(
+                        ValidationIssue(
+                            "PLUGIN_META_BAD_RESOURCE_ROOT",
+                            res_path,
+                            "Resource root must be a normalized relative prefix ending in '/' outside META-INF/turboism/",
+                        )
+                    )
+                elif res_root in seen_resources:
+                    issues.append(
+                        ValidationIssue(
+                            "PLUGIN_META_DUPLICATE_RESOURCE_ROOT",
+                            res_path,
+                            f"Duplicate resource root '{res_root}'",
+                        )
+                    )
+                else:
+                    seen_resources.add(res_root)
+
+    if "eventExports" in manifest and "eventExports" in allowed_root_fields:
+        event_exports = manifest["eventExports"]
+        if not isinstance(event_exports, list):
+            issues.append(
+                ValidationIssue(
+                    "PLUGIN_META_BAD_EVENT_EXPORTS",
+                    "eventExports",
+                    "eventExports must be an array",
+                )
+            )
+        else:
+            seen_export_ids: set[str] = set()
+            seen_export_types: set[str] = set()
+            req_export_keys = {"id", "contractVersion", "eventType"}
+            for idx, item in enumerate(event_exports):
+                item_path = f"eventExports[{idx}]"
+                if not isinstance(item, dict):
+                    issues.append(
+                        ValidationIssue(
+                            "PLUGIN_META_BAD_EVENT_EXPORTS",
+                            item_path,
+                            "eventExports entry must be an object",
+                        )
+                    )
+                    continue
+                unknown_keys = sorted(set(item) - req_export_keys - LEGACY_EVENT_FIELDS)
+                missing_keys = sorted(req_export_keys - set(item))
+                if unknown_keys or missing_keys:
+                    details = []
+                    if missing_keys:
+                        details.append("missing " + ", ".join(missing_keys))
+                    if unknown_keys:
+                        details.append("unknown " + ", ".join(unknown_keys))
+                    issues.append(
+                        ValidationIssue(
+                            "PLUGIN_META_BAD_EVENT_EXPORTS",
+                            item_path,
+                            f"Invalid eventExports entry: {'; '.join(details)}",
+                        )
+                    )
+                    continue
+                ev_id = item.get("id")
+                if not isinstance(ev_id, str) or not RE_EVENT_ID.fullmatch(ev_id):
+                    issues.append(
+                        ValidationIssue(
+                            "PLUGIN_META_BAD_EVENT_EXPORTS",
+                            f"{item_path}.id",
+                            f"Invalid exported event id: {ev_id!r}",
+                        )
+                    )
+                elif ev_id in seen_export_ids:
+                    issues.append(
+                        ValidationIssue(
+                            "PLUGIN_META_BAD_EVENT_EXPORTS",
+                            f"{item_path}.id",
+                            f"Duplicate exported event id: {ev_id!r}",
+                        )
+                    )
+                else:
+                    seen_export_ids.add(ev_id)
+
+                ev_ver = item.get("contractVersion")
+                if not _is_valid_semver(ev_ver):
+                    issues.append(
+                        ValidationIssue(
+                            "PLUGIN_META_BAD_EVENT_EXPORTS",
+                            f"{item_path}.contractVersion",
+                            f"Invalid exported event contractVersion: {ev_ver!r}",
+                        )
+                    )
+
+                ev_type = item.get("eventType")
+                if not isinstance(ev_type, str) or not RE_BINARY_TYPE.fullmatch(ev_type):
+                    issues.append(
+                        ValidationIssue(
+                            "PLUGIN_META_BAD_EVENT_EXPORTS",
+                            f"{item_path}.eventType",
+                            f"Invalid exported eventType: {ev_type!r}",
+                        )
+                    )
+                elif ev_type != PLUGIN_CUSTOM_EVENT_TYPE and ev_type in seen_export_types:
+                    issues.append(
+                        ValidationIssue(
+                            "PLUGIN_META_BAD_EVENT_EXPORTS",
+                            f"{item_path}.eventType",
+                            f"Duplicate exported eventType: {ev_type!r}",
+                        )
+                    )
+                elif ev_type != PLUGIN_CUSTOM_EVENT_TYPE:
+                    seen_export_types.add(ev_type)
+
+    if "eventImports" in manifest and "eventImports" in allowed_root_fields:
+        event_imports = manifest["eventImports"]
+        if not isinstance(event_imports, list):
+            issues.append(
+                ValidationIssue(
+                    "PLUGIN_META_BAD_EVENT_IMPORTS",
+                    "eventImports",
+                    "eventImports must be an array",
+                )
+            )
+        else:
+            seen_routes: set[tuple[str, str]] = set()
+            req_import_keys = {"provider", "eventId", "contractVersion", "eventType"}
+            opt_import_keys = {"required"} | LEGACY_EVENT_FIELDS
+            for idx, item in enumerate(event_imports):
+                item_path = f"eventImports[{idx}]"
+                if not isinstance(item, dict):
+                    issues.append(
+                        ValidationIssue(
+                            "PLUGIN_META_BAD_EVENT_IMPORTS",
+                            item_path,
+                            "eventImports entry must be an object",
+                        )
+                    )
+                    continue
+                unknown_keys = sorted(set(item) - req_import_keys - opt_import_keys)
+                missing_keys = sorted(req_import_keys - set(item))
+                if unknown_keys or missing_keys:
+                    details = []
+                    if missing_keys:
+                        details.append("missing " + ", ".join(missing_keys))
+                    if unknown_keys:
+                        details.append("unknown " + ", ".join(unknown_keys))
+                    issues.append(
+                        ValidationIssue(
+                            "PLUGIN_META_BAD_EVENT_IMPORTS",
+                            item_path,
+                            f"Invalid eventImports entry: {'; '.join(details)}",
+                        )
+                    )
+                    continue
+                provider = item.get("provider")
+                ev_id = item.get("eventId")
+                provider_ok = (
+                    isinstance(provider, str)
+                    and bool(RE_PLUGIN_ID.fullmatch(provider))
+                    and len(provider) <= 128
+                )
+                ev_id_ok = isinstance(ev_id, str) and bool(RE_EVENT_ID.fullmatch(ev_id))
+                if not provider_ok:
+                    issues.append(
+                        ValidationIssue(
+                            "PLUGIN_META_BAD_EVENT_IMPORTS",
+                            f"{item_path}.provider",
+                            f"Invalid event import provider: {provider!r}",
+                        )
+                    )
+                elif provider not in declared_dep_ids:
+                    issues.append(
+                        ValidationIssue(
+                            "PLUGIN_META_BAD_EVENT_IMPORTS",
+                            f"{item_path}.provider",
+                            f"Event import provider {provider!r} must be declared in dependencies",
+                        )
+                    )
+                if not ev_id_ok:
+                    issues.append(
+                        ValidationIssue(
+                            "PLUGIN_META_BAD_EVENT_IMPORTS",
+                            f"{item_path}.eventId",
+                            f"Invalid imported eventId: {ev_id!r}",
+                        )
+                    )
+                if provider_ok and ev_id_ok:
+                    route = (str(provider), str(ev_id))
+                    if route in seen_routes:
+                        issues.append(
+                            ValidationIssue(
+                                "PLUGIN_META_BAD_EVENT_IMPORTS",
+                                item_path,
+                                f"Duplicate imported event route {provider}:{ev_id}",
+                            )
+                        )
+                    else:
+                        seen_routes.add(route)
+
+                cv = item.get("contractVersion")
+                if not isinstance(cv, str) or not is_valid_version_range(cv):
+                    issues.append(
+                        ValidationIssue(
+                            "PLUGIN_META_BAD_EVENT_IMPORTS",
+                            f"{item_path}.contractVersion",
+                            f"Invalid imported event contractVersion range: {cv!r}",
+                        )
+                    )
+                ev_type = item.get("eventType")
+                if not isinstance(ev_type, str) or not RE_BINARY_TYPE.fullmatch(ev_type):
+                    issues.append(
+                        ValidationIssue(
+                            "PLUGIN_META_BAD_EVENT_IMPORTS",
+                            f"{item_path}.eventType",
+                            f"Invalid imported eventType: {ev_type!r}",
+                        )
+                    )
+                if "required" in item and not isinstance(item["required"], bool):
+                    issues.append(
+                        ValidationIssue(
+                            "PLUGIN_META_BAD_EVENT_IMPORTS",
+                            f"{item_path}.required",
+                            "eventImports.required must be a boolean",
+                        )
+                    )
+
+    if "eventContracts" in manifest and "eventContracts" in allowed_root_fields:
+        event_contracts = manifest["eventContracts"]
+        if not isinstance(event_contracts, list):
+            issues.append(
+                ValidationIssue(
+                    "PLUGIN_META_BAD_EVENT_CONTRACTS",
+                    "eventContracts",
+                    "eventContracts must be an array",
+                )
+            )
+        elif len(event_contracts) > 0:
+            issues.append(
+                ValidationIssue(
+                    "PLUGIN_META_BAD_EVENT_CONTRACTS",
+                    "eventContracts",
+                    "Embedded public-event-contract artifacts are not supported; eventContracts must be empty",
+                )
+            )
+
     return issues
 
 
@@ -1021,6 +1815,9 @@ def _validate_optional_cubism_sidecar(
         if isinstance(manifest, dict) and isinstance(manifest.get("id"), str)
         else None
     )
+    environment = manifest.get("environment") if isinstance(manifest, dict) else None
+    requires_cubism = isinstance(environment, dict) and environment.get("requiresCubism") is True
+
     if CUBISM_SIDECAR_FILE in relative_dirs:
         return [
             ValidationIssue(
@@ -1031,6 +1828,24 @@ def _validate_optional_cubism_sidecar(
         ]
     sidecar_bytes = relative_files.get(CUBISM_SIDECAR_FILE)
     if sidecar_bytes is None:
+        if CUBISM_SIDECAR_FALLBACK_PATH in relative_dirs:
+            return [
+                ValidationIssue(
+                    "CUBISM_SIDECAR_UNREADABLE",
+                    CUBISM_SIDECAR_FALLBACK_PATH,
+                    f"{CUBISM_SIDECAR_FALLBACK_PATH} must be a regular file",
+                )
+            ]
+        sidecar_bytes = relative_files.get(CUBISM_SIDECAR_FALLBACK_PATH)
+    if sidecar_bytes is None:
+        if requires_cubism:
+            return [
+                ValidationIssue(
+                    "CUBISM_SIDECAR_MISSING",
+                    CUBISM_SIDECAR_FILE,
+                    f"Missing {CUBISM_SIDECAR_FILE} (or {CUBISM_SIDECAR_FALLBACK_PATH}) when environment.requiresCubism is true",
+                )
+            ]
         return []
     return validate_cubism_sidecar_bytes(sidecar_bytes, expected_plugin_id)
 
@@ -1039,6 +1854,7 @@ def validate_directory(
     plugin_dir: Path,
     *,
     require_turboism_api: bool = False,
+    allow_excluded_package_files: bool = False,
 ) -> list[ValidationIssue]:
     """Validate an unpacked Python plugin source directory."""
     if not plugin_dir.exists() or not plugin_dir.is_dir():
@@ -1095,8 +1911,27 @@ def validate_directory(
             )
             continue
         if child.is_file():
-            if child.suffix in EXCLUDED_FILE_SUFFIXES:
+            disallowed_ext = _match_disallowed_archive_extension(name)
+            if disallowed_ext is not None:
+                if not allow_excluded_package_files:
+                    issues.append(
+                        ValidationIssue(
+                            "ARCHIVE_DISALLOWED_EXTENSION",
+                            name,
+                            f"Python plugin archive must not contain disallowed file ({disallowed_ext}): {name}",
+                        )
+                    )
                 continue
+            native_suffix = _match_native_extension_suffix(name)
+            if native_suffix is not None:
+                issues.append(
+                    ValidationIssue(
+                        "ARCHIVE_NATIVE_EXTENSION",
+                        name,
+                        f"Native extension binary ({native_suffix}) detected at '{name}'; submitting to turboism-plugin-directory will flag NATIVE_OR_UNSAFE and require maintainer manual security review",
+                        severity="warning",
+                    )
+                )
             data = child.read_bytes()
             relative_files[name] = data
             total_bytes += len(data)
@@ -1118,8 +1953,27 @@ def validate_directory(
                 if item.is_dir():
                     relative_dirs.add(rel)
                 elif item.is_file():
-                    if item.suffix in EXCLUDED_FILE_SUFFIXES:
+                    disallowed_ext = _match_disallowed_archive_extension(rel)
+                    if disallowed_ext is not None:
+                        if not allow_excluded_package_files:
+                            issues.append(
+                                ValidationIssue(
+                                    "ARCHIVE_DISALLOWED_EXTENSION",
+                                    rel,
+                                    f"Python plugin archive must not contain disallowed file ({disallowed_ext}): {rel}",
+                                )
+                            )
                         continue
+                    native_suffix = _match_native_extension_suffix(rel)
+                    if native_suffix is not None:
+                        issues.append(
+                            ValidationIssue(
+                                "ARCHIVE_NATIVE_EXTENSION",
+                                rel,
+                                f"Native extension binary ({native_suffix}) detected at '{rel}'; submitting to turboism-plugin-directory will flag NATIVE_OR_UNSAFE and require maintainer manual security review",
+                                severity="warning",
+                            )
+                        )
                     data = item.read_bytes()
                     relative_files[rel] = data
                     total_bytes += len(data)
@@ -1240,6 +2094,28 @@ def validate_zip(
                 dir_paths_raw.add(normalized)
                 continue
 
+            disallowed_ext = _match_disallowed_archive_extension(normalized)
+            if disallowed_ext is not None:
+                issues.append(
+                    ValidationIssue(
+                        "ARCHIVE_DISALLOWED_EXTENSION",
+                        name,
+                        f"Python plugin archive must not contain disallowed file ({disallowed_ext}): {name}",
+                    )
+                )
+                continue
+
+            native_suffix = _match_native_extension_suffix(normalized)
+            if native_suffix is not None:
+                issues.append(
+                    ValidationIssue(
+                        "ARCHIVE_NATIVE_EXTENSION",
+                        name,
+                        f"Native extension binary ({native_suffix}) detected at '{name}'; submitting to turboism-plugin-directory will flag NATIVE_OR_UNSAFE and require maintainer manual security review",
+                        severity="warning",
+                    )
+                )
+
             total_uncompressed += info.file_size
             if total_uncompressed > MAX_UNCOMPRESSED_BYTES:
                 issues.append(
@@ -1287,7 +2163,7 @@ def validate_zip(
                 dir_paths_raw.add(parent)
                 parent = parent.rsplit("/", 1)[0] if "/" in parent else ""
 
-    if issues:
+    if any(is_blocking_issue(i) for i in issues):
         return issues
 
     root_prefix = ""
@@ -1434,7 +2310,7 @@ def _collect_package_entries(
         if child.is_symlink():
             raise ValueError(f"Symbolic links are not allowed in plugin archives: {child}")
         if child.is_file():
-            if child.suffix in EXCLUDED_FILE_SUFFIXES:
+            if child.suffix.lower() in EXCLUDED_FILE_SUFFIXES:
                 continue
             file_entries.append((name, child.read_bytes()))
         elif child.is_dir():
@@ -1446,7 +2322,7 @@ def _collect_package_entries(
                 if item.is_symlink():
                     raise ValueError(f"Symbolic links are not allowed in plugin archives: {item}")
                 if item.is_file():
-                    if item.suffix in EXCLUDED_FILE_SUFFIXES:
+                    if item.suffix.lower() in EXCLUDED_FILE_SUFFIXES:
                         continue
                     rel = item.relative_to(project_root).as_posix()
                     file_entries.append((rel, item.read_bytes()))
@@ -1493,9 +2369,12 @@ def package_plugin(
         elif not vendor_dir.exists():
             vendor_dir.mkdir(parents=True, exist_ok=True)
 
-    issues = validate_directory(project_root, require_turboism_api=True)
-    if issues:
-        formatted = "\n".join(f"  [{i.code}] {i.path}: {i.message}" for i in issues)
+    issues = validate_directory(
+        project_root, require_turboism_api=True, allow_excluded_package_files=True
+    )
+    blocking_issues = [i for i in issues if is_blocking_issue(i)]
+    if blocking_issues:
+        formatted = "\n".join(f"  [{i.code}] {i.path}: {i.message}" for i in blocking_issues)
         raise ValueError(f"Plugin validation failed before packaging:\n{formatted}")
 
     plugin_id = str(manifest["id"]).strip()
@@ -1530,9 +2409,10 @@ def package_plugin(
                 zf.writestr(info, payload)
 
     zip_issues = validate_zip(tmp_path, require_turboism_api=True)
-    if zip_issues:
+    blocking_zip_issues = [i for i in zip_issues if is_blocking_issue(i)]
+    if blocking_zip_issues:
         tmp_path.unlink(missing_ok=True)
-        formatted = "\n".join(f"  [{i.code}] {i.path}: {i.message}" for i in zip_issues)
+        formatted = "\n".join(f"  [{i.code}] {i.path}: {i.message}" for i in blocking_zip_issues)
         raise ValueError(f"Packaged ZIP failed post-build validation:\n{formatted}")
 
     tmp_path.replace(zip_path)
@@ -2036,20 +2916,35 @@ def _cmd_init(args: argparse.Namespace) -> int:
 
 def _cmd_validate(args: argparse.Namespace) -> int:
     target = Path(args.target).resolve()
-    issues = validate_target(target)
+    findings = validate_target(target)
+    errors = [i for i in findings if is_blocking_issue(i)]
+    warnings = [i for i in findings if not is_blocking_issue(i)]
     if args.json:
         payload = {
-            "valid": len(issues) == 0,
+            "valid": len(errors) == 0,
             "target": str(target),
-            "issues": [{"code": i.code, "path": i.path, "message": i.message} for i in issues],
+            "issues": [
+                {"code": i.code, "path": i.path, "message": i.message, "severity": i.severity}
+                for i in errors
+            ],
+            "warnings": [
+                {"code": w.code, "path": w.path, "message": w.message, "severity": w.severity}
+                for w in warnings
+            ],
         }
         print(json.dumps(payload, indent=2))
-    elif issues:
-        for issue in issues:
-            print(f"FAIL [{issue.code}] {issue.path}: {issue.message}", file=sys.stderr)
     else:
-        print(f"PASS {target}")
-    return 0 if not issues else 1
+        for warning in warnings:
+            print(
+                f"WARN [{warning.code}] {warning.path}: {warning.message}",
+                file=sys.stderr,
+            )
+        if errors:
+            for issue in errors:
+                print(f"FAIL [{issue.code}] {issue.path}: {issue.message}", file=sys.stderr)
+        else:
+            print(f"PASS {target}")
+    return 0 if not errors else 1
 
 
 def _cmd_package(args: argparse.Namespace) -> int:

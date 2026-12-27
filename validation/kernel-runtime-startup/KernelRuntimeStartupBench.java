@@ -1,7 +1,6 @@
 package dev.turboism.validation.startup;
 
 import dev.turboism.adapter.host.HostSession;
-import dev.turboism.runtime.ingress.HostRuntimeIngress;
 import dev.turboism.config.RuntimeConfigRepository;
 import dev.turboism.core.FrameworkBuildInfo;
 import dev.turboism.core.runtime.DefaultWorkBudgetPolicy;
@@ -9,6 +8,7 @@ import dev.turboism.core.runtime.RuntimeScheduler;
 import dev.turboism.core.runtime.work.PluginWorkExecutorRegistry;
 import dev.turboism.home.LegacyHomeMigration;
 import dev.turboism.home.TurboismHomeLayout;
+import dev.turboism.ingress.HostRuntimeIngress;
 import dev.turboism.internal.TurboismEndpoints;
 import dev.turboism.kernel.KernelLog;
 import dev.turboism.kernel.LocalPluginRuntime;

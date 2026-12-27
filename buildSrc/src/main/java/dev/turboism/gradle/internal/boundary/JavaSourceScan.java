@@ -381,6 +381,8 @@ public final class JavaSourceScan {
     private static final Pattern RUNTIME_PACKAGE_REFERENCE = Pattern.compile(
             "(?<![\\w$.])((?:dev\\s*\\.\\s*turboism|org\\s*\\.\\s*objectweb\\s*\\.\\s*asm|java\\s*\\.\\s*lang\\s*\\.\\s*instrument)"
                     + "(?:\\s*\\.\\s*(?:[A-Za-z_$][\\w$]*|\\*))+)");
+    private static final Pattern BOOTSTRAP_PACKAGE_REFERENCE = Pattern.compile(
+            "(?<![\\w$.])(dev\\s*\\.\\s*turboism\\s*\\.\\s*bootstrap(?:\\s*\\.\\s*(?:[A-Za-z_$][\\w$]*|\\*))+)");
 
     private JavaSourceScan() {}
 
@@ -399,9 +401,25 @@ public final class JavaSourceScan {
      * @return all extracted references in source order with 1-based line numbers
      */
     public static List<QualifiedReference> runtimePackageReferences(SourceFile file) {
+        return extractQualifiedReferences(file, RUNTIME_PACKAGE_REFERENCE);
+    }
+
+    /**
+     * Extracts every {@code dev.turboism.bootstrap.*} reference from both {@code import} statements
+     * (including {@code import static}) and inline fully-qualified code references, after stripping
+     * comments, string/char literals, and {@code package} declarations.
+     *
+     * @param file a source file already read from disk
+     * @return all extracted references in source order with 1-based line numbers
+     */
+    public static List<QualifiedReference> bootstrapPackageReferences(SourceFile file) {
+        return extractQualifiedReferences(file, BOOTSTRAP_PACKAGE_REFERENCE);
+    }
+
+    private static List<QualifiedReference> extractQualifiedReferences(SourceFile file, Pattern pattern) {
         String stripped = blankPackageDeclarations(stripCommentsAndStrings(String.join("\n", file.lines())));
         List<QualifiedReference> references = new ArrayList<>();
-        Matcher match = RUNTIME_PACKAGE_REFERENCE.matcher(stripped);
+        Matcher match = pattern.matcher(stripped);
         int lineNumber = 1;
         int cursor = 0;
         while (match.find()) {
