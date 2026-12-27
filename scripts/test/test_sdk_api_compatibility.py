@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import io
 import json
+import re
 import subprocess
 import sys
 import tempfile
@@ -3866,6 +3867,24 @@ class BridgeWireContractCompatibilityTest(unittest.TestCase):
             )
         self.assertEqual(rc, 0, f"stderr={err.getvalue()} stdout={out.getvalue()}")
         self.assertIn("bridge:snapshot python-bridge-wire-contract.json", out.getvalue())
+
+    def test_bridge_contract_tolerates_non_object_handle_overload_return_type(self) -> None:
+        contract, runtime_src, host_src, gateway_src = self._load_repo_bridge_inputs()
+        sig_pattern = re.compile(r"\bprivate\s+[A-Za-z_][\w$.<>]*\s+handleOverloadInternal\s*\(")
+        for return_type in ("InvokeResponse", "Object"):
+            mutated_gateway_src, count = sig_pattern.subn(
+                f"private {return_type} handleOverloadInternal(",
+                gateway_src,
+                count=1,
+            )
+            self.assertEqual(count, 1)
+            violations = validate_bridge_wire_contract(
+                contract,
+                runtime_source=runtime_src,
+                host_manager_source=host_src,
+                gateway_source=mutated_gateway_src,
+            )
+            self.assertEqual(violations, [])
 
     def test_bridge_contract_detects_wire_tag_and_payload_field_drift(self) -> None:
         contract, runtime_src, host_src, gateway_src = self._load_repo_bridge_inputs()

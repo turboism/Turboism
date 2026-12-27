@@ -48,6 +48,9 @@ _JAVA_EVENT_BUS_BRANCH_RE = re.compile(
     re.DOTALL,
 )
 _JAVA_ARGS_LEN_RE = re.compile(r"\bargs\.length\s*==\s*(\d+)\b")
+_JAVA_HANDLE_OVERLOAD_INTERNAL_RE = re.compile(
+    r"\bprivate\s+[A-Za-z_][\w$.<>]*\s+handleOverloadInternal\s*\("
+)
 
 
 class BridgeContractError(ValueError):
@@ -444,8 +447,12 @@ def extract_java_host_facts(host_manager_source: str) -> dict[str, Any]:
     }
 
 
-def _slice_java_method_body(source: str, signature_prefix: str) -> str:
-    idx = source.find(signature_prefix)
+def _slice_java_method_body(source: str, signature: str | re.Pattern[str]) -> str:
+    if isinstance(signature, re.Pattern):
+        match = signature.search(source)
+        idx = match.start() if match else -1
+    else:
+        idx = source.find(signature)
     if idx < 0:
         return ""
     brace_start = source.find("{", idx)
@@ -482,7 +489,7 @@ def extract_java_gateway_facts(gateway_source: str) -> dict[str, Any]:
     if tags_match:
         reserved_wire_tags = sorted(set(_JAVA_STRING_LITERAL_RE.findall(tags_match.group(1))))
 
-    method_body = _slice_java_method_body(gateway_source, "private Object handleOverloadInternal(")
+    method_body = _slice_java_method_body(gateway_source, _JAVA_HANDLE_OVERLOAD_INTERNAL_RE)
     resolve_idx = method_body.find("resolveTargetMethodId(")
     intercept_section = method_body[:resolve_idx] if resolve_idx >= 0 else method_body
 
