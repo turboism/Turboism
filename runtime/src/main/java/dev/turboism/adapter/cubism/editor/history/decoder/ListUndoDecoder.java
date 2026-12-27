@@ -414,14 +414,11 @@ final class ListUndoDecoder implements NativeHistoryDecoder {
                                 ? "cubism.editor-model.drawable-form.multiply-color"
                                 : "cubism.editor-model.drawable-form.screen-color",
                         form);
-                final String rgb = color(resolver, raw);
-                final Object alpha = resolver.invoke("cubism.editor-model.float-color.alpha", raw);
-                if (rgb.isEmpty() || !(alpha instanceof Number number) || !validChannel(number.floatValue())) {
+                final String encoded = color(resolver, raw);
+                if (encoded.isEmpty()) {
                     throw new IllegalStateException("invalid color");
                 }
-                value = number.floatValue() == 1.0F
-                        ? rgb
-                        : rgb + String.format(java.util.Locale.ROOT, "%02x", Math.round(number.floatValue() * 255.0F));
+                value = encoded;
             }
             default -> throw new IllegalArgumentException("unmapped Artmesh property");
         }
@@ -506,7 +503,28 @@ final class ListUndoDecoder implements NativeHistoryDecoder {
                                 changes,
                                 "drawOrder",
                                 "cubism.editor-model.drawable-form.draw-order"));
-                degradation = first(degradation, addArtPathPositionsChange(resolver, before, after, context, changes));
+                degradation = first(
+                        degradation,
+                        addColorChange(
+                                resolver,
+                                before,
+                                after,
+                                context,
+                                changes,
+                                "multiplyColor",
+                                "cubism.editor-model.drawable-form.multiply-color"));
+                degradation = first(
+                        degradation,
+                        addColorChange(
+                                resolver,
+                                before,
+                                after,
+                                context,
+                                changes,
+                                "screenColor",
+                                "cubism.editor-model.drawable-form.screen-color"));
+                degradation =
+                        first(degradation, addArtPathControlPointsChanges(resolver, before, after, context, changes));
                 yield degradation;
             }
             case WARP_DEFORMER -> {
@@ -818,50 +836,220 @@ final class ListUndoDecoder implements NativeHistoryDecoder {
         return comparePointArrays(left, right, context, changes, property);
     }
 
-    private static String addArtPathPositionsChange(
+    private static String addArtPathControlPointsChanges(
             final VerifiedMemberResolver resolver,
             final Object before,
             final Object after,
             final HistoryEditContext context,
             final List<HistoryChange> changes) {
-        final float[] left =
-                artPathPositions(resolver, resolver.invoke("cubism.editor-model.art-path-form.positions", before));
-        final float[] right =
-                artPathPositions(resolver, resolver.invoke("cubism.editor-model.art-path-form.positions", after));
+        final ArtPathPointsSnapshot left =
+                artPathPointsSnapshot(resolver, resolver.invoke("cubism.editor-model.art-path-form.positions", before));
+        final ArtPathPointsSnapshot right =
+                artPathPointsSnapshot(resolver, resolver.invoke("cubism.editor-model.art-path-form.positions", after));
         if (left == null || right == null) {
             return "history.value-codec-unavailable";
         }
-        return comparePointArrays(left, right, context, changes, "controlPointPositions");
+        String degradation = "";
+        if (left.positions() == null || right.positions() == null) {
+            degradation = first(degradation, "history.value-codec-unavailable");
+        } else {
+            degradation = first(
+                    degradation,
+                    comparePointArrays(left.positions(), right.positions(), context, changes, "controlPointPositions"));
+        }
+        if (left.widths() == null || right.widths() == null) {
+            degradation = first(degradation, "history.value-codec-unavailable");
+        } else {
+            degradation = first(
+                    degradation,
+                    compareBoundedFloatChannel(left.widths(), right.widths(), context, changes, "controlPointWidths"));
+        }
+        if (left.opacities() == null || right.opacities() == null) {
+            degradation = first(degradation, "history.value-codec-unavailable");
+        } else {
+            degradation = first(
+                    degradation,
+                    compareBoundedFloatChannel(
+                            left.opacities(), right.opacities(), context, changes, "controlPointOpacities"));
+        }
+        if (left.colors() == null || right.colors() == null) {
+            degradation = first(degradation, "history.value-codec-unavailable");
+        } else {
+            degradation = first(
+                    degradation,
+                    compareBoundedStringChannel(left.colors(), right.colors(), context, changes, "controlPointColors"));
+        }
+        if (left.corners() == null || right.corners() == null) {
+            degradation = first(degradation, "history.value-codec-unavailable");
+        } else {
+            degradation = first(
+                    degradation,
+                    compareBoundedBooleanChannel(
+                            left.corners(), right.corners(), context, changes, "controlPointCorners"));
+        }
+        return degradation;
     }
 
-    private static float[] artPathPositions(final VerifiedMemberResolver resolver, final Object rawPositions) {
+    private static ArtPathPointsSnapshot artPathPointsSnapshot(
+            final VerifiedMemberResolver resolver, final Object rawPositions) {
         if (!(rawPositions instanceof List<?> points)) {
             return null;
         }
-        final float[] coordinates = new float[points.size() * POINT_DIMENSIONS];
-        for (int index = 0; index < points.size(); index++) {
+        final int size = points.size();
+        final float[] coordinates = new float[size * POINT_DIMENSIONS];
+        final float[] widths = new float[size];
+        final float[] opacities = new float[size];
+        final String[] colors = new String[size];
+        final boolean[] corners = new boolean[size];
+        boolean positionsValid = true;
+        boolean widthsValid = true;
+        boolean opacitiesValid = true;
+        boolean colorsValid = true;
+        boolean cornersValid = true;
+
+        for (int index = 0; index < size; index++) {
             final Object point = points.get(index);
             if (point == null || !resolver.isInstance("cubism.editor-model.art-path-point.class", point)) {
                 return null;
             }
-            final Object curvePos = resolver.invoke("cubism.editor-model.art-path-point.curve-position", point);
-            if (curvePos == null) {
-                return null;
+            if (positionsValid) {
+                final Object curvePos = resolver.invoke("cubism.editor-model.art-path-point.curve-position", point);
+                final Object vector = curvePos == null
+                        ? null
+                        : resolver.invoke("cubism.editor-model.spline-curve-point.point", curvePos);
+                if (vector == null) {
+                    positionsValid = false;
+                } else {
+                    final Object rawX = resolver.invoke("cubism.editor-model.vector.x", vector);
+                    final Object rawY = resolver.invoke("cubism.editor-model.vector.y", vector);
+                    if (rawX instanceof Number x && rawY instanceof Number y) {
+                        coordinates[index * POINT_DIMENSIONS] = x.floatValue();
+                        coordinates[index * POINT_DIMENSIONS + 1] = y.floatValue();
+                    } else {
+                        positionsValid = false;
+                    }
+                }
             }
-            final Object vector = resolver.invoke("cubism.editor-model.spline-curve-point.point", curvePos);
-            if (vector == null) {
-                return null;
+            if (widthsValid) {
+                final Object rawWidth = resolver.invoke("cubism.editor-model.art-path-point.width", point);
+                if (rawWidth instanceof Number w && Float.isFinite(w.floatValue())) {
+                    widths[index] = w.floatValue();
+                } else {
+                    widthsValid = false;
+                }
             }
-            final Object rawX = resolver.invoke("cubism.editor-model.vector.x", vector);
-            final Object rawY = resolver.invoke("cubism.editor-model.vector.y", vector);
-            if (!(rawX instanceof Number x) || !(rawY instanceof Number y)) {
-                return null;
+            if (opacitiesValid) {
+                final Object rawOpacity = resolver.invoke("cubism.editor-model.art-path-point.opacity", point);
+                if (rawOpacity instanceof Number o && Float.isFinite(o.floatValue())) {
+                    opacities[index] = o.floatValue();
+                } else {
+                    opacitiesValid = false;
+                }
             }
-            coordinates[index * POINT_DIMENSIONS] = x.floatValue();
-            coordinates[index * POINT_DIMENSIONS + 1] = y.floatValue();
+            if (colorsValid) {
+                final String rgb = color(resolver, resolver.invoke("cubism.editor-model.art-path-point.color", point));
+                if (rgb.isEmpty()) {
+                    colorsValid = false;
+                } else {
+                    colors[index] = rgb;
+                }
+            }
+            if (cornersValid) {
+                final Object rawCorner = resolver.invoke("cubism.editor-model.art-path-point.corner", point);
+                if (rawCorner instanceof Boolean c) {
+                    corners[index] = c.booleanValue();
+                } else {
+                    cornersValid = false;
+                }
+            }
         }
-        return coordinates;
+        return new ArtPathPointsSnapshot(
+                positionsValid ? coordinates : null,
+                widthsValid ? widths : null,
+                opacitiesValid ? opacities : null,
+                colorsValid ? colors : null,
+                cornersValid ? corners : null);
     }
+
+    private static String compareBoundedFloatChannel(
+            final float[] before,
+            final float[] after,
+            final HistoryEditContext context,
+            final List<HistoryChange> changes,
+            final String property) {
+        final int shared = Math.min(before.length, after.length);
+        int changed = Math.abs(before.length - after.length);
+        for (int index = 0; index < shared; index++) {
+            if (Float.compare(before[index], after[index]) != 0) {
+                changed++;
+            }
+        }
+        return addBoundedPointsChange(before.length, after.length, changed, context, changes, property);
+    }
+
+    private static String compareBoundedStringChannel(
+            final String[] before,
+            final String[] after,
+            final HistoryEditContext context,
+            final List<HistoryChange> changes,
+            final String property) {
+        final int shared = Math.min(before.length, after.length);
+        int changed = Math.abs(before.length - after.length);
+        for (int index = 0; index < shared; index++) {
+            if (!before[index].equals(after[index])) {
+                changed++;
+            }
+        }
+        return addBoundedPointsChange(before.length, after.length, changed, context, changes, property);
+    }
+
+    private static String compareBoundedBooleanChannel(
+            final boolean[] before,
+            final boolean[] after,
+            final HistoryEditContext context,
+            final List<HistoryChange> changes,
+            final String property) {
+        final int shared = Math.min(before.length, after.length);
+        int changed = Math.abs(before.length - after.length);
+        for (int index = 0; index < shared; index++) {
+            if (before[index] != after[index]) {
+                changed++;
+            }
+        }
+        return addBoundedPointsChange(before.length, after.length, changed, context, changes, property);
+    }
+
+    private static String addBoundedPointsChange(
+            final int beforeCount,
+            final int afterCount,
+            final int changed,
+            final HistoryEditContext context,
+            final List<HistoryChange> changes,
+            final String property) {
+        if (changed == 0) return "";
+        if (changes.size() >= NativeHistoryDecodeContext.MAX_NODES) {
+            return "history.detail.node-or-depth-limit";
+        }
+        changes.add(boundedPointsChange(property, beforeCount, afterCount, changed, context));
+        return "";
+    }
+
+    private static HistoryChange boundedPointsChange(
+            final String property,
+            final int beforeCount,
+            final int afterCount,
+            final int changed,
+            final HistoryEditContext context) {
+        return change(
+                property,
+                HistoryVocabulary.encodeValueToken("POINTS_COUNT", Integer.toString(beforeCount)),
+                HistoryVocabulary.encodeValueToken(
+                        "POINTS_CHANGED", Integer.toString(afterCount), Integer.toString(changed)),
+                context);
+    }
+
+    private record ArtPathPointsSnapshot(
+            float[] positions, float[] widths, float[] opacities, String[] colors, boolean[] corners) {}
 
     private static String comparePointArrays(
             final float[] left,
@@ -890,12 +1078,8 @@ final class ListUndoDecoder implements NativeHistoryDecoder {
                     context));
             return "";
         }
-        changes.add(change(
-                property,
-                HistoryVocabulary.encodeValueToken("POINTS_COUNT", Integer.toString(left.length / POINT_DIMENSIONS)),
-                HistoryVocabulary.encodeValueToken(
-                        "POINTS_CHANGED", Integer.toString(right.length / POINT_DIMENSIONS), Integer.toString(changed)),
-                context));
+        changes.add(boundedPointsChange(
+                property, left.length / POINT_DIMENSIONS, right.length / POINT_DIMENSIONS, changed, context));
         return "";
     }
 
@@ -1032,8 +1216,22 @@ final class ListUndoDecoder implements NativeHistoryDecoder {
         final float greenValue = g.floatValue();
         final float blueValue = b.floatValue();
         if (!validChannel(redValue) || !validChannel(greenValue) || !validChannel(blueValue)) return "";
-        return SemanticHistoryValueCodec.rgb(
+        final String rgb = SemanticHistoryValueCodec.rgb(
                 Math.round(redValue * 255.0F), Math.round(greenValue * 255.0F), Math.round(blueValue * 255.0F));
+        if (!resolver.hasAlias("cubism.editor-model.float-color.alpha")) {
+            return rgb;
+        }
+        final Object alpha = resolver.invoke("cubism.editor-model.float-color.alpha", color);
+        if (!(alpha instanceof Number a)) {
+            return "";
+        }
+        final float alphaValue = a.floatValue();
+        if (!validChannel(alphaValue)) {
+            return "";
+        }
+        return alphaValue == 1.0F
+                ? rgb
+                : rgb + String.format(java.util.Locale.ROOT, "%02x", Math.round(alphaValue * 255.0F));
     }
 
     private static boolean validChannel(final float value) {
