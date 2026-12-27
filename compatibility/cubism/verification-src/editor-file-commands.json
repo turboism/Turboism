@@ -1974,11 +1974,11 @@
     },
     {
       "base": {
-        "alias": "cubism.editor-command.file.media.export-frame-png",
+        "alias": "cubism.editor-command.file.media.render-ctx-render-frame",
         "kind": "method",
-        "ownerInternalName": "com/live2d/cubism/appCtrlImpl/a",
+        "ownerInternalName": "com/live2d/cubism/appCtrlImpl/a$a",
         "memberName": "a",
-        "descriptor": "(Lcom/live2d/cubism/appCtrlImpl/a$a;Lcom/live2d/cubism/doc/animation/movie/core/a;Ljava/io/File;Lcom/live2d/util/a/a;ZZ)V",
+        "descriptor": "(Lcom/live2d/cubism/doc/animation/movie/core/a;)Lcom/live2d/graphics/CWritableImage;",
         "requiredAccessFlags": 17,
         "forbiddenAccessFlags": 8,
         "status": "VERIFIED_STATIC"
@@ -3504,6 +3504,156 @@
     },
     {
       "base": {
+        "alias": "cubism.editor-command.file.media.writable-image.buffered-image",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/graphics/CWritableImage",
+        "memberName": "getJBufferedImage",
+        "descriptor": "()Ljava/awt/image/BufferedImage;",
+        "requiredAccessFlags": 17,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-",
+      "mappingId": [
+        {
+          "versions": "5.0.00-",
+          "id": "cubism.mapping.editor_file_commands.104"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-command.file.media.image-unpremultiply.instance",
+        "kind": "field",
+        "ownerInternalName": "com/live2d/graphics/B",
+        "memberName": "a",
+        "descriptor": "Lcom/live2d/graphics/B;",
+        "requiredAccessFlags": 25,
+        "forbiddenAccessFlags": 0,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-",
+      "mappingId": [
+        {
+          "versions": "5.0.00-",
+          "id": "cubism.mapping.editor_file_commands.105"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-command.file.media.image-unpremultiply.apply",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/graphics/B",
+        "memberName": "a",
+        "descriptor": "(Ljava/awt/image/BufferedImage;)V",
+        "requiredAccessFlags": 17,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-",
+      "mappingId": [
+        {
+          "versions": "5.0.00-",
+          "id": "cubism.mapping.editor_file_commands.106"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-command.file.media.writable-image.write-image",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/graphics/CWritableImage",
+        "memberName": "writeImage",
+        "descriptor": "(Ljava/io/File;)V",
+        "requiredAccessFlags": 17,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-",
+      "mappingId": [
+        {
+          "versions": "5.0.00-",
+          "id": "cubism.mapping.editor_file_commands.107"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-command.file.media.progress-monitor.default",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/util/a/a",
+        "memberName": "e",
+        "descriptor": "()Lcom/live2d/util/a/a;",
+        "requiredAccessFlags": 9,
+        "forbiddenAccessFlags": 0,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-",
+      "mappingId": [
+        {
+          "versions": "5.0.00-",
+          "id": "cubism.mapping.editor_file_commands.108"
+        }
+      ]
+    },
+    {
+      "base": {
         "alias": "cubism.editor-command.file.resource-manager.get-resource-for",
         "kind": "method",
         "ownerInternalName": "com/live2d/cubism/doc/animation/movie/res/CResourceManager",
@@ -4208,7 +4358,12 @@
         117,
         118,
         119,
-        120
+        120,
+        121,
+        122,
+        123,
+        124,
+        125
       ]
     },
     {
@@ -4331,7 +4486,12 @@
         132,
         133,
         134,
-        135
+        135,
+        136,
+        137,
+        138,
+        139,
+        140
       ]
     },
     {
@@ -4457,7 +4617,12 @@
         132,
         133,
         134,
-        135
+        135,
+        136,
+        137,
+        138,
+        139,
+        140
       ]
     },
     {
@@ -4583,7 +4748,12 @@
         132,
         133,
         134,
-        135
+        135,
+        136,
+        137,
+        138,
+        139,
+        140
       ]
     },
     {
@@ -4711,7 +4881,12 @@
         132,
         133,
         134,
-        135
+        135,
+        136,
+        137,
+        138,
+        139,
+        140
       ]
     },
     {
@@ -4842,7 +5017,12 @@
         132,
         133,
         134,
-        135
+        135,
+        136,
+        137,
+        138,
+        139,
+        140
       ]
     }
   ],

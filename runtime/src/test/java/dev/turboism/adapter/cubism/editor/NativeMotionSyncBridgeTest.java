@@ -10,6 +10,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.turboism.adapter.cubism.CubismFacadeImpl;
 import dev.turboism.adapter.cubism.editor.EditorTestFixtures.Id;
+import dev.turboism.adapter.cubism.editor.host.EditorModelGuard;
 import dev.turboism.adapter.cubism.editor.ow.NativeMotionSyncBridge;
 import dev.turboism.adapter.cubism.lifecycle.EditorObjectLifecycleCoordinator;
 import dev.turboism.adapter.cubism.lifecycle.ParameterLifecycleCoordinator;
@@ -614,7 +615,7 @@ final class NativeMotionSyncBridgeTest {
         final AtomicBoolean stale = new AtomicBoolean(false);
         FakeMotionSyncHost.onAnalyzeHook = () -> stale.set(true);
 
-        final EditorParameterCombinedAccess.ModelGuard guard = (id, m) -> {
+        final EditorModelGuard guard = (id, m) -> {
             if (stale.get()) {
                 throw new IllegalStateException("Active model changed during background analysis.");
             }

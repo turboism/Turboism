@@ -2,8 +2,10 @@ package dev.turboism.plugin.palettelabelstyle;
 
 import dev.turboism.sdk.action.ActionRegistry;
 import dev.turboism.sdk.cubism.CubismPlugin;
-import dev.turboism.sdk.cubism.ProjectContentSnapshot;
+import dev.turboism.sdk.cubism.ProjectContentKind;
+import dev.turboism.sdk.cubism.ProjectFileOperationType;
 import dev.turboism.sdk.cubism.ProjectSnapshot;
+import dev.turboism.sdk.cubism.event.ProjectFileLifecycleEvent;
 import dev.turboism.sdk.cubism.model.CubismModel;
 import dev.turboism.sdk.i18n.PluginLocalization;
 import dev.turboism.sdk.plugin.PluginContext;
@@ -56,6 +58,7 @@ public final class PaletteLabelStylePlugin implements CubismPlugin {
         return thread;
     });
     private final AtomicBoolean closed = new AtomicBoolean();
+    private final List<Registration> eventRegistrations = new ArrayList<>();
 
     /** Authoritative persisted entries of the current project: entry key to hex. */
     private final Map<String, String> persisted = new HashMap<>();
@@ -132,10 +135,12 @@ public final class PaletteLabelStylePlugin implements CubismPlugin {
                     i18n.text("menu.label.backgroundColor"),
                     BACKGROUND_ACTION_PREFIX);
 
+            subscribeLifecycleEvents();
             replayForActiveProject();
             logger.info(
                     "PaletteLabelStylePlugin enabled: label text/background color actions and menus enrolled in disposable scope");
         } catch (RuntimeException failure) {
+            closeEventRegistrations();
             closeDisposableScopeQuietly();
             throw failure;
         }
@@ -143,25 +148,45 @@ public final class PaletteLabelStylePlugin implements CubismPlugin {
 
     @Override
     public void disable() {
+        closeEventRegistrations();
         logger.info("PaletteLabelStylePlugin disabled");
     }
 
     @Override
     public void shutdown() {
         closed.set(true);
+        closeEventRegistrations();
         applier.clearAll();
         persistenceIo.shutdownNow();
         logger.info("PaletteLabelStylePlugin shutdown");
     }
 
-    @Override
-    public void onModelOpened(final ProjectContentSnapshot model) {
-        replayForActiveProject();
+    private void subscribeLifecycleEvents() {
+        eventRegistrations.add(context.disposableScope()
+                .register(context.eventBus()
+                        .subscribe(ProjectFileLifecycleEvent.On.class, this::onProjectFileLifecycle)));
     }
 
-    @Override
-    public void onModelCreated(final ProjectContentSnapshot model) {
-        replayForActiveProject();
+    private void onProjectFileLifecycle(final ProjectFileLifecycleEvent.On event) {
+        if (closed.get() || event.operation().kind() != ProjectContentKind.MODEL) {
+            return;
+        }
+        final ProjectFileOperationType operation = event.operation().operation();
+        if (operation == ProjectFileOperationType.OPEN || operation == ProjectFileOperationType.CREATE) {
+            replayForActiveProject();
+        }
+    }
+
+    private void closeEventRegistrations() {
+        final List<Registration> snapshot = new ArrayList<>(eventRegistrations);
+        eventRegistrations.clear();
+        for (int i = snapshot.size() - 1; i >= 0; i--) {
+            try {
+                snapshot.get(i).close();
+            } catch (RuntimeException ignored) {
+                // Best effort: registrations are also enrolled in the disposable scope.
+            }
+        }
     }
 
     private void runSafely(final String operation, final Runnable action) {

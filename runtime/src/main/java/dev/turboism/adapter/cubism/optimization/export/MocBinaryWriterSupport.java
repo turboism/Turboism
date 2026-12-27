@@ -272,6 +272,18 @@ public final class MocBinaryWriterSupport {
         return result;
     }
 
+    /**
+     * Returns a defensive copy of the backing bytes when {@code candidate} is a carrier list.
+     *
+     * @param candidate candidate byte list, nullable
+     * @return cloned byte array for a carrier list, or {@code null} otherwise
+     */
+    public static byte[] tryCopyByteArray(final List<?> candidate) {
+        return candidate instanceof ByteArrayListCarrier carrier
+                ? carrier.backingArray().clone()
+                : null;
+    }
+
     private static int writeFloatListPrefix(
             final FastByteArrayOutputStream fast, final boolean littleEndian, final List<?> list, final int size) {
         fast.ensureExtraCapacity(size * INT_BYTES);

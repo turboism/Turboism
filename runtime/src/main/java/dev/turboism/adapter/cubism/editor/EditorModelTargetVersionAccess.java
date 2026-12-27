@@ -1,6 +1,7 @@
 package dev.turboism.adapter.cubism.editor;
 
 import dev.turboism.adapter.cubism.editor.host.EditorHostThread;
+import dev.turboism.adapter.cubism.editor.host.EditorModelGuard;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import dev.turboism.mapping.verification.selector.EditorModelTargetVersionReadSelectorContract;
 import dev.turboism.mapping.verification.selector.EditorModelTargetVersionWriteSelectorContract;
@@ -43,10 +44,9 @@ final class EditorModelTargetVersionAccess {
     private static final String ALIAS_TARGET_VERSION_VALUES = "cubism.editor-model.target-version.values";
 
     private final VerifiedMemberResolver resolver;
-    private final EditorParameterCombinedAccess.ModelGuard modelGuard;
+    private final EditorModelGuard modelGuard;
 
-    EditorModelTargetVersionAccess(
-            final VerifiedMemberResolver resolver, final EditorParameterCombinedAccess.ModelGuard modelGuard) {
+    EditorModelTargetVersionAccess(final VerifiedMemberResolver resolver, final EditorModelGuard modelGuard) {
         this.resolver = Objects.requireNonNull(resolver, "resolver");
         this.modelGuard = Objects.requireNonNull(modelGuard, "modelGuard");
     }

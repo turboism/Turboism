@@ -334,16 +334,48 @@ def _strip_java(text: str) -> str:
     )
 
 
+def _skip_generics(stripped: str, pos: int) -> int:
+    if pos < len(stripped) and stripped[pos] == "<":
+        depth = 0
+        while pos < len(stripped):
+            if stripped[pos] == "<":
+                depth += 1
+            elif stripped[pos] == ">":
+                depth -= 1
+                if depth == 0:
+                    return pos + 1
+            pos += 1
+    return pos
+
+
+def _skip_parens(stripped: str, pos: int) -> int:
+    if pos < len(stripped) and stripped[pos] == "(":
+        depth = 0
+        while pos < len(stripped):
+            if stripped[pos] == "(":
+                depth += 1
+            elif stripped[pos] == ")":
+                depth -= 1
+                if depth == 0:
+                    return pos + 1
+            pos += 1
+    return pos
+
+
 def _type_spans(stripped: str) -> list[tuple[str, int, int]]:
     """(name, decl start, body end) for every type declaration, brace-matched."""
     spans: list[tuple[str, int, int]] = []
     for match in TYPE_DECL_RE.finditer(stripped):
-        name = match.group(1)
-        brace = stripped.find("{", match.end())
+        kind, name = match.group(1), match.group(2)
+        pos = _skip_generics(stripped, match.end())
+        if kind == "record":
+            pos = _skip_parens(stripped, pos)
+            pos = _skip_generics(stripped, pos)
+        brace = stripped.find("{", pos)
         if brace == -1:
             continue
         # Ensure no ';' precedes the brace (a field/prototype, not a body).
-        if ";" in stripped[match.end() : brace] or ")" in stripped[match.end() : brace]:
+        if ";" in stripped[pos:brace] or ")" in stripped[pos:brace]:
             continue
         depth = 0
         pos = brace
@@ -393,10 +425,6 @@ def parse_sdk_annotations(
                 r"public\s+|protected\s+|private\s+|final\s+|abstract\s+|"
                 r"static\s+|sealed\s+|non-sealed\s+)*"
                 r"(?:class|interface|enum|@interface|record)\s+(\w+)"
-                if raw_args is None
-                else r"(?:public\s+|protected\s+|private\s+|final\s+|abstract\s+|"
-                r"static\s+|sealed\s+|non-sealed\s+)*"
-                r"(?:class|interface|enum|@interface)\s+(\w+)"
             )
             type_match = re.match(type_pattern, tail)
             if type_match and not enclosing:
