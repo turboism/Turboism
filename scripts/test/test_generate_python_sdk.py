@@ -3359,6 +3359,33 @@ class PluginCliAndWheelTests(unittest.TestCase):
                     zf.writestr("plugin.json", json.dumps(manifest))
                 trav_codes = {i.code for i in cli.validate_zip(trav_zip)}
                 self.assertIn("ARCHIVE_PATH_UNSAFE", trav_codes)
+
+                # Legacy schemaVersion == 2 without turboismApi: validate_directory allows it,
+                # but package_plugin rejects it with PLUGIN_META_MISSING.
+                legacy_v2 = {
+                    "schemaVersion": 2,
+                    "id": "com.example.demo-py",
+                    "name": "Legacy Py",
+                    "version": "1.0.0",
+                    "language": "py",
+                    "entry": "demo_main.py:DemoPlugin",
+                    "environment": {"requiresCubism": True},
+                }
+                (plugin_dir / "plugin.json").write_text(json.dumps(legacy_v2), encoding="utf-8")
+                self.assertEqual(cli.validate_directory(plugin_dir), [])
+                with self.assertRaises(ValueError) as pkg_ctx:
+                    cli.package_plugin(plugin_dir, output=tmp_path / "legacy.zip", skip_vendor=True)
+                self.assertIn("PLUGIN_META_MISSING", str(pkg_ctx.exception))
+                self.assertIn("turboismApi", str(pkg_ctx.exception))
+
+                # schemaVersion >= 3 without turboismApi fails validate_directory directly.
+                missing_api_v3 = dict(legacy_v2)
+                missing_api_v3["schemaVersion"] = 3
+                (plugin_dir / "plugin.json").write_text(
+                    json.dumps(missing_api_v3), encoding="utf-8"
+                )
+                v3_codes = {i.code for i in cli.validate_directory(plugin_dir)}
+                self.assertIn("PLUGIN_META_MISSING", v3_codes)
         finally:
             sys.modules.pop(spec.name, None)
 
@@ -3782,6 +3809,237 @@ class RuntimeDeprecationWarningTest(unittest.TestCase):
                     self.assertIn("active_instance()", field_msg)
                 finally:
                     runtime_mod._current_connection = prev_conn
+            finally:
+                sys.path.remove(str(out_dir))
+                for k in list(sys.modules):
+                    if k == "turboism" or k.startswith("turboism."):
+                        sys.modules.pop(k, None)
+                sys.modules.update(saved_modules)
+
+    def test_pep702_pyi_stubs_and_expanded_runtime_deprecation_warnings(self) -> None:
+        import warnings
+
+        from sdk_api_baseline_common import encode_string
+        from sdk_api_baseline_model import Annotation
+
+        def _dep_ann(since: str, for_removal: bool = False) -> Annotation:
+            pairs: list[tuple[str, str]] = []
+            if since:
+                pairs.append(("since", encode_string(since)))
+            if for_removal:
+                pairs.append(("forRemoval", "boolean:true"))
+            return Annotation(descriptor="Ljava/lang/Deprecated;", pairs=tuple(pairs))
+
+        svc_cls = _make_class(
+            "dev/turboism/sdk/demo/OverloadService",
+            access=ACC_PUBLIC | ACC_INTERFACE,
+            methods=[
+                MethodInfo(
+                    access=ACC_PUBLIC,
+                    name="compute",
+                    descriptor="(I)Ljava/lang/String;",
+                    attributes=Attributes(visible_annotations=[_dep_ann("0.70.18")]),
+                ),
+                MethodInfo(
+                    access=ACC_PUBLIC,
+                    name="compute",
+                    descriptor="(Ljava/lang/String;)Ljava/lang/String;",
+                    attributes=Attributes(),
+                ),
+            ],
+            fields=[
+                FieldInfo(
+                    access=ACC_PUBLIC | ACC_STATIC | ACC_FINAL,
+                    name="OLD_LIMIT",
+                    descriptor="I",
+                    attributes=Attributes(visible_annotations=[_dep_ann("0.70.18")]),
+                    declaration_index=0,
+                ),
+            ],
+        )
+
+        enum_cls = _make_class(
+            "dev/turboism/sdk/demo/Mode",
+            super_name="java/lang/Enum",
+            access=ACC_PUBLIC | ACC_ENUM,
+            fields=[
+                FieldInfo(
+                    access=ACC_PUBLIC | ACC_STATIC | ACC_FINAL | ACC_ENUM,
+                    name="ACTIVE",
+                    descriptor="Ldev/turboism/sdk/demo/Mode;",
+                    attributes=Attributes(),
+                    declaration_index=0,
+                ),
+                FieldInfo(
+                    access=ACC_PUBLIC | ACC_STATIC | ACC_FINAL | ACC_ENUM,
+                    name="LEGACY",
+                    descriptor="Ldev/turboism/sdk/demo/Mode;",
+                    attributes=Attributes(
+                        visible_annotations=[_dep_ann("0.70.18", for_removal=True)]
+                    ),
+                    declaration_index=1,
+                ),
+            ],
+        )
+
+        members = [
+            gen.AdmittedMember(
+                method_id=201,
+                owner_internal=svc_cls.name,
+                owner_binary="dev.turboism.sdk.demo.OverloadService",
+                owner_java="dev.turboism.sdk.demo.OverloadService",
+                owner_is_interface=True,
+                name="compute",
+                snake_name="compute",
+                descriptor="(I)Ljava/lang/String;",
+                is_static=False,
+                is_constructor=False,
+                params=[gen.parse_type("I")[0]],
+                param_names=["code"],
+                return_type=gen.parse_type("Ljava/lang/String;")[0],
+                requires_ui_thread=False,
+                is_read_only=True,
+                deprecated=True,
+                deprecated_since="0.70.18",
+            ),
+            gen.AdmittedMember(
+                method_id=202,
+                owner_internal=svc_cls.name,
+                owner_binary="dev.turboism.sdk.demo.OverloadService",
+                owner_java="dev.turboism.sdk.demo.OverloadService",
+                owner_is_interface=True,
+                name="compute",
+                snake_name="compute",
+                descriptor="(Ljava/lang/String;)Ljava/lang/String;",
+                is_static=False,
+                is_constructor=False,
+                params=[gen.parse_type("Ljava/lang/String;")[0]],
+                param_names=["label"],
+                return_type=gen.parse_type("Ljava/lang/String;")[0],
+                requires_ui_thread=False,
+                is_read_only=True,
+            ),
+        ]
+        constants_by_owner = {
+            svc_cls.name: [
+                gen.AdmittedConstant(
+                    owner_internal=svc_cls.name,
+                    name="OLD_LIMIT",
+                    python_name="OLD_LIMIT",
+                    descriptor="I",
+                    jvm_type=gen.parse_type("I")[0],
+                    literal_expr="42",
+                    method_id=None,
+                    deprecated=True,
+                    deprecated_since="0.70.18",
+                )
+            ]
+        }
+
+        with tempfile.TemporaryDirectory() as raw_tmp:
+            out_dir = Path(raw_tmp)
+            gen.render_python_sdk_package(
+                [svc_cls, enum_cls],
+                members,
+                constants_by_owner,
+                out_dir,
+            )
+
+            py_text = (out_dir / "turboism" / "demo" / "__init__.py").read_text(encoding="utf-8")
+            pyi_text = (out_dir / "turboism" / "demo" / "__init__.pyi").read_text(encoding="utf-8")
+
+            # Runtime .py must never import typing_extensions.
+            self.assertNotIn("typing_extensions", py_text)
+
+            # Stub .pyi must use version-gated PEP 702 deprecated import and decorate only the deprecated overload.
+            self.assertIn("if sys.version_info >= (3, 13):", pyi_text)
+            self.assertIn("from warnings import deprecated", pyi_text)
+            self.assertIn("from typing_extensions import deprecated", pyi_text)
+            self.assertEqual(pyi_text.count("@deprecated("), 1)
+            self.assertIn("deprecated since 0.70.18", pyi_text)
+
+            saved_modules = {
+                k: v for k, v in sys.modules.items() if k == "turboism" or k.startswith("turboism.")
+            }
+            for k in list(saved_modules):
+                sys.modules.pop(k, None)
+            sys.path.insert(0, str(out_dir))
+            try:
+                with warnings.catch_warnings(record=True) as import_warnings:
+                    warnings.simplefilter("always")
+                    demo_mod = importlib.import_module("turboism.demo")
+                    runtime_mod = importlib.import_module("turboism._runtime")
+                dep_import = [
+                    w for w in import_warnings if issubclass(w.category, DeprecationWarning)
+                ]
+                self.assertEqual(dep_import, [])
+
+                class _StubConn:
+                    def enqueue_release(self, _handle_id: int) -> None:
+                        pass
+
+                    def invoke_method(
+                        self, *, method_id: int, handle_id: int | None, args: tuple[object, ...]
+                    ) -> object:
+                        return f"{method_id}:{args}"
+
+                    def invoke_overload(
+                        self,
+                        *,
+                        owner: str,
+                        member: str,
+                        handle_id: int | None,
+                        args: tuple[object, ...],
+                    ) -> object:
+                        return f"{owner}.{member}:{args}"
+
+                svc = demo_mod.OverloadService(11, _StubConn())
+
+                # 1. Partial overload: deprecated int overload warns; active str overload is silent.
+                with warnings.catch_warnings(record=True) as int_warnings:
+                    warnings.simplefilter("always")
+                    r_int = svc.compute(5)
+                self.assertEqual(r_int, "dev.turboism.sdk.demo.OverloadService.compute:(5,)")
+                self.assertEqual(len(int_warnings), 1)
+                self.assertTrue(issubclass(int_warnings[0].category, DeprecationWarning))
+                self.assertIn("0.70.18", str(int_warnings[0].message))
+
+                with warnings.catch_warnings(record=True) as str_warnings:
+                    warnings.simplefilter("always")
+                    r_str = svc.compute("ok")
+                self.assertEqual(r_str, "dev.turboism.sdk.demo.OverloadService.compute:('ok',)")
+                self.assertEqual(str_warnings, [])
+
+                # 2. Deprecated literal constant warns and returns the literal value.
+                with warnings.catch_warnings(record=True) as const_warnings:
+                    warnings.simplefilter("always")
+                    limit_val = demo_mod.OverloadService.OLD_LIMIT
+                self.assertEqual(limit_val, 42)
+                self.assertEqual(len(const_warnings), 1)
+                self.assertTrue(issubclass(const_warnings[0].category, DeprecationWarning))
+                self.assertIn("OLD_LIMIT", str(const_warnings[0].message))
+
+                # 3. Deprecated enum member warns on access; active member is silent.
+                with warnings.catch_warnings(record=True) as enum_warnings:
+                    warnings.simplefilter("always")
+                    legacy_member = demo_mod.Mode.LEGACY
+                    active_member = demo_mod.Mode.ACTIVE
+                self.assertEqual(legacy_member.name, "LEGACY")
+                self.assertEqual(active_member.name, "ACTIVE")
+                self.assertEqual(len(enum_warnings), 1)
+                self.assertTrue(issubclass(enum_warnings[0].category, DeprecationWarning))
+                self.assertIn("Mode.LEGACY", str(enum_warnings[0].message))
+                self.assertIn("scheduled for removal", str(enum_warnings[0].message))
+
+                # 4. Wire deserialization of deprecated enum member must NOT emit a warning.
+                with warnings.catch_warnings(record=True) as wire_warnings:
+                    warnings.simplefilter("always")
+                    decoded = runtime_mod.BridgeConnection.from_wire(
+                        _StubConn(),
+                        {"$e": "dev.turboism.sdk.demo.Mode", "v": "LEGACY"},
+                    )
+                self.assertIs(decoded, legacy_member)
+                self.assertEqual(wire_warnings, [])
             finally:
                 sys.path.remove(str(out_dir))
                 for k in list(sys.modules):

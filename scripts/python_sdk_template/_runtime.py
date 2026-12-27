@@ -1979,6 +1979,92 @@ def _warn_deprecated(
     warnings.warn(message, DeprecationWarning, stacklevel=stacklevel)
 
 
+class _SdkDeprecatedConstant:
+    """Class-level descriptor for a deprecated compile-time literal or enum constant."""
+
+    __slots__ = ("_for_removal", "_replacement", "_since", "_symbol", "_value")
+
+    def __init__(
+        self,
+        value: Any,
+        *,
+        deprecated_symbol: str,
+        deprecated_since: str = "",
+        deprecated_replacement: str = "",
+        deprecated_for_removal: bool = False,
+    ) -> None:
+        self._value = value
+        self._symbol = deprecated_symbol
+        self._since = deprecated_since
+        self._replacement = deprecated_replacement
+        self._for_removal = deprecated_for_removal
+
+    def __get__(self, obj: Any, owner: Any = None) -> Any:
+        _warn_deprecated(
+            self._symbol,
+            self._since,
+            self._replacement,
+            for_removal=self._for_removal,
+            stacklevel=3,
+        )
+        return self._value
+
+
+def _arg_matches_overload_type(arg: Any, spec: str | None) -> bool:
+    if spec is None:
+        return True
+    if spec == "bool":
+        return isinstance(arg, bool)
+    if spec == "int":
+        return isinstance(arg, int) and not isinstance(arg, bool)
+    if spec == "float":
+        return isinstance(arg, (int, float)) and not isinstance(arg, bool)
+    if arg is None:
+        return True
+    if spec == "str":
+        return isinstance(arg, str)
+    if spec == "bytes":
+        return isinstance(arg, (bytes, bytearray, memoryview))
+    if spec == "seq":
+        return isinstance(arg, (list, tuple, set, frozenset))
+    if spec == "map":
+        return isinstance(arg, dict)
+    sdk_type = getattr(arg, "__turboism_type__", None)
+    if sdk_type == spec:
+        return True
+    enum_type = getattr(arg, "enum_type", None)
+    return enum_type == spec
+
+
+def _args_match_overload_spec(args: tuple[Any, ...], specs: tuple[str | None, ...]) -> bool:
+    if len(args) != len(specs):
+        return False
+    return all(_arg_matches_overload_type(arg, spec) for arg, spec in zip(args, specs))
+
+
+def _warn_deprecated_overload(
+    args: tuple[Any, ...],
+    deprecated_rules: tuple[tuple[tuple[str | None, ...], str, str, str, bool], ...],
+    active_specs: tuple[tuple[str | None, ...], ...] = (),
+    *,
+    stacklevel: int = 3,
+) -> None:
+    """Emit DeprecationWarning when ``args`` matches a deprecated overload branch."""
+    for active in active_specs:
+        if _args_match_overload_spec(args, active):
+            return
+    for specs, symbol, since, replacement, for_removal in deprecated_rules:
+        if _args_match_overload_spec(args, specs):
+            _warn_deprecated(
+                symbol,
+                since,
+                replacement,
+                for_removal=for_removal,
+                stacklevel=stacklevel,
+            )
+            return
+
+
 class _SdkStaticField:
     """Class-level descriptor that reads a runtime-initialized public static final SDK field."""
 
@@ -3066,9 +3152,23 @@ class BridgeConnection:
                 ename = str(raw["v"])
                 ecls = _GENERATED_CLASSES.get(etype)
                 if ecls is not None:
+                    raw_attr = ecls.__dict__.get(ename)
+                    if raw_attr is not None:
+                        return (
+                            raw_attr._value
+                            if isinstance(raw_attr, _SdkDeprecatedConstant)
+                            else raw_attr
+                        )
+                    safe_ename = ename + "_"
+                    raw_safe = ecls.__dict__.get(safe_ename)
+                    if raw_safe is not None:
+                        return (
+                            raw_safe._value
+                            if isinstance(raw_safe, _SdkDeprecatedConstant)
+                            else raw_safe
+                        )
                     if hasattr(ecls, ename):
                         return getattr(ecls, ename)
-                    safe_ename = ename + "_"
                     if hasattr(ecls, safe_ename):
                         return getattr(ecls, safe_ename)
                     if isinstance(ecls, type) and issubclass(ecls, SdkEnum):
