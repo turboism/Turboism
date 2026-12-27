@@ -12,7 +12,34 @@
       "parameterFolderClass": "com.live2d.ui.swingImpl.n",
       "parameterRowClass": "com.live2d.ui.swingImpl.p",
       "deformerNodeClass": "com.live2d.ui.treeTable.c",
-      "parameterMenuDescriptor": "()Lcom/live2d/ui/menu/k;"
+      "parameterMenuDescriptor": "()Lcom/live2d/ui/menu/k;",
+      "dockTabPopupOwner": "com/live2d/ui/dock/tab/c",
+      "dockTabPaletteField": "b",
+      "dockTabPaletteFieldDescriptor": "Lcom/live2d/ui/dock/CPMPalette;",
+      "floatingTabCloseOwner": "com/live2d/ui/dock/tab/d",
+      "floatingTabPaletteField": "b",
+      "floatingTabPaletteFieldDescriptor": "Lcom/live2d/ui/dock/CPMPalette;",
+      "primaryUndoManagerOwner": "jp/noids/ui/l/n",
+      "primaryUndoRecordingField": "c",
+      "primaryUndoRecordingFieldDescriptor": "Z",
+      "boundingBoxSetupButtonDescriptor": "(Lcom/live2d/cubism/view/context/actionManager/N;Lcom/live2d/cubism/view/context/boundingBox/ACBoundingBox;Ljava/util/List;Lcom/live2d/graphics3d/sceneGraph/GSceneGraph;Lcom/live2d/cubism/view/context/guiEntity/GIconButtonEntity;Lcom/live2d/graphics3d/type/GVector2;)V",
+      "slidableBaseFieldOwner": "com/live2d/ui/control/a/a/b",
+      "slidableListenerOwner": "com/live2d/ui/control/a/a/h",
+      "slidableLegacyListenerOwner": "com/live2d/ui/control/a/a/g",
+      "slidableListenerFieldName": "a",
+      "slidableAdjustDeltaMethod": "d",
+      "slidableFireChangeMethod": "a",
+      "slidableGetMouseSpeedMethod": "t",
+      "slidableSetDragCountMethod": "c",
+      "slidableGetLabelMethod": "o"
+    },
+    "overrides": {
+      "5.0.00..5.0.04": {
+        "slidableListenerOwner": null
+      },
+      "5.0.05..5.3.05": {
+        "slidableLegacyListenerOwner": null
+      }
     }
   }
 }

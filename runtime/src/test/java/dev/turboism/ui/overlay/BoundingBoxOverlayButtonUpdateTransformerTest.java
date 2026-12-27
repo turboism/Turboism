@@ -27,12 +27,13 @@ import org.objectweb.asm.Opcodes;
 
 class BoundingBoxOverlayButtonUpdateTransformerTest {
 
-    private static final String OWNER = "fixture/BoundingBoxDrawEntity";
+    private static final String OWNER = "com/live2d/cubism/view/context/boundingBox/BoundingBoxDrawEntity";
     private static final String UPDATE_DESCRIPTOR = "(Ljava/lang/Object;Ljava/lang/Object;)V";
     private static final String HELPER_NAME = "update$setupButton";
     private static final String HELPER_DESCRIPTOR =
-            "(Lfixture/Action;Lfixture/Box;Lfixture/Points;Lfixture/Scene;" + "Lfixture/Button;Lfixture/Offset;)V";
-    private static final String OFFSET_OWNER = "fixture/Offset";
+            "(Lcom/live2d/cubism/view/context/actionManager/N;Lcom/live2d/cubism/view/context/boundingBox/ACBoundingBox;Ljava/util/List;Lcom/live2d/graphics3d/sceneGraph/GSceneGraph;"
+                    + "Lcom/live2d/cubism/view/context/guiEntity/GIconButtonEntity;Lcom/live2d/graphics3d/type/GVector2;)V";
+    private static final String OFFSET_OWNER = "com/live2d/graphics3d/type/GVector2";
 
     @Test
     void instrumentsOnlyTheExactOwnerLoaderAndSelector() {
@@ -93,8 +94,8 @@ class BoundingBoxOverlayButtonUpdateTransformerTest {
         final Object box = field(instance, "box");
         final Object points = field(instance, "points");
         final Object scene = field(instance, "scene");
-        final Object buttonA = newInstance(runtime, "fixture.Button");
-        final Object buttonB = newInstance(runtime, "fixture.Button");
+        final Object buttonA = newInstance(runtime, "com.live2d.cubism.view.context.guiEntity.GIconButtonEntity");
+        final Object buttonB = newInstance(runtime, "com.live2d.cubism.view.context.guiEntity.GIconButtonEntity");
 
         try (Registration ignored = NativeBoundingBoxOverlayButtonBridge.install(
                 (overlay, sceneGraph) -> new Object[] {buttonA, buttonB})) {
@@ -160,7 +161,7 @@ class BoundingBoxOverlayButtonUpdateTransformerTest {
         final Class<?> entity = runtime.define(OWNER.replace('/', '.'), transformed);
         final Object instance = entity.getConstructor().newInstance();
         final List<?> calls = recorder(runtime, "CALLS");
-        final Object button = newInstance(runtime, "fixture.Button");
+        final Object button = newInstance(runtime, "com.live2d.cubism.view.context.guiEntity.GIconButtonEntity");
         entity.getField("skip").setBoolean(instance, true);
 
         try (Registration ignored =
@@ -186,7 +187,7 @@ class BoundingBoxOverlayButtonUpdateTransformerTest {
         final Class<?> entity = runtime.define(OWNER.replace('/', '.'), transformed);
         final Object instance = entity.getConstructor().newInstance();
         final List<?> calls = recorder(runtime, "CALLS");
-        final Object button = newInstance(runtime, "fixture.Button");
+        final Object button = newInstance(runtime, "com.live2d.cubism.view.context.guiEntity.GIconButtonEntity");
         final java.util.concurrent.atomic.AtomicInteger failures = new java.util.concurrent.atomic.AtomicInteger();
         final java.util.function.Consumer<Object> failure = ignored -> failures.incrementAndGet();
 
@@ -313,8 +314,8 @@ class BoundingBoxOverlayButtonUpdateTransformerTest {
         defineDependencies(initialLoader);
         final Class<?> initialEntity = initialLoader.define(OWNER.replace('/', '.'), transformed);
         final Object initialInstance = initialEntity.getConstructor().newInstance();
-        final Object buttonA = newInstance(initialLoader, "fixture.Button");
-        final Object buttonB = newInstance(initialLoader, "fixture.Button");
+        final Object buttonA = newInstance(initialLoader, "com.live2d.cubism.view.context.guiEntity.GIconButtonEntity");
+        final Object buttonB = newInstance(initialLoader, "com.live2d.cubism.view.context.guiEntity.GIconButtonEntity");
         try (Registration ignored = NativeBoundingBoxOverlayButtonBridge.install(
                 (overlay, sceneGraph) -> new Object[] {buttonA, buttonB})) {
             executeUpdate(initialEntity, initialInstance);
@@ -332,8 +333,10 @@ class BoundingBoxOverlayButtonUpdateTransformerTest {
         defineDependencies(retransformLoader);
         final Class<?> retransformed = retransformLoader.define(OWNER.replace('/', '.'), transformed);
         final Object retransformInstance = retransformed.getConstructor().newInstance();
-        final Object buttonC = newInstance(retransformLoader, "fixture.Button");
-        final Object buttonD = newInstance(retransformLoader, "fixture.Button");
+        final Object buttonC =
+                newInstance(retransformLoader, "com.live2d.cubism.view.context.guiEntity.GIconButtonEntity");
+        final Object buttonD =
+                newInstance(retransformLoader, "com.live2d.cubism.view.context.guiEntity.GIconButtonEntity");
         try (Registration ignored = NativeBoundingBoxOverlayButtonBridge.install(
                 (overlay, sceneGraph) -> new Object[] {buttonC, buttonD})) {
             executeUpdate(retransformed, retransformInstance);
@@ -416,8 +419,8 @@ class BoundingBoxOverlayButtonUpdateTransformerTest {
         final Class<?> entity = runtime.define(OWNER.replace('/', '.'), transformed);
         final Object instance = entity.getConstructor().newInstance();
         final List<?> calls = recorder(runtime, "CALLS");
-        final Object buttonA = newInstance(runtime, "fixture.Button");
-        final Object buttonB = newInstance(runtime, "fixture.Button");
+        final Object buttonA = newInstance(runtime, "com.live2d.cubism.view.context.guiEntity.GIconButtonEntity");
+        final Object buttonB = newInstance(runtime, "com.live2d.cubism.view.context.guiEntity.GIconButtonEntity");
 
         try (Registration ignored = NativeBoundingBoxOverlayButtonBridge.install(
                 (overlay, sceneGraph) -> new Object[] {buttonA, buttonB})) {
@@ -487,7 +490,10 @@ class BoundingBoxOverlayButtonUpdateTransformerTest {
         defineDependencies(runtime);
         final BiFunction<Object, Object, Object> replacement = (overlay, scene) -> {
             try {
-                return new Object[] {newInstance(runtime, "fixture.Button"), newInstance(runtime, "fixture.Button")};
+                return new Object[] {
+                    newInstance(runtime, "com.live2d.cubism.view.context.guiEntity.GIconButtonEntity"),
+                    newInstance(runtime, "com.live2d.cubism.view.context.guiEntity.GIconButtonEntity")
+                };
             } catch (Exception exception) {
                 throw new RuntimeException(exception);
             }
@@ -542,8 +548,8 @@ class BoundingBoxOverlayButtonUpdateTransformerTest {
         final Class<?> entity = runtime.define(OWNER.replace('/', '.'), transformed);
         final Object instance = entity.getConstructor().newInstance();
         final List<?> calls = recorder(runtime, "CALLS");
-        final Object customButton = newInstance(runtime, "fixture.Button");
-        final Class<?> scene = runtime.loadClass("fixture.Scene");
+        final Object customButton = newInstance(runtime, "com.live2d.cubism.view.context.guiEntity.GIconButtonEntity");
+        final Class<?> scene = runtime.loadClass("com.live2d.graphics3d.sceneGraph.GSceneGraph");
         final List<?> volatileList = (List<?>) scene.getField("VOLATILE").get(null);
         final List<?> disabled =
                 (List<?>) scene.getField("DISABLED_BY_PRE_RENDER").get(null);
@@ -576,7 +582,7 @@ class BoundingBoxOverlayButtonUpdateTransformerTest {
         final List<?> calls = recorder(runtime, "CALLS");
         final Object[] buttons = new Object[buttonCount];
         for (int index = 0; index < buttonCount; index++) {
-            buttons[index] = newInstance(runtime, "fixture.Button");
+            buttons[index] = newInstance(runtime, "com.live2d.cubism.view.context.guiEntity.GIconButtonEntity");
         }
         try (Registration ignored = NativeBoundingBoxOverlayButtonBridge.install((overlay, sceneGraph) -> buttons)) {
             executeUpdate(entity);
@@ -866,13 +872,13 @@ class BoundingBoxOverlayButtonUpdateTransformerTest {
             // Exact selected vector operations before the three native helper calls:
             // times x1 then plus x2, mirroring the exact host update() body.
             update.visitVarInsn(Opcodes.ALOAD, 0);
-            update.visitFieldInsn(Opcodes.GETFIELD, OWNER, "offsetA", "Lfixture/Offset;");
+            update.visitFieldInsn(Opcodes.GETFIELD, OWNER, "offsetA", "Lcom/live2d/graphics3d/type/GVector2;");
             update.visitLdcInsn(2.0f);
             update.visitMethodInsn(Opcodes.INVOKEVIRTUAL, OFFSET_OWNER, "times", "(F)L" + OFFSET_OWNER + ";", false);
             update.visitVarInsn(Opcodes.ASTORE, 3);
             update.visitVarInsn(Opcodes.ALOAD, 3);
             update.visitVarInsn(Opcodes.ALOAD, 0);
-            update.visitFieldInsn(Opcodes.GETFIELD, OWNER, "offsetB", "Lfixture/Offset;");
+            update.visitFieldInsn(Opcodes.GETFIELD, OWNER, "offsetB", "Lcom/live2d/graphics3d/type/GVector2;");
             update.visitMethodInsn(
                     Opcodes.INVOKEVIRTUAL,
                     OFFSET_OWNER,
@@ -882,7 +888,7 @@ class BoundingBoxOverlayButtonUpdateTransformerTest {
             update.visitVarInsn(Opcodes.ASTORE, 4);
             update.visitVarInsn(Opcodes.ALOAD, 4);
             update.visitVarInsn(Opcodes.ALOAD, 0);
-            update.visitFieldInsn(Opcodes.GETFIELD, OWNER, "offsetC", "Lfixture/Offset;");
+            update.visitFieldInsn(Opcodes.GETFIELD, OWNER, "offsetC", "Lcom/live2d/graphics3d/type/GVector2;");
             update.visitMethodInsn(
                     Opcodes.INVOKEVIRTUAL,
                     OFFSET_OWNER,
@@ -923,12 +929,13 @@ class BoundingBoxOverlayButtonUpdateTransformerTest {
 
     private static String fieldType(final String name) {
         return switch (name) {
-            case "action" -> "Lfixture/Action;";
-            case "box" -> "Lfixture/Box;";
-            case "points" -> "Lfixture/Points;";
-            case "scene" -> "Lfixture/Scene;";
-            case "hideButton", "adjustButton", "warpButton" -> "Lfixture/Button;";
-            case "offsetA", "offsetB", "offsetC" -> "Lfixture/Offset;";
+            case "action" -> "Lcom/live2d/cubism/view/context/actionManager/N;";
+            case "box" -> "Lcom/live2d/cubism/view/context/boundingBox/ACBoundingBox;";
+            case "points" -> "Ljava/util/List;";
+            case "scene" -> "Lcom/live2d/graphics3d/sceneGraph/GSceneGraph;";
+            case "hideButton", "adjustButton", "warpButton" ->
+                "Lcom/live2d/cubism/view/context/guiEntity/GIconButtonEntity;";
+            case "offsetA", "offsetB", "offsetC" -> "Lcom/live2d/graphics3d/type/GVector2;";
             case "mergeButton" -> "Lfixture/SubButton;";
             default -> throw new IllegalArgumentException("unknown fixture field " + name);
         };
@@ -953,7 +960,12 @@ class BoundingBoxOverlayButtonUpdateTransformerTest {
         // Native setup submits the button to the scene's volatile set (frame lifecycle).
         helper.visitVarInsn(Opcodes.ALOAD, 3);
         helper.visitVarInsn(Opcodes.ALOAD, 4);
-        helper.visitMethodInsn(Opcodes.INVOKEVIRTUAL, "fixture/Scene", "setVolatile", "(Lfixture/Button;)V", false);
+        helper.visitMethodInsn(
+                Opcodes.INVOKEVIRTUAL,
+                "com/live2d/graphics3d/sceneGraph/GSceneGraph",
+                "setVolatile",
+                "(Lcom/live2d/cubism/view/context/guiEntity/GIconButtonEntity;)V",
+                false);
         helper.visitInsn(Opcodes.RETURN);
         helper.visitMaxs(0, 0);
         helper.visitEnd();
@@ -1008,37 +1020,47 @@ class BoundingBoxOverlayButtonUpdateTransformerTest {
 
     private static String fieldClass(final String name) {
         return switch (name) {
-            case "action" -> "fixture/Action";
-            case "box" -> "fixture/Box";
-            case "points" -> "fixture/Points";
-            case "scene" -> "fixture/Scene";
-            case "offsetA", "offsetB", "offsetC" -> "fixture/Offset";
-            default -> "fixture/Button";
+            case "action" -> "com/live2d/cubism/view/context/actionManager/N";
+            case "box" -> "com/live2d/cubism/view/context/boundingBox/ACBoundingBox";
+            case "points" -> "java/util/ArrayList";
+            case "scene" -> "com/live2d/graphics3d/sceneGraph/GSceneGraph";
+            case "offsetA", "offsetB", "offsetC" -> "com/live2d/graphics3d/type/GVector2";
+            default -> "com/live2d/cubism/view/context/guiEntity/GIconButtonEntity";
         };
     }
 
-    /** Defines the plain fixture classes and the recording {@code fixture/Offset} once per loader. */
+    /** Defines the plain fixture classes and the recording {@code com/live2d/graphics3d/type/GVector2} once per loader. */
     private static void defineDependencies(final FixtureLoader loader) {
-        for (String name : new String[] {"fixture/Action", "fixture/Box", "fixture/Points", "fixture/Button"}) {
+        for (String name : new String[] {
+            "com/live2d/cubism/view/context/actionManager/N",
+            "com/live2d/cubism/view/context/boundingBox/ACBoundingBox",
+            "com/live2d/cubism/view/context/guiEntity/GIconButtonEntity"
+        }) {
             if (!isDefined(loader, name)) {
                 loader.define(name.replace('/', '.'), plainClass(name));
             }
         }
-        if (!isDefined(loader, "fixture/Scene")) {
-            loader.define("fixture.Scene", sceneClass());
+        if (!isDefined(loader, "com/live2d/graphics3d/sceneGraph/GSceneGraph")) {
+            loader.define("com.live2d.graphics3d.sceneGraph.GSceneGraph", sceneClass());
         }
         if (!isDefined(loader, "fixture/SubButton")) {
             loader.define("fixture.SubButton", subButtonClass());
         }
-        if (!isDefined(loader, "fixture/Offset")) {
-            loader.define("fixture.Offset", offsetClass());
+        if (!isDefined(loader, "com/live2d/graphics3d/type/GVector2")) {
+            loader.define("com.live2d.graphics3d.type.GVector2", offsetClass());
         }
     }
 
     /** Fixture scene modeling the native volatile lifecycle: setVolatile + preRender disable. */
     private static byte[] sceneClass() {
         final ClassWriter writer = new ClassWriter(ClassWriter.COMPUTE_FRAMES | ClassWriter.COMPUTE_MAXS);
-        writer.visit(Opcodes.V17, Opcodes.ACC_PUBLIC, "fixture/Scene", null, "java/lang/Object", null);
+        writer.visit(
+                Opcodes.V17,
+                Opcodes.ACC_PUBLIC,
+                "com/live2d/graphics3d/sceneGraph/GSceneGraph",
+                null,
+                "java/lang/Object",
+                null);
         writer.visitField(Opcodes.ACC_PUBLIC | Opcodes.ACC_STATIC, "VOLATILE", "Ljava/util/List;", null, null)
                 .visitEnd();
         writer.visitField(Opcodes.ACC_PUBLIC | Opcodes.ACC_STATIC, "PREVIOUS", "Ljava/util/List;", null, null)
@@ -1050,7 +1072,7 @@ class BoundingBoxOverlayButtonUpdateTransformerTest {
                         null,
                         null)
                 .visitEnd();
-        constructor(writer, "fixture/Scene");
+        constructor(writer, "com/live2d/graphics3d/sceneGraph/GSceneGraph");
 
         final MethodVisitor clinit = writer.visitMethod(Opcodes.ACC_STATIC, "<clinit>", "()V", null, null);
         clinit.visitCode();
@@ -1058,16 +1080,22 @@ class BoundingBoxOverlayButtonUpdateTransformerTest {
             clinit.visitTypeInsn(Opcodes.NEW, "java/util/ArrayList");
             clinit.visitInsn(Opcodes.DUP);
             clinit.visitMethodInsn(Opcodes.INVOKESPECIAL, "java/util/ArrayList", "<init>", "()V", false);
-            clinit.visitFieldInsn(Opcodes.PUTSTATIC, "fixture/Scene", list, "Ljava/util/List;");
+            clinit.visitFieldInsn(
+                    Opcodes.PUTSTATIC, "com/live2d/graphics3d/sceneGraph/GSceneGraph", list, "Ljava/util/List;");
         }
         clinit.visitInsn(Opcodes.RETURN);
         clinit.visitMaxs(0, 0);
         clinit.visitEnd();
 
-        final MethodVisitor setVolatile =
-                writer.visitMethod(Opcodes.ACC_PUBLIC, "setVolatile", "(Lfixture/Button;)V", null, null);
+        final MethodVisitor setVolatile = writer.visitMethod(
+                Opcodes.ACC_PUBLIC,
+                "setVolatile",
+                "(Lcom/live2d/cubism/view/context/guiEntity/GIconButtonEntity;)V",
+                null,
+                null);
         setVolatile.visitCode();
-        setVolatile.visitFieldInsn(Opcodes.GETSTATIC, "fixture/Scene", "VOLATILE", "Ljava/util/List;");
+        setVolatile.visitFieldInsn(
+                Opcodes.GETSTATIC, "com/live2d/graphics3d/sceneGraph/GSceneGraph", "VOLATILE", "Ljava/util/List;");
         setVolatile.visitVarInsn(Opcodes.ALOAD, 1);
         setVolatile.visitMethodInsn(Opcodes.INVOKEINTERFACE, "java/util/List", "add", "(Ljava/lang/Object;)Z", true);
         setVolatile.visitInsn(Opcodes.POP);
@@ -1082,7 +1110,8 @@ class BoundingBoxOverlayButtonUpdateTransformerTest {
         final Label next = new Label();
         final Label done = new Label();
         // Disable every entity submitted last frame that was not resubmitted this frame.
-        preRender.visitFieldInsn(Opcodes.GETSTATIC, "fixture/Scene", "PREVIOUS", "Ljava/util/List;");
+        preRender.visitFieldInsn(
+                Opcodes.GETSTATIC, "com/live2d/graphics3d/sceneGraph/GSceneGraph", "PREVIOUS", "Ljava/util/List;");
         preRender.visitMethodInsn(
                 Opcodes.INVOKEINTERFACE, "java/util/List", "iterator", "()Ljava/util/Iterator;", true);
         preRender.visitVarInsn(Opcodes.ASTORE, 1);
@@ -1093,11 +1122,16 @@ class BoundingBoxOverlayButtonUpdateTransformerTest {
         preRender.visitVarInsn(Opcodes.ALOAD, 1);
         preRender.visitMethodInsn(Opcodes.INVOKEINTERFACE, "java/util/Iterator", "next", "()Ljava/lang/Object;", true);
         preRender.visitVarInsn(Opcodes.ASTORE, 0);
-        preRender.visitFieldInsn(Opcodes.GETSTATIC, "fixture/Scene", "VOLATILE", "Ljava/util/List;");
+        preRender.visitFieldInsn(
+                Opcodes.GETSTATIC, "com/live2d/graphics3d/sceneGraph/GSceneGraph", "VOLATILE", "Ljava/util/List;");
         preRender.visitVarInsn(Opcodes.ALOAD, 0);
         preRender.visitMethodInsn(Opcodes.INVOKEINTERFACE, "java/util/List", "contains", "(Ljava/lang/Object;)Z", true);
         preRender.visitJumpInsn(Opcodes.IFNE, next);
-        preRender.visitFieldInsn(Opcodes.GETSTATIC, "fixture/Scene", "DISABLED_BY_PRE_RENDER", "Ljava/util/List;");
+        preRender.visitFieldInsn(
+                Opcodes.GETSTATIC,
+                "com/live2d/graphics3d/sceneGraph/GSceneGraph",
+                "DISABLED_BY_PRE_RENDER",
+                "Ljava/util/List;");
         preRender.visitVarInsn(Opcodes.ALOAD, 0);
         preRender.visitMethodInsn(Opcodes.INVOKEINTERFACE, "java/util/List", "add", "(Ljava/lang/Object;)Z", true);
         preRender.visitInsn(Opcodes.POP);
@@ -1105,14 +1139,18 @@ class BoundingBoxOverlayButtonUpdateTransformerTest {
         preRender.visitJumpInsn(Opcodes.GOTO, loop);
         preRender.visitLabel(done);
         // PREVIOUS = this frame's submissions; VOLATILE clears.
-        preRender.visitFieldInsn(Opcodes.GETSTATIC, "fixture/Scene", "PREVIOUS", "Ljava/util/List;");
+        preRender.visitFieldInsn(
+                Opcodes.GETSTATIC, "com/live2d/graphics3d/sceneGraph/GSceneGraph", "PREVIOUS", "Ljava/util/List;");
         preRender.visitMethodInsn(Opcodes.INVOKEINTERFACE, "java/util/List", "clear", "()V", true);
-        preRender.visitFieldInsn(Opcodes.GETSTATIC, "fixture/Scene", "PREVIOUS", "Ljava/util/List;");
-        preRender.visitFieldInsn(Opcodes.GETSTATIC, "fixture/Scene", "VOLATILE", "Ljava/util/List;");
+        preRender.visitFieldInsn(
+                Opcodes.GETSTATIC, "com/live2d/graphics3d/sceneGraph/GSceneGraph", "PREVIOUS", "Ljava/util/List;");
+        preRender.visitFieldInsn(
+                Opcodes.GETSTATIC, "com/live2d/graphics3d/sceneGraph/GSceneGraph", "VOLATILE", "Ljava/util/List;");
         preRender.visitMethodInsn(
                 Opcodes.INVOKEINTERFACE, "java/util/List", "addAll", "(Ljava/util/Collection;)Z", true);
         preRender.visitInsn(Opcodes.POP);
-        preRender.visitFieldInsn(Opcodes.GETSTATIC, "fixture/Scene", "VOLATILE", "Ljava/util/List;");
+        preRender.visitFieldInsn(
+                Opcodes.GETSTATIC, "com/live2d/graphics3d/sceneGraph/GSceneGraph", "VOLATILE", "Ljava/util/List;");
         preRender.visitMethodInsn(Opcodes.INVOKEINTERFACE, "java/util/List", "clear", "()V", true);
         preRender.visitInsn(Opcodes.RETURN);
         preRender.visitMaxs(0, 0);
@@ -1123,19 +1161,20 @@ class BoundingBoxOverlayButtonUpdateTransformerTest {
 
     private static byte[] subButtonClass() {
         final ClassWriter writer = new ClassWriter(ClassWriter.COMPUTE_FRAMES | ClassWriter.COMPUTE_MAXS);
-        writer.visit(Opcodes.V17, Opcodes.ACC_PUBLIC, "fixture/SubButton", null, "fixture/Button", null);
+        writer.visit(
+                Opcodes.V17,
+                Opcodes.ACC_PUBLIC,
+                "fixture/SubButton",
+                null,
+                "com/live2d/cubism/view/context/guiEntity/GIconButtonEntity",
+                null);
         constructor(writer, "fixture/SubButton");
         writer.visitEnd();
         return writer.toByteArray();
     }
 
     private static boolean isDefined(final FixtureLoader loader, final String name) {
-        try {
-            loader.loadClass(name.replace('/', '.'));
-            return true;
-        } catch (ClassNotFoundException ignored) {
-            return false;
-        }
+        return loader.hasDefined(name);
     }
 
     private static byte[] plainClass(final String internalName) {
@@ -1284,7 +1323,9 @@ class BoundingBoxOverlayButtonUpdateTransformerTest {
 
     private static List<?> recorder(final FixtureLoader loader, final String name) throws Exception {
         final Class<?> owner = loader.loadClass(OWNER.replace('/', '.'));
-        final Class<?> type = "TIMES".equals(name) || "PLUS".equals(name) ? loader.loadClass("fixture.Offset") : owner;
+        final Class<?> type = "TIMES".equals(name) || "PLUS".equals(name)
+                ? loader.loadClass("com.live2d.graphics3d.type.GVector2")
+                : owner;
         final Field field = type.getField(name);
         return (List<?>) field.get(null);
     }
@@ -1300,9 +1341,28 @@ class BoundingBoxOverlayButtonUpdateTransformerTest {
             super(BoundingBoxOverlayButtonUpdateTransformerTest.class.getClassLoader());
         }
 
+        private boolean hasDefined(final String internalName) {
+            return classResources.containsKey(internalName.replace('.', '/') + ".class");
+        }
+
         private Class<?> define(final String name, final byte[] bytes) {
             classResources.put(name.replace('.', '/') + ".class", bytes.clone());
             return defineClass(name, bytes, 0, bytes.length);
+        }
+
+        @Override
+        protected Class<?> loadClass(final String name, final boolean resolve) throws ClassNotFoundException {
+            if (name.startsWith("com.live2d.") || name.startsWith("fixture.")) {
+                final Class<?> loaded = findLoadedClass(name);
+                if (loaded != null) {
+                    if (resolve) {
+                        resolveClass(loaded);
+                    }
+                    return loaded;
+                }
+                throw new ClassNotFoundException(name);
+            }
+            return super.loadClass(name, resolve);
         }
 
         @Override

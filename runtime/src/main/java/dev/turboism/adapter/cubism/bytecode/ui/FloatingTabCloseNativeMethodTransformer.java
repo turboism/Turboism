@@ -1,6 +1,7 @@
 package dev.turboism.adapter.cubism.bytecode.ui;
 
 import dev.turboism.adapter.bytecode.AdapterBytecode;
+import dev.turboism.adapter.cubism.optimization.TargetClassTable;
 import dev.turboism.internal.Requirements;
 import dev.turboism.mapping.verification.BytecodeContractTable;
 import java.lang.instrument.ClassFileTransformer;
@@ -20,6 +21,13 @@ public final class FloatingTabCloseNativeMethodTransformer implements ClassFileT
     private static final String CONTRACT_ID = "floating-tab-close";
     private static final BytecodeContractTable.BytecodeContract CONTRACT = BytecodeContractTable.load(CONTRACT_ID);
     private static final String BRIDGE = "dev/turboism/ui/panel/NativeFloatingTabCloseBridge";
+    private static final String PALETTE_HOST_TABLE = "palette-host";
+    private static final String FLOATING_TAB_CLOSE_OWNER =
+            TargetClassTable.baselineValue(PALETTE_HOST_TABLE, "floatingTabCloseOwner");
+    private static final String FLOATING_TAB_PALETTE_FIELD =
+            TargetClassTable.baselineValue(PALETTE_HOST_TABLE, "floatingTabPaletteField");
+    private static final String FLOATING_TAB_PALETTE_FIELD_DESCRIPTOR =
+            TargetClassTable.baselineValue(PALETTE_HOST_TABLE, "floatingTabPaletteFieldDescriptor");
 
     private final String ownerInternalName;
     private final String methodName;
@@ -68,7 +76,10 @@ public final class FloatingTabCloseNativeMethodTransformer implements ClassFileT
                         final Label continueOriginal = new Label();
                         super.visitVarInsn(Opcodes.ALOAD, 0);
                         super.visitFieldInsn(
-                                Opcodes.GETFIELD, ownerInternalName, paletteFieldName, paletteFieldDescriptor);
+                                Opcodes.GETFIELD,
+                                FLOATING_TAB_CLOSE_OWNER,
+                                FLOATING_TAB_PALETTE_FIELD,
+                                FLOATING_TAB_PALETTE_FIELD_DESCRIPTOR);
                         super.visitMethodInsn(
                                 Opcodes.INVOKESTATIC, BRIDGE, "beforeClose", "(Ljava/lang/Object;)Z", false);
                         super.visitJumpInsn(Opcodes.IFEQ, continueOriginal);

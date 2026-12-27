@@ -9,6 +9,8 @@
   "values": {
     "default": {
       "owner": "com/live2d/cubism/view/palette/parameter/ui/ac",
+      "owner5000To5203": "com/live2d/cubism/view/palette/parameter/ui/Q",
+      "owner5300To5302": "com/live2d/cubism/view/palette/parameter/ui/ab",
       "contextSuffix": "$b",
       "primaryMethod": "a",
       "primaryMenuGetter": "i",
@@ -18,10 +20,16 @@
     },
     "overrides": {
       "5.0.00..5.2.03": {
-        "owner": "com/live2d/cubism/view/palette/parameter/ui/Q"
+        "owner": "com/live2d/cubism/view/palette/parameter/ui/Q",
+        "owner5300To5302": null
       },
       "5.3.00..5.3.02": {
-        "owner": "com/live2d/cubism/view/palette/parameter/ui/ab"
+        "owner": "com/live2d/cubism/view/palette/parameter/ui/ab",
+        "owner5000To5203": null
+      },
+      "5.3.03..5.3.05": {
+        "owner5000To5203": null,
+        "owner5300To5302": null
       }
     }
   }

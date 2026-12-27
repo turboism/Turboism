@@ -1,8 +1,7 @@
 package dev.turboism.adapter.cubism.bytecode.ui;
 
-import static dev.turboism.mapping.verification.ReviewedResourceTable.hostSymbol;
-
 import dev.turboism.adapter.bytecode.AdapterBytecode;
+import dev.turboism.adapter.cubism.optimization.TargetClassTable;
 import dev.turboism.adapter.cubism.optimization.TargetedClassFileTransformer;
 import dev.turboism.mapping.verification.BytecodeContractTable;
 import java.security.ProtectionDomain;
@@ -32,21 +31,26 @@ public final class SlidableIntDragTransformer implements TargetedClassFileTransf
     private static final BytecodeContractTable.BytecodeContract CONTRACT =
             BytecodeContractTable.load("slidable-int-drag");
 
-    static final String BASE_FIELD_OWNER = hostSymbol("baseFieldOwner");
+    private static final String TABLE = "palette-host";
+    static final String BASE_FIELD_OWNER = TargetClassTable.baselineValue(TABLE, "slidableBaseFieldOwner");
 
     static final String BASE_FIELD_DESCRIPTOR = "L" + BASE_FIELD_OWNER + ";";
-    static final String LISTENER_FIELD_NAME = hostSymbol("listenerFieldName");
+    static final String LISTENER_FIELD_NAME = TargetClassTable.baselineValue(TABLE, "slidableListenerFieldName");
+    private static final String LISTENER_OWNER_BASELINE =
+            TargetClassTable.baselineValue(TABLE, "slidableListenerOwner");
+    private static final String LISTENER_OWNER_LEGACY =
+            TargetClassTable.baselineValue(TABLE, "slidableLegacyListenerOwner");
     static final String MOUSE_DRAGGED_METHOD = "mouseDragged";
     static final String MOUSE_DRAGGED_DESCRIPTOR = "(Ljava/awt/event/MouseEvent;)V";
-    static final String ADJUST_DELTA_METHOD = hostSymbol("adjustDeltaMethod");
+    static final String ADJUST_DELTA_METHOD = TargetClassTable.baselineValue(TABLE, "slidableAdjustDeltaMethod");
     static final String ADJUST_DELTA_DESCRIPTOR = "(F)F";
-    static final String FIRE_CHANGE_METHOD = hostSymbol("fireChangeMethod");
+    static final String FIRE_CHANGE_METHOD = TargetClassTable.baselineValue(TABLE, "slidableFireChangeMethod");
     static final String FIRE_CHANGE_DESCRIPTOR = "(FZZ)V";
-    static final String GET_MOUSE_SPEED_METHOD = hostSymbol("getMouseSpeedMethod");
+    static final String GET_MOUSE_SPEED_METHOD = TargetClassTable.baselineValue(TABLE, "slidableGetMouseSpeedMethod");
     static final String GET_MOUSE_SPEED_DESCRIPTOR = "()I";
-    static final String SET_DRAG_COUNT_METHOD = hostSymbol("setDragCountMethod");
+    static final String SET_DRAG_COUNT_METHOD = TargetClassTable.baselineValue(TABLE, "slidableSetDragCountMethod");
     static final String SET_DRAG_COUNT_DESCRIPTOR = "(I)V";
-    static final String GET_LABEL_METHOD = hostSymbol("getLabelMethod");
+    static final String GET_LABEL_METHOD = TargetClassTable.baselineValue(TABLE, "slidableGetLabelMethod");
     static final String GET_LABEL_DESCRIPTOR = "()Ljavax/swing/JLabel;";
 
     private static final String JLABEL_OWNER = "javax/swing/JLabel";
@@ -217,18 +221,28 @@ public final class SlidableIntDragTransformer implements TargetedClassFileTransf
             super.visitJumpInsn(opcode, label);
         }
 
+        private void emitGetListenerBaseField() {
+            if (LISTENER_OWNER_LEGACY.equals(listenerOwner)) {
+                super.visitFieldInsn(
+                        Opcodes.GETFIELD, LISTENER_OWNER_LEGACY, LISTENER_FIELD_NAME, BASE_FIELD_DESCRIPTOR);
+            } else {
+                super.visitFieldInsn(
+                        Opcodes.GETFIELD, LISTENER_OWNER_BASELINE, LISTENER_FIELD_NAME, BASE_FIELD_DESCRIPTOR);
+            }
+        }
+
         private void emitSubIntegerGuard(final int adjustedSlot) {
             final Label continueDrag = new Label();
             super.visitVarInsn(Opcodes.FLOAD, adjustedSlot);
             super.visitInsn(Opcodes.F2I);
             super.visitJumpInsn(Opcodes.IFNE, continueDrag);
             super.visitVarInsn(Opcodes.ALOAD, THIS_SLOT);
-            super.visitFieldInsn(Opcodes.GETFIELD, listenerOwner, LISTENER_FIELD_NAME, BASE_FIELD_DESCRIPTOR);
+            emitGetListenerBaseField();
             super.visitTypeInsn(Opcodes.INSTANCEOF, intFieldOwner);
             super.visitJumpInsn(Opcodes.IFEQ, continueDrag);
             // Keep the drag counter armed so the next pixel event that reaches +/-1 steps immediately.
             super.visitVarInsn(Opcodes.ALOAD, THIS_SLOT);
-            super.visitFieldInsn(Opcodes.GETFIELD, listenerOwner, LISTENER_FIELD_NAME, BASE_FIELD_DESCRIPTOR);
+            emitGetListenerBaseField();
             super.visitInsn(Opcodes.DUP);
             super.visitMethodInsn(
                     Opcodes.INVOKEVIRTUAL, BASE_FIELD_OWNER, GET_MOUSE_SPEED_METHOD, GET_MOUSE_SPEED_DESCRIPTOR, false);
@@ -242,11 +256,11 @@ public final class SlidableIntDragTransformer implements TargetedClassFileTransf
             final Label skipRepaint = new Label();
             final Label popLabel = new Label();
             super.visitVarInsn(Opcodes.ALOAD, THIS_SLOT);
-            super.visitFieldInsn(Opcodes.GETFIELD, listenerOwner, LISTENER_FIELD_NAME, BASE_FIELD_DESCRIPTOR);
+            emitGetListenerBaseField();
             super.visitTypeInsn(Opcodes.INSTANCEOF, intFieldOwner);
             super.visitJumpInsn(Opcodes.IFEQ, skipRepaint);
             super.visitVarInsn(Opcodes.ALOAD, THIS_SLOT);
-            super.visitFieldInsn(Opcodes.GETFIELD, listenerOwner, LISTENER_FIELD_NAME, BASE_FIELD_DESCRIPTOR);
+            emitGetListenerBaseField();
             super.visitMethodInsn(
                     Opcodes.INVOKEVIRTUAL, BASE_FIELD_OWNER, GET_LABEL_METHOD, GET_LABEL_DESCRIPTOR, false);
             super.visitInsn(Opcodes.DUP);

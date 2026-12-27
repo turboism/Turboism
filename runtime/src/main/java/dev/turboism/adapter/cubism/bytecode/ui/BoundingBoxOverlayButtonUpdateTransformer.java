@@ -2,6 +2,7 @@ package dev.turboism.adapter.cubism.bytecode.ui;
 
 import dev.turboism.adapter.bytecode.AdapterBytecode;
 import dev.turboism.adapter.cubism.optimization.SlotBridgeEmitter;
+import dev.turboism.adapter.cubism.optimization.TargetClassTable;
 import dev.turboism.mapping.verification.BytecodeContractTable;
 import dev.turboism.mapping.verification.StaticSelector;
 import dev.turboism.ui.overlay.NativeBoundingBoxOverlayButtonBridge;
@@ -48,6 +49,16 @@ public class BoundingBoxOverlayButtonUpdateTransformer implements ClassFileTrans
     private static final String BIFUNCTION_APPLY_DESCRIPTOR =
             "(Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;";
     private static final String CONSUMER_ACCEPT_DESCRIPTOR = "(Ljava/lang/Object;)V";
+    private static final String BOUNDING_BOX_OWNER = "com/live2d/cubism/view/context/boundingBox/BoundingBoxDrawEntity";
+    private static final String SETUP_BUTTON_METHOD = "update$setupButton";
+    private static final String SETUP_BUTTON_DESCRIPTOR =
+            TargetClassTable.baselineValue("palette-host", "boundingBoxSetupButtonDescriptor");
+    private static final String GVECTOR2_OWNER = "com/live2d/graphics3d/type/GVector2";
+    private static final String GVECTOR2_TIMES_METHOD = "times";
+    private static final String GVECTOR2_TIMES_DESCRIPTOR = "(F)Lcom/live2d/graphics3d/type/GVector2;";
+    private static final String GVECTOR2_PLUS_METHOD = "plus";
+    private static final String GVECTOR2_PLUS_DESCRIPTOR =
+            "(Lcom/live2d/graphics3d/type/GVector2;)Lcom/live2d/graphics3d/type/GVector2;";
 
     private final ClassLoader expectedLoader;
     private final StaticSelector updateSelector;
@@ -484,23 +495,11 @@ public class BoundingBoxOverlayButtonUpdateTransformer implements ClassFileTrans
         out.visitInsn(Opcodes.IADD);
         out.visitInsn(Opcodes.I2F);
         out.visitMethodInsn(
-                Opcodes.INVOKEVIRTUAL,
-                vectorTimesSelector.ownerInternalName(),
-                vectorTimesSelector.memberName(),
-                vectorTimesSelector.descriptor(),
-                false);
+                Opcodes.INVOKEVIRTUAL, GVECTOR2_OWNER, GVECTOR2_TIMES_METHOD, GVECTOR2_TIMES_DESCRIPTOR, false);
         out.visitMethodInsn(
-                Opcodes.INVOKEVIRTUAL,
-                vectorPlusSelector.ownerInternalName(),
-                vectorPlusSelector.memberName(),
-                vectorPlusSelector.descriptor(),
-                false);
+                Opcodes.INVOKEVIRTUAL, GVECTOR2_OWNER, GVECTOR2_PLUS_METHOD, GVECTOR2_PLUS_DESCRIPTOR, false);
         out.visitMethodInsn(
-                Opcodes.INVOKESTATIC,
-                setupButtonSelector.ownerInternalName(),
-                setupButtonSelector.memberName(),
-                setupButtonSelector.descriptor(),
-                false);
+                Opcodes.INVOKESTATIC, BOUNDING_BOX_OWNER, SETUP_BUTTON_METHOD, SETUP_BUTTON_DESCRIPTOR, false);
         out.visitLabel(next);
         out.visitIincInsn(indexSlot, 1);
         out.visitVarInsn(Opcodes.ILOAD, indexSlot);

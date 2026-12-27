@@ -219,7 +219,7 @@ final class SwingUndoTransformerTest {
 
     @Test
     void addEditGuardSkipsCallbackWhenRecordingDisabledOrReturningFalseAndHooksEndGroup() throws Exception {
-        final String ownerInternal = "dev/turboism/test/GuardedSwingUndoManager";
+        final String ownerInternal = "jp/noids/ui/l/n";
         final byte[] originalBytes = generateSwingUndoManagerClass(ownerInternal);
 
         final List<SwingUndoTransformer.MethodTarget> targets = List.of(
@@ -287,7 +287,7 @@ final class SwingUndoTransformerTest {
 
     @Test
     void normalReturnHooksSkipCallbacksWhenUndoRedoThrowExceptions() throws Exception {
-        final String ownerInternal = "dev/turboism/test/ExceptionSwingUndoManager";
+        final String ownerInternal = "jp/noids/ui/l/n";
         final byte[] originalBytes = generateSwingUndoManagerClass(ownerInternal);
 
         final List<SwingUndoTransformer.MethodTarget> targets = List.of(

@@ -15,6 +15,12 @@ public final class ParameterNativeMethodTransformer implements ClassFileTransfor
     private static final String CONTRACT_ID = "parameter-value";
     private static final BytecodeContractTable.BytecodeContract CONTRACT = BytecodeContractTable.load(CONTRACT_ID);
     private static final String BRIDGE = "dev/turboism/adapter/cubism/lifecycle/NativeParameterLifecycleBridge";
+    private static final String SOURCE_OWNER = "com/live2d/cubism/doc/model/param/CParameterSource";
+    private static final String SOURCE_ID_METHOD = "getId";
+    private static final String SOURCE_ID_DESCRIPTOR = "()Lcom/live2d/cubism/doc/model/id/CParameterId;";
+    private static final String ID_OWNER = "com/live2d/core/id/Id";
+    private static final String ID_VALUE_METHOD = "getIdString";
+    private static final String ID_VALUE_DESCRIPTOR = "()Ljava/lang/String;";
 
     private final String ownerInternalName;
     private final String methodName;
@@ -118,8 +124,8 @@ public final class ParameterNativeMethodTransformer implements ClassFileTransfor
             public void visitCode() {
                 super.visitCode();
                 visitVarInsn(Opcodes.ALOAD, 1);
-                visitMethodInsn(Opcodes.INVOKEVIRTUAL, sourceOwner, sourceIdMethod, sourceIdDescriptor, false);
-                visitMethodInsn(Opcodes.INVOKEVIRTUAL, idOwner, idValueMethod, idValueDescriptor, false);
+                visitMethodInsn(Opcodes.INVOKEVIRTUAL, SOURCE_OWNER, SOURCE_ID_METHOD, SOURCE_ID_DESCRIPTOR, false);
+                visitMethodInsn(Opcodes.INVOKEVIRTUAL, ID_OWNER, ID_VALUE_METHOD, ID_VALUE_DESCRIPTOR, false);
                 visitVarInsn(Opcodes.FLOAD, 2);
                 visitMethodInsn(Opcodes.INVOKESTATIC, BRIDGE, "beforeNative", "(Ljava/lang/String;F)F", false);
                 visitVarInsn(Opcodes.FSTORE, 2);

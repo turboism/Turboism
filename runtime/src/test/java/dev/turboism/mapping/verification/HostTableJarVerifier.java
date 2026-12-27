@@ -819,6 +819,17 @@ final class HostTableJarVerifier {
             }
         }
 
+        if (sidecarRoot != null) {
+            verifySidecarCatalogAndTableCoverage(
+                    catalogPath.getFileName().toString(),
+                    symbolsNode,
+                    hostSymbolsPath,
+                    targetClassTablePaths,
+                    sidecarCatalogNode,
+                    sidecarTablesNode,
+                    missingByKey);
+        }
+
         // 1. Verify host-class-catalog.json across all provided JAR versions.
         int catalogSymbolCount = 0;
         final Iterator<Map.Entry<String, JsonNode>> symIt = symbolsNode.fields();
@@ -974,6 +985,17 @@ final class HostTableJarVerifier {
                             "<schema>");
                 }
             }
+        }
+
+        if (sidecarRoot != null) {
+            verifySidecarCatalogAndTableCoverage(
+                    catalogPath.getFileName().toString(),
+                    symbolsNode,
+                    hostSymbolsPath,
+                    targetClassTablePaths,
+                    sidecarCatalogNode,
+                    sidecarTablesNode,
+                    missingByKey);
         }
 
         int tablesChecked = 0;
@@ -1895,6 +1917,71 @@ final class HostTableJarVerifier {
         final ClassIdentityContract classContract = resolveClassIdentityContract(spec, version);
         return new ResolvedSidecarBinding(
                 kind, List.copyOf(owners), base, memberKind, descriptor, reason, classContract, false);
+    }
+
+    private static void verifySidecarCatalogAndTableCoverage(
+            final String catalogFileName,
+            final JsonNode symbolsNode,
+            final Path hostSymbolsPath,
+            final List<Path> targetClassTablePaths,
+            final JsonNode sidecarCatalogNode,
+            final JsonNode sidecarTablesNode,
+            final Map<MissingKey, List<String>> missingByKey) {
+        if (symbolsNode != null && symbolsNode.isObject()) {
+            final Iterator<String> symbolNames = symbolsNode.fieldNames();
+            while (symbolNames.hasNext()) {
+                final String symbolId = symbolNames.next();
+                final JsonNode contractSpec = sidecarCatalogNode != null && sidecarCatalogNode.isObject()
+                        ? sidecarCatalogNode.get(symbolId)
+                        : null;
+                if (!hasNonEmptyClassIdentityContract(contractSpec)) {
+                    recordMissing(
+                            missingByKey,
+                            catalogFileName,
+                            "sidecar.catalog." + symbolId,
+                            "<missing or empty sidecar catalog ClassIdentityContract>",
+                            "<schema>");
+                }
+            }
+        }
+        final List<String> requiredTables = new ArrayList<>();
+        if (hostSymbolsPath != null) {
+            requiredTables.add(hostSymbolsPath.getFileName().toString());
+        }
+        for (final Path tablePath : targetClassTablePaths) {
+            requiredTables.add(tablePath.getFileName().toString());
+        }
+        for (final String tableName : requiredTables) {
+            final JsonNode tableEntry =
+                    sidecarTablesNode != null && sidecarTablesNode.isObject() ? sidecarTablesNode.get(tableName) : null;
+            if (tableEntry == null || !tableEntry.isObject()) {
+                recordMissing(
+                        missingByKey,
+                        tableName,
+                        "sidecar",
+                        "<missing sidecar table registration in sidecar.tables>",
+                        "<schema>");
+            }
+        }
+    }
+
+    private static boolean hasNonEmptyClassIdentityContract(final JsonNode spec) {
+        if (spec == null || !spec.isObject()) {
+            return false;
+        }
+        if (hasClassIdentityContractFields(spec)) {
+            return true;
+        }
+        final JsonNode overrides = spec.get("overrides");
+        if (overrides != null && overrides.isObject()) {
+            final Iterator<JsonNode> it = overrides.elements();
+            while (it.hasNext()) {
+                if (hasClassIdentityContractFields(it.next())) {
+                    return true;
+                }
+            }
+        }
+        return false;
     }
 
     private static boolean hasClassIdentityContractFields(final JsonNode node) {

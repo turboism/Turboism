@@ -14,6 +14,11 @@ import org.objectweb.asm.Opcodes;
 public final class TextureAtlasDataModelTransformer implements TargetedClassFileTransformer {
 
     private static final String CONTRACT_ID = "texture-atlas-ingress";
+    private static final String MODEL_IMAGE_LIST_OWNER =
+            "com/live2d/cubism/doc/modeling/ui/atlasEditor/modelImageList/TAE_ModelImageList";
+    private static final String DATA_MODEL_GETTER_NAME = "getTaeDataModel";
+    private static final String DATA_MODEL_GETTER_DESCRIPTOR =
+            "()Lcom/live2d/cubism/doc/modeling/ui/atlasEditor/impl/TAE_DataModel;";
 
     private final String ownerInternalName;
     private final String methodName;
@@ -75,9 +80,9 @@ public final class TextureAtlasDataModelTransformer implements TargetedClassFile
                                 visitVarInsn(Opcodes.ALOAD, 0);
                                 visitMethodInsn(
                                         Opcodes.INVOKEVIRTUAL,
-                                        ownerInternalName,
-                                        dataModelGetterName,
-                                        dataModelGetterDescriptor,
+                                        MODEL_IMAGE_LIST_OWNER,
+                                        DATA_MODEL_GETTER_NAME,
+                                        DATA_MODEL_GETTER_DESCRIPTOR,
                                         false);
                                 visitMethodInsn(
                                         Opcodes.INVOKEVIRTUAL,

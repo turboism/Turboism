@@ -651,15 +651,20 @@ public final class BytecodeContractTable {
                     && matchesSignature(targetOwner, targetMethod, targetDesc)) {
                 return this;
             }
+            boolean hasRangeOverride = false;
             for (final String version : overrides.keySet()) {
-                if (!version.contains(RANGE_SEPARATOR) && supportsVersion(version)) {
+                if (version.contains(RANGE_SEPARATOR)) {
+                    hasRangeOverride = true;
+                    continue;
+                }
+                if (supportsVersion(version)) {
                     final MethodContract resolved = forVersion(version, resolver);
                     if (resolved.matchesSignature(targetOwner, targetMethod, targetDesc)) {
                         return resolved;
                     }
                 }
             }
-            if (hasAnyReference()) {
+            if (hasAnyReference() || hasRangeOverride) {
                 for (final String version : resolver.reviewedVersions()) {
                     if (!supportsVersion(version)) {
                         continue;

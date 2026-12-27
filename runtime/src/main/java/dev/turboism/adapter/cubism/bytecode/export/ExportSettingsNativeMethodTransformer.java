@@ -2,6 +2,7 @@ package dev.turboism.adapter.cubism.bytecode.export;
 
 import dev.turboism.adapter.bytecode.AdapterBytecode;
 import dev.turboism.adapter.cubism.optimization.SlotBridgeEmitter;
+import dev.turboism.adapter.cubism.optimization.TargetClassTable;
 import dev.turboism.adapter.cubism.profile.CubismExportHostProfile;
 import dev.turboism.internal.Requirements;
 import dev.turboism.mapping.verification.BytecodeContractTable;
@@ -48,6 +49,19 @@ public final class ExportSettingsNativeMethodTransformer implements ClassFileTra
 
     private static final BytecodeContractTable.BytecodeContract CONTRACT =
             BytecodeContractTable.load("export-settings");
+    private static final String TABLE = "export-settings";
+    private static final String DIALOG_OWNER = TargetClassTable.baselineValue(TABLE, "dialogOwner");
+    private static final String WINDOW_FIELD_NAME = TargetClassTable.baselineValue(TABLE, "windowFieldName");
+    private static final String WINDOW_FIELD_DESCRIPTOR =
+            TargetClassTable.baselineValue(TABLE, "windowFieldDescriptor");
+    private static final String LEGACY_WINDOW_FIELD_DESCRIPTOR =
+            TargetClassTable.baselineValue(TABLE, "legacyWindowFieldDescriptor");
+    private static final String JDIALOG_METHOD_OWNER = TargetClassTable.baselineValue(TABLE, "jdialogMethodOwner");
+    private static final String LEGACY_JDIALOG_METHOD_OWNER =
+            TargetClassTable.baselineValue(TABLE, "legacyJdialogMethodOwner");
+    private static final String JDIALOG_METHOD_NAME = TargetClassTable.baselineValue(TABLE, "jdialogMethodName");
+    private static final String JDIALOG_METHOD_DESCRIPTOR =
+            TargetClassTable.baselineValue(TABLE, "jdialogMethodDescriptor");
 
     private final String ownerInternalName;
     private final String attachMethodName;
@@ -216,9 +230,26 @@ public final class ExportSettingsNativeMethodTransformer implements ClassFileTra
             super.visitTypeInsn(Opcodes.CHECKCAST, "java/util/function/BiFunction");
             super.visitVarInsn(Opcodes.ALOAD, 0);
             super.visitVarInsn(Opcodes.ALOAD, 0);
-            super.visitFieldInsn(Opcodes.GETFIELD, ownerInternalName, windowFieldName, windowFieldDescriptor);
-            super.visitMethodInsn(
-                    Opcodes.INVOKEVIRTUAL, jdialogMethodOwner, jdialogMethodName, jdialogMethodDescriptor, false);
+            if (LEGACY_WINDOW_FIELD_DESCRIPTOR.equals(windowFieldDescriptor)) {
+                super.visitFieldInsn(Opcodes.GETFIELD, DIALOG_OWNER, WINDOW_FIELD_NAME, LEGACY_WINDOW_FIELD_DESCRIPTOR);
+            } else {
+                super.visitFieldInsn(Opcodes.GETFIELD, DIALOG_OWNER, WINDOW_FIELD_NAME, WINDOW_FIELD_DESCRIPTOR);
+            }
+            if (LEGACY_JDIALOG_METHOD_OWNER.equals(jdialogMethodOwner)) {
+                super.visitMethodInsn(
+                        Opcodes.INVOKEVIRTUAL,
+                        LEGACY_JDIALOG_METHOD_OWNER,
+                        JDIALOG_METHOD_NAME,
+                        JDIALOG_METHOD_DESCRIPTOR,
+                        false);
+            } else {
+                super.visitMethodInsn(
+                        Opcodes.INVOKEVIRTUAL,
+                        JDIALOG_METHOD_OWNER,
+                        JDIALOG_METHOD_NAME,
+                        JDIALOG_METHOD_DESCRIPTOR,
+                        false);
+            }
             super.visitMethodInsn(
                     Opcodes.INVOKEVIRTUAL, "javax/swing/JDialog", "getContentPane", "()Ljava/awt/Container;", false);
             super.visitMethodInsn(

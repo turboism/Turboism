@@ -1,6 +1,7 @@
 package dev.turboism.adapter.cubism.bytecode.ui;
 
 import dev.turboism.adapter.bytecode.AdapterBytecode;
+import dev.turboism.adapter.cubism.optimization.TargetClassTable;
 import dev.turboism.internal.Requirements;
 import dev.turboism.mapping.verification.BytecodeContractTable;
 import java.lang.instrument.ClassFileTransformer;
@@ -15,6 +16,13 @@ public final class DockTabPopupNativeMethodTransformer implements ClassFileTrans
     private static final String CONTRACT_ID = "dock-tab-popup";
     private static final BytecodeContractTable.BytecodeContract CONTRACT = BytecodeContractTable.load(CONTRACT_ID);
     private static final String BRIDGE = "dev/turboism/ui/panel/NativeDockTabPopupBridge";
+    private static final String PALETTE_HOST_TABLE = "palette-host";
+    private static final String DOCK_TAB_POPUP_OWNER =
+            TargetClassTable.baselineValue(PALETTE_HOST_TABLE, "dockTabPopupOwner");
+    private static final String DOCK_TAB_PALETTE_FIELD =
+            TargetClassTable.baselineValue(PALETTE_HOST_TABLE, "dockTabPaletteField");
+    private static final String DOCK_TAB_PALETTE_FIELD_DESCRIPTOR =
+            TargetClassTable.baselineValue(PALETTE_HOST_TABLE, "dockTabPaletteFieldDescriptor");
 
     private final String ownerInternalName;
     private final String methodName;
@@ -82,7 +90,10 @@ public final class DockTabPopupNativeMethodTransformer implements ClassFileTrans
                             super.visitInsn(Opcodes.POP);
                             super.visitVarInsn(Opcodes.ALOAD, 0);
                             super.visitFieldInsn(
-                                    Opcodes.GETFIELD, ownerInternalName, paletteFieldName, paletteFieldDescriptor);
+                                    Opcodes.GETFIELD,
+                                    DOCK_TAB_POPUP_OWNER,
+                                    DOCK_TAB_PALETTE_FIELD,
+                                    DOCK_TAB_PALETTE_FIELD_DESCRIPTOR);
                             super.visitMethodInsn(
                                     Opcodes.INVOKESTATIC,
                                     BRIDGE,

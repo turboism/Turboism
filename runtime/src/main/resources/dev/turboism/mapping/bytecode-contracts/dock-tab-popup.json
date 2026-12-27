@@ -9,9 +9,98 @@
       "owner": "com/live2d/ui/dock/tab/c",
       "method": "a",
       "descriptor": "(Lcom/live2d/ui/event/m;)V",
+      "referencedFields": [ {
+        "owner": "com/live2d/ui/dock/tab/c",
+        "name": "b",
+        "descriptor": "Lcom/live2d/ui/dock/CPMPalette;"
+      }, {
+        "owner": "com/live2d/ui/dock/tab/c",
+        "name": "a",
+        "descriptor": "Lcom/live2d/ui/dock/tab/a;"
+      } ],
       "scratchSlots": {
         "budget": 0,
         "safetyMargin": 0
+      },
+      "expectedShape": [ "access:17", "var:25:1", "ldc:c3RyaW5nOg==", "call:184:a290bGluL2p2bS9pbnRlcm5hbC9JbnRyaW5zaWNz:Y2hlY2tOb3ROdWxsUGFyYW1ldGVy:KExqYXZhL2xhbmcvT2JqZWN0O0xqYXZhL2xhbmcvU3RyaW5nOylW:false", "field:178:amF2YS9sYW5nL1N5c3RlbQ==:b3V0:TGphdmEvaW8vUHJpbnRTdHJlYW07", "ldc:c3RyaW5nOmNHOXdkWEFKQ1FrSkNVQkFVRTFVWVdKaVpXUlFZVzVsQ2c9PQ==", "op:3", "type:189:amF2YS9sYW5nL09iamVjdA==", "call:182:amF2YS9pby9QcmludFN0cmVhbQ==:cHJpbnRm:KExqYXZhL2xhbmcvU3RyaW5nO1tMamF2YS9sYW5nL09iamVjdDspTGphdmEvaW8vUHJpbnRTdHJlYW07:false", "op:87", "type:187:Y29tL2xpdmUyZC91aS9tZW51L2s=", "op:89", "call:183:Y29tL2xpdmUyZC91aS9tZW51L2s=:PGluaXQ+:KClW:false", "var:58:2", "type:187:Y29tL2xpdmUyZC91aS9tZW51L0NNZW51SXRlbQ==", "op:89", "field:178:Yi9j:YQ==:TGIvYzs=", "ldc:c3RyaW5nOlJFVlRTUzB3TURBMQ==", "op:3", "type:189:amF2YS9sYW5nL1N0cmluZw==", "call:182:Yi9j:YQ==:KExqYXZhL2xhbmcvU3RyaW5nO1tMamF2YS9sYW5nL1N0cmluZzspTGphdmEvbGFuZy9TdHJpbmc7:false", "op:1", "op:1", "int:16:6", "op:1", "call:183:Y29tL2xpdmUyZC91aS9tZW51L0NNZW51SXRlbQ==:PGluaXQ+:KExqYXZhL2xhbmcvU3RyaW5nO0xjb20vbGl2ZTJkL3R5cGUvQ0ljb247TGtvdGxpbi9qdm0vZnVuY3Rpb25zL0Z1bmN0aW9uMTtJTGtvdGxpbi9qdm0vaW50ZXJuYWwvRGVmYXVsdENvbnN0cnVjdG9yTWFya2VyOylW:false", "var:58:3", "var:25:3", "type:187:Y29tL2xpdmUyZC91aS9kb2NrL3RhYi9k", "op:89", "var:25:0", "field:180:Y29tL2xpdmUyZC91aS9kb2NrL3RhYi9j:YQ==:TGNvbS9saXZlMmQvdWkvZG9jay90YWIvYTs=", "var:25:0", "field:180:Y29tL2xpdmUyZC91aS9kb2NrL3RhYi9j:Yg==:TGNvbS9saXZlMmQvdWkvZG9jay9DUE1QYWxldHRlOw==", "call:183:Y29tL2xpdmUyZC91aS9kb2NrL3RhYi9k:PGluaXQ+:KExjb20vbGl2ZTJkL3VpL2RvY2svdGFiL2E7TGNvbS9saXZlMmQvdWkvZG9jay9DUE1QYWxldHRlOylW:false", "type:192:a290bGluL2p2bS9mdW5jdGlvbnMvRnVuY3Rpb24x", "call:182:Y29tL2xpdmUyZC91aS9tZW51L0NNZW51SXRlbQ==:YWRkT25BY3Rpb24=:KExrb3RsaW4vanZtL2Z1bmN0aW9ucy9GdW5jdGlvbjE7KVY=:false", "var:25:2", "var:25:3", "call:182:Y29tL2xpdmUyZC91aS9tZW51L2s=:Yw==:KExjb20vbGl2ZTJkL3VpL21lbnUvQ01lbnVJdGVtOylW:false", "var:25:2", "var:25:1", "call:182:Y29tL2xpdmUyZC91aS9ldmVudC9t:YQ==:KClMY29tL2xpdmUyZC91aS9hOw==:false", "var:25:1", "call:182:Y29tL2xpdmUyZC91aS9ldmVudC9t:Uw==:KClJ:false", "var:25:1", "call:182:Y29tL2xpdmUyZC91aS9ldmVudC9t:VA==:KClJ:false", "call:182:Y29tL2xpdmUyZC91aS9tZW51L2s=:YQ==:KExjb20vbGl2ZTJkL3VpL2E7SUkpVg==:false", "op:177" ],
+      "referencedCallees": [ {
+        "owner": "com/live2d/ui/menu/k",
+        "method": "<init>",
+        "descriptor": "()V"
+      }, {
+        "owner": "com/live2d/ui/menu/CMenuItem",
+        "method": "<init>",
+        "descriptor": "(Ljava/lang/String;Lcom/live2d/type/CIcon;Lkotlin/jvm/functions/Function1;ILkotlin/jvm/internal/DefaultConstructorMarker;)V"
+      }, {
+        "owner": "com/live2d/ui/dock/tab/d",
+        "method": "<init>",
+        "descriptor": "(Lcom/live2d/ui/dock/tab/a;Lcom/live2d/ui/dock/CPMPalette;)V"
+      }, {
+        "owner": "com/live2d/ui/menu/CMenuItem",
+        "method": "addOnAction",
+        "descriptor": "(Lkotlin/jvm/functions/Function1;)V"
+      }, {
+        "owner": "com/live2d/ui/menu/k",
+        "method": "c",
+        "descriptor": "(Lcom/live2d/ui/menu/CMenuItem;)V"
+      }, {
+        "owner": "com/live2d/ui/event/m",
+        "method": "a",
+        "descriptor": "()Lcom/live2d/ui/a;"
+      }, {
+        "owner": "com/live2d/ui/event/m",
+        "method": "S",
+        "descriptor": "()I"
+      }, {
+        "owner": "com/live2d/ui/event/m",
+        "method": "T",
+        "descriptor": "()I"
+      }, {
+        "owner": "com/live2d/ui/menu/k",
+        "method": "a",
+        "descriptor": "(Lcom/live2d/ui/a;II)V"
+      } ],
+      "overrides": {
+        "5.0.00..5.0.06": {
+          "expectedShape": [ "access:17", "var:25:1", "ldc:c3RyaW5nOg==", "call:184:a290bGluL2p2bS9pbnRlcm5hbC9JbnRyaW5zaWNz:Y2hlY2tOb3ROdWxsUGFyYW1ldGVy:KExqYXZhL2xhbmcvT2JqZWN0O0xqYXZhL2xhbmcvU3RyaW5nOylW:false", "field:178:amF2YS9sYW5nL1N5c3RlbQ==:b3V0:TGphdmEvaW8vUHJpbnRTdHJlYW07", "ldc:c3RyaW5nOmNHOXdkWEFKQ1FrSkNVQkFVRTFVWVdKaVpXUlFZVzVsQ2c9PQ==", "op:3", "type:189:amF2YS9sYW5nL09iamVjdA==", "call:182:amF2YS9pby9QcmludFN0cmVhbQ==:cHJpbnRm:KExqYXZhL2xhbmcvU3RyaW5nO1tMamF2YS9sYW5nL09iamVjdDspTGphdmEvaW8vUHJpbnRTdHJlYW07:false", "op:87", "type:187:Y29tL2xpdmUyZC91aS9tZW51L2s=", "op:89", "call:183:Y29tL2xpdmUyZC91aS9tZW51L2s=:PGluaXQ+:KClW:false", "var:58:2", "type:187:Y29tL2xpdmUyZC91aS9tZW51L0NNZW51SXRlbQ==", "op:89", "field:178:Yi9j:YQ==:TGIvYzs=", "ldc:c3RyaW5nOlJFVlRTUzB3TURBMQ==", "op:3", "type:189:amF2YS9sYW5nL1N0cmluZw==", "call:182:Yi9j:YQ==:KExqYXZhL2xhbmcvU3RyaW5nO1tMamF2YS9sYW5nL1N0cmluZzspTGphdmEvbGFuZy9TdHJpbmc7:false", "op:1", "op:1", "int:16:6", "op:1", "call:183:Y29tL2xpdmUyZC91aS9tZW51L0NNZW51SXRlbQ==:PGluaXQ+:KExqYXZhL2xhbmcvU3RyaW5nO0xjb20vbGl2ZTJkL3R5cGUvQ0ljb247TGtvdGxpbi9qdm0vZnVuY3Rpb25zL0Z1bmN0aW9uMTtJTGtvdGxpbi9qdm0vaW50ZXJuYWwvRGVmYXVsdENvbnN0cnVjdG9yTWFya2VyOylW:false", "var:58:3", "var:25:3", "type:187:Y29tL2xpdmUyZC91aS9kb2NrL3RhYi9k", "op:89", "var:25:0", "field:180:Y29tL2xpdmUyZC91aS9kb2NrL3RhYi9j:YQ==:TGNvbS9saXZlMmQvdWkvZG9jay90YWIvYTs=", "var:25:0", "field:180:Y29tL2xpdmUyZC91aS9kb2NrL3RhYi9j:Yg==:TGNvbS9saXZlMmQvdWkvZG9jay9DUE1QYWxldHRlOw==", "call:183:Y29tL2xpdmUyZC91aS9kb2NrL3RhYi9k:PGluaXQ+:KExjb20vbGl2ZTJkL3VpL2RvY2svdGFiL2E7TGNvbS9saXZlMmQvdWkvZG9jay9DUE1QYWxldHRlOylW:false", "type:192:a290bGluL2p2bS9mdW5jdGlvbnMvRnVuY3Rpb24x", "call:182:Y29tL2xpdmUyZC91aS9tZW51L0NNZW51SXRlbQ==:YWRkT25BY3Rpb24=:KExrb3RsaW4vanZtL2Z1bmN0aW9ucy9GdW5jdGlvbjE7KVY=:false", "var:25:2", "var:25:3", "call:182:Y29tL2xpdmUyZC91aS9tZW51L2s=:Yg==:KExjb20vbGl2ZTJkL3VpL21lbnUvQ01lbnVJdGVtOylW:false", "var:25:2", "var:25:1", "call:182:Y29tL2xpdmUyZC91aS9ldmVudC9t:YQ==:KClMY29tL2xpdmUyZC91aS9hOw==:false", "var:25:1", "call:182:Y29tL2xpdmUyZC91aS9ldmVudC9t:Uw==:KClJ:false", "var:25:1", "call:182:Y29tL2xpdmUyZC91aS9ldmVudC9t:VA==:KClJ:false", "call:182:Y29tL2xpdmUyZC91aS9tZW51L2s=:YQ==:KExjb20vbGl2ZTJkL3VpL2E7SUkpVg==:false", "op:177" ],
+          "referencedCallees": [ {
+            "owner": "com/live2d/ui/menu/k",
+            "method": "<init>",
+            "descriptor": "()V"
+          }, {
+            "owner": "com/live2d/ui/menu/CMenuItem",
+            "method": "<init>",
+            "descriptor": "(Ljava/lang/String;Lcom/live2d/type/CIcon;Lkotlin/jvm/functions/Function1;ILkotlin/jvm/internal/DefaultConstructorMarker;)V"
+          }, {
+            "owner": "com/live2d/ui/dock/tab/d",
+            "method": "<init>",
+            "descriptor": "(Lcom/live2d/ui/dock/tab/a;Lcom/live2d/ui/dock/CPMPalette;)V"
+          }, {
+            "owner": "com/live2d/ui/menu/CMenuItem",
+            "method": "addOnAction",
+            "descriptor": "(Lkotlin/jvm/functions/Function1;)V"
+          }, {
+            "owner": "com/live2d/ui/menu/k",
+            "method": "b",
+            "descriptor": "(Lcom/live2d/ui/menu/CMenuItem;)V"
+          }, {
+            "owner": "com/live2d/ui/event/m",
+            "method": "a",
+            "descriptor": "()Lcom/live2d/ui/a;"
+          }, {
+            "owner": "com/live2d/ui/event/m",
+            "method": "S",
+            "descriptor": "()I"
+          }, {
+            "owner": "com/live2d/ui/event/m",
+            "method": "T",
+            "descriptor": "()I"
+          }, {
+            "owner": "com/live2d/ui/menu/k",
+            "method": "a",
+            "descriptor": "(Lcom/live2d/ui/a;II)V"
+          } ]
+        }
       }
     },
     "menuAppend": {
@@ -26,7 +115,22 @@
         "5.0.00..5.0.06": {
           "method": "b"
         }
-      }
+      },
+      "expectedShape": [ "access:17", "var:25:1", "ldc:c3RyaW5nOg==", "call:184:a290bGluL2p2bS9pbnRlcm5hbC9JbnRyaW5zaWNz:Y2hlY2tOb3ROdWxsUGFyYW1ldGVy:KExqYXZhL2xhbmcvT2JqZWN0O0xqYXZhL2xhbmcvU3RyaW5nOylW:false", "var:25:1", "type:193:Y29tL2xpdmUyZC91aS9tZW51L0NTZXBhcmF0b3JNZW51SXRlbQ==", "jump:153:10", "var:25:0", "field:180:Y29tL2xpdmUyZC91aS9tZW51L2s=:YQ==:TGNvbS9saXZlMmQvdWkvc3dpbmdJbXBsL3Y7", "call:182:Y29tL2xpdmUyZC91aS9zd2luZ0ltcGwvdg==:YWRkU2VwYXJhdG9y:KClW:false", "jump:167:28", "var:25:1", "type:193:Y29tL2xpdmUyZC91aS9tZW51L0NNZW51", "jump:153:22", "var:25:0", "field:180:Y29tL2xpdmUyZC91aS9tZW51L2s=:YQ==:TGNvbS9saXZlMmQvdWkvc3dpbmdJbXBsL3Y7", "var:25:1", "type:192:Y29tL2xpdmUyZC91aS9tZW51L0NNZW51", "call:182:Y29tL2xpdmUyZC91aS9tZW51L0NNZW51:Z2V0Sk1lbnU=:KClMY29tL2xpdmUyZC91aS9zd2luZ0ltcGwvczs=:false", "type:192:amF2YXgvc3dpbmcvSk1lbnVJdGVt", "call:182:Y29tL2xpdmUyZC91aS9zd2luZ0ltcGwvdg==:YWRk:KExqYXZheC9zd2luZy9KTWVudUl0ZW07KUxqYXZheC9zd2luZy9KTWVudUl0ZW07:false", "op:87", "jump:167:28", "var:25:0", "field:180:Y29tL2xpdmUyZC91aS9tZW51L2s=:YQ==:TGNvbS9saXZlMmQvdWkvc3dpbmdJbXBsL3Y7", "var:25:1", "call:182:Y29tL2xpdmUyZC91aS9tZW51L0NNZW51SXRlbQ==:Z2V0Sk1lbnVJdGVt:KClMamF2YXgvc3dpbmcvSk1lbnVJdGVtOw==:false", "call:182:Y29tL2xpdmUyZC91aS9zd2luZ0ltcGwvdg==:YWRk:KExqYXZheC9zd2luZy9KTWVudUl0ZW07KUxqYXZheC9zd2luZy9KTWVudUl0ZW07:false", "op:87", "op:177" ],
+      "referencedFields": [ {
+        "owner": "com/live2d/ui/menu/k",
+        "name": "a",
+        "descriptor": "Lcom/live2d/ui/swingImpl/v;"
+      } ],
+      "referencedCallees": [ {
+        "owner": "com/live2d/ui/menu/CMenu",
+        "method": "getJMenu",
+        "descriptor": "()Lcom/live2d/ui/swingImpl/s;"
+      }, {
+        "owner": "com/live2d/ui/menu/CMenuItem",
+        "method": "getJMenuItem",
+        "descriptor": "()Ljavax/swing/JMenuItem;"
+      } ]
     }
   },
   "metadata": {

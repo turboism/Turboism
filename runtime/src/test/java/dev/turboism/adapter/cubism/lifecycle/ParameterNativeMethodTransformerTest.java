@@ -13,26 +13,23 @@ import org.objectweb.asm.Opcodes;
 
 class ParameterNativeMethodTransformerTest {
 
+    private static final String SOURCE_OWNER = "com/live2d/cubism/doc/model/param/CParameterSource";
+    private static final String ID_OWNER = "com/live2d/core/id/Id";
+    private static final String PARAM_ID_OWNER = "com/live2d/cubism/doc/model/id/CParameterId";
+
     @Test
     void instrumentsOnlyTheExactVerifiedPaletteMethodAndPreservesNormalAndFailureExit() throws Exception {
         final byte[] original = fixtureClass();
-        final ParameterNativeMethodTransformer transformer = new ParameterNativeMethodTransformer(
-                "fixture/PaletteOperation",
-                "set",
-                "(Lfixture/ParameterSource;F)V",
-                null,
-                "fixture/ParameterSource",
-                "getIdString",
-                "()Ljava/lang/String;",
-                "java/lang/String",
-                "toString",
-                "()Ljava/lang/String;");
+        final ParameterNativeMethodTransformer transformer =
+                new ParameterNativeMethodTransformer("fixture/PaletteOperation", "set", "(L" + SOURCE_OWNER + ";F)V");
 
         final byte[] transformed = transformer.transform(null, null, "fixture/PaletteOperation", null, null, original);
 
         assertNotNull(transformed);
         final FixtureLoader loader = new FixtureLoader();
-        final Class<?> sourceType = loader.define("fixture.ParameterSource", sourceClass());
+        loader.define(ID_OWNER.replace('/', '.'), idClass());
+        loader.define(PARAM_ID_OWNER.replace('/', '.'), paramIdClass());
+        final Class<?> sourceType = loader.define(SOURCE_OWNER.replace('/', '.'), sourceClass());
         final Class<?> operationType = loader.define("fixture.PaletteOperation", transformed);
         final Object source = sourceType.getConstructor(String.class).newInstance("ParamA");
         final Object operation = operationType.getConstructor().newInstance();
@@ -66,22 +63,15 @@ class ParameterNativeMethodTransformerTest {
     @Test
     void vetoedBeforeEventShortCircuitsTransformedNativeMethodWithoutMutatingHost() throws Exception {
         final byte[] original = fixtureClass();
-        final ParameterNativeMethodTransformer transformer = new ParameterNativeMethodTransformer(
-                "fixture/PaletteOperation",
-                "set",
-                "(Lfixture/ParameterSource;F)V",
-                null,
-                "fixture/ParameterSource",
-                "getIdString",
-                "()Ljava/lang/String;",
-                "java/lang/String",
-                "toString",
-                "()Ljava/lang/String;");
+        final ParameterNativeMethodTransformer transformer =
+                new ParameterNativeMethodTransformer("fixture/PaletteOperation", "set", "(L" + SOURCE_OWNER + ";F)V");
 
         final byte[] transformed = transformer.transform(null, null, "fixture/PaletteOperation", null, null, original);
         assertNotNull(transformed);
         final FixtureLoader loader = new FixtureLoader();
-        final Class<?> sourceType = loader.define("fixture.ParameterSource", sourceClass());
+        loader.define(ID_OWNER.replace('/', '.'), idClass());
+        loader.define(PARAM_ID_OWNER.replace('/', '.'), paramIdClass());
+        final Class<?> sourceType = loader.define(SOURCE_OWNER.replace('/', '.'), sourceClass());
         final Class<?> operationType = loader.define("fixture.PaletteOperation", transformed);
         final Object source = sourceType.getConstructor(String.class).newInstance("ParamA");
         final Object operation = operationType.getConstructor().newInstance();
@@ -131,7 +121,7 @@ class ParameterNativeMethodTransformerTest {
         writer.visitField(Opcodes.ACC_PUBLIC, "fail", "Z", null, null).visitEnd();
         constructor(writer, "fixture/PaletteOperation");
         final MethodVisitor method =
-                writer.visitMethod(Opcodes.ACC_PUBLIC, "set", "(Lfixture/ParameterSource;F)V", null, null);
+                writer.visitMethod(Opcodes.ACC_PUBLIC, "set", "(L" + SOURCE_OWNER + ";F)V", null, null);
         method.visitCode();
         final org.objectweb.asm.Label continueLabel = new org.objectweb.asm.Label();
         method.visitVarInsn(Opcodes.ALOAD, 0);
@@ -154,9 +144,9 @@ class ParameterNativeMethodTransformerTest {
         return writer.toByteArray();
     }
 
-    private static byte[] sourceClass() {
+    private static byte[] idClass() {
         final ClassWriter writer = new ClassWriter(ClassWriter.COMPUTE_FRAMES | ClassWriter.COMPUTE_MAXS);
-        writer.visit(Opcodes.V17, Opcodes.ACC_PUBLIC, "fixture/ParameterSource", null, "java/lang/Object", null);
+        writer.visit(Opcodes.V17, Opcodes.ACC_PUBLIC, ID_OWNER, null, "java/lang/Object", null);
         writer.visitField(Opcodes.ACC_PRIVATE | Opcodes.ACC_FINAL, "id", "Ljava/lang/String;", null, null)
                 .visitEnd();
         final MethodVisitor constructor =
@@ -166,7 +156,7 @@ class ParameterNativeMethodTransformerTest {
         constructor.visitMethodInsn(Opcodes.INVOKESPECIAL, "java/lang/Object", "<init>", "()V", false);
         constructor.visitVarInsn(Opcodes.ALOAD, 0);
         constructor.visitVarInsn(Opcodes.ALOAD, 1);
-        constructor.visitFieldInsn(Opcodes.PUTFIELD, "fixture/ParameterSource", "id", "Ljava/lang/String;");
+        constructor.visitFieldInsn(Opcodes.PUTFIELD, ID_OWNER, "id", "Ljava/lang/String;");
         constructor.visitInsn(Opcodes.RETURN);
         constructor.visitMaxs(0, 0);
         constructor.visitEnd();
@@ -174,7 +164,54 @@ class ParameterNativeMethodTransformerTest {
                 writer.visitMethod(Opcodes.ACC_PUBLIC, "getIdString", "()Ljava/lang/String;", null, null);
         getter.visitCode();
         getter.visitVarInsn(Opcodes.ALOAD, 0);
-        getter.visitFieldInsn(Opcodes.GETFIELD, "fixture/ParameterSource", "id", "Ljava/lang/String;");
+        getter.visitFieldInsn(Opcodes.GETFIELD, ID_OWNER, "id", "Ljava/lang/String;");
+        getter.visitInsn(Opcodes.ARETURN);
+        getter.visitMaxs(0, 0);
+        getter.visitEnd();
+        writer.visitEnd();
+        return writer.toByteArray();
+    }
+
+    private static byte[] paramIdClass() {
+        final ClassWriter writer = new ClassWriter(ClassWriter.COMPUTE_FRAMES | ClassWriter.COMPUTE_MAXS);
+        writer.visit(Opcodes.V17, Opcodes.ACC_PUBLIC, PARAM_ID_OWNER, null, ID_OWNER, null);
+        final MethodVisitor constructor =
+                writer.visitMethod(Opcodes.ACC_PUBLIC, "<init>", "(Ljava/lang/String;)V", null, null);
+        constructor.visitCode();
+        constructor.visitVarInsn(Opcodes.ALOAD, 0);
+        constructor.visitVarInsn(Opcodes.ALOAD, 1);
+        constructor.visitMethodInsn(Opcodes.INVOKESPECIAL, ID_OWNER, "<init>", "(Ljava/lang/String;)V", false);
+        constructor.visitInsn(Opcodes.RETURN);
+        constructor.visitMaxs(0, 0);
+        constructor.visitEnd();
+        writer.visitEnd();
+        return writer.toByteArray();
+    }
+
+    private static byte[] sourceClass() {
+        final ClassWriter writer = new ClassWriter(ClassWriter.COMPUTE_FRAMES | ClassWriter.COMPUTE_MAXS);
+        writer.visit(Opcodes.V17, Opcodes.ACC_PUBLIC, SOURCE_OWNER, null, "java/lang/Object", null);
+        writer.visitField(Opcodes.ACC_PRIVATE | Opcodes.ACC_FINAL, "id", "L" + PARAM_ID_OWNER + ";", null, null)
+                .visitEnd();
+        final MethodVisitor constructor =
+                writer.visitMethod(Opcodes.ACC_PUBLIC, "<init>", "(Ljava/lang/String;)V", null, null);
+        constructor.visitCode();
+        constructor.visitVarInsn(Opcodes.ALOAD, 0);
+        constructor.visitMethodInsn(Opcodes.INVOKESPECIAL, "java/lang/Object", "<init>", "()V", false);
+        constructor.visitVarInsn(Opcodes.ALOAD, 0);
+        constructor.visitTypeInsn(Opcodes.NEW, PARAM_ID_OWNER);
+        constructor.visitInsn(Opcodes.DUP);
+        constructor.visitVarInsn(Opcodes.ALOAD, 1);
+        constructor.visitMethodInsn(Opcodes.INVOKESPECIAL, PARAM_ID_OWNER, "<init>", "(Ljava/lang/String;)V", false);
+        constructor.visitFieldInsn(Opcodes.PUTFIELD, SOURCE_OWNER, "id", "L" + PARAM_ID_OWNER + ";");
+        constructor.visitInsn(Opcodes.RETURN);
+        constructor.visitMaxs(0, 0);
+        constructor.visitEnd();
+        final MethodVisitor getter =
+                writer.visitMethod(Opcodes.ACC_PUBLIC, "getId", "()L" + PARAM_ID_OWNER + ";", null, null);
+        getter.visitCode();
+        getter.visitVarInsn(Opcodes.ALOAD, 0);
+        getter.visitFieldInsn(Opcodes.GETFIELD, SOURCE_OWNER, "id", "L" + PARAM_ID_OWNER + ";");
         getter.visitInsn(Opcodes.ARETURN);
         getter.visitMaxs(0, 0);
         getter.visitEnd();

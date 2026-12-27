@@ -9,10 +9,25 @@
       "owner": "com/live2d/ui/dock/tab/d",
       "method": "a",
       "descriptor": "(Lcom/live2d/ui/event/a;)V",
+      "referencedFields": [ {
+        "owner": "com/live2d/ui/dock/tab/d",
+        "name": "b",
+        "descriptor": "Lcom/live2d/ui/dock/CPMPalette;"
+      }, {
+        "owner": "com/live2d/ui/dock/tab/d",
+        "name": "a",
+        "descriptor": "Lcom/live2d/ui/dock/tab/a;"
+      } ],
       "scratchSlots": {
         "budget": 0,
         "safetyMargin": 0
-      }
+      },
+      "expectedShape": [ "access:17", "var:25:1", "ldc:c3RyaW5nOg==", "call:184:a290bGluL2p2bS9pbnRlcm5hbC9JbnRyaW5zaWNz:Y2hlY2tOb3ROdWxsUGFyYW1ldGVy:KExqYXZhL2xhbmcvT2JqZWN0O0xqYXZhL2xhbmcvU3RyaW5nOylW:false", "var:25:0", "field:180:Y29tL2xpdmUyZC91aS9kb2NrL3RhYi9k:YQ==:TGNvbS9saXZlMmQvdWkvZG9jay90YWIvYTs=", "var:25:0", "field:180:Y29tL2xpdmUyZC91aS9kb2NrL3RhYi9k:Yg==:TGNvbS9saXZlMmQvdWkvZG9jay9DUE1QYWxldHRlOw==", "call:184:Y29tL2xpdmUyZC91aS9kb2NrL3RhYi9h:YQ==:KExjb20vbGl2ZTJkL3VpL2RvY2svdGFiL2E7TGNvbS9saXZlMmQvdWkvZG9jay9DUE1QYWxldHRlOylW:false", "op:177" ],
+      "referencedCallees": [ {
+        "owner": "com/live2d/ui/dock/tab/a",
+        "method": "a",
+        "descriptor": "(Lcom/live2d/ui/dock/tab/a;Lcom/live2d/ui/dock/CPMPalette;)V"
+      } ]
     }
   },
   "metadata": {
