@@ -1,6 +1,7 @@
 package dev.turboism.adapter.cubism.editor;
 
 import dev.turboism.adapter.cubism.editor.host.EditorHostThread;
+import dev.turboism.adapter.cubism.editor.host.EditorModelGuard;
 import dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringWrite;
 import dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringWriter;
 import dev.turboism.adapter.cubism.editor.transaction.EditorRefreshRequirement;
@@ -65,7 +66,7 @@ final class EditorPartOpacityAccess {
     private static final int CUBISM_42_TARGET_VERSION = 4_020_000;
 
     private final VerifiedMemberResolver resolver;
-    private final EditorParameterCombinedAccess.ModelGuard modelGuard;
+    private final EditorModelGuard modelGuard;
     private final EditorPartStructureAccess structureAccess;
     private final EditorMorphTargetAccess morphTargetAccess;
     private final EditorObjectHierarchyEditAccess hierarchyEditAccess;
@@ -74,7 +75,7 @@ final class EditorPartOpacityAccess {
 
     EditorPartOpacityAccess(
             final VerifiedMemberResolver resolver,
-            final EditorParameterCombinedAccess.ModelGuard modelGuard,
+            final EditorModelGuard modelGuard,
             final EditorPartStructureAccess structureAccess,
             final EditorMorphTargetAccess morphTargetAccess,
             final EditorObjectHierarchyEditAccess hierarchyEditAccess,
@@ -84,7 +85,7 @@ final class EditorPartOpacityAccess {
 
     EditorPartOpacityAccess(
             final VerifiedMemberResolver resolver,
-            final EditorParameterCombinedAccess.ModelGuard modelGuard,
+            final EditorModelGuard modelGuard,
             final EditorPartStructureAccess structureAccess,
             final EditorMorphTargetAccess morphTargetAccess,
             final EditorObjectHierarchyEditAccess hierarchyEditAccess,

@@ -6,7 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import dev.turboism.adapter.cubism.editor.EditorParameterCombinedAccess;
+import dev.turboism.adapter.cubism.editor.host.EditorModelGuard;
 import dev.turboism.adapter.cubism.optimization.baking.AnimationBakingBridge;
 import dev.turboism.mapping.verification.StaticSelector;
 import dev.turboism.mapping.verification.TestVerifiedResolvers;
@@ -325,7 +325,7 @@ final class NativePhysicsBakeBridgeTest {
         host.sceneTime.frame = 19;
         final VerifiedMemberResolver resolver = host.resolver(Set.of(EditorPhysicsBakeSelectorContract.CAPABILITY_ID));
         final AtomicInteger guardChecks = new AtomicInteger();
-        final EditorParameterCombinedAccess.ModelGuard staleAfterSnapshotGuard = (id, m) -> {
+        final EditorModelGuard staleAfterSnapshotGuard = (id, m) -> {
             if (guardChecks.incrementAndGet() > 1) {
                 throw new IllegalStateException("model closed during simulation");
             }

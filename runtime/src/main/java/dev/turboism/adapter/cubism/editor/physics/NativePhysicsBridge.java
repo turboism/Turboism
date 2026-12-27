@@ -1,7 +1,7 @@
 package dev.turboism.adapter.cubism.editor.physics;
 
-import dev.turboism.adapter.cubism.editor.EditorParameterCombinedAccess;
 import dev.turboism.adapter.cubism.editor.host.EditorHostThread;
+import dev.turboism.adapter.cubism.editor.host.EditorModelGuard;
 import dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringWrite;
 import dev.turboism.core.reflect.MethodHandleCache;
 import dev.turboism.core.reflect.ReflectAccess;
@@ -182,7 +182,7 @@ public final class NativePhysicsBridge {
      */
     public static void replace(
             final VerifiedMemberResolver resolver,
-            final EditorParameterCombinedAccess.ModelGuard modelGuard,
+            final EditorModelGuard modelGuard,
             final PhysicsAuthoringRuntime authoringRuntime,
             final String identity,
             final Object modelSource,

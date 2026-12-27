@@ -200,7 +200,7 @@
     "satisfiesFrId": "FR1",
     "summary": "VerifiedInstall bootstrap agent, HookManifest/WeavePlan ordering, and byte-restoration proof.",
     "modules": [ ":bootstrap", ":runtime" ],
-    "codePaths": [ "bootstrap/src/main/java/dev/turboism/bootstrap", "runtime/src/main/java/dev/turboism/runtime/ingress" ]
+    "codePaths": [ "bootstrap/src/main/java/dev/turboism/bootstrap", "runtime/src/main/java/dev/turboism/ingress" ]
   }, {
     "id": "DP2",
     "satisfiesFrId": "FR2",
