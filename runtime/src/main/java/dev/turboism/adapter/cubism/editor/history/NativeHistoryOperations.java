@@ -289,7 +289,47 @@ public final class NativeHistoryOperations {
         if ("keyforms".equals(property) && mapped.equals(Optional.of(CubismOperation.BIND_PARAMETER))) {
             return Optional.of(classifyKeyformsOperation(change));
         }
+        if ("combined".equals(property)
+                && "PARAMETER".equals(targetType)
+                && mapped.equals(Optional.of(CubismOperation.UPDATE_PARAMETER_DEFINITION))) {
+            return Optional.of(classifyCombinedOperation(change));
+        }
         return mapped;
+    }
+
+    /**
+     * Refines a {@code PARAMETER.combined} boolean transition decoded by
+     * {@code ParameterSnapshotUndoDecoder} into {@link CubismOperation#COMBINE_PARAMETER} or
+     * {@link CubismOperation#UNCOMBINE_PARAMETER}, falling back conservatively to
+     * {@link CubismOperation#UPDATE_PARAMETER_DEFINITION} when either value is missing or invalid.
+     */
+    private static CubismOperation classifyCombinedOperation(final HistoryChange change) {
+        final Boolean before = parseStrictBoolean(change.before());
+        final Boolean after = parseStrictBoolean(change.after());
+        if (before == null || after == null) {
+            return CubismOperation.UPDATE_PARAMETER_DEFINITION;
+        }
+        if (!before && after) {
+            return CubismOperation.COMBINE_PARAMETER;
+        }
+        if (before && !after) {
+            return CubismOperation.UNCOMBINE_PARAMETER;
+        }
+        return CubismOperation.UPDATE_PARAMETER_DEFINITION;
+    }
+
+    private static Boolean parseStrictBoolean(final Optional<String> raw) {
+        if (raw.isEmpty()) {
+            return null;
+        }
+        final String value = raw.orElseThrow();
+        if ("true".equals(value)) {
+            return Boolean.TRUE;
+        }
+        if ("false".equals(value)) {
+            return Boolean.FALSE;
+        }
+        return null;
     }
 
     /**

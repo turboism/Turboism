@@ -18,7 +18,10 @@ public sealed interface CubismOperationLifecycleEvent extends TurboismEvent
      */
     CubismOperationEvent operation();
 
-    /** Observation published when the operation starts; delivered asynchronously through the
+    /**
+     * Synchronous observation published on the calling thread when the operation starts
+     * ({@link TurboismEvent.DeliveryMode#SYNCHRONOUS_OBSERVATION}); non-cancellable and must not
+     * block the host thread.
      *
      * @param operation the operation
      */

@@ -1006,6 +1006,113 @@ class NativeHistoryOperationsTest {
         assertEquals(Optional.of("obj-1"), resolution.subjectId());
     }
 
+    @Test
+    void parameterCombinedTransitionsAndExtendedParameterPropertiesResolveExpectedOperations() {
+        assertCombined("ParamAngleX", Optional.of("false"), Optional.of("true"), CubismOperation.COMBINE_PARAMETER);
+        assertCombined("ParamAngleX", Optional.of("true"), Optional.of("false"), CubismOperation.UNCOMBINE_PARAMETER);
+
+        // Missing, malformed, or unchanged snapshots fall back to UPDATE_PARAMETER_DEFINITION
+        assertCombined(
+                "ParamAngleX", Optional.empty(), Optional.of("true"), CubismOperation.UPDATE_PARAMETER_DEFINITION);
+        assertCombined(
+                "ParamAngleX", Optional.of("false"), Optional.empty(), CubismOperation.UPDATE_PARAMETER_DEFINITION);
+        assertCombined("ParamAngleX", Optional.empty(), Optional.empty(), CubismOperation.UPDATE_PARAMETER_DEFINITION);
+        assertCombined(
+                "ParamAngleX", Optional.of("false"), Optional.of("false"), CubismOperation.UPDATE_PARAMETER_DEFINITION);
+        assertCombined(
+                "ParamAngleX", Optional.of("true"), Optional.of("true"), CubismOperation.UPDATE_PARAMETER_DEFINITION);
+        assertCombined(
+                "ParamAngleX",
+                Optional.of("before"),
+                Optional.of("after"),
+                CubismOperation.UPDATE_PARAMETER_DEFINITION);
+        assertCombined(
+                "ParamAngleX", Optional.of("yes"), Optional.of("no"), CubismOperation.UPDATE_PARAMETER_DEFINITION);
+
+        // Group merging for uniform COMBINE_PARAMETER / UNCOMBINE_PARAMETER leaves
+        final HistoryEntryDetail combineSameTarget =
+                group(combinedLeaf("ParamAngleX", "false", "true"), combinedLeaf("ParamAngleX", "false", "true"));
+        assertEquals(
+                new NativeHistoryOperations.Resolution(CubismOperation.COMBINE_PARAMETER, Optional.of("ParamAngleX")),
+                NativeHistoryOperations.resolve(combineSameTarget));
+
+        final HistoryEntryDetail combineMultiTarget =
+                group(combinedLeaf("ParamAngleX", "false", "true"), combinedLeaf("ParamAngleY", "false", "true"));
+        assertEquals(
+                new NativeHistoryOperations.Resolution(CubismOperation.COMBINE_PARAMETER, Optional.empty()),
+                NativeHistoryOperations.resolve(combineMultiTarget));
+
+        final HistoryEntryDetail uncombineMultiTarget =
+                group(combinedLeaf("ParamAngleX", "true", "false"), combinedLeaf("ParamAngleY", "true", "false"));
+        assertEquals(
+                new NativeHistoryOperations.Resolution(CubismOperation.UNCOMBINE_PARAMETER, Optional.empty()),
+                NativeHistoryOperations.resolve(uncombineMultiTarget));
+
+        final HistoryEntryDetail mixedCombineAndUncombine =
+                group(combinedLeaf("ParamAngleX", "false", "true"), combinedLeaf("ParamAngleY", "true", "false"));
+        assertEquals(
+                CubismOperation.EXECUTE_EDITOR_COMMAND,
+                NativeHistoryOperations.resolve(mixedCombineAndUncombine).operation());
+
+        // Extended PARAMETER and PARAMETER_GROUP properties
+        assertTyped("PARAMETER", "ParamAngleX", "id", CubismOperation.UPDATE_PARAMETER_DEFINITION);
+        assertTyped("PARAMETER", "ParamAngleX", "description", CubismOperation.UPDATE_PARAMETER_DEFINITION);
+        assertTyped("PARAMETER", "ParamAngleX", "decimalPlaces", CubismOperation.UPDATE_PARAMETER_DEFINITION);
+        assertTyped("PARAMETER", "ParamAngleX", "snapEpsilon", CubismOperation.UPDATE_PARAMETER_DEFINITION);
+        assertTyped("PARAMETER", "ParamAngleX", "parentGroupGuid", CubismOperation.MANAGE_PARAMETER_GROUPS);
+
+        assertTyped("PARAMETER_GROUP", "ParamGroup1", "id", CubismOperation.MANAGE_PARAMETER_GROUPS);
+        assertTyped("PARAMETER_GROUP", "ParamGroup1", "description", CubismOperation.MANAGE_PARAMETER_GROUPS);
+        assertTyped("PARAMETER_GROUP", "ParamGroup1", "parentGroupGuid", CubismOperation.MANAGE_PARAMETER_GROUPS);
+        assertTyped("PARAMETER_GROUP", "ParamGroup1", "childGuids", CubismOperation.MANAGE_PARAMETER_GROUPS);
+        assertTyped("PARAMETER_GROUP", "ParamGroup1", "folderIsOpened", CubismOperation.MANAGE_PARAMETER_GROUPS);
+    }
+
+    private static void assertCombined(
+            final String paramId,
+            final Optional<String> before,
+            final Optional<String> after,
+            final CubismOperation expected) {
+        final boolean full = before.isPresent() && after.isPresent();
+        final HistoryEntryDetail detail = new HistoryEntryDetail(
+                "Toggle combined",
+                full ? HistoryAction.DetailLevel.FULL : HistoryAction.DetailLevel.PARTIAL,
+                HistoryOrigin.hostUnattributed(),
+                List.of(new HistoryTarget("PARAMETER", Optional.of(paramId), Optional.of(paramId))),
+                List.of(new HistoryChange(
+                        HistoryChange.Operation.SET,
+                        Optional.of(0),
+                        Optional.of("combined"),
+                        before,
+                        after,
+                        new HistoryEditContext(HistoryEditContext.Kind.OBJECT, Optional.empty(), List.of()))),
+                Optional.empty(),
+                full ? Optional.empty() : Optional.of("history.detail.post-state-unavailable"));
+        final NativeHistoryOperations.Resolution resolution = NativeHistoryOperations.resolve(detail);
+        assertEquals(
+                expected,
+                resolution.operation(),
+                "PARAMETER.combined(" + before.orElse("<empty>") + "->" + after.orElse("<empty>") + ")");
+        assertEquals(Optional.of(paramId), resolution.subjectId());
+    }
+
+    private static HistoryEntryDetail combinedLeaf(final String paramId, final String before, final String after) {
+        return new HistoryEntryDetail(
+                "Toggle combined",
+                HistoryAction.DetailLevel.FULL,
+                HistoryOrigin.hostUnattributed(),
+                List.of(new HistoryTarget("PARAMETER", Optional.of(paramId), Optional.of(paramId))),
+                List.of(new HistoryChange(
+                        HistoryChange.Operation.SET,
+                        Optional.of(0),
+                        Optional.of("combined"),
+                        Optional.of(before),
+                        Optional.of(after),
+                        new HistoryEditContext(HistoryEditContext.Kind.OBJECT, Optional.empty(), List.of()))),
+                Optional.empty(),
+                Optional.empty());
+    }
+
     private static HistoryEntryDetail addRemoveLeaf(
             final String targetType, final String targetId, final HistoryChange.Operation op) {
         return new HistoryEntryDetail(
