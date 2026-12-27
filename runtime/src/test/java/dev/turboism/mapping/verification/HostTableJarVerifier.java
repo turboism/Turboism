@@ -40,6 +40,10 @@ final class HostTableJarVerifier {
     private static final ObjectMapper MAPPER = new ObjectMapper();
     private static final Pattern DESCRIPTOR_CLASS_PATTERN =
             Pattern.compile("L((?:com/live2d|jp/live2d|jp/noids|dev/turboism)/[^;]+);");
+    private static final Pattern FIELD_NAME_KEY_PATTERN =
+            Pattern.compile("(?:^|[._])field(?:$|[A-Z0-9_])|Field(?:$|[A-Z0-9_])");
+    private static final Pattern METHOD_NAME_KEY_PATTERN =
+            Pattern.compile("(?:^|[._])method(?:$|[A-Z0-9_])|Method(?:$|[A-Z0-9_])");
     private static final String CLASS_SUFFIX = ".class";
     private static final String SYNTHETIC_SUFFIX = ".synthetic";
     private static final String OWNER_SUFFIX = ".owner";
@@ -144,20 +148,24 @@ final class HostTableJarVerifier {
             this(fields, methods, methodAccess, null, List.of());
         }
 
+        boolean hasFieldNamed(final String name) {
+            return fields.containsKey(name);
+        }
+
         boolean hasField(final String name, final String expectedDescriptor) {
-            final Set<String> descriptors = fields.get(name);
-            if (descriptors == null) {
+            if (expectedDescriptor == null || expectedDescriptor.isBlank()) {
                 return false;
             }
-            return expectedDescriptor == null || descriptors.contains(expectedDescriptor);
+            final Set<String> descriptors = fields.get(name);
+            return descriptors != null && descriptors.contains(expectedDescriptor);
         }
 
         boolean hasMethod(final String name, final String expectedDescriptor) {
-            final Set<String> descriptors = methods.get(name);
-            if (descriptors == null) {
+            if (expectedDescriptor == null || expectedDescriptor.isBlank()) {
                 return false;
             }
-            return expectedDescriptor == null || descriptors.contains(expectedDescriptor);
+            final Set<String> descriptors = methods.get(name);
+            return descriptors != null && descriptors.contains(expectedDescriptor);
         }
 
         int methodOverloadCount(final String name) {
@@ -1327,17 +1335,18 @@ final class HostTableJarVerifier {
                     tableName, key, resolvedValues, missingByKey, missingDescriptorMembers, version);
             return;
         }
-        if (binding.descriptor().startsWith(VALUE_REF_PREFIX)) {
-            final String descriptor = resolveSidecarDescriptor(binding.descriptor(), resolvedValues);
-            if (descriptor == null || descriptor.isBlank()) {
-                recordMissing(
-                        missingByKey,
-                        tableName,
-                        "values." + key,
-                        "<unresolved sidecar descriptor '" + binding.descriptor() + "'>",
-                        version);
-            }
+        final String descriptor = resolveSidecarDescriptor(binding.descriptor(), resolvedValues);
+        if (binding.descriptor().startsWith(VALUE_REF_PREFIX) && (descriptor == null || descriptor.isBlank())) {
+            recordMissing(
+                    missingByKey,
+                    tableName,
+                    "values." + key,
+                    "<unresolved sidecar descriptor '" + binding.descriptor() + "'>",
+                    version);
+            return;
         }
+        validateMemberDescriptorAndKind(
+                tableName, key, binding.memberKind(), descriptor, binding.reason(), missingByKey, version);
     }
 
     private static void verifyTable(
@@ -1784,6 +1793,10 @@ final class HostTableJarVerifier {
                         version);
                 return;
             }
+            if (!validateMemberDescriptorAndKind(
+                    tableName, key, binding.memberKind(), descriptor, binding.reason(), missingByKey, version)) {
+                return;
+            }
         }
         for (final String rawOwner : binding.owners()) {
             final String owner =
@@ -1825,6 +1838,12 @@ final class HostTableJarVerifier {
             final Set<String> missingDescriptorMembers,
             final String version) {
         missingDescriptorMembers.add(tableName + "#" + key);
+        recordMissing(
+                missingByKey,
+                tableName,
+                "values." + key,
+                "<missing required JVM descriptor for member binding>",
+                version);
         final List<String> siblingDescriptorKeys = findSiblingDescriptorKeys(key, resolvedValues);
         if (!siblingDescriptorKeys.isEmpty()) {
             recordMissing(
@@ -1835,6 +1854,127 @@ final class HostTableJarVerifier {
                             + siblingDescriptorKeys
                             + ": declare descriptor via '@value:' or explicit JVM descriptor>",
                     version);
+        }
+    }
+
+    private static boolean validateMemberDescriptorAndKind(
+            final String tableName,
+            final String key,
+            final String memberKind,
+            final String descriptor,
+            final String reason,
+            final Map<MissingKey, List<String>> missingByKey,
+            final String version) {
+        if (!"field".equals(memberKind) && !"method".equals(memberKind)) {
+            recordMissing(
+                    missingByKey,
+                    tableName,
+                    "values." + key,
+                    "<invalid memberKind '" + memberKind + "': must be 'field' or 'method'>",
+                    version);
+            return false;
+        }
+        if (descriptor == null || descriptor.isBlank()) {
+            recordMissing(
+                    missingByKey,
+                    tableName,
+                    "values." + key,
+                    "<missing required JVM descriptor for member binding>",
+                    version);
+            return false;
+        }
+        if ("method".equals(memberKind)) {
+            if (!descriptor.startsWith("(")) {
+                recordMissing(
+                        missingByKey,
+                        tableName,
+                        "values." + key,
+                        "<descriptor/memberKind mismatch: memberKind 'method' requires descriptor starting with '(', got '"
+                                + descriptor
+                                + "'>",
+                        version);
+                return false;
+            }
+            if (!isValidJvmMethodDescriptor(descriptor)) {
+                recordMissing(
+                        missingByKey,
+                        tableName,
+                        "values." + key,
+                        "<invalid JVM method descriptor '" + descriptor + "'>",
+                        version);
+                return false;
+            }
+        } else {
+            if (descriptor.startsWith("(")) {
+                recordMissing(
+                        missingByKey,
+                        tableName,
+                        "values." + key,
+                        "<descriptor/memberKind mismatch: memberKind 'field' must not start with '(', got '"
+                                + descriptor
+                                + "'>",
+                        version);
+                return false;
+            }
+            if (!isValidJvmFieldDescriptor(descriptor)) {
+                recordMissing(
+                        missingByKey,
+                        tableName,
+                        "values." + key,
+                        "<invalid JVM field descriptor '" + descriptor + "'>",
+                        version);
+                return false;
+            }
+        }
+        if (reason == null || reason.isBlank()) {
+            final boolean impliesField = FIELD_NAME_KEY_PATTERN.matcher(key).find();
+            final boolean impliesMethod = METHOD_NAME_KEY_PATTERN.matcher(key).find();
+            if (impliesField && !impliesMethod && "method".equals(memberKind)) {
+                recordMissing(
+                        missingByKey,
+                        tableName,
+                        "values." + key,
+                        "<key-name/memberKind contradiction: key '"
+                                + key
+                                + "' implies field but memberKind is 'method'>",
+                        version);
+                return false;
+            }
+            if (impliesMethod && !impliesField && "field".equals(memberKind)) {
+                recordMissing(
+                        missingByKey,
+                        tableName,
+                        "values." + key,
+                        "<key-name/memberKind contradiction: key '"
+                                + key
+                                + "' implies method but memberKind is 'field'>",
+                        version);
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private static boolean isValidJvmMethodDescriptor(final String descriptor) {
+        try {
+            final Type methodType = Type.getMethodType(descriptor);
+            return descriptor.equals(methodType.getDescriptor());
+        } catch (final IllegalArgumentException | StringIndexOutOfBoundsException ignored) {
+            return false;
+        }
+    }
+
+    private static boolean isValidJvmFieldDescriptor(final String descriptor) {
+        if ("V".equals(descriptor)) {
+            return false;
+        }
+        try {
+            final Type fieldType = Type.getType(descriptor);
+            return fieldType.getSort() != Type.METHOD
+                    && fieldType.getSort() != Type.VOID
+                    && descriptor.equals(fieldType.getDescriptor());
+        } catch (final IllegalArgumentException | StringIndexOutOfBoundsException ignored) {
+            return false;
         }
     }
 
@@ -2567,16 +2707,8 @@ final class HostTableJarVerifier {
                 "field".equals(memberKind) || (memberKind == null && descriptor != null && !descriptor.startsWith("("));
         final boolean isMethod =
                 "method".equals(memberKind) || (memberKind == null && descriptor != null && descriptor.startsWith("("));
-        if (isField) {
-            if (members == null || !members.hasField(memberName, descriptor)) {
-                final String detail = owner + "#" + memberName + (descriptor != null ? ":" + descriptor : "");
-                recordMissing(missingByKey, tableName, "values." + key, detail, version);
-            }
-        } else if (isMethod) {
-            if (members == null || !members.hasMethod(memberName, descriptor)) {
-                final String detail = owner + "." + memberName + (descriptor != null ? descriptor : "()");
-                recordMissing(missingByKey, tableName, "values." + key, detail, version);
-            } else if (descriptor == null) {
+        if (descriptor == null || descriptor.isBlank()) {
+            if (isMethod && members != null) {
                 final int overloadCount = members.methodOverloadCount(memberName);
                 if (overloadCount >= 2) {
                     final String entryId = tableName + "#" + key;
@@ -2593,6 +2725,24 @@ final class HostTableJarVerifier {
                                         version));
                     }
                 }
+            }
+            recordMissing(
+                    missingByKey,
+                    tableName,
+                    "values." + key,
+                    "<missing required JVM descriptor for member binding>",
+                    version);
+            return;
+        }
+        if (isField) {
+            if (members == null || !members.hasField(memberName, descriptor)) {
+                final String detail = owner + "#" + memberName + ":" + descriptor;
+                recordMissing(missingByKey, tableName, "values." + key, detail, version);
+            }
+        } else if (isMethod) {
+            if (members == null || !members.hasMethod(memberName, descriptor)) {
+                final String detail = owner + "." + memberName + descriptor;
+                recordMissing(missingByKey, tableName, "values." + key, detail, version);
             }
         } else if (members == null || !members.hasAnyMember(memberName)) {
             recordMissing(missingByKey, tableName, "values." + key, owner + "#" + memberName, version);
