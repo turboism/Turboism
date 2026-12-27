@@ -314,11 +314,7 @@ public final class EditorParameterCombinedAccess {
         return new IllegalStateException(message);
     }
 
-    /**
-     * Performs parameter source lookup on the active editor adapter.
-     *
-     * @return parameter source lookup result
-     */
+    /** Looks up a native parameter source on the active editor adapter. */
     @FunctionalInterface
     public interface ParameterSourceLookup {
         /**

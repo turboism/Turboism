@@ -233,4 +233,6 @@ final class ParameterControllerAliases {
             "cubism.editor-model.param-ctrl-line-marker.set-start-point-guid";
     static final String ALIAS_PC_LINE_SET_END_POINT_GUID =
             "cubism.editor-model.param-ctrl-line-marker.set-end-point-guid";
+    static final String ALIAS_PC_TRACK_PROVIDER_CLASS = "cubism.editor-model.param-ctrl-track-provider.class";
+    static final String ALIAS_PC_TRACK_PROVIDER_ALL_TRACKS = "cubism.editor-model.param-ctrl-track-provider.all-tracks";
 }

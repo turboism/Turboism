@@ -544,7 +544,13 @@ final class EditorDocumentReadAccess extends EditorDocumentReadSupport {
                 EditorAnimationTimelineReadSelectorContract.REQUIRED_ALIASES);
         final EditorAnimationTimelineAccess timelineAccess = timelineAuthorized
                 ? new EditorAnimationTimelineAccess(
-                        resolver, modelGuard, identity, model, authoringCoordinator, animationResourceLifecycleEvents)
+                        resolver,
+                        modelGuard,
+                        identity,
+                        model,
+                        authoringCoordinator,
+                        physicsAuthoringRuntime,
+                        animationResourceLifecycleEvents)
                 : null;
         final List<AnimationDocument> documents = new ArrayList<>();
         for (Object content :

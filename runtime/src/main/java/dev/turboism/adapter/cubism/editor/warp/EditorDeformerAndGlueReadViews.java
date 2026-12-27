@@ -42,7 +42,7 @@ import java.util.function.Supplier;
  * Exact-version read views for the Editor's Deformer and Glue families: the warp and rotation
  * deformer views, the glue view, and the collections that enumerate and create them.
  *
- * <p>{@link EditorObjectReadAccess} stays the composition point (it owns the write families and
+ * <p>{@code EditorObjectReadAccess} stays the composition point (it owns the write families and
  * the ArtMesh projections) and delegates the deformer/glue families here. Every view re-resolves
  * its live instance through {@link EditorObjectReadCore} per access, so a stale SDK handle fails
  * closed instead of reading another generation.</p>

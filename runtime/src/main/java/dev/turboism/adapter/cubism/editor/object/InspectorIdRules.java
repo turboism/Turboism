@@ -7,7 +7,7 @@ import java.util.regex.Pattern;
  * {@code checkIdStringAndAlert} path (evidence: 5302-src
  * {@code com/live2d/core/id/c.java} + {@code com/live2d/core/id/b.java},
  * identical in 5.2). Rules: length &lt; 64, all characters in
- * {@code [0-9a-zA-Z_@]}, no deprecated characters ({@code [ -/:-?\[-^`{-~]}),
+ * {@code [0-9a-zA-Z_@]}, no deprecated characters (<code>[ -/:-?\[-^`&#123;-~]</code>),
  * and no leading digit.
  */
 public final class InspectorIdRules {

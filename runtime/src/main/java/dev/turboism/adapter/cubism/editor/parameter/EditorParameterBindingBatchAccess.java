@@ -29,11 +29,7 @@ public final class EditorParameterBindingBatchAccess implements ParameterBinding
     private static final String MORPH_OPERATION_ID = "cubism.parameter-binding.mutate-morph";
     private static final String BATCH_OPERATION_ID = "cubism.parameter-binding.mutate-batch";
 
-    /**
-     * Performs current guard on the active editor adapter.
-     *
-     * @return current guard result
-     */
+    /** Verifies that the target editor document is still current. */
     @FunctionalInterface
     public interface CurrentGuard {
         /**
@@ -45,11 +41,7 @@ public final class EditorParameterBindingBatchAccess implements ParameterBinding
         void requireCurrent(String identity, Object model);
     }
 
-    /**
-     * Performs target lookup on the active editor adapter.
-     *
-     * @return target lookup result
-     */
+    /** Looks up a parameter-binding target on the active editor adapter. */
     @FunctionalInterface
     public interface TargetLookup {
         /**
@@ -64,11 +56,7 @@ public final class EditorParameterBindingBatchAccess implements ParameterBinding
         Object find(String identity, Object source, Object model, ParameterBindingTarget target);
     }
 
-    /**
-     * Performs parameter source lookup on the active editor adapter.
-     *
-     * @return parameter source lookup result
-     */
+    /** Looks up a native parameter source on the active editor adapter. */
     @FunctionalInterface
     public interface ParameterSourceLookup {
         /**

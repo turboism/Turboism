@@ -22,40 +22,36 @@ import java.util.function.Supplier;
 public final class EditorKeyformSelectionSupport {
 
     /**
-     * Performs coordinate view on the active editor adapter.
+     * Coordinate view for a keyform parameter axis.
      *
      * @param parameterGuid parameter guid
      * @param value value
-     * @return coordinate view result
      */
     public record CoordinateView(String parameterGuid, float value) {}
 
     /**
-     * Performs axis view on the active editor adapter.
+     * Axis view for a keyform parameter.
      *
      * @param parameterGuid parameter guid
      * @param defaultValue default value
      * @param keys keys
-     * @return axis view result
      */
     public record AxisView(String parameterGuid, float defaultValue, List<Float> keys) {}
 
     /**
-     * Performs cell view on the active editor adapter.
+     * Cell view for a keyform form and coordinates.
      *
      * @param formGuid form guid
      * @param coordinates coordinates
-     * @return cell view result
      */
     public record CellView(String formGuid, List<CoordinateView> coordinates) {}
 
     /**
-     * Performs selection on the active editor adapter.
+     * Resolved keyform selection on the active editor adapter.
      *
      * @param coordinates coordinates
      * @param formGuid form guid
      * @param defaultFormGuid default form guid
-     * @return selection result
      */
     public record Selection(List<CoordinateView> coordinates, String formGuid, Optional<String> defaultFormGuid) {}
 

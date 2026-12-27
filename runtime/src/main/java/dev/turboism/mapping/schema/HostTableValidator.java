@@ -47,7 +47,7 @@ public final class HostTableValidator extends AbstractJsonValidator {
     private static final Set<String> ALLOWED_VALUES_FIELDS = Set.of("default", "overrides");
     private static final Set<String> ALLOWED_CATALOG_FIELDS = Set.of("format", "schemaVersion", "symbols");
     private static final Set<String> ALLOWED_SYMBOL_FIELDS = Set.of("default", "overrides");
-    private static final Set<String> NON_OBFUSCATED_SHORT_PACKAGES = Set.of("ui", "gl", "id");
+    private static final Set<String> NON_OBFUSCATED_SHORT_PACKAGES = Set.of("ui", "gl", "id", "io", "jp");
     private static final Pattern VERSION_PATTERN = Pattern.compile("\\d+\\.\\d+\\.\\d+");
     private static final String RANGE_SEPARATOR = "..";
     private static final char SYMBOL_REF_PREFIX = '@';
@@ -373,6 +373,14 @@ public final class HostTableValidator extends AbstractJsonValidator {
                             itemPath,
                             source));
                 }
+            } else if (isObfuscatedClassName(text)) {
+                errors.add(error(
+                        "HOST_TABLE_RAW_OBFUSCATED_CLASS",
+                        "Raw obfuscated class '"
+                                + text
+                                + "' must be referenced via a canonical @symbolId in host-class-catalog.json",
+                        itemPath,
+                        source));
             }
             values.add(text);
         }
@@ -583,7 +591,13 @@ public final class HostTableValidator extends AbstractJsonValidator {
         return !entry.isEmpty() && entry.charAt(0) == SYMBOL_REF_PREFIX;
     }
 
-    private static boolean isObfuscatedClassName(final String internalName) {
+    /**
+     * Returns whether an internal JVM class name contains an obfuscated short class or package segment.
+     *
+     * @param internalName internal slash-separated JVM class name
+     * @return {@code true} if the class name matches the obfuscated naming heuristic
+     */
+    public static boolean isObfuscatedClassName(final String internalName) {
         final String[] parts = internalName.split("/");
         if (parts.length == 0) {
             return false;

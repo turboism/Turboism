@@ -7,9 +7,9 @@ import com.fasterxml.jackson.databind.node.ObjectNode;
 import dev.turboism.core.FrameworkBuildInfo;
 import dev.turboism.core.io.StrictUtf8;
 import dev.turboism.runtime.json.RuntimeJson;
+import dev.turboism.runtime.json.RuntimeJsonFields;
 import java.nio.charset.CharacterCodingException;
 import java.time.Instant;
-import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.LinkedHashMap;
@@ -329,10 +329,7 @@ public final class UpdateDiscoveryParser {
     }
 
     private static Optional<String> optionalText(final ObjectNode object, final String name) {
-        final JsonNode value = object.get(name);
-        if (value == null || value.isNull()) return Optional.empty();
-        if (!value.isTextual() || value.textValue().isBlank()) return Optional.empty();
-        return Optional.of(value.textValue());
+        return RuntimeJsonFields.optionalNonBlankText(object, name);
     }
 
     private static long longValue(final ObjectNode object, final String name) {
@@ -346,29 +343,19 @@ public final class UpdateDiscoveryParser {
     }
 
     private static OptionalLong optionalPositiveLong(final ObjectNode object, final String name) {
-        final JsonNode value = object.get(name);
-        if (value == null || value.isNull()) return OptionalLong.empty();
-        if (!value.isIntegralNumber() || !value.canConvertToLong()) {
-            throw invalid(name + " must be an integer");
-        }
-        final long converted = value.longValue();
-        if (converted <= 0 || converted > UpdateDiscovery.MAX_BUILD_NUMBER) {
-            throw invalid(name + " is outside the allowed range");
-        }
-        return OptionalLong.of(converted);
+        return RuntimeJsonFields.optionalPositiveLong(
+                object.get(name),
+                UpdateDiscovery.MAX_BUILD_NUMBER,
+                msg -> invalid(name + " " + msg),
+                msg -> invalid(name + " " + msg));
     }
 
     private static Optional<Instant> optionalUtcInstant(final ObjectNode object, final String name) {
-        final JsonNode value = object.get(name);
-        if (value == null || value.isNull()) return Optional.empty();
-        if (!value.isTextual() || !value.textValue().endsWith("Z")) {
-            throw invalid(name + " must be a UTC timestamp");
-        }
-        try {
-            return Optional.of(Instant.parse(value.textValue()));
-        } catch (DateTimeParseException invalid) {
-            throw invalid(name + " must be an ISO-8601 timestamp", invalid);
-        }
+        return RuntimeJsonFields.optionalInstant(
+                object.get(name),
+                true,
+                ignored -> invalid(name + " must be a UTC timestamp"),
+                (ignored, cause) -> invalid(name + " must be an ISO-8601 timestamp", cause));
     }
 
     private static JsonNode required(final ObjectNode object, final String name) {

@@ -1714,7 +1714,8 @@ final class MeshEditRealHostPatchVerificationTest {
 
     private static List<Path> discoverAllTwentyOneJars() throws IOException {
         final Path home = Path.of(System.getProperty("user.home"));
-        final Path artifactsDir = home.resolve(ARTIFACTS_DIR_NAME);
+        final Path artifactsDir = dev.turboism.mapping.verification.ReviewedCubismArtifactRoots.resolveOrDefault(
+                home.resolve(ARTIFACTS_DIR_NAME));
         final List<Path> jars = new ArrayList<>();
         if (Files.isDirectory(artifactsDir)) {
             try (var dirs = Files.list(artifactsDir)) {

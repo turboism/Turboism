@@ -447,7 +447,14 @@ private val runtimeCubismSubPackageAllowedTargets: Map<String, Set<String>> =
                 "textureatlas",
             ),
         "editor/timeline" to
-            setOf("editor/host", "editor/ow", "editor/transaction", "optimization/baking"),
+            setOf(
+                "editor/bridge",
+                "editor/host",
+                "editor/ow",
+                "editor/physics",
+                "editor/transaction",
+                "optimization/baking",
+            ),
         "editor/transaction" to setOf("editor/host"),
         "editor/warp" to
             setOf(

@@ -11,11 +11,13 @@ import dev.turboism.sdk.cubism.model.AnimationEyeBlinkEffect;
 import dev.turboism.sdk.cubism.model.AnimationFormAnimation;
 import dev.turboism.sdk.cubism.model.AnimationFormEditEffect;
 import dev.turboism.sdk.cubism.model.AnimationLipSyncEffect;
+import dev.turboism.sdk.cubism.model.AnimationParamCtrlGroupsEffect;
 import dev.turboism.sdk.cubism.model.AnimationSceneTrackSettings;
 import dev.turboism.sdk.cubism.model.AnimationTextStyle;
 import dev.turboism.sdk.cubism.model.AnimationTrack;
 import dev.turboism.sdk.cubism.model.AnimationTrackAssetBinding;
 import dev.turboism.sdk.cubism.model.AnimationTrackKind;
+import dev.turboism.sdk.cubism.model.ParameterControllers;
 import dev.turboism.sdk.cubism.model.Point2;
 import java.io.File;
 import java.util.ArrayList;
@@ -221,6 +223,16 @@ final class ProjectedTrack implements AnimationTrack {
             return Optional.empty();
         }
         return Optional.of(new ProjectedFormAnimation(core, trackSource, formAnimationSet, sceneSource, fileContent));
+    }
+
+    @Override
+    public Optional<ParameterControllers> parameterControllers() {
+        return ProjectedTrackParameterControllers.parameterControllers(this);
+    }
+
+    @Override
+    public Optional<AnimationParamCtrlGroupsEffect> paramCtrlGroupsEffect() {
+        return ProjectedTrackParameterControllers.paramCtrlGroupsEffect(this);
     }
 
     @Override

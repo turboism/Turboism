@@ -42,13 +42,12 @@ public record EditorExtendedMorphSnapshot(
             "cubism.editor-model.guid.value");
 
     /**
-     * Performs setting on the active editor adapter.
+     * Extended morph interpolation setting on the active editor adapter.
      *
      * @param typeName type name
      * @param insertPointCount insert point count
      * @param scale scale
      * @param illegal illegal
-     * @return setting result
      */
     public record Setting(String typeName, int insertPointCount, float scale, boolean illegal) {
         boolean configEquals(final Setting other) {

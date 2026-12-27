@@ -132,6 +132,7 @@ final class CubismModelGatewayPermissionExhaustiveTest {
             AnimationScene.class.getName() + "#addTrack",
             AnimationScene.class.getName() + "#applyKeyframeBatch",
             AnimationScene.class.getName() + "#applyTemplate",
+            AnimationScene.class.getName() + "#previewBakeParameterControllers",
             AnimationTrack.class.getName() + "#addChildGroup",
             AnimationTrack.class.getName() + "#addChildTrack",
             AnimationTrack.class.getName() + "#setParameterKeyframes",

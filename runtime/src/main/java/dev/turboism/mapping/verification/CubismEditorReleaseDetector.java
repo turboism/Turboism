@@ -29,9 +29,11 @@ import java.util.regex.Pattern;
  * initialized or exposed and no class loader is touched.
  *
  * <p>The observed declaration location is the reviewed table's
- * {@code declarationClassResource} entry for the reviewed 5.2/5.3 artifacts.
+ * {@code declarationClassResource} entry for the reviewed 5.2/5.3 artifacts,
+ * probed newest-first across all reviewed {@code declarationClassResource}
+ * locations before falling back to a bounded metadata scan.
  * Because an obfuscated build may rename that
- * class, a declaration that cannot be read there triggers a bounded metadata
+ * class, a declaration that cannot be read from those direct locations triggers a bounded metadata
  * scan over the reviewed table's {@code topPackagePrefix} top-level classes: every class whose
  * own assignments carry a complete product/version/build declaration is a
  * candidate, all candidates must agree, and none may be truncated.</p>
@@ -59,9 +61,16 @@ public final class CubismEditorReleaseDetector {
     /** Table value id naming the product marker the host declares. */
     private static final String PRODUCT_MARKER_ID = "productMarker";
 
+    /**
+     * Distinct reviewed {@code declarationClassResource} candidates ordered newest-first
+     * (canonical 5.2/5.3 location first, followed by older reviewed locations).
+     */
+    static final List<String> DECLARATION_CLASSES = loadDeclarationClasses();
+
+    private static final Set<String> DECLARATION_CLASS_SET = Set.copyOf(DECLARATION_CLASSES);
+
     /** Declaration class established by the reviewed 5.2/5.3 artifacts. */
-    static final String DECLARATION_CLASS =
-            ReviewedResourceTable.baselineValue(HOST_IDENTITY_TABLE, DECLARATION_CLASS_ID);
+    static final String DECLARATION_CLASS = DECLARATION_CLASSES.get(0);
 
     /** Host anchor: the application entry class that makes an archive a Cubism Editor host. */
     static final String HOST_ANCHOR_CLASS = ReviewedResourceTable.baselineValue(HOST_IDENTITY_TABLE, ENTRY_CLASS_ID);
@@ -124,6 +133,15 @@ public final class CubismEditorReleaseDetector {
     }
 
     private CubismEditorReleaseDetector() {}
+
+    private static List<String> loadDeclarationClasses() {
+        final List<String> versions = new ArrayList<>(ReviewedResourceTable.supportedVersions(HOST_IDENTITY_TABLE));
+        final Set<String> ordered = new LinkedHashSet<>();
+        for (int index = versions.size() - 1; index >= 0; index--) {
+            ordered.add(ReviewedResourceTable.value(HOST_IDENTITY_TABLE, versions.get(index), DECLARATION_CLASS_ID));
+        }
+        return List.copyOf(ordered);
+    }
 
     /**
      * Probes the declared identity of the Editor JAR without pinning a version.
@@ -214,14 +232,16 @@ public final class CubismEditorReleaseDetector {
      * without it for the legacy {@link #detect(Path)} surface.
      */
     private static HostIdentityProbe scanDeclaration(final JarFile jar, final HostArtifactDigest artifact) {
-        final List<JarEntry> declarations = new ArrayList<>();
+        final Map<String, List<JarEntry>> declarationsByName = new LinkedHashMap<>();
         final List<JarEntry> scanEntries = new ArrayList<>();
         final Set<String> seenScanNames = new java.util.HashSet<>();
         final Set<String> duplicateNames = new LinkedHashSet<>();
         jar.stream().forEach(entry -> {
             final String name = entry.getName();
-            if (DECLARATION_CLASS.equals(name)) {
-                declarations.add(entry);
+            if (DECLARATION_CLASS_SET.contains(name)) {
+                declarationsByName
+                        .computeIfAbsent(name, unused -> new ArrayList<>())
+                        .add(entry);
             }
             if (!entry.isDirectory()
                     && name.endsWith(".class")
@@ -240,18 +260,24 @@ public final class CubismEditorReleaseDetector {
                     "duplicate zip entry in declaration scope: "
                             + duplicateNames.iterator().next());
         }
-        if (declarations.size() > 1) {
-            return HostIdentityProbe.rejected(
-                    HostIdentityProbe.Status.DECLARATION_AMBIGUOUS, "duplicate declaration class entry");
+        for (final List<JarEntry> entries : declarationsByName.values()) {
+            if (entries.size() > 1) {
+                return HostIdentityProbe.rejected(
+                        HostIdentityProbe.Status.DECLARATION_AMBIGUOUS, "duplicate declaration class entry");
+            }
         }
 
         boolean malformed = false;
-        if (declarations.size() == 1) {
-            final DeclaredAssignment assignment = readDeclaration(jar, declarations.get(0));
+        for (final String candidateName : DECLARATION_CLASSES) {
+            final List<JarEntry> entries = declarationsByName.get(candidateName);
+            if (entries == null || entries.isEmpty()) {
+                continue;
+            }
+            final DeclaredAssignment assignment = readDeclaration(jar, entries.get(0));
             if (assignment == null) {
                 malformed = true;
             } else {
-                final Evaluation evaluation = evaluate(assignment, stripClassSuffix(DECLARATION_CLASS), artifact);
+                final Evaluation evaluation = evaluate(assignment, stripClassSuffix(candidateName), artifact);
                 if (evaluation.outcome() == Outcome.COMPLETE) {
                     return HostIdentityProbe.declared(evaluation.identity());
                 }

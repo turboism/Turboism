@@ -1145,13 +1145,12 @@ public final class EditorWarpMirrorAccess implements WarpMirrorRuntimeService.Po
     }
 
     /**
-     * Performs native binding on the active editor adapter.
+     * Native binding for a warp mirror operation on the active editor adapter.
      *
      * @param identity identity
      * @param generation generation
      * @param source source
      * @param model model
-     * @return native binding result
      */
     public record NativeBinding(String identity, long generation, Object source, Object model) {
         /**

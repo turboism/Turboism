@@ -10,6 +10,7 @@ import static dev.turboism.plugin.mcp.support.McpSchemas.*;
 import static dev.turboism.plugin.mcp.support.McpWriteResults.envelope;
 
 import dev.turboism.plugin.mcp.support.McpOperationEffect;
+import dev.turboism.plugin.mcp.support.McpToolArgParsers;
 import dev.turboism.plugin.mcp.support.McpVersionSupport;
 import dev.turboism.plugin.mcp.support.ReviewedVersions;
 import dev.turboism.plugin.mcp.transport.McpExecutionAffinity;
@@ -553,8 +554,8 @@ public final class McpMotionSyncDomain {
         final String settingId = requiredText(args, "settingId");
         final String audioGrantId = requiredText(args, "audioGrantId");
         final double framesPerSecond =
-                args.containsKey("framesPerSecond") ? requiredDouble(args, "framesPerSecond") : 30.0;
-        final int startFrame = args.containsKey("startFrame") ? requiredInt(args, "startFrame") : 0;
+                args.containsKey("framesPerSecond") ? McpToolArgParsers.requiredDouble(args, "framesPerSecond") : 30.0;
+        final int startFrame = args.containsKey("startFrame") ? McpToolArgParsers.requiredInt(args, "startFrame") : 0;
         final MotionSyncSettings.BakeOptions options = parseBakeOptions(args.get("options"));
         final Optional<MotionSyncSettings.BakeTarget> target = parseBakeTarget(args.get("target"));
         return new BakeInputs(settingId, audioGrantId, framesPerSecond, startFrame, options, target);
@@ -707,17 +708,17 @@ public final class McpMotionSyncDomain {
         for (final Object item : list) {
             final Map<String, Object> map = asMap(item, "setting");
             final String id = requiredText(map, "id");
-            final String name = optionalText(map, "name", "");
+            final String name = McpToolArgParsers.optionalRawString(map, "name", MAX_ID_LENGTH, "");
             final Map<String, Object> ppMap = asMap(map.get("postProcessing"), "postProcessing");
             final MotionSyncSettings.PostProcessing pp = new MotionSyncSettings.PostProcessing(
-                    requiredFloat(ppMap, "blendPercentage"),
-                    requiredInt(ppMap, "smoothAmount"),
-                    requiredFloat(ppMap, "sampleRate"));
+                    McpToolArgParsers.requiredFloat(ppMap, "blendPercentage"),
+                    McpToolArgParsers.requiredInt(ppMap, "smoothAmount"),
+                    McpToolArgParsers.requiredFloat(ppMap, "sampleRate"));
             final Map<String, Object> mMap = asMap(map.get("mapping"), "mapping");
-            final MotionSyncSettings.SyncType syncType =
-                    MotionSyncSettings.SyncType.valueOf(optionalText(mMap, "syncType", "CRI"));
-            final MotionSyncSettings.UseCaseType useCase =
-                    MotionSyncSettings.UseCaseType.valueOf(optionalText(mMap, "useCase", "MOUTH"));
+            final MotionSyncSettings.SyncType syncType = MotionSyncSettings.SyncType.valueOf(
+                    McpToolArgParsers.optionalRawString(mMap, "syncType", MAX_ID_LENGTH, "CRI"));
+            final MotionSyncSettings.UseCaseType useCase = MotionSyncSettings.UseCaseType.valueOf(
+                    McpToolArgParsers.optionalRawString(mMap, "useCase", MAX_ID_LENGTH, "MOUTH"));
             final List<MotionSyncSettings.CubismParameter> cubismParams =
                     parseCubismParameters(mMap.get("cubismParameters"));
             final List<MotionSyncSettings.AudioParameter> audioParams =
@@ -743,11 +744,11 @@ public final class McpMotionSyncDomain {
             final Map<String, Object> map = asMap(entry, "cubismParameter");
             result.add(new MotionSyncSettings.CubismParameter(
                     new ParameterId(requiredText(map, "parameterId")),
-                    optionalText(map, "name", ""),
-                    requiredFloat(map, "min"),
-                    requiredFloat(map, "max"),
-                    requiredFloat(map, "damper"),
-                    requiredInt(map, "smooth")));
+                    McpToolArgParsers.optionalRawString(map, "name", MAX_ID_LENGTH, ""),
+                    McpToolArgParsers.requiredFloat(map, "min"),
+                    McpToolArgParsers.requiredFloat(map, "max"),
+                    McpToolArgParsers.requiredFloat(map, "damper"),
+                    McpToolArgParsers.requiredInt(map, "smooth")));
         }
         return result;
     }
@@ -764,10 +765,10 @@ public final class McpMotionSyncDomain {
             final Map<String, Object> map = asMap(entry, "audioParameter");
             result.add(new MotionSyncSettings.AudioParameter(
                     requiredText(map, "audioId"),
-                    optionalText(map, "name", ""),
-                    optionalFloat(map, "min"),
-                    optionalFloat(map, "max"),
-                    requiredFloat(map, "scale"),
+                    McpToolArgParsers.optionalRawString(map, "name", MAX_ID_LENGTH, ""),
+                    McpToolArgParsers.optionalFloatValue(map, "min"),
+                    McpToolArgParsers.optionalFloatValue(map, "max"),
+                    McpToolArgParsers.requiredFloat(map, "scale"),
                     optionalBoolean(map, "enabled", true)));
         }
         return result;
@@ -794,16 +795,18 @@ public final class McpMotionSyncDomain {
             for (final Object detailEntry : detailsList) {
                 final Map<String, Object> dMap = asMap(detailEntry, "detail");
                 final ParameterId paramId = new ParameterId(requiredText(dMap, "parameterId"));
-                final String detailAudioId = optionalText(dMap, "audioId", audioId);
+                final String detailAudioId =
+                        McpToolArgParsers.optionalRawString(dMap, "audioId", MAX_ID_LENGTH, audioId);
                 final MotionSyncSettings.MappingDetail detail =
                         switch (type) {
                             case SHAPE ->
-                                new MotionSyncSettings.ShapeDetail(detailAudioId, requiredFloat(dMap, "target"));
+                                new MotionSyncSettings.ShapeDetail(
+                                        detailAudioId, McpToolArgParsers.requiredFloat(dMap, "target"));
                             case INFLUENCY ->
                                 new MotionSyncSettings.InfluencyDetail(
                                         detailAudioId,
-                                        requiredFloat(dMap, "influence"),
-                                        requiredFloat(dMap, "scale"),
+                                        McpToolArgParsers.requiredFloat(dMap, "influence"),
+                                        McpToolArgParsers.requiredFloat(dMap, "scale"),
                                         optionalBoolean(dMap, "reverse", false));
                         };
                 details.put(paramId, detail);
@@ -820,9 +823,11 @@ public final class McpMotionSyncDomain {
         final Map<String, Object> map = asMap(raw, "options");
         final boolean makingCurve = optionalBoolean(map, "makingCurve", true);
         final boolean adjustTrackLength = optionalBoolean(map, "adjustTrackLength", false);
-        final float audioLevelLimit = map.containsKey("audioLevelLimit") ? requiredFloat(map, "audioLevelLimit") : 0.0f;
-        final float audioLevelEffectRatio =
-                map.containsKey("audioLevelEffectRatio") ? requiredFloat(map, "audioLevelEffectRatio") : 1.0f;
+        final float audioLevelLimit =
+                map.containsKey("audioLevelLimit") ? McpToolArgParsers.requiredFloat(map, "audioLevelLimit") : 0.0f;
+        final float audioLevelEffectRatio = map.containsKey("audioLevelEffectRatio")
+                ? McpToolArgParsers.requiredFloat(map, "audioLevelEffectRatio")
+                : 1.0f;
         return new MotionSyncSettings.BakeOptions(
                 makingCurve, adjustTrackLength, audioLevelLimit, audioLevelEffectRatio);
     }
@@ -848,64 +853,6 @@ public final class McpMotionSyncDomain {
             result.put(key, entry.getValue());
         }
         return result;
-    }
-
-    private static String optionalText(final Map<String, Object> map, final String key, final String fallback) {
-        final Object raw = map.get(key);
-        if (raw == null) {
-            return fallback;
-        }
-        if (!(raw instanceof String text) || text.length() > MAX_ID_LENGTH) {
-            throw new IllegalArgumentException(key + " must be a string up to " + MAX_ID_LENGTH + " chars");
-        }
-        return text;
-    }
-
-    private static float requiredFloat(final Map<String, Object> map, final String key) {
-        final Object raw = map.get(key);
-        if (!(raw instanceof Number number)) {
-            throw new IllegalArgumentException(key + " must be a finite number");
-        }
-        final float value = number.floatValue();
-        if (!Float.isFinite(value)) {
-            throw new IllegalArgumentException(key + " must be a finite number");
-        }
-        return value;
-    }
-
-    private static Optional<Float> optionalFloat(final Map<String, Object> map, final String key) {
-        final Object raw = map.get(key);
-        if (raw == null) {
-            return Optional.empty();
-        }
-        if (!(raw instanceof Number number)) {
-            throw new IllegalArgumentException(key + " must be a finite number");
-        }
-        final float value = number.floatValue();
-        if (!Float.isFinite(value)) {
-            throw new IllegalArgumentException(key + " must be a finite number");
-        }
-        return Optional.of(value);
-    }
-
-    private static double requiredDouble(final Map<String, Object> map, final String key) {
-        final Object raw = map.get(key);
-        if (!(raw instanceof Number number)) {
-            throw new IllegalArgumentException(key + " must be a finite number");
-        }
-        final double value = number.doubleValue();
-        if (!Double.isFinite(value)) {
-            throw new IllegalArgumentException(key + " must be a finite number");
-        }
-        return value;
-    }
-
-    private static int requiredInt(final Map<String, Object> map, final String key) {
-        final Object raw = map.get(key);
-        if (!(raw instanceof Number number)) {
-            throw new IllegalArgumentException(key + " must be an integer");
-        }
-        return number.intValue();
     }
 
     private static Map<String, Object> settingSchema() {
@@ -1115,7 +1062,8 @@ public final class McpMotionSyncDomain {
                             entry("skippedDefaultIds", result.skippedDefaultIds())));
                 }
                 case OP_PRESETS_EXPORT_XML -> {
-                    final String outputGrantId = optionalText(args, "outputGrantId", "");
+                    final String outputGrantId =
+                            McpToolArgParsers.optionalRawString(args, "outputGrantId", MAX_ID_LENGTH, "");
                     // NativeMotionSyncServiceBridge stages/reads/deletes its temp XML file on the
                     // calling worker thread and dispatches only the host export call to EDT.
                     final byte[] xmlBytes = service.exportPresetsXml();
@@ -1134,7 +1082,8 @@ public final class McpMotionSyncDomain {
                 }
                 case OP_PRESETS_EXPORT_JSON -> {
                     final List<MotionSyncSettings.Setting> settings = parseSettings(args.get("settings"));
-                    final String outputGrantId = optionalText(args, "outputGrantId", "");
+                    final String outputGrantId =
+                            McpToolArgParsers.optionalRawString(args, "outputGrantId", MAX_ID_LENGTH, "");
                     // NativeMotionSyncServiceBridge stages/reads/validates/deletes its temp JSON
                     // file on the calling worker thread and dispatches only the host export to EDT.
                     final MotionSyncService.MotionSyncJsonExportResult result = service.exportPresetsJson(settings);
@@ -1196,7 +1145,8 @@ public final class McpMotionSyncDomain {
             }
             final MotionSyncService service = motionSyncSupplier.get();
             if (OP_IO_EXPORT_JSON.equals(operation)) {
-                final String outputGrantId = optionalText(args, "outputGrantId", "");
+                final String outputGrantId =
+                        McpToolArgParsers.optionalRawString(args, "outputGrantId", MAX_ID_LENGTH, "");
                 final MotionSyncService.MotionSyncJsonExportResult result = execution.ui(service::exportMotionSyncJson);
                 McpRequestRegistry.throwIfCancelled();
                 if (!outputGrantId.isBlank()) {
@@ -1250,7 +1200,8 @@ public final class McpMotionSyncDomain {
             final MotionSyncService service = motionSyncSupplier.get();
             if (OP_IO_EXPORT_JSON.equals(operation)) {
                 final MotionSyncService.MotionSyncJsonExportResult result = service.exportMotionSyncJson();
-                final String outputGrantId = optionalText(args, "outputGrantId", "");
+                final String outputGrantId =
+                        McpToolArgParsers.optionalRawString(args, "outputGrantId", MAX_ID_LENGTH, "");
                 if (!outputGrantId.isBlank()) {
                     writeAuthorizedBytes(outputGrantId, "json", result.utf8Bytes(), MAX_JSON_BYTES);
                     return projectIoExportOutput(operation, result, true);
@@ -1274,7 +1225,7 @@ public final class McpMotionSyncDomain {
     }
 
     private byte[] readIoImportBytes(final Map<String, Object> args) {
-        final String inputGrantId = optionalText(args, "inputGrantId", "");
+        final String inputGrantId = McpToolArgParsers.optionalRawString(args, "inputGrantId", MAX_ID_LENGTH, "");
         final byte[] jsonBytes;
         if (!inputGrantId.isBlank()) {
             jsonBytes = readAuthorizedBytes(inputGrantId, "json", MAX_JSON_BYTES);
@@ -1381,7 +1332,7 @@ public final class McpMotionSyncDomain {
                     }
                 }
                 case OP_OW_CONTROL -> {
-                    final String rawAction = optionalText(args, "action", "");
+                    final String rawAction = McpToolArgParsers.optionalRawString(args, "action", MAX_ID_LENGTH, "");
                     final MotionSyncService.OwAudioControlAction action = rawAction.isBlank()
                             ? null
                             : MotionSyncService.OwAudioControlAction.valueOf(rawAction.toUpperCase(Locale.ROOT));
@@ -1389,7 +1340,8 @@ public final class McpMotionSyncDomain {
                     if (args.containsKey("repeat") && args.get("repeat") != null && repeat == null) {
                         throw new IllegalArgumentException("repeat must be a boolean");
                     }
-                    final String selectedSettingId = optionalText(args, "selectedSettingId", "");
+                    final String selectedSettingId =
+                            McpToolArgParsers.optionalRawString(args, "selectedSettingId", MAX_ID_LENGTH, "");
                     final MotionSyncService.OwAudioControlRequest request = new MotionSyncService.OwAudioControlRequest(
                             action, repeat, selectedSettingId.isBlank() ? null : selectedSettingId);
                     final MotionSyncService.OwAudioPreviewState updated =
@@ -1493,10 +1445,10 @@ public final class McpMotionSyncDomain {
 
     private static MotionSyncSettings.Mapping parseMapping(final Object raw) {
         final Map<String, Object> mMap = asMap(raw, "mapping");
-        final MotionSyncSettings.SyncType syncType =
-                MotionSyncSettings.SyncType.valueOf(optionalText(mMap, "syncType", "CRI"));
-        final MotionSyncSettings.UseCaseType useCase =
-                MotionSyncSettings.UseCaseType.valueOf(optionalText(mMap, "useCase", "MOUTH"));
+        final MotionSyncSettings.SyncType syncType = MotionSyncSettings.SyncType.valueOf(
+                McpToolArgParsers.optionalRawString(mMap, "syncType", MAX_ID_LENGTH, "CRI"));
+        final MotionSyncSettings.UseCaseType useCase = MotionSyncSettings.UseCaseType.valueOf(
+                McpToolArgParsers.optionalRawString(mMap, "useCase", MAX_ID_LENGTH, "MOUTH"));
         final List<MotionSyncSettings.CubismParameter> cubismParams =
                 parseCubismParameters(mMap.get("cubismParameters"));
         final List<MotionSyncSettings.AudioParameter> audioParams = parseAudioParameters(mMap.get("audioParameters"));

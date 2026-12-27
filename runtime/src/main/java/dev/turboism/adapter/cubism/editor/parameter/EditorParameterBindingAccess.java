@@ -40,11 +40,7 @@ public final class EditorParameterBindingAccess implements ParameterBindingOpera
     private static final String BLEND_AUTHORING_LABEL = "Open blend authoring";
     private static final String STALE_BLEND_SOURCE = "Blend source identity changed.";
 
-    /**
-     * Performs current guard on the active editor adapter.
-     *
-     * @return current guard result
-     */
+    /** Verifies that the target editor document is still current. */
     @FunctionalInterface
     public interface CurrentGuard {
         /**
@@ -56,11 +52,7 @@ public final class EditorParameterBindingAccess implements ParameterBindingOpera
         void requireCurrent(String identity, Object model);
     }
 
-    /**
-     * Performs binding reader on the active editor adapter.
-     *
-     * @return binding reader result
-     */
+    /** Reads parameter bindings for a target on the active editor adapter. */
     @FunctionalInterface
     public interface BindingReader {
         /**
@@ -77,11 +69,7 @@ public final class EditorParameterBindingAccess implements ParameterBindingOpera
                 String identity, Object source, Object model, ParameterId parameterId, ParameterBindingTarget target);
     }
 
-    /**
-     * Performs target lookup on the active editor adapter.
-     *
-     * @return target lookup result
-     */
+    /** Looks up a parameter-binding target on the active editor adapter. */
     @FunctionalInterface
     public interface TargetLookup {
         /**
@@ -96,11 +84,7 @@ public final class EditorParameterBindingAccess implements ParameterBindingOpera
         Object find(String identity, Object source, Object model, ParameterBindingTarget target);
     }
 
-    /**
-     * Performs parameter source lookup on the active editor adapter.
-     *
-     * @return parameter source lookup result
-     */
+    /** Looks up a native parameter source on the active editor adapter. */
     @FunctionalInterface
     public interface ParameterSourceLookup {
         /**

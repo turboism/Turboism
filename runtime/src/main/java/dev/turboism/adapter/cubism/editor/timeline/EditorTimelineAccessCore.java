@@ -2,11 +2,16 @@ package dev.turboism.adapter.cubism.editor.timeline;
 
 import dev.turboism.adapter.cubism.editor.host.EditorHostThread;
 import dev.turboism.adapter.cubism.editor.host.EditorModelGuard;
+import dev.turboism.adapter.cubism.editor.physics.PhysicsAuthoringRuntime;
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import dev.turboism.mapping.verification.selector.EditorAnimationResourceSelectorContract;
 import dev.turboism.mapping.verification.selector.EditorAnimationSceneOperationSelectorContract;
 import dev.turboism.mapping.verification.selector.EditorAnimationTimelineEditSelectorContract;
+import dev.turboism.mapping.verification.selector.EditorParameterControllerGroupBlendSelectorContract;
+import dev.turboism.mapping.verification.selector.EditorParameterControllerReadSelectorContract;
+import dev.turboism.mapping.verification.selector.EditorParameterControllerTimelineSelectorContract;
+import dev.turboism.mapping.verification.selector.EditorParameterControllerWriteSelectorContract;
 import dev.turboism.sdk.cubism.model.AnimationCurveType;
 import dev.turboism.sdk.cubism.model.Point2;
 import java.util.ArrayList;
@@ -61,6 +66,7 @@ final class EditorTimelineAccessCore {
     private final Object model;
     private final dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringTransactionCoordinator
             authoringCoordinator;
+    private final PhysicsAuthoringRuntime physicsAuthoringRuntime;
 
     EditorTimelineAccessCore(
             final VerifiedMemberResolver resolver,
@@ -69,11 +75,43 @@ final class EditorTimelineAccessCore {
             final Object model,
             final dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringTransactionCoordinator
                     authoringCoordinator) {
+        this(resolver, modelGuard, identity, model, authoringCoordinator, null);
+    }
+
+    EditorTimelineAccessCore(
+            final VerifiedMemberResolver resolver,
+            final EditorModelGuard modelGuard,
+            final String identity,
+            final Object model,
+            final dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringTransactionCoordinator
+                    authoringCoordinator,
+            final PhysicsAuthoringRuntime physicsAuthoringRuntime) {
         this.resolver = Objects.requireNonNull(resolver, "resolver");
         this.modelGuard = Objects.requireNonNull(modelGuard, "modelGuard");
         this.identity = Objects.requireNonNull(identity, "identity");
         this.model = Objects.requireNonNull(model, "model");
         this.authoringCoordinator = authoringCoordinator;
+        this.physicsAuthoringRuntime = physicsAuthoringRuntime;
+    }
+
+    EditorModelGuard modelGuard() {
+        return modelGuard;
+    }
+
+    String identity() {
+        return identity;
+    }
+
+    Object model() {
+        return model;
+    }
+
+    dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringTransactionCoordinator authoringCoordinator() {
+        return authoringCoordinator;
+    }
+
+    PhysicsAuthoringRuntime physicsAuthoringRuntime() {
+        return physicsAuthoringRuntime;
     }
 
     void requireCurrent() {
@@ -197,6 +235,48 @@ final class EditorTimelineAccessCore {
                 EditorAnimationResourceSelectorContract.WRITE_REQUIRED_ALIASES)) {
             throw new UnsupportedOperationException(
                     "Animation resource management is unavailable without exact verified host evidence.");
+        }
+    }
+
+    boolean parameterControllerReadAuthorized() {
+        return resolver.authorizesFeature(
+                EditorParameterControllerReadSelectorContract.ADAPTER_SLICE_ID,
+                EditorParameterControllerReadSelectorContract.CAPABILITY_ID,
+                EditorParameterControllerReadSelectorContract.REQUIRED_ALIASES);
+    }
+
+    boolean parameterControllerWriteAuthorized() {
+        return resolver.authorizesFeature(
+                EditorParameterControllerWriteSelectorContract.ADAPTER_SLICE_ID,
+                EditorParameterControllerWriteSelectorContract.CAPABILITY_ID,
+                EditorParameterControllerWriteSelectorContract.REQUIRED_ALIASES);
+    }
+
+    boolean parameterControllerTimelineAuthorized() {
+        return resolver.authorizesFeature(
+                EditorParameterControllerTimelineSelectorContract.ADAPTER_SLICE_ID,
+                EditorParameterControllerTimelineSelectorContract.CAPABILITY_ID,
+                EditorParameterControllerTimelineSelectorContract.REQUIRED_ALIASES);
+    }
+
+    boolean parameterControllerGroupBlendAuthorized() {
+        return resolver.authorizesFeature(
+                EditorParameterControllerGroupBlendSelectorContract.ADAPTER_SLICE_ID,
+                EditorParameterControllerGroupBlendSelectorContract.CAPABILITY_ID,
+                EditorParameterControllerGroupBlendSelectorContract.REQUIRED_ALIASES);
+    }
+
+    void requireParameterControllerReadAuthorization() {
+        if (!parameterControllerReadAuthorized()) {
+            throw new UnsupportedOperationException(
+                    "Parameter Controller read access requires Cubism Editor 5.2.00+ verified selectors.");
+        }
+    }
+
+    void requireParameterControllerWriteAuthorization() {
+        if (!parameterControllerWriteAuthorized()) {
+            throw new UnsupportedOperationException(
+                    "Parameter Controller authoring requires Cubism Editor 5.2.00+ verified selectors.");
         }
     }
 

@@ -642,4 +642,37 @@ public interface AnimationTrack {
         throw new UnsupportedOperationException(
                 "Animation scene track time remapping writes are unavailable without exact verified host evidence.");
     }
+
+    /**
+     * Returns a track-scoped {@link ParameterControllers} handle bound directly to this track and
+     * its owning scene when this track is a {@link AnimationTrackKind#LIVE2D_MODEL} or
+     * {@link AnimationTrackKind#MOC3} track implementing {@code IParamCtrlSupportedTrackSource}
+     * (Cubism Editor 5.2.00+).
+     *
+     * <p>Returns {@link Optional#empty()} on Cubism Editor 5.0.00–5.1.03 or for tracks that do
+     * not support Parameter Controllers.</p>
+     *
+     * @return optional track-scoped Parameter Controllers handle
+     */
+    @CubismEditor(from = "5.2.00")
+    default Optional<ParameterControllers> parameterControllers() {
+        return Optional.empty();
+    }
+
+    /**
+     * Timeline Parameter Controller groups effect ({@code CMvEffect_ParamCtrlGroups}) for
+     * {@link AnimationTrackKind#LIVE2D_MODEL} and {@link AnimationTrackKind#MOC3} tracks
+     * (Cubism Editor 5.2.00+).
+     *
+     * <p>On Cubism Editor 5.3.00+, each group entry additionally exposes its blend-weight curve
+     * attribute projected via {@code CMvEffect_ParamCtrlGroups.findParamCtrlGroupBlendAttr}. On
+     * Cubism Editor 5.0.00–5.1.03 or when this track has no {@code CMvEffect_ParamCtrlGroups}
+     * effect, returns {@link Optional#empty()}.</p>
+     *
+     * @return optional Parameter Controller groups timeline effect projection
+     */
+    @CubismEditor(from = "5.2.00")
+    default Optional<AnimationParamCtrlGroupsEffect> paramCtrlGroupsEffect() {
+        return Optional.empty();
+    }
 }

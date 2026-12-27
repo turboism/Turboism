@@ -476,11 +476,7 @@ public final class EditorObjectReadCore extends EditorObjectReadProjectionSuppor
         return projected;
     }
 
-    /**
-     * Performs read snapshot scope on the active editor adapter.
-     *
-     * @return read snapshot scope result
-     */
+    /** Scoped read snapshot handle on the active editor adapter. */
     public interface ReadSnapshotScope extends dev.turboism.sdk.cubism.model.CubismModel.ReadScope {
         @Override
         void close();
@@ -488,11 +484,7 @@ public final class EditorObjectReadCore extends EditorObjectReadProjectionSuppor
 
     record BatchMeshes(ArtMeshSnapshot snapshot, List<ObjectRef> objects) {}
 
-    /**
-     * Performs kind on the active editor adapter.
-     *
-     * @return kind result
-     */
+    /** Object kind handled by the active editor adapter. */
     public enum Kind {
         /** Internal adapter constant for art mesh. */
         ART_MESH("ArtMesh"),
@@ -508,41 +500,37 @@ public final class EditorObjectReadCore extends EditorObjectReadProjectionSuppor
     }
 
     /**
-     * Performs object ref on the active editor adapter.
+     * Reference to an editor object source and live instance.
      *
      * @param id id
      * @param source source
      * @param instance instance
-     * @return object ref result
      */
     public record ObjectRef(String id, Object source, Object instance) {}
 
     /**
-     * Performs deformer ref on the active editor adapter.
+     * Reference to an editor deformer source, live instance, and kind.
      *
      * @param id id
      * @param source source
      * @param instance instance
      * @param kind kind
-     * @return deformer ref result
      */
     public record DeformerRef(String id, Object source, Object instance, Kind kind) {}
 
     /**
-     * Performs glue ref on the active editor adapter.
+     * Reference to an editor glue source.
      *
      * @param id id
      * @param source source
-     * @return glue ref result
      */
     public record GlueRef(String id, Object source) {}
 
     /**
-     * Performs art path ref on the active editor adapter.
+     * Reference to an editor ArtPath source.
      *
      * @param id id
      * @param source source
-     * @return art path ref result
      */
     public record ArtPathRef(String id, Object source) {}
 
@@ -621,19 +609,14 @@ public final class EditorObjectReadCore extends EditorObjectReadProjectionSuppor
     }
 
     /**
-     * Performs named source on the active editor adapter.
+     * Named native source pair on the active editor adapter.
      *
      * @param id id
      * @param source source
-     * @return named source result
      */
     public record NamedSource(String id, Object source) {}
 
-    /**
-     * Performs read snapshot state on the active editor adapter.
-     *
-     * @return read snapshot state result
-     */
+    /** Cached snapshot state for a read scope on the active editor adapter. */
     public static final class ReadSnapshotState {
         String boundIdentity;
         Object boundModelSource;
@@ -835,10 +818,12 @@ public final class EditorObjectReadCore extends EditorObjectReadProjectionSuppor
         /**
          * Performs cached on the active editor adapter.
          *
+         * @param <T> cached value type
          * @return cached result
          * @param key key
          * @param supplier supplier
          */
+        // Cache entries are keyed per caller-owned type token, so the cast back to T is safe.
         @SuppressWarnings("unchecked")
         public <T> T cached(final Object key, final java.util.function.Supplier<T> supplier) {
             T value = (T) customCache.get(key);

@@ -24,7 +24,7 @@ import java.util.Optional;
 import java.util.function.BooleanSupplier;
 import java.util.function.Supplier;
 
-/** Exact-version Editor write envelopes and Inspector property writes behind {@link EditorObjectReadAccess}. */
+/** Exact-version Editor write envelopes and Inspector property writes behind {@code EditorObjectReadAccess}. */
 public final class EditorObjectWriteAccess extends EditorObjectGeometryWriteSupport {
 
     static final String OPERATION_ID = "cubism.object.write-envelope";

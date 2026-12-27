@@ -303,6 +303,25 @@ final class ParameterControllerHostSupport {
         if (currentTrack != null) {
             tracks.add(currentTrack);
         }
+        if (scene != null
+                && resolver.authorizesFeature(
+                        dev.turboism.mapping.verification.selector.EditorParameterControllerTimelineSelectorContract
+                                .ADAPTER_SLICE_ID,
+                        dev.turboism.mapping.verification.selector.EditorParameterControllerTimelineSelectorContract
+                                .CAPABILITY_ID,
+                        dev.turboism.mapping.verification.selector.EditorParameterControllerTimelineSelectorContract
+                                .REQUIRED_ALIASES)
+                && resolver.isInstance(ALIAS_PC_TRACK_PROVIDER_CLASS, scene)) {
+            final Object rawTracks = resolver.invoke(ALIAS_PC_TRACK_PROVIDER_ALL_TRACKS, scene);
+            if (rawTracks instanceof List<?> providedTracks) {
+                for (final Object candidate : providedTracks) {
+                    if (candidate != null && !containsByIdentity(tracks, candidate)) {
+                        tracks.add(candidate);
+                    }
+                }
+                return tracks;
+            }
+        }
         final Object rootTrack = scene == null ? null : resolver.invoke(ALIAS_SCENE_ROOT_TRACK, scene);
         collectParamCtrlTracksRecursive(resolver, rootTrack, tracks);
         return tracks;

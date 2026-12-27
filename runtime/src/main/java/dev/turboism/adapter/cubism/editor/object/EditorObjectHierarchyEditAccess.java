@@ -73,11 +73,10 @@ public final class EditorObjectHierarchyEditAccess extends EditorObjectCreationS
     }
 
     /**
-     * Performs created source on the active editor adapter.
+     * Newly created native source on the active editor adapter.
      *
      * @param id id
      * @param source source
-     * @return created source result
      */
     public record CreatedSource(String id, Object source) {
         /**

@@ -30,14 +30,13 @@ public final class EditorKeyformWriteSupport {
     private static final String NULL_COLOR_MESSAGE = "stored drawable color is null";
 
     /**
-     * Performs batch grid on the active editor adapter.
+     * Indexed keyform grid for batch writes on the active editor adapter.
      *
      * @param axes axes
      * @param cellsByTuple cells by tuple
      * @param ordinaryCellsByForm ordinary cells by form
      * @param references references
      * @param morphFormGuids morph form guids
-     * @return batch grid result
      */
     public record BatchGrid(
             List<AxisView> axes,

@@ -4,6 +4,7 @@ import static dev.turboism.plugin.mcp.support.McpSchemas.*;
 import static dev.turboism.plugin.mcp.support.McpWriteResults.envelope;
 
 import dev.turboism.plugin.mcp.support.McpOperationEffect;
+import dev.turboism.plugin.mcp.support.McpToolArgParsers;
 import dev.turboism.plugin.mcp.support.McpVersionMatrix;
 import dev.turboism.plugin.mcp.support.McpVersionSupport;
 import dev.turboism.plugin.mcp.transport.McpExecutionAffinity;
@@ -198,7 +199,7 @@ public final class McpOwPreviewTools {
     }
 
     private Map<String, Object> dispatch(final Map<String, Object> args) {
-        final String action = requiredText(args, ARG_ACTION);
+        final String action = McpToolArgParsers.requiredTrimmedText(args, ARG_ACTION);
         try {
             return switch (action) {
                 case ACTION_CAPABILITIES -> {
@@ -234,7 +235,7 @@ public final class McpOwPreviewTools {
                     yield envelope(out);
                 }
                 case ACTION_SET_CAMERA_SCALE -> {
-                    final float scale = requiredFloat(args, ARG_SCALE);
+                    final float scale = McpToolArgParsers.requiredFloat(args, ARG_SCALE);
                     final PreviewActionResult result =
                             execution.ui(() -> service().setCameraScale(scale));
                     yield envelope(actionPayload(action, result));
@@ -272,13 +273,13 @@ public final class McpOwPreviewTools {
                     yield envelope(bgPayload(action, snapshot));
                 }
                 case ACTION_SET_TRANSLUCENT -> {
-                    final boolean translucent = requiredBoolean(args, ARG_TRANSLUCENT);
+                    final boolean translucent = McpToolArgParsers.requiredBoolean(args, ARG_TRANSLUCENT);
                     final PreviewActionResult result =
                             execution.ui(() -> service().setTranslucent(translucent));
                     yield envelope(actionPayload(action, result));
                 }
                 case ACTION_SET_FPS -> {
-                    final int fps = requiredInt(args, ARG_FPS);
+                    final int fps = McpToolArgParsers.requiredInt(args, ARG_FPS);
                     final PreviewActionResult result =
                             execution.ui(() -> service().setFps(fps));
                     yield envelope(actionPayload(action, result));
@@ -341,54 +342,11 @@ public final class McpOwPreviewTools {
     }
 
     private static ColorRgba parseColor(final Map<String, Object> args) {
-        final int r = requiredInt(args, ARG_RED);
-        final int g = requiredInt(args, ARG_GREEN);
-        final int b = requiredInt(args, ARG_BLUE);
-        final Integer a = optionalInt(args, ARG_ALPHA);
+        final int r = McpToolArgParsers.requiredInt(args, ARG_RED);
+        final int g = McpToolArgParsers.requiredInt(args, ARG_GREEN);
+        final int b = McpToolArgParsers.requiredInt(args, ARG_BLUE);
+        final Integer a = McpToolArgParsers.optionalNullableInt(args, ARG_ALPHA);
         return new ColorRgba(r, g, b, a == null ? 255 : a);
-    }
-
-    private static float requiredFloat(final Map<String, Object> args, final String key) {
-        final Object raw = args == null ? null : args.get(key);
-        if (!(raw instanceof Number number)) {
-            throw new IllegalArgumentException(key + " must be a number");
-        }
-        return number.floatValue();
-    }
-
-    private static int requiredInt(final Map<String, Object> args, final String key) {
-        final Object raw = args == null ? null : args.get(key);
-        if (!(raw instanceof Number number)) {
-            throw new IllegalArgumentException(key + " must be an integer");
-        }
-        return number.intValue();
-    }
-
-    private static Integer optionalInt(final Map<String, Object> args, final String key) {
-        final Object raw = args == null ? null : args.get(key);
-        if (raw == null) {
-            return null;
-        }
-        if (!(raw instanceof Number number)) {
-            throw new IllegalArgumentException(key + " must be an integer");
-        }
-        return number.intValue();
-    }
-
-    private static boolean requiredBoolean(final Map<String, Object> args, final String key) {
-        final Object raw = args == null ? null : args.get(key);
-        if (!(raw instanceof Boolean flag)) {
-            throw new IllegalArgumentException(key + " must be a boolean");
-        }
-        return flag;
-    }
-
-    private static String requiredText(final Map<String, Object> args, final String key) {
-        final Object raw = args == null ? null : args.get(key);
-        if (!(raw instanceof String text) || text.isBlank()) {
-            throw new IllegalArgumentException(key + " must be a non-empty string");
-        }
-        return text.trim();
     }
 
     private static Map<String, Object> error(final RuntimeException failure) {

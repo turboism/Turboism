@@ -25,7 +25,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 
-/** Exact-version parameter-binding reads behind {@link EditorObjectReadAccess}. */
+/** Exact-version parameter-binding reads behind {@code EditorObjectReadAccess}. */
 public final class EditorObjectBindingReadAccess {
 
     private final VerifiedMemberResolver resolver;

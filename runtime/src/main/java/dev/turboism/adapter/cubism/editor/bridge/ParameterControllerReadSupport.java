@@ -22,6 +22,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.NoSuchElementException;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 
@@ -30,9 +31,18 @@ final class ParameterControllerReadSupport {
 
     private ParameterControllerReadSupport() {}
 
+    static boolean isParamCtrlSupportedTrack(final VerifiedMemberResolver resolver, final Object track) {
+        return track != null && resolver.isInstance(ALIAS_PC_TRACK_CLASS, track);
+    }
+
     static List<ParameterControllerMarker> listControllers(
             final VerifiedMemberResolver resolver, final Object modelSource) {
         final Object track = findModelTrack(resolver, modelSource);
+        return listControllersForTrack(resolver, track);
+    }
+
+    static List<ParameterControllerMarker> listControllersForTrack(
+            final VerifiedMemberResolver resolver, final Object track) {
         if (track == null) {
             return List.of();
         }
@@ -80,16 +90,16 @@ final class ParameterControllerReadSupport {
     }
 
     static List<ParameterControllerPoint> listPoints(final VerifiedMemberResolver resolver, final Object modelSource) {
-        if (!resolver.authorizesFeature(
-                dev.turboism.mapping.verification.selector.EditorParameterControllerReadSelectorContract
-                        .ADAPTER_SLICE_ID,
-                dev.turboism.mapping.verification.selector.EditorParameterControllerReadSelectorContract.CAPABILITY_ID,
-                dev.turboism.mapping.verification.selector.EditorParameterControllerReadSelectorContract
-                        .REQUIRED_ALIASES)) {
-            throw new UnsupportedOperationException(
-                    "Parameter Controllers point inspection requires Cubism Editor 5.2+ verified selectors.");
-        }
+        requireParameterControllerReadAuthorization(
+                resolver, "Parameter Controllers point inspection requires Cubism Editor 5.2+ verified selectors.");
         final Object track = findModelTrack(resolver, modelSource);
+        return listPointsForTrack(resolver, track);
+    }
+
+    static List<ParameterControllerPoint> listPointsForTrack(
+            final VerifiedMemberResolver resolver, final Object track) {
+        requireParameterControllerReadAuthorization(
+                resolver, "Parameter Controllers point inspection requires Cubism Editor 5.2+ verified selectors.");
         if (track == null) {
             return List.of();
         }
@@ -112,6 +122,17 @@ final class ParameterControllerReadSupport {
         return List.copyOf(out);
     }
 
+    static String exportJsonForTrack(final VerifiedMemberResolver resolver, final Object track) {
+        Objects.requireNonNull(track, "track");
+        final Object groupSet = requireGroupSet(resolver, track);
+        final Object serializer = resolver.construct(ALIAS_PC_JSON_CREATE);
+        final Object raw = resolver.invoke(ALIAS_PC_JSON_EXPORT, serializer, groupSet);
+        if (!(raw instanceof String json)) {
+            throw new IllegalStateException("Editor parameter controller JSON serializer returned a non-string value.");
+        }
+        return json;
+    }
+
     static ParameterControllers.PreviewBakeResult previewBake(
             final VerifiedMemberResolver resolver,
             final EditorModelGuard modelGuard,
@@ -120,58 +141,104 @@ final class ParameterControllerReadSupport {
             final String identity,
             final Object modelSource,
             final Object model) {
-        if (!resolver.authorizesFeature(
-                dev.turboism.mapping.verification.selector.EditorParameterControllerWriteSelectorContract
-                        .ADAPTER_SLICE_ID,
-                dev.turboism.mapping.verification.selector.EditorParameterControllerWriteSelectorContract.CAPABILITY_ID,
-                dev.turboism.mapping.verification.selector.EditorParameterControllerWriteSelectorContract
-                        .REQUIRED_ALIASES)) {
-            throw new UnsupportedOperationException(
-                    "Parameter Controllers preview bake requires Cubism Editor 5.2+ verified selectors.");
-        }
+        requireParameterControllerWriteAuthorization(
+                resolver, "Parameter Controllers preview bake requires Cubism Editor 5.2+ verified selectors.");
         return EditorHostThread.dispatch(PREVIEW_BAKE_WRITE_LABEL, () -> {
             modelGuard.requireCurrent(identity, model);
             if (authoringCoordinator != null) {
                 authoringCoordinator.requireNoAmbientTransaction(PREVIEW_BAKE_WRITE_LABEL);
             }
             final SceneAndTrack st = requireModelSceneAndTrack(resolver, modelSource);
-            final Object bakeUtils = resolver.readStaticField(ALIAS_PC_BAKE_UTILS_INSTANCE);
-            if (bakeUtils == null) {
-                throw new IllegalStateException("Editor ParamCtrlBakeUtils instance is unavailable.");
+            return previewBakeOnEdt(resolver, modelGuard, authoringRuntime, identity, st.scene(), model);
+        });
+    }
+
+    static ParameterControllers.PreviewBakeResult previewBakeForScene(
+            final VerifiedMemberResolver resolver,
+            final EditorModelGuard modelGuard,
+            final EditorAuthoringTransactionCoordinator authoringCoordinator,
+            final PhysicsAuthoringRuntime authoringRuntime,
+            final String identity,
+            final Object scene,
+            final Object model) {
+        Objects.requireNonNull(scene, "scene");
+        requireParameterControllerWriteAuthorization(
+                resolver, "Parameter Controllers preview bake requires Cubism Editor 5.2+ verified selectors.");
+        return EditorHostThread.dispatch(PREVIEW_BAKE_WRITE_LABEL, () -> {
+            modelGuard.requireCurrent(identity, model);
+            if (authoringCoordinator != null) {
+                authoringCoordinator.requireNoAmbientTransaction(PREVIEW_BAKE_WRITE_LABEL);
             }
-            final AnimationBakingBridge.SessionToken sessionToken =
-                    AnimationBakingBridge.enterBakeSession(st.scene(), AnimationBakingBridge.BakeKind.SCENE_BAKE);
-            final ParameterControllers.PreviewBakeResult result;
-            try {
-                final Object rawCalcGroups = resolver.invoke(ALIAS_PC_BAKE_UTILS_GROUPS, bakeUtils, st.scene());
-                final List<Object> groups = new ArrayList<>();
-                final List<String> headGuids = new ArrayList<>();
-                if (rawCalcGroups instanceof List<?> calcGroups) {
-                    for (final Object info : calcGroups) {
-                        if (info == null) continue;
-                        final Object group = resolver.invoke(ALIAS_CALC_GROUP_INFO_GROUP_FROM_SCENE, info, st.scene());
-                        if (group == null) continue;
-                        groups.add(group);
-                        final String headGuid = guidValue(resolver, resolver.invoke(ALIAS_PC_GROUP_HEAD_GUID, group));
-                        if (headGuid != null) {
-                            headGuids.add(headGuid);
-                        }
+            return previewBakeOnEdt(resolver, modelGuard, authoringRuntime, identity, scene, model);
+        });
+    }
+
+    private static ParameterControllers.PreviewBakeResult previewBakeOnEdt(
+            final VerifiedMemberResolver resolver,
+            final EditorModelGuard modelGuard,
+            final PhysicsAuthoringRuntime authoringRuntime,
+            final String identity,
+            final Object scene,
+            final Object model) {
+        final Object bakeUtils = resolver.readStaticField(ALIAS_PC_BAKE_UTILS_INSTANCE);
+        if (bakeUtils == null) {
+            throw new IllegalStateException("Editor ParamCtrlBakeUtils instance is unavailable.");
+        }
+        final AnimationBakingBridge.SessionToken sessionToken =
+                AnimationBakingBridge.enterBakeSession(scene, AnimationBakingBridge.BakeKind.SCENE_BAKE);
+        final ParameterControllers.PreviewBakeResult result;
+        try {
+            final Object rawCalcGroups = resolver.invoke(ALIAS_PC_BAKE_UTILS_GROUPS, bakeUtils, scene);
+            final List<Object> groups = new ArrayList<>();
+            final List<String> headGuids = new ArrayList<>();
+            if (rawCalcGroups instanceof List<?> calcGroups) {
+                for (final Object info : calcGroups) {
+                    if (info == null) continue;
+                    final Object group = resolver.invoke(ALIAS_CALC_GROUP_INFO_GROUP_FROM_SCENE, info, scene);
+                    if (group == null) continue;
+                    groups.add(group);
+                    final String headGuid = guidValue(resolver, resolver.invoke(ALIAS_PC_GROUP_HEAD_GUID, group));
+                    if (headGuid != null) {
+                        headGuids.add(headGuid);
                     }
                 }
-                final Object rawResult =
-                        resolver.invoke(ALIAS_PC_BAKE_UTILS_PREVIEW_BAKE, bakeUtils, st.scene(), groups, Boolean.TRUE);
-                final boolean succeeded = Boolean.TRUE.equals(rawResult);
-                modelGuard.requireCurrent(identity, model);
-                result = new ParameterControllers.PreviewBakeResult(groups.size(), headGuids, succeeded);
-            } finally {
-                AnimationBakingBridge.exitBakeSession(sessionToken);
             }
-            if (result.succeeded() && authoringRuntime != null) {
-                authoringRuntime.notifyCommitted(
-                        identity + ":parameter-controller:preview-bake", PREVIEW_BAKE_ACTION_NAME);
-            }
-            return result;
-        });
+            final Object rawResult =
+                    resolver.invoke(ALIAS_PC_BAKE_UTILS_PREVIEW_BAKE, bakeUtils, scene, groups, Boolean.TRUE);
+            final boolean succeeded = Boolean.TRUE.equals(rawResult);
+            modelGuard.requireCurrent(identity, model);
+            result = new ParameterControllers.PreviewBakeResult(groups.size(), headGuids, succeeded);
+        } finally {
+            AnimationBakingBridge.exitBakeSession(sessionToken);
+        }
+        if (result.succeeded() && authoringRuntime != null) {
+            authoringRuntime.notifyCommitted(identity + ":parameter-controller:preview-bake", PREVIEW_BAKE_ACTION_NAME);
+        }
+        return result;
+    }
+
+    private static void requireParameterControllerReadAuthorization(
+            final VerifiedMemberResolver resolver, final String message) {
+        if (!resolver.authorizesFeature(
+                dev.turboism.mapping.verification.selector.EditorParameterControllerReadSelectorContract
+                        .ADAPTER_SLICE_ID,
+                dev.turboism.mapping.verification.selector.EditorParameterControllerReadSelectorContract.CAPABILITY_ID,
+                dev.turboism.mapping.verification.selector.EditorParameterControllerReadSelectorContract
+                        .REQUIRED_ALIASES)) {
+            throw new UnsupportedOperationException(message);
+        }
+    }
+
+    private static void requireParameterControllerWriteAuthorization(
+            final VerifiedMemberResolver resolver, final String message) {
+        if (!resolver.authorizesFeature(
+                dev.turboism.mapping.verification.selector.EditorParameterControllerWriteSelectorContract
+                        .ADAPTER_SLICE_ID,
+                dev.turboism.mapping.verification.selector.EditorParameterControllerWriteSelectorContract.CAPABILITY_ID,
+                dev.turboism.mapping.verification.selector.EditorParameterControllerWriteSelectorContract
+                        .REQUIRED_ALIASES)) {
+            throw new UnsupportedOperationException(message);
+        }
     }
 
     static List<String> markerSignatures(final VerifiedMemberResolver resolver, final Object groupSet) {
@@ -221,25 +288,30 @@ final class ParameterControllerReadSupport {
 
     static List<ParameterControllers.CalculationOrderEntry> calculationOrder(
             final VerifiedMemberResolver resolver, final Object modelSource) {
-        if (!resolver.authorizesFeature(
-                dev.turboism.mapping.verification.selector.EditorParameterControllerReadSelectorContract
-                        .ADAPTER_SLICE_ID,
-                dev.turboism.mapping.verification.selector.EditorParameterControllerReadSelectorContract.CAPABILITY_ID,
-                dev.turboism.mapping.verification.selector.EditorParameterControllerReadSelectorContract
-                        .REQUIRED_ALIASES)) {
-            throw new UnsupportedOperationException(
-                    "Parameter Controllers calculation order read requires Cubism Editor 5.2+ verified selectors.");
-        }
+        requireParameterControllerReadAuthorization(
+                resolver,
+                "Parameter Controllers calculation order read requires Cubism Editor 5.2+ verified selectors.");
         final SceneAndTrack st = findModelSceneAndTrack(resolver, modelSource);
         if (st == null) {
             return List.of();
         }
-        final Object calcOrderSet = resolver.invoke(ALIAS_SCENE_CALC_ORDER_SET, st.scene());
+        return calculationOrderForScene(resolver, st.scene());
+    }
+
+    static List<ParameterControllers.CalculationOrderEntry> calculationOrderForScene(
+            final VerifiedMemberResolver resolver, final Object scene) {
+        requireParameterControllerReadAuthorization(
+                resolver,
+                "Parameter Controllers calculation order read requires Cubism Editor 5.2+ verified selectors.");
+        if (scene == null) {
+            return List.of();
+        }
+        final Object calcOrderSet = resolver.invoke(ALIAS_SCENE_CALC_ORDER_SET, scene);
         if (calcOrderSet == null) {
             return List.of();
         }
-        resolver.invoke(ALIAS_CALC_ORDER_REFRESH, calcOrderSet, st.scene());
-        return readCalculationOrderEntries(resolver, st.scene(), calcOrderSet);
+        resolver.invoke(ALIAS_CALC_ORDER_REFRESH, calcOrderSet, scene);
+        return readCalculationOrderEntries(resolver, scene, calcOrderSet);
     }
 
     static PreparedCalculationOrder prepareCalculationOrder(

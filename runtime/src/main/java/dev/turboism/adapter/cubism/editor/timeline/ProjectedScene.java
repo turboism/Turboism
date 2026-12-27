@@ -3,6 +3,7 @@ package dev.turboism.adapter.cubism.editor.timeline;
 import static dev.turboism.adapter.cubism.editor.timeline.TimelineProjectionValues.*;
 import static dev.turboism.adapter.cubism.editor.timeline.TimelineTrackBindingSupport.*;
 
+import dev.turboism.adapter.cubism.editor.bridge.NativeParameterControllerBridge;
 import dev.turboism.adapter.cubism.editor.host.EditorHostThread;
 import dev.turboism.sdk.cubism.model.AnimationCurveType;
 import dev.turboism.sdk.cubism.model.AnimationKeyframeBatchOperation;
@@ -13,7 +14,9 @@ import dev.turboism.sdk.cubism.model.AnimationTemplateApplyResult;
 import dev.turboism.sdk.cubism.model.AnimationTrack;
 import dev.turboism.sdk.cubism.model.AnimationTrackAssetBinding;
 import dev.turboism.sdk.cubism.model.AnimationTrackKind;
+import dev.turboism.sdk.cubism.model.ParameterControllers;
 import java.io.File;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -141,6 +144,85 @@ final class ProjectedScene implements AnimationScene {
     @Override
     public List<AnimationTrack> tracks() {
         return tracks;
+    }
+
+    @Override
+    public List<AnimationTrack> parameterControllerTracks() {
+        return EditorHostThread.dispatch("Cubism animation scene parameter controller tracks read", () -> {
+            core.requireCurrent();
+            if (!core.parameterControllerReadAuthorized()) {
+                return List.of();
+            }
+            if (core.parameterControllerTimelineAuthorized()
+                    && core.resolver.isInstance("cubism.editor-model.param-ctrl-track-provider.class", sceneSource)) {
+                final Object rawTracks =
+                        core.resolver.invoke("cubism.editor-model.param-ctrl-track-provider.all-tracks", sceneSource);
+                if (rawTracks instanceof List<?> providedTracks) {
+                    final List<AnimationTrack> result = new ArrayList<>(providedTracks.size());
+                    for (final Object nativeTrack : providedTracks) {
+                        if (nativeTrack == null) {
+                            continue;
+                        }
+                        result.add(projector.track(nativeTrack, sceneSource, fileContent, 1));
+                    }
+                    return List.copyOf(result);
+                }
+            }
+            final List<AnimationTrack> fallback = new ArrayList<>();
+            collectProjectedParamCtrlTracks(core, tracks, fallback);
+            return List.copyOf(fallback);
+        });
+    }
+
+    @Override
+    public List<ParameterControllers.CalculationOrderEntry> parameterControllerCalculationOrder() {
+        return EditorHostThread.dispatch("Cubism animation scene calculation order read", () -> {
+            core.requireCurrent();
+            if (!core.parameterControllerReadAuthorized()) {
+                return List.of();
+            }
+            return NativeParameterControllerBridge.calculationOrderForScene(core.resolver, sceneSource);
+        });
+    }
+
+    @Override
+    public void setParameterControllerCalculationOrder(final List<ParameterControllers.CalculationOrderUpdate> order) {
+        Objects.requireNonNull(order, "order");
+        core.requireParameterControllerWriteAuthorization();
+        NativeParameterControllerBridge.setCalculationOrderForScene(
+                core.resolver,
+                core.modelGuard(),
+                core.physicsAuthoringRuntime(),
+                core.identity(),
+                sceneSource,
+                core.model(),
+                order);
+    }
+
+    @Override
+    public ParameterControllers.PreviewBakeResult previewBakeParameterControllers() {
+        core.requireParameterControllerWriteAuthorization();
+        return NativeParameterControllerBridge.previewBakeForScene(
+                core.resolver,
+                core.modelGuard(),
+                core.authoringCoordinator(),
+                core.physicsAuthoringRuntime(),
+                core.identity(),
+                sceneSource,
+                core.model());
+    }
+
+    private static void collectProjectedParamCtrlTracks(
+            final EditorTimelineAccessCore core,
+            final List<AnimationTrack> candidates,
+            final List<AnimationTrack> out) {
+        for (final AnimationTrack candidate : candidates) {
+            if (candidate instanceof ProjectedTrack pt
+                    && NativeParameterControllerBridge.isParamCtrlSupportedTrack(core.resolver, pt.trackSource)) {
+                out.add(pt);
+            }
+            collectProjectedParamCtrlTracks(core, candidate.children(), out);
+        }
     }
 
     @Override

@@ -2,6 +2,7 @@ package dev.turboism.adapter.cubism.command;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import dev.turboism.runtime.json.RuntimeJson;
+import dev.turboism.runtime.json.RuntimeJsonFields;
 import java.io.IOException;
 import java.io.InputStream;
 import java.util.ArrayList;
@@ -224,34 +225,17 @@ final class MediaExportContractCatalog {
     }
 
     private static List<Integer> requireIntList(final JsonNode node, final String field) {
-        final JsonNode child = node.get(field);
-        if (child == null || !child.isArray()) {
-            throw new IllegalArgumentException("Missing int array field: " + field);
-        }
-        final List<Integer> values = new ArrayList<>(child.size());
-        for (final JsonNode element : child) {
-            if (!element.isInt()) {
-                throw new IllegalArgumentException("Non-int element in array field: " + field);
-            }
-            values.add(element.asInt());
-        }
-        return values;
+        return RuntimeJsonFields.requireIntList(node, field, IllegalArgumentException::new);
     }
 
     private static boolean requireBoolean(final JsonNode node, final String field) {
-        final JsonNode child = node.get(field);
-        if (child == null || !child.isBoolean()) {
-            throw new IllegalArgumentException("Missing boolean field: " + field);
-        }
-        return child.asBoolean();
+        return RuntimeJsonFields.requireBoolean(
+                node, field, ignored -> new IllegalArgumentException("Missing boolean field: " + field));
     }
 
     private static int requireInt(final JsonNode node, final String field) {
-        final JsonNode child = node.get(field);
-        if (child == null || !child.isInt()) {
-            throw new IllegalArgumentException("Missing int field: " + field);
-        }
-        return child.asInt();
+        return RuntimeJsonFields.requireInt(
+                node, field, ignored -> new IllegalArgumentException("Missing int field: " + field));
     }
 
     private static int[] parseVersion(final String raw) {

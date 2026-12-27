@@ -7,6 +7,8 @@ import dev.turboism.sdk.ui.dialog.HostDialogAutomationService;
 import dev.turboism.sdk.ui.dialog.HostDialogMatcher;
 import dev.turboism.sdk.ui.dialog.HostDialogOutcome;
 import dev.turboism.sdk.ui.dialog.HostDialogSnapshot;
+import dev.turboism.ui.host.EdtDispatch;
+import dev.turboism.ui.host.EdtDispatchException;
 import java.awt.AWTEvent;
 import java.awt.Component;
 import java.awt.Container;
@@ -24,14 +26,10 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
-import java.util.concurrent.CountDownLatch;
-import java.util.concurrent.TimeUnit;
-import java.util.concurrent.atomic.AtomicReference;
 import java.util.concurrent.locks.Condition;
 import java.util.concurrent.locks.ReentrantLock;
 import javax.swing.JButton;
 import javax.swing.JOptionPane;
-import javax.swing.SwingUtilities;
 
 /**
  * Runtime implementation of {@link HostDialogAutomationService} (host JVM only).
@@ -432,40 +430,19 @@ public final class RuntimeHostDialogAutomationService implements HostDialogAutom
 
     /** EDT execution with a bounded acceptance wait (port of the probe's onHostThread). */
     private static <T> T onHostThread(final java.util.concurrent.Callable<T> call) throws DialogAutomationFailure {
-        if (SwingUtilities.isEventDispatchThread()) {
-            try {
-                return call.call();
-            } catch (DialogAutomationFailure failure) {
-                throw failure;
-            } catch (Exception exception) {
-                throw new DialogAutomationFailure(exception.getMessage(), exception);
-            }
-        }
-        final AtomicReference<T> result = new AtomicReference<>();
-        final AtomicReference<Exception> failure = new AtomicReference<>();
-        final CountDownLatch completed = new CountDownLatch(1);
-        SwingUtilities.invokeLater(() -> {
-            try {
-                result.set(call.call());
-            } catch (Exception exception) {
-                failure.set(exception);
-            } finally {
-                completed.countDown();
-            }
-        });
         try {
-            if (!completed.await(EDT_ACCEPT_MILLIS, TimeUnit.MILLISECONDS)) {
-                throw new DialogAutomationFailure(
-                        "host EDT did not accept the dialog automation call within 5 seconds", null);
+            return EdtDispatch.callExact("host dialog automation", Duration.ofMillis(EDT_ACCEPT_MILLIS), call);
+        } catch (EdtDispatchException dispatchFailure) {
+            if (dispatchFailure.reason() == EdtDispatchException.Reason.INTERRUPTED) {
+                throw new DialogAutomationFailure("interrupted while waiting for the host EDT", dispatchFailure);
             }
-        } catch (InterruptedException interrupted) {
-            Thread.currentThread().interrupt();
-            throw new DialogAutomationFailure("interrupted while waiting for the host EDT", interrupted);
+            throw new DialogAutomationFailure(
+                    "host EDT did not accept the dialog automation call within 5 seconds", dispatchFailure);
+        } catch (DialogAutomationFailure failure) {
+            throw failure;
+        } catch (Exception exception) {
+            throw new DialogAutomationFailure(exception.getMessage(), exception);
         }
-        if (failure.get() != null) {
-            throw new DialogAutomationFailure(failure.get().getMessage(), failure.get());
-        }
-        return result.get();
     }
 
     /** Internal flow failure that act converts to a fail-closed outcome. */

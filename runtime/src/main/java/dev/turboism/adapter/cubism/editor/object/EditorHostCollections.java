@@ -7,7 +7,6 @@ import java.util.List;
 public final class EditorHostCollections {
     private EditorHostCollections() {}
 
-    // VerifiedMemberResolver returns native Cubism collections as erased Object values.
     /**
      * Performs as mutable collection on the active editor adapter.
      *
@@ -15,6 +14,7 @@ public final class EditorHostCollections {
      * @param value value
      * @param unavailableMessage unavailable message
      */
+    // VerifiedMemberResolver returns native Cubism collections as erased Object values.
     @SuppressWarnings("unchecked")
     public static Collection<Object> asMutableCollection(final Object value, final String unavailableMessage) {
         if (!(value instanceof Collection<?> collection)) {
