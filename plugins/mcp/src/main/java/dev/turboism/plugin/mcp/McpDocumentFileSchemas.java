@@ -2,6 +2,7 @@ package dev.turboism.plugin.mcp;
 
 import static dev.turboism.plugin.mcp.McpSchemas.*;
 
+import dev.turboism.sdk.cubism.command.EditorModelPartPackageImportOptions;
 import dev.turboism.sdk.cubism.command.EditorPsdReimportOptions;
 import dev.turboism.sdk.cubism.model.CubismMocFormat;
 import java.util.*;
@@ -48,6 +49,9 @@ final class McpDocumentFileSchemas {
     }
 
     static Map<String, Object> definition(String name) {
+        if (name.equals(McpDocumentFileDomain.INSPECT_PART_PACKAGE)) {
+            return inspectPartPackageDefinition();
+        }
         var input = new LinkedHashMap<String, Object>();
         var required = new ArrayList<String>();
         input.put("operationId", text(128));
@@ -244,6 +248,43 @@ final class McpDocumentFileSchemas {
                 description =
                         "Invokes typed REPLACE_MODEL_RESOURCE on the active animation document using a same-session one-use READ grant restricted to allowedExtensions=[cmo3] and a current documents.read snapshot. Optional targetTrack selects a specific Live2D model track by zero-based trackIndex or trackId (GUID/name). EXTERNAL_SIDE_EFFECT, no Undo. No raw paths/handles.";
             }
+            case McpDocumentFileDomain.EXPORT_PART_PACKAGE -> {
+                input.put("grantId", text(128));
+                input.put("expectedState", state());
+                input.put("overwritePolicy", overwritePolicy());
+                input.put(
+                        "partIds",
+                        Map.of(
+                                "type",
+                                "array",
+                                "items",
+                                text(4096),
+                                "minItems",
+                                1,
+                                "maxItems",
+                                512,
+                                "uniqueItems",
+                                true));
+                input.put("includeDescendants", booleanSchema());
+                required.addAll(List.of("grantId", "expectedState", "overwritePolicy", "partIds"));
+                title = "Export selected parts as a reusable .cmp3 part package";
+                description =
+                        "Invokes typed EXPORT_MODEL_PART_PACKAGE on the expected active modeling document using a same-session one-use WRITE grant restricted to allowedExtensions=[cmp3] and six-field expectedState. Exports the requested partIds (and their descendants by default) into a native Cubism .cmp3 part package without blocking modal dialogs. EXTERNAL_SIDE_EFFECT, no Undo, no disk persistence proof. Exact operationId replay returns retained outcome; query documents.file_result on timeout. No raw paths/handles.";
+            }
+            case McpDocumentFileDomain.IMPORT_PART_PACKAGE -> {
+                input.put("grantId", text(128));
+                input.put("expectedState", state());
+                input.put("targetParentPartId", text(4096));
+                input.put(
+                        "conflictPolicy",
+                        enumSchema(Arrays.stream(EditorModelPartPackageImportOptions.ConflictPolicy.values())
+                                .map(Enum::name)
+                                .toList()));
+                required.addAll(List.of("grantId", "expectedState"));
+                title = "Import a reusable .cmp3 part package into the active model";
+                description =
+                        "Invokes typed IMPORT_MODEL_PART_PACKAGE on the expected active modeling document using a same-session one-use READ grant restricted to allowedExtensions=[cmp3] and six-field expectedState. Preflights the .cmp3 format build version against the host build version off the EDT, imports under a single native GroupUndo without blocking modal dialogs, and resets texture inputs. Optional targetParentPartId sets the parent Part and conflictPolicy selects MERGE_COMPATIBLE or FAIL_ON_ID_CONFLICT. Exact operationId replay returns retained outcome; query documents.file_result on timeout. No raw paths/handles.";
+            }
             default -> {
                 title = "Read document file operation result";
                 description =
@@ -282,6 +323,49 @@ final class McpDocumentFileSchemas {
                         !readOnly,
                         "idempotentHint",
                         true,
+                        "openWorldHint",
+                        false));
+    }
+
+    private static Map<String, Object> inspectPartPackageDefinition() {
+        var input = new LinkedHashMap<String, Object>();
+        input.put("grantId", text(128));
+        var output = new LinkedHashMap<String, Object>();
+        output.put("ok", Map.of("const", true));
+        output.put("formatBuildVersion", Map.of("type", "integer", "minimum", -1));
+        output.put("hostFormatBuildVersion", Map.of("type", "integer", "minimum", 0));
+        output.put("compatibleWithHost", booleanSchema());
+        output.put("objectCount", nonNegativeInteger());
+        output.put("partCount", nonNegativeInteger());
+        output.put("deformerCount", nonNegativeInteger());
+        output.put("parameterCount", nonNegativeInteger());
+        output.put("modelImageCount", nonNegativeInteger());
+        output.put("rawImageCount", nonNegativeInteger());
+        output.put("textureAtlasCount", nonNegativeInteger());
+        output.put("brushCount", nonNegativeInteger());
+        output.put("partIds", Map.of("type", "array", "items", text(4096)));
+        output.put("parameterIds", Map.of("type", "array", "items", text(4096)));
+        return Map.of(
+                "name",
+                McpDocumentFileDomain.INSPECT_PART_PACKAGE,
+                "title",
+                "Inspect an authorized .cmp3 part package without mutating the model",
+                "description",
+                "Read-only preflight inspection of an authorized .cmp3 part package using a same-session one-use READ grant restricted to allowedExtensions=[cmp3]. Reports formatBuildVersion, hostFormatBuildVersion, compatibleWithHost, object/resource counts, partIds, and parameterIds without mutating the active model or triggering modal dialogs. No raw paths/handles.",
+                "inputSchema",
+                object(input, List.of("grantId")),
+                "outputSchema",
+                Map.of(
+                        "oneOf",
+                        List.of(object(output), object(Map.of("ok", Map.of("const", false), "error", text(128))))),
+                "annotations",
+                Map.of(
+                        "readOnlyHint",
+                        true,
+                        "destructiveHint",
+                        false,
+                        "idempotentHint",
+                        false,
                         "openWorldHint",
                         false));
     }

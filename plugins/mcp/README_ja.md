@@ -22,7 +22,7 @@ interface: swing
 |---|---|
 | バージョン | `0.68.41` |
 | プラグイン ID | `dev.turboism.plugin.mcp` |
-| 公開カタログ | 212 ツール · 24 リソース · 2 テンプレート · 11 プロンプト |
+| 公開カタログ | 215 ツール · 24 リソース · 2 テンプレート · 11 プロンプト |
 | Cubism が必要 | はい |
 | インターフェース | `swing` |
 
@@ -314,7 +314,7 @@ url = "http://127.0.0.1:43123/mcp"
 | 機能 | ユーザーへの効果 |
 |---|---|
 | `mcp.streamable-http` | 数値ループバック上でトークン保護された MCP Streamable HTTP を提供します（変更系操作は Bearer 必須）。 |
-| `mcp.tools` | 212 個の型付きツールワークフローを公開します。 |
+| `mcp.tools` | 215 個の型付きツールワークフローを公開します。 |
 | `mcp.resources` | 静的およびテンプレート化された JSON リソースを公開します。 |
 | `mcp.prompts` | ユーザー制御のワークフロープロンプトを公開します。 |
 | `cubism.workspace.read` | 型付きワークスペース状態とドックレイアウトのスナップショットを読み取ります。 |
@@ -390,6 +390,7 @@ url = "http://127.0.0.1:43123/mcp"
 
 ### 0.68.41
 
+- `PartPackageService` と `UserFileAccessService` のファイル許可に裏打ちされたダイアログなしの `.cmp3` Cubism パーツパッケージ検査・エクスポート・インポートツール（`turboism.documents.inspect_part_package`、`turboism.documents.export_part_package`、`turboism.documents.import_part_package`）を追加しました。
 - `ExternalAppLinkStateChangedEvent` とあわせて `ExternalAppLinkLifecycleEvent.After` を購読し、外部アプリケーション連携のライフサイクル変更時に MCP リソース更新通知をプッシュするようにしました。
 
 ### 0.68.40
