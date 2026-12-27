@@ -38,7 +38,7 @@ Semantic event lifecycle
 
 ### Track C — Invocation and event standard
 
-**Current state:** The `before -> invoke -> on state change -> after` lifecycle, `ParameterHooks`, and the canonical `dev.turboism.sdk.cubism.event` families are implemented, with bytecode-to-SDK correlation preventing duplicate events across plugin, UI, and native callers.
+**Current state:** The `before -> invoke -> on state change -> after` lifecycle, `EventBus`, and the canonical `dev.turboism.sdk.cubism.event` families are implemented, with bytecode-to-SDK correlation preventing duplicate events across plugin, UI, and native callers.
 
 **Remaining focus:** Add new wrapped invocation families only where real consumers require argument interception or native-edit observation.
 
@@ -50,11 +50,11 @@ Semantic event lifecycle
 
 ### Track E — Official workflow restoration
 
-**Current state:** 36 first-party plugins ship in standard release packages (plus `parameter-lock` on the Ed25519-signed Plugin Marketplace), and all legacy `b1/` migration packages have graduated into stable plugin-owned packages.
+**Current state:** 42 first-party plugins ship in standard release packages (plus `parameter-lock` on the Ed25519-signed Plugin Marketplace), and all legacy `b1/` migration packages have graduated into stable plugin-owned packages.
 
 **Active workflow focus:**
 
-- **3D character workflow (`plugins/model-import-3d`)**: Standalone 3D viewing and editable native glTF/GLB/OBJ import (including Blend Shape Morph Targets, structural Parts, nested Warp parents, Undo/Redo, and save/reopen) pass on Cubism 5.3.04. Remaining work focuses on angle-conditioned depth/pose corrections for non-neutral yaw/pitch views and optional anatomical/rigging presets.
+- **3D character workflow (`plugins/model-import-3d`)**: Standalone 3D viewing and editable native glTF/GLB/OBJ import (including Blend Shape Morph Targets, structural Parts, nested Warp parents, Undo/Redo, and save/reopen) pass on Cubism 5.3.04 (declared compatible through 5.3.05). Remaining work focuses on angle-conditioned depth/pose corrections for non-neutral yaw/pitch views and optional anatomical/rigging presets.
 - **Cross-version parity**: Keep bundled plugins verified on Tier-1 Cubism hosts (`5.2.03` and `5.3.02+`) and expand automated host-probe coverage where gaps remain in [the plugin matrix](../compatibility/cubism/plugins.md).
 
 ### Track F — Hook and render ingress

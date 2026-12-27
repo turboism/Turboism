@@ -49,6 +49,7 @@ OpenCode 1.15.13 はモデル API の認証エラーを `end_turn` とゼロト�
 - ACP v1 契約に従い `initialize`、`authenticate`、`session/new`、`session/load`、`session/resume`、`session/prompt`、`session/cancel`、`session/close`、`session/list`、`session/update`、`session/request_permission`、`session/set_config_option`、`logout` を駆動します。
 - Turboism MCP サーバーを ACP stdio MCP サーバーとして接続し、エージェントが Cubism ツールを利用できるようにします。HTTP エンドポイントは HTTP MCP サポートのみを宣言するエージェント向けの読み取り専用フォールバックとして残ります。
 - PATH および一般的なインストール先でエージェント実行ファイルを検出し、少量のプラグイン保有状態（選択エージェント、カスタムコマンド、永続セッション ID、初期指示）を保存します。
+- ターンごとのネイティブ Undo チェックポイントをイベント駆動で記録し（部分的な書き込みが発生したキャンセル・失敗ターンを含む）、そのターンで追加されたモデル変更ステップ数の確認およびワンクリックでのターン全体ロールバック／やり直しを行えます。チェックポイントは主ドキュメントのネイティブ Undo スタック（`CubismHistory.snapshot()`）のみを対象とし、独立したサブエディターの `UndoManager` は含みません。永続化された会話ログには読み取り専用のステップ要約のみを保存します。
 
 ## 要件と互換性
 
@@ -75,6 +76,12 @@ OpenCode 1.15.13 はモデル API の認証エラーを `end_turn` とゼロト�
 3. 入力欄でモデル、思考の強度、権限、対応するモードを選びます。
 4. **＋** でファイルや画像を選択するか、Ctrl/Cmd+V でクリップボードの画像やファイルを貼り付けます。通常のテキストのコピー、切り取り、貼り付けも維持します。添付は送信前に削除でき、添付だけの送信も可能です。
 5. 歯車ボタンは初期プロンプトと保存ボタンだけの設定画面を開きます。
+
+### プラグインの作成、有効化、アップロード
+
+- **ACP で作成**：クイックコマンドまたは直接の指示でプラグインを作成できます。エージェントは `turboism://guides/plugin-development` を参照し、公式ドキュメントと公開 SDK に沿ってローカルプロジェクトへファイルを生成します。Java プラグインは `dev.turboism:sdk` を `compileOnly` で参照し、Python プラグインおよびスクリプトは Python 3.10+ と `turboism-sdk` を使用します。
+- **Python マニフェスト**：Python プラグインは `"schemaVersion": 3`（`3`〜`5` 対応、既定 `3`；レガシー `2` も非推奨警告付きで受理）、`"language": "py"`、および相対 `entry` ファイルまたは `entry: "file.py:Symbol"` を含む `plugin.json` を使用します。Python スクリプトは `<turboism.home>/scripts/<script-dir>/` 配下の `script.json`（`"schemaVersion": 2`）を使用します。
+- **パッケージ化・有効化・提出**：Java プラグインは JAR、Python プラグインは ZIP にパッケージ化し、**Turboism → プラグイン管理… → インストール** から導入します。公開時は [プラグインディレクトリ提出ページ](https://turboism.dev/plugins/submit) の直接アップロードまたは GitHub Release インポートから事前検証と審査 PR を作成できます。エージェントはプロジェクト外への書き込み、ローカルプラグインの有効化、外部サービスへのアップロードを行う前に必ずユーザー承認を求めます。
 
 ### 画像とファイル
 
