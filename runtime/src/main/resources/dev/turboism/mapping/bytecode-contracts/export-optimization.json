@@ -25,16 +25,16 @@
     },
     "exportDiskWriteCallback": {
       "owner": "com/live2d/cubism/doc/model/exporter/c",
-      "method": "@targetTable:optimization-host-names#exportMethodName",
-      "descriptor": "@targetTable:optimization-host-names#exportMethodDesc",
+      "method": "@targetTable:optimization-persistence-host-names#exportMethodName",
+      "descriptor": "@targetTable:optimization-persistence-host-names#exportMethodDesc",
       "scratchSlots": {
         "budget": 0,
         "safetyMargin": 0
       }
     },
     "utilByteStreamWriteByte": {
-      "owner": "@targetTable:optimization-host-names#utilByteStreamTarget",
-      "method": "@targetTable:optimization-host-names#descWriteByteMethodA",
+      "owner": "@targetTable:optimization-persistence-host-names#utilByteStreamTarget",
+      "method": "@targetTable:optimization-persistence-host-names#descWriteByteMethodA",
       "descriptor": "(B)V",
       "scratchSlots": {
         "budget": 0,
@@ -69,8 +69,8 @@
       }
     },
     "modelExporterEntry": {
-      "owner": "@targetTable:optimization-host-names#modelExporterTarget",
-      "method": "@targetTable:optimization-host-names#methodName2",
+      "owner": "@targetTable:optimization-persistence-host-names#modelExporterTarget",
+      "method": "@targetTable:optimization-persistence-host-names#methodName2",
       "descriptor": "(Lcom/live2d/cubism/doc/model/CModelSource;Lcom/live2d/util/a/a;)Lcom/live2d/cubism/doc/model/exporter/di;",
       "scratchSlots": {
         "budget": 0,
@@ -89,8 +89,8 @@
       }
     },
     "pngExportPageLoop": {
-      "owner": "@targetTable:optimization-host-names#pngExportTarget",
-      "method": "@targetTable:optimization-host-names#methodName2",
+      "owner": "@targetTable:optimization-persistence-host-names#pngExportTarget",
+      "method": "@targetTable:optimization-persistence-host-names#methodName2",
       "descriptor": "(Ljava/lang/String;Lcom/live2d/cubism/doc/model/CModelSource;Lcom/live2d/cubism/doc/model/exporter/di;Lcom/live2d/cubism/doc/model/exporter/CModelJsonFormat;IZZZZZZZLcom/live2d/cubism/doc/model/exporter/b$b;)Ljava/util/List;",
       "scratchSlots": {
         "budget": 0,

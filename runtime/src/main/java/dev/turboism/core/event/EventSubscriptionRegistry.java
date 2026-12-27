@@ -65,6 +65,7 @@ final class EventSubscriptionRegistry {
             final int methodOrdinal,
             final boolean deliverWhileEnabling,
             final boolean permissionFiltered,
+            final boolean replayRetained,
             final Consumer<T> listener) {
         return register(
                 owner,
@@ -75,6 +76,7 @@ final class EventSubscriptionRegistry {
                 methodOrdinal,
                 deliverWhileEnabling,
                 permissionFiltered,
+                replayRetained,
                 false,
                 null,
                 listener);
@@ -90,6 +92,7 @@ final class EventSubscriptionRegistry {
             final int methodOrdinal,
             final boolean deliverWhileEnabling,
             final boolean permissionFiltered,
+            final boolean replayRetained,
             final boolean remoteAsyncDelivery,
             final String operationId,
             final Consumer<T> listener) {
@@ -103,6 +106,7 @@ final class EventSubscriptionRegistry {
                 methodOrdinal,
                 deliverWhileEnabling,
                 permissionFiltered,
+                replayRetained,
                 remoteAsyncDelivery,
                 operationId,
                 Objects.requireNonNull(listener, "listener"));
@@ -190,6 +194,7 @@ final class EventSubscriptionRegistry {
                 methodOrdinal,
                 deliverWhileEnabling,
                 permissionFiltered,
+                false,
                 remoteAsyncDelivery,
                 operationId,
                 Objects.requireNonNull(listener, "listener"));

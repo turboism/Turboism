@@ -30,12 +30,13 @@ final class EventSubscription<T extends EventBus.TurboismEvent> {
     private final int methodOrdinal;
     private final boolean deliverWhileEnabling;
     private final boolean permissionFiltered;
+    private final boolean replayRetained;
     private final boolean remoteAsyncDelivery;
     private final String operationId;
     private final Consumer<T> listener;
     private final AtomicInteger consecutiveSlowDeliveries = new AtomicInteger();
     private final AtomicBoolean quarantined = new AtomicBoolean();
-    private Map<Class<?>, Long> retainedSequences;
+    private Map<RetainedEventKey, Long> retainedSequences;
     private volatile boolean active = true;
 
     EventSubscription(
@@ -48,6 +49,7 @@ final class EventSubscription<T extends EventBus.TurboismEvent> {
             final int methodOrdinal,
             final boolean deliverWhileEnabling,
             final boolean permissionFiltered,
+            final boolean replayRetained,
             final Consumer<T> listener) {
         this(
                 sequence,
@@ -59,6 +61,7 @@ final class EventSubscription<T extends EventBus.TurboismEvent> {
                 methodOrdinal,
                 deliverWhileEnabling,
                 permissionFiltered,
+                replayRetained,
                 false,
                 null,
                 listener);
@@ -74,6 +77,7 @@ final class EventSubscription<T extends EventBus.TurboismEvent> {
             final int methodOrdinal,
             final boolean deliverWhileEnabling,
             final boolean permissionFiltered,
+            final boolean replayRetained,
             final boolean remoteAsyncDelivery,
             final String operationId,
             final Consumer<T> listener) {
@@ -86,6 +90,7 @@ final class EventSubscription<T extends EventBus.TurboismEvent> {
         this.methodOrdinal = methodOrdinal;
         this.deliverWhileEnabling = deliverWhileEnabling;
         this.permissionFiltered = permissionFiltered;
+        this.replayRetained = replayRetained;
         this.remoteAsyncDelivery = remoteAsyncDelivery;
         this.operationId = operationId;
         this.listener = listener;
@@ -125,6 +130,10 @@ final class EventSubscription<T extends EventBus.TurboismEvent> {
 
     boolean permissionFiltered() {
         return permissionFiltered;
+    }
+
+    boolean replayRetained() {
+        return replayRetained;
     }
 
     boolean remoteAsyncDelivery() {
@@ -173,19 +182,19 @@ final class EventSubscription<T extends EventBus.TurboismEvent> {
     }
 
     /**
-     * Claims one strictly increasing retained sequence for a concrete event type.
+     * Claims one strictly increasing retained sequence for a concrete event type and instance key.
      * Callers must hold the owner mailbox monitor that serializes this route's admissions.
      */
-    boolean claimRetainedSequence(final Class<?> concreteType, final long sequence) {
+    boolean claimRetainedSequence(final RetainedEventKey key, final long sequence) {
         if (retainedSequences == null) {
             retainedSequences = new HashMap<>();
         } else {
-            final Long previous = retainedSequences.get(concreteType);
+            final Long previous = retainedSequences.get(key);
             if (previous != null && previous >= sequence) {
                 return false;
             }
         }
-        retainedSequences.put(concreteType, sequence);
+        retainedSequences.put(key, sequence);
         return true;
     }
 

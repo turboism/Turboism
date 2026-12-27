@@ -1,6 +1,7 @@
 package dev.turboism.adapter.cubism.command;
 
 import dev.turboism.adapter.cubism.CubismFacadeImpl;
+import dev.turboism.adapter.cubism.lifecycle.ExportLifecycleCoordinator;
 import dev.turboism.adapter.cubism.lifecycle.SemanticOperationLifecycleCoordinator;
 import dev.turboism.permissions.CubismPermissionGate;
 import dev.turboism.sdk.cubism.command.EditorCommand;
@@ -16,6 +17,7 @@ import dev.turboism.sdk.cubism.command.EditorParameterizedCommand;
 import dev.turboism.sdk.cubism.command.EditorParameterizedRequest;
 import dev.turboism.sdk.cubism.event.CubismOperation;
 import dev.turboism.sdk.cubism.event.CubismOperationOrigin;
+import dev.turboism.sdk.cubism.export.ExportLifecycleEvent;
 import dev.turboism.sdk.permission.CubismPermissionException;
 import dev.turboism.sdk.permission.PermissionIds;
 import dev.turboism.sdk.ui.UserFileHandle;
@@ -30,6 +32,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.function.BooleanSupplier;
+import java.util.function.Supplier;
 
 /** Plugin-scoped permission and lifecycle boundary for semantic Editor commands. */
 public final class RuntimeEditorCommandService implements EditorCommandService {
@@ -41,6 +44,30 @@ public final class RuntimeEditorCommandService implements EditorCommandService {
     private final EditorFileCommandResolver fileResolver;
     private final BooleanSupplier active;
     private final SemanticOperationLifecycleCoordinator semanticLifecycle;
+    private final ExportLifecycleCoordinator exportLifecycle;
+    private final Supplier<ExportIdentity> activeIdentitySupplier;
+
+    /**
+     * Active document and model identifiers attached to programmatic export events when available.
+     *
+     * @param documentId optional active document identifier
+     * @param modelId optional active model identifier
+     */
+    public record ExportIdentity(Optional<String> documentId, Optional<String> modelId) {
+        /** Empty identity when no active document or model is available. */
+        public static final ExportIdentity EMPTY = new ExportIdentity(Optional.empty(), Optional.empty());
+
+        /**
+         * Normalizes optional document and model identifiers.
+         *
+         * @param documentId optional active document identifier
+         * @param modelId optional active model identifier
+         */
+        public ExportIdentity {
+            documentId = ExportLifecycleCoordinator.normalizeOptionalText(documentId);
+            modelId = ExportLifecycleCoordinator.normalizeOptionalText(modelId);
+        }
+    }
 
     public RuntimeEditorCommandService(final EditorCommandAdapter adapter, final CubismPermissionGate permissions) {
         this(adapter, permissions, EditorFileCommandResolver.unavailable());
@@ -58,7 +85,7 @@ public final class RuntimeEditorCommandService implements EditorCommandService {
             final CubismPermissionGate permissions,
             final EditorFileCommandResolver fileResolver,
             final BooleanSupplier active) {
-        this(adapter, permissions, fileResolver, active, null, false);
+        this(adapter, permissions, fileResolver, active, null, null, () -> ExportIdentity.EMPTY, false);
     }
 
     /**
@@ -83,6 +110,68 @@ public final class RuntimeEditorCommandService implements EditorCommandService {
                 fileResolver,
                 active,
                 Objects.requireNonNull(semanticLifecycle, "semanticLifecycle"),
+                null,
+                () -> ExportIdentity.EMPTY,
+                true);
+    }
+
+    /**
+     * Creates a command service wired to both semantic operation and typed export lifecycle
+     * coordinators.
+     *
+     * @param adapter host command adapter
+     * @param permissions plugin permission gate
+     * @param fileResolver resolver for file-command handles
+     * @param active supplier indicating whether the plugin scope is active
+     * @param semanticLifecycle coordinator publishing semantic operation lifecycle events
+     * @param exportLifecycle coordinator publishing four-phase {@link ExportLifecycleEvent}
+     */
+    public RuntimeEditorCommandService(
+            final EditorCommandAdapter adapter,
+            final CubismPermissionGate permissions,
+            final EditorFileCommandResolver fileResolver,
+            final BooleanSupplier active,
+            final SemanticOperationLifecycleCoordinator semanticLifecycle,
+            final ExportLifecycleCoordinator exportLifecycle) {
+        this(
+                adapter,
+                permissions,
+                fileResolver,
+                active,
+                semanticLifecycle,
+                Objects.requireNonNull(exportLifecycle, "exportLifecycle"),
+                () -> ExportIdentity.EMPTY,
+                true);
+    }
+
+    /**
+     * Creates a command service wired to semantic operation lifecycle, typed export lifecycle, and
+     * an active document/model identity supplier.
+     *
+     * @param adapter host command adapter
+     * @param permissions plugin permission gate
+     * @param fileResolver resolver for file-command handles
+     * @param active supplier indicating whether the plugin scope is active
+     * @param semanticLifecycle coordinator publishing semantic operation lifecycle events
+     * @param exportLifecycle coordinator publishing four-phase {@link ExportLifecycleEvent}
+     * @param activeIdentitySupplier supplier resolving the active document and model identifiers
+     */
+    public RuntimeEditorCommandService(
+            final EditorCommandAdapter adapter,
+            final CubismPermissionGate permissions,
+            final EditorFileCommandResolver fileResolver,
+            final BooleanSupplier active,
+            final SemanticOperationLifecycleCoordinator semanticLifecycle,
+            final ExportLifecycleCoordinator exportLifecycle,
+            final Supplier<ExportIdentity> activeIdentitySupplier) {
+        this(
+                adapter,
+                permissions,
+                fileResolver,
+                active,
+                semanticLifecycle,
+                Objects.requireNonNull(exportLifecycle, "exportLifecycle"),
+                Objects.requireNonNull(activeIdentitySupplier, "activeIdentitySupplier"),
                 true);
     }
 
@@ -92,12 +181,16 @@ public final class RuntimeEditorCommandService implements EditorCommandService {
             final EditorFileCommandResolver fileResolver,
             final BooleanSupplier active,
             final SemanticOperationLifecycleCoordinator semanticLifecycle,
+            final ExportLifecycleCoordinator exportLifecycle,
+            final Supplier<ExportIdentity> activeIdentitySupplier,
             final boolean ignored) {
         this.adapter = Objects.requireNonNull(adapter, "adapter");
         this.permissions = Objects.requireNonNull(permissions, "permissions");
         this.fileResolver = Objects.requireNonNull(fileResolver, "fileResolver");
         this.active = Objects.requireNonNull(active, "active");
         this.semanticLifecycle = semanticLifecycle;
+        this.exportLifecycle = exportLifecycle;
+        this.activeIdentitySupplier = Objects.requireNonNull(activeIdentitySupplier, "activeIdentitySupplier");
     }
 
     @Override
@@ -167,15 +260,26 @@ public final class RuntimeEditorCommandService implements EditorCommandService {
             return publishRejectedIfMapped(request, null);
         }
         final CubismOperation semanticOperation = semanticOperationOf(request, resolved);
-        if (semanticOperation == null || semanticLifecycle == null) {
-            return executeResolvedFileCommand(request, resolved);
+        final ExportLifecycleEvent.Kind exportKind = exportKindOf(request.command());
+        final Supplier<EditorCommandResult> invocation = () -> {
+            if (semanticOperation == null || semanticLifecycle == null) {
+                return executeResolvedFileCommand(request, resolved);
+            }
+            return semanticLifecycle.runWithOutcome(
+                    semanticOperation,
+                    CubismOperationOrigin.TURBOISM_API,
+                    Optional.of(request.commandId()),
+                    () -> executeResolvedFileCommand(request, resolved),
+                    EditorCommandResult::executed);
+        };
+        if (exportKind == null || exportLifecycle == null) {
+            return invocation.get();
         }
-        return semanticLifecycle.runWithOutcome(
-                semanticOperation,
-                CubismOperationOrigin.TURBOISM_API,
-                Optional.of(request.commandId()),
-                () -> executeResolvedFileCommand(request, resolved),
-                EditorCommandResult::executed);
+        final Optional<String> targetName = ExportLifecycleCoordinator.sanitizeTargetName(resolved.file())
+                .or(() -> ExportLifecycleCoordinator.sanitizeTargetName(
+                        request.file().displayName()));
+        return runWithExportLifecycle(
+                exportKind, ExportLifecycleEvent.Origin.SDK_FILE_COMMAND, targetName, request.commandId(), invocation);
     }
 
     private EditorCommandResult executeCommand(final EditorCommand command) {
@@ -300,13 +404,88 @@ public final class RuntimeEditorCommandService implements EditorCommandService {
         } else {
             resolvedFile = null;
         }
-        return runParameterizedWithLifecycle(request, () -> {
+        final ExportLifecycleEvent.Kind exportKind = exportKindOf(request.command());
+        final Supplier<EditorCommandResult> invocation = () -> runParameterizedWithLifecycle(request, () -> {
             try {
                 return resolvedFile == null ? adapter.execute(request) : adapter.execute(request, resolvedFile);
             } catch (RuntimeException exception) {
                 return result(request.commandId(), EditorCommandResult.Status.FAILED);
             }
         });
+        if (exportKind == null || exportLifecycle == null) {
+            return invocation.get();
+        }
+        return runWithExportLifecycle(
+                exportKind,
+                ExportLifecycleEvent.Origin.SDK_PARAMETERIZED_COMMAND,
+                ExportLifecycleCoordinator.sanitizeTargetName(resolvedFile),
+                request.commandId(),
+                invocation);
+    }
+
+    private EditorCommandResult runWithExportLifecycle(
+            final ExportLifecycleEvent.Kind kind,
+            final ExportLifecycleEvent.Origin origin,
+            final Optional<String> targetName,
+            final String commandId,
+            final Supplier<EditorCommandResult> action) {
+        final ExportIdentity identity = resolveActiveIdentity();
+        final ExportLifecycleEvent.Descriptor descriptor = new ExportLifecycleEvent.Descriptor(
+                kind, origin, identity.documentId(), identity.modelId(), targetName, Optional.of(commandId));
+        final ExportLifecycleCoordinator.Invocation invocation = exportLifecycle.begin(descriptor);
+        if (invocation.isCancelled()) {
+            return result(commandId, EditorCommandResult.Status.REJECTED);
+        }
+        final EditorCommandResult outcome;
+        try {
+            outcome = exportLifecycle.runWithinActiveScope(action);
+        } catch (RuntimeException exception) {
+            exportLifecycle.complete(invocation, false, Optional.of(EditorCommandResult.Status.FAILED.name()));
+            throw exception;
+        }
+        final boolean succeeded = outcome != null && outcome.executed();
+        final Optional<String> failureSummary = succeeded
+                ? Optional.empty()
+                : Optional.of(
+                        outcome == null
+                                ? EditorCommandResult.Status.FAILED.name()
+                                : outcome.status().name());
+        exportLifecycle.complete(invocation, succeeded, failureSummary);
+        return outcome;
+    }
+
+    private ExportIdentity resolveActiveIdentity() {
+        try {
+            final ExportIdentity resolved = activeIdentitySupplier.get();
+            return resolved == null ? ExportIdentity.EMPTY : resolved;
+        } catch (RuntimeException ignored) {
+            return ExportIdentity.EMPTY;
+        }
+    }
+
+    private static ExportLifecycleEvent.Kind exportKindOf(final EditorFileCommand command) {
+        return switch (command) {
+            case EXPORT_EMBEDDED_MODEL -> ExportLifecycleEvent.Kind.EMBEDDED_MODEL;
+            case EXPORT_AS_TEMPLATE -> ExportLifecycleEvent.Kind.TEMPLATE;
+            case EXPORT_MOTION -> ExportLifecycleEvent.Kind.MOTION;
+            case EXPORT_PHYSICS_SETTINGS -> ExportLifecycleEvent.Kind.PHYSICS_SETTINGS;
+            case EXPORT_VIDEO -> ExportLifecycleEvent.Kind.VIDEO;
+            case EXPORT_ANIMATED_GIF -> ExportLifecycleEvent.Kind.ANIMATED_GIF;
+            case EXPORT_PNG_SEQUENCE -> ExportLifecycleEvent.Kind.PNG_SEQUENCE;
+            case EXPORT_COLLECTED_ANIMATION -> ExportLifecycleEvent.Kind.COLLECTED_ANIMATION;
+            default -> null;
+        };
+    }
+
+    private static ExportLifecycleEvent.Kind exportKindOf(final EditorParameterizedCommand command) {
+        return switch (command) {
+            case EXPORT_MODEL_AS_PNG -> ExportLifecycleEvent.Kind.MODEL_PNG;
+            case EXPORT_MODEL_AS_PSD -> ExportLifecycleEvent.Kind.MODEL_PSD;
+            case EXPORT_SCENE_AS_PNG -> ExportLifecycleEvent.Kind.SCENE_PNG;
+            case EXPORT_SCENE_AS_ANIMATED_GIF -> ExportLifecycleEvent.Kind.ANIMATED_GIF;
+            case EXPORT_SCENE_AS_VIDEO -> ExportLifecycleEvent.Kind.VIDEO;
+            default -> null;
+        };
     }
 
     private EditorCommandResult runParameterizedWithLifecycle(
