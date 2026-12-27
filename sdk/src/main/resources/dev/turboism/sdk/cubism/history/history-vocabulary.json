@@ -1387,6 +1387,41 @@
     "category": "CORE",
     "operations": [ "SET" ],
     "i18nKey": "history.property.repeat"
+  }, {
+    "name": "description",
+    "category": "CORE",
+    "operations": [ "SET" ],
+    "i18nKey": "history.property.description"
+  }, {
+    "name": "combined",
+    "category": "CORE",
+    "operations": [ "SET" ],
+    "i18nKey": "history.property.combined"
+  }, {
+    "name": "parentGroupGuid",
+    "category": "CORE",
+    "operations": [ "SET" ],
+    "i18nKey": "history.property.parent-group-guid"
+  }, {
+    "name": "decimalPlaces",
+    "category": "CORE",
+    "operations": [ "SET" ],
+    "i18nKey": "history.property.decimal-places"
+  }, {
+    "name": "snapEpsilon",
+    "category": "CORE",
+    "operations": [ "SET" ],
+    "i18nKey": "history.property.snap-epsilon"
+  }, {
+    "name": "childGuids",
+    "category": "CORE",
+    "operations": [ "SET" ],
+    "i18nKey": "history.property.child-guids"
+  }, {
+    "name": "folderIsOpened",
+    "category": "CORE",
+    "operations": [ "SET" ],
+    "i18nKey": "history.property.folder-is-opened"
   } ],
   "degradations": [ {
     "code": "history.detail.group-truncated",

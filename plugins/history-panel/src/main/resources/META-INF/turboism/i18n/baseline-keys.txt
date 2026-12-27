@@ -166,11 +166,13 @@ history.property.brush-guid
 history.property.calculation-order
 history.property.canvas
 history.property.canvas-size
+history.property.child-guids
 history.property.circle-radius-on-canvas
 history.property.clipping-masks
 history.property.closed
 history.property.col
 history.property.color-composition
+history.property.combined
 history.property.config
 history.property.control-point-positions
 history.property.controller
@@ -178,10 +180,12 @@ history.property.controller-point
 history.property.culling
 history.property.current-frame-pos
 history.property.curve-type
+history.property.decimal-places
 history.property.default-order
 history.property.default-parameter-curve-type
 history.property.default-part-curve-type
 history.property.default-value
+history.property.description
 history.property.div-num
 history.property.drag-on
 history.property.draw-order
@@ -198,6 +202,7 @@ history.property.export-motion-file
 history.property.extended-interpolation
 history.property.fix-aspect
 history.property.fix-width-data
+history.property.folder-is-opened
 history.property.form
 history.property.form-animation
 history.property.frame
@@ -253,6 +258,7 @@ history.property.origin
 history.property.original-shape
 history.property.parameter
 history.property.parameter-set
+history.property.parent-group-guid
 history.property.parts-edit-color
 history.property.physics-preset
 history.property.physics-settings
@@ -282,6 +288,7 @@ history.property.selection
 history.property.settings
 history.property.sketch
 history.property.slider-value
+history.property.snap-epsilon
 history.property.sprite-data
 history.property.start
 history.property.start-frame

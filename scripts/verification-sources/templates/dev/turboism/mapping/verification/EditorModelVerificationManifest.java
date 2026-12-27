@@ -597,6 +597,8 @@ public final class EditorModelVerificationManifest {
             EditorHistorySemanticSelectorContract.MODEL_VIEWER_DOMAIN_REQUIRED_ALIASES,
             EditorHistorySemanticSelectorContract.MOTION_SYNC_EXTENDED_DOMAIN_REQUIRED_ALIASES,
             EditorHistorySemanticSelectorContract.PARAMETER_SET_DOMAIN_REQUIRED_ALIASES,
+            EditorHistorySemanticSelectorContract.PARAMETER_SNAPSHOT_REQUIRED_ALIASES,
+            EditorHistorySemanticSelectorContract.PARAMETER_GROUP_SNAPSHOT_REQUIRED_ALIASES,
             EditorHistorySemanticSelectorContract.TEMPORARY_HANDLER_DOMAIN_REQUIRED_ALIASES,
             EditorTextureSelectorContract.TEXTURE_INPUT_MODE_REQUIRED_ALIASES,
             EditorTextureSelectorContract.PREVIEW_REDUCTION_RATIO_REQUIRED_ALIASES,
