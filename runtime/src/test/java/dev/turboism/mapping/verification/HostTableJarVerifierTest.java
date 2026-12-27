@@ -2107,17 +2107,21 @@ final class HostTableJarVerifierTest {
                       }
                     }
                   },
-                  "tables": {
-                    "sample.json": {}
-                  }
+                  "tables": {}
                 }
                 """);
         try (HostTableJarVerifier.JarInventory inv = HostTableJarVerifier.JarInventory.fromJar(jar5305)) {
             final var result = HostTableJarVerifier.verifyInventories(
-                    Map.of("5.3.05", inv), catalog, null, List.of(table), nullOverrideSidecar);
+                    Map.of("5.3.05", inv), catalog, null, List.of(), nullOverrideSidecar);
             assertFalse(result.isSuccess(), "Expected null-resolved catalog contract for 5.3.05 to fail closed");
-            final String summary = result.formatFailureSummary();
-            assertTrue(summary.contains("<semantic_contract: missing ClassIdentityContract>"), summary);
+            assertTrue(
+                    result.missingEntries().stream()
+                            .anyMatch(entry -> "host-class-catalog.json".equals(entry.tableName())
+                                    && "cubism.missingContract".equals(entry.entryKey())
+                                    && "com/live2d/cubism/h<semantic_contract: missing ClassIdentityContract>"
+                                            .equals(entry.className())
+                                    && List.of("5.3.05").equals(entry.missingVersions())),
+                    result.formatFailureSummary());
         }
     }
 
