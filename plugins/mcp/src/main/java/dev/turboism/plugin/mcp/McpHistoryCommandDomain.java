@@ -7,11 +7,27 @@ import static dev.turboism.plugin.mcp.McpSchemas.immutableMap;
 import dev.turboism.sdk.cubism.command.EditorCommand;
 import dev.turboism.sdk.cubism.command.EditorCommandResult;
 import dev.turboism.sdk.cubism.command.EditorCommandService;
+import dev.turboism.sdk.cubism.command.EditorDeformerValidationResult;
+import dev.turboism.sdk.cubism.command.EditorModelingStatisticsRequest;
+import dev.turboism.sdk.cubism.command.EditorModelingStatisticsResult;
+import dev.turboism.sdk.cubism.command.EditorParameterMappingValidationResult;
+import dev.turboism.sdk.cubism.command.EditorParameterizedRequest;
+import dev.turboism.sdk.cubism.command.EditorValidateDeformerDialogRequest;
+import dev.turboism.sdk.cubism.command.EditorValidateParameterMappingDialogRequest;
 import dev.turboism.sdk.cubism.history.CubismHistory;
 import dev.turboism.sdk.cubism.history.HistoryAction;
 import dev.turboism.sdk.cubism.history.HistoryEntry;
 import dev.turboism.sdk.cubism.history.HistoryMoveResult;
 import dev.turboism.sdk.cubism.history.HistorySnapshot;
+import dev.turboism.sdk.cubism.id.ParameterId;
+import dev.turboism.sdk.cubism.model.DeformerContainmentReport;
+import dev.turboism.sdk.cubism.model.DeformerContainmentViolation;
+import dev.turboism.sdk.cubism.model.DeformerHierarchyIssue;
+import dev.turboism.sdk.cubism.model.DeformerValidationReport;
+import dev.turboism.sdk.cubism.model.ModelStatistics;
+import dev.turboism.sdk.cubism.model.ParameterMappingIssue;
+import dev.turboism.sdk.cubism.model.ParameterMappingReport;
+import dev.turboism.sdk.cubism.model.ParameterMappingValidator;
 import dev.turboism.sdk.json.Json;
 import java.math.BigDecimal;
 import java.util.ArrayList;
@@ -350,15 +366,41 @@ final class McpHistoryCommandDomain {
 
     private Map<String, Object> executeEditorCommand(final Map<String, Object> arguments) {
         final String kind = requiredString(arguments, "kind");
-        final EditorCommandResult result;
         if ("direct".equals(kind)) {
             only(arguments, "kind", "commandId");
-            result = executeDirect(requiredString(arguments, "commandId"));
-        } else {
-            result = editorCommands.execute(
-                    McpParameterizedCommandRegistry.defaultRegistry().parse(kind, arguments));
+            return commandResult(executeDirect(requiredString(arguments, "commandId")));
         }
-        return commandResult(result);
+        final EditorParameterizedRequest request =
+                McpParameterizedCommandRegistry.defaultRegistry().parse(kind, arguments);
+        if (request instanceof EditorModelingStatisticsRequest statsRequest) {
+            final EditorModelingStatisticsResult statsResult = editorCommands.executeModelingStatistics(statsRequest);
+            return statsResult
+                    .statistics()
+                    .map(stats ->
+                            commandResultWithPayload(statsResult.commandResult(), "statistics", modelStatistics(stats)))
+                    .orElseGet(() -> commandResult(statsResult.commandResult()));
+        }
+        if (request instanceof EditorValidateDeformerDialogRequest deformerRequest) {
+            final EditorDeformerValidationResult validationResult =
+                    editorCommands.executeDeformerValidation(deformerRequest);
+            return validationResult
+                    .report()
+                    .map(report -> commandResultWithPayload(
+                            validationResult.commandResult(), "deformerValidation", deformerValidationReport(report)))
+                    .orElseGet(() -> commandResult(validationResult.commandResult()));
+        }
+        if (request instanceof EditorValidateParameterMappingDialogRequest mappingRequest) {
+            final EditorParameterMappingValidationResult validationResult =
+                    editorCommands.executeParameterMappingValidation(mappingRequest);
+            return validationResult
+                    .report()
+                    .map(report -> commandResultWithPayload(
+                            validationResult.commandResult(),
+                            "parameterMappingValidation",
+                            parameterMappingReport(report)))
+                    .orElseGet(() -> commandResult(validationResult.commandResult()));
+        }
+        return commandResult(editorCommands.execute(request));
     }
 
     private EditorCommandResult executeDirect(final String commandId) {
@@ -563,6 +605,121 @@ final class McpHistoryCommandDomain {
                 entry("status", result.status().name()),
                 entry("commandId", result.commandId()),
                 entry("executed", result.executed()));
+    }
+
+    private static Map<String, Object> commandResultWithPayload(
+            final EditorCommandResult result, final String payloadKey, final Map<String, Object> payload) {
+        return immutableMap(
+                entry("ok", result.executed()),
+                entry("status", result.status().name()),
+                entry("commandId", result.commandId()),
+                entry("executed", result.executed()),
+                entry(payloadKey, payload));
+    }
+
+    private static Map<String, Object> modelStatistics(final ModelStatistics statistics) {
+        return immutableMap(
+                entry("parameterCount", statistics.parameterCount()),
+                entry("partCount", statistics.partCount()),
+                entry("drawableCount", statistics.drawableCount()),
+                entry("artMeshCount", statistics.artMeshCount()),
+                entry("deformerCount", statistics.deformerCount()),
+                entry("vertexCount", statistics.vertexCount()),
+                entry("triangleCount", statistics.triangleCount()),
+                entry("textureCount", statistics.textureCount()),
+                entry("maskedDrawableCount", statistics.maskedDrawableCount()),
+                entry("maskGroupCount", statistics.maskGroupCount()),
+                entry(
+                        "offscreenRenderingCount",
+                        statistics.offscreenRenderingCount().isPresent()
+                                ? statistics.offscreenRenderingCount().getAsInt()
+                                : null),
+                entry(
+                        "maxOffscreenDepth",
+                        statistics.maxOffscreenDepth().isPresent()
+                                ? statistics.maxOffscreenDepth().getAsInt()
+                                : null));
+    }
+
+    private static Map<String, Object> deformerValidationReport(final DeformerValidationReport report) {
+        return immutableMap(
+                entry("valid", report.isValid()),
+                entry("checkedDeformerCount", report.checkedDeformerCount()),
+                entry("totalIssueCount", report.totalIssueCount()),
+                entry("totalOutOfBoundsVertexCount", report.totalOutOfBoundsVertexCount()),
+                entry(
+                        "containmentReports",
+                        report.containmentReports().stream()
+                                .map(McpHistoryCommandDomain::deformerContainmentReport)
+                                .toList()),
+                entry(
+                        "hierarchyIssues",
+                        report.hierarchyIssues().stream()
+                                .map(McpHistoryCommandDomain::deformerHierarchyIssue)
+                                .toList()));
+    }
+
+    private static Map<String, Object> deformerContainmentReport(final DeformerContainmentReport report) {
+        return immutableMap(
+                entry("parentDeformerId", report.parentDeformerId().value()),
+                entry("contained", report.contained()),
+                entry("checkedChildCount", report.checkedChildCount()),
+                entry("checkedVertexCount", report.checkedVertexCount()),
+                entry("outOfBoundsVertexCount", report.outOfBoundsVertexCount()),
+                entry(
+                        "violations",
+                        report.violations().stream()
+                                .map(McpHistoryCommandDomain::deformerContainmentViolation)
+                                .toList()));
+    }
+
+    private static Map<String, Object> deformerContainmentViolation(final DeformerContainmentViolation violation) {
+        return immutableMap(
+                entry("childKind", violation.childKind()),
+                entry("childId", violation.childId()),
+                entry("vertexIndex", violation.vertexIndex()),
+                entry("x", violation.evaluatedPosition().x()),
+                entry("y", violation.evaluatedPosition().y()),
+                entry("distanceOutside", violation.distanceOutside()));
+    }
+
+    private static Map<String, Object> deformerHierarchyIssue(final DeformerHierarchyIssue issue) {
+        return immutableMap(
+                entry("kind", issue.kind().name()),
+                entry("deformerId", issue.deformerId().value()),
+                entry(
+                        "relatedDeformerId",
+                        issue.relatedDeformerId().map(id -> id.value()).orElse(null)),
+                entry("detail", issue.detail()));
+    }
+
+    private static Map<String, Object> parameterMappingReport(final ParameterMappingReport report) {
+        final int recommendedMax = report.maxRecommendedParameters() > 0
+                ? report.maxRecommendedParameters()
+                : ParameterMappingValidator.DEFAULT_MAX_PARAMETERS_PER_OBJECT;
+        return immutableMap(
+                entry("valid", report.isValid()),
+                entry("checkedObjectCount", report.checkedObjectCount()),
+                entry("maxRecommendedParameters", recommendedMax),
+                entry("issueCount", report.issueCount()),
+                entry(
+                        "issues",
+                        report.issues().stream()
+                                .map(McpHistoryCommandDomain::parameterMappingIssue)
+                                .toList()));
+    }
+
+    private static Map<String, Object> parameterMappingIssue(final ParameterMappingIssue issue) {
+        return immutableMap(
+                entry("kind", issue.kind().name()),
+                entry("objectKind", issue.objectKind()),
+                entry("objectId", issue.objectId()),
+                entry(
+                        "boundParameterIds",
+                        issue.boundParameterIds().stream()
+                                .map(ParameterId::value)
+                                .toList()),
+                entry("detail", issue.detail()));
     }
 
     private static Map<String, Object> toolEnvelope(final ToolCallResult result) {

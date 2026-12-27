@@ -1069,6 +1069,180 @@ class NativeHistoryDecoderRegistryTest {
                 NativeHistoryOperations.resolve(yureDetail).operation());
     }
 
+    @Test
+    void groupWriterScanWithholdsWritersBeforeLastUnknownNodeAndAllowsLaterWritersIncludingListUndo() {
+        final ArrayList<StaticSelector> selectors = new ArrayList<>(groupSelectors());
+        selectors.add(StaticSelector.classSelector(
+                "cubism.editor-history.semantic.simple.class", internal(GroupSimpleEntry.class)));
+        selectors.add(method(
+                "cubism.editor-history.semantic.simple.target",
+                GroupSimpleEntry.class,
+                "target",
+                "()Ljava/lang/Object;"));
+        selectors.add(method(
+                "cubism.editor-history.semantic.simple.undo", GroupSimpleEntry.class, "undo", "()Ljava/lang/Object;"));
+        selectors.add(method(
+                "cubism.editor-history.semantic.simple.redo", GroupSimpleEntry.class, "redo", "()Ljava/lang/Object;"));
+        selectors.add(StaticSelector.classSelector(
+                "cubism.editor-history.semantic.list.class", internal(GroupListEntry.class)));
+        selectors.add(method(
+                "cubism.editor-history.semantic.list.target", GroupListEntry.class, "target", "()Ljava/util/List;"));
+        selectors.add(
+                method("cubism.editor-history.semantic.list.undo", GroupListEntry.class, "undo", "()Ljava/util/List;"));
+        selectors.add(
+                method("cubism.editor-history.semantic.list.redo", GroupListEntry.class, "redo", "()Ljava/util/List;"));
+        selectors.add(StaticSelector.classSelector(
+                "cubism.editor-model.image-canvas.class", internal(GroupCanvasDouble.class)));
+        selectors.add(method("cubism.editor-model.image-canvas.width", GroupCanvasDouble.class, "width", "()I"));
+        selectors.add(method("cubism.editor-model.image-canvas.height", GroupCanvasDouble.class, "height", "()I"));
+        selectors.add(StaticSelector.classSelector(
+                "cubism.editor-model.guides-setting.class", internal(GroupGuidesSettingDouble.class)));
+        selectors.add(method(
+                "cubism.editor-model.guides-setting.guides-modeling",
+                GroupGuidesSettingDouble.class,
+                "guidesModeling",
+                "()Ljava/util/List;"));
+        selectors.add(StaticSelector.classSelector(
+                "cubism.editor-model.guide-modeling.class", internal(GroupGuideDouble.class)));
+        selectors.add(method(
+                "cubism.editor-model.guide-modeling.guid",
+                GroupGuideDouble.class,
+                "guid",
+                desc(UnifiedHostGuid.class)));
+        selectors.add(method("cubism.editor-model.guide-modeling.position", GroupGuideDouble.class, "position", "()F"));
+        selectors.add(method(
+                "cubism.editor-model.guide-modeling.memo", GroupGuideDouble.class, "memo", "()Ljava/lang/String;"));
+        selectors.add(method("cubism.editor-model.guid.value", UnifiedHostGuid.class, "value", "()Ljava/lang/String;"));
+
+        final VerifiedMemberResolver unified = resolver(selectors);
+        final NativeHistoryDecoderRegistry registry = new NativeHistoryDecoderRegistry();
+
+        final GroupCanvasDouble canvasBeforeUnknown = new GroupCanvasDouble(1024, 1024);
+        final GroupCanvasDouble canvasAfterUnknown = new GroupCanvasDouble(2048, 2048);
+        final GroupGuideDouble guideBetweenUnknowns = new GroupGuideDouble(new UnifiedHostGuid("g-mid"), 10.0F, "Mid");
+        final GroupGuideDouble guideAfterUnknown = new GroupGuideDouble(new UnifiedHostGuid("g-end"), 20.0F, "End");
+
+        // Layout: [Simple0, Unknown1, List1, Unknown2, Simple2, List3]
+        // Expected: Simple0 and List1 are withheld (before Unknown2); Simple2 and List3 read live post-state.
+        final GroupEntry group = new GroupEntry("Mixed group");
+        group.children.add(
+                new GroupSimpleEntry("Canvas 0", canvasBeforeUnknown, new GroupCanvasDouble(512, 512), null));
+        group.children.add(new BaseEntry("Unknown 1"));
+        group.children.add(new GroupListEntry(
+                "Guide mid",
+                List.of(guideBetweenUnknowns),
+                List.of(new GroupGuideDouble(new UnifiedHostGuid("g-mid"), 5.0F, "Mid")),
+                null));
+        group.children.add(new BaseEntry("Unknown 2"));
+        group.children.add(
+                new GroupSimpleEntry("Canvas 2", canvasAfterUnknown, new GroupCanvasDouble(1024, 1024), null));
+        group.children.add(new GroupListEntry(
+                "Guide end",
+                List.of(guideAfterUnknown),
+                List.of(new GroupGuideDouble(new UnifiedHostGuid("g-end"), 15.0F, "End")),
+                null));
+
+        final var detail =
+                registry.decode(unified, group, "Mixed group", true).detail().orElseThrow();
+        final var children = detail.group().orElseThrow().children();
+        assertEquals(6, children.size());
+        // Simple0 (index 0): before Unknown2 -> live post-state withheld -> PARTIAL + post-state-unavailable
+        assertEquals(HistoryAction.DetailLevel.PARTIAL, children.get(0).detailLevel());
+        assertEquals(
+                Optional.of("history.detail.post-state-unavailable"),
+                children.get(0).degradationCode());
+        assertTrue(children.get(0).changes().isEmpty());
+        // List1 (index 2): before Unknown2 -> live post-state withheld -> PARTIAL + post-state-unavailable
+        assertEquals(HistoryAction.DetailLevel.PARTIAL, children.get(2).detailLevel());
+        assertEquals(
+                Optional.of("history.detail.post-state-unavailable"),
+                children.get(2).degradationCode());
+        // Simple2 (index 4): after Unknown2 -> live post-state allowed
+        assertTrue(children.get(4).changes().get(0).after().isPresent());
+        // List3 (index 5): after Unknown2 -> live post-state allowed -> FULL
+        assertEquals(HistoryAction.DetailLevel.FULL, children.get(5).detailLevel());
+        assertTrue(children.get(5).degradationCode().isEmpty());
+
+        // 63-child group (+ 1 root = MAX_NODES = 64) with no unknown nodes: earlier writer of same target withheld,
+        // last writer allowed.
+        final GroupEntry noUnknownGroup = new GroupEntry("No unknown 63");
+        final GroupCanvasDouble sharedCanvas = new GroupCanvasDouble(4096, 4096);
+        for (int i = 0; i < 63; i++) {
+            final GroupCanvasDouble target = (i == 0 || i == 62) ? sharedCanvas : new GroupCanvasDouble(100 + i, 100);
+            noUnknownGroup.children.add(new GroupSimpleEntry("Step " + i, target, new GroupCanvasDouble(50, 50), null));
+        }
+        final var noUnknownDetail = registry.decode(unified, noUnknownGroup, "No unknown 63", true)
+                .detail()
+                .orElseThrow();
+        final var noUnknownChildren = noUnknownDetail.group().orElseThrow().children();
+        assertEquals(63, noUnknownChildren.size());
+        // Index 0 shares target with index 62 -> withheld -> PARTIAL + post-state-unavailable; index 1 and 62 ->
+        // allowed.
+        assertEquals(HistoryAction.DetailLevel.PARTIAL, noUnknownChildren.get(0).detailLevel());
+        assertEquals(
+                Optional.of("history.detail.post-state-unavailable"),
+                noUnknownChildren.get(0).degradationCode());
+        assertTrue(noUnknownChildren.get(0).changes().isEmpty());
+        assertTrue(noUnknownChildren.get(1).changes().get(0).after().isPresent());
+        assertTrue(noUnknownChildren.get(62).changes().get(0).after().isPresent());
+    }
+
+    public static final class GroupSimpleEntry extends BaseEntry {
+        private final Object target;
+        private final Object undo;
+        private final Object redo;
+
+        GroupSimpleEntry(final String label, final Object target, final Object undo, final Object redo) {
+            super(label);
+            this.target = target;
+            this.undo = undo;
+            this.redo = redo;
+        }
+
+        public Object target() {
+            return target;
+        }
+
+        public Object undo() {
+            return undo;
+        }
+
+        public Object redo() {
+            return redo;
+        }
+    }
+
+    public static final class GroupListEntry extends BaseEntry {
+        private final List<?> target;
+        private final List<?> undo;
+        private final List<?> redo;
+
+        GroupListEntry(final String label, final List<?> target, final List<?> undo, final List<?> redo) {
+            super(label);
+            this.target = target;
+            this.undo = undo;
+            this.redo = redo;
+        }
+
+        public List<?> target() {
+            return target;
+        }
+
+        public List<?> undo() {
+            return undo;
+        }
+
+        public List<?> redo() {
+            return redo;
+        }
+    }
+
+    public record GroupCanvasDouble(int width, int height) {}
+
+    public record GroupGuidesSettingDouble(List<?> guidesModeling) {}
+
+    public record GroupGuideDouble(UnifiedHostGuid guid, float position, String memo) {}
+
     public record UnifiedHostGuid(String value) {}
 
     public abstract static class UnifiedAddOrRemoveBase {

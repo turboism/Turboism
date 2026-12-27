@@ -251,7 +251,7 @@ final class GroupUndoDecoder implements NativeHistoryDecoder {
         private final List<Object> writerEntries = new ArrayList<>();
         private final java.util.IdentityHashMap<Object, Integer> writerVisitOrdinals =
                 new java.util.IdentityHashMap<>();
-        private final List<Integer> unknownVisitOrdinals = new ArrayList<>();
+        private int maxUnknownVisitOrdinal = -1;
         private int visits;
         private int nodes;
         private boolean complete = true;
@@ -285,7 +285,7 @@ final class GroupUndoDecoder implements NativeHistoryDecoder {
                 try {
                     simple = resolver.isExactInstance("cubism.editor-history.semantic.simple.class", entry);
                 } catch (RuntimeException unavailable) {
-                    unknownVisitOrdinals.add(visitOrdinal);
+                    maxUnknownVisitOrdinal = Math.max(maxUnknownVisitOrdinal, visitOrdinal);
                     return;
                 }
                 if (simple) {
@@ -314,7 +314,7 @@ final class GroupUndoDecoder implements NativeHistoryDecoder {
                 try {
                     listUndo = resolver.isExactInstance("cubism.editor-history.semantic.list.class", entry);
                 } catch (RuntimeException unavailable) {
-                    unknownVisitOrdinals.add(visitOrdinal);
+                    maxUnknownVisitOrdinal = Math.max(maxUnknownVisitOrdinal, visitOrdinal);
                     return;
                 }
                 if (listUndo) {
@@ -370,13 +370,13 @@ final class GroupUndoDecoder implements NativeHistoryDecoder {
             try {
                 group = resolver.isExactInstance("cubism.editor-history.semantic.group.class", entry);
             } catch (RuntimeException unavailable) {
-                unknownVisitOrdinals.add(visitOrdinal);
+                maxUnknownVisitOrdinal = Math.max(maxUnknownVisitOrdinal, visitOrdinal);
                 return;
             }
             if (!group) {
                 // An unknown leaf class is positioned in child order even without a mapping;
                 // it only withholds writers visited before it (see withholdEarlierWriters).
-                unknownVisitOrdinals.add(visitOrdinal);
+                maxUnknownVisitOrdinal = Math.max(maxUnknownVisitOrdinal, visitOrdinal);
                 return;
             }
             final Object rawChildren;
@@ -435,10 +435,7 @@ final class GroupUndoDecoder implements NativeHistoryDecoder {
         }
 
         private boolean hasUnknownNodeAfter(final Integer ordinal) {
-            if (ordinal == null) {
-                return false;
-            }
-            return unknownVisitOrdinals.stream().anyMatch(unknown -> unknown > ordinal);
+            return ordinal != null && maxUnknownVisitOrdinal > ordinal;
         }
 
         private Object lastWriter(final Object target) {

@@ -3,7 +3,7 @@ package dev.turboism.adapter.cubism.optimization.modelupdate.incremental;
 import dev.turboism.adapter.bytecode.AdapterBytecode;
 import dev.turboism.adapter.cubism.optimization.HostClassWriters;
 import dev.turboism.adapter.cubism.optimization.HostCodeSource;
-import dev.turboism.adapter.cubism.optimization.OptimizationHostNames;
+import dev.turboism.adapter.cubism.optimization.OptimizationModelHostNames;
 import dev.turboism.adapter.cubism.optimization.ReviewedMethodShape;
 import dev.turboism.adapter.cubism.optimization.SlotBridgeEmitter;
 import dev.turboism.mapping.verification.BytecodeContractTable;
@@ -78,9 +78,17 @@ public final class IncrementalUpdateTransformer implements ClassFileTransformer 
     private List<Site> sites() {
         final String up = target.updater();
         return List.of(
-                new Site("updaterCore", up, OptimizationHostNames.UP_METHOD_A, target.coreDescriptor()),
-                new Site("updaterDeformer", up, OptimizationHostNames.UP_METHOD_A2, target.deformerUpdateDescriptor()),
-                new Site("updaterArtMesh", up, OptimizationHostNames.UP_METHOD_A3, target.artMeshUpdateDescriptor()),
+                new Site("updaterCore", up, OptimizationModelHostNames.UP_METHOD_A, target.coreDescriptor()),
+                new Site(
+                        "updaterDeformer",
+                        up,
+                        OptimizationModelHostNames.UP_METHOD_A2,
+                        target.deformerUpdateDescriptor()),
+                new Site(
+                        "updaterArtMesh",
+                        up,
+                        OptimizationModelHostNames.UP_METHOD_A3,
+                        target.artMeshUpdateDescriptor()),
                 new Site(
                         "rotationFormInterpolate",
                         IncrementalUpdateTarget.ROTATION_FORM.replace('.', '/'),
@@ -681,7 +689,7 @@ public final class IncrementalUpdateTransformer implements ClassFileTransformer 
                             && x.opcode == Opcodes.INVOKEVIRTUAL
                             && x.owner.equals(target.deformerBinary())
                             && x.name.equals("getCreateLocalToCanvasTransform")
-                            && x.descriptor.equals(OptimizationHostNames.CLASS_VISITOR_HOST_DESCRIPTOR);
+                            && x.descriptor.equals(OptimizationModelHostNames.CLASS_VISITOR_HOST_DESCRIPTOR);
                 case 4 ->
                     x.kind == 3
                             && x.opcode == Opcodes.CHECKCAST
@@ -691,7 +699,7 @@ public final class IncrementalUpdateTransformer implements ClassFileTransformer 
                             && x.opcode == Opcodes.INVOKEVIRTUAL
                             && x.owner.equals(target.meshFormBinary())
                             && x.name.equals("transform")
-                            && x.descriptor.equals(OptimizationHostNames.CLASS_VISITOR_HOST_DESCRIPTOR2
+                            && x.descriptor.equals(OptimizationModelHostNames.CLASS_VISITOR_HOST_DESCRIPTOR2
                                     + "Lcom/live2d/cubism/doc/model/drawable/artMesh/CArtMeshForm;");
             };
         }
@@ -854,7 +862,7 @@ public final class IncrementalUpdateTransformer implements ClassFileTransformer 
                     Opcodes.INVOKEVIRTUAL,
                     target.deformerBinary(),
                     "getCreateLocalToCanvasTransform",
-                    OptimizationHostNames.DEFORMER_BINARY_HOST_DESCRIPTOR,
+                    OptimizationModelHostNames.DEFORMER_BINARY_HOST_DESCRIPTOR,
                     false);
             super.visitVarInsn(Opcodes.ALOAD, outSlot);
             super.visitTypeInsn(Opcodes.CHECKCAST, "com/live2d/cubism/doc/model/ACForm");
@@ -862,7 +870,7 @@ public final class IncrementalUpdateTransformer implements ClassFileTransformer 
                     Opcodes.INVOKEVIRTUAL,
                     target.meshFormBinary(),
                     "transform",
-                    OptimizationHostNames.MESH_FORM_BINARY_HOST_DESCRIPTOR
+                    OptimizationModelHostNames.MESH_FORM_BINARY_HOST_DESCRIPTOR
                             + "Lcom/live2d/cubism/doc/model/drawable/artMesh/CArtMeshForm;",
                     false);
             super.visitLabel(done);

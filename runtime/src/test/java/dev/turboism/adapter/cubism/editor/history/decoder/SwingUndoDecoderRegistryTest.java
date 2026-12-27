@@ -77,6 +77,9 @@ final class SwingUndoDecoderRegistryTest {
                 EditorSwingHistorySliceLoader.ALT_MANAGER_CLASS_ALIAS,
                 EditorSwingHistorySliceLoader.TABLE_CLASS_ALIAS,
                 EditorSwingHistorySliceLoader.TABLE_CELL_EDITOR_CLASS_ALIAS,
+                EditorSwingHistorySliceLoader.TABLE_CHECKBOX_EDITOR_CLASS_ALIAS,
+                EditorSwingHistorySliceLoader.TABLE_PARAM_DIALOG_BATCH_CHECK_CLASS_ALIAS,
+                EditorSwingHistorySliceLoader.TABLE_PARAM_DIALOG_BATCH_UNCHECK_CLASS_ALIAS,
                 EditorSwingHistorySliceLoader.BASE_EDIT_CLASS_ALIAS);
         final Set<String> concreteEditOwners = resolver.verifiedSelectors().stream()
                 .filter(s -> s.kind() == StaticSelector.Kind.CLASS)

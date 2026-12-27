@@ -533,7 +533,6 @@ final class McpAnimationExportDomain implements AutoCloseable {
         final List<Map<String, Object>> entries = new ArrayList<>();
         try (ZipOutputStream zip = new ZipOutputStream(out, StandardCharsets.UTF_8)) {
             for (RuntimeAnimationAsset asset : assets) {
-                RuntimeAnimationExporter.validate(asset.kind(), asset.jsonContent());
                 final byte[] bytes = asset.jsonContent().getBytes(StandardCharsets.UTF_8);
                 writeZipEntry(zip, asset.fileName(), bytes);
                 entries.add(Map.of(
