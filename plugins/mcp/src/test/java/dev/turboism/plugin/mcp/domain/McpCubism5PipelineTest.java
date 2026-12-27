@@ -1,5 +1,7 @@
 package dev.turboism.plugin.mcp.domain;
 
+import dev.turboism.plugin.mcp.geometry.McpRenderGeometry;
+
 import static org.junit.jupiter.api.Assertions.*;
 
 import dev.turboism.plugin.mcp.geometry.McpMeshRasterizer;
@@ -132,7 +134,7 @@ final class McpCubism5PipelineTest {
         // Software pose evaluator renderPose
         final var snapshot = McpSoftwarePoseEvaluator.captureSnapshot(env.facade, env.render, null);
         assertTrue(snapshot.diagnostics().isEmpty(), snapshot.diagnostics().toString());
-        final var crop = new McpRenderDomain.Crop(0, 0, 200, 200);
+        final var crop = new McpRenderGeometry.Crop(0, 0, 200, 200);
         final BufferedImage rendered = McpSoftwarePoseEvaluator.renderPose(snapshot, Map.of(), 200, 200, crop);
 
         // Center (500,500) -> pixel (100,100): red only (blue is inverted-masked out)
@@ -433,7 +435,7 @@ final class McpCubism5PipelineTest {
         env.artPaths.add(greenStroke);
 
         final var snapshot = McpSoftwarePoseEvaluator.captureSnapshot(env.facade, env.render, null);
-        final var crop = new McpRenderDomain.Crop(0, 0, 200, 200);
+        final var crop = new McpRenderGeometry.Crop(0, 0, 200, 200);
         final BufferedImage rendered = McpSoftwarePoseEvaluator.renderPose(snapshot, Map.of(), 200, 200, crop);
 
         // At (300, 500) -> pixel (60, 100): green stroke is ABOVE bg-red
@@ -631,7 +633,7 @@ final class McpCubism5PipelineTest {
                     "q4-c-" + i, 101 + i * 2, 11 + i * 2, 0.85F, color, 550, 50, 950, 450, List.of(mId), false));
         }
 
-        final var crop = new McpRenderDomain.Crop(0, 0, 1024, 1024);
+        final var crop = new McpRenderGeometry.Crop(0, 0, 1024, 1024);
         final BufferedImage img =
                 McpMeshRasterizer.rasterizeToViewport(meshes, artPaths, 1024, 1024, crop, 0.0, 0.0, 1000.0, 1000.0);
         assertEquals(1024, img.getWidth());

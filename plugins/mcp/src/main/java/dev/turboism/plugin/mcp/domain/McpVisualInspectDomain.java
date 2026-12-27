@@ -1,5 +1,7 @@
 package dev.turboism.plugin.mcp.domain;
 
+import dev.turboism.plugin.mcp.geometry.McpRenderGeometry;
+
 import dev.turboism.plugin.mcp.geometry.McpBoundsUtils;
 import dev.turboism.plugin.mcp.geometry.McpMeshRasterizer;
 import dev.turboism.plugin.mcp.geometry.McpPixelDiagnostics;
@@ -236,7 +238,7 @@ public final class McpVisualInspectDomain {
 
     private ArtMeshSnapshot snapshotArtMesh(final ArtMeshRequest request) {
         try {
-            final McpRenderDomain.Context before = render.context();
+            final McpRenderGeometry.RenderContext before = render.context();
             verifyExpectedStateValue(request.expectedState(), before.state());
 
             final Drawable drawable = before.model().drawables().find(new ArtMeshId(request.artMeshId()));
@@ -259,7 +261,7 @@ public final class McpVisualInspectDomain {
             final McpMeshRasterizer.RenderMesh deformedMesh =
                     MODE_DEFORMED.equals(request.mode()) ? toRenderMesh(drawable, 0, pixels, uvs, indices) : null;
 
-            final McpRenderDomain.Context after = render.context();
+            final McpRenderGeometry.RenderContext after = render.context();
             if (!before.state().equals(after.state())) {
                 throw new McpDomainSupport.Stale("Document, history, or pose changed during ArtMesh capture");
             }
@@ -371,7 +373,7 @@ public final class McpVisualInspectDomain {
 
     private TextureAtlasSnapshot snapshotTextureAtlas(final TextureAtlasRequest request) {
         try {
-            final McpRenderDomain.Context before = render.context();
+            final McpRenderGeometry.RenderContext before = render.context();
             verifyExpectedStateValue(request.expectedState(), before.state());
 
             final List<AtlasTexture> atlases = before.model().textures().textureAtlases();
@@ -436,7 +438,7 @@ public final class McpVisualInspectDomain {
                 }
             }
 
-            final McpRenderDomain.Context after = render.context();
+            final McpRenderGeometry.RenderContext after = render.context();
             if (!before.state().equals(after.state())) {
                 throw new McpDomainSupport.Stale("Document, history, or pose changed during texture atlas capture");
             }
@@ -578,7 +580,7 @@ public final class McpVisualInspectDomain {
 
     private DeformerSnapshot snapshotDeformer(final DeformerRequest request) {
         try {
-            final McpRenderDomain.Context before = render.context();
+            final McpRenderGeometry.RenderContext before = render.context();
             verifyExpectedStateValue(request.expectedState(), before.state());
 
             final CubismModel model = before.model();
@@ -642,7 +644,7 @@ public final class McpVisualInspectDomain {
                                 + "); pass includeHidden=true to include hidden meshes"));
             }
 
-            final McpRenderDomain.Context after = render.context();
+            final McpRenderGeometry.RenderContext after = render.context();
             if (!before.state().equals(after.state())) {
                 throw new McpDomainSupport.Stale("Document, history, or pose changed during deformer capture");
             }
@@ -800,7 +802,7 @@ public final class McpVisualInspectDomain {
 
     private InspectSnapshot snapshotInspect(final InspectRequest request) {
         try {
-            final McpRenderDomain.Context before = render.context();
+            final McpRenderGeometry.RenderContext before = render.context();
             verifyExpectedStateValue(request.expectedState(), before.state());
 
             final CubismModel model = before.model();
@@ -1025,7 +1027,7 @@ public final class McpVisualInspectDomain {
                                 + "); pass includeHidden=true or an explicit roi"));
             }
 
-            final McpRenderDomain.Context after = render.context();
+            final McpRenderGeometry.RenderContext after = render.context();
             if (!before.state().equals(after.state())) {
                 throw new McpDomainSupport.Stale("Document, history, or pose changed during full-model inspect");
             }
@@ -1221,7 +1223,7 @@ public final class McpVisualInspectDomain {
 
     private PickSnapshot snapshotPick(final PickRequest request) {
         try {
-            final McpRenderDomain.Context before = render.context();
+            final McpRenderGeometry.RenderContext before = render.context();
             verifyExpectedStateValue(request.expectedState(), before.state());
 
             final CubismModel model = before.model();
@@ -1355,7 +1357,7 @@ public final class McpVisualInspectDomain {
                         .ifPresent(parent -> partParents.put(id, parent.value()));
             }
 
-            final McpRenderDomain.Context after = render.context();
+            final McpRenderGeometry.RenderContext after = render.context();
             if (!before.state().equals(after.state())) {
                 throw new McpDomainSupport.Stale("Document, history, or pose changed during hit pick");
             }

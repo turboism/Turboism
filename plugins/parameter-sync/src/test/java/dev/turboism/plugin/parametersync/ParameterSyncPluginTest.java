@@ -311,7 +311,7 @@ class ParameterSyncPluginTest {
     @Test
     void dialogPersistsEveryChangeWithoutAFooterButton() throws Exception {
         final SyncRuleSet ruleSet = plugin.getRuleSet("model-guid-1");
-        final ParameterSyncDialog dialog = new ParameterSyncDialog(model, null, ruleSet, plugin, context.localization);
+        final ParameterSyncDialog dialog = new ParameterSyncDialog(model, null, ruleSet, plugin::saveRules, context.localization);
         try {
             assertNull(findButton(dialog, "dialog.btn.save"), "the save button must be gone");
             assertNull(findButton(dialog, "dialog.btn.close"), "the close button must be gone");
@@ -334,7 +334,7 @@ class ParameterSyncPluginTest {
         assertTrue(ruleSet.isEmpty());
 
         final ParameterSyncDialog dialog =
-                new ParameterSyncDialog(model, "ParamB", ruleSet, plugin, context.localization);
+                new ParameterSyncDialog(model, "ParamB", ruleSet, plugin::saveRules, context.localization);
         try {
             assertTrue(storedIds().contains("ParamB"), "the auto-selected parameter must be persisted");
         } finally {

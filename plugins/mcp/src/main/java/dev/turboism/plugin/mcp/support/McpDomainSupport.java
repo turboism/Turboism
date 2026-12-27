@@ -1,7 +1,5 @@
 package dev.turboism.plugin.mcp.support;
 
-import dev.turboism.plugin.mcp.domain.McpStoredAuthoringDomain;
-import dev.turboism.plugin.mcp.domain.McpTransactionDomain;
 import dev.turboism.sdk.cubism.CubismFacade;
 import dev.turboism.sdk.cubism.id.ArtMeshId;
 import dev.turboism.sdk.cubism.id.ArtPathId;
@@ -38,7 +36,7 @@ import java.util.function.Supplier;
 public final class McpDomainSupport {
     private static final String TARGETS = "targets";
     private static final String OBJECTS = "objects";
-    private static final int ID_LIMIT = 4096;
+    public static final int ID_LIMIT = 4096;
     private static final String ART_MESH = "art_mesh";
     private static final String ART_PATH = "art_path";
     private static final String WARP_DEFORMER = "warp_deformer";
@@ -167,7 +165,7 @@ public final class McpDomainSupport {
     public static String errorCode(final RuntimeException failure, final String fallback) {
         if (failure instanceof Stale) return "STALE_STATE";
         if (failure instanceof Budget) return "BUDGET_EXCEEDED";
-        if (failure instanceof McpStoredAuthoringDomain.NoModel) return "NO_ACTIVE_MODEL";
+        if (failure instanceof McpNoActiveModelException) return "NO_ACTIVE_MODEL";
         if (failure instanceof NoSuchElementException) return "NOT_FOUND";
         if (failure instanceof SecurityException
                 || failure instanceof dev.turboism.sdk.permission.CubismPermissionException) return "PERMISSION_DENIED";
@@ -358,28 +356,6 @@ public final class McpDomainSupport {
     }
 
     /**
-     * Resolves the active authoring context and rejects mismatched optional {@code documentId}/{@code modelId}.
-     *
-     * @param context the context
-     * @param args the args
-     * @return the result
-     */
-    public static McpStoredAuthoringDomain.Context requireAuthoringScope(
-            final Supplier<McpStoredAuthoringDomain.Context> context, final Map<String, Object> args) {
-        final var current = context.get();
-        if (args.containsKey("documentId")
-                && !text(args.get("documentId"), ID_LIMIT)
-                        .equals(current.binding().get("documentId"))) {
-            throw new Stale();
-        }
-        if (args.containsKey("modelId")
-                && !text(args.get("modelId"), ID_LIMIT).equals(current.binding().get("modelId"))) {
-            throw new Stale();
-        }
-        return current;
-    }
-
-    /**
      * Wraps a preflight/runtime failure using {@link #errorCode(RuntimeException, String)} with {@code PREFLIGHT_FAILED}.
      *
      * @param failure the failure
@@ -414,66 +390,6 @@ public final class McpDomainSupport {
             ops.add(op);
         }
         return ops;
-    }
-
-    /**
-     * Executes a batch of parsed operations in one Undo authoring transaction and formats the standard
-     * batch result envelope.
-     * @param <T> the parsed operation type
-     * @param cubism the cubism
-     * @param context the context
-     * @param args the args
-     * @param label the label
-     * @param failurePrefix the failure prefix
-     * @param ops the ops
-     * @param applier the applier
-     * @return the result
-     */
-    public static <T> Map<String, Object> executeBatchAuthoringTransaction(
-            final CubismFacade cubism,
-            final Supplier<McpStoredAuthoringDomain.Context> context,
-            final Map<String, Object> args,
-            final String label,
-            final String failurePrefix,
-            final List<T> ops,
-            final BiConsumer<CubismModel, T> applier) {
-        final int[] appliedCount = new int[1];
-        final int[] currentIndex = new int[] {-1};
-        final RuntimeException[] innerFailure = new RuntimeException[1];
-        final var tx = McpTransactionDomain.executeOrJoin(
-                cubism.authoringTransactions(), AuthoringTransactionOptions.of(label), () -> {
-                    try {
-                        final CubismModel model =
-                                requireAuthoringScope(context, args).model();
-                        for (int idx = 0; idx < ops.size(); idx++) {
-                            currentIndex[0] = idx;
-                            applier.accept(model, ops.get(idx));
-                            appliedCount[0]++;
-                        }
-                        return Boolean.TRUE;
-                    } catch (RuntimeException ex) {
-                        innerFailure[0] = ex;
-                        throw ex;
-                    }
-                });
-        final LinkedHashMap<String, Object> result = new LinkedHashMap<>();
-        result.put("ok", tx.successful());
-        result.put("appliedCount", appliedCount[0]);
-        result.put("transactionOutcome", tx.outcome().name());
-        result.put("state", context.get().binding());
-        if (!tx.successful()) {
-            result.put(
-                    "error",
-                    innerFailure[0] != null
-                            ? errorCode(innerFailure[0], tx.outcome().name())
-                            : tx.outcome().name());
-            final String detail = innerFailure[0] != null
-                    ? "op[" + currentIndex[0] + "] "
-                            + innerFailure[0].getClass().getSimpleName() + ": " + innerFailure[0].getMessage()
-                    : tx.outcome().name();
-            result.put("message", failurePrefix + " (" + tx.outcome().name() + "): " + detail);
-        }
-        return McpWriteResults.envelope(result);
     }
 
     /**
@@ -534,7 +450,7 @@ public final class McpDomainSupport {
             final String unavailableFallback,
             final String invalidArgumentFallback,
             final String writeFailedFallback) {
-        if (failure instanceof McpStoredAuthoringDomain.NoModel) {
+        if (failure instanceof McpNoActiveModelException) {
             return wave1Error("NO_ACTIVE_MODEL", "No active model document");
         }
         if (failure instanceof Stale) {

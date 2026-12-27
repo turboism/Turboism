@@ -1,6 +1,5 @@
 package dev.turboism.plugin.acp.support;
 
-import dev.turboism.plugin.acp.protocol.AcpProcessTransport;
 import java.io.File;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -174,7 +173,7 @@ public final class AgentLocator {
         Process process = null;
         try {
             final List<String> command =
-                    AcpProcessTransport.windowsCommandShim(List.of(executable.toString(), "--version"));
+                    WindowsCommandShim.wrap(List.of(executable.toString(), "--version"));
             final ProcessBuilder builder = new ProcessBuilder(command);
             builder.redirectOutput(ProcessBuilder.Redirect.DISCARD);
             builder.redirectError(ProcessBuilder.Redirect.DISCARD);

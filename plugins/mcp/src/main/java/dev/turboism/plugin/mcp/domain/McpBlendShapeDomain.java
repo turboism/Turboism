@@ -142,7 +142,7 @@ public final class McpBlendShapeDomain {
 
     private Map<String, Object> read(final Map<String, Object> args) {
         try {
-            final var current = McpDomainSupport.requireAuthoringScope(context, args);
+            final var current = McpAuthoringBatchSupport.requireAuthoringScope(context, args);
             final boolean includeUnbound = Boolean.TRUE.equals(args.get("includeUnbound"));
             final boolean includeGeometry = !Boolean.FALSE.equals(args.get("includeGeometry"));
             final List<ParameterBindingTarget> targets = McpDomainSupport.resolveReadTargets(args, MAX_READ_TARGETS);
@@ -166,10 +166,10 @@ public final class McpBlendShapeDomain {
 
     private Map<String, Object> apply(final Map<String, Object> args) {
         try {
-            McpDomainSupport.requireAuthoringScope(context, args);
+            McpAuthoringBatchSupport.requireAuthoringScope(context, args);
             final List<Map<String, Object>> ops = McpDomainSupport.requireBatchOperations(args, MAX_APPLY_OPERATIONS);
             final Map<String, List<Float>> plannedKeysByPair = collectPlannedKeys(ops);
-            return McpDomainSupport.executeBatchAuthoringTransaction(
+            return McpAuthoringBatchSupport.executeBatchAuthoringTransaction(
                     cubism,
                     context,
                     args,

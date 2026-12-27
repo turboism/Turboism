@@ -1,4 +1,4 @@
-package dev.turboism.plugin.mcp.domain;
+package dev.turboism.plugin.mcp.geometry;
 
 import dev.turboism.sdk.cubism.model.*;
 import java.util.*;
@@ -28,7 +28,7 @@ public final class McpBindingGridSnapshot {
             if (keys.isEmpty() || new HashSet<>(keys).size() != keys.size()) throw new IllegalArgumentException();
         }
 
-        Map<String, Object> wire() {
+        public Map<String, Object> wire() {
             return Map.of(
                     "parameterGuid",
                     guid,
@@ -149,7 +149,7 @@ public final class McpBindingGridSnapshot {
         return new View(source, Map.copyOf(axes), List.copyOf(cells), Map.copyOf(forms), points);
     }
 
-    static Payload initial(Object value) {
+    public static Payload initial(Object value) {
         var v = view(value);
         if (!v.axes().isEmpty()
                 || v.cells().size() != 1
@@ -159,7 +159,7 @@ public final class McpBindingGridSnapshot {
         return v.forms().values().iterator().next();
     }
 
-    static List<Map<String, Object>> verify(Object original, Object actual, List<Axis> axes) {
+    public static List<Map<String, Object>> verify(Object original, Object actual, List<Axis> axes) {
         var before = view(original);
         var after = view(actual);
         var payload = initial(original);
@@ -207,17 +207,11 @@ public final class McpBindingGridSnapshot {
         return List.copyOf(rows);
     }
 
-    static List<Map<String, Object>> projection(Object snapshot) {
-        if (snapshot instanceof ArtMeshAuthoringSnapshot s) return McpAuthoringProjection.mesh(s);
-        if (snapshot instanceof WarpAuthoringSnapshot s) return McpAuthoringProjection.warp(s);
-        return McpAuthoringProjection.rotation((RotationAuthoringSnapshot) snapshot);
-    }
-
     private static void add(Map<String, Axis> axes, Axis a) {
         if (axes.putIfAbsent(a.guid(), a) != null) throw new IllegalArgumentException();
     }
 
-    static float zero(float v) {
+    public static float zero(float v) {
         if (!Float.isFinite(v)) throw new IllegalArgumentException();
         return v == 0f ? 0f : v;
     }
@@ -225,5 +219,5 @@ public final class McpBindingGridSnapshot {
     /** Cross-package type {@code Budget}. */
     public static final class Budget extends RuntimeException {}
 
-    static final class Mismatch extends RuntimeException {}
+    public static final class Mismatch extends RuntimeException {}
 }

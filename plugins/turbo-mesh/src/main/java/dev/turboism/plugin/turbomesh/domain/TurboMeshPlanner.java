@@ -1,5 +1,11 @@
 package dev.turboism.plugin.turbomesh.domain;
 
+import dev.turboism.plugin.turbomesh.domain.model.DomainMask;
+import dev.turboism.plugin.turbomesh.domain.model.PlacementSettings;
+import dev.turboism.plugin.turbomesh.domain.model.RingContainment;
+import dev.turboism.plugin.turbomesh.domain.model.InteriorSampler;
+import dev.turboism.plugin.turbomesh.domain.model.RegionSegmenter;
+
 import dev.turboism.plugin.turbomesh.domain.constraints.MeshConstraintBuilder;
 import dev.turboism.plugin.turbomesh.domain.constraints.MeshConstraintBuilder.MeshConstraints;
 import dev.turboism.plugin.turbomesh.domain.features.FeatureField;

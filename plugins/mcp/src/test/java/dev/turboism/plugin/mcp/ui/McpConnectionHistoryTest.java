@@ -1,5 +1,6 @@
 package dev.turboism.plugin.mcp.ui;
 
+import dev.turboism.plugin.mcp.transport.McpConnectionHistory;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;

@@ -1,7 +1,7 @@
 package dev.turboism.plugin.turbomesh.algorithm;
 
 import dev.turboism.plugin.turbomesh.domain.PlacementDomainPlanner;
-import dev.turboism.plugin.turbomesh.domain.PlacementSettings;
+import dev.turboism.plugin.turbomesh.domain.model.PlacementSettings;
 import dev.turboism.plugin.turbomesh.domain.TurboMeshPlanner;
 import dev.turboism.plugin.turbomesh.domain.features.DensityPreset;
 import dev.turboism.plugin.turbomesh.domain.features.FeatureOptions;

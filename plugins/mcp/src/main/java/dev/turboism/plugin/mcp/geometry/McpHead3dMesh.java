@@ -31,7 +31,7 @@ public final class McpHead3dMesh {
     static final byte REGION_NECK = 1;
     static final byte REGION_EAR = 2;
 
-    static final int MAX_FILE_BYTES = 16 * 1024 * 1024;
+    public static final int MAX_FILE_BYTES = 16 * 1024 * 1024;
     static final int MAX_VERTICES = 65_536;
     static final int MAX_TRIANGLES = 131_072;
 
@@ -333,7 +333,7 @@ public final class McpHead3dMesh {
     }
 
     /** Summarizes mesh geometry for MCP responses. */
-    Map<String, Object> summary() {
+    public Map<String, Object> summary() {
         final Map<String, Object> out = new LinkedHashMap<>();
         out.put("source", sourceLabel);
         out.put("vertexCount", vertexCount());

@@ -1,5 +1,8 @@
 package dev.turboism.plugin.turbomesh.domain;
 
+import dev.turboism.plugin.turbomesh.domain.model.DomainMask;
+import dev.turboism.plugin.turbomesh.domain.model.PlacementSettings;
+
 import dev.turboism.plugin.turbomesh.domain.features.FeatureOptions;
 import dev.turboism.plugin.turbomesh.domain.regions.SilhouetteOutline;
 import dev.turboism.sdk.cubism.model.ArtMeshGeometry;

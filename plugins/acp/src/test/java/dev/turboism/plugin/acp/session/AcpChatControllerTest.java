@@ -1,5 +1,7 @@
 package dev.turboism.plugin.acp.session;
 
+import dev.turboism.plugin.acp.protocol.AcpSession;
+
 import static dev.turboism.plugin.acp.session.AcpChatControllerTestFixtures.*;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;

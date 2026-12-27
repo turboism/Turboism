@@ -1,7 +1,6 @@
 package dev.turboism.plugin.acp.protocol;
 
-import dev.turboism.plugin.acp.session.AcpPlanTracker;
-import dev.turboism.plugin.acp.session.AcpSession;
+import dev.turboism.plugin.acp.support.AcpPlanTracker;
 import dev.turboism.plugin.acp.support.AcpAttachment;
 import dev.turboism.plugin.acp.support.AcpAuthMethod;
 import dev.turboism.plugin.acp.support.AcpConfigOption;
@@ -13,7 +12,7 @@ import dev.turboism.plugin.acp.support.AcpSessionSummary;
 import dev.turboism.plugin.acp.support.AcpToolImageLabel;
 import dev.turboism.plugin.acp.support.AgentLaunchSpec;
 import dev.turboism.plugin.acp.support.AgentProtocol;
-import dev.turboism.plugin.acp.ui.AcpSlashCommands;
+import dev.turboism.plugin.acp.support.AcpSlashCommandSupport;
 import dev.turboism.sdk.io.BoundedLineReader;
 import dev.turboism.sdk.json.Json;
 import dev.turboism.sdk.mcp.McpHttpConnection;
@@ -738,7 +737,7 @@ public final class AcpClient implements AutoCloseable {
         } else if ("config_option_update".equals(kind)) {
             listener.configOptions(this, sessionId, configOptions(update.get("configOptions")));
         } else if ("available_commands_update".equals(kind)) {
-            final List<String> commands = AcpSlashCommands.normalize(commandNames(update.get("availableCommands")));
+            final List<String> commands = AcpSlashCommandSupport.normalize(commandNames(update.get("availableCommands")));
             synchronized (commandCatalogs) {
                 commandCatalogs.put(sessionId, commands);
                 if (commandCatalogs.size() > COMMAND_SESSION_LIMIT) {

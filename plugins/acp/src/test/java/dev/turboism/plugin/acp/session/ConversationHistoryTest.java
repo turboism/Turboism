@@ -1,5 +1,7 @@
 package dev.turboism.plugin.acp.session;
 
+import dev.turboism.plugin.acp.protocol.AcpSession;
+
 import static dev.turboism.plugin.acp.session.ConversationHistory.ASSISTANT;
 import static dev.turboism.plugin.acp.session.ConversationHistory.CHECKPOINT;
 import static dev.turboism.plugin.acp.session.ConversationHistory.SWITCH;

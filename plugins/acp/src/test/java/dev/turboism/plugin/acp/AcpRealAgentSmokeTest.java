@@ -11,7 +11,7 @@ import dev.turboism.plugin.acp.protocol.AcpListener;
 import dev.turboism.plugin.acp.protocol.AgentAvailability;
 import dev.turboism.plugin.acp.protocol.AgentCatalog;
 import dev.turboism.plugin.acp.session.AcpChatController;
-import dev.turboism.plugin.acp.session.AcpSession;
+import dev.turboism.plugin.acp.protocol.AcpSession;
 import dev.turboism.plugin.acp.support.AgentLaunchSpec;
 import dev.turboism.plugin.acp.support.AgentLocator;
 import dev.turboism.plugin.acp.support.AgentProfile;

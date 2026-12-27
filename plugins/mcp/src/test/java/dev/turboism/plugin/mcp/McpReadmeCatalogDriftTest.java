@@ -1,5 +1,6 @@
 package dev.turboism.plugin.mcp;
 
+import dev.turboism.plugin.mcp.domain.McpServerLauncher;
 import static dev.turboism.plugin.mcp.transport.McpHttpServerTestFixtures.CapturingLogger;
 import static dev.turboism.plugin.mcp.transport.McpHttpServerTestFixtures.FakeReadServices;
 import static dev.turboism.plugin.mcp.transport.McpHttpServerTestFixtures.MutableObjects;
@@ -236,7 +237,7 @@ final class McpReadmeCatalogDriftTest {
 
     private LiveCatalog queryLiveCatalog() throws Exception {
         final FakeReadServices reads = new FakeReadServices();
-        final McpHttpServer.Dependencies deps = new McpHttpServer.Dependencies(
+        final McpServerLauncher.Dependencies deps = new McpServerLauncher.Dependencies(
                 new CapturingLogger(),
                 new MutableObjects(),
                 reads.hierarchy,
@@ -247,7 +248,7 @@ final class McpReadmeCatalogDriftTest {
                 reads.cubism.history(),
                 WorkspaceService.unavailable(),
                 WorkspaceLayoutService.unavailable(),
-                McpHttpServer.Dependencies.emptyDiagnostics(),
+                McpServerLauncher.Dependencies.emptyDiagnostics(),
                 EditorCommandService.unavailable(),
                 new FakeDirectUiScheduler(),
                 temporaryDirectory,
@@ -256,7 +257,7 @@ final class McpReadmeCatalogDriftTest {
                 false);
         final HttpClient client =
                 HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(10)).build();
-        try (McpHttpServer server = McpHttpServer.start(deps)) {
+        try (McpHttpServer server = McpServerLauncher.start(deps)) {
             final String token = Files.readString(
                             temporaryDirectory.resolve(McpAccessToken.FILE_NAME), StandardCharsets.UTF_8)
                     .strip();

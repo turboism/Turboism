@@ -1,5 +1,6 @@
 package dev.turboism.plugin.mcp.transport;
 
+import dev.turboism.plugin.mcp.domain.McpServerLauncher;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -124,7 +125,7 @@ final class McpRequestRegistryTest {
         };
         final McpTools tools = new McpTools(
                 objects,
-                McpHttpServer.Dependencies.unavailableCubism(),
+                McpServerLauncher.Dependencies.unavailableCubism(),
                 unavailableHierarchy(),
                 unavailableSelection(),
                 unavailableRead(),

@@ -50,7 +50,7 @@ final class McpSoftwarePoseEvaluatorTest {
         assertEquals(600f, verts[5], 1e-3f);
 
         // Rasterize X = -1 (left) and X = +1 (right) onto a 100x100 viewport
-        var crop = new McpRenderDomain.Crop(0, 0, 100, 100);
+        var crop = new McpRenderGeometry.Crop(0, 0, 100, 100);
         BufferedImage leftImg = McpSoftwarePoseEvaluator.renderPose(snapshot, Map.of("X", -1f), 100, 100, crop);
         BufferedImage rightImg = McpSoftwarePoseEvaluator.renderPose(snapshot, Map.of("X", 1f), 100, 100, crop);
 
@@ -432,7 +432,7 @@ final class McpSoftwarePoseEvaluatorTest {
         final var fallbackEnv = new TestEnv(List.of(), List.of(), List.of(m1, m2, m3, hidden), null);
         final var fallbackSnapshot =
                 McpSoftwarePoseEvaluator.captureSnapshot(fallbackEnv.facade, fallbackEnv.render, null);
-        final var crop = new McpRenderDomain.Crop(0, 0, 64, 64);
+        final var crop = new McpRenderGeometry.Crop(0, 0, 64, 64);
         final BufferedImage dedupImg = McpSoftwarePoseEvaluator.renderPose(dedupSnapshot, Map.of(), 64, 64, crop);
         final BufferedImage fallbackImg = McpSoftwarePoseEvaluator.renderPose(fallbackSnapshot, Map.of(), 64, 64, crop);
         for (int y = 0; y < 64; y++) {
@@ -621,7 +621,7 @@ final class McpSoftwarePoseEvaluatorTest {
                 Map.of("X", 1.0f, "Y", 1.0f, "Z", 2.0f),
                 Map.of("X", -1.0f, "Y", 1.0f, "Z", 2.0f));
 
-        var crop = new McpRenderDomain.Crop(0, 0, 64, 64);
+        var crop = new McpRenderGeometry.Crop(0, 0, 64, 64);
         for (Map<String, Float> pose : poses) {
             var fromSnapshot = McpSoftwarePoseEvaluator.evaluatePose(snapshot, pose);
             var fromCompiled = McpSoftwarePoseEvaluator.evaluatePose(compiled, pose);

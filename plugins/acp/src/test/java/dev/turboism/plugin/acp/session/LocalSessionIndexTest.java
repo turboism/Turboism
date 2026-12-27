@@ -1,5 +1,7 @@
 package dev.turboism.plugin.acp.session;
 
+import dev.turboism.plugin.acp.protocol.AcpSession;
+
 import static org.junit.jupiter.api.Assertions.*;
 
 import dev.turboism.plugin.acp.protocol.AcpClient;

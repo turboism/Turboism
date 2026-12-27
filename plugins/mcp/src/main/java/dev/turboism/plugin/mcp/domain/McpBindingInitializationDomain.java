@@ -1,5 +1,7 @@
 package dev.turboism.plugin.mcp.domain;
 
+import dev.turboism.plugin.mcp.geometry.McpBindingGridSnapshot;
+
 import static dev.turboism.plugin.mcp.support.McpWriteResults.*;
 
 import dev.turboism.plugin.mcp.support.McpDomainSupport;
@@ -114,7 +116,7 @@ final class McpBindingInitializationDomain {
                     clock.getAsLong(),
                     McpDomainSupport.bytes(Map.of(
                             "source",
-                            McpBindingGridSnapshot.projection(original),
+                            projection(original),
                             "metadata",
                             metadata,
                             "parameters",
@@ -533,12 +535,12 @@ final class McpBindingInitializationDomain {
                 "sourceGuid",
                 plan.expected.sourceGuid(),
                 "rows",
-                McpBindingGridSnapshot.projection(nativeState)));
+                projection(nativeState)));
     }
 
     private static void budget(Object nativeState) {
         McpBindingGridSnapshot.view(nativeState);
-        if (McpDomainSupport.bytes(Map.of("source", McpBindingGridSnapshot.projection(nativeState))) > MAX_BYTES)
+        if (McpDomainSupport.bytes(Map.of("source", projection(nativeState))) > MAX_BYTES)
             throw new McpBindingGridSnapshot.Budget();
     }
 
@@ -592,4 +594,10 @@ final class McpBindingInitializationDomain {
     private record Key(String session, String id) {}
 
     private record Operation(String fingerprint, Map<String, Object> output) {}
+
+    private static List<Map<String, Object>> projection(final Object snapshot) {
+        if (snapshot instanceof ArtMeshAuthoringSnapshot s) return McpAuthoringProjection.mesh(s);
+        if (snapshot instanceof WarpAuthoringSnapshot s) return McpAuthoringProjection.warp(s);
+        return McpAuthoringProjection.rotation((RotationAuthoringSnapshot) snapshot);
+    }
 }

@@ -1,6 +1,5 @@
 package dev.turboism.plugin.mcp.geometry;
 
-import dev.turboism.plugin.mcp.domain.McpRenderDomain;
 import dev.turboism.sdk.cubism.model.ArtPathPoint;
 import dev.turboism.sdk.cubism.model.BlendMode;
 import dev.turboism.sdk.cubism.model.Color;
@@ -38,7 +37,7 @@ public final class McpMeshRasterizer {
     /** Cross-package constant or field for max padding. */
     public static final int MAX_PADDING = 64;
     /** Cross-package constant or field for max png bytes. */
-    public static final int MAX_PNG_BYTES = McpRenderDomain.MAX_PNG_BYTES;
+    public static final int MAX_PNG_BYTES = McpRenderGeometry.MAX_PNG_BYTES;
 
     private static final double MIN_AREA_EPSILON = 1.0e-7;
     private static final double MIN_EXTENT_EPSILON = 1.0e-5;
@@ -1044,7 +1043,7 @@ public final class McpMeshRasterizer {
             final List<RenderMesh> meshes,
             final int fullWidth,
             final int fullHeight,
-            final McpRenderDomain.Crop crop,
+            final McpRenderGeometry.Crop crop,
             final double minModelX,
             final double minModelY,
             final double modelWidth,
@@ -1073,7 +1072,7 @@ public final class McpMeshRasterizer {
             final List<RenderArtPath> artPaths,
             final int fullWidth,
             final int fullHeight,
-            final McpRenderDomain.Crop crop,
+            final McpRenderGeometry.Crop crop,
             final double minModelX,
             final double minModelY,
             final double modelWidth,

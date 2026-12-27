@@ -1,4 +1,4 @@
-package dev.turboism.plugin.turbomesh.domain;
+package dev.turboism.plugin.turbomesh.domain.model;
 
 /**
  * Tunables for one ArtMesh re-placement run. All lengths are in UV units

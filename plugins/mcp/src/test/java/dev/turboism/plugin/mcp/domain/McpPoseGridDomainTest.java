@@ -1,8 +1,9 @@
 package dev.turboism.plugin.mcp.domain;
 
+import dev.turboism.plugin.mcp.geometry.McpRenderGeometry;
+
 import static org.junit.jupiter.api.Assertions.*;
 
-import dev.turboism.plugin.mcp.geometry.McpHead3dLibrary;
 import dev.turboism.plugin.mcp.geometry.McpHead3dMesh;
 import dev.turboism.plugin.mcp.geometry.McpHead3dRenderer;
 import dev.turboism.plugin.mcp.geometry.McpMeshRasterizer;
@@ -982,7 +983,7 @@ final class McpPoseGridDomainTest {
             var snapshot = McpSoftwarePoseEvaluator.captureSnapshot(fixture.facade, fixture.render, null, Set.of());
             var compiled = McpSoftwarePoseEvaluator.compile(snapshot);
             final int size = 256;
-            final McpRenderDomain.Crop crop = new McpRenderDomain.Crop(0, 0, size, size);
+            final McpRenderGeometry.Crop crop = new McpRenderGeometry.Crop(0, 0, size, size);
             final Map<String, Object> headRefArgs = Map.of(
                     "preset",
                     McpHead3dMesh.PRESET_STANDARD,
@@ -1160,7 +1161,7 @@ final class McpPoseGridDomainTest {
                 Map<String, Float> desired,
                 int width,
                 int height,
-                McpRenderDomain.Crop crop) {
+                McpRenderGeometry.Crop crop) {
             renders++;
             if (renders == failRender) throw new IllegalStateException("private-render-secret");
             float vx = desired.getOrDefault("X", values[0]);

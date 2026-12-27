@@ -1,5 +1,6 @@
 package dev.turboism.plugin.mcp.transport;
 
+import dev.turboism.plugin.mcp.domain.McpServerLauncher;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -190,7 +191,7 @@ final class McpHttpServerHardeningTest {
 
     private McpHttpServer start(final UiScheduler host, final int requestsPerMinute) throws Exception {
         final McpHttpServerTestFixtures.FakeReadServices reads = new McpHttpServerTestFixtures.FakeReadServices();
-        return McpHttpServer.start(new McpHttpServer.Dependencies(
+        return McpServerLauncher.start(new McpServerLauncher.Dependencies(
                 new McpHttpServerTestFixtures.CapturingLogger(),
                 new McpHttpServerTestFixtures.MutableObjects(),
                 reads.hierarchy,

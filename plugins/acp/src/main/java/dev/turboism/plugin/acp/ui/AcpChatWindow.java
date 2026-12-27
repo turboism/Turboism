@@ -1,5 +1,7 @@
 package dev.turboism.plugin.acp.ui;
 
+import dev.turboism.plugin.acp.support.AcpQuickCommand;
+
 import dev.turboism.plugin.acp.protocol.AcpClient;
 import dev.turboism.plugin.acp.protocol.AcpListener;
 import dev.turboism.plugin.acp.protocol.AcpPermissionFormatter;
@@ -7,7 +9,7 @@ import dev.turboism.plugin.acp.protocol.AgentAvailability;
 import dev.turboism.plugin.acp.protocol.AgentCatalog;
 import dev.turboism.plugin.acp.protocol.NativeCodexProvider;
 import dev.turboism.plugin.acp.session.AcpChatController;
-import dev.turboism.plugin.acp.session.AcpPlanTracker;
+import dev.turboism.plugin.acp.support.AcpPlanTracker;
 import dev.turboism.plugin.acp.session.ConversationHistory;
 import dev.turboism.plugin.acp.session.TurnCheckpointState;
 import dev.turboism.plugin.acp.support.AcpAttachment;

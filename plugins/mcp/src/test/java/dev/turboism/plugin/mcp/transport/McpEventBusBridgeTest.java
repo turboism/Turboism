@@ -1,5 +1,6 @@
 package dev.turboism.plugin.mcp.transport;
 
+import dev.turboism.plugin.mcp.domain.McpEventBusBridge;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;

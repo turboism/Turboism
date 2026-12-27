@@ -1,6 +1,6 @@
 package dev.turboism.plugin.turbomesh.domain.features;
 
-import dev.turboism.plugin.turbomesh.domain.DomainMask;
+import dev.turboism.plugin.turbomesh.domain.model.DomainMask;
 import java.util.List;
 
 /**

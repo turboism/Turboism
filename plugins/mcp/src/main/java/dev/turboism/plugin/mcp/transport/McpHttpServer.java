@@ -3,105 +3,11 @@ package dev.turboism.plugin.mcp.transport;
 import com.sun.net.httpserver.Headers;
 import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpServer;
-import dev.turboism.plugin.mcp.TurboismMcpBridge;
-import dev.turboism.plugin.mcp.domain.McpAnimationDomain;
-import dev.turboism.plugin.mcp.domain.McpAnimationExportDomain;
-import dev.turboism.plugin.mcp.domain.McpArtMeshGeometryDomain;
-import dev.turboism.plugin.mcp.domain.McpArtPathDomain;
-import dev.turboism.plugin.mcp.domain.McpAtlasDomain;
-import dev.turboism.plugin.mcp.domain.McpAuthoringSnapshotStore;
-import dev.turboism.plugin.mcp.domain.McpAutoFaceDomain;
-import dev.turboism.plugin.mcp.domain.McpAutoMeshAlgorithmDomain;
-import dev.turboism.plugin.mcp.domain.McpAutoYureDomain;
-import dev.turboism.plugin.mcp.domain.McpBlendShapeDomain;
-import dev.turboism.plugin.mcp.domain.McpDeformPathDomain;
-import dev.turboism.plugin.mcp.domain.McpDeformerLifecycleDomain;
-import dev.turboism.plugin.mcp.domain.McpDiagnosticsDomain;
-import dev.turboism.plugin.mcp.domain.McpDocumentFileDomain;
-import dev.turboism.plugin.mcp.domain.McpDocumentLifecycleDomain;
-import dev.turboism.plugin.mcp.domain.McpDraftDomain;
-import dev.turboism.plugin.mcp.domain.McpDraftStore;
-import dev.turboism.plugin.mcp.domain.McpDrawableDomain;
-import dev.turboism.plugin.mcp.domain.McpEffectParameterGroupsDomain;
-import dev.turboism.plugin.mcp.domain.McpExportPreflightDomain;
-import dev.turboism.plugin.mcp.domain.McpExpressionPoseTools;
-import dev.turboism.plugin.mcp.domain.McpExternalAppLinkDomain;
-import dev.turboism.plugin.mcp.domain.McpFileGrantDomain;
-import dev.turboism.plugin.mcp.domain.McpGlueDomain;
-import dev.turboism.plugin.mcp.domain.McpGuideResources;
-import dev.turboism.plugin.mcp.domain.McpHistoryCommandDomain;
-import dev.turboism.plugin.mcp.domain.McpKeyformWriteDomain;
-import dev.turboism.plugin.mcp.domain.McpMaskDomain;
-import dev.turboism.plugin.mcp.domain.McpMeshEditDomain;
-import dev.turboism.plugin.mcp.domain.McpMirrorDomain;
-import dev.turboism.plugin.mcp.domain.McpMocExportDomain;
-import dev.turboism.plugin.mcp.domain.McpModelTemplateDomain;
-import dev.turboism.plugin.mcp.domain.McpMotionSyncDomain;
-import dev.turboism.plugin.mcp.domain.McpOwDiagnosticsTools;
-import dev.turboism.plugin.mcp.domain.McpOwHitAreaTools;
-import dev.turboism.plugin.mcp.domain.McpOwModelSettingsTools;
-import dev.turboism.plugin.mcp.domain.McpOwMotionTools;
-import dev.turboism.plugin.mcp.domain.McpOwPreviewTools;
-import dev.turboism.plugin.mcp.domain.McpOwProjectTools;
-import dev.turboism.plugin.mcp.domain.McpOwUserDataTools;
-import dev.turboism.plugin.mcp.domain.McpParameterControllerDomain;
-import dev.turboism.plugin.mcp.domain.McpParameterDomain;
-import dev.turboism.plugin.mcp.domain.McpParameterInterpolationDomain;
-import dev.turboism.plugin.mcp.domain.McpParameterStructureDomain;
-import dev.turboism.plugin.mcp.domain.McpPhysicsDomain;
-import dev.turboism.plugin.mcp.domain.McpPoseGridDomain;
-import dev.turboism.plugin.mcp.domain.McpProductionDomainCatalog;
-import dev.turboism.plugin.mcp.domain.McpPromptCatalog;
-import dev.turboism.plugin.mcp.domain.McpPsdRoundTripDomain;
-import dev.turboism.plugin.mcp.domain.McpReferenceDomain;
-import dev.turboism.plugin.mcp.domain.McpReferenceTransfers;
-import dev.turboism.plugin.mcp.domain.McpRenderDomain;
-import dev.turboism.plugin.mcp.domain.McpResourceCatalog;
-import dev.turboism.plugin.mcp.domain.McpRotate3DDomain;
-import dev.turboism.plugin.mcp.domain.McpRuntimeDiagnostics;
-import dev.turboism.plugin.mcp.domain.McpShapeCopyPasteTools;
-import dev.turboism.plugin.mcp.domain.McpSkinningDomain;
-import dev.turboism.plugin.mcp.domain.McpSourcePropertiesDomain;
-import dev.turboism.plugin.mcp.domain.McpSpatialSummaryDomain;
-import dev.turboism.plugin.mcp.domain.McpStoredAuthoringDomain;
-import dev.turboism.plugin.mcp.domain.McpTextureDomain;
-import dev.turboism.plugin.mcp.domain.McpToolCatalog;
-import dev.turboism.plugin.mcp.domain.McpTools;
-import dev.turboism.plugin.mcp.domain.McpTransactionDomain;
-import dev.turboism.plugin.mcp.domain.McpValidationDomain;
-import dev.turboism.plugin.mcp.domain.McpVisualInspectDomain;
-import dev.turboism.plugin.mcp.geometry.McpHead3dLibrary;
-import dev.turboism.plugin.mcp.support.McpLabelStyleSupport;
 import dev.turboism.plugin.mcp.support.McpOperationEffect;
-import dev.turboism.plugin.mcp.support.McpPluginSettings;
-import dev.turboism.plugin.mcp.ui.McpConnectionHistory;
-import dev.turboism.sdk.cubism.CubismEditorApiUnavailableException;
-import dev.turboism.sdk.cubism.CubismFacade;
-import dev.turboism.sdk.cubism.command.EditorCommandService;
-import dev.turboism.sdk.cubism.event.HistoryLifecycleEvent;
-import dev.turboism.sdk.cubism.event.ProjectDocumentLifecycleEvent;
-import dev.turboism.sdk.cubism.history.CubismHistory;
-import dev.turboism.sdk.cubism.mesh.ArtMeshMirrorService;
-import dev.turboism.sdk.cubism.mesh.MeshEditService;
-import dev.turboism.sdk.cubism.mesh.automesh.AutoMeshAlgorithmRegistry;
-import dev.turboism.sdk.cubism.mirror.ObjectMirrorRelationService;
-import dev.turboism.sdk.cubism.model.ModelObjectService;
-import dev.turboism.sdk.cubism.service.clipmask.CubismClipMaskService;
-import dev.turboism.sdk.cubism.service.query.ModelHierarchyQueryService;
-import dev.turboism.sdk.cubism.service.query.SelectionQueryService;
-import dev.turboism.sdk.cubism.service.read.CubismReadCapabilityService;
-import dev.turboism.sdk.cubism.transaction.AuthoringTransactionService;
-import dev.turboism.sdk.diagnostics.DiagnosticReport;
-import dev.turboism.sdk.event.EventBus;
+import dev.turboism.plugin.mcp.support.McpProtocolConstants;
 import dev.turboism.sdk.json.Json;
 import dev.turboism.sdk.mcp.McpStdioLaunch;
-import dev.turboism.sdk.plugin.PluginContext;
 import dev.turboism.sdk.plugin.PluginLogger;
-import dev.turboism.sdk.plugin.Registration;
-import dev.turboism.sdk.ui.UiScheduler;
-import dev.turboism.sdk.ui.UserFileAccessService;
-import dev.turboism.sdk.ui.workspace.WorkspaceService;
-import dev.turboism.sdk.ui.workspace.layout.WorkspaceLayoutService;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
@@ -130,6 +36,7 @@ import java.util.concurrent.ThreadFactory;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Consumer;
+import java.util.function.Supplier;
 
 /** Loopback-only Streamable HTTP transport for the embedded MCP server. */
 public final class McpHttpServer implements AutoCloseable {
@@ -227,7 +134,7 @@ public final class McpHttpServer implements AutoCloseable {
      */
     private volatile McpProtocol protocol;
 
-    private volatile McpToolCatalog tools;
+    private volatile McpToolDispatcher tools;
     private final java.util.concurrent.CountDownLatch graphReady = new java.util.concurrent.CountDownLatch(1);
     private volatile String graphFailure = "";
     private final McpAccessToken accessToken;
@@ -239,15 +146,8 @@ public final class McpHttpServer implements AutoCloseable {
     private volatile boolean requireAuthForRead;
     private volatile Duration sessionIdleTimeout;
     private volatile McpSessionRegistry sessions;
-    private volatile McpFileGrantDomain fileGrants;
-    private volatile McpAtlasDomain atlas;
-    private volatile McpPsdRoundTripDomain psdRoundTrip;
-    private volatile McpMocExportDomain mocExport;
-    private volatile McpAnimationExportDomain animationExport;
-    private volatile McpLabelStyleSupport labelStyles;
     private volatile McpConnectionHistory history;
     private volatile McpEventBroker eventBroker;
-    private volatile McpEventBusBridge eventBusBridge;
     private final McpHostWorkLane hostWork;
     private final McpHostWorkLane awaitLane;
     /**
@@ -257,59 +157,12 @@ public final class McpHttpServer implements AutoCloseable {
      */
     private volatile List<Consumer<String>> sessionCleanups;
 
-    private volatile List<Registration> eventRegistrations = List.of();
+    private volatile List<AutoCloseable> surfaceCloseables = List.of();
 
     private final AtomicBoolean closed = new AtomicBoolean();
 
-    private McpHttpServer(
-            final HttpServer server,
-            final ExecutorService executor,
-            final ExecutorService sseExecutor,
-            final ExecutorService awaitExecutor,
-            final PluginLogger logger,
-            final McpProtocol protocol,
-            final McpToolCatalog tools,
-            final McpAccessToken accessToken,
-            final Path connectionFile,
-            final Path bridgeFile,
-            final URI endpoint,
-            final Optional<McpStdioLaunch> stdioLaunch,
-            final WindowRateLimiter rateLimiter,
-            final boolean requireAuthForRead,
-            final McpSessionRegistry sessions,
-            final McpFileGrantDomain fileGrants,
-            final McpAtlasDomain atlas,
-            final McpMocExportDomain mocExport,
-            final McpConnectionHistory history,
-            final List<Consumer<String>> sessionCleanups) {
-        this.server = server;
-        this.executor = executor;
-        this.sseExecutor = sseExecutor;
-        this.awaitExecutor = awaitExecutor;
-        this.logger = logger;
-        this.protocol = protocol;
-        this.tools = Objects.requireNonNull(tools, "tools");
-        this.accessToken = Objects.requireNonNull(accessToken, "accessToken");
-        this.connectionFile = connectionFile;
-        this.bridgeFile = bridgeFile;
-        this.endpoint = endpoint;
-        this.stdioLaunch = Objects.requireNonNull(stdioLaunch, "stdioLaunch");
-        this.rateLimiter = rateLimiter;
-        this.requireAuthForRead = requireAuthForRead;
-        this.sessionIdleTimeout = Duration.ofMinutes(DEFAULT_SESSION_IDLE_TIMEOUT_MINUTES);
-        this.sessions = Objects.requireNonNull(sessions, "sessions");
-        this.fileGrants = Objects.requireNonNull(fileGrants, "fileGrants");
-        this.atlas = Objects.requireNonNull(atlas, "atlas");
-        this.mocExport = Objects.requireNonNull(mocExport, "mocExport");
-        this.history = Objects.requireNonNull(history, "history");
-        this.sessionCleanups = List.copyOf(Objects.requireNonNull(sessionCleanups, "sessionCleanups"));
-        this.hostWork = new McpHostWorkLane(HOST_WORK_SLOTS);
-        this.awaitLane = new McpHostWorkLane(MAX_AWAIT_REQUESTS);
-        graphReady.countDown();
-    }
-
     /**
-     * Constructs a transport whose tool surface is installed later by {@link #installGraph}.
+     * Constructs a transport whose tool surface is installed later by {@link #installSurface}.
      * Everything a client needs before its first tool call — bound socket, endpoint, access
      * token, stdio descriptor — is already in place.
      */
@@ -346,51 +199,24 @@ public final class McpHttpServer implements AutoCloseable {
     }
 
     /** Installs the deferred tool surface and releases any handler waiting for it. */
-    private void installGraph(
-            final McpProtocol protocol,
-            final McpToolCatalog tools,
-            final McpSessionRegistry sessions,
-            final McpFileGrantDomain fileGrants,
-            final McpAtlasDomain atlas,
-            final McpPsdRoundTripDomain psdRoundTrip,
-            final McpMocExportDomain mocExport,
-            final McpAnimationExportDomain animationExport,
-            final McpLabelStyleSupport labelStyles,
-            final McpConnectionHistory history,
-            final McpEventBroker eventBroker,
-            final McpEventBusBridge eventBusBridge,
-            final List<Consumer<String>> sessionCleanups,
-            final List<Registration> eventRegistrations) {
+    private void installSurface(final Surface surface) {
+        Objects.requireNonNull(surface, "surface");
         if (closed.get()) {
             // The transport closed while the surface was warming: release what was built instead
             // of installing it onto a stopped server.
-            closeRegistrations(eventRegistrations);
-            eventBusBridge.close();
-            eventBroker.close();
-            fileGrants.close();
-            atlas.close();
-            psdRoundTrip.close();
-            mocExport.close();
-            animationExport.close();
-            labelStyles.close();
+            closeResources(surface.closeables());
+            surface.eventBroker().close();
             graphReady.countDown();
             return;
         }
-        this.protocol = protocol;
-        this.tools = tools;
-        sessions.setIdleTimeout(this.sessionIdleTimeout);
-        this.sessions = sessions;
-        this.fileGrants = fileGrants;
-        this.atlas = atlas;
-        this.psdRoundTrip = psdRoundTrip;
-        this.mocExport = mocExport;
-        this.animationExport = animationExport;
-        this.labelStyles = labelStyles;
-        this.history = history;
-        this.eventBroker = eventBroker;
-        this.eventBusBridge = eventBusBridge;
-        this.sessionCleanups = List.copyOf(sessionCleanups);
-        this.eventRegistrations = List.copyOf(eventRegistrations);
+        this.protocol = surface.protocol();
+        this.tools = surface.tools();
+        surface.sessions().setIdleTimeout(this.sessionIdleTimeout);
+        this.sessions = surface.sessions();
+        this.history = surface.history();
+        this.eventBroker = surface.eventBroker();
+        this.sessionCleanups = List.copyOf(surface.sessionCleanups());
+        this.surfaceCloseables = List.copyOf(surface.closeables());
         graphReady.countDown();
     }
 
@@ -417,154 +243,86 @@ public final class McpHttpServer implements AutoCloseable {
         }
     }
 
-    /**
-     * Handles start.
-     *
-     * @param context the context
-     * @return the result
-     * @throws IOException if starting the HTTP server fails
-     */
-    public static McpHttpServer start(final PluginContext context) throws IOException {
-        return start(context, null);
+    /** Transport-level bind and limit configuration. */
+    public record TransportConfig(
+            PluginLogger logger,
+            Path stateDir,
+            int port,
+            int requestsPerMinute,
+            boolean requireAuthForRead,
+            int sessionIdleTimeoutMinutes) {
+        /** Validates transport configuration values. */
+        public TransportConfig {
+            logger = Objects.requireNonNull(logger, "logger");
+            stateDir = Objects.requireNonNull(stateDir, "stateDir")
+                    .toAbsolutePath()
+                    .normalize();
+            if (port < MIN_PORT || port > MAX_PORT) {
+                throw new IllegalArgumentException("port must be between " + MIN_PORT + " and " + MAX_PORT);
+            }
+            if (requestsPerMinute < 1 || requestsPerMinute > MAX_REQUESTS_PER_MINUTE) {
+                throw new IllegalArgumentException(
+                        "requestsPerMinute must be between 1 and " + MAX_REQUESTS_PER_MINUTE);
+            }
+            if (sessionIdleTimeoutMinutes < MIN_SESSION_IDLE_TIMEOUT_MINUTES
+                    || sessionIdleTimeoutMinutes > MAX_SESSION_IDLE_TIMEOUT_MINUTES) {
+                throw new IllegalArgumentException("sessionIdleTimeoutMinutes must be between "
+                        + MIN_SESSION_IDLE_TIMEOUT_MINUTES
+                        + " and "
+                        + MAX_SESSION_IDLE_TIMEOUT_MINUTES);
+            }
+        }
     }
 
-    /**
-     * Handles start.
-     *
-     * @param context the context
-     * @param settings the settings
-     * @return the result
-     * @throws IOException if starting the HTTP server fails
-     */
-    public static McpHttpServer start(final PluginContext context, final McpPluginSettings settings)
-            throws IOException {
-        Objects.requireNonNull(context, "context");
-        final StartupStage stage = new StartupStage();
-        try {
-            stage.enter("context.logger()");
-            final PluginLogger logger = context.logger();
-            stage.enter("context.modelObjects()");
-            final ModelObjectService modelObjects = context.modelObjects();
-            stage.enter("context.modelHierarchyQuery()");
-            final ModelHierarchyQueryService hierarchyQuery = context.modelHierarchyQuery();
-            stage.enter("context.selectionQuery()");
-            final SelectionQueryService selectionQuery = context.selectionQuery();
-            stage.enter("context.cubismRead()");
-            final CubismReadCapabilityService read = context.cubismRead();
-            stage.enter("context.services().find(CubismClipMaskService.class)");
-            final CubismClipMaskService clipMasks =
-                    context.services().find(CubismClipMaskService.class).orElseGet(CubismClipMaskService::unavailable);
-            stage.enter("context.cubism()");
-            final CubismFacade cubism = context.cubism();
-            stage.enter("context.cubism().history()");
-            final CubismHistory history = optionalHistory(cubism);
-            stage.enter("context.services().find(WorkspaceService.class)");
-            final WorkspaceService workspace =
-                    context.services().find(WorkspaceService.class).orElseGet(WorkspaceService::unavailable);
-            stage.enter("context.services().find(WorkspaceLayoutService.class)");
-            final WorkspaceLayoutService workspaceLayout = context.services()
-                    .find(WorkspaceLayoutService.class)
-                    .orElseGet(WorkspaceLayoutService::unavailable);
-            stage.enter("context.diagnostics()");
-            final DiagnosticReport diagnostics = context.diagnostics();
-            stage.enter("context.services().find(EditorCommandService.class)");
-            final EditorCommandService editorCommands =
-                    context.services().find(EditorCommandService.class).orElseGet(EditorCommandService::unavailable);
-            stage.enter("context.services().find(ObjectMirrorRelationService.class)");
-            final ObjectMirrorRelationService objectMirror = context.services()
-                    .find(ObjectMirrorRelationService.class)
-                    .orElseGet(ObjectMirrorRelationService::unavailable);
-            stage.enter("context.services().find(ArtMeshMirrorService.class)");
-            final ArtMeshMirrorService artMeshMirror =
-                    context.services().find(ArtMeshMirrorService.class).orElseGet(ArtMeshMirrorService::unavailable);
-            stage.enter("context.services().find(AutoMeshAlgorithmRegistry.class)");
-            final AutoMeshAlgorithmRegistry autoMeshAlgorithms = context.services()
-                    .find(AutoMeshAlgorithmRegistry.class)
-                    .orElseGet(AutoMeshAlgorithmRegistry::unavailable);
-            stage.enter("context.services().find(MeshEditService.class)");
-            final MeshEditService meshEdit =
-                    context.services().find(MeshEditService.class).orElseGet(MeshEditService::unavailable);
-            stage.enter("context.uiScheduler()");
-            final UiScheduler uiScheduler = context.uiScheduler();
-            stage.enter("context.userFiles()");
-            final UserFileAccessService userFiles = context.userFiles();
-            stage.enter("context.eventBus()");
-            final EventBus eventBus = optionalEventBus(context);
-            stage.enter("context.paths().stateDir()");
-            final Path stateDir = context.paths().stateDir();
-            stage.enter("port property");
-            final int defaultPort = settings != null ? settings.port() : DEFAULT_PORT;
-            final int port = integerProperty(PORT_PROPERTY, defaultPort, MIN_PORT, MAX_PORT);
-            stage.enter("requests-per-minute property");
-            final int defaultRequestsPerMinute =
-                    settings != null ? settings.requestsPerMinute() : DEFAULT_REQUESTS_PER_MINUTE;
-            final int requestsPerMinute = integerProperty(
-                    REQUESTS_PER_MINUTE_PROPERTY,
-                    defaultRequestsPerMinute,
-                    MIN_REQUESTS_PER_MINUTE,
-                    MAX_REQUESTS_PER_MINUTE);
-            stage.enter("require-auth-for-read property");
-            final boolean defaultRequireAuth =
-                    settings != null ? settings.requireAuthForRead() : DEFAULT_REQUIRE_AUTH_FOR_READ;
-            final boolean requireAuthForRead = booleanProperty(REQUIRE_AUTH_FOR_READ_PROPERTY, defaultRequireAuth);
-            stage.enter("session-idle-timeout property");
-            final int defaultIdleMinutes =
-                    settings != null ? settings.sessionIdleTimeoutMinutes() : DEFAULT_SESSION_IDLE_TIMEOUT_MINUTES;
-            final int sessionIdleTimeoutMinutes = integerProperty(
-                    SESSION_IDLE_TIMEOUT_MINUTES_PROPERTY,
-                    defaultIdleMinutes,
-                    MIN_SESSION_IDLE_TIMEOUT_MINUTES,
-                    MAX_SESSION_IDLE_TIMEOUT_MINUTES);
-            stage.enter("context dependency extraction");
-            return start(
-                    new Dependencies(
-                            logger,
-                            modelObjects,
-                            hierarchyQuery,
-                            selectionQuery,
-                            read,
-                            clipMasks,
-                            cubism,
-                            history,
-                            workspace,
-                            workspaceLayout,
-                            diagnostics,
-                            editorCommands,
-                            uiScheduler,
-                            stateDir,
-                            port,
-                            requestsPerMinute,
-                            requireAuthForRead,
-                            userFiles,
-                            sessionIdleTimeoutMinutes,
-                            objectMirror,
-                            artMeshMirror,
-                            autoMeshAlgorithms,
-                            meshEdit,
-                            eventBus),
-                    stage);
-        } catch (McpStartupFailure failure) {
-            throw failure;
-        } catch (ThreadDeath | VirtualMachineError fatal) {
-            throw fatal;
-        } catch (Throwable failure) {
-            throw stage.failure(failure);
+    /** Deferred tool surface: everything a request handler needs once the editor is ready. */
+    public record Surface(
+            McpProtocol protocol,
+            McpToolDispatcher tools,
+            McpSessionRegistry sessions,
+            McpConnectionHistory history,
+            McpEventBroker eventBroker,
+            List<Consumer<String>> sessionCleanups,
+            List<AutoCloseable> closeables) {
+        /** Validates surface components. */
+        public Surface {
+            protocol = Objects.requireNonNull(protocol, "protocol");
+            tools = Objects.requireNonNull(tools, "tools");
+            sessions = Objects.requireNonNull(sessions, "sessions");
+            history = Objects.requireNonNull(history, "history");
+            eventBroker = Objects.requireNonNull(eventBroker, "eventBroker");
+            sessionCleanups = List.copyOf(Objects.requireNonNull(sessionCleanups, "sessionCleanups"));
+            closeables = List.copyOf(Objects.requireNonNull(closeables, "closeables"));
         }
     }
 
     /**
-     * Handles start.
+     * Starts the loopback HTTP transport and warms the supplied tool surface asynchronously.
      *
-     * @param dependencies the dependencies
-     * @return the result
+     * @param config transport bind and limit configuration
+     * @param surfaceFactory supplier that builds the deferred tool surface
+     * @return the started HTTP server
      * @throws IOException if starting the HTTP server fails
      */
-    public static McpHttpServer start(final Dependencies dependencies) throws IOException {
-        return start(dependencies, new StartupStage());
+    public static McpHttpServer start(final TransportConfig config, final Supplier<Surface> surfaceFactory)
+            throws IOException {
+        return start(config, surfaceFactory, new StartupStage());
     }
 
-    private static McpHttpServer start(final Dependencies dependencies, final StartupStage stage) throws IOException {
-        final Dependencies checked = Objects.requireNonNull(dependencies, "dependencies");
+    /**
+     * Starts the loopback HTTP transport with an explicit startup-stage tracker.
+     *
+     * @param config transport bind and limit configuration
+     * @param surfaceFactory supplier that builds the deferred tool surface
+     * @param stage startup stage tracker
+     * @return the started HTTP server
+     * @throws IOException if starting the HTTP server fails
+     */
+    public static McpHttpServer start(
+            final TransportConfig config, final Supplier<Surface> surfaceFactory, final StartupStage stage)
+            throws IOException {
+        final TransportConfig checked = Objects.requireNonNull(config, "config");
+        final Supplier<Surface> checkedFactory = Objects.requireNonNull(surfaceFactory, "surfaceFactory");
+        final StartupStage checkedStage = Objects.requireNonNull(stage, "stage");
         final PluginLogger logger = checked.logger();
         HttpServer server = null;
         ExecutorService executor = null;
@@ -572,14 +330,14 @@ public final class McpHttpServer implements AutoCloseable {
         ExecutorService awaitExecutor = null;
         McpHttpServer transport = null;
         try {
-            stage.enter("numeric loopback resolution");
+            checkedStage.enter("numeric loopback resolution");
             final InetAddress loopback = InetAddress.getByName("127.0.0.1");
-            stage.enter("socket-address construction");
+            checkedStage.enter("socket-address construction");
             final InetSocketAddress address = new InetSocketAddress(loopback, checked.port());
-            stage.enter("HTTP server create/bind");
+            checkedStage.enter("HTTP server create/bind");
             server = HttpServer.create(address, 0);
 
-            stage.enter("executor/transport construction");
+            checkedStage.enter("executor/transport construction");
             executor = Executors.newFixedThreadPool(HTTP_THREADS, new DaemonThreadFactory("turboism-mcp-http-"));
             sseExecutor = Executors.newFixedThreadPool(
                     McpEventBroker.MAX_TOTAL_STREAMS, new DaemonThreadFactory("turboism-mcp-sse-"));
@@ -589,13 +347,13 @@ public final class McpHttpServer implements AutoCloseable {
             final int actualPort = server.getAddress().getPort();
             final URI endpoint = URI.create("http://127.0.0.1:" + actualPort + "/mcp");
             final Path connectionFile = checked.stateDir().resolve("mcp-connection.json");
-            stage.enter("access-token publication");
+            checkedStage.enter("access-token publication");
             final McpAccessToken accessToken = McpAccessToken.loadOrCreate(checked.stateDir(), logger::warn);
-            stage.enter("stdio bridge publication");
+            checkedStage.enter("stdio bridge publication");
             final Path bridgeFile = McpStdioBridge.publish(checked.stateDir(), logger::warn);
-            stage.enter("stdio launch descriptor");
+            checkedStage.enter("stdio launch descriptor");
             final Optional<McpStdioLaunch> stdioLaunch = McpStdioBridge.launch(checked.stateDir(), logger);
-            stage.enter("transport construction");
+            checkedStage.enter("transport construction");
             transport = new McpHttpServer(
                     server,
                     executor,
@@ -610,24 +368,24 @@ public final class McpHttpServer implements AutoCloseable {
                     new WindowRateLimiter(checked.requestsPerMinute()),
                     checked.requireAuthForRead(),
                     Duration.ofMinutes(checked.sessionIdleTimeoutMinutes()));
-            stage.enter("context registration");
+            checkedStage.enter("context registration");
             server.createContext("/mcp", transport::handle);
 
-            stage.enter("server start");
+            checkedStage.enter("server start");
             server.start();
 
-            stage.enter("connection-file publication");
+            checkedStage.enter("connection-file publication");
             transport.writeConnectionFile();
             // "started" stays in this line: the endpoint is live and serving before the tool
             // surface finishes warming, and startup diagnostics key on it.
             logger.info("Turboism MCP server started on the local loopback interface (tool surface warming);"
-                    + " startup profile:" + stage.profile());
-            startToolSurfaceWarmup(transport, checked);
+                    + " startup profile:" + checkedStage.profile());
+            startToolSurfaceWarmup(transport, checkedFactory);
             return transport;
         } catch (ThreadDeath | VirtualMachineError fatal) {
             throw fatal;
         } catch (Throwable failure) {
-            final String profile = stage.profile();
+            final String profile = checkedStage.profile();
             closeAfterStartupFailure(transport, server, executor, failure);
             if (sseExecutor != null) {
                 try {
@@ -647,7 +405,7 @@ public final class McpHttpServer implements AutoCloseable {
                     }
                 }
             }
-            final McpStartupFailure reported = stage.failure(failure, profile);
+            final McpStartupFailure reported = checkedStage.failure(failure, profile);
             throw reported;
         }
     }
@@ -660,27 +418,13 @@ public final class McpHttpServer implements AutoCloseable {
      * A client that connects earlier is served once the surface lands; a build failure surfaces
      * as 503 with the recorded cause instead of blocking the editor's plugin load.</p>
      */
-    private static void startToolSurfaceWarmup(final McpHttpServer transport, final Dependencies checked) {
+    private static void startToolSurfaceWarmup(
+            final McpHttpServer transport, final Supplier<Surface> surfaceFactory) {
         final Thread warmup = new Thread(
                 () -> {
                     final long startedNanos = System.nanoTime();
                     try {
-                        final GraphParts parts = buildGraph(checked);
-                        transport.installGraph(
-                                parts.protocol(),
-                                parts.tools(),
-                                parts.sessions(),
-                                parts.fileGrants(),
-                                parts.atlas(),
-                                parts.psdRoundTrip(),
-                                parts.mocExport(),
-                                parts.animationExport(),
-                                parts.labelStyles(),
-                                parts.history(),
-                                parts.eventBroker(),
-                                parts.eventBusBridge(),
-                                parts.sessionCleanups(),
-                                parts.eventRegistrations());
+                        transport.installSurface(surfaceFactory.get());
                         transport.logger.info("Turboism MCP tool surface ready after "
                                 + ((System.nanoTime() - startedNanos) / 1_000_000L) + "ms");
                     } catch (ThreadDeath | VirtualMachineError fatal) {
@@ -693,292 +437,6 @@ public final class McpHttpServer implements AutoCloseable {
                 "turboism-mcp-tool-surface");
         warmup.setDaemon(true);
         warmup.start();
-    }
-
-    /** Deferred tool surface: everything a request handler needs once the editor is ready. */
-    private record GraphParts(
-            McpProtocol protocol,
-            McpToolCatalog tools,
-            McpSessionRegistry sessions,
-            McpFileGrantDomain fileGrants,
-            McpAtlasDomain atlas,
-            McpPsdRoundTripDomain psdRoundTrip,
-            McpMocExportDomain mocExport,
-            McpAnimationExportDomain animationExport,
-            McpLabelStyleSupport labelStyles,
-            McpConnectionHistory history,
-            McpEventBroker eventBroker,
-            McpEventBusBridge eventBusBridge,
-            List<Consumer<String>> sessionCleanups,
-            List<Registration> eventRegistrations) {}
-
-    /**
-     * Builds the production MCP tool catalog for the supplied server dependencies.
-     *
-     * @param dependencies server dependencies used to assemble the tool graph
-     * @return the assembled production tool catalog
-     */
-    public static McpToolCatalog productionToolCatalog(final Dependencies dependencies) {
-        return buildGraph(Objects.requireNonNull(dependencies, "dependencies")).tools();
-    }
-
-    private static GraphParts buildGraph(final Dependencies checked) {
-        final PluginLogger logger = checked.logger();
-        final McpExecutionBridge execution = new McpExecutionBridge(checked.uiScheduler());
-        final McpEventBroker eventBroker = new McpEventBroker();
-        final McpEventBusBridge eventBusBridge = McpEventBusBridge.attach(checked.eventBus(), eventBroker);
-        final McpLabelStyleSupport labelStyles = new McpLabelStyleSupport();
-        final McpTools legacyTools = new McpTools(
-                checked.modelObjects(),
-                checked.cubism(),
-                checked.hierarchyQuery(),
-                checked.selectionQuery(),
-                checked.read(),
-                checked.clipMasks(),
-                logger,
-                execution);
-        final McpProductionDomainCatalog production = new McpProductionDomainCatalog(legacyTools);
-        final McpParameterDomain parameters = new McpParameterDomain(checked.cubism(), execution, labelStyles);
-        final McpResourceCatalog parameterResources = parameters.resourceCatalog();
-        final McpGlueDomain glues = new McpGlueDomain(checked.cubism(), execution);
-        final McpArtPathDomain artPaths = new McpArtPathDomain(checked.cubism(), execution);
-        final McpTextureDomain textures = new McpTextureDomain(checked.cubism());
-        final McpPsdRoundTripDomain psdRoundTrip =
-                new McpPsdRoundTripDomain(checked.cubism(), execution, eventBroker::publishJobCompleted);
-        final McpDrawableDomain drawables = new McpDrawableDomain(checked.cubism(), execution);
-        final McpFileGrantDomain fileGrants =
-                new McpFileGrantDomain(checked.userFiles(), execution, eventBroker::publishJobCompleted);
-        final McpHead3dLibrary head3d = new McpHead3dLibrary(checked.userFiles(), fileGrants, execution);
-        final McpRenderDomain render = new McpRenderDomain(checked.cubism(), execution);
-        final McpVisualInspectDomain visualInspect = new McpVisualInspectDomain(checked.cubism(), execution, render);
-        final McpPoseGridDomain poses =
-                new McpPoseGridDomain(checked.cubism(), execution, render, head3d, eventBroker::publishJobCompleted);
-        final McpAuthoringSnapshotStore authoringSnapshots = new McpAuthoringSnapshotStore();
-        final McpStoredAuthoringDomain storedAuthoring =
-                new McpStoredAuthoringDomain(checked.cubism(), execution, authoringSnapshots);
-        final McpSpatialSummaryDomain spatialSummary = new McpSpatialSummaryDomain(execution, storedAuthoring::context);
-        final McpPhysicsDomain physics = new McpPhysicsDomain(
-                checked.cubism(), checked.userFiles(), fileGrants, execution, storedAuthoring::context);
-        final McpExpressionPoseTools expressionPose =
-                new McpExpressionPoseTools(checked.cubism(), fileGrants, execution);
-        final McpOwHitAreaTools owHitAreas = new McpOwHitAreaTools(checked.cubism(), execution);
-        final McpShapeCopyPasteTools shapeCopyPaste = new McpShapeCopyPasteTools(checked.cubism(), execution);
-        final McpOwMotionTools owMotions = new McpOwMotionTools(checked.cubism(), fileGrants, execution);
-        final McpOwUserDataTools owUserData = new McpOwUserDataTools(checked.cubism(), fileGrants, execution);
-        final McpOwModelSettingsTools owModelSettings =
-                new McpOwModelSettingsTools(checked.cubism(), fileGrants, execution);
-        final McpOwPreviewTools owPreview = new McpOwPreviewTools(checked.cubism(), execution);
-        final McpOwProjectTools owProject = new McpOwProjectTools(checked.cubism(), fileGrants, execution);
-        final McpOwDiagnosticsTools owDiagnostics = new McpOwDiagnosticsTools(checked.cubism(), execution);
-        final McpAutoYureDomain autoYure = new McpAutoYureDomain(execution, storedAuthoring::context);
-        final McpDeformerLifecycleDomain deformerLifecycle =
-                new McpDeformerLifecycleDomain(execution, storedAuthoring::context);
-        final McpRotate3DDomain rotate3d = new McpRotate3DDomain(execution, storedAuthoring::context);
-        final McpParameterControllerDomain parameterControllers =
-                new McpParameterControllerDomain(execution, storedAuthoring::context);
-        final McpAutoFaceDomain autoFace = new McpAutoFaceDomain(execution, storedAuthoring::context);
-        final McpEffectParameterGroupsDomain effectParameterGroups =
-                new McpEffectParameterGroupsDomain(execution, storedAuthoring::context);
-        final McpMotionSyncDomain motionSync = new McpMotionSyncDomain(
-                checked.userFiles(), fileGrants, execution, storedAuthoring::context, checked.cubism()::motionSync);
-        final McpValidationDomain validation = new McpValidationDomain(execution, storedAuthoring::context);
-        final McpDocumentLifecycleDomain documents = new McpDocumentLifecycleDomain(
-                checked.cubism(),
-                checked.editorCommands(),
-                execution,
-                () -> storedAuthoring.context().binding());
-        final McpDocumentFileDomain documentFiles = new McpDocumentFileDomain(
-                checked.editorCommands(),
-                fileGrants,
-                execution,
-                () -> storedAuthoring.context().binding(),
-                documents,
-                checked.cubism()::partPackages);
-        final McpSourcePropertiesDomain properties = new McpSourcePropertiesDomain(
-                checked.cubism(), execution, authoringSnapshots, storedAuthoring::context, labelStyles);
-        final McpAtlasDomain atlas = new McpAtlasDomain(
-                checked.cubism(), execution, storedAuthoring::context, eventBroker::publishJobCompleted);
-        final McpMocExportDomain mocExport = new McpMocExportDomain(
-                checked.cubism(),
-                checked.userFiles(),
-                fileGrants,
-                execution,
-                storedAuthoring::context,
-                eventBroker::publishJobCompleted);
-        final McpAnimationDomain animations = new McpAnimationDomain(checked.cubism(), execution, fileGrants);
-        final McpAnimationExportDomain animationExport = new McpAnimationExportDomain(
-                checked.cubism(),
-                checked.userFiles(),
-                fileGrants,
-                execution,
-                checked.editorCommands(),
-                eventBroker::publishJobCompleted);
-        final McpExportPreflightDomain exportPreflight = new McpExportPreflightDomain(checked.cubism(), execution);
-        final McpParameterStructureDomain parameterStructure =
-                new McpParameterStructureDomain(execution, storedAuthoring::context);
-        final McpArtMeshGeometryDomain meshGeometry = new McpArtMeshGeometryDomain(
-                checked.cubism(),
-                checked.selectionQuery(),
-                checked.autoMeshAlgorithms(),
-                execution,
-                storedAuthoring::context);
-        final McpAutoMeshAlgorithmDomain autoMeshAlgorithms =
-                new McpAutoMeshAlgorithmDomain(checked.autoMeshAlgorithms(), execution);
-        final McpMeshEditDomain meshEdit =
-                new McpMeshEditDomain(checked.meshEdit(), execution, storedAuthoring::context);
-        final McpBlendShapeDomain blendShapes =
-                new McpBlendShapeDomain(checked.cubism(), execution, storedAuthoring::context);
-        final McpParameterInterpolationDomain parameterInterpolation =
-                new McpParameterInterpolationDomain(checked.cubism(), execution, storedAuthoring::context);
-        final McpSkinningDomain skinning = new McpSkinningDomain(checked.cubism(), execution);
-        final McpDeformPathDomain deformPaths =
-                new McpDeformPathDomain(checked.cubism(), execution, storedAuthoring::context);
-        final McpModelTemplateDomain templates =
-                new McpModelTemplateDomain(checked.cubism(), checked.userFiles(), fileGrants, execution);
-        final McpMaskDomain masks =
-                new McpMaskDomain(checked.cubism(), execution, storedAuthoring::context, System::nanoTime, fileGrants);
-        final McpMirrorDomain mirror = new McpMirrorDomain(
-                checked.cubism(), checked.objectMirror(), checked.artMeshMirror(), execution, storedAuthoring::context);
-        final McpKeyformWriteDomain keyforms = new McpKeyformWriteDomain(
-                checked.cubism(), execution, authoringSnapshots, storedAuthoring::context, head3d);
-        final McpHistoryCommandDomain historyCommands =
-                new McpHistoryCommandDomain(checked.history(), checked.editorCommands(), execution);
-        final McpExternalAppLinkDomain externalAppLink = new McpExternalAppLinkDomain(checked.cubism(), execution);
-        final McpRuntimeDiagnostics runtimeDiagnostics = new McpRuntimeDiagnostics();
-        final McpDiagnosticsDomain diagnostics = new McpDiagnosticsDomain(
-                checked.cubism(),
-                checked.workspace(),
-                checked.workspaceLayout(),
-                checked.diagnostics(),
-                runtimeDiagnostics,
-                parameterResources,
-                execution);
-        final McpReferenceDomain references = new McpReferenceDomain(
-                checked.cubism(),
-                execution,
-                documents,
-                McpToolCatalog.combine(spatialSummary.tools(), parameterStructure.tools()));
-        final McpDraftStore drafts = new McpDraftStore();
-        final List<Registration> eventRegistrations = List.of(
-                checked.eventBus().subscribe(HistoryLifecycleEvent.class, drafts::onHistoryLifecycle),
-                checked.eventBus().subscribe(ProjectDocumentLifecycleEvent.class, drafts::onProjectDocumentLifecycle),
-                checked.eventBus()
-                        .subscribe(
-                                ProjectDocumentLifecycleEvent.After.class, spatialSummary::onProjectDocumentLifecycle));
-        final AuthoringTransactionService authoringTransactions = optionalAuthoringTransactions(checked.cubism());
-        final McpToolCatalog tools = McpTransactionDomain.attach(
-                McpToolCatalog.combine(
-                        production.tools(),
-                        parameters.toolCatalog(),
-                        parameterStructure.tools(),
-                        documents.tools(),
-                        historyCommands.tools(),
-                        externalAppLink.tools(),
-                        glues.tools(),
-                        artPaths.tools(),
-                        textures.tools(execution),
-                        psdRoundTrip.tools(),
-                        drawables.tools(),
-                        render.tools(),
-                        visualInspect.tools(),
-                        poses.tools(),
-                        storedAuthoring.tools(),
-                        spatialSummary.tools(),
-                        physics.tools(),
-                        expressionPose.tools(),
-                        owHitAreas.tools(),
-                        shapeCopyPaste.tools(),
-                        owMotions.tools(),
-                        owUserData.tools(),
-                        owModelSettings.tools(),
-                        owPreview.tools(),
-                        owProject.tools(),
-                        owDiagnostics.tools(),
-                        autoYure.tools(),
-                        deformerLifecycle.tools(),
-                        rotate3d.tools(),
-                        parameterControllers.tools(),
-                        autoFace.tools(),
-                        effectParameterGroups.tools(),
-                        motionSync.tools(),
-                        validation.tools(),
-                        meshGeometry.tools(),
-                        autoMeshAlgorithms.tools(),
-                        meshEdit.tools(),
-                        blendShapes.tools(),
-                        parameterInterpolation.tools(),
-                        skinning.tools(),
-                        deformPaths.tools(),
-                        templates.tools(),
-                        keyforms.tools(),
-                        masks.tools(),
-                        mirror.tools(),
-                        properties.tools(),
-                        atlas.tools(),
-                        mocExport.tools(),
-                        exportPreflight.tools(),
-                        animations.tools(),
-                        animationExport.tools(),
-                        fileGrants.tools(),
-                        head3d.tools(),
-                        documentFiles.tools(),
-                        references.tools()),
-                authoringTransactions,
-                execution,
-                catalog -> runtimeDiagnostics.observe(references.protect(McpToolCatalog.combine(
-                        catalog, new McpReferenceTransfers(references, catalog, execution).tools()))),
-                toolSource -> new McpDraftDomain(
-                                toolSource, authoringTransactions, checked.cubism(), drafts, authoringSnapshots)
-                        .tools(execution));
-        final McpResourceCatalog resources = runtimeDiagnostics.observe(McpResourceCatalog.combine(
-                production.resourceCatalog(),
-                diagnostics.resourceCatalog(),
-                parameterResources,
-                historyCommands.resources(),
-                externalAppLink.resources(),
-                McpGuideResources.catalog()));
-        final McpConnectionHistory history = new McpConnectionHistory();
-        final McpRequestRegistry requests = new McpRequestRegistry();
-        final List<Consumer<String>> sessionCleanups = List.of(
-                requests::dropSession,
-                eventBroker::dropSession,
-                fileGrants::dropSession,
-                head3d::dropSession,
-                atlas::dropSession,
-                psdRoundTrip::dropSession,
-                mocExport::dropSession,
-                animations::dropSession,
-                animationExport::dropSession,
-                poses::dropSession,
-                authoringSnapshots::dropSession,
-                drafts::dropSession,
-                keyforms::dropSession,
-                properties::dropSession,
-                blendShapes::dropSession,
-                parameterStructure::dropSession,
-                references::dropSession,
-                documents::dropSession,
-                documentFiles::dropSession);
-        final McpSessionRegistry sessions = new McpSessionRegistry(
-                Duration.ofMinutes(checked.sessionIdleTimeoutMinutes()), java.time.Clock.systemUTC(), session -> {
-                    sessionCleanups.forEach(cleanup -> cleanup.accept(session));
-                    history.record(McpConnectionHistory.Event.SESSION_EXPIRED, "", "idle timeout");
-                });
-        return new GraphParts(
-                McpProtocol.forCatalogs(tools, resources, McpPromptCatalog.defaults(), requests, eventBroker),
-                tools,
-                sessions,
-                fileGrants,
-                atlas,
-                psdRoundTrip,
-                mocExport,
-                animationExport,
-                labelStyles,
-                history,
-                eventBroker,
-                eventBusBridge,
-                sessionCleanups,
-                eventRegistrations);
     }
 
     /**
@@ -1213,7 +671,8 @@ public final class McpHttpServer implements AutoCloseable {
                 sendEmpty(exchange, 400);
                 return;
             }
-            final boolean portable = exchange.getRequestHeaders().containsKey(TurboismMcpBridge.PORTABLE_HEADER);
+            final boolean portable =
+                    exchange.getRequestHeaders().containsKey(McpProtocolConstants.PORTABLE_HEADER);
             final Object request;
             try {
                 final var parsed = Json.parseObject(body);
@@ -1549,7 +1008,7 @@ public final class McpHttpServer implements AutoCloseable {
         final Object arguments = paramValues.get("arguments");
         if (!(arguments instanceof Map<?, ?> argValues)) return false;
         if (!McpJobAwait.hasPositiveTimeout(argValues)) return false;
-        final McpToolCatalog current = tools;
+        final McpToolDispatcher current = tools;
         if (current == null) return false;
         try {
             final McpRegisteredTool registration = current.registration(toolName);
@@ -1580,7 +1039,7 @@ public final class McpHttpServer implements AutoCloseable {
         if (!(params instanceof Map<?, ?> paramValues)) return false;
         final Object name = paramValues.get("name");
         if (!(name instanceof String toolName)) return false;
-        final McpToolCatalog current = tools;
+        final McpToolDispatcher current = tools;
         if (current == null) return false;
         try {
             final McpRegisteredTool registration = current.registration(toolName);
@@ -1650,8 +1109,8 @@ public final class McpHttpServer implements AutoCloseable {
         return awaitLane.bound();
     }
 
-    /** @return installed tool catalog; test support only */
-    McpToolCatalog toolCatalog() {
+    /** @return installed tool dispatcher; test support only */
+    McpToolDispatcher toolCatalog() {
         return tools;
     }
 
@@ -1855,53 +1314,15 @@ public final class McpHttpServer implements AutoCloseable {
         exchange.sendResponseHeaders(status, -1);
     }
 
-    private static boolean booleanProperty(final String name, final boolean defaultValue) {
-        final String configured = System.getProperty(name);
-        if (configured == null || configured.isBlank()) return defaultValue;
-        final String normalized = configured.strip().toLowerCase(Locale.ROOT);
-        if ("true".equals(normalized)) return true;
-        if ("false".equals(normalized)) return false;
-        throw new IllegalArgumentException(name + " must be true or false");
-    }
-
-    private static int integerProperty(
-            final String name, final int defaultValue, final int minimum, final int maximum) {
-        final String configured = System.getProperty(name);
-        if (configured == null || configured.isBlank()) return defaultValue;
-        try {
-            final int value = Integer.parseInt(configured.strip());
-            if (value < minimum || value > maximum) {
-                throw new IllegalArgumentException(name + " must be between " + minimum + " and " + maximum);
-            }
-            return value;
-        } catch (NumberFormatException failure) {
-            throw new IllegalArgumentException(name + " must be an integer", failure);
-        }
-    }
-
     @Override
     public void close() {
         if (!closed.compareAndSet(false, true)) return;
-        final McpEventBusBridge currentBridge = eventBusBridge;
-        if (currentBridge != null) currentBridge.close();
         final McpEventBroker currentBroker = eventBroker;
         if (currentBroker != null) currentBroker.close();
         server.stop(0);
-        // The tool surface may still be warming: every domain is released only when it exists,
-        // and a warm-up that finishes after this point sees a closed server and exits.
-        closeRegistrations(eventRegistrations);
-        final McpAtlasDomain currentAtlas = atlas;
-        if (currentAtlas != null) currentAtlas.close();
-        final McpPsdRoundTripDomain currentPsd = psdRoundTrip;
-        if (currentPsd != null) currentPsd.close();
-        final McpMocExportDomain currentMoc = mocExport;
-        if (currentMoc != null) currentMoc.close();
-        final McpAnimationExportDomain currentAnimationExport = animationExport;
-        if (currentAnimationExport != null) currentAnimationExport.close();
-        final McpFileGrantDomain currentGrants = fileGrants;
-        if (currentGrants != null) currentGrants.close();
-        final McpLabelStyleSupport currentLabelStyles = labelStyles;
-        if (currentLabelStyles != null) currentLabelStyles.close();
+        // The tool surface may still be warming: every domain resource is released only when it
+        // exists, and a warm-up that finishes after this point sees a closed server and exits.
+        closeResources(surfaceCloseables);
         awaitExecutor.shutdownNow();
         sseExecutor.shutdownNow();
         executor.shutdownNow();
@@ -1918,16 +1339,16 @@ public final class McpHttpServer implements AutoCloseable {
         logger.info("Turboism MCP server stopped");
     }
 
-    private static void closeRegistrations(final List<Registration> registrations) {
-        if (registrations == null) {
+    private static void closeResources(final List<AutoCloseable> resources) {
+        if (resources == null) {
             return;
         }
-        for (Registration registration : registrations) {
-            if (registration != null) {
+        for (AutoCloseable resource : resources) {
+            if (resource != null) {
                 try {
-                    registration.close();
-                } catch (RuntimeException ignored) {
-                    // Best-effort listener unsubscription during shutdown.
+                    resource.close();
+                } catch (Exception ignored) {
+                    // Best-effort cleanup during transport shutdown.
                 }
             }
         }
@@ -1936,30 +1357,53 @@ public final class McpHttpServer implements AutoCloseable {
     /**
      * Last-entered deterministic startup stage, advanced before every step.
      */
-    private static final class StartupStage {
+    public static final class StartupStage {
         private String current = "context dependency extraction";
         private final long startedNanos = System.nanoTime();
         private long markNanos = startedNanos;
         private final StringBuilder timings = new StringBuilder();
 
-        private void enter(final String name) {
+        /**
+         * Advances the active startup stage and records elapsed time for the previous stage.
+         *
+         * @param name next stage name
+         */
+        public void enter(final String name) {
             final long now = System.nanoTime();
             timings.append(' ').append(current).append('=').append((now - markNanos) / 1_000_000L);
             markNanos = now;
             this.current = name;
         }
 
-        private String profile() {
+        /**
+         * Returns the formatted timing profile for completed and active stages.
+         *
+         * @return timing profile string
+         */
+        public String profile() {
             final long now = System.nanoTime();
             return timings + " " + current + "=" + ((now - markNanos) / 1_000_000L) + " totalMs="
                     + ((now - startedNanos) / 1_000_000L);
         }
 
-        private McpStartupFailure failure(final Throwable original) {
+        /**
+         * Wraps {@code original} in a {@link McpStartupFailure} for the current stage.
+         *
+         * @param original underlying failure
+         * @return diagnostic startup failure
+         */
+        public McpStartupFailure failure(final Throwable original) {
             return failure(original, "");
         }
 
-        private McpStartupFailure failure(final Throwable original, final String profile) {
+        /**
+         * Wraps {@code original} in a {@link McpStartupFailure} with an optional timing profile.
+         *
+         * @param original underlying failure
+         * @param profile optional timing profile
+         * @return diagnostic startup failure
+         */
+        public McpStartupFailure failure(final Throwable original, final String profile) {
             return new McpStartupFailure(current, frameChain(original), original, profile);
         }
 
@@ -2012,620 +1456,6 @@ public final class McpHttpServer implements AutoCloseable {
          */
         public String stage() {
             return stage;
-        }
-    }
-
-    /**
-     * Exact-version absence of the history capability must not prevent read-only MCP startup.
-     *
-     * @param cubism the cubism
-     * @return the result
-     */
-    public static CubismHistory optionalHistory(final CubismFacade cubism) {
-        try {
-            return cubism.history();
-        } catch (CubismEditorApiUnavailableException unavailable) {
-            return CubismHistory.unavailable();
-        }
-    }
-
-    /**
-     * Exact-version absence of this optional backend must not prevent read-only MCP startup.
-     *
-     * @param cubism the cubism
-     * @return the result
-     */
-    public static AuthoringTransactionService optionalAuthoringTransactions(final CubismFacade cubism) {
-        try {
-            return cubism.authoringTransactions();
-        } catch (CubismEditorApiUnavailableException unavailable) {
-            return AuthoringTransactionService.unavailable();
-        }
-    }
-
-    static EventBus optionalEventBus(final PluginContext context) {
-        try {
-            final EventBus bus = context.eventBus();
-            return bus != null ? bus : Dependencies.noopEventBus();
-        } catch (RuntimeException unavailable) {
-            return Dependencies.noopEventBus();
-        }
-    }
-
-    /** Cross-package type {@code Dependencies}. */
-    public record Dependencies(
-            PluginLogger logger,
-            ModelObjectService modelObjects,
-            ModelHierarchyQueryService hierarchyQuery,
-            SelectionQueryService selectionQuery,
-            CubismReadCapabilityService read,
-            CubismClipMaskService clipMasks,
-            CubismFacade cubism,
-            CubismHistory history,
-            WorkspaceService workspace,
-            WorkspaceLayoutService workspaceLayout,
-            DiagnosticReport diagnostics,
-            EditorCommandService editorCommands,
-            UiScheduler uiScheduler,
-            Path stateDir,
-            int port,
-            int requestsPerMinute,
-            boolean requireAuthForRead,
-            UserFileAccessService userFiles,
-            int sessionIdleTimeoutMinutes,
-            ObjectMirrorRelationService objectMirror,
-            ArtMeshMirrorService artMeshMirror,
-            AutoMeshAlgorithmRegistry autoMeshAlgorithms,
-            MeshEditService meshEdit,
-            EventBus eventBus) {
-        /**
-         * Creates a new {@code Dependencies} instance.
-         *
-         * @param logger the logger
-         * @param modelObjects the model objects
-         * @param hierarchyQuery the hierarchy query
-         * @param selectionQuery the selection query
-         * @param read the read
-         * @param clipMasks the clip masks
-         * @param cubism the cubism
-         * @param history the history
-         * @param workspace the workspace
-         * @param workspaceLayout the workspace layout
-         * @param diagnostics the diagnostics
-         * @param editorCommands the editor commands
-         * @param uiScheduler the ui scheduler
-         * @param stateDir the state dir
-         * @param port the port
-         * @param requestsPerMinute the requests per minute
-         * @param requireAuthForRead the require auth for read
-         * @param userFiles the user files
-         * @param sessionIdleTimeoutMinutes the session idle timeout minutes
-         * @param objectMirror the object mirror
-         * @param artMeshMirror the art mesh mirror
-         * @param autoMeshAlgorithms the auto mesh algorithms
-         * @param meshEdit the mesh edit
-         */
-        public Dependencies(
-                PluginLogger logger,
-                ModelObjectService modelObjects,
-                ModelHierarchyQueryService hierarchyQuery,
-                SelectionQueryService selectionQuery,
-                CubismReadCapabilityService read,
-                CubismClipMaskService clipMasks,
-                CubismFacade cubism,
-                CubismHistory history,
-                WorkspaceService workspace,
-                WorkspaceLayoutService workspaceLayout,
-                DiagnosticReport diagnostics,
-                EditorCommandService editorCommands,
-                UiScheduler uiScheduler,
-                Path stateDir,
-                int port,
-                int requestsPerMinute,
-                boolean requireAuthForRead,
-                UserFileAccessService userFiles,
-                int sessionIdleTimeoutMinutes,
-                ObjectMirrorRelationService objectMirror,
-                ArtMeshMirrorService artMeshMirror,
-                AutoMeshAlgorithmRegistry autoMeshAlgorithms,
-                MeshEditService meshEdit) {
-            this(
-                    logger,
-                    modelObjects,
-                    hierarchyQuery,
-                    selectionQuery,
-                    read,
-                    clipMasks,
-                    cubism,
-                    history,
-                    workspace,
-                    workspaceLayout,
-                    diagnostics,
-                    editorCommands,
-                    uiScheduler,
-                    stateDir,
-                    port,
-                    requestsPerMinute,
-                    requireAuthForRead,
-                    userFiles,
-                    sessionIdleTimeoutMinutes,
-                    objectMirror,
-                    artMeshMirror,
-                    autoMeshAlgorithms,
-                    meshEdit,
-                    noopEventBus());
-        }
-
-        /**
-         * Handles with event bus.
-         *
-         * @param bus the bus
-         * @return the result
-         */
-        public Dependencies withEventBus(final EventBus bus) {
-            return new Dependencies(
-                    logger,
-                    modelObjects,
-                    hierarchyQuery,
-                    selectionQuery,
-                    read,
-                    clipMasks,
-                    cubism,
-                    history,
-                    workspace,
-                    workspaceLayout,
-                    diagnostics,
-                    editorCommands,
-                    uiScheduler,
-                    stateDir,
-                    port,
-                    requestsPerMinute,
-                    requireAuthForRead,
-                    userFiles,
-                    sessionIdleTimeoutMinutes,
-                    objectMirror,
-                    artMeshMirror,
-                    autoMeshAlgorithms,
-                    meshEdit,
-                    bus);
-        }
-
-        /**
-         * Creates a new {@code Dependencies} instance.
-         *
-         * @param logger the logger
-         * @param modelObjects the model objects
-         * @param hierarchyQuery the hierarchy query
-         * @param selectionQuery the selection query
-         * @param read the read
-         * @param clipMasks the clip masks
-         * @param cubism the cubism
-         * @param history the history
-         * @param workspace the workspace
-         * @param workspaceLayout the workspace layout
-         * @param diagnostics the diagnostics
-         * @param editorCommands the editor commands
-         * @param uiScheduler the ui scheduler
-         * @param stateDir the state dir
-         * @param port the port
-         * @param requestsPerMinute the requests per minute
-         * @param requireAuthForRead the require auth for read
-         * @param userFiles the user files
-         * @param sessionIdleTimeoutMinutes the session idle timeout minutes
-         * @param objectMirror the object mirror
-         * @param artMeshMirror the art mesh mirror
-         */
-        public Dependencies(
-                PluginLogger logger,
-                ModelObjectService modelObjects,
-                ModelHierarchyQueryService hierarchyQuery,
-                SelectionQueryService selectionQuery,
-                CubismReadCapabilityService read,
-                CubismClipMaskService clipMasks,
-                CubismFacade cubism,
-                CubismHistory history,
-                WorkspaceService workspace,
-                WorkspaceLayoutService workspaceLayout,
-                DiagnosticReport diagnostics,
-                EditorCommandService editorCommands,
-                UiScheduler uiScheduler,
-                Path stateDir,
-                int port,
-                int requestsPerMinute,
-                boolean requireAuthForRead,
-                UserFileAccessService userFiles,
-                int sessionIdleTimeoutMinutes,
-                ObjectMirrorRelationService objectMirror,
-                ArtMeshMirrorService artMeshMirror) {
-            this(
-                    logger,
-                    modelObjects,
-                    hierarchyQuery,
-                    selectionQuery,
-                    read,
-                    clipMasks,
-                    cubism,
-                    history,
-                    workspace,
-                    workspaceLayout,
-                    diagnostics,
-                    editorCommands,
-                    uiScheduler,
-                    stateDir,
-                    port,
-                    requestsPerMinute,
-                    requireAuthForRead,
-                    userFiles,
-                    sessionIdleTimeoutMinutes,
-                    objectMirror,
-                    artMeshMirror,
-                    AutoMeshAlgorithmRegistry.unavailable(),
-                    MeshEditService.unavailable());
-        }
-
-        /**
-         * Creates a new {@code Dependencies} instance.
-         *
-         * @param logger the logger
-         * @param modelObjects the model objects
-         * @param hierarchyQuery the hierarchy query
-         * @param selectionQuery the selection query
-         * @param read the read
-         * @param clipMasks the clip masks
-         * @param cubism the cubism
-         * @param history the history
-         * @param workspace the workspace
-         * @param workspaceLayout the workspace layout
-         * @param diagnostics the diagnostics
-         * @param editorCommands the editor commands
-         * @param uiScheduler the ui scheduler
-         * @param stateDir the state dir
-         * @param port the port
-         * @param requestsPerMinute the requests per minute
-         * @param requireAuthForRead the require auth for read
-         * @param userFiles the user files
-         * @param sessionIdleTimeoutMinutes the session idle timeout minutes
-         */
-        public Dependencies(
-                PluginLogger logger,
-                ModelObjectService modelObjects,
-                ModelHierarchyQueryService hierarchyQuery,
-                SelectionQueryService selectionQuery,
-                CubismReadCapabilityService read,
-                CubismClipMaskService clipMasks,
-                CubismFacade cubism,
-                CubismHistory history,
-                WorkspaceService workspace,
-                WorkspaceLayoutService workspaceLayout,
-                DiagnosticReport diagnostics,
-                EditorCommandService editorCommands,
-                UiScheduler uiScheduler,
-                Path stateDir,
-                int port,
-                int requestsPerMinute,
-                boolean requireAuthForRead,
-                UserFileAccessService userFiles,
-                int sessionIdleTimeoutMinutes) {
-            this(
-                    logger,
-                    modelObjects,
-                    hierarchyQuery,
-                    selectionQuery,
-                    read,
-                    clipMasks,
-                    cubism,
-                    history,
-                    workspace,
-                    workspaceLayout,
-                    diagnostics,
-                    editorCommands,
-                    uiScheduler,
-                    stateDir,
-                    port,
-                    requestsPerMinute,
-                    requireAuthForRead,
-                    userFiles,
-                    sessionIdleTimeoutMinutes,
-                    ObjectMirrorRelationService.unavailable(),
-                    ArtMeshMirrorService.unavailable());
-        }
-
-        /**
-         * Creates a new {@code Dependencies} instance.
-         *
-         * @param logger the logger
-         * @param modelObjects the model objects
-         * @param hierarchyQuery the hierarchy query
-         * @param selectionQuery the selection query
-         * @param read the read
-         * @param clipMasks the clip masks
-         * @param cubism the cubism
-         * @param history the history
-         * @param workspace the workspace
-         * @param workspaceLayout the workspace layout
-         * @param diagnostics the diagnostics
-         * @param editorCommands the editor commands
-         * @param uiScheduler the ui scheduler
-         * @param stateDir the state dir
-         * @param port the port
-         * @param requestsPerMinute the requests per minute
-         * @param requireAuthForRead the require auth for read
-         * @param userFiles the user files
-         */
-        public Dependencies(
-                PluginLogger logger,
-                ModelObjectService modelObjects,
-                ModelHierarchyQueryService hierarchyQuery,
-                SelectionQueryService selectionQuery,
-                CubismReadCapabilityService read,
-                CubismClipMaskService clipMasks,
-                CubismFacade cubism,
-                CubismHistory history,
-                WorkspaceService workspace,
-                WorkspaceLayoutService workspaceLayout,
-                DiagnosticReport diagnostics,
-                EditorCommandService editorCommands,
-                UiScheduler uiScheduler,
-                Path stateDir,
-                int port,
-                int requestsPerMinute,
-                boolean requireAuthForRead,
-                UserFileAccessService userFiles) {
-            this(
-                    logger,
-                    modelObjects,
-                    hierarchyQuery,
-                    selectionQuery,
-                    read,
-                    clipMasks,
-                    cubism,
-                    history,
-                    workspace,
-                    workspaceLayout,
-                    diagnostics,
-                    editorCommands,
-                    uiScheduler,
-                    stateDir,
-                    port,
-                    requestsPerMinute,
-                    requireAuthForRead,
-                    userFiles,
-                    DEFAULT_SESSION_IDLE_TIMEOUT_MINUTES);
-        }
-
-        /**
-         * Creates a new {@code Dependencies} instance.
-         *
-         * @param logger the logger
-         * @param modelObjects the model objects
-         * @param hierarchyQuery the hierarchy query
-         * @param selectionQuery the selection query
-         * @param read the read
-         * @param clipMasks the clip masks
-         * @param cubism the cubism
-         * @param history the history
-         * @param workspace the workspace
-         * @param workspaceLayout the workspace layout
-         * @param diagnostics the diagnostics
-         * @param editorCommands the editor commands
-         * @param uiScheduler the ui scheduler
-         * @param stateDir the state dir
-         * @param port the port
-         * @param requestsPerMinute the requests per minute
-         * @param requireAuthForRead the require auth for read
-         */
-        public Dependencies(
-                PluginLogger logger,
-                ModelObjectService modelObjects,
-                ModelHierarchyQueryService hierarchyQuery,
-                SelectionQueryService selectionQuery,
-                CubismReadCapabilityService read,
-                CubismClipMaskService clipMasks,
-                CubismFacade cubism,
-                CubismHistory history,
-                WorkspaceService workspace,
-                WorkspaceLayoutService workspaceLayout,
-                DiagnosticReport diagnostics,
-                EditorCommandService editorCommands,
-                UiScheduler uiScheduler,
-                Path stateDir,
-                int port,
-                int requestsPerMinute,
-                boolean requireAuthForRead) {
-            this(
-                    logger,
-                    modelObjects,
-                    hierarchyQuery,
-                    selectionQuery,
-                    read,
-                    clipMasks,
-                    cubism,
-                    history,
-                    workspace,
-                    workspaceLayout,
-                    diagnostics,
-                    editorCommands,
-                    uiScheduler,
-                    stateDir,
-                    port,
-                    requestsPerMinute,
-                    requireAuthForRead,
-                    UserFileAccessService.unavailable());
-        }
-
-        /**
-         * Creates a new {@code Dependencies} instance.
-         *
-         * @param logger the logger
-         * @param modelObjects the model objects
-         * @param hierarchyQuery the hierarchy query
-         * @param selectionQuery the selection query
-         * @param read the read
-         * @param clipMasks the clip masks
-         * @param uiScheduler the ui scheduler
-         * @param stateDir the state dir
-         * @param port the port
-         * @param requestsPerMinute the requests per minute
-         */
-        public Dependencies(
-                final PluginLogger logger,
-                final ModelObjectService modelObjects,
-                final ModelHierarchyQueryService hierarchyQuery,
-                final SelectionQueryService selectionQuery,
-                final CubismReadCapabilityService read,
-                final CubismClipMaskService clipMasks,
-                final UiScheduler uiScheduler,
-                final Path stateDir,
-                final int port,
-                final int requestsPerMinute) {
-            this(
-                    logger,
-                    modelObjects,
-                    hierarchyQuery,
-                    selectionQuery,
-                    read,
-                    clipMasks,
-                    unavailableCubism(),
-                    CubismHistory.unavailable(),
-                    WorkspaceService.unavailable(),
-                    WorkspaceLayoutService.unavailable(),
-                    emptyDiagnostics(),
-                    EditorCommandService.unavailable(),
-                    uiScheduler,
-                    stateDir,
-                    port,
-                    requestsPerMinute,
-                    false);
-        }
-
-        /**
-         * Handles empty diagnostics.
-         *
-         * @return the result
-         */
-        public static DiagnosticReport emptyDiagnostics() {
-            return new DiagnosticReport() {
-                @Override
-                public Instant createdAt() {
-                    return null;
-                }
-
-                @Override
-                public java.util.List<Problem> problems() {
-                    return java.util.List.of();
-                }
-            };
-        }
-
-        static CubismFacade unavailableCubism() {
-            return new CubismFacade() {
-                @Override
-                public dev.turboism.sdk.cubism.CubismRuntimeSnapshot runtime() {
-                    return null;
-                }
-
-                @Override
-                public java.util.Optional<dev.turboism.sdk.cubism.ProjectSnapshot> activeProject() {
-                    return java.util.Optional.empty();
-                }
-
-                @Override
-                public java.util.Optional<dev.turboism.sdk.cubism.DocumentSnapshot> activeDocument() {
-                    return java.util.Optional.empty();
-                }
-
-                @Override
-                public java.util.Optional<dev.turboism.sdk.cubism.ModelSnapshot> activeModel() {
-                    return java.util.Optional.empty();
-                }
-
-                @Override
-                public boolean isHostPresent() {
-                    return false;
-                }
-            };
-        }
-
-        static EventBus noopEventBus() {
-            return new EventBus() {
-                @Override
-                public <T extends TurboismEvent> Registration subscribe(
-                        final Class<T> type, final Consumer<T> listener) {
-                    return () -> {};
-                }
-
-                @Override
-                public <T extends TurboismEvent> void publish(final T event) {
-                    // No-op when no host EventBus is supplied.
-                }
-            };
-        }
-
-        /**
-         * Creates a new {@code Dependencies} instance.
-         *
-         * @param logger the logger
-         * @param modelObjects the model objects
-         * @param hierarchyQuery the hierarchy query
-         * @param selectionQuery the selection query
-         * @param read the read
-         * @param clipMasks the clip masks
-         * @param cubism the cubism
-         * @param history the history
-         * @param workspace the workspace
-         * @param workspaceLayout the workspace layout
-         * @param diagnostics the diagnostics
-         * @param editorCommands the editor commands
-         * @param uiScheduler the ui scheduler
-         * @param stateDir the state dir
-         * @param port the port
-         * @param requestsPerMinute the requests per minute
-         * @param requireAuthForRead the require auth for read
-         * @param userFiles the user files
-         * @param sessionIdleTimeoutMinutes the session idle timeout minutes
-         * @param objectMirror the object mirror
-         * @param artMeshMirror the art mesh mirror
-         * @param autoMeshAlgorithms the auto mesh algorithms
-         * @param meshEdit the mesh edit
-         * @param eventBus the event bus
-         */
-        public Dependencies {
-            logger = Objects.requireNonNull(logger, "logger");
-            modelObjects = Objects.requireNonNull(modelObjects, "modelObjects");
-            hierarchyQuery = Objects.requireNonNull(hierarchyQuery, "hierarchyQuery");
-            selectionQuery = Objects.requireNonNull(selectionQuery, "selectionQuery");
-            read = Objects.requireNonNull(read, "read");
-            clipMasks = Objects.requireNonNull(clipMasks, "clipMasks");
-            cubism = Objects.requireNonNull(cubism, "cubism");
-            history = Objects.requireNonNull(history, "history");
-            workspace = Objects.requireNonNull(workspace, "workspace");
-            workspaceLayout = Objects.requireNonNull(workspaceLayout, "workspaceLayout");
-            diagnostics = Objects.requireNonNull(diagnostics, "diagnostics");
-            editorCommands = Objects.requireNonNull(editorCommands, "editorCommands");
-            userFiles = Objects.requireNonNull(userFiles, "userFiles");
-            objectMirror = Objects.requireNonNull(objectMirror, "objectMirror");
-            artMeshMirror = Objects.requireNonNull(artMeshMirror, "artMeshMirror");
-            autoMeshAlgorithms = Objects.requireNonNull(autoMeshAlgorithms, "autoMeshAlgorithms");
-            meshEdit = Objects.requireNonNull(meshEdit, "meshEdit");
-            eventBus = Objects.requireNonNull(eventBus, "eventBus");
-            uiScheduler = Objects.requireNonNull(uiScheduler, "uiScheduler");
-            stateDir = Objects.requireNonNull(stateDir, "stateDir")
-                    .toAbsolutePath()
-                    .normalize();
-            if (port < MIN_PORT || port > MAX_PORT) {
-                throw new IllegalArgumentException("port must be between " + MIN_PORT + " and " + MAX_PORT);
-            }
-            if (requestsPerMinute < 1 || requestsPerMinute > MAX_REQUESTS_PER_MINUTE) {
-                throw new IllegalArgumentException(
-                        "requestsPerMinute must be between 1 and " + MAX_REQUESTS_PER_MINUTE);
-            }
-            if (sessionIdleTimeoutMinutes < MIN_SESSION_IDLE_TIMEOUT_MINUTES
-                    || sessionIdleTimeoutMinutes > MAX_SESSION_IDLE_TIMEOUT_MINUTES) {
-                throw new IllegalArgumentException("sessionIdleTimeoutMinutes must be between "
-                        + MIN_SESSION_IDLE_TIMEOUT_MINUTES
-                        + " and "
-                        + MAX_SESSION_IDLE_TIMEOUT_MINUTES);
-            }
         }
     }
 

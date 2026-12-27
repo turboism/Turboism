@@ -1,6 +1,5 @@
 package dev.turboism.plugin.mcp.geometry;
 
-import dev.turboism.plugin.mcp.domain.McpRenderDomain;
 import dev.turboism.sdk.cubism.model.Point2;
 import java.awt.BasicStroke;
 import java.awt.Color;
@@ -79,7 +78,7 @@ public final class McpHead3dRenderer {
     public static Config parseConfig(
             final Map<?, ?> raw,
             final String sessionId,
-            final McpHead3dLibrary library,
+            final McpHead3dMeshSource library,
             final double canvasWidth,
             final double canvasHeight) {
         final McpHead3dMesh mesh = library.resolve(sessionId, raw);
@@ -130,7 +129,7 @@ public final class McpHead3dRenderer {
             final Config config,
             final int fullWidth,
             final int fullHeight,
-            final McpRenderDomain.Crop crop,
+            final McpRenderGeometry.Crop crop,
             final Map<String, Float> poseValues) {
         Objects.requireNonNull(source, "source");
         try {
@@ -192,7 +191,7 @@ public final class McpHead3dRenderer {
             final Config config,
             final int fullWidth,
             final int fullHeight,
-            final McpRenderDomain.Crop crop,
+            final McpRenderGeometry.Crop crop,
             final Map<String, Float> poseValues) {
         return renderReferenceImage(config, crop.width(), crop.height(), fullWidth, fullHeight, crop, poseValues);
     }
@@ -203,7 +202,7 @@ public final class McpHead3dRenderer {
             final int ch,
             final int fullWidth,
             final int fullHeight,
-            final McpRenderDomain.Crop crop,
+            final McpRenderGeometry.Crop crop,
             final Map<String, Float> poseValues) {
         final double yaw = poseValues.getOrDefault(config.yawParam(), 0.0F) * config.yawDegPerUnit();
         final double pitch = poseValues.getOrDefault(config.pitchParam(), 0.0F) * config.pitchDegPerUnit();
@@ -240,7 +239,7 @@ public final class McpHead3dRenderer {
             final Config config,
             final int fullWidth,
             final int fullHeight,
-            final McpRenderDomain.Crop crop,
+            final McpRenderGeometry.Crop crop,
             final Map<String, Float> poseValues) {
         try {
             final BufferedImage source = ImageIO.read(new ByteArrayInputStream(characterPng));

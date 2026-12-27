@@ -54,7 +54,7 @@ final class McpStartupDiagnosticTest {
         final ThrowingContext context = new ThrowingContext();
 
         final McpHttpServer.McpStartupFailure failure =
-                assertThrows(McpHttpServer.McpStartupFailure.class, () -> McpHttpServer.start(context));
+                assertThrows(McpHttpServer.McpStartupFailure.class, () -> McpServerLauncher.start(context));
 
         assertEquals("context.cubismRead()", failure.stage());
         assertTrue(failure.getMessage().contains("context.cubismRead()"));
@@ -73,7 +73,7 @@ final class McpStartupDiagnosticTest {
         final McpHttpServerIntegrationTest.FakeReadServices reads = new McpHttpServerIntegrationTest.FakeReadServices();
 
         final McpHttpServer.McpStartupFailure failure = assertThrows(
-                McpHttpServer.McpStartupFailure.class, () -> McpHttpServer.start(dependencies(logger, reads, port)));
+                McpHttpServer.McpStartupFailure.class, () -> McpServerLauncher.start(dependencies(logger, reads, port)));
 
         assertEquals("connection-file publication", failure.stage());
         assertTrue(failure.getMessage().contains("connection-file publication"));
@@ -96,7 +96,7 @@ final class McpStartupDiagnosticTest {
         final McpHttpServerIntegrationTest.FakeReadServices reads = new McpHttpServerIntegrationTest.FakeReadServices();
 
         final McpHttpServer.McpStartupFailure failure = assertThrows(
-                McpHttpServer.McpStartupFailure.class, () -> McpHttpServer.start(dependencies(logger, reads, 0)));
+                McpHttpServer.McpStartupFailure.class, () -> McpServerLauncher.start(dependencies(logger, reads, 0)));
 
         assertEquals("connection-file publication", failure.stage());
         // The close-path logger failure rethrows the same object; it must not
@@ -112,7 +112,7 @@ final class McpStartupDiagnosticTest {
         final McpHttpServerIntegrationTest.FakeReadServices reads = new McpHttpServerIntegrationTest.FakeReadServices();
 
         final McpHttpServer.McpStartupFailure failure = assertThrows(
-                McpHttpServer.McpStartupFailure.class, () -> McpHttpServer.start(dependencies(logger, reads, 0)));
+                McpHttpServer.McpStartupFailure.class, () -> McpServerLauncher.start(dependencies(logger, reads, 0)));
 
         assertEquals("connection-file publication", failure.stage());
         // Startup throwable is the first logger failure and stays the cause
@@ -155,7 +155,7 @@ final class McpStartupDiagnosticTest {
         final McpHttpServerIntegrationTest.FakeReadServices reads = new McpHttpServerIntegrationTest.FakeReadServices();
 
         final McpHttpServer.McpStartupFailure failure = assertThrows(
-                McpHttpServer.McpStartupFailure.class, () -> McpHttpServer.start(dependencies(logger, reads, 0)));
+                McpHttpServer.McpStartupFailure.class, () -> McpServerLauncher.start(dependencies(logger, reads, 0)));
 
         // Exact stage and exact original cause identity
         assertEquals("connection-file publication", failure.stage());
@@ -177,9 +177,9 @@ final class McpStartupDiagnosticTest {
         assertFalse(message.contains("SyntheticOrigin.java"));
     }
 
-    private McpHttpServer.Dependencies dependencies(
+    private McpServerLauncher.Dependencies dependencies(
             final PluginLogger logger, final McpHttpServerIntegrationTest.FakeReadServices reads, final int port) {
-        return new McpHttpServer.Dependencies(
+        return new McpServerLauncher.Dependencies(
                 logger,
                 ModelObjectService.unavailable(),
                 reads.hierarchy,

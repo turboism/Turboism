@@ -4,8 +4,8 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import dev.turboism.plugin.turbomesh.domain.DomainMask;
-import dev.turboism.plugin.turbomesh.domain.PlacementSettings;
+import dev.turboism.plugin.turbomesh.domain.model.DomainMask;
+import dev.turboism.plugin.turbomesh.domain.model.PlacementSettings;
 import dev.turboism.plugin.turbomesh.domain.TurboMeshPlanner;
 import dev.turboism.plugin.turbomesh.domain.TurboMeshPlanner.PlacementPlan;
 import dev.turboism.plugin.turbomesh.domain.constraints.MeshConstraintBuilder;

@@ -339,6 +339,57 @@ class DependencyInventoryTest(unittest.TestCase):
         self.assertEqual(inventory["runtime"]["packageCycles"], [])
         self.assertEqual(inventory["runtime"]["topPackageCycles"], [])
 
+    def test_plugin_multi_package_inventory_and_zero_cycle_enforcement(self):
+        tree = InventoryTree(
+            sources={
+                "dev/turboism/core/Api.java": "package dev.turboism.core;\n\nclass Api {}\n",
+            }
+        )
+        self.addCleanup(tree.cleanup)
+        # Single-package plugin is omitted from the multi-package plugin inventory.
+        single_pkg = tree.root / "plugins/single/src/main/java/dev/turboism/plugin/single/SinglePlugin.java"
+        single_pkg.parent.mkdir(parents=True, exist_ok=True)
+        single_pkg.write_text("package dev.turboism.plugin.single;\n\nclass SinglePlugin {}\n", encoding="utf-8")
+
+        # Acyclic multi-package plugin is recorded and passes --check.
+        plugin_root = tree.root / "plugins/demo/src/main/java/dev/turboism/plugin/demo"
+        (plugin_root / "domain").mkdir(parents=True, exist_ok=True)
+        (plugin_root / "DemoPlugin.java").write_text(
+            "package dev.turboism.plugin.demo;\n\nimport dev.turboism.plugin.demo.domain.Model;\n\nclass DemoPlugin {}\n",
+            encoding="utf-8",
+        )
+        (plugin_root / "domain/Model.java").write_text(
+            "package dev.turboism.plugin.demo.domain;\n\nclass Model {}\n",
+            encoding="utf-8",
+        )
+        inventory = tree.write_baseline()
+        self.assertNotIn(":plugins:single", inventory["plugins"])
+        self.assertEqual(
+            inventory["plugins"][":plugins:demo"],
+            {
+                "packages": ["dev.turboism.plugin.demo", "dev.turboism.plugin.demo.domain"],
+                "packageCycles": [],
+            },
+        )
+        ok = tree.run("--check")
+        self.assertEqual(ok.returncode, 0, ok.stderr)
+
+        # Introducing a cycle into the plugin fails --check as drift.
+        (plugin_root / "domain/Model.java").write_text(
+            "package dev.turboism.plugin.demo.domain;\n\nimport dev.turboism.plugin.demo.DemoPlugin;\n\nclass Model {}\n",
+            encoding="utf-8",
+        )
+        drift = tree.run("--check")
+        self.assertEqual(drift.returncode, 1, drift.stdout + drift.stderr)
+        self.assertIn("new :plugins:demo package cycle", drift.stderr)
+
+        # Even if the cyclic baseline is rewritten, --check still fails closed on zero-cycle violation.
+        tree.write_baseline()
+        zero_cycle = tree.run("--check")
+        self.assertEqual(zero_cycle.returncode, 1, zero_cycle.stdout + zero_cycle.stderr)
+        self.assertIn("plugins must have 0 package cycles", zero_cycle.stderr)
+        self.assertIn(":plugins:demo packageCycle", zero_cycle.stderr)
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

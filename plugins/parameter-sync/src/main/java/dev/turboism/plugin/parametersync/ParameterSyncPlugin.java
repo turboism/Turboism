@@ -467,8 +467,8 @@ public final class ParameterSyncPlugin implements CubismPlugin {
                         return;
                     }
                     closeActiveDialog();
-                    final ParameterSyncDialog dialog =
-                            new ParameterSyncDialog(model, focusedId, ruleSet, this, i18n, context.eventBus());
+                    final ParameterSyncDialog dialog = new ParameterSyncDialog(
+                            model, focusedId, ruleSet, this::saveRules, i18n, context.eventBus());
                     activeDialog = dialog;
                     dialog.setVisible(true);
                 }));

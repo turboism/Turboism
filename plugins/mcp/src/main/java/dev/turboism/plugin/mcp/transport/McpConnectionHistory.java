@@ -1,4 +1,4 @@
-package dev.turboism.plugin.mcp.ui;
+package dev.turboism.plugin.mcp.transport;
 
 import java.time.Instant;
 import java.util.ArrayDeque;
@@ -8,7 +8,8 @@ import java.util.Objects;
 /** Bounded process-local history of session and request activity on the Origin-checked loopback MCP endpoint (token-gated for mutating operations). */
 public final class McpConnectionHistory {
 
-    static final int MAX_ENTRIES = 200;
+    /** Maximum number of entries retained in the connection history ring buffer. */
+    public static final int MAX_ENTRIES = 200;
 
     private final ArrayDeque<Entry> entries = new ArrayDeque<>();
 

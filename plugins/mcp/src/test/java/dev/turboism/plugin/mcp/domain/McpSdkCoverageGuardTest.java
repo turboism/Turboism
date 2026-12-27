@@ -619,7 +619,7 @@ final class McpSdkCoverageGuardTest {
 
     private static McpToolCatalog buildProductionCatalog() {
         final FakeReadServices reads = new FakeReadServices();
-        final McpHttpServer.Dependencies deps = new McpHttpServer.Dependencies(
+        final McpServerLauncher.Dependencies deps = new McpServerLauncher.Dependencies(
                 new CapturingLogger(),
                 new MutableObjects(),
                 reads.hierarchy,
@@ -630,7 +630,7 @@ final class McpSdkCoverageGuardTest {
                 Path.of(System.getProperty("java.io.tmpdir")),
                 0,
                 1000);
-        return McpHttpServer.productionToolCatalog(deps);
+        return McpServerLauncher.productionToolCatalog(deps);
     }
 
     private static void validateCatalogVersionConsistency(

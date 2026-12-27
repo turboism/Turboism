@@ -1,5 +1,7 @@
 package dev.turboism.plugin.clipmaskviewer;
 
+import dev.turboism.plugin.clipmaskviewer.ui.WindowView;
+
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertSame;
@@ -335,7 +337,7 @@ class ClipMaskViewerPluginTest {
         }
 
         @Override
-        public ClipMaskViewerPlugin.WindowView create(
+        public WindowView create(
                 final PluginLocalization localization,
                 final PluginContext context,
                 final Runnable refreshAction,
@@ -362,7 +364,7 @@ class ClipMaskViewerPluginTest {
         }
     }
 
-    private static final class FakeWindowView implements ClipMaskViewerPlugin.WindowView {
+    private static final class FakeWindowView implements WindowView {
         private Runnable refreshAction;
         private Runnable onClosed;
         private boolean disposed;
