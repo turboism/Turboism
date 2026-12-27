@@ -71,7 +71,7 @@ final class EditorAnimationTimelineAccess {
             final Object model,
             final dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringTransactionCoordinator
                     authoringCoordinator) {
-        this(resolver, modelGuard, identity, model, authoringCoordinator, null);
+        this(resolver, modelGuard, identity, model, authoringCoordinator, null, null);
     }
 
     EditorAnimationTimelineAccess(
@@ -81,9 +81,22 @@ final class EditorAnimationTimelineAccess {
             final Object model,
             final dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringTransactionCoordinator
                     authoringCoordinator,
+            final dev.turboism.adapter.cubism.editor.physics.PhysicsAuthoringRuntime physicsAuthoringRuntime) {
+        this(resolver, modelGuard, identity, model, authoringCoordinator, physicsAuthoringRuntime, null);
+    }
+
+    EditorAnimationTimelineAccess(
+            final VerifiedMemberResolver resolver,
+            final EditorModelGuard modelGuard,
+            final String identity,
+            final Object model,
+            final dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringTransactionCoordinator
+                    authoringCoordinator,
+            final dev.turboism.adapter.cubism.editor.physics.PhysicsAuthoringRuntime physicsAuthoringRuntime,
             final AnimationResourceLifecycleEvents animationResourceLifecycleEvents) {
         this.resolver = Objects.requireNonNull(resolver, "resolver");
-        this.core = new EditorTimelineAccessCore(resolver, modelGuard, identity, model, authoringCoordinator);
+        this.core = new EditorTimelineAccessCore(
+                resolver, modelGuard, identity, model, authoringCoordinator, physicsAuthoringRuntime);
         this.resourceAccess = new EditorAnimationResourceAccess(this.core, animationResourceLifecycleEvents);
     }
 

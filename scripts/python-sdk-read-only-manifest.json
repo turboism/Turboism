@@ -2891,8 +2891,20 @@
     "readOnly": true
   }, {
     "owner": "dev/turboism/sdk/cubism/model/AnimationScene",
+    "method": "parameterControllerCalculationOrder",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/model/AnimationScene",
+    "method": "parameterControllerTracks",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/model/AnimationScene",
     "method": "playheadFrame",
     "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/model/AnimationScene",
+    "method": "previewBakeParameterControllers",
+    "readOnly": false
   }, {
     "owner": "dev/turboism/sdk/cubism/model/AnimationScene",
     "method": "startFrame",
@@ -2992,6 +3004,14 @@
   }, {
     "owner": "dev/turboism/sdk/cubism/model/AnimationTrack",
     "method": "originPoint",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/model/AnimationTrack",
+    "method": "paramCtrlGroupsEffect",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/model/AnimationTrack",
+    "method": "parameterControllers",
     "readOnly": true
   }, {
     "owner": "dev/turboism/sdk/cubism/model/AnimationTrack",

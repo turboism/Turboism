@@ -162,6 +162,31 @@ final class SessionAnimationScene implements dev.turboism.sdk.cubism.model.Anima
     public void rename(final String name) {
         host.guardedVoid(generation, () -> delegate.rename(name));
     }
+
+    @Override
+    public List<dev.turboism.sdk.cubism.model.AnimationTrack> parameterControllerTracks() {
+        return host.guarded(generation, delegate::parameterControllerTracks).stream()
+                .map(track -> (dev.turboism.sdk.cubism.model.AnimationTrack)
+                        new SessionAnimationTrack(host, generation, track))
+                .toList();
+    }
+
+    @Override
+    public List<dev.turboism.sdk.cubism.model.ParameterControllers.CalculationOrderEntry>
+            parameterControllerCalculationOrder() {
+        return host.guarded(generation, delegate::parameterControllerCalculationOrder);
+    }
+
+    @Override
+    public void setParameterControllerCalculationOrder(
+            final List<dev.turboism.sdk.cubism.model.ParameterControllers.CalculationOrderUpdate> order) {
+        host.guardedVoid(generation, () -> delegate.setParameterControllerCalculationOrder(order));
+    }
+
+    @Override
+    public dev.turboism.sdk.cubism.model.ParameterControllers.PreviewBakeResult previewBakeParameterControllers() {
+        return host.guarded(generation, delegate::previewBakeParameterControllers);
+    }
 }
 
 final class SessionAnimationTrack implements dev.turboism.sdk.cubism.model.AnimationTrack {
@@ -260,6 +285,34 @@ final class SessionAnimationTrack implements dev.turboism.sdk.cubism.model.Anima
                     parameterKeyframes,
             final java.util.OptionalInt durationFrames) {
         return host.guarded(generation, () -> delegate.setParameterKeyframes(parameterKeyframes, durationFrames));
+    }
+
+    @Override
+    public java.util.Optional<dev.turboism.sdk.cubism.model.ParameterControllers> parameterControllers() {
+        return host.guarded(generation, delegate::parameterControllers)
+                .map(controllers -> new SessionParameterControllers(host, generation, controllers));
+    }
+
+    @Override
+    public java.util.Optional<dev.turboism.sdk.cubism.model.AnimationParamCtrlGroupsEffect> paramCtrlGroupsEffect() {
+        return host.guarded(generation, delegate::paramCtrlGroupsEffect).map(effect -> {
+            final List<dev.turboism.sdk.cubism.model.AnimationParamCtrlGroupsEffect.Group> wrappedGroups =
+                    effect.groups().stream()
+                            .map(group -> new dev.turboism.sdk.cubism.model.AnimationParamCtrlGroupsEffect.Group(
+                                    group.headControllerGuid(),
+                                    group.controllerGuids(),
+                                    group.expanded(),
+                                    group.blendAttribute()
+                                            .map(attr -> new SessionAnimationAttribute(host, generation, attr))))
+                            .toList();
+            final List<dev.turboism.sdk.cubism.model.AnimationAttribute> wrappedAttrs =
+                    effect.markerAttributes().stream()
+                            .map(attr -> (dev.turboism.sdk.cubism.model.AnimationAttribute)
+                                    new SessionAnimationAttribute(host, generation, attr))
+                            .toList();
+            return new dev.turboism.sdk.cubism.model.AnimationParamCtrlGroupsEffect(
+                    effect.active(), effect.name(), wrappedGroups, wrappedAttrs);
+        });
     }
 }
 
