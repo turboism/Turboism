@@ -25,8 +25,10 @@ import dev.turboism.sdk.cubism.model.AnimationFormAnimation;
 import dev.turboism.sdk.cubism.model.AnimationFormEditEffect;
 import dev.turboism.sdk.cubism.model.AnimationFormKeyframe;
 import dev.turboism.sdk.cubism.model.AnimationFormObjectTrack;
+import dev.turboism.sdk.cubism.model.AnimationFormPatch;
 import dev.turboism.sdk.cubism.model.AnimationFormPoint;
 import dev.turboism.sdk.cubism.model.AnimationFormScope;
+import dev.turboism.sdk.cubism.model.AnimationFormState;
 import dev.turboism.sdk.cubism.model.AnimationIntervalCapabilities;
 import dev.turboism.sdk.cubism.model.AnimationKeyframe;
 import dev.turboism.sdk.cubism.model.AnimationKeyframeBatchOperation;
@@ -46,10 +48,12 @@ import dev.turboism.sdk.cubism.model.AnimationTextStyle;
 import dev.turboism.sdk.cubism.model.AnimationTrack;
 import dev.turboism.sdk.cubism.model.AnimationTrackAssetBinding;
 import dev.turboism.sdk.cubism.model.AnimationTrackKind;
+import dev.turboism.sdk.cubism.model.ArtPathPoint;
 import dev.turboism.sdk.cubism.model.Color;
 import dev.turboism.sdk.cubism.model.CubismModel;
 import dev.turboism.sdk.cubism.model.PhysicsSettings;
 import dev.turboism.sdk.cubism.model.Point2;
+import dev.turboism.sdk.cubism.model.RotationDeformerForm;
 import dev.turboism.sdk.permission.CubismPermissionException;
 import dev.turboism.sdk.ui.UserFileMode;
 import java.util.ArrayList;
@@ -1229,8 +1233,12 @@ public final class McpAnimationDomain {
                     formAnim.createKeyframe(objectGuid, scope, frame, copyPreviousForm);
                 }
                 case "updateFormKeyframe" -> {
-                    final List<AnimationFormPoint> points = parseFormPoints(args.get("points"));
-                    formAnim.updateKeyframePoints(objectGuid, scope, frame, points);
+                    if (hasExtendedFormPatchArgs(args)) {
+                        formAnim.updateKeyframe(objectGuid, scope, frame, parseFormPatch(args));
+                    } else {
+                        final List<AnimationFormPoint> points = parseFormPoints(args.get("points"));
+                        formAnim.updateKeyframePoints(objectGuid, scope, frame, points);
+                    }
                 }
                 case "removeFormKeyframe" -> formAnim.removeKeyframe(objectGuid, scope, frame);
                 case "resetFormKeyframe" -> formAnim.resetKeyframe(objectGuid, scope, frame);
@@ -1345,6 +1353,11 @@ public final class McpAnimationDomain {
                     formAnim.interpolatedForm(track.objectGuid(), track.scope(), sampleFrame)
                             .map(McpAnimationDomain::projectFormPoints)
                             .orElse(null));
+            out.put(
+                    "interpolatedFormState",
+                    formAnim.interpolatedFormState(track.objectGuid(), track.scope(), sampleFrame)
+                            .map(McpAnimationDomain::projectFormState)
+                            .orElse(null));
         }
         return out;
     }
@@ -1354,7 +1367,135 @@ public final class McpAnimationDomain {
         out.put("frame", keyframe.frame());
         out.put("points", projectFormPoints(keyframe.points()));
         out.put("originalPoints", projectFormPoints(keyframe.originalPoints()));
+        keyframe.targetState().ifPresent(state -> out.put("targetState", projectFormState(state)));
+        keyframe.originalState().ifPresent(state -> out.put("originalState", projectFormState(state)));
         return out;
+    }
+
+    private static Map<String, Object> projectFormState(final AnimationFormState state) {
+        final Map<String, Object> out = new LinkedHashMap<>();
+        out.put("points", projectFormPoints(state.points()));
+        state.drawOrder().ifPresent(value -> out.put("drawOrder", value));
+        state.opacity().ifPresent(value -> out.put("opacity", value));
+        state.multiplyColor().ifPresent(value -> out.put("multiplyColor", projectFormColor(value)));
+        state.screenColor().ifPresent(value -> out.put("screenColor", projectFormColor(value)));
+        state.rotation().ifPresent(value -> out.put("rotation", projectRotationDeformerForm(value)));
+        state.artPathPoints().ifPresent(value -> out.put("artPathPoints", projectArtPathPoints(value)));
+        return out;
+    }
+
+    private static Map<String, Object> projectFormColor(final Color color) {
+        return Map.of("red", color.red(), "green", color.green(), "blue", color.blue(), "alpha", color.alpha());
+    }
+
+    private static Map<String, Object> projectRotationDeformerForm(final RotationDeformerForm rotation) {
+        final Map<String, Object> out = new LinkedHashMap<>();
+        out.put("angle", rotation.angle());
+        out.put("originX", rotation.originX());
+        out.put("originY", rotation.originY());
+        out.put("scale", rotation.scale());
+        out.put("reflectedX", rotation.reflectedX());
+        out.put("reflectedY", rotation.reflectedY());
+        return out;
+    }
+
+    private static List<Map<String, Object>> projectArtPathPoints(final List<ArtPathPoint> points) {
+        return points.stream()
+                .map(pt -> {
+                    final Map<String, Object> entry = new LinkedHashMap<>();
+                    pt.pointId().ifPresent(id -> entry.put("pointId", id));
+                    entry.put("x", pt.position().x());
+                    entry.put("y", pt.position().y());
+                    entry.put("width", pt.width());
+                    entry.put("opacity", pt.opacity());
+                    entry.put("color", projectFormColor(pt.color()));
+                    entry.put("corner", pt.corner());
+                    return entry;
+                })
+                .toList();
+    }
+
+    private static boolean hasExtendedFormPatchArgs(final Map<String, Object> args) {
+        return args.get("drawOrder") != null
+                || args.get("opacity") != null
+                || args.get("multiplyColor") != null
+                || args.get("screenColor") != null
+                || args.get("rotation") != null
+                || args.get("artPathPoints") != null;
+    }
+
+    private static AnimationFormPatch parseFormPatch(final Map<String, Object> args) {
+        final AnimationFormPatch.Builder builder = AnimationFormPatch.builder();
+        if (args.get("points") != null) {
+            builder.points(parseFormPoints(args.get("points")));
+        }
+        if (args.get("drawOrder") != null) {
+            builder.drawOrder(requireInt(args.get("drawOrder"), "drawOrder"));
+        }
+        if (args.get("opacity") != null) {
+            builder.opacity((float) requireDouble(args.get("opacity"), "opacity"));
+        }
+        if (args.get("multiplyColor") != null) {
+            builder.multiplyColor(parseFormColor(args.get("multiplyColor"), "multiplyColor"));
+        }
+        if (args.get("screenColor") != null) {
+            builder.screenColor(parseFormColor(args.get("screenColor"), "screenColor"));
+        }
+        if (args.get("rotation") != null) {
+            builder.rotation(parseRotationDeformerForm(args.get("rotation")));
+        }
+        if (args.get("artPathPoints") != null) {
+            builder.artPathPoints(parseArtPathPoints(args.get("artPathPoints")));
+        }
+        return builder.build();
+    }
+
+    private static Color parseFormColor(final Object raw, final String fieldName) {
+        if (!(raw instanceof Map<?, ?> map)) {
+            throw new IllegalArgumentException(fieldName + " must be an object");
+        }
+        final float red = (float) requireDouble(map.get("red"), fieldName + ".red");
+        final float green = (float) requireDouble(map.get("green"), fieldName + ".green");
+        final float blue = (float) requireDouble(map.get("blue"), fieldName + ".blue");
+        final float alpha =
+                map.get("alpha") != null ? (float) requireDouble(map.get("alpha"), fieldName + ".alpha") : 1.0f;
+        return new Color(red, green, blue, alpha);
+    }
+
+    private static RotationDeformerForm parseRotationDeformerForm(final Object raw) {
+        if (!(raw instanceof Map<?, ?> map)) {
+            throw new IllegalArgumentException("rotation must be an object");
+        }
+        return new RotationDeformerForm(
+                (float) requireDouble(map.get("angle"), "rotation.angle"),
+                (float) requireDouble(map.get("originX"), "rotation.originX"),
+                (float) requireDouble(map.get("originY"), "rotation.originY"),
+                (float) requireDouble(map.get("scale"), "rotation.scale"),
+                requireBool(map.get("reflectedX"), "rotation.reflectedX"),
+                requireBool(map.get("reflectedY"), "rotation.reflectedY"));
+    }
+
+    private static List<ArtPathPoint> parseArtPathPoints(final Object raw) {
+        if (!(raw instanceof List<?> list) || list.isEmpty()) {
+            throw new IllegalArgumentException("artPathPoints must be a non-empty array");
+        }
+        final List<ArtPathPoint> result = new ArrayList<>(list.size());
+        for (Object item : list) {
+            if (!(item instanceof Map<?, ?> map)) {
+                throw new IllegalArgumentException("artPathPoints entry must be an object");
+            }
+            final Optional<String> pointId = Optional.ofNullable(optionalText(map.get("pointId")));
+            final float x = (float) requireDouble(map.get("x"), "artPathPoint.x");
+            final float y = (float) requireDouble(map.get("y"), "artPathPoint.y");
+            final float width = (float) requireDouble(map.get("width"), "artPathPoint.width");
+            final float opacity = (float) requireDouble(map.get("opacity"), "artPathPoint.opacity");
+            final Color color = map.get("color") != null
+                    ? parseFormColor(map.get("color"), "artPathPoint.color")
+                    : ArtPathPoint.DEFAULT_COLOR;
+            final boolean corner = Boolean.TRUE.equals(map.get("corner"));
+            result.add(new ArtPathPoint(pointId, new Point2(x, y), width, opacity, color, corner));
+        }
+        return result;
     }
 
     private static List<Map<String, Object>> projectFormPoints(final List<AnimationFormPoint> points) {

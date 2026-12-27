@@ -3061,6 +3061,12 @@
         "template": 19
       }
     ],
+    "cubism.editor-model.deformer-form.class": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 34
+      }
+    ],
     "cubism.editor-model.deformer-form.multiply-color": [
       {
         "versions": "5.0.00-5.3.05",
@@ -3155,6 +3161,12 @@
       {
         "versions": "5.0.00-5.3.05",
         "template": 27
+      }
+    ],
+    "cubism.editor-model.drawable-form.class": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 34
       }
     ],
     "cubism.editor-model.drawable-form.coord-type": [
@@ -7147,6 +7159,12 @@
       {
         "versions": "5.0.00-5.3.05",
         "template": 8
+      }
+    ],
+    "cubism.editor-model.rotation-form.class": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 34
       }
     ],
     "cubism.editor-model.rotation-form.create": [

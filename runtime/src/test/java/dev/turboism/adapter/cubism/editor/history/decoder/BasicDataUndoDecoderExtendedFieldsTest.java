@@ -56,9 +56,15 @@ class BasicDataUndoDecoderExtendedFieldsTest {
                 .parseValueToken(props.get("labelColor").after().orElseThrow())
                 .orElseThrow();
         assertEquals("SUMMARY_LIST", labelBefore.entry().name());
-        assertTrue(labelBefore.arguments().contains(HistoryVocabulary.encodeValueToken("LABEL_COLOR_TYPE", "BLUE")));
+        assertTrue(labelBefore
+                .arguments()
+                .contains(HistoryVocabulary.encodeValueToken(
+                        "LABEL_COLOR_TYPE", HistoryVocabulary.encodeValueToken("ENUM_LABEL_COLOR_BLUE"))));
         assertEquals("SUMMARY_LIST", labelAfter.entry().name());
-        assertTrue(labelAfter.arguments().contains(HistoryVocabulary.encodeValueToken("LABEL_COLOR_TYPE", "RED")));
+        assertTrue(labelAfter
+                .arguments()
+                .contains(HistoryVocabulary.encodeValueToken(
+                        "LABEL_COLOR_TYPE", HistoryVocabulary.encodeValueToken("ENUM_LABEL_COLOR_RED"))));
 
         // 5.0.00 resolver (without 5.0.05+ lockedInHierarchy or 5.3.00+ fields) still decodes universal fields
         final NativeHistoryDecodeResult v50 = decode(buildResolver(false, false), entry);
@@ -105,8 +111,16 @@ class BasicDataUndoDecoderExtendedFieldsTest {
         assertChange(props, "useOffscreen", "false", "true");
         assertChange(props, "clippingMasks", "clip-a", "clip-a,clip-b");
         assertChange(props, "invertClippingMask", "false", "true");
-        assertChange(props, "colorComposition", "NORMAL", "MULTIPLY");
-        assertChange(props, "alphaComposition", "ATOP", "OVER");
+        assertChange(
+                props,
+                "colorComposition",
+                HistoryVocabulary.encodeValueToken("ENUM_COLOR_COMP_NORMAL"),
+                HistoryVocabulary.encodeValueToken("ENUM_COLOR_COMP_MULTIPLY"));
+        assertChange(
+                props,
+                "alphaComposition",
+                HistoryVocabulary.encodeValueToken("ENUM_ALPHA_COMP_ATOP"),
+                HistoryVocabulary.encodeValueToken("ENUM_ALPHA_COMP_OVER"));
 
         // Single compositing field mutation resolves to UPDATE_PART_COMPOSITING
         final PartUndo clipOnly = new PartUndo(src);
@@ -140,8 +154,16 @@ class BasicDataUndoDecoderExtendedFieldsTest {
         final Map<String, HistoryChange> mp = byProp(meshRes);
         assertChange(mp, "id", "MeshOld", "MeshNew");
         assertChange(mp, "clippingMasks", "m1", "m1,m2");
-        assertChange(mp, "colorComposition", "NORMAL", "MULTIPLY");
-        assertChange(mp, "alphaComposition", "ATOP", "OVER");
+        assertChange(
+                mp,
+                "colorComposition",
+                HistoryVocabulary.encodeValueToken("ENUM_COLOR_COMP_NORMAL"),
+                HistoryVocabulary.encodeValueToken("ENUM_COLOR_COMP_MULTIPLY"));
+        assertChange(
+                mp,
+                "alphaComposition",
+                HistoryVocabulary.encodeValueToken("ENUM_ALPHA_COMP_ATOP"),
+                HistoryVocabulary.encodeValueToken("ENUM_ALPHA_COMP_OVER"));
         assertChange(mp, "userData", "tag:none", "tag:eyes");
 
         // Single clippingMasks mutation resolves to REPLACE_CLIP_MASKS
@@ -303,14 +325,14 @@ class BasicDataUndoDecoderExtendedFieldsTest {
         brush.textureUvData = new HostTextureUv(0.1f, 0.2f, 0.8f, 0.9f, 1f, 0.7f, 0.5f, 0.3f, 0f);
         brush.fixWidthData = new HostFixWidth(2.0f, 3.0f);
         brush.spriteData = new HostSprite(1.5f, 2.0f, new int[] {64, 64}, new float[] {0f, 0f, 1f, 1f});
-        brush.textureInput = new HostTextureInput(TestEnum.ENABLED, TestEnum.MULTIPLY, List.of("tex1", "tex2"));
+        brush.textureInput = new HostTextureInput(TestEnum.TEXTURE_ATLAS, TestEnum.MULTIPLY, List.of("tex1", "tex2"));
 
         final BrushUndo brushUndo = new BrushUndo(brush);
         brushUndo.id = new HostId("BrushOld");
         brushUndo.textureUvData = new HostTextureUv(0f, 0f, 1f, 1f, 1f, 0.5f, 0.5f, 0.5f, 0f);
         brushUndo.fixWidthData = new HostFixWidth(1.0f, 1.0f);
         brushUndo.spriteData = new HostSprite(1.0f, 1.0f, new int[] {32, 32}, new float[] {0f, 0f});
-        brushUndo.textureInput = new HostTextureInput(TestEnum.DISABLED, TestEnum.NORMAL, List.of("tex1"));
+        brushUndo.textureInput = new HostTextureInput(TestEnum.NO_TEXTURE_ATLAS, TestEnum.NORMAL, List.of("tex1"));
 
         final NativeHistoryDecodeResult brushRes =
                 decode(buildResolver(true, true), new SimpleEntry(brush, brushUndo, null));
@@ -335,8 +357,16 @@ class BasicDataUndoDecoderExtendedFieldsTest {
         assertChange(
                 bp,
                 "textureInput",
-                HistoryVocabulary.encodeValueToken("TEXTURE_INPUT_SUMMARY", "DISABLED", "NORMAL", "1"),
-                HistoryVocabulary.encodeValueToken("TEXTURE_INPUT_SUMMARY", "ENABLED", "MULTIPLY", "2"));
+                HistoryVocabulary.encodeValueToken(
+                        "TEXTURE_INPUT_SUMMARY",
+                        HistoryVocabulary.encodeValueToken("ENUM_TEXTURE_STATE_NO_TEXTURE_ATLAS"),
+                        HistoryVocabulary.encodeValueToken("ENUM_COLOR_COMP_NORMAL"),
+                        "1"),
+                HistoryVocabulary.encodeValueToken(
+                        "TEXTURE_INPUT_SUMMARY",
+                        HistoryVocabulary.encodeValueToken("ENUM_TEXTURE_STATE_TEXTURE_ATLAS"),
+                        HistoryVocabulary.encodeValueToken("ENUM_COLOR_COMP_MULTIPLY"),
+                        "2"));
     }
 
     private static NativeHistoryDecodeResult decode(final VerifiedMemberResolver resolver, final SimpleEntry entry) {
@@ -1141,9 +1171,9 @@ class BasicDataUndoDecoderExtendedFieldsTest {
         MULTIPLY,
         ATOP,
         OVER,
-        ENABLED,
-        DISABLED,
-        SPLINE
+        TEXTURE_ATLAS,
+        NO_TEXTURE_ATLAS,
+        UV_MANAGED
     }
 
     public static final class SimpleEntry {
@@ -2356,7 +2386,7 @@ class BasicDataUndoDecoderExtendedFieldsTest {
         HostId id;
         final HostGuid guid;
         String name;
-        TestEnum drawingCurveType = TestEnum.SPLINE;
+        TestEnum drawingCurveType = TestEnum.UV_MANAGED;
         float widthCoefficient = 1.0f;
         HostTextureUv textureUvData;
         HostFixWidth fixWidthData;

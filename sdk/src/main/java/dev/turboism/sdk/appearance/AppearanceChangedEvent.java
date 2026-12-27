@@ -8,10 +8,12 @@ import java.util.Objects;
  * of the transition and the plugin that caused it.
  *
  * <p>The record is the settled change. Its nested states report the surrounding phases:
- * {@link Before} announces the transition the coordinator is about to attempt, {@link On} reports
- * the appearance that became effective, and {@link After} reports the settled change together with
- * whether it reached its requested result. All three are asynchronous observations: an appearance
- * subscriber never vetoes the host apply.</p>
+ * {@link Before} is a synchronous observation ({@link TurboismEvent.DeliveryMode#SYNCHRONOUS_OBSERVATION})
+ * dispatched on the calling thread announcing the transition the coordinator is about to attempt
+ * (non-cancellable and must not block the host thread), {@link On} is an asynchronous observation
+ * ({@link TurboismEvent.DeliveryMode#ASYNC}) reporting the appearance that became effective, and
+ * {@link After} is an asynchronous observation reporting the settled change together with whether
+ * it reached its requested result. An appearance subscriber never vetoes the host apply.</p>
  *
  * <p>The compact constructor rejects {@code null} components and a blank origin plugin id.</p>
  *
@@ -39,8 +41,10 @@ public record AppearanceChangedEvent(AppearanceStatus previous, AppearanceStatus
     }
 
     /**
-     * Sealed event family covering the asynchronous {@link Before}, {@link On}, and {@link After}
-     * phase observations for an appearance transition.
+     * Sealed event family covering the synchronous {@link Before} observation
+     * ({@link TurboismEvent.DeliveryMode#SYNCHRONOUS_OBSERVATION}; non-cancellable and must not
+     * block the host thread) and the asynchronous {@link On} and {@link After} phase observations
+     * ({@link TurboismEvent.DeliveryMode#ASYNC}) for an appearance transition.
      */
     public sealed interface Family extends TurboismEvent permits Before, On, After {}
 

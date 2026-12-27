@@ -92,7 +92,43 @@
         "template": 0
       }
     ],
+    "ow.model-settings.v1.physics.controller.class": [
+      {
+        "versions": "5.0.00-5.1.03",
+        "template": 0
+      }
+    ],
+    "ow.model-settings.v1.physics.controller.init": [
+      {
+        "versions": "5.0.00-5.1.03",
+        "template": 1
+      }
+    ],
+    "ow.model-settings.v1.physics.controller.step": [
+      {
+        "versions": "5.0.00-5.1.03",
+        "template": 1
+      }
+    ],
+    "ow.model-settings.v1.physics.copyable.copy": [
+      {
+        "versions": "5.0.00-5.1.03",
+        "template": 1
+      }
+    ],
     "ow.model-settings.v1.physics.get-file-path": [
+      {
+        "versions": "5.0.00-5.1.03",
+        "template": 1
+      }
+    ],
+    "ow.model-settings.v1.physics.solver.class": [
+      {
+        "versions": "5.0.00-5.1.03",
+        "template": 0
+      }
+    ],
+    "ow.model-settings.v1.preview-widget.physics-controller": [
       {
         "versions": "5.0.00-5.1.03",
         "template": 1
