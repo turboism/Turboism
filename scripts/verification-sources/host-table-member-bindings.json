@@ -1652,6 +1652,31 @@
         "owner": "com/live2d/core/a",
         "memberKind": "method"
       },
+      "partPackageCompanionExportMethod": {
+        "owner": "@value:partPackageCompanionClass",
+        "memberKind": "method",
+        "descriptor": "(Lcom/live2d/cubism/doc/modeling/CModelingEditMode_Main;Lcom/live2d/cubism/doc/model/CModelSource;Ljava/util/List;)Lcom/live2d/cubism/doc/selection/clipboard/PartExportData;"
+      },
+      "partPackageCompanionImportMethod": {
+        "owner": "@value:partPackageCompanionClass",
+        "memberKind": "method",
+        "descriptor": "(Lcom/live2d/cubism/doc/modeling/CModelingEditMode_Main;Lcom/live2d/cubism/doc/model/CModelSource;Lcom/live2d/cubism/doc/selection/clipboard/PartExportData;Lcom/live2d/cubism/doc/selection/clipboard/b;)V"
+      },
+      "partPackageConstantsSingletonField": {
+        "owner": "@value:partPackageConstantsClass",
+        "memberKind": "field",
+        "descriptor": "@value:partPackageConstantsSingletonDescriptor"
+      },
+      "partPackageFileExtensionMethod": {
+        "owner": "@value:partPackageConstantsClass",
+        "memberKind": "method",
+        "descriptor": "()Ljava/lang/String;"
+      },
+      "partPackageFormatVersionMethod": {
+        "owner": "@value:partPackageConstantsClass",
+        "memberKind": "method",
+        "descriptor": "()I"
+      },
       "partsMethod": {
         "owner": "com/live2d/cubism/view/context/actionManager/N",
         "memberKind": "method"
