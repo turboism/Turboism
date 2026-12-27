@@ -68,7 +68,12 @@ public final class HostHandleBinder {
         return new HostHandleBinder(table, cubismVersion, loader);
     }
 
-    /** Returns the resolved JVM descriptor declared under {@code id} in this table. */
+    /**
+     * Returns the resolved JVM descriptor declared under {@code id} in this table.
+     *
+     * @param id descriptor key declared in the table's {@code descriptors} block
+     * @return resolved JVM descriptor string
+     */
     public String descriptor(final String id) {
         return cubismVersion != null ? table.descriptor(cubismVersion, id) : table.baselineDescriptor(id);
     }
@@ -129,136 +134,296 @@ public final class HostHandleBinder {
         return null;
     }
 
-    /** Resolves a required instance method binding declared under {@code bindingId}. */
+    /**
+     * Resolves a required instance method binding declared under {@code bindingId}.
+     *
+     * @param bindingId binding key in the table's {@code bindings} block
+     * @param shape adapted {@link MethodType} required by the caller
+     * @return bound {@link MethodHandle}
+     * @throws HostHandles.HostMemberRefused when the owner or member cannot be bound
+     */
     public MethodHandle virtual(final String bindingId, final MethodType shape) throws HostHandles.HostMemberRefused {
         return bindHandle(null, bindingId, HostBindingTable.MemberKind.VIRTUAL, shape, false);
     }
 
-    /** Resolves a required instance method binding against an already-loaded {@code owner}. */
+    /**
+     * Resolves a required instance method binding against an already-loaded {@code owner}.
+     *
+     * @param owner already-loaded host owner class
+     * @param bindingId binding key in the table's {@code bindings} block
+     * @param shape adapted {@link MethodType} required by the caller
+     * @return bound {@link MethodHandle}
+     * @throws HostHandles.HostMemberRefused when the member cannot be bound
+     */
     public MethodHandle virtual(final Class<?> owner, final String bindingId, final MethodType shape)
             throws HostHandles.HostMemberRefused {
         Objects.requireNonNull(owner, "owner");
         return bindHandle(owner, bindingId, HostBindingTable.MemberKind.VIRTUAL, shape, false);
     }
 
-    /** Resolves an optional instance method binding, returning {@code null} if absent in this version. */
+    /**
+     * Resolves an optional instance method binding, returning {@code null} if absent in this version.
+     *
+     * @param bindingId binding key in the table's {@code bindings} block
+     * @param shape adapted {@link MethodType} required by the caller
+     * @return bound {@link MethodHandle}, or {@code null} when absent
+     * @throws HostHandles.HostMemberRefused when binding is refused for a non-absence reason
+     */
     public MethodHandle optionalVirtual(final String bindingId, final MethodType shape)
             throws HostHandles.HostMemberRefused {
         return bindHandle(null, bindingId, HostBindingTable.MemberKind.VIRTUAL, shape, true);
     }
 
-    /** Resolves an optional instance method binding against an already-loaded {@code owner}. */
+    /**
+     * Resolves an optional instance method binding against an already-loaded {@code owner}.
+     *
+     * @param owner already-loaded host owner class
+     * @param bindingId binding key in the table's {@code bindings} block
+     * @param shape adapted {@link MethodType} required by the caller
+     * @return bound {@link MethodHandle}, or {@code null} when absent
+     * @throws HostHandles.HostMemberRefused when binding is refused for a non-absence reason
+     */
     public MethodHandle optionalVirtual(final Class<?> owner, final String bindingId, final MethodType shape)
             throws HostHandles.HostMemberRefused {
         Objects.requireNonNull(owner, "owner");
         return bindHandle(owner, bindingId, HostBindingTable.MemberKind.VIRTUAL, shape, true);
     }
 
-    /** Resolves a required static method binding declared under {@code bindingId}. */
+    /**
+     * Resolves a required static method binding declared under {@code bindingId}.
+     *
+     * @param bindingId binding key in the table's {@code bindings} block
+     * @param shape adapted {@link MethodType} required by the caller
+     * @return bound {@link MethodHandle}
+     * @throws HostHandles.HostMemberRefused when the owner or member cannot be bound
+     */
     public MethodHandle staticCall(final String bindingId, final MethodType shape)
             throws HostHandles.HostMemberRefused {
         return bindHandle(null, bindingId, HostBindingTable.MemberKind.STATIC_CALL, shape, false);
     }
 
-    /** Resolves a required static method binding against an already-loaded {@code owner}. */
+    /**
+     * Resolves a required static method binding against an already-loaded {@code owner}.
+     *
+     * @param owner already-loaded host owner class
+     * @param bindingId binding key in the table's {@code bindings} block
+     * @param shape adapted {@link MethodType} required by the caller
+     * @return bound {@link MethodHandle}
+     * @throws HostHandles.HostMemberRefused when the member cannot be bound
+     */
     public MethodHandle staticCall(final Class<?> owner, final String bindingId, final MethodType shape)
             throws HostHandles.HostMemberRefused {
         Objects.requireNonNull(owner, "owner");
         return bindHandle(owner, bindingId, HostBindingTable.MemberKind.STATIC_CALL, shape, false);
     }
 
-    /** Resolves an optional static method binding, returning {@code null} if absent in this version. */
+    /**
+     * Resolves an optional static method binding, returning {@code null} if absent in this version.
+     *
+     * @param bindingId binding key in the table's {@code bindings} block
+     * @param shape adapted {@link MethodType} required by the caller
+     * @return bound {@link MethodHandle}, or {@code null} when absent
+     * @throws HostHandles.HostMemberRefused when binding is refused for a non-absence reason
+     */
     public MethodHandle optionalStaticCall(final String bindingId, final MethodType shape)
             throws HostHandles.HostMemberRefused {
         return bindHandle(null, bindingId, HostBindingTable.MemberKind.STATIC_CALL, shape, true);
     }
 
-    /** Resolves an optional static method binding against an already-loaded {@code owner}. */
+    /**
+     * Resolves an optional static method binding against an already-loaded {@code owner}.
+     *
+     * @param owner already-loaded host owner class
+     * @param bindingId binding key in the table's {@code bindings} block
+     * @param shape adapted {@link MethodType} required by the caller
+     * @return bound {@link MethodHandle}, or {@code null} when absent
+     * @throws HostHandles.HostMemberRefused when binding is refused for a non-absence reason
+     */
     public MethodHandle optionalStaticCall(final Class<?> owner, final String bindingId, final MethodType shape)
             throws HostHandles.HostMemberRefused {
         Objects.requireNonNull(owner, "owner");
         return bindHandle(owner, bindingId, HostBindingTable.MemberKind.STATIC_CALL, shape, true);
     }
 
-    /** Resolves a required constructor binding declared under {@code bindingId}. */
+    /**
+     * Resolves a required constructor binding declared under {@code bindingId}.
+     *
+     * @param bindingId binding key in the table's {@code bindings} block
+     * @param shape adapted {@link MethodType} required by the caller
+     * @return bound {@link MethodHandle}
+     * @throws HostHandles.HostMemberRefused when the owner or constructor cannot be bound
+     */
     public MethodHandle construct(final String bindingId, final MethodType shape) throws HostHandles.HostMemberRefused {
         return bindHandle(null, bindingId, HostBindingTable.MemberKind.CONSTRUCT, shape, false);
     }
 
-    /** Resolves a required constructor binding against an already-loaded {@code owner}. */
+    /**
+     * Resolves a required constructor binding against an already-loaded {@code owner}.
+     *
+     * @param owner already-loaded host owner class
+     * @param bindingId binding key in the table's {@code bindings} block
+     * @param shape adapted {@link MethodType} required by the caller
+     * @return bound {@link MethodHandle}
+     * @throws HostHandles.HostMemberRefused when the constructor cannot be bound
+     */
     public MethodHandle construct(final Class<?> owner, final String bindingId, final MethodType shape)
             throws HostHandles.HostMemberRefused {
         Objects.requireNonNull(owner, "owner");
         return bindHandle(owner, bindingId, HostBindingTable.MemberKind.CONSTRUCT, shape, false);
     }
 
-    /** Resolves an optional constructor binding, returning {@code null} if absent in this version. */
+    /**
+     * Resolves an optional constructor binding, returning {@code null} if absent in this version.
+     *
+     * @param bindingId binding key in the table's {@code bindings} block
+     * @param shape adapted {@link MethodType} required by the caller
+     * @return bound {@link MethodHandle}, or {@code null} when absent
+     * @throws HostHandles.HostMemberRefused when binding is refused for a non-absence reason
+     */
     public MethodHandle optionalConstruct(final String bindingId, final MethodType shape)
             throws HostHandles.HostMemberRefused {
         return bindHandle(null, bindingId, HostBindingTable.MemberKind.CONSTRUCT, shape, true);
     }
 
-    /** Resolves a required field getter binding declared under {@code bindingId}. */
+    /**
+     * Resolves a required field getter binding declared under {@code bindingId}.
+     *
+     * @param bindingId binding key in the table's {@code bindings} block
+     * @param shape adapted {@link MethodType} required by the caller
+     * @return bound {@link MethodHandle}
+     * @throws HostHandles.HostMemberRefused when the owner or field cannot be bound
+     */
     public MethodHandle getter(final String bindingId, final MethodType shape) throws HostHandles.HostMemberRefused {
         return bindHandle(null, bindingId, HostBindingTable.MemberKind.GETTER, shape, false);
     }
 
-    /** Resolves a required field getter binding against an already-loaded {@code owner}. */
+    /**
+     * Resolves a required field getter binding against an already-loaded {@code owner}.
+     *
+     * @param owner already-loaded host owner class
+     * @param bindingId binding key in the table's {@code bindings} block
+     * @param shape adapted {@link MethodType} required by the caller
+     * @return bound {@link MethodHandle}
+     * @throws HostHandles.HostMemberRefused when the field cannot be bound
+     */
     public MethodHandle getter(final Class<?> owner, final String bindingId, final MethodType shape)
             throws HostHandles.HostMemberRefused {
         Objects.requireNonNull(owner, "owner");
         return bindHandle(owner, bindingId, HostBindingTable.MemberKind.GETTER, shape, false);
     }
 
-    /** Resolves an optional field getter binding, returning {@code null} if absent in this version. */
+    /**
+     * Resolves an optional field getter binding, returning {@code null} if absent in this version.
+     *
+     * @param bindingId binding key in the table's {@code bindings} block
+     * @param shape adapted {@link MethodType} required by the caller
+     * @return bound {@link MethodHandle}, or {@code null} when absent
+     * @throws HostHandles.HostMemberRefused when binding is refused for a non-absence reason
+     */
     public MethodHandle optionalGetter(final String bindingId, final MethodType shape)
             throws HostHandles.HostMemberRefused {
         return bindHandle(null, bindingId, HostBindingTable.MemberKind.GETTER, shape, true);
     }
 
-    /** Resolves an optional field getter binding against an already-loaded {@code owner}. */
+    /**
+     * Resolves an optional field getter binding against an already-loaded {@code owner}.
+     *
+     * @param owner already-loaded host owner class
+     * @param bindingId binding key in the table's {@code bindings} block
+     * @param shape adapted {@link MethodType} required by the caller
+     * @return bound {@link MethodHandle}, or {@code null} when absent
+     * @throws HostHandles.HostMemberRefused when binding is refused for a non-absence reason
+     */
     public MethodHandle optionalGetter(final Class<?> owner, final String bindingId, final MethodType shape)
             throws HostHandles.HostMemberRefused {
         Objects.requireNonNull(owner, "owner");
         return bindHandle(owner, bindingId, HostBindingTable.MemberKind.GETTER, shape, true);
     }
 
-    /** Resolves a required field setter binding declared under {@code bindingId}. */
+    /**
+     * Resolves a required field setter binding declared under {@code bindingId}.
+     *
+     * @param bindingId binding key in the table's {@code bindings} block
+     * @param shape adapted {@link MethodType} required by the caller
+     * @return bound {@link MethodHandle}
+     * @throws HostHandles.HostMemberRefused when the owner or field cannot be bound
+     */
     public MethodHandle setter(final String bindingId, final MethodType shape) throws HostHandles.HostMemberRefused {
         return bindHandle(null, bindingId, HostBindingTable.MemberKind.SETTER, shape, false);
     }
 
-    /** Resolves a required field setter binding against an already-loaded {@code owner}. */
+    /**
+     * Resolves a required field setter binding against an already-loaded {@code owner}.
+     *
+     * @param owner already-loaded host owner class
+     * @param bindingId binding key in the table's {@code bindings} block
+     * @param shape adapted {@link MethodType} required by the caller
+     * @return bound {@link MethodHandle}
+     * @throws HostHandles.HostMemberRefused when the field cannot be bound
+     */
     public MethodHandle setter(final Class<?> owner, final String bindingId, final MethodType shape)
             throws HostHandles.HostMemberRefused {
         Objects.requireNonNull(owner, "owner");
         return bindHandle(owner, bindingId, HostBindingTable.MemberKind.SETTER, shape, false);
     }
 
-    /** Resolves an optional field setter binding, returning {@code null} if absent in this version. */
+    /**
+     * Resolves an optional field setter binding, returning {@code null} if absent in this version.
+     *
+     * @param bindingId binding key in the table's {@code bindings} block
+     * @param shape adapted {@link MethodType} required by the caller
+     * @return bound {@link MethodHandle}, or {@code null} when absent
+     * @throws HostHandles.HostMemberRefused when binding is refused for a non-absence reason
+     */
     public MethodHandle optionalSetter(final String bindingId, final MethodType shape)
             throws HostHandles.HostMemberRefused {
         return bindHandle(null, bindingId, HostBindingTable.MemberKind.SETTER, shape, true);
     }
 
-    /** Resolves a required {@link HostHandles.HostField} binding declared under {@code bindingId}. */
+    /**
+     * Resolves a required {@link HostHandles.HostField} binding declared under {@code bindingId}.
+     *
+     * @param bindingId binding key in the table's {@code bindings} block
+     * @return bound {@link HostHandles.HostField}
+     * @throws HostHandles.HostMemberRefused when the owner or field cannot be bound
+     */
     public HostHandles.HostField field(final String bindingId) throws HostHandles.HostMemberRefused {
         return bindField(null, bindingId, false);
     }
 
-    /** Resolves a required {@link HostHandles.HostField} binding against an already-loaded {@code owner}. */
+    /**
+     * Resolves a required {@link HostHandles.HostField} binding against an already-loaded {@code owner}.
+     *
+     * @param owner already-loaded host owner class
+     * @param bindingId binding key in the table's {@code bindings} block
+     * @return bound {@link HostHandles.HostField}
+     * @throws HostHandles.HostMemberRefused when the field cannot be bound
+     */
     public HostHandles.HostField field(final Class<?> owner, final String bindingId)
             throws HostHandles.HostMemberRefused {
         Objects.requireNonNull(owner, "owner");
         return bindField(owner, bindingId, false);
     }
 
-    /** Resolves an optional {@link HostHandles.HostField} binding, returning {@code null} if absent. */
+    /**
+     * Resolves an optional {@link HostHandles.HostField} binding, returning {@code null} if absent.
+     *
+     * @param bindingId binding key in the table's {@code bindings} block
+     * @return bound {@link HostHandles.HostField}, or {@code null} when absent
+     * @throws HostHandles.HostMemberRefused when binding is refused for a non-absence reason
+     */
     public HostHandles.HostField optionalField(final String bindingId) throws HostHandles.HostMemberRefused {
         return bindField(null, bindingId, true);
     }
 
-    /** Resolves an optional {@link HostHandles.HostField} binding against an already-loaded {@code owner}. */
+    /**
+     * Resolves an optional {@link HostHandles.HostField} binding against an already-loaded {@code owner}.
+     *
+     * @param owner already-loaded host owner class
+     * @param bindingId binding key in the table's {@code bindings} block
+     * @return bound {@link HostHandles.HostField}, or {@code null} when absent
+     * @throws HostHandles.HostMemberRefused when binding is refused for a non-absence reason
+     */
     public HostHandles.HostField optionalField(final Class<?> owner, final String bindingId)
             throws HostHandles.HostMemberRefused {
         Objects.requireNonNull(owner, "owner");

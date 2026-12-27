@@ -5,13 +5,16 @@ import dev.turboism.adapter.cubism.optimization.OptimizationProperties;
 import dev.turboism.adapter.cubism.optimization.uploadelision.SkippedFrameUploadTracker.ClearKind;
 import dev.turboism.adapter.cubism.optimization.uploadelision.SkippedFrameUploadTracker.Compare;
 import dev.turboism.adapter.cubism.optimization.uploadelision.SkippedFrameUploadTracker.Kind;
+import dev.turboism.core.reflect.HostHandles;
 import dev.turboism.core.reflect.HostSlotRegistry;
+import dev.turboism.core.reflect.ReflectAccess;
 import dev.turboism.core.reflect.ReflectCaches;
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.mapping.verification.HostHandleBinder;
 import java.lang.invoke.MethodHandle;
 import java.lang.invoke.MethodType;
 import java.lang.ref.WeakReference;
+import java.lang.reflect.Method;
 import java.nio.Buffer;
 import java.nio.IntBuffer;
 import java.util.Map;
@@ -87,8 +90,16 @@ public final class SkippedFrameUploadElisionBridge implements AutoCloseable {
                     final boolean isIndex = internalName.equals(SkippedFrameUploadElisionTarget.INDEX_OWNER);
                     final HostHandleBinder binder =
                             HostHandleBinder.forLoader("skipped-frame-upload", type.getClassLoader());
-                    final MethodHandle handle = binder.virtual(
+                    MethodHandle handle = binder.optionalVirtual(
                             type, isIndex ? "indexPayloadBuffer" : "floatPayloadBuffer", BUFFER_GET_TYPE);
+                    if (handle == null) {
+                        final Method method =
+                                ReflectAccess.publicMethod(type, SkippedFrameUploadElisionTarget.PAYLOAD_BUFFER_METHOD);
+                        if (!Buffer.class.isAssignableFrom(method.getReturnType())) {
+                            return null;
+                        }
+                        handle = HostHandles.virtual(method, BUFFER_GET_TYPE);
+                    }
                     return new WrapperMetadata(handle, isIndex ? Kind.INDEX : Kind.FLOAT);
                 } catch (Throwable failure) {
                     FatalErrors.rethrowIfFatal(failure);

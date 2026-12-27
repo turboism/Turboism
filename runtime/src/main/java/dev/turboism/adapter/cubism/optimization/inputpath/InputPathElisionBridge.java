@@ -26,7 +26,7 @@ import javax.swing.SwingUtilities;
  * values stored in {@link System#getProperties()}, so no Turboism class is
  * referenced by the rewritten method. The consults resolve
  * {@code CWidget.getJComponent()} and {@code CCursor.getJCursor()} once through
- * {@link HostHandles} on their reviewed descriptors and defer the decision to the
+ * {@link HostHandleBinder} on their reviewed descriptors and defer the decision to the
  * reviewed redundancy rules:</p>
  *
  * <ul>

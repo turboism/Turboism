@@ -39,7 +39,7 @@ public final class DeferredGlErrorReporter {
     private DeferredGlErrorReporter() {}
 
     /**
-     * Holds JOGL frame and GL-context accessors bound through {@link HostHandles}.
+     * Holds JOGL frame and GL-context accessors bound through {@link HostHandleBinder}.
      *
      * @param frameToGl extracts {@code GL} from the Cubism frame wrapper
      * @param glToContext extracts {@code GLContext} from {@code GL}

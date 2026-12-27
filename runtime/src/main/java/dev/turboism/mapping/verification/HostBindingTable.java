@@ -1,5 +1,6 @@
 package dev.turboism.mapping.verification;
 
+import dev.turboism.sdk.json.Json;
 import java.io.BufferedReader;
 import java.io.IOException;
 import java.io.InputStream;
@@ -25,9 +26,10 @@ import java.util.concurrent.ConcurrentHashMap;
  * {@code supportedUntil}, {@code overrides}). Every table is verified statically against all
  * reviewed Cubism Editor JARs by {@code HostTableReviewedArtifactsTest}.</p>
  *
- * <p>Like {@link ReviewedResourceTable}, parsing uses a minimal zero-dependency JSON reader so
- * tables load safely when the agent is attached on the bootstrap classpath. Parsed tables are
- * immutable and cached once per table name for the JVM lifetime.</p>
+ * <p>Like {@link ReviewedResourceTable}, parsing delegates to the zero-dependency
+ * {@link Json#parseObject(String)} codec so tables load safely when the agent is attached on the
+ * bootstrap classpath. Parsed tables are immutable and cached once per table name for the JVM
+ * lifetime.</p>
  */
 public final class HostBindingTable {
 
@@ -44,11 +46,17 @@ public final class HostBindingTable {
 
     /** Supported host member binding kinds matching {@link dev.turboism.core.reflect.HostHandles}. */
     public enum MemberKind {
+        /** Instance method invocation ({@code HostHandles.virtual}). */
         VIRTUAL("virtual"),
+        /** Static method invocation ({@code HostHandles.staticCall}). */
         STATIC_CALL("staticCall"),
+        /** Constructor invocation ({@code HostHandles.construct}). */
         CONSTRUCT("construct"),
+        /** Field read accessor ({@code HostHandles.getter}). */
         GETTER("getter"),
+        /** Field write accessor ({@code HostHandles.setter}). */
         SETTER("setter"),
+        /** Reflective field wrapper ({@code HostHandles.field}). */
         FIELD("field");
 
         private final String jsonName;
@@ -57,7 +65,11 @@ public final class HostBindingTable {
             this.jsonName = jsonName;
         }
 
-        /** Returns the JSON wire name for this binding kind. */
+        /**
+         * Returns the JSON wire name for this binding kind.
+         *
+         * @return JSON wire name (for example {@code "virtual"} or {@code "staticCall"})
+         */
         public String jsonName() {
             return jsonName;
         }
@@ -83,6 +95,13 @@ public final class HostBindingTable {
      * @param external whether the class lives outside {@code Live2D_Cubism.jar} (e.g. JOGL or JDK)
      */
     public record ClassSpec(String internalName, boolean optional, boolean external) {
+        /**
+         * Validates that {@code internalName} is non-null.
+         *
+         * @param internalName internal JVM class name (slash-separated)
+         * @param optional whether absence is permitted at runtime
+         * @param external whether the class lives outside {@code Live2D_Cubism.jar}
+         */
         public ClassSpec {
             Objects.requireNonNull(internalName, "internalName");
         }
@@ -100,6 +119,16 @@ public final class HostBindingTable {
      */
     public record BindingSpec(
             String owner, String member, String descriptor, MemberKind kind, boolean optional, boolean external) {
+        /**
+         * Validates that {@code owner}, {@code member}, and {@code kind} are non-null.
+         *
+         * @param owner internal JVM owner class name (slash-separated)
+         * @param member exact member name ({@code "<init>"} for constructors)
+         * @param descriptor exact JVM descriptor, or {@code null} for untyped {@link MemberKind#FIELD}
+         * @param kind binding kind
+         * @param optional whether absence is permitted at runtime
+         * @param external whether the owner lives outside {@code Live2D_Cubism.jar}
+         */
         public BindingSpec {
             Objects.requireNonNull(owner, "owner");
             Objects.requireNonNull(member, "member");
@@ -140,17 +169,31 @@ public final class HostBindingTable {
             this.bindingOptionalById = bindingOptionalById;
         }
 
-        /** Returns the table resource base name. */
+        /**
+         * Returns the table resource base name.
+         *
+         * @return resource base name without {@code .json}
+         */
         public String name() {
             return name;
         }
 
-        /** Returns all reviewed versions supported by this table in canonical order. */
+        /**
+         * Returns all reviewed versions supported by this table in canonical order.
+         *
+         * @return unmodifiable set of supported Cubism Editor versions
+         */
         public Set<String> supportedVersions() {
             return supportedVersions;
         }
 
-        /** Returns the resolved class specification for {@code version} and {@code alias}, if present. */
+        /**
+         * Returns the resolved class specification for {@code version} and {@code alias}, if present.
+         *
+         * @param version reviewed Cubism Editor version
+         * @param alias class alias declared in the table
+         * @return optional resolved class specification
+         */
         public Optional<ClassSpec> optionalClass(final String version, final String alias) {
             Objects.requireNonNull(version, "version");
             Objects.requireNonNull(alias, "alias");
@@ -158,14 +201,27 @@ public final class HostBindingTable {
             return map == null ? Optional.empty() : Optional.ofNullable(map.get(alias));
         }
 
-        /** Returns the resolved class specification for {@code version} and {@code alias}. */
+        /**
+         * Returns the resolved class specification for {@code version} and {@code alias}.
+         *
+         * @param version reviewed Cubism Editor version
+         * @param alias class alias declared in the table
+         * @return resolved class specification
+         * @throws IllegalStateException if no class is declared for {@code version} and {@code alias}
+         */
         public ClassSpec requireClass(final String version, final String alias) {
             return optionalClass(version, alias)
                     .orElseThrow(() -> new IllegalStateException(
                             "host binding table '" + name + "' has no class '" + alias + "' for version " + version));
         }
 
-        /** Returns distinct class candidates across reviewed versions (latest-first) for loader-only binding. */
+        /**
+         * Returns distinct class candidates across reviewed versions (latest-first) for loader-only binding.
+         *
+         * @param alias class alias declared in the table
+         * @return unmodifiable list of distinct class specifications in latest-first order
+         * @throws IllegalStateException if {@code alias} is not declared in this table
+         */
         public List<ClassSpec> classCandidates(final String alias) {
             Objects.requireNonNull(alias, "alias");
             final List<ClassSpec> candidates = classCandidates.get(alias);
@@ -175,12 +231,23 @@ public final class HostBindingTable {
             return candidates;
         }
 
-        /** Returns whether {@code alias} is declared optional or absent in at least one reviewed version. */
+        /**
+         * Returns whether {@code alias} is declared optional or absent in at least one reviewed version.
+         *
+         * @param alias class alias declared in the table
+         * @return {@code true} if the class may be absent on some versions
+         */
         public boolean isClassOptional(final String alias) {
             return Boolean.TRUE.equals(classOptionalByAlias.get(alias));
         }
 
-        /** Returns the resolved descriptor for {@code version} and {@code id}, if present. */
+        /**
+         * Returns the resolved descriptor for {@code version} and {@code id}, if present.
+         *
+         * @param version reviewed Cubism Editor version
+         * @param id descriptor key declared in the table
+         * @return optional resolved JVM descriptor
+         */
         public Optional<String> optionalDescriptor(final String version, final String id) {
             Objects.requireNonNull(version, "version");
             Objects.requireNonNull(id, "id");
@@ -188,14 +255,27 @@ public final class HostBindingTable {
             return map == null ? Optional.empty() : Optional.ofNullable(map.get(id));
         }
 
-        /** Returns the resolved descriptor for {@code version} and {@code id}. */
+        /**
+         * Returns the resolved descriptor for {@code version} and {@code id}.
+         *
+         * @param version reviewed Cubism Editor version
+         * @param id descriptor key declared in the table
+         * @return resolved JVM descriptor
+         * @throws IllegalStateException if no descriptor is declared for {@code version} and {@code id}
+         */
         public String descriptor(final String version, final String id) {
             return optionalDescriptor(version, id)
                     .orElseThrow(() -> new IllegalStateException(
                             "host binding table '" + name + "' has no descriptor '" + id + "' for version " + version));
         }
 
-        /** Returns the resolved descriptor from the newest reviewed version in this table. */
+        /**
+         * Returns the resolved descriptor from the newest reviewed version in this table.
+         *
+         * @param id descriptor key declared in the table
+         * @return resolved JVM descriptor for the newest reviewed version declaring {@code id}
+         * @throws IllegalStateException if {@code id} is not declared in this table
+         */
         public String baselineDescriptor(final String id) {
             Objects.requireNonNull(id, "id");
             String latest = null;
@@ -211,7 +291,13 @@ public final class HostBindingTable {
             throw new IllegalStateException("host binding table '" + name + "' declares no descriptor '" + id + "'");
         }
 
-        /** Returns the resolved member binding for {@code version} and {@code id}, if present. */
+        /**
+         * Returns the resolved member binding for {@code version} and {@code id}, if present.
+         *
+         * @param version reviewed Cubism Editor version
+         * @param id binding key declared in the table
+         * @return optional resolved binding specification
+         */
         public Optional<BindingSpec> optionalBinding(final String version, final String id) {
             Objects.requireNonNull(version, "version");
             Objects.requireNonNull(id, "id");
@@ -219,14 +305,27 @@ public final class HostBindingTable {
             return map == null ? Optional.empty() : Optional.ofNullable(map.get(id));
         }
 
-        /** Returns the resolved member binding for {@code version} and {@code id}. */
+        /**
+         * Returns the resolved member binding for {@code version} and {@code id}.
+         *
+         * @param version reviewed Cubism Editor version
+         * @param id binding key declared in the table
+         * @return resolved binding specification
+         * @throws IllegalStateException if no binding is declared for {@code version} and {@code id}
+         */
         public BindingSpec requireBinding(final String version, final String id) {
             return optionalBinding(version, id)
                     .orElseThrow(() -> new IllegalStateException(
                             "host binding table '" + name + "' has no binding '" + id + "' for version " + version));
         }
 
-        /** Returns distinct binding candidates across reviewed versions (latest-first) for loader-only binding. */
+        /**
+         * Returns distinct binding candidates across reviewed versions (latest-first) for loader-only binding.
+         *
+         * @param id binding key declared in the table
+         * @return unmodifiable list of distinct binding specifications in latest-first order
+         * @throws IllegalStateException if {@code id} is not declared in this table
+         */
         public List<BindingSpec> bindingCandidates(final String id) {
             Objects.requireNonNull(id, "id");
             final List<BindingSpec> candidates = bindingCandidates.get(id);
@@ -236,7 +335,12 @@ public final class HostBindingTable {
             return candidates;
         }
 
-        /** Returns whether {@code id} is declared optional or absent in at least one reviewed version. */
+        /**
+         * Returns whether {@code id} is declared optional or absent in at least one reviewed version.
+         *
+         * @param id binding key declared in the table
+         * @return {@code true} if the binding may be absent on some versions
+         */
         public boolean isBindingOptional(final String id) {
             return Boolean.TRUE.equals(bindingOptionalById.get(id));
         }
@@ -354,7 +458,7 @@ public final class HostBindingTable {
     }
 
     private static Table parseTable(final String name, final String json, final String source) {
-        final Object parsed = new JsonParser(json, source).parseRootObject();
+        final Object parsed = parseJsonObject(json, source);
         final Map<String, Object> root = asObject(parsed, source, "root");
         final String format = requireString(root, "format", source);
         if (!EXPECTED_FORMAT.equals(format)) {
@@ -843,6 +947,9 @@ public final class HostBindingTable {
         if (value instanceof Integer i) {
             return i;
         }
+        if (value instanceof Long l && l >= Integer.MIN_VALUE && l <= Integer.MAX_VALUE) {
+            return l.intValue();
+        }
         throw new IllegalStateException("missing or non-integer '" + key + "' in " + source);
     }
 
@@ -858,150 +965,11 @@ public final class HostBindingTable {
         throw new IllegalStateException("expected boolean for '" + key + "' in " + source);
     }
 
-    /** Minimal zero-dependency recursive-descent JSON parser for host-binding tables. */
-    private static final class JsonParser {
-        private final String json;
-        private final String source;
-        private int pos;
-
-        JsonParser(final String json, final String source) {
-            this.json = json;
-            this.source = source;
-        }
-
-        Map<String, Object> parseRootObject() {
-            skipWhitespace();
-            final Map<String, Object> root = parseObject();
-            skipWhitespace();
-            if (pos != json.length()) {
-                throw new IllegalStateException("unexpected trailing content at " + pos + " in " + source);
-            }
-            return root;
-        }
-
-        private Object parseValue() {
-            skipWhitespace();
-            if (pos >= json.length()) {
-                throw new IllegalStateException("unexpected end of JSON in " + source);
-            }
-            final char c = json.charAt(pos);
-            if (c == '{') {
-                return parseObject();
-            }
-            if (c == '"') {
-                return parseString();
-            }
-            if (c == 't' && json.startsWith("true", pos)) {
-                pos += 4;
-                return Boolean.TRUE;
-            }
-            if (c == 'f' && json.startsWith("false", pos)) {
-                pos += 5;
-                return Boolean.FALSE;
-            }
-            if (c == 'n' && json.startsWith("null", pos)) {
-                pos += 4;
-                return null;
-            }
-            if (c == '-' || (c >= '0' && c <= '9')) {
-                return parseInt();
-            }
-            throw new IllegalStateException("unexpected character '" + c + "' at " + pos + " in " + source);
-        }
-
-        private Map<String, Object> parseObject() {
-            expect('{');
-            final Map<String, Object> map = new LinkedHashMap<>();
-            skipWhitespace();
-            if (pos < json.length() && json.charAt(pos) == '}') {
-                pos++;
-                return map;
-            }
-            while (true) {
-                skipWhitespace();
-                final String key = parseString();
-                if (map.containsKey(key)) {
-                    throw new IllegalStateException("duplicate JSON key '" + key + "' in " + source);
-                }
-                skipWhitespace();
-                expect(':');
-                final Object value = parseValue();
-                map.put(key, value);
-                skipWhitespace();
-                if (pos >= json.length()) {
-                    throw new IllegalStateException("unterminated JSON object in " + source);
-                }
-                if (json.charAt(pos) == '}') {
-                    pos++;
-                    return map;
-                }
-                expect(',');
-            }
-        }
-
-        private String parseString() {
-            expect('"');
-            final StringBuilder sb = new StringBuilder();
-            while (pos < json.length()) {
-                final char c = json.charAt(pos++);
-                if (c == '"') {
-                    return sb.toString();
-                }
-                if (c == '\\') {
-                    if (pos >= json.length()) {
-                        throw new IllegalStateException("unterminated escape in " + source);
-                    }
-                    final char esc = json.charAt(pos++);
-                    switch (esc) {
-                        case '"', '\\', '/' -> sb.append(esc);
-                        case 'b' -> sb.append('\b');
-                        case 'f' -> sb.append('\f');
-                        case 'n' -> sb.append('\n');
-                        case 'r' -> sb.append('\r');
-                        case 't' -> sb.append('\t');
-                        case 'u' -> {
-                            if (pos + 4 > json.length()) {
-                                throw new IllegalStateException("incomplete unicode escape in " + source);
-                            }
-                            sb.append((char) Integer.parseInt(json.substring(pos, pos + 4), 16));
-                            pos += 4;
-                        }
-                        default -> throw new IllegalStateException("invalid escape '\\" + esc + "' in " + source);
-                    }
-                } else {
-                    sb.append(c);
-                }
-            }
-            throw new IllegalStateException("unterminated JSON string in " + source);
-        }
-
-        private Integer parseInt() {
-            final int start = pos;
-            if (json.charAt(pos) == '-') {
-                pos++;
-            }
-            while (pos < json.length() && json.charAt(pos) >= '0' && json.charAt(pos) <= '9') {
-                pos++;
-            }
-            return Integer.valueOf(json.substring(start, pos));
-        }
-
-        private void skipWhitespace() {
-            while (pos < json.length()) {
-                final char c = json.charAt(pos);
-                if (c == ' ' || c == '\t' || c == '\r' || c == '\n') {
-                    pos++;
-                } else {
-                    break;
-                }
-            }
-        }
-
-        private void expect(final char expected) {
-            if (pos >= json.length() || json.charAt(pos) != expected) {
-                throw new IllegalStateException("expected '" + expected + "' at position " + pos + " in " + source);
-            }
-            pos++;
+    private static Map<String, ?> parseJsonObject(final String json, final String source) {
+        try {
+            return Json.parseObject(json);
+        } catch (final IllegalArgumentException failure) {
+            throw new IllegalStateException(failure.getMessage() + " in " + source, failure);
         }
     }
 }
