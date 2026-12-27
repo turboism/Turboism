@@ -651,7 +651,8 @@ val reviewedCubismArtifactTest by
                 "dev.turboism.adapter.cubism.optimization.drag.EditDragResponsivenessArtifactTest"
             )
             // PhysicsAccelerationArtifactTest and AnimationAccelerationArtifactTest link against
-            // Cubism app/lib third-party JARs (jdom, kotlin-stdlib) during class loading / -Xverify:all
+            // Cubism app/lib third-party JARs (jdom, kotlin-stdlib) during class loading /
+            // -Xverify:all
             // and are excluded from this pure 21-JAR static suite.
             includeTestsMatching(
                 "dev.turboism.adapter.cubism.optimization.physicsopen.PhysicsOpenArtifactTest"
@@ -671,7 +672,8 @@ val reviewedCubismArtifactTest by
                 "dev.turboism.adapter.cubism.optimization.hittest.MeshHitTestArtifactTest"
             )
             // RenderPassTraversalArtifactTest.entityMaterialTransformerRewritesAllVersionsOptimizesClearValuesAndVerifiesStrict
-            // has a pre-existing Condy AtomicReference descriptor assertion mismatch on main (#1491).
+            // has a pre-existing Condy AtomicReference descriptor assertion mismatch on main
+            // (#1491).
             includeTestsMatching(
                 "dev.turboism.adapter.cubism.optimization.renderpass.RenderPassTraversalArtifactTest"
             )
@@ -705,7 +707,8 @@ val reviewedCubismArtifactTest by
             includeTestsMatching(
                 "dev.turboism.adapter.cubism.optimization.clipmaskpicker.ClipMaskPickerArtifactTest.weavesAllReviewedCubismReleasesCleanly"
             )
-            // Pure static 21-JAR method only (actualArtMeshRefsMirrorWeightedMotion... requires app/lib kotlin-stdlib).
+            // Pure static 21-JAR method only (actualArtMeshRefsMirrorWeightedMotion... requires
+            // app/lib kotlin-stdlib).
             includeTestsMatching(
                 "dev.turboism.adapter.cubism.warpalt.WarpAltMirrorReviewedArtifactsTest.everyReviewedVersionHasAllHookTargetsAndButtonSurfaces"
             )
@@ -740,7 +743,8 @@ val reviewedCubismArtifactTest by
             )
             // Excluded app/lib-dependent tests: AutoMeshWriteContractTest (GEditableMesh2),
             // TextureAtlasPipelineParityTest (log4j), ImageCacheListOptimizationTest (jdom),
-            // CondySlotRetransformRollbackTest (app/lib), CameraMatrixCacheBridgeTest (kotlin-stdlib),
+            // CondySlotRetransformRollbackTest (app/lib), CameraMatrixCacheBridgeTest
+            // (kotlin-stdlib),
             // WarpDeformEditAccelerationTest (JOGL).
             includeTestsMatching(
                 "dev.turboism.adapter.cubism.optimization.atlas.TextureAtlasRealHostPatchVerificationTest"
