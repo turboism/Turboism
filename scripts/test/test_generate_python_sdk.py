@@ -5507,6 +5507,129 @@ class RuntimeDeprecationWarningTest(unittest.TestCase):
                         sys.modules.pop(k, None)
                 sys.modules.update(saved_modules)
 
+    def test_generated_dispatcher_emits_owner_binary_names_and_static_call_bits(self) -> None:
+        owner = _make_class("dev/turboism/sdk/cubism/export/RuntimeExportPreflightEngine")
+        helper = _make_class(
+            "dev/turboism/sdk/cubism/CubismFacade", access=ACC_PUBLIC | ACC_INTERFACE
+        )
+        admitted = [owner, helper]
+        members = [
+            _make_member(
+                0,
+                owner.name,
+                "evaluate",
+                "(Ldev/turboism/sdk/cubism/CubismFacade;)Ljava/lang/String;",
+                is_static=True,
+            ),
+            _make_member(
+                1,
+                helper.name,
+                "activeProject",
+                "()Ljava/util/Optional;",
+                is_static=False,
+            ),
+        ]
+
+        with tempfile.TemporaryDirectory() as tmp:
+            out_file = Path(tmp) / "GeneratedSdkDispatcher.java"
+            gen.render_java_dispatcher(admitted, members, out_file)
+            java_src = out_file.read_text(encoding="utf-8")
+        self.assertIn("public String ownerBinaryName(final int methodId)", java_src)
+        self.assertIn("public boolean isStaticCall(final int methodId)", java_src)
+        self.assertIn("private static final long[] STATIC_CALL_BITS", java_src)
+        self.assertIn("dev.turboism.sdk.cubism.export.RuntimeExportPreflightEngine", java_src)
+        self.assertIn("dev.turboism.sdk.cubism.CubismFacade", java_src)
+
+    def test_validate_static_permission_manifest_rejects_unregistered_and_stale_entries(
+        self,
+    ) -> None:
+        facade = _make_class(
+            "dev/turboism/sdk/cubism/CubismFacade", access=ACC_PUBLIC | ACC_INTERFACE
+        )
+        engine = _make_class("dev/turboism/sdk/cubism/export/RuntimeExportPreflightEngine")
+        val_rec = _make_class(
+            "dev/turboism/sdk/cubism/export/RuntimeExportPreflightOptions", is_record=True
+        )
+        admitted = [facade, engine, val_rec]
+        by_name = {c.name: c for c in admitted}
+        members = [
+            _make_member(
+                0,
+                engine.name,
+                "evaluate",
+                "(Ldev/turboism/sdk/cubism/CubismFacade;Ldev/turboism/sdk/cubism/export/RuntimeExportPreflightOptions;)Ljava/lang/String;",
+                is_static=True,
+            ),
+            _make_member(
+                1,
+                val_rec.name,
+                "defaults",
+                "()Ldev/turboism/sdk/cubism/export/RuntimeExportPreflightOptions;",
+                is_static=True,
+            ),
+        ]
+
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_path = Path(tmp)
+
+            # Valid manifest passes
+            valid_path = tmp_path / "valid.json"
+            valid_path.write_text(
+                json.dumps(
+                    {
+                        "schemaVersion": 1,
+                        "entries": [
+                            {
+                                "owner": "dev/turboism/sdk/cubism/export/RuntimeExportPreflightEngine",
+                                "method": "evaluate",
+                                "requiredAllPermissions": ["turboism.cubism.model.read"],
+                            }
+                        ],
+                    }
+                ),
+                encoding="utf-8",
+            )
+            valid_manifest = gen.load_static_permission_manifest(valid_path)
+            gen.validate_static_permission_manifest(members, by_name, valid_manifest)
+
+            # Missing entry for privileged static method fails closed
+            empty_path = tmp_path / "empty.json"
+            empty_path.write_text(
+                json.dumps({"schemaVersion": 1, "entries": []}),
+                encoding="utf-8",
+            )
+            empty_manifest = gen.load_static_permission_manifest(empty_path)
+            with self.assertRaises(ValueError) as missing_ctx:
+                gen.validate_static_permission_manifest(members, by_name, empty_manifest)
+            self.assertIn("RuntimeExportPreflightEngine#evaluate", str(missing_ctx.exception))
+
+            # Stale entry pointing to nonexistent method fails closed
+            stale_path = tmp_path / "stale.json"
+            stale_path.write_text(
+                json.dumps(
+                    {
+                        "schemaVersion": 1,
+                        "entries": [
+                            {
+                                "owner": "dev/turboism/sdk/cubism/export/RuntimeExportPreflightEngine",
+                                "method": "evaluate",
+                                "requiredAllPermissions": ["turboism.cubism.model.read"],
+                            },
+                            {
+                                "owner": "dev/turboism/sdk/cubism/export/DeletedHelper",
+                                "method": "gone",
+                                "requiredAllPermissions": ["turboism.cubism.model.read"],
+                            },
+                        ],
+                    }
+                ),
+                encoding="utf-8",
+            )
+            stale_manifest = gen.load_static_permission_manifest(stale_path)
+            with self.assertRaises(ValueError) as stale_ctx:
+                gen.validate_static_permission_manifest(members, by_name, stale_manifest)
+            self.assertIn("DeletedHelper#gone", str(stale_ctx.exception))
+
     def test_root_module_declares_explicit_all_pyi_reexports_and_python_docstring(self) -> None:
         plugin_cls = _make_class("dev/turboism/sdk/plugin/DemoPlugin")
         admitted_by_name = {plugin_cls.name: plugin_cls}
