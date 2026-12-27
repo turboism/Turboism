@@ -45,6 +45,11 @@ import sys
 import tempfile
 from pathlib import Path
 
+_SCRIPTS_DIR = str(Path(__file__).resolve().parents[1])
+if _SCRIPTS_DIR not in sys.path:
+    sys.path.insert(0, _SCRIPTS_DIR)
+from turboism_dev.plugin_sources import iter_plugin_main_java_files
+
 
 PRODUCTION_ROOTS = (
     "sdk/src/main/java",
@@ -79,9 +84,11 @@ SOURCE_SCAN_ROOTS = PRODUCTION_ROOTS + (
 RETIRED_ASSET_TOKENS = ("m14", "m15")
 ASSET_ROOT = "compatibility/cubism"
 
-# Synchronous EDT dispatch is centralized in EdtDispatch so interrupt/timeout abandonment is
-# provable. The unqualified token is banned in runtime production sources (comments included)
-# outside the dispatcher itself; invokeLater posts do not block and stay legal.
+# Synchronous EDT dispatch is centralized in EdtDispatch (and exposed to plugins via
+# UiScheduler.callOnUiThread / runUiTeardown) so interrupt/timeout abandonment is provable.
+# The unqualified token is banned in runtime and plugin production sources (after stripping
+# comments and string/char literals) outside the dispatcher itself; invokeLater posts do not
+# block and stay legal.
 EDT_DISPATCH_SCAN_ROOT = "runtime/src/main/java"
 EDT_DISPATCH_EXEMPT = "runtime/src/main/java/dev/turboism/ui/host/EdtDispatch.java"
 EDT_DISPATCH_TOKEN = re.compile(r"\binvokeAndWait\b")
@@ -822,15 +829,23 @@ def check_assets(root: Path) -> list[str]:
 
 def check_edt_dispatch(root: Path) -> list[str]:
     failures = []
-    for source in java_sources(root, EDT_DISPATCH_SCAN_ROOT):
+    sources = sorted(
+        {
+            *java_sources(root, EDT_DISPATCH_SCAN_ROOT),
+            *iter_plugin_main_java_files(root),
+        },
+        key=lambda path: path.relative_to(root).as_posix(),
+    )
+    for source in sources:
         relative = source.relative_to(root).as_posix()
         if relative == EDT_DISPATCH_EXEMPT:
             continue
-        for lineno, line in enumerate(source.read_text(encoding="utf-8").splitlines(), 1):
+        stripped = _strip_java_comments_and_strings(source.read_text(encoding="utf-8"))
+        for lineno, line in enumerate(stripped.splitlines(), 1):
             if EDT_DISPATCH_TOKEN.search(line):
                 failures.append(
-                    "direct invokeAndWait dispatch is forbidden; route through EdtDispatch: "
-                    f"{relative}:{lineno}"
+                    "direct invokeAndWait dispatch is forbidden; route through EdtDispatch "
+                    f"(or UiScheduler for plugins): {relative}:{lineno}"
                 )
     return failures
 

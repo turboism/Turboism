@@ -691,7 +691,7 @@ def case_unknown_rule(root: Path) -> None:
 
 
 def case_direct_invoke_and_wait(root: Path) -> None:
-    """A bare invokeAndWait in runtime production code must fail, even inside a comment."""
+    """A bare invokeAndWait in runtime production code must fail."""
     write(
         root,
         "runtime/src/main/java/dev/turboism/sample/Dispatched.java",
@@ -702,6 +702,64 @@ def case_direct_invoke_and_wait(root: Path) -> None:
     assert result.returncode == 1, "direct invokeAndWait must fail"
     assert "route through EdtDispatch" in result.stdout
     assert "Dispatched.java:6" in result.stdout
+
+
+def case_plugin_invoke_and_wait_rejected_and_javadoc_allowed(root: Path) -> None:
+    """Plugin production invokeAndWait must fail, while Javadoc/comments/strings and plugin tests pass."""
+    write(
+        root,
+        "plugins/perf-stats/src/main/java/dev/turboism/plugin/perfstats/PerfStatsPlugin.java",
+        "package dev.turboism.plugin.perfstats;\n\n"
+        "/** Host close blocks the calling thread on the Swing EDT (invokeAndWait). */\n"
+        "public final class PerfStatsPlugin {\n"
+        "    // Another mention of SwingUtilities.invokeAndWait in a line comment.\n"
+        '    private static final String DOC = "invokeAndWait";\n'
+        "}\n",
+    )
+    write(
+        root,
+        "plugins/demo/src/test/java/dev/turboism/plugin/demo/DemoPluginTest.java",
+        "package dev.turboism.plugin.demo;\n\n"
+        "class DemoPluginTest {\n"
+        "    void test() throws Exception {\n"
+        "        javax.swing.SwingUtilities.invokeAndWait(() -> { });\n"
+        "    }\n"
+        "}\n",
+    )
+    clean = run(root, "edt-dispatch")
+    assert clean.returncode == 0, (
+        f"Javadoc, comments, strings and plugin tests must pass:\n{clean.stdout}"
+    )
+
+    write(
+        root,
+        "plugins/demo/src/main/java/dev/turboism/plugin/demo/BadPlugin.java",
+        "package dev.turboism.plugin.demo;\n\n"
+        "/** Doc. */\n"
+        "public final class BadPlugin {\n"
+        "    void run() throws Exception {\n"
+        "        javax.swing.SwingUtilities.invokeAndWait(() -> { });\n"
+        "    }\n"
+        "}\n",
+    )
+    write(
+        root,
+        "plugins/shared/helper/src/main/java/dev/turboism/plugin/shared/BadHelper.java",
+        "package dev.turboism.plugin.shared;\n\n"
+        "/** Doc. */\n"
+        "public final class BadHelper {\n"
+        "    void run() throws Exception {\n"
+        "        javax.swing.SwingUtilities.invokeAndWait(() -> { });\n"
+        "    }\n"
+        "}\n",
+    )
+    bad = run(root, "edt-dispatch")
+    assert bad.returncode == 1, "bare invokeAndWait in plugins/**/src/main/java must fail"
+    assert "plugins/demo/src/main/java/dev/turboism/plugin/demo/BadPlugin.java:6" in bad.stdout
+    assert (
+        "plugins/shared/helper/src/main/java/dev/turboism/plugin/shared/BadHelper.java:6"
+        in bad.stdout
+    )
 
 
 def case_invoke_and_wait_exemption_and_async_post(root: Path) -> None:
@@ -2779,6 +2837,7 @@ CASES = (
     case_control_character_in_script_and_kts,
     case_unknown_rule,
     case_direct_invoke_and_wait,
+    case_plugin_invoke_and_wait_rejected_and_javadoc_allowed,
     case_invoke_and_wait_exemption_and_async_post,
     case_ratchet_blocks_new_undocumented_api,
     case_ratchet_holds_when_backlog_matches,
