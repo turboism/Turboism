@@ -3,6 +3,7 @@ package dev.turboism.script.gateway;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import dev.turboism.core.event.EventSubscriptionPermissionCatalog;
+import dev.turboism.core.reflect.ReflectCaches;
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.permissions.BoundaryNarrowingPolicy;
 import dev.turboism.permissions.CubismFacadeNarrowable;
@@ -324,12 +325,8 @@ final class GatewayPermissionPolicy {
     private static final Map<String, PermissionDecision> UI_HOST_DECISIONS = buildUiHostDecisions();
     private static final Map<Class<?>, ServiceGateBinding> SERVICE_GATE_BINDINGS_BY_API = buildServiceGateBindings();
 
-    private static final ClassValue<ClassPermissionMetadata> CLASS_METADATA = new ClassValue<>() {
-        @Override
-        protected ClassPermissionMetadata computeValue(final Class<?> concreteClass) {
-            return computeClassMetadata(concreteClass);
-        }
-    };
+    private static final ReflectCaches.PerClassCache<ClassPermissionMetadata> CLASS_METADATA =
+            ReflectCaches.perClass(GatewayPermissionPolicy::computeClassMetadata);
 
     private GatewayPermissionPolicy() {}
 
