@@ -74,7 +74,11 @@ public final class SwingEditSessionDialogPrimitives implements EditSessionDialog
         this(() -> Locale.getDefault(Locale.Category.DISPLAY));
     }
 
-    /** Creates primitives resolving localized dialog strings from {@code localeSupplier}. */
+    /**
+     * Creates primitives resolving localized dialog strings from {@code localeSupplier}.
+     *
+     * @param localeSupplier supplies the locale used to resolve dialog message bundles
+     */
     public SwingEditSessionDialogPrimitives(final Supplier<Locale> localeSupplier) {
         this.localeSupplier = Objects.requireNonNull(localeSupplier, "localeSupplier");
     }
