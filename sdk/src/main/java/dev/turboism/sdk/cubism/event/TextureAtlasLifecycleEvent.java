@@ -53,6 +53,7 @@ public sealed interface TextureAtlasLifecycleEvent extends TurboismEvent
      * @param operation the operation that is starting
      * @param algorithmId the selected layout algorithm, empty when the operation selects none
      */
+    @TurboismEvent.Delivery(TurboismEvent.DeliveryMode.SYNCHRONOUS_OBSERVATION)
     record Before(Operation operation, Optional<String> algorithmId) implements TextureAtlasLifecycleEvent {
         /**
          * Creates a new {@code Before} instance.
@@ -74,6 +75,7 @@ public sealed interface TextureAtlasLifecycleEvent extends TurboismEvent
      * automatic-layout entry returns without packing, and no {@link Before}, {@link On} or
      * {@link After} is published for that invocation.</p>
      */
+    @TurboismEvent.Delivery(TurboismEvent.DeliveryMode.SYNCHRONOUS_INTERCEPT)
     final class BeforeVeto implements TextureAtlasLifecycleEvent, CancellableEvent {
 
         private final Operation operation;
@@ -201,6 +203,7 @@ public sealed interface TextureAtlasLifecycleEvent extends TurboismEvent
      *
      * @param operation the operation that ran
      */
+    @TurboismEvent.Delivery(TurboismEvent.DeliveryMode.ASYNC)
     record On(Operation operation) implements TextureAtlasLifecycleEvent {
         /**
          * Creates a new {@code On} instance.
@@ -219,6 +222,7 @@ public sealed interface TextureAtlasLifecycleEvent extends TurboismEvent
      * @param succeeded whether the operation reached its requested result
      * @param algorithmId the selected layout algorithm, empty when the operation selects none
      */
+    @TurboismEvent.Delivery(TurboismEvent.DeliveryMode.ASYNC)
     record After(Operation operation, boolean succeeded, Optional<String> algorithmId)
             implements TextureAtlasLifecycleEvent {
         /**

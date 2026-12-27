@@ -11,6 +11,7 @@ import java.util.Objects;
  * @param surface the target panel surface handle, never {@code null}
  */
 @CubismEditor
+@TurboismEvent.Delivery(TurboismEvent.DeliveryMode.ASYNC)
 public record HostPanelSurfaceEvent(Kind kind, HostPanelSurface surface) implements TurboismEvent {
 
     /**

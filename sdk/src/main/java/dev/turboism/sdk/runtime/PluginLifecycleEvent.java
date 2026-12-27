@@ -31,6 +31,7 @@ import java.util.Objects;
  * @param phase the phase
  * @param outcome the outcome
  */
+@TurboismEvent.Delivery(TurboismEvent.DeliveryMode.ASYNC)
 public record PluginLifecycleEvent(String pluginId, long generation, Phase phase, Outcome outcome)
         implements TurboismEvent {
 
@@ -103,6 +104,7 @@ public record PluginLifecycleEvent(String pluginId, long generation, Phase phase
      * @param admittedGeneration the event-owner generation the phase belongs to
      * @param phase the phase that is starting
      */
+    @TurboismEvent.Delivery(TurboismEvent.DeliveryMode.SYNCHRONOUS_OBSERVATION)
     public record Before(String pluginId, long admittedGeneration, Phase phase) implements Family {
         /**
          * Creates a new {@code Before} instance.
@@ -128,6 +130,7 @@ public record PluginLifecycleEvent(String pluginId, long generation, Phase phase
      * @param admittedGeneration the event-owner generation the phase belongs to
      * @param phase the phase that reached its success point
      */
+    @TurboismEvent.Delivery(TurboismEvent.DeliveryMode.ASYNC)
     public record On(String pluginId, long admittedGeneration, Phase phase) implements Family {
         /**
          * Creates a new {@code On} instance.
@@ -150,6 +153,7 @@ public record PluginLifecycleEvent(String pluginId, long generation, Phase phase
      *
      * @param verdict the settled verdict this state reports
      */
+    @TurboismEvent.Delivery(TurboismEvent.DeliveryMode.ASYNC)
     public record After(PluginLifecycleEvent verdict) implements Family {
         /**
          * Creates a new {@code After} instance.
