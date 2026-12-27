@@ -13,108 +13,87 @@
         "budget": 0,
         "safetyMargin": 0
       },
-      "referencedCallees": [
-        {
-          "owner": "com/live2d/graphics3d/GCamera",
-          "method": "getTransform",
-          "descriptor": "()Lcom/live2d/graphics3d/component/GTransform;"
-        },
-        {
-          "owner": "com/live2d/graphics3d/component/GMeshContainer",
-          "method": "getMesh",
-          "descriptor": "()Lcom/live2d/graphics3d/mesh/a;"
-        },
-        {
-          "owner": "com/live2d/graphics3d/component/GMeshRenderer",
-          "method": "getEntity",
-          "descriptor": "()Lcom/live2d/graphics3d/entity/GEntity;"
-        },
-        {
-          "owner": "com/live2d/graphics3d/component/GMeshRenderer",
-          "method": "getMeshContainer",
-          "descriptor": "()Lcom/live2d/graphics3d/component/GMeshContainer;"
-        },
-        {
-          "owner": "com/live2d/graphics3d/component/GTransform",
-          "method": "getEntity",
-          "descriptor": "()Lcom/live2d/graphics3d/entity/GEntity;"
-        },
-        {
-          "owner": "com/live2d/graphics3d/component/GTransform",
-          "method": "getEulerAngles",
-          "descriptor": "()Lcom/live2d/graphics3d/type/GVector3;"
-        },
-        {
-          "owner": "com/live2d/graphics3d/component/GTransform",
-          "method": "getPosition",
-          "descriptor": "()Lcom/live2d/graphics3d/type/GVector3;"
-        },
-        {
-          "owner": "com/live2d/graphics3d/component/GTransform",
-          "method": "getScale",
-          "descriptor": "()Lcom/live2d/graphics3d/type/GVector3;"
-        },
-        {
-          "owner": "com/live2d/graphics3d/entity/Components",
-          "method": "a",
-          "descriptor": "()Ljava/util/List;"
-        },
-        {
-          "owner": "com/live2d/graphics3d/entity/GEntity",
-          "method": "getComponents",
-          "descriptor": "()Lcom/live2d/graphics3d/entity/Components;"
-        },
-        {
-          "owner": "com/live2d/graphics3d/entity/GEntity",
-          "method": "getParentEntity",
-          "descriptor": "()Lcom/live2d/graphics3d/entity/GEntity;"
-        },
-        {
-          "owner": "com/live2d/graphics3d/entity/GEntity",
-          "method": "getTransform",
-          "descriptor": "()Lcom/live2d/graphics3d/component/GTransform;"
-        },
-        {
-          "owner": "com/live2d/graphics3d/mesh/a",
-          "method": "getPositions",
-          "descriptor": "()[F"
-        },
-        {
-          "owner": "com/live2d/graphics3d/mesh/a",
-          "method": "getStep",
-          "descriptor": "()I"
-        },
-        {
-          "owner": "com/live2d/graphics3d/type/GMatrix44",
-          "method": "<init>",
-          "descriptor": "()V"
-        },
-        {
-          "owner": "com/live2d/graphics3d/type/GMatrix44",
-          "method": "a",
-          "descriptor": "()[F"
-        },
-        {
-          "owner": "com/live2d/graphics3d/type/GMatrix44",
-          "method": "b",
-          "descriptor": "(Lcom/live2d/graphics3d/type/GMatrix44;)Lcom/live2d/graphics3d/type/GMatrix44;"
-        },
-        {
-          "owner": "com/live2d/graphics3d/type/GVector3",
-          "method": "getX",
-          "descriptor": "()F"
-        },
-        {
-          "owner": "com/live2d/graphics3d/type/GVector3",
-          "method": "getY",
-          "descriptor": "()F"
-        },
-        {
-          "owner": "com/live2d/graphics3d/type/GVector3",
-          "method": "getZ",
-          "descriptor": "()F"
-        }
-      ]
+      "referencedCallees": [ {
+        "owner": "com/live2d/graphics3d/GCamera",
+        "method": "getTransform",
+        "descriptor": "()Lcom/live2d/graphics3d/component/GTransform;"
+      }, {
+        "owner": "com/live2d/graphics3d/component/GMeshContainer",
+        "method": "getMesh",
+        "descriptor": "()Lcom/live2d/graphics3d/mesh/a;"
+      }, {
+        "owner": "com/live2d/graphics3d/component/GMeshRenderer",
+        "method": "getEntity",
+        "descriptor": "()Lcom/live2d/graphics3d/entity/GEntity;"
+      }, {
+        "owner": "com/live2d/graphics3d/component/GMeshRenderer",
+        "method": "getMeshContainer",
+        "descriptor": "()Lcom/live2d/graphics3d/component/GMeshContainer;"
+      }, {
+        "owner": "com/live2d/graphics3d/component/GTransform",
+        "method": "getEntity",
+        "descriptor": "()Lcom/live2d/graphics3d/entity/GEntity;"
+      }, {
+        "owner": "com/live2d/graphics3d/component/GTransform",
+        "method": "getEulerAngles",
+        "descriptor": "()Lcom/live2d/graphics3d/type/GVector3;"
+      }, {
+        "owner": "com/live2d/graphics3d/component/GTransform",
+        "method": "getPosition",
+        "descriptor": "()Lcom/live2d/graphics3d/type/GVector3;"
+      }, {
+        "owner": "com/live2d/graphics3d/component/GTransform",
+        "method": "getScale",
+        "descriptor": "()Lcom/live2d/graphics3d/type/GVector3;"
+      }, {
+        "owner": "com/live2d/graphics3d/entity/Components",
+        "method": "a",
+        "descriptor": "()Ljava/util/List;"
+      }, {
+        "owner": "com/live2d/graphics3d/entity/GEntity",
+        "method": "getComponents",
+        "descriptor": "()Lcom/live2d/graphics3d/entity/Components;"
+      }, {
+        "owner": "com/live2d/graphics3d/entity/GEntity",
+        "method": "getParentEntity",
+        "descriptor": "()Lcom/live2d/graphics3d/entity/GEntity;"
+      }, {
+        "owner": "com/live2d/graphics3d/entity/GEntity",
+        "method": "getTransform",
+        "descriptor": "()Lcom/live2d/graphics3d/component/GTransform;"
+      }, {
+        "owner": "com/live2d/graphics3d/mesh/a",
+        "method": "getPositions",
+        "descriptor": "()[F"
+      }, {
+        "owner": "com/live2d/graphics3d/mesh/a",
+        "method": "getStep",
+        "descriptor": "()I"
+      }, {
+        "owner": "com/live2d/graphics3d/type/GMatrix44",
+        "method": "<init>",
+        "descriptor": "()V"
+      }, {
+        "owner": "com/live2d/graphics3d/type/GMatrix44",
+        "method": "a",
+        "descriptor": "()[F"
+      }, {
+        "owner": "com/live2d/graphics3d/type/GMatrix44",
+        "method": "b",
+        "descriptor": "(Lcom/live2d/graphics3d/type/GMatrix44;)Lcom/live2d/graphics3d/type/GMatrix44;"
+      }, {
+        "owner": "com/live2d/graphics3d/type/GVector3",
+        "method": "getX",
+        "descriptor": "()F"
+      }, {
+        "owner": "com/live2d/graphics3d/type/GVector3",
+        "method": "getY",
+        "descriptor": "()F"
+      }, {
+        "owner": "com/live2d/graphics3d/type/GVector3",
+        "method": "getZ",
+        "descriptor": "()F"
+      } ]
     }
   },
   "metadata": {

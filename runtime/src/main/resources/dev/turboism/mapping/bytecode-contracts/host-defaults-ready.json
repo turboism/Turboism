@@ -1,47 +1,33 @@
 {
-  "format" : "turboism.bytecode.contract",
-  "schemaVersion" : 1,
-  "contractId" : "host-defaults-ready",
-  "status" : "VERIFIED",
-  "cubismVersion" : "5.3.05",
-  "methods" : {
-    "darkThemeSetup" : {
-      "owner" : "@targetTable:off-canvas-background#darkThemeSetupOwner",
-      "method" : "@targetTable:off-canvas-background#defaultsReadyMethod",
-      "descriptor" : "@targetTable:off-canvas-background#defaultsReadyDescriptor",
-      "scratchSlots" : {
-        "budget" : 0,
-        "safetyMargin" : 0
+  "format": "turboism.bytecode.contract",
+  "schemaVersion": 1,
+  "contractId": "host-defaults-ready",
+  "status": "VERIFIED",
+  "cubismVersion": "5.3.05",
+  "methods": {
+    "darkThemeSetup": {
+      "owner": "@targetTable:off-canvas-background#darkThemeSetupOwner",
+      "method": "@targetTable:off-canvas-background#defaultsReadyMethod",
+      "descriptor": "@targetTable:off-canvas-background#defaultsReadyDescriptor",
+      "scratchSlots": {
+        "budget": 0,
+        "safetyMargin": 0
       },
-      "expectedShape" : [
-        "access:9",
-        "type:187:Y29tL2xpdmUyZC91aS9GbGF0TGFGL0N1YmlzbURhcmtUaGVtZS9DdWJpc21EYXJrVGhlbWU=",
-        "op:89",
-        "call:183:Y29tL2xpdmUyZC91aS9GbGF0TGFGL0N1YmlzbURhcmtUaGVtZS9DdWJpc21EYXJrVGhlbWU=:PGluaXQ+:KClW:false",
-        "call:184:Y29tL2xpdmUyZC91aS9GbGF0TGFGL0N1YmlzbURhcmtUaGVtZS9DdWJpc21EYXJrVGhlbWU=:c2V0dXA=:KExqYXZheC9zd2luZy9Mb29rQW5kRmVlbDspWg==:false",
-        "op:172"
-      ]
+      "expectedShape": [ "access:9", "type:187:Y29tL2xpdmUyZC91aS9GbGF0TGFGL0N1YmlzbURhcmtUaGVtZS9DdWJpc21EYXJrVGhlbWU=", "op:89", "call:183:Y29tL2xpdmUyZC91aS9GbGF0TGFGL0N1YmlzbURhcmtUaGVtZS9DdWJpc21EYXJrVGhlbWU=:PGluaXQ+:KClW:false", "call:184:Y29tL2xpdmUyZC91aS9GbGF0TGFGL0N1YmlzbURhcmtUaGVtZS9DdWJpc21EYXJrVGhlbWU=:c2V0dXA=:KExqYXZheC9zd2luZy9Mb29rQW5kRmVlbDspWg==:false", "op:172" ]
     },
-    "lightThemeSetup" : {
-      "owner" : "@targetTable:off-canvas-background#lightThemeSetupOwner",
-      "method" : "@targetTable:off-canvas-background#defaultsReadyMethod",
-      "descriptor" : "@targetTable:off-canvas-background#defaultsReadyDescriptor",
-      "scratchSlots" : {
-        "budget" : 0,
-        "safetyMargin" : 0
+    "lightThemeSetup": {
+      "owner": "@targetTable:off-canvas-background#lightThemeSetupOwner",
+      "method": "@targetTable:off-canvas-background#defaultsReadyMethod",
+      "descriptor": "@targetTable:off-canvas-background#defaultsReadyDescriptor",
+      "scratchSlots": {
+        "budget": 0,
+        "safetyMargin": 0
       },
-      "expectedShape" : [
-        "access:9",
-        "type:187:Y29tL2xpdmUyZC91aS9GbGF0TGFGL0N1YmlzbUxpZ2h0VGhlbWUvQ3ViaXNtTGlnaHRUaGVtZQ==",
-        "op:89",
-        "call:183:Y29tL2xpdmUyZC91aS9GbGF0TGFGL0N1YmlzbUxpZ2h0VGhlbWUvQ3ViaXNtTGlnaHRUaGVtZQ==:PGluaXQ+:KClW:false",
-        "call:184:Y29tL2xpdmUyZC91aS9GbGF0TGFGL0N1YmlzbUxpZ2h0VGhlbWUvQ3ViaXNtTGlnaHRUaGVtZQ==:c2V0dXA=:KExqYXZheC9zd2luZy9Mb29rQW5kRmVlbDspWg==:false",
-        "op:172"
-      ]
+      "expectedShape": [ "access:9", "type:187:Y29tL2xpdmUyZC91aS9GbGF0TGFGL0N1YmlzbUxpZ2h0VGhlbWUvQ3ViaXNtTGlnaHRUaGVtZQ==", "op:89", "call:183:Y29tL2xpdmUyZC91aS9GbGF0TGFGL0N1YmlzbUxpZ2h0VGhlbWUvQ3ViaXNtTGlnaHRUaGVtZQ==:PGluaXQ+:KClW:false", "call:184:Y29tL2xpdmUyZC91aS9GbGF0TGFGL0N1YmlzbUxpZ2h0VGhlbWUvQ3ViaXNtTGlnaHRUaGVtZQ==:c2V0dXA=:KExqYXZheC9zd2luZy9Mb29rQW5kRmVlbDspWg==:false", "op:172" ]
     }
   },
-  "metadata" : {
-    "transformer" : "HostDefaultsReadyMethodTransformer",
-    "description" : "Versioned bytecode method-shape contract for HostDefaultsReadyMethodTransformer."
+  "metadata": {
+    "transformer": "HostDefaultsReadyMethodTransformer",
+    "description": "Versioned bytecode method-shape contract for HostDefaultsReadyMethodTransformer."
   }
 }

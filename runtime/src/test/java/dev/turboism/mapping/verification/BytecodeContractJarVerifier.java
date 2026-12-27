@@ -140,9 +140,7 @@ final class BytecodeContractJarVerifier {
                     "Unexpected new concrete methods omitting expectedShape (not in baseline)",
                     unexpectedMissingExpectedShape);
             BaselineCheckResult.appendDiff(
-                    sb,
-                    "Stale missingExpectedShapeEntries (remove fixed entries from baseline)",
-                    staleBaselineEntries);
+                    sb, "Stale missingExpectedShapeEntries (remove fixed entries from baseline)", staleBaselineEntries);
             return sb.toString();
         }
     }

@@ -367,11 +367,7 @@ final class AsmVisitorContractCoverageTest {
 
         // Emit a hidden-class self-call via HostAccessorFactory.hiddenClassName(...) -> must be non-host.
         final MethodVisitor emitHidden = cw.visitMethod(
-                Opcodes.ACC_STATIC,
-                "emitHidden",
-                "(Lorg/objectweb/asm/MethodVisitor;Ljava/lang/Class;)V",
-                null,
-                null);
+                Opcodes.ACC_STATIC, "emitHidden", "(Lorg/objectweb/asm/MethodVisitor;Ljava/lang/Class;)V", null, null);
         emitHidden.visitCode();
         emitHidden.visitVarInsn(Opcodes.ALOAD, 1);
         emitHidden.visitLdcInsn("HiddenBridge");
@@ -406,8 +402,7 @@ final class AsmVisitorContractCoverageTest {
         caller.visitLdcInsn("com.live2d.cubism.FoldHost");
         caller.visitIntInsn(Opcodes.BIPUSH, '.');
         caller.visitIntInsn(Opcodes.BIPUSH, '/');
-        caller.visitMethodInsn(
-                Opcodes.INVOKEVIRTUAL, "java/lang/String", "replace", "(CC)Ljava/lang/String;", false);
+        caller.visitMethodInsn(Opcodes.INVOKEVIRTUAL, "java/lang/String", "replace", "(CC)Ljava/lang/String;", false);
         caller.visitLdcInsn("tick");
         caller.visitLdcInsn("()V");
         caller.visitMethodInsn(
@@ -457,8 +452,11 @@ final class AsmVisitorContractCoverageTest {
                 Set.of("fold-contract"),
                 decls,
                 BytecodeContractTable.DEFAULT_RESOLVER);
-        assertTrue(scan.unresolvableEmittedMembers().isEmpty(), "Unexpected unresolvable: " + scan.unresolvableEmittedMembers());
-        assertTrue(scan.undeclaredEmittedCallees().isEmpty(), "Unexpected undeclared: " + scan.undeclaredEmittedCallees());
+        assertTrue(
+                scan.unresolvableEmittedMembers().isEmpty(),
+                "Unexpected unresolvable: " + scan.unresolvableEmittedMembers());
+        assertTrue(
+                scan.undeclaredEmittedCallees().isEmpty(), "Unexpected undeclared: " + scan.undeclaredEmittedCallees());
     }
 
     static Path resolveCompiledAdapterCubismRoot() throws URISyntaxException {

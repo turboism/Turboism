@@ -13,8 +13,6 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
-import java.util.Arrays;
-import java.util.Collections;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.Iterator;
@@ -24,7 +22,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
-import java.util.TreeMap;
 import java.util.TreeSet;
 import java.util.stream.Stream;
 
@@ -86,7 +83,8 @@ public final class ReviewedContractExtractorCli {
 
         final Path projectRoot = EditorSelectorContractTestPaths.projectRoot();
         final Path refRoot = Path.of(refRootArg);
-        final Map<String, HostTableJarVerifier.JarInventory> inventories = loadReviewedInventories(projectRoot, refRoot);
+        final Map<String, HostTableJarVerifier.JarInventory> inventories =
+                loadReviewedInventories(projectRoot, refRoot);
         try {
             switch (command) {
                 case "extract-expected-shape" ->
@@ -136,7 +134,8 @@ public final class ReviewedContractExtractorCli {
         for (final JsonNode release : releases) {
             final String version = release.path("version").asText();
             final List<Path> jars = new ArrayList<>();
-            jars.add(refRoot.resolve(version).resolve(release.path("artifact").path("name").asText()));
+            jars.add(refRoot.resolve(version)
+                    .resolve(release.path("artifact").path("name").asText()));
             for (final JsonNode companion : release.path("companionArtifacts")) {
                 jars.add(refRoot.resolve(version).resolve(companion.path("name").asText()));
             }
@@ -169,8 +168,8 @@ public final class ReviewedContractExtractorCli {
                     throw new IllegalArgumentException("Contract file not found: " + contractPath);
                 }
                 final String rawJson = Files.readString(contractPath, StandardCharsets.UTF_8);
-                final BytecodeContractTable.BytecodeContract parsed =
-                        BytecodeContractTable.parse(rawJson, contractPath.getFileName().toString());
+                final BytecodeContractTable.BytecodeContract parsed = BytecodeContractTable.parse(
+                        rawJson, contractPath.getFileName().toString());
                 final ObjectNode rootNode = (ObjectNode) MAPPER.readTree(rawJson);
                 final ObjectNode methodsNode = (ObjectNode) rootNode.get("methods");
                 boolean fileModified = false;
@@ -187,7 +186,8 @@ public final class ReviewedContractExtractorCli {
                         }
                         final BytecodeContractTable.MethodContract resolved =
                                 methodContract.forVersion(version, BytecodeContractTable.DEFAULT_RESOLVER);
-                        final String owner = resolved.owner() != null ? resolved.owner().replace('.', '/') : null;
+                        final String owner =
+                                resolved.owner() != null ? resolved.owner().replace('.', '/') : null;
                         final String mName = resolved.method();
                         final String mDesc = resolved.descriptor();
                         if (owner == null
@@ -200,8 +200,8 @@ public final class ReviewedContractExtractorCli {
                         }
                         final byte[] bytes = inventories.get(version).readClassBytes(owner);
                         if (bytes == null) {
-                            throw new IllegalStateException(
-                                    "Missing class " + owner + " in " + version + " for " + contractId + "#" + methodKey);
+                            throw new IllegalStateException("Missing class " + owner + " in " + version + " for "
+                                    + contractId + "#" + methodKey);
                         }
                         final List<String> shape = ReviewedMethodShape.read(bytes, owner, mName, mDesc);
                         if (shape == null) {
@@ -215,7 +215,8 @@ public final class ReviewedContractExtractorCli {
                     }
 
                     final List<String> supportedVersions = List.copyOf(shapeByVersion.keySet());
-                    final List<String> baseShape = shapeByVersion.get(supportedVersions.get(supportedVersions.size() - 1));
+                    final List<String> baseShape =
+                            shapeByVersion.get(supportedVersions.get(supportedVersions.size() - 1));
                     final ObjectNode methodNode = (ObjectNode) methodsNode.get(methodKey);
                     methodNode.set("expectedShape", toStringArray(baseShape));
 
@@ -411,7 +412,8 @@ public final class ReviewedContractExtractorCli {
                     classByVersion.put(version, resolved.replace('.', '/'));
                 }
             }
-            final ObjectNode contract = buildStrongClassIdentityContract(classByVersion, inventories, allVersions, false);
+            final ObjectNode contract =
+                    buildStrongClassIdentityContract(classByVersion, inventories, allVersions, false);
             sidecarCatalog.set(symbolId, contract);
             catalogUpdated++;
             System.out.println("Extracted ClassIdentityContract for catalog." + symbolId + " -> " + contract);
@@ -421,7 +423,9 @@ public final class ReviewedContractExtractorCli {
         final Map<String, JsonNode> tableNodes = new LinkedHashMap<>();
         tableNodes.put("host-symbols.json", MAPPER.readTree(hostSymbolsPath.toFile()));
         try (Stream<Path> stream = Files.list(targetClassesDir)) {
-            for (final Path p : stream.filter(x -> x.getFileName().toString().endsWith(".json")).sorted().toList()) {
+            for (final Path p : stream.filter(x -> x.getFileName().toString().endsWith(".json"))
+                    .sorted()
+                    .toList()) {
                 tableNodes.put(p.getFileName().toString(), MAPPER.readTree(p.toFile()));
             }
         }
@@ -599,8 +603,8 @@ public final class ReviewedContractExtractorCli {
                     if (!matches) {
                         final MemberSig alt = pickPerVersionNonBoilerplateMember(mem);
                         if (alt == null) {
-                            throw new IllegalStateException("No non-boilerplate member found for "
-                                    + classByVersion.get(v) + " in " + v);
+                            throw new IllegalStateException(
+                                    "No non-boilerplate member found for " + classByVersion.get(v) + " in " + v);
                         }
                         final ObjectNode patch =
                                 overridesByVersion.computeIfAbsent(v, ignored -> MAPPER.createObjectNode());
@@ -635,7 +639,8 @@ public final class ReviewedContractExtractorCli {
         Set<MemberSig> common = null;
         for (final String v : versions) {
             final Set<MemberSig> cur = new LinkedHashSet<>();
-            for (final Map.Entry<String, Set<String>> e : membersMap.get(v).methods().entrySet()) {
+            for (final Map.Entry<String, Set<String>> e :
+                    membersMap.get(v).methods().entrySet()) {
                 final String name = e.getKey();
                 if ("<init>".equals(name)
                         || "<clinit>".equals(name)
@@ -666,7 +671,8 @@ public final class ReviewedContractExtractorCli {
         Set<MemberSig> common = null;
         for (final String v : versions) {
             final Set<MemberSig> cur = new LinkedHashSet<>();
-            for (final Map.Entry<String, Set<String>> e : membersMap.get(v).fields().entrySet()) {
+            for (final Map.Entry<String, Set<String>> e :
+                    membersMap.get(v).fields().entrySet()) {
                 final String name = e.getKey();
                 if (name.contains("$")) {
                     continue;
@@ -705,7 +711,8 @@ public final class ReviewedContractExtractorCli {
         }
         final List<String> list = new ArrayList<>(common);
         // Prefer parameterized constructors over ()V for stronger identity.
-        list.sort(Comparator.comparingInt((String d) -> "()V".equals(d) ? 1 : 0).thenComparing(Comparator.naturalOrder()));
+        list.sort(Comparator.comparingInt((String d) -> "()V".equals(d) ? 1 : 0)
+                .thenComparing(Comparator.naturalOrder()));
         return list;
     }
 
@@ -819,8 +826,8 @@ public final class ReviewedContractExtractorCli {
         final Map<String, Map<String, Set<String>>> exactTargetTableDescriptorsByVersion =
                 indexExactTargetTableDescriptorsByVersion(contractsDir, allVersions);
 
-        final Set<String> candidates = new TreeSet<>(
-                highRiskOnly ? highRiskIds : verification.missingDescriptorMembers());
+        final Set<String> candidates =
+                new TreeSet<>(highRiskOnly ? highRiskIds : verification.missingDescriptorMembers());
         final Set<String> updatedEntries = new TreeSet<>();
         int skippedAmbiguous = 0;
         int skippedMultiOwner = 0;
@@ -877,8 +884,8 @@ public final class ReviewedContractExtractorCli {
                 if (effectiveOwnerRef == null) {
                     continue;
                 }
-                final String ownerInternal =
-                        resolveOwnerRef(effectiveOwnerRef, tableNode, tableName, catalogSymbols, hostSymbolsRoot, version);
+                final String ownerInternal = resolveOwnerRef(
+                        effectiveOwnerRef, tableNode, tableName, catalogSymbols, hostSymbolsRoot, version);
                 if (ownerInternal == null) {
                     unambiguousAllVersions = false;
                     break;
@@ -924,7 +931,9 @@ public final class ReviewedContractExtractorCli {
             for (final String v : supported) {
                 final String d = descriptorByVersion.get(v);
                 if (!baseDesc.equals(d)) {
-                    descOverrides.computeIfAbsent(v, ignored -> MAPPER.createObjectNode()).put("descriptor", d);
+                    descOverrides
+                            .computeIfAbsent(v, ignored -> MAPPER.createObjectNode())
+                            .put("descriptor", d);
                 }
             }
             if (!descOverrides.isEmpty()) {
@@ -980,7 +989,8 @@ public final class ReviewedContractExtractorCli {
                 }
                 final Map<String, Set<String>> versionMap =
                         byVersion.computeIfAbsent(version, ignored -> new HashMap<>());
-                for (final BytecodeContractTable.MethodContract mc : contract.methods().values()) {
+                for (final BytecodeContractTable.MethodContract mc :
+                        contract.methods().values()) {
                     if (!mc.supportsVersion(version)) {
                         continue;
                     }
@@ -992,7 +1002,9 @@ public final class ReviewedContractExtractorCli {
                             && resolved.descriptor() != null
                             && !BytecodeContractTable.WILDCARD.equals(resolved.descriptor())) {
                         final String ref = rawMethod.substring(BytecodeContractTable.TARGET_TABLE_REF_PREFIX.length());
-                        versionMap.computeIfAbsent(ref, ignored -> new TreeSet<>()).add(resolved.descriptor());
+                        versionMap
+                                .computeIfAbsent(ref, ignored -> new TreeSet<>())
+                                .add(resolved.descriptor());
                     }
                     final List<BytecodeContractTable.CalleeReference> rawCallees = mc.referencedCallees();
                     final List<BytecodeContractTable.CalleeReference> resCallees = resolved.referencedCallees();
@@ -1005,7 +1017,9 @@ public final class ReviewedContractExtractorCli {
                                     && rd != null
                                     && !BytecodeContractTable.WILDCARD.equals(rd)) {
                                 final String ref = rm.substring(BytecodeContractTable.TARGET_TABLE_REF_PREFIX.length());
-                                versionMap.computeIfAbsent(ref, ignored -> new TreeSet<>()).add(rd);
+                                versionMap
+                                        .computeIfAbsent(ref, ignored -> new TreeSet<>())
+                                        .add(rd);
                             }
                         }
                     }
@@ -1020,7 +1034,9 @@ public final class ReviewedContractExtractorCli {
                                     && rd != null
                                     && !BytecodeContractTable.WILDCARD.equals(rd)) {
                                 final String ref = rn.substring(BytecodeContractTable.TARGET_TABLE_REF_PREFIX.length());
-                                versionMap.computeIfAbsent(ref, ignored -> new TreeSet<>()).add(rd);
+                                versionMap
+                                        .computeIfAbsent(ref, ignored -> new TreeSet<>())
+                                        .add(rd);
                             }
                         }
                     }
@@ -1247,13 +1263,16 @@ public final class ReviewedContractExtractorCli {
                 return true;
             }
         }
-        if (node.path("forbiddenSuperNames").isArray() && !node.path("forbiddenSuperNames").isEmpty()) {
+        if (node.path("forbiddenSuperNames").isArray()
+                && !node.path("forbiddenSuperNames").isEmpty()) {
             return true;
         }
-        if (node.path("requiredInterfaces").isArray() && !node.path("requiredInterfaces").isEmpty()) {
+        if (node.path("requiredInterfaces").isArray()
+                && !node.path("requiredInterfaces").isEmpty()) {
             return true;
         }
-        if (node.path("requiredConstructors").isArray() && !node.path("requiredConstructors").isEmpty()) {
+        if (node.path("requiredConstructors").isArray()
+                && !node.path("requiredConstructors").isEmpty()) {
             return true;
         }
         for (final JsonNode el : node.path("requiredMembers")) {
@@ -1276,7 +1295,9 @@ public final class ReviewedContractExtractorCli {
         if (symbolSpec == null || !symbolSpec.isObject()) {
             return null;
         }
-        String result = symbolSpec.path("default").isTextual() ? symbolSpec.get("default").asText() : null;
+        String result = symbolSpec.path("default").isTextual()
+                ? symbolSpec.get("default").asText()
+                : null;
         final JsonNode overrides = symbolSpec.get("overrides");
         if (overrides != null && overrides.isObject()) {
             final Iterator<Map.Entry<String, JsonNode>> it = overrides.fields();
@@ -1306,7 +1327,9 @@ public final class ReviewedContractExtractorCli {
             final Iterator<Map.Entry<String, JsonNode>> it = overrides.fields();
             while (it.hasNext()) {
                 final Map.Entry<String, JsonNode> e = it.next();
-                if (matchesVersionSpec(version, e.getKey()) && e.getValue().isObject() && e.getValue().has(key)) {
+                if (matchesVersionSpec(version, e.getKey())
+                        && e.getValue().isObject()
+                        && e.getValue().has(key)) {
                     final JsonNode v = e.getValue().get(key);
                     result = v.isTextual() ? v.asText() : null;
                 }

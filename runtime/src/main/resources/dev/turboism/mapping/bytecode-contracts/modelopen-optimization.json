@@ -13,50 +13,40 @@
         "budget": 0,
         "safetyMargin": 0
       },
-      "referencedCallees": [
-        {
-          "owner": "com/live2d/graphics/CImageResource$b",
-          "method": "a",
-          "descriptor": "()Ljava/lang/ref/SoftReference;"
-        },
-        {
-          "owner": "com/live2d/serialize/XmlReader",
-          "method": "createObjectFromElement",
-          "descriptor": "(Lorg/jdom/Element;)Ljava/lang/Object;"
-        }
-      ],
-      "referencedFields": [
-        {
-          "owner": "com/live2d/graphics/CImageResource",
-          "name": "cacheList",
-          "descriptor": "Lcom/live2d/type/CArrayList;"
-        },
-        {
-          "owner": "com/live2d/graphics/CImageResource",
-          "name": "image",
-          "descriptor": "Lcom/live2d/graphics/CWritableImage;"
-        },
-        {
-          "owner": "com/live2d/graphics/CImageResource",
-          "name": "imageFileBuf",
-          "descriptor": "[B"
-        },
-        {
-          "owner": "com/live2d/graphics/CImageResource",
-          "name": "isDisposed",
-          "descriptor": "Z"
-        },
-        {
-          "owner": "com/live2d/serialize/impl/PropertySet",
-          "name": "backingField",
-          "descriptor": "Ljava/lang/reflect/Field;"
-        },
-        {
-          "owner": "com/live2d/serialize/impl/PropertySet",
-          "name": "property",
-          "descriptor": "Lkotlin/reflect/KProperty1;"
-        }
-      ]
+      "referencedCallees": [ {
+        "owner": "com/live2d/graphics/CImageResource$b",
+        "method": "a",
+        "descriptor": "()Ljava/lang/ref/SoftReference;"
+      }, {
+        "owner": "com/live2d/serialize/XmlReader",
+        "method": "createObjectFromElement",
+        "descriptor": "(Lorg/jdom/Element;)Ljava/lang/Object;"
+      } ],
+      "referencedFields": [ {
+        "owner": "com/live2d/graphics/CImageResource",
+        "name": "cacheList",
+        "descriptor": "Lcom/live2d/type/CArrayList;"
+      }, {
+        "owner": "com/live2d/graphics/CImageResource",
+        "name": "image",
+        "descriptor": "Lcom/live2d/graphics/CWritableImage;"
+      }, {
+        "owner": "com/live2d/graphics/CImageResource",
+        "name": "imageFileBuf",
+        "descriptor": "[B"
+      }, {
+        "owner": "com/live2d/graphics/CImageResource",
+        "name": "isDisposed",
+        "descriptor": "Z"
+      }, {
+        "owner": "com/live2d/serialize/impl/PropertySet",
+        "name": "backingField",
+        "descriptor": "Ljava/lang/reflect/Field;"
+      }, {
+        "owner": "com/live2d/serialize/impl/PropertySet",
+        "name": "property",
+        "descriptor": "Lkotlin/reflect/KProperty1;"
+      } ]
     },
     "bufferedRandomAccessGetRaf": {
       "owner": "@targetTable:optimization-model-host-names#bufferedRandomAccessReadTarget",
@@ -129,18 +119,15 @@
         "budget": 0,
         "safetyMargin": 0
       },
-      "referencedFields": [
-        {
-          "owner": "com/live2d/graphics/CImageResource",
-          "name": "loadedBytes",
-          "descriptor": "I"
-        },
-        {
-          "owner": "com/live2d/graphics/CImageResource",
-          "name": "loadedCount",
-          "descriptor": "I"
-        }
-      ]
+      "referencedFields": [ {
+        "owner": "com/live2d/graphics/CImageResource",
+        "name": "loadedBytes",
+        "descriptor": "I"
+      }, {
+        "owner": "com/live2d/graphics/CImageResource",
+        "name": "loadedCount",
+        "descriptor": "I"
+      } ]
     },
     "modelSourceSetup": {
       "owner": "com/live2d/cubism/doc/model/CModelSource",

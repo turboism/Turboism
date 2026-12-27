@@ -161,8 +161,7 @@ final class HostTableReviewedArtifactsTest {
 
             final BytecodeContractJarVerifier.ExpectedShapeBaselineCheckResult expectedShapeBaselineResult =
                     BytecodeContractJarVerifier.verifyExpectedShapeBaseline(contractResult, expectedShapeBaselinePath);
-            assertTrue(
-                    expectedShapeBaselineResult.isSuccess(), expectedShapeBaselineResult.formatFailureSummary());
+            assertTrue(expectedShapeBaselineResult.isSuccess(), expectedShapeBaselineResult.formatFailureSummary());
         } finally {
             closeAll(inventoriesByVersion);
         }

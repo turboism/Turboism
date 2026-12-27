@@ -730,8 +730,13 @@ final class BytecodeContractJarVerifierTest {
     @Test
     void enforcesBidirectionalExpectedShapeBaselineRatchetAndExemptsAbstractMethods() throws Exception {
         final ClassWriter cw = new ClassWriter(0);
-        cw.visit(Opcodes.V17, Opcodes.ACC_PUBLIC | Opcodes.ACC_ABSTRACT, "com/live2d/cubism/RatchetHost", null,
-                "java/lang/Object", null);
+        cw.visit(
+                Opcodes.V17,
+                Opcodes.ACC_PUBLIC | Opcodes.ACC_ABSTRACT,
+                "com/live2d/cubism/RatchetHost",
+                null,
+                "java/lang/Object",
+                null);
         final var withShapeMv = cw.visitMethod(Opcodes.ACC_PUBLIC, "pinned", "()V", null, null);
         withShapeMv.visitCode();
         withShapeMv.visitInsn(Opcodes.RETURN);

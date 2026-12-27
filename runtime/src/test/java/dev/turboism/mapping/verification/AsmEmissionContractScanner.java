@@ -565,8 +565,7 @@ final class AsmEmissionContractScanner {
                     return;
                 }
                 final String key = owner + "#" + targetName + targetDesc;
-                final Set<List<Object>> tuples =
-                        helperCallSites.computeIfAbsent(key, ignored -> new LinkedHashSet<>());
+                final Set<List<Object>> tuples = helperCallSites.computeIfAbsent(key, ignored -> new LinkedHashSet<>());
                 if (tuples.size() < MAX_CALL_SITE_TUPLES) {
                     tuples.add(Collections.unmodifiableList(tuple));
                 }
@@ -612,8 +611,7 @@ final class AsmEmissionContractScanner {
                                     final String[] exceptions) {
                                 final boolean isPrivate = (access & Opcodes.ACC_PRIVATE) != 0;
                                 final String methodKey = internalName + "#" + methodName + descriptor;
-                                final Set<List<Object>> callTuples =
-                                        isPrivate ? helperCallSites.get(methodKey) : null;
+                                final Set<List<Object>> callTuples = isPrivate ? helperCallSites.get(methodKey) : null;
                                 if (callTuples != null && !callTuples.isEmpty()) {
                                     // Compare fan-out vs single-pass in scratch accumulators so we never split
                                     // an unresolvable site into multiple unresolvable sites.
@@ -716,9 +714,8 @@ final class AsmEmissionContractScanner {
                     return;
                 }
 
-                final boolean isEmitMethod = "visitMethodInsn".equals(name)
-                        && VISIT_METHOD_INSN_DESC.equals(desc)
-                        && callArgs.length == 5;
+                final boolean isEmitMethod =
+                        "visitMethodInsn".equals(name) && VISIT_METHOD_INSN_DESC.equals(desc) && callArgs.length == 5;
                 final boolean isEmitField =
                         "visitFieldInsn".equals(name) && VISIT_FIELD_INSN_DESC.equals(desc) && callArgs.length == 4;
                 if (!isEmitMethod && !isEmitField) {

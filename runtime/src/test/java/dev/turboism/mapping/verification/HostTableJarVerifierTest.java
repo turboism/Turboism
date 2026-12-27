@@ -1924,7 +1924,10 @@ final class HostTableJarVerifierTest {
                         Set.of("com/live2d/cubism/Alpha", "com/live2d/cubism/Beta", "com/live2d/cubism/ModeEnum"),
                         Map.of(
                                 "com/live2d/cubism/Alpha",
-                                generateClassBytes("com/live2d/cubism/Alpha", Map.of(), Map.of("toString", "()Ljava/lang/String;")),
+                                generateClassBytes(
+                                        "com/live2d/cubism/Alpha",
+                                        Map.of(),
+                                        Map.of("toString", "()Ljava/lang/String;")),
                                 "com/live2d/cubism/Beta",
                                 generateClassBytes("com/live2d/cubism/Beta", Map.of(), Map.of()),
                                 "com/live2d/cubism/ModeEnum",
@@ -1983,8 +1986,7 @@ final class HostTableJarVerifierTest {
                 }
                 """);
 
-        final var jarResult =
-                HostTableJarVerifier.verifyInventories(jars, catalog, null, List.of(table), weakSidecar);
+        final var jarResult = HostTableJarVerifier.verifyInventories(jars, catalog, null, List.of(table), weakSidecar);
         assertFalse(jarResult.isSuccess());
         final String jarSummary = jarResult.formatFailureSummary();
         assertTrue(
@@ -2010,7 +2012,8 @@ final class HostTableJarVerifierTest {
                 offlineSummary);
         assertTrue(
                 offlineSummary.contains("sidecar.tables.bareClass")
-                        && offlineSummary.contains("missing or empty sidecar table ClassIdentityContract for kind='class'"),
+                        && offlineSummary.contains(
+                                "missing or empty sidecar table ClassIdentityContract for kind='class'"),
                 offlineSummary);
         assertTrue(
                 offlineSummary.contains("sidecar.tables.weakEnum")
