@@ -1,5 +1,7 @@
 package dev.turboism.script.gateway;
 
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import dev.turboism.core.event.EventSubscriptionPermissionCatalog;
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.permissions.BoundaryNarrowingPolicy;
@@ -92,10 +94,15 @@ import dev.turboism.sdk.ui.toolbar.PaletteToolbarRegistry;
 import dev.turboism.sdk.ui.viewcontext.ViewContextMenuRegistry;
 import dev.turboism.sdk.ui.workspace.WorkspaceService;
 import dev.turboism.sdk.ui.workspace.layout.WorkspaceLayoutService;
+import java.io.IOException;
+import java.io.InputStream;
+import java.lang.reflect.InvocationHandler;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
 import java.lang.reflect.Proxy;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.EnumSet;
@@ -212,6 +219,8 @@ final class GatewayPermissionPolicy {
             Map.entry("contributePaletteFilter", PermissionIds.TURBOISM_UI_TOOLBAR_PALETTE_CONTRIBUTE));
 
     private static final Map<Class<?>, Map<String, ServiceGate>> SERVICE_GATE_ROWS_BY_API = indexServiceGateRows();
+    private static final String STATIC_PERMISSION_MANIFEST_RESOURCE = "python-sdk-static-permission-manifest.json";
+    private static final StaticPermissionManifest STATIC_PERMISSION_MANIFEST = loadStaticPermissionManifest();
 
     private static final HandleCapabilityScope SCOPE_EVENT_PUBLISH =
             HandleCapabilityScope.full(PermissionIds.TURBOISM_EVENT_PUBLISH);
@@ -629,6 +638,110 @@ final class GatewayPermissionPolicy {
             frozen.put(entry.getKey(), Map.copyOf(entry.getValue()));
         }
         return Map.copyOf(frozen);
+    }
+
+    record StaticHandleArgument(Object target, HandleCapabilityScope scope) {}
+
+    static HandleCapabilityScope checkStaticCallPermissions(
+            final String ownerBinaryName,
+            final String memberName,
+            final int argCount,
+            final boolean staticCall,
+            final List<StaticHandleArgument> handleArgs,
+            final Set<String> grantedPermissionIds,
+            final boolean narrowed) {
+        final String owner = ownerBinaryName == null ? "" : ownerBinaryName;
+        final String member = memberName == null ? "" : memberName;
+        final StaticPermissionEntry entry = STATIC_PERMISSION_MANIFEST.lookup(owner, member, argCount);
+        HandleCapabilityScope resultScope = null;
+        if (entry != null) {
+            if (entry.denyInNarrowed() && narrowed) {
+                throw new CubismPermissionException(
+                        "Narrowed script session denied static method " + owner + "#" + member);
+            }
+            for (final String permissionId : entry.requiredAllPermissions()) {
+                requirePermission(grantedPermissionIds, permissionId);
+            }
+            if (!entry.requiredAnyPermissions().isEmpty()) {
+                boolean matchedAny = false;
+                for (final String permissionId : entry.requiredAnyPermissions()) {
+                    if (grantedPermissionIds.contains(permissionId)) {
+                        matchedAny = true;
+                        break;
+                    }
+                }
+                if (!matchedAny) {
+                    throw new CubismPermissionException("Script or plugin did not declare required permission: "
+                            + entry.requiredAnyPermissions().iterator().next());
+                }
+            }
+            resultScope = entry.toScope();
+        }
+        if (handleArgs != null && !handleArgs.isEmpty()) {
+            for (final StaticHandleArgument arg : handleArgs) {
+                if (arg == null || arg.target() == null) {
+                    continue;
+                }
+                final Object target = arg.target();
+                final HandleCapabilityScope argScope = arg.scope();
+                final ClassPermissionMetadata metadata = CLASS_METADATA.get(target.getClass());
+                if (argScope != null && !argScope.isSatisfiedBy(grantedPermissionIds)) {
+                    throw new CubismPermissionException(
+                            "Narrowed script session lacks capability scope for argument handle "
+                                    + metadata.primarySdkTypeName()
+                                    + " passed to "
+                                    + owner
+                                    + "#"
+                                    + member);
+                }
+                if (argScope != null && argScope.readOnly() && entry != null && !entry.readOnly()) {
+                    throw new CubismPermissionException(
+                            "Read-only capability scope denied non-read-only static method " + owner + "#" + member);
+                }
+                final boolean privileged = isPrivilegedStaticArgument(metadata, argScope);
+                if (privileged) {
+                    if (entry == null && narrowed) {
+                        final String callKind = staticCall ? "static method" : "constructor";
+                        throw new CubismPermissionException("Narrowed script session denied unregistered "
+                                + callKind
+                                + " "
+                                + owner
+                                + "#"
+                                + member
+                                + " with privileged handle argument "
+                                + metadata.primarySdkTypeName());
+                    }
+                    if ((metadata.cubismSdkType() || metadata.cubismImplFallback())
+                            && !hasAnyCubismReadPermission(grantedPermissionIds)) {
+                        throw new CubismPermissionException(
+                                "Missing required permission: " + PermissionIds.TURBOISM_CUBISM_MODEL_READ);
+                    }
+                    resultScope = HandleCapabilityScope.merge(resultScope, argScope);
+                }
+            }
+        }
+        return resultScope;
+    }
+
+    private static boolean isPrivilegedStaticArgument(
+            final ClassPermissionMetadata metadata, final HandleCapabilityScope argScope) {
+        if (metadata.unprivilegedSdkValueType()) {
+            return false;
+        }
+        if (metadata.contextOrDirectory()
+                || !metadata.serviceGates().isEmpty()
+                || metadata.explicitDomain() != ExplicitDomain.NONE
+                || metadata.cubismSdkType()
+                || metadata.cubismImplFallback()
+                || metadata.topLevelService()) {
+            return true;
+        }
+        if (argScope != null
+                && (!argScope.requiredAllPermissions().isEmpty()
+                        || !argScope.requiredAnyPermissions().isEmpty())) {
+            return true;
+        }
+        return !metadata.unprivilegedInfrastructure() && !metadata.eventPayload();
     }
 
     static HandleCapabilityScope checkReceiverPermissions(
@@ -1237,6 +1350,7 @@ final class GatewayPermissionPolicy {
                 filteredPermissions.stream().map(PluginPermission::id).collect(Collectors.toUnmodifiableSet());
         final PermissionChecker narrowedChecker = checkerForPermissionIds(effectivePermissionIds);
         final AtomicReference<NarrowedEventBus> narrowedEventBusRef = new AtomicReference<>();
+        final AtomicReference<NarrowedCubismFacadeEntry> narrowedCubismRef = new AtomicReference<>();
         final BoundaryNarrowingPolicy narrowingPolicy = new BoundaryNarrowingPolicy(
                 filteredPermissions,
                 serviceType -> isServicePermittedInNarrowedSession(serviceType, scriptPermissions),
@@ -1254,6 +1368,20 @@ final class GatewayPermissionPolicy {
                     }
                     final NarrowedEventBus winner = narrowedEventBusRef.get();
                     return winner != null && winner.delegate == delegateEventBus ? winner : wrapped;
+                },
+                delegateCubism -> {
+                    final NarrowedCubismFacadeEntry cached = narrowedCubismRef.get();
+                    if (cached != null && cached.delegate == delegateCubism) {
+                        return cached.proxy;
+                    }
+                    final CubismFacade wrapped =
+                            ensureNarrowedCubismFacade(delegateCubism, narrowedChecker, effectivePermissionIds);
+                    final NarrowedCubismFacadeEntry entry = new NarrowedCubismFacadeEntry(delegateCubism, wrapped);
+                    if (narrowedCubismRef.compareAndSet(cached, entry)) {
+                        return wrapped;
+                    }
+                    final NarrowedCubismFacadeEntry winner = narrowedCubismRef.get();
+                    return winner != null && winner.delegate == delegateCubism ? winner.proxy : wrapped;
                 });
         if (delegate instanceof SdkBoundaryNarrowable narrowable) {
             return narrowable.narrow(narrowingPolicy);
@@ -1332,6 +1460,9 @@ final class GatewayPermissionPolicy {
                         if ("eventBus".equals(method.getName())) {
                             return narrowingPolicy.narrowEventBus(delegate.eventBus());
                         }
+                        if ("cubism".equals(method.getName())) {
+                            return narrowingPolicy.narrowCubismFacade(delegate.cubism());
+                        }
                         final Object unavailable = narrowingPolicy.unavailableContextAccessor(method.getName());
                         if (unavailable != null) {
                             return unavailable;
@@ -1375,6 +1506,99 @@ final class GatewayPermissionPolicy {
 
     static EventBus narrowEventBus(final EventBus delegate, final PermissionChecker narrowedChecker) {
         return new NarrowedEventBus(delegate, narrowedChecker);
+    }
+
+    static CubismFacade ensureNarrowedCubismFacade(
+            final CubismFacade delegate,
+            final PermissionChecker narrowedChecker,
+            final Set<String> grantedPermissionIds) {
+        Objects.requireNonNull(delegate, "delegate");
+        Objects.requireNonNull(narrowedChecker, "narrowedChecker");
+        Objects.requireNonNull(grantedPermissionIds, "grantedPermissionIds");
+        if (Proxy.isProxyClass(delegate.getClass())
+                && Proxy.getInvocationHandler(delegate) instanceof NarrowedCubismFacadeHandler) {
+            return delegate;
+        }
+        return narrowCubismFacade(delegate, narrowedChecker, grantedPermissionIds);
+    }
+
+    static CubismFacade narrowCubismFacade(
+            final CubismFacade delegate,
+            final PermissionChecker narrowedChecker,
+            final Set<String> grantedPermissionIds) {
+        Objects.requireNonNull(delegate, "delegate");
+        Objects.requireNonNull(narrowedChecker, "narrowedChecker");
+        Objects.requireNonNull(grantedPermissionIds, "grantedPermissionIds");
+        return (CubismFacade) Proxy.newProxyInstance(
+                CubismFacade.class.getClassLoader(),
+                new Class<?>[] {CubismFacade.class},
+                new NarrowedCubismFacadeHandler(delegate, narrowedChecker, Set.copyOf(grantedPermissionIds)));
+    }
+
+    private record NarrowedCubismFacadeEntry(CubismFacade delegate, CubismFacade proxy) {}
+
+    private static final class NarrowedCubismFacadeHandler implements InvocationHandler {
+
+        private final CubismFacade delegate;
+        private final PermissionChecker narrowedChecker;
+        private final Set<String> grantedPermissionIds;
+
+        private NarrowedCubismFacadeHandler(
+                final CubismFacade delegate,
+                final PermissionChecker narrowedChecker,
+                final Set<String> grantedPermissionIds) {
+            this.delegate = delegate;
+            this.narrowedChecker = narrowedChecker;
+            this.grantedPermissionIds = grantedPermissionIds;
+        }
+
+        @Override
+        public Object invoke(final Object proxy, final Method method, final Object[] args) throws Throwable {
+            if (method.getDeclaringClass() == Object.class) {
+                return switch (method.getName()) {
+                    case "equals" -> proxy == args[0];
+                    case "hashCode" -> System.identityHashCode(proxy);
+                    case "toString" ->
+                        "NarrowedCubismFacade[" + delegate.getClass().getName() + "]";
+                    default -> throw new IllegalStateException("Unexpected Object method: " + method);
+                };
+            }
+            enforceCubismFacadeMethodPermission(method.getName());
+            try {
+                return method.invoke(delegate, args);
+            } catch (InvocationTargetException targetFailure) {
+                final Throwable cause = targetFailure.getCause();
+                FatalErrors.rethrowIfFatal(cause);
+                throw cause;
+            }
+        }
+
+        private void enforceCubismFacadeMethodPermission(final String methodName) {
+            final String operation = "cubism." + methodName;
+            switch (methodName) {
+                case "activeProject", "activity", "hasActiveProject" ->
+                    narrowedChecker.check(PermissionIds.TURBOISM_CUBISM_PROJECT_READ, operation);
+                case "activeProjectContent" -> {
+                    narrowedChecker.check(PermissionIds.TURBOISM_CUBISM_PROJECT_READ, operation);
+                    narrowedChecker.check(PermissionIds.TURBOISM_CUBISM_MODEL_READ, operation);
+                }
+                case "controlModelTab" -> {
+                    narrowedChecker.check(PermissionIds.TURBOISM_CUBISM_PROJECT_READ, operation);
+                    narrowedChecker.check(PermissionIds.TURBOISM_CUBISM_MODEL_READ, operation);
+                    narrowedChecker.check(PermissionIds.TURBOISM_CUBISM_MODEL_WRITE, operation);
+                }
+                case "authoringTransactions" ->
+                    narrowedChecker.check(PermissionIds.TURBOISM_CUBISM_MODEL_WRITE, operation);
+                case "edit" -> narrowedChecker.check(PermissionIds.TURBOISM_CUBISM_EDIT, operation);
+                case "externalAppLink" -> narrowedChecker.check(PermissionIds.TURBOISM_NETWORK, operation);
+                case "isHostPresent", "isEditorForeground" -> {
+                    if (!hasAnyCubismReadPermission(grantedPermissionIds)) {
+                        narrowedChecker.check(PermissionIds.TURBOISM_CUBISM_MODEL_READ, operation);
+                    }
+                }
+                default -> narrowedChecker.check(PermissionIds.TURBOISM_CUBISM_MODEL_READ, operation);
+            }
+        }
     }
 
     private static final class NarrowedEventBus implements EventBus {
@@ -1838,6 +2062,109 @@ final class GatewayPermissionPolicy {
                     yield scope;
                 }
             };
+        }
+    }
+
+    private static StaticPermissionManifest loadStaticPermissionManifest() {
+        final ObjectMapper mapper = new ObjectMapper();
+        try (InputStream resource =
+                GatewayPermissionPolicy.class.getResourceAsStream(STATIC_PERMISSION_MANIFEST_RESOURCE)) {
+            if (resource != null) {
+                return parseStaticPermissionManifest(mapper.readTree(resource), STATIC_PERMISSION_MANIFEST_RESOURCE);
+            }
+        } catch (IOException failure) {
+            throw new IllegalStateException(
+                    "Failed to load static permission manifest resource: " + STATIC_PERMISSION_MANIFEST_RESOURCE,
+                    failure);
+        }
+        for (final Path candidate : List.of(
+                Path.of("scripts/python-sdk-static-permission-manifest.json"),
+                Path.of("../scripts/python-sdk-static-permission-manifest.json"))) {
+            if (Files.isRegularFile(candidate)) {
+                try (InputStream stream = Files.newInputStream(candidate)) {
+                    return parseStaticPermissionManifest(mapper.readTree(stream), candidate.toString());
+                } catch (IOException failure) {
+                    throw new IllegalStateException(
+                            "Failed to load static permission manifest file: " + candidate, failure);
+                }
+            }
+        }
+        throw new IllegalStateException(
+                "Missing static permission manifest resource: " + STATIC_PERMISSION_MANIFEST_RESOURCE);
+    }
+
+    private static StaticPermissionManifest parseStaticPermissionManifest(final JsonNode root, final String source) {
+        if (root == null || !root.isObject() || root.path("schemaVersion").asInt(-1) != 1) {
+            throw new IllegalStateException("Invalid static permission manifest schema in " + source);
+        }
+        final JsonNode entries = root.path("entries");
+        if (!entries.isArray()) {
+            throw new IllegalStateException("Static permission manifest missing entries array in " + source);
+        }
+        final Map<String, StaticPermissionEntry> byOwnerMethod = new LinkedHashMap<>();
+        final Map<String, StaticPermissionEntry> byOwnerMethodArity = new LinkedHashMap<>();
+        for (final JsonNode node : entries) {
+            final String ownerInternal = node.path("owner").asText("");
+            final String method = node.path("method").asText("");
+            if (ownerInternal.isEmpty() || method.isEmpty()) {
+                throw new IllegalStateException("Malformed static permission manifest entry in " + source);
+            }
+            final String ownerBinary = ownerInternal.replace('/', '.');
+            final Set<String> reqAll = readStringSet(node.path("requiredAllPermissions"));
+            final Set<String> reqAny = readStringSet(node.path("requiredAnyPermissions"));
+            final boolean denyInNarrowed = node.path("denyInNarrowed").asBoolean(false);
+            final boolean readOnly = node.path("readOnly").asBoolean(true);
+            final StaticPermissionEntry parsed = new StaticPermissionEntry(reqAll, reqAny, denyInNarrowed, readOnly);
+            if (node.hasNonNull("argCount")) {
+                final int argCount = node.path("argCount").asInt(-1);
+                byOwnerMethodArity.put(ownerBinary + "#" + method + "/" + argCount, parsed);
+            } else {
+                byOwnerMethod.put(ownerBinary + "#" + method, parsed);
+            }
+        }
+        return new StaticPermissionManifest(Map.copyOf(byOwnerMethod), Map.copyOf(byOwnerMethodArity));
+    }
+
+    private static Set<String> readStringSet(final JsonNode arrayNode) {
+        if (arrayNode == null || !arrayNode.isArray() || arrayNode.isEmpty()) {
+            return Set.of();
+        }
+        final Set<String> values = new LinkedHashSet<>();
+        for (final JsonNode item : arrayNode) {
+            final String text = item.asText("");
+            if (!text.isEmpty()) {
+                values.add(text);
+            }
+        }
+        return Set.copyOf(values);
+    }
+
+    private record StaticPermissionEntry(
+            Set<String> requiredAllPermissions,
+            Set<String> requiredAnyPermissions,
+            boolean denyInNarrowed,
+            boolean readOnly) {
+        private HandleCapabilityScope toScope() {
+            if (requiredAllPermissions.isEmpty() && requiredAnyPermissions.isEmpty()) {
+                return null;
+            }
+            return readOnly
+                    ? HandleCapabilityScope.readOnly(requiredAllPermissions, requiredAnyPermissions)
+                    : HandleCapabilityScope.full(requiredAllPermissions, requiredAnyPermissions);
+        }
+    }
+
+    private record StaticPermissionManifest(
+            Map<String, StaticPermissionEntry> byOwnerMethod, Map<String, StaticPermissionEntry> byOwnerMethodArity) {
+        private StaticPermissionEntry lookup(final String ownerBinary, final String method, final int argCount) {
+            if (ownerBinary == null || ownerBinary.isEmpty() || method == null || method.isEmpty()) {
+                return null;
+            }
+            final StaticPermissionEntry exact = byOwnerMethodArity.get(ownerBinary + "#" + method + "/" + argCount);
+            if (exact != null) {
+                return exact;
+            }
+            return byOwnerMethod.get(ownerBinary + "#" + method);
         }
     }
 

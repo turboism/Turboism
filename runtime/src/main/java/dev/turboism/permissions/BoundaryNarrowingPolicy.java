@@ -1,5 +1,6 @@
 package dev.turboism.permissions;
 
+import dev.turboism.sdk.cubism.CubismFacade;
 import dev.turboism.sdk.event.EventBus;
 import dev.turboism.sdk.permission.PluginPermission;
 import java.util.List;
@@ -16,8 +17,8 @@ import java.util.function.UnaryOperator;
  * <p>Rather than stacking additional dynamic proxies around an already-guarded
  * {@code PluginContext} and its services, the gateway supplies this policy so a single boundary
  * proxy enforces permission filtering, service-directory visibility, direct context-accessor
- * unavailable sentinels, narrowed {@link EventBus} enforcement, and narrowed {@link ServiceGate}
- * tables in one dispatch pass.</p>
+ * unavailable sentinels, narrowed {@link EventBus} and {@link CubismFacade} enforcement, and
+ * narrowed {@link ServiceGate} tables in one dispatch pass.</p>
  *
  * @param filteredPermissions effective permission list visible through
  *     {@code PluginContext.permissions()}
@@ -31,6 +32,8 @@ import java.util.function.UnaryOperator;
  *     its fail-closed {@code unavailable()} sentinel when denied, or {@code null} when permitted
  * @param eventBusNarrower narrows the {@link EventBus} returned by {@code PluginContext.eventBus()}
  *     without mutating the parent plugin's broker permissions
+ * @param cubismFacadeNarrower narrows the {@link CubismFacade} returned by
+ *     {@code PluginContext.cubism()} without mutating the parent plugin's host facade
  */
 public record BoundaryNarrowingPolicy(
         List<PluginPermission> filteredPermissions,
@@ -38,7 +41,8 @@ public record BoundaryNarrowingPolicy(
         PermissionChecker narrowedChecker,
         Map<Class<?>, Map<String, ServiceGate>> narrowedServiceGates,
         Function<String, Object> contextUnavailableOverride,
-        UnaryOperator<EventBus> eventBusNarrower) {
+        UnaryOperator<EventBus> eventBusNarrower,
+        UnaryOperator<CubismFacade> cubismFacadeNarrower) {
 
     /**
      * Validates and defensively copies collection fields of a narrowing policy.
@@ -50,6 +54,7 @@ public record BoundaryNarrowingPolicy(
      * @param contextUnavailableOverride direct context-accessor unavailable override; must not be
      *     null
      * @param eventBusNarrower event bus narrowing operator; must not be null
+     * @param cubismFacadeNarrower Cubism facade narrowing operator; must not be null
      */
     public BoundaryNarrowingPolicy {
         filteredPermissions = List.copyOf(Objects.requireNonNull(filteredPermissions, "filteredPermissions"));
@@ -58,10 +63,11 @@ public record BoundaryNarrowingPolicy(
         narrowedServiceGates = Map.copyOf(Objects.requireNonNull(narrowedServiceGates, "narrowedServiceGates"));
         Objects.requireNonNull(contextUnavailableOverride, "contextUnavailableOverride");
         Objects.requireNonNull(eventBusNarrower, "eventBusNarrower");
+        Objects.requireNonNull(cubismFacadeNarrower, "cubismFacadeNarrower");
     }
 
     /**
-     * Creates a narrowing policy without custom {@link EventBus} narrowing.
+     * Creates a narrowing policy without custom {@link EventBus} or {@link CubismFacade} narrowing.
      *
      * @param filteredPermissions effective permission list; must not be null
      * @param servicePermitted service visibility predicate; must not be null
@@ -82,6 +88,35 @@ public record BoundaryNarrowingPolicy(
                 narrowedChecker,
                 narrowedServiceGates,
                 contextUnavailableOverride,
+                UnaryOperator.identity(),
+                UnaryOperator.identity());
+    }
+
+    /**
+     * Creates a narrowing policy without custom {@link CubismFacade} narrowing.
+     *
+     * @param filteredPermissions effective permission list; must not be null
+     * @param servicePermitted service visibility predicate; must not be null
+     * @param narrowedChecker narrowed permission checker; must not be null
+     * @param narrowedServiceGates per-interface service-gate tables; must not be null
+     * @param contextUnavailableOverride direct context-accessor unavailable override; must not be
+     *     null
+     * @param eventBusNarrower event bus narrowing operator; must not be null
+     */
+    public BoundaryNarrowingPolicy(
+            final List<PluginPermission> filteredPermissions,
+            final Predicate<Class<?>> servicePermitted,
+            final PermissionChecker narrowedChecker,
+            final Map<Class<?>, Map<String, ServiceGate>> narrowedServiceGates,
+            final Function<String, Object> contextUnavailableOverride,
+            final UnaryOperator<EventBus> eventBusNarrower) {
+        this(
+                filteredPermissions,
+                servicePermitted,
+                narrowedChecker,
+                narrowedServiceGates,
+                contextUnavailableOverride,
+                eventBusNarrower,
                 UnaryOperator.identity());
     }
 
@@ -126,5 +161,16 @@ public record BoundaryNarrowingPolicy(
      */
     public EventBus narrowEventBus(final EventBus eventBus) {
         return eventBus == null ? null : eventBusNarrower.apply(eventBus);
+    }
+
+    /**
+     * Narrows the host {@link CubismFacade} returned by {@code PluginContext.cubism()}, or returns
+     * {@code null} when {@code cubismFacade} is {@code null}.
+     *
+     * @param cubismFacade the host Cubism facade
+     * @return the narrowed Cubism facade, or {@code null}
+     */
+    public CubismFacade narrowCubismFacade(final CubismFacade cubismFacade) {
+        return cubismFacade == null ? null : cubismFacadeNarrower.apply(cubismFacade);
     }
 }

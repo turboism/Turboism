@@ -65,6 +65,33 @@ public interface SdkDispatchTable {
     String memberName(int methodId);
 
     /**
+     * Returns the canonical binary class name owning the member assigned to {@code methodId}
+     * (e.g. {@code dev.turboism.sdk.cubism.export.RuntimeExportPreflightEngine}).
+     *
+     * <p>Implementations must return {@code ""} for negative, out-of-bounds, or unmapped method
+     * identifiers.</p>
+     *
+     * @param methodId build-time assigned method identifier
+     * @return canonical owner binary name, or {@code ""} when {@code methodId} is out of bounds
+     */
+    default String ownerBinaryName(final int methodId) {
+        return "";
+    }
+
+    /**
+     * Returns whether {@code methodId} represents a static method or static field getter.
+     *
+     * <p>Implementations must fail closed and return {@code false} for negative, out-of-bounds, or
+     * unmapped method identifiers as well as instance methods and constructors.</p>
+     *
+     * @param methodId build-time assigned method identifier
+     * @return {@code true} when {@code methodId} is a static member invocation
+     */
+    default boolean isStaticCall(final int methodId) {
+        return false;
+    }
+
+    /**
      * Resolves a {@code methodId} by canonical binary owner name, Java member name, and parameter
      * arity when dynamic overload resolution is requested.
      *

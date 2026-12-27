@@ -475,11 +475,13 @@ public final class SdkBoundaryProxy {
                 if (narrowing != null && dispatch.pluginServiceDirectoryInstalled && result instanceof Set<?> rawSet) {
                     return filterInstalledServices(rawSet, narrowing);
                 }
-                if (narrowing != null
-                        && dispatch.pluginContextNoArg
-                        && "eventBus".equals(method.getName())
-                        && result instanceof EventBus eventBus) {
-                    result = narrowing.narrowEventBus(eventBus);
+                if (narrowing != null && dispatch.pluginContextNoArg) {
+                    if ("eventBus".equals(method.getName()) && result instanceof EventBus eventBus) {
+                        result = narrowing.narrowEventBus(eventBus);
+                    } else if ("cubism".equals(method.getName())
+                            && result instanceof dev.turboism.sdk.cubism.CubismFacade cubismFacade) {
+                        result = narrowing.narrowCubismFacade(cubismFacade);
+                    }
                 }
                 return wrapInvocationResult(dispatch, method, arguments, result);
             } finally {

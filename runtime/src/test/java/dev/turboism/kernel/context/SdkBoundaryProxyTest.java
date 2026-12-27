@@ -106,6 +106,7 @@ final class SdkBoundaryProxyTest {
 
         // Derive a narrowed single-layer context using SdkBoundaryNarrowable (the path used by
         // GatewayPermissionPolicy).
+        final AtomicBoolean cubismNarrowerInvoked = new AtomicBoolean();
         final BoundaryNarrowingPolicy narrowing = new BoundaryNarrowingPolicy(
                 List.of(),
                 serviceType -> serviceType != MeshEditService.class,
@@ -113,7 +114,12 @@ final class SdkBoundaryProxyTest {
                     throw new CubismPermissionException("denied: " + permission);
                 },
                 Map.of(),
-                name -> null);
+                name -> null,
+                java.util.function.UnaryOperator.identity(),
+                delegateCubism -> {
+                    cubismNarrowerInvoked.set(true);
+                    return delegateCubism;
+                });
         final PluginContext narrowed = rawContext.narrow(narrowing);
         assertSingleLayerProxy(narrowed);
         assertSame(rawContext, SdkBoundaryProxy.unwrap(narrowed));
@@ -126,6 +132,7 @@ final class SdkBoundaryProxyTest {
         assertThrows(PluginServiceUnavailableException.class, () -> narrowedServices.require(MeshEditService.class));
         assertSingleLayerProxy(narrowedServices.require(MeshMirrorControl.class));
         assertSingleLayerProxy(narrowed.cubism());
+        assertTrue(cubismNarrowerInvoked.get(), "BoundaryNarrowingPolicy.cubismFacadeNarrower must run on cubism()");
         assertEquals(0, gate.inFlight(), "All calls must balance generation gate enter/exit");
     }
 
