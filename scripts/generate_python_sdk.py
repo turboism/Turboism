@@ -5161,6 +5161,40 @@ def render_pyproject_dist(
                 ver = release["version"].strip()
                 if ver and ver not in reviewed_cubism_versions:
                     reviewed_cubism_versions.append(ver)
+    publish_contract_path = ROOT / "scripts/python_sdk_template/publish-contract.json"
+    python_contract: dict[str, Any] = {}
+    if publish_contract_path.is_file():
+        contract_doc = json.loads(publish_contract_path.read_text(encoding="utf-8"))
+        artifacts = contract_doc.get("artifacts", {})
+        if isinstance(artifacts, dict) and isinstance(artifacts.get("python"), dict):
+            python_contract = artifacts["python"]
+
+    max_manifest_bytes = int(python_contract.get("maxDescriptorBytes", 64 * 1024))
+    max_sidecar_versions = int(python_contract.get("maxCubismVersions", 100))
+    max_zip_bytes = int(python_contract.get("maxCompressedBytes", 32 * 1024 * 1024))
+    max_uncompressed_bytes = int(python_contract.get("maxUncompressedBytes", 128 * 1024 * 1024))
+    max_entries = int(python_contract.get("maxEntries", 2048))
+    max_compression_ratio = float(python_contract.get("maxCompressionRatio", 100.0))
+    cubism_sidecar_fallback_path = str(
+        python_contract.get("cubismSidecarFallbackPath", "META-INF/turboism/cubism-versions.json")
+    )
+    disallowed_archive_extensions = tuple(
+        str(ext)
+        for ext in python_contract.get(
+            "disallowedArchiveExtensions", [".pyc", ".pyo", ".whl", ".egg"]
+        )
+    )
+    native_extension_suffixes = tuple(
+        str(ext)
+        for ext in python_contract.get("nativeExtensionSuffixes", [".so", ".pyd", ".dll", ".dylib"])
+    )
+    allowed_schema_versions = tuple(
+        int(ver) for ver in python_contract.get("admittedSchemaVersions", [2, 3, 4, 5])
+    )
+    allowed_languages = tuple(
+        str(lang) for lang in python_contract.get("allowedLanguages", ["py", "python"])
+    )
+
     cli_data_lines = [
         '"""Build-time metadata for the ``turboism-plugin`` CLI."""',
         "from __future__ import annotations",
@@ -5174,6 +5208,17 @@ def render_pyproject_dist(
         "REVIEWED_CUBISM_VERSIONS: tuple[str, ...] = (",
         *[f"    {ver!r}," for ver in reviewed_cubism_versions],
         ")",
+        f"MAX_MANIFEST_BYTES: int = {max_manifest_bytes!r}",
+        f"MAX_SIDECAR_VERSIONS: int = {max_sidecar_versions!r}",
+        f"MAX_ZIP_BYTES: int = {max_zip_bytes!r}",
+        f"MAX_UNCOMPRESSED_BYTES: int = {max_uncompressed_bytes!r}",
+        f"MAX_ENTRIES: int = {max_entries!r}",
+        f"MAX_COMPRESSION_RATIO: float = {max_compression_ratio!r}",
+        f"CUBISM_SIDECAR_FALLBACK_PATH: str = {cubism_sidecar_fallback_path!r}",
+        f"DISALLOWED_ARCHIVE_EXTENSIONS: tuple[str, ...] = {disallowed_archive_extensions!r}",
+        f"NATIVE_EXTENSION_SUFFIXES: tuple[str, ...] = {native_extension_suffixes!r}",
+        f"ALLOWED_SCHEMA_VERSIONS: tuple[int, ...] = {allowed_schema_versions!r}",
+        f"ALLOWED_LANGUAGES: tuple[str, ...] = {allowed_languages!r}",
         "",
     ]
     (src_pkg / "_plugin_cli_data.py").write_text("\n".join(cli_data_lines), encoding="utf-8")
