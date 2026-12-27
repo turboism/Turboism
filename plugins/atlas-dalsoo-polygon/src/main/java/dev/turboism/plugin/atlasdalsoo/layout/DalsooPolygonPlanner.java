@@ -37,8 +37,6 @@ import java.util.function.IntConsumer;
  */
 public final class DalsooPolygonPlanner implements TextureAtlasPolygonPlanner {
 
-    /** Flattening tolerance for outline normalization, in page pixels. */
-    private static final double FLATTEN_FLATNESS = 0.5;
     /** Near-rectangle tolerance used by the AUTO backend, in page pixels. */
     private static final double NEAR_RECT_TOLERANCE = 1.5;
     /** Maximum outline vertices per quality preset (RDP target). */
