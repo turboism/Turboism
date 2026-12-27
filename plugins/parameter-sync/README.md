@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.parameter-sync
-version: 0.68.6
+version: 0.68.7
 kind: feature
 status: preview
 delivery: store-candidate
@@ -20,7 +20,7 @@ Synchronizes Cubism parameter values in real time with normalized range mapping 
 
 | Detail | Value |
 |---|---|
-| Version | `0.68.6` |
+| Version | `0.68.7` |
 | Plugin ID | `dev.turboism.plugin.parameter-sync` |
 | Category | `modeling` |
 | Tags | parameter, sync, link, workflow |
@@ -39,7 +39,7 @@ Synchronizes Cubism parameter values in real time with normalized range mapping 
 ## Requirements and compatibility
 
 - **SDK API range:** `[0.67.0,)`.
-- **Cubism:** Requires Cubism. Turboism currently admits exact reviewed Editor artifacts `5.0.00` through `5.3.04`; this plugin exposes each host-facing feature only when its declared services and capabilities are available.
+- **Cubism:** Requires Cubism. Turboism currently admits exact reviewed Editor artifacts listed in the compatibility block below; this plugin exposes each host-facing feature only when its declared services and capabilities are available.
 - **Interface mode:** `swing`.
 - **Plugin dependencies:** None declared.
 
@@ -119,6 +119,10 @@ Plugin lifecycle and failure records can appear in Turboism's session log and Cu
 | Synchronization paused | Use Toggle Parameter Sync from the context menu or check the global switch in the dialog. |
 
 ## Changelog
+
+### 0.68.7
+
+- Repair localized READMEs and align Cubism compatibility documentation with the generated compatibility matrix.
 
 ### 0.68.6
 
