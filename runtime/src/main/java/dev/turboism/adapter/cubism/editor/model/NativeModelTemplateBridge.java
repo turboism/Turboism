@@ -14,6 +14,7 @@ import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.IOException;
 import java.io.OutputStream;
+import java.io.UncheckedIOException;
 import java.lang.reflect.Field;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
@@ -81,6 +82,7 @@ public final class NativeModelTemplateBridge implements ModelTemplateService {
     private static final String OPERATION_ID = "cubism.template.apply";
     private static final String REFUSAL_LABEL = "ModelTemplate.apply";
     private static final String CREATE_REFUSAL_LABEL = "ModelTemplate.create";
+    private static final String EXPORT_REFUSAL_LABEL = "ModelTemplate.export";
     private static final String UNDO_LABEL = "Turboism Apply Template";
     private static final String TEMP_IMPORT_PREFIX = "turboism-template-import-";
     private static final int MAX_NAME_LENGTH = 120;
@@ -109,6 +111,7 @@ public final class NativeModelTemplateBridge implements ModelTemplateService {
 
     private static final String UNAVAILABLE = "Native Model Template service is unavailable";
     private static final String WRONG_THREAD = "Model Template operations require the Editor UI thread";
+    private static final String NO_ACTIVE_MODEL = "No active modeling document is available";
     private static final String BUSY = "An Editor edit already owns the Undo group";
     private static final String INVALID_NAME =
             "Template name must be nonblank and contain only safe filename characters";
@@ -203,11 +206,7 @@ public final class NativeModelTemplateBridge implements ModelTemplateService {
             }
             Files.createDirectories(templateDir);
             final Path modelFile = templateDir.resolve(safeName + CMO3_SUFFIX);
-            final Method saveModel = ctx.handles().saveModelMethod(ctx.source().getClass());
-            invoke(saveModel, ctx.source(), modelFile.toFile(), false);
-            if (!Files.isRegularFile(modelFile)) {
-                throw new IllegalStateException(HOST_FAILURE);
-            }
+            saveModelFile(ctx.handles(), ctx.source(), modelFile);
             final boolean hasThumbnail =
                     writeRenderedThumbnail(ctx.handles(), ctx.source(), templateDir.resolve(THUMBNAIL_FILE));
             writeMetadataJson(
@@ -229,6 +228,141 @@ public final class NativeModelTemplateBridge implements ModelTemplateService {
             throw new UnsupportedOperationException(UNAVAILABLE, failure);
         } catch (IOException failure) {
             throw new IllegalStateException(HOST_FAILURE, failure);
+        }
+    }
+
+    /**
+     * Target specification for synchronous, dialog-free template export via {@link #exportTemplate}.
+     *
+     * @param modelFile authorized target {@code .cmo3} file path
+     * @param bundleScoped when {@code true}, also writes companion {@code thumbnail.png} (when
+     *     rendering is available) and metadata {@code .json} into the authorized bundle directory
+     * @param templateName display name written into the bundle metadata JSON; required when {@code bundleScoped}
+     * @param thumbnailFile authorized target path for {@code thumbnail.png} when {@code bundleScoped}
+     * @param metadataFile authorized target path for {@code <name>.json} when {@code bundleScoped}
+     */
+    public record ExportTarget(
+            Path modelFile, boolean bundleScoped, String templateName, Path thumbnailFile, Path metadataFile) {
+
+        /**
+         * Validates the target paths and bundle metadata fields.
+         *
+         * @param modelFile authorized target {@code .cmo3} file path
+         * @param bundleScoped whether companion bundle files should also be written
+         * @param templateName display name written into the bundle metadata JSON
+         * @param thumbnailFile authorized target path for {@code thumbnail.png} when {@code bundleScoped}
+         * @param metadataFile authorized target path for {@code <name>.json} when {@code bundleScoped}
+         */
+        public ExportTarget {
+            Objects.requireNonNull(modelFile, "modelFile");
+            if (bundleScoped) {
+                if (templateName == null || templateName.isBlank()) {
+                    throw new IllegalArgumentException(INVALID_NAME);
+                }
+                Objects.requireNonNull(thumbnailFile, "thumbnailFile");
+                Objects.requireNonNull(metadataFile, "metadataFile");
+            }
+        }
+
+        /**
+         * Creates a single-file {@code .cmo3} export target without companion bundle artifacts.
+         *
+         * @param modelFile authorized target {@code .cmo3} file path
+         * @return single-file export target
+         */
+        public static ExportTarget singleFile(final Path modelFile) {
+            return new ExportTarget(modelFile, false, "", null, null);
+        }
+
+        /**
+         * Creates a bundle-scoped export target writing {@code .cmo3}, optional {@code thumbnail.png}, and metadata JSON.
+         *
+         * @param modelFile authorized target {@code .cmo3} file path
+         * @param templateName display name written into the bundle metadata JSON
+         * @param thumbnailFile authorized target path for {@code thumbnail.png}
+         * @param metadataFile authorized target path for {@code <name>.json}
+         * @return bundle-scoped export target
+         */
+        public static ExportTarget bundle(
+                final Path modelFile, final String templateName, final Path thumbnailFile, final Path metadataFile) {
+            return new ExportTarget(modelFile, true, templateName, thumbnailFile, metadataFile);
+        }
+    }
+
+    /**
+     * Synchronously exports the active modeling document to an externally authorized {@code .cmo3}
+     * file (single-file mode) or template bundle directory (bundle mode) without opening modal
+     * dialogs, creating unauthorized parent directories, or spawning polling threads.
+     *
+     * @param target authorized export destination
+     * @throws UnsupportedOperationException when the native template export service is unavailable
+     * @throws IllegalStateException when off-EDT, no modeling document is active, or an Undo edit is active
+     * @throws UncheckedIOException when {@code CModelSource.saveModel} returns {@code false},
+     *     throws, or fails to produce non-empty output artifacts
+     */
+    public void exportTemplate(final ExportTarget target) {
+        requireUi();
+        Objects.requireNonNull(target, "target");
+        authoringCoordinator.requireNoAmbientTransaction(EXPORT_REFUSAL_LABEL);
+        final ExportHostContext ctx;
+        try {
+            ctx = exportHostContext();
+        } catch (ReflectiveOperationException | LinkageError failure) {
+            throw new UnsupportedOperationException(UNAVAILABLE, failure);
+        }
+        try {
+            final boolean editing;
+            try {
+                editing = Boolean.TRUE.equals(call(ctx.mode(), IS_EDITING));
+            } catch (ReflectiveOperationException | LinkageError failure) {
+                throw new UnsupportedOperationException(UNAVAILABLE, failure);
+            }
+            if (editing) {
+                throw new IllegalStateException(BUSY);
+            }
+            saveModelFile(ctx.handles(), ctx.source(), target.modelFile());
+            if (target.bundleScoped()) {
+                final boolean hasThumbnail =
+                        writeRenderedThumbnail(ctx.handles(), ctx.source(), target.thumbnailFile());
+                final Path fileName = target.modelFile().getFileName();
+                final String baseModelFileName =
+                        fileName == null ? target.templateName() + CMO3_SUFFIX : fileName.toString();
+                writeMetadataJson(
+                        target.metadataFile(),
+                        target.templateName(),
+                        baseModelFileName,
+                        hasThumbnail ? THUMBNAIL_FILE : "",
+                        "",
+                        "");
+                if (!Files.isRegularFile(target.metadataFile()) || Files.size(target.metadataFile()) <= 0L) {
+                    throw new IOException("Model template metadata JSON was not written");
+                }
+            }
+        } catch (ReflectiveOperationException | LinkageError failure) {
+            throw new UnsupportedOperationException(UNAVAILABLE, failure);
+        } catch (IOException failure) {
+            throw new UncheckedIOException(HOST_FAILURE, failure);
+        }
+    }
+
+    private static void saveModelFile(final LoaderHandles handles, final Object source, final Path modelFile)
+            throws ReflectiveOperationException, IOException {
+        final Method saveModel = handles.saveModelMethod(source.getClass());
+        final Object saved;
+        try {
+            saved = invoke(saveModel, source, modelFile.toFile(), false);
+        } catch (RuntimeException failure) {
+            throw new IOException(HOST_FAILURE, failure);
+        }
+        if (Boolean.FALSE.equals(saved)) {
+            throw new IOException("CModelSource.saveModel returned false");
+        }
+        if ((saveModel.getReturnType() == boolean.class || saveModel.getReturnType() == Boolean.class)
+                && !Boolean.TRUE.equals(saved)) {
+            throw new IOException("CModelSource.saveModel did not return true");
+        }
+        if (!Files.isRegularFile(modelFile) || Files.size(modelFile) <= 0L) {
+            throw new IOException("Model template save did not produce a non-empty .cmo3 file");
         }
     }
 
@@ -865,6 +999,40 @@ public final class NativeModelTemplateBridge implements ModelTemplateService {
         return map;
     }
 
+    private ExportHostContext exportHostContext() throws ReflectiveOperationException {
+        final ClassLoader loader = this.hostLoader;
+        final LoaderHandles handles = handles();
+        // Verify the host provides Cubism's 5.1.00+ template subsystem via JSON-backed symbol table.
+        NativeModelTemplateResolver.resolveDirectories(loader, this.cubismVersion);
+        final HostTypes hostTypes = handles.hostTypes();
+        final Object companion = hostTypes.companionField().get(null);
+        final Object app = call(companion, INSTANCE_GETTER);
+        if (app == null) {
+            throw new UnsupportedOperationException(UNAVAILABLE);
+        }
+        final Object view = call(app, CURRENT_VIEW);
+        if (view == null || !hostTypes.modelViewType().isInstance(view)) {
+            throw new IllegalStateException(NO_ACTIVE_MODEL);
+        }
+        final Object mode = call(app, CURRENT_MODE);
+        if (mode == null || !hostTypes.mainModeType().isInstance(mode)) {
+            throw new IllegalStateException(NO_ACTIVE_MODEL);
+        }
+        final Object document = call(view, GET_DOC);
+        if (document == null) {
+            throw new IllegalStateException(NO_ACTIVE_MODEL);
+        }
+        final Object model = call(view, GET_MODEL);
+        if (model == null) {
+            throw new IllegalStateException(NO_ACTIVE_MODEL);
+        }
+        final Object source = call(model, GET_SOURCE);
+        if (source == null) {
+            throw new IllegalStateException(NO_ACTIVE_MODEL);
+        }
+        return new ExportHostContext(handles, mode, source);
+    }
+
     private HostContext hostContext() throws ReflectiveOperationException {
         final ClassLoader loader = this.hostLoader;
         final LoaderHandles handles = handles();
@@ -1087,6 +1255,8 @@ public final class NativeModelTemplateBridge implements ModelTemplateService {
             return created;
         }
     }
+
+    private record ExportHostContext(LoaderHandles handles, Object mode, Object source) {}
 
     private record HostContext(
             ClassLoader loader,

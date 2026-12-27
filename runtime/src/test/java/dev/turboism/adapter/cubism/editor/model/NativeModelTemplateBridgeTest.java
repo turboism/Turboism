@@ -1,5 +1,7 @@
 package dev.turboism.adapter.cubism.editor.model;
 
+import static dev.turboism.mapping.verification.ReviewedResourceTable.hostSymbol;
+import static dev.turboism.mapping.verification.ReviewedResourceTable.optionalHostSymbol;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
@@ -14,15 +16,19 @@ import dev.turboism.sdk.cubism.transaction.AuthoringTransactionOptions;
 import dev.turboism.sdk.ui.appearance.NativeLabelColor;
 import dev.turboism.sdk.ui.appearance.PresetColor;
 import dev.turboism.sdk.ui.appearance.UiColor;
+import java.io.UncheckedIOException;
 import java.lang.reflect.Field;
 import java.net.URL;
 import java.net.URLClassLoader;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicReference;
 import javax.swing.SwingUtilities;
+import javax.tools.JavaCompiler;
+import javax.tools.ToolProvider;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -133,6 +139,248 @@ class NativeModelTemplateBridgeTest {
                 assertNotNull(values.get(6), version);
             }
         }
+    }
+
+    @Test
+    void exportTemplateSingleFileBundleFailuresAndStateChecks(@TempDir final Path tempDir) throws Exception {
+        final Path outDir = Files.createDirectories(tempDir.resolve("exports"));
+        final Path bundleDir = Files.createDirectories(tempDir.resolve("bundle"));
+        try (URLClassLoader loader = compileFakeExportHost(tempDir.resolve("fake-host"))) {
+            final EditorAuthoringTransactionCoordinator coordinator =
+                    new EditorAuthoringTransactionCoordinator(new AvailableStubHost());
+            final EditorAuthoringWriter writer = write -> {
+                throw new AssertionError("exportTemplate must not invoke authoringWriter");
+            };
+            final NativeModelTemplateBridge bridge =
+                    new NativeModelTemplateBridge(loader, "5.3.05", writer, coordinator);
+
+            // Off-EDT call is rejected
+            assertThrows(
+                    IllegalStateException.class,
+                    () -> bridge.exportTemplate(
+                            NativeModelTemplateBridge.ExportTarget.singleFile(outDir.resolve("off-edt.cmo3"))));
+
+            final Class<?> appClass = Class.forName("com.live2d.cubism.CEAppCtrl", true, loader);
+            final Field modeField = appClass.getField("SAVE_MODE");
+            final Field editingField = appClass.getField("IS_EDITING");
+            final Field hasViewField = appClass.getField("HAS_VIEW");
+
+            SwingUtilities.invokeAndWait(() -> {
+                try {
+                    // 1. Single-file export writes non-empty .cmo3 and no companion files
+                    modeField.set(null, "SUCCESS");
+                    editingField.setBoolean(null, false);
+                    hasViewField.setBoolean(null, true);
+                    final Path singleFile = outDir.resolve("solo.cmo3");
+                    bridge.exportTemplate(NativeModelTemplateBridge.ExportTarget.singleFile(singleFile));
+                    assertTrue(Files.isRegularFile(singleFile));
+                    assertTrue(Files.size(singleFile) > 0L);
+                    assertFalse(Files.exists(outDir.resolve("thumbnail.png")));
+                    assertFalse(Files.exists(outDir.resolve("solo.json")));
+
+                    // 2. Bundle export writes .cmo3, thumbnail.png, and <name>.json
+                    final Path bundleModel = bundleDir.resolve("hero.cmo3");
+                    final Path bundleThumb = bundleDir.resolve("thumbnail.png");
+                    final Path bundleMeta = bundleDir.resolve("hero.json");
+                    bridge.exportTemplate(NativeModelTemplateBridge.ExportTarget.bundle(
+                            bundleModel, "hero", bundleThumb, bundleMeta));
+                    assertTrue(Files.isRegularFile(bundleModel));
+                    assertTrue(Files.size(bundleModel) > 0L);
+                    assertTrue(Files.isRegularFile(bundleThumb));
+                    assertTrue(Files.size(bundleThumb) > 0L);
+                    assertTrue(Files.isRegularFile(bundleMeta));
+                    final String metaJson = Files.readString(bundleMeta, StandardCharsets.UTF_8);
+                    assertTrue(metaJson.contains("\"Name\":\"hero\""));
+                    assertTrue(metaJson.contains("\"BaseModel\":\"hero.cmo3\""));
+                    assertTrue(metaJson.contains("\"Thumbnail\":\"thumbnail.png\""));
+
+                    // 3. saveModel returning false throws UncheckedIOException
+                    modeField.set(null, "RETURN_FALSE");
+                    assertThrows(
+                            UncheckedIOException.class,
+                            () -> bridge.exportTemplate(
+                                    NativeModelTemplateBridge.ExportTarget.singleFile(outDir.resolve("false.cmo3"))));
+
+                    // 4. saveModel writing 0 bytes throws UncheckedIOException
+                    modeField.set(null, "EMPTY_FILE");
+                    assertThrows(
+                            UncheckedIOException.class,
+                            () -> bridge.exportTemplate(
+                                    NativeModelTemplateBridge.ExportTarget.singleFile(outDir.resolve("empty.cmo3"))));
+
+                    // 5. saveModel throwing RuntimeException throws UncheckedIOException
+                    modeField.set(null, "THROW");
+                    assertThrows(
+                            UncheckedIOException.class,
+                            () -> bridge.exportTemplate(
+                                    NativeModelTemplateBridge.ExportTarget.singleFile(outDir.resolve("throw.cmo3"))));
+
+                    // 6. Active Undo/edit mode throws IllegalStateException
+                    modeField.set(null, "SUCCESS");
+                    editingField.setBoolean(null, true);
+                    assertThrows(
+                            IllegalStateException.class,
+                            () -> bridge.exportTemplate(
+                                    NativeModelTemplateBridge.ExportTarget.singleFile(outDir.resolve("busy.cmo3"))));
+                    editingField.setBoolean(null, false);
+
+                    // 7. Missing active modeling view throws IllegalStateException
+                    hasViewField.setBoolean(null, false);
+                    assertThrows(
+                            IllegalStateException.class,
+                            () -> bridge.exportTemplate(
+                                    NativeModelTemplateBridge.ExportTarget.singleFile(outDir.resolve("no-view.cmo3"))));
+                    hasViewField.setBoolean(null, true);
+
+                    // 8. Active ambient authoring transaction throws EditorAmbientTransactionRejection
+                    final EditorAuthoringTransactionCoordinator.Binding binding =
+                            new EditorAuthoringTransactionCoordinator.Binding(
+                                    "test-plugin", "doc-1", 1L, "model-1", 1L, Thread.currentThread());
+                    coordinator.execute(binding, new AuthoringTransactionOptions("outer"), () -> {
+                        assertThrows(
+                                EditorAmbientTransactionRejection.class,
+                                () -> bridge.exportTemplate(NativeModelTemplateBridge.ExportTarget.singleFile(
+                                        outDir.resolve("ambient.cmo3"))));
+                        return "done";
+                    });
+
+                    // 9. Cubism 5.0.06 (unsupported) and unavailable host throw UnsupportedOperationException
+                    final NativeModelTemplateBridge v50Bridge =
+                            new NativeModelTemplateBridge(loader, "5.0.06", writer, coordinator);
+                    assertThrows(
+                            UnsupportedOperationException.class,
+                            () -> v50Bridge.exportTemplate(
+                                    NativeModelTemplateBridge.ExportTarget.singleFile(outDir.resolve("v50.cmo3"))));
+                    assertThrows(
+                            UnsupportedOperationException.class,
+                            () -> unavailableBridge()
+                                    .exportTemplate(NativeModelTemplateBridge.ExportTarget.singleFile(
+                                            outDir.resolve("unavail.cmo3"))));
+                } catch (Exception ex) {
+                    throw new RuntimeException(ex);
+                }
+            });
+        }
+    }
+
+    private static URLClassLoader compileFakeExportHost(final Path workDir) throws Exception {
+        final Path srcDir = Files.createDirectories(workDir.resolve("src"));
+        final Path classesDir = Files.createDirectories(workDir.resolve("classes"));
+        final String instanceGetter = hostSymbol("instanceGetter");
+        final String instanceField = hostSymbol("instanceField");
+        final String localDirMethod = hostSymbol("localDirectoryMethod");
+        final String chooserViewName =
+                optionalHostSymbol("5.3.05", "chooserView").orElseThrow();
+        final int lastDot = chooserViewName.lastIndexOf('.');
+        final String chooserPkg = chooserViewName.substring(0, lastDot);
+        final String chooserSimple = chooserViewName.substring(lastDot + 1);
+
+        final List<Path> sources = List.of(
+                writeSource(
+                        srcDir,
+                        "com.live2d.cubism.CEAppCtrl",
+                        "package com.live2d.cubism;\n"
+                                + "import com.live2d.cubism.doc.modeling.CModelingEditMode_Main;\n"
+                                + "import com.live2d.cubism.view.context.CEViewContext_ModelingView;\n"
+                                + "public final class CEAppCtrl {\n"
+                                + "    public static String SAVE_MODE = \"SUCCESS\";\n"
+                                + "    public static boolean IS_EDITING = false;\n"
+                                + "    public static boolean HAS_VIEW = true;\n"
+                                + "    public static final Companion Companion = new Companion();\n"
+                                + "    private static final CEAppCtrl INSTANCE = new CEAppCtrl();\n"
+                                + "    private final CEViewContext_ModelingView view = new CEViewContext_ModelingView();\n"
+                                + "    private final CModelingEditMode_Main mode = new CModelingEditMode_Main();\n"
+                                + "    public static final class Companion {\n"
+                                + "        public CEAppCtrl " + instanceGetter + "() { return INSTANCE; }\n"
+                                + "    }\n"
+                                + "    public Object getCurrentViewContext() { return HAS_VIEW ? view : null; }\n"
+                                + "    public Object getCurrentEditMode() { return mode; }\n"
+                                + "}\n"),
+                writeSource(
+                        srcDir,
+                        "com.live2d.cubism.doc.modeling.CModelingEditMode_Main",
+                        "package com.live2d.cubism.doc.modeling;\n"
+                                + "import com.live2d.cubism.CEAppCtrl;\n"
+                                + "public final class CModelingEditMode_Main {\n"
+                                + "    public boolean isEditing() { return CEAppCtrl.IS_EDITING; }\n"
+                                + "}\n"),
+                writeSource(
+                        srcDir,
+                        "com.live2d.cubism.view.context.CEViewContext_ModelingView",
+                        "package com.live2d.cubism.view.context;\n"
+                                + "import com.live2d.cubism.CEAppCtrl;\n"
+                                + "import com.live2d.cubism.doc.modeling.CModelingEditMode_Main;\n"
+                                + "import java.io.File;\n"
+                                + "import java.io.IOException;\n"
+                                + "import java.io.OutputStream;\n"
+                                + "import java.nio.charset.StandardCharsets;\n"
+                                + "import java.nio.file.Files;\n"
+                                + "public final class CEViewContext_ModelingView {\n"
+                                + "    private final CModelingEditMode_Main mode = new CModelingEditMode_Main();\n"
+                                + "    private final Doc doc = new Doc();\n"
+                                + "    private final Model model = new Model();\n"
+                                + "    public Object getCurrentEditMode() { return mode; }\n"
+                                + "    public Object getDoc() { return doc; }\n"
+                                + "    public Object getModel() { return model; }\n"
+                                + "    public static final class Doc {\n"
+                                + "        private final Model model = new Model();\n"
+                                + "        public Object getModel() { return model; }\n"
+                                + "    }\n"
+                                + "    public static final class Model {\n"
+                                + "        private final Source source = new Source();\n"
+                                + "        public Object getSource() { return source; }\n"
+                                + "    }\n"
+                                + "    public static final class WritableImage {\n"
+                                + "        public void writeImageAsPng(OutputStream out) throws IOException {\n"
+                                + "            out.write(\"PNG-STUB\".getBytes(StandardCharsets.UTF_8));\n"
+                                + "        }\n"
+                                + "    }\n"
+                                + "    public static final class Source {\n"
+                                + "        public boolean saveModel(File target, boolean backup) throws IOException {\n"
+                                + "            if (\"RETURN_FALSE\".equals(CEAppCtrl.SAVE_MODE)) { return false; }\n"
+                                + "            if (\"THROW\".equals(CEAppCtrl.SAVE_MODE)) { throw new IllegalArgumentException(\"boom\"); }\n"
+                                + "            if (\"EMPTY_FILE\".equals(CEAppCtrl.SAVE_MODE)) {\n"
+                                + "                Files.write(target.toPath(), new byte[0]);\n"
+                                + "                return true;\n"
+                                + "            }\n"
+                                + "            Files.writeString(target.toPath(), \"CMO3-STUB\", StandardCharsets.UTF_8);\n"
+                                + "            return true;\n"
+                                + "        }\n"
+                                + "        public static WritableImage getRenderedImage$default(\n"
+                                + "                Source s, int w, int h, Object a, Object b, Object c, int mask, Object d) {\n"
+                                + "            return new WritableImage();\n"
+                                + "        }\n"
+                                + "    }\n"
+                                + "}\n"),
+                writeSource(
+                        srcDir,
+                        chooserViewName,
+                        "package " + chooserPkg + ";\n"
+                                + "import java.io.File;\n"
+                                + "public final class " + chooserSimple + " {\n"
+                                + "    public static final Companion " + instanceField + " = new Companion();\n"
+                                + "    public static final class Companion {\n"
+                                + "        public File " + localDirMethod + "() { return new File(\".\"); }\n"
+                                + "    }\n"
+                                + "}\n"));
+
+        final JavaCompiler compiler = ToolProvider.getSystemJavaCompiler();
+        assertNotNull(compiler, "JDK compiler must be available for fake host compilation");
+        final List<String> args = new java.util.ArrayList<>();
+        args.add("-d");
+        args.add(classesDir.toString());
+        for (Path src : sources) {
+            args.add(src.toString());
+        }
+        assertEquals(0, compiler.run(null, null, null, args.toArray(String[]::new)));
+        return new URLClassLoader(new URL[] {classesDir.toUri().toURL()}, null);
+    }
+
+    private static Path writeSource(final Path srcRoot, final String fqcn, final String content) throws Exception {
+        final Path file = srcRoot.resolve(fqcn.replace('.', '/') + ".java");
+        Files.createDirectories(file.getParent());
+        Files.writeString(file, content, StandardCharsets.UTF_8);
+        return file;
     }
 
     private static List<Object> instanceFieldValues(final Object target) throws ReflectiveOperationException {

@@ -134,24 +134,6 @@
         "template": 1
       }
     ],
-    "cubism.editor-command.file.export-template.execute": [
-      {
-        "versions": "5.1.00-5.3.05",
-        "template": 1
-      }
-    ],
-    "cubism.editor-command.file.export-template.instance": [
-      {
-        "versions": "5.1.00-5.3.05",
-        "template": 1
-      }
-    ],
-    "cubism.editor-command.file.export-template.meta-create": [
-      {
-        "versions": "5.1.00-5.3.05",
-        "template": 1
-      }
-    ],
     "cubism.editor-command.file.import-scene.execute": [
       {
         "versions": "5.0.03-5.3.05",
