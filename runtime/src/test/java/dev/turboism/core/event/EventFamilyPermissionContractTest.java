@@ -343,7 +343,6 @@ class EventFamilyPermissionContractTest {
     }
 
     @Test
-    @SuppressWarnings("unchecked")
     void everyRuntimeOwnedFamilyAndNestedEventHasExplicitRequiredPermissions() {
         final List<Class<? extends dev.turboism.sdk.event.EventBus.TurboismEvent>> families =
                 RuntimeEventContractCatalog.runtimeOwnedFamilies();
@@ -355,6 +354,7 @@ class EventFamilyPermissionContractTest {
                     "Runtime-owned event family has no required permission binding: " + family.getName());
             for (final Class<?> nested : family.getDeclaredClasses()) {
                 if (dev.turboism.sdk.event.EventBus.TurboismEvent.class.isAssignableFrom(nested)) {
+                    @SuppressWarnings("unchecked")
                     final Class<? extends dev.turboism.sdk.event.EventBus.TurboismEvent> nestedEvent =
                             (Class<? extends dev.turboism.sdk.event.EventBus.TurboismEvent>) nested;
                     assertFalse(
