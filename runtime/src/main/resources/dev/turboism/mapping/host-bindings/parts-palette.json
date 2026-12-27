@@ -1,0 +1,164 @@
+{
+  "format": "turboism.host-bindings/v1",
+  "schemaVersion": 1,
+  "supportedSince": "5.0.00",
+  "classes": {
+    "partsPanel": {
+      "default": "com/live2d/cubism/view/palette/parts/b"
+    },
+    "completePack": {
+      "default": "com/live2d/cubism/pack/CECompletePack"
+    },
+    "modelingDoc": {
+      "default": "com/live2d/cubism/doc/modeling/CModelingDocument"
+    },
+    "model": {
+      "default": "com/live2d/cubism/doc/model/CModel"
+    },
+    "modelSource": {
+      "default": "com/live2d/cubism/doc/model/CModelSource"
+    },
+    "viewContext": {
+      "default": "com/live2d/cubism/view/context/CEViewContext"
+    },
+    "textField": {
+      "default": "com/live2d/ui/control/CTextField"
+    },
+    "twoStateBtn": {
+      "default": "com/live2d/ui/control/CTwoStateIconButton"
+    },
+    "checkBox": {
+      "default": "com/live2d/ui/control/CCheckBox"
+    },
+    "updateManager": {
+      "default": "com/live2d/cubism/CEUpdateManager"
+    },
+    "repaintType": {
+      "default": "com/live2d/cubism/CEUpdateManager$b"
+    },
+    "controllableSource": {
+      "default": "com/live2d/cubism/doc/model/ACParameterControllableSource"
+    },
+    "partSource": {
+      "default": "com/live2d/cubism/doc/model/parts/CPartSource"
+    },
+    "artMeshSource": {
+      "default": "com/live2d/cubism/doc/model/drawable/artMesh/CArtMeshSource"
+    },
+    "aliasSource": {
+      "default": "com/live2d/cubism/doc/model/alias/CAliasSource",
+      "optional": true,
+      "supportedSince": "5.3.00"
+    },
+    "drawable": {
+      "default": "com/live2d/cubism/doc/model/drawable/ACDrawable"
+    },
+    "id": {
+      "default": "com/live2d/cubism/doc/model/id/CParameterControllableId"
+    }
+  },
+  "bindings": {
+    "partsTreeTable": {
+      "owner": "@class:partsPanel",
+      "kind": "field",
+      "member": "b",
+      "descriptor": "Lcom/live2d/ui/treeTable/CTreeTable;"
+    },
+    "packGetUpdateManager": {
+      "owner": "@class:completePack",
+      "kind": "virtual",
+      "member": "getUpdateManager",
+      "descriptor": "()Lcom/live2d/cubism/CEUpdateManager;"
+    },
+    "packRepaintCanvas": {
+      "owner": "@class:completePack",
+      "kind": "virtual",
+      "member": "repaintCanvas",
+      "descriptor": "(Lcom/live2d/cubism/CEUpdateManager$b;)V"
+    },
+    "repaintCanvasPartsFlag": {
+      "owner": "@class:repaintType",
+      "kind": "field",
+      "member": "b",
+      "descriptor": "Lcom/live2d/cubism/CEUpdateManager$b;"
+    },
+    "updateMgrSelectionGuids": {
+      "owner": "@class:updateManager",
+      "kind": "virtual",
+      "member": "getSelectionGuidList",
+      "descriptor": "()Ljava/util/List;"
+    },
+    "updateMgrExpandParts": {
+      "owner": "@class:updateManager",
+      "kind": "virtual",
+      "member": "expandByObjectGuidPartsPalette",
+      "descriptor": "(Ljava/util/List;)V"
+    },
+    "idGetString": {
+      "owner": "@class:id",
+      "kind": "virtual",
+      "member": "getIdString",
+      "descriptor": "()Ljava/lang/String;"
+    },
+    "controllableGetName": {
+      "owner": "@class:controllableSource",
+      "kind": "virtual",
+      "member": "getLocalName",
+      "descriptor": "()Ljava/lang/String;"
+    },
+    "controllableIsVisible": {
+      "owner": "@class:controllableSource",
+      "kind": "virtual",
+      "member": "isVisible",
+      "descriptor": "()Z"
+    },
+    "controllableIsLocked": {
+      "owner": "@class:controllableSource",
+      "kind": "virtual",
+      "member": "isLocked",
+      "descriptor": "()Z"
+    },
+    "controllableIsLockedInHierarchy": {
+      "owner": "@class:controllableSource",
+      "kind": "virtual",
+      "member": "isLockedInHierarchy",
+      "descriptor": "()Z"
+    },
+    "partGetChildren": {
+      "owner": "@class:partSource",
+      "kind": "virtual",
+      "member": "getChildren",
+      "descriptor": "()Ljava/util/List;"
+    },
+    "artMeshGetInvertMask": {
+      "owner": "@class:artMeshSource",
+      "kind": "virtual",
+      "member": "getInvertClippingMask",
+      "descriptor": "()Z"
+    },
+    "modelGetDrawable": {
+      "owner": "@class:model",
+      "kind": "virtual",
+      "member": "getDrawable",
+      "descriptor": "(Lcom/live2d/type/CDrawableGuid;)Lcom/live2d/cubism/doc/model/drawable/ACDrawable;"
+    },
+    "drawableIsClipper": {
+      "owner": "@class:drawable",
+      "kind": "virtual",
+      "member": "isClipper",
+      "descriptor": "()Z"
+    },
+    "textFieldGetText": {
+      "owner": "@class:textField",
+      "kind": "virtual",
+      "member": "getText",
+      "descriptor": "()Ljava/lang/String;"
+    },
+    "checkBoxIsSelected": {
+      "owner": "@class:checkBox",
+      "kind": "virtual",
+      "member": "isSelected",
+      "descriptor": "()Z"
+    }
+  }
+}

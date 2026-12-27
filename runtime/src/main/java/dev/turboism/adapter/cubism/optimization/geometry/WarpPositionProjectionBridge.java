@@ -1,9 +1,8 @@
 package dev.turboism.adapter.cubism.optimization.geometry;
 
-import dev.turboism.core.reflect.HostHandles;
 import dev.turboism.core.reflect.HostSlotRegistry;
-import dev.turboism.core.reflect.ReflectAccess;
 import dev.turboism.core.runtime.work.FatalErrors;
+import dev.turboism.mapping.verification.HostHandleBinder;
 import java.lang.invoke.MethodHandle;
 import java.lang.invoke.MethodType;
 import java.util.ArrayList;
@@ -36,6 +35,7 @@ public final class WarpPositionProjectionBridge implements AutoCloseable {
         return value == null ? configuredDefault : Boolean.parseBoolean(value);
     }
 
+    private static final String BINDING_TABLE = "warp-position-projection";
     private static final int MAX_POINTS = 131_072;
     private final Class<?> formType;
     private final MethodHandle positions, source, vector;
@@ -49,14 +49,11 @@ public final class WarpPositionProjectionBridge implements AutoCloseable {
     /** Uses only reviewed pure accessors and the native fresh vector constructor. */
     public WarpPositionProjectionBridge(Class<?> formType, Class<?> vectorType) throws ReflectiveOperationException {
         this.formType = formType;
-        positions = HostHandles.virtual(
-                formType, "getPositions", "()[F", MethodType.methodType(float[].class, Object.class));
-        // The declared source type is whatever that form exposes, so the member is discovered by name
-        // and opened on its discovered descriptor.
-        source = HostHandles.virtual(
-                ReflectAccess.publicMethod(formType, "getSource"), MethodType.methodType(Object.class, Object.class));
-        vector = HostHandles.construct(
-                vectorType, "(FF)V", MethodType.methodType(Object.class, float.class, float.class));
+        final HostHandleBinder binder = HostHandleBinder.forLoader(BINDING_TABLE, formType.getClassLoader());
+        positions = binder.virtual(formType, "getPositions", MethodType.methodType(float[].class, Object.class));
+        source = binder.virtual(formType, "getSource", MethodType.methodType(Object.class, Object.class));
+        vector = binder.construct(
+                vectorType, "vectorCtor", MethodType.methodType(Object.class, float.class, float.class));
     }
 
     /** Rejects occupied slots rather than replacing another installation. */

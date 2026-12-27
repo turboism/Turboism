@@ -1,0 +1,27 @@
+{
+  "format": "turboism.host-bindings/v1",
+  "schemaVersion": 1,
+  "supportedSince": "5.0.00",
+  "classes": {
+    "widget": {
+      "default": "com/live2d/ui/CWidget"
+    },
+    "cursor": {
+      "default": "com/live2d/type/CCursor"
+    }
+  },
+  "bindings": {
+    "getJComponent": {
+      "owner": "@class:widget",
+      "kind": "virtual",
+      "member": "getJComponent",
+      "descriptor": "()Ljavax/swing/JComponent;"
+    },
+    "getJCursor": {
+      "owner": "@class:cursor",
+      "kind": "virtual",
+      "member": "getJCursor",
+      "descriptor": "()Ljava/awt/Cursor;"
+    }
+  }
+}

@@ -1,0 +1,217 @@
+{
+  "format": "turboism.host-bindings/v1",
+  "schemaVersion": 1,
+  "supportedSince": "5.0.00",
+  "classes": {
+    "renderSystem": {
+      "default": "com/live2d/graphics3d/rendering/e",
+      "overrides": {
+        "5.0.00..5.2.03": {
+          "default": "com/live2d/graphics3d/rendering/d"
+        }
+      }
+    },
+    "lease": {
+      "default": "com/live2d/graphics3d/rendering/a",
+      "overrides": {
+        "5.0.00..5.2.03": {
+          "default": "com/live2d/graphics3d/rendering/a$b"
+        }
+      }
+    },
+    "context": {
+      "default": "com/live2d/graphics3d/a"
+    },
+    "renderer": {
+      "default": "com/live2d/graphics3d/component/AGRenderer"
+    },
+    "entity": {
+      "default": "com/live2d/graphics3d/entity/GEntity"
+    },
+    "clipping": {
+      "default": "com/live2d/graphics3d/component/GClipping"
+    },
+    "transform": {
+      "default": "com/live2d/graphics3d/component/GTransform"
+    },
+    "meshRenderer": {
+      "default": "com/live2d/graphics3d/component/GMeshRenderer"
+    },
+    "meshContainer": {
+      "default": "com/live2d/graphics3d/component/GMeshContainer"
+    },
+    "mesh": {
+      "default": "com/live2d/graphics3d/mesh/a"
+    },
+    "camera": {
+      "default": "com/live2d/graphics3d/GCamera"
+    },
+    "matrix": {
+      "default": "com/live2d/graphics3d/type/GMatrix44"
+    },
+    "renderTexture": {
+      "default": "com/live2d/graphics3d/texture/GRenderTexture"
+    },
+    "gl": {
+      "default": "com/jogamp/opengl/GL",
+      "external": true
+    }
+  },
+  "bindings": {
+    "renderSystemLease": {
+      "owner": "@class:renderSystem",
+      "kind": "field",
+      "member": "f",
+      "descriptor": "Lcom/live2d/graphics3d/rendering/a;",
+      "overrides": {
+        "5.0.00..5.2.03": {
+          "descriptor": "Lcom/live2d/graphics3d/rendering/a$b;"
+        }
+      }
+    },
+    "contextCamera": {
+      "owner": "@class:context",
+      "kind": "virtual",
+      "member": "b",
+      "descriptor": "()Lcom/live2d/graphics3d/GCamera;"
+    },
+    "rendererEntity": {
+      "owner": "@class:renderer",
+      "kind": "virtual",
+      "member": "getEntity",
+      "descriptor": "()Lcom/live2d/graphics3d/entity/GEntity;"
+    },
+    "entityComponents": {
+      "owner": "@class:entity",
+      "kind": "virtual",
+      "member": "getComponents",
+      "descriptor": "()Lcom/live2d/graphics3d/entity/Components;"
+    },
+    "entityRenderer": {
+      "owner": "@class:entity",
+      "kind": "virtual",
+      "member": "getRenderer",
+      "descriptor": "()Lcom/live2d/graphics3d/component/AGRenderer;"
+    },
+    "entityTransform": {
+      "owner": "@class:entity",
+      "kind": "virtual",
+      "member": "getTransform",
+      "descriptor": "()Lcom/live2d/graphics3d/component/GTransform;"
+    },
+    "clippingValidMasks": {
+      "owner": "@class:clipping",
+      "kind": "virtual",
+      "member": "getClippingVaildMasks",
+      "descriptor": "()Ljava/util/List;"
+    },
+    "transformLocalToWorld": {
+      "owner": "@class:transform",
+      "kind": "virtual",
+      "member": "getLocalToWorldMatrix",
+      "descriptor": "()Lcom/live2d/graphics3d/type/GMatrix44;"
+    },
+    "meshContainer": {
+      "owner": "@class:meshRenderer",
+      "kind": "virtual",
+      "member": "getMeshContainer",
+      "descriptor": "()Lcom/live2d/graphics3d/component/GMeshContainer;"
+    },
+    "mesh": {
+      "owner": "@class:meshContainer",
+      "kind": "virtual",
+      "member": "getMesh",
+      "descriptor": "()Lcom/live2d/graphics3d/mesh/a;"
+    },
+    "meshPositions": {
+      "owner": "@class:mesh",
+      "kind": "virtual",
+      "member": "getPositions",
+      "descriptor": "()[F"
+    },
+    "meshStep": {
+      "owner": "@class:mesh",
+      "kind": "virtual",
+      "member": "getStep",
+      "descriptor": "()I"
+    },
+    "cameraProjection": {
+      "owner": "@class:camera",
+      "kind": "virtual",
+      "member": "getProjectionMatrix",
+      "descriptor": "()Lcom/live2d/graphics3d/type/GMatrix44;"
+    },
+    "cameraWorldToCamera": {
+      "owner": "@class:camera",
+      "kind": "virtual",
+      "member": "getWorldToCameraMatrix",
+      "descriptor": "()Lcom/live2d/graphics3d/type/GMatrix44;"
+    },
+    "matrixValues": {
+      "owner": "@class:matrix",
+      "kind": "virtual",
+      "member": "a",
+      "descriptor": "()[F"
+    },
+    "leaseGl": {
+      "owner": "@class:lease",
+      "kind": "virtual",
+      "member": "a",
+      "descriptor": "()Lcom/jogamp/opengl/GL;"
+    },
+    "leaseTexture": {
+      "owner": "@class:lease",
+      "kind": "virtual",
+      "member": "b",
+      "descriptor": "()Lcom/live2d/graphics3d/texture/GRenderTexture;"
+    },
+    "textureWidth": {
+      "owner": "@class:renderTexture",
+      "kind": "virtual",
+      "member": "getWidth",
+      "descriptor": "()I"
+    },
+    "textureHeight": {
+      "owner": "@class:renderTexture",
+      "kind": "virtual",
+      "member": "getHeight",
+      "descriptor": "()I"
+    },
+    "textureGlName": {
+      "owner": "@class:renderTexture",
+      "kind": "virtual",
+      "member": "getGlTextureName",
+      "descriptor": "()I"
+    },
+    "glGetIntegerv": {
+      "owner": "@class:gl",
+      "kind": "virtual",
+      "member": "glGetIntegerv",
+      "descriptor": "(I[II)V"
+    },
+    "glIsEnabled": {
+      "owner": "@class:gl",
+      "kind": "virtual",
+      "member": "glIsEnabled",
+      "descriptor": "(I)Z"
+    },
+    "glEnable": {
+      "owner": "@class:gl",
+      "kind": "virtual",
+      "member": "glEnable",
+      "descriptor": "(I)V"
+    },
+    "glDisable": {
+      "owner": "@class:gl",
+      "kind": "virtual",
+      "member": "glDisable",
+      "descriptor": "(I)V"
+    },
+    "glScissor": {
+      "owner": "@class:gl",
+      "kind": "virtual",
+      "member": "glScissor",
+      "descriptor": "(IIII)V"
+    }
+  }
+}

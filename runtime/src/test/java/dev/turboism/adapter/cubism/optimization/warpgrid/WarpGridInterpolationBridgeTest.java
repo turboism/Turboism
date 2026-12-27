@@ -265,7 +265,7 @@ class WarpGridInterpolationBridgeTest {
                 cw.visitField(
                                 Opcodes.ACC_PUBLIC | Opcodes.ACC_STATIC,
                                 WarpGridInterpolationTarget.SINGLETON_FIELD,
-                                "Ljava/lang/Object;",
+                                "L" + WarpGridInterpolationTarget.OWNER + ";",
                                 null,
                                 null)
                         .visitEnd();

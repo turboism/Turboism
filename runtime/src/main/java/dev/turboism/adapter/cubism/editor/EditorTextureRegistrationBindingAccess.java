@@ -173,16 +173,27 @@ final class EditorTextureRegistrationBindingAccess {
     private final EditorModelGuard modelGuard;
     private final EditorAuthoringTransactionCoordinator authoringCoordinator;
     private final Supplier<EditorAuthoringTransactionCoordinator.Binding> bindingSupplier;
+    private final java.util.function.Function<VerifiedMemberResolver, EditorImageLayers> imageLayersBinder;
 
     EditorTextureRegistrationBindingAccess(
             final VerifiedMemberResolver resolver,
             final EditorModelGuard modelGuard,
             final EditorAuthoringTransactionCoordinator authoringCoordinator,
             final Supplier<EditorAuthoringTransactionCoordinator.Binding> bindingSupplier) {
+        this(resolver, modelGuard, authoringCoordinator, bindingSupplier, EditorImageLayers::bind);
+    }
+
+    EditorTextureRegistrationBindingAccess(
+            final VerifiedMemberResolver resolver,
+            final EditorModelGuard modelGuard,
+            final EditorAuthoringTransactionCoordinator authoringCoordinator,
+            final Supplier<EditorAuthoringTransactionCoordinator.Binding> bindingSupplier,
+            final java.util.function.Function<VerifiedMemberResolver, EditorImageLayers> imageLayersBinder) {
         this.resolver = Objects.requireNonNull(resolver, "resolver");
         this.modelGuard = Objects.requireNonNull(modelGuard, "modelGuard");
         this.authoringCoordinator = authoringCoordinator;
         this.bindingSupplier = bindingSupplier;
+        this.imageLayersBinder = Objects.requireNonNull(imageLayersBinder, "imageLayersBinder");
     }
 
     private void requireRegisterBindAuthorization() {
@@ -711,7 +722,7 @@ final class EditorTextureRegistrationBindingAccess {
     }
 
     private final class PredecodeQueue implements AutoCloseable {
-        private final EditorImageLayers layers = EditorImageLayers.bind(resolver);
+        private final EditorImageLayers layers = imageLayersBinder.apply(resolver);
         private final String groupName;
         private final Object model;
         private RegistrationMembers first;

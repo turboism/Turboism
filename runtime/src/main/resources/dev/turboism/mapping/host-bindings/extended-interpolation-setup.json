@@ -1,0 +1,169 @@
+{
+  "format": "turboism.host-bindings/v1",
+  "schemaVersion": 1,
+  "classes": {
+    "extension": "com/live2d/cubism/doc/model/interpolator/extendedInterpolation/CExtendedInterpolationExtension",
+    "controllableSource": "com/live2d/cubism/doc/model/ACParameterControllableSource",
+    "modelSource": "com/live2d/cubism/doc/model/CModelSource",
+    "guid": "com/live2d/type/Guid",
+    "deformerGuid": "com/live2d/type/CDeformerGuid",
+    "deformerGuidCompanion": "com/live2d/type/CDeformerGuid$a",
+    "form": "com/live2d/cubism/doc/model/ACForm",
+    "keyformGrid": "com/live2d/cubism/doc/model/interpolator/KeyformGridSource",
+    "keyformBinding": "com/live2d/cubism/doc/model/interpolator/KeyformBindingSource",
+    "extInterpType": "com/live2d/cubism/doc/model/interpolator/extendedInterpolation/ExtendedInterpolationType",
+    "morphTargetSet": "com/live2d/cubism/doc/model/morphTarget/extendedInterpolation/ExtendedKeyFormMorphTargetSet"
+  },
+  "bindings": {
+    "linearTypeField": {
+      "owner": "@class:extInterpType",
+      "member": "LINEAR",
+      "kind": "field",
+      "descriptor": "Lcom/live2d/cubism/doc/model/interpolator/extendedInterpolation/ExtendedInterpolationType;"
+    },
+    "deformerGuidCompanionGetter": {
+      "owner": "@class:deformerGuid",
+      "member": "Companion",
+      "descriptor": "Lcom/live2d/type/CDeformerGuid$a;",
+      "kind": "getter"
+    },
+    "deformerGuidRootAccessor": {
+      "owner": "@class:deformerGuidCompanion",
+      "member": "a",
+      "descriptor": "()Lcom/live2d/type/CDeformerGuid;",
+      "kind": "virtual"
+    },
+    "updateInterpolatedForms": {
+      "owner": "@class:extension",
+      "member": "updateInterpolatedForms",
+      "descriptor": "(Z)Z",
+      "kind": "virtual"
+    },
+    "isExtendedInterpolationEnabled": {
+      "owner": "@class:extension",
+      "member": "isExtendedInterpolationEnabled",
+      "descriptor": "()Z",
+      "kind": "virtual"
+    },
+    "getOwner": {
+      "owner": "@class:extension",
+      "member": "getOwner",
+      "descriptor": "()Lcom/live2d/cubism/doc/model/ACParameterControllableSource;",
+      "kind": "virtual"
+    },
+    "getExtendedKeyformGridSource": {
+      "owner": "@class:extension",
+      "member": "getExtendedKeyformGridSource",
+      "descriptor": "()Lcom/live2d/cubism/doc/model/interpolator/KeyformGridSource;",
+      "kind": "virtual"
+    },
+    "getNormalExtendedKeyforms": {
+      "owner": "@class:extension",
+      "member": "getNormalExtendedKeyforms",
+      "descriptor": "()Lcom/live2d/type/CArrayList;",
+      "kind": "virtual"
+    },
+    "getMorphTargetExtendedKeyforms": {
+      "owner": "@class:extension",
+      "member": "getMorphTargetExtendedKeyforms",
+      "descriptor": "()Lcom/live2d/type/CArrayList;",
+      "kind": "virtual"
+    },
+    "getExtendedKeyformMorphTargetSet": {
+      "owner": "@class:extension",
+      "member": "getExtendedKeyformMorphTargetSet",
+      "descriptor": "()Lcom/live2d/cubism/doc/model/morphTarget/extendedInterpolation/ExtendedKeyFormMorphTargetSet;",
+      "kind": "virtual"
+    },
+    "getOwnerKeyformGridSource": {
+      "owner": "@class:controllableSource",
+      "member": "getKeyformGridSource",
+      "descriptor": "()Lcom/live2d/cubism/doc/model/interpolator/KeyformGridSource;",
+      "kind": "virtual"
+    },
+    "getOwnerParentGuid": {
+      "owner": "@class:controllableSource",
+      "member": "getParentGuid",
+      "descriptor": "()Lcom/live2d/type/CPartGuid;",
+      "kind": "virtual"
+    },
+    "getTargetDeformerGuid": {
+      "owner": "@class:controllableSource",
+      "member": "getTargetDeformerGuid",
+      "descriptor": "()Lcom/live2d/type/CDeformerGuid;",
+      "kind": "virtual"
+    },
+    "getModelSource": {
+      "owner": "@class:controllableSource",
+      "member": "getModelSource",
+      "descriptor": "()Lcom/live2d/cubism/doc/model/CModelSource;",
+      "kind": "virtual"
+    },
+    "getKeyforms": {
+      "owner": "@class:controllableSource",
+      "member": "getKeyforms",
+      "descriptor": "()Lcom/live2d/type/CArrayList;",
+      "kind": "virtual"
+    },
+    "getModelObject": {
+      "owner": "@class:modelSource",
+      "member": "getObject",
+      "descriptor": "(Lcom/live2d/type/Guid;Z)Lcom/live2d/cubism/doc/model/ACParameterControllableSource;",
+      "kind": "virtual"
+    },
+    "getFormEditVersion": {
+      "owner": "@class:form",
+      "member": "getEditVersion",
+      "descriptor": "()I",
+      "kind": "virtual"
+    },
+    "getKeyformBindings": {
+      "owner": "@class:keyformGrid",
+      "member": "getKeyformBindings",
+      "descriptor": "()Ljava/util/List;",
+      "kind": "virtual"
+    },
+    "getParameterGuid": {
+      "owner": "@class:keyformBinding",
+      "member": "getParameterGuid",
+      "descriptor": "()Lcom/live2d/type/CParameterGuid;",
+      "kind": "virtual"
+    },
+    "getExtendedInterpolationType": {
+      "owner": "@class:keyformBinding",
+      "member": "getExtendedInterpolationType",
+      "descriptor": "()Lcom/live2d/cubism/doc/model/interpolator/extendedInterpolation/ExtendedInterpolationType;",
+      "kind": "virtual"
+    },
+    "getExtendedInterpolationScale": {
+      "owner": "@class:keyformBinding",
+      "member": "getExtendedInterpolationScale",
+      "descriptor": "()F",
+      "kind": "virtual"
+    },
+    "getInsertPointCount": {
+      "owner": "@class:keyformBinding",
+      "member": "getInsertPointCount",
+      "descriptor": "()I",
+      "kind": "virtual"
+    },
+    "getBindingKeys": {
+      "owner": "@class:keyformBinding",
+      "member": "getKeys",
+      "descriptor": "()Ljava/util/List;",
+      "kind": "virtual"
+    },
+    "morphIsEnabled": {
+      "owner": "@class:morphTargetSet",
+      "member": "isExtendedInterpolationEnabled",
+      "descriptor": "()Z",
+      "kind": "virtual"
+    },
+    "morphNeedsSetup": {
+      "owner": "@class:morphTargetSet",
+      "member": "isNeedSetupFormStructure",
+      "descriptor": "()Z",
+      "kind": "virtual"
+    }
+  }
+}

@@ -1142,24 +1142,24 @@
     },
     "atlas-tile-bbox.json": {
       "edgeFillMember": {
-        "owner": "@value:rasterOwner",
+        "owner": "@value:edgeOwner",
         "memberKind": "method",
         "descriptor": "(Ljava/awt/image/BufferedImage;I)V"
       },
       "hintsMaskMember": {
-        "owner": "@value:rasterOwner",
+        "owner": "@value:hintsOwner",
         "memberKind": "method",
-        "descriptor": "(Ljava/awt/image/BufferedImage;)[I"
+        "descriptor": "(Ljava/awt/Graphics;)V"
       },
       "hintsQualityMember": {
-        "owner": "@value:rasterOwner",
+        "owner": "@value:hintsOwner",
         "memberKind": "method",
-        "descriptor": "(Ljava/awt/image/BufferedImage;I)V"
+        "descriptor": "(Ljava/awt/Graphics;)V"
       },
       "hintsSpeedMember": {
-        "owner": "@value:rasterOwner",
+        "owner": "@value:hintsOwner",
         "memberKind": "method",
-        "descriptor": "(Ljava/awt/image/BufferedImage;I)V"
+        "descriptor": "(Ljava/awt/Graphics;)V"
       },
       "poolGetMember": {
         "owner": "@value:poolOwner",
@@ -1179,7 +1179,7 @@
       "rasterCopyMember": {
         "owner": "@value:rasterOwner",
         "memberKind": "method",
-        "descriptor": "(Ljava/awt/image/BufferedImage;I)V"
+        "descriptor": "(Ljava/awt/image/BufferedImage;Ljava/awt/image/BufferedImage;I)V"
       },
       "rasterFillMember": {
         "owner": "@value:rasterOwner",
@@ -9521,71 +9521,49 @@
         "descriptor": "@value:inspectorSetSelectionDesc"
       },
       "nodeGetChildrenMethod": {
-        "owner": "@value:partsPanelOwner",
+        "owner": "@value:treeNodeBaseClass",
         "memberKind": "method",
-        "descriptor": "()Z",
-        "overrides": {
-          "5.0.00..5.0.06": {
-            "descriptor": "()Lcom/live2d/ui/treeTable/CTreeTable;"
-          },
-          "5.1.02..5.1.03": {
-            "descriptor": "()Lcom/live2d/cubism/view/palette/parts/Q;"
-          },
-          "5.2.00..5.2.03": {
-            "descriptor": "()Lcom/live2d/ui/treeTable/CTreeTable;"
-          }
-        }
+        "descriptor": "()Ljava/util/List;"
       },
       "nodeGetUserObjectMethod": {
-        "owner": "@value:partsPanelOwner",
+        "owner": "@value:treeNodeBaseClass",
         "memberKind": "method",
-        "descriptor": "()Lcom/live2d/ui/control/CTextField;",
-        "overrides": {
-          "5.0.00..5.0.06": {
-            "descriptor": "()Z"
-          },
-          "5.1.02..5.1.03": {
-            "descriptor": "()Lcom/live2d/ui/CWidget;"
-          },
-          "5.2.00..5.2.03": {
-            "descriptor": "()Z"
-          }
-        }
+        "descriptor": "()Ljava/lang/Object;"
       },
       "nodeSetChildrenMethod": {
-        "owner": "@value:partsPanelOwner",
+        "owner": "@value:treeNodeBaseClass",
         "memberKind": "method",
-        "descriptor": "(Lcom/live2d/cubism/view/palette/parts/b;Ljava/util/HashSet;Ljava/util/List;Z)Ljava/util/ArrayList;"
+        "descriptor": "(Ljava/util/List;)V"
       },
       "nodeSetGuidMethod": {
-        "owner": "@value:partsPanelOwner",
+        "owner": "@value:treeNodeBaseClass",
         "memberKind": "method",
-        "descriptor": "(Z)V"
+        "descriptor": "(Ljava/lang/Object;)V"
       },
       "nodeSetIdMethod": {
-        "owner": "@value:partsPanelOwner",
+        "owner": "@value:treeNodeBaseClass",
         "memberKind": "method",
-        "descriptor": "()Z"
+        "descriptor": "(Ljava/lang/Object;)V"
       },
       "nodeSetLockedMethod": {
-        "owner": "@value:partsPanelOwner",
+        "owner": "@value:treeNodeBaseClass",
         "memberKind": "method",
-        "descriptor": "(Z)V"
+        "descriptor": "(Ljava/lang/Boolean;)V"
       },
       "nodeSetNameMethod": {
-        "owner": "@value:partsPanelOwner",
+        "owner": "@value:treeNodeBaseClass",
         "memberKind": "method",
         "descriptor": "(Ljava/lang/String;)V"
       },
       "nodeSetUserObjectMethod": {
-        "owner": "@value:partsPanelOwner",
+        "owner": "@value:treeNodeBaseClass",
         "memberKind": "method",
-        "descriptor": "(Z)V"
+        "descriptor": "(Ljava/lang/Object;)V"
       },
       "nodeSetVisibleMethod": {
-        "owner": "@value:partsPanelOwner",
+        "owner": "@value:treeNodeBaseClass",
         "memberKind": "method",
-        "descriptor": "(Z)V"
+        "descriptor": "(Ljava/lang/Boolean;)V"
       },
       "partsTableModelOwner": {
         "kind": "class",

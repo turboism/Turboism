@@ -1,10 +1,9 @@
 package dev.turboism.adapter.cubism.optimization.memory;
 
-import dev.turboism.adapter.cubism.optimization.OptimizationPersistenceHostNames;
 import dev.turboism.core.reflect.HostHandles;
-import dev.turboism.core.reflect.ReflectAccess;
 import dev.turboism.core.reflect.ReflectCaches;
 import dev.turboism.core.runtime.work.FatalErrors;
+import dev.turboism.mapping.verification.HostHandleBinder;
 import java.awt.Component;
 import java.awt.Toolkit;
 import java.awt.event.AWTEventListener;
@@ -13,7 +12,6 @@ import java.awt.event.HierarchyListener;
 import java.lang.invoke.MethodHandle;
 import java.lang.invoke.MethodType;
 import java.lang.ref.WeakReference;
-import java.lang.reflect.Field;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Iterator;
@@ -30,14 +28,12 @@ import javax.swing.JComponent;
  */
 final class LifecycleCleanupHelper {
 
-    private static final String INSPECTOR_INTERFACE = "com/live2d/inspector/ICInspector";
-    private static final String EDIT_MODE_INTERFACE = "com/live2d/doc/IEditMode";
-    private static final String AC_EDIT_MODE_CLASS = "com/live2d/cubism/doc/ACEditMode";
-    private static final String UNDOABLE_CLASS = "com/live2d/undo/ACUndoable";
+    private static final String HOST_BINDINGS = "lifecycle-cleanup";
     private static final String RENAMING_LISTENER_CLIENT_KEY = "turboism.memoryLeak.renameHierarchyGuard";
     // Matches CUndoManager.DEFAULT_UNDO_LIMIT when an editor mode passes an unbounded limit (e.g. MeshEditor -1).
     private static final int DEFAULT_UNDO_LIMIT_FALLBACK = 100;
 
+    private final HostHandleBinder binder;
     private final Listener statsListener;
 
     // CUndoManager handles
@@ -86,8 +82,7 @@ final class LifecycleCleanupHelper {
         void onRenameListenerCleaned();
     }
 
-    private record StaticHolderRef(
-            MemoryLeakMitigationTarget.StaticHolderSpec spec, Class<?> expectedType, HostHandles.HostField field) {}
+    private record StaticHolderRef(boolean sceneSource, HostHandles.HostField field) {}
 
     LifecycleCleanupHelper(
             final ClassLoader loader, final MemoryLeakMitigationTarget target, final Listener statsListener)
@@ -95,89 +90,63 @@ final class LifecycleCleanupHelper {
         Objects.requireNonNull(loader, "loader");
         Objects.requireNonNull(target, "target");
         this.statsListener = Objects.requireNonNull(statsListener, "statsListener");
+        this.binder = HostHandleBinder.forVersion(HOST_BINDINGS, target.version(), loader);
 
-        final Class<?> undoMgrClass = HostHandles.load(loader, MemoryLeakMitigationTarget.UNDO_MANAGER_OWNER);
-        final Class<?> undoableClass = HostHandles.load(loader, UNDOABLE_CLASS);
-        undoListField = HostHandles.field(undoMgrClass, "_undoList");
-        undoPosField = HostHandles.field(undoMgrClass, "currentPos");
-        undoLimitField = HostHandles.field(undoMgrClass, "limit");
-        undoableDie = HostHandles.virtual(undoableClass, "die", "()V", MethodType.methodType(void.class, Object.class));
-        undoClear = HostHandles.virtual(undoMgrClass, "clear", "()V", MethodType.methodType(void.class, Object.class));
+        undoListField = binder.field("undoList");
+        undoPosField = binder.field("undoPos");
+        undoLimitField = binder.field("undoLimit");
+        undoableDie = binder.virtual("undoableDie", MethodType.methodType(void.class, Object.class));
+        undoClear = binder.virtual("undoClear", MethodType.methodType(void.class, Object.class));
 
-        final Class<?> modelDocClass = HostHandles.load(loader, MemoryLeakMitigationTarget.MODELING_DOC_OWNER);
-        final Class<?> modelSourceClass = HostHandles.load(loader, MemoryLeakMitigationTarget.MODEL_SOURCE_OWNER);
-        final Class<?> acEditModeClass = HostHandles.load(loader, AC_EDIT_MODE_CLASS);
-        modelDocGetModes = HostHandles.virtual(
-                modelDocClass,
-                "getAllEditModes",
-                "()Ljava/util/List;",
-                MethodType.methodType(List.class, Object.class));
-        modelDocGetSource = HostHandles.virtual(
-                modelDocClass,
-                "getModelSource",
-                "()L" + MemoryLeakMitigationTarget.MODEL_SOURCE_OWNER + ";",
-                MethodType.methodType(Object.class, Object.class));
-        editModeGetUndoManager = HostHandles.virtual(
-                acEditModeClass,
-                "getUndoManager",
-                "()L" + MemoryLeakMitigationTarget.UNDO_MANAGER_OWNER + ";",
-                MethodType.methodType(Object.class, Object.class));
+        final Class<?> modelSourceClass = binder.loadClass("modelSource");
+        modelDocGetModes = binder.virtual("modelDocGetModes", MethodType.methodType(List.class, Object.class));
+        modelDocGetSource = binder.virtual("modelDocGetSource", MethodType.methodType(Object.class, Object.class));
+        editModeGetUndoManager =
+                binder.virtual("editModeGetUndoManager", MethodType.methodType(Object.class, Object.class));
 
-        final Class<?> sceneDocClass = HostHandles.load(loader, MemoryLeakMitigationTarget.SCENE_DOC_OWNER);
-        final Class<?> sceneSourceClass = HostHandles.load(loader, MemoryLeakMitigationTarget.SCENE_SOURCE_OWNER);
-        sceneDocGetUndoManager = HostHandles.virtual(
-                sceneDocClass,
-                "getUndoManager",
-                "()L" + MemoryLeakMitigationTarget.UNDO_MANAGER_OWNER + ";",
-                MethodType.methodType(Object.class, Object.class));
-        sceneDocGetSource = HostHandles.virtual(
-                sceneDocClass,
-                "getSceneSource",
-                "()L" + MemoryLeakMitigationTarget.SCENE_SOURCE_OWNER + ";",
-                MethodType.methodType(Object.class, Object.class));
+        final Class<?> sceneSourceClass = binder.loadClass("sceneSource");
+        sceneDocGetUndoManager =
+                binder.virtual("sceneDocGetUndoManager", MethodType.methodType(Object.class, Object.class));
+        sceneDocGetSource = binder.virtual("sceneDocGetSource", MethodType.methodType(Object.class, Object.class));
 
         final List<StaticHolderRef> resolvedHolders = new ArrayList<>();
-        for (final MemoryLeakMitigationTarget.StaticHolderSpec spec : target.staticHolders()) {
-            try {
-                final Class<?> holderCls = HostHandles.load(loader, spec.owner());
-                final Field f = ReflectAccess.declaredField(holderCls, spec.field());
-                final Class<?> expectedType = spec.sceneSource() ? sceneSourceClass : modelSourceClass;
-                if (expectedType.isAssignableFrom(f.getType())) {
-                    resolvedHolders.add(
-                            new StaticHolderRef(spec, expectedType, HostHandles.field(holderCls, spec.field())));
-                }
-            } catch (final ReflectiveOperationException ignored) {
-                // Optional holder absent or different obfuscated type on this release.
-            }
-        }
+        addOptionalStaticHolder(resolvedHolders, "staticHolderPartsDialogField", modelSourceClass, false);
+        addOptionalStaticHolder(resolvedHolders, "staticHolderAppUiField", modelSourceClass, false);
+        addOptionalStaticHolder(resolvedHolders, "staticHolderParameterDialogField", modelSourceClass, false);
+        addOptionalStaticHolder(resolvedHolders, "staticHolderParameterDialogAfField", modelSourceClass, false);
+        addOptionalStaticHolder(resolvedHolders, "staticHolderSceneUiField", sceneSourceClass, true);
+        addOptionalStaticHolder(resolvedHolders, "staticHolderTimelineUtilField", sceneSourceClass, true);
         staticHolders = List.copyOf(resolvedHolders);
 
-        final Class<?> inspectorCtrlClass = HostHandles.load(loader, MemoryLeakMitigationTarget.INSPECTOR_CTRL_OWNER);
-        inspectorClassField =
-                HostHandles.field(inspectorCtrlClass, OptimizationPersistenceHostNames.INSPECTOR_CLASS_FIELD);
-        inspectorListField =
-                HostHandles.field(inspectorCtrlClass, OptimizationPersistenceHostNames.INSPECTOR_LIST_FIELD);
-        inspectorMapField = HostHandles.field(inspectorCtrlClass, OptimizationPersistenceHostNames.INSPECTOR_MAP_FIELD);
-        final Class<?> icInspectorClass = HostHandles.load(loader, INSPECTOR_INTERFACE);
-        inspectorSetValues = HostHandles.virtual(
-                icInspectorClass,
-                "setValueList",
-                OptimizationPersistenceHostNames.INSPECTOR_SET_VALUES,
+        inspectorClassField = binder.field("inspectorClassField");
+        inspectorListField = binder.field("inspectorListField");
+        inspectorMapField = binder.field("inspectorMapField");
+        inspectorSetValues = binder.virtual(
+                "inspectorSetValues",
                 MethodType.methodType(
                         void.class, Object.class, List.class, Object.class, boolean.class, boolean.class));
-        editModeInterface = HostHandles.load(loader, EDIT_MODE_INTERFACE);
+        editModeInterface = binder.loadClass("editMode");
 
-        final Class<?> rowWidgetClass =
-                HostHandles.load(loader, MemoryLeakMitigationTarget.PARAM_GROUP_ROW_WIDGET_OWNER);
-        rowWidgetMainWidgetField = HostHandles.field(rowWidgetClass, "mainWidget");
-        rowWidgetListenerField = HostHandles.field(rowWidgetClass, "textFieldListener");
-        rowWidgetRenameFlagField = HostHandles.field(rowWidgetClass, "rename");
-        final Class<?> cWidgetClass = HostHandles.load(loader, MemoryLeakMitigationTarget.C_WIDGET_OWNER);
-        widgetGetJComponent = HostHandles.virtual(
-                cWidgetClass,
-                "getJComponent",
-                "()Ljavax/swing/JComponent;",
-                MethodType.methodType(JComponent.class, Object.class));
+        rowWidgetMainWidgetField = binder.field("rowWidgetMainWidget");
+        rowWidgetListenerField = binder.field("rowWidgetListener");
+        rowWidgetRenameFlagField = binder.field("rowWidgetRenameFlag");
+        widgetGetJComponent =
+                binder.virtual("widgetGetJComponent", MethodType.methodType(JComponent.class, Object.class));
+    }
+
+    private void addOptionalStaticHolder(
+            final List<StaticHolderRef> resolvedHolders,
+            final String bindingId,
+            final Class<?> expectedType,
+            final boolean sceneSource) {
+        try {
+            final HostHandles.HostField field = binder.optionalField(bindingId);
+            if (field != null && expectedType.isAssignableFrom(field.type())) {
+                resolvedHolders.add(new StaticHolderRef(sceneSource, field));
+            }
+        } catch (final ReflectiveOperationException ignored) {
+            // Optional holder absent or different obfuscated type on this release.
+        }
     }
 
     /** Enforces {@code CUndoManager.limit} (falling back to 100 when unbounded) by calling {@code die()} and evicting oldest entries. */
@@ -352,7 +321,7 @@ final class LifecycleCleanupHelper {
 
     private void clearMatchingStaticHolders(final Object closingSource, final boolean sceneSource) throws Throwable {
         for (final StaticHolderRef ref : staticHolders) {
-            if (ref.spec().sceneSource() != sceneSource) {
+            if (ref.sceneSource() != sceneSource) {
                 continue;
             }
             final Object held = ref.field().get(null);
@@ -381,11 +350,8 @@ final class LifecycleCleanupHelper {
 
     private Optional<MethodHandle> resolveSetEditMode(final Class<?> type) {
         try {
-            return Optional.of(HostHandles.virtual(
-                    type,
-                    "setEditMode",
-                    "(L" + EDIT_MODE_INTERFACE + ";)V",
-                    MethodType.methodType(void.class, Object.class, Object.class)));
+            return Optional.ofNullable(binder.optionalVirtual(
+                    type, "inspectorSetEditMode", MethodType.methodType(void.class, Object.class, Object.class)));
         } catch (final ReflectiveOperationException ignored) {
             return Optional.empty();
         }

@@ -5,9 +5,9 @@ import dev.turboism.adapter.cubism.optimization.OptimizationMeshHostNames;
 import dev.turboism.adapter.cubism.optimization.OptimizationProperties;
 import dev.turboism.adapter.cubism.optimization.OptimizationRuntimeSignals;
 import dev.turboism.core.reflect.HostAccessorFactory;
-import dev.turboism.core.reflect.HostHandles;
 import dev.turboism.core.reflect.ReflectAccess;
 import dev.turboism.core.runtime.work.FatalErrors;
+import dev.turboism.mapping.verification.HostHandleBinder;
 import java.lang.invoke.MethodHandle;
 import java.lang.invoke.MethodHandles;
 import java.lang.invoke.MethodType;
@@ -69,6 +69,7 @@ public final class MatrixScratchBridge implements AutoCloseable {
     private static final String STAT_FAILURES = "failures";
     private static final String STAT_SORT_SCOPE_HITS = "sortScopeHits";
     private static final String STAT_SORT_SCOPE_FALLBACKS = "sortScopeFallbacks";
+    private static final String BINDING_TABLE = "matrix-scratch";
     private static final int INITIAL_SORT_SCOPE_CAPACITY = 4;
     private static final int MAX_SORT_SCOPE_DEPTH = 64;
 
@@ -276,43 +277,30 @@ public final class MatrixScratchBridge implements AutoCloseable {
     public MatrixScratchBridge(final ClassLoader loader, final AtomicBoolean admission)
             throws ReflectiveOperationException {
         this.admission = Objects.requireNonNull(admission, "admission");
-        transformType = HostHandles.load(loader, MatrixScratchTransformer.OWNER);
-        final Class<?> entityType = HostHandles.load(loader, ENTITY_OWNER);
-        final Class<?> vectorType = HostHandles.load(loader, VECTOR3_OWNER);
-        final Class<?> matrixType = HostHandles.load(loader, MatrixScratchTransformer.MATRIX);
+        final HostHandleBinder binder = HostHandleBinder.forLoader(BINDING_TABLE, loader);
+        transformType = binder.loadClass("transform");
+        final Class<?> entityType = binder.loadClass("entity");
+        final Class<?> matrixType = binder.loadClass("matrix");
 
         final MethodType objectUnary = MethodType.methodType(Object.class, Object.class);
         final MethodType floatUnary = MethodType.methodType(float.class, Object.class);
 
-        final MethodHandle getEntityHandle =
-                HostHandles.virtual(transformType, GET_ENTITY_METHOD, GET_ENTITY_DESCRIPTOR, objectUnary);
-        final MethodHandle getParentEntityHandle =
-                HostHandles.virtual(entityType, GET_PARENT_METHOD, GET_PARENT_DESCRIPTOR, objectUnary);
-        final MethodHandle getTransformHandle =
-                HostHandles.virtual(entityType, GET_TRANSFORM_METHOD, GET_TRANSFORM_DESCRIPTOR, objectUnary);
-        final MethodHandle getPositionHandle =
-                HostHandles.virtual(transformType, GET_POSITION_METHOD, VECTOR3_DESCRIPTOR, objectUnary);
-        final MethodHandle getEulerAnglesHandle =
-                HostHandles.virtual(transformType, GET_EULER_METHOD, VECTOR3_DESCRIPTOR, objectUnary);
-        final MethodHandle getScaleHandle =
-                HostHandles.virtual(transformType, GET_SCALE_METHOD, VECTOR3_DESCRIPTOR, objectUnary);
-        final MethodHandle vectorXHandle =
-                HostHandles.virtual(vectorType, VECTOR_X_METHOD, FLOAT_GETTER_DESCRIPTOR, floatUnary);
-        final MethodHandle vectorYHandle =
-                HostHandles.virtual(vectorType, VECTOR_Y_METHOD, FLOAT_GETTER_DESCRIPTOR, floatUnary);
-        final MethodHandle vectorZHandle =
-                HostHandles.virtual(vectorType, VECTOR_Z_METHOD, FLOAT_GETTER_DESCRIPTOR, floatUnary);
+        final MethodHandle getEntityHandle = binder.virtual("transformGetEntity", objectUnary);
+        final MethodHandle getParentEntityHandle = binder.virtual("entityGetParent", objectUnary);
+        final MethodHandle getTransformHandle = binder.virtual("entityGetTransform", objectUnary);
+        final MethodHandle getPositionHandle = binder.virtual("transformGetPosition", objectUnary);
+        final MethodHandle getEulerAnglesHandle = binder.virtual("transformGetEulerAngles", objectUnary);
+        final MethodHandle getScaleHandle = binder.virtual("transformGetScale", objectUnary);
+        final MethodHandle vectorXHandle = binder.virtual("vectorGetX", floatUnary);
+        final MethodHandle vectorYHandle = binder.virtual("vectorGetY", floatUnary);
+        final MethodHandle vectorZHandle = binder.virtual("vectorGetZ", floatUnary);
         final MethodHandle matrixConstructorHandle =
-                HostHandles.construct(matrixType, MATRIX_CONSTRUCTOR_DESCRIPTOR, MethodType.methodType(Object.class));
-        final MethodHandle matrixDataHandle = HostHandles.virtual(
-                matrixType,
-                MATRIX_DATA_METHOD,
-                MATRIX_DATA_DESCRIPTOR,
-                MethodType.methodType(float[].class, Object.class));
-        final MethodHandle staticMatrixHandle =
-                HostHandles.getter(transformType, STATIC_MATRIX_FIELD, STATIC_MATRIX_DESCRIPTOR, objectUnary);
+                binder.construct("matrixCtor", MethodType.methodType(Object.class));
+        final MethodHandle matrixDataHandle =
+                binder.virtual("matrixGetData", MethodType.methodType(float[].class, Object.class));
+        final MethodHandle staticMatrixHandle = binder.getter("transformStaticMatrixGetter", objectUnary);
         this.renderAccessors =
-                resolveRenderAccessors(loader, entityType, transformType, matrixType, getTransformHandle);
+                resolveRenderAccessors(loader, binder, entityType, transformType, matrixType, getTransformHandle);
 
         final Object compiled = compileHostAccessor(loader, transformType);
         if (compiled != null) {
@@ -824,6 +812,7 @@ public final class MatrixScratchBridge implements AutoCloseable {
 
     private static RenderAccessors resolveRenderAccessors(
             final ClassLoader loader,
+            final HostHandleBinder binder,
             final Class<?> entityType,
             final Class<?> transformType,
             final Class<?> matrixType,
@@ -865,16 +854,15 @@ public final class MatrixScratchBridge implements AutoCloseable {
             final MethodType objectBinary = MethodType.methodType(Object.class, Object.class, Object.class);
 
             final FallbackRenderAccessors fallback = new FallbackRenderAccessors(
-                    HostHandles.virtual(
-                            meshRendererType, GET_MESH_CONTAINER_METHOD, GET_MESH_CONTAINER_DESCRIPTOR, objectUnary),
-                    HostHandles.virtual(containerType, GET_MESH_METHOD, GET_MESH_DESCRIPTOR, objectUnary),
-                    HostHandles.virtual(meshType, GET_POSITIONS_METHOD, FLOAT_ARRAY_GETTER_DESCRIPTOR, floatArrayUnary),
-                    HostHandles.virtual(meshType, GET_STEP_METHOD, INT_GETTER_DESCRIPTOR, intUnary),
-                    HostHandles.virtual(meshRendererType, GET_ENTITY_METHOD, GET_ENTITY_DESCRIPTOR, objectUnary),
+                    binder.virtual("meshRendererGetContainer", objectUnary),
+                    binder.virtual("containerGetMesh", objectUnary),
+                    binder.virtual("meshGetPositions", floatArrayUnary),
+                    binder.virtual("meshGetStep", intUnary),
+                    binder.virtual("meshRendererGetEntity", objectUnary),
                     entityGetTransform,
-                    HostHandles.virtual(cameraType, GET_TRANSFORM_METHOD, GET_TRANSFORM_DESCRIPTOR, objectUnary),
-                    HostHandles.virtual(matrixType, MATRIX_DATA_METHOD, MATRIX_DATA_DESCRIPTOR, floatArrayUnary),
-                    HostHandles.virtual(matrixType, MATRIX_INVERT_METHOD, MATRIX_INVERT_DESCRIPTOR, objectBinary));
+                    binder.virtual("cameraGetTransform", objectUnary),
+                    binder.virtual("matrixGetData", floatArrayUnary),
+                    binder.virtual("matrixInvert", objectBinary));
             return new RenderAccessors(
                     meshRendererType, cameraType, false, fallback, fallback, fallback::applyCameraOrInvert);
         } catch (final ReflectiveOperationException optionalMissing) {

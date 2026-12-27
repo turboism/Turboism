@@ -1,0 +1,64 @@
+{
+  "format": "turboism.host-bindings/v1",
+  "schemaVersion": 1,
+  "supportedSince": "5.0.00",
+  "classes": {
+    "keyRegistry": {
+      "default": "com/live2d/util/f/n",
+      "overrides": {
+        "5.0.00..5.0.02": {
+          "default": "com/live2d/util/d/m"
+        },
+        "5.0.03..5.2.03": {
+          "default": "com/live2d/util/e/m"
+        }
+      }
+    },
+    "treeTable": {
+      "default": "com/live2d/ui/treeTable/CTreeTable"
+    },
+    "widget": {
+      "default": "com/live2d/ui/CWidget"
+    },
+    "uiEventHandler": {
+      "default": "com/live2d/ui/m"
+    }
+  },
+  "bindings": {
+    "keyRegistryMap": {
+      "owner": "@class:keyRegistry",
+      "kind": "field",
+      "member": "e",
+      "descriptor": "Ljava/util/HashMap;"
+    },
+    "treeTableJTree": {
+      "owner": "@class:treeTable",
+      "kind": "field",
+      "member": "jTree",
+      "descriptor": "Lcom/live2d/ui/treeTable/g;"
+    },
+    "treeTableGetJTable": {
+      "owner": "@class:treeTable",
+      "kind": "virtual",
+      "member": "getJTable",
+      "descriptor": "()Lcom/live2d/ui/treeTable/m;",
+      "overrides": {
+        "5.0.00..5.3.02": {
+          "descriptor": "()Lcom/live2d/ui/treeTable/l;"
+        }
+      }
+    },
+    "widgetEventImpl": {
+      "owner": "@class:widget",
+      "kind": "field",
+      "member": "eventImpl",
+      "descriptor": "Lcom/live2d/ui/m;"
+    },
+    "widgetGetJComponent": {
+      "owner": "@class:widget",
+      "kind": "virtual",
+      "member": "getJComponent",
+      "descriptor": "()Ljavax/swing/JComponent;"
+    }
+  }
+}
