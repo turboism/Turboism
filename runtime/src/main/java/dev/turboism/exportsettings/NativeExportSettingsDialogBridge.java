@@ -1,6 +1,7 @@
 package dev.turboism.exportsettings;
 
 import dev.turboism.adapter.cubism.profile.CubismExportHostProfile;
+import dev.turboism.core.reflect.HostSlotRegistry;
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.sdk.plugin.Registration;
 import java.util.Objects;
@@ -42,7 +43,7 @@ public final class NativeExportSettingsDialogBridge {
         if (!HANDLER.compareAndSet(null, requested)) {
             throw new IllegalStateException("export settings dialog bridge is already installed");
         }
-        final Properties properties = System.getProperties();
+        final Properties properties = HostSlotRegistry.backingProperties();
         final BiFunction<Object, Object, Object> attachCallback =
                 (owner, container) -> dispatchAttach(owner, container);
         final Consumer<Object> cancelCallback = NativeExportSettingsDialogBridge::dispatchCancel;
@@ -56,18 +57,18 @@ public final class NativeExportSettingsDialogBridge {
                                 "export settings dialog callback property is already installed");
                     }
                 }
-                properties.put(ATTACH_KEY, attachCallback);
-                properties.put(CANCEL_KEY, cancelCallback);
-                properties.put(DECIDE_KEY, decideCallback);
-                properties.put(REDIRECT_KEY, redirectCallback);
+                HostSlotRegistry.put(properties, ATTACH_KEY, attachCallback);
+                HostSlotRegistry.put(properties, CANCEL_KEY, cancelCallback);
+                HostSlotRegistry.put(properties, DECIDE_KEY, decideCallback);
+                HostSlotRegistry.put(properties, REDIRECT_KEY, redirectCallback);
             }
         } catch (RuntimeException | Error failure) {
             HANDLER.compareAndSet(requested, null);
             synchronized (properties) {
-                properties.remove(ATTACH_KEY, attachCallback);
-                properties.remove(CANCEL_KEY, cancelCallback);
-                properties.remove(DECIDE_KEY, decideCallback);
-                properties.remove(REDIRECT_KEY, redirectCallback);
+                HostSlotRegistry.remove(properties, ATTACH_KEY, attachCallback);
+                HostSlotRegistry.remove(properties, CANCEL_KEY, cancelCallback);
+                HostSlotRegistry.remove(properties, DECIDE_KEY, decideCallback);
+                HostSlotRegistry.remove(properties, REDIRECT_KEY, redirectCallback);
             }
             throw failure;
         }
@@ -81,10 +82,10 @@ public final class NativeExportSettingsDialogBridge {
                     return;
                 }
                 synchronized (properties) {
-                    properties.remove(ATTACH_KEY, attachCallback);
-                    properties.remove(CANCEL_KEY, cancelCallback);
-                    properties.remove(DECIDE_KEY, decideCallback);
-                    properties.remove(REDIRECT_KEY, redirectCallback);
+                    HostSlotRegistry.remove(properties, ATTACH_KEY, attachCallback);
+                    HostSlotRegistry.remove(properties, CANCEL_KEY, cancelCallback);
+                    HostSlotRegistry.remove(properties, DECIDE_KEY, decideCallback);
+                    HostSlotRegistry.remove(properties, REDIRECT_KEY, redirectCallback);
                 }
                 HANDLER.compareAndSet(requested, null);
             }

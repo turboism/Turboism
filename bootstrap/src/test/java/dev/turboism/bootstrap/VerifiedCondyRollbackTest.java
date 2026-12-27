@@ -2,8 +2,11 @@ package dev.turboism.bootstrap;
 
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
@@ -15,13 +18,16 @@ import dev.turboism.adapter.cubism.optimization.meshsetup.SkippedFrameMeshSetupE
 import dev.turboism.adapter.cubism.optimization.renderpass.RenderPassTraversalBridge;
 import dev.turboism.adapter.cubism.optimization.uniform.UniformLocationHookBridge;
 import dev.turboism.config.RuntimeStartupConfig;
+import dev.turboism.core.reflect.HostSlotRegistry;
 import java.lang.instrument.ClassFileTransformer;
 import java.lang.instrument.Instrumentation;
+import java.lang.instrument.UnmodifiableClassException;
 import java.lang.reflect.Proxy;
 import java.net.URL;
 import java.net.URLClassLoader;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.security.ProtectionDomain;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.LinkedHashMap;
@@ -29,6 +35,9 @@ import java.util.List;
 import java.util.Map;
 import java.util.Properties;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.Function;
+import java.util.function.Supplier;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 
@@ -58,6 +67,133 @@ final class VerifiedCondyRollbackTest {
         properties.remove(RenderPassTraversalBridge.PRE_DRAW_LABELS_PROPERTY);
         properties.remove(RenderPassTraversalBridge.POST_DRAW_LABELS_PROPERTY);
         properties.remove(RenderPassTraversalBridge.UNIFORM_PAIR_PROPERTY);
+    }
+
+    @Test
+    void restoreFailureStillDisarmsWovenJava17HostClassViaAtomicSlotCell() throws Exception {
+        final String slotKey = "turboism.test.verified-install.restore-failure";
+        HostSlotRegistry.remove(slotKey);
+        final Path tempJar = Files.createTempFile("verified-install-restore-failure", ".jar");
+        try (var jarOut = new java.util.jar.JarOutputStream(Files.newOutputStream(tempJar))) {
+            jarOut.putNextEntry(new java.util.jar.JarEntry("META-INF/MANIFEST.MF"));
+            jarOut.write("Manifest-Version: 1.0\n".getBytes(java.nio.charset.StandardCharsets.UTF_8));
+            jarOut.closeEntry();
+        }
+        try {
+            final Class<?> targetType = VerifiedCondyRollbackTest.class;
+            final AtomicBoolean failNextRetransform = new AtomicBoolean(false);
+            final List<ClassFileTransformer> activeTransformers = new ArrayList<>();
+            final byte[] officialBytes = "official-host".getBytes(java.nio.charset.StandardCharsets.UTF_8);
+            final Instrumentation instrumentation = (Instrumentation) Proxy.newProxyInstance(
+                    VerifiedCondyRollbackTest.class.getClassLoader(),
+                    new Class<?>[] {Instrumentation.class},
+                    (proxy, method, args) -> switch (method.getName()) {
+                        case "isRetransformClassesSupported", "isModifiableClass" -> true;
+                        case "getAllLoadedClasses" -> new Class<?>[] {targetType};
+                        case "addTransformer" -> {
+                            activeTransformers.add((ClassFileTransformer) args[0]);
+                            yield null;
+                        }
+                        case "removeTransformer" -> activeTransformers.remove(args[0]);
+                        case "retransformClasses" -> {
+                            if (failNextRetransform.get()) {
+                                throw new UnmodifiableClassException("simulated restoreOriginalDefinitions failure");
+                            }
+                            for (final Class<?> type : (Class<?>[]) args[0]) {
+                                byte[] current = officialBytes.clone();
+                                for (final ClassFileTransformer transformer : List.copyOf(activeTransformers)) {
+                                    final byte[] next = transformer.transform(
+                                            type.getModule(),
+                                            type.getClassLoader(),
+                                            type.getName().replace('.', '/'),
+                                            type,
+                                            type.getProtectionDomain(),
+                                            current);
+                                    if (next != null) {
+                                        current = next;
+                                    }
+                                }
+                            }
+                            yield null;
+                        }
+                        default -> throw new UnsupportedOperationException(method.getName());
+                    });
+
+            final int[] matches = {0};
+            final ClassFileTransformer countingTransformer = new ClassFileTransformer() {
+                @Override
+                public byte[] transform(
+                        final Module module,
+                        final ClassLoader loader,
+                        final String className,
+                        final Class<?> classBeingRedefined,
+                        final ProtectionDomain protectionDomain,
+                        final byte[] classfileBuffer) {
+                    if (classBeingRedefined == targetType) {
+                        matches[0]++;
+                        final byte[] woven = classfileBuffer.clone();
+                        woven[woven.length - 1] ^= 1;
+                        return woven;
+                    }
+                    return null;
+                }
+            };
+            final Supplier<String> callback = () -> "bridged";
+            final WeaveSpec<String> spec = new WeaveSpec<>(
+                    new Admission("test.restore-failure", PolicyCheck.REQUIRED, JvmCheck.AT_LEAST_17),
+                    "restore-failure test",
+                    artifact -> java.util.Optional.of("bound"),
+                    new WeavePlan<>(
+                            (contract, source) -> List.of(WeaveTarget.single(
+                                    targetType, countingTransformer, 1, () -> matches[0], () -> null)),
+                            WeavePlan.PostCheck.NONE),
+                    (contract, ctx) -> new BridgeLayer() {
+                        private HostSlotRegistry.Lease lease;
+
+                        @Override
+                        public void install() {
+                            lease = HostSlotRegistry.publish(slotKey, callback);
+                        }
+
+                        @Override
+                        public void close() {
+                            if (lease != null) {
+                                lease.close();
+                            }
+                        }
+                    },
+                    WeaveEffects.none());
+
+            final InstallContext ctx = new InstallContext(
+                    instrumentation,
+                    tempJar,
+                    targetType.getClassLoader(),
+                    new RuntimeStartupConfig(false, false, false, false),
+                    Runtime.version().feature());
+            final var attempt = VerifiedInstall.install(spec, ctx);
+            final var installed = assertInstanceOf(VerifiedInstall.Attempt.Installed.class, attempt);
+
+            // Resolve the exact AtomicReference cell that Java 17 ConstantDynamic caches in the host class.
+            @SuppressWarnings("unchecked")
+            final Function<Object, Object> resolver =
+                    (Function<Object, Object>) System.getProperties().get(HostSlotRegistry.SLOT_CELL_RESOLVER_PROPERTY);
+            assertNotNull(resolver);
+            final AtomicReference<?> cell = assertInstanceOf(AtomicReference.class, resolver.apply(slotKey));
+            assertSame(callback, cell.get());
+
+            // Simulate restoreOriginalDefinitions() failure during VerifiedInstall.release().
+            failNextRetransform.set(true);
+            assertThrows(RuntimeException.class, () -> installed.hook().close());
+            assertFalse(installed.hook().restored());
+
+            // Even though bytecode restoration failed, bridge.close() cleared the AtomicReference cell,
+            // so any woven Java 17 host class immediately observes null and falls back to native.
+            assertNull(cell.get());
+            assertNull(HostSlotRegistry.get(slotKey));
+        } finally {
+            HostSlotRegistry.remove(slotKey);
+            Files.deleteIfExists(tempJar);
+        }
     }
 
     @Test

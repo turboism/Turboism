@@ -9,7 +9,14 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.turboism.adapter.cubism.optimization.SlotBridgeEmitter;
 import java.lang.invoke.MethodHandles;
+import java.util.Map;
 import java.util.Optional;
+import java.util.Properties;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 import java.util.function.Predicate;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
@@ -111,15 +118,176 @@ class HostSlotRegistryTest {
                 HostAccessorFactory.defineHiddenInstance(HostSlotRegistryTest.class, cw.toByteArray(), Predicate.class);
 
         final Predicate<Object> callback = "ok"::equals;
+        // Delayed publish: invoking before publish must not cache null permanently.
+        assertFalse(probe.test("ok"));
         try (HostSlotRegistry.Lease ignored = HostSlotRegistry.publish(KEY_A, callback)) {
             assertTrue(probe.test("ok"));
             assertFalse(probe.test("no"));
         }
-        // Note: ConstantDynamic resolves once on Java 11+ classfiles; verify fallback on a fresh hidden probe.
-        @SuppressWarnings("unchecked")
-        final Predicate<Object> afterClose =
-                HostAccessorFactory.defineHiddenInstance(HostSlotRegistryTest.class, cw.toByteArray(), Predicate.class);
-        assertFalse(afterClose.test("ok"));
+        // Same woven Java 17 class immediately falls back after Lease.close() without retransform.
+        assertFalse(probe.test("ok"));
+
+        // Re-publishing under the same key immediately activates on the same woven class.
+        final Predicate<Object> replacement = "yes"::equals;
+        try (HostSlotRegistry.Lease ignored = HostSlotRegistry.publish(KEY_A, replacement)) {
+            assertFalse(probe.test("ok"));
+            assertTrue(probe.test("yes"));
+        }
+        assertFalse(probe.test("yes"));
         assertTrue(MethodHandles.lookup().lookupClass() == HostSlotRegistryTest.class);
+    }
+
+    @Test
+    void putAllPutIfAbsentAndPropertiesOverloadsStaySynchronized() {
+        final Object v1 = new Object();
+        final Object v2 = new Object();
+        final Object v3 = new Object();
+        assertNull(HostSlotRegistry.putIfAbsent(KEY_A, v1));
+        assertSame(v1, HostSlotRegistry.putIfAbsent(KEY_A, v2));
+        assertSame(v1, HostSlotRegistry.get(KEY_A));
+
+        HostSlotRegistry.putAll(Map.of(KEY_A, v2, KEY_B, v3));
+        assertSame(v2, HostSlotRegistry.get(KEY_A));
+        assertSame(v3, HostSlotRegistry.get(KEY_B));
+        assertFalse(HostSlotRegistry.remove(KEY_A, v1));
+        assertSame(v2, HostSlotRegistry.get(KEY_A));
+        assertTrue(HostSlotRegistry.remove(KEY_A, v2));
+        assertNull(HostSlotRegistry.get(KEY_A));
+
+        final Properties isolated = new Properties();
+        assertNull(HostSlotRegistry.put(isolated, KEY_A, v1));
+        assertSame(v1, isolated.get(KEY_A));
+        assertNull(HostSlotRegistry.get(KEY_A));
+        assertTrue(HostSlotRegistry.remove(isolated, KEY_A, v1));
+        assertNull(isolated.get(KEY_A));
+    }
+
+    @Test
+    void systemSetPropertiesReplacementRepublishesResolverAndPreservesCellContinuity() throws Throwable {
+        final Predicate<Object> probeResolvedBefore = defineHiddenPredicateProbe("SetPropsBeforeProbe", KEY_A);
+        final Predicate<Object> probeResolvedAfter = defineHiddenPredicateProbe("SetPropsAfterProbe", KEY_A);
+        final Predicate<Object> probeResolvedAfterReadOnly = defineHiddenPredicateProbe("SetPropsAfterGetProbe", KEY_A);
+
+        // Resolve first probe's condy before System.setProperties replacement.
+        assertFalse(probeResolvedBefore.test("ok"));
+
+        final Properties original = System.getProperties();
+        try {
+            // Replace System.getProperties() with a brand-new empty Properties instance.
+            System.setProperties(new Properties());
+            assertNull(System.getProperties().get(HostSlotRegistry.SLOT_CELL_RESOLVER_PROPERTY));
+
+            // Any HostSlotRegistry access (even read-only) safely re-publishes the resolver so an
+            // unresolved Java 17 woven class does not fail with BootstrapMethodError.
+            assertNull(HostSlotRegistry.get(KEY_A));
+            assertFalse(probeResolvedAfterReadOnly.test("ok"));
+
+            // Replace System.getProperties() again and publish directly via HostSlotRegistry.publish.
+            System.setProperties(new Properties());
+            final Predicate<Object> callback = "ok"::equals;
+            try (HostSlotRegistry.Lease ignored = HostSlotRegistry.publish(KEY_A, callback)) {
+                assertTrue(probeResolvedBefore.test("ok"));
+                assertTrue(probeResolvedAfter.test("ok"));
+                assertTrue(probeResolvedAfterReadOnly.test("ok"));
+                assertFalse(probeResolvedAfter.test("no"));
+            }
+            assertFalse(probeResolvedBefore.test("ok"));
+            assertFalse(probeResolvedAfter.test("ok"));
+            assertFalse(probeResolvedAfterReadOnly.test("ok"));
+        } finally {
+            System.setProperties(original);
+            HostSlotRegistry.ensureCellResolverPublished();
+        }
+    }
+
+    @Test
+    void concurrentBackingPropertiesLockAndDirectRegistryMutationsDoNotDeadlock() throws Throwable {
+        final Predicate<Object> probeA = defineHiddenPredicateProbe("DeadlockProbeA", KEY_A);
+        final Predicate<Object> probeB = defineHiddenPredicateProbe("DeadlockProbeB", KEY_B);
+        final Predicate<Object> cbA = "a"::equals;
+        final Predicate<Object> cbB = "b"::equals;
+
+        final int iterations = 400;
+        final CountDownLatch start = new CountDownLatch(1);
+        final ExecutorService pool = Executors.newFixedThreadPool(3);
+        try {
+            final Future<?> bridgeThread = pool.submit(() -> {
+                awaitLatch(start);
+                for (int i = 0; i < iterations; i++) {
+                    final Properties properties = HostSlotRegistry.backingProperties();
+                    synchronized (properties) {
+                        HostSlotRegistry.put(properties, KEY_A, cbA);
+                        HostSlotRegistry.remove(properties, KEY_A, cbA);
+                    }
+                }
+            });
+            final Future<?> directThread = pool.submit(() -> {
+                awaitLatch(start);
+                for (int i = 0; i < iterations; i++) {
+                    try (HostSlotRegistry.Lease ignored = HostSlotRegistry.publish(KEY_B, cbB)) {
+                        HostSlotRegistry.putIfAbsent(KEY_A, cbA);
+                        HostSlotRegistry.remove(KEY_A, cbA);
+                    }
+                }
+            });
+            final Future<?> readerThread = pool.submit(() -> {
+                awaitLatch(start);
+                for (int i = 0; i < iterations; i++) {
+                    probeA.test("a");
+                    probeB.test("b");
+                }
+            });
+
+            start.countDown();
+            bridgeThread.get(10, TimeUnit.SECONDS);
+            directThread.get(10, TimeUnit.SECONDS);
+            readerThread.get(10, TimeUnit.SECONDS);
+        } finally {
+            pool.shutdownNow();
+        }
+    }
+
+    private static void awaitLatch(final CountDownLatch latch) {
+        try {
+            assertTrue(latch.await(5, TimeUnit.SECONDS));
+        } catch (final InterruptedException interrupted) {
+            Thread.currentThread().interrupt();
+            throw new AssertionError(interrupted);
+        }
+    }
+
+    @SuppressWarnings("unchecked")
+    private static Predicate<Object> defineHiddenPredicateProbe(final String simpleName, final String key)
+            throws Throwable {
+        final String className = HostAccessorFactory.hiddenClassName(HostSlotRegistryTest.class, simpleName);
+        final ClassWriter cw = new ClassWriter(ClassWriter.COMPUTE_FRAMES | ClassWriter.COMPUTE_MAXS);
+        cw.visit(
+                Opcodes.V17, Opcodes.ACC_PUBLIC | Opcodes.ACC_FINAL, className, null, "java/lang/Object", new String[] {
+                    "java/util/function/Predicate"
+                });
+        final MethodVisitor ctor = cw.visitMethod(Opcodes.ACC_PUBLIC, "<init>", "()V", null, null);
+        ctor.visitCode();
+        ctor.visitVarInsn(Opcodes.ALOAD, 0);
+        ctor.visitMethodInsn(Opcodes.INVOKESPECIAL, "java/lang/Object", "<init>", "()V", false);
+        ctor.visitInsn(Opcodes.RETURN);
+        ctor.visitMaxs(0, 0);
+        ctor.visitEnd();
+
+        final MethodVisitor test = cw.visitMethod(Opcodes.ACC_PUBLIC, "test", "(Ljava/lang/Object;)Z", null, null);
+        test.visitCode();
+        final Label fallback = new Label();
+        SlotBridgeEmitter.emitPredicateConsult(test, Opcodes.V17, key, fallback);
+        test.visitVarInsn(Opcodes.ALOAD, 1);
+        SlotBridgeEmitter.emitTest(test);
+        test.visitInsn(Opcodes.IRETURN);
+        test.visitLabel(fallback);
+        test.visitInsn(Opcodes.POP);
+        test.visitInsn(Opcodes.ICONST_0);
+        test.visitInsn(Opcodes.IRETURN);
+        test.visitMaxs(0, 0);
+        test.visitEnd();
+        cw.visitEnd();
+
+        return HostAccessorFactory.defineHiddenInstance(HostSlotRegistryTest.class, cw.toByteArray(), Predicate.class);
     }
 }
