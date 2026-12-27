@@ -15,8 +15,10 @@ import dev.turboism.sdk.cubism.model.AnimationFormAnimation;
 import dev.turboism.sdk.cubism.model.AnimationFormEditEffect;
 import dev.turboism.sdk.cubism.model.AnimationFormKeyframe;
 import dev.turboism.sdk.cubism.model.AnimationFormObjectTrack;
+import dev.turboism.sdk.cubism.model.AnimationFormPatch;
 import dev.turboism.sdk.cubism.model.AnimationFormPoint;
 import dev.turboism.sdk.cubism.model.AnimationFormScope;
+import dev.turboism.sdk.cubism.model.AnimationFormState;
 import dev.turboism.sdk.cubism.model.AnimationIntervalCapabilities;
 import dev.turboism.sdk.cubism.model.AnimationKeyframe;
 import dev.turboism.sdk.cubism.model.AnimationKeyframeBatchOperation;
@@ -31,9 +33,11 @@ import dev.turboism.sdk.cubism.model.AnimationTextStyle;
 import dev.turboism.sdk.cubism.model.AnimationTrack;
 import dev.turboism.sdk.cubism.model.AnimationTrackAssetBinding;
 import dev.turboism.sdk.cubism.model.AnimationTrackKind;
+import dev.turboism.sdk.cubism.model.ArtPathPoint;
 import dev.turboism.sdk.cubism.model.Color;
 import dev.turboism.sdk.cubism.model.PartId;
 import dev.turboism.sdk.cubism.model.Point2;
+import dev.turboism.sdk.cubism.model.RotationDeformerForm;
 import java.awt.Font;
 import java.io.File;
 import java.nio.file.Path;
@@ -2875,9 +2879,13 @@ final class EditorTimelineProjections {
                     final Object targetForm = core.resolver.invoke("cubism.editor-model.form-frame.target-form", entry);
                     final Object originalForm =
                             core.resolver.invoke("cubism.editor-model.form-frame.original-form", entry);
-                    final List<AnimationFormPoint> points = readFormPoints(targetForm);
-                    final List<AnimationFormPoint> originalPoints = readFormPoints(originalForm);
-                    keyframes.add(new AnimationFormKeyframe(frame, points, originalPoints));
+                    final Optional<AnimationFormState> targetState = readFormStateOptional(targetForm);
+                    final Optional<AnimationFormState> originalState = readFormStateOptional(originalForm);
+                    final List<AnimationFormPoint> points =
+                            targetState.map(AnimationFormState::points).orElseGet(List::of);
+                    final List<AnimationFormPoint> originalPoints =
+                            originalState.map(AnimationFormState::points).orElseGet(List::of);
+                    keyframes.add(new AnimationFormKeyframe(frame, points, originalPoints, targetState, originalState));
                 }
                 keyframes.sort(Comparator.comparingInt(AnimationFormKeyframe::frame));
                 output.add(new AnimationFormObjectTrack(
@@ -2969,7 +2977,14 @@ final class EditorTimelineProjections {
                             AnimationBakingBridge.invalidateForFormAnimationMutation(trackSource);
                         },
                         () -> hasFormKeyframe(objectGuid, scope, frame));
-                return new AnimationFormKeyframe(frame, readFormPoints(createdForm[0]));
+                final AnimationFormState targetState = readFormState(createdForm[0]);
+                final Object entry = findKeyframeEntry(objectGuid, scope, frame);
+                final Object originalForm = core.resolver.invoke("cubism.editor-model.form-frame.original-form", entry);
+                final Optional<AnimationFormState> originalState = readFormStateOptional(originalForm);
+                final List<AnimationFormPoint> originalPoints =
+                        originalState.map(AnimationFormState::points).orElseGet(List::of);
+                return new AnimationFormKeyframe(
+                        frame, targetState.points(), originalPoints, Optional.of(targetState), originalState);
             });
         }
 
@@ -2987,18 +3002,65 @@ final class EditorTimelineProjections {
             if (points.isEmpty()) {
                 throw new IllegalArgumentException("points must not be empty");
             }
-            final List<AnimationFormPoint> immutablePoints = List.copyOf(points);
+            updateKeyframe(objectGuid, scope, frame, AnimationFormPatch.ofPoints(points));
+        }
+
+        @Override
+        public void updateKeyframe(
+                final String objectGuid,
+                final AnimationFormScope scope,
+                final int frame,
+                final AnimationFormPatch patch) {
+            if (objectGuid == null || objectGuid.isBlank()) {
+                throw new IllegalArgumentException("objectGuid must be non-blank");
+            }
+            Objects.requireNonNull(scope, "scope");
+            Objects.requireNonNull(patch, "patch");
             EditorHostThread.dispatch("Cubism form animation keyframe update", () -> {
                 core.requireWriteAuthorization();
                 core.requireCurrent();
                 final Object sceneDocument = core.sceneDocument(fileContent, sceneSource);
                 final Object targetForm = findTargetForm(objectGuid, scope, frame);
-                final List<?> pointRefs = core.list(
-                        core.resolver.invoke("cubism.editor-model.form.all-point-ref", targetForm),
-                        "Form animation point references");
-                if (pointRefs.size() != immutablePoints.size()) {
-                    throw new IllegalArgumentException("Expected " + pointRefs.size() + " points for keyframe at frame "
-                            + frame + " but received " + immutablePoints.size());
+                final boolean isDrawable =
+                        core.resolver.isInstance("cubism.editor-model.drawable-form.class", targetForm);
+                final boolean isArtPath =
+                        isDrawable && core.resolver.isInstance("cubism.editor-model.art-path-form.class", targetForm);
+                final boolean isDeformer =
+                        core.resolver.isInstance("cubism.editor-model.deformer-form.class", targetForm);
+                final boolean isRotation =
+                        isDeformer && core.resolver.isInstance("cubism.editor-model.rotation-form.class", targetForm);
+                validatePatchCompatibility(patch, isDrawable, isArtPath, isDeformer, isRotation);
+                final List<?> pointRefs;
+                if (patch.points().isPresent()) {
+                    pointRefs = core.list(
+                            core.resolver.invoke("cubism.editor-model.form.all-point-ref", targetForm),
+                            "Form animation point references");
+                    final List<AnimationFormPoint> expectedPoints =
+                            patch.points().orElseThrow();
+                    if (pointRefs.size() != expectedPoints.size()) {
+                        throw new IllegalArgumentException("Expected " + pointRefs.size()
+                                + " points for keyframe at frame " + frame + " but received " + expectedPoints.size());
+                    }
+                } else {
+                    pointRefs = List.of();
+                }
+                final List<?> nativeArtPathPoints;
+                if (patch.artPathPoints().isPresent()) {
+                    nativeArtPathPoints = core.list(
+                            core.resolver.invoke("cubism.editor-model.art-path-form.positions", targetForm),
+                            "Form animation ArtPath control points");
+                    final List<ArtPathPoint> expectedArtPathPoints =
+                            patch.artPathPoints().orElseThrow();
+                    if (nativeArtPathPoints.size() != expectedArtPathPoints.size()) {
+                        throw new IllegalArgumentException("Expected " + nativeArtPathPoints.size()
+                                + " ArtPath control points for keyframe at frame " + frame + " but received "
+                                + expectedArtPathPoints.size());
+                    }
+                    if (patch.points().isPresent()) {
+                        validateConsistentArtPathPositions(patch.points().orElseThrow(), expectedArtPathPoints);
+                    }
+                } else {
+                    nativeArtPathPoints = List.of();
                 }
                 core.write(
                         sceneDocument,
@@ -3006,12 +3068,85 @@ final class EditorTimelineProjections {
                         () -> core.resolver.invoke(
                                 "cubism.editor-model.form-animation-set.prepare-undo", formAnimationSet),
                         () -> {
-                            for (int i = 0; i < immutablePoints.size(); i++) {
-                                final AnimationFormPoint pt = immutablePoints.get(i);
-                                final Object vector = core.resolver.construct(
-                                        "cubism.editor-model.vector2.create", (float) pt.x(), (float) pt.y());
+                            if (patch.points().isPresent()) {
+                                final List<AnimationFormPoint> updatedPoints =
+                                        patch.points().orElseThrow();
+                                for (int i = 0; i < updatedPoints.size(); i++) {
+                                    final AnimationFormPoint pt = updatedPoints.get(i);
+                                    final Object vector = core.resolver.construct(
+                                            "cubism.editor-model.vector2.create", (float) pt.x(), (float) pt.y());
+                                    core.resolver.invoke(
+                                            "cubism.editor-model.point-ref.move-to-local",
+                                            pointRefs.get(i),
+                                            vector,
+                                            1.0f);
+                                }
+                            }
+                            if (patch.drawOrder().isPresent()) {
                                 core.resolver.invoke(
-                                        "cubism.editor-model.point-ref.move-to-local", pointRefs.get(i), vector, 1.0f);
+                                        "cubism.editor-model.drawable-form.set-draw-order",
+                                        targetForm,
+                                        patch.drawOrder().orElseThrow());
+                            }
+                            if (patch.opacity().isPresent()) {
+                                final String opacitySetter = isDrawable
+                                        ? "cubism.editor-model.drawable-form.set-opacity"
+                                        : "cubism.editor-model.deformer-form.set-opacity";
+                                core.resolver.invoke(
+                                        opacitySetter,
+                                        targetForm,
+                                        patch.opacity().orElseThrow());
+                            }
+                            if (patch.multiplyColor().isPresent()) {
+                                final String colorGetter = isDrawable
+                                        ? "cubism.editor-model.drawable-form.multiply-color"
+                                        : "cubism.editor-model.deformer-form.multiply-color";
+                                writeNativeColor(
+                                        core.resolver.invoke(colorGetter, targetForm),
+                                        patch.multiplyColor().orElseThrow(),
+                                        "multiplyColor");
+                            }
+                            if (patch.screenColor().isPresent()) {
+                                final String colorGetter = isDrawable
+                                        ? "cubism.editor-model.drawable-form.screen-color"
+                                        : "cubism.editor-model.deformer-form.screen-color";
+                                writeNativeColor(
+                                        core.resolver.invoke(colorGetter, targetForm),
+                                        patch.screenColor().orElseThrow(),
+                                        "screenColor");
+                            }
+                            if (patch.rotation().isPresent()) {
+                                final RotationDeformerForm rot =
+                                        patch.rotation().orElseThrow();
+                                core.resolver.invoke(
+                                        "cubism.editor-model.rotation-form.set-angle",
+                                        targetForm,
+                                        Float.valueOf(rot.angle()));
+                                core.resolver.invoke(
+                                        "cubism.editor-model.rotation-form.set-origin-x",
+                                        targetForm,
+                                        Float.valueOf(rot.originX()));
+                                core.resolver.invoke(
+                                        "cubism.editor-model.rotation-form.set-origin-y",
+                                        targetForm,
+                                        Float.valueOf(rot.originY()));
+                                core.resolver.invoke(
+                                        "cubism.editor-model.rotation-form.set-scale",
+                                        targetForm,
+                                        Float.valueOf(rot.scale()));
+                                core.resolver.invoke(
+                                        "cubism.editor-model.rotation-form.set-reflect-x",
+                                        targetForm,
+                                        Boolean.valueOf(rot.reflectedX()));
+                                core.resolver.invoke(
+                                        "cubism.editor-model.rotation-form.set-reflect-y",
+                                        targetForm,
+                                        Boolean.valueOf(rot.reflectedY()));
+                            }
+                            if (patch.artPathPoints().isPresent()) {
+                                writeNativeArtPathPoints(
+                                        nativeArtPathPoints,
+                                        patch.artPathPoints().orElseThrow());
                             }
                             core.resolver.invoke("cubism.editor-model.form.set-updated", targetForm);
                             core.resolver.invoke(
@@ -3021,7 +3156,7 @@ final class EditorTimelineProjections {
                                     Boolean.TRUE);
                             AnimationBakingBridge.invalidateForFormAnimationMutation(trackSource);
                         },
-                        () -> matchesFormPoints(targetForm, immutablePoints));
+                        () -> matchesFormPatch(targetForm, patch));
                 return null;
             });
         }
@@ -3071,7 +3206,7 @@ final class EditorTimelineProjections {
                 final Object sceneDocument = core.sceneDocument(fileContent, sceneSource);
                 final Object entry = findKeyframeEntry(objectGuid, scope, frame);
                 final Object originalForm = core.resolver.invoke("cubism.editor-model.form-frame.original-form", entry);
-                final List<AnimationFormPoint> expectedOriginal = readFormPoints(originalForm);
+                final Optional<AnimationFormState> expectedOriginal = readFormStateOptional(originalForm);
                 final Object paramGuid =
                         core.resolver.construct("cubism.editor-model.param-controllable-guid.create", uuid);
                 final boolean isLocal = scope == AnimationFormScope.LOCAL;
@@ -3101,7 +3236,8 @@ final class EditorTimelineProjections {
                             if (expectedOriginal.isEmpty()) {
                                 return true;
                             }
-                            return matchesFormPoints(findTargetForm(objectGuid, scope, frame), expectedOriginal);
+                            return matchesFormState(
+                                    findTargetForm(objectGuid, scope, frame), expectedOriginal.orElseThrow());
                         });
                 return null;
             });
@@ -3162,6 +3298,391 @@ final class EditorTimelineProjections {
                 }
                 return Optional.of(readFormPoints(interpolated));
             });
+        }
+
+        @Override
+        public Optional<AnimationFormState> interpolatedFormState(
+                final String objectGuid, final AnimationFormScope scope, final int frame) {
+            if (objectGuid == null || objectGuid.isBlank()) {
+                throw new IllegalArgumentException("objectGuid must be non-blank");
+            }
+            Objects.requireNonNull(scope, "scope");
+            return EditorHostThread.dispatch("Cubism form animation interpolated form state read", () -> {
+                core.requireCurrent();
+                final Object keyForms = findKeyForms(objectGuid, scope);
+                if (keyForms == null) {
+                    return Optional.empty();
+                }
+                final Object interpolated = core.resolver.invoke(
+                        "cubism.editor-model.form-key-forms.interpolated-form", keyForms, frame, null);
+                if (interpolated == null) {
+                    return Optional.empty();
+                }
+                return Optional.of(readFormState(interpolated));
+            });
+        }
+
+        private Optional<AnimationFormState> readFormStateOptional(final Object form) {
+            return form == null ? Optional.empty() : Optional.of(readFormState(form));
+        }
+
+        private AnimationFormState readFormState(final Object form) {
+            final List<AnimationFormPoint> points = readFormPoints(form);
+            final boolean isDrawable = core.resolver.isInstance("cubism.editor-model.drawable-form.class", form);
+            final boolean isArtPath =
+                    isDrawable && core.resolver.isInstance("cubism.editor-model.art-path-form.class", form);
+            final boolean isDeformer = core.resolver.isInstance("cubism.editor-model.deformer-form.class", form);
+            final boolean isRotation =
+                    isDeformer && core.resolver.isInstance("cubism.editor-model.rotation-form.class", form);
+
+            final Optional<Integer> drawOrder = isDrawable
+                    ? Optional.of(core.intValue(
+                            core.resolver.invoke("cubism.editor-model.drawable-form.draw-order", form),
+                            "Form animation drawable drawOrder"))
+                    : Optional.empty();
+
+            final Optional<Float> opacity;
+            final Optional<Color> multiplyColor;
+            final Optional<Color> screenColor;
+            if (isDrawable) {
+                opacity = Optional.of(core.floatValue(
+                        core.resolver.invoke("cubism.editor-model.drawable-form.opacity", form),
+                        "Form animation drawable opacity"));
+                multiplyColor = readOptionalColor(
+                        core.resolver.invoke("cubism.editor-model.drawable-form.multiply-color", form));
+                screenColor =
+                        readOptionalColor(core.resolver.invoke("cubism.editor-model.drawable-form.screen-color", form));
+            } else if (isDeformer) {
+                opacity = Optional.of(core.floatValue(
+                        core.resolver.invoke("cubism.editor-model.deformer-form.opacity", form),
+                        "Form animation deformer opacity"));
+                multiplyColor = readOptionalColor(
+                        core.resolver.invoke("cubism.editor-model.deformer-form.multiply-color", form));
+                screenColor =
+                        readOptionalColor(core.resolver.invoke("cubism.editor-model.deformer-form.screen-color", form));
+            } else {
+                opacity = Optional.empty();
+                multiplyColor = Optional.empty();
+                screenColor = Optional.empty();
+            }
+
+            final Optional<RotationDeformerForm> rotation = isRotation
+                    ? Optional.of(new RotationDeformerForm(
+                            core.floatValue(
+                                    core.resolver.invoke("cubism.editor-model.rotation-form.angle", form),
+                                    "Form animation rotation angle"),
+                            core.floatValue(
+                                    core.resolver.invoke("cubism.editor-model.rotation-form.origin-x", form),
+                                    "Form animation rotation originX"),
+                            core.floatValue(
+                                    core.resolver.invoke("cubism.editor-model.rotation-form.origin-y", form),
+                                    "Form animation rotation originY"),
+                            core.floatValue(
+                                    core.resolver.invoke("cubism.editor-model.rotation-form.scale", form),
+                                    "Form animation rotation scale"),
+                            Boolean.TRUE.equals(
+                                    core.resolver.invoke("cubism.editor-model.rotation-form.reflect-x", form)),
+                            Boolean.TRUE.equals(
+                                    core.resolver.invoke("cubism.editor-model.rotation-form.reflect-y", form))))
+                    : Optional.empty();
+
+            final Optional<List<ArtPathPoint>> artPathPoints =
+                    isArtPath ? Optional.of(readNativeArtPathPoints(form)) : Optional.empty();
+
+            return new AnimationFormState(
+                    points, drawOrder, opacity, multiplyColor, screenColor, rotation, artPathPoints);
+        }
+
+        private Optional<Color> readOptionalColor(final Object nativeColor) {
+            if (nativeColor == null) {
+                return Optional.empty();
+            }
+            return Optional.of(readColor(nativeColor));
+        }
+
+        private Color readColor(final Object nativeColor) {
+            return new Color(
+                    core.floatValue(
+                            core.resolver.invoke("cubism.editor-model.float-color.red", nativeColor),
+                            "Form animation color red"),
+                    core.floatValue(
+                            core.resolver.invoke("cubism.editor-model.float-color.green", nativeColor),
+                            "Form animation color green"),
+                    core.floatValue(
+                            core.resolver.invoke("cubism.editor-model.float-color.blue", nativeColor),
+                            "Form animation color blue"),
+                    core.floatValue(
+                            core.resolver.invoke("cubism.editor-model.float-color.alpha", nativeColor),
+                            "Form animation color alpha"));
+        }
+
+        private void writeNativeColor(final Object nativeColor, final Color color, final String channelName) {
+            if (nativeColor == null) {
+                throw new IllegalStateException("Form animation native color is null for " + channelName);
+            }
+            core.resolver.invoke("cubism.editor-model.float-color.set-red", nativeColor, Float.valueOf(color.red()));
+            core.resolver.invoke(
+                    "cubism.editor-model.float-color.set-green", nativeColor, Float.valueOf(color.green()));
+            core.resolver.invoke("cubism.editor-model.float-color.set-blue", nativeColor, Float.valueOf(color.blue()));
+            core.resolver.invoke(
+                    "cubism.editor-model.float-color.set-alpha", nativeColor, Float.valueOf(color.alpha()));
+        }
+
+        private List<ArtPathPoint> readNativeArtPathPoints(final Object form) {
+            final List<?> rawPoints = core.list(
+                    core.resolver.invoke("cubism.editor-model.art-path-form.positions", form),
+                    "Form animation ArtPath control points");
+            final List<ArtPathPoint> result = new ArrayList<>(rawPoints.size());
+            for (final Object point : rawPoints) {
+                core.requireInstance(
+                        "cubism.editor-model.art-path-point.class", point, "Form animation ArtPath point is invalid.");
+                final Optional<String> pointId =
+                        readOptionalPointId(core.resolver.invoke("cubism.editor-model.art-path-point.id", point));
+                final Object curvePos =
+                        core.resolver.invoke("cubism.editor-model.art-path-point.curve-position", point);
+                final Object vec = core.resolver.invoke("cubism.editor-model.spline-curve-point.point", curvePos);
+                final float x = core.floatValue(
+                        core.resolver.invoke("cubism.editor-model.vector.x", vec), "Form animation ArtPath point X");
+                final float y = core.floatValue(
+                        core.resolver.invoke("cubism.editor-model.vector.y", vec), "Form animation ArtPath point Y");
+                final float width = core.floatValue(
+                        core.resolver.invoke("cubism.editor-model.art-path-point.width", point),
+                        "Form animation ArtPath point width");
+                final float opacity = core.floatValue(
+                        core.resolver.invoke("cubism.editor-model.art-path-point.opacity", point),
+                        "Form animation ArtPath point opacity");
+                final Color color = readColor(core.resolver.invoke("cubism.editor-model.art-path-point.color", point));
+                final boolean corner =
+                        Boolean.TRUE.equals(core.resolver.invoke("cubism.editor-model.art-path-point.corner", point));
+                result.add(new ArtPathPoint(pointId, new Point2(x, y), width, opacity, color, corner));
+            }
+            return List.copyOf(result);
+        }
+
+        private Optional<String> readOptionalPointId(final Object rawPointId) {
+            if (rawPointId == null) {
+                return Optional.empty();
+            }
+            if (rawPointId instanceof String text) {
+                final String trimmed = text.trim();
+                return trimmed.isEmpty() ? Optional.empty() : Optional.of(trimmed);
+            }
+            final String value = core.guidValue(rawPointId, "Form animation ArtPath point guid");
+            final String trimmed = value.trim();
+            return trimmed.isEmpty() ? Optional.empty() : Optional.of(trimmed);
+        }
+
+        private void writeNativeArtPathPoints(final List<?> nativePoints, final List<ArtPathPoint> controlPoints) {
+            for (int i = 0; i < controlPoints.size(); i++) {
+                final Object nativePoint = nativePoints.get(i);
+                final ArtPathPoint point = controlPoints.get(i);
+                final Object curvePos =
+                        core.resolver.invoke("cubism.editor-model.art-path-point.curve-position", nativePoint);
+                final Object vec = core.resolver.construct(
+                        "cubism.editor-model.vector.create",
+                        Float.valueOf(point.position().x()),
+                        Float.valueOf(point.position().y()));
+                core.resolver.invoke("cubism.editor-model.spline-curve-point.set-point", curvePos, vec);
+                core.resolver.invoke(
+                        "cubism.editor-model.art-path-point.set-width", nativePoint, Float.valueOf(point.width()));
+                core.resolver.invoke(
+                        "cubism.editor-model.art-path-point.set-opacity", nativePoint, Float.valueOf(point.opacity()));
+                writeNativeColor(
+                        core.resolver.invoke("cubism.editor-model.art-path-point.color", nativePoint),
+                        point.color(),
+                        "artPathPoints[" + i + "].color");
+                core.resolver.invoke(
+                        "cubism.editor-model.art-path-point.set-corner", nativePoint, Boolean.valueOf(point.corner()));
+            }
+        }
+
+        private static void validatePatchCompatibility(
+                final AnimationFormPatch patch,
+                final boolean isDrawable,
+                final boolean isArtPath,
+                final boolean isDeformer,
+                final boolean isRotation) {
+            if (patch.drawOrder().isPresent() && !isDrawable) {
+                throw new IllegalArgumentException(
+                        "drawOrder channel is only supported on drawable forms (ArtMesh / ArtPath)");
+            }
+            if (patch.opacity().isPresent() && !isDrawable && !isDeformer) {
+                throw new IllegalArgumentException("opacity channel is only supported on drawable or deformer forms");
+            }
+            if (patch.multiplyColor().isPresent() && !isDrawable && !isDeformer) {
+                throw new IllegalArgumentException(
+                        "multiplyColor channel is only supported on drawable or deformer forms");
+            }
+            if (patch.screenColor().isPresent() && !isDrawable && !isDeformer) {
+                throw new IllegalArgumentException(
+                        "screenColor channel is only supported on drawable or deformer forms");
+            }
+            if (patch.rotation().isPresent() && !isRotation) {
+                throw new IllegalArgumentException("rotation channel is only supported on RotationDeformer forms");
+            }
+            if (patch.artPathPoints().isPresent() && !isArtPath) {
+                throw new IllegalArgumentException("artPathPoints channel is only supported on ArtPath forms");
+            }
+        }
+
+        private static void validateConsistentArtPathPositions(
+                final List<AnimationFormPoint> points, final List<ArtPathPoint> artPathPoints) {
+            if (points.size() != artPathPoints.size()) {
+                throw new IllegalArgumentException("Conflicting point counts between points (" + points.size()
+                        + ") and artPathPoints (" + artPathPoints.size() + ")");
+            }
+            for (int i = 0; i < points.size(); i++) {
+                final AnimationFormPoint pt = points.get(i);
+                final Point2 ap = artPathPoints.get(i).position();
+                if (Math.abs(pt.x() - ap.x()) > 1e-4 || Math.abs(pt.y() - ap.y()) > 1e-4) {
+                    throw new IllegalArgumentException(
+                            "Conflicting coordinates between points and artPathPoints at index " + i);
+                }
+            }
+        }
+
+        private boolean matchesFormPatch(final Object targetForm, final AnimationFormPatch patch) {
+            final AnimationFormState actual = readFormState(targetForm);
+            if (patch.points().isPresent()
+                    && !matchesPointList(actual.points(), patch.points().orElseThrow())) {
+                return false;
+            }
+            if (patch.drawOrder().isPresent() && !actual.drawOrder().equals(patch.drawOrder())) {
+                return false;
+            }
+            if (patch.opacity().isPresent()
+                    && (actual.opacity().isEmpty()
+                            || Math.abs(actual.opacity().orElseThrow()
+                                            - patch.opacity().orElseThrow())
+                                    > 1e-4f)) {
+                return false;
+            }
+            if (patch.multiplyColor().isPresent()
+                    && (actual.multiplyColor().isEmpty()
+                            || !matchesColor(
+                                    actual.multiplyColor().orElseThrow(),
+                                    patch.multiplyColor().orElseThrow()))) {
+                return false;
+            }
+            if (patch.screenColor().isPresent()
+                    && (actual.screenColor().isEmpty()
+                            || !matchesColor(
+                                    actual.screenColor().orElseThrow(),
+                                    patch.screenColor().orElseThrow()))) {
+                return false;
+            }
+            if (patch.rotation().isPresent()
+                    && (actual.rotation().isEmpty()
+                            || !matchesRotation(
+                                    actual.rotation().orElseThrow(),
+                                    patch.rotation().orElseThrow()))) {
+                return false;
+            }
+            if (patch.artPathPoints().isPresent()
+                    && (actual.artPathPoints().isEmpty()
+                            || !matchesArtPathPoints(
+                                    actual.artPathPoints().orElseThrow(),
+                                    patch.artPathPoints().orElseThrow()))) {
+                return false;
+            }
+            return true;
+        }
+
+        private boolean matchesFormState(final Object targetForm, final AnimationFormState expected) {
+            final AnimationFormState actual = readFormState(targetForm);
+            if (!matchesPointList(actual.points(), expected.points())) {
+                return false;
+            }
+            if (!actual.drawOrder().equals(expected.drawOrder())) {
+                return false;
+            }
+            if (expected.opacity().isPresent() != actual.opacity().isPresent()
+                    || (expected.opacity().isPresent()
+                            && Math.abs(actual.opacity().orElseThrow()
+                                            - expected.opacity().orElseThrow())
+                                    > 1e-4f)) {
+                return false;
+            }
+            if (expected.multiplyColor().isPresent() != actual.multiplyColor().isPresent()
+                    || (expected.multiplyColor().isPresent()
+                            && !matchesColor(
+                                    actual.multiplyColor().orElseThrow(),
+                                    expected.multiplyColor().orElseThrow()))) {
+                return false;
+            }
+            if (expected.screenColor().isPresent() != actual.screenColor().isPresent()
+                    || (expected.screenColor().isPresent()
+                            && !matchesColor(
+                                    actual.screenColor().orElseThrow(),
+                                    expected.screenColor().orElseThrow()))) {
+                return false;
+            }
+            if (expected.rotation().isPresent() != actual.rotation().isPresent()
+                    || (expected.rotation().isPresent()
+                            && !matchesRotation(
+                                    actual.rotation().orElseThrow(),
+                                    expected.rotation().orElseThrow()))) {
+                return false;
+            }
+            if (expected.artPathPoints().isPresent() != actual.artPathPoints().isPresent()
+                    || (expected.artPathPoints().isPresent()
+                            && !matchesArtPathPoints(
+                                    actual.artPathPoints().orElseThrow(),
+                                    expected.artPathPoints().orElseThrow()))) {
+                return false;
+            }
+            return true;
+        }
+
+        private static boolean matchesPointList(
+                final List<AnimationFormPoint> actualPoints, final List<AnimationFormPoint> expectedPoints) {
+            if (actualPoints.size() != expectedPoints.size()) {
+                return false;
+            }
+            for (int i = 0; i < expectedPoints.size(); i++) {
+                final AnimationFormPoint expected = expectedPoints.get(i);
+                final AnimationFormPoint actual = actualPoints.get(i);
+                if (Math.abs(actual.x() - expected.x()) > 1e-4 || Math.abs(actual.y() - expected.y()) > 1e-4) {
+                    return false;
+                }
+            }
+            return true;
+        }
+
+        private static boolean matchesColor(final Color actual, final Color expected) {
+            return Math.abs(actual.red() - expected.red()) <= 1e-4f
+                    && Math.abs(actual.green() - expected.green()) <= 1e-4f
+                    && Math.abs(actual.blue() - expected.blue()) <= 1e-4f
+                    && Math.abs(actual.alpha() - expected.alpha()) <= 1e-4f;
+        }
+
+        private static boolean matchesRotation(final RotationDeformerForm actual, final RotationDeformerForm expected) {
+            return Math.abs(actual.angle() - expected.angle()) <= 1e-4f
+                    && Math.abs(actual.originX() - expected.originX()) <= 1e-4f
+                    && Math.abs(actual.originY() - expected.originY()) <= 1e-4f
+                    && Math.abs(actual.scale() - expected.scale()) <= 1e-4f
+                    && actual.reflectedX() == expected.reflectedX()
+                    && actual.reflectedY() == expected.reflectedY();
+        }
+
+        private static boolean matchesArtPathPoints(
+                final List<ArtPathPoint> actualPoints, final List<ArtPathPoint> expectedPoints) {
+            if (actualPoints.size() != expectedPoints.size()) {
+                return false;
+            }
+            for (int i = 0; i < expectedPoints.size(); i++) {
+                final ArtPathPoint actual = actualPoints.get(i);
+                final ArtPathPoint expected = expectedPoints.get(i);
+                if (Math.abs(actual.position().x() - expected.position().x()) > 1e-4f
+                        || Math.abs(actual.position().y() - expected.position().y()) > 1e-4f
+                        || Math.abs(actual.width() - expected.width()) > 1e-4f
+                        || Math.abs(actual.opacity() - expected.opacity()) > 1e-4f
+                        || !matchesColor(actual.color(), expected.color())
+                        || actual.corner() != expected.corner()) {
+                    return false;
+                }
+            }
+            return true;
         }
 
         private Object findKeyForms(final String objectGuid, final AnimationFormScope scope) {
@@ -3238,21 +3759,6 @@ final class EditorTimelineProjections {
                 }
             }
             return false;
-        }
-
-        private boolean matchesFormPoints(final Object targetForm, final List<AnimationFormPoint> expectedPoints) {
-            final List<AnimationFormPoint> actualPoints = readFormPoints(targetForm);
-            if (actualPoints.size() != expectedPoints.size()) {
-                return false;
-            }
-            for (int i = 0; i < expectedPoints.size(); i++) {
-                final AnimationFormPoint expected = expectedPoints.get(i);
-                final AnimationFormPoint actual = actualPoints.get(i);
-                if (Math.abs(actual.x() - expected.x()) > 1e-4 || Math.abs(actual.y() - expected.y()) > 1e-4) {
-                    return false;
-                }
-            }
-            return true;
         }
 
         private Object findTargetForm(final String objectGuid, final AnimationFormScope scope, final int frame) {

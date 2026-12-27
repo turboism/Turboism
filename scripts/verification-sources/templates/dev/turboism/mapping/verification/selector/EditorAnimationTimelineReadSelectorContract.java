@@ -202,7 +202,10 @@ public final class EditorAnimationTimelineReadSelectorContract {
             "cubism.editor-model.text-layer.text-align",
             "cubism.editor-model.text-layer.cap",
             "cubism.editor-model.text-layer.join",
-            "cubism.editor-model.text-layer.miter-limit");
+            "cubism.editor-model.text-layer.miter-limit",
+            "cubism.editor-model.drawable-form.class",
+            "cubism.editor-model.deformer-form.class",
+            "cubism.editor-model.rotation-form.class");
 
     /** Aliases already carried by earlier Editor-model read contracts. */
     private static final Set<String> SHARED_ALIASES = Set.of(
@@ -213,7 +216,36 @@ public final class EditorAnimationTimelineReadSelectorContract {
             "cubism.editor-model.model-source.guid",
             "cubism.editor-model.vector2.class",
             "cubism.editor-model.vector2.x",
-            "cubism.editor-model.vector2.y");
+            "cubism.editor-model.vector2.y",
+            "cubism.editor-model.drawable-form.draw-order",
+            "cubism.editor-model.drawable-form.opacity",
+            "cubism.editor-model.drawable-form.multiply-color",
+            "cubism.editor-model.drawable-form.screen-color",
+            "cubism.editor-model.deformer-form.opacity",
+            "cubism.editor-model.deformer-form.multiply-color",
+            "cubism.editor-model.deformer-form.screen-color",
+            "cubism.editor-model.rotation-form.angle",
+            "cubism.editor-model.rotation-form.origin-x",
+            "cubism.editor-model.rotation-form.origin-y",
+            "cubism.editor-model.rotation-form.scale",
+            "cubism.editor-model.rotation-form.reflect-x",
+            "cubism.editor-model.rotation-form.reflect-y",
+            "cubism.editor-model.art-path-form.class",
+            "cubism.editor-model.art-path-form.positions",
+            "cubism.editor-model.art-path-point.class",
+            "cubism.editor-model.art-path-point.id",
+            "cubism.editor-model.art-path-point.curve-position",
+            "cubism.editor-model.art-path-point.width",
+            "cubism.editor-model.art-path-point.opacity",
+            "cubism.editor-model.art-path-point.color",
+            "cubism.editor-model.art-path-point.corner",
+            "cubism.editor-model.spline-curve-point.point",
+            "cubism.editor-model.vector.x",
+            "cubism.editor-model.vector.y",
+            "cubism.editor-model.float-color.red",
+            "cubism.editor-model.float-color.green",
+            "cubism.editor-model.float-color.blue",
+            "cubism.editor-model.float-color.alpha");
 
     public static final Set<String> REQUIRED_ALIASES = union(RECORD_ALIASES, SHARED_ALIASES);
 

@@ -2643,6 +2643,10 @@
     "readOnly": true
   }, {
     "owner": "dev/turboism/sdk/cubism/model/AnimationFormAnimation",
+    "method": "interpolatedFormState",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/model/AnimationFormAnimation",
     "method": "isSameTopology",
     "readOnly": true
   }, {

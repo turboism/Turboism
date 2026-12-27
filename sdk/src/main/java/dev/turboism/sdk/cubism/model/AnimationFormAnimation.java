@@ -102,6 +102,43 @@ public interface AnimationFormAnimation {
     }
 
     /**
+     * Applies a sparse channel {@code patch} to an existing Form Animation keyframe for
+     * {@code objectGuid} at {@code frame} in {@code scope} inside a single native Undo step.
+     *
+     * <p>The default fallback delegates points-only patches to {@link #updateKeyframePoints} and
+     * throws {@link UnsupportedOperationException} when non-vertex channels are requested without
+     * runtime support.</p>
+     *
+     * @param objectGuid non-blank target drawable or deformer GUID
+     * @param scope non-null coordinate scope
+     * @param frame timeline frame index
+     * @param patch non-null sparse form channel patch
+     * @throws IllegalArgumentException if any patched channel is unsupported by the target object
+     *     type or violates point-count constraints
+     * @throws UnsupportedOperationException when Form Animation writes lack exact verified host evidence
+     */
+    default void updateKeyframe(
+            final String objectGuid, final AnimationFormScope scope, final int frame, final AnimationFormPatch patch) {
+        if (objectGuid == null || objectGuid.isBlank()) {
+            throw new IllegalArgumentException("objectGuid must be non-blank");
+        }
+        Objects.requireNonNull(scope, "scope");
+        Objects.requireNonNull(patch, "patch");
+        if (patch.points().isPresent()
+                && patch.drawOrder().isEmpty()
+                && patch.opacity().isEmpty()
+                && patch.multiplyColor().isEmpty()
+                && patch.screenColor().isEmpty()
+                && patch.rotation().isEmpty()
+                && patch.artPathPoints().isEmpty()) {
+            updateKeyframePoints(objectGuid, scope, frame, patch.points().orElseThrow());
+            return;
+        }
+        throw new UnsupportedOperationException(
+                "Form Animation channel writes are unavailable without exact verified host evidence.");
+    }
+
+    /**
      * Removes the Form Animation keyframe for {@code objectGuid} at {@code frame} in {@code scope}
      * inside a single native Undo step.
      *
@@ -186,5 +223,26 @@ public interface AnimationFormAnimation {
         }
         Objects.requireNonNull(scope, "scope");
         return Optional.empty();
+    }
+
+    /**
+     * Evaluates the full interpolated Form Animation state (2D control points plus all supported
+     * non-vertex channels) for {@code objectGuid} in {@code scope} at {@code frame}.
+     *
+     * <p>The default fallback degrades to wrapping {@link #interpolatedForm} in a points-only
+     * {@link AnimationFormState}.</p>
+     *
+     * @param objectGuid non-blank target drawable or deformer GUID
+     * @param scope non-null coordinate scope
+     * @param frame timeline frame index
+     * @return immutable interpolated form state snapshot, or empty if unavailable
+     */
+    default Optional<AnimationFormState> interpolatedFormState(
+            final String objectGuid, final AnimationFormScope scope, final int frame) {
+        if (objectGuid == null || objectGuid.isBlank()) {
+            throw new IllegalArgumentException("objectGuid must be non-blank");
+        }
+        Objects.requireNonNull(scope, "scope");
+        return interpolatedForm(objectGuid, scope, frame).map(AnimationFormState::ofPoints);
     }
 }

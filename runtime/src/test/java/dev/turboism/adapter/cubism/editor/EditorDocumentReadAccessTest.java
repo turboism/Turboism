@@ -1538,6 +1538,269 @@ class EditorDocumentReadAccessTest {
                         && Math.abs(kf.value().getAsDouble() - 0.75) < 1e-4));
     }
 
+    @Test
+    void formAnimationReadsWritesAndInterpolatesNonVertexChannelsAcrossAllObjectTypes() {
+        final Fixture fixture = new Fixture();
+        Host.document = fixture.document;
+        final var model = new EditorBackedCubismModelAccess(writeResolver("5.2.00"), "session-a").active();
+        final AnimationScene scene = model.animationDocuments().get(0).scenes().get(0);
+        final var modelTrack = scene.tracks().get(0);
+        final var formAnim = modelTrack.formAnimation().orElseThrow();
+        final SceneDocument sceneDoc = sceneDocument(fixture, 0);
+        final var editMode = sceneDoc.editMode;
+        final FormAnimationSet nativeSet = ((ModelTrack)
+                        ((GroupTrack) sceneDoc.sceneSource().rootTrack())
+                                .childTracks()
+                                .get(0))
+                .formAnimationSet();
+
+        final String artMeshGuid = "00000000-0000-0000-0000-000000000101";
+        final String warpGuid = "00000000-0000-0000-0000-000000000102";
+        final String rotGuid = "00000000-0000-0000-0000-000000000103";
+        final String artPathGuid = "00000000-0000-0000-0000-000000000104";
+
+        nativeSet.formFactories.put(
+                artMeshGuid,
+                () -> new DrawableForm(new ArrayList<>(List.of(new PointRef(0.0f, 0.0f), new PointRef(2.0f, 4.0f)))));
+        nativeSet.formFactories.put(
+                warpGuid,
+                () -> new DeformerForm(new ArrayList<>(List.of(new PointRef(1.0f, 1.0f), new PointRef(3.0f, 5.0f)))));
+        nativeSet.formFactories.put(
+                rotGuid, () -> new RotationDeformerFormObj(new ArrayList<>(List.of(new PointRef(0.0f, 0.0f)))));
+        nativeSet.formFactories.put(
+                artPathGuid,
+                () -> new ArtPathForm(
+                        new ArrayList<>(List.of(new PointRef(0.0f, 0.0f), new PointRef(10.0f, 0.0f))),
+                        new ArrayList<>(List.of(
+                                new ArtPathPointObj(
+                                        "ap-0", 0.0f, 0.0f, 4.0f, 1.0f, new FloatColor(1.0f, 1.0f, 1.0f, 1.0f), false),
+                                new ArtPathPointObj(
+                                        "ap-1",
+                                        10.0f,
+                                        0.0f,
+                                        6.0f,
+                                        0.8f,
+                                        new FloatColor(0.5f, 0.5f, 0.5f, 1.0f),
+                                        true)))));
+
+        // 1. ArtMesh (ACDrawableForm): vertices + drawOrder + opacity + multiplyColor + screenColor
+        formAnim.createKeyframe(artMeshGuid, dev.turboism.sdk.cubism.model.AnimationFormScope.GLOBAL, 0, false);
+        final var meshKf10 = formAnim.createKeyframe(
+                artMeshGuid, dev.turboism.sdk.cubism.model.AnimationFormScope.GLOBAL, 10, false);
+        assertEquals(
+                java.util.Optional.of(500), meshKf10.targetState().orElseThrow().drawOrder());
+        assertEquals(
+                java.util.Optional.of(1.0f),
+                meshKf10.targetState().orElseThrow().opacity());
+        assertTrue(meshKf10.targetState().orElseThrow().rotation().isEmpty());
+        assertTrue(meshKf10.targetState().orElseThrow().artPathPoints().isEmpty());
+
+        final int undoBeforeMesh = editMode.began;
+        final int trackUpdatesBefore = nativeSet.updateTrackInstanceCalls;
+        formAnim.updateKeyframe(
+                artMeshGuid,
+                dev.turboism.sdk.cubism.model.AnimationFormScope.GLOBAL,
+                10,
+                dev.turboism.sdk.cubism.model.AnimationFormPatch.builder()
+                        .points(List.of(
+                                new dev.turboism.sdk.cubism.model.AnimationFormPoint(4.0, 6.0),
+                                new dev.turboism.sdk.cubism.model.AnimationFormPoint(8.0, 10.0)))
+                        .drawOrder(700)
+                        .opacity(0.5f)
+                        .multiplyColor(new dev.turboism.sdk.cubism.model.Color(0.2f, 0.4f, 0.6f, 0.8f))
+                        .screenColor(new dev.turboism.sdk.cubism.model.Color(0.1f, 0.2f, 0.3f, 0.4f))
+                        .build());
+        assertEquals(undoBeforeMesh + 1, editMode.began);
+        assertEquals(undoBeforeMesh + 1, editMode.ended);
+        assertEquals(trackUpdatesBefore + 1, nativeSet.updateTrackInstanceCalls);
+
+        final var meshState10 = formAnim.track(artMeshGuid, dev.turboism.sdk.cubism.model.AnimationFormScope.GLOBAL)
+                .orElseThrow()
+                .keyframes()
+                .get(1)
+                .targetState()
+                .orElseThrow();
+        assertEquals(4.0, meshState10.points().get(0).x(), 1e-4);
+        assertEquals(java.util.Optional.of(700), meshState10.drawOrder());
+        assertEquals(0.5f, meshState10.opacity().orElseThrow(), 1e-4f);
+        assertEquals(0.2f, meshState10.multiplyColor().orElseThrow().red(), 1e-4f);
+        assertEquals(0.3f, meshState10.screenColor().orElseThrow().blue(), 1e-4f);
+
+        // Single Undo rolls back all channels together; Redo restores them
+        editMode.lastCommitted.undo();
+        final var meshUndone = formAnim.track(artMeshGuid, dev.turboism.sdk.cubism.model.AnimationFormScope.GLOBAL)
+                .orElseThrow()
+                .keyframes()
+                .get(1)
+                .targetState()
+                .orElseThrow();
+        assertEquals(0.0, meshUndone.points().get(0).x(), 1e-4);
+        assertEquals(java.util.Optional.of(500), meshUndone.drawOrder());
+        assertEquals(1.0f, meshUndone.opacity().orElseThrow(), 1e-4f);
+        editMode.lastCommitted.redo();
+        final var meshRedone = formAnim.track(artMeshGuid, dev.turboism.sdk.cubism.model.AnimationFormScope.GLOBAL)
+                .orElseThrow()
+                .keyframes()
+                .get(1)
+                .targetState()
+                .orElseThrow();
+        assertEquals(java.util.Optional.of(700), meshRedone.drawOrder());
+        assertEquals(0.5f, meshRedone.opacity().orElseThrow(), 1e-4f);
+
+        // Interpolated state at midpoint frame 5
+        final var meshInterp = formAnim.interpolatedFormState(
+                        artMeshGuid, dev.turboism.sdk.cubism.model.AnimationFormScope.GLOBAL, 5)
+                .orElseThrow();
+        assertEquals(2.0, meshInterp.points().get(0).x(), 1e-4);
+        assertEquals(java.util.Optional.of(600), meshInterp.drawOrder());
+        assertEquals(0.75f, meshInterp.opacity().orElseThrow(), 1e-4f);
+
+        // Incompatible channel rejected BEFORE entering Undo/host mutation
+        final int undoBeforeRejectMesh = editMode.began;
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> formAnim.updateKeyframe(
+                        artMeshGuid,
+                        dev.turboism.sdk.cubism.model.AnimationFormScope.GLOBAL,
+                        10,
+                        dev.turboism.sdk.cubism.model.AnimationFormPatch.builder()
+                                .opacity(0.25f)
+                                .rotation(new dev.turboism.sdk.cubism.model.RotationDeformerForm(
+                                        10.0f, 0.0f, 0.0f, 1.0f, false, false))
+                                .build()));
+        assertEquals(undoBeforeRejectMesh, editMode.began);
+        assertEquals(
+                0.5f,
+                formAnim.track(artMeshGuid, dev.turboism.sdk.cubism.model.AnimationFormScope.GLOBAL)
+                        .orElseThrow()
+                        .keyframes()
+                        .get(1)
+                        .targetState()
+                        .orElseThrow()
+                        .opacity()
+                        .orElseThrow(),
+                1e-4f);
+
+        // resetKeyframe restores non-vertex channels back to originalState
+        formAnim.resetKeyframe(artMeshGuid, dev.turboism.sdk.cubism.model.AnimationFormScope.GLOBAL, 10);
+        final var meshReset = formAnim.track(artMeshGuid, dev.turboism.sdk.cubism.model.AnimationFormScope.GLOBAL)
+                .orElseThrow()
+                .keyframes()
+                .get(1)
+                .targetState()
+                .orElseThrow();
+        assertEquals(java.util.Optional.of(500), meshReset.drawOrder());
+        assertEquals(1.0f, meshReset.opacity().orElseThrow(), 1e-4f);
+
+        // 2. WarpDeformer (ACDeformerForm): opacity + multiplyColor + screenColor; drawOrder rejected
+        formAnim.createKeyframe(warpGuid, dev.turboism.sdk.cubism.model.AnimationFormScope.GLOBAL, 0, false);
+        formAnim.createKeyframe(warpGuid, dev.turboism.sdk.cubism.model.AnimationFormScope.GLOBAL, 10, false);
+        final int undoBeforeWarpReject = editMode.began;
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> formAnim.updateKeyframe(
+                        warpGuid,
+                        dev.turboism.sdk.cubism.model.AnimationFormScope.GLOBAL,
+                        10,
+                        dev.turboism.sdk.cubism.model.AnimationFormPatch.builder()
+                                .drawOrder(600)
+                                .build()));
+        assertEquals(undoBeforeWarpReject, editMode.began);
+
+        formAnim.updateKeyframe(
+                warpGuid,
+                dev.turboism.sdk.cubism.model.AnimationFormScope.GLOBAL,
+                10,
+                dev.turboism.sdk.cubism.model.AnimationFormPatch.builder()
+                        .opacity(0.4f)
+                        .multiplyColor(new dev.turboism.sdk.cubism.model.Color(0.3f, 0.5f, 0.7f, 0.9f))
+                        .screenColor(new dev.turboism.sdk.cubism.model.Color(0.2f, 0.1f, 0.0f, 1.0f))
+                        .build());
+        final var warpState10 = formAnim.track(warpGuid, dev.turboism.sdk.cubism.model.AnimationFormScope.GLOBAL)
+                .orElseThrow()
+                .keyframes()
+                .get(1)
+                .targetState()
+                .orElseThrow();
+        assertTrue(warpState10.drawOrder().isEmpty());
+        assertEquals(0.4f, warpState10.opacity().orElseThrow(), 1e-4f);
+        assertEquals(0.7f, warpState10.multiplyColor().orElseThrow().blue(), 1e-4f);
+
+        // 3. RotationDeformer (CRotationDeformerForm): rotation + deformer channels
+        formAnim.createKeyframe(rotGuid, dev.turboism.sdk.cubism.model.AnimationFormScope.GLOBAL, 0, false);
+        formAnim.createKeyframe(rotGuid, dev.turboism.sdk.cubism.model.AnimationFormScope.GLOBAL, 10, false);
+        formAnim.updateKeyframe(
+                rotGuid,
+                dev.turboism.sdk.cubism.model.AnimationFormScope.GLOBAL,
+                10,
+                dev.turboism.sdk.cubism.model.AnimationFormPatch.builder()
+                        .opacity(0.6f)
+                        .rotation(new dev.turboism.sdk.cubism.model.RotationDeformerForm(
+                                30.0f, 12.0f, -8.0f, 1.5f, true, false))
+                        .build());
+        final var rotInterp = formAnim.interpolatedFormState(
+                        rotGuid, dev.turboism.sdk.cubism.model.AnimationFormScope.GLOBAL, 5)
+                .orElseThrow();
+        assertEquals(0.8f, rotInterp.opacity().orElseThrow(), 1e-4f);
+        assertEquals(15.0f, rotInterp.rotation().orElseThrow().angle(), 1e-4f);
+        assertEquals(6.0f, rotInterp.rotation().orElseThrow().originX(), 1e-4f);
+        assertEquals(1.25f, rotInterp.rotation().orElseThrow().scale(), 1e-4f);
+
+        // 4. ArtPath (CArtPathForm): artPathPoints + drawable channels; mismatched count rejected pre-write
+        formAnim.createKeyframe(artPathGuid, dev.turboism.sdk.cubism.model.AnimationFormScope.LOCAL, 0, false);
+        formAnim.createKeyframe(artPathGuid, dev.turboism.sdk.cubism.model.AnimationFormScope.LOCAL, 10, false);
+        final int undoBeforeApReject = editMode.began;
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> formAnim.updateKeyframe(
+                        artPathGuid,
+                        dev.turboism.sdk.cubism.model.AnimationFormScope.LOCAL,
+                        10,
+                        dev.turboism.sdk.cubism.model.AnimationFormPatch.builder()
+                                .artPathPoints(List.of(new dev.turboism.sdk.cubism.model.ArtPathPoint(
+                                        java.util.Optional.of("ap-0"),
+                                        new dev.turboism.sdk.cubism.model.Point2(1.0f, 2.0f),
+                                        10.0f,
+                                        0.5f,
+                                        new dev.turboism.sdk.cubism.model.Color(1.0f, 0.0f, 0.0f, 1.0f),
+                                        true)))
+                                .build()));
+        assertEquals(undoBeforeApReject, editMode.began);
+
+        formAnim.updateKeyframe(
+                artPathGuid,
+                dev.turboism.sdk.cubism.model.AnimationFormScope.LOCAL,
+                10,
+                dev.turboism.sdk.cubism.model.AnimationFormPatch.builder()
+                        .drawOrder(620)
+                        .artPathPoints(List.of(
+                                new dev.turboism.sdk.cubism.model.ArtPathPoint(
+                                        java.util.Optional.of("ap-0"),
+                                        new dev.turboism.sdk.cubism.model.Point2(2.0f, 4.0f),
+                                        12.0f,
+                                        0.5f,
+                                        new dev.turboism.sdk.cubism.model.Color(0.2f, 0.4f, 0.6f, 1.0f),
+                                        true),
+                                new dev.turboism.sdk.cubism.model.ArtPathPoint(
+                                        java.util.Optional.of("ap-1"),
+                                        new dev.turboism.sdk.cubism.model.Point2(20.0f, 8.0f),
+                                        16.0f,
+                                        0.2f,
+                                        new dev.turboism.sdk.cubism.model.Color(0.1f, 0.3f, 0.5f, 0.8f),
+                                        false)))
+                        .build());
+        final var apInterp = formAnim.interpolatedFormState(
+                        artPathGuid, dev.turboism.sdk.cubism.model.AnimationFormScope.LOCAL, 5)
+                .orElseThrow();
+        assertEquals(java.util.Optional.of(560), apInterp.drawOrder());
+        final var apPts = apInterp.artPathPoints().orElseThrow();
+        assertEquals(2, apPts.size());
+        assertEquals(java.util.Optional.of("ap-0"), apPts.get(0).pointId());
+        assertEquals(1.0f, apPts.get(0).position().x(), 1e-4f);
+        assertEquals(8.0f, apPts.get(0).width(), 1e-4f);
+        assertEquals(0.75f, apPts.get(0).opacity(), 1e-4f);
+    }
+
     @ParameterizedTest
     @ValueSource(strings = {"5.2.03", "5.3.05"})
     void readsAndWritesNestedSceneTrackSettingsWithUndo(final String version) {
@@ -3641,6 +3904,117 @@ class EditorDocumentReadAccessTest {
         values.add(method("cubism.editor-model.text-layer.set-join", TextLayer.class, "setJoin", "(I)V"));
         values.add(method("cubism.editor-model.text-layer.set-miter-limit", TextLayer.class, "setMiterLimit", "(F)V"));
         values.add(method("cubism.editor-model.text-layer.set-dirty", TextLayer.class, "setDirty", "()V"));
+        values.add(
+                StaticSelector.classSelector("cubism.editor-model.drawable-form.class", internal(DrawableForm.class)));
+        values.add(method("cubism.editor-model.drawable-form.draw-order", DrawableForm.class, "drawOrder", "()I"));
+        values.add(
+                method("cubism.editor-model.drawable-form.set-draw-order", DrawableForm.class, "setDrawOrder", "(I)V"));
+        values.add(method("cubism.editor-model.drawable-form.opacity", DrawableForm.class, "opacity", "()F"));
+        values.add(method("cubism.editor-model.drawable-form.set-opacity", DrawableForm.class, "setOpacity", "(F)V"));
+        values.add(method(
+                "cubism.editor-model.drawable-form.multiply-color",
+                DrawableForm.class,
+                "multiplyColor",
+                "()L" + internal(FloatColor.class) + ";"));
+        values.add(method(
+                "cubism.editor-model.drawable-form.screen-color",
+                DrawableForm.class,
+                "screenColor",
+                "()L" + internal(FloatColor.class) + ";"));
+        values.add(
+                StaticSelector.classSelector("cubism.editor-model.deformer-form.class", internal(DeformerForm.class)));
+        values.add(method("cubism.editor-model.deformer-form.opacity", DeformerForm.class, "opacity", "()F"));
+        values.add(method("cubism.editor-model.deformer-form.set-opacity", DeformerForm.class, "setOpacity", "(F)V"));
+        values.add(method(
+                "cubism.editor-model.deformer-form.multiply-color",
+                DeformerForm.class,
+                "multiplyColor",
+                "()L" + internal(FloatColor.class) + ";"));
+        values.add(method(
+                "cubism.editor-model.deformer-form.screen-color",
+                DeformerForm.class,
+                "screenColor",
+                "()L" + internal(FloatColor.class) + ";"));
+        values.add(StaticSelector.classSelector(
+                "cubism.editor-model.rotation-form.class", internal(RotationDeformerFormObj.class)));
+        values.add(method("cubism.editor-model.rotation-form.angle", RotationDeformerFormObj.class, "angle", "()F"));
+        values.add(method(
+                "cubism.editor-model.rotation-form.set-angle", RotationDeformerFormObj.class, "setAngle", "(F)V"));
+        values.add(
+                method("cubism.editor-model.rotation-form.origin-x", RotationDeformerFormObj.class, "originX", "()F"));
+        values.add(method(
+                "cubism.editor-model.rotation-form.set-origin-x", RotationDeformerFormObj.class, "setOriginX", "(F)V"));
+        values.add(
+                method("cubism.editor-model.rotation-form.origin-y", RotationDeformerFormObj.class, "originY", "()F"));
+        values.add(method(
+                "cubism.editor-model.rotation-form.set-origin-y", RotationDeformerFormObj.class, "setOriginY", "(F)V"));
+        values.add(method("cubism.editor-model.rotation-form.scale", RotationDeformerFormObj.class, "scale", "()F"));
+        values.add(method(
+                "cubism.editor-model.rotation-form.set-scale", RotationDeformerFormObj.class, "setScale", "(F)V"));
+        values.add(method(
+                "cubism.editor-model.rotation-form.reflect-x", RotationDeformerFormObj.class, "reflectX", "()Z"));
+        values.add(method(
+                "cubism.editor-model.rotation-form.set-reflect-x",
+                RotationDeformerFormObj.class,
+                "setReflectX",
+                "(Z)V"));
+        values.add(method(
+                "cubism.editor-model.rotation-form.reflect-y", RotationDeformerFormObj.class, "reflectY", "()Z"));
+        values.add(method(
+                "cubism.editor-model.rotation-form.set-reflect-y",
+                RotationDeformerFormObj.class,
+                "setReflectY",
+                "(Z)V"));
+        values.add(
+                StaticSelector.classSelector("cubism.editor-model.art-path-form.class", internal(ArtPathForm.class)));
+        values.add(method(
+                "cubism.editor-model.art-path-form.positions", ArtPathForm.class, "positions", "()Ljava/util/List;"));
+        values.add(StaticSelector.classSelector(
+                "cubism.editor-model.art-path-point.class", internal(ArtPathPointObj.class)));
+        values.add(method(
+                "cubism.editor-model.art-path-point.id",
+                ArtPathPointObj.class,
+                "id",
+                "()L" + internal(Id.class) + ";"));
+        values.add(method(
+                "cubism.editor-model.art-path-point.curve-position",
+                ArtPathPointObj.class,
+                "curvePosition",
+                "()L" + internal(SplineCurvePoint.class) + ";"));
+        values.add(method("cubism.editor-model.art-path-point.width", ArtPathPointObj.class, "width", "()F"));
+        values.add(method("cubism.editor-model.art-path-point.set-width", ArtPathPointObj.class, "setWidth", "(F)V"));
+        values.add(method("cubism.editor-model.art-path-point.opacity", ArtPathPointObj.class, "opacity", "()F"));
+        values.add(
+                method("cubism.editor-model.art-path-point.set-opacity", ArtPathPointObj.class, "setOpacity", "(F)V"));
+        values.add(method(
+                "cubism.editor-model.art-path-point.color",
+                ArtPathPointObj.class,
+                "color",
+                "()L" + internal(FloatColor.class) + ";"));
+        values.add(method("cubism.editor-model.art-path-point.corner", ArtPathPointObj.class, "corner", "()Z"));
+        values.add(method("cubism.editor-model.art-path-point.set-corner", ArtPathPointObj.class, "setCorner", "(Z)V"));
+        values.add(method(
+                "cubism.editor-model.spline-curve-point.point",
+                SplineCurvePoint.class,
+                "point",
+                "()L" + internal(Vec2D.class) + ";"));
+        values.add(method(
+                "cubism.editor-model.spline-curve-point.set-point",
+                SplineCurvePoint.class,
+                "setPoint",
+                "(L" + internal(Vec2D.class) + ";)V"));
+        values.add(StaticSelector.constructor(
+                "cubism.editor-model.vector.create", internal(Vec2D.class), "(FF)V", StaticSelector.ACCESS_PUBLIC));
+        values.add(method("cubism.editor-model.vector.x", Vec2D.class, "x", "()F"));
+        values.add(method("cubism.editor-model.vector.y", Vec2D.class, "y", "()F"));
+        values.add(method("cubism.editor-model.float-color.red", FloatColor.class, "red", "()F"));
+        values.add(method("cubism.editor-model.float-color.green", FloatColor.class, "green", "()F"));
+        values.add(method("cubism.editor-model.float-color.blue", FloatColor.class, "blue", "()F"));
+        values.add(method("cubism.editor-model.float-color.alpha", FloatColor.class, "alpha", "()F"));
+        values.add(method("cubism.editor-model.float-color.set-red", FloatColor.class, "setRed", "(F)V"));
+        values.add(method("cubism.editor-model.float-color.set-green", FloatColor.class, "setGreen", "(F)V"));
+        values.add(method("cubism.editor-model.float-color.set-blue", FloatColor.class, "setBlue", "(F)V"));
+        values.add(method("cubism.editor-model.float-color.set-alpha", FloatColor.class, "setAlpha", "(F)V"));
         return List.copyOf(values);
     }
 }
