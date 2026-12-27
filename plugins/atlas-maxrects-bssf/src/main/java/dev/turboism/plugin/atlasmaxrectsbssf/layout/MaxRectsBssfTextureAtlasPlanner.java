@@ -15,7 +15,24 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 
-/** Deterministic MaxRects planner using Best Short Side Fit. */
+/**
+ * Deterministic MaxRects planner using Best Short Side Fit (BSSF).
+ *
+ * <p>Multi-page planning searches across a fixed set of deterministic candidate item orderings
+ * using branch-and-bound with an area lower bound, cross-depth memoization, and a deterministic
+ * post-feasible node expansion cutoff ({@code 64} expanded nodes).
+ *
+ * <p><strong>Feasibility vs. page-count optimality:</strong> The node expansion cutoff is inactive
+ * until at least one feasible layout within {@link TextureAtlasLayoutConstraints#maxPages()} has
+ * been found, so exact page-budget feasibility is preserved (the planner will not report a false
+ * {@link TextureAtlasPackingException.Reason#PAGE_BUDGET_EXHAUSTED} failure when a feasible layout
+ * exists in the candidate search space). Once a feasible layout is found, reaching the
+ * post-feasible cutoff stops further exploration deterministically (without memoizing truncated
+ * subproblems). Consequently, searches that stay within the cutoff (or match the area lower bound)
+ * achieve the minimum page count over the candidate orderings, whereas larger multi-page searches
+ * that reach the post-feasible cutoff trade strict global page-count optimality for bounded runtime
+ * while remaining deterministic and respecting the configured page budget.
+ */
 public final class MaxRectsBssfTextureAtlasPlanner {
 
     private static final int MAX_EXPANDED_NODES_AFTER_FEASIBLE = 64;
@@ -53,8 +70,9 @@ public final class MaxRectsBssfTextureAtlasPlanner {
 
     /**
      * Plans a layout with Best Short Side Fit over several candidate item orderings, keeping the
-     * best result. The outcome is deterministic and independent of {@code parallel}: placements are
-     * ordered by page, then y, then x, then texture ID.
+     * best feasible layout found (subject to the post-feasible multi-page search cutoff documented
+     * on this class). The outcome is deterministic and independent of {@code parallel}: placements
+     * are ordered by page, then y, then x, then texture ID.
      *
      * @param items textures to place; the list is copied, so the caller's list is not mutated
      * @param constraints page size, page budget, and item padding to respect

@@ -84,10 +84,13 @@ class MaxRectsBssfTextureAtlasPlannerPropertyTest {
             if (reference.plan() != null) {
                 final MaxRectsBssfTextureAtlasPlanner.PlanWithMetrics optimized =
                         planner.planWithMetrics(items, constraints, false);
+                assertTrue(
+                        optimized.metrics().expandedNodes() < 64,
+                        "sample " + sample + " exceeded post-feasible cutoff: " + optimized.metrics());
                 assertEquals(
                         reference.plan().pageCount(),
                         optimized.plan().pageCount(),
-                        "sample " + sample + " optimal page count mismatch");
+                        "sample " + sample + " page count mismatch below post-feasible cutoff");
                 assertEquals(
                         reference.plan().placements().stream()
                                 .map(TextureAtlasPlacement::textureId)
