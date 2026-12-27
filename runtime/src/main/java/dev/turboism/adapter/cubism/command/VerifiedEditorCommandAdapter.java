@@ -436,7 +436,69 @@ public final class VerifiedEditorCommandAdapter implements EditorCommandAdapter 
                 activeModelSupplier,
                 GraphicsEnvironment::isHeadless,
                 autoDeformerCreator,
-                autoYureApplier);
+                autoYureApplier,
+                null);
+    }
+
+    /**
+     * Constructs a command adapter with all verified resolvers, authoring callbacks, and the
+     * session animation-resource lifecycle event supplier.
+     *
+     * @param resolver verified command resolver
+     * @param editorModelResolver verified editor model resolver
+     * @param fileCommandResolver verified file command resolver
+     * @param externalAppResolver verified external app resolver
+     * @param modelingCommandResolver verified modeling command resolver
+     * @param animationCommandResolver verified animation command resolver
+     * @param exportCommandResolver verified export command resolver
+     * @param extendedCommandResolver verified extended command resolver
+     * @param authoringWriter shared authoring writer
+     * @param templateApplier native model template applier
+     * @param templateExporter native model template exporter
+     * @param activeModelSupplier supplier for the active Cubism model
+     * @param autoDeformerCreator callback for auto-deformer creation
+     * @param autoYureApplier callback for AutoYure binding application
+     * @param animationResourceLifecycleEventsSupplier supplier for the session animation-resource lifecycle publisher
+     */
+    public VerifiedEditorCommandAdapter(
+            final VerifiedMemberResolver resolver,
+            final VerifiedMemberResolver editorModelResolver,
+            final VerifiedMemberResolver fileCommandResolver,
+            final VerifiedMemberResolver externalAppResolver,
+            final VerifiedMemberResolver modelingCommandResolver,
+            final VerifiedMemberResolver animationCommandResolver,
+            final VerifiedMemberResolver exportCommandResolver,
+            final VerifiedMemberResolver extendedCommandResolver,
+            final dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringWriter authoringWriter,
+            final java.util.function.Consumer<java.io.File> templateApplier,
+            final java.util.function.Consumer<NativeModelTemplateBridge.ExportTarget> templateExporter,
+            final Supplier<CubismModel> activeModelSupplier,
+            final java.util.function.Function<
+                            java.util.Map<
+                                    dev.turboism.sdk.cubism.id.ArtMeshId,
+                                    dev.turboism.sdk.cubism.model.AutoDeformerSlot>,
+                            dev.turboism.sdk.cubism.model.AutoCreateDeformersResult>
+                    autoDeformerCreator,
+            final java.util.function.Consumer<dev.turboism.sdk.cubism.model.AutoYure.BindingSpec> autoYureApplier,
+            final Supplier<dev.turboism.adapter.cubism.editor.AnimationResourceLifecycleEvents>
+                    animationResourceLifecycleEventsSupplier) {
+        this(
+                resolver,
+                editorModelResolver,
+                fileCommandResolver,
+                externalAppResolver,
+                modelingCommandResolver,
+                animationCommandResolver,
+                exportCommandResolver,
+                extendedCommandResolver,
+                authoringWriter,
+                templateApplier,
+                templateExporter,
+                activeModelSupplier,
+                GraphicsEnvironment::isHeadless,
+                autoDeformerCreator,
+                autoYureApplier,
+                animationResourceLifecycleEventsSupplier);
     }
 
     VerifiedEditorCommandAdapter(
@@ -529,6 +591,48 @@ public final class VerifiedEditorCommandAdapter implements EditorCommandAdapter 
                             dev.turboism.sdk.cubism.model.AutoCreateDeformersResult>
                     autoDeformerCreator,
             final java.util.function.Consumer<dev.turboism.sdk.cubism.model.AutoYure.BindingSpec> autoYureApplier) {
+        this(
+                resolver,
+                editorModelResolver,
+                fileCommandResolver,
+                externalAppResolver,
+                modelingCommandResolver,
+                animationCommandResolver,
+                exportCommandResolver,
+                extendedCommandResolver,
+                authoringWriter,
+                templateApplier,
+                templateExporter,
+                activeModelSupplier,
+                headlessChecker,
+                autoDeformerCreator,
+                autoYureApplier,
+                null);
+    }
+
+    VerifiedEditorCommandAdapter(
+            final VerifiedMemberResolver resolver,
+            final VerifiedMemberResolver editorModelResolver,
+            final VerifiedMemberResolver fileCommandResolver,
+            final VerifiedMemberResolver externalAppResolver,
+            final VerifiedMemberResolver modelingCommandResolver,
+            final VerifiedMemberResolver animationCommandResolver,
+            final VerifiedMemberResolver exportCommandResolver,
+            final VerifiedMemberResolver extendedCommandResolver,
+            final dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringWriter authoringWriter,
+            final java.util.function.Consumer<java.io.File> templateApplier,
+            final java.util.function.Consumer<NativeModelTemplateBridge.ExportTarget> templateExporter,
+            final Supplier<CubismModel> activeModelSupplier,
+            final BooleanSupplier headlessChecker,
+            final java.util.function.Function<
+                            java.util.Map<
+                                    dev.turboism.sdk.cubism.id.ArtMeshId,
+                                    dev.turboism.sdk.cubism.model.AutoDeformerSlot>,
+                            dev.turboism.sdk.cubism.model.AutoCreateDeformersResult>
+                    autoDeformerCreator,
+            final java.util.function.Consumer<dev.turboism.sdk.cubism.model.AutoYure.BindingSpec> autoYureApplier,
+            final Supplier<dev.turboism.adapter.cubism.editor.AnimationResourceLifecycleEvents>
+                    animationResourceLifecycleEventsSupplier) {
         this.resolver = resolver;
         this.fileCommandResolver = fileCommandResolver;
         this.typed = resolver == null
@@ -548,7 +652,8 @@ public final class VerifiedEditorCommandAdapter implements EditorCommandAdapter 
                         activeModelSupplier,
                         headlessChecker,
                         autoDeformerCreator,
-                        autoYureApplier);
+                        autoYureApplier,
+                        animationResourceLifecycleEventsSupplier);
         this.typedFileCommands = fileCommandResolver == null
                 ? null
                 : new VerifiedTypedEditorCommandOperations(
@@ -566,7 +671,8 @@ public final class VerifiedEditorCommandAdapter implements EditorCommandAdapter 
                         activeModelSupplier,
                         headlessChecker,
                         autoDeformerCreator,
-                        autoYureApplier);
+                        autoYureApplier,
+                        animationResourceLifecycleEventsSupplier);
         final EnumSet<EditorCommand> commands = EnumSet.noneOf(EditorCommand.class);
         if (resolver != null) {
             for (EditorCommand command : EditorCommand.values()) {

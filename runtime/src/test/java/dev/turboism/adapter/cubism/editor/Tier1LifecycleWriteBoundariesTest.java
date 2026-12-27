@@ -439,4 +439,109 @@ final class Tier1LifecycleWriteBoundariesTest {
             scheduler.shutdown();
         }
     }
+
+    @Test
+    void heterogeneousAutoCreateBatchClassifiesRotationSlotsAndEmitsAllCreatedDeformers() throws Exception {
+        assertEquals(
+                ModelObjectKind.ROTATION_DEFORMER,
+                EditorModelObjectLifecycleSupport.autoDeformerSlotKind(
+                        dev.turboism.sdk.cubism.model.AutoDeformerSlot.UPPER_BODY_Z));
+        assertEquals(
+                ModelObjectKind.ROTATION_DEFORMER,
+                EditorModelObjectLifecycleSupport.autoDeformerSlotKind(
+                        dev.turboism.sdk.cubism.model.AutoDeformerSlot.FACE_ROT));
+        assertEquals(
+                ModelObjectKind.ROTATION_DEFORMER,
+                EditorModelObjectLifecycleSupport.autoDeformerSlotKind(
+                        dev.turboism.sdk.cubism.model.AutoDeformerSlot.RIGHT_ARM_ROT));
+        assertEquals(
+                ModelObjectKind.WARP_DEFORMER,
+                EditorModelObjectLifecycleSupport.autoDeformerSlotKind(
+                        dev.turboism.sdk.cubism.model.AutoDeformerSlot.FACE));
+        assertEquals(
+                ModelObjectKind.WARP_DEFORMER,
+                EditorModelObjectLifecycleSupport.autoDeformerSlotKind(
+                        dev.turboism.sdk.cubism.model.AutoDeformerSlot.UPPER_BODY_Y));
+
+        final RuntimeScheduler scheduler = RuntimeTestKit.scheduler();
+        try {
+            final RuntimeEventBroker broker = new RuntimeEventBroker(scheduler);
+            final RuntimeEventBroker.Owner owner = broker.admit("test.auto-create-batch.lifecycle");
+            owner.activate();
+            final PluginEventBus bus = new PluginEventBus(broker, owner.key(), PermissionChecker.allowAll());
+            final List<ModelObjectLifecycleEvent> recorded = new CopyOnWriteArrayList<>();
+            final CountDownLatch afterLatch = new CountDownLatch(3);
+
+            bus.subscribe(ModelObjectLifecycleEvent.BeforeVeto.class, recorded::add);
+            bus.subscribe(ModelObjectLifecycleEvent.Before.class, recorded::add);
+            bus.subscribe(ModelObjectLifecycleEvent.On.class, recorded::add);
+            bus.subscribe(ModelObjectLifecycleEvent.After.class, e -> {
+                recorded.add(e);
+                afterLatch.countDown();
+            });
+
+            final ModelObjectLifecycleEvents events = new ModelObjectLifecycleEvents();
+            events.attachEventBroker(broker);
+
+            final List<EditorModelObjectLifecycleSupport.CreateRequest> requests = List.of(
+                    new EditorModelObjectLifecycleSupport.CreateRequest(
+                            ModelObjectKind.WARP_DEFORMER, Optional.empty(), Optional.of("FACE")),
+                    new EditorModelObjectLifecycleSupport.CreateRequest(
+                            ModelObjectKind.ROTATION_DEFORMER, Optional.empty(), Optional.of("UPPER_BODY_Z")),
+                    new EditorModelObjectLifecycleSupport.CreateRequest(
+                            ModelObjectKind.ROTATION_DEFORMER, Optional.empty(), Optional.of("FACE_ROT")));
+
+            final String batchResult = EditorModelObjectLifecycleSupport.runCreateHeterogeneousBatch(
+                    events,
+                    requests,
+                    () -> "batch-ok",
+                    ignored -> List.of(
+                            new EditorModelObjectLifecycleSupport.CreatedObject(
+                                    ModelObjectKind.WARP_DEFORMER,
+                                    new ModelObjectReference(ModelObjectKind.WARP_DEFORMER, "D_Face"),
+                                    Optional.of("D_Face")),
+                            new EditorModelObjectLifecycleSupport.CreatedObject(
+                                    ModelObjectKind.ROTATION_DEFORMER,
+                                    new ModelObjectReference(ModelObjectKind.ROTATION_DEFORMER, "R_UpperBodyZ"),
+                                    Optional.of("R_UpperBodyZ")),
+                            new EditorModelObjectLifecycleSupport.CreatedObject(
+                                    ModelObjectKind.ROTATION_DEFORMER,
+                                    new ModelObjectReference(ModelObjectKind.ROTATION_DEFORMER, "R_FaceRot"),
+                                    Optional.of("R_FaceRot"))));
+
+            assertEquals("batch-ok", batchResult);
+            assertTrue(afterLatch.await(5, TimeUnit.SECONDS));
+
+            final List<ModelObjectLifecycleEvent.On> ons = recorded.stream()
+                    .filter(ModelObjectLifecycleEvent.On.class::isInstance)
+                    .map(ModelObjectLifecycleEvent.On.class::cast)
+                    .toList();
+            assertEquals(3, ons.size(), "all created deformers in the batch must be emitted");
+            assertEquals(ModelObjectKind.WARP_DEFORMER, ons.get(0).kind());
+            assertEquals(
+                    Optional.of(new ModelObjectReference(ModelObjectKind.WARP_DEFORMER, "D_Face")),
+                    ons.get(0).target());
+            assertEquals(ModelObjectKind.ROTATION_DEFORMER, ons.get(1).kind());
+            assertEquals(
+                    Optional.of(new ModelObjectReference(ModelObjectKind.ROTATION_DEFORMER, "R_UpperBodyZ")),
+                    ons.get(1).target());
+            assertEquals(ModelObjectKind.ROTATION_DEFORMER, ons.get(2).kind());
+            assertEquals(
+                    Optional.of(new ModelObjectReference(ModelObjectKind.ROTATION_DEFORMER, "R_FaceRot")),
+                    ons.get(2).target());
+
+            final List<ModelObjectLifecycleEvent.After> afters = recorded.stream()
+                    .filter(ModelObjectLifecycleEvent.After.class::isInstance)
+                    .map(ModelObjectLifecycleEvent.After.class::cast)
+                    .toList();
+            assertEquals(3, afters.size());
+            assertTrue(afters.stream().allMatch(ModelObjectLifecycleEvent.After::succeeded));
+            for (int i = 0; i < 3; i++) {
+                assertEquals(ons.get(i).kind(), afters.get(i).kind(), "After.kind must match On.kind and target.kind");
+                assertEquals(ons.get(i).target(), afters.get(i).target());
+            }
+        } finally {
+            scheduler.shutdown();
+        }
+    }
 }

@@ -45,7 +45,6 @@ import java.util.function.Consumer;
 import java.util.function.Supplier;
 import javax.swing.JDialog;
 import javax.swing.JFileChooser;
-import javax.swing.SwingUtilities;
 import javax.swing.filechooser.FileNameExtensionFilter;
 
 /** Runtime-owned desired-state manager; package mutation is applied only before next discovery. */
@@ -1583,8 +1582,7 @@ public final class RuntimePluginManagementService implements CorePluginManagemen
                 }
                 if (terminal != null) terminal.accept(selected);
             };
-            if (SwingUtilities.isEventDispatchThread()) choose.run();
-            else SwingUtilities.invokeLater(choose);
+            EdtDispatch.post("plugin file chooser", choose);
         }
 
         @Override

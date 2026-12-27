@@ -3,6 +3,7 @@ package dev.turboism.adapter.cubism.editor;
 import dev.turboism.adapter.cubism.editor.host.EditorHostThread;
 import dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringTransactionCoordinator;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
+import dev.turboism.sdk.cubism.event.AnimationResourceLifecycleEvent;
 import java.io.File;
 import java.io.IOException;
 import java.io.InputStream;
@@ -11,6 +12,7 @@ import java.nio.file.Path;
 import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicReference;
 
@@ -104,10 +106,17 @@ public final class EditorAnimationModelReplacementService {
 
     private final EditorTimelineAccessCore core;
     private final VerifiedMemberResolver resolver;
+    private final AnimationResourceLifecycleEvents lifecycleEvents;
 
     EditorAnimationModelReplacementService(final EditorTimelineAccessCore core) {
+        this(core, null);
+    }
+
+    EditorAnimationModelReplacementService(
+            final EditorTimelineAccessCore core, final AnimationResourceLifecycleEvents lifecycleEvents) {
         this.core = Objects.requireNonNull(core, "core");
         this.resolver = core.resolver;
+        this.lifecycleEvents = lifecycleEvents;
     }
 
     /**
@@ -118,7 +127,7 @@ public final class EditorAnimationModelReplacementService {
      * @param editorModelResolver verified {@code editor-model} member resolver
      */
     public EditorAnimationModelReplacementService(final VerifiedMemberResolver editorModelResolver) {
-        this(editorModelResolver, null);
+        this(editorModelResolver, null, null);
     }
 
     /**
@@ -134,12 +143,32 @@ public final class EditorAnimationModelReplacementService {
     public EditorAnimationModelReplacementService(
             final VerifiedMemberResolver editorModelResolver,
             final EditorAuthoringTransactionCoordinator authoringCoordinator) {
-        this(new EditorTimelineAccessCore(
-                Objects.requireNonNull(editorModelResolver, "editorModelResolver"),
-                (id, model) -> {},
-                STANDALONE_IDENTITY,
-                STANDALONE_SUBJECT,
-                authoringCoordinator));
+        this(editorModelResolver, authoringCoordinator, null);
+    }
+
+    /**
+     * Creates a replacement service backed by the given verified {@code editor-model} resolver,
+     * active {@link EditorAuthoringTransactionCoordinator}, and session-bound
+     * {@link AnimationResourceLifecycleEvents} publisher.
+     *
+     * @param editorModelResolver verified {@code editor-model} member resolver
+     * @param authoringCoordinator active session authoring transaction coordinator, or {@code null}
+     *     when running outside a coordinated authoring session
+     * @param lifecycleEvents session-bound animation-resource lifecycle publisher, or {@code null}
+     *     when running without a session event bus
+     */
+    public EditorAnimationModelReplacementService(
+            final VerifiedMemberResolver editorModelResolver,
+            final EditorAuthoringTransactionCoordinator authoringCoordinator,
+            final AnimationResourceLifecycleEvents lifecycleEvents) {
+        this(
+                new EditorTimelineAccessCore(
+                        Objects.requireNonNull(editorModelResolver, "editorModelResolver"),
+                        (id, model) -> {},
+                        STANDALONE_IDENTITY,
+                        STANDALONE_SUBJECT,
+                        authoringCoordinator),
+                lifecycleEvents);
     }
 
     /**
@@ -239,10 +268,26 @@ public final class EditorAnimationModelReplacementService {
             final Object resourceRef,
             final File newFile,
             final boolean requireCmo3) {
+        final AnimationResourceLifecycleEvent.Operation operation = requireCmo3
+                ? AnimationResourceLifecycleEvent.Operation.REPLACE_MODEL_RESOURCE
+                : AnimationResourceLifecycleEvent.Operation.RELINK_RESOURCE;
+        relinkResource(sceneDocument, animation, resourceRef, newFile, requireCmo3, operation, Optional.empty());
+    }
+
+    void relinkResource(
+            final Object sceneDocument,
+            final Object animation,
+            final Object resourceRef,
+            final File newFile,
+            final boolean requireCmo3,
+            final AnimationResourceLifecycleEvent.Operation operation,
+            final Optional<String> entryGuid) {
         Objects.requireNonNull(sceneDocument, "sceneDocument");
         Objects.requireNonNull(animation, "animation");
         Objects.requireNonNull(resourceRef, "resourceRef");
         Objects.requireNonNull(newFile, "newFile");
+        Objects.requireNonNull(operation, "operation");
+        Objects.requireNonNull(entryGuid, "entryGuid");
         if (!resolver.isInstance(RESOURCE_FILE_CLASS, resourceRef)) {
             throw new IllegalArgumentException(
                     "Animation resource reference is not file-backed and cannot be relinked.");
@@ -254,37 +299,54 @@ public final class EditorAnimationModelReplacementService {
             throw new IllegalArgumentException("Replacement resource file does not exist: " + newFile.getName());
         }
 
+        final Optional<String> targetName = AnimationResourceLifecycleEvents.nonBlankOptional(newFile.getName());
         EditorHostThread.dispatch("Cubism animation resource relink", () -> {
             final Object resourceManager = resourceManager(animation);
             final Object rawPreviousFile = resolver.invoke(RESOURCE_REF_SRC_FILE, resourceRef);
             final File previousFile = rawPreviousFile instanceof File file ? file : null;
-            core.writeWithLambdaUndo(
-                    sceneDocument,
-                    resourceManager,
-                    RELINK_UNDO_LABEL,
-                    () -> {
-                        resolver.invoke(RESOURCE_FILE_SET_SRC_FILE, resourceRef, previousFile);
-                        if (previousFile != null) {
+            AnimationResourceLifecycleEvents.vetoOrThrow(
+                    lifecycleEvents, operation, entryGuid, Optional.empty(), targetName, RELINK_UNDO_LABEL);
+            if (lifecycleEvents != null) {
+                lifecycleEvents.before(operation, entryGuid, Optional.empty(), targetName);
+            }
+            boolean succeeded = false;
+            try {
+                core.writeWithLambdaUndo(
+                        sceneDocument,
+                        resourceManager,
+                        RELINK_UNDO_LABEL,
+                        () -> {
+                            resolver.invoke(RESOURCE_FILE_SET_SRC_FILE, resourceRef, previousFile);
+                            if (previousFile != null) {
+                                reloadResource(resourceRef);
+                            }
+                            resolver.invoke(RESOURCE_MANAGER_UPDATE_MAP, resourceManager);
+                            refreshSceneViewIfSupported(sceneDocument);
+                            resolver.invoke(SCENE_DOCUMENT_UPDATE_MODIFIED, sceneDocument);
+                        },
+                        () -> {
+                            resolver.invoke(RESOURCE_FILE_SET_SRC_FILE, resourceRef, newFile);
                             reloadResource(resourceRef);
-                        }
-                        resolver.invoke(RESOURCE_MANAGER_UPDATE_MAP, resourceManager);
-                        refreshSceneViewIfSupported(sceneDocument);
-                        resolver.invoke(SCENE_DOCUMENT_UPDATE_MODIFIED, sceneDocument);
-                    },
-                    () -> {
-                        resolver.invoke(RESOURCE_FILE_SET_SRC_FILE, resourceRef, newFile);
-                        reloadResource(resourceRef);
-                        resolver.invoke(RESOURCE_MANAGER_UPDATE_MAP, resourceManager);
-                        refreshSceneViewIfSupported(sceneDocument);
-                        resolver.invoke(SCENE_DOCUMENT_UPDATE_MODIFIED, sceneDocument);
-                    },
-                    () -> {
-                        resolver.invoke(RESOURCE_FILE_SET_SRC_FILE, resourceRef, newFile);
-                        reloadResource(resourceRef);
-                        resolver.invoke(RESOURCE_MANAGER_UPDATE_MAP, resourceManager);
-                        refreshSceneViewIfSupported(sceneDocument);
-                    },
-                    () -> Objects.equals(newFile, resolver.invoke(RESOURCE_REF_SRC_FILE, resourceRef)));
+                            resolver.invoke(RESOURCE_MANAGER_UPDATE_MAP, resourceManager);
+                            refreshSceneViewIfSupported(sceneDocument);
+                            resolver.invoke(SCENE_DOCUMENT_UPDATE_MODIFIED, sceneDocument);
+                        },
+                        () -> {
+                            resolver.invoke(RESOURCE_FILE_SET_SRC_FILE, resourceRef, newFile);
+                            reloadResource(resourceRef);
+                            resolver.invoke(RESOURCE_MANAGER_UPDATE_MAP, resourceManager);
+                            refreshSceneViewIfSupported(sceneDocument);
+                        },
+                        () -> Objects.equals(newFile, resolver.invoke(RESOURCE_REF_SRC_FILE, resourceRef)));
+                if (lifecycleEvents != null) {
+                    lifecycleEvents.on(operation, entryGuid, Optional.empty(), targetName);
+                }
+                succeeded = true;
+            } finally {
+                if (lifecycleEvents != null) {
+                    lifecycleEvents.after(operation, entryGuid, Optional.empty(), targetName, succeeded);
+                }
+            }
             return null;
         });
     }
@@ -309,75 +371,99 @@ public final class EditorAnimationModelReplacementService {
         Objects.requireNonNull(newFile, "newFile");
         validateCmo3File(newFile.toPath());
 
+        final AnimationResourceLifecycleEvent.Operation operation =
+                AnimationResourceLifecycleEvent.Operation.REPLACE_MODEL;
+        final Optional<String> targetName = AnimationResourceLifecycleEvents.nonBlankOptional(newFile.getName());
         EditorHostThread.dispatch("Cubism animation track model replace", () -> {
             final Object resourceManager = resourceManager(animation);
             final Object rootGroup = rootGroup(resourceManager);
             final Object previousRef = resolver.invoke(TRACK_MODEL_RESOURCE_REF, modelTrack);
-            final Object existing = resolver.invoke(RESOURCE_MANAGER_GET_RESOURCE_FOR, resourceManager, newFile);
-            final boolean createdNew;
-            final Object targetRef;
-            if (existing != null && resolver.isInstance(RESOURCE_LINKED_MODEL_CLASS, existing)) {
-                targetRef = existing;
-                createdNew = false;
-            } else {
-                targetRef = resolver.construct(RESOURCE_LINKED_MODEL_CREATE, newFile);
-                if (targetRef == null) {
-                    throw new IllegalStateException(
-                            "Failed to construct linked model resource for: " + newFile.getName());
-                }
-                createdNew = true;
+            AnimationResourceLifecycleEvents.vetoOrThrow(
+                    lifecycleEvents,
+                    operation,
+                    Optional.empty(),
+                    Optional.empty(),
+                    targetName,
+                    REPLACE_MODEL_UNDO_LABEL);
+            if (lifecycleEvents != null) {
+                lifecycleEvents.before(operation, Optional.empty(), Optional.empty(), targetName);
             }
-            final AtomicReference<Object> createdEntryRef = new AtomicReference<>();
+            boolean succeeded = false;
+            try {
+                final Object existing = resolver.invoke(RESOURCE_MANAGER_GET_RESOURCE_FOR, resourceManager, newFile);
+                final boolean createdNew;
+                final Object targetRef;
+                if (existing != null && resolver.isInstance(RESOURCE_LINKED_MODEL_CLASS, existing)) {
+                    targetRef = existing;
+                    createdNew = false;
+                } else {
+                    targetRef = resolver.construct(RESOURCE_LINKED_MODEL_CREATE, newFile);
+                    if (targetRef == null) {
+                        throw new IllegalStateException(
+                                "Failed to construct linked model resource for: " + newFile.getName());
+                    }
+                    createdNew = true;
+                }
+                final AtomicReference<Object> createdEntryRef = new AtomicReference<>();
 
-            core.writeWithLambdaUndo(
-                    sceneDocument,
-                    resourceManager,
-                    REPLACE_MODEL_UNDO_LABEL,
-                    () -> {
-                        if (previousRef != null
-                                && resolver.invoke(TRACK_MODEL_RESOURCE_REF, modelTrack) != previousRef) {
-                            resolver.invoke(TRACK_MODEL_RESET_MODEL, modelTrack, previousRef);
-                        }
-                        final Object createdEntry = createdEntryRef.get();
-                        if (createdNew
-                                && createdEntry != null
-                                && groupChildren(rootGroup).contains(createdEntry)) {
-                            resolver.invoke(RESOURCE_GROUP_REMOVE_ENTRY, rootGroup, createdEntry);
-                        }
-                        resolver.invoke(RESOURCE_MANAGER_UPDATE_MAP, resourceManager);
-                        refreshSceneViewIfSupported(sceneDocument);
-                        resolver.invoke(SCENE_DOCUMENT_UPDATE_MODIFIED, sceneDocument);
-                    },
-                    () -> {
-                        if (createdNew) {
+                core.writeWithLambdaUndo(
+                        sceneDocument,
+                        resourceManager,
+                        REPLACE_MODEL_UNDO_LABEL,
+                        () -> {
+                            if (previousRef != null
+                                    && resolver.invoke(TRACK_MODEL_RESOURCE_REF, modelTrack) != previousRef) {
+                                resolver.invoke(TRACK_MODEL_RESET_MODEL, modelTrack, previousRef);
+                            }
                             final Object createdEntry = createdEntryRef.get();
-                            if (createdEntry != null
-                                    && !groupChildren(rootGroup).contains(createdEntry)) {
-                                resolver.invoke(RESOURCE_GROUP_ADD_ENTRY, rootGroup, createdEntry, APPEND_INDEX);
-                            } else if (createdEntry == null) {
-                                resolver.invoke(RESOURCE_GROUP_ADD_REF, rootGroup, targetRef, APPEND_INDEX);
-                                createdEntryRef.set(findEntryForResourceRef(rootGroup, targetRef));
+                            if (createdNew
+                                    && createdEntry != null
+                                    && groupChildren(rootGroup).contains(createdEntry)) {
+                                resolver.invoke(RESOURCE_GROUP_REMOVE_ENTRY, rootGroup, createdEntry);
                             }
                             resolver.invoke(RESOURCE_MANAGER_UPDATE_MAP, resourceManager);
-                        }
-                        resolver.invoke(TRACK_MODEL_RESET_MODEL, modelTrack, targetRef);
-                        reloadResource(targetRef);
-                        resolver.invoke(RESOURCE_MANAGER_UPDATE_MAP, resourceManager);
-                        refreshSceneViewIfSupported(sceneDocument);
-                        resolver.invoke(SCENE_DOCUMENT_UPDATE_MODIFIED, sceneDocument);
-                    },
-                    () -> {
-                        if (createdNew) {
-                            resolver.invoke(RESOURCE_GROUP_ADD_REF, rootGroup, targetRef, APPEND_INDEX);
-                            createdEntryRef.set(findEntryForResourceRef(rootGroup, targetRef));
+                            refreshSceneViewIfSupported(sceneDocument);
+                            resolver.invoke(SCENE_DOCUMENT_UPDATE_MODIFIED, sceneDocument);
+                        },
+                        () -> {
+                            if (createdNew) {
+                                final Object createdEntry = createdEntryRef.get();
+                                if (createdEntry != null
+                                        && !groupChildren(rootGroup).contains(createdEntry)) {
+                                    resolver.invoke(RESOURCE_GROUP_ADD_ENTRY, rootGroup, createdEntry, APPEND_INDEX);
+                                } else if (createdEntry == null) {
+                                    resolver.invoke(RESOURCE_GROUP_ADD_REF, rootGroup, targetRef, APPEND_INDEX);
+                                    createdEntryRef.set(findEntryForResourceRef(rootGroup, targetRef));
+                                }
+                                resolver.invoke(RESOURCE_MANAGER_UPDATE_MAP, resourceManager);
+                            }
+                            resolver.invoke(TRACK_MODEL_RESET_MODEL, modelTrack, targetRef);
+                            reloadResource(targetRef);
                             resolver.invoke(RESOURCE_MANAGER_UPDATE_MAP, resourceManager);
-                        }
-                        resolver.invoke(TRACK_MODEL_RESET_MODEL, modelTrack, targetRef);
-                        reloadResource(targetRef);
-                        resolver.invoke(RESOURCE_MANAGER_UPDATE_MAP, resourceManager);
-                        refreshSceneViewIfSupported(sceneDocument);
-                    },
-                    () -> resolver.invoke(TRACK_MODEL_RESOURCE_REF, modelTrack) == targetRef);
+                            refreshSceneViewIfSupported(sceneDocument);
+                            resolver.invoke(SCENE_DOCUMENT_UPDATE_MODIFIED, sceneDocument);
+                        },
+                        () -> {
+                            if (createdNew) {
+                                resolver.invoke(RESOURCE_GROUP_ADD_REF, rootGroup, targetRef, APPEND_INDEX);
+                                createdEntryRef.set(findEntryForResourceRef(rootGroup, targetRef));
+                                resolver.invoke(RESOURCE_MANAGER_UPDATE_MAP, resourceManager);
+                            }
+                            resolver.invoke(TRACK_MODEL_RESET_MODEL, modelTrack, targetRef);
+                            reloadResource(targetRef);
+                            resolver.invoke(RESOURCE_MANAGER_UPDATE_MAP, resourceManager);
+                            refreshSceneViewIfSupported(sceneDocument);
+                        },
+                        () -> resolver.invoke(TRACK_MODEL_RESOURCE_REF, modelTrack) == targetRef);
+                if (lifecycleEvents != null) {
+                    lifecycleEvents.on(operation, Optional.empty(), Optional.empty(), targetName);
+                }
+                succeeded = true;
+            } finally {
+                if (lifecycleEvents != null) {
+                    lifecycleEvents.after(operation, Optional.empty(), Optional.empty(), targetName, succeeded);
+                }
+            }
             return null;
         });
     }

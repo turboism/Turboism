@@ -463,24 +463,16 @@ public final class RuntimeTextureAtlasEditorSession implements TextureAtlasEdito
     private static void attachTabRebuildOnUndoRedo(
             final VerifiedMemberResolver resolver, final Object view, final Object command) {
         final Object listener = resolver.createFunctionalArgumentProxy(PAGE_EDIT_COMMAND_ADD_LISTENER, 0, ignored -> {
-            if (SwingUtilities.isEventDispatchThread()) {
+            dev.turboism.ui.host.EdtDispatch.post("texture atlas rebuild tabs", () -> {
                 safeInvoke(resolver, PAGE_EDIT_VIEW_REBUILD_TABS, view);
                 repaintView(view);
-            } else {
-                SwingUtilities.invokeLater(() -> {
-                    safeInvoke(resolver, PAGE_EDIT_VIEW_REBUILD_TABS, view);
-                    repaintView(view);
-                });
-            }
+            });
             return null;
         });
         resolver.invoke(PAGE_EDIT_COMMAND_ADD_LISTENER, command, listener);
     }
 
     private static <T> T runOnEdt(final String label, final Supplier<T> action) {
-        if (SwingUtilities.isEventDispatchThread()) {
-            return action.get();
-        }
         return dev.turboism.ui.host.EdtDispatch.call(label, action::get);
     }
 

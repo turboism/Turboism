@@ -1,6 +1,7 @@
 package dev.turboism.adapter.cubism.command;
 
 import dev.turboism.adapter.cubism.command.VerifiedTypedEditorCommandOperations.Aliases;
+import dev.turboism.core.reflect.ReflectAccess;
 import dev.turboism.mapping.verification.EditorCommandModelingVerificationManifest;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import dev.turboism.sdk.cubism.command.EditorChangeAllMeshDrawOrderRequest;
@@ -517,7 +518,7 @@ final class VerifiedModelingMeshCommandExecutor implements VerifiedParameterized
     private static Object resolveKotlinUnitOrNull(final ClassLoader loader) {
         try {
             final Class<?> unitClass = Class.forName(KOTLIN_UNIT_CLASS, false, loader);
-            final Field instanceField = unitClass.getField("INSTANCE");
+            final Field instanceField = ReflectAccess.publicField(unitClass, "INSTANCE");
             return instanceField.get(null);
         } catch (ReflectiveOperationException | LinkageError ignored) {
             return null;

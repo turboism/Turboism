@@ -98,8 +98,25 @@ them (`RuntimeEventContractCatalog` rejects plugin publication):
   replacement (`REIMPORT_PSD_REPLACE_RAW_IMAGES`); the observation phases require
   `turboism.cubism.model.observe` and the synchronous `BeforeVeto` state
   requires `turboism.cubism.psd-replace.intercept`.
+- `sdk.cubism.event.AnimationResourceLifecycleEvent` — animation model
+  replacement and resource-tree edits (`REPLACE_MODEL`,
+  `REPLACE_MODEL_RESOURCE`, `RENAME_RESOURCE`, `RELINK_RESOURCE`,
+  `CREATE_GROUP`, `RENAME_GROUP`, `MOVE_ENTRY`, `REMOVE_GROUP`); the
+  observation phases require `turboism.cubism.model.observe` and the
+  synchronous `BeforeVeto` state requires
+  `turboism.cubism.animation-resource.intercept`.
+- `sdk.cubism.event.ParameterStructureLifecycleEvent` — parameter and
+  parameter-group structure edits (`CREATE_PARAMETER`,
+  `CREATE_PARAMETERS_BATCH`, `COPY_PARAMETER`, `REMOVE_PARAMETER`,
+  `REMOVE_PARAMETERS_BATCH`, `CREATE_GROUP`, `REMOVE_GROUP`, `RENAME_GROUP`,
+  `MOVE_PARAMETER`); the observation phases require
+  `turboism.cubism.model.observe` and the synchronous `BeforeVeto` state
+  requires `turboism.cubism.parameter-structure.intercept`.
 - `sdk.cubism.event.TextureAtlasLifecycleEvent` — texture-atlas editor open,
-  automatic layout, layout apply and data-model capture; the observation phases
+  automatic layout, layout apply, data-model capture, texture input mode and
+  preview reduction ratio writes (`SET_TEXTURE_INPUT_MODE`,
+  `SET_PREVIEW_REDUCTION_RATIO`), and headless raw-image restoration from
+  texture atlas (`GENERATE_RAW_IMAGES_FROM_ATLAS`); the observation phases
   require `turboism.cubism.model.observe` and the synchronous `BeforeVeto` state
   requires `turboism.cubism.texture-atlas.intercept`.
 - `sdk.cubism.event.ExternalAppLinkLifecycleEvent` — write operations on the
@@ -113,10 +130,20 @@ them (`RuntimeEventContractCatalog` rejects plugin publication):
 - `sdk.cubism.event.SelectionChangedEvent` — selection transitions.
 - `sdk.cubism.event.CubismActivityChangedEvent` — process foreground-state and
   active-project transitions; requires `turboism.cubism.project.read`.
+- `sdk.cubism.worktime.ProjectWorkTimeChangedEvent` — active-project work-time
+  transitions; requires `turboism.cubism.project.read`.
+- `sdk.cubism.mirror.MirrorConflictEvent` and
+  `sdk.cubism.mirror.MirrorRelationHealthEvent` — mirror relation conflict and
+  health observations; requires `turboism.cubism.model.observe`.
+- `sdk.cubism.preview.PreviewFocusEvent` — retained preview viewport focus
+  changes; requires `turboism.ui.viewport.read`.
 - `sdk.cubism.backup.BackupCompletedEvent` — backup completion.
-- `sdk.cubism.backup.BackupLifecycleEvent` — one auto-backup pass: start,
-  discovered artifacts, settled completion; requires
-  `turboism.cubism.backup.observe`.
+- `sdk.cubism.backup.BackupLifecycleEvent` — one auto-backup pass (`BeforeVeto`,
+  `Before`, `On`, `After`, and `Failed`): pre-backup veto, pass start,
+  discovered artifacts, settled completion, or failure terminal state carrying a
+  sanitized, bounded failure summary without host filesystem paths; requires
+  `turboism.cubism.backup.observe` (`BeforeVeto` requires
+  `turboism.cubism.backup.intercept`).
 - `sdk.cubism.export.ExportLifecycleEvent` — unified export lifecycle across
   native Export Settings confirmation, protected export orchestration, and
   programmatic SDK export commands (`BeforeVeto`, `Before`, `On`, `After`);
@@ -126,7 +153,13 @@ them (`RuntimeEventContractCatalog` rejects plugin publication):
 - `sdk.action.ActionInvocationEvent` — action invocation lifecycle.
 - `sdk.config.PluginConfigChangedEvent` — plugin configuration writes; the
   `Before` state is a synchronous veto scope, `On`/`After` are observations.
-- `sdk.ui.table` scene-table events — header clicks, item order, snapshots.
+- `sdk.ui.surface.HostPanelSurfaceEvent` — retained host panel surface lifecycle
+  observations; requires `turboism.cubism.model.observe`.
+- `sdk.ui.table.HostTableEvent` — retained host table lifecycle observations;
+  requires `turboism.cubism.model.observe`.
+- `sdk.ui.table` scene-table events (`SceneTableHeaderClickEvent`,
+  `SceneTableItemOrderEvent`, `SceneTableSnapshotEvent`) — header clicks, item
+  order, snapshots; requires `turboism.ui.scene-table.observe`.
 - `sdk.runtime.CubismLogBatchEvent` — batched host log lines.
 - `sdk.runtime.PluginLifecycleEvent` — plugin load/enable/disable/unload verdicts.
 - `sdk.performance.PerformanceSampleEvent` — periodic performance samples.
@@ -134,20 +167,20 @@ them (`RuntimeEventContractCatalog` rejects plugin publication):
 ## Synchronous delivery contracts vs asynchronous observations
 
 Every concrete SDK `TurboismEvent` declares its authoritative delivery mode via
-`@TurboismEvent.Delivery(TurboismEvent.DeliveryMode)` (60 synchronous types and
-93 asynchronous types). `EventThreadAffinity.UI` is strictly rejected — at
+`@TurboismEvent.Delivery(TurboismEvent.DeliveryMode)` (64 synchronous types and
+98 asynchronous types). `EventThreadAffinity.UI` is strictly rejected — at
 compile time and across all runtime subscription entrypoints — for every
 synchronous event and for any supertype or sealed family root containing
 synchronous subtypes.
 
-- **Synchronous intercept (`SYNCHRONOUS_INTERCEPT`, 32 types)**:
+- **Synchronous intercept (`SYNCHRONOUS_INTERCEPT`, 34 types)**:
   The thirteen object-state `Before` families (`ParameterValueEvent`,
   `PartOpacityEvent`, `PartNameEvent`, `DrawableOpacityEvent`,
   `DrawableVisibilityEvent`, `DrawableLockEvent`, `DrawableGeometryEvent`,
   `DeformerOpacityEvent`, `DeformerVisibilityEvent`, `DeformerLockEvent`,
   `WarpDeformerGridEvent`, `RotationDeformerBaseAngleEvent`, and
   `RotationDeformerFormEvent`), `PluginConfigChangedEvent.Before`, and the
-  eighteen pre-veto states (`ProjectFileLifecycleEvent.BeforeVeto`,
+  twenty pre-veto states (`ProjectFileLifecycleEvent.BeforeVeto`,
   `EditorExitEvent.BeforeVeto`, `ActionInvocationEvent.BeforeVeto`,
   `BackupLifecycleEvent.BeforeVeto`, `ExportLifecycleEvent.BeforeVeto`,
   `ExternalAppLinkLifecycleEvent.BeforeVeto`,
@@ -161,8 +194,10 @@ synchronous subtypes.
   `PhysicsSettingsLifecycleEvent.BeforeVeto`,
   `PhysicsBakeLifecycleEvent.BeforeVeto`,
   `ModelTemplateLifecycleEvent.BeforeVeto`,
-  `MeshEditLifecycleEvent.BeforeVeto`, and
-  `PsdTextureReplaceLifecycleEvent.BeforeVeto`) implement `CancellableEvent`. Each
+  `MeshEditLifecycleEvent.BeforeVeto`,
+  `PsdTextureReplaceLifecycleEvent.BeforeVeto`,
+  `AnimationResourceLifecycleEvent.BeforeVeto`, and
+  `ParameterStructureLifecycleEvent.BeforeVeto`) implement `CancellableEvent`. Each
   subscriber receives a callback-scoped event synchronously on the calling
   thread (blocking for both Java and Python plugins). Receiving the thirteen
   object-state `Before` transforms requires `turboism.cubism.model.intercept`,
@@ -173,8 +208,9 @@ synchronous subtypes.
   via `publishRuntimeSync` so both Java and Python subscribers complete before
   editor exit or file operations settle, with bounded timeout and
   shutdown/unload deadlock protection for Python callbacks.
-- **Synchronous read-only observations (`SYNCHRONOUS_OBSERVATION`, 22 types)**:
+- **Synchronous read-only observations (`SYNCHRONOUS_OBSERVATION`, 24 types)**:
   Immutable observational `Before` records — `ActionInvocationEvent.Before`,
+  `AnimationResourceLifecycleEvent.Before`,
   `AppearanceChangedEvent.Before`, `AuthoringTransactionLifecycleEvent.Before`,
   `BackupLifecycleEvent.Before`, `CubismOperationLifecycleEvent.Before`,
   `EditSessionLifecycleEvent.Before`, `EditorClipboardLifecycleEvent.Before`,
@@ -182,6 +218,7 @@ synchronous subtypes.
   `ExternalAppLinkLifecycleEvent.Before`, `HistoryLifecycleEvent.Before`,
   `MeshEditLifecycleEvent.Before`, `ModelObjectLifecycleEvent.Before`,
   `ModelTemplateLifecycleEvent.Before`, `ModelUpdateEvent.Before`,
+  `ParameterStructureLifecycleEvent.Before`,
   `PhysicsBakeLifecycleEvent.Before`, `PhysicsSettingsLifecycleEvent.Before`,
   `PluginLifecycleEvent.Before`, `ProjectDocumentLifecycleEvent.Before`,
   `PsdTextureReplaceLifecycleEvent.Before`,
@@ -191,8 +228,8 @@ synchronous subtypes.
   delivered one-way asynchronously with slow-delivery telemetry for Python
   subscribers to avoid blocking the host UI. Subscribers cannot veto or mutate
   the operation through them.
-- **Asynchronous observations (`ASYNC`, 93 types)**:
-  All remaining `On`, `After`, and single-point fact/telemetry events are
+- **Asynchronous observations (`ASYNC`, 98 types)**:
+  All remaining `On`, `After`, `Failed`, and single-point fact/telemetry events are
   queued through the per-owner asynchronous mailbox. Java plugins support both
   `EventThreadAffinity.ASYNC` and `EventThreadAffinity.UI`, whereas
   out-of-process Python subscribers support only `EventThreadAffinity.ASYNC` —
@@ -201,15 +238,18 @@ synchronous subtypes.
   `UnsupportedOperationException`); marshal UI or authoring work via
   `UiScheduler.runOnUiThread` or `AuthoringTransactionService`.
 
-- For the eighteen `BeforeVeto` states: `HistoryLifecycleEvent.BeforeVeto` covers the
+- For the twenty `BeforeVeto` states: `HistoryLifecycleEvent.BeforeVeto` covers the
   programmatic history move and every verified `CUndoManager` entry (`addEdit`,
   `undo`, `redo`, `clear`, `revert`, `undoRedoTo`);
   `EditorClipboardLifecycleEvent.BeforeVeto` covers the programmatic
   `EditorCommand`, the `Ctrl/Cmd + C/X/V` shortcut, and the `CMD_COPY`,
   `CMD_CUT` and `CMD_PASTE` toolbar and menu buttons, while `JTextComponent`
   focus stays filtered out; `TextureAtlasLifecycleEvent.BeforeVeto` covers the
-  native automatic-layout entry and the plugin `AUTO_LAYOUT` and `APPLY_LAYOUT`
-  paths; `EditSessionLifecycleEvent.BeforeVeto` covers `OPEN` and
+  native automatic-layout entry, the plugin `AUTO_LAYOUT` and `APPLY_LAYOUT`
+  paths, texture input mode and preview reduction ratio writes
+  (`SET_TEXTURE_INPUT_MODE`, `SET_PREVIEW_REDUCTION_RATIO`), and headless
+  raw-image restoration from atlas (`GENERATE_RAW_IMAGES_FROM_ATLAS`);
+  `EditSessionLifecycleEvent.BeforeVeto` covers `OPEN` and
   plugin-initiated `COMMIT` and `CANCEL` transitions (while `FORCE_CANCEL` and
   user/host teardown are never vetoable);
   `TemporaryDeformLifecycleEvent.BeforeVeto` covers `ACTIVATE` (while
@@ -226,9 +266,16 @@ synchronous subtypes.
   `APPLY`, and `APPLY_FILE`; `MeshEditLifecycleEvent.BeforeVeto` covers `ADD_POINTS`,
   `DELETE_POINTS`, `MOVE_POINTS`, `ADD_EDGES`, `DELETE_EDGES`,
   `RESIZE_WITH_SCALE`, `FIT_CONTOUR`, `AUTO_CONNECT`, `RESET_MESH`, and
-  `GENERATE_MESH`; and
+  `GENERATE_MESH`;
   `PsdTextureReplaceLifecycleEvent.BeforeVeto` covers `REPLACE_WITH_STAGED_PSD`
-  and `REIMPORT_PSD_REPLACE_RAW_IMAGES`.
+  and `REIMPORT_PSD_REPLACE_RAW_IMAGES`;
+  `AnimationResourceLifecycleEvent.BeforeVeto` covers `REPLACE_MODEL`,
+  `REPLACE_MODEL_RESOURCE`, `RENAME_RESOURCE`, `RELINK_RESOURCE`,
+  `CREATE_GROUP`, `RENAME_GROUP`, `MOVE_ENTRY`, and `REMOVE_GROUP`; and
+  `ParameterStructureLifecycleEvent.BeforeVeto` covers `CREATE_PARAMETER`,
+  `CREATE_PARAMETERS_BATCH`, `COPY_PARAMETER`, `REMOVE_PARAMETER`,
+  `REMOVE_PARAMETERS_BATCH`, `CREATE_GROUP`, `REMOVE_GROUP`, `RENAME_GROUP`,
+  and `MOVE_PARAMETER`.
   Each requires its own interception permission
   (`turboism.cubism.history.intercept`, `turboism.cubism.clipboard.intercept`,
   `turboism.cubism.texture-atlas.intercept`,
@@ -240,7 +287,9 @@ synchronous subtypes.
   `turboism.cubism.physics-bake.intercept`,
   `turboism.cubism.model-template.intercept`,
   `turboism.cubism.mesh-edit.intercept`,
-  `turboism.cubism.psd-replace.intercept`) and is never delivered to a
+  `turboism.cubism.psd-replace.intercept`,
+  `turboism.cubism.animation-resource.intercept`,
+  `turboism.cubism.parameter-structure.intercept`) and is never delivered to a
   subscriber that only holds the matching observe permission. The retained reason is the first one
   supplied; later calls are ignored and remaining subscribers are
   short-circuited. A cancelled state is terminal for that invocation: the

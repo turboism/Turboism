@@ -17,6 +17,7 @@ import dev.turboism.pluginmanagement.PluginCatalog.CatalogPermission;
 import dev.turboism.pluginmanagement.PluginCatalog.CatalogPlugin;
 import dev.turboism.pluginmanagement.PluginCatalog.CatalogRelease;
 import dev.turboism.runtime.json.RuntimeJson;
+import dev.turboism.runtime.json.RuntimeJsonFields;
 import java.io.IOException;
 import java.io.InputStream;
 import java.net.URI;
@@ -989,37 +990,18 @@ public final class PluginCatalogVerifier {
             final int minCodePoints,
             final int maxCodePoints,
             final String code) {
-        final JsonNode value = node.get(key);
-        if (value == null || !value.isTextual()) {
-            throw reject(code, key + " must be a string");
-        }
-        final String text = value.textValue();
-        final int length = text.codePointCount(0, text.length());
-        if (length < minCodePoints || length > maxCodePoints) {
-            throw reject(code, key + " length is out of bounds");
-        }
-        return text;
+        return RuntimeJsonFields.requireCodePointBoundedString(
+                node, key, minCodePoints, maxCodePoints, msg -> reject(code, msg));
     }
 
     private static long requireInt(
             final ObjectNode node, final String key, final long min, final long max, final String code) {
-        final JsonNode value = node.get(key);
-        if (value == null || !value.isIntegralNumber() || !value.canConvertToLong()) {
-            throw reject(code, key + " must be an integer");
-        }
-        final long number = value.longValue();
-        if (number < min || number > max) {
-            throw reject(code, key + " is out of bounds: " + number);
-        }
-        return number;
+        return RuntimeJsonFields.requireBoundedLong(node, key, min, max, msg -> reject(code, msg));
     }
 
     private static boolean requireBoolean(final ObjectNode node, final String key, final String path) {
-        final JsonNode value = node.get(key);
-        if (value == null || !value.isBoolean()) {
-            throw reject("PLUGIN_CATALOG_SCHEMA_INVALID", path + " must be a boolean");
-        }
-        return value.booleanValue();
+        return RuntimeJsonFields.requireBoolean(
+                node, key, ignored -> reject("PLUGIN_CATALOG_SCHEMA_INVALID", path + " must be a boolean"));
     }
 
     private static ArrayNode requireArray(
@@ -1029,14 +1011,8 @@ public final class PluginCatalogVerifier {
             final int maxItems,
             final String code,
             final String path) {
-        final JsonNode value = node.get(key);
-        if (!(value instanceof ArrayNode array)) {
-            throw reject(code, path + " must be an array");
-        }
-        if (array.size() < minItems || array.size() > maxItems) {
-            throw reject(code, path + " size is out of bounds: " + array.size());
-        }
-        return array;
+        return RuntimeJsonFields.requireArray(
+                node, key, minItems, maxItems, msg -> reject(code, path + msg.substring(key.length())));
     }
 
     private static String requireToken(final ObjectNode node, final String key, final String path) {

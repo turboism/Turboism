@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.List;
 import java.util.jar.JarEntry;
 import java.util.jar.JarOutputStream;
 import org.junit.jupiter.api.Test;
@@ -21,6 +22,10 @@ class CubismEditorReleaseDetectorTest {
 
     @Test
     void detectsExactReleaseFromSelfContainedEditorJarWithoutLoadingHostClasses() throws Exception {
+        assertEquals("com/live2d/cubism/h.class", CubismEditorReleaseDetector.DECLARATION_CLASS);
+        assertEquals(
+                List.of("com/live2d/cubism/h.class", "com/live2d/cubism/g.class"),
+                CubismEditorReleaseDetector.DECLARATION_CLASSES);
         final Path editorJar = jarWithDeclaration(declarationClassBytes());
 
         final CubismEditorReleaseDeclaration declaration =
@@ -30,6 +35,40 @@ class CubismEditorReleaseDetectorTest {
         assertEquals("5.3.03", declaration.version());
         assertEquals("2026/06/16", declaration.date());
         assertEquals(503030001, declaration.build());
+    }
+
+    @Test
+    void detectsLegacyDeclarationClassWhenCanonicalClassHasNoDeclaration() throws Exception {
+        final Path jar = Files.createTempFile(tempDir, "cubism-editor-legacy-release-", ".jar");
+        final ClassWriter emptyH = new ClassWriter(0);
+        emptyH.visit(
+                Opcodes.V17,
+                Opcodes.ACC_PUBLIC | Opcodes.ACC_FINAL,
+                "com/live2d/cubism/h",
+                null,
+                "java/lang/Object",
+                null);
+        emptyH.visitEnd();
+        final ClassWriter anchor = new ClassWriter(0);
+        anchor.visit(Opcodes.V17, Opcodes.ACC_PUBLIC, "com/live2d/cubism/CEAppCtrl", null, "java/lang/Object", null);
+        anchor.visitEnd();
+        try (JarOutputStream output = new JarOutputStream(Files.newOutputStream(jar))) {
+            output.putNextEntry(new JarEntry("com/live2d/cubism/CEAppCtrl.class"));
+            output.write(anchor.toByteArray());
+            output.closeEntry();
+            output.putNextEntry(new JarEntry("com/live2d/cubism/h.class"));
+            output.write(emptyH.toByteArray());
+            output.closeEntry();
+            output.putNextEntry(new JarEntry("com/live2d/cubism/g.class"));
+            output.write(declarationClassBytes("com/live2d/cubism/g", "5.0.06", "2024/06/04", 500060001));
+            output.closeEntry();
+        }
+
+        final HostIdentityProbe probe = CubismEditorReleaseDetector.probe(jar);
+        assertTrue(probe.declared(), probe::detail);
+        assertEquals("com/live2d/cubism/g", probe.identity().orElseThrow().declarationClass());
+        assertEquals("5.0.06", probe.identity().orElseThrow().version());
+        assertEquals(500060001, probe.identity().orElseThrow().build());
     }
 
     @Test
@@ -100,18 +139,17 @@ class CubismEditorReleaseDetectorTest {
     }
 
     private static byte[] declarationClassBytes() {
+        return declarationClassBytes("com/live2d/cubism/h", "5.3.03", "2026/06/16", 503030001);
+    }
+
+    private static byte[] declarationClassBytes(
+            final String internalName, final String version, final String date, final int build) {
         final ClassWriter writer = new ClassWriter(0);
-        writer.visit(
-                Opcodes.V17,
-                Opcodes.ACC_PUBLIC | Opcodes.ACC_FINAL,
-                "com/live2d/cubism/h",
-                null,
-                "java/lang/Object",
-                null);
+        writer.visit(Opcodes.V17, Opcodes.ACC_PUBLIC | Opcodes.ACC_FINAL, internalName, null, "java/lang/Object", null);
         addString(writer, "PRODUCT", "Live2D Cubism Editor");
-        addString(writer, "VERSION", "5.3.03");
-        addString(writer, "DATE", "2026/06/16");
-        addInt(writer, "BUILD", 503030001);
+        addString(writer, "VERSION", version);
+        addString(writer, "DATE", date);
+        addInt(writer, "BUILD", build);
         writer.visitEnd();
         return writer.toByteArray();
     }

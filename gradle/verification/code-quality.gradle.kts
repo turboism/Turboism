@@ -324,10 +324,12 @@ val checkRepositoryHygiene by
     }
 
 /*
- * shellcheck runs at error severity only: warnings stay advisory so the gate only
- * blocks on real error-class findings. A missing shellcheck binary fails the gate
- * instead of silently skipping it; CI installs it via apt (see .github/workflows/ci.yml)
- * and .github/CONTRIBUTING.md lists it as a local build requirement.
+ * shellcheck runs at error severity as a hard blocker (0 errors allowed) and enforces a
+ * non-increasing warning ratchet (`shellcheck -S warning -f json1`) against
+ * scripts/shellcheck-warning-baseline.json so existing warning counts may only decrease
+ * and new scripts must introduce 0 warnings. A missing shellcheck or python3 binary fails
+ * the gate instead of silently skipping it; CI installs shellcheck via apt (see
+ * .github/workflows/ci.yml) and .github/CONTRIBUTING.md lists it as a local requirement.
  */
 tasks.register<Exec>("checkShellLint") {
     group = "verification"
@@ -335,11 +337,13 @@ tasks.register<Exec>("checkShellLint") {
         "Runs shellcheck and its fail-closed regression fixtures over tracked shell scripts."
     workingDir(rootDir)
     inputs.file("scripts/check_shell_lint.sh")
+    inputs.file("scripts/shellcheck-warning-baseline.json")
     inputs.file("scripts/dev/selftest-shell-lint.sh")
 
-    // Both probes are ValueSources: the git and shellcheck commands run at most once per build,
-    // and only their plain results become task inputs. Reading them here keeps the input set
-    // exact, because the tracked-script list is what decides which files the gate reads.
+    // Both probes are ValueSources: the discovery and shellcheck probes run at most once per
+    // build, and only their plain results become task inputs. Delegating discovery to
+    // `scripts/check_shell_lint.sh --list-files` keeps Gradle's input set 1:1 with the gate's
+    // own tracked-script discovery (*.sh, *.command, and all tracked POSIX/Bash shebang files).
     //
     // The mapped lambdas capture nothing: a lambda that touched `file()` would capture the script
     // scope, which the configuration cache cannot store. The resolved paths are therefore built
@@ -348,10 +352,18 @@ tasks.register<Exec>("checkShellLint") {
     val trackedShellScriptPaths =
         CommandLine.value(
                 project,
-                commandLine = listOf("git", "ls-files", "-z", "*.sh", ".githooks/*"),
+                commandLine = listOf("bash", "scripts/check_shell_lint.sh", "--list-files"),
                 workingDirectory = rootDir,
+                ignoreExitValue = false,
             )
-            .map { result -> result.standardOutput.split('\u0000').filter { it.isNotEmpty() } }
+            .map { result ->
+                if (!result.succeeded()) {
+                    throw GradleException(
+                        "checkShellLint failed to discover tracked shell scripts: ${result.failure}"
+                    )
+                }
+                result.standardOutput.split('\u0000').filter { it.isNotEmpty() }
+            }
     inputs.property("trackedShellScriptPaths", trackedShellScriptPaths)
     inputs.files(
         trackedShellScriptPaths.map { paths ->
@@ -525,22 +537,33 @@ tasks.register<Exec>("formatPython") {
 tasks.register<Exec>("checkFormattingCoverage") {
     group = "verification"
     description =
-        "Verifies every tracked Python and Java file is covered by formatting gates or explicitly exempted under validation/."
+        "Verifies every tracked Python, Java, Gradle Kotlin DSL, JSON, and Shell file is covered by active formatting/lint gates or explicitly exempted."
     workingDir(rootDir)
     inputs.files(
         "scripts/check_formatting_coverage.py",
         "scripts/check_python_lint.py",
+        "scripts/check_shell_lint.sh",
         "settings.gradle.kts",
         "build.gradle.kts",
+        "buildSrc/build.gradle.kts",
         ruffConfig,
     )
     val trackedFormattingPaths =
         CommandLine.value(
                 project,
-                commandLine = listOf("git", "ls-files", "-z", "*.py", "*.java"),
+                commandLine =
+                    listOf("python3", "scripts/check_formatting_coverage.py", "--list-inputs"),
                 workingDirectory = rootDir,
+                ignoreExitValue = false,
             )
-            .map { result -> result.standardOutput.split('\u0000').filter { it.isNotEmpty() } }
+            .map { result ->
+                if (!result.succeeded()) {
+                    throw GradleException(
+                        "checkFormattingCoverage failed to discover tracked formatting inputs: ${result.failure}"
+                    )
+                }
+                result.standardOutput.split('\u0000').filter { it.isNotEmpty() }
+            }
     inputs.property("trackedFormattingPaths", trackedFormattingPaths)
     VerificationStamps.apply(this)
     commandLine("python3", "scripts/check_formatting_coverage.py")

@@ -186,6 +186,21 @@
                 "return_annotation": "Any"
               }
             ],
+            "has_capability": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "str",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "name"
+                  }
+                ],
+                "return_annotation": "bool"
+              }
+            ],
             "invoke_method": [
               {
                 "is_async": false,
@@ -8077,6 +8092,42 @@
             ]
           }
         },
+        "BackupLifecycleEvent.Failed": {
+          "bases": [
+            "SdkRecord",
+            "BackupLifecycleEvent"
+          ],
+          "dataclass_options": {
+            "eq": true,
+            "frozen": true,
+            "init": true,
+            "kw_only": false,
+            "order": false,
+            "slots": false
+          },
+          "fields": {
+            "failed_at_millis": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 1,
+              "value": null
+            },
+            "failure_summary": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 2,
+              "value": null
+            },
+            "trigger": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 0,
+              "value": null
+            }
+          },
+          "is_dataclass": true,
+          "methods": {}
+        },
         "BackupLifecycleEvent.On": {
           "bases": [
             "SdkRecord",
@@ -8533,6 +8584,9 @@
         "Callback": {
           "annotation": null
         },
+        "Failed": {
+          "annotation": null
+        },
         "Noop": {
           "annotation": null
         }
@@ -8551,6 +8605,7 @@
         "EditorAutoBackupService",
         "EditorAutoBackupSettings",
         "EditorAutoBackupStatus",
+        "Failed",
         "Noop",
         "SdkEnum",
         "SdkException",
@@ -22289,6 +22344,424 @@
     },
     "turboism.cubism.event": {
       "classes": {
+        "AnimationResourceLifecycleEvent": {
+          "bases": [
+            "TurboismEvent"
+          ],
+          "fields": {},
+          "is_dataclass": false,
+          "methods": {
+            "entry_guid": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "str | None"
+              }
+            ],
+            "operation": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "AnimationResourceLifecycleEvent.Operation"
+              }
+            ],
+            "target_group_guid": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "str | None"
+              }
+            ],
+            "target_name": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "str | None"
+              }
+            ]
+          }
+        },
+        "AnimationResourceLifecycleEvent.After": {
+          "bases": [
+            "SdkRecord",
+            "AnimationResourceLifecycleEvent"
+          ],
+          "dataclass_options": {
+            "eq": true,
+            "frozen": true,
+            "init": true,
+            "kw_only": false,
+            "order": false,
+            "slots": false
+          },
+          "fields": {
+            "entry_guid": {
+              "annotation": "str | None",
+              "has_default": true,
+              "order": 1,
+              "value": null
+            },
+            "operation": {
+              "annotation": "AnimationResourceLifecycleEvent.Operation",
+              "has_default": true,
+              "order": 0,
+              "value": null
+            },
+            "succeeded": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 4,
+              "value": null
+            },
+            "target_group_guid": {
+              "annotation": "str | None",
+              "has_default": true,
+              "order": 2,
+              "value": null
+            },
+            "target_name": {
+              "annotation": "str | None",
+              "has_default": true,
+              "order": 3,
+              "value": null
+            }
+          },
+          "is_dataclass": true,
+          "methods": {}
+        },
+        "AnimationResourceLifecycleEvent.Before": {
+          "bases": [
+            "SdkRecord",
+            "AnimationResourceLifecycleEvent"
+          ],
+          "dataclass_options": {
+            "eq": true,
+            "frozen": true,
+            "init": true,
+            "kw_only": false,
+            "order": false,
+            "slots": false
+          },
+          "fields": {
+            "entry_guid": {
+              "annotation": "str | None",
+              "has_default": true,
+              "order": 1,
+              "value": null
+            },
+            "operation": {
+              "annotation": "AnimationResourceLifecycleEvent.Operation",
+              "has_default": true,
+              "order": 0,
+              "value": null
+            },
+            "target_group_guid": {
+              "annotation": "str | None",
+              "has_default": true,
+              "order": 2,
+              "value": null
+            },
+            "target_name": {
+              "annotation": "str | None",
+              "has_default": true,
+              "order": 3,
+              "value": null
+            }
+          },
+          "is_dataclass": true,
+          "methods": {}
+        },
+        "AnimationResourceLifecycleEvent.BeforeVeto": {
+          "bases": [
+            "AnimationResourceLifecycleEvent",
+            "CancellableEvent"
+          ],
+          "fields": {},
+          "is_dataclass": false,
+          "methods": {
+            "__init__": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "AnimationResourceLifecycleEvent.Operation",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "operation"
+                  },
+                  {
+                    "annotation": "str | None",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "entry_guid"
+                  },
+                  {
+                    "annotation": "str | None",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "target_group_guid"
+                  },
+                  {
+                    "annotation": "str | None",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "target_name"
+                  }
+                ],
+                "return_annotation": "None"
+              }
+            ],
+            "cancel": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "str",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "reason"
+                  }
+                ],
+                "return_annotation": "None"
+              }
+            ],
+            "cancellation_reason": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "str | None"
+              }
+            ],
+            "entry_guid": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "str | None"
+              }
+            ],
+            "is_cancelled": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "bool"
+              }
+            ],
+            "open_callback": [
+              {
+                "is_async": false,
+                "kind": "staticmethod",
+                "params": [
+                  {
+                    "annotation": "AnimationResourceLifecycleEvent.Operation",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "operation"
+                  },
+                  {
+                    "annotation": "str | None",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "entry_guid"
+                  },
+                  {
+                    "annotation": "str | None",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "target_group_guid"
+                  },
+                  {
+                    "annotation": "str | None",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "target_name"
+                  }
+                ],
+                "return_annotation": "AnimationResourceLifecycleEvent.BeforeVeto.Callback"
+              }
+            ],
+            "operation": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "AnimationResourceLifecycleEvent.Operation"
+              }
+            ],
+            "target_group_guid": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "str | None"
+              }
+            ],
+            "target_name": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "str | None"
+              }
+            ]
+          }
+        },
+        "AnimationResourceLifecycleEvent.BeforeVeto.Callback": {
+          "bases": [
+            "SdkObject"
+          ],
+          "fields": {},
+          "is_dataclass": false,
+          "methods": {
+            "close": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "None"
+              }
+            ],
+            "event": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "AnimationResourceLifecycleEvent.BeforeVeto"
+              }
+            ]
+          }
+        },
+        "AnimationResourceLifecycleEvent.On": {
+          "bases": [
+            "SdkRecord",
+            "AnimationResourceLifecycleEvent"
+          ],
+          "dataclass_options": {
+            "eq": true,
+            "frozen": true,
+            "init": true,
+            "kw_only": false,
+            "order": false,
+            "slots": false
+          },
+          "fields": {
+            "entry_guid": {
+              "annotation": "str | None",
+              "has_default": true,
+              "order": 1,
+              "value": null
+            },
+            "operation": {
+              "annotation": "AnimationResourceLifecycleEvent.Operation",
+              "has_default": true,
+              "order": 0,
+              "value": null
+            },
+            "target_group_guid": {
+              "annotation": "str | None",
+              "has_default": true,
+              "order": 2,
+              "value": null
+            },
+            "target_name": {
+              "annotation": "str | None",
+              "has_default": true,
+              "order": 3,
+              "value": null
+            }
+          },
+          "is_dataclass": true,
+          "methods": {}
+        },
+        "AnimationResourceLifecycleEvent.Operation": {
+          "bases": [
+            "SdkEnum"
+          ],
+          "fields": {
+            "CREATE_GROUP": {
+              "annotation": "AnimationResourceLifecycleEvent.Operation",
+              "has_default": false,
+              "order": 4,
+              "value": [
+                "dev.turboism.sdk.cubism.event.AnimationResourceLifecycleEvent$Operation",
+                "CREATE_GROUP"
+              ]
+            },
+            "MOVE_ENTRY": {
+              "annotation": "AnimationResourceLifecycleEvent.Operation",
+              "has_default": false,
+              "order": 6,
+              "value": [
+                "dev.turboism.sdk.cubism.event.AnimationResourceLifecycleEvent$Operation",
+                "MOVE_ENTRY"
+              ]
+            },
+            "RELINK_RESOURCE": {
+              "annotation": "AnimationResourceLifecycleEvent.Operation",
+              "has_default": false,
+              "order": 3,
+              "value": [
+                "dev.turboism.sdk.cubism.event.AnimationResourceLifecycleEvent$Operation",
+                "RELINK_RESOURCE"
+              ]
+            },
+            "REMOVE_GROUP": {
+              "annotation": "AnimationResourceLifecycleEvent.Operation",
+              "has_default": false,
+              "order": 7,
+              "value": [
+                "dev.turboism.sdk.cubism.event.AnimationResourceLifecycleEvent$Operation",
+                "REMOVE_GROUP"
+              ]
+            },
+            "RENAME_GROUP": {
+              "annotation": "AnimationResourceLifecycleEvent.Operation",
+              "has_default": false,
+              "order": 5,
+              "value": [
+                "dev.turboism.sdk.cubism.event.AnimationResourceLifecycleEvent$Operation",
+                "RENAME_GROUP"
+              ]
+            },
+            "RENAME_RESOURCE": {
+              "annotation": "AnimationResourceLifecycleEvent.Operation",
+              "has_default": false,
+              "order": 2,
+              "value": [
+                "dev.turboism.sdk.cubism.event.AnimationResourceLifecycleEvent$Operation",
+                "RENAME_RESOURCE"
+              ]
+            },
+            "REPLACE_MODEL": {
+              "annotation": "AnimationResourceLifecycleEvent.Operation",
+              "has_default": false,
+              "order": 0,
+              "value": [
+                "dev.turboism.sdk.cubism.event.AnimationResourceLifecycleEvent$Operation",
+                "REPLACE_MODEL"
+              ]
+            },
+            "REPLACE_MODEL_RESOURCE": {
+              "annotation": "AnimationResourceLifecycleEvent.Operation",
+              "has_default": false,
+              "order": 1,
+              "value": [
+                "dev.turboism.sdk.cubism.event.AnimationResourceLifecycleEvent$Operation",
+                "REPLACE_MODEL_RESOURCE"
+              ]
+            }
+          },
+          "is_dataclass": false,
+          "methods": {}
+        },
         "AuthoringTransactionLifecycleEvent": {
           "bases": [
             "TurboismEvent"
@@ -28648,6 +29121,479 @@
           "is_dataclass": true,
           "methods": {}
         },
+        "ParameterStructureLifecycleEvent": {
+          "bases": [
+            "TurboismEvent"
+          ],
+          "fields": {},
+          "is_dataclass": false,
+          "methods": {
+            "group_id": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "_sdk_cubism_id.ParameterGroupId | None"
+              }
+            ],
+            "group_name": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "str | None"
+              }
+            ],
+            "model_identity": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "str"
+              }
+            ],
+            "operation": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "ParameterStructureLifecycleEvent.Operation"
+              }
+            ],
+            "parameter_ids": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "list[_sdk_cubism_id.ParameterId]"
+              }
+            ]
+          }
+        },
+        "ParameterStructureLifecycleEvent.After": {
+          "bases": [
+            "SdkRecord",
+            "ParameterStructureLifecycleEvent"
+          ],
+          "dataclass_options": {
+            "eq": true,
+            "frozen": true,
+            "init": true,
+            "kw_only": false,
+            "order": false,
+            "slots": false
+          },
+          "fields": {
+            "group_id": {
+              "annotation": "_sdk_cubism_id.ParameterGroupId | None",
+              "has_default": true,
+              "order": 3,
+              "value": null
+            },
+            "group_name": {
+              "annotation": "str | None",
+              "has_default": true,
+              "order": 4,
+              "value": null
+            },
+            "model_identity": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 1,
+              "value": null
+            },
+            "operation": {
+              "annotation": "ParameterStructureLifecycleEvent.Operation",
+              "has_default": true,
+              "order": 0,
+              "value": null
+            },
+            "parameter_ids": {
+              "annotation": "list[_sdk_cubism_id.ParameterId]",
+              "has_default": true,
+              "order": 2,
+              "value": null
+            },
+            "succeeded": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 5,
+              "value": null
+            }
+          },
+          "is_dataclass": true,
+          "methods": {}
+        },
+        "ParameterStructureLifecycleEvent.Before": {
+          "bases": [
+            "SdkRecord",
+            "ParameterStructureLifecycleEvent"
+          ],
+          "dataclass_options": {
+            "eq": true,
+            "frozen": true,
+            "init": true,
+            "kw_only": false,
+            "order": false,
+            "slots": false
+          },
+          "fields": {
+            "group_id": {
+              "annotation": "_sdk_cubism_id.ParameterGroupId | None",
+              "has_default": true,
+              "order": 3,
+              "value": null
+            },
+            "group_name": {
+              "annotation": "str | None",
+              "has_default": true,
+              "order": 4,
+              "value": null
+            },
+            "model_identity": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 1,
+              "value": null
+            },
+            "operation": {
+              "annotation": "ParameterStructureLifecycleEvent.Operation",
+              "has_default": true,
+              "order": 0,
+              "value": null
+            },
+            "parameter_ids": {
+              "annotation": "list[_sdk_cubism_id.ParameterId]",
+              "has_default": true,
+              "order": 2,
+              "value": null
+            }
+          },
+          "is_dataclass": true,
+          "methods": {}
+        },
+        "ParameterStructureLifecycleEvent.BeforeVeto": {
+          "bases": [
+            "ParameterStructureLifecycleEvent",
+            "CancellableEvent"
+          ],
+          "fields": {},
+          "is_dataclass": false,
+          "methods": {
+            "__init__": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "ParameterStructureLifecycleEvent.Operation",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "operation"
+                  },
+                  {
+                    "annotation": "str",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "model_identity"
+                  },
+                  {
+                    "annotation": "list[_sdk_cubism_id.ParameterId]",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "parameter_ids"
+                  },
+                  {
+                    "annotation": "_sdk_cubism_id.ParameterGroupId | None",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "group_id"
+                  },
+                  {
+                    "annotation": "str | None",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "group_name"
+                  }
+                ],
+                "return_annotation": "None"
+              }
+            ],
+            "cancel": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "str",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "reason"
+                  }
+                ],
+                "return_annotation": "None"
+              }
+            ],
+            "cancellation_reason": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "str | None"
+              }
+            ],
+            "group_id": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "_sdk_cubism_id.ParameterGroupId | None"
+              }
+            ],
+            "group_name": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "str | None"
+              }
+            ],
+            "is_cancelled": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "bool"
+              }
+            ],
+            "model_identity": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "str"
+              }
+            ],
+            "open_callback": [
+              {
+                "is_async": false,
+                "kind": "staticmethod",
+                "params": [
+                  {
+                    "annotation": "ParameterStructureLifecycleEvent.Operation",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "operation"
+                  },
+                  {
+                    "annotation": "str",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "model_identity"
+                  },
+                  {
+                    "annotation": "list[_sdk_cubism_id.ParameterId]",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "parameter_ids"
+                  },
+                  {
+                    "annotation": "_sdk_cubism_id.ParameterGroupId | None",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "group_id"
+                  },
+                  {
+                    "annotation": "str | None",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "group_name"
+                  }
+                ],
+                "return_annotation": "ParameterStructureLifecycleEvent.BeforeVeto.Callback"
+              }
+            ],
+            "operation": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "ParameterStructureLifecycleEvent.Operation"
+              }
+            ],
+            "parameter_ids": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "list[_sdk_cubism_id.ParameterId]"
+              }
+            ]
+          }
+        },
+        "ParameterStructureLifecycleEvent.BeforeVeto.Callback": {
+          "bases": [
+            "SdkObject"
+          ],
+          "fields": {},
+          "is_dataclass": false,
+          "methods": {
+            "close": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "None"
+              }
+            ],
+            "event": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "ParameterStructureLifecycleEvent.BeforeVeto"
+              }
+            ]
+          }
+        },
+        "ParameterStructureLifecycleEvent.On": {
+          "bases": [
+            "SdkRecord",
+            "ParameterStructureLifecycleEvent"
+          ],
+          "dataclass_options": {
+            "eq": true,
+            "frozen": true,
+            "init": true,
+            "kw_only": false,
+            "order": false,
+            "slots": false
+          },
+          "fields": {
+            "group_id": {
+              "annotation": "_sdk_cubism_id.ParameterGroupId | None",
+              "has_default": true,
+              "order": 3,
+              "value": null
+            },
+            "group_name": {
+              "annotation": "str | None",
+              "has_default": true,
+              "order": 4,
+              "value": null
+            },
+            "model_identity": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 1,
+              "value": null
+            },
+            "operation": {
+              "annotation": "ParameterStructureLifecycleEvent.Operation",
+              "has_default": true,
+              "order": 0,
+              "value": null
+            },
+            "parameter_ids": {
+              "annotation": "list[_sdk_cubism_id.ParameterId]",
+              "has_default": true,
+              "order": 2,
+              "value": null
+            }
+          },
+          "is_dataclass": true,
+          "methods": {}
+        },
+        "ParameterStructureLifecycleEvent.Operation": {
+          "bases": [
+            "SdkEnum"
+          ],
+          "fields": {
+            "COPY_PARAMETER": {
+              "annotation": "ParameterStructureLifecycleEvent.Operation",
+              "has_default": false,
+              "order": 2,
+              "value": [
+                "dev.turboism.sdk.cubism.event.ParameterStructureLifecycleEvent$Operation",
+                "COPY_PARAMETER"
+              ]
+            },
+            "CREATE_GROUP": {
+              "annotation": "ParameterStructureLifecycleEvent.Operation",
+              "has_default": false,
+              "order": 5,
+              "value": [
+                "dev.turboism.sdk.cubism.event.ParameterStructureLifecycleEvent$Operation",
+                "CREATE_GROUP"
+              ]
+            },
+            "CREATE_PARAMETER": {
+              "annotation": "ParameterStructureLifecycleEvent.Operation",
+              "has_default": false,
+              "order": 0,
+              "value": [
+                "dev.turboism.sdk.cubism.event.ParameterStructureLifecycleEvent$Operation",
+                "CREATE_PARAMETER"
+              ]
+            },
+            "CREATE_PARAMETERS_BATCH": {
+              "annotation": "ParameterStructureLifecycleEvent.Operation",
+              "has_default": false,
+              "order": 1,
+              "value": [
+                "dev.turboism.sdk.cubism.event.ParameterStructureLifecycleEvent$Operation",
+                "CREATE_PARAMETERS_BATCH"
+              ]
+            },
+            "MOVE_PARAMETER": {
+              "annotation": "ParameterStructureLifecycleEvent.Operation",
+              "has_default": false,
+              "order": 8,
+              "value": [
+                "dev.turboism.sdk.cubism.event.ParameterStructureLifecycleEvent$Operation",
+                "MOVE_PARAMETER"
+              ]
+            },
+            "REMOVE_GROUP": {
+              "annotation": "ParameterStructureLifecycleEvent.Operation",
+              "has_default": false,
+              "order": 6,
+              "value": [
+                "dev.turboism.sdk.cubism.event.ParameterStructureLifecycleEvent$Operation",
+                "REMOVE_GROUP"
+              ]
+            },
+            "REMOVE_PARAMETER": {
+              "annotation": "ParameterStructureLifecycleEvent.Operation",
+              "has_default": false,
+              "order": 3,
+              "value": [
+                "dev.turboism.sdk.cubism.event.ParameterStructureLifecycleEvent$Operation",
+                "REMOVE_PARAMETER"
+              ]
+            },
+            "REMOVE_PARAMETERS_BATCH": {
+              "annotation": "ParameterStructureLifecycleEvent.Operation",
+              "has_default": false,
+              "order": 4,
+              "value": [
+                "dev.turboism.sdk.cubism.event.ParameterStructureLifecycleEvent$Operation",
+                "REMOVE_PARAMETERS_BATCH"
+              ]
+            },
+            "RENAME_GROUP": {
+              "annotation": "ParameterStructureLifecycleEvent.Operation",
+              "has_default": false,
+              "order": 7,
+              "value": [
+                "dev.turboism.sdk.cubism.event.ParameterStructureLifecycleEvent$Operation",
+                "RENAME_GROUP"
+              ]
+            }
+          },
+          "is_dataclass": false,
+          "methods": {}
+        },
         "ParameterValueEvent": {
           "bases": [
             "TurboismEvent"
@@ -32017,6 +32963,15 @@
                 "DATA_MODEL_CHANGED"
               ]
             },
+            "GENERATE_RAW_IMAGES_FROM_ATLAS": {
+              "annotation": "TextureAtlasLifecycleEvent.Operation",
+              "has_default": false,
+              "order": 6,
+              "value": [
+                "dev.turboism.sdk.cubism.event.TextureAtlasLifecycleEvent$Operation",
+                "GENERATE_RAW_IMAGES_FROM_ATLAS"
+              ]
+            },
             "OPEN_EDITOR": {
               "annotation": "TextureAtlasLifecycleEvent.Operation",
               "has_default": false,
@@ -32024,6 +32979,24 @@
               "value": [
                 "dev.turboism.sdk.cubism.event.TextureAtlasLifecycleEvent$Operation",
                 "OPEN_EDITOR"
+              ]
+            },
+            "SET_PREVIEW_REDUCTION_RATIO": {
+              "annotation": "TextureAtlasLifecycleEvent.Operation",
+              "has_default": false,
+              "order": 5,
+              "value": [
+                "dev.turboism.sdk.cubism.event.TextureAtlasLifecycleEvent$Operation",
+                "SET_PREVIEW_REDUCTION_RATIO"
+              ]
+            },
+            "SET_TEXTURE_INPUT_MODE": {
+              "annotation": "TextureAtlasLifecycleEvent.Operation",
+              "has_default": false,
+              "order": 4,
+              "value": [
+                "dev.turboism.sdk.cubism.event.TextureAtlasLifecycleEvent$Operation",
+                "SET_TEXTURE_INPUT_MODE"
               ]
             }
           },
@@ -32285,6 +33258,7 @@
         }
       },
       "exports": [
+        "AnimationResourceLifecycleEvent",
         "AuthoringTransactionLifecycleEvent",
         "CancellableEvent",
         "CubismActivityChangedEvent",
@@ -32313,6 +33287,7 @@
         "ModelObjectLifecycleEvent",
         "ModelTemplateLifecycleEvent",
         "ModelUpdateEvent",
+        "ParameterStructureLifecycleEvent",
         "ParameterValueEvent",
         "PartNameEvent",
         "PartOpacityEvent",
@@ -49783,6 +50758,33 @@
                 "return_annotation": "list[AnimationFormPoint] | None"
               }
             ],
+            "interpolated_form_state": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "str",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "object_guid"
+                  },
+                  {
+                    "annotation": "AnimationFormScope",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "scope"
+                  },
+                  {
+                    "annotation": "int",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "frame"
+                  }
+                ],
+                "return_annotation": "AnimationFormState | None"
+              }
+            ],
             "is_same_topology": [
               {
                 "is_async": false,
@@ -49921,6 +50923,39 @@
                 "return_annotation": "list[AnimationFormObjectTrack]"
               }
             ],
+            "update_keyframe": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "str",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "object_guid"
+                  },
+                  {
+                    "annotation": "AnimationFormScope",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "scope"
+                  },
+                  {
+                    "annotation": "int",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "frame"
+                  },
+                  {
+                    "annotation": "AnimationFormPatch",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "patch"
+                  }
+                ],
+                "return_annotation": "None"
+              }
+            ],
             "update_keyframe_points": [
               {
                 "is_async": false,
@@ -50016,10 +51051,22 @@
               "order": 2,
               "value": null
             },
+            "original_state": {
+              "annotation": "AnimationFormState | None",
+              "has_default": true,
+              "order": 4,
+              "value": null
+            },
             "points": {
               "annotation": "list[AnimationFormPoint]",
               "has_default": true,
               "order": 1,
+              "value": null
+            },
+            "target_state": {
+              "annotation": "AnimationFormState | None",
+              "has_default": true,
+              "order": 3,
               "value": null
             }
           },
@@ -50079,6 +51126,211 @@
           "is_dataclass": true,
           "methods": {}
         },
+        "AnimationFormPatch": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "dataclass_options": {
+            "eq": true,
+            "frozen": true,
+            "init": true,
+            "kw_only": false,
+            "order": false,
+            "slots": false
+          },
+          "fields": {
+            "art_path_points": {
+              "annotation": "list[ArtPathPoint] | None",
+              "has_default": true,
+              "order": 6,
+              "value": null
+            },
+            "draw_order": {
+              "annotation": "int | None",
+              "has_default": true,
+              "order": 1,
+              "value": null
+            },
+            "multiply_color": {
+              "annotation": "Color | None",
+              "has_default": true,
+              "order": 3,
+              "value": null
+            },
+            "opacity": {
+              "annotation": "float | None",
+              "has_default": true,
+              "order": 2,
+              "value": null
+            },
+            "points": {
+              "annotation": "list[AnimationFormPoint] | None",
+              "has_default": true,
+              "order": 0,
+              "value": null
+            },
+            "rotation": {
+              "annotation": "RotationDeformerForm | None",
+              "has_default": true,
+              "order": 5,
+              "value": null
+            },
+            "screen_color": {
+              "annotation": "Color | None",
+              "has_default": true,
+              "order": 4,
+              "value": null
+            }
+          },
+          "is_dataclass": true,
+          "methods": {
+            "builder": [
+              {
+                "is_async": false,
+                "kind": "staticmethod",
+                "params": [],
+                "return_annotation": "AnimationFormPatch.Builder"
+              }
+            ],
+            "of_points": [
+              {
+                "is_async": false,
+                "kind": "staticmethod",
+                "params": [
+                  {
+                    "annotation": "list[AnimationFormPoint]",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "points"
+                  }
+                ],
+                "return_annotation": "AnimationFormPatch"
+              }
+            ]
+          }
+        },
+        "AnimationFormPatch.Builder": {
+          "bases": [
+            "SdkObject"
+          ],
+          "fields": {},
+          "is_dataclass": false,
+          "methods": {
+            "art_path_points": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "list[ArtPathPoint]",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "art_path_points"
+                  }
+                ],
+                "return_annotation": "AnimationFormPatch.Builder"
+              }
+            ],
+            "build": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "AnimationFormPatch"
+              }
+            ],
+            "draw_order": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "int",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "draw_order"
+                  }
+                ],
+                "return_annotation": "AnimationFormPatch.Builder"
+              }
+            ],
+            "multiply_color": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "Color",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "multiply_color"
+                  }
+                ],
+                "return_annotation": "AnimationFormPatch.Builder"
+              }
+            ],
+            "opacity": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "float",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "opacity"
+                  }
+                ],
+                "return_annotation": "AnimationFormPatch.Builder"
+              }
+            ],
+            "points": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "list[AnimationFormPoint]",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "points"
+                  }
+                ],
+                "return_annotation": "AnimationFormPatch.Builder"
+              }
+            ],
+            "rotation": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "RotationDeformerForm",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "rotation"
+                  }
+                ],
+                "return_annotation": "AnimationFormPatch.Builder"
+              }
+            ],
+            "screen_color": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "Color",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "screen_color"
+                  }
+                ],
+                "return_annotation": "AnimationFormPatch.Builder"
+              }
+            ]
+          }
+        },
         "AnimationFormPoint": {
           "bases": [
             "SdkRecord"
@@ -50134,6 +51386,93 @@
           },
           "is_dataclass": false,
           "methods": {}
+        },
+        "AnimationFormState": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "dataclass_options": {
+            "eq": true,
+            "frozen": true,
+            "init": true,
+            "kw_only": false,
+            "order": false,
+            "slots": false
+          },
+          "fields": {
+            "MAX_DRAW_ORDER": {
+              "annotation": "ClassVar[int]",
+              "has_default": false,
+              "order": 8,
+              "value": 1000
+            },
+            "MIN_DRAW_ORDER": {
+              "annotation": "ClassVar[int]",
+              "has_default": false,
+              "order": 7,
+              "value": 0
+            },
+            "art_path_points": {
+              "annotation": "list[ArtPathPoint] | None",
+              "has_default": true,
+              "order": 6,
+              "value": null
+            },
+            "draw_order": {
+              "annotation": "int | None",
+              "has_default": true,
+              "order": 1,
+              "value": null
+            },
+            "multiply_color": {
+              "annotation": "Color | None",
+              "has_default": true,
+              "order": 3,
+              "value": null
+            },
+            "opacity": {
+              "annotation": "float | None",
+              "has_default": true,
+              "order": 2,
+              "value": null
+            },
+            "points": {
+              "annotation": "list[AnimationFormPoint]",
+              "has_default": true,
+              "order": 0,
+              "value": null
+            },
+            "rotation": {
+              "annotation": "RotationDeformerForm | None",
+              "has_default": true,
+              "order": 5,
+              "value": null
+            },
+            "screen_color": {
+              "annotation": "Color | None",
+              "has_default": true,
+              "order": 4,
+              "value": null
+            }
+          },
+          "is_dataclass": true,
+          "methods": {
+            "of_points": [
+              {
+                "is_async": false,
+                "kind": "staticmethod",
+                "params": [
+                  {
+                    "annotation": "list[AnimationFormPoint]",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "points"
+                  }
+                ],
+                "return_annotation": "AnimationFormState"
+              }
+            ]
+          }
         },
         "AnimationIntervalCapabilities": {
           "bases": [
@@ -76057,8 +77396,10 @@
         "AnimationFormEditEffect",
         "AnimationFormKeyframe",
         "AnimationFormObjectTrack",
+        "AnimationFormPatch",
         "AnimationFormPoint",
         "AnimationFormScope",
+        "AnimationFormState",
         "AnimationIntervalCapabilities",
         "AnimationKeyframe",
         "AnimationKeyframeBatchOperation",
@@ -95963,18 +97304,18 @@
             "KNOWN_IDS": {
               "annotation": "Final[set[str] | list[str]]",
               "has_default": false,
-              "order": 70
+              "order": 72
             },
             "TURBOISM_ACTION_INVOCATION_INTERCEPT": {
               "annotation": "Final[str]",
               "has_default": false,
-              "order": 54,
+              "order": 56,
               "value": "turboism.action.invocation.intercept"
             },
             "TURBOISM_ACTION_INVOCATION_OBSERVE": {
               "annotation": "Final[str]",
               "has_default": false,
-              "order": 53,
+              "order": 55,
               "value": "turboism.action.invocation.observe"
             },
             "TURBOISM_ACTION_INVOKE": {
@@ -96001,6 +97342,12 @@
               "order": 21,
               "value": "turboism.config.plugin.write"
             },
+            "TURBOISM_CUBISM_ANIMATION_RESOURCE_INTERCEPT": {
+              "annotation": "Final[str]",
+              "has_default": false,
+              "order": 45,
+              "value": "turboism.cubism.animation-resource.intercept"
+            },
             "TURBOISM_CUBISM_AUTHORING_TRANSACTION_INTERCEPT": {
               "annotation": "Final[str]",
               "has_default": false,
@@ -96010,13 +97357,13 @@
             "TURBOISM_CUBISM_BACKUP_INTERCEPT": {
               "annotation": "Final[str]",
               "has_default": false,
-              "order": 46,
+              "order": 48,
               "value": "turboism.cubism.backup.intercept"
             },
             "TURBOISM_CUBISM_BACKUP_OBSERVE": {
               "annotation": "Final[str]",
               "has_default": false,
-              "order": 45,
+              "order": 47,
               "value": "turboism.cubism.backup.observe"
             },
             "TURBOISM_CUBISM_CLIPBOARD_INTERCEPT": {
@@ -96046,19 +97393,19 @@
             "TURBOISM_CUBISM_EXPORT_INTERCEPT": {
               "annotation": "Final[str]",
               "has_default": false,
-              "order": 48,
+              "order": 50,
               "value": "turboism.cubism.export.intercept"
             },
             "TURBOISM_CUBISM_EXPORT_OBSERVE": {
               "annotation": "Final[str]",
               "has_default": false,
-              "order": 47,
+              "order": 49,
               "value": "turboism.cubism.export.observe"
             },
             "TURBOISM_CUBISM_EXTERNAL_APP_LINK_INTERCEPT": {
               "annotation": "Final[str]",
               "has_default": false,
-              "order": 66,
+              "order": 68,
               "value": "turboism.cubism.external-app-link.intercept"
             },
             "TURBOISM_CUBISM_HISTORY_INTERCEPT": {
@@ -96070,7 +97417,7 @@
             "TURBOISM_CUBISM_LOG_OBSERVE": {
               "annotation": "Final[str]",
               "has_default": false,
-              "order": 51,
+              "order": 53,
               "value": "turboism.cubism.log.observe"
             },
             "TURBOISM_CUBISM_MESH_AUTOMESH_CONTRIBUTE": {
@@ -96133,6 +97480,12 @@
               "order": 28,
               "value": "turboism.cubism.parameter.read"
             },
+            "TURBOISM_CUBISM_PARAMETER_STRUCTURE_INTERCEPT": {
+              "annotation": "Final[str]",
+              "has_default": false,
+              "order": 46,
+              "value": "turboism.cubism.parameter-structure.intercept"
+            },
             "TURBOISM_CUBISM_PHYSICS_BAKE_INTERCEPT": {
               "annotation": "Final[str]",
               "has_default": false,
@@ -96166,13 +97519,13 @@
             "TURBOISM_CUBISM_RECENT_FILE_READ": {
               "annotation": "Final[str]",
               "has_default": false,
-              "order": 56,
+              "order": 58,
               "value": "turboism.cubism.recent-file.read"
             },
             "TURBOISM_CUBISM_SELECTION_OBSERVE": {
               "annotation": "Final[str]",
               "has_default": false,
-              "order": 49,
+              "order": 51,
               "value": "turboism.cubism.selection.observe"
             },
             "TURBOISM_CUBISM_TEMPORARY_DEFORM_INTERCEPT": {
@@ -96190,73 +97543,73 @@
             "TURBOISM_EVENT_PUBLISH": {
               "annotation": "Final[str]",
               "has_default": false,
-              "order": 59,
+              "order": 61,
               "value": "turboism.event.publish"
             },
             "TURBOISM_EVENT_SUBSCRIBE": {
               "annotation": "Final[str]",
               "has_default": false,
-              "order": 60,
+              "order": 62,
               "value": "turboism.event.subscribe"
             },
             "TURBOISM_FILE_READ": {
               "annotation": "Final[str]",
               "has_default": false,
-              "order": 61,
+              "order": 63,
               "value": "turboism.file.read"
             },
             "TURBOISM_FILE_WRITE": {
               "annotation": "Final[str]",
               "has_default": false,
-              "order": 62,
+              "order": 64,
               "value": "turboism.file.write"
             },
             "TURBOISM_HOST_UNSAFE": {
               "annotation": "Final[str]",
               "has_default": false,
-              "order": 64,
+              "order": 66,
               "value": "turboism.host.unsafe"
             },
             "TURBOISM_MCP_CONNECTION_PUBLISH": {
               "annotation": "Final[str]",
               "has_default": false,
-              "order": 69,
+              "order": 71,
               "value": "turboism.mcp.connection.publish"
             },
             "TURBOISM_MCP_CONNECTION_READ": {
               "annotation": "Final[str]",
               "has_default": false,
-              "order": 68,
+              "order": 70,
               "value": "turboism.mcp.connection.read"
             },
             "TURBOISM_NETWORK": {
               "annotation": "Final[str]",
               "has_default": false,
-              "order": 65,
+              "order": 67,
               "value": "turboism.network.fetch"
             },
             "TURBOISM_PERFORMANCE_SAMPLE_OBSERVE": {
               "annotation": "Final[str]",
               "has_default": false,
-              "order": 52,
+              "order": 54,
               "value": "turboism.performance.sample.observe"
             },
             "TURBOISM_PERFORMANCE_STATS_READ": {
               "annotation": "Final[str]",
               "has_default": false,
-              "order": 63,
+              "order": 65,
               "value": "turboism.performance.stats.read"
             },
             "TURBOISM_PLUGIN_LIFECYCLE_OBSERVE": {
               "annotation": "Final[str]",
               "has_default": false,
-              "order": 55,
+              "order": 57,
               "value": "turboism.plugin.lifecycle.observe"
             },
             "TURBOISM_PROCESS": {
               "annotation": "Final[str]",
               "has_default": false,
-              "order": 67,
+              "order": 69,
               "value": "turboism.process.run"
             },
             "TURBOISM_UI_APPEARANCE_MODIFY": {
@@ -96328,19 +97681,19 @@
             "TURBOISM_UI_RECENT_PREVIEW_CONTRIBUTE": {
               "annotation": "Final[str]",
               "has_default": false,
-              "order": 57,
+              "order": 59,
               "value": "turboism.ui.recent-preview.contribute"
             },
             "TURBOISM_UI_RECENT_PREVIEW_MANAGE": {
               "annotation": "Final[str]",
               "has_default": false,
-              "order": 58,
+              "order": 60,
               "value": "turboism.ui.recent-preview.manage"
             },
             "TURBOISM_UI_SCENE_TABLE_OBSERVE": {
               "annotation": "Final[str]",
               "has_default": false,
-              "order": 50,
+              "order": 52,
               "value": "turboism.ui.scene-table.observe"
             },
             "TURBOISM_UI_SETTINGS_CONTRIBUTE": {

@@ -4,6 +4,7 @@ import dev.turboism.adapter.cubism.mesh.MeshEditLifecycleEvents;
 import dev.turboism.adapter.cubism.model.ModelObjectLifecycleEvents;
 import dev.turboism.sdk.cubism.event.MeshEditLifecycleEvent;
 import dev.turboism.sdk.cubism.event.ModelObjectLifecycleEvent;
+import dev.turboism.sdk.cubism.model.AutoDeformerSlot;
 import dev.turboism.sdk.cubism.model.Deformer;
 import dev.turboism.sdk.cubism.model.ModelObjectDeletePolicy;
 import dev.turboism.sdk.cubism.model.ModelObjectKind;
@@ -12,6 +13,7 @@ import dev.turboism.sdk.cubism.model.ModelObjectReference;
 import dev.turboism.sdk.cubism.model.Part;
 import dev.turboism.sdk.cubism.model.RotationDeformer;
 import java.util.ArrayList;
+import java.util.EnumSet;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
@@ -68,6 +70,36 @@ final class EditorModelObjectLifecycleSupport {
             return editorHandle.rawLifecycleReference();
         }
         return new ModelObjectReference(kind, fallbackId.get());
+    }
+
+    private static final EnumSet<AutoDeformerSlot> ROTATION_AUTO_DEFORMER_SLOTS = EnumSet.of(
+            AutoDeformerSlot.UPPER_BODY_Z,
+            AutoDeformerSlot.RIGHT_ARM_ROT,
+            AutoDeformerSlot.LEFT_ARM_ROT,
+            AutoDeformerSlot.FACE_ROT,
+            AutoDeformerSlot.RIGHT_EYE_BROWS_ROT,
+            AutoDeformerSlot.LEFT_EYE_BROWS_ROT);
+
+    record CreateRequest(ModelObjectKind kind, Optional<ModelObjectReference> parent, Optional<String> requestedName) {
+        CreateRequest {
+            Objects.requireNonNull(kind, "kind");
+            Objects.requireNonNull(parent, "parent");
+            Objects.requireNonNull(requestedName, "requestedName");
+        }
+    }
+
+    record CreatedObject(ModelObjectKind kind, ModelObjectReference reference, Optional<String> summary) {
+        CreatedObject {
+            Objects.requireNonNull(kind, "kind");
+            Objects.requireNonNull(summary, "summary");
+        }
+    }
+
+    static ModelObjectKind autoDeformerSlotKind(final AutoDeformerSlot slot) {
+        Objects.requireNonNull(slot, "slot");
+        return ROTATION_AUTO_DEFORMER_SLOTS.contains(slot)
+                ? ModelObjectKind.ROTATION_DEFORMER
+                : ModelObjectKind.WARP_DEFORMER;
     }
 
     static ModelObjectKind deformerKind(final Deformer deformer) {
@@ -229,6 +261,91 @@ final class EditorModelObjectLifecycleSupport {
                         Optional.empty(),
                         succeeded,
                         summary);
+            }
+        }
+    }
+
+    static <T> T runCreateHeterogeneousBatch(
+            final ModelObjectLifecycleEvents events,
+            final List<CreateRequest> requests,
+            final Supplier<T> action,
+            final Function<T, List<CreatedObject>> createdExtractor) {
+        Objects.requireNonNull(requests, "requests");
+        Objects.requireNonNull(action, "action");
+        Objects.requireNonNull(createdExtractor, "createdExtractor");
+        if (events == null || events.isActiveOnCurrentThread() || requests.isEmpty()) {
+            return action.get();
+        }
+        for (final CreateRequest request : requests) {
+            final Optional<String> vetoReason = events.veto(
+                    ModelObjectLifecycleEvent.Operation.CREATE,
+                    request.kind(),
+                    Optional.empty(),
+                    request.parent(),
+                    Optional.empty(),
+                    request.requestedName());
+            if (vetoReason.isPresent()) {
+                throw vetoed("Create model object", vetoReason.orElseThrow());
+            }
+        }
+        for (final CreateRequest request : requests) {
+            events.before(
+                    ModelObjectLifecycleEvent.Operation.CREATE,
+                    request.kind(),
+                    Optional.empty(),
+                    request.parent(),
+                    Optional.empty(),
+                    request.requestedName());
+        }
+        boolean succeeded = false;
+        List<CreatedObject> createdObjects = List.of();
+        String failureSummary = null;
+        try {
+            final T result = events.runWithinActiveScope(action);
+            if (result != null) {
+                final List<CreatedObject> extracted = createdExtractor.apply(result);
+                if (extracted != null) {
+                    createdObjects = List.copyOf(extracted);
+                }
+            }
+            succeeded = true;
+            for (final CreatedObject created : createdObjects) {
+                events.on(
+                        ModelObjectLifecycleEvent.Operation.CREATE,
+                        created.kind(),
+                        Optional.ofNullable(created.reference()),
+                        Optional.empty(),
+                        Optional.empty(),
+                        created.summary());
+            }
+            return result;
+        } catch (RuntimeException failure) {
+            succeeded = false;
+            failureSummary = failure.getMessage();
+            throw failure;
+        } finally {
+            if (succeeded && !createdObjects.isEmpty()) {
+                for (final CreatedObject created : createdObjects) {
+                    events.after(
+                            ModelObjectLifecycleEvent.Operation.CREATE,
+                            created.kind(),
+                            Optional.ofNullable(created.reference()),
+                            Optional.empty(),
+                            Optional.empty(),
+                            true,
+                            created.summary());
+                }
+            } else {
+                for (final CreateRequest request : requests) {
+                    events.after(
+                            ModelObjectLifecycleEvent.Operation.CREATE,
+                            request.kind(),
+                            Optional.empty(),
+                            request.parent(),
+                            Optional.empty(),
+                            succeeded,
+                            succeeded ? request.requestedName() : nonBlankName(failureSummary));
+                }
             }
         }
     }

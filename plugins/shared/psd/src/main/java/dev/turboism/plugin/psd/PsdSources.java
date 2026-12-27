@@ -8,22 +8,50 @@ import dev.turboism.sdk.ui.UserFileAccessService;
 import dev.turboism.sdk.ui.UserFileHandle;
 import java.util.*;
 
-/** Keeps external metadata immutable across preview and commit. */
+/**
+ * Keeps external PSD metadata immutable across preview and commit.
+ *
+ * @param documentIds selected in-model PSD document IDs; empty with no external files selects all
+ *     model PSDs
+ * @param external externally loaded PSD document snapshots to bind against model layers and meshes
+ */
 public record PsdSources(Set<String> documentIds, List<PsdClipMaskDocumentSnapshot> external) {
+    /** File extension accepted for external PSD files. */
     public static final String EXTENSION = "psd";
+
+    /** Maximum number of external PSD files allowed in a single selection. */
     public static final int MAX_FILES = 16;
+
     private static final String PREFIX = "external:";
     private static final String INVALID = "Invalid PSD selection";
     private static final String READ_ERROR = "Cannot read PSD layer metadata";
     private static final String PARENT = "..", SUBSTITUTE = "_", SEPARATOR = ":", FOLDER = "/";
 
+    /**
+     * Defensively copies {@code documentIds} and {@code external} and validates the external file
+     * limit.
+     *
+     * @param documentIds selected in-model PSD document IDs
+     * @param external externally loaded PSD document snapshots
+     * @throws IllegalArgumentException if {@code external} exceeds {@link #MAX_FILES}
+     */
     public PsdSources {
         documentIds = Set.copyOf(documentIds);
         external = List.copyOf(external);
         if (external.size() > MAX_FILES) throw new IllegalArgumentException(INVALID);
     }
 
-    /** Requires a worker thread because the authorized metadata read blocks until completion. */
+    /**
+     * Reads layer metadata from an authorized external PSD handle into a snapshot.
+     *
+     * <p>Requires a worker thread because the authorized metadata read blocks until completion.
+     *
+     * @param files authorized user-file access service used to read PSD layers
+     * @param handle authorized handle pointing to the external PSD file
+     * @param ordinal zero-based selection ordinal used to construct a stable synthetic document ID
+     * @return immutable snapshot of the external PSD's layer metadata
+     * @throws IllegalArgumentException if the PSD metadata is truncated or unavailable
+     */
     public static PsdClipMaskDocumentSnapshot read(UserFileAccessService files, UserFileHandle handle, int ordinal) {
         String name = handle.displayName();
         var result = files.readPsdLayers(handle).toCompletableFuture().join();
@@ -34,7 +62,18 @@ public record PsdSources(Set<String> documentIds, List<PsdClipMaskDocumentSnapsh
                 result.value().orElseThrow());
     }
 
-    /** Uses all model PSDs for an empty selection and rejects stale document IDs. */
+    /**
+     * Resolves selected model PSDs and binds external PSD layers to matching model ArtMesh IDs.
+     *
+     * <p>Uses all model PSDs for an empty selection and rejects stale document IDs.
+     *
+     * @param documents available in-model PSD document snapshots
+     * @param meshes model drawables used as fallback name targets when no model PSD filename
+     *     matches an external PSD
+     * @return resolved list of model and bound external PSD document snapshots
+     * @throws IllegalArgumentException if any ID in {@link #documentIds()} is absent from {@code
+     *     documents}
+     */
     public List<PsdClipMaskDocumentSnapshot> resolve(
             List<PsdClipMaskDocumentSnapshot> documents, List<Drawable> meshes) {
         if (documentIds.isEmpty() && external.isEmpty()) return documents;

@@ -7,6 +7,7 @@ import static dev.turboism.plugin.mcp.support.McpSchemas.linked;
 import dev.turboism.plugin.mcp.geometry.McpTextureProjection;
 import dev.turboism.plugin.mcp.support.McpJsonSupport;
 import dev.turboism.plugin.mcp.support.McpOperationEffect;
+import dev.turboism.plugin.mcp.support.McpToolArgParsers;
 import dev.turboism.plugin.mcp.support.McpVersionSupport;
 import dev.turboism.plugin.mcp.support.ReviewedVersions;
 import dev.turboism.plugin.mcp.transport.McpExecutionAffinity;
@@ -151,14 +152,16 @@ public final class McpTextureDomain {
 
     private Map<String, Object> readOperation(final Map<String, Object> arguments) {
         only(arguments, "operation", "includeModelImages", "modelImageOffset", "modelImageLimit");
-        final String operation = requiredString(arguments, "operation");
+        final String operation = McpToolArgParsers.requiredNonBlankString(arguments, "operation");
         if (!"list".equals(operation)) {
             return failure("INVALID_ARGUMENT", "operation must be list");
         }
-        final boolean includeModelImages = optionalBoolean(arguments, "includeModelImages", true);
+        final boolean includeModelImages = McpToolArgParsers.optionalBoolean(arguments, "includeModelImages", true);
         final boolean paginated = arguments.containsKey("modelImageOffset") || arguments.containsKey("modelImageLimit");
-        final int modelImageOffset = optionalInt(arguments, "modelImageOffset", 0, 0, Integer.MAX_VALUE);
-        final int modelImageLimit = optionalInt(arguments, "modelImageLimit", MAX_ITEMS, 1, MAX_ITEMS);
+        final int modelImageOffset =
+                McpToolArgParsers.optionalInt(arguments, "modelImageOffset", 0, 0, Integer.MAX_VALUE);
+        final int modelImageLimit =
+                McpToolArgParsers.optionalInt(arguments, "modelImageLimit", MAX_ITEMS, 1, MAX_ITEMS);
         final Optional<DocumentSnapshot> document = cubism.activeDocument();
         if (document.isEmpty()) {
             return failure("NO_ACTIVE_DOCUMENT", "No active Cubism document");
@@ -285,34 +288,6 @@ public final class McpTextureDomain {
         return List.copyOf(projected);
     }
 
-    private static boolean optionalBoolean(final Map<String, Object> values, final String key, final boolean fallback) {
-        if (!values.containsKey(key) || values.get(key) == null) return fallback;
-        final Object value = values.get(key);
-        if (!(value instanceof Boolean bool)) {
-            throw new IllegalArgumentException(key + " must be a boolean");
-        }
-        return bool;
-    }
-
-    private static int optionalInt(
-            final Map<String, Object> values, final String key, final int fallback, final int min, final int max) {
-        if (!values.containsKey(key) || values.get(key) == null) return fallback;
-        final Object value = values.get(key);
-        if (!(value instanceof Number number)) {
-            throw new IllegalArgumentException(key + " must be an integer");
-        }
-        final int parsed;
-        try {
-            parsed = new java.math.BigDecimal(number.toString()).intValueExact();
-        } catch (NumberFormatException | ArithmeticException invalid) {
-            throw new IllegalArgumentException(key + " must be an integer");
-        }
-        if (parsed < min || parsed > max) {
-            throw new IllegalArgumentException(key + " must be between " + min + " and " + max);
-        }
-        return parsed;
-    }
-
     // ---- write --------------------------------------------------------------
 
     private Map<String, Object> writeOperation(final Map<String, Object> arguments) {
@@ -331,7 +306,7 @@ public final class McpTextureDomain {
                 || current.historyRevision() != expected.historyRevision()) {
             return writeFailure("STALE_STATE", "Expected state generation/revision no longer matches");
         }
-        final String operation = requiredString(arguments, "operation");
+        final String operation = McpToolArgParsers.requiredNonBlankString(arguments, "operation");
         final Map<String, Object> preview;
         try {
             preview = switch (operation) {
@@ -734,8 +709,9 @@ public final class McpTextureDomain {
             throw new TextureWriteException("INVALID_ARGUMENT", "artMeshId must not be blank");
         }
         final String targetKind = boundedString(arguments, "targetKind", MAX_NAME_LENGTH, "targetKind");
-        final boolean syncSourceUvs = optionalBoolean(arguments, "syncSourceUvs", true);
-        final boolean removePreviousInputs = optionalBoolean(arguments, "removePreviousInputs", false);
+        final boolean syncSourceUvs = McpToolArgParsers.optionalBoolean(arguments, "syncSourceUvs", true);
+        final boolean removePreviousInputs =
+                McpToolArgParsers.optionalBoolean(arguments, "removePreviousInputs", false);
         final String receipt = UUID.randomUUID().toString();
         final ArtMeshTextureInputs updated;
         switch (targetKind) {
@@ -1098,14 +1074,6 @@ public final class McpTextureDomain {
                 throw new IllegalArgumentException("unknown argument: " + key);
             }
         }
-    }
-
-    private static String requiredString(final Map<String, Object> values, final String key) {
-        final Object value = values.get(key);
-        if (!(value instanceof String text) || text.isBlank()) {
-            throw new IllegalArgumentException(key + " is required");
-        }
-        return text;
     }
 
     private static String boundedString(
@@ -1796,8 +1764,8 @@ public final class McpTextureDomain {
                 throw new IllegalArgumentException("expectedState must be an object");
             }
             final Map<String, Object> values = stringMap(map, "expectedState");
-            final String documentId = requireNonBlank(values, "documentId");
-            final String modelId = requireNonBlank(values, "modelId");
+            final String documentId = McpToolArgParsers.requiredNonBlankString(values, "documentId");
+            final String modelId = McpToolArgParsers.requiredNonBlankString(values, "modelId");
             if (documentId.length() > MAX_ID_LENGTH || modelId.length() > MAX_ID_LENGTH) {
                 throw new IllegalArgumentException("expectedState identity fields exceed the bounded length");
             }
@@ -1903,14 +1871,6 @@ public final class McpTextureDomain {
             super(message);
             this.code = code;
         }
-    }
-
-    private static String requireNonBlank(final Map<String, Object> values, final String key) {
-        final Object value = values.get(key);
-        if (!(value instanceof String text) || text.isBlank()) {
-            throw new IllegalArgumentException(key + " must be a non-blank string");
-        }
-        return text;
     }
 
     private static Map<String, Object> stringMap(final Map<?, ?> raw, final String label) {

@@ -8,6 +8,7 @@ import dev.turboism.plugin.mcp.geometry.McpBoundsUtils;
 import dev.turboism.plugin.mcp.support.McpDomainSupport;
 import dev.turboism.plugin.mcp.support.McpExpectedState;
 import dev.turboism.plugin.mcp.support.McpOperationEffect;
+import dev.turboism.plugin.mcp.support.McpToolArgParsers;
 import dev.turboism.plugin.mcp.support.McpVersionSupport;
 import dev.turboism.plugin.mcp.support.ReviewedVersions;
 import dev.turboism.plugin.mcp.transport.McpExecutionAffinity;
@@ -168,10 +169,10 @@ public final class McpSpatialSummaryDomain {
             final List<String> requestedPartIds = optionalPartIds(args);
             final String nameFilter = optionalText(args, "nameContains");
             final var query = new McpListQuery(args, nameFilter);
-            final boolean includeDescendants = optionalBoolean(args, "includeDescendantParts", true);
-            final boolean includeArtMeshes = optionalBoolean(args, "includeArtMeshes", false);
-            final boolean includeDeformers = optionalBoolean(args, "includeDeformers", true);
-            final boolean includeBindings = optionalBoolean(args, "includeBindings", false);
+            final boolean includeDescendants = McpToolArgParsers.optionalBoolean(args, "includeDescendantParts", true);
+            final boolean includeArtMeshes = McpToolArgParsers.optionalBoolean(args, "includeArtMeshes", false);
+            final boolean includeDeformers = McpToolArgParsers.optionalBoolean(args, "includeDeformers", true);
+            final boolean includeBindings = McpToolArgParsers.optionalBoolean(args, "includeBindings", false);
 
             final McpStoredAuthoringDomain.Context active = contextSupplier.get();
             final Map<String, Object> binding = active.binding();
@@ -779,17 +780,6 @@ public final class McpSpatialSummaryDomain {
             return null;
         }
         return McpDomainSupport.text(args.get(key), MAX_TEXT_LENGTH);
-    }
-
-    private static boolean optionalBoolean(
-            final Map<String, Object> args, final String key, final boolean defaultValue) {
-        if (!args.containsKey(key) || args.get(key) == null) {
-            return defaultValue;
-        }
-        if (!(args.get(key) instanceof Boolean value)) {
-            throw new IllegalArgumentException(key + " must be a boolean");
-        }
-        return value;
     }
 
     private static List<String> optionalPartIds(final Map<String, Object> args) {

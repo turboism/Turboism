@@ -2,6 +2,7 @@ package dev.turboism.ui.filter;
 
 import dev.turboism.sdk.ui.filter.PaletteFilterRegistry;
 import dev.turboism.sdk.ui.window.TurboismThemeTokens;
+import dev.turboism.ui.host.EdtDispatch;
 import dev.turboism.ui.toolbar.PaletteToolbarContributionDescriptor;
 import dev.turboism.ui.toolbar.PaletteToolbarHostOperations;
 import java.awt.BorderLayout;
@@ -29,7 +30,6 @@ import javax.swing.JComponent;
 import javax.swing.JPanel;
 import javax.swing.JTextField;
 import javax.swing.SwingConstants;
-import javax.swing.SwingUtilities;
 import javax.swing.UIManager;
 import javax.swing.event.DocumentEvent;
 import javax.swing.event.DocumentListener;
@@ -195,11 +195,7 @@ final class PaletteToolbarSupport {
         final JButton clearButton = new JButton("×") {
             private final PropertyChangeListener lookAndFeelListener = event -> {
                 if (LOOK_AND_FEEL_PROPERTY.equals(event.getPropertyName())) {
-                    if (SwingUtilities.isEventDispatchThread()) {
-                        applyClearTheme();
-                    } else {
-                        SwingUtilities.invokeLater(this::applyClearTheme);
-                    }
+                    EdtDispatch.post("palette toolbar theme", this::applyClearTheme);
                 }
             };
             private boolean listenerRegistered;

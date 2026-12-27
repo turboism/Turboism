@@ -64,11 +64,14 @@ else
   pass "linter findings fail the gate"
 fi
 
-# ---------- 3. a clean run passes ----------
+# ---------- 3. a clean run passes and covers hooks + uninstall.command ----------
 TOTAL=$((TOTAL + 1))
 cat >"${WORK_ROOT}/passing-shellcheck" <<STUB
 #!/usr/bin/env bash
-printf '%s\n' "\$*" >"${WORK_ROOT}/invocation.log"
+printf '%s\n' "\$*" >>"${WORK_ROOT}/invocation.log"
+if [[ "\$*" == *"-f json1"* ]]; then
+  printf '{"comments":[]}\n'
+fi
 exit 0
 STUB
 chmod +x "${WORK_ROOT}/passing-shellcheck"
@@ -76,14 +79,60 @@ if ! run_lint "${WORK_ROOT}/passing-shellcheck" >"${WORK_ROOT}/passing.log" 2>&1
   fail "clean lint: expected zero exit, output: $(cat "${WORK_ROOT}/passing.log")"
 elif ! grep -q -- "-S error --" "${WORK_ROOT}/invocation.log"; then
   fail "clean lint: error-only severity not passed to shellcheck"
+elif ! grep -q -- "-S warning -f json1 --" "${WORK_ROOT}/invocation.log"; then
+  fail "clean lint: warning ratchet invocation not passed to shellcheck"
 elif ! grep -Fq -- ".githooks/commit-msg" "${WORK_ROOT}/invocation.log" \
   || ! grep -Fq -- ".githooks/pre-commit" "${WORK_ROOT}/invocation.log" \
   || ! grep -Fq -- ".githooks/pre-push" "${WORK_ROOT}/invocation.log"; then
   fail "clean lint: tracked .githooks/ scripts not passed to shellcheck"
-elif ! grep -q "OK: shellcheck -S error clean" "${WORK_ROOT}/passing.log"; then
+elif ! grep -Fq -- "packaging/java-installer/uninstall.command" "${WORK_ROOT}/invocation.log"; then
+  fail "clean lint: packaging/java-installer/uninstall.command not passed to shellcheck"
+elif ! grep -q "OK: shellcheck -S error clean and warning ratchet clean" "${WORK_ROOT}/passing.log"; then
   fail "clean lint: success summary missing"
 else
-  pass "clean lint run passes"
+  pass "clean lint run passes and covers hooks + uninstall.command"
+fi
+
+# ---------- 4. warning ratchet fails when a file exceeds its baseline ceiling ----------
+TOTAL=$((TOTAL + 1))
+cat >"${WORK_ROOT}/warning-regression-shellcheck" <<'STUB'
+#!/usr/bin/env bash
+if [[ "$*" == *"-f json1"* ]]; then
+  printf '{"comments":[{"file":"packaging/java-installer/uninstall.command","line":10,"code":2086,"level":"warning","message":"Double quote to prevent globbing."}]}\n'
+  exit 1
+fi
+exit 0
+STUB
+chmod +x "${WORK_ROOT}/warning-regression-shellcheck"
+if run_lint "${WORK_ROOT}/warning-regression-shellcheck" >"${WORK_ROOT}/warning-regression.log" 2>&1; then
+  fail "warning ratchet: expected non-zero exit on new warning"
+elif ! grep -q "shellcheck -S warning ratchet exceeded" "${WORK_ROOT}/warning-regression.log" \
+  || ! grep -Fq "packaging/java-installer/uninstall.command" "${WORK_ROOT}/warning-regression.log"; then
+  fail "warning ratchet: expected ratchet violation details, got: $(cat "${WORK_ROOT}/warning-regression.log")"
+else
+  pass "warning ratchet rejects new warnings above baseline ceiling"
+fi
+
+# ---------- 5. missing python3 fails closed with explicit error message ----------
+TOTAL=$((TOTAL + 1))
+if ( cd "${REPO_ROOT}" && PYTHON_BIN="${WORK_ROOT}/definitely-absent-python3" SHELLCHECK_BIN="${WORK_ROOT}/passing-shellcheck" bash "${LINT_SCRIPT}" ) >"${WORK_ROOT}/missing-python.log" 2>&1; then
+  fail "missing python3: expected non-zero exit"
+elif ! grep -q "python3 .* is required by checkShellLint" "${WORK_ROOT}/missing-python.log"; then
+  fail "missing python3: expected explicit python3 error, got: $(cat "${WORK_ROOT}/missing-python.log")"
+else
+  pass "missing python3 fails closed with explicit error message"
+fi
+
+# ---------- 6. --list-files emits tracked scripts including hooks + uninstall.command ----------
+TOTAL=$((TOTAL + 1))
+if ! ( cd "${REPO_ROOT}" && bash "${LINT_SCRIPT}" --list-files | tr '\0' '\n' >"${WORK_ROOT}/listed-files.log" ); then
+  fail "--list-files: expected zero exit"
+elif ! grep -Fqx -- ".githooks/pre-commit" "${WORK_ROOT}/listed-files.log" \
+  || ! grep -Fqx -- "packaging/java-installer/uninstall.command" "${WORK_ROOT}/listed-files.log" \
+  || ! grep -Fqx -- "gradlew" "${WORK_ROOT}/listed-files.log"; then
+  fail "--list-files: missing expected tracked scripts"
+else
+  pass "--list-files emits tracked shell scripts for Gradle input alignment"
 fi
 
 echo "shell lint self-test: $((TOTAL - FAILED))/${TOTAL} cases passed"

@@ -1497,4 +1497,48 @@ class RuntimeEditorCommandServiceTest {
             scheduler.shutdown();
         }
     }
+
+    @Test
+    void replaceModelFileCommandsPublishManageAnimationResourcesSemanticOperation() {
+        final RuntimeEventBroker broker = RuntimeEventBroker.synchronousOnly();
+        final SemanticOperationLifecycleCoordinator semanticCoordinator = new SemanticOperationLifecycleCoordinator();
+        semanticCoordinator.attachEventBroker(broker);
+        final RuntimeEventBroker.Owner observer = broker.admit("semantic.anim.observe");
+        final List<CubismOperation> observedOperations = new CopyOnWriteArrayList<>();
+        broker.subscribe(
+                observer.key(),
+                CubismOperationLifecycleEvent.Before.class,
+                event -> observedOperations.add(event.operation().operation()));
+        observer.activate();
+
+        final AtomicInteger calls = new AtomicInteger();
+        final RuntimeEditorCommandService service = new RuntimeEditorCommandService(
+                adapter(calls),
+                fullFileAndModelGate(),
+                request -> new ResolvedEditorFileCommand(
+                        request.command(),
+                        Path.of("/tmp/" + request.file().displayName()),
+                        request.overwritePolicy(),
+                        false),
+                () -> true,
+                semanticCoordinator);
+
+        assertEquals(
+                EditorCommandResult.Status.EXECUTED,
+                service.execute(new EditorFileCommandRequest(
+                                EditorFileCommand.REPLACE_MODEL,
+                                handle(UserFileMode.READ, "hero.cmo3", false),
+                                EditorOverwritePolicy.REPLACE_EXISTING))
+                        .status());
+        assertEquals(
+                EditorCommandResult.Status.EXECUTED,
+                service.execute(new EditorFileCommandRequest(
+                                EditorFileCommand.REPLACE_MODEL_RESOURCE,
+                                handle(UserFileMode.READ, "hero.cmo3", false),
+                                EditorOverwritePolicy.REPLACE_EXISTING))
+                        .status());
+        assertEquals(
+                List.of(CubismOperation.MANAGE_ANIMATION_RESOURCES, CubismOperation.MANAGE_ANIMATION_RESOURCES),
+                observedOperations);
+    }
 }

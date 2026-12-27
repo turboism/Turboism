@@ -554,11 +554,7 @@ public final class ModelingToolCoordinator implements ModelingToolbarCoordinator
                     deactivateOnEdt();
                     reconcileLifetimeOnEdt();
                 };
-                if (SwingUtilities.isEventDispatchThread()) {
-                    revoke.run();
-                } else {
-                    edtEventually(revoke);
-                }
+                edtEventually(revoke);
             };
             hierarchyListener = listener;
             identity.component().addHierarchyListener(listener);

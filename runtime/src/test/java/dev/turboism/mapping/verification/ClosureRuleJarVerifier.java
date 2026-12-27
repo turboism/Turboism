@@ -247,7 +247,7 @@ final class ClosureRuleJarVerifier {
                             captureFieldChecksPerformed++;
                             final String fieldName = captureField.orElseThrow();
                             final HostTableJarVerifier.ClassMembers members = inventory.readMembers(internalName);
-                            if (members == null || !members.hasField(fieldName, null)) {
+                            if (members == null || !members.hasFieldNamed(fieldName)) {
                                 failures.add(new Failure(
                                         ruleId,
                                         version,

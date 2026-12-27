@@ -10,6 +10,7 @@ import dev.turboism.plugin.mcp.support.McpJsonSchema;
 import dev.turboism.plugin.mcp.support.McpJsonSupport;
 import dev.turboism.plugin.mcp.support.McpOperationEffect;
 import dev.turboism.plugin.mcp.support.McpSchemas;
+import dev.turboism.plugin.mcp.support.McpToolArgParsers;
 import dev.turboism.plugin.mcp.support.McpVersionSupport;
 import dev.turboism.plugin.mcp.support.ReviewedVersions;
 import dev.turboism.plugin.mcp.transport.McpExecutionAffinity;
@@ -182,7 +183,7 @@ public final class McpProductionDomainCatalog {
                                         + (reason == null ? "" : ": " + reason)),
                         true);
             }
-            final String operation = requiredString(checked, "operation");
+            final String operation = McpToolArgParsers.requiredNonBlankString(checked, "operation");
             final McpExpectedState.Snapshot state = McpExpectedState.capture(cubism);
             return switch (operation) {
                 case "list" -> {
@@ -207,8 +208,8 @@ public final class McpProductionDomainCatalog {
                             false);
                 }
                 case "get" -> {
-                    final String kind = requiredString(checked, "kind");
-                    final String id = requiredString(checked, "id");
+                    final String kind = McpToolArgParsers.requiredNonBlankString(checked, "kind");
+                    final String id = McpToolArgParsers.requiredNonBlankString(checked, "id");
                     final Map<String, Object> raw = invokeOnUi(McpTools.LIST, Map.of("kind", kind));
                     if (!Boolean.TRUE.equals(raw.get("ok"))) {
                         yield toolResult(readFailureFromLegacy(raw), true);
@@ -864,14 +865,6 @@ public final class McpProductionDomainCatalog {
 
     private static Map<String, Object> stringSchema() {
         return Map.of("type", "string", "minLength", 1, "maxLength", 256);
-    }
-
-    private static String requiredString(final Map<String, Object> values, final String key) {
-        final Object value = values.get(key);
-        if (!(value instanceof String text) || text.isBlank()) {
-            throw new IllegalArgumentException(key + " is required");
-        }
-        return text;
     }
 
     private static Map<String, Object> object(final Object value, final String label) {

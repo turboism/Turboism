@@ -195,6 +195,130 @@ final class PythonAsyncCallbackTelemetryIntegrationTest {
         }
     }
 
+    @Test
+    void pythonAsyncBurstPreservesPerOwnerFifoAndSurvivesSystemExitBaseException() throws Exception {
+        final PythonHostConfiguration config = PythonHostConfiguration.resolve(home);
+        assertTrue(config.enabled(), "Python 3.10+ interpreter is required for E2E verification");
+
+        final RuntimeScheduler scheduler = RuntimeTestKit.scheduler();
+        final List<RuntimeEventBroker.DeliveryDiagnostic> receivedDiagnostics = new CopyOnWriteArrayList<>();
+        final CountDownLatch systemExitDiagLatch = new CountDownLatch(1);
+        final CountDownLatch burstCompleteLatch = new CountDownLatch(1);
+
+        final RuntimeEventBroker broker = new RuntimeEventBroker(
+                scheduler,
+                256,
+                diag -> {
+                    receivedDiagnostics.add(diag);
+                    if (diag.code() == RuntimeEventBroker.DeliveryDiagnostic.Code.SUBSCRIBER_FAILED) {
+                        if (diag.eventType().equals(BackupLifecycleEvent.Before.class.getName())) {
+                            systemExitDiagLatch.countDown();
+                        } else if (diag.eventType().equals(CubismOperationLifecycleEvent.Before.class.getName())) {
+                            burstCompleteLatch.countDown();
+                        }
+                    }
+                },
+                ignored -> {},
+                Duration.ofSeconds(2));
+
+        final RuntimeEventBroker.Owner owner = broker.admit("test.async.fifo.baseexception");
+        final PluginEventOwnerKey ownerKey = owner.key();
+        final DisposableScope scope = new DisposableScope();
+
+        final List<String> permIds = List.of(
+                PermissionIds.TURBOISM_EVENT_SUBSCRIBE,
+                PermissionIds.TURBOISM_CUBISM_MODEL_OBSERVE,
+                PermissionIds.TURBOISM_CUBISM_BACKUP_OBSERVE);
+        final List<PluginPermission> granted = permIds.stream()
+                .map(PythonAsyncCallbackTelemetryIntegrationTest::perm)
+                .toList();
+        final PluginEventBus eventBus = new PluginEventBus(broker, ownerKey, PermissionChecker.from(granted));
+        final PluginContext context = FakePluginContext.builder()
+                .disposableScope(scope)
+                .eventBus(eventBus)
+                .permissions(granted)
+                .build();
+
+        final Path pluginDir = home.resolve("plugins/async-fifo-baseexception");
+        Files.createDirectories(pluginDir);
+        final Path entry = pluginDir.resolve("main.py");
+        final int burstCount = 120;
+        Files.writeString(entry, """
+                import time
+                from turboism import subscribe_event
+                from turboism.cubism.backup import BackupLifecycleEvent
+                from turboism.cubism.event import CubismOperationLifecycleEvent
+
+                seen = []
+
+                @subscribe_event(CubismOperationLifecycleEvent.Before)
+                def on_op(event):
+                    seq = event.operation.sequence
+                    if seq %% 30 == 0:
+                        time.sleep(0.004)
+                    seen.append(seq)
+                    if len(seen) == %d:
+                        raise RuntimeError("BURST_DONE_SIGNAL")
+
+                @subscribe_event(BackupLifecycleEvent.Before)
+                def on_backup_sys_exit(event):
+                    raise SystemExit(1)
+
+                def init(ctx):
+                    pass
+
+                def enable():
+                    pass
+
+                def disable():
+                    expected = list(range(1, %d))
+                    assert seen == expected, f"FIFO violation: len={len(seen)}, first10={seen[:10]}, last5={seen[-5:]}"
+
+                def shutdown():
+                    pass
+                """.formatted(burstCount + 1, burstCount + 2));
+
+        try (PythonHostManager host = new PythonHostManager(config, ignored -> {})) {
+            final PythonHostManager.PluginSession session =
+                    host.initPlugin("test.async.fifo.baseexception", entry, "", Set.copyOf(permIds), context, scope);
+            host.enablePlugin(session);
+            owner.activate();
+
+            // 1. Send 120 mixed slow/fast async events to the same owner.
+            for (int i = 1; i <= burstCount; i++) {
+                final CubismOperationEvent op = new CubismOperationEvent(
+                        i, CubismOperation.UNDO, CubismOperationOrigin.UNDO, Optional.empty(), Optional.empty());
+                broker.publishRuntimeSync(new CubismOperationLifecycleEvent.Before(op));
+            }
+
+            // 2. Trigger SystemExit(1) inside an async subscriber for the same owner.
+            broker.publishRuntimeSync(new BackupLifecycleEvent.Before("trigger-system-exit"));
+            assertTrue(
+                    systemExitDiagLatch.await(10, TimeUnit.SECONDS),
+                    () -> "Expected SUBSCRIBER_FAILED diagnostic for SystemExit, got: " + receivedDiagnostics);
+
+            // 3. Send one more event after SystemExit(1) to prove the worker thread survived.
+            final CubismOperationEvent finalOp = new CubismOperationEvent(
+                    burstCount + 1,
+                    CubismOperation.UNDO,
+                    CubismOperationOrigin.UNDO,
+                    Optional.empty(),
+                    Optional.empty());
+            broker.publishRuntimeSync(new CubismOperationLifecycleEvent.Before(finalOp));
+
+            assertTrue(
+                    burstCompleteLatch.await(15, TimeUnit.SECONDS),
+                    "Expected all 121 async events to be delivered after SystemExit");
+
+            // disable() asserts seen == [1, 2, ..., 121] strictly in FIFO order.
+            host.disablePlugin(session);
+            host.shutdownPlugin(session);
+        } finally {
+            scope.close();
+            scheduler.shutdown();
+        }
+    }
+
     private static PluginPermission perm(final String id) {
         return new PluginPermission() {
             @Override

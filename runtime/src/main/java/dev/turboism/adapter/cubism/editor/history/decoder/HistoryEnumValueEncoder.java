@@ -2,6 +2,7 @@ package dev.turboism.adapter.cubism.editor.history.decoder;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import dev.turboism.runtime.json.RuntimeJson;
+import dev.turboism.runtime.json.RuntimeJsonFields;
 import dev.turboism.sdk.cubism.history.HistoryVocabulary;
 import java.io.IOException;
 import java.io.InputStream;
@@ -200,10 +201,7 @@ final class HistoryEnumValueEncoder {
     }
 
     private static String requireText(final JsonNode node, final String field) {
-        final String text = node.path(field).asText("");
-        if (text.isBlank()) {
-            throw new IllegalStateException("Missing or blank field '" + field + "' in " + RESOURCE_PATH);
-        }
-        return text;
+        return RuntimeJsonFields.requireNonBlankText(
+                node, field, msg -> new IllegalStateException(msg + " in " + RESOURCE_PATH));
     }
 }

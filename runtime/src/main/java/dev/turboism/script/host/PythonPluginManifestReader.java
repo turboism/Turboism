@@ -7,6 +7,7 @@ import com.fasterxml.jackson.databind.node.ObjectNode;
 import dev.turboism.core.descriptor.DescriptorParseException;
 import dev.turboism.core.descriptor.PluginDescriptorParser;
 import dev.turboism.runtime.json.RuntimeJson;
+import dev.turboism.runtime.json.RuntimeJsonFields;
 import dev.turboism.sdk.io.BoundedInput;
 import dev.turboism.sdk.plugin.PluginDescriptor;
 import dev.turboism.sdk.script.ScriptLanguage;
@@ -381,15 +382,7 @@ public final class PythonPluginManifestReader {
     }
 
     private static String requiredText(final JsonNode node, final String field, final int maxLen) {
-        final JsonNode value = node.get(field);
-        if (value == null || !value.isTextual()) {
-            throw new IllegalArgumentException("Missing string field: " + field);
-        }
-        final String text = value.textValue().trim();
-        if (text.isEmpty() || text.length() > maxLen) {
-            throw new IllegalArgumentException(field + " must contain 1-" + maxLen + " characters");
-        }
-        return text;
+        return RuntimeJsonFields.requireTrimmedText(node, field, maxLen, IllegalArgumentException::new);
     }
 
     private static PythonConfig parsePythonConfig(final Path root, final Path pluginDir, final JsonNode node)

@@ -7,6 +7,7 @@ import dev.turboism.sdk.cubism.recentpreview.RecentPreviewRenderer;
 import dev.turboism.sdk.plugin.Registration;
 import dev.turboism.sdk.ui.PanelView;
 import dev.turboism.sdk.ui.window.TurboismThemeTokens;
+import dev.turboism.ui.host.EdtDispatch;
 import dev.turboism.ui.panel.SwingPanelViewRenderer;
 import java.awt.BorderLayout;
 import java.awt.Color;
@@ -614,8 +615,7 @@ public final class VerifiedRecentPreviewPopupHostOperations
     }
 
     private void onEventDispatchThread(final Runnable action) {
-        if (SwingUtilities.isEventDispatchThread()) action.run();
-        else SwingUtilities.invokeLater(action);
+        EdtDispatch.post("recent preview popup", action);
     }
 
     private static void requireEventDispatchThread() {

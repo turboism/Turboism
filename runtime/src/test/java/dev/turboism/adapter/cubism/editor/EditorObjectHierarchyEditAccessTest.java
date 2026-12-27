@@ -125,19 +125,30 @@ class EditorObjectHierarchyEditAccessTest {
             final var firstDrawable = model.drawables().all().get(0);
             final var firstMeshId = new ArtMeshId(firstDrawable.id().value());
 
-            // 1. Deformers.autoCreate publishes ModelObjectLifecycleEvent.CREATE BeforeVeto and honors veto.
+            // 1. Deformers.autoCreate publishes ModelObjectLifecycleEvent.CREATE BeforeVeto with accurate deformer
+            // kinds.
             assertThrows(
                     dev.turboism.sdk.cubism.model.ModelObjectOperationException.class,
                     () -> model.deformers()
                             .autoCreate(java.util.Map.of(
                                     firstMeshId, dev.turboism.sdk.cubism.model.AutoDeformerSlot.FACE)));
-            assertEquals(1, modelRecorded.size());
-            final var autoCreateVeto =
+            assertThrows(
+                    dev.turboism.sdk.cubism.model.ModelObjectOperationException.class,
+                    () -> model.deformers()
+                            .autoCreate(java.util.Map.of(
+                                    firstMeshId, dev.turboism.sdk.cubism.model.AutoDeformerSlot.UPPER_BODY_Z)));
+            assertEquals(2, modelRecorded.size());
+            final var faceVeto =
                     (dev.turboism.sdk.cubism.event.ModelObjectLifecycleEvent.BeforeVeto) modelRecorded.get(0);
             assertEquals(
+                    dev.turboism.sdk.cubism.event.ModelObjectLifecycleEvent.Operation.CREATE, faceVeto.operation());
+            assertEquals(ModelObjectKind.WARP_DEFORMER, faceVeto.kind());
+            final var upperBodyZVeto =
+                    (dev.turboism.sdk.cubism.event.ModelObjectLifecycleEvent.BeforeVeto) modelRecorded.get(1);
+            assertEquals(
                     dev.turboism.sdk.cubism.event.ModelObjectLifecycleEvent.Operation.CREATE,
-                    autoCreateVeto.operation());
-            assertEquals(ModelObjectKind.WARP_DEFORMER, autoCreateVeto.kind());
+                    upperBodyZVeto.operation());
+            assertEquals(ModelObjectKind.ROTATION_DEFORMER, upperBodyZVeto.kind());
             assertEquals(0, fixture.editMode.edits.size(), "vetoed autoCreate must not open host edits");
 
             // 2. Direct Drawable.autoGenerateMesh overloads publish GENERATE_MESH BeforeVeto and honor veto.

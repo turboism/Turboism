@@ -1322,11 +1322,22 @@ final class EditorDeformerAndGlueReadViews {
             if (assignments == null || assignments.isEmpty()) {
                 throw new IllegalArgumentException("assignments must not be null or empty");
             }
-            return EditorModelObjectLifecycleSupport.runCreate(
+            final java.util.Set<dev.turboism.sdk.cubism.model.AutoDeformerSlot> distinctSlots =
+                    new java.util.LinkedHashSet<>();
+            for (final dev.turboism.sdk.cubism.model.AutoDeformerSlot slot : assignments.values()) {
+                if (slot != null && slot != dev.turboism.sdk.cubism.model.AutoDeformerSlot.NOTHING) {
+                    distinctSlots.add(slot);
+                }
+            }
+            final List<EditorModelObjectLifecycleSupport.CreateRequest> requests = distinctSlots.stream()
+                    .map(slot -> new EditorModelObjectLifecycleSupport.CreateRequest(
+                            EditorModelObjectLifecycleSupport.autoDeformerSlotKind(slot),
+                            Optional.empty(),
+                            Optional.of(slot.name())))
+                    .toList();
+            return EditorModelObjectLifecycleSupport.runCreateHeterogeneousBatch(
                     modelObjectLifecycleEvents,
-                    ModelObjectKind.WARP_DEFORMER,
-                    Optional.empty(),
-                    Optional.empty(),
+                    requests,
                     () -> NativeDeformerLifecycleBridge.autoCreate(
                             resolver,
                             currentGuard,
@@ -1336,27 +1347,17 @@ final class EditorDeformerAndGlueReadViews {
                             source,
                             model,
                             assignments),
-                    result -> {
-                        final var created = result.createdDeformers();
-                        if (created.isEmpty()) {
-                            return null;
-                        }
-                        final var first = created.entrySet().iterator().next();
-                        final ModelObjectKind refKind = first.getKey().name().endsWith("_ROT")
-                                ? ModelObjectKind.ROTATION_DEFORMER
-                                : ModelObjectKind.WARP_DEFORMER;
-                        return new ModelObjectReference(
-                                refKind, first.getValue().value());
-                    },
-                    result -> {
-                        final var created = result.createdDeformers();
-                        if (created.isEmpty()) {
-                            return null;
-                        }
-                        return created.values().stream()
-                                .map(DeformerId::value)
-                                .collect(java.util.stream.Collectors.joining(", "));
-                    });
+                    result -> result.createdDeformers().entrySet().stream()
+                            .map(entry -> {
+                                final ModelObjectKind refKind =
+                                        EditorModelObjectLifecycleSupport.autoDeformerSlotKind(entry.getKey());
+                                return new EditorModelObjectLifecycleSupport.CreatedObject(
+                                        refKind,
+                                        new ModelObjectReference(
+                                                refKind, entry.getValue().value()),
+                                        Optional.of(entry.getValue().value()));
+                            })
+                            .toList());
         }
 
         @Override

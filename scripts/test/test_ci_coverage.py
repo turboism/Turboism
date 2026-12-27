@@ -972,7 +972,7 @@ def check_host_table_jar_verification_gate(
     )
     reusable_runs = job_runs(reusable_job)
     for marker in (
-        ":runtime:hostTableArtifactTest",
+        "verifyReviewedCubismArtifacts",
         "checkCubismVersionCoverage",
         "-PturboismRequireCubismJars=true",
     ):
@@ -1028,10 +1028,8 @@ def check_host_table_jar_verification_gate(
     assert (rel_job.get("with") or {}).get("source_sha") == "${{ github.sha }}", (
         f"release.yml {name} must pass source_sha: ${{{{ github.sha }}}}"
     )
-    assert (rel_job.get("with") or {}).get(
-        "require_token"
-    ) == "${{ vars.HOST_TABLE_JAR_VERIFICATION_REQUIRED == 'true' }}", (
-        f"release.yml {name} must gate require_token on vars.HOST_TABLE_JAR_VERIFICATION_REQUIRED"
+    assert (rel_job.get("with") or {}).get("require_token") is True, (
+        f"release.yml {name} must pass literal require_token: true (fail-closed)"
     )
 
 
@@ -1315,6 +1313,9 @@ def check_gates(
     )
     assert "@shared-plugin-javadoc" in dev_check, (
         "shared plugin library javadoc must run in devCheck on every pull request"
+    )
+    assert ":runtime:checkStrictSubdomainJavadoc" in dev_check, (
+        "zero-backlog :runtime subdomain strict javadoc must run in devCheck on every pull request"
     )
     assert "@all-plugin-javadoc" not in dev_check, (
         "all-plugin javadoc belongs in checkCompletedCommit, not the fast devCheck gate"
@@ -2009,6 +2010,7 @@ def self_test_affected_selector() -> None:
     settings_text = (ROOT / "settings.gradle.kts").read_text(encoding="utf-8")
     dir_to_project = select_affected_tests.parse_subprojects(settings_text)
     all_module_tasks = select_affected_tests.all_module_test_tasks(dir_to_project)
+    all_plugin_javadocs = select_affected_tests.all_plugin_javadoc_tasks(dir_to_project)
     all_root_gates = select_affected_tests.all_root_gate_tasks()
     all_fallback_tasks = select_affected_tests.all_fallback_tasks(dir_to_project)
     reverse_deps, external_src_dirs = select_affected_tests.build_project_graph(
@@ -2026,20 +2028,31 @@ def self_test_affected_selector() -> None:
 
     assert ":plugins:demo:test" in all_module_tasks and ":runtime:test" in all_module_tasks
     assert ":core-contract:test" in all_module_tasks
+    assert ":plugins:demo:javadoc" in all_plugin_javadocs
+    assert ":plugins:paste-in-place:javadoc" in all_plugin_javadocs
+    assert ":plugins:shared:psd:javadoc" in all_plugin_javadocs
+    assert ":runtime:javadoc" not in all_plugin_javadocs
     assert (
         "checkFrameworkUpdateTooling" in all_root_gates
         and "checkHostToolingSelfTest" in all_root_gates
     )
     assert set(all_module_tasks).issubset(all_fallback_tasks)
+    assert set(all_plugin_javadocs).issubset(all_fallback_tasks)
     assert set(all_root_gates).issubset(all_fallback_tasks)
 
-    # Leaf plugin README and Java source stay narrowly scoped (checkSdkApiCurrent runs in devCheck).
-    assert select(["plugins/paste-in-place/README.md"]) == [":plugins:paste-in-place:test"]
-    assert select(["plugins/paste-in-place/src/main/java/Paste.java"]) == [
+    # Leaf plugin README and Java source stay narrowly scoped (checkSdkApiCurrent runs in devCheck),
+    # and always include the plugin's own :javadoc task for immediate PR feedback.
+    assert select(["plugins/paste-in-place/README.md"]) == [
+        ":plugins:paste-in-place:javadoc",
         ":plugins:paste-in-place:test",
     ]
-    # Direct + reverse dependent resolution.
+    assert select(["plugins/paste-in-place/src/main/java/Paste.java"]) == [
+        ":plugins:paste-in-place:javadoc",
+        ":plugins:paste-in-place:test",
+    ]
+    # Direct + reverse dependent resolution (including plugin :javadoc for affected plugins).
     assert select(["plugins/demo/src/main/java/Demo.java"]) == [
+        ":plugins:demo:javadoc",
         ":plugins:demo:test",
         ":testing:integration-tests:test",
     ]
@@ -2050,52 +2063,81 @@ def self_test_affected_selector() -> None:
     ]
     assert select(["plugins/demo/README.md", "runtime/src/main/java/App.java"]) == [
         ":bootstrap:test",
+        ":plugins:demo:javadoc",
         ":plugins:demo:test",
         ":runtime:test",
         ":testing:integration-tests:test",
     ]
     # Multi-hop reverse plugin dependencies: atlas-maxrects-bssf -> atlas-bitmask-nesting -> atlas-folder-layout (+ integration-tests).
     assert select(["plugins/atlas-maxrects-bssf/src/main/java/Packer.java"]) == [
+        ":plugins:atlas-bitmask-nesting:javadoc",
         ":plugins:atlas-bitmask-nesting:test",
+        ":plugins:atlas-folder-layout:javadoc",
         ":plugins:atlas-folder-layout:test",
+        ":plugins:atlas-maxrects-bssf:javadoc",
         ":plugins:atlas-maxrects-bssf:test",
         ":testing:integration-tests:test",
     ]
-    # Shared plugin subprojects under plugins/shared/ map to their own tests + consuming plugins + reverse dependents.
+    # Shared plugin subprojects under plugins/shared/ map to their own tests/javadoc + consuming plugins + reverse dependents.
     assert select(["plugins/shared/psd/src/main/java/Foo.java"]) == [
+        ":plugins:mcp:javadoc",
         ":plugins:mcp:test",
+        ":plugins:psd-clip-mask-import:javadoc",
         ":plugins:psd-clip-mask-import:test",
+        ":plugins:shared:psd:javadoc",
         ":plugins:shared:psd:test",
         ":testing:integration-tests:test",
     ]
     assert select(["plugins/shared/declarative-mesh/src/main/java/Bar.java"]) == [
+        ":plugins:mcp:javadoc",
         ":plugins:mcp:test",
+        ":plugins:shared:declarative-mesh:javadoc",
         ":plugins:shared:declarative-mesh:test",
+        ":plugins:turbo-mesh:javadoc",
         ":plugins:turbo-mesh:test",
         ":testing:integration-tests:test",
     ]
     assert select(["plugins/shared/settings-binding/src/main/java/Baz.java"]) == [
+        ":plugins:external-psd-edit:javadoc",
         ":plugins:external-psd-edit:test",
+        ":plugins:main-view-ime-lock:javadoc",
         ":plugins:main-view-ime-lock:test",
+        ":plugins:mcp:javadoc",
         ":plugins:mcp:test",
+        ":plugins:palette-flyout:javadoc",
         ":plugins:palette-flyout:test",
+        ":plugins:protected-export:javadoc",
         ":plugins:protected-export:test",
+        ":plugins:shared:settings-binding:javadoc",
         ":plugins:shared:settings-binding:test",
+        ":plugins:webdav-backup:javadoc",
         ":plugins:webdav-backup:test",
         ":testing:integration-tests:test",
     ]
     assert select(["plugins/shared/io-utils/src/main/java/Qux.java"]) == [
+        ":plugins:acp:javadoc",
         ":plugins:acp:test",
+        ":plugins:atlas-dalsoo-polygon:javadoc",
         ":plugins:atlas-dalsoo-polygon:test",
+        ":plugins:atlas-folder-layout:javadoc",
         ":plugins:atlas-folder-layout:test",
+        ":plugins:mcp:javadoc",
         ":plugins:mcp:test",
+        ":plugins:model-import-3d:javadoc",
         ":plugins:model-import-3d:test",
+        ":plugins:modeling-guide:javadoc",
         ":plugins:modeling-guide:test",
+        ":plugins:parameter-lock:javadoc",
         ":plugins:parameter-lock:test",
+        ":plugins:parameter-sync:javadoc",
         ":plugins:parameter-sync:test",
+        ":plugins:physics-gif-recorder:javadoc",
         ":plugins:physics-gif-recorder:test",
+        ":plugins:protected-export:javadoc",
         ":plugins:protected-export:test",
+        ":plugins:recent-preview:javadoc",
         ":plugins:recent-preview:test",
+        ":plugins:shared:io-utils:javadoc",
         ":plugins:shared:io-utils:test",
         ":testing:integration-tests:test",
     ]
@@ -2110,8 +2152,11 @@ def self_test_affected_selector() -> None:
         ":bootstrap:test",
         ":runtime:test",
         ":testing:integration-tests:test",
+        ":plugins:demo:javadoc",
         ":plugins:demo:test",
+        ":plugins:mcp:javadoc",
         ":plugins:mcp:test",
+        ":plugins:paste-in-place:javadoc",
         ":plugins:paste-in-place:test",
     }.issubset(test_support_tasks)
     assert ":sdk:test" not in test_support_tasks and ":core-contract:test" not in test_support_tasks
@@ -2206,6 +2251,7 @@ def self_test_affected_selector() -> None:
     assert select(
         ["plugins/paste-in-place/src/main/java/Paste.java", "scripts/generate_python_sdk.py"]
     ) == [
+        ":plugins:paste-in-place:javadoc",
         ":plugins:paste-in-place:test",
         ":runtime:pythonRuntimeTests",
         "checkPythonSdkApiCurrent",
@@ -2343,6 +2389,158 @@ def self_test_affected_selector() -> None:
     )
     assert bad_py == ["tools/unregistered.py"], bad_py
     assert bad_java == ["tools/Unregistered.java"], bad_java
+
+    # Extended formatting/lint coverage checks for *.gradle.kts, *.json, and Shell scripts.
+    root_json_excludes = check_formatting_coverage.parse_root_json_excludes(
+        (ROOT / "build.gradle.kts").read_text(encoding="utf-8")
+    )
+    for active_kts in (
+        "build.gradle.kts",
+        "settings.gradle.kts",
+        "gradle/verification/code-quality.gradle.kts",
+        "packaging/java-installer/installer.gradle.kts",
+        "buildSrc/build.gradle.kts",
+        "buildSrc/src/main/kotlin/turboism.java-conventions.gradle.kts",
+        "runtime/build.gradle.kts",
+        "plugins/build.gradle.kts",
+        "plugins/shared/build.gradle.kts",
+        "testing/build.gradle.kts",
+    ):
+        assert (
+            check_formatting_coverage.classify_gradle_kts_path(active_kts, sample_subprojects)
+            == "active"
+        ), active_kts
+    assert (
+        check_formatting_coverage.classify_gradle_kts_path(
+            "validation/probe/build.gradle.kts", sample_subprojects
+        )
+        == "exempt"
+    )
+    assert (
+        check_formatting_coverage.classify_gradle_kts_path(
+            "tools/build.gradle.kts", sample_subprojects
+        )
+        == "uncovered"
+    )
+
+    for active_json in (
+        "compatibility/cubism/reviewed-releases.json",
+        "distribution/changelog.json",
+        "distribution/beta-changelog.json",
+        "distribution/release-notes/0.70.18.json",
+        "docs/architecture/dependency-inventory.json",
+        "packaging/market-plugins.json",
+        "sdk/api-contracts/python-current.json",
+        "runtime/src/main/resources/example.json",
+        "scripts/shellcheck-warning-baseline.json",
+    ):
+        assert (
+            check_formatting_coverage.classify_json_path(
+                active_json, sample_subprojects, root_json_excludes
+            )
+            == "active"
+        ), active_json
+    for exempt_json in (
+        "testing/fixtures/sample.json",
+        "validation/probe/sample.json",
+    ):
+        assert (
+            check_formatting_coverage.classify_json_path(
+                exempt_json, sample_subprojects, root_json_excludes
+            )
+            == "exempt"
+        ), exempt_json
+    assert (
+        check_formatting_coverage.classify_json_path(
+            "custom-excluded/sample.json", sample_subprojects, ("custom-excluded/**",)
+        )
+        == "uncovered"
+    )
+
+    assert check_formatting_coverage.classify_shell_path("scripts/check_shell_lint.sh") == "active"
+    assert (
+        check_formatting_coverage.classify_shell_path("packaging/java-installer/uninstall.command")
+        == "active"
+    )
+    assert (
+        check_formatting_coverage.classify_shell_path(
+            ".githooks/pre-commit", has_posix_shebang=True
+        )
+        == "active"
+    )
+    assert check_formatting_coverage.classify_shell_path("tools/untracked.bash") == "uncovered"
+
+    all_uncovered = check_formatting_coverage.find_all_uncovered_paths(
+        [
+            "scripts/ok.py",
+            "tools/unregistered.py",
+            "runtime/src/main/java/Ok.java",
+            "tools/Unregistered.java",
+            "runtime/build.gradle.kts",
+            "tools/build.gradle.kts",
+            "packaging/market-plugins.json",
+            "custom-excluded/data.json",
+            "packaging/java-installer/uninstall.command",
+            "tools/stray.bash",
+        ],
+        sample_subprojects,
+        root_json_excludes=("custom-excluded/**",),
+    )
+    assert all_uncovered == {
+        "python": ["tools/unregistered.py"],
+        "java": ["tools/Unregistered.java"],
+        "gradle_kts": ["tools/build.gradle.kts"],
+        "json": ["custom-excluded/data.json"],
+        "shell": ["tools/stray.bash"],
+    }, all_uncovered
+
+    formatting_inputs = check_formatting_coverage.list_tracked_formatting_inputs(
+        [
+            "scripts/ok.py",
+            "tools/stray.dash",
+            "tools/stray.ash",
+            "tools/custom-bin",
+            "tools/script.bash",
+            "README.md",
+        ],
+        shebang_shell_paths={"tools/custom-bin", "tools/script.bash"},
+    )
+    assert formatting_inputs == [
+        "scripts/ok.py",
+        "shebang:tools/custom-bin",
+        "shebang:tools/script.bash",
+        "tools/stray.ash",
+        "tools/stray.dash",
+    ], formatting_inputs
+
+    # Audit rule check: scripts/check-workflows.py must reject non-literal require_token in release workflows.
+    import importlib.util
+
+    wf_spec = importlib.util.spec_from_file_location(
+        "check_workflows", ROOT / "scripts/check-workflows.py"
+    )
+    assert wf_spec is not None and wf_spec.loader is not None
+    check_workflows = importlib.util.module_from_spec(wf_spec)
+    wf_spec.loader.exec_module(check_workflows)
+    bad_release_yaml = (
+        "jobs:\n"
+        "  host-table-jar-verification:\n"
+        "    uses: ./.github/workflows/host-table-jar-verification.yml\n"
+        "    with:\n"
+        "      source_sha: ${{ github.sha }}\n"
+        "      require_token: ${{ vars.HOST_TABLE_JAR_VERIFICATION_REQUIRED == 'true' }}\n"
+    )
+    bad_violations = check_workflows.audit_workflow_text(
+        bad_release_yaml, ".github/workflows/release.yml"
+    )
+    assert any("require_token: true" in v for v in bad_violations), bad_violations
+    good_release_yaml = bad_release_yaml.replace(
+        "${{ vars.HOST_TABLE_JAR_VERIFICATION_REQUIRED == 'true' }}", "true"
+    )
+    assert (
+        check_workflows.audit_workflow_text(good_release_yaml, ".github/workflows/release.yml")
+        == []
+    )
 
     # Lock the targeted :runtime:pythonRuntimeTests task filters and fail-closed guard.
     runtime_bodies = task_bodies((ROOT / "runtime/build.gradle.kts").read_text(encoding="utf-8"))
