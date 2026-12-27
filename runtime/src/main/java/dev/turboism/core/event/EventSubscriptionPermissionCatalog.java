@@ -20,6 +20,7 @@ import dev.turboism.sdk.cubism.event.EditSessionLifecycleEvent;
 import dev.turboism.sdk.cubism.event.EditorClipboardLifecycleEvent;
 import dev.turboism.sdk.cubism.event.EditorExitEvent;
 import dev.turboism.sdk.cubism.event.EditorStartupEvent;
+import dev.turboism.sdk.cubism.event.ExternalAppLinkLifecycleEvent;
 import dev.turboism.sdk.cubism.event.ExternalAppLinkStateChangedEvent;
 import dev.turboism.sdk.cubism.event.HistoryLifecycleEvent;
 import dev.turboism.sdk.cubism.event.ModelUpdateEvent;
@@ -180,6 +181,9 @@ public final class EventSubscriptionPermissionCatalog {
         if (subscriptionType == TextureAtlasLifecycleEvent.BeforeVeto.class) {
             return Set.of(PermissionIds.TURBOISM_CUBISM_TEXTURE_ATLAS_INTERCEPT);
         }
+        if (subscriptionType == ExternalAppLinkLifecycleEvent.BeforeVeto.class) {
+            return Set.of(PermissionIds.TURBOISM_CUBISM_EXTERNAL_APP_LINK_INTERCEPT);
+        }
         if (subscriptionType == EditSessionLifecycleEvent.BeforeVeto.class) {
             return Set.of(PermissionIds.TURBOISM_CUBISM_EDIT_SESSION_INTERCEPT);
         }
@@ -212,6 +216,10 @@ public final class EventSubscriptionPermissionCatalog {
         }
         if (covers(subscriptionType, ExportLifecycleEvent.class)) {
             permissions.add(PermissionIds.TURBOISM_CUBISM_EXPORT_OBSERVE);
+        }
+        if (covers(subscriptionType, ExternalAppLinkStateChangedEvent.class)
+                || covers(subscriptionType, ExternalAppLinkLifecycleEvent.class)) {
+            permissions.add(PermissionIds.TURBOISM_NETWORK);
         }
         if (covers(subscriptionType, PluginConfigChangedEvent.On.class)
                 || covers(subscriptionType, PluginConfigChangedEvent.After.class)) {
@@ -258,9 +266,6 @@ public final class EventSubscriptionPermissionCatalog {
         }
         if (subscriptionType.isAssignableFrom(PreviewFocusEvent.class)) {
             permissions.add(PermissionIds.TURBOISM_UI_VIEWPORT_READ);
-        }
-        if (subscriptionType.isAssignableFrom(ExternalAppLinkStateChangedEvent.class)) {
-            permissions.add(PermissionIds.TURBOISM_NETWORK);
         }
         if (subscriptionType.isAssignableFrom(HostTableEvent.class)
                 || subscriptionType.isAssignableFrom(HostPanelSurfaceEvent.class)) {

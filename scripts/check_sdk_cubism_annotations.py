@@ -143,6 +143,10 @@ SDK_FAMILY_BOUNDARIES: tuple[tuple[str, tuple[str, ...]], ...] = (
         "dev.turboism.sdk.cubism.event.ExternalAppLinkStateChangedEvent",
         ("cubism.integration.external-app.command",),
     ),
+    (
+        "dev.turboism.sdk.cubism.event.ExternalAppLinkLifecycleEvent",
+        ("cubism.integration.external-app.command",),
+    ),
 )
 
 ANNOTATION = re.compile(r"@(?:dev\.turboism\.sdk\.)?CubismEditor\b")
