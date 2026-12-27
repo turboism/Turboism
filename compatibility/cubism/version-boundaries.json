@@ -1075,6 +1075,54 @@
       }
     },
     {
+      "id": "cubism.editor-model.parameter-controller.timeline",
+      "absentOn": [
+        "5.0.00",
+        "5.0.01",
+        "5.0.02",
+        "5.0.03",
+        "5.0.04",
+        "5.0.05",
+        "5.0.06",
+        "5.1.00",
+        "5.1.01",
+        "5.1.02",
+        "5.1.03"
+      ],
+      "reason": "IParamCtrlTrackSourceProvider and CMvEffect_ParamCtrlGroups do not exist in 5.0.x or 5.1.x jars; Animation Parameter Controllers and their timeline effect were introduced in 5.2.00.",
+      "source": "bytecode audit of cubism-host-artifacts 5.0.00..5.3.05 Live2D_Cubism.jar",
+      "officialSource": {
+        "version": "5.2.00",
+        "url": "https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history5-2/"
+      }
+    },
+    {
+      "id": "cubism.editor-model.parameter-controller.group-blend",
+      "absentOn": [
+        "5.0.00",
+        "5.0.01",
+        "5.0.02",
+        "5.0.03",
+        "5.0.04",
+        "5.0.05",
+        "5.0.06",
+        "5.1.00",
+        "5.1.01",
+        "5.1.02",
+        "5.1.03",
+        "5.2.00",
+        "5.2.01",
+        "5.2.02",
+        "5.2.03"
+      ],
+      "reason": "CMvEffect_ParamCtrlGroups.findParamCtrlGroupBlendAttr(ParamCtrlGroup) was introduced in 5.3.00; 5.0.x-5.2.x jars do not expose per-group blend-weight curves.",
+      "source": "bytecode audit of cubism-host-artifacts 5.0.00..5.3.05 Live2D_Cubism.jar",
+      "officialSource": {
+        "version": "5.3.00",
+        "url": "https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history/"
+      }
+    },
+    {
       "id": "cubism.integration.edit-api-bridge.dispatch",
       "absentOn": [
         "5.0.00",
@@ -2795,6 +2843,32 @@
         "5.2.03"
       ],
       "reason": "Morph-target blend-weight constraint paste (ConstraintPasteDialog and MorphTargetBlendWeightConstraintSet) was introduced in Cubism Editor 5.3.00.",
+      "source": "bytecode audit of cubism-host-artifacts 5.0.00..5.3.05 Live2D_Cubism.jar",
+      "officialSource": {
+        "version": "5.3.00",
+        "url": "https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history/"
+      }
+    },
+    {
+      "id": "dev.turboism.sdk.cubism.model.AnimationParamCtrlGroupsEffect.Group#blendAttribute",
+      "absentOn": [
+        "5.0.00",
+        "5.0.01",
+        "5.0.02",
+        "5.0.03",
+        "5.0.04",
+        "5.0.05",
+        "5.0.06",
+        "5.1.00",
+        "5.1.01",
+        "5.1.02",
+        "5.1.03",
+        "5.2.00",
+        "5.2.01",
+        "5.2.02",
+        "5.2.03"
+      ],
+      "reason": "CMvEffect_ParamCtrlGroups.findParamCtrlGroupBlendAttr(ParamCtrlGroup) was introduced in Cubism Editor 5.3.00; 5.0.x-5.2.x jars do not expose per-group blend-weight curves.",
       "source": "bytecode audit of cubism-host-artifacts 5.0.00..5.3.05 Live2D_Cubism.jar",
       "officialSource": {
         "version": "5.3.00",
