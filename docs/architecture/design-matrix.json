@@ -7,7 +7,7 @@
     "gradleGraphNodes": 60,
     "pluginModules": 51,
     "nonTestEdges": 129,
-    "testOnlyEdges": 120,
+    "testOnlyEdges": 121,
     "nonTestModuleCycles": 0,
     "directProductionPluginEdges": 20,
     "runtimeTopPackages": 36,
