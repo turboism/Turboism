@@ -125,6 +125,9 @@ final class EditorParameterStructureAccess {
                     hostSource,
                     Integer.valueOf(index));
             if (authoringCoordinator.ambientScopeActive()) {
+                // On/After(true) below reflect this individual contribution joining the ambient
+                // transaction; if the outer transaction later rolls back, subscribers observe that
+                // via AuthoringTransactionLifecycleEvent.After.
                 writeCreatedParameter(identity, source, model, parentGroup, hostSource, definition.id(), add);
             } else {
                 write(

@@ -299,12 +299,13 @@ public final class EditorAnimationModelReplacementService {
             throw new IllegalArgumentException("Replacement resource file does not exist: " + newFile.getName());
         }
 
-        final Optional<String> targetName = nonBlankOptional(newFile.getName());
+        final Optional<String> targetName = AnimationResourceLifecycleEvents.nonBlankOptional(newFile.getName());
         EditorHostThread.dispatch("Cubism animation resource relink", () -> {
             final Object resourceManager = resourceManager(animation);
             final Object rawPreviousFile = resolver.invoke(RESOURCE_REF_SRC_FILE, resourceRef);
             final File previousFile = rawPreviousFile instanceof File file ? file : null;
-            vetoOrThrow(operation, entryGuid, Optional.empty(), targetName, RELINK_UNDO_LABEL);
+            AnimationResourceLifecycleEvents.vetoOrThrow(
+                    lifecycleEvents, operation, entryGuid, Optional.empty(), targetName, RELINK_UNDO_LABEL);
             if (lifecycleEvents != null) {
                 lifecycleEvents.before(operation, entryGuid, Optional.empty(), targetName);
             }
@@ -372,12 +373,18 @@ public final class EditorAnimationModelReplacementService {
 
         final AnimationResourceLifecycleEvent.Operation operation =
                 AnimationResourceLifecycleEvent.Operation.REPLACE_MODEL;
-        final Optional<String> targetName = nonBlankOptional(newFile.getName());
+        final Optional<String> targetName = AnimationResourceLifecycleEvents.nonBlankOptional(newFile.getName());
         EditorHostThread.dispatch("Cubism animation track model replace", () -> {
             final Object resourceManager = resourceManager(animation);
             final Object rootGroup = rootGroup(resourceManager);
             final Object previousRef = resolver.invoke(TRACK_MODEL_RESOURCE_REF, modelTrack);
-            vetoOrThrow(operation, Optional.empty(), Optional.empty(), targetName, REPLACE_MODEL_UNDO_LABEL);
+            AnimationResourceLifecycleEvents.vetoOrThrow(
+                    lifecycleEvents,
+                    operation,
+                    Optional.empty(),
+                    Optional.empty(),
+                    targetName,
+                    REPLACE_MODEL_UNDO_LABEL);
             if (lifecycleEvents != null) {
                 lifecycleEvents.before(operation, Optional.empty(), Optional.empty(), targetName);
             }
@@ -459,25 +466,6 @@ public final class EditorAnimationModelReplacementService {
             }
             return null;
         });
-    }
-
-    private void vetoOrThrow(
-            final AnimationResourceLifecycleEvent.Operation operation,
-            final Optional<String> entryGuid,
-            final Optional<String> targetGroupGuid,
-            final Optional<String> targetName,
-            final String label) {
-        if (lifecycleEvents == null) {
-            return;
-        }
-        final Optional<String> vetoReason = lifecycleEvents.veto(operation, entryGuid, targetGroupGuid, targetName);
-        if (vetoReason.isPresent()) {
-            throw new AnimationResourceVetoedException(label, vetoReason.get());
-        }
-    }
-
-    private static Optional<String> nonBlankOptional(final String value) {
-        return value == null || value.isBlank() ? Optional.empty() : Optional.of(value);
     }
 
     private void reloadResource(final Object resourceRef) {

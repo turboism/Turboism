@@ -375,7 +375,7 @@ public final class EditorBackedCubismModelAccess
      * Returns the session lifecycle event publisher for animation model replacement and
      * resource-tree operations.
      *
-     * @return the bound lifecycle publisher, or {@code null} when unbound
+     * @return the lifecycle publisher (defaults to a no-op instance until bound to a session broker)
      */
     public AnimationResourceLifecycleEvents animationResourceLifecycleEvents() {
         return animationResourceLifecycleEvents;

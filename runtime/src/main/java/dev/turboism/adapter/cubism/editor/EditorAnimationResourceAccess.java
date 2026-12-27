@@ -80,8 +80,13 @@ final class EditorAnimationResourceAccess {
                     AnimationResourceLifecycleEvent.Operation.RENAME_RESOURCE;
             final Optional<String> entryGuidOpt = Optional.of(resourceGuid);
             final Optional<String> targetNameOpt = Optional.of(newName);
-            vetoOrThrow(
-                    operation, entryGuidOpt, Optional.empty(), targetNameOpt, "Turboism: Rename Animation Resource");
+            AnimationResourceLifecycleEvents.vetoOrThrow(
+                    lifecycleEvents,
+                    operation,
+                    entryGuidOpt,
+                    Optional.empty(),
+                    targetNameOpt,
+                    "Turboism: Rename Animation Resource");
             if (lifecycleEvents != null) {
                 lifecycleEvents.before(operation, entryGuidOpt, Optional.empty(), targetNameOpt);
             }
@@ -188,9 +193,10 @@ final class EditorAnimationResourceAccess {
                     : findResourceGroupByGuid(rootGroup, parentGroupGuid);
             final AnimationResourceLifecycleEvent.Operation operation =
                     AnimationResourceLifecycleEvent.Operation.CREATE_GROUP;
-            final Optional<String> targetGroupOpt = nonBlankOptional(parentGroupGuid);
+            final Optional<String> targetGroupOpt = AnimationResourceLifecycleEvents.nonBlankOptional(parentGroupGuid);
             final Optional<String> targetNameOpt = Optional.of(name);
-            vetoOrThrow(
+            AnimationResourceLifecycleEvents.vetoOrThrow(
+                    lifecycleEvents,
                     operation,
                     Optional.empty(),
                     targetGroupOpt,
@@ -229,7 +235,7 @@ final class EditorAnimationResourceAccess {
                         },
                         () -> groupChildren(parentGroup).contains(newGroup));
                 final String newGuid = entryGuid(newGroup);
-                createdGuidOpt = nonBlankOptional(newGuid);
+                createdGuidOpt = AnimationResourceLifecycleEvents.nonBlankOptional(newGuid);
                 final AnimationResourceGroup result = findProjectedGroup(readTreeOnHostThread(animation), newGuid);
                 if (lifecycleEvents != null) {
                     lifecycleEvents.on(operation, createdGuidOpt, targetGroupOpt, targetNameOpt);
@@ -264,7 +270,8 @@ final class EditorAnimationResourceAccess {
                     AnimationResourceLifecycleEvent.Operation.RENAME_GROUP;
             final Optional<String> entryGuidOpt = Optional.of(groupGuid);
             final Optional<String> targetNameOpt = Optional.of(newName);
-            vetoOrThrow(
+            AnimationResourceLifecycleEvents.vetoOrThrow(
+                    lifecycleEvents,
                     operation,
                     entryGuidOpt,
                     Optional.empty(),
@@ -356,8 +363,9 @@ final class EditorAnimationResourceAccess {
             final AnimationResourceLifecycleEvent.Operation operation =
                     AnimationResourceLifecycleEvent.Operation.MOVE_ENTRY;
             final Optional<String> entryGuidOpt = Optional.of(entryGuid);
-            final Optional<String> targetGroupOpt = nonBlankOptional(targetGroupGuid);
-            vetoOrThrow(
+            final Optional<String> targetGroupOpt = AnimationResourceLifecycleEvents.nonBlankOptional(targetGroupGuid);
+            AnimationResourceLifecycleEvents.vetoOrThrow(
+                    lifecycleEvents,
                     operation,
                     entryGuidOpt,
                     targetGroupOpt,
@@ -439,7 +447,8 @@ final class EditorAnimationResourceAccess {
             final AnimationResourceLifecycleEvent.Operation operation =
                     AnimationResourceLifecycleEvent.Operation.REMOVE_GROUP;
             final Optional<String> entryGuidOpt = Optional.of(groupGuid);
-            vetoOrThrow(
+            AnimationResourceLifecycleEvents.vetoOrThrow(
+                    lifecycleEvents,
                     operation,
                     entryGuidOpt,
                     Optional.empty(),
@@ -483,25 +492,6 @@ final class EditorAnimationResourceAccess {
             }
             return null;
         });
-    }
-
-    private void vetoOrThrow(
-            final AnimationResourceLifecycleEvent.Operation operation,
-            final Optional<String> entryGuid,
-            final Optional<String> targetGroupGuid,
-            final Optional<String> targetName,
-            final String label) {
-        if (lifecycleEvents == null) {
-            return;
-        }
-        final Optional<String> vetoReason = lifecycleEvents.veto(operation, entryGuid, targetGroupGuid, targetName);
-        if (vetoReason.isPresent()) {
-            throw new AnimationResourceVetoedException(label, vetoReason.get());
-        }
-    }
-
-    private static Optional<String> nonBlankOptional(final String value) {
-        return value == null || value.isBlank() ? Optional.empty() : Optional.of(value);
     }
 
     // ------------------------------------------------------------------

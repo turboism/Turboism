@@ -616,16 +616,22 @@ class EditorParameterStructureAccessTest {
                 event.cancel("blocked by policy");
             }
         });
+        final List<List<String>> onParameterIds = new ArrayList<>();
+        final List<List<String>> afterParameterIds = new ArrayList<>();
         broker.subscribe(
                 owner.key(),
                 ParameterStructureLifecycleEvent.Before.class,
                 event -> phases.add("Before:" + event.operation()));
-        broker.subscribe(
-                owner.key(), ParameterStructureLifecycleEvent.On.class, event -> phases.add("On:" + event.operation()));
-        broker.subscribe(
-                owner.key(),
-                ParameterStructureLifecycleEvent.After.class,
-                event -> phases.add("After:" + event.operation() + ":" + event.succeeded()));
+        broker.subscribe(owner.key(), ParameterStructureLifecycleEvent.On.class, event -> {
+            phases.add("On:" + event.operation());
+            onParameterIds.add(
+                    event.parameterIds().stream().map(ParameterId::value).toList());
+        });
+        broker.subscribe(owner.key(), ParameterStructureLifecycleEvent.After.class, event -> {
+            phases.add("After:" + event.operation() + ":" + event.succeeded());
+            afterParameterIds.add(
+                    event.parameterIds().stream().map(ParameterId::value).toList());
+        });
         owner.activate();
 
         final EditorBackedCubismModelAccess access = new EditorBackedCubismModelAccess(resolver(true), "session-a");
@@ -653,8 +659,10 @@ class EditorParameterStructureAccessTest {
                         "After:CREATE_PARAMETERS_BATCH:true"),
                 phases);
 
-        // 3. COPY_PARAMETER
+        // 3. COPY_PARAMETER (BeforeVeto/Before carry [sourceId]; On/After carry [sourceId, copiedId])
         phases.clear();
+        onParameterIds.clear();
+        afterParameterIds.clear();
         final var copied = model.parameters().copy(new ParameterId("NewParam"));
         assertEquals(
                 List.of(
@@ -663,6 +671,8 @@ class EditorParameterStructureAccessTest {
                         "On:COPY_PARAMETER",
                         "After:COPY_PARAMETER:true"),
                 phases);
+        assertEquals(List.of(List.of("NewParam", copied.id().value())), onParameterIds);
+        assertEquals(List.of(List.of("NewParam", copied.id().value())), afterParameterIds);
 
         // 4. CREATE_GROUP (via EditorParameterGroupsAccess)
         phases.clear();
@@ -810,6 +820,25 @@ class EditorParameterStructureAccessTest {
             assertEquals(AuthoringTransactionOutcome.ROLLED_BACK, rolledBack.outcome());
             assertEquals(List.of("BeforeVeto:CREATE_PARAMETER:[TxBlocked]::"), phases);
             assertEquals(beginsBefore, scoped.fixture.editMode.beginCount);
+
+            // 12. Inner contribution emits On/After(true) when it joins the ambient transaction,
+            // even if the outer transaction later throws and rolls back the parameter state.
+            shouldVeto.set(false);
+            phases.clear();
+            final var outerRollback =
+                    scoped.coordinator.execute(scoped.binding, AuthoringTransactionOptions.of("tx outer fail"), () -> {
+                        scoped.create("TxRolledBackParam");
+                        throw new IllegalStateException("outer transaction failed after inner create");
+                    });
+            assertEquals(AuthoringTransactionOutcome.ROLLED_BACK, outerRollback.outcome());
+            assertEquals(
+                    List.of(
+                            "BeforeVeto:CREATE_PARAMETER:[TxRolledBackParam]::",
+                            "Before:CREATE_PARAMETER",
+                            "On:CREATE_PARAMETER",
+                            "After:CREATE_PARAMETER:true"),
+                    phases);
+            assertEquals(List.of("P1", "TxParam"), scoped.ids());
             return null;
         });
     }

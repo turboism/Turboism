@@ -20,6 +20,11 @@ import java.util.Optional;
  * to reject the mutation before host state is modified. {@link Before} is published synchronously
  * once admitted, while {@link On} and {@link After} are asynchronous observations. Only
  * {@code BeforeVeto} can veto.</p>
+ *
+ * <p>When a structural mutation joins an ambient {@code AuthoringTransaction}, {@link On} and
+ * {@link After} ({@code succeeded == true}) reflect completion of that individual structural
+ * contribution inside the transaction. If the enclosing transaction subsequently rolls back,
+ * subscribers observe the rollback through {@link AuthoringTransactionLifecycleEvent.After}.</p>
  */
 @CubismEditor(from = "5.0.00", to = "5.3.99")
 public sealed interface ParameterStructureLifecycleEvent extends TurboismEvent
@@ -45,6 +50,13 @@ public sealed interface ParameterStructureLifecycleEvent extends TurboismEvent
     /**
      * Returns the strongly-typed parameter identifiers affected by this mutation.
      *
+     * <p>For {@link Operation#COPY_PARAMETER}, {@link BeforeVeto} and {@link Before} contain the
+     * source parameter ID ({@code [sourceId]}) because the host allocates the new free ID during
+     * the mutation; {@link On} and {@link After} ({@code succeeded == true}) contain both the
+     * source and newly created parameter IDs ({@code [sourceId, copiedId]}), while {@link After}
+     * ({@code succeeded == false}) contains {@code [sourceId]} if failure occurred before
+     * allocation.</p>
+     *
      * @return immutable list of affected parameter IDs, empty for group-only operations
      */
     List<ParameterId> parameterIds();
@@ -69,7 +81,11 @@ public sealed interface ParameterStructureLifecycleEvent extends TurboismEvent
         CREATE_PARAMETER,
         /** Creating a batch of parameters. */
         CREATE_PARAMETERS_BATCH,
-        /** Duplicating an existing parameter. */
+        /**
+         * Duplicating an existing parameter. {@link BeforeVeto} and {@link Before} report
+         * {@code [sourceId]}; {@link On} and successful {@link After} report
+         * {@code [sourceId, copiedId]}.
+         */
         COPY_PARAMETER,
         /** Removing a single parameter. */
         REMOVE_PARAMETER,
