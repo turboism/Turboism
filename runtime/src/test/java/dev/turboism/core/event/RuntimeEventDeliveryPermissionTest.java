@@ -216,12 +216,13 @@ class RuntimeEventDeliveryPermissionTest {
             }
         });
 
-        final float transformed = broker.publishRuntimeTransform(
-                ParameterValueEvent.Before.class,
-                1.0F,
-                value -> new BeforeCallback(new TestParameter(), value),
-                event -> ((ParameterValueEvent.Before) event).value(),
-                Float::isFinite);
+        final float transformed = broker.publishRuntimeCancellableTransform(
+                        ParameterValueEvent.Before.class,
+                        1.0F,
+                        value -> new BeforeCallback(new TestParameter(), value),
+                        event -> ((ParameterValueEvent.Before) event).value(),
+                        Float::isFinite)
+                .value();
 
         assertEquals(1.0F, transformed, "unauthorized subscriber must not transform");
         assertTrue(observed.isEmpty());
@@ -241,12 +242,13 @@ class RuntimeEventDeliveryPermissionTest {
             }
         });
 
-        final Float transformed = broker.publishRuntimeTransform(
-                ParameterValueEvent.Before.class,
-                2.0F,
-                value -> new BeforeCallback(new TestParameter(), value),
-                event -> ((ParameterValueEvent.Before) event).value(),
-                Float::isFinite);
+        final Float transformed = broker.publishRuntimeCancellableTransform(
+                        ParameterValueEvent.Before.class,
+                        2.0F,
+                        value -> new BeforeCallback(new TestParameter(), value),
+                        event -> ((ParameterValueEvent.Before) event).value(),
+                        Float::isFinite)
+                .value();
 
         assertEquals(2.0F, transformed, "unauthorized subscriber must not transform");
         assertTrue(observed.isEmpty());
@@ -441,19 +443,21 @@ class RuntimeEventDeliveryPermissionTest {
 
         assertEquals(
                 7.0F,
-                broker.publishRuntimeTransform(
-                        ParameterValueEvent.Before.class,
-                        1.0F,
-                        value -> new BeforeCallback(new TestParameter(), value),
-                        event -> ((ParameterValueEvent.Before) event).value()));
+                broker.publishRuntimeCancellableTransform(
+                                ParameterValueEvent.Before.class,
+                                1.0F,
+                                value -> new BeforeCallback(new TestParameter(), value),
+                                event -> ((ParameterValueEvent.Before) event).value())
+                        .value());
         assertEquals(
                 7.0F,
-                broker.publishRuntimeTransform(
-                        ParameterValueEvent.Before.class,
-                        1.0F,
-                        value -> new BeforeCallback(new TestParameter(), value),
-                        event -> ((ParameterValueEvent.Before) event).value(),
-                        Float::isFinite));
+                broker.publishRuntimeCancellableTransform(
+                                ParameterValueEvent.Before.class,
+                                1.0F,
+                                value -> new BeforeCallback(new TestParameter(), value),
+                                event -> ((ParameterValueEvent.Before) event).value(),
+                                Float::isFinite)
+                        .value());
     }
 
     @Test

@@ -15,9 +15,9 @@ import dev.turboism.mapping.verification.TestVerifiedResolvers;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import dev.turboism.sdk.ui.filter.PaletteFilterRegistry;
 import dev.turboism.sdk.ui.window.TurboismThemeTokens;
+import dev.turboism.test.concurrent.Await;
 import dev.turboism.ui.appearance.control.PaletteAppearanceCoordinator;
 import dev.turboism.ui.appearance.control.ParameterControlAppearanceProvider;
-import dev.turboism.test.concurrent.Await;
 import dev.turboism.ui.toolbar.PaletteToolbarContributionDescriptor;
 import dev.turboism.ui.toolbar.PaletteToolbarHostOperations;
 import java.awt.BorderLayout;
@@ -2406,7 +2406,7 @@ class PaletteFilterHostOperationsTest {
         return result.get();
     }
 
-@Test
+    @Test
     void parameterToolbarDetectionRecognizesLocalizedTooltipsWithoutActionCommands() {
         onEdt(() -> {
             for (List<String> tooltips : List.of(
@@ -2434,7 +2434,7 @@ class PaletteFilterHostOperationsTest {
         });
     }
 
-@Test
+    @Test
     void activeParameterSearchReappliesAfterNativeRowRefreshAndRebuild() throws Exception {
         final javax.swing.JFrame frame = onEdt(() -> visibleCubismFrame("CubismParameterSearch"));
         final JPanel parameterHost = new JPanel(new BorderLayout());

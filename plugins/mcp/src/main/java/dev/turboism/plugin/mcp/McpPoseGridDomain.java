@@ -2,13 +2,24 @@ package dev.turboism.plugin.mcp;
 
 import dev.turboism.sdk.cubism.CubismFacade;
 import dev.turboism.sdk.json.Json;
+import dev.turboism.sdk.plugin.Registration;
 import java.awt.image.BufferedImage;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.*;
+import java.util.concurrent.CancellationException;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Future;
+import java.util.concurrent.LinkedBlockingQueue;
+import java.util.concurrent.ThreadPoolExecutor;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
 import java.util.function.LongSupplier;
 
@@ -33,6 +44,30 @@ final class McpPoseGridDomain {
     private static final int DEFAULT_TIME_BUDGET_MS = 60_000;
     private static final String PIXEL_COORDINATES = "origin-top-left,x-right,y-down";
     private static final PoseRenderer DEFAULT_POSE_RENDERER = McpSoftwarePoseEvaluator::renderPose;
+    private static final int DEFAULT_MAX_WORKERS =
+            Math.min(MAX_POSES, Math.max(1, Runtime.getRuntime().availableProcessors()));
+    private static final int DEFAULT_QUEUE_CAPACITY = MAX_POSES * 4;
+    private static final long WORKER_KEEP_ALIVE_SECONDS = 30L;
+    private static final AtomicInteger WORKER_SEQUENCE = new AtomicInteger();
+    private static final ExecutorService DEFAULT_POSE_EXECUTOR = createDefaultPoseExecutor();
+
+    private static ExecutorService createDefaultPoseExecutor() {
+        final ThreadPoolExecutor executor = new ThreadPoolExecutor(
+                DEFAULT_MAX_WORKERS,
+                DEFAULT_MAX_WORKERS,
+                WORKER_KEEP_ALIVE_SECONDS,
+                TimeUnit.SECONDS,
+                new LinkedBlockingQueue<>(DEFAULT_QUEUE_CAPACITY),
+                runnable -> {
+                    final Thread thread =
+                            new Thread(runnable, "turboism-mcp-pose-worker-" + WORKER_SEQUENCE.incrementAndGet());
+                    thread.setDaemon(true);
+                    return thread;
+                },
+                new ThreadPoolExecutor.CallerRunsPolicy());
+        executor.allowCoreThreadTimeOut(true);
+        return executor;
+    }
 
     @FunctionalInterface
     interface PoseRenderer {
@@ -51,6 +86,7 @@ final class McpPoseGridDomain {
     private final McpHead3dLibrary head3d;
     private final PoseRenderer poseRenderer;
     private final Consumer<McpJobEvent> jobObserver;
+    private final ExecutorService poseExecutor;
     private final LinkedHashMap<Key, Job> jobs = new LinkedHashMap<>();
 
     McpPoseGridDomain(CubismFacade cubism, McpExecutionBridge execution, McpRenderDomain render) {
@@ -117,8 +153,30 @@ final class McpPoseGridDomain {
             McpRenderDomain render,
             LongSupplier clock,
             McpHead3dLibrary head3d,
+            ExecutorService poseExecutor) {
+        this(cubism, execution, render, clock, head3d, DEFAULT_POSE_RENDERER, event -> {}, poseExecutor);
+    }
+
+    McpPoseGridDomain(
+            CubismFacade cubism,
+            McpExecutionBridge execution,
+            McpRenderDomain render,
+            LongSupplier clock,
+            McpHead3dLibrary head3d,
             PoseRenderer poseRenderer,
             Consumer<McpJobEvent> jobObserver) {
+        this(cubism, execution, render, clock, head3d, poseRenderer, jobObserver, DEFAULT_POSE_EXECUTOR);
+    }
+
+    McpPoseGridDomain(
+            CubismFacade cubism,
+            McpExecutionBridge execution,
+            McpRenderDomain render,
+            LongSupplier clock,
+            McpHead3dLibrary head3d,
+            PoseRenderer poseRenderer,
+            Consumer<McpJobEvent> jobObserver,
+            ExecutorService poseExecutor) {
         this.cubism = Objects.requireNonNull(cubism);
         this.execution = Objects.requireNonNull(execution);
         this.render = Objects.requireNonNull(render);
@@ -126,6 +184,7 @@ final class McpPoseGridDomain {
         this.head3d = Objects.requireNonNull(head3d);
         this.poseRenderer = Objects.requireNonNull(poseRenderer);
         this.jobObserver = Objects.requireNonNull(jobObserver);
+        this.poseExecutor = Objects.requireNonNull(poseExecutor);
     }
 
     McpToolCatalog tools() {
@@ -367,52 +426,60 @@ final class McpPoseGridDomain {
             final int timeMs = prepared.timeMs();
             String outcome;
             try {
+                final boolean referenceOnly = inspection == null
+                        && headRefConfig != null
+                        && McpHead3dRenderer.MODE_REFERENCE_ONLY.equals(headRefConfig.mode());
                 final McpSoftwarePoseEvaluator.CompiledPoseSnapshot compiledSnapshot =
-                        poseRenderer == DEFAULT_POSE_RENDERER ? McpSoftwarePoseEvaluator.compile(snapshot) : null;
-                for (int i = 0; i < poses.size(); i++) {
-                    running.boundary(cancellation, clock.getAsLong() - start, timeMs);
-                    running.currentPose = i;
-                    final Pose pose = poses.get(i);
-                    final Map<String, Float> desired = new LinkedHashMap<>(baseline);
-                    desired.putAll(pose.values());
-                    running.phase = "RENDERING";
-                    if (inspection != null) {
-                        final BufferedImage rendered = renderPoseSafely(
+                        (!referenceOnly && poseRenderer == DEFAULT_POSE_RENDERER)
+                                ? McpSoftwarePoseEvaluator.compile(snapshot)
+                                : null;
+                if (inspection != null) {
+                    executeInterpolationBatch(
+                            running,
+                            cancellation,
+                            start,
+                            timeMs,
+                            snapshot,
+                            compiledSnapshot,
+                            baseline,
+                            poses,
+                            0,
+                            inspection.initialCount,
+                            width,
+                            height,
+                            inspection);
+                    if (poses.size() > inspection.initialCount) {
+                        executeInterpolationBatch(
+                                running,
+                                cancellation,
+                                start,
+                                timeMs,
                                 snapshot,
                                 compiledSnapshot,
-                                desired,
+                                baseline,
+                                poses,
+                                inspection.initialCount,
+                                poses.size(),
                                 width,
                                 height,
-                                new McpRenderDomain.Crop(0, 0, width, height));
-                        inspection.recordImage(rendered);
-                        running.boundary(cancellation, clock.getAsLong() - start, timeMs);
-                        continue;
+                                inspection);
                     }
-                    final BufferedImage rendered =
-                            renderPoseSafely(snapshot, compiledSnapshot, desired, width, height, crop);
-                    byte[] pngBytes = encodePosePng(rendered);
-                    int outWidth = crop.width();
-                    final int outHeight = crop.height();
-                    Map<String, Object> headRefMetrics = null;
-                    if (headRefConfig != null) {
-                        pngBytes = McpHead3dRenderer.compositePosePng(
-                                pngBytes, headRefConfig, width, height, crop, desired);
-                        outWidth = McpHead3dRenderer.MODE_SIDE_BY_SIDE.equals(headRefConfig.mode())
-                                ? crop.width() * 2
-                                : crop.width();
-                        headRefMetrics = McpHead3dRenderer.poseMetrics(headRefConfig, desired);
-                    }
-                    final Map<String, Object> frameMeta = buildFrameCaptureMeta(
-                            snapshot, desired, outWidth, outHeight, width, height, crop, pngBytes);
-                    final Map<String, Object> frameImage = Map.of(
-                            "type",
-                            "image",
-                            "mimeType",
-                            "image/png",
-                            "data",
-                            Base64.getEncoder().encodeToString(pngBytes));
-                    running.addFrame(i, pose, frameMeta, frameImage, desired, targets, headRefMetrics);
-                    running.boundary(cancellation, clock.getAsLong() - start, timeMs);
+                } else {
+                    executePoseGridBatch(
+                            running,
+                            cancellation,
+                            start,
+                            timeMs,
+                            snapshot,
+                            compiledSnapshot,
+                            baseline,
+                            poses,
+                            targets,
+                            width,
+                            height,
+                            crop,
+                            headRefConfig,
+                            referenceOnly);
                 }
                 outcome = "COMPLETED";
                 running.complete(outcome, true, null, null, null);
@@ -448,6 +515,335 @@ final class McpPoseGridDomain {
             return preflightError(id, failure, null);
         }
     }
+
+    private boolean shouldParallelize(boolean referenceOnly, int batchSize) {
+        if (batchSize <= 1) {
+            return false;
+        }
+        if (!referenceOnly && poseRenderer != DEFAULT_POSE_RENDERER) {
+            return false;
+        }
+        return poseExecutor != DEFAULT_POSE_EXECUTOR || DEFAULT_MAX_WORKERS > 1;
+    }
+
+    private void executePoseGridBatch(
+            Job running,
+            McpRequestRegistry.Cancellation cancellation,
+            long start,
+            int timeMs,
+            McpSoftwarePoseEvaluator.ModelPoseSnapshot snapshot,
+            McpSoftwarePoseEvaluator.CompiledPoseSnapshot compiledSnapshot,
+            Map<String, Float> baseline,
+            List<Pose> poses,
+            Set<String> targets,
+            int width,
+            int height,
+            McpRenderDomain.Crop crop,
+            McpHead3dRenderer.Config headRefConfig,
+            boolean referenceOnly) {
+        final int count = poses.size();
+        if (!shouldParallelize(referenceOnly, count)) {
+            for (int i = 0; i < count; i++) {
+                running.boundary(cancellation, clock.getAsLong() - start, timeMs);
+                running.currentPose = i;
+                final Pose pose = poses.get(i);
+                final Map<String, Float> desired = desiredPose(baseline, pose);
+                running.phase = "RENDERING";
+                final ComputedFrame computed = computePoseGridFrame(
+                        snapshot, compiledSnapshot, desired, width, height, crop, headRefConfig, referenceOnly);
+                running.addFrame(
+                        i,
+                        pose,
+                        computed.frameMeta(),
+                        computed.frameImage(),
+                        computed.desired(),
+                        targets,
+                        computed.headRefMetrics());
+                running.boundary(cancellation, clock.getAsLong() - start, timeMs);
+            }
+            return;
+        }
+
+        running.boundary(cancellation, clock.getAsLong() - start, timeMs);
+        running.phase = "RENDERING";
+        final AtomicBoolean batchAborted = new AtomicBoolean();
+        final List<Future<ComputedFrame>> futures = new ArrayList<>(count);
+        for (int i = 0; i < count; i++) {
+            final Map<String, Float> desired = desiredPose(baseline, poses.get(i));
+            futures.add(poseExecutor.submit(() -> {
+                checkWorkerBudget(batchAborted, running, cancellation, start, timeMs);
+                return computePoseGridFrame(
+                        snapshot, compiledSnapshot, desired, width, height, crop, headRefConfig, referenceOnly);
+            }));
+        }
+
+        final Registration cancelHook = McpRequestRegistry.onCancellation(() -> {
+            running.cancel.set(true);
+            batchAborted.set(true);
+            cancelFutures(futures);
+        });
+        boolean completed = false;
+        try {
+            for (int i = 0; i < count; i++) {
+                running.boundary(cancellation, clock.getAsLong() - start, timeMs);
+                running.currentPose = i;
+                final ComputedFrame computed = awaitFuture(futures.get(i), running, start, timeMs);
+                running.addFrame(
+                        i,
+                        poses.get(i),
+                        computed.frameMeta(),
+                        computed.frameImage(),
+                        computed.desired(),
+                        targets,
+                        computed.headRefMetrics());
+                running.boundary(cancellation, clock.getAsLong() - start, timeMs);
+            }
+            completed = true;
+        } finally {
+            cancelHook.close();
+            if (!completed) {
+                batchAborted.set(true);
+                cancelFutures(futures);
+            }
+        }
+    }
+
+    private void executeInterpolationBatch(
+            Job running,
+            McpRequestRegistry.Cancellation cancellation,
+            long start,
+            int timeMs,
+            McpSoftwarePoseEvaluator.ModelPoseSnapshot snapshot,
+            McpSoftwarePoseEvaluator.CompiledPoseSnapshot compiledSnapshot,
+            Map<String, Float> baseline,
+            List<Pose> poses,
+            int fromIndex,
+            int toIndex,
+            int width,
+            int height,
+            McpInterpolation inspection) {
+        final int batchSize = toIndex - fromIndex;
+        if (batchSize <= 0) {
+            return;
+        }
+        final McpRenderDomain.Crop fullCrop = new McpRenderDomain.Crop(0, 0, width, height);
+        if (!shouldParallelize(false, batchSize)) {
+            for (int i = fromIndex; i < toIndex; i++) {
+                running.boundary(cancellation, clock.getAsLong() - start, timeMs);
+                running.currentPose = i;
+                final Map<String, Float> desired = desiredPose(baseline, poses.get(i));
+                running.phase = "RENDERING";
+                final BufferedImage rendered =
+                        renderPoseSafely(snapshot, compiledSnapshot, desired, width, height, fullCrop);
+                inspection.recordImage(rendered);
+                running.boundary(cancellation, clock.getAsLong() - start, timeMs);
+            }
+            return;
+        }
+
+        running.boundary(cancellation, clock.getAsLong() - start, timeMs);
+        running.phase = "RENDERING";
+        final List<Pose> batchPoses = List.copyOf(poses.subList(fromIndex, toIndex));
+        final AtomicBoolean batchAborted = new AtomicBoolean();
+        final List<AtomicReference<BufferedImage>> slots = new ArrayList<>(batchSize);
+        final List<Future<BufferedImage>> futures = new ArrayList<>(batchSize);
+        for (int k = 0; k < batchSize; k++) {
+            final Map<String, Float> desired = desiredPose(baseline, batchPoses.get(k));
+            final AtomicReference<BufferedImage> slot = new AtomicReference<>();
+            slots.add(slot);
+            futures.add(poseExecutor.submit(() -> {
+                checkWorkerBudget(batchAborted, running, cancellation, start, timeMs);
+                final BufferedImage rendered =
+                        renderPoseSafely(snapshot, compiledSnapshot, desired, width, height, fullCrop);
+                slot.set(rendered);
+                if (batchAborted.get()) {
+                    final BufferedImage leftover = slot.getAndSet(null);
+                    if (leftover != null) {
+                        leftover.flush();
+                    }
+                    throw new ScanFailed("CANCELLED");
+                }
+                return rendered;
+            }));
+        }
+
+        final Registration cancelHook = McpRequestRegistry.onCancellation(() -> {
+            running.cancel.set(true);
+            batchAborted.set(true);
+            cancelFutures(futures);
+            flushSlots(slots);
+        });
+        boolean completed = false;
+        try {
+            for (int k = 0; k < batchSize; k++) {
+                running.boundary(cancellation, clock.getAsLong() - start, timeMs);
+                running.currentPose = fromIndex + k;
+                final BufferedImage awaited = awaitFuture(futures.get(k), running, start, timeMs);
+                final BufferedImage rendered = slots.get(k).getAndSet(null);
+                if (rendered == null) {
+                    if (awaited != null) {
+                        awaited.flush();
+                    }
+                    running.cancel.set(true);
+                    running.stopReason = "CANCELLED";
+                    throw new ScanFailed("CANCELLED");
+                }
+                inspection.recordImage(rendered);
+                running.boundary(cancellation, clock.getAsLong() - start, timeMs);
+            }
+            completed = true;
+        } finally {
+            cancelHook.close();
+            if (!completed) {
+                batchAborted.set(true);
+                cancelFutures(futures);
+                flushSlots(slots);
+            }
+        }
+    }
+
+    private ComputedFrame computePoseGridFrame(
+            McpSoftwarePoseEvaluator.ModelPoseSnapshot snapshot,
+            McpSoftwarePoseEvaluator.CompiledPoseSnapshot compiledSnapshot,
+            Map<String, Float> desired,
+            int width,
+            int height,
+            McpRenderDomain.Crop crop,
+            McpHead3dRenderer.Config headRefConfig,
+            boolean referenceOnly) {
+        final BufferedImage finalImage;
+        if (referenceOnly) {
+            finalImage = renderReferenceOnlySafely(headRefConfig, width, height, crop, desired);
+        } else {
+            final BufferedImage rendered = renderPoseSafely(snapshot, compiledSnapshot, desired, width, height, crop);
+            finalImage = headRefConfig != null
+                    ? compositeHeadRefSafely(rendered, headRefConfig, width, height, crop, desired)
+                    : rendered;
+        }
+        final byte[] pngBytes = encodePosePng(finalImage);
+        final int outWidth = headRefConfig != null && McpHead3dRenderer.MODE_SIDE_BY_SIDE.equals(headRefConfig.mode())
+                ? crop.width() * 2
+                : crop.width();
+        final int outHeight = crop.height();
+        final Map<String, Object> headRefMetrics =
+                headRefConfig != null ? McpHead3dRenderer.poseMetrics(headRefConfig, desired) : null;
+        final Map<String, Object> frameMeta =
+                buildFrameCaptureMeta(snapshot, desired, outWidth, outHeight, width, height, crop, pngBytes);
+        final Map<String, Object> frameImage = Map.of(
+                "type",
+                "image",
+                "mimeType",
+                "image/png",
+                "data",
+                Base64.getEncoder().encodeToString(pngBytes));
+        return new ComputedFrame(desired, frameMeta, frameImage, headRefMetrics);
+    }
+
+    private static Map<String, Float> desiredPose(Map<String, Float> baseline, Pose pose) {
+        final Map<String, Float> desired = new LinkedHashMap<>(baseline);
+        desired.putAll(pose.values());
+        return desired;
+    }
+
+    private void checkWorkerBudget(
+            AtomicBoolean batchAborted,
+            Job running,
+            McpRequestRegistry.Cancellation cancellation,
+            long start,
+            int timeMs) {
+        if (batchAborted.get() || running.cancel.get() || cancellation.cancelled()) {
+            throw new ScanFailed("CANCELLED");
+        }
+        if (clock.getAsLong() - start >= timeMs * 1_000_000L) {
+            throw new ScanFailed("TIME_BUDGET_EXCEEDED");
+        }
+    }
+
+    private <T> T awaitFuture(Future<T> future, Job running, long start, int timeMs) {
+        final long remainingNanos = timeMs * 1_000_000L - (clock.getAsLong() - start);
+        if (remainingNanos <= 0L) {
+            running.stopReason = "TIME_BUDGET_EXCEEDED";
+            throw new ScanFailed("TIME_BUDGET_EXCEEDED");
+        }
+        try {
+            return future.get(remainingNanos, TimeUnit.NANOSECONDS);
+        } catch (TimeoutException timeout) {
+            running.stopReason = "TIME_BUDGET_EXCEEDED";
+            throw new ScanFailed("TIME_BUDGET_EXCEEDED");
+        } catch (CancellationException cancelled) {
+            running.cancel.set(true);
+            running.stopReason = "CANCELLED";
+            throw new ScanFailed("CANCELLED");
+        } catch (InterruptedException interrupted) {
+            Thread.currentThread().interrupt();
+            running.cancel.set(true);
+            running.stopReason = "CANCELLED";
+            throw new ScanFailed("CANCELLED");
+        } catch (ExecutionException failed) {
+            final Throwable cause = failed.getCause();
+            if (cause instanceof ScanFailed scan) {
+                if ("CANCELLED".equals(scan.code)) {
+                    running.cancel.set(true);
+                    running.stopReason = "CANCELLED";
+                } else if ("TIME_BUDGET_EXCEEDED".equals(scan.code)) {
+                    running.stopReason = "TIME_BUDGET_EXCEEDED";
+                }
+                throw scan;
+            }
+            if (cause instanceof Error err) {
+                throw err;
+            }
+            throw new ScanFailed("RENDER_FAILED");
+        }
+    }
+
+    private static void cancelFutures(List<? extends Future<?>> futures) {
+        for (Future<?> future : futures) {
+            future.cancel(true);
+        }
+    }
+
+    private static void flushSlots(List<AtomicReference<BufferedImage>> slots) {
+        for (AtomicReference<BufferedImage> slot : slots) {
+            final BufferedImage leftover = slot.getAndSet(null);
+            if (leftover != null) {
+                leftover.flush();
+            }
+        }
+    }
+
+    private static BufferedImage renderReferenceOnlySafely(
+            McpHead3dRenderer.Config headRefConfig,
+            int width,
+            int height,
+            McpRenderDomain.Crop crop,
+            Map<String, Float> desired) {
+        try {
+            return McpHead3dRenderer.renderReferenceOnly(headRefConfig, width, height, crop, desired);
+        } catch (RuntimeException failure) {
+            throw new ScanFailed("RENDER_FAILED");
+        }
+    }
+
+    private static BufferedImage compositeHeadRefSafely(
+            BufferedImage rendered,
+            McpHead3dRenderer.Config headRefConfig,
+            int width,
+            int height,
+            McpRenderDomain.Crop crop,
+            Map<String, Float> desired) {
+        try {
+            return McpHead3dRenderer.compositePoseImage(rendered, headRefConfig, width, height, crop, desired);
+        } catch (RuntimeException failure) {
+            throw new ScanFailed("RENDER_FAILED");
+        }
+    }
+
+    private record ComputedFrame(
+            Map<String, Float> desired,
+            Map<String, Object> frameMeta,
+            Map<String, Object> frameImage,
+            Map<String, Object> headRefMetrics) {}
 
     private BufferedImage renderPoseSafely(
             McpSoftwarePoseEvaluator.ModelPoseSnapshot snapshot,
