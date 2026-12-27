@@ -32,8 +32,10 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.EnumSet;
 import java.util.HashMap;
+import java.util.IdentityHashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
@@ -108,6 +110,8 @@ final class VerifiedEditorFileCommandOperations {
     static final String COPY_PARAM_DRIVE = "cubism.editor-command.file.copy-param.drive";
     static final String SCENE_SOURCE_DEEP_COPY = "cubism.editor-command.file.scene-source.deep-copy";
     static final String ANIMATION_CONTENT_ADD_SCENE = "cubism.editor-command.file.animation-content.add-scene";
+    static final String ANIMATION_CONTENT_SCENE_DOCS = "cubism.editor-command.file.animation-content.scene-docs";
+    static final String ANIMATION_CONTENT_DELETE_SCENE = "cubism.editor-command.file.animation-content.delete-scene";
     static final String ANIMATION_CONTENT_COMPLETE_PACK = "cubism.editor-command.file.animation-content.complete-pack";
     static final String COMPLETE_PACK_UPDATE_MANAGER = "cubism.editor-command.file.complete-pack.update-manager";
     static final String UPDATE_MANAGER_UPDATE_SCENE = "cubism.editor-command.file.update-manager.update-scene";
@@ -555,6 +559,8 @@ final class VerifiedEditorFileCommandOperations {
                         COPY_PARAM_DRIVE,
                         SCENE_SOURCE_DEEP_COPY,
                         ANIMATION_CONTENT_ADD_SCENE,
+                        ANIMATION_CONTENT_SCENE_DOCS,
+                        ANIMATION_CONTENT_DELETE_SCENE,
                         ANIMATION_CONTENT_COMPLETE_PACK,
                         COMPLETE_PACK_UPDATE_MANAGER,
                         UPDATE_MANAGER_UPDATE_SCENE,
@@ -597,19 +603,30 @@ final class VerifiedEditorFileCommandOperations {
         } catch (RuntimeException failure) {
             return failed(command);
         }
+        final List<Object> copiedScenes = new ArrayList<>(sourceScenes.size());
         try {
-            final Class<?> function0Type = resolveSingleParamType(COPY_PARAM_DRIVE);
             for (final Object sourceScene : sourceScenes) {
                 resolver.invoke(IMPORT_SCENE_REBIND_RESOURCES, importer, sourceScene, content);
                 final Object copyParam = resolver.construct(COPY_PARAM_CREATE, newGuidMode, Boolean.FALSE);
                 if (copyParam == null) {
                     return failed(command);
                 }
-                final Object copyCallback = createCopySceneCallbackProxy(function0Type, sourceScene, copyParam);
+                final Object copyCallback = resolver.createFunctionalArgumentProxy(
+                        COPY_PARAM_DRIVE,
+                        0,
+                        ignored -> resolver.invoke(SCENE_SOURCE_DEEP_COPY, sourceScene, copyParam));
                 final Object copiedScene = resolver.invoke(COPY_PARAM_DRIVE, copyParam, copyCallback);
                 if (copiedScene == null) {
                     return failed(command);
                 }
+                copiedScenes.add(copiedScene);
+            }
+        } catch (RuntimeException failure) {
+            return failed(command);
+        }
+        final Set<Object> existingSceneDocs = snapshotSceneDocs(content);
+        try {
+            for (final Object copiedScene : copiedScenes) {
                 resolver.invoke(ANIMATION_CONTENT_ADD_SCENE, content, copiedScene, Boolean.FALSE);
             }
             final Object completePack = resolver.invoke(ANIMATION_CONTENT_COMPLETE_PACK, content);
@@ -622,44 +639,38 @@ final class VerifiedEditorFileCommandOperations {
             resolver.invoke(ANIMATION_CONTENT_UPDATE_LAST_MODIFIED, content);
             return executed(command);
         } catch (RuntimeException failure) {
+            rollbackAddedSceneDocs(content, existingSceneDocs);
             return failed(command);
         }
     }
 
-    private Class<?> resolveSingleParamType(final String methodAlias) {
-        final String descriptor = resolver.verifiedSelector(methodAlias).descriptor();
-        if (descriptor == null || !descriptor.startsWith("(L")) {
-            throw new IllegalStateException("Expected object parameter descriptor for " + methodAlias);
+    private Set<Object> snapshotSceneDocs(final Object content) {
+        final Set<Object> snapshot = Collections.newSetFromMap(new IdentityHashMap<>());
+        final Object rawDocs = resolver.invoke(ANIMATION_CONTENT_SCENE_DOCS, content);
+        if (rawDocs instanceof List<?> docs) {
+            snapshot.addAll(docs);
         }
-        final int end = descriptor.indexOf(';');
-        if (end <= 2) {
-            throw new IllegalStateException("Malformed object parameter descriptor for " + methodAlias);
-        }
-        final String className = descriptor.substring(2, end).replace('/', '.');
-        try {
-            return resolver.hostClassLoader().loadClass(className);
-        } catch (ClassNotFoundException failure) {
-            throw new IllegalStateException("Unable to load verified parameter type " + className, failure);
-        }
+        return snapshot;
     }
 
-    private Object createCopySceneCallbackProxy(
-            final Class<?> function0Type, final Object sourceScene, final Object copyParam) {
-        return Proxy.newProxyInstance(
-                function0Type.getClassLoader(), new Class<?>[] {function0Type}, (proxy, method, args) -> {
-                    if (method.getDeclaringClass() == Object.class) {
-                        return switch (method.getName()) {
-                            case "toString" -> "TurboismSceneDeepCopyCallback";
-                            case "hashCode" -> System.identityHashCode(proxy);
-                            case "equals" -> proxy == (args == null || args.length == 0 ? null : args[0]);
-                            default -> null;
-                        };
-                    }
-                    if ("getArity".equals(method.getName()) && (args == null || args.length == 0)) {
-                        return 0;
-                    }
-                    return resolver.invoke(SCENE_SOURCE_DEEP_COPY, sourceScene, copyParam);
-                });
+    private void rollbackAddedSceneDocs(final Object content, final Set<Object> existingSceneDocs) {
+        try {
+            final Object rawDocs = resolver.invoke(ANIMATION_CONTENT_SCENE_DOCS, content);
+            if (!(rawDocs instanceof List<?> currentDocs)) {
+                return;
+            }
+            final List<Object> addedDocs = new ArrayList<>();
+            for (final Object doc : currentDocs) {
+                if (doc != null && !existingSceneDocs.contains(doc)) {
+                    addedDocs.add(doc);
+                }
+            }
+            for (int i = addedDocs.size() - 1; i >= 0; i--) {
+                resolver.invoke(ANIMATION_CONTENT_DELETE_SCENE, content, addedDocs.get(i));
+            }
+        } catch (RuntimeException ignored) {
+            // Best-effort rollback before reporting FAILED.
+        }
     }
 
     EditorCommandResult exportAsTemplate(final ResolvedEditorFileCommand command) {

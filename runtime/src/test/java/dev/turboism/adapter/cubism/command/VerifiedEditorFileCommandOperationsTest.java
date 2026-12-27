@@ -342,6 +342,32 @@ class VerifiedEditorFileCommandOperationsTest {
                         .status());
         assertTrue(host.sceneDoc.content.addedScenes.isEmpty());
         assertEquals(0, host.sceneDoc.content.lastModifiedUpdates);
+
+        // Multi-scene .can3 failing during deepCopy on scene 2 -> FAILED with zero scenes added
+        FakeHost.FakeSceneDoc preExistingDoc = new FakeHost.FakeSceneDoc(List.of());
+        host.sceneDoc.content.sceneDocs.add(preExistingDoc);
+        Path failCopySecond = tempDir.resolve("fail-copy-second.can3");
+        Files.writeString(failCopySecond, "TWO_SCENES_FAIL_COPY_SECOND");
+        assertEquals(
+                EditorCommandResult.Status.FAILED,
+                ops5305.execute(resolved(EditorFileCommand.IMPORT_SCENE_FROM_ANIMATION, failCopySecond))
+                        .status());
+        assertTrue(host.sceneDoc.content.addedScenes.isEmpty());
+        assertEquals(List.of(preExistingDoc), host.sceneDoc.content.sceneDocs);
+        assertEquals(0, host.sceneDoc.content.deletedScenes.size());
+
+        // Multi-scene .can3 failing during addScene on scene 2 -> rolls back scene 1 via deleteScene
+        Path twoScenes = tempDir.resolve("two-scenes.can3");
+        Files.writeString(twoScenes, "TWO_SCENES");
+        host.sceneDoc.content.failOnAddSceneCall = 2;
+        assertEquals(
+                EditorCommandResult.Status.FAILED,
+                ops5305.execute(resolved(EditorFileCommand.IMPORT_SCENE_FROM_ANIMATION, twoScenes))
+                        .status());
+        assertTrue(host.sceneDoc.content.addedScenes.isEmpty());
+        assertEquals(List.of(preExistingDoc), host.sceneDoc.content.sceneDocs);
+        assertEquals(1, host.sceneDoc.content.deletedScenes.size());
+        assertEquals(0, host.sceneDoc.content.lastModifiedUpdates);
     }
 
     @Test
@@ -2162,6 +2188,16 @@ class VerifiedEditorFileCommandOperationsTest {
                         "addScene",
                         "(" + EditorTestFixtures.type(FakeSceneSource.class) + "Z)V"));
                 s.add(EditorTestFixtures.method(
+                        VerifiedEditorFileCommandOperations.ANIMATION_CONTENT_SCENE_DOCS,
+                        FakeAnimationContent.class,
+                        "getSceneDocs",
+                        "()Ljava/util/List;"));
+                s.add(EditorTestFixtures.method(
+                        VerifiedEditorFileCommandOperations.ANIMATION_CONTENT_DELETE_SCENE,
+                        FakeAnimationContent.class,
+                        "deleteScene",
+                        "(" + EditorTestFixtures.type(FakeSceneDoc.class) + ")V"));
+                s.add(EditorTestFixtures.method(
                         VerifiedEditorFileCommandOperations.ANIMATION_CONTENT_COMPLETE_PACK,
                         FakeAnimationContent.class,
                         "completePack",
@@ -2701,6 +2737,7 @@ class VerifiedEditorFileCommandOperationsTest {
         public static final class FakeSceneDoc {
             final FakeAnimationContent content = new FakeAnimationContent();
             final FakeAnimation animation;
+            FakeSceneSource attachedSceneSource;
 
             FakeSceneDoc(List<?> tracks) {
                 this.animation = new FakeAnimation(new FakeSceneSource(tracks));
@@ -2783,12 +2820,36 @@ class VerifiedEditorFileCommandOperationsTest {
 
         public static final class FakeAnimationContent {
             final List<FakeSceneSource> addedScenes = new ArrayList<>();
+            final List<FakeSceneDoc> sceneDocs = new ArrayList<>();
+            final List<FakeSceneDoc> deletedScenes = new ArrayList<>();
             final FakeCompletePack completePack = new FakeCompletePack();
             int lastModifiedUpdates;
+            int addSceneCalls;
+            int failOnAddSceneCall;
 
             public void addScene(FakeSceneSource scene, boolean select) {
                 Objects.requireNonNull(scene, "scene");
+                addSceneCalls++;
+                if (failOnAddSceneCall > 0 && addSceneCalls == failOnAddSceneCall) {
+                    throw new IllegalStateException("simulated mid-loop addScene failure");
+                }
                 addedScenes.add(scene);
+                FakeSceneDoc doc = new FakeSceneDoc(scene.tracks);
+                doc.attachedSceneSource = scene;
+                sceneDocs.add(doc);
+            }
+
+            public List<FakeSceneDoc> getSceneDocs() {
+                return sceneDocs;
+            }
+
+            public void deleteScene(FakeSceneDoc doc) {
+                Objects.requireNonNull(doc, "doc");
+                deletedScenes.add(doc);
+                sceneDocs.remove(doc);
+                if (doc.attachedSceneSource != null) {
+                    addedScenes.remove(doc.attachedSceneSource);
+                }
             }
 
             public FakeCompletePack completePack() {
@@ -2872,6 +2933,14 @@ class VerifiedEditorFileCommandOperationsTest {
                 if ("EMPTY".equals(doc.payload)) {
                     return new FakeAnimation(List.of());
                 }
+                if ("TWO_SCENES".equals(doc.payload)) {
+                    return new FakeAnimation(List.of(new FakeSceneSource(List.of()), new FakeSceneSource(List.of())));
+                }
+                if ("TWO_SCENES_FAIL_COPY_SECOND".equals(doc.payload)) {
+                    FakeSceneSource failing = new FakeSceneSource(List.of());
+                    failing.failDeepCopy = true;
+                    return new FakeAnimation(List.of(new FakeSceneSource(List.of()), failing));
+                }
                 return new FakeAnimation(List.of(new FakeSceneSource(List.of())));
             }
         }
@@ -2880,6 +2949,7 @@ class VerifiedEditorFileCommandOperationsTest {
             final List<Object> tracks;
             final FakeMovieInfo movieInfo = new FakeMovieInfo();
             boolean rebound;
+            boolean failDeepCopy;
 
             FakeSceneSource(List<?> tracks) {
                 this.tracks = List.copyOf(tracks);
@@ -2895,6 +2965,9 @@ class VerifiedEditorFileCommandOperationsTest {
 
             public FakeSceneSource deepCopy(FakeCopyParam copyParam) {
                 Objects.requireNonNull(copyParam, "copyParam");
+                if (failDeepCopy) {
+                    throw new IllegalStateException("simulated deepCopy failure");
+                }
                 FakeSceneSource copy = new FakeSceneSource(tracks);
                 copy.rebound = this.rebound;
                 return copy;

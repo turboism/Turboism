@@ -98,6 +98,18 @@
         "template": 1
       }
     ],
+    "cubism.editor-command.file.animation-content.delete-scene": [
+      {
+        "versions": "5.0.03-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-command.file.animation-content.scene-docs": [
+      {
+        "versions": "5.0.03-5.3.05",
+        "template": 1
+      }
+    ],
     "cubism.editor-command.file.animation-content.update-last-modified": [
       {
         "versions": "5.0.03-5.3.05",

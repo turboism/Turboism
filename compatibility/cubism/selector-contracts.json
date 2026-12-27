@@ -76,6 +76,16 @@
       "nonNullParamIndices": [],
       "nonModal": true
     },
+    "cubism.editor-command.file.animation-content.scene-docs": {
+      "genericParamElementTypes": {},
+      "nonNullParamIndices": [],
+      "nonModal": true
+    },
+    "cubism.editor-command.file.animation-content.delete-scene": {
+      "genericParamElementTypes": {},
+      "nonNullParamIndices": [0],
+      "nonModal": true
+    },
     "cubism.editor-command.file.animation-content.complete-pack": {
       "genericParamElementTypes": {},
       "nonNullParamIndices": [],

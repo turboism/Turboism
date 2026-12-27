@@ -4041,6 +4041,66 @@
           "id": "cubism.mapping.editor_file_commands.import_scene_update_last_modified"
         }
       ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-command.file.animation-content.scene-docs",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/doc/animation/CAnimationFileContent",
+        "memberName": "getSceneDocs",
+        "descriptor": "()Lcom/live2d/type/CArrayList;",
+        "requiredAccessFlags": 1,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.03-",
+      "mappingId": [
+        {
+          "versions": "5.0.03-",
+          "id": "cubism.mapping.editor_file_commands.import_scene_scene_docs"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-command.file.animation-content.delete-scene",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/doc/animation/CAnimationFileContent",
+        "memberName": "deleteScene",
+        "descriptor": "(Lcom/live2d/cubism/doc/animation/CSceneDocument;)V",
+        "requiredAccessFlags": 1,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.03-",
+      "mappingId": [
+        {
+          "versions": "5.0.03-",
+          "id": "cubism.mapping.editor_file_commands.import_scene_delete_scene"
+        }
+      ]
     }
   ],
   "selectorOrder": [
@@ -4269,7 +4329,9 @@
         130,
         131,
         132,
-        133
+        133,
+        134,
+        135
       ]
     },
     {
@@ -4393,7 +4455,9 @@
         130,
         131,
         132,
-        133
+        133,
+        134,
+        135
       ]
     },
     {
@@ -4517,7 +4581,9 @@
         130,
         131,
         132,
-        133
+        133,
+        134,
+        135
       ]
     },
     {
@@ -4643,7 +4709,9 @@
         130,
         131,
         132,
-        133
+        133,
+        134,
+        135
       ]
     },
     {
@@ -4772,7 +4840,9 @@
         130,
         131,
         132,
-        133
+        133,
+        134,
+        135
       ]
     }
   ],

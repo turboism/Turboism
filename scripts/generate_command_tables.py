@@ -147,6 +147,8 @@ FILE_COMMAND_ALIASES = {
         "cubism.editor-command.file.copy-param.drive",
         "cubism.editor-command.file.scene-source.deep-copy",
         "cubism.editor-command.file.animation-content.add-scene",
+        "cubism.editor-command.file.animation-content.scene-docs",
+        "cubism.editor-command.file.animation-content.delete-scene",
         "cubism.editor-command.file.animation-content.complete-pack",
         "cubism.editor-command.file.complete-pack.update-manager",
         "cubism.editor-command.file.update-manager.update-scene",
