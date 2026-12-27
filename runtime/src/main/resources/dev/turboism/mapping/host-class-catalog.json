@@ -63,6 +63,22 @@
     "cubism.doc.animation.movie.core.b": {
       "default": "com/live2d/cubism/doc/animation/movie/core/b"
     },
+    "cubism.doc.animation.movie.track.E": {
+      "default": "com/live2d/cubism/doc/animation/movie/track/E"
+    },
+    "cubism.doc.animation.movie.track.F": {
+      "default": "com/live2d/cubism/doc/animation/movie/track/F",
+      "overrides": {
+        "5.0.00..5.1.03": null
+      }
+    },
+    "cubism.doc.animation.movie.track.H": {
+      "default": "com/live2d/cubism/doc/animation/movie/track/H",
+      "overrides": {
+        "5.0.00..5.2.02": null,
+        "5.3.00..5.3.05": null
+      }
+    },
     "cubism.doc.animation.movie.track.context": {
       "default": "com/live2d/cubism/doc/animation/movie/track/F",
       "overrides": {
@@ -86,10 +102,7 @@
       "default": "com/live2d/cubism/doc/gameData/physics/b"
     },
     "cubism.doc.gameData.physics.d": {
-      "default": "com/live2d/cubism/doc/gameData/physics/d",
-      "overrides": {
-        "5.2.00..5.3.05": null
-      }
+      "default": "com/live2d/cubism/doc/gameData/physics/d"
     },
     "cubism.doc.model.CModelSource.a": {
       "default": "com/live2d/cubism/doc/model/CModelSource$a"
@@ -559,6 +572,9 @@
     "cubism.view.context.J": {
       "default": "com/live2d/cubism/view/context/J"
     },
+    "cubism.view.context.K": {
+      "default": "com/live2d/cubism/view/context/K"
+    },
     "cubism.view.context.action.C.c": {
       "default": "com/live2d/cubism/view/context/action/C$c",
       "overrides": {
@@ -794,15 +810,23 @@
     "cubism.view.palette.deformer.b": {
       "default": "com/live2d/cubism/view/palette/deformer/b"
     },
-    "cubism.view.palette.deformer.panelOwner": {
-      "default": "com/live2d/cubism/view/palette/deformer/t",
-      "overrides": {
-        "5.0.00..5.0.02": "com/live2d/cubism/view/palette/deformer/j",
-        "5.0.03..5.0.04": "com/live2d/cubism/view/palette/deformer/k",
-        "5.0.05..5.0.06": "com/live2d/cubism/view/palette/deformer/o",
-        "5.1.00..5.2.03": "com/live2d/cubism/view/palette/deformer/p",
-        "5.3.00..5.3.02": "com/live2d/cubism/view/palette/deformer/s"
-      }
+    "cubism.view.palette.deformer.j": {
+      "default": "com/live2d/cubism/view/palette/deformer/j"
+    },
+    "cubism.view.palette.deformer.k": {
+      "default": "com/live2d/cubism/view/palette/deformer/k"
+    },
+    "cubism.view.palette.deformer.o": {
+      "default": "com/live2d/cubism/view/palette/deformer/o"
+    },
+    "cubism.view.palette.deformer.p": {
+      "default": "com/live2d/cubism/view/palette/deformer/p"
+    },
+    "cubism.view.palette.deformer.s": {
+      "default": "com/live2d/cubism/view/palette/deformer/s"
+    },
+    "cubism.view.palette.deformer.t": {
+      "default": "com/live2d/cubism/view/palette/deformer/t"
     },
     "cubism.view.palette.inspector.d": {
       "default": "com/live2d/cubism/view/palette/inspector/d"
@@ -841,12 +865,21 @@
         "5.3.03..5.3.05": "com/live2d/cubism/view/palette/parameter/aM"
       }
     },
+    "cubism.view.palette.parameter.k": {
+      "default": "com/live2d/cubism/view/palette/parameter/k"
+    },
+    "cubism.view.palette.parameter.m": {
+      "default": "com/live2d/cubism/view/palette/parameter/m"
+    },
     "cubism.view.palette.parameter.rowRepaintOwner": {
       "default": "com/live2d/cubism/view/palette/parameter/m",
       "overrides": {
         "5.0.00..5.0.02": "com/live2d/cubism/view/palette/parameter/k",
         "5.2.00..5.3.05": "com/live2d/cubism/view/palette/parameter/s"
       }
+    },
+    "cubism.view.palette.parameter.s": {
+      "default": "com/live2d/cubism/view/palette/parameter/s"
     },
     "cubism.view.palette.parameter.ui.B": {
       "default": "com/live2d/cubism/view/palette/parameter/ui/B"
@@ -866,6 +899,9 @@
       "overrides": {
         "5.0.00..5.2.03": null
       }
+    },
+    "cubism.view.palette.parts.T": {
+      "default": "com/live2d/cubism/view/palette/parts/T"
     },
     "cubism.view.palette.parts.b": {
       "default": "com/live2d/cubism/view/palette/parts/b"
@@ -889,6 +925,12 @@
       "overrides": {
         "5.0.00..5.1.03": "com/live2d/cubism/view/palette/scene/parameterBookmark/adapters/k"
       }
+    },
+    "cubism.view.palette.timeline.Utils.s": {
+      "default": "com/live2d/cubism/view/palette/timeline/Utils/s"
+    },
+    "cubism.view.palette.timeline.Utils.v": {
+      "default": "com/live2d/cubism/view/palette/timeline/Utils/v"
     },
     "cubism.view.palette.timeline.insidePanel.attribute.a.b.a": {
       "default": "com/live2d/cubism/view/palette/timeline/insidePanel/attribute/a/b/a"
@@ -1090,11 +1132,20 @@
         "5.3.00..5.3.05": "com/live2d/graphics3d/rendering/b"
       }
     },
+    "graphics3d.rendering.d": {
+      "default": "com/live2d/graphics3d/rendering/d"
+    },
+    "graphics3d.rendering.e": {
+      "default": "com/live2d/graphics3d/rendering/e"
+    },
     "graphics3d.rendering.renderSystem": {
       "default": "com/live2d/graphics3d/rendering/d",
       "overrides": {
         "5.3.00..5.3.05": "com/live2d/graphics3d/rendering/e"
       }
+    },
+    "graphics3d.shader.A": {
+      "default": "com/live2d/graphics3d/shader/A"
     },
     "graphics3d.shader.a": {
       "default": "com/live2d/graphics3d/shader/a"
@@ -1105,6 +1156,12 @@
         "5.2.00..5.2.03": "com/live2d/graphics3d/shader/y",
         "5.3.00..5.3.05": "com/live2d/graphics3d/shader/A"
       }
+    },
+    "graphics3d.shader.w": {
+      "default": "com/live2d/graphics3d/shader/w"
+    },
+    "graphics3d.shader.y": {
+      "default": "com/live2d/graphics3d/shader/y"
     },
     "graphics3d.type.a": {
       "default": "com/live2d/graphics3d/type/a"
@@ -1317,6 +1374,18 @@
         "5.0.00..5.0.02": "com/live2d/ui/window/z"
       }
     },
+    "util.C": {
+      "default": "com/live2d/util/C"
+    },
+    "util.D": {
+      "default": "com/live2d/util/D"
+    },
+    "util.K": {
+      "default": "com/live2d/util/K"
+    },
+    "util.L": {
+      "default": "com/live2d/util/L"
+    },
     "util.a.a": {
       "default": "com/live2d/util/a/a"
     },
@@ -1324,12 +1393,6 @@
       "default": "com/live2d/util/aL",
       "overrides": {
         "5.0.00..5.2.03": null
-      }
-    },
-    "util.arrayCopyHelper": {
-      "default": "com/live2d/util/l",
-      "overrides": {
-        "5.0.00..5.1.03": "com/live2d/util/k"
       }
     },
     "util.c.b": {
@@ -1344,11 +1407,8 @@
         "5.0.03..5.3.05": null
       }
     },
-    "util.edgeCleanHelper": {
-      "default": "com/live2d/util/D",
-      "overrides": {
-        "5.0.00..5.1.03": "com/live2d/util/C"
-      }
+    "util.k": {
+      "default": "com/live2d/util/k"
     },
     "util.keyRegistry": {
       "default": "com/live2d/util/e/m",
@@ -1356,6 +1416,9 @@
         "5.0.00..5.0.02": "com/live2d/util/d/m",
         "5.3.00..5.3.05": "com/live2d/util/f/n"
       }
+    },
+    "util.l": {
+      "default": "com/live2d/util/l"
     },
     "util.log.a": {
       "default": "com/live2d/util/log/a"

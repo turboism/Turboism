@@ -2094,6 +2094,31 @@ final class HostTableJarVerifierTest {
             assertTrue(summary.contains("missing or empty sidecar catalog ClassIdentityContract"), summary);
             assertTrue(summary.contains("raw obfuscated class must reference a @catalog symbol"), summary);
         }
+
+        final Path nullOverrideSidecar = writeFile("host-table-member-bindings-null-override.json", """
+                {
+                  "format": "turboism.host-table-member-bindings/v1",
+                  "schemaVersion": 1,
+                  "catalog": {
+                    "cubism.missingContract": {
+                      "expectedSuperName": "java/lang/Object",
+                      "overrides": {
+                        "5.3.05": null
+                      }
+                    }
+                  },
+                  "tables": {
+                    "sample.json": {}
+                  }
+                }
+                """);
+        try (HostTableJarVerifier.JarInventory inv = HostTableJarVerifier.JarInventory.fromJar(jar5305)) {
+            final var result = HostTableJarVerifier.verifyInventories(
+                    Map.of("5.3.05", inv), catalog, null, List.of(table), nullOverrideSidecar);
+            assertFalse(result.isSuccess(), "Expected null-resolved catalog contract for 5.3.05 to fail closed");
+            final String summary = result.formatFailureSummary();
+            assertTrue(summary.contains("<semantic_contract: missing ClassIdentityContract>"), summary);
+        }
     }
 
     @Test

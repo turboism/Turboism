@@ -2,7 +2,11 @@
   "format": "turboism.host-table/v2",
   "schemaVersion": 2,
   "supportedSince": "5.0.00",
-  "default": [ "@cubism.doc.animation.movie.core.a", "@cubism.doc.animation.movie.track.context", "@cubism.doc.gameData.physics.CPhysicsController.a", "@cubism.doc.gameData.physics.angleInterpolation", "@cubism.doc.modeling.ui.viewer.c", "@cubism.view.palette.timeline.utils", "@cubism.view.palette.timeline.insidePanel.graphEditor.GraphEditor.e", "@cubism.view.palette.timeline.insidePanel.graphEditor.GraphEditor.m", "@ui.g", "@util.physicsHelper" ],
+  "default": [ "@cubism.doc.animation.movie.core.a", "@cubism.doc.animation.movie.track.E", "@cubism.doc.animation.movie.track.F", "@cubism.doc.gameData.physics.CPhysicsController.a", "@cubism.doc.gameData.physics.b", "@cubism.doc.gameData.physics.d", "@cubism.doc.modeling.ui.viewer.c", "@cubism.view.palette.timeline.Utils.s", "@cubism.view.palette.timeline.Utils.v", "@cubism.view.palette.timeline.insidePanel.graphEditor.GraphEditor.e", "@cubism.view.palette.timeline.insidePanel.graphEditor.GraphEditor.m", "@ui.g", "@util.K", "@util.L" ],
+  "overrides": {
+    "5.0.00..5.1.03": [ "@cubism.doc.animation.movie.core.a", "@cubism.doc.animation.movie.track.E", "@cubism.doc.gameData.physics.CPhysicsController.a", "@cubism.doc.gameData.physics.b", "@cubism.doc.gameData.physics.d", "@cubism.doc.modeling.ui.viewer.c", "@cubism.view.palette.timeline.Utils.s", "@cubism.view.palette.timeline.Utils.v", "@cubism.view.palette.timeline.insidePanel.graphEditor.GraphEditor.e", "@cubism.view.palette.timeline.insidePanel.graphEditor.GraphEditor.m", "@ui.g", "@util.K", "@util.L" ],
+    "5.2.03": [ "@cubism.doc.animation.movie.core.a", "@cubism.doc.animation.movie.track.E", "@cubism.doc.animation.movie.track.F", "@cubism.doc.animation.movie.track.H", "@cubism.doc.gameData.physics.CPhysicsController.a", "@cubism.doc.gameData.physics.b", "@cubism.doc.gameData.physics.d", "@cubism.doc.modeling.ui.viewer.c", "@cubism.view.palette.timeline.Utils.s", "@cubism.view.palette.timeline.Utils.v", "@cubism.view.palette.timeline.insidePanel.graphEditor.GraphEditor.e", "@cubism.view.palette.timeline.insidePanel.graphEditor.GraphEditor.m", "@ui.g", "@util.K", "@util.L" ]
+  },
   "values": {
     "default": {
       "frameTimeOwner": "com/live2d/cubism/doc/animation/movie/core/a",

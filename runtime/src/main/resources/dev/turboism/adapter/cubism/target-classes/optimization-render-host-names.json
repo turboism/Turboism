@@ -2,9 +2,9 @@
   "format": "turboism.host-table/v2",
   "schemaVersion": 2,
   "supportedSince": "5.0.00",
-  "default": [ "@cubism.doc.model.drawable.artMesh.e", "@graphics3d.component.a.b", "@graphics3d.rendering.clipMaskCache", "@graphics3d.rendering.b.a", "@graphics3d.rendering.renderSystem", "@graphics3d.shader.errorOwner", "@ui.tree.a" ],
+  "default": [ "@cubism.doc.model.drawable.artMesh.e", "@graphics3d.component.a.b", "@graphics3d.rendering.a", "@graphics3d.rendering.b", "@graphics3d.rendering.b.a", "@graphics3d.rendering.d", "@graphics3d.rendering.e", "@graphics3d.shader.A", "@graphics3d.shader.w", "@graphics3d.shader.y", "@ui.tree.a" ],
   "overrides": {
-    "5.0.00..5.2.03": [ "@cubism.doc.model.drawable.artMesh.e", "@graphics3d.component.a.b", "@graphics3d.rendering.clipMaskCache", "@graphics3d.rendering.renderSystem", "@graphics3d.shader.errorOwner", "@ui.tree.a" ]
+    "5.0.00..5.2.03": [ "@cubism.doc.model.drawable.artMesh.e", "@graphics3d.component.a.b", "@graphics3d.rendering.a", "@graphics3d.rendering.b", "@graphics3d.rendering.d", "@graphics3d.rendering.e", "@graphics3d.shader.A", "@graphics3d.shader.w", "@graphics3d.shader.y", "@ui.tree.a" ]
   },
   "values": {
     "default": {
