@@ -31,9 +31,21 @@ public final class ObjectHandleRegistry {
     private final AtomicLong nextId = new AtomicLong(1L);
     private final Map<Long, Entry> entries = new ConcurrentHashMap<>();
     private final Map<String, OwnerBucket> owners = new ConcurrentHashMap<>();
+    private final Runnable lookupObserver;
 
     /** Creates an empty handle registry. */
-    public ObjectHandleRegistry() {}
+    public ObjectHandleRegistry() {
+        this(null);
+    }
+
+    /**
+     * Creates an empty handle registry with an optional package-private lookup observer for tests.
+     *
+     * @param lookupObserver optional callback invoked once per owned-handle lookup
+     */
+    ObjectHandleRegistry(final Runnable lookupObserver) {
+        this.lookupObserver = lookupObserver;
+    }
 
     /**
      * Opens a handle bucket for {@code ownerId} and binds deterministic cleanup to {@code scope}.
@@ -158,12 +170,7 @@ public final class ObjectHandleRegistry {
      * @return bound Java SDK target object
      */
     public Object resolve(final String ownerId, final long handleId) {
-        Objects.requireNonNull(ownerId, "ownerId");
-        final Entry entry = entries.get(handleId);
-        if (entry == null || !entry.ownerId.equals(ownerId)) {
-            throw new IllegalArgumentException("Unknown or released SDK object handle: " + handleId);
-        }
-        return entry.target;
+        return lookupOwnedEntry(ownerId, handleId).target;
     }
 
     /**
@@ -175,12 +182,32 @@ public final class ObjectHandleRegistry {
      * @return propagated capability scope, or {@code null} when none was captured
      */
     HandleCapabilityScope capabilityScopeOf(final String ownerId, final long handleId) {
+        return lookupOwnedEntry(ownerId, handleId).capabilityScope;
+    }
+
+    /**
+     * Resolves both the bound Java SDK target object and its optional capability provenance scope
+     * in a single concurrent map lookup and owner check.
+     *
+     * @param ownerId caller owner identifier
+     * @param handleId remote handle ID
+     * @return resolved target object paired with its optional capability scope
+     */
+    ResolvedHandle resolveWithScope(final String ownerId, final long handleId) {
+        final Entry entry = lookupOwnedEntry(ownerId, handleId);
+        return new ResolvedHandle(entry.target, entry.capabilityScope);
+    }
+
+    private Entry lookupOwnedEntry(final String ownerId, final long handleId) {
         Objects.requireNonNull(ownerId, "ownerId");
+        if (lookupObserver != null) {
+            lookupObserver.run();
+        }
         final Entry entry = entries.get(handleId);
         if (entry == null || !entry.ownerId.equals(ownerId)) {
             throw new IllegalArgumentException("Unknown or released SDK object handle: " + handleId);
         }
-        return entry.capabilityScope;
+        return entry;
     }
 
     /**
@@ -310,6 +337,15 @@ public final class ObjectHandleRegistry {
     public int liveHandleCount() {
         return entries.size();
     }
+
+    /**
+     * Resolved target object and optional capability provenance scope returned by a single handle
+     * lookup.
+     *
+     * @param target bound Java SDK target object
+     * @param capabilityScope optional capability provenance scope, or {@code null}
+     */
+    record ResolvedHandle(Object target, HandleCapabilityScope capabilityScope) {}
 
     private record Entry(
             long id,

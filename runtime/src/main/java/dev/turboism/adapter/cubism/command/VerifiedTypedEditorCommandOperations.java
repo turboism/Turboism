@@ -668,6 +668,8 @@ final class VerifiedTypedEditorCommandOperations {
     private final dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringWriter authoringWriter;
     private final java.util.function.Consumer<File> templateApplier;
     private final java.util.function.Consumer<NativeModelTemplateBridge.ExportTarget> templateExporter;
+    private final Supplier<dev.turboism.adapter.cubism.editor.AnimationResourceLifecycleEvents>
+            animationResourceLifecycleEventsSupplier;
 
     VerifiedTypedEditorCommandOperations(final VerifiedMemberResolver resolver) {
         this(resolver, resolver);
@@ -853,11 +855,52 @@ final class VerifiedTypedEditorCommandOperations {
                             dev.turboism.sdk.cubism.model.AutoCreateDeformersResult>
                     autoDeformerCreator,
             final java.util.function.Consumer<dev.turboism.sdk.cubism.model.AutoYure.BindingSpec> autoYureApplier) {
+        this(
+                resolver,
+                editorModelResolver,
+                appInstanceAlias,
+                externalAppResolver,
+                modelingCommandResolver,
+                animationCommandResolver,
+                exportCommandResolver,
+                extendedCommandResolver,
+                authoringWriter,
+                templateApplier,
+                templateExporter,
+                activeModelSupplier,
+                headlessChecker,
+                autoDeformerCreator,
+                autoYureApplier,
+                null);
+    }
+
+    VerifiedTypedEditorCommandOperations(
+            final VerifiedMemberResolver resolver,
+            final VerifiedMemberResolver editorModelResolver,
+            final String appInstanceAlias,
+            final VerifiedMemberResolver externalAppResolver,
+            final VerifiedMemberResolver modelingCommandResolver,
+            final VerifiedMemberResolver animationCommandResolver,
+            final VerifiedMemberResolver exportCommandResolver,
+            final VerifiedMemberResolver extendedCommandResolver,
+            final dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringWriter authoringWriter,
+            final java.util.function.Consumer<File> templateApplier,
+            final java.util.function.Consumer<NativeModelTemplateBridge.ExportTarget> templateExporter,
+            final Supplier<CubismModel> activeModelSupplier,
+            final BooleanSupplier headlessChecker,
+            final java.util.function.Function<
+                            Map<dev.turboism.sdk.cubism.id.ArtMeshId, dev.turboism.sdk.cubism.model.AutoDeformerSlot>,
+                            dev.turboism.sdk.cubism.model.AutoCreateDeformersResult>
+                    autoDeformerCreator,
+            final java.util.function.Consumer<dev.turboism.sdk.cubism.model.AutoYure.BindingSpec> autoYureApplier,
+            final Supplier<dev.turboism.adapter.cubism.editor.AnimationResourceLifecycleEvents>
+                    animationResourceLifecycleEventsSupplier) {
         this.resolver = Objects.requireNonNull(resolver, "resolver");
         this.editorModelResolver = editorModelResolver;
         this.appInstanceAlias = Objects.requireNonNull(appInstanceAlias, "appInstanceAlias");
         this.support = new VerifiedCommandSupport(resolver, appInstanceAlias);
         this.authoringWriter = authoringWriter;
+        this.animationResourceLifecycleEventsSupplier = animationResourceLifecycleEventsSupplier;
         this.templateApplier = templateApplier == null
                 ? file -> {
                     throw new UnsupportedOperationException("Native Model Template service is unavailable");
@@ -938,7 +981,14 @@ final class VerifiedTypedEditorCommandOperations {
             return new EditorCommandResult(EditorCommandResult.Status.UNSUPPORTED_VERSION, command.commandId());
         }
         final VerifiedEditorFileCommandOperations fileOps = new VerifiedEditorFileCommandOperations(
-                resolver, editorModelResolver, appInstanceAlias, authoringWriter, templateApplier, templateExporter);
+                resolver,
+                editorModelResolver,
+                appInstanceAlias,
+                authoringWriter,
+                templateApplier,
+                templateExporter,
+                VerifiedEditorFileCommandOperations.MotionImportIo.FILE_SYSTEM,
+                animationResourceLifecycleEventsSupplier);
         return switch (command.command()) {
             case SAVE_AS -> saveAs(command);
             case OPEN -> openModel(command);

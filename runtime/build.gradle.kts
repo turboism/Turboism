@@ -300,7 +300,8 @@ sourceSets.named("main") {
 // Transitional doclint relaxation for :runtime while historical Javadoc depth backlogs
 // (constructors, members, tags) burn down per subdomain in scripts/test/check_code_quality.py.
 // Exit mechanism: once every JAVADOC_RUNTIME_*_BACKLOG_BY_SUBDOMAIN ceiling reaches 0,
-// delete this `turboismJavadoc` block so :runtime inherits `-Xdoclint:all -Xwerror`.
+// delete this `turboismJavadoc` block and the temporary `checkStrictSubdomainJavadoc` task
+// so :runtime inherits `-Xdoclint:all -Xwerror` across all hand-authored sources.
 turboismJavadoc {
     doclintGroups.set("syntax,reference,html")
     transitionalRelaxationReason.set(
@@ -314,6 +315,39 @@ tasks.named<Javadoc>("javadoc") {
     // manifests do not inject synthetic doclint noise.
     source = fileTree("src/main/java") { include("**/*.java") }
 }
+
+val runtimeJavadocSubdomainsFile = rootProject.file("scripts/test/check_code_quality.py")
+val runtimeJavadocSubdomains =
+    dev.turboism.gradle.internal.RuntimeJavadocSubdomains.load(
+        runtimeJavadocSubdomainsFile.toPath()
+    )
+
+val checkStrictSubdomainJavadoc by
+    tasks.registering(Javadoc::class) {
+        group = "verification"
+        description =
+            "Enforces -Xdoclint:all -Xwerror on every :runtime subdomain whose Javadoc depth " +
+                "ceilings in scripts/test/check_code_quality.py have reached 0."
+        inputs.file(runtimeJavadocSubdomainsFile)
+        classpath = sourceSets.main.get().compileClasspath + sourceSets.main.get().output
+        setDestinationDir(layout.buildDirectory.dir("docs/strict-subdomain-javadoc").get().asFile)
+        // Scan only hand-authored src/main/java files in zero-backlog subdomains so generated
+        // sources are never scanned and newly cleared subdomains automatically join this gate.
+        source =
+            fileTree("src/main/java") {
+                if (runtimeJavadocSubdomains.otherSubdomainZeroBacklog()) {
+                    include("**/*.java")
+                    for (nonZero in runtimeJavadocSubdomains.nonZeroNamedSubdomains()) {
+                        exclude("dev/turboism/$nonZero/**")
+                    }
+                } else {
+                    for (zeroNamed in runtimeJavadocSubdomains.zeroBacklogNamedSubdomains()) {
+                        include("dev/turboism/$zeroNamed/**/*.java")
+                    }
+                }
+            }
+        onlyIf { runtimeJavadocSubdomains.hasZeroBacklogSubdomains() }
+    }
 
 // Test fixtures are a second published-shape JAR, so it carries the same worktree classifier
 // as the main JAR: build output must stay attributable to one worktree
