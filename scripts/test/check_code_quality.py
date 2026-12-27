@@ -505,7 +505,7 @@ JAVADOC_RUNTIME_TAG_BACKLOG_BY_SUBDOMAIN: dict[str, int] = {
     "kernel": 87,
     "runtime": 0,
     "script": 0,
-    "other": 93,
+    "other": 89,
 }
 
 JAVADOC_PLUGIN_BACKLOG_PATH = Path(__file__).resolve().parent / "javadoc-plugin-backlog.json"
