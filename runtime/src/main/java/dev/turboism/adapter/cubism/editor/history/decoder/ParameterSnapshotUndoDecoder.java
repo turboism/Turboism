@@ -272,18 +272,19 @@ final class ParameterSnapshotUndoDecoder {
             final String property,
             final String alias,
             final List<HistoryChange> changes) {
-        final Object rawBefore = resolver.invoke(alias, before);
-        final Object rawAfter = resolver.invoke(alias, after);
-        final String left = rawBefore == null ? "" : semanticString(rawBefore);
-        final String right = rawAfter == null ? "" : semanticString(rawAfter);
-        if (left.equals(right)) {
-            return "";
+        final BoundedString left = boundedString(resolver.invoke(alias, before));
+        final BoundedString right = boundedString(resolver.invoke(alias, after));
+        if (left.invalid() || right.invalid()) {
+            return "history.value-codec-unavailable";
         }
-        if (changes.size() >= NativeHistoryDecodeContext.MAX_NODES) {
-            return "history.detail.node-or-depth-limit";
+        final boolean truncated = left.truncated() || right.truncated();
+        if (!left.value().equals(right.value())) {
+            if (changes.size() >= NativeHistoryDecodeContext.MAX_NODES) {
+                return "history.detail.node-or-depth-limit";
+            }
+            changes.add(setChange(property, left.value(), right.value()));
         }
-        changes.add(setChange(property, left, right));
-        return "";
+        return truncated ? "history.detail.node-or-depth-limit" : "";
     }
 
     private static String compareFloat(
@@ -340,9 +341,9 @@ final class ParameterSnapshotUndoDecoder {
             final String property,
             final String alias,
             final List<HistoryChange> changes) {
-        final Object rawBefore = resolver.invoke(alias, before);
-        final Object rawAfter = resolver.invoke(alias, after);
-        if (!(rawBefore instanceof Number left) || !(rawAfter instanceof Number right)) {
+        final Integer left = exactInt(resolver.invoke(alias, before));
+        final Integer right = exactInt(resolver.invoke(alias, after));
+        if (left == null || right == null) {
             return "history.value-codec-unavailable";
         }
         if (left.intValue() == right.intValue()) {
@@ -351,8 +352,26 @@ final class ParameterSnapshotUndoDecoder {
         if (changes.size() >= NativeHistoryDecodeContext.MAX_NODES) {
             return "history.detail.node-or-depth-limit";
         }
-        changes.add(setChange(property, Integer.toString(left.intValue()), Integer.toString(right.intValue())));
+        changes.add(setChange(property, Integer.toString(left), Integer.toString(right)));
         return "";
+    }
+
+    private static Integer exactInt(final Object value) {
+        if (value instanceof Integer || value instanceof Short || value instanceof Byte) {
+            return ((Number) value).intValue();
+        }
+        if (value instanceof Long l) {
+            final long v = l.longValue();
+            return (v >= Integer.MIN_VALUE && v <= Integer.MAX_VALUE) ? (int) v : null;
+        }
+        if (value instanceof Float || value instanceof Double) {
+            final double d = ((Number) value).doubleValue();
+            if (!Double.isFinite(d) || Math.rint(d) != d || d < Integer.MIN_VALUE || d > Integer.MAX_VALUE) {
+                return null;
+            }
+            return (int) d;
+        }
+        return null;
     }
 
     private static String compareId(
@@ -361,20 +380,19 @@ final class ParameterSnapshotUndoDecoder {
             final Object after,
             final String alias,
             final List<HistoryChange> changes) {
-        final Object rawBefore = resolver.invoke(alias, before);
-        final Object rawAfter = resolver.invoke(alias, after);
-        final String left =
-                rawBefore == null ? "" : semanticString(resolver.invoke("cubism.editor-model.id.value", rawBefore));
-        final String right =
-                rawAfter == null ? "" : semanticString(resolver.invoke("cubism.editor-model.id.value", rawAfter));
-        if (left.equals(right)) {
-            return "";
+        final BoundedString left = idValue(resolver, resolver.invoke(alias, before));
+        final BoundedString right = idValue(resolver, resolver.invoke(alias, after));
+        if (left.invalid() || right.invalid()) {
+            return "history.value-codec-unavailable";
         }
-        if (changes.size() >= NativeHistoryDecodeContext.MAX_NODES) {
-            return "history.detail.node-or-depth-limit";
+        final boolean truncated = left.truncated() || right.truncated();
+        if (!left.value().equals(right.value())) {
+            if (changes.size() >= NativeHistoryDecodeContext.MAX_NODES) {
+                return "history.detail.node-or-depth-limit";
+            }
+            changes.add(setChange("id", left.value(), right.value()));
         }
-        changes.add(setChange("id", left, right));
-        return "";
+        return truncated ? "history.detail.node-or-depth-limit" : "";
     }
 
     private static String compareNullableGuid(
@@ -384,18 +402,19 @@ final class ParameterSnapshotUndoDecoder {
             final String property,
             final String alias,
             final List<HistoryChange> changes) {
-        final Object rawBefore = resolver.invoke(alias, before);
-        final Object rawAfter = resolver.invoke(alias, after);
-        final String left = guidValue(resolver, rawBefore);
-        final String right = guidValue(resolver, rawAfter);
-        if (left.equals(right)) {
-            return "";
+        final BoundedString left = guidValue(resolver, resolver.invoke(alias, before));
+        final BoundedString right = guidValue(resolver, resolver.invoke(alias, after));
+        if (left.invalid() || right.invalid()) {
+            return "history.value-codec-unavailable";
         }
-        if (changes.size() >= NativeHistoryDecodeContext.MAX_NODES) {
-            return "history.detail.node-or-depth-limit";
+        final boolean truncated = left.truncated() || right.truncated();
+        if (!left.value().equals(right.value())) {
+            if (changes.size() >= NativeHistoryDecodeContext.MAX_NODES) {
+                return "history.detail.node-or-depth-limit";
+            }
+            changes.add(setChange(property, left.value(), right.value()));
         }
-        changes.add(setChange(property, left, right));
-        return "";
+        return truncated ? "history.detail.node-or-depth-limit" : "";
     }
 
     private static String compareGuidList(
@@ -413,6 +432,9 @@ final class ParameterSnapshotUndoDecoder {
         }
         final FormattedGuidList left = formatGuidList(resolver, (Collection<?>) rawBefore);
         final FormattedGuidList right = formatGuidList(resolver, (Collection<?>) rawAfter);
+        if (left.invalid() || right.invalid()) {
+            return "history.value-codec-unavailable";
+        }
         final boolean truncated = left.truncated() || right.truncated();
         if (!left.value().equals(right.value())) {
             if (changes.size() >= NativeHistoryDecodeContext.MAX_NODES) {
@@ -423,47 +445,96 @@ final class ParameterSnapshotUndoDecoder {
         return truncated ? "history.detail.node-or-depth-limit" : "";
     }
 
-    private static String guidValue(final VerifiedMemberResolver resolver, final Object guid) {
-        if (guid == null) {
-            return "";
+    private static BoundedString idValue(final VerifiedMemberResolver resolver, final Object id) {
+        if (id == null) {
+            return BoundedString.EMPTY;
         }
-        return semanticString(resolver.invoke("cubism.editor-model.guid.value", guid));
+        final Object raw = resolver.invoke("cubism.editor-model.id.value", id);
+        if (!(raw instanceof String text)) {
+            return BoundedString.INVALID;
+        }
+        return boundText(text);
+    }
+
+    private static BoundedString guidValue(final VerifiedMemberResolver resolver, final Object guid) {
+        if (guid == null) {
+            return BoundedString.EMPTY;
+        }
+        final Object raw = resolver.invoke("cubism.editor-model.guid.value", guid);
+        if (!(raw instanceof String text)) {
+            return BoundedString.INVALID;
+        }
+        return boundText(text);
     }
 
     private static FormattedGuidList formatGuidList(final VerifiedMemberResolver resolver, final Collection<?> list) {
         if (list == null || list.isEmpty()) {
-            return new FormattedGuidList("", false);
+            return new FormattedGuidList("", false, false);
         }
         final StringBuilder sb = new StringBuilder();
-        int included = 0;
+        int visited = 0;
+        boolean visitCapExceeded = false;
         for (final Object item : list) {
-            if (included >= NativeHistoryDecodeContext.MAX_NODES) {
+            if (visited >= NativeHistoryDecodeContext.MAX_NODES) {
+                visitCapExceeded = true;
                 break;
             }
-            final String guid = guidValue(resolver, item);
+            visited++;
+            if (item == null) {
+                continue;
+            }
+            final Object raw = resolver.invoke("cubism.editor-model.guid.value", item);
+            if (!(raw instanceof String text)) {
+                return FormattedGuidList.INVALID;
+            }
+            final String guid = text.trim();
             if (!guid.isEmpty()) {
                 if (sb.length() > 0) {
                     sb.append(',');
                 }
                 sb.append(guid);
-                included++;
             }
         }
-        final boolean truncated = list.size() > NativeHistoryDecodeContext.MAX_NODES;
-        if (truncated) {
+        if (visitCapExceeded) {
+            final int omitted = list.size() - visited;
             if (sb.length() > 0) {
                 sb.append(',');
             }
-            sb.append('+').append(list.size() - NativeHistoryDecodeContext.MAX_NODES);
+            sb.append('+').append(omitted);
         }
         final String formatted = sb.toString();
-        final String bounded = formatted.length() <= NativeHistoryDecodeContext.MAX_STRING_LENGTH
-                ? formatted
-                : formatted.substring(0, NativeHistoryDecodeContext.MAX_STRING_LENGTH);
-        return new FormattedGuidList(bounded, truncated);
+        final boolean lengthTruncated = formatted.length() > NativeHistoryDecodeContext.MAX_STRING_LENGTH;
+        final String bounded =
+                lengthTruncated ? formatted.substring(0, NativeHistoryDecodeContext.MAX_STRING_LENGTH) : formatted;
+        return new FormattedGuidList(bounded, visitCapExceeded || lengthTruncated, false);
     }
 
-    private record FormattedGuidList(String value, boolean truncated) {}
+    private record FormattedGuidList(String value, boolean truncated, boolean invalid) {
+        private static final FormattedGuidList INVALID = new FormattedGuidList("", false, true);
+    }
+
+    private record BoundedString(String value, boolean truncated, boolean invalid) {
+        private static final BoundedString EMPTY = new BoundedString("", false, false);
+        private static final BoundedString INVALID = new BoundedString("", false, true);
+    }
+
+    private static BoundedString boundedString(final Object value) {
+        if (value == null) {
+            return BoundedString.EMPTY;
+        }
+        if (!(value instanceof String text)) {
+            return BoundedString.INVALID;
+        }
+        return boundText(text);
+    }
+
+    private static BoundedString boundText(final String text) {
+        final String trimmed = text.trim();
+        if (trimmed.length() <= NativeHistoryDecodeContext.MAX_STRING_LENGTH) {
+            return new BoundedString(trimmed, false, false);
+        }
+        return new BoundedString(trimmed.substring(0, NativeHistoryDecodeContext.MAX_STRING_LENGTH), true, false);
+    }
 
     private static String compareLabelColor(
             final VerifiedMemberResolver resolver,
