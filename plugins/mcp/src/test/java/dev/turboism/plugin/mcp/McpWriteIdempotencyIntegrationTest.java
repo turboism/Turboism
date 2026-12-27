@@ -44,6 +44,9 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -143,6 +146,93 @@ final class McpWriteIdempotencyIntegrationTest {
             final HttpResponse<byte[]> deleted = delete(server.endpoint(), token, sessionId);
             assertEquals(200, deleted.statusCode());
             assertEquals(0, server.requestRegistry().completedCount(sessionId));
+        }
+    }
+
+    @Test
+    void offloadsDuplicateInFlightHttpRetriesWithoutPinningHostWorkLane() throws Exception {
+        final AtomicInteger renameCount = new AtomicInteger();
+        final CountDownLatch writeEntered = new CountDownLatch(1);
+        final CountDownLatch releaseWrite = new CountDownLatch(1);
+        final MutableObjects objects = new MutableObjects() {
+            @Override
+            public ModelObjectDescriptor rename(final ModelObjectReference target, final String name) {
+                renameCount.incrementAndGet();
+                writeEntered.countDown();
+                try {
+                    assertTrue(releaseWrite.await(5, TimeUnit.SECONDS));
+                } catch (InterruptedException interrupted) {
+                    Thread.currentThread().interrupt();
+                    throw new AssertionError(interrupted);
+                }
+                return super.rename(target, name);
+            }
+        };
+        objects.put(new ModelObjectDescriptor(
+                new ModelObjectReference(ModelObjectKind.PART, "PartHead"), "Head", Optional.empty()));
+        final FakeReadServices read = readsWithActiveModel();
+        final ExecutorService pool = Executors.newFixedThreadPool(4);
+        try (McpHttpServer server = McpHttpServer.start(dependencies(objects, read))) {
+            final String token = bearer();
+            final String sessionId = initializeSession(server.endpoint(), token);
+
+            final String writeBody = Json.stringify(Map.of(
+                    "jsonrpc",
+                    "2.0",
+                    "id",
+                    88,
+                    "method",
+                    "tools/call",
+                    "params",
+                    Map.of(
+                            "name",
+                            McpProductionDomainCatalog.WRITE,
+                            "arguments",
+                            Map.of(
+                                    "operation", "rename",
+                                    "expectedState", expectedState(),
+                                    "kind", "part",
+                                    "id", "PartHead",
+                                    "name", "OffloadedHead"))));
+
+            final Future<HttpResponse<byte[]>> primary =
+                    pool.submit(() -> post(server.endpoint(), token, sessionId, writeBody));
+            assertTrue(writeEntered.await(5, TimeUnit.SECONDS));
+
+            // Launch 3 duplicate retries concurrently; if they consumed HOST_WORK_SLOTS (bound=3),
+            // they would saturate the host-work lane and block further requests.
+            final Future<HttpResponse<byte[]>> dup1 =
+                    pool.submit(() -> post(server.endpoint(), token, sessionId, writeBody));
+            final Future<HttpResponse<byte[]>> dup2 =
+                    pool.submit(() -> post(server.endpoint(), token, sessionId, writeBody));
+            final Future<HttpResponse<byte[]>> dup3 =
+                    pool.submit(() -> post(server.endpoint(), token, sessionId, writeBody));
+
+            // Wait briefly for duplicates to enter the offloaded await lane, then verify ping still succeeds
+            // and hostWorkInFlight stays at 1 (only the primary write).
+            final long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(2);
+            while (server.awaitRequestsInFlight() < 3 && System.nanoTime() < deadline) {
+                Thread.sleep(20L);
+            }
+            assertEquals(1, server.hostWorkInFlight(), "Duplicate retries must not consume HOST_WORK_SLOTS");
+            final HttpResponse<byte[]> ping = post(
+                    server.endpoint(),
+                    token,
+                    sessionId,
+                    Json.stringify(Map.of("jsonrpc", "2.0", "id", "ping-live", "method", "ping")));
+            assertEquals(200, ping.statusCode());
+
+            releaseWrite.countDown();
+            final Map<?, ?> primaryBody =
+                    Json.parseObject(primary.get(5, TimeUnit.SECONDS).body());
+            for (Future<HttpResponse<byte[]>> dup : List.of(dup1, dup2, dup3)) {
+                final HttpResponse<byte[]> response = dup.get(5, TimeUnit.SECONDS);
+                assertEquals(200, response.statusCode());
+                assertEquals(primaryBody, Json.parseObject(response.body()));
+            }
+            assertEquals(1, renameCount.get());
+        } finally {
+            pool.shutdownNow();
         }
     }
 

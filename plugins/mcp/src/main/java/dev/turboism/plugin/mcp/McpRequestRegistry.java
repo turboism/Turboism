@@ -9,6 +9,7 @@ import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.Iterator;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -31,6 +32,7 @@ final class McpRequestRegistry {
     static final int DEFAULT_MAX_RESPONSE_BYTES = 256 * 1024;
     static final int DEFAULT_MAX_SESSION_BYTES = 2 * 1024 * 1024;
     static final Duration DEFAULT_TTL = Duration.ofMinutes(30);
+    static final Duration DEFAULT_IN_FLIGHT_WAIT_TIMEOUT = Duration.ofSeconds(5);
 
     private static final ThreadLocal<Token> CURRENT = new ThreadLocal<>();
     private static final ThreadLocal<String> FORWARDED_SESSION = new ThreadLocal<>();
@@ -40,6 +42,7 @@ final class McpRequestRegistry {
     private final int maxResponseBytes;
     private final int maxSessionBytes;
     private final Duration ttl;
+    private final Duration inFlightWaitTimeout;
 
     private final Map<Key, Token> active = new LinkedHashMap<>();
     private final Map<Key, InFlightEntry> inFlight = new LinkedHashMap<>();
@@ -69,6 +72,16 @@ final class McpRequestRegistry {
             final int maxResponseBytes,
             final int maxSessionBytes,
             final Duration ttl) {
+        this(clock, maxEntriesPerSession, maxResponseBytes, maxSessionBytes, ttl, DEFAULT_IN_FLIGHT_WAIT_TIMEOUT);
+    }
+
+    McpRequestRegistry(
+            final Clock clock,
+            final int maxEntriesPerSession,
+            final int maxResponseBytes,
+            final int maxSessionBytes,
+            final Duration ttl,
+            final Duration inFlightWaitTimeout) {
         this.clock = Objects.requireNonNull(clock, "clock");
         if (maxEntriesPerSession <= 0) {
             throw new IllegalArgumentException("maxEntriesPerSession must be positive");
@@ -83,9 +96,22 @@ final class McpRequestRegistry {
         if (ttl.isNegative() || ttl.isZero()) {
             throw new IllegalArgumentException("ttl must be positive");
         }
+        this.inFlightWaitTimeout = Objects.requireNonNull(inFlightWaitTimeout, "inFlightWaitTimeout");
+        if (inFlightWaitTimeout.isNegative() || inFlightWaitTimeout.isZero()) {
+            throw new IllegalArgumentException("inFlightWaitTimeout must be positive");
+        }
         this.maxEntriesPerSession = maxEntriesPerSession;
         this.maxResponseBytes = maxResponseBytes;
         this.maxSessionBytes = maxSessionBytes;
+    }
+
+    Duration inFlightWaitTimeout() {
+        return inFlightWaitTimeout;
+    }
+
+    synchronized boolean isInFlight(final String sessionId, final Object requestId) {
+        if (sessionId == null || requestId == null) return false;
+        return inFlight.containsKey(new Key(sessionId, requestId));
     }
 
     synchronized Scope enter(final String sessionId, final Object requestId) {
@@ -163,11 +189,58 @@ final class McpRequestRegistry {
         return token != null && token.cancel();
     }
 
-    /** Immediately clears all cached idempotency state for a closed or expired session. */
-    synchronized void dropSession(final String sessionId) {
+    /** Immediately clears all cached idempotency state, active tokens, and pending waiters for a closed or expired session. */
+    void dropSession(final String sessionId) {
         if (sessionId == null) return;
-        completed.remove(sessionId);
-        inFlight.entrySet().removeIf(entry -> sessionId.equals(entry.getKey().sessionId()));
+        final List<Token> tokensToCancel = new ArrayList<>();
+        final List<CompletableFuture<McpProtocol.Outcome>> futuresToFail = new ArrayList<>();
+        synchronized (this) {
+            completed.remove(sessionId);
+            final Iterator<Map.Entry<Key, Token>> activeIt = active.entrySet().iterator();
+            while (activeIt.hasNext()) {
+                final Map.Entry<Key, Token> item = activeIt.next();
+                if (sessionId.equals(item.getKey().sessionId())) {
+                    tokensToCancel.add(item.getValue());
+                    activeIt.remove();
+                }
+            }
+            final Iterator<Map.Entry<Key, InFlightEntry>> inFlightIt =
+                    inFlight.entrySet().iterator();
+            while (inFlightIt.hasNext()) {
+                final Map.Entry<Key, InFlightEntry> item = inFlightIt.next();
+                if (sessionId.equals(item.getKey().sessionId())) {
+                    futuresToFail.add(item.getValue().future);
+                    inFlightIt.remove();
+                }
+            }
+        }
+        for (Token token : tokensToCancel) {
+            token.cancel();
+        }
+        final SessionDroppedException dropped = new SessionDroppedException(sessionId);
+        for (CompletableFuture<McpProtocol.Outcome> future : futuresToFail) {
+            future.completeExceptionally(dropped);
+        }
+    }
+
+    /** @return number of active request tokens for {@code sessionId}; test support only */
+    synchronized int activeCount(final String sessionId) {
+        Objects.requireNonNull(sessionId, "sessionId");
+        int count = 0;
+        for (Key key : active.keySet()) {
+            if (sessionId.equals(key.sessionId())) count++;
+        }
+        return count;
+    }
+
+    /** @return number of in-flight idempotent writes for {@code sessionId}; test support only */
+    synchronized int inFlightCount(final String sessionId) {
+        Objects.requireNonNull(sessionId, "sessionId");
+        int count = 0;
+        for (Key key : inFlight.keySet()) {
+            if (sessionId.equals(key.sessionId())) count++;
+        }
+        return count;
     }
 
     /** @return number of non-expired completed write outcomes cached for {@code sessionId}; test support only */
@@ -276,7 +349,11 @@ final class McpRequestRegistry {
                 entry("structuredContent", output),
                 entry("isError", true));
         return McpProtocol.Outcome.response(
-                200, linked(entry("jsonrpc", "2.0"), entry("id", requestId), entry("result", toolEnvelope)));
+                200,
+                linked(
+                        entry("jsonrpc", "2.0"),
+                        entry("id", normalizeResponseId(requestId)),
+                        entry("result", toolEnvelope)));
     }
 
     private static Boolean extractStructuredOk(final McpProtocol.Outcome outcome) {
@@ -289,6 +366,12 @@ final class McpRequestRegistry {
     static Cancellation currentCancellation() {
         final Token token = CURRENT.get();
         return token == null ? () -> false : token::cancelled;
+    }
+
+    /** Returns a callback that marks the current request as submitted to the host UI boundary. */
+    static Runnable currentHostSubmissionMarker() {
+        final Token token = CURRENT.get();
+        return token == null ? () -> {} : token::markHostSubmitted;
     }
 
     /** Preserve session ownership across the UI queue without forwarding mid-write cancellation. */
@@ -338,8 +421,20 @@ final class McpRequestRegistry {
         /** Marks the write as completed, caches its outcome (bounded), and notifies waiters. */
         void complete(McpProtocol.Outcome outcome);
 
-        /** Marks the attempt as non-cacheable (e.g. validation error or cancellation) and notifies waiters. */
+        /** Marks the attempt as non-cacheable (e.g. validation error or pre-commit cancellation) and notifies waiters. */
         void fail(McpProtocol.Outcome outcome);
+
+        /** Reports whether this request has already crossed the host UI submission boundary. */
+        boolean isHostSubmitted();
+
+        /** Reports whether cancellation was signaled on this request's active token. */
+        boolean isCancelled();
+    }
+
+    static final class SessionDroppedException extends RuntimeException {
+        SessionDroppedException(final String sessionId) {
+            super("MCP session was closed while request was in flight: " + sessionId);
+        }
     }
 
     /** Result of entering the idempotency gate for a non-read {@code tools/call} request. */
@@ -396,6 +491,16 @@ final class McpRequestRegistry {
         }
 
         @Override
+        public boolean isHostSubmitted() {
+            return token.hostSubmitted();
+        }
+
+        @Override
+        public boolean isCancelled() {
+            return token.cancelled();
+        }
+
+        @Override
         public void close() {
             if (!closed.compareAndSet(false, true)) return;
             CURRENT.remove();
@@ -405,6 +510,32 @@ final class McpRequestRegistry {
             }
             entry.future.completeExceptionally(new IllegalStateException("MCP request exited without outcome"));
         }
+    }
+
+    /**
+     * Normalizes integral JSON-RPC numeric request IDs for JSON wire responses so equivalent
+     * representations ({@code 42}, {@code 42L}, {@code 42.0}) emit a canonical integer value
+     * accepted by {@link Json#stringify}.
+     */
+    static Object normalizeResponseId(final Object requestId) {
+        if (requestId instanceof Number number) {
+            try {
+                final BigDecimal decimal = new BigDecimal(number.toString()).stripTrailingZeros();
+                if (decimal.compareTo(BigDecimal.ZERO) == 0) {
+                    return 0L;
+                }
+                if (decimal.scale() <= 0) {
+                    try {
+                        return decimal.longValueExact();
+                    } catch (ArithmeticException ignored) {
+                        return decimal.setScale(0);
+                    }
+                }
+            } catch (NumberFormatException ignored) {
+                // Fall through to raw value.
+            }
+        }
+        return requestId;
     }
 
     private static Object normalizeRequestId(final Object requestId) {
@@ -465,10 +596,19 @@ final class McpRequestRegistry {
     private static final class Token {
         private final String sessionId;
         private final AtomicBoolean cancelled = new AtomicBoolean();
+        private final AtomicBoolean hostSubmitted = new AtomicBoolean();
         private final CopyOnWriteArrayList<Runnable> listeners = new CopyOnWriteArrayList<>();
 
         private Token(final String sessionId) {
             this.sessionId = sessionId;
+        }
+
+        private void markHostSubmitted() {
+            hostSubmitted.set(true);
+        }
+
+        private boolean hostSubmitted() {
+            return hostSubmitted.get();
         }
 
         private boolean cancel() {

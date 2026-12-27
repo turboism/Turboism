@@ -1130,7 +1130,7 @@ final class McpHttpServer implements AutoCloseable {
                 return;
             }
             history.record(McpConnectionHistory.Event.REQUEST, "", requestMethod(request));
-            if (awaitsJob(request)) {
+            if (awaitsJob(request) || awaitsInFlightIdempotent(request, session.id())) {
                 handedOff = handOffJobAwait(exchange, request, session.id(), portable);
                 return;
             }
@@ -1365,6 +1365,21 @@ final class McpHttpServer implements AutoCloseable {
         } finally {
             awaitLane.exit();
         }
+    }
+
+    /**
+     * Reports whether this request is a duplicate {@code tools/call} whose {@code (sessionId, id)}
+     * already has an idempotent write in flight, so waiting on the shared future can be offloaded
+     * to {@link #awaitExecutor} without consuming {@link #HOST_WORK_SLOTS} or {@link #HTTP_THREADS}.
+     */
+    private boolean awaitsInFlightIdempotent(final Object request, final String sessionId) {
+        if (!(request instanceof Map<?, ?> values)) return false;
+        if (!values.containsKey("id")) return false;
+        if (!METHOD_TOOLS_CALL.equals(values.get("method"))) return false;
+        final Object id = values.get("id");
+        if (!(id instanceof String || id instanceof Number)) return false;
+        final McpProtocol current = protocol;
+        return current != null && current.requests().isInFlight(sessionId, id);
     }
 
     /**

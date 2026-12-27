@@ -268,17 +268,18 @@ final class McpProtocol {
             }
         }
 
+        final Object responseId = McpRequestRegistry.normalizeResponseId(id);
         final String requestDigest = McpDigests.canonicalJsonSha256Hex(
                 linked(entry("name", registration.name()), entry("arguments", arguments)));
         final McpRequestRegistry.IdempotentEntry gate = requests.enterIdempotent(sessionId, id, requestDigest);
         if (gate instanceof McpRequestRegistry.IdempotentEntry.Conflict conflict) {
-            return Outcome.response(200, idempotencyConflict(id, conflict.message()));
+            return Outcome.response(200, idempotencyConflict(responseId, conflict.message()));
         }
         if (gate instanceof McpRequestRegistry.IdempotentEntry.Replay replay) {
-            return replay.outcome();
+            return withResponseId(replay.outcome(), responseId);
         }
         if (gate instanceof McpRequestRegistry.IdempotentEntry.InFlight inFlight) {
-            return awaitInFlight(id, inFlight.future());
+            return awaitInFlight(responseId, inFlight.future());
         }
 
         final McpRequestRegistry.IdempotentScope scope = ((McpRequestRegistry.IdempotentEntry.Execute) gate).scope();
@@ -286,20 +287,30 @@ final class McpProtocol {
         boolean cacheable = false;
         try {
             final Map<String, Object> result = tools.call(registration.name(), arguments);
-            outcome = Outcome.response(200, success(id, result));
+            outcome = Outcome.response(200, success(responseId, result));
             cacheable = !isPreExecutionRejection(result);
             return outcome;
         } catch (McpToolCatalog.SchemaMismatch failure) {
-            outcome = Outcome.response(200, error(id, -32602, failure.getMessage(), null));
+            outcome = Outcome.response(200, error(responseId, -32602, failure.getMessage(), null));
             return outcome;
         } catch (IllegalArgumentException failure) {
-            outcome = Outcome.response(200, error(id, -32602, "Invalid params", failure.getMessage()));
+            outcome = Outcome.response(200, error(responseId, -32602, "Invalid params", failure.getMessage()));
             return outcome;
         } catch (java.util.concurrent.CancellationException failure) {
-            outcome = Outcome.response(200, success(id, cancelledToolResult()));
+            if (scope.isHostSubmitted()) {
+                outcome = Outcome.response(200, success(responseId, unknownOutcomeAfterCancellationToolResult()));
+                cacheable = true;
+            } else if (scope.isCancelled()) {
+                outcome = Outcome.response(200, success(responseId, cancelledToolResult()));
+            } else {
+                // Unsolicited CancellationException without a pre-commit cancellation signal:
+                // cache a non-retryable receipt so a same-id retry cannot re-execute an ambiguous write.
+                outcome = Outcome.response(200, success(responseId, nonRetryableCancelledToolResult()));
+                cacheable = true;
+            }
             return outcome;
         } catch (RuntimeException failure) {
-            outcome = Outcome.response(200, error(id, -32603, "Internal error", "request failed"));
+            outcome = Outcome.response(200, error(responseId, -32603, "Internal error", "request failed"));
             return outcome;
         } finally {
             if (cacheable && outcome != null) {
@@ -317,21 +328,107 @@ final class McpProtocol {
         return "REJECTED_REQUEST".equals(structured.get("outcome"));
     }
 
-    private static Outcome awaitInFlight(
-            final Object id, final java.util.concurrent.CompletableFuture<Outcome> future) {
+    private Outcome awaitInFlight(
+            final Object responseId, final java.util.concurrent.CompletableFuture<Outcome> future) {
+        final long timeoutMs = requests.inFlightWaitTimeout().toMillis();
         try {
-            return future.get();
+            return withResponseId(future.get(timeoutMs, java.util.concurrent.TimeUnit.MILLISECONDS), responseId);
+        } catch (java.util.concurrent.TimeoutException timedOut) {
+            return Outcome.response(200, requestInFlightError(responseId, timeoutMs));
         } catch (InterruptedException interrupted) {
             Thread.currentThread().interrupt();
-            return Outcome.response(200, success(id, cancelledToolResult()));
+            // Do not cancel the shared future; the underlying write continues to completion.
+            return Outcome.response(200, requestInFlightError(responseId, timeoutMs));
         } catch (java.util.concurrent.CancellationException cancelled) {
-            return Outcome.response(200, success(id, cancelledToolResult()));
+            return Outcome.response(200, success(responseId, cancelledToolResult()));
         } catch (java.util.concurrent.ExecutionException failed) {
-            if (failed.getCause() instanceof java.util.concurrent.CancellationException) {
-                return Outcome.response(200, success(id, cancelledToolResult()));
+            if (failed.getCause() instanceof McpRequestRegistry.SessionDroppedException) {
+                return Outcome.response(
+                        200,
+                        error(
+                                responseId,
+                                -32000,
+                                "Session closed",
+                                linked(
+                                        entry("code", "SESSION_CLOSED"),
+                                        entry(
+                                                "message",
+                                                "The MCP session was closed while the write request was in flight."))));
             }
-            return Outcome.response(200, error(id, -32603, "Internal error", "request failed"));
+            if (failed.getCause() instanceof java.util.concurrent.CancellationException) {
+                return Outcome.response(200, success(responseId, cancelledToolResult()));
+            }
+            return Outcome.response(200, error(responseId, -32603, "Internal error", "request failed"));
         }
+    }
+
+    private static Outcome withResponseId(final Outcome outcome, final Object responseId) {
+        if (outcome == null || outcome.body() == null) return outcome;
+        if (Objects.equals(outcome.body().get("id"), responseId)) {
+            return outcome;
+        }
+        final LinkedHashMap<String, Object> rewritten = new LinkedHashMap<>(outcome.body());
+        rewritten.put("id", responseId);
+        return Outcome.response(outcome.status(), rewritten);
+    }
+
+    private static Map<String, Object> requestInFlightError(final Object id, final long timeoutMs) {
+        final long retryAfterMs = Math.max(100L, Math.min(1000L, timeoutMs));
+        return error(
+                id,
+                -32000,
+                "Request still in flight",
+                linked(
+                        entry("code", "REQUEST_IN_FLIGHT"),
+                        entry("retryWithSameId", true),
+                        entry("retryAfterMs", retryAfterMs),
+                        entry(
+                                "recovery",
+                                "The original write request is still executing. Resend the exact original request "
+                                        + "envelope with the same id to recover its outcome.")));
+    }
+
+    private static Map<String, Object> unknownOutcomeAfterCancellationToolResult() {
+        final Map<String, Object> output = linked(
+                entry("ok", false),
+                entry("outcome", "OUTCOME_UNKNOWN"),
+                entry("retryable", false),
+                entry(
+                        "error",
+                        linked(
+                                entry("code", "OUTCOME_UNKNOWN"),
+                                entry(
+                                        "message",
+                                        "MCP request was cancelled after host submission; write outcome is unknown. "
+                                                + "Do not retry with a new id; inspect current document state instead."))));
+        return linked(
+                entry(
+                        "content",
+                        java.util.List.of(linked(entry("type", "text"), entry("text", Json.stringify(output))))),
+                entry("structuredContent", output),
+                entry("isError", true));
+    }
+
+    private static Map<String, Object> nonRetryableCancelledToolResult() {
+        final Map<String, Object> output = linked(
+                entry("ok", false),
+                entry("outcome", "OUTCOME_UNKNOWN"),
+                entry("retryable", false),
+                entry(
+                        "error",
+                        linked(
+                                entry("code", "CANCELLED"),
+                                entry(
+                                        "message",
+                                        "MCP write request was cancelled without a pre-commit guarantee; "
+                                                + "write outcome is unknown. Do not retry with a new id; inspect "
+                                                + "current document state instead."))));
+        return linked(
+                entry(
+                        "content",
+                        java.util.List.of(linked(entry("type", "text"), entry("text", Json.stringify(output))))),
+                entry("structuredContent", output),
+                entry("isError", true));
     }
 
     private static Map<String, Object> idempotencyConflict(final Object id, final String detail) {
