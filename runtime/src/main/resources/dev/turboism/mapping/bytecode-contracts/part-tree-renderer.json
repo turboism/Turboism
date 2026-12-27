@@ -1,0 +1,29 @@
+{
+  "format": "turboism.bytecode.contract",
+  "schemaVersion": 1,
+  "contractId": "part-tree-renderer",
+  "status": "VERIFIED",
+  "cubismVersion": "5.0-5.3",
+  "methods": {
+    "renderCell": {
+      "owner": "com/live2d/cubism/view/palette/parts/CPartsTreeTable/f",
+      "method": "getTreeCellRendererComponent",
+      "descriptor": "(Ljavax/swing/JTree;Ljava/lang/Object;ZZZIZ)Ljava/awt/Component;",
+      "requiredAccess": [ "public" ],
+      "forbiddenAccess": [ "static", "abstract", "native" ],
+      "overrides": {
+        "5.0.00..5.2.03": {
+          "owner": "com/live2d/cubism/view/palette/parts/CPartsTreeTable/c"
+        }
+      },
+      "scratchSlots": {
+        "budget": 0,
+        "safetyMargin": 0
+      }
+    }
+  },
+  "metadata": {
+    "transformer": "dev.turboism.adapter.cubism.bytecode.ui.PartTreeRendererMethodTransformer",
+    "description": "Reviewed Parts tree cell-renderer contract across Cubism 5.0.00-5.3.05."
+  }
+}

@@ -3,6 +3,7 @@ package dev.turboism.adapter.cubism.partstree;
 import dev.turboism.adapter.bytecode.AdapterBytecode;
 import dev.turboism.adapter.cubism.optimization.SlotBridgeEmitter;
 import dev.turboism.adapter.cubism.optimization.TargetedClassFileTransformer;
+import dev.turboism.mapping.verification.BytecodeContractTable;
 import java.security.ProtectionDomain;
 import java.util.LinkedHashSet;
 import java.util.Objects;
@@ -25,6 +26,8 @@ import org.objectweb.asm.Opcodes;
  */
 public final class PartsTreeCustomObjectTransformer implements TargetedClassFileTransformer {
 
+    private static final BytecodeContractTable.BytecodeContract CONTRACT =
+            BytecodeContractTable.load(PartsTreeCustomObjectHostProfile.TABLE);
     private static final PartsTreeCustomObjectHostProfile DEFAULT_PROFILE =
             PartsTreeCustomObjectHostProfile.defaultProfile();
 
@@ -96,11 +99,7 @@ public final class PartsTreeCustomObjectTransformer implements TargetedClassFile
 
     @Override
     public Set<String> targetPackagePrefixes() {
-        final String rendererClass = profile.treeCellRendererClass();
-        if (rendererClass != null && !rendererClass.isBlank()) {
-            return Set.of();
-        }
-        return Set.of(profile.partsTreeTablePrefix());
+        return Set.of();
     }
 
     /** Returns internal names of classes actually rewritten by this transformer. */
@@ -133,7 +132,7 @@ public final class PartsTreeCustomObjectTransformer implements TargetedClassFile
         if (profile.inspectorCtrlOwner().equals(className)) {
             return transformInspectorController(bytes);
         }
-        if (profile.treeCellRendererClass().equals(className) || className.startsWith(profile.partsTreeTablePrefix())) {
+        if (profile.treeCellRendererClass().equals(className)) {
             return transformTreeCellRenderer(className, bytes);
         }
         return null;
@@ -173,7 +172,7 @@ public final class PartsTreeCustomObjectTransformer implements TargetedClassFile
                         }
                         if ((access & Opcodes.ACC_STATIC) == 0
                                 && profile.buildTreeMethod().equals(name)
-                                && descriptor.startsWith(profile.buildTreeDescPrefix())) {
+                                && profile.buildTreeDesc().equals(descriptor)) {
                             sites[0]++;
                             return new AfterBuildTreeVisitor(delegate, classVersion);
                         }
