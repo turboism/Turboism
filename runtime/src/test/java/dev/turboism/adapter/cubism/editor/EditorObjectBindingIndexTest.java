@@ -5,6 +5,9 @@ import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import dev.turboism.adapter.cubism.editor.object.EditorObjectBindingReadAccess;
+import dev.turboism.adapter.cubism.editor.object.EditorObjectReadCore;
+import dev.turboism.adapter.cubism.editor.parameter.EditorMorphTargetAccess;
 import dev.turboism.mapping.verification.StaticSelector;
 import dev.turboism.mapping.verification.TestVerifiedResolvers;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;

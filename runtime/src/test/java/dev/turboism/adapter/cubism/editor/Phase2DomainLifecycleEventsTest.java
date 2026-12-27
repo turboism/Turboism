@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import dev.turboism.adapter.cubism.editor.model.ModelTemplateLifecycleEvents;
 import dev.turboism.adapter.cubism.editor.physics.PhysicsBakeLifecycleEvents;
 import dev.turboism.adapter.cubism.editor.physics.PhysicsSettingsLifecycleEvents;
+import dev.turboism.adapter.cubism.editor.texture.PsdTextureReplaceLifecycleEvents;
 import dev.turboism.core.event.PluginEventBus;
 import dev.turboism.core.event.RuntimeEventBroker;
 import dev.turboism.core.runtime.RuntimeScheduler;

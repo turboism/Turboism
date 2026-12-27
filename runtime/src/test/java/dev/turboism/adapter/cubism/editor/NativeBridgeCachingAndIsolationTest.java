@@ -7,6 +7,8 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import dev.turboism.adapter.cubism.editor.bridge.NativeDeformerReparentBridge;
+import dev.turboism.adapter.cubism.editor.bridge.NativeWarpBezierBridge;
 import dev.turboism.adapter.cubism.editor.deformer.NativeSkinningBridge;
 import dev.turboism.adapter.cubism.editor.model.NativeModelTemplateBridge;
 import dev.turboism.adapter.cubism.editor.model.NativeModelTemplateResolver;

@@ -796,7 +796,40 @@ def main() -> None:
                     "import dev.turboism.ui.contribution.MeshToolToolbarCoordinator;\n\n"
                     "final class MeshToolCoordinator {}\n",
                 ),
+                (
+                    "adapter/cubism/editor/RootFacadeOk.java",
+                    "package dev.turboism.adapter.cubism.editor;\n\nfinal class RootFacadeOk {}\n",
+                ),
+                (
+                    "adapter/cubism/editor/object/SubPackageLongFileOk.java",
+                    "package dev.turboism.adapter.cubism.editor.object;\n\n"
+                    "final class SubPackageLongFileOk {\n" + ("    // line\n" * 1005) + "}\n",
+                ),
             ),
+        ),
+        lambda: run_gradle(
+            "editor-root-file-count-ratchet-rejected",
+            "class Fixture {}\n",
+            runtime_sources=tuple(
+                (
+                    f"adapter/cubism/editor/RootFile{i:02d}.java",
+                    f"package dev.turboism.adapter.cubism.editor;\n\nfinal class RootFile{i:02d} {{}}\n",
+                )
+                for i in range(26)
+            ),
+            expected="Editor root package file-count ratchet exceeded: runtime/src/main/java/dev/turboism/adapter/cubism/editor contains 26 direct .java files (limit: 25)",
+        ),
+        lambda: run_gradle(
+            "editor-root-line-count-ratchet-rejected",
+            "class Fixture {}\n",
+            runtime_sources=(
+                (
+                    "adapter/cubism/editor/OversizedRootFacade.java",
+                    "package dev.turboism.adapter.cubism.editor;\n\n"
+                    "final class OversizedRootFacade {\n" + ("    // line\n" * 1000) + "}\n",
+                ),
+            ),
+            expected="Editor root package line-count ratchet exceeded: runtime/src/main/java/dev/turboism/adapter/cubism/editor/OversizedRootFacade.java has 1004 lines (limit: 1000)",
         ),
     ]
     with ThreadPoolExecutor(max_workers=min(len(tasks), 4)) as executor:

@@ -5,6 +5,8 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import dev.turboism.adapter.cubism.editor.object.EditorModelObjectLifecycleSupport;
+import dev.turboism.adapter.cubism.editor.texture.PsdTextureReplaceLifecycleEvents;
 import dev.turboism.adapter.cubism.mesh.MeshEditLifecycleEvents;
 import dev.turboism.adapter.cubism.model.ModelObjectLifecycleEvents;
 import dev.turboism.core.event.PluginEventBus;

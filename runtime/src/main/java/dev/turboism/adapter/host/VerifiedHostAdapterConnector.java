@@ -1315,7 +1315,7 @@ final class VerifiedHostAdapterConnector implements HostAdapterConnector {
                                         modelAccess.active().autoYure().applyBinding(binding);
                                     };
                     final java.util.function.Supplier<
-                                    dev.turboism.adapter.cubism.editor.AnimationResourceLifecycleEvents>
+                                    dev.turboism.adapter.cubism.editor.timeline.AnimationResourceLifecycleEvents>
                             animationResourceLifecycleEventsSupplier =
                                     modelAccess instanceof EditorBackedCubismModelAccess backed
                                             ? backed::animationResourceLifecycleEvents

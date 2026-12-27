@@ -1,5 +1,6 @@
 package dev.turboism.adapter.cubism.editor;
 
+import dev.turboism.adapter.cubism.editor.object.*;
 import dev.turboism.adapter.cubism.optimization.TargetClassTable;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import dev.turboism.mapping.verification.selector.EditorObjectReadSelectorContract;
@@ -25,10 +26,9 @@ final class EditorModelStatisticsAccess {
             TargetClassTable.load(STATISTICS_TABLE).keySet();
 
     private final VerifiedMemberResolver resolver;
-    private final EditorObjectReadAccess.CurrentGuard currentGuard;
+    private final EditorCurrentGuard currentGuard;
 
-    EditorModelStatisticsAccess(
-            final VerifiedMemberResolver resolver, final EditorObjectReadAccess.CurrentGuard currentGuard) {
+    EditorModelStatisticsAccess(final VerifiedMemberResolver resolver, final EditorCurrentGuard currentGuard) {
         this.resolver = Objects.requireNonNull(resolver, "resolver");
         this.currentGuard = Objects.requireNonNull(currentGuard, "currentGuard");
     }

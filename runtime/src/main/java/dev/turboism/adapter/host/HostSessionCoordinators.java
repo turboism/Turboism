@@ -125,13 +125,15 @@ final class HostSessionCoordinators {
             new dev.turboism.adapter.cubism.editor.model.ModelTemplateLifecycleEvents();
     private final dev.turboism.adapter.cubism.mesh.MeshEditLifecycleEvents meshEditLifecycleEvents =
             new dev.turboism.adapter.cubism.mesh.MeshEditLifecycleEvents();
-    private final dev.turboism.adapter.cubism.editor.PsdTextureReplaceLifecycleEvents psdTextureReplaceLifecycleEvents =
-            new dev.turboism.adapter.cubism.editor.PsdTextureReplaceLifecycleEvents();
-    private final dev.turboism.adapter.cubism.editor.AnimationResourceLifecycleEvents animationResourceLifecycleEvents =
-            new dev.turboism.adapter.cubism.editor.AnimationResourceLifecycleEvents();
-    private final dev.turboism.adapter.cubism.editor.ParameterStructureLifecycleEvents
+    private final dev.turboism.adapter.cubism.editor.texture.PsdTextureReplaceLifecycleEvents
+            psdTextureReplaceLifecycleEvents =
+                    new dev.turboism.adapter.cubism.editor.texture.PsdTextureReplaceLifecycleEvents();
+    private final dev.turboism.adapter.cubism.editor.timeline.AnimationResourceLifecycleEvents
+            animationResourceLifecycleEvents =
+                    new dev.turboism.adapter.cubism.editor.timeline.AnimationResourceLifecycleEvents();
+    private final dev.turboism.adapter.cubism.editor.parameter.ParameterStructureLifecycleEvents
             parameterStructureLifecycleEvents =
-                    new dev.turboism.adapter.cubism.editor.ParameterStructureLifecycleEvents();
+                    new dev.turboism.adapter.cubism.editor.parameter.ParameterStructureLifecycleEvents();
     private final RuntimeEditorUiHostLifecycle editorUiLifecycle = new RuntimeEditorUiHostLifecycle();
     private final EditorUiContributionAuthority editorUiContributions =
             new EditorUiContributionAuthority(editorUiLifecycle);
@@ -337,15 +339,15 @@ final class HostSessionCoordinators {
         return meshEditLifecycleEvents;
     }
 
-    dev.turboism.adapter.cubism.editor.PsdTextureReplaceLifecycleEvents psdTextureReplaceLifecycleEvents() {
+    dev.turboism.adapter.cubism.editor.texture.PsdTextureReplaceLifecycleEvents psdTextureReplaceLifecycleEvents() {
         return psdTextureReplaceLifecycleEvents;
     }
 
-    dev.turboism.adapter.cubism.editor.AnimationResourceLifecycleEvents animationResourceLifecycleEvents() {
+    dev.turboism.adapter.cubism.editor.timeline.AnimationResourceLifecycleEvents animationResourceLifecycleEvents() {
         return animationResourceLifecycleEvents;
     }
 
-    dev.turboism.adapter.cubism.editor.ParameterStructureLifecycleEvents parameterStructureLifecycleEvents() {
+    dev.turboism.adapter.cubism.editor.parameter.ParameterStructureLifecycleEvents parameterStructureLifecycleEvents() {
         return parameterStructureLifecycleEvents;
     }
 

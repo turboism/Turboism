@@ -4,6 +4,7 @@ import static dev.turboism.adapter.cubism.editor.EditorArtMeshAuthoringReadAcces
 import static org.junit.jupiter.api.Assertions.*;
 
 import dev.turboism.adapter.cubism.editor.host.EditorHostThread;
+import dev.turboism.adapter.cubism.editor.object.EditorArtMeshEvaluationReadAccess;
 import dev.turboism.mapping.verification.StaticSelector;
 import dev.turboism.mapping.verification.TestVerifiedResolvers;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;

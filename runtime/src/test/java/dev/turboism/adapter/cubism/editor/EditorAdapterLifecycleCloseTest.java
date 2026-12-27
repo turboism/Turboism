@@ -3,10 +3,16 @@ package dev.turboism.adapter.cubism.editor;
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
+import dev.turboism.adapter.cubism.editor.bridge.NativeParameterControllerBridge;
+import dev.turboism.adapter.cubism.editor.object.EditorObjectHierarchyEditAccess;
+import dev.turboism.adapter.cubism.editor.object.EditorObjectWriteAccess;
+import dev.turboism.adapter.cubism.editor.timeline.EditorAnimationModelReplacementService;
+import dev.turboism.adapter.cubism.editor.timeline.EditorAnimationTimelineAccess;
+import dev.turboism.adapter.cubism.editor.timeline.EditorTimelineCallSites;
+import dev.turboism.adapter.cubism.editor.timeline.TimelineCloseTestBridge;
 import dev.turboism.mapping.verification.StaticSelector;
 import dev.turboism.mapping.verification.TestVerifiedResolvers;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
-import java.lang.reflect.Field;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
 import java.util.List;
@@ -44,13 +50,13 @@ final class EditorAdapterLifecycleCloseTest {
     }
 
     @Test
-    void editorTimelineAccessCoreFailsClosedAfterClose() {
-        final EditorTimelineAccessCore core =
-                new EditorTimelineAccessCore(emptyResolver(), (id, model) -> {}, "model-1", new Object(), null);
+    void editorTimelineAccessCoreFailsClosedAfterClose() throws Exception {
+        final AutoCloseable core = TimelineCloseTestBridge.newTimelineAccessCore(
+                emptyResolver(), (id, model) -> {}, "model-1", new Object());
         core.close();
         core.close();
 
-        assertThrows(IllegalStateException.class, core::handles);
+        assertThrows(IllegalStateException.class, () -> TimelineCloseTestBridge.handlesOf(core));
     }
 
     @Test
@@ -91,8 +97,8 @@ final class EditorAdapterLifecycleCloseTest {
                 new EditorDocumentReadAccess(emptyResolver(), (id, model) -> {});
         final Method timelineHandles = EditorDocumentReadAccess.class.getDeclaredMethod("timelineHandles");
         timelineHandles.setAccessible(true);
-        final EditorAnimationTimelineAccess timelineAccess = new EditorAnimationTimelineAccess(
-                emptyResolver(), (id, model) -> {}, "model-1", new Object(), null, () -> {
+        final EditorAnimationTimelineAccess timelineAccess = TimelineCloseTestBridge.newTimelineAccess(
+                emptyResolver(), (id, model) -> {}, "model-1", new Object(), () -> {
                     try {
                         return (EditorTimelineCallSites) timelineHandles.invoke(documentAccess);
                     } catch (InvocationTargetException e) {
@@ -107,32 +113,28 @@ final class EditorAdapterLifecycleCloseTest {
 
         documentAccess.close();
 
-        final Field coreField = EditorAnimationTimelineAccess.class.getDeclaredField("core");
-        coreField.setAccessible(true);
-        final EditorTimelineAccessCore core = (EditorTimelineAccessCore) coreField.get(timelineAccess);
-        assertThrows(IllegalStateException.class, core::handles);
+        final Object core = TimelineCloseTestBridge.coreOf(timelineAccess);
+        assertThrows(IllegalStateException.class, () -> TimelineCloseTestBridge.handlesOf(core));
     }
 
     @Test
     void replacementServiceCloseClosesStandaloneCoreAndLeavesBorrowedCoreOpen() throws Exception {
         final EditorAnimationModelReplacementService standalone =
                 new EditorAnimationModelReplacementService(emptyResolver());
-        final Field coreField = EditorAnimationModelReplacementService.class.getDeclaredField("core");
-        coreField.setAccessible(true);
-        final EditorTimelineAccessCore standaloneCore = (EditorTimelineAccessCore) coreField.get(standalone);
+        final Object standaloneCore = TimelineCloseTestBridge.coreOf(standalone);
 
         standalone.close();
-        assertThrows(IllegalStateException.class, standaloneCore::handles);
+        assertThrows(IllegalStateException.class, () -> TimelineCloseTestBridge.handlesOf(standaloneCore));
 
-        final EditorTimelineAccessCore borrowedCore =
-                new EditorTimelineAccessCore(emptyResolver(), (id, model) -> {}, "model-1", new Object(), null);
+        final AutoCloseable borrowedCore = TimelineCloseTestBridge.newTimelineAccessCore(
+                emptyResolver(), (id, model) -> {}, "model-1", new Object());
         final EditorAnimationModelReplacementService borrowed =
-                new EditorAnimationModelReplacementService(borrowedCore);
+                TimelineCloseTestBridge.newBorrowedReplacementService(borrowedCore);
         borrowed.close();
         assertDoesNotThrow(() -> {
             // Borrowed core must remain unclosed; calling handles() on an empty resolver only binds
             // optional handles (none throw IllegalStateException).
-            borrowedCore.handles().close();
+            TimelineCloseTestBridge.handlesOf(borrowedCore).close();
         });
         borrowedCore.close();
     }

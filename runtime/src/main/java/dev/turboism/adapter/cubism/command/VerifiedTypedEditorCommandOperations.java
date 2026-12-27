@@ -1,8 +1,8 @@
 package dev.turboism.adapter.cubism.command;
 
-import dev.turboism.adapter.cubism.editor.EditorRawImagePsdReimportAccess;
-import dev.turboism.adapter.cubism.editor.PsdTextureReplaceLifecycleEvents;
 import dev.turboism.adapter.cubism.editor.model.NativeModelTemplateBridge;
+import dev.turboism.adapter.cubism.editor.texture.EditorRawImagePsdReimportAccess;
+import dev.turboism.adapter.cubism.editor.texture.PsdTextureReplaceLifecycleEvents;
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import dev.turboism.sdk.cubism.command.EditorCommandResult;
@@ -673,7 +673,7 @@ final class VerifiedTypedEditorCommandOperations {
     private volatile PsdTextureReplaceLifecycleEvents psdTextureReplaceLifecycleEvents =
             new PsdTextureReplaceLifecycleEvents();
     private volatile java.util.function.Supplier<String> psdModelIdentitySupplier;
-    private final Supplier<dev.turboism.adapter.cubism.editor.AnimationResourceLifecycleEvents>
+    private final Supplier<dev.turboism.adapter.cubism.editor.timeline.AnimationResourceLifecycleEvents>
             animationResourceLifecycleEventsSupplier;
 
     VerifiedTypedEditorCommandOperations(final VerifiedMemberResolver resolver) {
@@ -898,7 +898,7 @@ final class VerifiedTypedEditorCommandOperations {
                             dev.turboism.sdk.cubism.model.AutoCreateDeformersResult>
                     autoDeformerCreator,
             final java.util.function.Consumer<dev.turboism.sdk.cubism.model.AutoYure.BindingSpec> autoYureApplier,
-            final Supplier<dev.turboism.adapter.cubism.editor.AnimationResourceLifecycleEvents>
+            final Supplier<dev.turboism.adapter.cubism.editor.timeline.AnimationResourceLifecycleEvents>
                     animationResourceLifecycleEventsSupplier) {
         this.resolver = Objects.requireNonNull(resolver, "resolver");
         this.editorModelResolver = editorModelResolver;

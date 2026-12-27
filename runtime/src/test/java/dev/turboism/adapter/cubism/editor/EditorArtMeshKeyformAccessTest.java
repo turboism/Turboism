@@ -4,6 +4,8 @@ import static dev.turboism.adapter.cubism.editor.EditorArtMeshAuthoringReadAcces
 import static org.junit.jupiter.api.Assertions.*;
 
 import dev.turboism.adapter.cubism.editor.host.EditorHostThread;
+import dev.turboism.adapter.cubism.editor.object.EditorArtMeshAuthoringReadAccess;
+import dev.turboism.adapter.cubism.editor.object.EditorArtMeshKeyformAccess;
 import dev.turboism.mapping.verification.TestVerifiedResolvers;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import dev.turboism.mapping.verification.selector.EditorArtMeshAuthoringReadSelectorContract;
@@ -24,7 +26,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
-class EditorArtMeshKeyformAccessTest {
+public class EditorArtMeshKeyformAccessTest {
     private static final String M = "cubism.editor-model.";
     private static final ArtMeshId ID = new ArtMeshId("ArtMeshTest");
     private static final List<Point2> POSITIONS =
@@ -480,8 +482,8 @@ class EditorArtMeshKeyformAccessTest {
     }
 
     public static final class ModelSource {
-        boolean locked;
-        boolean throwOnRead;
+        public boolean locked;
+        public boolean throwOnRead;
 
         public boolean isDefaultKeyformLocked() {
             if (throwOnRead) throw new IllegalStateException("lock read failed");

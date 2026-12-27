@@ -5,6 +5,9 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import dev.turboism.adapter.cubism.editor.artpath.EditorArtPathPointBindingAccess;
+import dev.turboism.adapter.cubism.editor.object.EditorCurrentGuard;
+import dev.turboism.adapter.cubism.editor.object.EditorObjectReadCore;
 import dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringWrite;
 import dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringWriter;
 import dev.turboism.adapter.cubism.editor.transaction.EditorUndoContribution;
@@ -150,7 +153,7 @@ final class EditorArtPathPointBindingAccessTest {
         final FakeUndoStackWriter writer = new FakeUndoStackWriter();
         final VerifiedMemberResolver resolver = bindingResolver();
         final AtomicBoolean current = new AtomicBoolean(true);
-        final EditorObjectReadAccess.CurrentGuard guard = (id, m) -> {
+        final EditorCurrentGuard guard = (id, m) -> {
             if (!current.get()) {
                 throw new IllegalStateException("Cubism model handle is stale");
             }

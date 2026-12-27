@@ -1,6 +1,6 @@
 package com.live2d.cubism.doc.model.morphTarget;
 
-import dev.turboism.adapter.cubism.editor.EditorArtMeshMorphFixture.Guid;
+import dev.turboism.adapter.cubism.editor.warp.EditorArtMeshMorphFixture.Guid;
 import java.util.ArrayList;
 import java.util.List;
 

@@ -11,6 +11,7 @@ import dev.turboism.adapter.cubism.editor.ow.NativeOwPreviewBridge;
 import dev.turboism.adapter.cubism.editor.ow.NativeOwProjectBridge;
 import dev.turboism.adapter.cubism.editor.ow.NativeOwUserDataBridge;
 import dev.turboism.adapter.cubism.editor.physics.NativePhysicsSimulatorBridge;
+import dev.turboism.adapter.cubism.editor.timeline.NativeAnimationParameterBookmarkService;
 import dev.turboism.sdk.cubism.animation.AnimationParameterBookmarkService;
 import dev.turboism.sdk.cubism.expressionpose.NativeExpressionPoseService;
 import dev.turboism.sdk.cubism.model.CubismModel;

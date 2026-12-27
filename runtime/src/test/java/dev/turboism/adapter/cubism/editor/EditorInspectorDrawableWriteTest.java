@@ -10,6 +10,8 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.turboism.adapter.cubism.editor.host.EditorHostThread;
+import dev.turboism.adapter.cubism.editor.object.EditorCurrentGuard;
+import dev.turboism.adapter.cubism.editor.parameter.EditorMorphTargetAccess;
 import dev.turboism.adapter.cubism.editor.transaction.*;
 import dev.turboism.mapping.verification.StaticSelector;
 import dev.turboism.mapping.verification.TestVerifiedResolvers;
@@ -61,7 +63,7 @@ public class EditorInspectorDrawableWriteTest {
                                 "cubism.editor-history.read"),
                         selectors,
                         Host.class.getClassLoader());
-                final EditorObjectReadAccess.CurrentGuard guard = (id, model) -> {};
+                final EditorCurrentGuard guard = (id, model) -> {};
                 final var access = new EditorObjectReadAccess(
                         resolver,
                         guard,
