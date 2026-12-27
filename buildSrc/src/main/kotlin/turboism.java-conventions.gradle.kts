@@ -194,11 +194,17 @@ afterEvaluate {
         }
     }
     tasks.withType<Javadoc>().configureEach {
+        val taskGroups =
+            if (name == "javadoc") {
+                groups
+            } else {
+                "all"
+            }
         options.encoding = "UTF-8"
         (options as StandardJavadocDocletOptions).apply {
             charSet("UTF-8")
             docEncoding("UTF-8")
-            addBooleanOption("Xdoclint:$groups", true)
+            addBooleanOption("Xdoclint:$taskGroups", true)
             addBooleanOption("Xwerror", true)
         }
     }
