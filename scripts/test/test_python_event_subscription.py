@@ -183,7 +183,7 @@ class PythonEventSubscriptionTest(unittest.TestCase):
 
             def subscribe(self, cls_ref: Any, priority: Any, fn: Any) -> FakeReg:
                 calls.append(("subscribe", (cls_ref, priority, fn)))
-                return FakeReg(f"sub:{cls_ref['$cls']}")
+                return FakeReg(f"sub:{cls_ref.class_name}")
 
             def subscribe_custom(
                 self, provider_id: str, event_id: str, priority: Any, fn: Any
@@ -215,7 +215,7 @@ class PythonEventSubscriptionTest(unittest.TestCase):
         self.assertEqual(calls[0][0], "subscribe")
         self.assertEqual(
             calls[0][1][0],
-            {"$cls": "dev.turboism.sdk.cubism.event.SelectionChangedEvent"},
+            RT._WireClassRef("dev.turboism.sdk.cubism.event.SelectionChangedEvent"),
         )
         self.assertEqual(calls[0][1][1], "HIGH")
         self.assertEqual(calls[1][0], "subscribe_custom")
@@ -479,6 +479,146 @@ class PythonEventSubscriptionTest(unittest.TestCase):
         self.assertEqual(sent_frames[2]["routeId"], 88)
         self.assertEqual(sent_frames[2]["errType"], "ValueError")
         self.assertIn("bad event payload", sent_frames[2]["msg"])
+
+    def test_to_wire_escapes_all_reserved_wire_tags_and_preserves_general_conversions(
+        self,
+    ) -> None:
+        conn = RT.BridgeConnection.__new__(RT.BridgeConnection)
+        conn._closed = False
+
+        # Internal _WireClassRef encodes as {"$cls": ...}
+        self.assertEqual(
+            conn.to_wire(RT._WireClassRef("dev.turboism.sdk.cubism.event.SelectionChangedEvent")),
+            {"$cls": "dev.turboism.sdk.cubism.event.SelectionChangedEvent"},
+        )
+
+        # Every single one of the 15 reserved wire tags in user dicts must be $map-escaped
+        self.assertEqual(len(RT._RESERVED_WIRE_TAGS), 15)
+        for tag in sorted(RT._RESERVED_WIRE_TAGS):
+            with self.subTest(tag=tag):
+                self.assertEqual(conn.to_wire({tag: "val"}), {"$map": [[tag, "val"]]})
+                self.assertEqual(
+                    conn.to_wire({"nested": {tag: 1}}),
+                    {"nested": {"$map": [[tag, 1]]}},
+                )
+
+        # General non-custom-event to_wire conversions must remain intact
+        self.assertEqual(conn.to_wire(Path("/tmp/a")), "/tmp/a")
+        self.assertEqual(conn.to_wire((1, 2)), [1, 2])
+        self.assertEqual(sorted(conn.to_wire({1, 2})), [1, 2])
+
+        active_host_path = RT._HostPathStr("/tmp/host", conn, "tok-1")
+        self.assertEqual(conn.to_wire(active_host_path), {"$p": "tok-1"})
+        conn._closed = True
+        self.assertEqual(conn.to_wire(active_host_path), "/tmp/host")
+
+    def test_custom_event_payload_encoder_pure_data_reserved_tags_and_depth(self) -> None:
+        conn = RT.BridgeConnection.__new__(RT.BridgeConnection)
+        conn._closed = False
+        conn._handle_lock = threading.Lock()
+        conn._handle_proxies = {}
+        conn.enqueue_release = lambda _hid: None
+
+        # None and empty dict
+        self.assertIsNone(RT._encode_custom_event_payload(None))
+        self.assertIsNone(conn.to_wire(RT._wrap_custom_event_payload(None)))
+        self.assertEqual(RT._encode_custom_event_payload({}), {})
+
+        # Valid pure-data scalars, bytearray -> bytes, lists, and nested dicts
+        encoded = RT._encode_custom_event_payload(
+            {
+                "none": None,
+                "bool": True,
+                "int": 42,
+                "float": 3.5,
+                "str": "hello",
+                "bytes": b"\x01\x02",
+                "bytearray": bytearray(b"\x03\x04"),
+                "list": [None, True, 1, "a", b"x", bytearray(b"y"), {"k": "v"}],
+            }
+        )
+        assert encoded is not None
+        self.assertIs(type(encoded["bytearray"]), bytes)
+        self.assertEqual(encoded["bytearray"], b"\x03\x04")
+        self.assertIs(type(encoded["list"][5]), bytes)
+        self.assertEqual(encoded["list"][5], b"y")
+
+        # All 15 reserved wire tags must be $map-escaped and NOT double-wrapped by to_wire
+        for tag in sorted(RT._RESERVED_WIRE_TAGS):
+            with self.subTest(tag=tag):
+                top_expected = {"$map": [[tag, "v"]]}
+                self.assertEqual(RT._encode_custom_event_payload({tag: "v"}), top_expected)
+                self.assertEqual(
+                    conn.to_wire(RT._wrap_custom_event_payload({tag: "v"})),
+                    top_expected,
+                )
+                nested_expected = {"outer": {"$map": [[tag, "v"]]}}
+                self.assertEqual(
+                    RT._encode_custom_event_payload({"outer": {tag: "v"}}),
+                    nested_expected,
+                )
+                self.assertEqual(
+                    conn.to_wire(RT._wrap_custom_event_payload({"outer": {tag: "v"}})),
+                    nested_expected,
+                )
+
+        # Fail-closed rejections: Path, active/closed _HostPathStr (value & key), set, tuple,
+        # handle proxy, SdkEnum, SdkRecord, callable, arbitrary object, non-str key, non-dict root
+        active_host_path = RT._HostPathStr("/tmp/live", conn, "tok-live")
+        closed_conn = RT.BridgeConnection.__new__(RT.BridgeConnection)
+        closed_conn._closed = True
+        closed_host_path = RT._HostPathStr("/tmp/closed", closed_conn, "tok-closed")
+
+        class _FakeHandle(RT.SdkObject):
+            __turboism_type__: ClassVar[str] = "dev.turboism.sdk.plugin.PluginContext"
+
+        @dataclass(frozen=True)
+        class _FakeRecord(RT.SdkRecord):
+            __turboism_type__: ClassVar[str] = "dev.turboism.sdk.event.ExampleRecord"
+            x: int = 1
+
+        class _Arbitrary:
+            pass
+
+        invalid_payloads: list[tuple[str, Any]] = [
+            ("non_dict_root_list", [1, 2]),
+            ("non_dict_root_str", "hello"),
+            ("path_value", {"p": Path("/tmp/a")}),
+            ("active_host_path_value", {"p": active_host_path}),
+            ("closed_host_path_value", {"p": closed_host_path}),
+            ("active_host_path_key", {active_host_path: "v"}),
+            ("closed_host_path_key", {closed_host_path: "v"}),
+            ("int_key", {1: "v"}),
+            ("set_value", {"s": {1, 2}}),
+            ("tuple_value", {"t": (1, 2)}),
+            ("nested_tuple_in_list", {"items": [(1, 2)]}),
+            ("handle_proxy", {"ctx": _FakeHandle(7, conn)}),
+            ("sdk_enum", {"prio": RT.SdkEnumValue("dev.turboism.sdk.event.EventPriority", "HIGH")}),
+            ("sdk_record", {"rec": _FakeRecord(1)}),
+            ("callable", {"fn": lambda: None}),
+            ("arbitrary_object", {"obj": _Arbitrary()}),
+        ]
+        for label, bad_payload in invalid_payloads:
+            with self.subTest(case=label):
+                with self.assertRaises(TypeError):
+                    RT._encode_custom_event_payload(bad_payload)
+
+        # Depth limit: 16 nested containers allowed, 17 rejected
+        ok_nested: Any = "leaf"
+        for _ in range(15):
+            ok_nested = {"n": ok_nested}
+        ok_root = {"n": ok_nested}  # 16 nested dicts
+        self.assertIsInstance(RT._encode_custom_event_payload(ok_root), dict)
+
+        too_deep_dict = {"n": ok_root}  # 17 nested dicts
+        with self.assertRaisesRegex(ValueError, "nesting depth"):
+            RT._encode_custom_event_payload(too_deep_dict)
+
+        too_deep_list: Any = ["leaf"]
+        for _ in range(15):
+            too_deep_list = [too_deep_list]
+        with self.assertRaisesRegex(ValueError, "nesting depth"):
+            RT._encode_custom_event_payload({"items": too_deep_list})
 
 
 if __name__ == "__main__":

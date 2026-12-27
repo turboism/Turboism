@@ -72528,8 +72528,8 @@
                     "name": "event_id"
                   },
                   {
-                    "annotation": "dict[str, Any]",
-                    "has_default": false,
+                    "annotation": "dict[str, Any] | None",
+                    "has_default": true,
                     "kind": "pos_or_kw",
                     "name": "payload"
                   }
@@ -73032,8 +73032,8 @@
                 "kind": "staticmethod",
                 "params": [
                   {
-                    "annotation": "dict[str, Any]",
-                    "has_default": false,
+                    "annotation": "dict[str, Any] | None",
+                    "has_default": true,
                     "kind": "pos_or_kw",
                     "name": "payload"
                   }

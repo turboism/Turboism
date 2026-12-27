@@ -1,9 +1,11 @@
 package dev.turboism.adapter.cubism.textureatlas;
 
+import dev.turboism.core.event.PluginEventOwnerKey;
 import dev.turboism.core.event.RuntimeEventBroker;
-import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import dev.turboism.sdk.cubism.event.TextureAtlasLifecycleEvent;
+import dev.turboism.sdk.event.EventBus;
+import dev.turboism.sdk.event.EventPriority;
 import dev.turboism.sdk.plugin.Registration;
 import dev.turboism.sdk.ui.HostViewAnchors;
 import dev.turboism.ui.panel.RuntimeHostViewPanelRegistry;
@@ -16,9 +18,10 @@ import java.awt.event.WindowAdapter;
 import java.awt.event.WindowEvent;
 import java.awt.event.WindowListener;
 import java.lang.ref.WeakReference;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
-import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.function.Consumer;
 import javax.swing.JTabbedPane;
 import javax.swing.SwingUtilities;
@@ -29,13 +32,21 @@ import javax.swing.event.ChangeListener;
 public final class RuntimeTextureAtlasEditorUi implements AutoCloseable {
 
     private static final String ANCHOR = HostViewAnchors.TEXTURE_ATLAS_EDITOR;
+    private static final String INTERNAL_OWNER_ID = "turboism.runtime.texture-atlas-editor-ui";
     private static final WeakReference<JTabbedPane> EMPTY_TABBED_PANE_REF = new WeakReference<>(null);
     private static final WeakReference<Window> EMPTY_WINDOW_REF = new WeakReference<>(null);
 
+    private record ViewBoundEvent(RuntimeTextureAtlasEditorUi source, Object view) implements EventBus.TurboismEvent {}
+
+    private record BindListenerBinding(long id, Consumer<Object> listener, Registration registration) {}
+
     private final RuntimeHostViewPanelRegistry panels;
     private final TextureAtlasLifecycleEvents lifecycleEvents = new TextureAtlasLifecycleEvents();
-    private final CopyOnWriteArrayList<Consumer<Object>> bindListeners = new CopyOnWriteArrayList<>();
+    private final List<BindListenerBinding> bindListenerBindings = new ArrayList<>();
     private final Registration panelBindRegistration;
+    private RuntimeEventBroker eventBroker = RuntimeEventBroker.synchronousOnly();
+    private PluginEventOwnerKey internalOwner = eventBroker.pluginOwner(INTERNAL_OWNER_ID);
+    private long nextBindListenerId;
     private final ChangeListener tabChangeListener = this::onObservedTabChanged;
     private final HierarchyListener tabHierarchyListener = this::onObservedTabbedPaneHierarchyChanged;
     private final WindowListener windowCloseListener = new WindowAdapter() {
@@ -73,6 +84,25 @@ public final class RuntimeTextureAtlasEditorUi implements AutoCloseable {
      */
     public void attachEventBroker(final RuntimeEventBroker broker) {
         lifecycleEvents.attachEventBroker(broker);
+        final RuntimeEventBroker target = broker != null ? broker : RuntimeEventBroker.synchronousOnly();
+        final List<Registration> previousRegistrations = new ArrayList<>();
+        synchronized (this) {
+            if (closed || eventBroker == target) {
+                return;
+            }
+            final PluginEventOwnerKey owner = target.pluginOwner(INTERNAL_OWNER_ID);
+            eventBroker = target;
+            internalOwner = owner;
+            final List<BindListenerBinding> existing = List.copyOf(bindListenerBindings);
+            bindListenerBindings.clear();
+            for (BindListenerBinding binding : existing) {
+                previousRegistrations.add(binding.registration());
+                bindListenerBindings.add(bindListenerLocked(binding.id(), binding.listener()));
+            }
+        }
+        for (Registration previous : previousRegistrations) {
+            previous.close();
+        }
     }
 
     /** Loader-neutral ingress receiving the constructed host editor view. */
@@ -95,29 +125,57 @@ public final class RuntimeTextureAtlasEditorUi implements AutoCloseable {
      * @return registration handle that unregisters the listener when closed
      */
     public Registration registerBindListener(final Consumer<Object> listener) {
-        Objects.requireNonNull(listener, "listener");
-        bindListeners.add(listener);
-        return () -> bindListeners.remove(listener);
+        final Consumer<Object> target = Objects.requireNonNull(listener, "listener");
+        final long id;
+        synchronized (this) {
+            if (closed) {
+                return () -> {};
+            }
+            id = ++nextBindListenerId;
+            bindListenerBindings.add(bindListenerLocked(id, target));
+        }
+        return () -> removeBindListener(id);
     }
 
-    int bindListenerCountForTest() {
-        return bindListeners.size();
+    synchronized int bindListenerCountForTest() {
+        return bindListenerBindings.size();
+    }
+
+    private BindListenerBinding bindListenerLocked(final long id, final Consumer<Object> listener) {
+        final Registration registration =
+                eventBroker.subscribeInternal(internalOwner, ViewBoundEvent.class, EventPriority.NORMAL, event -> {
+                    if (event.source() == this) {
+                        listener.accept(event.view());
+                    }
+                });
+        return new BindListenerBinding(id, listener, registration);
+    }
+
+    private void removeBindListener(final long id) {
+        Registration toClose = null;
+        synchronized (this) {
+            for (int i = 0; i < bindListenerBindings.size(); i++) {
+                if (bindListenerBindings.get(i).id() == id) {
+                    toClose = bindListenerBindings.remove(i).registration();
+                    break;
+                }
+            }
+        }
+        if (toClose != null) {
+            toClose.close();
+        }
     }
 
     private void bindView(final Object view) {
         final boolean bound;
+        final RuntimeEventBroker broker;
         synchronized (this) {
             bound = !closed && boundResolver != null;
+            broker = eventBroker;
         }
         if (!bound || view == null) return;
         panels.bind(ANCHOR, view);
-        for (final Consumer<Object> listener : bindListeners) {
-            try {
-                listener.accept(view);
-            } catch (Throwable failure) {
-                FatalErrors.rethrowIfFatal(failure);
-            }
-        }
+        broker.publishRuntimeSync(new ViewBoundEvent(this, view));
     }
 
     private void onHostViewPanelBound(final Object view) {
@@ -365,16 +423,21 @@ public final class RuntimeTextureAtlasEditorUi implements AutoCloseable {
     @Override
     public void close() {
         final DetachedTargets toDetach;
+        final List<Registration> listenerRegistrations = new ArrayList<>();
         synchronized (this) {
             if (closed) return;
             closed = true;
             boundGeneration = 0;
             boundResolver = null;
             toDetach = clearObservedLocked();
+            for (BindListenerBinding binding : bindListenerBindings) {
+                listenerRegistrations.add(binding.registration());
+            }
+            bindListenerBindings.clear();
         }
         detachListeners(toDetach);
         panelBindRegistration.close();
-        bindListeners.clear();
+        listenerRegistrations.forEach(Registration::close);
         panels.deactivate(ANCHOR);
     }
 }
