@@ -4,6 +4,7 @@ import dev.turboism.core.event.RuntimeEventBroker;
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.core.runtime.work.PluginWorkExecutorRegistry;
 import dev.turboism.internal.Requirements;
+import dev.turboism.sdk.event.EventBus;
 import dev.turboism.sdk.plugin.PluginDescriptor;
 import dev.turboism.sdk.plugin.PluginLogger;
 import java.time.Clock;
@@ -13,6 +14,8 @@ import java.util.Objects;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.function.Consumer;
 import java.util.function.Function;
+import java.util.function.Predicate;
+import java.util.function.Supplier;
 import java.util.function.UnaryOperator;
 
 /**
@@ -87,6 +90,49 @@ final class LifecycleRegistrationSupport<H> implements AutoCloseable {
 
     RuntimeEventBroker eventBroker() {
         return eventBroker;
+    }
+
+    /**
+     * Returns whether the currently attached event broker holds at least one active subscriber for
+     * {@code eventType}.
+     */
+    boolean isObserved(final Class<? extends EventBus.TurboismEvent> eventType) {
+        return isObserved(eventBroker, eventType);
+    }
+
+    /**
+     * Returns whether {@code broker} is non-null and holds at least one active subscriber for
+     * {@code eventType}. The probe reads the registry's cached dispatch plan, so a coordinator can
+     * gate snapshot capture and event publication on it without paying for either when nobody is
+     * listening.
+     */
+    static boolean isObserved(
+            final RuntimeEventBroker broker, final Class<? extends EventBus.TurboismEvent> eventType) {
+        Objects.requireNonNull(eventType, "eventType");
+        return broker != null && broker.hasObserversFor(eventType);
+    }
+
+    /**
+     * Wraps a callback-scoped SDK before-event handle as a {@link RuntimeEventBroker.TransformCallback}.
+     *
+     * <p>The {@code eventSupplier} is invoked lazily on each {@link RuntimeEventBroker.TransformCallback#event()}
+     * call so callback-scope open checks remain enforced.
+     */
+    static RuntimeEventBroker.TransformCallback transformCallback(
+            final Supplier<? extends EventBus.TurboismEvent> eventSupplier, final Runnable closeAction) {
+        Objects.requireNonNull(eventSupplier, "eventSupplier");
+        Objects.requireNonNull(closeAction, "closeAction");
+        return new RuntimeEventBroker.TransformCallback() {
+            @Override
+            public EventBus.TurboismEvent event() {
+                return eventSupplier.get();
+            }
+
+            @Override
+            public void close() {
+                closeAction.run();
+            }
+        };
     }
 
     List<Registration<H>> registrations() {
@@ -183,6 +229,71 @@ final class LifecycleRegistrationSupport<H> implements AutoCloseable {
                 return;
             }
             callbacks.submit(pluginIdOf(registration.plugin()), operationId, callback);
+        }
+    }
+
+    <E> void publishAsync(
+            final String operationId,
+            final Predicate<H> observeAllowed,
+            final Function<H, ? extends List<? extends E>> entrypointsExtractor,
+            final Consumer<E> hookCall) {
+        Objects.requireNonNull(operationId, "operationId");
+        Objects.requireNonNull(observeAllowed, "observeAllowed");
+        Objects.requireNonNull(entrypointsExtractor, "entrypointsExtractor");
+        Objects.requireNonNull(hookCall, "hookCall");
+        for (Registration<H> registration : plugins) {
+            final H plugin = registration.plugin();
+            if (!observeAllowed.test(plugin)) {
+                continue;
+            }
+            final List<? extends E> hooks = entrypointsExtractor.apply(plugin);
+            submit(registration, operationId, () -> {
+                for (E hook : hooks) {
+                    invokeHookSafely(plugin, operationId, () -> hookCall.accept(hook));
+                }
+            });
+        }
+    }
+
+    <E> void publishAsync(
+            final String operationId,
+            final Predicate<H> observeAllowed,
+            final Function<H, ? extends List<? extends E>> entrypointsExtractor,
+            final boolean changed,
+            final String onPhase,
+            final Consumer<E> onCall,
+            final String afterPhase,
+            final Consumer<E> afterCall) {
+        Objects.requireNonNull(operationId, "operationId");
+        Objects.requireNonNull(observeAllowed, "observeAllowed");
+        Objects.requireNonNull(entrypointsExtractor, "entrypointsExtractor");
+        Objects.requireNonNull(onPhase, "onPhase");
+        Objects.requireNonNull(onCall, "onCall");
+        Objects.requireNonNull(afterPhase, "afterPhase");
+        Objects.requireNonNull(afterCall, "afterCall");
+        for (Registration<H> registration : plugins) {
+            final H plugin = registration.plugin();
+            if (!observeAllowed.test(plugin)) {
+                continue;
+            }
+            final List<? extends E> hooks = entrypointsExtractor.apply(plugin);
+            submit(registration, operationId, () -> {
+                for (E hook : hooks) {
+                    if (changed) {
+                        invokeHookSafely(plugin, onPhase, () -> onCall.accept(hook));
+                    }
+                    invokeHookSafely(plugin, afterPhase, () -> afterCall.accept(hook));
+                }
+            });
+        }
+    }
+
+    private void invokeHookSafely(final H plugin, final String phase, final Runnable invocation) {
+        try {
+            invocation.run();
+        } catch (Throwable failure) {
+            FatalErrors.rethrowIfFatal(failure);
+            logHookFailure(plugin, phase, failure);
         }
     }
 

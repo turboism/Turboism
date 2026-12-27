@@ -149,6 +149,28 @@ final class RecentProjectBoardPluginTest {
     }
 
     @Test
+    void gridCardPlacesPinControlAdjacentToDeleteControl() {
+        final RecentFileSummary file = new RecentFileSummary(new RecentFileId("one"), "One.cmo3");
+        final RecentProjectBoardPlugin plugin = new RecentProjectBoardPlugin();
+        plugin.init(context(
+                new RecordingRecentFiles(List.of(file)), uiHost(new CopyOnWriteArrayList<>()), new ArrayList<>()));
+
+        final PanelView.Card card = cards(plugin.contentFor(List.of(file))).get(0);
+        final PanelView.Column content = assertInstanceOf(PanelView.Column.class, card.content());
+        final PanelView.Centered topBar =
+                assertInstanceOf(PanelView.Centered.class, content.children().get(0));
+        final PanelView.SpaceBetween bar = assertInstanceOf(PanelView.SpaceBetween.class, topBar.child());
+        final PanelView.Row actions = assertInstanceOf(PanelView.Row.class, bar.right());
+        assertEquals(2, actions.children().size(), "pin and delete controls must share one action group");
+        assertEquals(
+                RecentProjectBoardPlugin.PIN_ACTION_ID,
+                ((PanelView.IconButton) actions.children().get(0)).actionId());
+        assertEquals(
+                RecentProjectBoardPlugin.DELETE_ACTION_ID,
+                ((PanelView.IconButton) actions.children().get(1)).actionId());
+    }
+
+    @Test
     void documentLifecycleAfterEventsRefreshBoardForModelAndAnimationOperations() {
         final RecentFileSummary model = new RecentFileSummary(new RecentFileId("model-1"), "Hero.cmo3");
         final RecordingRecentFiles recentFiles = new RecordingRecentFiles(List.of(model));
@@ -431,6 +453,58 @@ final class RecentProjectBoardPluginTest {
         assertEquals(
                 List.of(RecentProjectBoardPlugin.CREATE_ANIMATION_ACTION_ID, RecentProjectBoardPlugin.LAYOUT_ACTION_ID),
                 controls.stream().map(PanelView.IconButton::actionId).toList());
+    }
+
+    @Test
+    void searchAndTypeFiltersShareTheTopHeaderRowWithTheRightmostControls() {
+        final RecentFileSummary file = new RecentFileSummary(new RecentFileId("one"), "One.cmo3");
+        final RecentProjectBoardPlugin plugin = new RecentProjectBoardPlugin();
+        plugin.init(context(
+                new RecordingRecentFiles(List.of(file)), uiHost(new CopyOnWriteArrayList<>()), new ArrayList<>()));
+
+        final PanelView.Row controls = headerControlRow(plugin.contentFor(List.of(file)));
+        final List<PanelView> children = controls.children();
+        assertTrue(
+                children.stream()
+                        .map(child -> child instanceof PanelView.Centered centered ? centered.child() : child)
+                        .anyMatch(child -> child instanceof PanelView.SearchInput input
+                                && RecentProjectBoardPlugin.SEARCH_ACTION_ID.equals(input.actionId())),
+                "search field must share the header control row");
+        assertTrue(
+                children.stream()
+                        .map(child -> child instanceof PanelView.Centered centered ? centered.child() : child)
+                        .anyMatch(child -> child instanceof PanelView.Select select
+                                && RecentProjectBoardPlugin.TYPE_FILTER_ACTION_ID.equals(select.actionId())),
+                "type filter must share the header control row");
+        assertFalse(
+                children.stream()
+                        .anyMatch(child -> child instanceof PanelView.IconButton button
+                                && RecentProjectBoardPlugin.CLEAR_FILTER_ACTION_ID.equals(button.actionId())),
+                "clear button belongs inside the search input, not as a separate header icon");
+        assertTrue(
+                children.stream()
+                        .anyMatch(child -> child instanceof PanelView.IconButton button
+                                && RecentProjectBoardPlugin.LAYOUT_ACTION_ID.equals(button.actionId())),
+                "layout control must share the header control row");
+    }
+
+    @Test
+    void searchFilterMatchesFullPathAcrossPathSeparators() {
+        final RecentFileSummary file = new RecentFileSummary(
+                new RecentFileId("win"),
+                "Hero.cmo3",
+                Optional.empty(),
+                Optional.of("C:\\Projects\\Characters\\Hero.cmo3"));
+        final RecentProjectBoardPlugin plugin = new RecentProjectBoardPlugin();
+        plugin.init(context(
+                new RecordingRecentFiles(List.of(file)), uiHost(new CopyOnWriteArrayList<>()), new ArrayList<>()));
+
+        plugin.setSearchQuery("projects/characters");
+        assertTrue(plugin.matchesFilter(file));
+        plugin.setSearchQuery("Projects\\Characters");
+        assertTrue(plugin.matchesFilter(file));
+        plugin.setSearchQuery("other/folder");
+        assertFalse(plugin.matchesFilter(file));
     }
 
     @Test
@@ -1041,19 +1115,24 @@ final class RecentProjectBoardPluginTest {
     }
 
     private static List<PanelView.IconButton> headerIconButtons(final PanelView view) {
+        final PanelView.Row controls = headerControlRow(view);
+        final List<PanelView.IconButton> buttons = new ArrayList<>();
+        for (PanelView control : controls.children()) {
+            if (control instanceof PanelView.IconButton icon
+                    && !RecentProjectBoardPlugin.CLEAR_FILTER_ACTION_ID.equals(icon.actionId())) {
+                buttons.add(icon);
+            }
+        }
+        return buttons;
+    }
+
+    private static PanelView.Row headerControlRow(final PanelView view) {
         final PanelView.Column column = assertInstanceOf(PanelView.Column.class, view);
         final PanelView.Padded header =
                 assertInstanceOf(PanelView.Padded.class, column.children().get(0));
-        final PanelView.Column headerColumn = assertInstanceOf(PanelView.Column.class, header.child());
-        final PanelView.SpaceBetween titleAndControls = assertInstanceOf(
-                PanelView.SpaceBetween.class, headerColumn.children().get(0));
+        final PanelView.SpaceBetween titleAndControls = assertInstanceOf(PanelView.SpaceBetween.class, header.child());
         final PanelView.Centered controlsCell = assertInstanceOf(PanelView.Centered.class, titleAndControls.right());
-        final PanelView.Row controls = assertInstanceOf(PanelView.Row.class, controlsCell.child());
-        final List<PanelView.IconButton> buttons = new ArrayList<>();
-        for (PanelView control : controls.children()) {
-            buttons.add(assertInstanceOf(PanelView.IconButton.class, control));
-        }
-        return buttons;
+        return assertInstanceOf(PanelView.Row.class, controlsCell.child());
     }
 
     private static String deleteIconId(final PanelView view) {

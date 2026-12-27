@@ -1,6 +1,7 @@
 package dev.turboism.adapter.cubism.editor;
 
 import dev.turboism.adapter.cubism.editor.host.EditorHostThread;
+import dev.turboism.adapter.cubism.editor.host.EditorModelGuard;
 import dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringWrite;
 import dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringWriter;
 import dev.turboism.adapter.cubism.editor.transaction.EditorRefreshRequirement;
@@ -94,13 +95,13 @@ final class EditorTextureAtlasAppendAccess {
     }
 
     private final VerifiedMemberResolver resolver;
-    private final EditorParameterCombinedAccess.ModelGuard modelGuard;
+    private final EditorModelGuard modelGuard;
     private final EditorAuthoringWriter authoringWriter;
     private final ArtMeshInputObserver inputObserver;
 
     EditorTextureAtlasAppendAccess(
             final VerifiedMemberResolver resolver,
-            final EditorParameterCombinedAccess.ModelGuard modelGuard,
+            final EditorModelGuard modelGuard,
             final EditorAuthoringWriter authoringWriter,
             final ArtMeshInputObserver inputObserver) {
         this.resolver = Objects.requireNonNull(resolver, "resolver");

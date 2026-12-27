@@ -1,6 +1,7 @@
 package dev.turboism.adapter.cubism.editor;
 
 import dev.turboism.adapter.cubism.editor.host.EditorHostThread;
+import dev.turboism.adapter.cubism.editor.host.EditorModelGuard;
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import dev.turboism.mapping.verification.selector.EditorAnimationResourceSelectorContract;
@@ -29,7 +30,7 @@ final class EditorTimelineAccessCore {
 
     final VerifiedMemberResolver resolver;
 
-    private final EditorParameterCombinedAccess.ModelGuard modelGuard;
+    private final EditorModelGuard modelGuard;
     private final String identity;
     private final Object model;
     private final dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringTransactionCoordinator
@@ -37,7 +38,7 @@ final class EditorTimelineAccessCore {
 
     EditorTimelineAccessCore(
             final VerifiedMemberResolver resolver,
-            final EditorParameterCombinedAccess.ModelGuard modelGuard,
+            final EditorModelGuard modelGuard,
             final String identity,
             final Object model,
             final dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringTransactionCoordinator

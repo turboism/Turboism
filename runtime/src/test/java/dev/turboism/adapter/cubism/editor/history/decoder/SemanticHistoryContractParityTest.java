@@ -73,6 +73,15 @@ class SemanticHistoryContractParityTest {
 
     private static final Pattern HISTORY_CODE_LITERAL_PATTERN = Pattern.compile("\"(history\\.[a-z0-9._-]+)\"");
 
+    private static final Pattern ENCODE_VALUE_TOKEN_LITERAL_PATTERN = Pattern.compile(
+            "(?:[a-zA-Z0-9_.]+\\.)?HistoryVocabulary\\.encodeValueToken\\s*\\(\\s*\"([A-Z][A-Z0-9_]*)\"");
+
+    private static final Pattern ENCODE_VALUE_TOKEN_CONST_PATTERN = Pattern.compile(
+            "(?:[a-zA-Z0-9_.]+\\.)?HistoryVocabulary\\.encodeValueToken\\s*\\(\\s*([A-Z][A-Z0-9_]*)\\s*[,)]");
+
+    private static final Pattern UNLOCALIZED_SUMMARY_LITERAL_PATTERN = Pattern.compile(
+            "\"((?:[^\"\\n]*[,;(\\s])?[a-zA-Z][a-zA-Z0-9_]*=[^\"\\n]*|[^\"\\n]*(?:\\bparams\\[|\\bpaint\\[|\\bgradient\\(|\\bpoint\\(w=)[^\"\\n]*)\"");
+
     @Test
     void everyCatalogedScalarPropertyIsAllowlistedInPropertyUndoDecoderAndBoundedCollectionsStayExcluded() {
         final Set<String> allowlisted = PropertyUndoDecoder.allowlistedProperties();
@@ -254,6 +263,23 @@ class SemanticHistoryContractParityTest {
                             vocabulary,
                             violations);
 
+                    checkValueTokenMatches(
+                            ENCODE_VALUE_TOKEN_LITERAL_PATTERN.matcher(stripped),
+                            false,
+                            constants,
+                            stripped,
+                            displayPath,
+                            vocabulary,
+                            violations);
+                    checkValueTokenMatches(
+                            ENCODE_VALUE_TOKEN_CONST_PATTERN.matcher(stripped),
+                            true,
+                            constants,
+                            stripped,
+                            displayPath,
+                            vocabulary,
+                            violations);
+
                     final Matcher codeMatcher = HISTORY_CODE_LITERAL_PATTERN.matcher(stripped);
                     while (codeMatcher.find()) {
                         final String code = codeMatcher.group(1);
@@ -277,6 +303,147 @@ class SemanticHistoryContractParityTest {
                 violations.isEmpty(),
                 "Found undeclared history vocabulary identifiers in SDK/runtime sources:\n  - "
                         + String.join("\n  - ", violations));
+    }
+
+    @Test
+    void historyDecodersDoNotEmitUnlocalizedEnglishKeyValueSummariesOrUndeclaredValueTokens() throws IOException {
+        final HistoryVocabulary vocabulary = HistoryVocabulary.standard();
+        final Path decoderRoot = Path.of("src/main/java/dev/turboism/adapter/cubism/editor/history/decoder");
+        assertTrue(Files.isDirectory(decoderRoot), "Missing decoder source root: " + decoderRoot.toAbsolutePath());
+
+        final List<String> violations = new ArrayList<>();
+        int scannedFiles = 0;
+        try (Stream<Path> stream = Files.walk(decoderRoot)) {
+            final List<Path> javaFiles = stream.filter(path -> path.toString().endsWith(".java"))
+                    .sorted()
+                    .toList();
+            for (final Path file : javaFiles) {
+                scannedFiles++;
+                final String stripped =
+                        stripJavaCommentsPreservingLines(Files.readString(file, StandardCharsets.UTF_8));
+                final Map<String, String> constants = extractStringConstants(stripped);
+                final String displayPath = file.normalize().toString();
+                scanDecoderSummaryViolations(stripped, constants, displayPath, vocabulary, violations);
+            }
+        }
+        assertTrue(scannedFiles > 0, "Expected to scan history decoder Java source files");
+        assertTrue(
+                violations.isEmpty(),
+                "Found unlocalized summary literals or undeclared value tokens in history decoders:\n  - "
+                        + String.join("\n  - ", violations));
+    }
+
+    @Test
+    void summaryValueGuardReportsRawEnglishLiteralsAndUndeclaredValueTokensWithLineNumbers() {
+        final HistoryVocabulary vocabulary = HistoryVocabulary.standard();
+        final String syntheticSource = """
+                class SyntheticDecoder {
+                    static String badKeyValue(int n) {
+                        return "foo=" + n;
+                    }
+                    static String badParams(int n) {
+                        return "params[" + n + "]";
+                    }
+                    static String badPaint(String name) {
+                        return "paint[" + name + "]";
+                    }
+                    static String badGradient(String a, String b) {
+                        return "gradient(" + a + "->" + b + ")";
+                    }
+                    static String badPointWeight(String w) {
+                        return "point(w=" + w + ")";
+                    }
+                    static String badToken(int n) {
+                        return HistoryVocabulary.encodeValueToken("UNDECLARED_TOKEN_XYZ", Integer.toString(n));
+                    }
+                }
+                """;
+        final List<String> violations = new ArrayList<>();
+        scanDecoderSummaryViolations(
+                syntheticSource,
+                extractStringConstants(syntheticSource),
+                "SyntheticDecoder.java",
+                vocabulary,
+                violations);
+
+        assertTrue(
+                violations.stream().anyMatch(v -> v.contains("foo=") && v.contains("SyntheticDecoder.java:3")),
+                "Expected violation for raw foo= literal at line 3: " + violations);
+        assertTrue(
+                violations.stream().anyMatch(v -> v.contains("params[") && v.contains("SyntheticDecoder.java:6")),
+                "Expected violation for raw params[ literal at line 6: " + violations);
+        assertTrue(
+                violations.stream().anyMatch(v -> v.contains("paint[") && v.contains("SyntheticDecoder.java:9")),
+                "Expected violation for raw paint[ literal at line 9: " + violations);
+        assertTrue(
+                violations.stream().anyMatch(v -> v.contains("gradient(") && v.contains("SyntheticDecoder.java:12")),
+                "Expected violation for raw gradient( literal at line 12: " + violations);
+        assertTrue(
+                violations.stream().anyMatch(v -> v.contains("point(w=") && v.contains("SyntheticDecoder.java:15")),
+                "Expected violation for raw point(w= literal at line 15: " + violations);
+        assertTrue(
+                violations.stream()
+                        .anyMatch(v -> v.contains("UNDECLARED_TOKEN_XYZ") && v.contains("SyntheticDecoder.java:18")),
+                "Expected violation for undeclared value token at line 18: " + violations);
+    }
+
+    private static void scanDecoderSummaryViolations(
+            final String stripped,
+            final Map<String, String> constants,
+            final String displayPath,
+            final HistoryVocabulary vocabulary,
+            final List<String> violations) {
+        checkValueTokenMatches(
+                ENCODE_VALUE_TOKEN_LITERAL_PATTERN.matcher(stripped),
+                false,
+                constants,
+                stripped,
+                displayPath,
+                vocabulary,
+                violations);
+        checkValueTokenMatches(
+                ENCODE_VALUE_TOKEN_CONST_PATTERN.matcher(stripped),
+                true,
+                constants,
+                stripped,
+                displayPath,
+                vocabulary,
+                violations);
+        final Matcher rawLiteralMatcher = UNLOCALIZED_SUMMARY_LITERAL_PATTERN.matcher(stripped);
+        while (rawLiteralMatcher.find()) {
+            final String literal = rawLiteralMatcher.group(1);
+            violations.add("Unlocalized summary literal '"
+                    + literal
+                    + "' at "
+                    + displayPath
+                    + ":"
+                    + lineNumber(stripped, rawLiteralMatcher.start()));
+        }
+    }
+
+    private static void checkValueTokenMatches(
+            final Matcher matcher,
+            final boolean constantRef,
+            final Map<String, String> constants,
+            final String source,
+            final String displayPath,
+            final HistoryVocabulary vocabulary,
+            final List<String> violations) {
+        while (matcher.find()) {
+            final String token = matcher.group(1);
+            final String value = constantRef ? constants.get(token) : token;
+            if (value == null || value.isBlank()) {
+                continue;
+            }
+            if (vocabulary.valueToken(value).isEmpty()) {
+                violations.add("Undeclared HistoryVocabulary value token '"
+                        + value
+                        + "' at "
+                        + displayPath
+                        + ":"
+                        + lineNumber(source, matcher.start()));
+            }
+        }
     }
 
     private static boolean isExcludedHistoryString(final String code) {

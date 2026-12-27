@@ -365,6 +365,99 @@ class MatrixTest(unittest.TestCase):
         self.assertNotIn("dev.turboism.sdk.cubism.CubismFacade#reads()", apis)
         self.assertNotIn("dev.turboism.sdk.cubism.Svc", apis)
 
+    def test_parse_sdk_annotations_handles_parameterized_records_and_intermediate_annotations(
+        self,
+    ) -> None:
+        _write(
+            self.root,
+            "sdk/src/main/java/dev/turboism/sdk/cubism/TopRecord.java",
+            textwrap.dedent(
+                """
+                package dev.turboism.sdk.cubism;
+                import dev.turboism.sdk.CubismEditor;
+                @CubismEditor(from = "5.1.00")
+                public record TopRecord(String id) {
+                    @CubismEditor(from = "5.1.00")
+                    public enum Status { OK }
+
+                    @CubismEditor(from = "5.2.00")
+                    @Override
+                    public String id() {
+                        return id;
+                    }
+                }
+                """
+            ),
+        )
+        _write(
+            self.root,
+            "sdk/src/main/java/dev/turboism/sdk/cubism/LifecycleEvent.java",
+            textwrap.dedent(
+                """
+                package dev.turboism.sdk.cubism;
+                import dev.turboism.sdk.CubismEditor;
+                @CubismEditor(from = "5.0.00")
+                public sealed interface LifecycleEvent {
+                    @CubismEditor(from = "5.0.00")
+                    record Descriptor(String name) {}
+
+                    @CubismEditor(from = "5.2.00")
+                    record After(Descriptor descriptor) implements LifecycleEvent {}
+                }
+                """
+            ),
+        )
+        _write(
+            self.root,
+            "sdk/src/main/java/dev/turboism/sdk/cubism/Callback.java",
+            textwrap.dedent(
+                """
+                package dev.turboism.sdk.cubism;
+                import dev.turboism.sdk.CubismEditor;
+                @CubismEditor(from = "5.1.00")
+                @FunctionalInterface
+                public interface Callback {
+                    void run();
+                }
+                """
+            ),
+        )
+
+        entries, _ = GEN.parse_sdk_annotations(self.root, list(VERSIONS))
+        by_api = {e["api"]: e for e in entries}
+
+        self.assertIn("dev.turboism.sdk.cubism.TopRecord", by_api)
+        self.assertEqual("type", by_api["dev.turboism.sdk.cubism.TopRecord"]["kind"])
+        self.assertEqual(
+            ["5.1.00", "5.2.00"], by_api["dev.turboism.sdk.cubism.TopRecord"]["versions"]
+        )
+        self.assertNotIn("dev.turboism.sdk.cubism.TopRecord#TopRecord()", by_api)
+
+        self.assertIn("dev.turboism.sdk.cubism.TopRecord.Status", by_api)
+        self.assertEqual("type", by_api["dev.turboism.sdk.cubism.TopRecord.Status"]["kind"])
+
+        self.assertIn("dev.turboism.sdk.cubism.TopRecord#id()", by_api)
+        self.assertEqual("method", by_api["dev.turboism.sdk.cubism.TopRecord#id()"]["kind"])
+        self.assertEqual(["5.2.00"], by_api["dev.turboism.sdk.cubism.TopRecord#id()"]["versions"])
+
+        self.assertIn("dev.turboism.sdk.cubism.LifecycleEvent.Descriptor", by_api)
+        self.assertEqual(
+            "type", by_api["dev.turboism.sdk.cubism.LifecycleEvent.Descriptor"]["kind"]
+        )
+        self.assertNotIn("dev.turboism.sdk.cubism.LifecycleEvent#Descriptor()", by_api)
+
+        self.assertIn("dev.turboism.sdk.cubism.LifecycleEvent.After", by_api)
+        self.assertEqual("type", by_api["dev.turboism.sdk.cubism.LifecycleEvent.After"]["kind"])
+        self.assertEqual(
+            ["5.2.00"], by_api["dev.turboism.sdk.cubism.LifecycleEvent.After"]["versions"]
+        )
+
+        self.assertIn("dev.turboism.sdk.cubism.Callback", by_api)
+        self.assertEqual("type", by_api["dev.turboism.sdk.cubism.Callback"]["kind"])
+        self.assertEqual(
+            ["5.1.00", "5.2.00"], by_api["dev.turboism.sdk.cubism.Callback"]["versions"]
+        )
+
     def test_plugin_supported_and_deltas(self) -> None:
         plugin = self.plugin()
         self.assertEqual(list(VERSIONS), plugin["supportedVersions"])

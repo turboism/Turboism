@@ -1375,6 +1375,12 @@
         "template": 1
       }
     ],
+    "cubism.editor-history.manager.set-position": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 4
+      }
+    ],
     "cubism.editor-history.manager.revert": [
       {
         "versions": "5.0.00-5.3.05",

@@ -1427,7 +1427,7 @@ Section "-StartMenuAndRegistry" SecStartMenuReg
   WriteRegStr HKCU "Software\Classes\turboism" "" "URL:Turboism Protocol"
   WriteRegStr HKCU "Software\Classes\turboism" "URL Protocol" ""
   WriteRegStr HKCU "Software\Classes\turboism\DefaultIcon" "" "$\"$INSTDIR\turboism.ico$\",0"
-  WriteRegStr HKCU "Software\Classes\turboism\shell\open\command" "" "$\"$WINDIR\System32\WindowsPowerShell\v1.0\powershell.exe$\" -WindowStyle Hidden -NoProfile -ExecutionPolicy Bypass -File $\"$INSTDIR\launch-cubism-turboism.ps1$\" -Gui -ProtocolUri $\"%1$\""
+  WriteRegStr HKCU "Software\Classes\turboism\shell\open\command" "" "$\"$WINDIR\System32\WindowsPowerShell\v1.0\powershell.exe$\" -WindowStyle Hidden -NoProfile -ExecutionPolicy Bypass -File $\"$INSTDIR\open-turboism-protocol.ps1$\" $\"%1$\""
 SectionEnd
 
 ; ---------- Final launch configuration ----------
@@ -1477,6 +1477,7 @@ Section "Uninstall"
   Delete "$INSTDIR\turboism-agent.jar"
   Delete "$INSTDIR\launch-cubism-turboism.bat"
   Delete "$INSTDIR\launch-cubism-turboism.ps1"
+  Delete "$INSTDIR\open-turboism-protocol.ps1"
   Delete "$INSTDIR\launcher-preferences.json"
   Delete "$INSTDIR\state\runtime\project-version-pins.json"
   Delete "$INSTDIR\cubism-launch-common.ps1"

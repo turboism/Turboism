@@ -590,6 +590,58 @@ class JavaSourceScanTest {
     }
 
     @Test
+    void extractsImportStaticImportAndInlineBootstrapPackageReferencesWithLineNumbers() {
+        List<JavaSourceScan.QualifiedReference> references =
+                JavaSourceScan.bootstrapPackageReferences(new JavaSourceScan.SourceFile(
+                        "bootstrap/src/main/java/dev/turboism/bootstrap/Fixture.java",
+                        List.of(
+                                "package dev.turboism.bootstrap;",
+                                "",
+                                "import dev.turboism.bootstrap.carrier.PerformanceProbeCarrier;",
+                                "import static dev.turboism.bootstrap.startup.StartupLoadingWindow.show;",
+                                "import dev.turboism.sdk.plugin.Registration;",
+                                "final class Fixture {",
+                                "    void run() {",
+                                "        dev.turboism.bootstrap.contributor.MyContributor.register();",
+                                "        Runnable r = dev.turboism.bootstrap.contributor.MyContributor::new;",
+                                "        Object spaced = dev . turboism . bootstrap . carrier . PerformanceProbeCarrier.class;",
+                                "    }",
+                                "}")));
+
+        assertEquals(
+                List.of(
+                        new JavaSourceScan.QualifiedReference(
+                                3, "dev.turboism.bootstrap.carrier.PerformanceProbeCarrier"),
+                        new JavaSourceScan.QualifiedReference(
+                                4, "dev.turboism.bootstrap.startup.StartupLoadingWindow.show"),
+                        new JavaSourceScan.QualifiedReference(
+                                8, "dev.turboism.bootstrap.contributor.MyContributor.register"),
+                        new JavaSourceScan.QualifiedReference(9, "dev.turboism.bootstrap.contributor.MyContributor"),
+                        new JavaSourceScan.QualifiedReference(
+                                10, "dev.turboism.bootstrap.carrier.PerformanceProbeCarrier.class")),
+                references);
+    }
+
+    @Test
+    void ignoresBootstrapPackageReferencesInPackageCommentsAndStrings() {
+        List<JavaSourceScan.QualifiedReference> references =
+                JavaSourceScan.bootstrapPackageReferences(new JavaSourceScan.SourceFile(
+                        "bootstrap/src/main/java/dev/turboism/bootstrap/carrier/Fixture.java",
+                        List.of(
+                                "package dev.turboism.bootstrap.carrier;",
+                                "/** Mentions dev.turboism.bootstrap.contributor.MyContributor */",
+                                "final class Fixture {",
+                                "    // dev.turboism.bootstrap.startup.StartupLoadingWindow.show();",
+                                "    /* dev.turboism.bootstrap.TurboismAgent */",
+                                "    String a = \"dev.turboism.bootstrap.contributor.MyContributor\";",
+                                "    String b = \"dev.turboism.bootstrap.TurboismAgent\";",
+                                "    Object c = other.dev.turboism.bootstrap.contributor.NotRoot.value;",
+                                "}")));
+
+        assertEquals(List.of(), references);
+    }
+
+    @Test
     void scansSharedPluginSourceFilesAcrossPluginRuleFamilies() {
         String sharedPath =
                 "plugins/shared/declarative-mesh/src/main/java/dev/turboism/plugin/declarativemesh/Shared.java";

@@ -50,6 +50,7 @@ public sealed interface EditorClipboardLifecycleEvent extends TurboismEvent
      *
      * @param operation the operation that is starting
      */
+    @TurboismEvent.Delivery(TurboismEvent.DeliveryMode.SYNCHRONOUS_OBSERVATION)
     record Before(Operation operation) implements EditorClipboardLifecycleEvent {
         /**
          * Validates that {@code operation} is non-null.
@@ -69,6 +70,7 @@ public sealed interface EditorClipboardLifecycleEvent extends TurboismEvent
      * host runs it: no command, shortcut or button action is performed, and the runtime publishes no
      * {@link Before}, {@link On} or {@link After} for that invocation.</p>
      */
+    @TurboismEvent.Delivery(TurboismEvent.DeliveryMode.SYNCHRONOUS_INTERCEPT)
     final class BeforeVeto implements EditorClipboardLifecycleEvent, CancellableEvent {
 
         private final Operation operation;
@@ -182,6 +184,7 @@ public sealed interface EditorClipboardLifecycleEvent extends TurboismEvent
      *
      * @param operation the operation that ran
      */
+    @TurboismEvent.Delivery(TurboismEvent.DeliveryMode.ASYNC)
     record On(Operation operation) implements EditorClipboardLifecycleEvent {
         /**
          * Validates that {@code operation} is non-null.
@@ -199,6 +202,7 @@ public sealed interface EditorClipboardLifecycleEvent extends TurboismEvent
      * @param operation the operation that ran
      * @param succeeded whether the operation reached its requested result
      */
+    @TurboismEvent.Delivery(TurboismEvent.DeliveryMode.ASYNC)
     record After(Operation operation, boolean succeeded) implements EditorClipboardLifecycleEvent {
         /**
          * Validates that {@code operation} is non-null.
