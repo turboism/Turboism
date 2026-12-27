@@ -32,13 +32,27 @@ final class McpValidationDomainTest {
     private static final ModelId MODEL_ID = new ModelId("model-1");
 
     @Test
-    void artMeshTextureCoveragePassAndDefaultChecksIncludeTextureCoverage() {
+    void artMeshTextureCoverageOptInAndDefaultChecksPreserveBackwardCompatibility() {
         final int[] solid = new int[16 * 16];
         Arrays.fill(solid, 0xFFCC8844);
         final TexturePixels pixels = new TexturePixels(16, 16, solid);
 
         final Fixture f = new Fixture();
-        f.addMesh("mesh-ok", quad(0f, 0f, 1f, 1f), modelImage("mesh-ok", "img-1"), Optional.of(pixels));
+        final AtomicInteger pixelReads = new AtomicInteger();
+        f.addMesh("mesh-ok", quad(0f, 0f, 1f, 1f), modelImage("mesh-ok", "img-1"), Optional.of(pixels), pixelReads);
+
+        // Default checks for art_mesh preserve backward compatibility (no texture_coverage, no pixel reads)
+        final Map<String, Object> defaults = f.call(Map.of("kind", "art_mesh", "objectIds", List.of("mesh-ok")));
+        assertEquals(true, defaults.get("ok"), defaults.toString());
+        assertEquals(List.of("geometry", "continuity"), defaults.get("checks"));
+        assertEquals("PASS", defaults.get("verdict"));
+        assertEquals(0, pixelReads.get());
+        final Map<?, ?> defaultRow = (Map<?, ?>) ((List<?>) defaults.get("results")).get(0);
+        assertFalse(defaultRow.containsKey("textureCoverage"));
+        assertTrue(McpJsonSchema.validates(defaults, (Map<String, Object>) f.tools
+                .registration(McpValidationDomain.CHECK)
+                .publicDefinition()
+                .get("outputSchema")));
 
         final Map<String, Object> explicit = f.call(Map.of(
                 "kind", "art_mesh",
@@ -47,6 +61,7 @@ final class McpValidationDomainTest {
         assertEquals(true, explicit.get("ok"), explicit.toString());
         assertEquals("PASS", explicit.get("verdict"));
         assertEquals(0, explicit.get("totalFindings"));
+        assertEquals(1, pixelReads.get());
         final Map<?, ?> row = (Map<?, ?>) ((List<?>) explicit.get("results")).get(0);
         assertEquals("PASS", row.get("verdict"));
         final Map<?, ?> coverage = (Map<?, ?>) row.get("textureCoverage");
@@ -55,13 +70,7 @@ final class McpValidationDomainTest {
         assertEquals("MODEL_IMAGE_FULL", coverage.get("coverageScope"));
         assertEquals(0, coverage.get("uncoveredOpaquePixels"));
         assertEquals(0, coverage.get("outOfBoundsTriangles"));
-
-        // Default checks for art_mesh include texture_coverage
-        final Map<String, Object> defaults = f.call(Map.of("kind", "art_mesh", "objectIds", List.of("mesh-ok")));
-        assertEquals(true, defaults.get("ok"), defaults.toString());
-        assertTrue(((List<?>) defaults.get("checks")).contains("texture_coverage"));
-        assertEquals("PASS", defaults.get("verdict"));
-        assertTrue(McpJsonSchema.validates(defaults, (Map<String, Object>) f.tools
+        assertTrue(McpJsonSchema.validates(explicit, (Map<String, Object>) f.tools
                 .registration(McpValidationDomain.CHECK)
                 .publicDefinition()
                 .get("outputSchema")));

@@ -36,6 +36,16 @@ final class McpGeometryQuality {
             "TRIANGLE_BOUNDARY_CONTACTS",
             "CROSS_OBJECT_INTERSECTIONS",
             "SEAM_CRACKS",
+            "UV_AND_ATLAS_QUALITY",
+            "EVALUATED_GEOMETRY",
+            "INTERPOLATED_POSE_CONTINUITY",
+            "CANVAS_BOUNDS",
+            "MASK_AND_OCCLUSION",
+            "VISUAL_ART_QUALITY");
+    static final List<String> NOT_IMPLEMENTED_WITH_TEXTURE_COVERAGE = List.of(
+            "TRIANGLE_BOUNDARY_CONTACTS",
+            "CROSS_OBJECT_INTERSECTIONS",
+            "SEAM_CRACKS",
             "ATLAS_PACKING_QUALITY",
             "EVALUATED_GEOMETRY",
             "INTERPOLATED_POSE_CONTINUITY",
@@ -45,6 +55,10 @@ final class McpGeometryQuality {
 
     static List<String> implementedChecks(final boolean includeTextureCoverage) {
         return includeTextureCoverage ? IMPLEMENTED_WITH_TEXTURE_COVERAGE : IMPLEMENTED;
+    }
+
+    static List<String> notImplementedChecks(final boolean includeTextureCoverage) {
+        return includeTextureCoverage ? NOT_IMPLEMENTED_WITH_TEXTURE_COVERAGE : NOT_IMPLEMENTED;
     }
 
     record Thresholds(

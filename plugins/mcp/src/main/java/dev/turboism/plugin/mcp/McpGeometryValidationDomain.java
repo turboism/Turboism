@@ -551,7 +551,7 @@ final class McpGeometryValidationDomain {
                             ? "Native source/stored coordinates analyzed separately; UV alpha coverage maps source UVs via TexturePixels#uvToPixel. No evaluated/canvas conversion."
                             : "Native source/stored coordinates analyzed separately. Only stored forms of this object are compared; no pixel/evaluated/canvas conversion.");
             output.put("implementedChecks", McpGeometryQuality.implementedChecks(includeTextureCoverage));
-            output.put("notImplementedChecks", McpGeometryQuality.NOT_IMPLEMENTED);
+            output.put("notImplementedChecks", McpGeometryQuality.notImplementedChecks(includeTextureCoverage));
             output.put("verdict", verdict);
             output.put("analysisComplete", analysisComplete);
             output.put("intersectionCheckComplete", report.intersectionCheckComplete());

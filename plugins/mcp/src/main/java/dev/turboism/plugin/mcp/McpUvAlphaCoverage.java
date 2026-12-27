@@ -20,7 +20,7 @@ import java.util.Set;
  *
  * <p>Downsamples the source texture alpha channel to a bounded grid (longest side at most
  * {@value #MAX_GRID_SIDE}), transforms mesh UVs through {@link TexturePixels#uvToPixel} to honor
- * host mipmap padding, and scanline-rasterizes UV triangles under a hard scanline budget.</p>
+ * host mipmap padding, and scanline-rasterizes UV triangles under a hard pixel-cell test budget.</p>
  */
 final class McpUvAlphaCoverage {
 
@@ -28,7 +28,7 @@ final class McpUvAlphaCoverage {
     static final int DEFAULT_ALPHA_THRESHOLD = 8;
     static final double DEFAULT_MAX_UNCOVERED_OPAQUE_FRACTION = 0.01;
     static final double DEFAULT_MAX_TRANSPARENT_COVERAGE_FRACTION = 0.35;
-    static final long DEFAULT_SCANLINE_BUDGET = 8_000_000L;
+    static final long DEFAULT_PIXEL_TEST_BUDGET = 8_000_000L;
 
     private static final int ATLAS_UV_BOUNDS_PAD_PIXELS = 2;
     private static final double UV_EPSILON = 1.0e-5;
@@ -111,6 +111,7 @@ final class McpUvAlphaCoverage {
             double uncoveredOpaqueFraction,
             int outOfBoundsTriangles,
             long scanlinesTested,
+            long pixelCellsTested,
             List<Map<String, Object>> findings,
             int findingCount,
             boolean findingsTruncated) {
@@ -138,6 +139,7 @@ final class McpUvAlphaCoverage {
             out.put("uncoveredOpaqueFraction", uncoveredOpaqueFraction);
             out.put("outOfBoundsTriangles", outOfBoundsTriangles);
             out.put("scanlinesTested", scanlinesTested);
+            out.put("pixelCellsTested", pixelCellsTested);
             return Collections.unmodifiableMap(out);
         }
     }
@@ -167,6 +169,7 @@ final class McpUvAlphaCoverage {
                 0.0,
                 0,
                 0L,
+                0L,
                 List.of(),
                 0,
                 false);
@@ -178,7 +181,7 @@ final class McpUvAlphaCoverage {
             final Optional<ArtMeshTextureInput> textureInput,
             final Thresholds thresholds,
             final int maxFindings) {
-        return analyze(geometry, maybePixels, textureInput, thresholds, maxFindings, DEFAULT_SCANLINE_BUDGET);
+        return analyze(geometry, maybePixels, textureInput, thresholds, maxFindings, DEFAULT_PIXEL_TEST_BUDGET);
     }
 
     static Report analyze(
@@ -187,22 +190,40 @@ final class McpUvAlphaCoverage {
             final Optional<ArtMeshTextureInput> textureInput,
             final Thresholds thresholds,
             final int maxFindings,
-            final long scanlineBudget) {
+            final long pixelTestBudget) {
         Objects.requireNonNull(geometry, "geometry");
+        return analyze(
+                geometry.uvs(),
+                geometry.triangleIndices(),
+                maybePixels,
+                textureInput,
+                thresholds,
+                maxFindings,
+                pixelTestBudget);
+    }
+
+    static Report analyze(
+            final List<Point2> uvs,
+            final List<Integer> indices,
+            final Optional<TexturePixels> maybePixels,
+            final Optional<ArtMeshTextureInput> textureInput,
+            final Thresholds thresholds,
+            final int maxFindings,
+            final long pixelTestBudget) {
+        Objects.requireNonNull(uvs, "uvs");
+        Objects.requireNonNull(indices, "indices");
         Objects.requireNonNull(thresholds, "thresholds");
         if (maxFindings < 0) {
             throw new IllegalArgumentException("maxFindings must be non-negative");
         }
-        if (scanlineBudget < 0L) {
-            throw new IllegalArgumentException("scanlineBudget must be non-negative");
+        if (pixelTestBudget < 0L) {
+            throw new IllegalArgumentException("pixelTestBudget must be non-negative");
         }
         if (maybePixels == null || maybePixels.isEmpty()) {
             return unavailable(textureInput, thresholds);
         }
         final TexturePixels pixels = maybePixels.orElseThrow();
         final CoverageScope scope = resolveScope(textureInput);
-        final List<Point2> uvs = geometry.uvs();
-        final List<Integer> indices = geometry.triangleIndices();
         final int vertexCount = uvs.size();
         final int triangleCount = indices.size() / 3;
         final int width = pixels.width();
@@ -254,9 +275,17 @@ final class McpUvAlphaCoverage {
         int findingCount = 0;
         int outOfBoundsTriangles = 0;
         for (int t = 0; t < triangleCount; t++) {
-            final int i0 = indices.get(t * 3);
-            final int i1 = indices.get(t * 3 + 1);
-            final int i2 = indices.get(t * 3 + 2);
+            final Integer raw0 = indices.get(t * 3);
+            final Integer raw1 = indices.get(t * 3 + 1);
+            final Integer raw2 = indices.get(t * 3 + 2);
+            if (!isValidVertexIndex(raw0, vertexCount)
+                    || !isValidVertexIndex(raw1, vertexCount)
+                    || !isValidVertexIndex(raw2, vertexCount)) {
+                continue;
+            }
+            final int i0 = raw0;
+            final int i1 = raw1;
+            final int i2 = raw2;
             if (vertexOob[i0] || vertexOob[i1] || vertexOob[i2]) {
                 outOfBoundsTriangles++;
                 final Double observed =
@@ -288,6 +317,7 @@ final class McpUvAlphaCoverage {
                         0.0,
                         0.0,
                         outOfBoundsTriangles,
+                        0L,
                         0L,
                         List.copyOf(findings),
                         findingCount,
@@ -333,13 +363,22 @@ final class McpUvAlphaCoverage {
 
         final boolean[] covered = new boolean[sampledPixels];
         long scanlinesTested = 0L;
+        long pixelCellsTested = 0L;
         boolean budgetExceeded = false;
         final double invStep = 1.0 / pixelStep;
 
         for (int t = 0; t < triangleCount; t++) {
-            final int i0 = indices.get(t * 3);
-            final int i1 = indices.get(t * 3 + 1);
-            final int i2 = indices.get(t * 3 + 2);
+            final Integer raw0 = indices.get(t * 3);
+            final Integer raw1 = indices.get(t * 3 + 1);
+            final Integer raw2 = indices.get(t * 3 + 2);
+            if (!isValidVertexIndex(raw0, vertexCount)
+                    || !isValidVertexIndex(raw1, vertexCount)
+                    || !isValidVertexIndex(raw2, vertexCount)) {
+                continue;
+            }
+            final int i0 = raw0;
+            final int i1 = raw1;
+            final int i2 = raw2;
             if (!vertexFinite[i0] || !vertexFinite[i1] || !vertexFinite[i2]) {
                 continue;
             }
@@ -372,24 +411,41 @@ final class McpUvAlphaCoverage {
             final double dy20 = (y0 - y2) * sign;
 
             final double startX = minX + 0.5;
+            final long spanWidth = (long) (maxX - minX + 1);
             for (int y = minY; y <= maxY; y++) {
-                if (scanlinesTested >= scanlineBudget) {
+                if (pixelCellsTested >= pixelTestBudget) {
                     budgetExceeded = true;
                     break;
                 }
-                scanlinesTested++;
                 final double sampleY = y + 0.5;
                 double e0 = dx01 * (sampleY - y0) - dy01 * (startX - x0);
                 double e1 = dx12 * (sampleY - y1) - dy12 * (startX - x1);
                 double e2 = dx20 * (sampleY - y2) - dy20 * (startX - x2);
                 final int rowOffset = y * gridWidth;
-                for (int x = minX; x <= maxX; x++) {
-                    if (e0 >= eps && e1 >= eps && e2 >= eps) {
-                        covered[rowOffset + x] = true;
+                scanlinesTested++;
+                if (pixelCellsTested + spanWidth <= pixelTestBudget) {
+                    pixelCellsTested += spanWidth;
+                    for (int x = minX; x <= maxX; x++) {
+                        if (e0 >= eps && e1 >= eps && e2 >= eps) {
+                            covered[rowOffset + x] = true;
+                        }
+                        e0 -= dy01;
+                        e1 -= dy12;
+                        e2 -= dy20;
                     }
-                    e0 -= dy01;
-                    e1 -= dy12;
-                    e2 -= dy20;
+                } else {
+                    long remaining = pixelTestBudget - pixelCellsTested;
+                    for (int x = minX; x <= maxX && remaining > 0L; x++, remaining--) {
+                        if (e0 >= eps && e1 >= eps && e2 >= eps) {
+                            covered[rowOffset + x] = true;
+                        }
+                        e0 -= dy01;
+                        e1 -= dy12;
+                        e2 -= dy20;
+                        pixelCellsTested++;
+                    }
+                    budgetExceeded = true;
+                    break;
                 }
             }
             if (budgetExceeded) {
@@ -454,6 +510,7 @@ final class McpUvAlphaCoverage {
                 uncoveredOpaqueFraction,
                 outOfBoundsTriangles,
                 scanlinesTested,
+                pixelCellsTested,
                 List.copyOf(findings),
                 findingCount,
                 findings.size() < findingCount);
@@ -484,7 +541,12 @@ final class McpUvAlphaCoverage {
                 entry("transparentCoverageFraction", Map.of("type", "number", "minimum", 0, "maximum", 1)),
                 entry("uncoveredOpaqueFraction", Map.of("type", "number", "minimum", 0, "maximum", 1)),
                 entry("outOfBoundsTriangles", nonNegativeInteger()),
-                entry("scanlinesTested", nonNegativeInteger())));
+                entry("scanlinesTested", nonNegativeInteger()),
+                entry("pixelCellsTested", nonNegativeInteger())));
+    }
+
+    private static boolean isValidVertexIndex(final Integer index, final int vertexCount) {
+        return index != null && index >= 0 && index < vertexCount;
     }
 
     private static int[] computeAtlasRoi(
@@ -499,8 +561,9 @@ final class McpUvAlphaCoverage {
         double maxX = Double.NEGATIVE_INFINITY;
         double maxY = Double.NEGATIVE_INFINITY;
         if (!indices.isEmpty()) {
-            for (int index : indices) {
-                if (vertexFinite[index]) {
+            for (Integer rawIndex : indices) {
+                if (isValidVertexIndex(rawIndex, vertexFinite.length) && vertexFinite[rawIndex]) {
+                    final int index = rawIndex;
                     minX = Math.min(minX, px[index]);
                     minY = Math.min(minY, py[index]);
                     maxX = Math.max(maxX, px[index]);

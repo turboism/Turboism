@@ -374,6 +374,15 @@ class McpGeometryValidationDomainTest {
                 ArtMeshTextureInput.Kind.MODEL_IMAGE,
                 Optional.of(new ModelImageId("img-1")),
                 Optional.empty()));
+
+        // Default (includeTextureCoverage omitted) preserves backward-compatible check lists
+        var baseline = f.call();
+        assertEquals(true, baseline.get("ok"), baseline.toString());
+        assertFalse(((List<?>) baseline.get("implementedChecks")).contains("UV_ALPHA_COVERAGE"));
+        assertTrue(((List<?>) baseline.get("notImplementedChecks")).contains("UV_AND_ATLAS_QUALITY"));
+        assertFalse(((List<?>) baseline.get("notImplementedChecks")).contains("ATLAS_PACKING_QUALITY"));
+        assertFalse(baseline.containsKey("textureCoverage"));
+
         f.args.put("includeTextureCoverage", true);
 
         var result = f.call();

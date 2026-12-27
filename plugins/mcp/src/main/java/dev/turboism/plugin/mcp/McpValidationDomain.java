@@ -101,14 +101,14 @@ final class McpValidationDomain {
             final McpTexturePixelBatch pixelBatch = "art_mesh".equals(kind) && checks.contains(CHECK_TEXTURE_COVERAGE)
                     ? new McpTexturePixelBatch(model)
                     : null;
-            final long[] remainingScanlineBudget = {McpUvAlphaCoverage.DEFAULT_SCANLINE_BUDGET};
+            final long[] remainingPixelTestBudget = {McpUvAlphaCoverage.DEFAULT_PIXEL_TEST_BUDGET};
 
             final List<Map<String, Object>> results = new ArrayList<>();
             int totalFindings = 0;
             boolean anyIncomplete = false;
             for (String objectId : objectIds) {
                 final Map<String, Object> row = validateOne(
-                        model, kind, objectId, checks, maxFindings, pixelBatch, uvThresholds, remainingScanlineBudget);
+                        model, kind, objectId, checks, maxFindings, pixelBatch, uvThresholds, remainingPixelTestBudget);
                 totalFindings += ((Number) row.get("findingCount")).intValue();
                 if ("INCOMPLETE".equals(row.get("verdict"))) {
                     anyIncomplete = true;
@@ -153,7 +153,7 @@ final class McpValidationDomain {
             final int maxFindings,
             final McpTexturePixelBatch pixelBatch,
             final McpUvAlphaCoverage.Thresholds uvThresholds,
-            final long[] remainingScanlineBudget) {
+            final long[] remainingPixelTestBudget) {
         final List<Map<String, Object>> findings = new ArrayList<>();
         long findingCount = 0;
         String error = null;
@@ -225,9 +225,9 @@ final class McpValidationDomain {
                             sample.textureInput(),
                             uvThresholds,
                             remainingFindings,
-                            remainingScanlineBudget[0]);
-                    remainingScanlineBudget[0] =
-                            Math.max(0L, remainingScanlineBudget[0] - coverageReport.scanlinesTested());
+                            remainingPixelTestBudget[0]);
+                    remainingPixelTestBudget[0] =
+                            Math.max(0L, remainingPixelTestBudget[0] - coverageReport.pixelCellsTested());
                     findingCount += coverageReport.findingCount();
                     appendFindings(findings, CHECK_TEXTURE_COVERAGE, coverageReport.findings(), maxFindings);
                 }
@@ -296,8 +296,7 @@ final class McpValidationDomain {
         if (raw == null) {
             return switch (kind) {
                 case "warp_deformer" -> new LinkedHashSet<>(List.of(CHECK_WARP, CHECK_CONTINUITY));
-                case "art_mesh" ->
-                    new LinkedHashSet<>(List.of(CHECK_GEOMETRY, CHECK_CONTINUITY, CHECK_TEXTURE_COVERAGE));
+                case "art_mesh" -> new LinkedHashSet<>(List.of(CHECK_GEOMETRY, CHECK_CONTINUITY));
                 default -> new LinkedHashSet<>(List.of(CHECK_CONTINUITY));
             };
         }

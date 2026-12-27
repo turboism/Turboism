@@ -45,6 +45,7 @@ final class McpUvAlphaCoverageTest {
         assertEquals(0.0, report.transparentCoverageFraction(), 1e-9);
         assertEquals(0, report.outOfBoundsTriangles());
         assertTrue(report.scanlinesTested() > 0);
+        assertTrue(report.pixelCellsTested() >= report.sampledPixels());
         assertEquals(0, report.findingCount());
         assertTrue(report.findings().isEmpty());
         assertTrue(McpJsonSchema.validates(report.toSummaryMap(), McpUvAlphaCoverage.summarySchema()));
@@ -213,7 +214,7 @@ final class McpUvAlphaCoverageTest {
     }
 
     @Test
-    void scanlineBudgetExhaustionStopsImmediatelyAndMarksBudgetExceeded() {
+    void pixelCellBudgetExhaustionStopsImmediatelyAndMarksBudgetExceeded() {
         final int[] argb = solidArgb(64, 64, 0xFFFFFFFF);
         final TexturePixels pixels = new TexturePixels(64, 64, argb);
         final List<Integer> manyTriangles = new ArrayList<>();
@@ -236,8 +237,44 @@ final class McpUvAlphaCoverageTest {
 
         assertEquals(McpUvAlphaCoverage.Status.BUDGET_EXCEEDED, report.status());
         assertTrue(report.budgetExceeded());
-        assertEquals(tinyBudget, report.scanlinesTested());
+        assertEquals(tinyBudget, report.pixelCellsTested());
+        assertEquals(1L, report.scanlinesTested());
         assertTrue(McpJsonSchema.validates(report.toSummaryMap(), McpUvAlphaCoverage.summarySchema()));
+    }
+
+    @Test
+    void skipsOutOfBoundsTriangleVertexIndicesCleanly() {
+        final int[] argb = solidArgb(16, 16, 0xFF336699);
+        final TexturePixels pixels = new TexturePixels(16, 16, argb);
+        final List<Point2> uvs =
+                List.of(new Point2(0f, 0f), new Point2(1f, 0f), new Point2(1f, 1f), new Point2(0f, 1f));
+        // Mix malformed triangles (-1, 99) with valid triangles (0,1,2) and (0,2,3)
+        final List<Integer> malformedIndices = List.of(-1, 1, 2, 0, 99, 2, 0, 1, 2, 0, 2, 3);
+
+        final McpUvAlphaCoverage.Report modelReport = McpUvAlphaCoverage.analyze(
+                uvs,
+                malformedIndices,
+                Optional.of(pixels),
+                modelImage("mesh-malformed", "img-1"),
+                McpUvAlphaCoverage.Thresholds.defaults(),
+                24,
+                McpUvAlphaCoverage.DEFAULT_PIXEL_TEST_BUDGET);
+        assertEquals(McpUvAlphaCoverage.Status.ANALYZED, modelReport.status());
+        assertEquals(0, modelReport.uncoveredOpaquePixels());
+        assertEquals(0, modelReport.outOfBoundsTriangles());
+
+        final McpUvAlphaCoverage.Report atlasReport = McpUvAlphaCoverage.analyze(
+                uvs,
+                malformedIndices,
+                Optional.of(pixels),
+                atlasRegion("mesh-malformed", "atlas-0"),
+                McpUvAlphaCoverage.Thresholds.defaults(),
+                24,
+                McpUvAlphaCoverage.DEFAULT_PIXEL_TEST_BUDGET);
+        assertEquals(McpUvAlphaCoverage.Status.ANALYZED, atlasReport.status());
+        assertEquals(McpUvAlphaCoverage.CoverageScope.ATLAS_UV_BOUNDS, atlasReport.coverageScope());
+        assertEquals(0, atlasReport.uncoveredOpaquePixels());
+        assertEquals(0, atlasReport.outOfBoundsTriangles());
     }
 
     @Test
