@@ -37,8 +37,20 @@ public final class CubismExportHostProfile {
     public static final String SETTINGS_DIALOG_OWNER = value("settingsDialogOwner");
     public static final String SETTINGS_DIALOG_SETTING_DATA = value("settingsDialogSettingData");
     public static final String SETTINGS_MODEL_SOURCE = value("settingsModelSource");
-    public static final String SETTINGS_WINDOW_BASE = value("settingsWindowBase");
+    public static final String SETTINGS_WINDOW_BASE = latestValue("settingsWindowBase");
     public static final String CHOOSER_EXPORTER = value("chooserExporter");
+
+    /**
+     * Resolves the reviewed Export Settings window base internal class name for a specific Cubism
+     * Editor version from the reviewed {@code export-host-profile} target-class table.
+     *
+     * @param hostVersion exact reviewed Cubism version string
+     * @return the declared internal class name for {@code hostVersion}
+     */
+    public static String settingsWindowBase(final String hostVersion) {
+        return TargetClassTable.value(TABLE, hostVersion, "settingsWindowBase");
+    }
+
     public static final Set<String> STANDARD_EXTENSION_CLASSES = Set.of(
             value("standardTextureInputExtension"),
             value("standardEditableMeshExtension"),

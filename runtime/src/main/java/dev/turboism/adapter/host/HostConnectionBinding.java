@@ -225,6 +225,9 @@ final class HostConnectionBinding {
                             subjectId,
                             label));
             editorAccess.bindEditSessionLifecycleEvents(coordinators.editSessionLifecycleEvents());
+            final var resolver = candidate.editorModelResolver();
+            dev.turboism.adapter.cubism.editor.physics.NativePhysicsSimulatorBridge.setHostCubismVersion(
+                    resolver != null ? resolver.admittedCubismVersion() : null);
             dev.turboism.adapter.cubism.editor.physics.NativePhysicsSimulatorBridge.connectAuthoringRuntime(
                     editorAccess.physicsAuthoringRuntime());
             coordinators.mirrorRelations().bindAuthoringWriter(editorAccess.authoringWriter());

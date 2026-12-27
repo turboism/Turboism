@@ -116,6 +116,66 @@ final class HostTableSidecarBindingsOfflineTest {
         assertTrue(result.formatFailureSummary().contains("forbidden literal binding"), result.formatFailureSummary());
     }
 
+    @Test
+    void offlineGateRejectsMalformedClassIdentityContractAndStaleCatalogContract(@TempDir final Path tempDir)
+            throws Exception {
+        final Path catalog = tempDir.resolve("host-class-catalog.json");
+        final Path table = tempDir.resolve("sample.json");
+        final Path sidecar = tempDir.resolve("sidecar.json");
+        Files.writeString(catalog, """
+                {
+                  "format": "turboism.host-class-catalog/v1",
+                  "schemaVersion": 1,
+                  "symbols": {}
+                }
+                """);
+        Files.writeString(table, """
+                {
+                  "format": "turboism.host-table/v2",
+                  "schemaVersion": 2,
+                  "default": [],
+                  "values": {
+                    "default": {
+                      "sampleClass": "com/live2d/sample/Foo"
+                    }
+                  }
+                }
+                """);
+        Files.writeString(sidecar, """
+                {
+                  "format": "turboism.host-table-member-bindings/v1",
+                  "schemaVersion": 1,
+                  "catalog": {
+                    "nonexistent.symbol": {
+                      "expectedSuperName": "java/lang/Object"
+                    }
+                  },
+                  "tables": {
+                    "sample.json": {
+                      "sampleClass": {
+                        "kind": "class",
+                        "requiredConstructors": ["not-a-descriptor"],
+                        "requiredMembers": [
+                          {
+                            "memberKind": "invalid",
+                            "name": "a"
+                          }
+                        ]
+                      }
+                    }
+                  }
+                }
+                """);
+
+        final HostTableJarVerifier.VerificationResult result = HostTableJarVerifier.verifySidecarBindingsOffline(
+                List.of("5.3.05"), catalog, null, List.of(table), sidecar);
+        assertFalse(result.isSuccess(), "Expected malformed class identity contract and stale catalog entry to fail");
+        final String summary = result.formatFailureSummary();
+        assertTrue(summary.contains("stale sidecar catalog contract"), summary);
+        assertTrue(summary.contains("requiredConstructors entry must be a (<args>)V descriptor"), summary);
+        assertTrue(summary.contains("requiredMembers memberKind must be 'field' or 'method'"), summary);
+    }
+
     private static List<String> readReviewedVersions(final Path reviewedReleasesPath) throws Exception {
         final JsonNode root = MAPPER.readTree(reviewedReleasesPath.toFile());
         final JsonNode releases = root.path("releases");
