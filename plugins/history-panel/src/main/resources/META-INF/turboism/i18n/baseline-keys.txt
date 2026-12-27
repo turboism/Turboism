@@ -174,7 +174,11 @@ history.property.col
 history.property.color-composition
 history.property.combined
 history.property.config
+history.property.control-point-colors
+history.property.control-point-corners
+history.property.control-point-opacities
 history.property.control-point-positions
+history.property.control-point-widths
 history.property.controller
 history.property.controller-point
 history.property.culling

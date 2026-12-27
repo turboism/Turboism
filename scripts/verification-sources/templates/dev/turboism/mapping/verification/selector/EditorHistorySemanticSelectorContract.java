@@ -102,12 +102,19 @@ public final class EditorHistorySemanticSelectorContract {
                     "cubism.editor-history.semantic.art-path-form.source",
                     "cubism.editor-model.drawable-form.opacity",
                     "cubism.editor-model.drawable-form.draw-order",
+                    "cubism.editor-model.drawable-form.multiply-color",
+                    "cubism.editor-model.drawable-form.screen-color",
                     "cubism.editor-model.art-path-form.positions",
                     "cubism.editor-model.art-path-point.class",
                     "cubism.editor-model.art-path-point.curve-position",
+                    "cubism.editor-model.art-path-point.width",
+                    "cubism.editor-model.art-path-point.opacity",
+                    "cubism.editor-model.art-path-point.color",
+                    "cubism.editor-model.art-path-point.corner",
                     "cubism.editor-model.spline-curve-point.point",
                     "cubism.editor-model.vector.x",
-                    "cubism.editor-model.vector.y"),
+                    "cubism.editor-model.vector.y",
+                    "cubism.editor-model.float-color.alpha"),
             Set.of());
 
     public static final Set<String> WARP_FORM_REQUIRED_ALIASES = union(

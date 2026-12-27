@@ -563,6 +563,26 @@
     "operations": [ "SET" ],
     "i18nKey": "history.property.control-point-positions"
   }, {
+    "name": "controlPointWidths",
+    "category": "CORE",
+    "operations": [ "SET" ],
+    "i18nKey": "history.property.control-point-widths"
+  }, {
+    "name": "controlPointOpacities",
+    "category": "CORE",
+    "operations": [ "SET" ],
+    "i18nKey": "history.property.control-point-opacities"
+  }, {
+    "name": "controlPointColors",
+    "category": "CORE",
+    "operations": [ "SET" ],
+    "i18nKey": "history.property.control-point-colors"
+  }, {
+    "name": "controlPointCorners",
+    "category": "CORE",
+    "operations": [ "SET" ],
+    "i18nKey": "history.property.control-point-corners"
+  }, {
     "name": "angle",
     "category": "CORE",
     "operations": [ "SET" ],
