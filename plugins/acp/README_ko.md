@@ -47,6 +47,7 @@ interface: swing
 - 에이전트가 Cubism 도구를 사용할 수 있도록 Turboism MCP 서버를 ACP stdio MCP 서버로 연결합니다. HTTP 엔드포인트는 HTTP MCP만 지원하는 에이전트용 읽기 전용 폴백으로 유지됩니다.
 - Java 플러그인, Python 플러그인, Python 스크립트를 위한 **플러그인 만들기**, **플러그인 설치 및 활성화**, **플러그인 제출** 빠른 명령과 공식 문서·Python SDK·패키징·제출 마법사 링크를 제공합니다.
 - `PATH` 및 일반 설치 경로에서 에이전트 실행 파일을 탐지하고 최소한의 플러그인 상태(선택 에이전트, 사용자 정의 명령, 영구 세션 ID, 초기 지침)를 저장합니다.
+- 턴마다 이벤트 기반으로 네이티브 Undo 체크포인트를 기록하여(부분 쓰기가 발생한 취소·실패 턴 포함) 해당 턴에서 추가된 모델 단계 수를 확인하고 한 번의 클릭으로 턴 전체를 롤백하거나 다시 실행할 수 있습니다. 체크포인트는 기본 문서의 네이티브 Undo 스택(`CubismHistory.snapshot()`)만 다루며 독립 하위 편집기의 `UndoManager` 인스턴스는 포함하지 않습니다. 저장된 대화 로그에는 읽기 전용 단계 요약만 보관합니다.
 
 ## 요구 사항 및 호환성
 
@@ -78,7 +79,7 @@ interface: swing
 ### 플러그인 작성, 활성화 및 업로드
 
 - **ACP로 작성**: **플러그인 만들기**를 사용하거나 에이전트에게 직접 요청합니다. 에이전트는 `turboism://guides/plugin-development`를 읽고 공식 문서와 공개 SDK에 따라 로컬 프로젝트 폴더에 파일을 작성합니다. Java 플러그인은 `compileOnly`로 `dev.turboism:sdk`를 참조하며, Python 플러그인·스크립트는 Python 3.10+와 `turboism-sdk`를 사용합니다.
-- **Python 매니페스트**: Python 플러그인은 `"schemaVersion": 2`, `"language": "py"`와 상대 경로 `entry`를 포함한 `plugin.json`을 사용하며, Python 스크립트는 `<turboism.home>/scripts/<script-dir>/` 아래 `script.json`을 사용합니다.
+- **Python 매니페스트**: Python 플러그인은 `"schemaVersion": 3`(`3`–`5` 지원, 기본값 `3`), `"language": "py"`, 상대 경로 `entry` 파일 또는 `entry: "file.py:Symbol"`을 포함한 `plugin.json`을 사용하며, Python 스크립트는 `<turboism.home>/scripts/<script-dir>/` 아래 `"schemaVersion": 2`의 `script.json`을 사용합니다.
 - **패키징 및 활성화**: Java 플러그인은 JAR, Python 플러그인은 ZIP으로 패키징한 뒤 **Turboism → 플러그인 관리… → 설치**에서 설치합니다. `hotReload`를 선언한 플러그인은 즉시 적용되며 그 외 플러그인은 Cubism 재시작이 필요합니다.
 - **제출 및 승인 경계**: **플러그인 제출**로 사전 검사를 실행한 뒤 [플러그인 디렉터리 제출 페이지](https://turboism.dev/plugins/submit)에 업로드할 수 있습니다. 에이전트는 프로젝트 외부 쓰기, 로컬 플러그인 활성화, 외부 서비스 업로드 전에 반드시 사용자 승인을 요청해야 하며, ACP는 브라우저 로그인의 GitHub 자격 증명을 절대 수신하지 않습니다.
 

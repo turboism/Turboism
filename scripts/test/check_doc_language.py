@@ -71,12 +71,16 @@ LOCALIZED_FILES = frozenset(
     }
 )
 # A line whose CJK share dominates its Latin letters is translated prose. A quoted
-# native caption inside an English sentence is data and is removed before the ratio
-# is measured.
+# native caption or backtick-wrapped CJK search keyword inside an English sentence
+# or glossary row is data and is removed before the ratio is measured, while pure
+# ASCII backtick identifiers stay counted as English.
 _PROSE_RATIO = 0.3
 _MIN_PROSE_CHARS_DOC = 8
 _MIN_PROSE_CHARS_COMMENT = 4
-_QUOTED_CAPTION = re.compile(r'"[^"\n]*"|“[^”\n]*”|「[^」\n]*」|『[^』\n]*』')
+_CJK_CLASS = r"\u3000-\u303f\u3040-\u30ff\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff\uff01-\uff60\uffe0-\uffe6"
+_QUOTED_CAPTION = re.compile(
+    rf"`[^`\n]*[{_CJK_CLASS}][^`\n]*`|\"[^\"\n]*\"|“[^”\n]*”|「[^」\n]*」|『[^』\n]*』"
+)
 
 _JAVA_LINE_COMMENT = re.compile(r"//[^\n]*")
 _JAVA_BLOCK_COMMENT = re.compile(r"/\*[\s\S]*?\*/")

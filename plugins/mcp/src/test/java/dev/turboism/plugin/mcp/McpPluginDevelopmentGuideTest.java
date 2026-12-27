@@ -164,6 +164,39 @@ final class McpPluginDevelopmentGuideTest {
         assertTrue(
                 guide.contains("https://github.com/turboism/Turboism/blob/main/docs/RELEASING.md"),
                 "Guide must link to the full GitHub URL for docs/RELEASING.md");
+
+        assertTrue(
+                guide.contains("`EventThreadAffinity.UI`"),
+                "Guide must document EventThreadAffinity.UI rejection for out-of-process Python subscribers");
+        assertTrue(
+                guide.contains("`EventThreadAffinity.ASYNC`"),
+                "Guide must instruct Python subscribers to use EventThreadAffinity.ASYNC");
+        assertTrue(
+                guide.contains("`UnsupportedOperationException`"),
+                "Guide must document the fail-fast UnsupportedOperationException when Python requests EventThreadAffinity.UI");
+        assertTrue(
+                guide.contains("`UiScheduler.runOnUiThread`"),
+                "Guide must instruct Python subscribers to marshal UI work via UiScheduler.runOnUiThread");
+        assertTrue(
+                guide.contains("`AuthoringTransactionService`"),
+                "Guide must instruct Python subscribers to marshal model writes via AuthoringTransactionService");
+        assertTrue(
+                guide.contains("Phase-aware callback cleanup"),
+                "Guide must document phase-aware init()/enable() callback cleanup boundaries");
+        assertTrue(
+                guide.contains("`EventBus.subscribeDescriptor`"),
+                "Guide must document EventBus.subscribeDescriptor bridging");
+        assertTrue(
+                guide.contains("`no_failure_interception`"), "Guide must document the no_failure_interception option");
+        assertTrue(
+                guide.contains("`scripts/python-sdk-static-permission-manifest.json`"),
+                "Guide must reference scripts/python-sdk-static-permission-manifest.json for static SDK permission gating");
+        assertTrue(
+                guide.contains("`PluginContext.cubism()`"),
+                "Guide must document PluginContext.cubism() session permission narrowing");
+        assertTrue(
+                guide.contains("`HostTableSurface`") && guide.contains("`HostPanelSurface`"),
+                "Guide must document narrowed host surface event permission boundaries");
     }
 
     @Test
