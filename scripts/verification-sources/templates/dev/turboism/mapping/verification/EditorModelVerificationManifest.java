@@ -584,7 +584,15 @@ public final class EditorModelVerificationManifest {
             EditorHistorySemanticSelectorContract.SCENE_BASIC_DATA_REQUIRED_ALIASES,
             EditorHistorySemanticSelectorContract.SCENE_SELECTION_INFO_REQUIRED_ALIASES,
             EditorHistorySemanticSelectorContract.TRACK_BASIC_DATA_REQUIRED_ALIASES,
-            EditorHistorySemanticSelectorContract.TRACK_FORM_ANIMATION_REQUIRED_ALIASES);
+            EditorHistorySemanticSelectorContract.TRACK_FORM_ANIMATION_REQUIRED_ALIASES,
+            EditorHistorySemanticSelectorContract.MESH_EDITOR_DOMAIN_REQUIRED_ALIASES,
+            EditorHistorySemanticSelectorContract.MODELING_GUIDES_DOMAIN_REQUIRED_ALIASES,
+            EditorHistorySemanticSelectorContract.EXTENDED_INTERPOLATION_DOMAIN_REQUIRED_ALIASES,
+            EditorHistorySemanticSelectorContract.CANVAS_DOMAIN_REQUIRED_ALIASES,
+            EditorHistorySemanticSelectorContract.BLEND_SHAPE_CONSTRAINT_DOMAIN_REQUIRED_ALIASES,
+            EditorHistorySemanticSelectorContract.ART_PATH_BINDING_DOMAIN_REQUIRED_ALIASES,
+            EditorHistorySemanticSelectorContract.MODEL_VIEWER_DOMAIN_REQUIRED_ALIASES,
+            EditorHistorySemanticSelectorContract.MOTION_SYNC_EXTENDED_DOMAIN_REQUIRED_ALIASES);
 
     public static final Set<String> REQUIRED_ALIASES = union(
             union(SIMPLE_UNDO_50_ALIASES, EditorArtMeshExtensionsSelectorContract.REQUIRED_ALIASES),
@@ -3273,7 +3281,7 @@ public final class EditorModelVerificationManifest {
     }
 
     private static Set<String> cubism5_0_05Aliases() {
-        return cubism5_0_03Aliases();
+        return union(cubism5_0_03Aliases(), Set.of("cubism.editor-history.semantic.basic-data.locked-in-hierarchy"));
     }
 
     private static Set<String> cubism5_0_06Aliases() {
@@ -3414,8 +3422,9 @@ public final class EditorModelVerificationManifest {
     }
 
     private static Set<String> cubism5_2_00Aliases() {
-        return union(
+        return unionAll(
                 cubism5_1_02Aliases(),
+                EditorHistorySemanticSelectorContract.PARAMETER_CONTROLLER_DOMAIN_REQUIRED_ALIASES,
                 Set.of(
                         "cubism.editor-history.semantic.add-remove.marker-attr.class",
                         "cubism.editor-history.semantic.add-remove.marker-attr.item",
@@ -3439,6 +3448,7 @@ public final class EditorModelVerificationManifest {
                         "cubism.editor-history.semantic.param-ctrl-element.is-add",
                         "cubism.editor-history.semantic.param-ctrl-marker.class",
                         "cubism.editor-history.semantic.param-ctrl-point.class",
+                        "cubism.editor-history.semantic.scene-basic-data.loop-motion-edit-assist",
                         "cubism.editor-model.mv-param-ctrl-group.head-guid",
                         "cubism.editor-model.app-controller.view-change-listeners",
                         "cubism.editor-model.art-mesh-param-ctrl-point.class",
@@ -3560,6 +3570,12 @@ public final class EditorModelVerificationManifest {
                 EditorAliasSelectorContract.REQUIRED_ALIASES,
                 EditorParameterControllerSelectLockSelectorContract.REQUIRED_ALIASES,
                 Set.of(
+                        "cubism.editor-history.semantic.basic-data.art-mesh.alpha-composition",
+                        "cubism.editor-history.semantic.basic-data.part.clip-guid-list",
+                        "cubism.editor-history.semantic.basic-data.part.color-composition",
+                        "cubism.editor-history.semantic.basic-data.part.color-overlap",
+                        "cubism.editor-history.semantic.basic-data.part.invert-clipping-mask",
+                        "cubism.editor-history.semantic.basic-data.part.use-offscreen",
                         "cubism.editor-model.alpha-composition.atop",
                         "cubism.editor-model.alpha-composition.class",
                         "cubism.editor-model.alpha-composition.conjoint",
@@ -3798,7 +3814,9 @@ public final class EditorModelVerificationManifest {
         values.addAll(EditorHistorySemanticSelectorContract.GESTURE_ACTIONS_REQUIRED_ALIASES);
         values.addAll(CUBISM_5302_PROPAGATED_ALIASES);
         values.addAll(EditorHistorySemanticSelectorContract.ALIAS_BASIC_DATA_REQUIRED_ALIASES);
+        values.addAll(EditorHistorySemanticSelectorContract.BASIC_DATA_OPTIONAL_VERSIONED_ALIASES);
         values.addAll(EditorHistorySemanticSelectorContract.ALIAS_FORM_REQUIRED_ALIASES);
+        values.addAll(EditorHistorySemanticSelectorContract.PARAMETER_CONTROLLER_DOMAIN_REQUIRED_ALIASES);
         values.addAll(EditorPartKeyformSelectorContract.REQUIRED_ALIASES);
         values.addAll(EditorAliasSelectorContract.REQUIRED_ALIASES);
         values.addAll(EditorParameterControllerSelectLockSelectorContract.REQUIRED_ALIASES);
@@ -3852,7 +3870,9 @@ public final class EditorModelVerificationManifest {
                 dev.turboism.mapping.verification.selector.EditorParameterInterpolationSelectorContract
                         .REQUIRED_ALIASES);
         values.addAll(EditorHistorySemanticSelectorContract.ALIAS_BASIC_DATA_REQUIRED_ALIASES);
+        values.addAll(EditorHistorySemanticSelectorContract.BASIC_DATA_OPTIONAL_VERSIONED_ALIASES);
         values.addAll(EditorHistorySemanticSelectorContract.ALIAS_FORM_REQUIRED_ALIASES);
+        values.addAll(EditorHistorySemanticSelectorContract.PARAMETER_CONTROLLER_DOMAIN_REQUIRED_ALIASES);
         values.addAll(
                 dev.turboism.mapping.verification.selector.EditorParameterInterpolationSelectorContract
                         .MORPH_CACHE_ALIASES);
@@ -3960,6 +3980,7 @@ public final class EditorModelVerificationManifest {
                         EditorHistorySemanticSelectorContract.PART_MEMBERSHIP_REQUIRED_ALIASES,
                         SIMPLE_UNDO_50_ALIASES,
                         EditorHistorySemanticSelectorContract.ALIAS_BASIC_DATA_REQUIRED_ALIASES,
+                        EditorHistorySemanticSelectorContract.PARAMETER_CONTROLLER_DOMAIN_REQUIRED_ALIASES,
                         EditorHistorySemanticSelectorContract.SELECTION_PROJECTION_REQUIRED_ALIASES,
                         EditorHistorySemanticSelectorContract.GESTURE_BASE_REQUIRED_ALIASES,
                         EditorHistorySemanticSelectorContract.GESTURE_ACTIONS_REQUIRED_ALIASES));
@@ -4235,6 +4256,9 @@ public final class EditorModelVerificationManifest {
         values.addAll(EditorRawImagePsdReplaceSelectorContract.REQUIRED_ALIASES);
         values.addAll(CUBISM_52_PROPAGATED_ALIASES);
         values.addAll(CUBISM_52_EXPANDED_AUTHORING_ALIASES);
+        values.addAll(EditorHistorySemanticSelectorContract.PARAMETER_CONTROLLER_DOMAIN_REQUIRED_ALIASES);
+        values.add("cubism.editor-history.semantic.basic-data.locked-in-hierarchy");
+        values.add("cubism.editor-history.semantic.scene-basic-data.loop-motion-edit-assist");
         values.add("cubism.texture-atlas.texture-manager.reinit-input");
         return Set.copyOf(values);
     }

@@ -10,7 +10,7 @@ import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import dev.turboism.adapter.cubism.optimization.OptimizationHostNames;
+import dev.turboism.adapter.cubism.optimization.OptimizationAtlasHostNames;
 import java.awt.Component;
 import java.awt.Container;
 import java.awt.Dialog;
@@ -142,7 +142,7 @@ class TextureAtlasLoadingOptimizationTest {
         try (URLClassLoader loader = compileSyntheticPreviewHost(tempDir)) {
             final Class<?> imgResClass = loader.loadClass("com.live2d.graphics.CImageResource");
             final Class<?> colorTypeClass =
-                    loader.loadClass("com.live2d.graphics." + OptimizationHostNames.COLOR_TYPE_CLASS);
+                    loader.loadClass("com.live2d.graphics." + OptimizationAtlasHostNames.COLOR_TYPE_CLASS);
             final Class<?> layerClass = loader.loadClass("com.live2d.test.SyntheticPreviewLayer");
             final Object colorType = colorTypeClass.getConstructor().newInstance();
 
@@ -207,7 +207,7 @@ class TextureAtlasLoadingOptimizationTest {
         Files.createDirectories(testDir);
         Files.createDirectories(outDir);
 
-        final String colorTypeName = OptimizationHostNames.COLOR_TYPE_CLASS;
+        final String colorTypeName = OptimizationAtlasHostNames.COLOR_TYPE_CLASS;
         final Path colorTypeFile = graphicsDir.resolve(colorTypeName + ".java");
         final Path writableFile = graphicsDir.resolve("CWritableImage.java");
         final Path resourceFile = graphicsDir.resolve("CImageResource.java");
@@ -652,9 +652,9 @@ class TextureAtlasLoadingOptimizationTest {
                 }
                 """;
         final String indexReturnType = wrongEdgeIndexSignature ? "long" : "int";
-        final String edgePriorityMethod = OptimizationHostNames.EDGE_PRIORITY_METHOD;
-        final String companionSimpleName = OptimizationHostNames.COMPANION_CLASS.substring(1);
-        final String cwPatchMethod = OptimizationHostNames.CW_PATCH_METHOD;
+        final String edgePriorityMethod = OptimizationAtlasHostNames.EDGE_PRIORITY_METHOD;
+        final String companionSimpleName = OptimizationAtlasHostNames.COMPANION_CLASS.substring(1);
+        final String cwPatchMethod = OptimizationAtlasHostNames.CW_PATCH_METHOD;
         final String edgeSrc = """
                 package com.live2d.graphics3d.editableMesh;
                 public final class MEdge {

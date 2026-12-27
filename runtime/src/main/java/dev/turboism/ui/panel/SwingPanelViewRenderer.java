@@ -177,9 +177,8 @@ public final class SwingPanelViewRenderer {
             retained = true;
         } else if (previous instanceof PanelView.Column old
                 && view instanceof PanelView.Column next
-                && old.children().size() == next.children().size()
                 && current instanceof JPanel panel) {
-            updateStack(panel, next.children(), action, locale, iconResolver, hostImageResolver);
+            updateColumn(panel, old.children(), next.children(), action, locale, iconResolver, hostImageResolver);
             retained = true;
         } else if (previous instanceof PanelView.SpaceBetween
                 && view instanceof PanelView.SpaceBetween next
@@ -191,17 +190,38 @@ public final class SwingPanelViewRenderer {
                 && view instanceof PanelView.Toggle next
                 && old.id().equals(next.id())
                 && old.actionId().equals(next.actionId())
-                && old.label().equals(next.label())
-                && Objects.equals(old.inlineLabel(), next.inlineLabel())
+                && (old.inlineLabel() != null) == (next.inlineLabel() != null)
                 && current instanceof JCheckBox checkbox) {
             checkbox.setSelected(next.selected());
-            if (old.grayed() != next.grayed()) {
-                if (checkbox instanceof InlineLabelCheckBox inline) {
+            if (checkbox instanceof InlineLabelCheckBox inline && next.inlineLabel() != null) {
+                if (!Objects.equals(old.inlineLabel(), next.inlineLabel())) {
+                    inline.setInlineLabel(next.inlineLabel());
+                }
+                if (old.grayed() != next.grayed()) {
                     inline.setGrayed(next.grayed());
-                } else {
+                }
+            } else {
+                if (!old.label().equals(next.label())) {
+                    checkbox.setText("<html>" + htmlEscape(next.label()) + "</html>");
+                }
+                if (old.grayed() != next.grayed()) {
                     checkbox.setForeground(next.grayed() ? InlineLabelCheckBox.disabledForeground() : null);
                 }
             }
+            retained = true;
+        } else if (previous instanceof PanelView.Text old
+                && view instanceof PanelView.Text next
+                && old.inlineLabel() == null
+                && next.inlineLabel() == null
+                && old.centered() == next.centered()
+                && old.grayed() == next.grayed()
+                && Float.compare(old.fontScale(), next.fontScale()) == 0
+                && current instanceof JLabel label) {
+            final String escaped = htmlEscape(next.value());
+            label.setText(
+                    next.centered()
+                            ? "<html><div style='text-align:center'>" + escaped + "</div></html>"
+                            : "<html>" + escaped + "</html>");
             retained = true;
         } else if (previous instanceof PanelView.Text old
                 && view instanceof PanelView.Text next
@@ -234,6 +254,118 @@ public final class SwingPanelViewRenderer {
         return current;
     }
 
+    private static void updateColumn(
+            final JPanel panel,
+            final java.util.List<PanelView> previousChildren,
+            final java.util.List<PanelView> nextChildren,
+            final BiConsumer<String, Optional<UiActionEvent>> action,
+            final java.util.Locale locale,
+            final BiFunction<UiIconRef, Boolean, Optional<Icon>> iconResolver,
+            final Function<PanelView.HostImageKind, Optional<BufferedImage>> hostImageResolver) {
+        final int oldCount = previousChildren.size();
+        final int nextCount = nextChildren.size();
+        if (oldCount == nextCount && samePositionalKeys(previousChildren, nextChildren)) {
+            updateStack(panel, nextChildren, action, locale, iconResolver, hostImageResolver);
+            return;
+        }
+        final java.util.List<JComponent> oldComponents = new java.util.ArrayList<>(oldCount);
+        final java.util.Map<String, JComponent> keyedOld = new java.util.HashMap<>();
+        final java.util.ArrayDeque<JComponent> reusableSeparators = new java.util.ArrayDeque<>();
+        for (int index = 0; index < oldCount; index++) {
+            final JComponent component = (JComponent) panel.getComponent(index * STACK_CHILD_STRIDE);
+            oldComponents.add(component);
+            final PanelView oldNode = previousChildren.get(index);
+            final String key = stableChildKey(oldNode);
+            if (key != null) {
+                keyedOld.putIfAbsent(key, component);
+            } else if (oldNode instanceof PanelView.Separator) {
+                reusableSeparators.addLast(component);
+            }
+        }
+        final java.util.List<JComponent> targetChildren = new java.util.ArrayList<>(nextCount);
+        for (int index = 0; index < nextCount; index++) {
+            final PanelView nextNode = nextChildren.get(index);
+            final String key = stableChildKey(nextNode);
+            final JComponent resolved;
+            if (key != null) {
+                final JComponent existing = keyedOld.remove(key);
+                resolved = existing != null
+                        ? update(existing, nextNode, action, locale, iconResolver, hostImageResolver)
+                        : renderNode(nextNode, action, false, locale, iconResolver, hostImageResolver);
+            } else if (nextNode instanceof PanelView.Separator && !reusableSeparators.isEmpty()) {
+                resolved = reusableSeparators.removeFirst();
+                resolved.putClientProperty(VIEW_STATE, nextNode);
+            } else if (index < oldCount
+                    && stableChildKey(previousChildren.get(index)) == null
+                    && previousChildren.get(index).getClass() == nextNode.getClass()) {
+                resolved = update(oldComponents.get(index), nextNode, action, locale, iconResolver, hostImageResolver);
+            } else {
+                resolved = renderNode(nextNode, action, false, locale, iconResolver, hostImageResolver);
+            }
+            targetChildren.add(resolved);
+        }
+        int sharedPrefix = 0;
+        final int minCount = Math.min(oldCount, nextCount);
+        while (sharedPrefix < minCount && oldComponents.get(sharedPrefix) == targetChildren.get(sharedPrefix)) {
+            sharedPrefix++;
+        }
+        if (sharedPrefix == oldCount && nextCount > oldCount) {
+            for (int index = oldCount; index < nextCount; index++) {
+                if (index > 0) {
+                    panel.add(Box.createVerticalStrut(2));
+                }
+                final JComponent added = targetChildren.get(index);
+                configureColumnChild(added);
+                panel.add(added);
+            }
+            return;
+        }
+        if (sharedPrefix == nextCount && nextCount < oldCount) {
+            final int targetComponentCount = nextCount == 0 ? 0 : nextCount * STACK_CHILD_STRIDE - 1;
+            while (panel.getComponentCount() > targetComponentCount) {
+                panel.remove(panel.getComponentCount() - 1);
+            }
+            return;
+        }
+        panel.removeAll();
+        for (int index = 0; index < nextCount; index++) {
+            if (index > 0) {
+                panel.add(Box.createVerticalStrut(2));
+            }
+            final JComponent child = targetChildren.get(index);
+            configureColumnChild(child);
+            panel.add(child);
+        }
+    }
+
+    private static boolean samePositionalKeys(
+            final java.util.List<PanelView> previousChildren, final java.util.List<PanelView> nextChildren) {
+        for (int index = 0; index < previousChildren.size(); index++) {
+            if (!Objects.equals(stableChildKey(previousChildren.get(index)), stableChildKey(nextChildren.get(index)))) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private static String stableChildKey(final PanelView node) {
+        if (node instanceof PanelView.Toggle toggle) {
+            return "toggle:" + toggle.id();
+        }
+        if (node instanceof PanelView.IconButton button) {
+            return "icon-button:" + button.id();
+        }
+        if (node instanceof PanelView.Button button) {
+            return "button:" + button.id();
+        }
+        return null;
+    }
+
+    private static void configureColumnChild(final JComponent child) {
+        child.setAlignmentX(Component.LEFT_ALIGNMENT);
+        child.setMaximumSize(new Dimension(Integer.MAX_VALUE, child.getMaximumSize().height));
+    }
+
     private static void updateStack(
             final JPanel panel,
             final java.util.List<PanelView> children,
@@ -247,8 +379,7 @@ public final class SwingPanelViewRenderer {
             final JComponent updated =
                     update(child, children.get(index), action, locale, iconResolver, hostImageResolver);
             if (updated != child) {
-                updated.setAlignmentX(Component.LEFT_ALIGNMENT);
-                updated.setMaximumSize(new Dimension(Integer.MAX_VALUE, updated.getMaximumSize().height));
+                configureColumnChild(updated);
                 panel.remove(componentIndex);
                 panel.add(updated, componentIndex);
             }

@@ -75,30 +75,47 @@ public final class NativeHistoryOperations {
         if (isMoveOnly(detail)) {
             return moveOperation(detail).map(operation -> new Resolution(operation, subjectOf(detail)));
         }
-        if (detail.targets().size() != 1 || detail.changes().isEmpty()) {
+        if (detail.targets().isEmpty() || detail.changes().isEmpty()) {
             return Optional.empty();
         }
-        final String targetType = detail.targets().get(0).type();
+        final List<HistoryTarget> targets = detail.targets();
         CubismOperation resolved = null;
+        boolean promotedTextureRebind = false;
         for (final HistoryChange change : detail.changes()) {
+            final String targetType;
+            if (targets.size() == 1) {
+                targetType = targets.get(0).type();
+            } else {
+                final Optional<Integer> idx = change.targetIndex();
+                if (idx.isEmpty() || idx.orElseThrow() < 0 || idx.orElseThrow() >= targets.size()) {
+                    return Optional.empty();
+                }
+                targetType = targets.get(idx.orElseThrow()).type();
+            }
             final Optional<CubismOperation> next = changeOperation(targetType, change);
             if (next.isEmpty()) {
                 return Optional.empty();
             }
-            resolved = combineOperations(resolved, next.orElseThrow());
-            if (resolved == null) {
+            final CubismOperation nextOp = next.orElseThrow();
+            final CubismOperation combined = combineOperations(resolved, nextOp);
+            if (combined == null) {
                 return Optional.empty();
             }
+            if (resolved != null && resolved != nextOp && combined == CubismOperation.REBIND_ARTMESH_TEXTURE_INPUT) {
+                promotedTextureRebind = true;
+            }
+            resolved = combined;
         }
         if (resolved == null || resolved == CubismOperation.EXECUTE_EDITOR_COMMAND) {
             return Optional.empty();
         }
-        if (resolved == CubismOperation.REBIND_ARTMESH_TEXTURE_INPUT
-                && (!MODEL_IMAGE_INPUT_TARGET.equals(targetType)
-                        || (detail.changes().size() != 2 && !isSingleTextureInputBinding(detail)))) {
+        if (promotedTextureRebind
+                && (targets.size() != 1
+                        || !MODEL_IMAGE_INPUT_TARGET.equals(targets.get(0).type())
+                        || detail.changes().size() != 2)) {
             return Optional.empty();
         }
-        return Optional.of(new Resolution(resolved, subjectOf(detail)));
+        return Optional.of(new Resolution(resolved, targets.size() == 1 ? subjectOf(detail) : Optional.empty()));
     }
 
     /**
@@ -161,11 +178,30 @@ public final class NativeHistoryOperations {
         if (current == null || current == next) {
             return next;
         }
-        if ((current == CubismOperation.SET_ROTATION_DEFORMER_BASE_ANGLE
-                        && next == CubismOperation.REPLACE_ROTATION_DEFORMER_FORM)
-                || (current == CubismOperation.REPLACE_ROTATION_DEFORMER_FORM
-                        && next == CubismOperation.SET_ROTATION_DEFORMER_BASE_ANGLE)) {
+        if (matchesPair(
+                current,
+                next,
+                CubismOperation.SET_ROTATION_DEFORMER_BASE_ANGLE,
+                CubismOperation.REPLACE_ROTATION_DEFORMER_FORM)) {
             return CubismOperation.REPLACE_ROTATION_DEFORMER_FORM;
+        }
+        if (matchesPair(
+                current,
+                next,
+                CubismOperation.SET_ROTATION_DEFORMER_BASE_ANGLE,
+                CubismOperation.UPDATE_DEFORMER_PROPERTIES)) {
+            return CubismOperation.UPDATE_DEFORMER_PROPERTIES;
+        }
+        if (matchesPair(
+                current, next, CubismOperation.UPDATE_PART_COMPOSITING, CubismOperation.UPDATE_PART_PROPERTIES)) {
+            return CubismOperation.UPDATE_PART_PROPERTIES;
+        }
+        if (matchesPair(
+                current, next, CubismOperation.REPLACE_CLIP_MASKS, CubismOperation.UPDATE_DRAWABLE_PROPERTIES)) {
+            return CubismOperation.UPDATE_DRAWABLE_PROPERTIES;
+        }
+        if (matchesPair(current, next, CubismOperation.REPLACE_CLIP_MASKS, CubismOperation.UPDATE_ALIAS_PROPERTIES)) {
+            return CubismOperation.UPDATE_ALIAS_PROPERTIES;
         }
         if ((current == CubismOperation.UPDATE_MODEL_TEXTURES && next == CubismOperation.BIND_MODEL_IMAGE)
                 || (current == CubismOperation.BIND_MODEL_IMAGE && next == CubismOperation.UPDATE_MODEL_TEXTURES)) {
@@ -174,11 +210,19 @@ public final class NativeHistoryOperations {
         return null;
     }
 
+    private static boolean matchesPair(
+            final CubismOperation left,
+            final CubismOperation right,
+            final CubismOperation first,
+            final CubismOperation second) {
+        return (left == first && right == second) || (left == second && right == first);
+    }
+
     /**
      * Verifies that a group promoted to {@link CubismOperation#REBIND_ARTMESH_TEXTURE_INPUT}
      * consists of exactly one {@code MODEL_IMAGE_INPUT} removal and one {@code MODEL_IMAGE_INPUT}
-     * addition, preventing multi-input or cross-target groups from being misclassified as a single
-     * texture-input rebind.
+     * addition, or one direct {@code textureInputBinding} write. The guard prevents multi-input or
+     * cross-target groups from being misclassified as a single texture-input rebind.
      */
     private static boolean isSingleTextureInputRebind(final List<HistoryEntryDetail> leaves) {
         if (leaves.size() == 1) {
@@ -197,6 +241,10 @@ public final class NativeHistoryOperations {
         return true;
     }
 
+    /**
+     * Recognizes a single direct {@code textureInputBinding} write, which proves a rebind without
+     * the paired texture-input removal and binding changes.
+     */
     private static boolean isSingleTextureInputBinding(final HistoryEntryDetail detail) {
         if (detail.targets().size() != 1
                 || !MODEL_IMAGE_INPUT_TARGET.equals(detail.targets().get(0).type())

@@ -27,6 +27,7 @@ import dev.turboism.sdk.cubism.event.RotationDeformerBaseAngleEvent;
 import dev.turboism.sdk.cubism.event.RotationDeformerFormEvent;
 import dev.turboism.sdk.cubism.event.TextureAtlasLifecycleEvent;
 import dev.turboism.sdk.cubism.event.WarpDeformerGridEvent;
+import dev.turboism.sdk.cubism.export.ExportLifecycleEvent;
 import dev.turboism.sdk.event.CancellableEvent;
 import dev.turboism.sdk.event.EventBus;
 import dev.turboism.sdk.runtime.PluginLifecycleEvent;
@@ -97,6 +98,7 @@ final class SynchronousEventContractConsistencyTest {
         expectedAllSyncEvents.add(EditorExitEvent.BeforeVeto.class);
         expectedAllSyncEvents.add(ActionInvocationEvent.BeforeVeto.class);
         expectedAllSyncEvents.add(BackupLifecycleEvent.BeforeVeto.class);
+        expectedAllSyncEvents.add(ExportLifecycleEvent.BeforeVeto.class);
         expectedAllSyncEvents.add(HistoryLifecycleEvent.BeforeVeto.class);
         expectedAllSyncEvents.add(EditorClipboardLifecycleEvent.BeforeVeto.class);
         expectedAllSyncEvents.add(TextureAtlasLifecycleEvent.BeforeVeto.class);
@@ -120,6 +122,9 @@ final class SynchronousEventContractConsistencyTest {
         assertTrue(
                 coverageText.contains("`PluginConfigChangedEvent.Before`"),
                 "sdk/event-coverage.md must document PluginConfigChangedEvent.Before as cancellable");
+        assertTrue(
+                coverageText.contains("`ExportLifecycleEvent.BeforeVeto`"),
+                "sdk/event-coverage.md must document ExportLifecycleEvent.BeforeVeto as cancellable");
     }
 
     private static Set<Class<?>> collectConcreteEventTypes(final Class<?> root) {
