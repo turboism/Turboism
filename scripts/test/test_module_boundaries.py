@@ -798,15 +798,12 @@ def main() -> None:
                 ),
                 (
                     "adapter/cubism/editor/RootFacadeOk.java",
-                    "package dev.turboism.adapter.cubism.editor;\n\n"
-                    "final class RootFacadeOk {}\n",
+                    "package dev.turboism.adapter.cubism.editor;\n\nfinal class RootFacadeOk {}\n",
                 ),
                 (
                     "adapter/cubism/editor/object/SubPackageLongFileOk.java",
                     "package dev.turboism.adapter.cubism.editor.object;\n\n"
-                    "final class SubPackageLongFileOk {\n"
-                    + ("    // line\n" * 1005)
-                    + "}\n",
+                    "final class SubPackageLongFileOk {\n" + ("    // line\n" * 1005) + "}\n",
                 ),
             ),
         ),
@@ -829,9 +826,7 @@ def main() -> None:
                 (
                     "adapter/cubism/editor/OversizedRootFacade.java",
                     "package dev.turboism.adapter.cubism.editor;\n\n"
-                    "final class OversizedRootFacade {\n"
-                    + ("    // line\n" * 1000)
-                    + "}\n",
+                    "final class OversizedRootFacade {\n" + ("    // line\n" * 1000) + "}\n",
                 ),
             ),
             expected="Editor root package line-count ratchet exceeded: runtime/src/main/java/dev/turboism/adapter/cubism/editor/OversizedRootFacade.java has 1004 lines (limit: 1000)",
