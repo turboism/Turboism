@@ -3754,6 +3754,8 @@ class PluginCliAndWheelTests(unittest.TestCase):
                 "turboism.cubism.history.intercept",
                 "turboism.cubism.clipboard.intercept",
                 "turboism.cubism.texture-atlas.intercept",
+                "turboism.cubism.edit-session.intercept",
+                "turboism.cubism.temporary-deform.intercept",
                 "turboism.cubism.backup.intercept",
                 "turboism.cubism.export.intercept",
                 "turboism.action.invocation.intercept",
