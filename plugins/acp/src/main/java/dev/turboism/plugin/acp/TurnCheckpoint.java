@@ -29,8 +29,9 @@ final class TurnCheckpoint {
     private final long revision;
     private final String documentBindingId;
     private final String managerBindingId;
-    private final HistorySnapshot afterSnapshot;
-    private final List<String> entryLabels;
+    private final List<String> summaryLabels;
+    private final boolean hasMoreLabels;
+    private final String anchorEntryId;
     private final List<String> expectedEntryIds;
     private final boolean hasStableEntryIds;
 
@@ -42,8 +43,9 @@ final class TurnCheckpoint {
             final long revision,
             final String documentBindingId,
             final String managerBindingId,
-            final HistorySnapshot afterSnapshot,
-            final List<String> entryLabels,
+            final List<String> summaryLabels,
+            final boolean hasMoreLabels,
+            final String anchorEntryId,
             final List<String> expectedEntryIds,
             final boolean hasStableEntryIds) {
         this.id = Objects.requireNonNull(id, "id");
@@ -53,8 +55,9 @@ final class TurnCheckpoint {
         this.revision = revision;
         this.documentBindingId = Objects.requireNonNull(documentBindingId, "documentBindingId");
         this.managerBindingId = Objects.requireNonNull(managerBindingId, "managerBindingId");
-        this.afterSnapshot = Objects.requireNonNull(afterSnapshot, "afterSnapshot");
-        this.entryLabels = List.copyOf(entryLabels);
+        this.summaryLabels = List.copyOf(summaryLabels);
+        this.hasMoreLabels = hasMoreLabels;
+        this.anchorEntryId = Objects.requireNonNull(anchorEntryId, "anchorEntryId");
         this.expectedEntryIds = List.copyOf(expectedEntryIds);
         this.hasStableEntryIds = hasStableEntryIds;
     }
@@ -85,23 +88,41 @@ final class TurnCheckpoint {
             return Optional.empty();
         }
         final List<HistoryEntry> entries = after.entries();
-        final List<String> labels = new ArrayList<>(after.position() - before.position());
+        final LinkedHashSet<String> distinctLabels = new LinkedHashSet<>();
+        boolean truncated = false;
         for (int index = before.position(); index < after.position(); index++) {
             final String raw = entries.get(index).label();
             final String cleaned = raw == null ? "" : raw.strip();
             if (!cleaned.isEmpty()) {
-                labels.add(clipLabel(cleaned));
+                final String clipped = clipLabel(cleaned);
+                if (distinctLabels.size() < MAX_SUMMARY_LABELS) {
+                    distinctLabels.add(clipped);
+                } else if (!distinctLabels.contains(clipped)) {
+                    truncated = true;
+                }
             }
         }
-        final List<String> entryIds = new ArrayList<>(after.position());
         boolean allStable = true;
-        for (int index = 0; index < after.position(); index++) {
-            final Optional<HistoryEntryId> entryId = entries.get(index).entryId();
-            if (entryId.isEmpty()) {
+        String anchorId = "";
+        if (before.position() > 0) {
+            final Optional<HistoryEntryId> anchor =
+                    entries.get(before.position() - 1).entryId();
+            if (anchor.isEmpty()) {
                 allStable = false;
-                break;
+            } else {
+                anchorId = anchor.orElseThrow().value();
             }
-            entryIds.add(entryId.orElseThrow().value());
+        }
+        final List<String> turnEntryIds = new ArrayList<>(after.position() - before.position());
+        if (allStable) {
+            for (int index = before.position(); index < after.position(); index++) {
+                final Optional<HistoryEntryId> entryId = entries.get(index).entryId();
+                if (entryId.isEmpty()) {
+                    allStable = false;
+                    break;
+                }
+                turnEntryIds.add(entryId.orElseThrow().value());
+            }
         }
         return Optional.of(new TurnCheckpoint(
                 UUID.randomUUID().toString(),
@@ -111,9 +132,10 @@ final class TurnCheckpoint {
                 after.revision(),
                 after.documentBindingId(),
                 after.managerBindingId(),
-                after,
-                labels,
-                allStable ? entryIds : List.of(),
+                List.copyOf(distinctLabels),
+                truncated,
+                allStable ? anchorId : "",
+                allStable ? turnEntryIds : List.of(),
                 allStable));
     }
 
@@ -149,12 +171,8 @@ final class TurnCheckpoint {
         return managerBindingId;
     }
 
-    HistorySnapshot afterSnapshot() {
-        return afterSnapshot;
-    }
-
-    List<String> entryLabels() {
-        return entryLabels;
+    String anchorEntryId() {
+        return anchorEntryId;
     }
 
     List<String> expectedEntryIds() {
@@ -167,27 +185,12 @@ final class TurnCheckpoint {
 
     /** Formats up to {@code maxLabels} distinct representative operation labels for compact display. */
     String labelsSummary(final int maxLabels) {
-        if (entryLabels.isEmpty() || maxLabels <= 0) {
+        if (summaryLabels.isEmpty() || maxLabels <= 0) {
             return "";
         }
-        final LinkedHashSet<String> distinct = new LinkedHashSet<>();
-        for (String label : entryLabels) {
-            if (!label.isEmpty()) {
-                distinct.add(label);
-            }
-        }
-        if (distinct.isEmpty()) {
-            return "";
-        }
-        final List<String> chosen = new ArrayList<>(Math.min(maxLabels, distinct.size()));
-        for (String label : distinct) {
-            if (chosen.size() >= maxLabels) {
-                break;
-            }
-            chosen.add(label);
-        }
-        final String joined = String.join(", ", chosen);
-        return distinct.size() > maxLabels ? joined + "…" : joined;
+        final int limit = Math.min(maxLabels, summaryLabels.size());
+        final String joined = String.join(", ", summaryLabels.subList(0, limit));
+        return (hasMoreLabels || summaryLabels.size() > maxLabels) ? joined + "…" : joined;
     }
 
     /**
@@ -198,7 +201,7 @@ final class TurnCheckpoint {
         if (history == null || current == null || current.availability() != HistorySnapshot.Availability.AVAILABLE) {
             return invalidated(summary, TurnCheckpointState.InvalidationReason.UNAVAILABLE, busy);
         }
-        if (!history.isCurrentBinding(afterSnapshot)
+        if (!history.isCurrentBinding(bindingProbe())
                 || !current.documentBindingId().equals(documentBindingId)
                 || !current.managerBindingId().equals(managerBindingId)) {
             return invalidated(summary, TurnCheckpointState.InvalidationReason.DOCUMENT_CHANGED, busy);
@@ -244,23 +247,35 @@ final class TurnCheckpoint {
     }
 
     /**
-     * Verifies that {@code current} still contains this checkpoint's recorded entry prefix.
+     * Verifies that {@code current} still contains this checkpoint's recorded entry sequence.
+     * Fails closed whenever stable {@link HistoryEntryId} values were unavailable at capture time.
      */
     boolean matchesEntrySequence(final HistorySnapshot current) {
         if (current == null || current.availability() != HistorySnapshot.Availability.AVAILABLE) {
             return false;
         }
-        if (current.entries().size() < endPosition) {
+        if (!hasStableEntryIds || expectedEntryIds.size() != stepCount()) {
             return false;
         }
-        if (!hasStableEntryIds) {
-            return true;
-        }
         final List<HistoryEntry> entries = current.entries();
-        for (int index = 0; index < expectedEntryIds.size(); index++) {
-            final String currentId =
-                    entries.get(index).entryId().map(HistoryEntryId::value).orElse(null);
-            if (!expectedEntryIds.get(index).equals(currentId)) {
+        if (entries.size() < endPosition) {
+            return false;
+        }
+        if (startPosition > 0) {
+            final String currentAnchor = entries.get(startPosition - 1)
+                    .entryId()
+                    .map(HistoryEntryId::value)
+                    .orElse(null);
+            if (!anchorEntryId.equals(currentAnchor)) {
+                return false;
+            }
+        }
+        for (int offset = 0; offset < expectedEntryIds.size(); offset++) {
+            final String currentId = entries.get(startPosition + offset)
+                    .entryId()
+                    .map(HistoryEntryId::value)
+                    .orElse(null);
+            if (!expectedEntryIds.get(offset).equals(currentId)) {
                 return false;
             }
         }
@@ -276,7 +291,7 @@ final class TurnCheckpoint {
             return false;
         }
         if (current.availability() != HistorySnapshot.Availability.AVAILABLE
-                || !history.isCurrentBinding(afterSnapshot)
+                || !history.isCurrentBinding(bindingProbe())
                 || !history.isCurrentBinding(current)
                 || current.generation() != generation
                 || current.generation() != expected.generation()
@@ -286,6 +301,23 @@ final class TurnCheckpoint {
             return false;
         }
         return matchesEntrySequence(current);
+    }
+
+    TurnCheckpointState invalidated(final TurnCheckpointState.InvalidationReason reason, final boolean busy) {
+        return invalidated(labelsSummary(MAX_SUMMARY_LABELS), reason, busy);
+    }
+
+    private HistorySnapshot bindingProbe() {
+        return new HistorySnapshot(
+                HistorySnapshot.Availability.AVAILABLE,
+                generation,
+                0,
+                0,
+                List.of(),
+                false,
+                false,
+                documentBindingId,
+                managerBindingId);
     }
 
     private TurnCheckpointState invalidated(

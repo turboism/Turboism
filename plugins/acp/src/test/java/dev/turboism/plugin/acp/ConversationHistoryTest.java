@@ -264,4 +264,29 @@ final class ConversationHistoryTest {
         assertTrue(handoff.contains("Updated the model."));
         assertFalse(handoff.contains("Partial Write"));
     }
+
+    @Test
+    void parseClampsOverflowAndNegativeCheckpointStepsWithoutThrowing() {
+        final String overflowLine =
+                "{\"role\":\"assistant\",\"agent\":\"Claude Code\",\"time\":\"2026-01-01T00:00:00Z\","
+                        + "\"text\":\"ok\",\"call\":\"\",\"kind\":\"\",\"status\":\"\","
+                        + "\"checkpointSteps\":9999999999999999,\"checkpointLabels\":\"Edit\"}";
+        final ConversationHistory.Message overflow = ConversationHistory.Message.parse(overflowLine);
+        assertEquals(Integer.MAX_VALUE, overflow.checkpointSteps());
+        assertEquals("Edit", overflow.checkpointLabels());
+
+        final String negativeLine =
+                "{\"role\":\"assistant\",\"agent\":\"Claude Code\",\"time\":\"2026-01-01T00:00:00Z\","
+                        + "\"text\":\"ok\",\"call\":\"\",\"kind\":\"\",\"status\":\"\","
+                        + "\"checkpointSteps\":-9999999999999999}";
+        final ConversationHistory.Message negative = ConversationHistory.Message.parse(negativeLine);
+        assertEquals(0, negative.checkpointSteps());
+
+        final String floatOverflowLine =
+                "{\"role\":\"assistant\",\"agent\":\"Claude Code\",\"time\":\"2026-01-01T00:00:00Z\","
+                        + "\"text\":\"ok\",\"call\":\"\",\"kind\":\"\",\"status\":\"\","
+                        + "\"checkpointSteps\":1e30}";
+        final ConversationHistory.Message floatOverflow = ConversationHistory.Message.parse(floatOverflowLine);
+        assertEquals(Integer.MAX_VALUE, floatOverflow.checkpointSteps());
+    }
 }

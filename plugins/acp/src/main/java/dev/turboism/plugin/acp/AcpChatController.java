@@ -51,6 +51,7 @@ final class AcpChatController implements AutoCloseable, AcpListener {
     private static final Duration DETECTION_WAIT_TIMEOUT = Duration.ofSeconds(60);
 
     private static final int MAX_PENDING_UI_UPDATES = 256;
+    static final int MAX_ACTIVE_CHECKPOINTS = 32;
     private static final int INITIAL_MOVE_BATCH_SIZE = 2;
     private static final int MAX_MOVE_BATCH_SIZE = 8;
     private static final long MOVE_BATCH_BUDGET_NANOS = Duration.ofMillis(32).toNanos();
@@ -143,6 +144,7 @@ final class AcpChatController implements AutoCloseable, AcpListener {
     private final AtomicReference<CompletableFuture<Boolean>> detectionPass = new AtomicReference<>();
     private final Map<String, TurnCheckpoint> activeCheckpoints = new LinkedHashMap<>();
     private final AtomicBoolean navigatingHistory = new AtomicBoolean();
+    private final AtomicLong checkpointEpoch = new AtomicLong();
     private final AtomicBoolean checkpointRefreshQueued = new AtomicBoolean();
     private final Object targetSdkLock = new Object();
     private boolean targetSdkEditorBound;
@@ -1035,7 +1037,7 @@ final class AcpChatController implements AutoCloseable, AcpListener {
     private void showCreated(AcpClient connected, AcpSession created) {
         final var rows = bindHistory(created, false, List.of());
         final String label = history == null ? null : history.agent();
-        if (label != null) clearActiveCheckpoints();
+        clearActiveCheckpoints();
         ui(() -> {
             if (label != null) view.clearTranscript();
             view.showConnected(
@@ -1079,6 +1081,7 @@ final class AcpChatController implements AutoCloseable, AcpListener {
     private void openConversation(String id, boolean reload) {
         final String previous = history.id();
         if (!reload && Objects.equals(previous, id) && id != null) return;
+        clearActiveCheckpoints();
         final AcpClient active = client.get();
         final AcpSession before = session;
         boolean previewing = false;
@@ -1505,6 +1508,7 @@ final class AcpChatController implements AutoCloseable, AcpListener {
 
     private void activateSession(final AcpSession created) {
         sessionApprovedTools.clear();
+        clearActiveCheckpoints();
         initialPromptPending = true;
         promptedTargetSdk = null;
         if (history == null && created.durableSessionsAvailable()) rememberSession(created.sessionId(), "");
@@ -1551,6 +1555,7 @@ final class AcpChatController implements AutoCloseable, AcpListener {
             replay = load.events();
         }
         sessionApprovedTools.clear();
+        clearActiveCheckpoints();
         final var saved = bindHistory(restored, true, replay);
         final String label = history == null ? null : history.agent();
         if (!enqueueUi(
@@ -1749,14 +1754,18 @@ final class AcpChatController implements AutoCloseable, AcpListener {
             final HistorySnapshot after = captureHistorySnapshotSafely();
             final TurnCheckpoint checkpoint =
                     TurnCheckpoint.capture(cubismHistory, baseline, after).orElse(null);
+            final List<TurnCheckpointState> evictedStates;
             if (checkpoint != null) {
                 synchronized (stateLock) {
                     if (recording != null) {
                         recording.recordCheckpoint(
                                 checkpoint.stepCount(), checkpoint.labelsSummary(TurnCheckpoint.MAX_SUMMARY_LABELS));
                     }
-                    activeCheckpoints.put(checkpoint.id(), checkpoint);
+                    evictedStates =
+                            checkpoint.hasStableEntryIds() ? registerActiveCheckpointLocked(checkpoint) : List.of();
                 }
+            } else {
+                evictedStates = List.of();
             }
             finishRecording(failure == null);
             prompting = false;
@@ -1768,6 +1777,9 @@ final class AcpChatController implements AutoCloseable, AcpListener {
                     view.showSessionFailure("status.prompt-failed", AcpClient.failureDetails(unwrap(failure)));
                     if (checkpointState != null) {
                         view.showTurnCheckpoint(checkpointState);
+                    }
+                    if (!evictedStates.isEmpty()) {
+                        view.updateTurnCheckpoints(evictedStates);
                     }
                 });
                 publishTurnCheckpointStates(cubismHistory, after);
@@ -1784,12 +1796,18 @@ final class AcpChatController implements AutoCloseable, AcpListener {
                     if (checkpointState != null) {
                         view.showTurnCheckpoint(checkpointState);
                     }
+                    if (!evictedStates.isEmpty()) {
+                        view.updateTurnCheckpoints(evictedStates);
+                    }
                 });
             } else {
                 ui(() -> {
                     view.showPromptComplete(stopReason);
                     if (checkpointState != null) {
                         view.showTurnCheckpoint(checkpointState);
+                    }
+                    if (!evictedStates.isEmpty()) {
+                        view.updateTurnCheckpoints(evictedStates);
                     }
                 });
                 refreshSessionsNow();
@@ -2812,6 +2830,15 @@ final class AcpChatController implements AutoCloseable, AcpListener {
         default boolean confirmCheckpointRollback(final TurnCheckpointState checkpoint) {
             return false;
         }
+
+        /**
+         * Requests asynchronous confirmation before rolling back a turn when newer manual edits
+         * will also be undone, avoiding blocking the controller's serial executor.
+         */
+        default void confirmCheckpointRollbackAsync(
+                final TurnCheckpointState checkpoint, final java.util.function.Consumer<Boolean> onResult) {
+            onResult.accept(confirmCheckpointRollback(checkpoint));
+        }
     }
 
     /**
@@ -2854,45 +2881,90 @@ final class AcpChatController implements AutoCloseable, AcpListener {
         }
         if (checkpoint == null) return;
         if (!navigatingHistory.compareAndSet(false, true)) return;
+        final long epoch = checkpointEpoch.get();
         try {
             final CubismHistory cubismHistory = historyProvider();
-            HistorySnapshot current = captureHistorySnapshotSafely();
-            TurnCheckpointState state = checkpoint.evaluate(cubismHistory, current, false);
+            final HistorySnapshot current = captureHistorySnapshotSafely();
+            final TurnCheckpointState state = checkpoint.evaluate(cubismHistory, current, false);
             if (state.status() == TurnCheckpointState.Status.INVALIDATED) {
-                finishCheckpointNavigation(cubismHistory, invalidationFeedbackKey(state.invalidationReason()), true);
+                finishCheckpointNavigation(
+                        epoch, cubismHistory, invalidationFeedbackKey(state.invalidationReason()), true);
                 return;
             }
             if (state.status() == TurnCheckpointState.Status.SUBSEQUENT_EDITS) {
-                final boolean confirmed = view.confirmCheckpointRollback(state);
-                if (!confirmed) {
-                    navigatingHistory.set(false);
-                    publishTurnCheckpointStates(cubismHistory, captureHistorySnapshotSafely());
-                    return;
+                publishTurnCheckpointStates(cubismHistory, current);
+                if (!ui(() -> {
+                    final AtomicBoolean settled = new AtomicBoolean();
+                    try {
+                        view.confirmCheckpointRollbackAsync(state, confirmed -> {
+                            if (!settled.compareAndSet(false, true)) return;
+                            continueCheckpointRollbackAfterConfirmation(
+                                    checkpointId, checkpoint, epoch, Boolean.TRUE.equals(confirmed));
+                        });
+                    } catch (RuntimeException failure) {
+                        if (settled.compareAndSet(false, true)) {
+                            context.logger()
+                                    .warn("ACP turn checkpoint confirmation failed safely: " + failure.getMessage());
+                            finishCheckpointNavigation(epoch, historyProvider(), "checkpoint.error.unavailable", true);
+                        }
+                    }
+                })) {
+                    releaseNavigation(epoch);
                 }
-                if (closed.get() || prompting) {
-                    navigatingHistory.set(false);
-                    publishTurnCheckpointStates(cubismHistory, captureHistorySnapshotSafely());
-                    return;
-                }
-                current = captureHistorySnapshotSafely();
-                state = checkpoint.evaluate(cubismHistory, current, false);
-                if (state.status() == TurnCheckpointState.Status.INVALIDATED) {
-                    finishCheckpointNavigation(
-                            cubismHistory, invalidationFeedbackKey(state.invalidationReason()), true);
-                    return;
-                }
+                return;
             }
-            final boolean rollingBack = state.status() != TurnCheckpointState.Status.ROLLED_BACK;
-            final int targetPosition = rollingBack ? checkpoint.startPosition() : checkpoint.endPosition();
-            publishTurnCheckpointStates(cubismHistory, current);
-            scheduleMoveBatch(cubismHistory, checkpoint, current, targetPosition, INITIAL_MOVE_BATCH_SIZE, rollingBack);
+            startCheckpointMove(epoch, cubismHistory, checkpoint, current, state);
         } catch (RuntimeException failure) {
             context.logger().warn("ACP turn checkpoint navigation failed safely: " + failure.getMessage());
-            finishCheckpointNavigation(historyProvider(), "checkpoint.error.unavailable", true);
+            finishCheckpointNavigation(epoch, historyProvider(), "checkpoint.error.unavailable", true);
         }
     }
 
+    private void continueCheckpointRollbackAfterConfirmation(
+            final String checkpointId, final TurnCheckpoint checkpoint, final long epoch, final boolean confirmed) {
+        if (!submit(() -> {
+            if (closed.get() || checkpointEpoch.get() != epoch) {
+                return;
+            }
+            final CubismHistory cubismHistory = historyProvider();
+            if (!confirmed || prompting || !isActiveCheckpoint(checkpointId, checkpoint)) {
+                releaseNavigation(epoch);
+                publishTurnCheckpointStates(cubismHistory, captureHistorySnapshotSafely());
+                return;
+            }
+            try {
+                final HistorySnapshot current = captureHistorySnapshotSafely();
+                final TurnCheckpointState state = checkpoint.evaluate(cubismHistory, current, false);
+                if (state.status() == TurnCheckpointState.Status.INVALIDATED) {
+                    finishCheckpointNavigation(
+                            epoch, cubismHistory, invalidationFeedbackKey(state.invalidationReason()), true);
+                    return;
+                }
+                startCheckpointMove(epoch, cubismHistory, checkpoint, current, state);
+            } catch (RuntimeException failure) {
+                context.logger().warn("ACP turn checkpoint navigation failed safely: " + failure.getMessage());
+                finishCheckpointNavigation(epoch, historyProvider(), "checkpoint.error.unavailable", true);
+            }
+        })) {
+            releaseNavigation(epoch);
+        }
+    }
+
+    private void startCheckpointMove(
+            final long epoch,
+            final CubismHistory cubismHistory,
+            final TurnCheckpoint checkpoint,
+            final HistorySnapshot current,
+            final TurnCheckpointState state) {
+        final boolean rollingBack = state.status() != TurnCheckpointState.Status.ROLLED_BACK;
+        final int targetPosition = rollingBack ? checkpoint.startPosition() : checkpoint.endPosition();
+        publishTurnCheckpointStates(cubismHistory, current);
+        scheduleMoveBatch(
+                epoch, cubismHistory, checkpoint, current, targetPosition, INITIAL_MOVE_BATCH_SIZE, rollingBack);
+    }
+
     private void scheduleMoveBatch(
+            final long epoch,
             final CubismHistory cubismHistory,
             final TurnCheckpoint checkpoint,
             final HistorySnapshot expected,
@@ -2902,33 +2974,38 @@ final class AcpChatController implements AutoCloseable, AcpListener {
         try {
             context.uiScheduler()
                     .runOnUiThread(() -> runMoveBatchOnUiThread(
-                            cubismHistory, checkpoint, expected, targetPosition, batchSize, rollingBack));
+                            epoch, cubismHistory, checkpoint, expected, targetPosition, batchSize, rollingBack));
         } catch (RuntimeException failure) {
             context.logger().warn("ACP turn checkpoint UI scheduling failed safely: " + failure.getMessage());
-            finishCheckpointNavigation(cubismHistory, "checkpoint.error.unavailable", true);
+            finishCheckpointNavigation(epoch, cubismHistory, "checkpoint.error.unavailable", true);
         }
     }
 
     private void runMoveBatchOnUiThread(
+            final long epoch,
             final CubismHistory cubismHistory,
             final TurnCheckpoint checkpoint,
             final HistorySnapshot expected,
             final int targetPosition,
             final int batchSize,
             final boolean rollingBack) {
-        if (closed.get() || prompting) {
-            finishCheckpointNavigation(cubismHistory, "checkpoint.error.busy", true);
+        if (closed.get() || checkpointEpoch.get() != epoch) {
+            return;
+        }
+        if (prompting) {
+            finishCheckpointNavigation(epoch, cubismHistory, "checkpoint.error.busy", true);
             return;
         }
         try {
             final HistorySnapshot current =
                     cubismHistory == null ? HistorySnapshot.unavailable() : cubismHistory.snapshot();
             if (!checkpoint.matchesBatchExpectation(cubismHistory, expected, current)) {
-                finishCheckpointNavigation(cubismHistory, "checkpoint.error.stale", true);
+                finishCheckpointNavigation(epoch, cubismHistory, "checkpoint.error.stale", true);
                 return;
             }
             if (current.position() == targetPosition) {
                 finishCheckpointNavigation(
+                        epoch,
                         cubismHistory,
                         rollingBack ? "checkpoint.status.rolled-back" : "checkpoint.status.redone",
                         false);
@@ -2947,12 +3024,13 @@ final class AcpChatController implements AutoCloseable, AcpListener {
                                 + " ("
                                 + result.diagnosticId().orElse("unknown")
                                 + ")");
-                finishCheckpointNavigation(cubismHistory, moveOutcomeFeedbackKey(result.outcome()), true);
+                finishCheckpointNavigation(epoch, cubismHistory, moveOutcomeFeedbackKey(result.outcome()), true);
                 return;
             }
             final HistorySnapshot moved = result.snapshot();
             if (moved.position() == targetPosition) {
                 finishCheckpointNavigation(
+                        epoch,
                         cubismHistory,
                         rollingBack ? "checkpoint.status.rolled-back" : "checkpoint.status.redone",
                         false);
@@ -2961,24 +3039,52 @@ final class AcpChatController implements AutoCloseable, AcpListener {
             final long elapsed = Math.max(1L, System.nanoTime() - started);
             final int nextBatchSize =
                     (int) Math.max(1L, Math.min(MAX_MOVE_BATCH_SIZE, MOVE_BATCH_BUDGET_NANOS * count / elapsed));
-            scheduleMoveBatch(cubismHistory, checkpoint, moved, targetPosition, nextBatchSize, rollingBack);
+            scheduleMoveBatch(epoch, cubismHistory, checkpoint, moved, targetPosition, nextBatchSize, rollingBack);
         } catch (RuntimeException failure) {
             context.logger().warn("ACP turn checkpoint move failed safely: " + failure.getMessage());
-            finishCheckpointNavigation(cubismHistory, "checkpoint.error.unavailable", true);
+            finishCheckpointNavigation(epoch, cubismHistory, "checkpoint.error.unavailable", true);
         }
     }
 
     private void finishCheckpointNavigation(
-            final CubismHistory cubismHistory, final String feedbackKey, final boolean error) {
-        navigatingHistory.set(false);
-        if (closed.get()) return;
+            final long epoch, final CubismHistory cubismHistory, final String feedbackKey, final boolean error) {
+        releaseNavigation(epoch);
+        if (closed.get() || checkpointEpoch.get() != epoch) return;
         submit(() -> {
+            if (checkpointEpoch.get() != epoch) return;
             final HistorySnapshot latest = captureHistorySnapshotSafely();
             publishTurnCheckpointStates(cubismHistory, latest);
             if (feedbackKey != null && !feedbackKey.isBlank()) {
                 ui(() -> view.showCheckpointFeedback(feedbackKey, error));
             }
         });
+    }
+
+    private void releaseNavigation(final long epoch) {
+        if (checkpointEpoch.get() == epoch) {
+            navigatingHistory.set(false);
+        }
+    }
+
+    private boolean isActiveCheckpoint(final String checkpointId, final TurnCheckpoint expected) {
+        synchronized (stateLock) {
+            return Objects.equals(activeCheckpoints.get(checkpointId), expected);
+        }
+    }
+
+    private List<TurnCheckpointState> registerActiveCheckpointLocked(final TurnCheckpoint checkpoint) {
+        activeCheckpoints.put(checkpoint.id(), checkpoint);
+        if (activeCheckpoints.size() <= MAX_ACTIVE_CHECKPOINTS) {
+            return List.of();
+        }
+        final List<TurnCheckpointState> evicted = new ArrayList<>();
+        final var iterator = activeCheckpoints.values().iterator();
+        while (activeCheckpoints.size() > MAX_ACTIVE_CHECKPOINTS && iterator.hasNext()) {
+            final TurnCheckpoint oldest = iterator.next();
+            iterator.remove();
+            evicted.add(oldest.invalidated(TurnCheckpointState.InvalidationReason.HISTORY_CHANGED, false));
+        }
+        return List.copyOf(evicted);
     }
 
     private void publishTurnCheckpointStates(final CubismHistory cubismHistory, final HistorySnapshot current) {
@@ -2989,15 +3095,42 @@ final class AcpChatController implements AutoCloseable, AcpListener {
         }
         final boolean busy = prompting || navigatingHistory.get();
         final List<TurnCheckpointState> states = new ArrayList<>(snapshotList.size());
+        final List<String> permanentlyInvalidated = new ArrayList<>();
         for (TurnCheckpoint checkpoint : snapshotList) {
-            states.add(checkpoint.evaluate(cubismHistory, current, busy));
+            final TurnCheckpointState state = checkpoint.evaluate(cubismHistory, current, busy);
+            states.add(state);
+            if (isTerminalInvalidation(state)) {
+                permanentlyInvalidated.add(checkpoint.id());
+            }
+        }
+        if (!permanentlyInvalidated.isEmpty()) {
+            synchronized (stateLock) {
+                for (String id : permanentlyInvalidated) {
+                    activeCheckpoints.remove(id);
+                }
+            }
         }
         ui(() -> view.updateTurnCheckpoints(List.copyOf(states)));
     }
 
+    private static boolean isTerminalInvalidation(final TurnCheckpointState state) {
+        return state.status() == TurnCheckpointState.Status.INVALIDATED
+                && (state.invalidationReason() == TurnCheckpointState.InvalidationReason.HISTORY_CHANGED
+                        || state.invalidationReason() == TurnCheckpointState.InvalidationReason.DIVERGED);
+    }
+
     private void clearActiveCheckpoints() {
+        checkpointEpoch.incrementAndGet();
+        navigatingHistory.set(false);
         synchronized (stateLock) {
             activeCheckpoints.clear();
+        }
+    }
+
+    /** Package-private hook for unit tests verifying bounded retention and session-switch cleanup. */
+    int activeCheckpointCountForTest() {
+        synchronized (stateLock) {
+            return activeCheckpoints.size();
         }
     }
 

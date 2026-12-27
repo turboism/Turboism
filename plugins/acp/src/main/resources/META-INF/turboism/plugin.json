@@ -59,7 +59,7 @@
   }, {
     "id": "turboism.event.subscribe",
     "scope": "application",
-    "reason": "Subscribes to active project and document lifecycle events to keep the Agent window target project label current."
+    "reason": "Subscribes to active project, document, and native Undo history lifecycle events to keep the Agent window target project label and per-turn checkpoints current."
   }, {
     "id": "turboism.cubism.project.read",
     "scope": "application",
@@ -67,17 +67,17 @@
   }, {
     "id": "turboism.cubism.model.observe",
     "scope": "application",
-    "reason": "Observes confirmed model-settings operation completion events so the ACP Target SDK selector refreshes without polling."
+    "reason": "Observes confirmed model-settings and native Undo history lifecycle events so the ACP Target SDK selector and turn checkpoints refresh without polling."
   }, {
     "id": "turboism.cubism.model.read",
     "scope": "application",
-    "reason": "Reads the active Cubism model's Target SDK version and host-supported target versions to keep the ACP Target SDK selector synced with Cubism Editor in real time."
+    "reason": "Reads the active Cubism model's Target SDK version, host-supported target versions, and native Undo history snapshots for per-turn checkpoints."
   }, {
     "id": "turboism.cubism.model.write",
     "scope": "application",
-    "reason": "Updates the active Cubism model's Target SDK version and refreshes the Editor toolbar when the user changes the Target SDK selector in the ACP composer."
+    "reason": "Updates the active Cubism model's Target SDK version when changed in the ACP composer, and moves the native Undo cursor when rolling back or redoing a turn checkpoint."
   } ],
-  "capabilities": [ "automation.agent.acp", "mcp.client", "ui.window" ],
+  "capabilities": [ "automation.agent.acp", "cubism.editor-history.move", "cubism.editor-history.read", "mcp.client", "ui.window" ],
   "environment": {
     "requiresCubism": true,
     "ui": "swing"

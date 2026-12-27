@@ -37,7 +37,44 @@ final class TurnCheckpointTest {
         assertEquals(5, checkpoint.stepCount());
         assertEquals("Set Parameter, Move Deformer, Edit Mesh…", checkpoint.labelsSummary(3));
         assertTrue(checkpoint.hasStableEntryIds());
-        assertEquals(List.of("e0", "e1", "e2", "e3", "e4", "e5"), checkpoint.expectedEntryIds());
+        assertEquals("e0", checkpoint.anchorEntryId());
+        assertEquals(List.of("e1", "e2", "e3", "e4", "e5"), checkpoint.expectedEntryIds());
+    }
+
+    @Test
+    void unstableEntryIdsFailClosedAndRejectRollback() {
+        final List<HistoryEntry> beforeEntries = List.of(entryWithoutId(0, "Init"));
+        final List<HistoryEntry> afterEntries = List.of(entryWithoutId(0, "Init"), entryWithoutId(1, "Set Parameter"));
+        final HistorySnapshot before = snapshot(1, 1, 1, beforeEntries, "doc-1", "mgr-1");
+        final HistorySnapshot after = snapshot(1, 2, 2, afterEntries, "doc-1", "mgr-1");
+        final CubismHistory history = bindingHistory("doc-1", "mgr-1");
+
+        final TurnCheckpoint checkpoint =
+                TurnCheckpoint.capture(history, before, after).orElseThrow();
+        assertFalse(checkpoint.hasStableEntryIds());
+        assertFalse(checkpoint.matchesEntrySequence(after));
+        final TurnCheckpointState state = checkpoint.evaluate(history, after, false);
+        assertEquals(TurnCheckpointState.Status.INVALIDATED, state.status());
+        assertEquals(TurnCheckpointState.InvalidationReason.DIVERGED, state.invalidationReason());
+        assertFalse(state.actionable());
+    }
+
+    @Test
+    void anchorEntryMismatchFailsClosed() {
+        final List<HistoryEntry> beforeEntries = List.of(entry(0, "Base", "e0"));
+        final List<HistoryEntry> afterEntries = List.of(entry(0, "Base", "e0"), entry(1, "Edit", "e1"));
+        final HistorySnapshot before = snapshot(1, 1, 1, beforeEntries, "doc-1", "mgr-1");
+        final HistorySnapshot after = snapshot(1, 2, 2, afterEntries, "doc-1", "mgr-1");
+        final CubismHistory history = bindingHistory("doc-1", "mgr-1");
+        final TurnCheckpoint checkpoint =
+                TurnCheckpoint.capture(history, before, after).orElseThrow();
+
+        final HistorySnapshot shiftedAnchor = snapshot(
+                1, 3, 2, List.of(entry(0, "Other Base", "e0-other"), entry(1, "Edit", "e1")), "doc-1", "mgr-1");
+        assertFalse(checkpoint.matchesEntrySequence(shiftedAnchor));
+        final TurnCheckpointState state = checkpoint.evaluate(history, shiftedAnchor, false);
+        assertEquals(TurnCheckpointState.Status.INVALIDATED, state.status());
+        assertEquals(TurnCheckpointState.InvalidationReason.DIVERGED, state.invalidationReason());
     }
 
     @Test
@@ -124,6 +161,10 @@ final class TurnCheckpointTest {
     private static HistoryEntry entry(final int index, final String label, final String id) {
         return new HistoryEntry(
                 index, label, true, Optional.empty(), Optional.of(new HistoryEntryId(id)), Optional.empty());
+    }
+
+    private static HistoryEntry entryWithoutId(final int index, final String label) {
+        return new HistoryEntry(index, label, true, Optional.empty(), Optional.empty(), Optional.empty());
     }
 
     private static HistorySnapshot snapshot(

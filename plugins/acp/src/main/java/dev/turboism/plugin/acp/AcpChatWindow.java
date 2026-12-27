@@ -1563,6 +1563,23 @@ final class AcpChatWindow implements AcpChatController.View {
     }
 
     @Override
+    public void confirmCheckpointRollbackAsync(final TurnCheckpointState checkpoint, final Consumer<Boolean> onResult) {
+        if (onResult == null) {
+            return;
+        }
+        if (!acceptingEvents.get() || checkpoint == null) {
+            onResult.accept(false);
+            return;
+        }
+        if (SwingUtilities.isEventDispatchThread()) {
+            onResult.accept(confirmCheckpointRollbackDialog(checkpoint));
+            return;
+        }
+        SwingUtilities.invokeLater(
+                () -> onResult.accept(acceptingEvents.get() && confirmCheckpointRollbackDialog(checkpoint)));
+    }
+
+    @Override
     public boolean confirmCheckpointRollback(final TurnCheckpointState checkpoint) {
         if (!acceptingEvents.get() || checkpoint == null) {
             return false;

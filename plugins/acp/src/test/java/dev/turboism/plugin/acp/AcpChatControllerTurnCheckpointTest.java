@@ -261,6 +261,111 @@ final class AcpChatControllerTurnCheckpointTest {
         }
     }
 
+    @Test
+    void sessionSwitchClearsActiveCheckpointsUnconditionally() throws Exception {
+        final FakeCubismHistory history = new FakeCubismHistory("doc-1", "mgr-1");
+        history.record("Base");
+        final CheckpointRecordingView view = new CheckpointRecordingView();
+        final AtomicInteger uiMoves = new AtomicInteger();
+        final CapturingTransport transport = new CapturingTransport();
+        try (AcpClient client = new AcpClient(transport, new AcpListener() {});
+                AcpChatController controller = controller(history, view, uiMoves)) {
+            attachSession(controller, client, "sess-1");
+
+            controller.sendPrompt("Apply change");
+            final Map<String, Object> promptRequest = transport.requestAt(0);
+            history.record("AI Change");
+            sendPromptResult(transport, promptRequest.get("id"), "end_turn");
+            awaitCondition(() -> view.shownCheckpoints.size() == 1);
+            assertEquals(1, controller.activeCheckpointCountForTest());
+
+            // Switching sessions (selectSession -> loadSession -> completeLoadTransaction) clears active checkpoints.
+            controller.selectSession("sess-2");
+            final Map<String, Object> loadRequest = transport.requestAt(1);
+            final Map<String, Object> loadResponse =
+                    Map.of("jsonrpc", "2.0", "id", loadRequest.get("id"), "result", Map.of());
+            transport.serverStdout.write(
+                    (dev.turboism.sdk.json.Json.stringify(loadResponse) + "\n").getBytes(StandardCharsets.UTF_8));
+            transport.serverStdout.flush();
+            awaitSerial(controller);
+            assertEquals(0, controller.activeCheckpointCountForTest());
+        }
+    }
+
+    @Test
+    void activeCheckpointsAreBoundedAndEvictPermanentlyInvalidatedEntries() throws Exception {
+        final FakeCubismHistory history = new FakeCubismHistory("doc-1", "mgr-1");
+        history.record("Base");
+        final CheckpointRecordingView view = new CheckpointRecordingView();
+        final AtomicInteger uiMoves = new AtomicInteger();
+        final CapturingTransport transport = new CapturingTransport();
+        try (AcpClient client = new AcpClient(transport, new AcpListener() {});
+                AcpChatController controller = controller(history, view, uiMoves)) {
+            attachSession(controller, client, "sess-bound");
+
+            final int totalTurns = AcpChatController.MAX_ACTIVE_CHECKPOINTS + 3;
+            for (int turn = 0; turn < totalTurns; turn++) {
+                final int expectedCount = turn + 1;
+                controller.sendPrompt("Turn " + turn);
+                final Map<String, Object> promptRequest = transport.requestAt(turn);
+                history.record("Edit " + turn);
+                sendPromptResult(transport, promptRequest.get("id"), "end_turn");
+                awaitCondition(() -> view.shownCheckpoints.size() == expectedCount);
+            }
+            assertEquals(AcpChatController.MAX_ACTIVE_CHECKPOINTS, controller.activeCheckpointCountForTest());
+            final String evictedId = view.shownCheckpoints.get(0).id();
+            assertEquals(
+                    TurnCheckpointState.Status.INVALIDATED,
+                    view.latestState(evictedId).status());
+
+            // Same doc binding with bumped generation -> HISTORY_CHANGED (terminal) evicts all entries on refresh.
+            history.bumpGenerationOnly();
+            controller.refreshTurnCheckpoints();
+            awaitSerial(controller);
+            assertEquals(0, controller.activeCheckpointCountForTest());
+        }
+    }
+
+    @Test
+    void confirmationDoesNotBlockSerialExecutorWhilePending() throws Exception {
+        final FakeCubismHistory history = new FakeCubismHistory("doc-1", "mgr-1");
+        history.record("Base");
+        final CheckpointRecordingView view = new CheckpointRecordingView();
+        final AtomicReference<java.util.function.Consumer<Boolean>> pendingConfirmation = new AtomicReference<>();
+        view.asyncConfirmHandler = pendingConfirmation::set;
+        final AtomicInteger uiMoves = new AtomicInteger();
+        final CapturingTransport transport = new CapturingTransport();
+        try (AcpClient client = new AcpClient(transport, new AcpListener() {});
+                AcpChatController controller = controller(history, view, uiMoves)) {
+            attachSession(controller, client, "sess-async");
+
+            controller.sendPrompt("AI edit");
+            final Map<String, Object> promptRequest = transport.requestAt(0);
+            history.record("AI Step");
+            sendPromptResult(transport, promptRequest.get("id"), "end_turn");
+            awaitCondition(() -> view.shownCheckpoints.size() == 1);
+            final String checkpointId = view.shownCheckpoints.get(0).id();
+
+            // Add manual edit so rollback requires confirmation.
+            history.record("Manual Step");
+            controller.refreshTurnCheckpoints();
+            awaitCondition(
+                    () -> view.latestState(checkpointId).status() == TurnCheckpointState.Status.SUBSEQUENT_EDITS);
+
+            // Invoke rollback; confirmation is held open asynchronously.
+            controller.invokeTurnCheckpoint(checkpointId);
+            awaitCondition(() -> pendingConfirmation.get() != null);
+
+            // Verify serial executor is NOT blocked while confirmation dialog is open.
+            awaitSerial(controller);
+
+            // Approve confirmation asynchronously and verify rollback completes.
+            pendingConfirmation.get().accept(true);
+            awaitCondition(() -> history.position() == 1
+                    && view.latestState(checkpointId).status() == TurnCheckpointState.Status.ROLLED_BACK);
+        }
+    }
+
     private AcpChatController controller(
             final FakeCubismHistory history, final CheckpointRecordingView view, final AtomicInteger uiMoves) {
         final MemoryConfig config = new MemoryConfig();
@@ -373,6 +478,19 @@ final class AcpChatControllerTurnCheckpointTest {
         final List<String> feedback = new CopyOnWriteArrayList<>();
         final List<TurnCheckpointState> confirmRequests = new CopyOnWriteArrayList<>();
         volatile boolean confirmRollback = true;
+        volatile java.util.function.Consumer<java.util.function.Consumer<Boolean>> asyncConfirmHandler;
+
+        @Override
+        public void confirmCheckpointRollbackAsync(
+                final TurnCheckpointState checkpoint, final java.util.function.Consumer<Boolean> onResult) {
+            confirmRequests.add(checkpoint);
+            final var handler = asyncConfirmHandler;
+            if (handler != null) {
+                handler.accept(onResult);
+                return;
+            }
+            onResult.accept(confirmRollback);
+        }
 
         @Override
         public void showTurnCheckpoint(final TurnCheckpointState checkpoint) {
@@ -440,6 +558,15 @@ final class AcpChatControllerTurnCheckpointTest {
         synchronized void switchDocument(final String newDocId, final String newMgrId) {
             docId = newDocId;
             mgrId = newMgrId;
+            entries.clear();
+            position = 0;
+            generation++;
+            revision = 1L;
+        }
+
+        synchronized void bumpGenerationOnly() {
+            docId = "doc-1";
+            mgrId = "mgr-1";
             entries.clear();
             position = 0;
             generation++;

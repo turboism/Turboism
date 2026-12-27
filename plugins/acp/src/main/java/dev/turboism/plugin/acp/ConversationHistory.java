@@ -128,9 +128,7 @@ final class ConversationHistory {
 
         static Message parse(String line) {
             final var row = Json.parseObject(line);
-            final int steps = row.get(CHECKPOINT_STEPS) instanceof Number count
-                    ? Math.max(0, Math.toIntExact(count.longValue()))
-                    : 0;
+            final int steps = parseCheckpointSteps(row.get(CHECKPOINT_STEPS));
             final String labels = row.get(CHECKPOINT_LABELS) instanceof String stored ? stored : BLANK;
             return new Message(
                     value(row, ROLE),
@@ -142,6 +140,23 @@ final class ConversationHistory {
                     value(row, STATUS),
                     steps,
                     labels);
+        }
+
+        private static int parseCheckpointSteps(final Object raw) {
+            if (!(raw instanceof Number count)) {
+                return 0;
+            }
+            if (count instanceof Double value && (!Double.isFinite(value) || value <= 0.0d)) {
+                return 0;
+            }
+            if (count instanceof Float value && (!Float.isFinite(value) || value <= 0.0f)) {
+                return 0;
+            }
+            final long value = count.longValue();
+            if (value <= 0L) {
+                return 0;
+            }
+            return value > Integer.MAX_VALUE ? Integer.MAX_VALUE : (int) value;
         }
 
         String excerpt(int limit) {
