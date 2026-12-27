@@ -7,6 +7,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.OptionalInt;
+import java.util.concurrent.CompletionStage;
 
 /** One track on an {@link AnimationScene} timeline. */
 @CubismEditor
@@ -641,5 +642,151 @@ public interface AnimationTrack {
     default void setTimeRemapped(final boolean enabled) {
         throw new UnsupportedOperationException(
                 "Animation scene track time remapping writes are unavailable without exact verified host evidence.");
+    }
+
+    /**
+     * Scene-level temporary MotionSync state ({@code CTemporaryMotionSyncSettingMap}) for
+     * {@link AnimationTrackKind#LIVE2D_MODEL} and {@link AnimationTrackKind#MOC3} tracks.
+     *
+     * @return immutable MotionSync state projection when this is a Live2D model or MOC3 track with
+     *     exact verified host evidence, or empty otherwise
+     */
+    @CubismEditor(from = "5.0.00")
+    default Optional<AnimationTrackMotionSyncState> motionSyncState() {
+        return Optional.empty();
+    }
+
+    /**
+     * Loads temporary MotionSync settings onto this {@link AnimationTrackKind#LIVE2D_MODEL} or
+     * {@link AnimationTrackKind#MOC3} track inside a single host undo step.
+     *
+     * @param settings ordered non-empty list of temporary MotionSync settings to load
+     * @return updated track-level MotionSync state projection
+     * @throws NullPointerException when {@code settings} or any element is {@code null}
+     * @throws IllegalArgumentException when this track is neither
+     *     {@link AnimationTrackKind#LIVE2D_MODEL} nor {@link AnimationTrackKind#MOC3}, or when
+     *     {@code settings} is empty or contains duplicate setting IDs
+     * @throws UnsupportedOperationException when track temporary MotionSync writes lack exact
+     *     verified host evidence
+     */
+    @CubismEditor(from = "5.0.00")
+    default AnimationTrackMotionSyncState loadTemporaryMotionSyncSettings(
+            final List<MotionSyncSettings.Setting> settings) {
+        Objects.requireNonNull(settings, "settings");
+        if (settings.isEmpty()) {
+            throw new IllegalArgumentException("settings must be non-empty");
+        }
+        new MotionSyncSettings.DocumentSpec(settings);
+        final AnimationTrackKind trackKind = kind();
+        if (trackKind != AnimationTrackKind.LIVE2D_MODEL && trackKind != AnimationTrackKind.MOC3) {
+            throw new IllegalArgumentException(
+                    "Temporary MotionSync settings are only supported on LIVE2D_MODEL and MOC3 tracks, not "
+                            + trackKind);
+        }
+        throw new UnsupportedOperationException(
+                "Animation track temporary MotionSync writes are unavailable without exact verified host evidence.");
+    }
+
+    /**
+     * Resets the track's temporary MotionSync source list and updates the active target ID to the
+     * setting identified by {@code settingId} inside a single host undo step.
+     *
+     * @param settingId non-blank ID of the temporary MotionSync setting to select as target
+     * @return optional host-returned target setting ID
+     * @throws IllegalArgumentException when {@code settingId} is null or blank, or when this track
+     *     is neither {@link AnimationTrackKind#LIVE2D_MODEL} nor {@link AnimationTrackKind#MOC3}
+     * @throws UnsupportedOperationException when track temporary MotionSync writes lack exact
+     *     verified host evidence
+     */
+    @CubismEditor(from = "5.0.00")
+    default Optional<String> resetTemporaryMotionSyncTarget(final String settingId) {
+        if (settingId == null || settingId.isBlank()) {
+            throw new IllegalArgumentException("settingId must be non-blank");
+        }
+        final AnimationTrackKind trackKind = kind();
+        if (trackKind != AnimationTrackKind.LIVE2D_MODEL && trackKind != AnimationTrackKind.MOC3) {
+            throw new IllegalArgumentException(
+                    "Temporary MotionSync settings are only supported on LIVE2D_MODEL and MOC3 tracks, not "
+                            + trackKind);
+        }
+        throw new UnsupportedOperationException(
+                "Animation track temporary MotionSync writes are unavailable without exact verified host evidence.");
+    }
+
+    /**
+     * Removes all temporary MotionSync sources attached to this
+     * {@link AnimationTrackKind#LIVE2D_MODEL} or {@link AnimationTrackKind#MOC3} track inside a
+     * single host undo step.
+     *
+     * @throws IllegalArgumentException when this track is neither
+     *     {@link AnimationTrackKind#LIVE2D_MODEL} nor {@link AnimationTrackKind#MOC3}
+     * @throws UnsupportedOperationException when track temporary MotionSync writes lack exact
+     *     verified host evidence
+     */
+    @CubismEditor(from = "5.0.00")
+    default void clearTemporaryMotionSyncSettings() {
+        final AnimationTrackKind trackKind = kind();
+        if (trackKind != AnimationTrackKind.LIVE2D_MODEL && trackKind != AnimationTrackKind.MOC3) {
+            throw new IllegalArgumentException(
+                    "Temporary MotionSync settings are only supported on LIVE2D_MODEL and MOC3 tracks, not "
+                            + trackKind);
+        }
+        throw new UnsupportedOperationException(
+                "Animation track temporary MotionSync writes are unavailable without exact verified host evidence.");
+    }
+
+    /**
+     * Runs non-dialog, event-driven asynchronous MotionSync baking for this
+     * {@link AnimationTrackKind#LIVE2D_MODEL} or {@link AnimationTrackKind#MOC3} track using the
+     * track's accessible MotionSync setting ({@code getAccessibleSource(CTrackGuid)}).
+     *
+     * @param request non-null track baking request
+     * @return completion stage yielding the baked result once analysis and optional EDT commit finish
+     * @throws NullPointerException when {@code request} is {@code null}
+     * @throws IllegalArgumentException when this track is neither
+     *     {@link AnimationTrackKind#LIVE2D_MODEL} nor {@link AnimationTrackKind#MOC3}
+     * @throws UnsupportedOperationException when track MotionSync baking lacks exact verified host
+     *     evidence
+     */
+    @CubismEditor(from = "5.0.00")
+    default CompletionStage<MotionSyncSettings.BakeResult> bakeMotionSyncAsync(
+            final MotionSyncSettings.TrackBakeRequest request) {
+        Objects.requireNonNull(request, "request");
+        final AnimationTrackKind trackKind = kind();
+        if (trackKind != AnimationTrackKind.LIVE2D_MODEL && trackKind != AnimationTrackKind.MOC3) {
+            throw new IllegalArgumentException(
+                    "Track-level MotionSync baking is only supported on LIVE2D_MODEL and MOC3 tracks, not "
+                            + trackKind);
+        }
+        throw new UnsupportedOperationException(
+                "Animation track MotionSync baking is unavailable without exact verified host evidence.");
+    }
+
+    /**
+     * Runs capability-safe, non-dialog, event-driven asynchronous MotionSync baking for this
+     * {@link AnimationTrackKind#LIVE2D_MODEL} or {@link AnimationTrackKind#MOC3} track using a
+     * {@link dev.turboism.sdk.ui.UserFileHandle} read grant and the track's accessible MotionSync
+     * setting ({@code getAccessibleSource(CTrackGuid)}).
+     *
+     * @param request non-null capability-safe track baking request
+     * @return completion stage yielding the baked result once analysis and optional EDT commit finish
+     * @throws NullPointerException when {@code request} is {@code null}
+     * @throws IllegalArgumentException when this track is neither
+     *     {@link AnimationTrackKind#LIVE2D_MODEL} nor {@link AnimationTrackKind#MOC3}
+     * @throws UnsupportedOperationException when track MotionSync baking lacks exact verified host
+     *     evidence
+     */
+    @CubismEditor(from = "5.0.00")
+    default CompletionStage<MotionSyncSettings.BakeResult> bakeMotionSyncAsync(
+            final MotionSyncSettings.UserFileTrackBakeRequest request) {
+        Objects.requireNonNull(request, "request");
+        final AnimationTrackKind trackKind = kind();
+        if (trackKind != AnimationTrackKind.LIVE2D_MODEL && trackKind != AnimationTrackKind.MOC3) {
+            throw new IllegalArgumentException(
+                    "Track-level MotionSync baking is only supported on LIVE2D_MODEL and MOC3 tracks, not "
+                            + trackKind);
+        }
+        throw new UnsupportedOperationException(
+                "Animation track MotionSync baking is unavailable without exact verified host evidence.");
     }
 }

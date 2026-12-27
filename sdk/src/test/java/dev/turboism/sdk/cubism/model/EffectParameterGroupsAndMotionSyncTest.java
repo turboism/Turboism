@@ -212,6 +212,112 @@ final class EffectParameterGroupsAndMotionSyncTest {
                 () -> stub.bakeMotionSyncAsync((MotionSyncSettings.UserFileBakeRequest) null));
     }
 
+    @Test
+    void animationTrackMotionSyncStateAndTrackBakeRequestsValidateInvariants() {
+        final ParameterId mouth = new ParameterId("ParamMouthOpenY");
+        final var setting = new MotionSyncSettings.Setting(
+                "Temp1",
+                "Temporary Mouth",
+                true,
+                new MotionSyncSettings.PostProcessing(50.0f, 2, 44100.0f),
+                new MotionSyncSettings.Mapping(
+                        MotionSyncSettings.SyncType.CRI,
+                        MotionSyncSettings.UseCaseType.MOUTH,
+                        List.of(new MotionSyncSettings.CubismParameter(mouth, "Mouth", 0.0f, 1.0f, 0.5f, 1)),
+                        List.of(new MotionSyncSettings.AudioParameter(
+                                "MouthOpen", "Mouth Open", Optional.empty(), Optional.empty(), 1.0f, true)),
+                        Map.of(
+                                "MouthOpen",
+                                new MotionSyncSettings.MappingItem(
+                                        "MouthOpen",
+                                        MotionSyncSettings.MappingType.SHAPE,
+                                        Map.of(mouth, new MotionSyncSettings.ShapeDetail("MouthOpen", 0.9f))))));
+
+        final var emptyState = new AnimationTrackMotionSyncState(Optional.empty(), false, List.of(), List.of());
+        assertFalse(emptyState.hasTemporarySettings());
+
+        final var activeTempState =
+                new AnimationTrackMotionSyncState(Optional.of(setting), true, List.of(setting), List.of(setting));
+        assertTrue(activeTempState.hasTemporarySettings());
+        assertTrue(activeTempState.accessibleSettingTemporary());
+        assertEquals(Optional.of(setting), activeTempState.accessibleSetting());
+
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> new AnimationTrackMotionSyncState(Optional.empty(), true, List.of(), List.of()));
+        assertThrows(
+                NullPointerException.class, () -> new AnimationTrackMotionSyncState(null, false, List.of(), List.of()));
+
+        final var trackBake = new MotionSyncSettings.TrackBakeRequest(
+                Path.of("voice.wav"), 30.0, 0, MotionSyncSettings.BakeOptions.defaults(), true);
+        assertTrue(trackBake.commitToTrack());
+        assertThrows(
+                NullPointerException.class,
+                () -> new MotionSyncSettings.TrackBakeRequest(
+                        null, 30.0, 0, MotionSyncSettings.BakeOptions.defaults(), true));
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> new MotionSyncSettings.TrackBakeRequest(
+                        Path.of("voice.wav"), 0.0, 0, MotionSyncSettings.BakeOptions.defaults(), true));
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> new MotionSyncSettings.TrackBakeRequest(
+                        Path.of("voice.wav"), 30.0, -1, MotionSyncSettings.BakeOptions.defaults(), true));
+
+        final UserFileHandle activeRead = new StubUserFileHandle(UserFileMode.READ, UserFileHandleState.ACTIVE);
+        final UserFileHandle revokedRead = new StubUserFileHandle(UserFileMode.READ, UserFileHandleState.REVOKED);
+        final UserFileHandle activeWrite = new StubUserFileHandle(UserFileMode.WRITE, UserFileHandleState.ACTIVE);
+        final var userTrackBake = new MotionSyncSettings.UserFileTrackBakeRequest(
+                activeRead, 30.0, 5, MotionSyncSettings.BakeOptions.defaults(), false);
+        assertFalse(userTrackBake.commitToTrack());
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> new MotionSyncSettings.UserFileTrackBakeRequest(
+                        revokedRead, 30.0, 0, MotionSyncSettings.BakeOptions.defaults(), true));
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> new MotionSyncSettings.UserFileTrackBakeRequest(
+                        activeWrite, 30.0, 0, MotionSyncSettings.BakeOptions.defaults(), true));
+
+        // Default AnimationTrack methods: non-model tracks fail fast with IllegalArgumentException;
+        // LIVE2D_MODEL and MOC3 tracks fail closed with UnsupportedOperationException.
+        final AnimationTrack soundTrack = stubTrack(AnimationTrackKind.SOUND);
+        final AnimationTrack modelTrack = stubTrack(AnimationTrackKind.LIVE2D_MODEL);
+        final AnimationTrack moc3Track = stubTrack(AnimationTrackKind.MOC3);
+
+        assertEquals(Optional.empty(), soundTrack.motionSyncState());
+        assertEquals(Optional.empty(), modelTrack.motionSyncState());
+        assertThrows(
+                IllegalArgumentException.class, () -> soundTrack.loadTemporaryMotionSyncSettings(List.of(setting)));
+        assertThrows(IllegalArgumentException.class, () -> soundTrack.resetTemporaryMotionSyncTarget("Temp1"));
+        assertThrows(IllegalArgumentException.class, soundTrack::clearTemporaryMotionSyncSettings);
+        assertThrows(IllegalArgumentException.class, () -> soundTrack.bakeMotionSyncAsync(trackBake));
+        assertThrows(IllegalArgumentException.class, () -> soundTrack.bakeMotionSyncAsync(userTrackBake));
+
+        assertThrows(
+                UnsupportedOperationException.class,
+                () -> modelTrack.loadTemporaryMotionSyncSettings(List.of(setting)));
+        assertThrows(UnsupportedOperationException.class, () -> modelTrack.resetTemporaryMotionSyncTarget("Temp1"));
+        assertThrows(UnsupportedOperationException.class, modelTrack::clearTemporaryMotionSyncSettings);
+        assertThrows(UnsupportedOperationException.class, () -> modelTrack.bakeMotionSyncAsync(trackBake));
+        assertThrows(UnsupportedOperationException.class, () -> moc3Track.bakeMotionSyncAsync(userTrackBake));
+        assertThrows(IllegalArgumentException.class, () -> modelTrack.loadTemporaryMotionSyncSettings(List.of()));
+        assertThrows(IllegalArgumentException.class, () -> modelTrack.resetTemporaryMotionSyncTarget("  "));
+    }
+
+    private static AnimationTrack stubTrack(final AnimationTrackKind kind) {
+        return (AnimationTrack) java.lang.reflect.Proxy.newProxyInstance(
+                AnimationTrack.class.getClassLoader(), new Class<?>[] {AnimationTrack.class}, (proxy, method, args) -> {
+                    if ("kind".equals(method.getName())) {
+                        return kind;
+                    }
+                    if (method.isDefault()) {
+                        return java.lang.reflect.InvocationHandler.invokeDefault(proxy, method, args);
+                    }
+                    throw new UnsupportedOperationException(method.getName());
+                });
+    }
+
     private record StubUserFileHandle(UserFileMode mode, UserFileHandleState state) implements UserFileHandle {
         @Override
         public String id() {

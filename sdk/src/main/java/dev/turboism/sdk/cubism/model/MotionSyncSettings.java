@@ -546,6 +546,87 @@ public interface MotionSyncSettings {
     }
 
     /**
+     * Request for non-dialog programmatic MotionSync baking against a specific
+     * {@link AnimationTrack}'s accessible MotionSync setting.
+     *
+     * @param audioFile path to the local audio file to analyze
+     * @param framesPerSecond target timeline FPS (finite, {@code > 0})
+     * @param startFrame first timeline frame for baked keyframes ({@code >= 0})
+     * @param options baking options
+     * @param commitToTrack whether baked keyframes should be written to this track on the EDT
+     */
+    @CubismEditor(from = "5.0.00")
+    record TrackBakeRequest(
+            Path audioFile, double framesPerSecond, int startFrame, BakeOptions options, boolean commitToTrack) {
+
+        /**
+         * Validates a track-level MotionSync baking request.
+         *
+         * @param audioFile path to the local audio file to analyze
+         * @param framesPerSecond target timeline FPS (finite, {@code > 0})
+         * @param startFrame first timeline frame for baked keyframes ({@code >= 0})
+         * @param options baking options
+         * @param commitToTrack whether baked keyframes should be written to this track on the EDT
+         */
+        public TrackBakeRequest {
+            Objects.requireNonNull(audioFile, "audioFile");
+            if (!Double.isFinite(framesPerSecond) || framesPerSecond <= 0.0) {
+                throw new IllegalArgumentException("framesPerSecond must be finite and > 0");
+            }
+            if (startFrame < 0) {
+                throw new IllegalArgumentException("startFrame must be >= 0");
+            }
+            Objects.requireNonNull(options, "options");
+        }
+    }
+
+    /**
+     * Capability-safe request for non-dialog programmatic MotionSync baking against a specific
+     * {@link AnimationTrack}'s accessible MotionSync setting using an opaque {@link UserFileHandle}
+     * read grant instead of a raw filesystem {@link Path}.
+     *
+     * @param audioFile active {@link UserFileMode#READ} grant for the audio file to analyze
+     * @param framesPerSecond target timeline FPS (finite, {@code > 0})
+     * @param startFrame first timeline frame for baked keyframes ({@code >= 0})
+     * @param options baking options
+     * @param commitToTrack whether baked keyframes should be written to this track on the EDT
+     */
+    @CubismEditor(from = "5.0.00")
+    record UserFileTrackBakeRequest(
+            UserFileHandle audioFile,
+            double framesPerSecond,
+            int startFrame,
+            BakeOptions options,
+            boolean commitToTrack) {
+
+        /**
+         * Validates a capability-safe track-level MotionSync baking request.
+         *
+         * @param audioFile active {@link UserFileMode#READ} grant for the audio file to analyze
+         * @param framesPerSecond target timeline FPS (finite, {@code > 0})
+         * @param startFrame first timeline frame for baked keyframes ({@code >= 0})
+         * @param options baking options
+         * @param commitToTrack whether baked keyframes should be written to this track on the EDT
+         */
+        public UserFileTrackBakeRequest {
+            Objects.requireNonNull(audioFile, "audioFile");
+            if (audioFile.state() != UserFileHandleState.ACTIVE) {
+                throw new IllegalArgumentException("audioFile grant must be active");
+            }
+            if (audioFile.mode() != UserFileMode.READ) {
+                throw new IllegalArgumentException("audioFile grant mode must be READ");
+            }
+            if (!Double.isFinite(framesPerSecond) || framesPerSecond <= 0.0) {
+                throw new IllegalArgumentException("framesPerSecond must be finite and > 0");
+            }
+            if (startFrame < 0) {
+                throw new IllegalArgumentException("startFrame must be >= 0");
+            }
+            Objects.requireNonNull(options, "options");
+        }
+    }
+
+    /**
      * One baked MotionSync parameter keyframe sample.
      *
      * @param frame timeline frame index

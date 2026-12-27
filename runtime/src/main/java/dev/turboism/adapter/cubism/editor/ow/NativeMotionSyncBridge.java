@@ -15,9 +15,11 @@ import dev.turboism.sdk.cubism.id.ParameterId;
 import dev.turboism.sdk.cubism.model.AnimationDocument;
 import dev.turboism.sdk.cubism.model.AnimationScene;
 import dev.turboism.sdk.cubism.model.AnimationTrack;
+import dev.turboism.sdk.cubism.model.AnimationTrackMotionSyncState;
 import dev.turboism.sdk.cubism.model.CubismModel;
 import dev.turboism.sdk.cubism.model.MotionSyncSettings;
 import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
@@ -151,6 +153,18 @@ public final class NativeMotionSyncBridge {
     private static final String ALIAS_PARAMETERS = "cubism.editor-model.parameter-set.parameters";
     private static final String ALIAS_PARAMETER_CLASS = "cubism.editor-model.parameter.class";
     private static final String ALIAS_PARAMETER_ID = "cubism.editor-model.parameter.id";
+
+    private static final String ALIAS_SCENE_TEMP_MOTION_SYNC_MAP =
+            "cubism.editor-model.scene-source.temporary-motion-sync-setting-map";
+    private static final String ALIAS_TEMP_MAP_CLASS = "cubism.editor-model.temp-motion-sync-map.class";
+    private static final String ALIAS_TEMP_MAP_ACCESSIBLE_SOURCE =
+            "cubism.editor-model.temp-motion-sync-map.accessible-source";
+    private static final String ALIAS_TEMP_MAP_REFERRED_SOURCES =
+            "cubism.editor-model.temp-motion-sync-map.referred-sources";
+    private static final String ALIAS_TEMP_MAP_CURRENT_TEMP_SETTING =
+            "cubism.editor-model.temp-motion-sync-map.current-temporary-setting";
+    private static final String ALIAS_TEMP_MAP_IS_TEMPORARY = "cubism.editor-model.temp-motion-sync-map.is-temporary";
+
     private static final int BAKE_WORKER_QUEUE_CAPACITY = 16;
 
     private static volatile Executor bakeWorkerExecutor;
@@ -441,7 +455,259 @@ public final class NativeMotionSyncBridge {
         return resultFuture;
     }
 
+    /**
+     * Resolves the scene-level {@code CTemporaryMotionSyncSettingMap} for {@code sceneSource}.
+     *
+     * @param resolver verified member resolver for the active Cubism host
+     * @param sceneSource native {@code CSceneSource} instance
+     * @return native {@code CTemporaryMotionSyncSettingMap} instance
+     */
+    public static Object resolveTemporaryMotionSyncMap(
+            final VerifiedMemberResolver resolver, final Object sceneSource) {
+        final Object map = resolver.invoke(ALIAS_SCENE_TEMP_MOTION_SYNC_MAP, sceneSource);
+        if (map == null || !resolver.isInstance(ALIAS_TEMP_MAP_CLASS, map)) {
+            throw new IllegalStateException("Editor animation scene has no CTemporaryMotionSyncSettingMap.");
+        }
+        return map;
+    }
+
+    /**
+     * Reads the immutable track-level temporary MotionSync state from
+     * {@code CTemporaryMotionSyncSettingMap} on the host EDT.
+     *
+     * @param resolver verified member resolver for the active Cubism host
+     * @param sceneSource native {@code CSceneSource} instance
+     * @param trackGuid native {@code CTrackGuid} instance
+     * @return immutable {@link AnimationTrackMotionSyncState} projection
+     */
+    public static AnimationTrackMotionSyncState readTrackMotionSyncState(
+            final VerifiedMemberResolver resolver, final Object sceneSource, final Object trackGuid) {
+        final Object temporaryMap = resolveTemporaryMotionSyncMap(resolver, sceneSource);
+        final Object accessibleRaw = resolver.invoke(ALIAS_TEMP_MAP_ACCESSIBLE_SOURCE, temporaryMap, trackGuid);
+        final Optional<MotionSyncSettings.Setting> accessible;
+        final boolean accessibleTemporary;
+        if (accessibleRaw != null && resolver.isInstance(ALIAS_SOURCE_CLASS, accessibleRaw)) {
+            accessible = Optional.of(readSetting(resolver, accessibleRaw));
+            accessibleTemporary = Boolean.TRUE.equals(
+                    resolver.invoke(ALIAS_TEMP_MAP_IS_TEMPORARY, temporaryMap, trackGuid, accessibleRaw));
+        } else {
+            accessible = Optional.empty();
+            accessibleTemporary = false;
+        }
+        final List<MotionSyncSettings.Setting> referred =
+                readSettingList(resolver, resolver.invoke(ALIAS_TEMP_MAP_REFERRED_SOURCES, temporaryMap, trackGuid));
+        final Object currentTempSet = resolver.invoke(ALIAS_TEMP_MAP_CURRENT_TEMP_SETTING, temporaryMap, trackGuid);
+        final List<MotionSyncSettings.Setting> temporary = currentTempSet == null
+                ? List.of()
+                : readSettingList(resolver, resolver.invoke(ALIAS_SET_SOURCES, currentTempSet));
+        return new AnimationTrackMotionSyncState(accessible, accessibleTemporary, referred, temporary);
+    }
+
+    /**
+     * Converts an ordered list of SDK MotionSync settings into native {@code CMotionSyncSettingSource}
+     * objects.
+     *
+     * @param resolver verified member resolver for the active Cubism host
+     * @param settings SDK settings to convert
+     * @return mutable list of native {@code CMotionSyncSettingSource} objects
+     */
+    public static List<Object> toNativeSettings(
+            final VerifiedMemberResolver resolver, final List<MotionSyncSettings.Setting> settings) {
+        final List<Object> nativeSettings = new ArrayList<>(settings.size());
+        for (final MotionSyncSettings.Setting setting : settings) {
+            nativeSettings.add(toNativeSetting(resolver, setting));
+        }
+        return nativeSettings;
+    }
+
+    /**
+     * Finds a native {@code CMotionSyncSettingSource} matching {@code settingId} on {@code trackGuid},
+     * searching the track's current temporary settings first and then its referred sources.
+     *
+     * @param resolver verified member resolver for the active Cubism host
+     * @param temporaryMap native {@code CTemporaryMotionSyncSettingMap}
+     * @param trackGuid native {@code CTrackGuid}
+     * @param settingId target MotionSync setting ID
+     * @return matching native {@code CMotionSyncSettingSource}, or {@code null} if not found
+     */
+    public static Object findTemporaryTrackSettingById(
+            final VerifiedMemberResolver resolver,
+            final Object temporaryMap,
+            final Object trackGuid,
+            final String settingId) {
+        final Object currentTempSet = resolver.invoke(ALIAS_TEMP_MAP_CURRENT_TEMP_SETTING, temporaryMap, trackGuid);
+        if (currentTempSet != null) {
+            final Object found = findSettingById(resolver, currentTempSet, settingId);
+            if (found != null) {
+                return found;
+            }
+        }
+        final Object referredRaw = resolver.invoke(ALIAS_TEMP_MAP_REFERRED_SOURCES, temporaryMap, trackGuid);
+        if (referredRaw instanceof List<?> sources) {
+            for (final Object source : sources) {
+                if (source == null) {
+                    continue;
+                }
+                final Object idObj = resolver.invoke(ALIAS_SOURCE_ID, source);
+                final String id = idObj == null ? null : stringValue(resolver.invoke(ALIAS_ID_VALUE, idObj));
+                if (settingId.equals(id)) {
+                    return source;
+                }
+            }
+        }
+        return null;
+    }
+
+    /**
+     * Strictly event-driven asynchronous track-level MotionSync bake using the track's accessible
+     * setting ({@code CTemporaryMotionSyncSettingMap.getAccessibleSource(CTrackGuid)}). Works for
+     * both {@code LIVE2D_MODEL} and {@code MOC3} tracks without modifying source {@code .cmo3}
+     * MotionSync settings.
+     *
+     * @param resolver verified member resolver for the active Cubism host
+     * @param modelGuard guard verifying the target model is still active
+     * @param identity logical model identity string
+     * @param model native model object
+     * @param sceneSource native {@code CSceneSource}
+     * @param trackGuid native {@code CTrackGuid}
+     * @param track target {@link AnimationTrack} for optional EDT keyframe commit
+     * @param request track-level bake request
+     * @return future completing with the {@link MotionSyncSettings.BakeResult}
+     */
+    public static CompletableFuture<MotionSyncSettings.BakeResult> bakeTrackAsync(
+            final VerifiedMemberResolver resolver,
+            final EditorModelGuard modelGuard,
+            final String identity,
+            final Object model,
+            final Object sceneSource,
+            final Object trackGuid,
+            final AnimationTrack track,
+            final MotionSyncSettings.TrackBakeRequest request) {
+        return bakeTrackAsync(
+                resolver,
+                modelGuard,
+                identity,
+                model,
+                sceneSource,
+                trackGuid,
+                track,
+                request,
+                defaultBakeWorkerExecutor());
+    }
+
+    /**
+     * Strictly event-driven asynchronous track-level MotionSync bake using a caller-provided worker
+     * executor.
+     *
+     * @param resolver verified member resolver for the active Cubism host
+     * @param modelGuard guard verifying the target model is still active
+     * @param identity logical model identity string
+     * @param model native model object
+     * @param sceneSource native {@code CSceneSource}
+     * @param trackGuid native {@code CTrackGuid}
+     * @param track target {@link AnimationTrack} for optional EDT keyframe commit
+     * @param request track-level bake request
+     * @param workerExecutor executor for off-EDT audio analysis and frame stepping
+     * @return future completing with the {@link MotionSyncSettings.BakeResult}
+     */
+    public static CompletableFuture<MotionSyncSettings.BakeResult> bakeTrackAsync(
+            final VerifiedMemberResolver resolver,
+            final EditorModelGuard modelGuard,
+            final String identity,
+            final Object model,
+            final Object sceneSource,
+            final Object trackGuid,
+            final AnimationTrack track,
+            final MotionSyncSettings.TrackBakeRequest request,
+            final Executor workerExecutor) {
+        validateTrackBakeRequest(request);
+        Objects.requireNonNull(track, "track");
+        Objects.requireNonNull(workerExecutor, "workerExecutor");
+        final AtomicBoolean cancelled = new AtomicBoolean(false);
+
+        // Stage 1: brief EDT snapshot of the track's accessible MotionSync setting and bakeSetting.
+        final TrackBakeSnapshot snapshot = EditorHostThread.dispatch(
+                BAKE_LABEL,
+                () -> captureTrackBakeSnapshotOnEdt(
+                        resolver, modelGuard, identity, model, sceneSource, trackGuid, request));
+
+        // Stage 2: off-EDT CRI analysis, resampling, and frame stepping on the bounded worker lane.
+        final CompletableFuture<BakeComputation> analysisFuture = CompletableFuture.supplyAsync(
+                () -> analyzeOffEdt(
+                        resolver,
+                        request.audioFile(),
+                        request.framesPerSecond(),
+                        request.startFrame(),
+                        snapshot.bakeSnapshot(),
+                        cancelled),
+                workerExecutor);
+
+        // Stage 3: deliver commit to the Swing EDT via invokeLater callback when commitToTrack is true.
+        final CompletableFuture<MotionSyncSettings.BakeResult> resultFuture = new CompletableFuture<>();
+        analysisFuture.whenComplete((computed, failure) -> {
+            if (failure != null) {
+                final Throwable cause =
+                        failure instanceof CompletionException ce && ce.getCause() != null ? ce.getCause() : failure;
+                resultFuture.completeExceptionally(cause);
+                return;
+            }
+            if (resultFuture.isCancelled() || cancelled.get()) {
+                return;
+            }
+            if (!request.commitToTrack()) {
+                resultFuture.complete(new MotionSyncSettings.BakeResult(
+                        snapshot.settingId(),
+                        request.framesPerSecond(),
+                        request.startFrame(),
+                        computed.frameCount(),
+                        0,
+                        computed.keyframesByParam()));
+                return;
+            }
+            SwingUtilities.invokeLater(() -> {
+                if (resultFuture.isCancelled() || cancelled.get()) {
+                    return;
+                }
+                try {
+                    EditorHostThread.requireHostThread(BAKE_LABEL);
+                    modelGuard.requireCurrent(identity, model);
+                    final int keyframesWritten = writeToAnimationTarget(
+                            track,
+                            computed.keyframesByParam(),
+                            request.startFrame(),
+                            computed.frameCount(),
+                            request.options());
+                    resultFuture.complete(new MotionSyncSettings.BakeResult(
+                            snapshot.settingId(),
+                            request.framesPerSecond(),
+                            request.startFrame(),
+                            computed.frameCount(),
+                            keyframesWritten,
+                            computed.keyframesByParam()));
+                } catch (final Throwable commitFailure) {
+                    FatalErrors.rethrowIfFatal(commitFailure);
+                    resultFuture.completeExceptionally(commitFailure);
+                }
+            });
+        });
+        resultFuture.whenComplete((ignored, failure) -> {
+            if (resultFuture.isCancelled()) {
+                cancelled.set(true);
+                analysisFuture.cancel(true);
+            }
+        });
+        return resultFuture;
+    }
+
     private static void validateBakeRequest(final MotionSyncSettings.BakeRequest request) {
+        Objects.requireNonNull(request, "request");
+        if (!Files.isRegularFile(request.audioFile())) {
+            throw new IllegalArgumentException(
+                    "Audio file does not exist or is not a regular file: " + request.audioFile());
+        }
+    }
+
+    private static void validateTrackBakeRequest(final MotionSyncSettings.TrackBakeRequest request) {
         Objects.requireNonNull(request, "request");
         if (!Files.isRegularFile(request.audioFile())) {
             throw new IllegalArgumentException(
@@ -479,6 +745,49 @@ public final class NativeMotionSyncBridge {
         return new BakeSnapshot(detachedSetting, bakeSetting, sampleRate);
     }
 
+    private static TrackBakeSnapshot captureTrackBakeSnapshotOnEdt(
+            final VerifiedMemberResolver resolver,
+            final EditorModelGuard modelGuard,
+            final String identity,
+            final Object model,
+            final Object sceneSource,
+            final Object trackGuid,
+            final MotionSyncSettings.TrackBakeRequest request) {
+        EditorHostThread.requireHostThread(BAKE_LABEL);
+        modelGuard.requireCurrent(identity, model);
+        final Object temporaryMap = resolveTemporaryMotionSyncMap(resolver, sceneSource);
+        final Object nativeSetting = resolver.invoke(ALIAS_TEMP_MAP_ACCESSIBLE_SOURCE, temporaryMap, trackGuid);
+        if (nativeSetting == null) {
+            throw new IllegalStateException("Animation track has no accessible MotionSync setting.");
+        }
+        final Object idObj = resolver.invoke(ALIAS_SOURCE_ID, nativeSetting);
+        final String settingId = Objects.requireNonNull(
+                idObj == null ? null : stringValue(resolver.invoke(ALIAS_ID_VALUE, idObj)), "MotionSync setting id");
+        if (!Boolean.TRUE.equals(resolver.invoke(ALIAS_SOURCE_READY, nativeSetting))) {
+            throw new IllegalStateException("MotionSync setting is not ready for analysis: " + settingId);
+        }
+        final Object postProc = resolver.invoke(ALIAS_SOURCE_POST_PROC, nativeSetting);
+        final double sampleRate = ((Number) resolver.invoke(ALIAS_POST_PROC_SAMPLE_RATE, postProc)).doubleValue();
+        final Object detachedSetting = detachNativeSetting(resolver, nativeSetting);
+        final Object bakeSetting = toNativeBakeSetting(resolver, request.options());
+        return new TrackBakeSnapshot(settingId, new BakeSnapshot(detachedSetting, bakeSetting, sampleRate));
+    }
+
+    private static List<MotionSyncSettings.Setting> readSettingList(
+            final VerifiedMemberResolver resolver, final Object rawSources) {
+        if (!(rawSources instanceof List<?> sources) || sources.isEmpty()) {
+            return List.of();
+        }
+        final List<MotionSyncSettings.Setting> settings = new ArrayList<>(sources.size());
+        for (final Object source : sources) {
+            if (source == null || !resolver.isInstance(ALIAS_SOURCE_CLASS, source)) {
+                continue;
+            }
+            settings.add(readSetting(resolver, source));
+        }
+        return List.copyOf(settings);
+    }
+
     private static Object detachNativeSetting(final VerifiedMemberResolver resolver, final Object nativeSetting) {
         final boolean canDetach = resolver.authorizesFeature(
                         EditorMotionSyncReadSelectorContract.ADAPTER_SLICE_ID,
@@ -499,20 +808,27 @@ public final class NativeMotionSyncBridge {
             final MotionSyncSettings.BakeRequest request,
             final BakeSnapshot snapshot,
             final AtomicBoolean cancelled) {
+        return analyzeOffEdt(
+                resolver, request.audioFile(), request.framesPerSecond(), request.startFrame(), snapshot, cancelled);
+    }
+
+    private static BakeComputation analyzeOffEdt(
+            final VerifiedMemberResolver resolver,
+            final Path audioFile,
+            final double framesPerSecond,
+            final int startFrame,
+            final BakeSnapshot snapshot,
+            final AtomicBoolean cancelled) {
         checkNotCancelled(cancelled);
         final Object analyzer = resolver.construct(ALIAS_ANALYZER_CREATE, snapshot.detachedSetting());
         final Object analyzedRaw = resolver.invoke(
-                ALIAS_ANALYZER_ANALYZE,
-                analyzer,
-                request.audioFile().toFile(),
-                snapshot.bakeSetting(),
-                snapshot.sampleRate());
+                ALIAS_ANALYZER_ANALYZE, analyzer, audioFile.toFile(), snapshot.bakeSetting(), snapshot.sampleRate());
         if (!(analyzedRaw instanceof float[][] analyzed) || analyzed.length == 0) {
-            throw new IllegalStateException("MotionSync audio analysis produced no frames for " + request.audioFile());
+            throw new IllegalStateException("MotionSync audio analysis produced no frames for " + audioFile);
         }
         checkNotCancelled(cancelled);
         final float[][] frames;
-        if (Double.compare(snapshot.sampleRate(), request.framesPerSecond()) != 0) {
+        if (Double.compare(snapshot.sampleRate(), framesPerSecond) != 0) {
             final Object resampler = resolver.verifiedSelector(ALIAS_RESAMPLER_RESAMPLE)
                             .ownerInternalName()
                             .equals(resolver.verifiedSelector(ALIAS_ANALYZER_CREATE)
@@ -520,7 +836,7 @@ public final class NativeMotionSyncBridge {
                     ? analyzer
                     : resolver.readStaticField(ALIAS_RESAMPLER_INSTANCE);
             final Object resampledRaw = resolver.invoke(
-                    ALIAS_RESAMPLER_RESAMPLE, resampler, analyzed, request.framesPerSecond(), snapshot.sampleRate());
+                    ALIAS_RESAMPLER_RESAMPLE, resampler, analyzed, framesPerSecond, snapshot.sampleRate());
             if (!(resampledRaw instanceof float[][] resampled) || resampled.length == 0) {
                 throw new IllegalStateException("MotionSync frame resampling produced no frames.");
             }
@@ -530,8 +846,7 @@ public final class NativeMotionSyncBridge {
         }
         checkNotCancelled(cancelled);
 
-        final int offsetFrames = (int) (MOTIONSYNC_TIME_OFFSET_SECONDS * request.framesPerSecond());
-        final int startFrame = request.startFrame();
+        final int offsetFrames = (int) (MOTIONSYNC_TIME_OFFSET_SECONDS * framesPerSecond);
         final int estimatedKeyframes = Math.max(1, frames.length - offsetFrames);
         final Map<String, List<MotionSyncSettings.BakedKeyframe>> keyframesByRawId = new LinkedHashMap<>();
 
@@ -1022,6 +1337,8 @@ public final class NativeMotionSyncBridge {
     private record Snapshot(List<MotionSyncSettings.Setting> settings) implements MotionSyncSettings {}
 
     private record BakeSnapshot(Object detachedSetting, Object bakeSetting, double sampleRate) {}
+
+    private record TrackBakeSnapshot(String settingId, BakeSnapshot bakeSnapshot) {}
 
     private record BakeComputation(
             int frameCount, Map<ParameterId, List<MotionSyncSettings.BakedKeyframe>> keyframesByParam) {}
