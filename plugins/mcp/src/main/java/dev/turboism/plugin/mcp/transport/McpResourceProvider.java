@@ -69,6 +69,7 @@ public interface McpResourceProvider {
 
     /** Exception thrown when reading a known resource fails with a classified error. */
     class ResourceFailureException extends RuntimeException {
+        /** Failure classification for this resource read error. */
         private final FailureKind failureKind;
 
         /**
