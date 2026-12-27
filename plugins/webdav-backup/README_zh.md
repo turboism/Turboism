@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.webdav
-version: 0.68.11
+version: 0.68.12
 kind: feature
 status: preview
 delivery: store-candidate
@@ -20,7 +20,7 @@ interface: none
 
 | 详情 | 值 |
 |---|---|
-| 版本 | `0.68.11` |
+| 版本 | `0.68.12` |
 | 插件 ID | `dev.turboism.plugin.webdav` |
 | 类别 | `workflow` |
 | 标签 | backup, webdav, automation |
@@ -37,7 +37,7 @@ interface: none
 ## 要求与兼容性
 
 - **SDK API 范围：**`[0.70.19,)`。
-- **Cubism：**需要 Cubism。Turboism 当前仅接受经审查的精确编辑器构件 `5.0.00` 至 `5.3.04`；本插件仅在其声明的服务和能力可用时公开相应的面向主机功能。
+- **Cubism：**需要 Cubism。Turboism 当前仅接受下方兼容性说明中列出的经过审查的精确 Editor 构件；本插件仅在其声明的服务和能力可用时公开相应的面向主机功能。
 - **界面模式：**`none`（控件由共享的插件设置窗口渲染）。
 - **插件依赖项：**未声明。
 
@@ -110,6 +110,10 @@ interface: none
 | 升级后出现两个 WebDAV 条目 | 插件已改名为 `plugins/webdav-backup.jar`；托管升级会按内嵌插件 id 删除改名前的 `backup.jar`，旧 id `dev.turboism.plugin.backup` 会被运行时拒绝。只有在安装器无法删除被占用的文件时才需要手动删除残留的 `backup.jar`。 |
 
 ## 更新日志
+
+### 0.68.12
+
+- 修复本地化 README 并使 Cubism 兼容性文档与自动生成的兼容性矩阵保持一致。
 
 ### 0.1.0
 
