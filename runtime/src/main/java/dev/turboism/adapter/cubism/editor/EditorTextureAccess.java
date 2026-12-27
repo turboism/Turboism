@@ -3,6 +3,7 @@ package dev.turboism.adapter.cubism.editor;
 import dev.turboism.adapter.cubism.editor.host.EditorModelGuard;
 import dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringTransactionCoordinator;
 import dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringWriter;
+import dev.turboism.adapter.cubism.textureatlas.TextureAtlasLifecycleEvents;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import dev.turboism.mapping.verification.selector.EditorTextureSelectorContract;
 import dev.turboism.psd.PsdExportHost;
@@ -133,6 +134,10 @@ final class EditorTextureAccess {
 
     void bindPsdTextureReplaceLifecycleEvents(final PsdTextureReplaceLifecycleEvents events) {
         this.psdCoordinator.bindLifecycleEvents(events);
+    }
+
+    void bindTextureAtlasLifecycleEvents(final TextureAtlasLifecycleEvents events) {
+        this.modeAndRestoreAccess.bindLifecycleEvents(events);
     }
 
     ModelTextures textures(final String identity, final Object source, final Object model) {
