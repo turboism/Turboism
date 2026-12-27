@@ -296,19 +296,30 @@ public final class EditorHistorySemanticSelectorContract {
             "cubism.editor-model.parameter-source.class",
             "cubism.editor-model.parameter-source.id",
             "cubism.editor-model.parameter-source.name",
+            "cubism.editor-model.parameter-source.description",
             "cubism.editor-model.parameter-source.default",
             "cubism.editor-model.parameter-source.minimum",
             "cubism.editor-model.parameter-source.maximum",
             "cubism.editor-model.parameter-source.repeat",
-            "cubism.editor-model.id.value");
+            "cubism.editor-model.parameter-source.combined",
+            "cubism.editor-model.parameter-source.parent-group-guid",
+            "cubism.editor-model.parameter-source.decimal-places",
+            "cubism.editor-model.parameter-source.snap-epsilon",
+            "cubism.editor-model.id.value",
+            "cubism.editor-model.guid.value");
 
     /** Required all-version selectors for {@code CParameterGroup} SimpleUndo snapshot decoding. */
     public static final Set<String> PARAMETER_GROUP_SNAPSHOT_REQUIRED_ALIASES = Set.of(
             "cubism.editor-model.parameter-group.class",
             "cubism.editor-model.parameter-group.id",
             "cubism.editor-model.parameter-group.name",
+            "cubism.editor-model.parameter-group.description",
+            "cubism.editor-model.parameter-group.parent-group-guid",
+            "cubism.editor-model.parameter-group.child-guids",
+            "cubism.editor-model.parameter-group.folder-is-opened",
             "cubism.editor-model.parameter-group.label-color",
             "cubism.editor-model.id.value",
+            "cubism.editor-model.guid.value",
             "cubism.editor-model.label-color.color",
             "cubism.editor-model.color.red",
             "cubism.editor-model.color.green",
