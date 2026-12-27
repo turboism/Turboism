@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.main-view-ime-lock
-version: 0.1.2
+version: 0.1.3
 kind: feature
 status: preview
 delivery: store-candidate
@@ -20,7 +20,7 @@ Disables input method composition while operating Cubism's main view so single-l
 
 | Detail | Value |
 |---|---|
-| Version | `0.1.2` |
+| Version | `0.1.3` |
 | Plugin ID | `dev.turboism.plugin.main-view-ime-lock` |
 | Category | `workflow` |
 | Tags | ime, input-method, shortcuts, viewport, workspace |
@@ -77,7 +77,7 @@ Stores only the boolean toggle and selected lock scope in plugin configuration; 
 
 ## Status and limitations
 
-- Preview. The plugin switches the active AWT `InputContext` to the English input subset and restores the locale's native subset on editable inputs, while also disabling component input methods as a fallback. Third-party TSF input methods that ignore AWT `InputContext` mode changes may keep their own mode indicator unchanged.
+- Preview. The plugin toggles AWT `InputContext` composition status without changing character subsets so Windows preserves half-width conversion modes, while also disabling component input methods as a fallback. Third-party TSF input methods that ignore AWT `InputContext` composition changes may keep their own mode indicator unchanged.
 
 ## Troubleshooting
 
@@ -85,6 +85,10 @@ Stores only the boolean toggle and selected lock scope in plugin configuration; 
 - **Need to disable temporarily**: uncheck **Lock IME to English** in **Plugin Settings -> Main View IME Lock** and click **Apply** or **OK**; all modified components restore immediately.
 
 ## Changelog
+
+### 0.1.3
+
+- Preserve Windows half-width alphanumeric and punctuation conversion modes by toggling AWT `InputContext` composition status without setting character subsets.
 
 ### 0.1.2
 

@@ -259,6 +259,138 @@ final class VerifiedCommandSupport {
         return executeModelingEditTransaction(modelingCommandResolver, context, selected, commandId, undoLabel, action);
     }
 
+    EditorCommandResult executeModelWideModelingEdit(
+            final VerifiedMemberResolver modelingCommandResolver,
+            final String commandId,
+            final String undoLabel,
+            final ModelingEditAction action,
+            final String... extraModelingAliases) {
+        requireCommonModelingSelectors(modelingCommandResolver, extraModelingAliases);
+        requireResolvable(
+                modelingCommandResolver, Aliases.MODELING_EDIT_MODE_BEGIN_EDIT, Aliases.MODELING_EDIT_MODE_END_EDIT);
+        final ModelingContext context = openModelingContext();
+        if (isModelingEditing(modelingCommandResolver, context.editMode())) {
+            return new EditorCommandResult(EditorCommandResult.Status.INVALID_STATE, commandId);
+        }
+        return executeModelingEditTransaction(
+                modelingCommandResolver, context, List.of(), commandId, undoLabel, action);
+    }
+
+    EditorCommandResult executeMeshEditorEdit(
+            final VerifiedMemberResolver modelingCommandResolver,
+            final String commandId,
+            final String undoLabel,
+            final ModelingEditAction action,
+            final String... extraModelingAliases) {
+        requireResolvable(
+                Aliases.CANVAS_CURRENT_VIEW_CONTEXT,
+                Aliases.CANVAS_MODELING_VIEW,
+                Aliases.CANVAS_MODELING_DOC,
+                Aliases.CANVAS_EDIT_MODE,
+                Aliases.CANVAS_MODEL_SOURCE,
+                Aliases.CANVAS_CANVAS,
+                Aliases.CANVAS_MODEL,
+                Aliases.CANVAS_IS_EDITING,
+                Aliases.CANVAS_UNDO_POS,
+                Aliases.CANVAS_UNDO,
+                Aliases.CANVAS_MARK_DIRTY,
+                Aliases.CANVAS_END_EDIT_DEFAULT,
+                appInstanceAlias);
+        requireResolvable(
+                modelingCommandResolver,
+                Aliases.MODELING_EDIT_MODE_IS_EDITING,
+                Aliases.MODELING_UPDATE_MANAGER,
+                Aliases.MODELING_UPDATE_INSPECTOR,
+                Aliases.MODELING_EDIT_MODE_MESH_EDITOR_CLASS,
+                Aliases.MODELING_EDIT_MODE_MESH_EDITOR_UNDO_MANAGER,
+                Aliases.MODELING_EDIT_MODE_BASE_BEGIN_EDIT,
+                Aliases.MODELING_EDIT_MODE_BASE_END_EDIT);
+        if (extraModelingAliases.length > 0) {
+            requireResolvable(modelingCommandResolver, extraModelingAliases);
+        }
+        final ModelingContext context = openMeshEditorContext(modelingCommandResolver);
+        if (isModelingEditing(modelingCommandResolver, context.editMode())) {
+            return new EditorCommandResult(EditorCommandResult.Status.INVALID_STATE, commandId);
+        }
+        final int undoPosBefore = meshEditorUndoPosition(modelingCommandResolver, context.editMode());
+        try {
+            final Object groupUndo = modelingCommandResolver.invoke(
+                    Aliases.MODELING_EDIT_MODE_BASE_BEGIN_EDIT, context.editMode(), undoLabel);
+            if (!action.execute(context, List.of(), groupUndo)) {
+                rollbackMeshEditorEdit(modelingCommandResolver, context.editMode(), undoPosBefore);
+                return new EditorCommandResult(EditorCommandResult.Status.INVALID_STATE, commandId);
+            }
+            modelingCommandResolver.invoke(Aliases.MODELING_EDIT_MODE_BASE_END_EDIT, context.editMode(), false, null);
+            resolver.invoke(Aliases.CANVAS_MARK_DIRTY, context.document());
+            refreshModelingInspector(modelingCommandResolver);
+            return new EditorCommandResult(EditorCommandResult.Status.EXECUTED, commandId);
+        } catch (RuntimeException | Error failure) {
+            // @containment-exempt: rollback and cleanup merge with fatal prioritized before rethrow
+            throw runCleanupOrThrow(
+                    failure, () -> rollbackMeshEditorEdit(modelingCommandResolver, context.editMode(), undoPosBefore));
+        }
+    }
+
+    private int meshEditorUndoPosition(final VerifiedMemberResolver modelingCommandResolver, final Object editMode) {
+        final Object undoManager =
+                modelingCommandResolver.invoke(Aliases.MODELING_EDIT_MODE_MESH_EDITOR_UNDO_MANAGER, editMode);
+        return (Integer) resolver.invoke(Aliases.CANVAS_UNDO_POS, undoManager);
+    }
+
+    private void rollbackMeshEditorEdit(
+            final VerifiedMemberResolver modelingCommandResolver, final Object editMode, final int undoPosBefore) {
+        Throwable failure = null;
+        try {
+            resolver.invokeStatic(Aliases.CANVAS_END_EDIT_DEFAULT, editMode, false, null, 1, null);
+        } catch (RuntimeException endFailure) {
+            failure = endFailure;
+        }
+        try {
+            final Object undoManager =
+                    modelingCommandResolver.invoke(Aliases.MODELING_EDIT_MODE_MESH_EDITOR_UNDO_MANAGER, editMode);
+            final int posAfter = (Integer) resolver.invoke(Aliases.CANVAS_UNDO_POS, undoManager);
+            if (posAfter > undoPosBefore) {
+                resolver.invoke(Aliases.CANVAS_UNDO, undoManager);
+            }
+        } catch (RuntimeException undoFailure) {
+            failure = failure == null ? undoFailure : failure;
+        }
+        final boolean posRestored;
+        final boolean editingClosed;
+        try {
+            final Object undoManager =
+                    modelingCommandResolver.invoke(Aliases.MODELING_EDIT_MODE_MESH_EDITOR_UNDO_MANAGER, editMode);
+            posRestored = (Integer) resolver.invoke(Aliases.CANVAS_UNDO_POS, undoManager) == undoPosBefore;
+            editingClosed = !(Boolean) resolver.invoke(Aliases.CANVAS_IS_EDITING, editMode);
+        } catch (RuntimeException readbackFailure) {
+            failure = failure == null ? readbackFailure : failure;
+            throw new VerifiedTypedEditorCommandOperations.RollbackFailed(
+                    "mesh-editor edit rollback could not be read back", failure);
+        }
+        if (failure != null || !posRestored || !editingClosed) {
+            throw new VerifiedTypedEditorCommandOperations.RollbackFailed(
+                    "mesh-editor edit rollback unverified: failure=" + failure + " undoPos=" + posRestored
+                            + " editingClosed=" + editingClosed,
+                    failure);
+        }
+    }
+
+    ModelingContext openMeshEditorContext(final VerifiedMemberResolver modelingCommandResolver) {
+        final Object viewContext = resolver.invoke(Aliases.CANVAS_CURRENT_VIEW_CONTEXT, appInstance());
+        if (!resolver.isInstance(Aliases.CANVAS_MODELING_VIEW, viewContext)) {
+            throw new VerifiedTypedEditorCommandOperations.InvalidState();
+        }
+        final Object document = resolver.invoke(Aliases.CANVAS_MODELING_DOC, viewContext);
+        final Object editMode = resolver.invoke(Aliases.CANVAS_EDIT_MODE, document);
+        if (!modelingCommandResolver.isInstance(Aliases.MODELING_EDIT_MODE_MESH_EDITOR_CLASS, editMode)) {
+            throw new VerifiedTypedEditorCommandOperations.InvalidState();
+        }
+        final Object modelSource = resolver.invoke(Aliases.CANVAS_MODEL_SOURCE, document);
+        final Object canvas = resolver.invoke(Aliases.CANVAS_CANVAS, modelSource);
+        final Object model = resolver.invoke(Aliases.CANVAS_MODEL, viewContext);
+        return new ModelingContext(viewContext, document, editMode, modelSource, canvas, model);
+    }
+
     EditorCommandResult executeModelingEditTransaction(
             final VerifiedMemberResolver modelingCommandResolver,
             final ModelingContext context,
