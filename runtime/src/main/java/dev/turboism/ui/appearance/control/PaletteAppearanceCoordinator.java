@@ -20,8 +20,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
-import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
 
 /** Runtime owner of generation-bound, transient model-palette overrides. */
 public final class PaletteAppearanceCoordinator implements AutoCloseable {
@@ -87,7 +87,9 @@ public final class PaletteAppearanceCoordinator implements AutoCloseable {
     private final Map<WeakComponentKey, StoredParameterControlBinding> parameterControls = new LinkedHashMap<>();
     private Scope currentScope;
     private long hostGeneration;
-    private final CopyOnWriteArrayList<Runnable> listeners = new CopyOnWriteArrayList<>();
+    private final List<ChangeListenerBinding> changeListeners = new ArrayList<>();
+    private final AtomicInteger changeListenerCount = new AtomicInteger();
+    private volatile RuntimeEventBroker eventBroker = RuntimeEventBroker.synchronousOnly();
     private volatile java.util.function.BiFunction<
                     dev.turboism.sdk.ui.resource.UiIconRef, Boolean, Optional<javax.swing.Icon>>
             nativeIcons = (ref, disabled) -> Optional.empty();
@@ -118,6 +120,10 @@ public final class PaletteAppearanceCoordinator implements AutoCloseable {
         final Registration previous;
         synchronized (monitor) {
             if (closed) return;
+            eventBroker = broker;
+            for (final ChangeListenerBinding binding : changeListeners) {
+                binding.rebindLocked(broker);
+            }
             previous = projectFileSubscription;
             projectFileSubscription = broker.subscribeInternal(
                     owner, ProjectFileLifecycleEvent.After.class, EventPriority.HIGHEST, this::onProjectFileAfter);
@@ -196,7 +202,7 @@ public final class PaletteAppearanceCoordinator implements AutoCloseable {
     }
 
     private void scheduleChangeNotification() {
-        if (listeners.isEmpty()) return;
+        if (changeListenerCount.get() == 0) return;
         if (!changeNotificationPending.compareAndSet(false, true)) return;
         javax.swing.SwingUtilities.invokeLater(() -> {
             changeNotificationPending.set(false);
@@ -225,13 +231,23 @@ public final class PaletteAppearanceCoordinator implements AutoCloseable {
 
     Registration onChange(final Runnable listener) {
         final Runnable value = Objects.requireNonNull(listener, "listener");
+        final ChangeListenerBinding binding = new ChangeListenerBinding(this, value);
         synchronized (monitor) {
             requireOpen();
-            listeners.add(value);
+            binding.rebindLocked(eventBroker);
+            changeListeners.add(binding);
+            changeListenerCount.incrementAndGet();
         }
         // Registration, not AutoCloseable: listener removal cannot fail, so owners can close the
         // subscription during teardown without a checked-exception wrapper.
-        return () -> listeners.remove(value);
+        return () -> {
+            synchronized (monitor) {
+                if (changeListeners.remove(binding)) {
+                    binding.closeLocked();
+                    changeListenerCount.decrementAndGet();
+                }
+            }
+        };
     }
 
     /**
@@ -509,7 +525,13 @@ public final class PaletteAppearanceCoordinator implements AutoCloseable {
         }
         changeNotificationPending.set(false);
         if (changed) notifyChange();
-        listeners.clear();
+        synchronized (monitor) {
+            for (final ChangeListenerBinding binding : changeListeners) {
+                binding.closeLocked();
+            }
+            changeListeners.clear();
+            changeListenerCount.set(0);
+        }
     }
 
     private void remove(final Key key, final Object token) {
@@ -527,7 +549,43 @@ public final class PaletteAppearanceCoordinator implements AutoCloseable {
     }
 
     private void notifyChange() {
-        listeners.forEach(Runnable::run);
+        eventBroker.publishRuntimeSync(new AppearanceChangedEvent(this));
+    }
+
+    private record AppearanceChangedEvent(PaletteAppearanceCoordinator source)
+            implements dev.turboism.sdk.event.EventBus.TurboismEvent {}
+
+    private static final class ChangeListenerBinding {
+        private static final String OWNER_ID = "turboism.runtime.palette-appearance-coordinator";
+        private final PaletteAppearanceCoordinator source;
+        private final Runnable listener;
+        private Registration registration;
+
+        private ChangeListenerBinding(final PaletteAppearanceCoordinator source, final Runnable listener) {
+            this.source = source;
+            this.listener = listener;
+        }
+
+        void rebindLocked(final RuntimeEventBroker broker) {
+            closeLocked();
+            registration = broker.subscribeInternal(
+                    broker.pluginOwner(OWNER_ID),
+                    AppearanceChangedEvent.class,
+                    dev.turboism.sdk.event.EventPriority.NORMAL,
+                    event -> {
+                        if (event.source() == source) {
+                            listener.run();
+                        }
+                    });
+        }
+
+        void closeLocked() {
+            final Registration current = registration;
+            registration = null;
+            if (current != null) {
+                current.close();
+            }
+        }
     }
 
     /**

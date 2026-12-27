@@ -18,6 +18,7 @@ import dev.turboism.sdk.appearance.AppearanceStatus;
 import dev.turboism.sdk.config.PluginConfigChangedEvent;
 import dev.turboism.sdk.cubism.EditorLifecycleSnapshot;
 import dev.turboism.sdk.cubism.backup.BackupLifecycleEvent;
+import dev.turboism.sdk.cubism.event.AuthoringTransactionLifecycleEvent;
 import dev.turboism.sdk.cubism.event.CubismOperation;
 import dev.turboism.sdk.cubism.event.CubismOperationEvent;
 import dev.turboism.sdk.cubism.event.CubismOperationLifecycleEvent;
@@ -34,11 +35,17 @@ import dev.turboism.sdk.cubism.event.EditorClipboardLifecycleEvent;
 import dev.turboism.sdk.cubism.event.EditorStartupEvent;
 import dev.turboism.sdk.cubism.event.ExternalAppLinkLifecycleEvent;
 import dev.turboism.sdk.cubism.event.HistoryLifecycleEvent;
+import dev.turboism.sdk.cubism.event.MeshEditLifecycleEvent;
+import dev.turboism.sdk.cubism.event.ModelObjectLifecycleEvent;
+import dev.turboism.sdk.cubism.event.ModelTemplateLifecycleEvent;
 import dev.turboism.sdk.cubism.event.ModelUpdateEvent;
 import dev.turboism.sdk.cubism.event.ParameterValueEvent;
 import dev.turboism.sdk.cubism.event.PartNameEvent;
 import dev.turboism.sdk.cubism.event.PartOpacityEvent;
+import dev.turboism.sdk.cubism.event.PhysicsBakeLifecycleEvent;
+import dev.turboism.sdk.cubism.event.PhysicsSettingsLifecycleEvent;
 import dev.turboism.sdk.cubism.event.ProjectDocumentLifecycleEvent;
+import dev.turboism.sdk.cubism.event.PsdTextureReplaceLifecycleEvent;
 import dev.turboism.sdk.cubism.event.RotationDeformerBaseAngleEvent;
 import dev.turboism.sdk.cubism.event.RotationDeformerFormEvent;
 import dev.turboism.sdk.cubism.event.SelectionChangedEvent;
@@ -56,9 +63,11 @@ import dev.turboism.sdk.cubism.hook.ParameterHooks;
 import dev.turboism.sdk.cubism.hook.PartHooks;
 import dev.turboism.sdk.cubism.hook.SemanticOperationHooks;
 import dev.turboism.sdk.cubism.id.DocumentId;
+import dev.turboism.sdk.cubism.id.RawImageId;
 import dev.turboism.sdk.cubism.model.ArtMeshGeometry;
 import dev.turboism.sdk.cubism.model.Deformer;
 import dev.turboism.sdk.cubism.model.Drawable;
+import dev.turboism.sdk.cubism.model.ModelObjectKind;
 import dev.turboism.sdk.cubism.model.Parameter;
 import dev.turboism.sdk.cubism.model.Part;
 import dev.turboism.sdk.cubism.model.Point2;
@@ -510,6 +519,98 @@ final class PythonSdkSyncContractDispatchTest {
             }
             assertThrows(IllegalStateException.class, () -> capturedEvent.get().cancel("too-late"));
 
+            // 12. ModelObjectLifecycleEvent.BeforeVeto
+            testedVetoTypes.add(ModelObjectLifecycleEvent.BeforeVeto.class);
+            cancelReasonToApply.set("model-object-vetoed");
+            try (var cb = ModelObjectLifecycleEvent.BeforeVeto.openCallback(
+                    ModelObjectLifecycleEvent.Operation.CREATE,
+                    ModelObjectKind.PART,
+                    Optional.empty(),
+                    Optional.empty(),
+                    Optional.empty(),
+                    Optional.empty())) {
+                consumer.accept(cb.event());
+                assertEquals(callerThread, callbackThread.get());
+                assertTrue(cb.event().isCancelled());
+                assertEquals(Optional.of("model-object-vetoed"), cb.event().cancellationReason());
+            }
+            assertThrows(IllegalStateException.class, () -> capturedEvent.get().cancel("too-late"));
+
+            // 13. AuthoringTransactionLifecycleEvent.BeforeVeto
+            testedVetoTypes.add(AuthoringTransactionLifecycleEvent.BeforeVeto.class);
+            cancelReasonToApply.set("authoring-tx-vetoed");
+            try (var cb = AuthoringTransactionLifecycleEvent.BeforeVeto.openCallback(
+                    AuthoringTransactionLifecycleEvent.Kind.EXECUTE, "dev.example.p", "tx-1")) {
+                consumer.accept(cb.event());
+                assertEquals(callerThread, callbackThread.get());
+                assertTrue(cb.event().isCancelled());
+                assertEquals(Optional.of("authoring-tx-vetoed"), cb.event().cancellationReason());
+            }
+            assertThrows(IllegalStateException.class, () -> capturedEvent.get().cancel("too-late"));
+
+            // 14. PhysicsSettingsLifecycleEvent.BeforeVeto
+            testedVetoTypes.add(PhysicsSettingsLifecycleEvent.BeforeVeto.class);
+            cancelReasonToApply.set("physics-settings-vetoed");
+            try (var cb = PhysicsSettingsLifecycleEvent.BeforeVeto.openCallback(
+                    PhysicsSettingsLifecycleEvent.Operation.REPLACE, "model-1", 1, 60)) {
+                consumer.accept(cb.event());
+                assertEquals(callerThread, callbackThread.get());
+                assertTrue(cb.event().isCancelled());
+                assertEquals(Optional.of("physics-settings-vetoed"), cb.event().cancellationReason());
+            }
+            assertThrows(IllegalStateException.class, () -> capturedEvent.get().cancel("too-late"));
+
+            // 15. PhysicsBakeLifecycleEvent.BeforeVeto
+            testedVetoTypes.add(PhysicsBakeLifecycleEvent.BeforeVeto.class);
+            cancelReasonToApply.set("physics-bake-vetoed");
+            try (var cb = PhysicsBakeLifecycleEvent.BeforeVeto.openCallback(
+                    PhysicsBakeLifecycleEvent.Mode.SYNC, "model-1", Optional.empty())) {
+                consumer.accept(cb.event());
+                assertEquals(callerThread, callbackThread.get());
+                assertTrue(cb.event().isCancelled());
+                assertEquals(Optional.of("physics-bake-vetoed"), cb.event().cancellationReason());
+            }
+            assertThrows(IllegalStateException.class, () -> capturedEvent.get().cancel("too-late"));
+
+            // 16. ModelTemplateLifecycleEvent.BeforeVeto
+            testedVetoTypes.add(ModelTemplateLifecycleEvent.BeforeVeto.class);
+            cancelReasonToApply.set("model-template-vetoed");
+            try (var cb = ModelTemplateLifecycleEvent.BeforeVeto.openCallback(
+                    ModelTemplateLifecycleEvent.Operation.APPLY, "tpl-1")) {
+                consumer.accept(cb.event());
+                assertEquals(callerThread, callbackThread.get());
+                assertTrue(cb.event().isCancelled());
+                assertEquals(Optional.of("model-template-vetoed"), cb.event().cancellationReason());
+            }
+            assertThrows(IllegalStateException.class, () -> capturedEvent.get().cancel("too-late"));
+
+            // 17. MeshEditLifecycleEvent.BeforeVeto
+            testedVetoTypes.add(MeshEditLifecycleEvent.BeforeVeto.class);
+            cancelReasonToApply.set("mesh-edit-vetoed");
+            try (var cb =
+                    MeshEditLifecycleEvent.BeforeVeto.openCallback(MeshEditLifecycleEvent.Operation.ADD_POINTS, 2)) {
+                consumer.accept(cb.event());
+                assertEquals(callerThread, callbackThread.get());
+                assertTrue(cb.event().isCancelled());
+                assertEquals(Optional.of("mesh-edit-vetoed"), cb.event().cancellationReason());
+            }
+            assertThrows(IllegalStateException.class, () -> capturedEvent.get().cancel("too-late"));
+
+            // 18. PsdTextureReplaceLifecycleEvent.BeforeVeto
+            testedVetoTypes.add(PsdTextureReplaceLifecycleEvent.BeforeVeto.class);
+            cancelReasonToApply.set("psd-replace-vetoed");
+            try (var cb = PsdTextureReplaceLifecycleEvent.BeforeVeto.openCallback(
+                    PsdTextureReplaceLifecycleEvent.Operation.REPLACE_WITH_STAGED_PSD,
+                    "model-1",
+                    new RawImageId("raw-1"),
+                    "source.psd")) {
+                consumer.accept(cb.event());
+                assertEquals(callerThread, callbackThread.get());
+                assertTrue(cb.event().isCancelled());
+                assertEquals(Optional.of("psd-replace-vetoed"), cb.event().cancellationReason());
+            }
+            assertThrows(IllegalStateException.class, () -> capturedEvent.get().cancel("too-late"));
+
             for (final Class<? extends EventBus.TurboismEvent> vetoType : testedVetoTypes) {
                 assertTrue(
                         RuntimeEventContractCatalog.isSynchronousEventType(vetoType),
@@ -927,7 +1028,26 @@ final class PythonSdkSyncContractDispatchTest {
                 new ProjectDocumentLifecycleEvent.Before(
                         ProjectDocumentLifecycleEvent.Operation.OPEN, Optional.of("doc-1"), Optional.empty()),
                 new EditorStartupEvent.Before(editorSnapshot),
-                new AppearanceChangedEvent.Before(nativeAppearance, overlayAppearance));
+                new AppearanceChangedEvent.Before(nativeAppearance, overlayAppearance),
+                new ModelObjectLifecycleEvent.Before(
+                        ModelObjectLifecycleEvent.Operation.CREATE,
+                        ModelObjectKind.PART,
+                        Optional.empty(),
+                        Optional.empty(),
+                        Optional.empty(),
+                        Optional.empty()),
+                new AuthoringTransactionLifecycleEvent.Before(
+                        AuthoringTransactionLifecycleEvent.Kind.EXECUTE, "test.plugin", "tx-1", "tx-id-1"),
+                new PhysicsSettingsLifecycleEvent.Before(
+                        PhysicsSettingsLifecycleEvent.Operation.REPLACE, "model-1", 1, 60),
+                new PhysicsBakeLifecycleEvent.Before(PhysicsBakeLifecycleEvent.Mode.SYNC, "model-1", Optional.empty()),
+                new ModelTemplateLifecycleEvent.Before(ModelTemplateLifecycleEvent.Operation.APPLY, "tpl-1"),
+                new MeshEditLifecycleEvent.Before(MeshEditLifecycleEvent.Operation.ADD_POINTS, 2),
+                new PsdTextureReplaceLifecycleEvent.Before(
+                        PsdTextureReplaceLifecycleEvent.Operation.REPLACE_WITH_STAGED_PSD,
+                        "model-1",
+                        new RawImageId("raw-1"),
+                        "source.psd"));
     }
 
     @SuppressWarnings("unchecked")

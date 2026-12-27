@@ -459,6 +459,11 @@ public class TestReceiptHelper {
         try { $cfgFileInfo.SetAccessControl($originalCfgAcl) } catch { }
     }
 
+    # 18. Native ACL tool stderr under $ErrorActionPreference='Stop' stays non-fatal in Windows PowerShell 5.1
+    $nativeErrResult = & powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -Command `
+        "`$ErrorActionPreference = 'Stop'; . '$scriptDir\cubism-launch-common.ps1'; Invoke-TurboismNativeBestEffort -FilePath 'icacls.exe' -ArgumentList @('Z:\nonexistent-turboism-acl-probe', '/reset'); Write-Output 'SURVIVED'"
+    Assert-ReceiptRegression ($LASTEXITCODE -eq 0 -and (($nativeErrResult -join "`n") -match 'SURVIVED')) 'native icacls stderr does not terminate launch under ErrorActionPreference Stop'
+
     Write-Host "`nAll $script:Assertions bootstrap receipt regression tests passed." -ForegroundColor Green
 }
 finally {

@@ -164,7 +164,9 @@ final class McpSdkCoverageGuardTest {
                                         "transfer",
                                         "transfer_clamped",
                                         "transfer_morph_clamped")),
-                        Map.entry(McpDrawableDomain.WRITE, Set.of("create", "create_with_source_geometry", "remove")),
+                        Map.entry(
+                                McpDrawableDomain.WRITE,
+                                Set.of("create", "create_with_source_geometry", "create_hit_test", "remove")),
                         Map.entry(
                                 McpTextureDomain.TEXTURES_WRITE,
                                 Set.of(

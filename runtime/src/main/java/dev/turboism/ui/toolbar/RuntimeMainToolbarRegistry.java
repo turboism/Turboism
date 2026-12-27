@@ -8,17 +8,14 @@ import dev.turboism.sdk.i18n.PluginLocalization;
 import dev.turboism.sdk.permission.PermissionIds;
 import dev.turboism.sdk.plugin.Registration;
 import dev.turboism.sdk.ui.toolbar.MainToolbarRegistry;
-import dev.turboism.ui.contribution.EditorUiContribution;
 import dev.turboism.ui.contribution.EditorUiContributionAuthority;
-import dev.turboism.ui.contribution.EditorUiContributionIdentity;
+import dev.turboism.ui.contribution.KeyedUiContributionStore;
 import dev.turboism.ui.contribution.LocalizationBinding;
 import dev.turboism.ui.host.EditorUiFamily;
 import dev.turboism.ui.host.RuntimeEditorUiHostLifecycle;
 import java.util.List;
-import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
-import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * The runtime implementation of {@link MainToolbarRegistry} handed to one plugin.
@@ -41,8 +38,7 @@ public final class RuntimeMainToolbarRegistry implements MainToolbarRegistry {
     private final String pluginId;
 
     private final Optional<ToolbarVisibilitySink> visibilitySink;
-    private EditorUiContributionAuthority contributionAuthority;
-    private final Map<String, StoredContribution> contributions = new ConcurrentHashMap<>();
+    private final KeyedUiContributionStore<Object> contributionStore;
     private final LocalizationBinding localizationBinding = new LocalizationBinding();
 
     public RuntimeMainToolbarRegistry(
@@ -78,7 +74,12 @@ public final class RuntimeMainToolbarRegistry implements MainToolbarRegistry {
         this.scheduler = Objects.requireNonNull(scheduler, "scheduler");
         this.pluginId = Requirements.text(pluginId, "pluginId");
         this.visibilitySink = Optional.ofNullable(visibilitySink);
-        this.contributionAuthority = Objects.requireNonNull(contributionAuthority, "contributionAuthority");
+        this.contributionStore = new KeyedUiContributionStore<>(
+                this.pluginId,
+                EditorUiFamily.MAIN_TOOLBAR,
+                contributionAuthority,
+                "main toolbar contribution authority is already in use",
+                "main toolbar contribution registration is not bound");
     }
 
     /**
@@ -95,11 +96,7 @@ public final class RuntimeMainToolbarRegistry implements MainToolbarRegistry {
      *     current one
      */
     public synchronized void bindContributionAuthority(final EditorUiContributionAuthority authority) {
-        final EditorUiContributionAuthority requested = Objects.requireNonNull(authority, "authority");
-        if (!contributions.isEmpty() && contributionAuthority != requested) {
-            throw new IllegalStateException("main toolbar contribution authority is already in use");
-        }
-        contributionAuthority = requested;
+        contributionStore.bindContributionAuthority(authority);
     }
 
     /** Binds the localization context owned by this registry's contributing plugin. */
@@ -132,30 +129,15 @@ public final class RuntimeMainToolbarRegistry implements MainToolbarRegistry {
 
     private Registration contributeNormalized(final String id, final int order, final Object descriptor) {
         permissionChecker.check(PermissionIds.TURBOISM_UI_TOOLBAR_MAIN_CONTRIBUTE, "ui.main-toolbar.contribute");
-        final StoredContribution stored = new StoredContribution(descriptor);
-        final StoredContribution previous = contributions.put(id, stored);
-        if (previous != null) {
-            previous.registration().close();
-        }
-        final Registration authorityRegistration;
-        try {
-            authorityRegistration = contributionAuthority.contribute(new EditorUiContribution<>(
-                    new EditorUiContributionIdentity(pluginId, EditorUiFamily.MAIN_TOOLBAR, id), order, descriptor));
-        } catch (RuntimeException | Error failure) {
-            contributions.remove(id, stored);
-            throw failure;
-        }
-        stored.bind(authorityRegistration);
-        dispatchVisibilityUpdate(id);
-        return new ToolbarRegistration(id, stored);
+        return contributionStore.contribute(id, order, descriptor, () -> dispatchVisibilityUpdate(id));
     }
 
     boolean isRegistered(final String contributionId) {
-        return contributions.containsKey(contributionId);
+        return contributionStore.containsKey(contributionId);
     }
 
     int registrationCount() {
-        return contributions.size();
+        return contributionStore.size();
     }
 
     private MainToolbarContribution resolveLabel(final MainToolbarContribution contribution) {
@@ -188,8 +170,7 @@ public final class RuntimeMainToolbarRegistry implements MainToolbarRegistry {
     }
 
     private void dispatchVisibilityUpdate(final String contributionId) {
-        final List<MainToolbarContribution> snapshot = contributions.values().stream()
-                .map(StoredContribution::descriptor)
+        final List<MainToolbarContribution> snapshot = contributionStore.snapshotValues().stream()
                 .map(RuntimeMainToolbarRegistry::legacyView)
                 .toList();
         scheduler.dispatch(task(contributionId), () -> updateVisibility(snapshot));
@@ -212,52 +193,5 @@ public final class RuntimeMainToolbarRegistry implements MainToolbarRegistry {
     private PluginTask task(final String contributionId) {
         return new PluginTask(
                 UI_TASK_TYPE, pluginId, "main toolbar visibility for " + contributionId, DEFAULT_CAPABILITY);
-    }
-
-    private final class ToolbarRegistration implements Registration {
-        private final String id;
-        private final StoredContribution stored;
-        private boolean closed;
-
-        private ToolbarRegistration(final String id, final StoredContribution stored) {
-            this.id = id;
-            this.stored = stored;
-        }
-
-        @Override
-        public void close() {
-            if (closed) {
-                return;
-            }
-            closed = true;
-            if (contributions.remove(id, stored)) {
-                stored.registration().close();
-            }
-            dispatchVisibilityUpdate(id);
-        }
-    }
-
-    private static final class StoredContribution {
-        private final Object descriptor;
-        private Registration registration;
-
-        private StoredContribution(final Object descriptor) {
-            this.descriptor = Objects.requireNonNull(descriptor, "descriptor");
-        }
-
-        private Object descriptor() {
-            return descriptor;
-        }
-
-        private void bind(final Registration authorityRegistration) {
-            registration = Objects.requireNonNull(authorityRegistration, "authorityRegistration");
-        }
-
-        private Registration registration() {
-            if (registration == null) {
-                throw new IllegalStateException("main toolbar contribution registration is not bound");
-            }
-            return registration;
-        }
     }
 }

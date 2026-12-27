@@ -158,6 +158,7 @@ final class CubismModelGatewayPermissionExhaustiveTest {
             Drawable.class.getName() + "#fitMeshContour",
             Drawable.class.getName() + "#resetMesh",
             Drawables.class.getName() + "#create",
+            Drawables.class.getName() + "#createHitTest",
             Drawables.class.getName() + "#createManyWithSourceGeometry",
             Drawables.class.getName() + "#createWithSourceGeometry",
             Glues.class.getName() + "#create",

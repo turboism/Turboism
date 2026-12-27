@@ -55,8 +55,6 @@ public final class SceneHandlerCacheBridge implements AutoCloseable {
     private static final String PREDICATE_INTERNAL = "java/util/function/Predicate";
     private static final String CONSTRUCTOR_NAME = "<init>";
     private static final String VOID_DESCRIPTOR = "()V";
-    private static final String PREDICATE_INTERNAL_NAME =
-            "dev/turboism/adapter/cubism/optimization/scenehandler/SceneHandlerPredicate";
     private static final String SCAN_ENTITY_METHOD = "scanEntity";
     private static final String SCAN_ENTITY_DESCRIPTOR = "(L" + SceneHandlerCacheTarget.ENTITY_OWNER + ";)Z";
     private static final String SCAN_ENTITIES_METHOD = "scanEntities";

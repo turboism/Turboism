@@ -49,7 +49,6 @@ final class NativeTemporaryDeformHandlerAdapter {
             "com.live2d.cubism.doc.model.deformer.rotation.CRotationDeformer";
     private static final String ACTION_CONTEXT_CLASS = hostSymbol("actionContextClass");
     private static final String ACTION_BASE_CLASS = hostSymbol("actionBaseClass");
-    private static final String DRAW_HELPER_CLASS = hostSymbol("drawHelperClass");
     private static final String MODELING_VIEW_CLASS = "com.live2d.cubism.view.context.CEViewContext_ModelingView";
     private static final String GVECTOR2_CLASS = "com.live2d.graphics3d.type.GVector2";
     private static final String SIMPLE_LINES_ENTITY_CLASS = "com.live2d.graphics3d.geometry.GSimpleLinesEntity";
@@ -81,7 +80,6 @@ final class NativeTemporaryDeformHandlerAdapter {
     private static final int LINE_RENDER_ORDER = 1000;
     private static final int LINE_DRAW_MODE = 2;
     private static final int POINT_STEP_2D = 2;
-    private static final int FLOAT_RGBA_STRIDE = 4;
     private static final int CREATE_UNDO_DEFAULT_MASK = 1;
     private static final int REFRESH_ACTION_DEFAULT_MASK = 3;
     private static final int ADD_ENTITY_DEFAULT_MASK = 2;

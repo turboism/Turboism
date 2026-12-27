@@ -29,8 +29,10 @@ public interface CoreUpdateService extends AutoCloseable {
     String CHANNEL_STABLE = "stable";
     /** Constant for channel beta. */
     String CHANNEL_BETA = "beta";
+    /** Constant for channel nightly. */
+    String CHANNEL_NIGHTLY = "nightly";
     /** Constant for selectable channels. */
-    List<String> SELECTABLE_CHANNELS = List.of(CHANNEL_STABLE, CHANNEL_BETA);
+    List<String> SELECTABLE_CHANNELS = List.of(CHANNEL_STABLE, CHANNEL_BETA, CHANNEL_NIGHTLY);
 
     /**
      * Checks whether {@code channel} is selectable for framework updates.
@@ -264,7 +266,7 @@ public interface CoreUpdateService extends AutoCloseable {
         /**
          * Returns the selected channel wire name, falling back to {@link #CHANNEL_STABLE}.
          *
-         * @return {@link #CHANNEL_STABLE} or {@link #CHANNEL_BETA}
+         * @return {@link #CHANNEL_STABLE}, {@link #CHANNEL_BETA}, or {@link #CHANNEL_NIGHTLY}
          */
         public String updateChannel() {
             return selectedChannel.orElse(CHANNEL_STABLE);
@@ -361,7 +363,7 @@ public interface CoreUpdateService extends AutoCloseable {
     /**
      * Returns the selected framework update channel wire name.
      *
-     * @return {@link #CHANNEL_STABLE} or {@link #CHANNEL_BETA}
+     * @return {@link #CHANNEL_STABLE}, {@link #CHANNEL_BETA}, or {@link #CHANNEL_NIGHTLY}
      */
     default String updateChannel() {
         return preferences().updateChannel();

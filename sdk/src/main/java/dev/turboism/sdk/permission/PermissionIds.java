@@ -98,6 +98,22 @@ public final class PermissionIds {
     /** Constant for turboism cubism temporary-deform intercept. */
     public static final String TURBOISM_CUBISM_TEMPORARY_DEFORM_INTERCEPT =
             "turboism.cubism.temporary-deform.intercept";
+    /** Constant for turboism cubism model-object intercept. */
+    public static final String TURBOISM_CUBISM_MODEL_OBJECT_INTERCEPT = "turboism.cubism.model-object.intercept";
+    /** Constant for turboism cubism authoring-transaction intercept. */
+    public static final String TURBOISM_CUBISM_AUTHORING_TRANSACTION_INTERCEPT =
+            "turboism.cubism.authoring-transaction.intercept";
+    /** Constant for turboism cubism physics-settings intercept. */
+    public static final String TURBOISM_CUBISM_PHYSICS_SETTINGS_INTERCEPT =
+            "turboism.cubism.physics-settings.intercept";
+    /** Constant for turboism cubism physics-bake intercept. */
+    public static final String TURBOISM_CUBISM_PHYSICS_BAKE_INTERCEPT = "turboism.cubism.physics-bake.intercept";
+    /** Constant for turboism cubism model-template intercept. */
+    public static final String TURBOISM_CUBISM_MODEL_TEMPLATE_INTERCEPT = "turboism.cubism.model-template.intercept";
+    /** Constant for turboism cubism mesh-edit intercept. */
+    public static final String TURBOISM_CUBISM_MESH_EDIT_INTERCEPT = "turboism.cubism.mesh-edit.intercept";
+    /** Constant for turboism cubism psd-replace intercept. */
+    public static final String TURBOISM_CUBISM_PSD_REPLACE_INTERCEPT = "turboism.cubism.psd-replace.intercept";
     /** Constant for turboism cubism backup observe. */
     public static final String TURBOISM_CUBISM_BACKUP_OBSERVE = "turboism.cubism.backup.observe";
     /** Constant for turboism cubism backup intercept. */

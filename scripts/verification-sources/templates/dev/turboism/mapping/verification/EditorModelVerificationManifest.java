@@ -1315,14 +1315,20 @@ public final class EditorModelVerificationManifest {
                                                                                     .ART_MESH_CREATE_REQUIRED_ALIASES,
                                                                             union(
                                                                                     EditorObjectHierarchyEditSelectorContract
-                                                                                            .GLUE_CREATE_REQUIRED_ALIASES,
+                                                                                            .HIT_TEST_ART_MESH_CREATE_REQUIRED_ALIASES,
                                                                                     union(
-                                                                                            TEXTURE_ATLAS_ALIASES,
+                                                                                            EditorObjectReadSelectorContract
+                                                                                                    .HIT_TEST_READ_ALIASES,
                                                                                             union(
-                                                                                                    EditorIntegrationWebSocketSelectorContract
-                                                                                                            .REQUIRED_ALIASES,
-                                                                                                    EditorIntegrationSettingsDialogSelectorContract
-                                                                                                            .BOUND_ALIASES))))))))))));
+                                                                                                    EditorObjectHierarchyEditSelectorContract
+                                                                                                            .GLUE_CREATE_REQUIRED_ALIASES,
+                                                                                                    union(
+                                                                                                            TEXTURE_ATLAS_ALIASES,
+                                                                                                            union(
+                                                                                                                    EditorIntegrationWebSocketSelectorContract
+                                                                                                                            .REQUIRED_ALIASES,
+                                                                                                                    EditorIntegrationSettingsDialogSelectorContract
+                                                                                                                            .BOUND_ALIASES))))))))))))));
 
     /**
      * Aliases exclusive to the Cubism 5.3.02 Part Inspector entries (clip
@@ -3288,8 +3294,14 @@ public final class EditorModelVerificationManifest {
                                                                 union(
                                                                         EditorArtPathDefaultBrushSelectorContract
                                                                                 .WRITE_REQUIRED_ALIASES,
-                                                                        EditorArtPathLineInfoPickSelectorContract
-                                                                                .REQUIRED_ALIASES))))))));
+                                                                        union(
+                                                                                EditorArtPathLineInfoPickSelectorContract
+                                                                                        .REQUIRED_ALIASES,
+                                                                                union(
+                                                                                        EditorObjectHierarchyEditSelectorContract
+                                                                                                .HIT_TEST_ART_MESH_CREATE_REQUIRED_ALIASES,
+                                                                                        EditorObjectReadSelectorContract
+                                                                                                .HIT_TEST_READ_ALIASES))))))))));
     }
 
     private static Set<String> cubism5_0_01Aliases() {

@@ -121,6 +121,10 @@ final class EditorTextureAccess {
         this.modeAndRestoreAccess = new EditorTextureModeAndAtlasRestoreAccess(resolver, modelGuard, authoringWriter);
     }
 
+    void bindPsdTextureReplaceLifecycleEvents(final PsdTextureReplaceLifecycleEvents events) {
+        this.psdCoordinator.bindLifecycleEvents(events);
+    }
+
     ModelTextures textures(final String identity, final Object source, final Object model) {
         requireReadAuthorization();
         modelGuard.requireCurrent(identity, model);

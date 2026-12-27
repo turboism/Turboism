@@ -195,17 +195,15 @@ jobs:
 
       - name: Prepare framework self-update activation resources
         # Public material only: the activation policy and the framework signing *public* keyring. The repository
-        # variable is the single switch, and only Stable/Beta are activated; Nightly keeps the ordinary full-package
-        # path. When disabled the command only removes its own two generated files and no resource directory is
-        # exported, so every agent build below stays unactivated.
+        # variable is the single switch across Stable, Beta, and Nightly. When disabled the command only removes
+        # its own two generated files and no resource directory is exported, so every agent build stays unactivated.
         env:
           FRAMEWORK_UPDATE_TRUSTED_KEYS: ${{ vars.FRAMEWORK_UPDATE_TRUSTED_KEYS }}
           FRAMEWORK_UPDATE_SIGNING_ENABLED: ${{ vars.FRAMEWORK_UPDATE_SIGNING_ENABLED }}
-          RELEASE_CHANNEL: ${{ needs.preflight.outputs.channel }}
         run: |
           set -euo pipefail
           resource_dir="$GITHUB_WORKSPACE/build/framework-update-client"
-          if [ "$FRAMEWORK_UPDATE_SIGNING_ENABLED" = true ] && [ "$RELEASE_CHANNEL" != nightly ]; then
+          if [ "$FRAMEWORK_UPDATE_SIGNING_ENABLED" = true ]; then
             FRAMEWORK_UPDATES_ENABLED=true python3 scripts/release/prepare-framework-client.py --output-dir "$resource_dir"
             printf 'TURBOISM_FRAMEWORK_UPDATE_RESOURCES=%s\n' "$resource_dir" >> "$GITHUB_ENV"
           else
@@ -238,10 +236,9 @@ jobs:
         # after embedding the signed bootstrap receipts, and fold inventory generation into one Gradle call.
         env:
           FRAMEWORK_UPDATE_SIGNING_ENABLED: ${{ vars.FRAMEWORK_UPDATE_SIGNING_ENABLED }}
-          RELEASE_CHANNEL: ${{ needs.preflight.outputs.channel }}
           RELEASE_VERSION: ${{ steps.version.outputs.version }}
         run: |
-          if [ "$FRAMEWORK_UPDATE_SIGNING_ENABLED" = true ] && [ "$RELEASE_CHANNEL" != nightly ]; then
+          if [ "$FRAMEWORK_UPDATE_SIGNING_ENABLED" = true ]; then
             bash packaging/windows-installer/assemble-release.sh "$RELEASE_VERSION" --skip-nsis --with-inventory
             test -f build/windows-installer/generated/framework-payload-inventory.json
           else
@@ -251,7 +248,6 @@ jobs:
       - name: Verify checksums and release metadata
         env:
           FRAMEWORK_UPDATE_SIGNING_ENABLED: ${{ vars.FRAMEWORK_UPDATE_SIGNING_ENABLED }}
-          RELEASE_CHANNEL: ${{ needs.preflight.outputs.channel }}
           RELEASE_VERSION: ${{ steps.version.outputs.version }}
         run: |
           (
@@ -259,7 +255,7 @@ jobs:
             sha256sum -c *.sha256
           )
           skip_args=()
-          if [ "$FRAMEWORK_UPDATE_SIGNING_ENABLED" = true ] && [ "$RELEASE_CHANNEL" != nightly ]; then
+          if [ "$FRAMEWORK_UPDATE_SIGNING_ENABLED" = true ]; then
             skip_args=(--skip-installer)
           fi
           python3 scripts/release/verify-release.py \
@@ -308,11 +304,10 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           FRAMEWORK_UPDATE_SIGNING_ENABLED: ${{ vars.FRAMEWORK_UPDATE_SIGNING_ENABLED }}
-          RELEASE_CHANNEL: ${{ needs.preflight.outputs.channel }}
         run: |
           cp -a build/windows-installer/dist build/release-orchestrator/dist
           skip_args=()
-          if [ "$FRAMEWORK_UPDATE_SIGNING_ENABLED" = true ] && [ "$RELEASE_CHANNEL" != nightly ]; then
+          if [ "$FRAMEWORK_UPDATE_SIGNING_ENABLED" = true ]; then
             skip_args=(--skip-installer)
           fi
           python3 scripts/release/product-build.py prepare --source "$GITHUB_SHA" --channel "$TURBOISM_BUILD_CHANNEL" --version "$TURBOISM_BUILD_VERSION" "${skip_args[@]}"
@@ -320,9 +315,9 @@ jobs:
 
       - name: Upload verified candidate payload
         # With framework update signing enabled the protected signing job uploads this exact artifact name
-        # after it re-packages the documents into the ZIP/installer, so the promotion workflow keeps
-        # downloading one unchanged name and still never rebuilds. Nightly is never signed.
-        if: vars.FRAMEWORK_UPDATE_SIGNING_ENABLED != 'true' || needs.preflight.outputs.channel == 'nightly'
+        # after it re-packages the documents into the ZIP/installer, so promotion and nightly publication keep
+        # downloading one unchanged name and still never rebuild.
+        if: vars.FRAMEWORK_UPDATE_SIGNING_ENABLED != 'true'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: turboism-release-candidate-${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
@@ -339,7 +334,7 @@ jobs:
           if-no-files-found: error
 
       - name: Upload the signable payload for the protected signing job
-        if: vars.FRAMEWORK_UPDATE_SIGNING_ENABLED == 'true' && needs.preflight.outputs.channel != 'nightly'
+        if: vars.FRAMEWORK_UPDATE_SIGNING_ENABLED == 'true'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: turboism-release-payload-${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
@@ -586,9 +581,8 @@ jobs:
 
   sign-framework-update:
     needs: [preflight, allocate-build, build, build-fast-stable, windows-release-verification, host-table-jar-verification]
-    # Off by default: without the repository variable the candidate build is byte-identical to today.
-    # Only Stable and Beta are signed; Nightly keeps the full-package path because the feed admission
-    # only accepts workflow_dispatch/release events from release-github-only.yml.
+    # Off by default: without the repository variable the candidate build is byte-identical to unsigned builds.
+    # Signs Stable, Beta, and Nightly; feed admission enforces channel-scoped OIDC per publisher workflow.
     if: >-
       !failure() && !cancelled() &&
       needs.preflight.result == 'success' &&
@@ -596,7 +590,6 @@ jobs:
       needs.preflight.outputs.should_build == 'true' &&
       (needs.build.result == 'success' || needs.build-fast-stable.result == 'success') &&
       (needs.host-table-jar-verification.result == 'success' || needs.build-fast-stable.result == 'success') &&
-      needs.preflight.outputs.channel != 'nightly' &&
       vars.FRAMEWORK_UPDATE_SIGNING_ENABLED == 'true'
     permissions:
       contents: read
@@ -616,7 +609,6 @@ jobs:
       needs.preflight.result == 'success' &&
       needs.allocate-build.result == 'success' &&
       needs.preflight.outputs.should_build == 'true' &&
-      needs.preflight.outputs.channel != 'nightly' &&
       (needs.build.result == 'success' || needs.build-fast-stable.result == 'success') &&
       (needs.host-table-jar-verification.result == 'success' || needs.build-fast-stable.result == 'success') &&
       (needs.sign-framework-update.result == 'success' || needs.sign-framework-update.result == 'skipped')
@@ -664,6 +656,11 @@ jobs:
                 $selected = $tag
                 break
               }
+            } elseif ($env:CHANNEL -eq 'nightly') {
+              if ($rel.isPrerelease -and $tag -match '^v[0-9]+\.[0-9]+\.[0-9]+-0\.nightly\.[1-9][0-9]*$') {
+                $selected = $tag
+                break
+              }
             } else {
               if (-not $rel.isPrerelease -and $tag -match '^v[0-9]+\.[0-9]+\.[0-9]+$') {
                 $selected = $tag
@@ -704,48 +701,27 @@ jobs:
             -WorkRoot (Join-Path $env:RUNNER_TEMP 'release-gate-work')
 
   publish-nightly:
-    needs: [preflight, allocate-build, build, windows-release-verification, host-table-jar-verification]
+    needs: [preflight, allocate-build, build, sign-framework-update, verify-release-candidate, windows-release-verification, host-table-jar-verification]
     if: >-
+      !failure() && !cancelled() &&
+      needs.preflight.result == 'success' &&
+      needs.allocate-build.result == 'success' &&
       needs.preflight.outputs.channel == 'nightly' &&
       needs.build.result == 'success' &&
       needs.windows-release-verification.result == 'success' &&
-      needs.host-table-jar-verification.result == 'success'
-    runs-on: ubuntu-24.04
-    timeout-minutes: 25
+      needs.host-table-jar-verification.result == 'success' &&
+      (needs.sign-framework-update.result == 'success' || needs.sign-framework-update.result == 'skipped') &&
+      needs.verify-release-candidate.result == 'success'
     permissions:
       contents: write
       actions: read
       attestations: write
       id-token: write
-    concurrency:
-      group: turboism-production-release
-      cancel-in-progress: false
-    steps:
-      - uses: actions/checkout@f548e57e544e1ff5a4c46bf1e1b8685f8e4a348a
-        with:
-          ref: ${{ github.sha }}
-          fetch-depth: 0
-          persist-credentials: false
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: turboism-release-candidate-${{ github.sha }}-${{ github.run_id }}-${{ needs.allocate-build.outputs.run_attempt }}
-          path: build/nightly-candidate
-      - name: Revalidate the exact successful build and publish only Nightly
-        env:
-          GH_TOKEN: ${{ github.token }}
-          CANDIDATE_ATTEMPT: ${{ needs.allocate-build.outputs.run_attempt }}
-        run: |
-          cp -a build/nightly-candidate/windows-installer/dist build/nightly-candidate/release-orchestrator/dist
-          python3 scripts/release/product-build.py publish-nightly --source "$GITHUB_SHA" --channel nightly --attempt "$CANDIDATE_ATTEMPT" --bundle build/nightly-candidate/release-orchestrator
-      - name: Attest published Nightly release assets
-        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8
-        with:
-          subject-path: |
-            build/nightly-candidate/windows-installer/dist/TurboismInstaller-*.exe
-            build/nightly-candidate/windows-installer/dist/turboism-*.zip
-            build/nightly-candidate/windows-installer/dist/turboism-sdk-*.jar
-            build/nightly-candidate/windows-installer/dist/turboism-event-processor-*.jar
-            build/nightly-candidate/windows-installer/dist/turboism_sdk-*.whl
+    uses: ./.github/workflows/framework-nightly-publish.yml
+    secrets: inherit
+    with:
+      source_sha: ${{ github.sha }}
+      candidate_attempt: ${{ needs.allocate-build.outputs.run_attempt }}
 
   windows-release-verification:
     needs: preflight
@@ -803,7 +779,7 @@ jobs:
       require_token: ${{ vars.HOST_TABLE_JAR_VERIFICATION_REQUIRED == 'true' }}
 
   notify-scheduled-failure:
-    needs: [preflight, allocate-build, build, windows-release-verification, host-table-jar-verification, publish-nightly]
+    needs: [preflight, allocate-build, build, sign-framework-update, verify-release-candidate, windows-release-verification, host-table-jar-verification, publish-nightly]
     if: >-
       github.event_name == 'schedule' &&
       github.repository == 'turboism/Turboism' &&
@@ -825,6 +801,8 @@ jobs:
           RESULT_PREFLIGHT: ${{ needs.preflight.result }}
           RESULT_ALLOCATE_BUILD: ${{ needs.allocate-build.result }}
           RESULT_BUILD: ${{ needs.build.result }}
+          RESULT_SIGN_FRAMEWORK_UPDATE: ${{ needs.sign-framework-update.result }}
+          RESULT_VERIFY_RELEASE_CANDIDATE: ${{ needs.verify-release-candidate.result }}
           RESULT_WINDOWS_VERIFICATION: ${{ needs.windows-release-verification.result }}
           RESULT_HOST_TABLE_VERIFICATION: ${{ needs.host-table-jar-verification.result }}
           RESULT_PUBLISH_NIGHTLY: ${{ needs.publish-nightly.result }}
@@ -847,6 +825,8 @@ jobs:
               ("preflight", os.environ["RESULT_PREFLIGHT"]),
               ("allocate-build", os.environ["RESULT_ALLOCATE_BUILD"]),
               ("build", os.environ["RESULT_BUILD"]),
+              ("sign-framework-update", os.environ["RESULT_SIGN_FRAMEWORK_UPDATE"]),
+              ("verify-release-candidate", os.environ["RESULT_VERIFY_RELEASE_CANDIDATE"]),
               ("windows-release-verification", os.environ["RESULT_WINDOWS_VERIFICATION"]),
               ("host-table-jar-verification", os.environ["RESULT_HOST_TABLE_VERIFICATION"]),
               ("publish-nightly", os.environ["RESULT_PUBLISH_NIGHTLY"]),

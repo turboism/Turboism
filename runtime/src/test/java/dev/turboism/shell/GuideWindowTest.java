@@ -6,12 +6,16 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.turboism.core.net.HttpLinks;
 import dev.turboism.sdk.i18n.PluginLocalization;
+import dev.turboism.sdk.ui.window.TurboismCardPageView;
 import dev.turboism.test.plugin.FakePluginContext;
+import java.awt.Component;
+import java.awt.Container;
 import java.awt.GraphicsEnvironment;
 import java.util.List;
 import java.util.Locale;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
+import javax.swing.JCheckBox;
 import javax.swing.SwingUtilities;
 import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.Test;
@@ -28,12 +32,48 @@ class GuideWindowTest {
         for (final GuideWindow.Page page : pages) {
             assertFalse(page.titleKey().isBlank());
             assertFalse(page.introKey().isBlank());
-            assertEquals(3, page.bulletKeys().size());
+            assertTrue(page.bulletKeys().size() >= 3);
             assertFalse(page.links().isEmpty(), "every page offers an official channel");
             for (final GuideWindow.Link link : page.links()) {
                 assertTrue(HttpLinks.isAllowed(link.url()), "guide links must be http(s): " + link.url());
             }
         }
+    }
+
+    @Test
+    void pluginsPageUsesIntroBulletsWithoutInteractiveCheckboxes() throws Exception {
+        final AtomicReference<List<TurboismCardPageView>> built = new AtomicReference<>();
+        SwingUtilities.invokeAndWait(() -> built.set(GuideWindow.buildPages(I18N, ignored -> {})));
+        final List<TurboismCardPageView> views = built.get();
+
+        assertEquals(3, views.size());
+        final TurboismCardPageView pluginsPage = views.get(1);
+        assertEquals("guide.page.plugins.title", pluginsPage.title());
+        assertEquals(
+                List.of(
+                        "guide.page.plugins.install",
+                        "guide.page.plugins.manage",
+                        "guide.page.plugins.market",
+                        "guide.page.plugins.develop"),
+                pluginsPage.bullets());
+        assertTrue(GuideWindow.pages().get(1).links().stream()
+                .anyMatch(link -> "guide.link.plugin-dev".equals(link.labelKey())
+                        && GuideWindow.PLUGIN_DEV_DOCS_URL.equals(link.url())));
+        assertFalse(containsCheckBox(pluginsPage), "plugins page must stay a static intro without checkboxes");
+    }
+
+    private static boolean containsCheckBox(final Component component) {
+        if (component instanceof JCheckBox) {
+            return true;
+        }
+        if (component instanceof Container container) {
+            for (final Component child : container.getComponents()) {
+                if (containsCheckBox(child)) {
+                    return true;
+                }
+            }
+        }
+        return false;
     }
 
     @Test

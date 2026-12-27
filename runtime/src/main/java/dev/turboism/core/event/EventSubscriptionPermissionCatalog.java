@@ -7,6 +7,7 @@ import dev.turboism.sdk.appearance.AppearanceChangedEvent;
 import dev.turboism.sdk.config.PluginConfigChangedEvent;
 import dev.turboism.sdk.cubism.backup.BackupCompletedEvent;
 import dev.turboism.sdk.cubism.backup.BackupLifecycleEvent;
+import dev.turboism.sdk.cubism.event.AuthoringTransactionLifecycleEvent;
 import dev.turboism.sdk.cubism.event.CubismActivityChangedEvent;
 import dev.turboism.sdk.cubism.event.CubismOperationLifecycleEvent;
 import dev.turboism.sdk.cubism.event.DeformerLockEvent;
@@ -23,12 +24,18 @@ import dev.turboism.sdk.cubism.event.EditorStartupEvent;
 import dev.turboism.sdk.cubism.event.ExternalAppLinkLifecycleEvent;
 import dev.turboism.sdk.cubism.event.ExternalAppLinkStateChangedEvent;
 import dev.turboism.sdk.cubism.event.HistoryLifecycleEvent;
+import dev.turboism.sdk.cubism.event.MeshEditLifecycleEvent;
+import dev.turboism.sdk.cubism.event.ModelObjectLifecycleEvent;
+import dev.turboism.sdk.cubism.event.ModelTemplateLifecycleEvent;
 import dev.turboism.sdk.cubism.event.ModelUpdateEvent;
 import dev.turboism.sdk.cubism.event.ParameterValueEvent;
 import dev.turboism.sdk.cubism.event.PartNameEvent;
 import dev.turboism.sdk.cubism.event.PartOpacityEvent;
+import dev.turboism.sdk.cubism.event.PhysicsBakeLifecycleEvent;
+import dev.turboism.sdk.cubism.event.PhysicsSettingsLifecycleEvent;
 import dev.turboism.sdk.cubism.event.ProjectDocumentLifecycleEvent;
 import dev.turboism.sdk.cubism.event.ProjectFileLifecycleEvent;
+import dev.turboism.sdk.cubism.event.PsdTextureReplaceLifecycleEvent;
 import dev.turboism.sdk.cubism.event.RotationDeformerBaseAngleEvent;
 import dev.turboism.sdk.cubism.event.RotationDeformerFormEvent;
 import dev.turboism.sdk.cubism.event.SelectionChangedEvent;
@@ -190,6 +197,27 @@ public final class EventSubscriptionPermissionCatalog {
         if (subscriptionType == TemporaryDeformLifecycleEvent.BeforeVeto.class) {
             return Set.of(PermissionIds.TURBOISM_CUBISM_TEMPORARY_DEFORM_INTERCEPT);
         }
+        if (subscriptionType == ModelObjectLifecycleEvent.BeforeVeto.class) {
+            return Set.of(PermissionIds.TURBOISM_CUBISM_MODEL_OBJECT_INTERCEPT);
+        }
+        if (subscriptionType == AuthoringTransactionLifecycleEvent.BeforeVeto.class) {
+            return Set.of(PermissionIds.TURBOISM_CUBISM_AUTHORING_TRANSACTION_INTERCEPT);
+        }
+        if (subscriptionType == PhysicsSettingsLifecycleEvent.BeforeVeto.class) {
+            return Set.of(PermissionIds.TURBOISM_CUBISM_PHYSICS_SETTINGS_INTERCEPT);
+        }
+        if (subscriptionType == PhysicsBakeLifecycleEvent.BeforeVeto.class) {
+            return Set.of(PermissionIds.TURBOISM_CUBISM_PHYSICS_BAKE_INTERCEPT);
+        }
+        if (subscriptionType == ModelTemplateLifecycleEvent.BeforeVeto.class) {
+            return Set.of(PermissionIds.TURBOISM_CUBISM_MODEL_TEMPLATE_INTERCEPT);
+        }
+        if (subscriptionType == MeshEditLifecycleEvent.BeforeVeto.class) {
+            return Set.of(PermissionIds.TURBOISM_CUBISM_MESH_EDIT_INTERCEPT);
+        }
+        if (subscriptionType == PsdTextureReplaceLifecycleEvent.BeforeVeto.class) {
+            return Set.of(PermissionIds.TURBOISM_CUBISM_PSD_REPLACE_INTERCEPT);
+        }
         final Set<String> permissions = new LinkedHashSet<>();
         if (subscriptionType.isAssignableFrom(ParameterValueEvent.Before.class)
                 || subscriptionType.isAssignableFrom(PartOpacityEvent.Before.class)
@@ -235,7 +263,14 @@ public final class EventSubscriptionPermissionCatalog {
                 || covers(subscriptionType, EditorClipboardLifecycleEvent.class)
                 || covers(subscriptionType, TextureAtlasLifecycleEvent.class)
                 || covers(subscriptionType, EditSessionLifecycleEvent.class)
-                || covers(subscriptionType, TemporaryDeformLifecycleEvent.class)) {
+                || covers(subscriptionType, TemporaryDeformLifecycleEvent.class)
+                || covers(subscriptionType, ModelObjectLifecycleEvent.class)
+                || covers(subscriptionType, AuthoringTransactionLifecycleEvent.class)
+                || covers(subscriptionType, PhysicsSettingsLifecycleEvent.class)
+                || covers(subscriptionType, PhysicsBakeLifecycleEvent.class)
+                || covers(subscriptionType, ModelTemplateLifecycleEvent.class)
+                || covers(subscriptionType, MeshEditLifecycleEvent.class)
+                || covers(subscriptionType, PsdTextureReplaceLifecycleEvent.class)) {
             permissions.add(PermissionIds.TURBOISM_CUBISM_MODEL_OBSERVE);
         }
         if (subscriptionType.isAssignableFrom(SelectionChangedEvent.class)) {

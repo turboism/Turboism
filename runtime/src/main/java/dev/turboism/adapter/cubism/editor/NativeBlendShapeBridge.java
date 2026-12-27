@@ -127,11 +127,8 @@ final class NativeBlendShapeBridge implements BlendShapeOperations {
             GRID_COORD_BINDING = "cubism.editor-history.semantic.key-on-parameter.binding",
             GRID_COORD_VALUE = "cubism.editor-history.semantic.key-on-parameter.value",
             BINDING_PARAMETER = "cubism.editor-history.semantic.keyform-binding.parameter";
-    private static final float COORD_TOLERANCE = 1e-4f;
     private static final String LOCKED = "cubism.editor-model.parameter-controllable-source.locked-in-hierarchy";
     private static final String EXTENDED = "cubism.editor-model.parameter-controllable-source.extended-morph-set";
-    private static final String EXTENSIONS = "cubism.editor-model.parameter-controllable-source.extensions";
-    private static final String EXTENSION_CLASS = "cubism.editor-model.extended-interpolation.class";
     private static final String CAN_ADD = "cubism.editor-model.morph-target-set.can-add-key";
     private static final String UTILS = "cubism.editor-model.morph-authoring-utils.instance",
             CREATE = "cubism.editor-model.morph-authoring-utils.create-key";

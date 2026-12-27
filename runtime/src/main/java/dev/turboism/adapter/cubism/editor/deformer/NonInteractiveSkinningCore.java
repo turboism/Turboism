@@ -45,10 +45,6 @@ public final class NonInteractiveSkinningCore {
     private static final String EXCEPTION_DESCRIPTOR = "(Ljava/lang/String;)V";
     private static final String INVALID_TOPOLOGY = "Native Skinning topology validation failed";
     private static final String UNREVIEWED_SHAPE = "The native Skinning warning boundary has an unsupported shape";
-    private static final String LOOKUP_OWNER = hostSymbol("nonInteractiveSkinningCore.lookupOwner");
-    private static final String LOOKUP = "lookup";
-    private static final String METHOD_HANDLES = "java/lang/invoke/MethodHandles";
-    private static final String LOOKUP_DESCRIPTOR = "()Ljava/lang/invoke/MethodHandles$Lookup;";
     private static final int EXPECTED_APPLY_METHODS = 1;
     private static final int EXPECTED_WARNING_CALLS = 1;
     private static final int EXPECTED_CHECK_METHODS = 1;

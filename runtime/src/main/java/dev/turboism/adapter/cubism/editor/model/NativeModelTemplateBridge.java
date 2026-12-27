@@ -10,6 +10,7 @@ import dev.turboism.core.io.DurableFile;
 import dev.turboism.core.io.WriteOptions;
 import dev.turboism.core.reflect.ReflectAccess;
 import dev.turboism.core.reflect.ReflectCaches;
+import dev.turboism.sdk.cubism.event.ModelTemplateLifecycleEvent;
 import dev.turboism.sdk.cubism.template.ModelTemplateService;
 import dev.turboism.sdk.json.Json;
 import java.io.ByteArrayOutputStream;
@@ -133,6 +134,7 @@ public final class NativeModelTemplateBridge implements ModelTemplateService {
     private final String cubismVersion;
     private final EditorAuthoringWriter authoringWriter;
     private final EditorAuthoringTransactionCoordinator authoringCoordinator;
+    private volatile ModelTemplateLifecycleEvents lifecycleEvents;
     private volatile LoaderHandles cachedHandles;
 
     /**
@@ -147,7 +149,7 @@ public final class NativeModelTemplateBridge implements ModelTemplateService {
             final ClassLoader hostLoader,
             final EditorAuthoringWriter authoringWriter,
             final EditorAuthoringTransactionCoordinator authoringCoordinator) {
-        this(hostLoader, null, authoringWriter, authoringCoordinator);
+        this(hostLoader, null, authoringWriter, authoringCoordinator, new ModelTemplateLifecycleEvents());
     }
 
     /**
@@ -164,10 +166,38 @@ public final class NativeModelTemplateBridge implements ModelTemplateService {
             final String cubismVersion,
             final EditorAuthoringWriter authoringWriter,
             final EditorAuthoringTransactionCoordinator authoringCoordinator) {
+        this(hostLoader, cubismVersion, authoringWriter, authoringCoordinator, new ModelTemplateLifecycleEvents());
+    }
+
+    /**
+     * Creates a session-bound Model Template bridge with lifecycle event publication.
+     *
+     * @param hostLoader verified host classloader
+     * @param cubismVersion admitted Cubism host version, or {@code null} when unspecified
+     * @param authoringWriter session authoring writer
+     * @param authoringCoordinator session authoring transaction coordinator
+     * @param lifecycleEvents publisher for {@link ModelTemplateLifecycleEvent}
+     */
+    public NativeModelTemplateBridge(
+            final ClassLoader hostLoader,
+            final String cubismVersion,
+            final EditorAuthoringWriter authoringWriter,
+            final EditorAuthoringTransactionCoordinator authoringCoordinator,
+            final ModelTemplateLifecycleEvents lifecycleEvents) {
         this.hostLoader = Objects.requireNonNull(hostLoader, "hostLoader");
         this.cubismVersion = cubismVersion;
         this.authoringWriter = Objects.requireNonNull(authoringWriter, "authoringWriter");
         this.authoringCoordinator = Objects.requireNonNull(authoringCoordinator, "authoringCoordinator");
+        this.lifecycleEvents = Objects.requireNonNull(lifecycleEvents, "lifecycleEvents");
+    }
+
+    /**
+     * Binds the session-owned lifecycle event publisher for model template operations.
+     *
+     * @param events publisher owned by the host session
+     */
+    public void bindLifecycleEvents(final ModelTemplateLifecycleEvents events) {
+        this.lifecycleEvents = Objects.requireNonNull(events, "events");
     }
 
     /** Lists local and official templates from Cubism's managed template directories. */
@@ -192,7 +222,15 @@ public final class NativeModelTemplateBridge implements ModelTemplateService {
         requireUi();
         Objects.requireNonNull(request, "request");
         final String safeName = validateTemplateName(request.name());
+        final String canonicalId = LOCAL_PREFIX + safeName;
         authoringCoordinator.requireNoAmbientTransaction(CREATE_REFUSAL_LABEL);
+        final Optional<String> vetoReason =
+                lifecycleEvents.veto(ModelTemplateLifecycleEvent.Operation.CREATE, canonicalId);
+        if (vetoReason.isPresent()) {
+            throw new IllegalStateException("Model template creation was vetoed: " + vetoReason.orElseThrow());
+        }
+        lifecycleEvents.before(ModelTemplateLifecycleEvent.Operation.CREATE, canonicalId);
+        boolean succeeded = false;
         try {
             final HostContext ctx = hostContext();
             if (Boolean.TRUE.equals(call(ctx.mode(), IS_EDITING))) {
@@ -221,18 +259,23 @@ public final class NativeModelTemplateBridge implements ModelTemplateService {
                     hasThumbnail ? THUMBNAIL_FILE : "",
                     request.description(),
                     request.author());
-            return new ModelTemplateService.TemplateEntry(
-                    LOCAL_PREFIX + safeName,
+            final ModelTemplateService.TemplateEntry entry = new ModelTemplateService.TemplateEntry(
+                    canonicalId,
                     safeName,
                     ModelTemplateService.Scope.LOCAL,
                     request.author(),
                     request.description(),
                     hasThumbnail,
                     0);
+            succeeded = true;
+            lifecycleEvents.on(ModelTemplateLifecycleEvent.Operation.CREATE, canonicalId);
+            return entry;
         } catch (ReflectiveOperationException | LinkageError failure) {
             throw new UnsupportedOperationException(UNAVAILABLE, failure);
         } catch (IOException failure) {
             throw new IllegalStateException(HOST_FAILURE, failure);
+        } finally {
+            lifecycleEvents.after(ModelTemplateLifecycleEvent.Operation.CREATE, canonicalId, succeeded);
         }
     }
 
@@ -430,6 +473,14 @@ public final class NativeModelTemplateBridge implements ModelTemplateService {
         if (cmo3Bytes.length == 0 || cmo3Bytes.length > MAX_IMPORT_BYTES) {
             throw new IllegalArgumentException(INVALID_CMO3);
         }
+        final String canonicalId = LOCAL_PREFIX + safeName;
+        final Optional<String> vetoReason =
+                lifecycleEvents.veto(ModelTemplateLifecycleEvent.Operation.IMPORT, canonicalId);
+        if (vetoReason.isPresent()) {
+            throw new IllegalStateException("Model template import was vetoed: " + vetoReason.orElseThrow());
+        }
+        lifecycleEvents.before(ModelTemplateLifecycleEvent.Operation.IMPORT, canonicalId);
+        boolean succeeded = false;
         Path tempFile = null;
         try {
             final NativeModelTemplateResolver.ResolvedTemplateApi api =
@@ -469,8 +520,10 @@ public final class NativeModelTemplateBridge implements ModelTemplateService {
                     hasThumbnail ? THUMBNAIL_FILE : "",
                     request.description(),
                     request.author());
+            succeeded = true;
+            lifecycleEvents.on(ModelTemplateLifecycleEvent.Operation.IMPORT, canonicalId);
             return new ModelTemplateService.TemplateEntry(
-                    LOCAL_PREFIX + safeName,
+                    canonicalId,
                     safeName,
                     ModelTemplateService.Scope.LOCAL,
                     request.author(),
@@ -482,12 +535,16 @@ public final class NativeModelTemplateBridge implements ModelTemplateService {
         } catch (IOException failure) {
             throw new IllegalStateException(HOST_FAILURE, failure);
         } finally {
-            if (tempFile != null) {
-                try {
-                    Files.deleteIfExists(tempFile);
-                } catch (IOException ignored) {
-                    // Temp file cleanup is best-effort.
+            try {
+                if (tempFile != null) {
+                    try {
+                        Files.deleteIfExists(tempFile);
+                    } catch (IOException ignored) {
+                        // Temp file cleanup is best-effort.
+                    }
                 }
+            } finally {
+                lifecycleEvents.after(ModelTemplateLifecycleEvent.Operation.IMPORT, canonicalId, succeeded);
             }
         }
     }
@@ -504,6 +561,14 @@ public final class NativeModelTemplateBridge implements ModelTemplateService {
         final String rawName =
                 templateId.startsWith(LOCAL_PREFIX) ? templateId.substring(LOCAL_PREFIX.length()) : templateId;
         final String safeName = validateTemplateName(rawName);
+        final String canonicalId = LOCAL_PREFIX + safeName;
+        final Optional<String> vetoReason =
+                lifecycleEvents.veto(ModelTemplateLifecycleEvent.Operation.DELETE, canonicalId);
+        if (vetoReason.isPresent()) {
+            throw new IllegalStateException("Model template deletion was vetoed: " + vetoReason.orElseThrow());
+        }
+        lifecycleEvents.before(ModelTemplateLifecycleEvent.Operation.DELETE, canonicalId);
+        boolean succeeded = false;
         try {
             final NativeModelTemplateResolver.ResolvedDirectories dirs =
                     NativeModelTemplateResolver.resolveDirectories(this.hostLoader, this.cubismVersion);
@@ -511,11 +576,18 @@ public final class NativeModelTemplateBridge implements ModelTemplateService {
             if (localRoot == null || !Files.isDirectory(localRoot)) {
                 return false;
             }
-            return deleteLocalTemplate(localRoot, safeName);
+            final boolean deleted = deleteLocalTemplate(localRoot, safeName);
+            succeeded = deleted;
+            if (deleted) {
+                lifecycleEvents.on(ModelTemplateLifecycleEvent.Operation.DELETE, canonicalId);
+            }
+            return deleted;
         } catch (ReflectiveOperationException | LinkageError failure) {
             throw new UnsupportedOperationException(UNAVAILABLE, failure);
         } catch (IOException failure) {
             throw new IllegalStateException(HOST_FAILURE, failure);
+        } finally {
+            lifecycleEvents.after(ModelTemplateLifecycleEvent.Operation.DELETE, canonicalId, succeeded);
         }
     }
 
@@ -549,21 +621,35 @@ public final class NativeModelTemplateBridge implements ModelTemplateService {
     public ModelTemplateService.ApplyResult apply(final ModelTemplateService.ApplyRequest request) {
         requireUi();
         Objects.requireNonNull(request, "request");
+        final ParsedTemplateId parsedId = parseTemplateId(request.templateId());
+        final String canonicalId = parsedId.canonicalId();
+        final Optional<String> vetoReason =
+                lifecycleEvents.veto(ModelTemplateLifecycleEvent.Operation.APPLY, canonicalId);
+        if (vetoReason.isPresent()) {
+            throw new IllegalStateException("Model template apply was vetoed: " + vetoReason.orElseThrow());
+        }
+        lifecycleEvents.before(ModelTemplateLifecycleEvent.Operation.APPLY, canonicalId);
+        boolean succeeded = false;
         try {
             final HostContext ctx = hostContext();
             final ResolvedTemplateFile templateFile =
-                    resolveTemplateFile(ctx.api().directories(), request.templateId());
-            return applyResolvedFile(
+                    resolveTemplateFile(ctx.api().directories(), parsedId);
+            final ModelTemplateService.ApplyResult result = applyResolvedFile(
                     ctx,
-                    templateFile.canonicalId(),
+                    canonicalId,
                     templateFile.modelFile(),
                     request.targetArtMeshIds(),
                     request.artMeshMappings(),
                     request.replaceAutoMappings(),
                     request.idMergeMode(),
                     request.mergeOptions());
+            succeeded = true;
+            lifecycleEvents.on(ModelTemplateLifecycleEvent.Operation.APPLY, canonicalId);
+            return result;
         } catch (ReflectiveOperationException | LinkageError failure) {
             throw new UnsupportedOperationException(UNAVAILABLE, failure);
+        } finally {
+            lifecycleEvents.after(ModelTemplateLifecycleEvent.Operation.APPLY, canonicalId, succeeded);
         }
     }
 
@@ -580,19 +666,32 @@ public final class NativeModelTemplateBridge implements ModelTemplateService {
         if (!templateModelFile.isFile()) {
             throw new IllegalArgumentException(TEMPLATE_NOT_FOUND);
         }
+        final String fileName = templateModelFile.getName();
+        final Optional<String> vetoReason =
+                lifecycleEvents.veto(ModelTemplateLifecycleEvent.Operation.APPLY_FILE, fileName);
+        if (vetoReason.isPresent()) {
+            throw new IllegalStateException("Model template file apply was vetoed: " + vetoReason.orElseThrow());
+        }
+        lifecycleEvents.before(ModelTemplateLifecycleEvent.Operation.APPLY_FILE, fileName);
+        boolean succeeded = false;
         try {
             final HostContext ctx = hostContext();
-            return applyResolvedFile(
+            final ModelTemplateService.ApplyResult result = applyResolvedFile(
                     ctx,
-                    templateModelFile.getName(),
+                    fileName,
                     templateModelFile,
                     List.of(),
                     List.of(),
                     false,
                     ModelTemplateService.IdMergeMode.OVERWRITE,
                     ModelTemplateService.MergeOptions.defaults());
+            succeeded = true;
+            lifecycleEvents.on(ModelTemplateLifecycleEvent.Operation.APPLY_FILE, fileName);
+            return result;
         } catch (ReflectiveOperationException | LinkageError failure) {
             throw new UnsupportedOperationException(UNAVAILABLE, failure);
+        } finally {
+            lifecycleEvents.after(ModelTemplateLifecycleEvent.Operation.APPLY_FILE, fileName, succeeded);
         }
     }
 
@@ -863,9 +962,9 @@ public final class NativeModelTemplateBridge implements ModelTemplateService {
         return value instanceof String text ? text : "";
     }
 
-    private static ResolvedTemplateFile resolveTemplateFile(
-            final NativeModelTemplateResolver.ResolvedDirectories dirs, final String templateId)
-            throws ReflectiveOperationException {
+    private record ParsedTemplateId(ModelTemplateService.Scope scope, String dirName, String canonicalId) {}
+
+    private static ParsedTemplateId parseTemplateId(final String templateId) {
         if (templateId == null || templateId.isBlank()) {
             throw new IllegalArgumentException(TEMPLATE_NOT_FOUND);
         }
@@ -881,7 +980,21 @@ public final class NativeModelTemplateBridge implements ModelTemplateService {
             scope = ModelTemplateService.Scope.LOCAL;
             dirName = validateTemplateName(templateId);
         }
-        final Path root = scope == ModelTemplateService.Scope.LOCAL
+        final String canonicalId =
+                (scope == ModelTemplateService.Scope.LOCAL ? LOCAL_PREFIX : OFFICIAL_PREFIX) + dirName;
+        return new ParsedTemplateId(scope, dirName, canonicalId);
+    }
+
+    private static ResolvedTemplateFile resolveTemplateFile(
+            final NativeModelTemplateResolver.ResolvedDirectories dirs, final String templateId)
+            throws ReflectiveOperationException {
+        return resolveTemplateFile(dirs, parseTemplateId(templateId));
+    }
+
+    private static ResolvedTemplateFile resolveTemplateFile(
+            final NativeModelTemplateResolver.ResolvedDirectories dirs, final ParsedTemplateId parsedId)
+            throws ReflectiveOperationException {
+        final Path root = parsedId.scope() == ModelTemplateService.Scope.LOCAL
                 ? toPath(invoke(dirs.localDirMethod(), dirs.singleton()))
                 : (dirs.officialDirMethod() == null
                         ? null
@@ -889,7 +1002,7 @@ public final class NativeModelTemplateBridge implements ModelTemplateService {
         if (root == null || !Files.isDirectory(root)) {
             throw new IllegalArgumentException(TEMPLATE_NOT_FOUND);
         }
-        final Path dir = resolveChildDirectory(root, dirName);
+        final Path dir = resolveChildDirectory(root, parsedId.dirName());
         if (!Files.isDirectory(dir)) {
             throw new IllegalArgumentException(TEMPLATE_NOT_FOUND);
         }
@@ -897,9 +1010,8 @@ public final class NativeModelTemplateBridge implements ModelTemplateService {
         if (discovered == null) {
             throw new IllegalArgumentException(TEMPLATE_NOT_FOUND);
         }
-        final String canonicalId =
-                (scope == ModelTemplateService.Scope.LOCAL ? LOCAL_PREFIX : OFFICIAL_PREFIX) + dirName;
-        return new ResolvedTemplateFile(canonicalId, discovered.modelPath().toFile());
+        return new ResolvedTemplateFile(
+                parsedId.canonicalId(), discovered.modelPath().toFile());
     }
 
     private static TemplateSessionHandle openSession(

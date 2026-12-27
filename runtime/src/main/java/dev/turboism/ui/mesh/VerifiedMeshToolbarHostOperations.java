@@ -72,9 +72,7 @@ public final class VerifiedMeshToolbarHostOperations implements MeshToolbarHostO
     private static final String SLIDER_CREATE = "cubism.ui-main-toolbar.slider.create";
     private static final String SLIDER_VALUE = "cubism.ui-main-toolbar.slider.value";
     private static final String SLIDER_SET_VALUE = "cubism.ui-main-toolbar.slider.set-value";
-    private static final String SLIDER_MIN = "cubism.ui-main-toolbar.slider.min";
     private static final String SLIDER_SET_MIN = "cubism.ui-main-toolbar.slider.set-min";
-    private static final String SLIDER_MAX = "cubism.ui-main-toolbar.slider.max";
     private static final String SLIDER_SET_MAX = "cubism.ui-main-toolbar.slider.set-max";
     private static final String SLIDER_SET_ON_CHANGED = "cubism.ui-main-toolbar.slider.set-on-changed";
     private static final String MESH_SLIDER_PREFIX = "turboism:mesh-slider:";

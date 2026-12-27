@@ -60,7 +60,6 @@ final class EditSubtreeHandles {
     static final String CPART_OWNER = "com/live2d/cubism/doc/model/parts/CPart";
     static final String CPART_SOURCE_OWNER = "com/live2d/cubism/doc/model/parts/CPartSource";
     static final String CPART_GUID_OWNER = "com/live2d/type/CPartGuid";
-    private static final String CALIAS_OWNER = "com/live2d/cubism/doc/model/alias/CAlias";
     static final String GLUE_OWNER = "com/live2d/cubism/doc/model/affecter/glue/CGlue";
     static final String GLUE_SOURCE_OWNER = "com/live2d/cubism/doc/model/affecter/glue/CGlueSource";
     static final String GLUE_FORM_OWNER = "com/live2d/cubism/doc/model/affecter/glue/CGlueForm";

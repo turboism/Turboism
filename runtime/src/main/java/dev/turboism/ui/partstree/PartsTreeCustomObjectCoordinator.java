@@ -2,7 +2,6 @@ package dev.turboism.ui.partstree;
 
 import dev.turboism.core.event.PluginEventOwnerKey;
 import dev.turboism.core.event.RuntimeEventBroker;
-import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.sdk.cubism.ProjectContentKind;
 import dev.turboism.sdk.cubism.ProjectFileOperationResult;
 import dev.turboism.sdk.cubism.ProjectFileOperationType;
@@ -17,7 +16,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
-import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.atomic.AtomicLong;
 
 /**
@@ -32,7 +30,8 @@ public final class PartsTreeCustomObjectCoordinator implements AutoCloseable {
     private final Map<TypeKey, PartsTreeCustomObjectType> types = new LinkedHashMap<>();
     private final Map<ObjectKey, StoredObject> objects = new LinkedHashMap<>();
     private final AtomicLong revision = new AtomicLong();
-    private final CopyOnWriteArrayList<Runnable> refreshListeners = new CopyOnWriteArrayList<>();
+    private final List<RefreshListenerBinding> refreshListeners = new ArrayList<>();
+    private volatile RuntimeEventBroker eventBroker = RuntimeEventBroker.synchronousOnly();
     private volatile boolean anyObjects;
     private Registration projectFileSubscription;
     private boolean closed;
@@ -49,6 +48,10 @@ public final class PartsTreeCustomObjectCoordinator implements AutoCloseable {
         final Registration previous;
         synchronized (lock) {
             if (closed) return;
+            eventBroker = broker;
+            for (final RefreshListenerBinding binding : refreshListeners) {
+                binding.rebindLocked(broker);
+            }
             previous = projectFileSubscription;
             projectFileSubscription = broker.subscribeInternal(
                     owner, ProjectFileLifecycleEvent.After.class, EventPriority.HIGHEST, this::onProjectFileAfter);
@@ -318,7 +321,15 @@ public final class PartsTreeCustomObjectCoordinator implements AutoCloseable {
      * @param listener refresh callback
      */
     public void addRefreshListener(final Runnable listener) {
-        refreshListeners.add(Objects.requireNonNull(listener, "listener"));
+        final Runnable value = Objects.requireNonNull(listener, "listener");
+        final RefreshListenerBinding binding = new RefreshListenerBinding(this, value);
+        synchronized (lock) {
+            if (closed) {
+                return;
+            }
+            binding.rebindLocked(eventBroker);
+            refreshListeners.add(binding);
+        }
     }
 
     /**
@@ -327,18 +338,24 @@ public final class PartsTreeCustomObjectCoordinator implements AutoCloseable {
      * @param listener refresh callback
      */
     public void removeRefreshListener(final Runnable listener) {
-        refreshListeners.remove(listener);
+        if (listener == null) {
+            return;
+        }
+        synchronized (lock) {
+            for (int i = 0; i < refreshListeners.size(); i++) {
+                final RefreshListenerBinding binding = refreshListeners.get(i);
+                if (binding.listener.equals(listener)) {
+                    refreshListeners.remove(i);
+                    binding.closeLocked();
+                    return;
+                }
+            }
+        }
     }
 
     private void bumpRevisionAndNotify() {
         revision.incrementAndGet();
-        for (final Runnable listener : refreshListeners) {
-            try {
-                listener.run();
-            } catch (final Throwable failure) {
-                FatalErrors.rethrowIfFatal(failure);
-            }
-        }
+        eventBroker.publishRuntimeSync(new PartsTreeRefreshEvent(this));
     }
 
     @Override
@@ -348,6 +365,10 @@ public final class PartsTreeCustomObjectCoordinator implements AutoCloseable {
             closed = true;
             subscription = projectFileSubscription;
             projectFileSubscription = null;
+            for (final RefreshListenerBinding binding : refreshListeners) {
+                binding.closeLocked();
+            }
+            refreshListeners.clear();
             types.clear();
             objects.clear();
             anyObjects = false;
@@ -355,7 +376,42 @@ public final class PartsTreeCustomObjectCoordinator implements AutoCloseable {
         if (subscription != null) {
             subscription.close();
         }
-        refreshListeners.clear();
         revision.incrementAndGet();
+    }
+
+    private record PartsTreeRefreshEvent(PartsTreeCustomObjectCoordinator source)
+            implements dev.turboism.sdk.event.EventBus.TurboismEvent {}
+
+    private static final class RefreshListenerBinding {
+        private static final String OWNER_ID = "turboism.runtime.parts-tree-custom-object-coordinator";
+        private final PartsTreeCustomObjectCoordinator source;
+        private final Runnable listener;
+        private Registration registration;
+
+        private RefreshListenerBinding(final PartsTreeCustomObjectCoordinator source, final Runnable listener) {
+            this.source = source;
+            this.listener = listener;
+        }
+
+        void rebindLocked(final RuntimeEventBroker broker) {
+            closeLocked();
+            registration = broker.subscribeInternal(
+                    broker.pluginOwner(OWNER_ID),
+                    PartsTreeRefreshEvent.class,
+                    dev.turboism.sdk.event.EventPriority.NORMAL,
+                    event -> {
+                        if (event.source() == source) {
+                            listener.run();
+                        }
+                    });
+        }
+
+        void closeLocked() {
+            final Registration current = registration;
+            registration = null;
+            if (current != null) {
+                current.close();
+            }
+        }
     }
 }

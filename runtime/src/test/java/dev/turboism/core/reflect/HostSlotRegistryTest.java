@@ -257,6 +257,15 @@ class HostSlotRegistryTest {
     }
 
     @SuppressWarnings("unchecked")
+    @Test
+    void doesNotDependOnJavaUtilLoggingDuringPremainInitialization() {
+        for (final var field : HostSlotRegistry.class.getDeclaredFields()) {
+            assertFalse(
+                    field.getType().getName().startsWith("java.util.logging."),
+                    "HostSlotRegistry must not initialize java.util.logging in premain before Cubism sets log4j-jul");
+        }
+    }
+
     private static Predicate<Object> defineHiddenPredicateProbe(final String simpleName, final String key)
             throws Throwable {
         final String className = HostAccessorFactory.hiddenClassName(HostSlotRegistryTest.class, simpleName);

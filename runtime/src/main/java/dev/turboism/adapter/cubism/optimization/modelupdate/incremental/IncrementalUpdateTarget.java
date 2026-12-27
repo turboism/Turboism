@@ -77,7 +77,6 @@ public record IncrementalUpdateTarget(
     private static final String PP = "com.live2d.cubism.doc.model.drawable.artPath.CArtPathPoint";
     private static final String SP = "com.live2d.graphics.splineCurve.CSplineCurvePoint";
     private static final String GV = "com.live2d.graphics3d.type.GVector2";
-    private static final String TR = OptimizationModelHostNames.INCREMENTAL_UPDATE_TR;
 
     /** Concrete {@code ACDeformerForm} subclass owning rotation interpolation. */
     public static final String ROTATION_FORM = "com.live2d.cubism.doc.model.deformer.rotation.CRotationDeformerForm";

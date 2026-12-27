@@ -22289,6 +22289,354 @@
     },
     "turboism.cubism.event": {
       "classes": {
+        "AuthoringTransactionLifecycleEvent": {
+          "bases": [
+            "TurboismEvent"
+          ],
+          "fields": {},
+          "is_dataclass": false,
+          "methods": {
+            "kind": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "AuthoringTransactionLifecycleEvent.Kind"
+              }
+            ],
+            "label": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "str"
+              }
+            ],
+            "plugin_id": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "str"
+              }
+            ]
+          }
+        },
+        "AuthoringTransactionLifecycleEvent.After": {
+          "bases": [
+            "SdkRecord",
+            "AuthoringTransactionLifecycleEvent"
+          ],
+          "dataclass_options": {
+            "eq": true,
+            "frozen": true,
+            "init": true,
+            "kw_only": false,
+            "order": false,
+            "slots": false
+          },
+          "fields": {
+            "kind": {
+              "annotation": "AuthoringTransactionLifecycleEvent.Kind",
+              "has_default": true,
+              "order": 0,
+              "value": null
+            },
+            "label": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 2,
+              "value": null
+            },
+            "outcome": {
+              "annotation": "_sdk_cubism_transaction.AuthoringTransactionOutcome",
+              "has_default": true,
+              "order": 4,
+              "value": null
+            },
+            "plugin_id": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 1,
+              "value": null
+            },
+            "succeeded": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 5,
+              "value": null
+            },
+            "transaction_id": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 3,
+              "value": null
+            }
+          },
+          "is_dataclass": true,
+          "methods": {}
+        },
+        "AuthoringTransactionLifecycleEvent.Before": {
+          "bases": [
+            "SdkRecord",
+            "AuthoringTransactionLifecycleEvent"
+          ],
+          "dataclass_options": {
+            "eq": true,
+            "frozen": true,
+            "init": true,
+            "kw_only": false,
+            "order": false,
+            "slots": false
+          },
+          "fields": {
+            "kind": {
+              "annotation": "AuthoringTransactionLifecycleEvent.Kind",
+              "has_default": true,
+              "order": 0,
+              "value": null
+            },
+            "label": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 2,
+              "value": null
+            },
+            "plugin_id": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 1,
+              "value": null
+            },
+            "transaction_id": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 3,
+              "value": null
+            }
+          },
+          "is_dataclass": true,
+          "methods": {}
+        },
+        "AuthoringTransactionLifecycleEvent.BeforeVeto": {
+          "bases": [
+            "AuthoringTransactionLifecycleEvent",
+            "CancellableEvent"
+          ],
+          "fields": {},
+          "is_dataclass": false,
+          "methods": {
+            "__init__": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "AuthoringTransactionLifecycleEvent.Kind",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "kind"
+                  },
+                  {
+                    "annotation": "str",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "plugin_id"
+                  },
+                  {
+                    "annotation": "str",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "label"
+                  }
+                ],
+                "return_annotation": "None"
+              }
+            ],
+            "cancel": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "str",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "reason"
+                  }
+                ],
+                "return_annotation": "None"
+              }
+            ],
+            "cancellation_reason": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "str | None"
+              }
+            ],
+            "is_cancelled": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "bool"
+              }
+            ],
+            "kind": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "AuthoringTransactionLifecycleEvent.Kind"
+              }
+            ],
+            "label": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "str"
+              }
+            ],
+            "open_callback": [
+              {
+                "is_async": false,
+                "kind": "staticmethod",
+                "params": [
+                  {
+                    "annotation": "AuthoringTransactionLifecycleEvent.Kind",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "kind"
+                  },
+                  {
+                    "annotation": "str",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "plugin_id"
+                  },
+                  {
+                    "annotation": "str",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "label"
+                  }
+                ],
+                "return_annotation": "AuthoringTransactionLifecycleEvent.BeforeVeto.Callback"
+              }
+            ],
+            "plugin_id": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "str"
+              }
+            ]
+          }
+        },
+        "AuthoringTransactionLifecycleEvent.BeforeVeto.Callback": {
+          "bases": [
+            "SdkObject"
+          ],
+          "fields": {},
+          "is_dataclass": false,
+          "methods": {
+            "close": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "None"
+              }
+            ],
+            "event": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "AuthoringTransactionLifecycleEvent.BeforeVeto"
+              }
+            ]
+          }
+        },
+        "AuthoringTransactionLifecycleEvent.Kind": {
+          "bases": [
+            "SdkEnum"
+          ],
+          "fields": {
+            "DRY_RUN": {
+              "annotation": "AuthoringTransactionLifecycleEvent.Kind",
+              "has_default": false,
+              "order": 1,
+              "value": [
+                "dev.turboism.sdk.cubism.event.AuthoringTransactionLifecycleEvent$Kind",
+                "DRY_RUN"
+              ]
+            },
+            "EXECUTE": {
+              "annotation": "AuthoringTransactionLifecycleEvent.Kind",
+              "has_default": false,
+              "order": 0,
+              "value": [
+                "dev.turboism.sdk.cubism.event.AuthoringTransactionLifecycleEvent$Kind",
+                "EXECUTE"
+              ]
+            }
+          },
+          "is_dataclass": false,
+          "methods": {}
+        },
+        "AuthoringTransactionLifecycleEvent.On": {
+          "bases": [
+            "SdkRecord",
+            "AuthoringTransactionLifecycleEvent"
+          ],
+          "dataclass_options": {
+            "eq": true,
+            "frozen": true,
+            "init": true,
+            "kw_only": false,
+            "order": false,
+            "slots": false
+          },
+          "fields": {
+            "kind": {
+              "annotation": "AuthoringTransactionLifecycleEvent.Kind",
+              "has_default": true,
+              "order": 0,
+              "value": null
+            },
+            "label": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 2,
+              "value": null
+            },
+            "outcome": {
+              "annotation": "_sdk_cubism_transaction.AuthoringTransactionOutcome",
+              "has_default": true,
+              "order": 4,
+              "value": null
+            },
+            "plugin_id": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 1,
+              "value": null
+            },
+            "transaction_id": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 3,
+              "value": null
+            }
+          },
+          "is_dataclass": true,
+          "methods": {}
+        },
         "CubismActivityChangedEvent": {
           "bases": [
             "SdkRecord",
@@ -27075,6 +27423,1091 @@
           "is_dataclass": true,
           "methods": {}
         },
+        "MeshEditLifecycleEvent": {
+          "bases": [
+            "TurboismEvent"
+          ],
+          "fields": {},
+          "is_dataclass": false,
+          "methods": {
+            "operation": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "MeshEditLifecycleEvent.Operation"
+              }
+            ],
+            "requested_count": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "int"
+              }
+            ]
+          }
+        },
+        "MeshEditLifecycleEvent.After": {
+          "bases": [
+            "SdkRecord",
+            "MeshEditLifecycleEvent"
+          ],
+          "dataclass_options": {
+            "eq": true,
+            "frozen": true,
+            "init": true,
+            "kw_only": false,
+            "order": false,
+            "slots": false
+          },
+          "fields": {
+            "operation": {
+              "annotation": "MeshEditLifecycleEvent.Operation",
+              "has_default": true,
+              "order": 0,
+              "value": null
+            },
+            "partially_applied": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 3,
+              "value": null
+            },
+            "requested_count": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 1,
+              "value": null
+            },
+            "succeeded": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 2,
+              "value": null
+            }
+          },
+          "is_dataclass": true,
+          "methods": {}
+        },
+        "MeshEditLifecycleEvent.Before": {
+          "bases": [
+            "SdkRecord",
+            "MeshEditLifecycleEvent"
+          ],
+          "dataclass_options": {
+            "eq": true,
+            "frozen": true,
+            "init": true,
+            "kw_only": false,
+            "order": false,
+            "slots": false
+          },
+          "fields": {
+            "operation": {
+              "annotation": "MeshEditLifecycleEvent.Operation",
+              "has_default": true,
+              "order": 0,
+              "value": null
+            },
+            "requested_count": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 1,
+              "value": null
+            }
+          },
+          "is_dataclass": true,
+          "methods": {}
+        },
+        "MeshEditLifecycleEvent.BeforeVeto": {
+          "bases": [
+            "MeshEditLifecycleEvent",
+            "CancellableEvent"
+          ],
+          "fields": {},
+          "is_dataclass": false,
+          "methods": {
+            "__init__": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "MeshEditLifecycleEvent.Operation",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "operation"
+                  },
+                  {
+                    "annotation": "int",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "requested_count"
+                  }
+                ],
+                "return_annotation": "None"
+              }
+            ],
+            "cancel": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "str",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "reason"
+                  }
+                ],
+                "return_annotation": "None"
+              }
+            ],
+            "cancellation_reason": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "str | None"
+              }
+            ],
+            "is_cancelled": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "bool"
+              }
+            ],
+            "open_callback": [
+              {
+                "is_async": false,
+                "kind": "staticmethod",
+                "params": [
+                  {
+                    "annotation": "MeshEditLifecycleEvent.Operation",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "operation"
+                  },
+                  {
+                    "annotation": "int",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "requested_count"
+                  }
+                ],
+                "return_annotation": "MeshEditLifecycleEvent.BeforeVeto.Callback"
+              }
+            ],
+            "operation": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "MeshEditLifecycleEvent.Operation"
+              }
+            ],
+            "requested_count": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "int"
+              }
+            ]
+          }
+        },
+        "MeshEditLifecycleEvent.BeforeVeto.Callback": {
+          "bases": [
+            "SdkObject"
+          ],
+          "fields": {},
+          "is_dataclass": false,
+          "methods": {
+            "close": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "None"
+              }
+            ],
+            "event": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "MeshEditLifecycleEvent.BeforeVeto"
+              }
+            ]
+          }
+        },
+        "MeshEditLifecycleEvent.On": {
+          "bases": [
+            "SdkRecord",
+            "MeshEditLifecycleEvent"
+          ],
+          "dataclass_options": {
+            "eq": true,
+            "frozen": true,
+            "init": true,
+            "kw_only": false,
+            "order": false,
+            "slots": false
+          },
+          "fields": {
+            "operation": {
+              "annotation": "MeshEditLifecycleEvent.Operation",
+              "has_default": true,
+              "order": 0,
+              "value": null
+            },
+            "partially_applied": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 2,
+              "value": null
+            },
+            "requested_count": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 1,
+              "value": null
+            }
+          },
+          "is_dataclass": true,
+          "methods": {}
+        },
+        "MeshEditLifecycleEvent.Operation": {
+          "bases": [
+            "SdkEnum"
+          ],
+          "fields": {
+            "ADD_EDGES": {
+              "annotation": "MeshEditLifecycleEvent.Operation",
+              "has_default": false,
+              "order": 3,
+              "value": [
+                "dev.turboism.sdk.cubism.event.MeshEditLifecycleEvent$Operation",
+                "ADD_EDGES"
+              ]
+            },
+            "ADD_POINTS": {
+              "annotation": "MeshEditLifecycleEvent.Operation",
+              "has_default": false,
+              "order": 0,
+              "value": [
+                "dev.turboism.sdk.cubism.event.MeshEditLifecycleEvent$Operation",
+                "ADD_POINTS"
+              ]
+            },
+            "DELETE_EDGES": {
+              "annotation": "MeshEditLifecycleEvent.Operation",
+              "has_default": false,
+              "order": 4,
+              "value": [
+                "dev.turboism.sdk.cubism.event.MeshEditLifecycleEvent$Operation",
+                "DELETE_EDGES"
+              ]
+            },
+            "DELETE_POINTS": {
+              "annotation": "MeshEditLifecycleEvent.Operation",
+              "has_default": false,
+              "order": 1,
+              "value": [
+                "dev.turboism.sdk.cubism.event.MeshEditLifecycleEvent$Operation",
+                "DELETE_POINTS"
+              ]
+            },
+            "MOVE_POINTS": {
+              "annotation": "MeshEditLifecycleEvent.Operation",
+              "has_default": false,
+              "order": 2,
+              "value": [
+                "dev.turboism.sdk.cubism.event.MeshEditLifecycleEvent$Operation",
+                "MOVE_POINTS"
+              ]
+            }
+          },
+          "is_dataclass": false,
+          "methods": {}
+        },
+        "ModelObjectLifecycleEvent": {
+          "bases": [
+            "TurboismEvent"
+          ],
+          "fields": {},
+          "is_dataclass": false,
+          "methods": {
+            "delete_policy": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "_sdk_cubism_model.ModelObjectDeletePolicy | None"
+              }
+            ],
+            "kind": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "_sdk_cubism_model.ModelObjectKind"
+              }
+            ],
+            "operation": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "ModelObjectLifecycleEvent.Operation"
+              }
+            ],
+            "parent": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "_sdk_cubism_model.ModelObjectReference | None"
+              }
+            ],
+            "target": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "_sdk_cubism_model.ModelObjectReference | None"
+              }
+            ]
+          }
+        },
+        "ModelObjectLifecycleEvent.After": {
+          "bases": [
+            "SdkRecord",
+            "ModelObjectLifecycleEvent"
+          ],
+          "dataclass_options": {
+            "eq": true,
+            "frozen": true,
+            "init": true,
+            "kw_only": false,
+            "order": false,
+            "slots": false
+          },
+          "fields": {
+            "delete_policy": {
+              "annotation": "_sdk_cubism_model.ModelObjectDeletePolicy | None",
+              "has_default": true,
+              "order": 4,
+              "value": null
+            },
+            "kind": {
+              "annotation": "_sdk_cubism_model.ModelObjectKind",
+              "has_default": true,
+              "order": 1,
+              "value": null
+            },
+            "operation": {
+              "annotation": "ModelObjectLifecycleEvent.Operation",
+              "has_default": true,
+              "order": 0,
+              "value": null
+            },
+            "parent": {
+              "annotation": "_sdk_cubism_model.ModelObjectReference | None",
+              "has_default": true,
+              "order": 3,
+              "value": null
+            },
+            "result_summary": {
+              "annotation": "str | None",
+              "has_default": true,
+              "order": 6,
+              "value": null
+            },
+            "succeeded": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 5,
+              "value": null
+            },
+            "target": {
+              "annotation": "_sdk_cubism_model.ModelObjectReference | None",
+              "has_default": true,
+              "order": 2,
+              "value": null
+            }
+          },
+          "is_dataclass": true,
+          "methods": {}
+        },
+        "ModelObjectLifecycleEvent.Before": {
+          "bases": [
+            "SdkRecord",
+            "ModelObjectLifecycleEvent"
+          ],
+          "dataclass_options": {
+            "eq": true,
+            "frozen": true,
+            "init": true,
+            "kw_only": false,
+            "order": false,
+            "slots": false
+          },
+          "fields": {
+            "delete_policy": {
+              "annotation": "_sdk_cubism_model.ModelObjectDeletePolicy | None",
+              "has_default": true,
+              "order": 4,
+              "value": null
+            },
+            "kind": {
+              "annotation": "_sdk_cubism_model.ModelObjectKind",
+              "has_default": true,
+              "order": 1,
+              "value": null
+            },
+            "operation": {
+              "annotation": "ModelObjectLifecycleEvent.Operation",
+              "has_default": true,
+              "order": 0,
+              "value": null
+            },
+            "parent": {
+              "annotation": "_sdk_cubism_model.ModelObjectReference | None",
+              "has_default": true,
+              "order": 3,
+              "value": null
+            },
+            "requested_name": {
+              "annotation": "str | None",
+              "has_default": true,
+              "order": 5,
+              "value": null
+            },
+            "target": {
+              "annotation": "_sdk_cubism_model.ModelObjectReference | None",
+              "has_default": true,
+              "order": 2,
+              "value": null
+            }
+          },
+          "is_dataclass": true,
+          "methods": {}
+        },
+        "ModelObjectLifecycleEvent.BeforeVeto": {
+          "bases": [
+            "ModelObjectLifecycleEvent",
+            "CancellableEvent"
+          ],
+          "fields": {},
+          "is_dataclass": false,
+          "methods": {
+            "__init__": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "ModelObjectLifecycleEvent.Operation",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "operation"
+                  },
+                  {
+                    "annotation": "_sdk_cubism_model.ModelObjectKind",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "kind"
+                  },
+                  {
+                    "annotation": "_sdk_cubism_model.ModelObjectReference | None",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "target"
+                  },
+                  {
+                    "annotation": "_sdk_cubism_model.ModelObjectReference | None",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "parent"
+                  },
+                  {
+                    "annotation": "_sdk_cubism_model.ModelObjectDeletePolicy | None",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "delete_policy"
+                  },
+                  {
+                    "annotation": "str | None",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "requested_name"
+                  }
+                ],
+                "return_annotation": "None"
+              }
+            ],
+            "cancel": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "str",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "reason"
+                  }
+                ],
+                "return_annotation": "None"
+              }
+            ],
+            "cancellation_reason": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "str | None"
+              }
+            ],
+            "delete_policy": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "_sdk_cubism_model.ModelObjectDeletePolicy | None"
+              }
+            ],
+            "is_cancelled": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "bool"
+              }
+            ],
+            "kind": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "_sdk_cubism_model.ModelObjectKind"
+              }
+            ],
+            "open_callback": [
+              {
+                "is_async": false,
+                "kind": "staticmethod",
+                "params": [
+                  {
+                    "annotation": "ModelObjectLifecycleEvent.Operation",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "operation"
+                  },
+                  {
+                    "annotation": "_sdk_cubism_model.ModelObjectKind",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "kind"
+                  },
+                  {
+                    "annotation": "_sdk_cubism_model.ModelObjectReference | None",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "target"
+                  },
+                  {
+                    "annotation": "_sdk_cubism_model.ModelObjectReference | None",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "parent"
+                  },
+                  {
+                    "annotation": "_sdk_cubism_model.ModelObjectDeletePolicy | None",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "delete_policy"
+                  },
+                  {
+                    "annotation": "str | None",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "requested_name"
+                  }
+                ],
+                "return_annotation": "ModelObjectLifecycleEvent.BeforeVeto.Callback"
+              }
+            ],
+            "operation": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "ModelObjectLifecycleEvent.Operation"
+              }
+            ],
+            "parent": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "_sdk_cubism_model.ModelObjectReference | None"
+              }
+            ],
+            "requested_name": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "str | None"
+              }
+            ],
+            "target": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "_sdk_cubism_model.ModelObjectReference | None"
+              }
+            ]
+          }
+        },
+        "ModelObjectLifecycleEvent.BeforeVeto.Callback": {
+          "bases": [
+            "SdkObject"
+          ],
+          "fields": {},
+          "is_dataclass": false,
+          "methods": {
+            "close": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "None"
+              }
+            ],
+            "event": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "ModelObjectLifecycleEvent.BeforeVeto"
+              }
+            ]
+          }
+        },
+        "ModelObjectLifecycleEvent.On": {
+          "bases": [
+            "SdkRecord",
+            "ModelObjectLifecycleEvent"
+          ],
+          "dataclass_options": {
+            "eq": true,
+            "frozen": true,
+            "init": true,
+            "kw_only": false,
+            "order": false,
+            "slots": false
+          },
+          "fields": {
+            "delete_policy": {
+              "annotation": "_sdk_cubism_model.ModelObjectDeletePolicy | None",
+              "has_default": true,
+              "order": 4,
+              "value": null
+            },
+            "kind": {
+              "annotation": "_sdk_cubism_model.ModelObjectKind",
+              "has_default": true,
+              "order": 1,
+              "value": null
+            },
+            "operation": {
+              "annotation": "ModelObjectLifecycleEvent.Operation",
+              "has_default": true,
+              "order": 0,
+              "value": null
+            },
+            "parent": {
+              "annotation": "_sdk_cubism_model.ModelObjectReference | None",
+              "has_default": true,
+              "order": 3,
+              "value": null
+            },
+            "result_summary": {
+              "annotation": "str | None",
+              "has_default": true,
+              "order": 5,
+              "value": null
+            },
+            "target": {
+              "annotation": "_sdk_cubism_model.ModelObjectReference | None",
+              "has_default": true,
+              "order": 2,
+              "value": null
+            }
+          },
+          "is_dataclass": true,
+          "methods": {}
+        },
+        "ModelObjectLifecycleEvent.Operation": {
+          "bases": [
+            "SdkEnum"
+          ],
+          "fields": {
+            "CREATE": {
+              "annotation": "ModelObjectLifecycleEvent.Operation",
+              "has_default": false,
+              "order": 0,
+              "value": [
+                "dev.turboism.sdk.cubism.event.ModelObjectLifecycleEvent$Operation",
+                "CREATE"
+              ]
+            },
+            "DELETE": {
+              "annotation": "ModelObjectLifecycleEvent.Operation",
+              "has_default": false,
+              "order": 1,
+              "value": [
+                "dev.turboism.sdk.cubism.event.ModelObjectLifecycleEvent$Operation",
+                "DELETE"
+              ]
+            },
+            "DELETE_AND_REFLECT_TO_CHILDREN": {
+              "annotation": "ModelObjectLifecycleEvent.Operation",
+              "has_default": false,
+              "order": 4,
+              "value": [
+                "dev.turboism.sdk.cubism.event.ModelObjectLifecycleEvent$Operation",
+                "DELETE_AND_REFLECT_TO_CHILDREN"
+              ]
+            },
+            "RENAME": {
+              "annotation": "ModelObjectLifecycleEvent.Operation",
+              "has_default": false,
+              "order": 2,
+              "value": [
+                "dev.turboism.sdk.cubism.event.ModelObjectLifecycleEvent$Operation",
+                "RENAME"
+              ]
+            },
+            "REPARENT": {
+              "annotation": "ModelObjectLifecycleEvent.Operation",
+              "has_default": false,
+              "order": 3,
+              "value": [
+                "dev.turboism.sdk.cubism.event.ModelObjectLifecycleEvent$Operation",
+                "REPARENT"
+              ]
+            }
+          },
+          "is_dataclass": false,
+          "methods": {}
+        },
+        "ModelTemplateLifecycleEvent": {
+          "bases": [
+            "TurboismEvent"
+          ],
+          "fields": {},
+          "is_dataclass": false,
+          "methods": {
+            "operation": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "ModelTemplateLifecycleEvent.Operation"
+              }
+            ],
+            "template_id": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "str"
+              }
+            ]
+          }
+        },
+        "ModelTemplateLifecycleEvent.After": {
+          "bases": [
+            "SdkRecord",
+            "ModelTemplateLifecycleEvent"
+          ],
+          "dataclass_options": {
+            "eq": true,
+            "frozen": true,
+            "init": true,
+            "kw_only": false,
+            "order": false,
+            "slots": false
+          },
+          "fields": {
+            "operation": {
+              "annotation": "ModelTemplateLifecycleEvent.Operation",
+              "has_default": true,
+              "order": 0,
+              "value": null
+            },
+            "succeeded": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 2,
+              "value": null
+            },
+            "template_id": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 1,
+              "value": null
+            }
+          },
+          "is_dataclass": true,
+          "methods": {}
+        },
+        "ModelTemplateLifecycleEvent.Before": {
+          "bases": [
+            "SdkRecord",
+            "ModelTemplateLifecycleEvent"
+          ],
+          "dataclass_options": {
+            "eq": true,
+            "frozen": true,
+            "init": true,
+            "kw_only": false,
+            "order": false,
+            "slots": false
+          },
+          "fields": {
+            "operation": {
+              "annotation": "ModelTemplateLifecycleEvent.Operation",
+              "has_default": true,
+              "order": 0,
+              "value": null
+            },
+            "template_id": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 1,
+              "value": null
+            }
+          },
+          "is_dataclass": true,
+          "methods": {}
+        },
+        "ModelTemplateLifecycleEvent.BeforeVeto": {
+          "bases": [
+            "ModelTemplateLifecycleEvent",
+            "CancellableEvent"
+          ],
+          "fields": {},
+          "is_dataclass": false,
+          "methods": {
+            "__init__": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "ModelTemplateLifecycleEvent.Operation",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "operation"
+                  },
+                  {
+                    "annotation": "str",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "template_id"
+                  }
+                ],
+                "return_annotation": "None"
+              }
+            ],
+            "cancel": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "str",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "reason"
+                  }
+                ],
+                "return_annotation": "None"
+              }
+            ],
+            "cancellation_reason": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "str | None"
+              }
+            ],
+            "is_cancelled": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "bool"
+              }
+            ],
+            "open_callback": [
+              {
+                "is_async": false,
+                "kind": "staticmethod",
+                "params": [
+                  {
+                    "annotation": "ModelTemplateLifecycleEvent.Operation",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "operation"
+                  },
+                  {
+                    "annotation": "str",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "template_id"
+                  }
+                ],
+                "return_annotation": "ModelTemplateLifecycleEvent.BeforeVeto.Callback"
+              }
+            ],
+            "operation": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "ModelTemplateLifecycleEvent.Operation"
+              }
+            ],
+            "template_id": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "str"
+              }
+            ]
+          }
+        },
+        "ModelTemplateLifecycleEvent.BeforeVeto.Callback": {
+          "bases": [
+            "SdkObject"
+          ],
+          "fields": {},
+          "is_dataclass": false,
+          "methods": {
+            "close": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "None"
+              }
+            ],
+            "event": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "ModelTemplateLifecycleEvent.BeforeVeto"
+              }
+            ]
+          }
+        },
+        "ModelTemplateLifecycleEvent.On": {
+          "bases": [
+            "SdkRecord",
+            "ModelTemplateLifecycleEvent"
+          ],
+          "dataclass_options": {
+            "eq": true,
+            "frozen": true,
+            "init": true,
+            "kw_only": false,
+            "order": false,
+            "slots": false
+          },
+          "fields": {
+            "operation": {
+              "annotation": "ModelTemplateLifecycleEvent.Operation",
+              "has_default": true,
+              "order": 0,
+              "value": null
+            },
+            "template_id": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 1,
+              "value": null
+            }
+          },
+          "is_dataclass": true,
+          "methods": {}
+        },
+        "ModelTemplateLifecycleEvent.Operation": {
+          "bases": [
+            "SdkEnum"
+          ],
+          "fields": {
+            "APPLY": {
+              "annotation": "ModelTemplateLifecycleEvent.Operation",
+              "has_default": false,
+              "order": 3,
+              "value": [
+                "dev.turboism.sdk.cubism.event.ModelTemplateLifecycleEvent$Operation",
+                "APPLY"
+              ]
+            },
+            "APPLY_FILE": {
+              "annotation": "ModelTemplateLifecycleEvent.Operation",
+              "has_default": false,
+              "order": 4,
+              "value": [
+                "dev.turboism.sdk.cubism.event.ModelTemplateLifecycleEvent$Operation",
+                "APPLY_FILE"
+              ]
+            },
+            "CREATE": {
+              "annotation": "ModelTemplateLifecycleEvent.Operation",
+              "has_default": false,
+              "order": 0,
+              "value": [
+                "dev.turboism.sdk.cubism.event.ModelTemplateLifecycleEvent$Operation",
+                "CREATE"
+              ]
+            },
+            "DELETE": {
+              "annotation": "ModelTemplateLifecycleEvent.Operation",
+              "has_default": false,
+              "order": 2,
+              "value": [
+                "dev.turboism.sdk.cubism.event.ModelTemplateLifecycleEvent$Operation",
+                "DELETE"
+              ]
+            },
+            "IMPORT": {
+              "annotation": "ModelTemplateLifecycleEvent.Operation",
+              "has_default": false,
+              "order": 1,
+              "value": [
+                "dev.turboism.sdk.cubism.event.ModelTemplateLifecycleEvent$Operation",
+                "IMPORT"
+              ]
+            }
+          },
+          "is_dataclass": false,
+          "methods": {}
+        },
         "ModelUpdateEvent": {
           "bases": [
             "TurboismEvent"
@@ -27896,6 +29329,703 @@
           "is_dataclass": true,
           "methods": {}
         },
+        "PhysicsBakeLifecycleEvent": {
+          "bases": [
+            "TurboismEvent"
+          ],
+          "fields": {},
+          "is_dataclass": false,
+          "methods": {
+            "mode": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "PhysicsBakeLifecycleEvent.Mode"
+              }
+            ],
+            "model_identity": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "str"
+              }
+            ],
+            "target_scene": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "str | None"
+              }
+            ]
+          }
+        },
+        "PhysicsBakeLifecycleEvent.After": {
+          "bases": [
+            "SdkRecord",
+            "PhysicsBakeLifecycleEvent"
+          ],
+          "dataclass_options": {
+            "eq": true,
+            "frozen": true,
+            "init": true,
+            "kw_only": false,
+            "order": false,
+            "slots": false
+          },
+          "fields": {
+            "baked_parameter_count": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 4,
+              "value": null
+            },
+            "mode": {
+              "annotation": "PhysicsBakeLifecycleEvent.Mode",
+              "has_default": true,
+              "order": 0,
+              "value": null
+            },
+            "model_identity": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 1,
+              "value": null
+            },
+            "succeeded": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 3,
+              "value": null
+            },
+            "target_scene": {
+              "annotation": "str | None",
+              "has_default": true,
+              "order": 2,
+              "value": null
+            },
+            "total_keyframes_written": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 5,
+              "value": null
+            }
+          },
+          "is_dataclass": true,
+          "methods": {}
+        },
+        "PhysicsBakeLifecycleEvent.Before": {
+          "bases": [
+            "SdkRecord",
+            "PhysicsBakeLifecycleEvent"
+          ],
+          "dataclass_options": {
+            "eq": true,
+            "frozen": true,
+            "init": true,
+            "kw_only": false,
+            "order": false,
+            "slots": false
+          },
+          "fields": {
+            "mode": {
+              "annotation": "PhysicsBakeLifecycleEvent.Mode",
+              "has_default": true,
+              "order": 0,
+              "value": null
+            },
+            "model_identity": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 1,
+              "value": null
+            },
+            "target_scene": {
+              "annotation": "str | None",
+              "has_default": true,
+              "order": 2,
+              "value": null
+            }
+          },
+          "is_dataclass": true,
+          "methods": {}
+        },
+        "PhysicsBakeLifecycleEvent.BeforeVeto": {
+          "bases": [
+            "PhysicsBakeLifecycleEvent",
+            "CancellableEvent"
+          ],
+          "fields": {},
+          "is_dataclass": false,
+          "methods": {
+            "__init__": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "PhysicsBakeLifecycleEvent.Mode",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "mode"
+                  },
+                  {
+                    "annotation": "str",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "model_identity"
+                  },
+                  {
+                    "annotation": "str | None",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "target_scene"
+                  }
+                ],
+                "return_annotation": "None"
+              }
+            ],
+            "cancel": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "str",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "reason"
+                  }
+                ],
+                "return_annotation": "None"
+              }
+            ],
+            "cancellation_reason": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "str | None"
+              }
+            ],
+            "is_cancelled": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "bool"
+              }
+            ],
+            "mode": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "PhysicsBakeLifecycleEvent.Mode"
+              }
+            ],
+            "model_identity": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "str"
+              }
+            ],
+            "open_callback": [
+              {
+                "is_async": false,
+                "kind": "staticmethod",
+                "params": [
+                  {
+                    "annotation": "PhysicsBakeLifecycleEvent.Mode",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "mode"
+                  },
+                  {
+                    "annotation": "str",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "model_identity"
+                  },
+                  {
+                    "annotation": "str | None",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "target_scene"
+                  }
+                ],
+                "return_annotation": "PhysicsBakeLifecycleEvent.BeforeVeto.Callback"
+              }
+            ],
+            "target_scene": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "str | None"
+              }
+            ]
+          }
+        },
+        "PhysicsBakeLifecycleEvent.BeforeVeto.Callback": {
+          "bases": [
+            "SdkObject"
+          ],
+          "fields": {},
+          "is_dataclass": false,
+          "methods": {
+            "close": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "None"
+              }
+            ],
+            "event": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "PhysicsBakeLifecycleEvent.BeforeVeto"
+              }
+            ]
+          }
+        },
+        "PhysicsBakeLifecycleEvent.Mode": {
+          "bases": [
+            "SdkEnum"
+          ],
+          "fields": {
+            "ASYNC": {
+              "annotation": "PhysicsBakeLifecycleEvent.Mode",
+              "has_default": false,
+              "order": 1,
+              "value": [
+                "dev.turboism.sdk.cubism.event.PhysicsBakeLifecycleEvent$Mode",
+                "ASYNC"
+              ]
+            },
+            "SYNC": {
+              "annotation": "PhysicsBakeLifecycleEvent.Mode",
+              "has_default": false,
+              "order": 0,
+              "value": [
+                "dev.turboism.sdk.cubism.event.PhysicsBakeLifecycleEvent$Mode",
+                "SYNC"
+              ]
+            }
+          },
+          "is_dataclass": false,
+          "methods": {}
+        },
+        "PhysicsBakeLifecycleEvent.On": {
+          "bases": [
+            "SdkRecord",
+            "PhysicsBakeLifecycleEvent"
+          ],
+          "dataclass_options": {
+            "eq": true,
+            "frozen": true,
+            "init": true,
+            "kw_only": false,
+            "order": false,
+            "slots": false
+          },
+          "fields": {
+            "baked_parameter_count": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 3,
+              "value": null
+            },
+            "mode": {
+              "annotation": "PhysicsBakeLifecycleEvent.Mode",
+              "has_default": true,
+              "order": 0,
+              "value": null
+            },
+            "model_identity": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 1,
+              "value": null
+            },
+            "target_scene": {
+              "annotation": "str | None",
+              "has_default": true,
+              "order": 2,
+              "value": null
+            },
+            "total_keyframes_written": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 4,
+              "value": null
+            }
+          },
+          "is_dataclass": true,
+          "methods": {}
+        },
+        "PhysicsSettingsLifecycleEvent": {
+          "bases": [
+            "TurboismEvent"
+          ],
+          "fields": {},
+          "is_dataclass": false,
+          "methods": {
+            "group_count": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "int"
+              }
+            ],
+            "model_identity": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "str"
+              }
+            ],
+            "operation": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "PhysicsSettingsLifecycleEvent.Operation"
+              }
+            ],
+            "setting_fps": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "int"
+              }
+            ]
+          }
+        },
+        "PhysicsSettingsLifecycleEvent.After": {
+          "bases": [
+            "SdkRecord",
+            "PhysicsSettingsLifecycleEvent"
+          ],
+          "dataclass_options": {
+            "eq": true,
+            "frozen": true,
+            "init": true,
+            "kw_only": false,
+            "order": false,
+            "slots": false
+          },
+          "fields": {
+            "group_count": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 2,
+              "value": null
+            },
+            "model_identity": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 1,
+              "value": null
+            },
+            "operation": {
+              "annotation": "PhysicsSettingsLifecycleEvent.Operation",
+              "has_default": true,
+              "order": 0,
+              "value": null
+            },
+            "setting_fps": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 3,
+              "value": null
+            },
+            "succeeded": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 4,
+              "value": null
+            }
+          },
+          "is_dataclass": true,
+          "methods": {}
+        },
+        "PhysicsSettingsLifecycleEvent.Before": {
+          "bases": [
+            "SdkRecord",
+            "PhysicsSettingsLifecycleEvent"
+          ],
+          "dataclass_options": {
+            "eq": true,
+            "frozen": true,
+            "init": true,
+            "kw_only": false,
+            "order": false,
+            "slots": false
+          },
+          "fields": {
+            "group_count": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 2,
+              "value": null
+            },
+            "model_identity": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 1,
+              "value": null
+            },
+            "operation": {
+              "annotation": "PhysicsSettingsLifecycleEvent.Operation",
+              "has_default": true,
+              "order": 0,
+              "value": null
+            },
+            "setting_fps": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 3,
+              "value": null
+            }
+          },
+          "is_dataclass": true,
+          "methods": {}
+        },
+        "PhysicsSettingsLifecycleEvent.BeforeVeto": {
+          "bases": [
+            "PhysicsSettingsLifecycleEvent",
+            "CancellableEvent"
+          ],
+          "fields": {},
+          "is_dataclass": false,
+          "methods": {
+            "__init__": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "PhysicsSettingsLifecycleEvent.Operation",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "operation"
+                  },
+                  {
+                    "annotation": "str",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "model_identity"
+                  },
+                  {
+                    "annotation": "int",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "group_count"
+                  },
+                  {
+                    "annotation": "int",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "setting_fps"
+                  }
+                ],
+                "return_annotation": "None"
+              }
+            ],
+            "cancel": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "str",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "reason"
+                  }
+                ],
+                "return_annotation": "None"
+              }
+            ],
+            "cancellation_reason": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "str | None"
+              }
+            ],
+            "group_count": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "int"
+              }
+            ],
+            "is_cancelled": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "bool"
+              }
+            ],
+            "model_identity": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "str"
+              }
+            ],
+            "open_callback": [
+              {
+                "is_async": false,
+                "kind": "staticmethod",
+                "params": [
+                  {
+                    "annotation": "PhysicsSettingsLifecycleEvent.Operation",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "operation"
+                  },
+                  {
+                    "annotation": "str",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "model_identity"
+                  },
+                  {
+                    "annotation": "int",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "group_count"
+                  },
+                  {
+                    "annotation": "int",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "setting_fps"
+                  }
+                ],
+                "return_annotation": "PhysicsSettingsLifecycleEvent.BeforeVeto.Callback"
+              }
+            ],
+            "operation": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "PhysicsSettingsLifecycleEvent.Operation"
+              }
+            ],
+            "setting_fps": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "int"
+              }
+            ]
+          }
+        },
+        "PhysicsSettingsLifecycleEvent.BeforeVeto.Callback": {
+          "bases": [
+            "SdkObject"
+          ],
+          "fields": {},
+          "is_dataclass": false,
+          "methods": {
+            "close": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "None"
+              }
+            ],
+            "event": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "PhysicsSettingsLifecycleEvent.BeforeVeto"
+              }
+            ]
+          }
+        },
+        "PhysicsSettingsLifecycleEvent.On": {
+          "bases": [
+            "SdkRecord",
+            "PhysicsSettingsLifecycleEvent"
+          ],
+          "dataclass_options": {
+            "eq": true,
+            "frozen": true,
+            "init": true,
+            "kw_only": false,
+            "order": false,
+            "slots": false
+          },
+          "fields": {
+            "group_count": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 2,
+              "value": null
+            },
+            "model_identity": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 1,
+              "value": null
+            },
+            "operation": {
+              "annotation": "PhysicsSettingsLifecycleEvent.Operation",
+              "has_default": true,
+              "order": 0,
+              "value": null
+            },
+            "setting_fps": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 3,
+              "value": null
+            }
+          },
+          "is_dataclass": true,
+          "methods": {}
+        },
+        "PhysicsSettingsLifecycleEvent.Operation": {
+          "bases": [
+            "SdkEnum"
+          ],
+          "fields": {
+            "REPLACE": {
+              "annotation": "PhysicsSettingsLifecycleEvent.Operation",
+              "has_default": false,
+              "order": 0,
+              "value": [
+                "dev.turboism.sdk.cubism.event.PhysicsSettingsLifecycleEvent$Operation",
+                "REPLACE"
+              ]
+            }
+          },
+          "is_dataclass": false,
+          "methods": {}
+        },
         "ProjectDocumentLifecycleEvent": {
           "bases": [
             "TurboismEvent"
@@ -28287,6 +30417,373 @@
             }
           },
           "is_dataclass": true,
+          "methods": {}
+        },
+        "PsdTextureReplaceLifecycleEvent": {
+          "bases": [
+            "TurboismEvent"
+          ],
+          "fields": {},
+          "is_dataclass": false,
+          "methods": {
+            "model_identity": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "str"
+              }
+            ],
+            "operation": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "PsdTextureReplaceLifecycleEvent.Operation"
+              }
+            ],
+            "source_file_name": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "str"
+              }
+            ],
+            "target_raw_image": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "_sdk_cubism_id.RawImageId"
+              }
+            ]
+          }
+        },
+        "PsdTextureReplaceLifecycleEvent.After": {
+          "bases": [
+            "SdkRecord",
+            "PsdTextureReplaceLifecycleEvent"
+          ],
+          "dataclass_options": {
+            "eq": true,
+            "frozen": true,
+            "init": true,
+            "kw_only": false,
+            "order": false,
+            "slots": false
+          },
+          "fields": {
+            "model_identity": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 1,
+              "value": null
+            },
+            "operation": {
+              "annotation": "PsdTextureReplaceLifecycleEvent.Operation",
+              "has_default": true,
+              "order": 0,
+              "value": null
+            },
+            "source_file_name": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 3,
+              "value": null
+            },
+            "status_code": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 5,
+              "value": null
+            },
+            "succeeded": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 4,
+              "value": null
+            },
+            "target_raw_image": {
+              "annotation": "_sdk_cubism_id.RawImageId",
+              "has_default": true,
+              "order": 2,
+              "value": null
+            }
+          },
+          "is_dataclass": true,
+          "methods": {}
+        },
+        "PsdTextureReplaceLifecycleEvent.Before": {
+          "bases": [
+            "SdkRecord",
+            "PsdTextureReplaceLifecycleEvent"
+          ],
+          "dataclass_options": {
+            "eq": true,
+            "frozen": true,
+            "init": true,
+            "kw_only": false,
+            "order": false,
+            "slots": false
+          },
+          "fields": {
+            "model_identity": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 1,
+              "value": null
+            },
+            "operation": {
+              "annotation": "PsdTextureReplaceLifecycleEvent.Operation",
+              "has_default": true,
+              "order": 0,
+              "value": null
+            },
+            "source_file_name": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 3,
+              "value": null
+            },
+            "target_raw_image": {
+              "annotation": "_sdk_cubism_id.RawImageId",
+              "has_default": true,
+              "order": 2,
+              "value": null
+            }
+          },
+          "is_dataclass": true,
+          "methods": {}
+        },
+        "PsdTextureReplaceLifecycleEvent.BeforeVeto": {
+          "bases": [
+            "PsdTextureReplaceLifecycleEvent",
+            "CancellableEvent"
+          ],
+          "fields": {},
+          "is_dataclass": false,
+          "methods": {
+            "__init__": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "PsdTextureReplaceLifecycleEvent.Operation",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "operation"
+                  },
+                  {
+                    "annotation": "str",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "model_identity"
+                  },
+                  {
+                    "annotation": "_sdk_cubism_id.RawImageId",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "target_raw_image"
+                  },
+                  {
+                    "annotation": "str",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "source_file_name"
+                  }
+                ],
+                "return_annotation": "None"
+              }
+            ],
+            "cancel": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "str",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "reason"
+                  }
+                ],
+                "return_annotation": "None"
+              }
+            ],
+            "cancellation_reason": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "str | None"
+              }
+            ],
+            "is_cancelled": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "bool"
+              }
+            ],
+            "model_identity": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "str"
+              }
+            ],
+            "open_callback": [
+              {
+                "is_async": false,
+                "kind": "staticmethod",
+                "params": [
+                  {
+                    "annotation": "PsdTextureReplaceLifecycleEvent.Operation",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "operation"
+                  },
+                  {
+                    "annotation": "str",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "model_identity"
+                  },
+                  {
+                    "annotation": "_sdk_cubism_id.RawImageId",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "target_raw_image"
+                  },
+                  {
+                    "annotation": "str",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "source_file_name"
+                  }
+                ],
+                "return_annotation": "PsdTextureReplaceLifecycleEvent.BeforeVeto.Callback"
+              }
+            ],
+            "operation": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "PsdTextureReplaceLifecycleEvent.Operation"
+              }
+            ],
+            "source_file_name": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "str"
+              }
+            ],
+            "target_raw_image": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "_sdk_cubism_id.RawImageId"
+              }
+            ]
+          }
+        },
+        "PsdTextureReplaceLifecycleEvent.BeforeVeto.Callback": {
+          "bases": [
+            "SdkObject"
+          ],
+          "fields": {},
+          "is_dataclass": false,
+          "methods": {
+            "close": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "None"
+              }
+            ],
+            "event": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "PsdTextureReplaceLifecycleEvent.BeforeVeto"
+              }
+            ]
+          }
+        },
+        "PsdTextureReplaceLifecycleEvent.On": {
+          "bases": [
+            "SdkRecord",
+            "PsdTextureReplaceLifecycleEvent"
+          ],
+          "dataclass_options": {
+            "eq": true,
+            "frozen": true,
+            "init": true,
+            "kw_only": false,
+            "order": false,
+            "slots": false
+          },
+          "fields": {
+            "model_identity": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 1,
+              "value": null
+            },
+            "operation": {
+              "annotation": "PsdTextureReplaceLifecycleEvent.Operation",
+              "has_default": true,
+              "order": 0,
+              "value": null
+            },
+            "replaced_raw_image": {
+              "annotation": "_sdk_cubism_id.RawImageId | None",
+              "has_default": true,
+              "order": 4,
+              "value": null
+            },
+            "source_file_name": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 3,
+              "value": null
+            },
+            "target_raw_image": {
+              "annotation": "_sdk_cubism_id.RawImageId",
+              "has_default": true,
+              "order": 2,
+              "value": null
+            }
+          },
+          "is_dataclass": true,
+          "methods": {}
+        },
+        "PsdTextureReplaceLifecycleEvent.Operation": {
+          "bases": [
+            "SdkEnum"
+          ],
+          "fields": {
+            "REPLACE_WITH_STAGED_PSD": {
+              "annotation": "PsdTextureReplaceLifecycleEvent.Operation",
+              "has_default": false,
+              "order": 0,
+              "value": [
+                "dev.turboism.sdk.cubism.event.PsdTextureReplaceLifecycleEvent$Operation",
+                "REPLACE_WITH_STAGED_PSD"
+              ]
+            }
+          },
+          "is_dataclass": false,
           "methods": {}
         },
         "RotationDeformerBaseAngleEvent": {
@@ -29728,9 +32225,13 @@
         },
         "Kind": {
           "annotation": null
+        },
+        "Mode": {
+          "annotation": null
         }
       },
       "exports": [
+        "AuthoringTransactionLifecycleEvent",
         "CancellableEvent",
         "CubismActivityChangedEvent",
         "CubismOperation",
@@ -29753,12 +32254,19 @@
         "ExternalAppLinkStateChangedEvent",
         "HistoryLifecycleEvent",
         "Kind",
+        "MeshEditLifecycleEvent",
+        "Mode",
+        "ModelObjectLifecycleEvent",
+        "ModelTemplateLifecycleEvent",
         "ModelUpdateEvent",
         "ParameterValueEvent",
         "PartNameEvent",
         "PartOpacityEvent",
+        "PhysicsBakeLifecycleEvent",
+        "PhysicsSettingsLifecycleEvent",
         "ProjectDocumentLifecycleEvent",
         "ProjectFileLifecycleEvent",
+        "PsdTextureReplaceLifecycleEvent",
         "RotationDeformerBaseAngleEvent",
         "RotationDeformerFormEvent",
         "SdkEnum",
@@ -59068,6 +61576,14 @@
                 "return_annotation": "bool"
               }
             ],
+            "is_hit_test": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "bool"
+              }
+            ],
             "locked": [
               {
                 "is_async": false,
@@ -59971,6 +62487,21 @@
                 "return_annotation": "Drawable"
               }
             ],
+            "create_hit_test": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "Drawables.HitTestArtMeshRequest",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "request"
+                  }
+                ],
+                "return_annotation": "Drawable"
+              }
+            ],
             "create_many_with_source_geometry": [
               {
                 "is_async": false,
@@ -60086,6 +62617,168 @@
               }
             ]
           }
+        },
+        "Drawables.HitTestArtMeshRequest": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "dataclass_options": {
+            "eq": true,
+            "frozen": true,
+            "init": true,
+            "kw_only": false,
+            "order": false,
+            "slots": false
+          },
+          "fields": {
+            "APPEND_INDEX": {
+              "annotation": "ClassVar[int]",
+              "has_default": false,
+              "order": 7,
+              "value": -1
+            },
+            "DEFAULT_DRAW_ORDER": {
+              "annotation": "ClassVar[int]",
+              "has_default": false,
+              "order": 10,
+              "value": 1000
+            },
+            "DEFAULT_OPACITY": {
+              "annotation": "ClassVar[float]",
+              "has_default": false,
+              "order": 11,
+              "value": 1.0
+            },
+            "MAX_DRAW_ORDER": {
+              "annotation": "ClassVar[int]",
+              "has_default": false,
+              "order": 9,
+              "value": 1000
+            },
+            "MIN_DRAW_ORDER": {
+              "annotation": "ClassVar[int]",
+              "has_default": false,
+              "order": 8,
+              "value": 0
+            },
+            "bounds": {
+              "annotation": "Drawables.HitTestBounds | None",
+              "has_default": true,
+              "order": 4,
+              "value": null
+            },
+            "draw_order": {
+              "annotation": "int | None",
+              "has_default": true,
+              "order": 5,
+              "value": null
+            },
+            "id": {
+              "annotation": "_sdk_cubism_id.ArtMeshId | None",
+              "has_default": true,
+              "order": 1,
+              "value": null
+            },
+            "index": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 3,
+              "value": null
+            },
+            "name": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 0,
+              "value": null
+            },
+            "opacity": {
+              "annotation": "float | None",
+              "has_default": true,
+              "order": 6,
+              "value": null
+            },
+            "parent_part_id": {
+              "annotation": "PartId | None",
+              "has_default": true,
+              "order": 2,
+              "value": null
+            }
+          },
+          "is_dataclass": true,
+          "methods": {
+            "effective_draw_order": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "int"
+              }
+            ],
+            "effective_opacity": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "float"
+              }
+            ],
+            "of": [
+              {
+                "is_async": false,
+                "kind": "staticmethod",
+                "params": [
+                  {
+                    "annotation": "str",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "name"
+                  }
+                ],
+                "return_annotation": "Drawables.HitTestArtMeshRequest"
+              }
+            ]
+          }
+        },
+        "Drawables.HitTestBounds": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "dataclass_options": {
+            "eq": true,
+            "frozen": true,
+            "init": true,
+            "kw_only": false,
+            "order": false,
+            "slots": false
+          },
+          "fields": {
+            "height": {
+              "annotation": "float",
+              "has_default": true,
+              "order": 3,
+              "value": null
+            },
+            "width": {
+              "annotation": "float",
+              "has_default": true,
+              "order": 2,
+              "value": null
+            },
+            "x": {
+              "annotation": "float",
+              "has_default": true,
+              "order": 0,
+              "value": null
+            },
+            "y": {
+              "annotation": "float",
+              "has_default": true,
+              "order": 1,
+              "value": null
+            }
+          },
+          "is_dataclass": true,
+          "methods": {}
         },
         "Drawables.SourceGeometryRequest": {
           "bases": [
@@ -73120,6 +75813,12 @@
         "GroupSpec": {
           "annotation": null
         },
+        "HitTestArtMeshRequest": {
+          "annotation": null
+        },
+        "HitTestBounds": {
+          "annotation": null
+        },
         "InfluencyDetail": {
           "annotation": null
         },
@@ -73421,6 +76120,8 @@
         "GlueVertexBinding",
         "Glues",
         "GroupSpec",
+        "HitTestArtMeshRequest",
+        "HitTestBounds",
         "HostConflictPolygonDiagnosticReport",
         "HostConflictPolygonHighlightState",
         "HostConflictPolygonQuery",
@@ -93199,18 +95900,18 @@
             "KNOWN_IDS": {
               "annotation": "Final[set[str] | list[str]]",
               "has_default": false,
-              "order": 63
+              "order": 70
             },
             "TURBOISM_ACTION_INVOCATION_INTERCEPT": {
               "annotation": "Final[str]",
               "has_default": false,
-              "order": 47,
+              "order": 54,
               "value": "turboism.action.invocation.intercept"
             },
             "TURBOISM_ACTION_INVOCATION_OBSERVE": {
               "annotation": "Final[str]",
               "has_default": false,
-              "order": 46,
+              "order": 53,
               "value": "turboism.action.invocation.observe"
             },
             "TURBOISM_ACTION_INVOKE": {
@@ -93237,16 +95938,22 @@
               "order": 21,
               "value": "turboism.config.plugin.write"
             },
-            "TURBOISM_CUBISM_BACKUP_INTERCEPT": {
+            "TURBOISM_CUBISM_AUTHORING_TRANSACTION_INTERCEPT": {
               "annotation": "Final[str]",
               "has_default": false,
               "order": 39,
+              "value": "turboism.cubism.authoring-transaction.intercept"
+            },
+            "TURBOISM_CUBISM_BACKUP_INTERCEPT": {
+              "annotation": "Final[str]",
+              "has_default": false,
+              "order": 46,
               "value": "turboism.cubism.backup.intercept"
             },
             "TURBOISM_CUBISM_BACKUP_OBSERVE": {
               "annotation": "Final[str]",
               "has_default": false,
-              "order": 38,
+              "order": 45,
               "value": "turboism.cubism.backup.observe"
             },
             "TURBOISM_CUBISM_CLIPBOARD_INTERCEPT": {
@@ -93276,19 +95983,19 @@
             "TURBOISM_CUBISM_EXPORT_INTERCEPT": {
               "annotation": "Final[str]",
               "has_default": false,
-              "order": 41,
+              "order": 48,
               "value": "turboism.cubism.export.intercept"
             },
             "TURBOISM_CUBISM_EXPORT_OBSERVE": {
               "annotation": "Final[str]",
               "has_default": false,
-              "order": 40,
+              "order": 47,
               "value": "turboism.cubism.export.observe"
             },
             "TURBOISM_CUBISM_EXTERNAL_APP_LINK_INTERCEPT": {
               "annotation": "Final[str]",
               "has_default": false,
-              "order": 59,
+              "order": 66,
               "value": "turboism.cubism.external-app-link.intercept"
             },
             "TURBOISM_CUBISM_HISTORY_INTERCEPT": {
@@ -93300,7 +96007,7 @@
             "TURBOISM_CUBISM_LOG_OBSERVE": {
               "annotation": "Final[str]",
               "has_default": false,
-              "order": 44,
+              "order": 51,
               "value": "turboism.cubism.log.observe"
             },
             "TURBOISM_CUBISM_MESH_AUTOMESH_CONTRIBUTE": {
@@ -93308,6 +96015,12 @@
               "has_default": false,
               "order": 30,
               "value": "turboism.cubism.mesh.automesh.contribute"
+            },
+            "TURBOISM_CUBISM_MESH_EDIT_INTERCEPT": {
+              "annotation": "Final[str]",
+              "has_default": false,
+              "order": 43,
+              "value": "turboism.cubism.mesh-edit.intercept"
             },
             "TURBOISM_CUBISM_MESH_READ": {
               "annotation": "Final[str]",
@@ -93321,6 +96034,12 @@
               "order": 32,
               "value": "turboism.cubism.model.intercept"
             },
+            "TURBOISM_CUBISM_MODEL_OBJECT_INTERCEPT": {
+              "annotation": "Final[str]",
+              "has_default": false,
+              "order": 38,
+              "value": "turboism.cubism.model-object.intercept"
+            },
             "TURBOISM_CUBISM_MODEL_OBSERVE": {
               "annotation": "Final[str]",
               "has_default": false,
@@ -93332,6 +96051,12 @@
               "has_default": false,
               "order": 25,
               "value": "turboism.cubism.model.read"
+            },
+            "TURBOISM_CUBISM_MODEL_TEMPLATE_INTERCEPT": {
+              "annotation": "Final[str]",
+              "has_default": false,
+              "order": 42,
+              "value": "turboism.cubism.model-template.intercept"
             },
             "TURBOISM_CUBISM_MODEL_WRITE": {
               "annotation": "Final[str]",
@@ -93345,6 +96070,18 @@
               "order": 28,
               "value": "turboism.cubism.parameter.read"
             },
+            "TURBOISM_CUBISM_PHYSICS_BAKE_INTERCEPT": {
+              "annotation": "Final[str]",
+              "has_default": false,
+              "order": 41,
+              "value": "turboism.cubism.physics-bake.intercept"
+            },
+            "TURBOISM_CUBISM_PHYSICS_SETTINGS_INTERCEPT": {
+              "annotation": "Final[str]",
+              "has_default": false,
+              "order": 40,
+              "value": "turboism.cubism.physics-settings.intercept"
+            },
             "TURBOISM_CUBISM_PROJECT_INTERCEPT": {
               "annotation": "Final[str]",
               "has_default": false,
@@ -93357,16 +96094,22 @@
               "order": 22,
               "value": "turboism.cubism.project.read"
             },
+            "TURBOISM_CUBISM_PSD_REPLACE_INTERCEPT": {
+              "annotation": "Final[str]",
+              "has_default": false,
+              "order": 44,
+              "value": "turboism.cubism.psd-replace.intercept"
+            },
             "TURBOISM_CUBISM_RECENT_FILE_READ": {
               "annotation": "Final[str]",
               "has_default": false,
-              "order": 49,
+              "order": 56,
               "value": "turboism.cubism.recent-file.read"
             },
             "TURBOISM_CUBISM_SELECTION_OBSERVE": {
               "annotation": "Final[str]",
               "has_default": false,
-              "order": 42,
+              "order": 49,
               "value": "turboism.cubism.selection.observe"
             },
             "TURBOISM_CUBISM_TEMPORARY_DEFORM_INTERCEPT": {
@@ -93384,73 +96127,73 @@
             "TURBOISM_EVENT_PUBLISH": {
               "annotation": "Final[str]",
               "has_default": false,
-              "order": 52,
+              "order": 59,
               "value": "turboism.event.publish"
             },
             "TURBOISM_EVENT_SUBSCRIBE": {
               "annotation": "Final[str]",
               "has_default": false,
-              "order": 53,
+              "order": 60,
               "value": "turboism.event.subscribe"
             },
             "TURBOISM_FILE_READ": {
               "annotation": "Final[str]",
               "has_default": false,
-              "order": 54,
+              "order": 61,
               "value": "turboism.file.read"
             },
             "TURBOISM_FILE_WRITE": {
               "annotation": "Final[str]",
               "has_default": false,
-              "order": 55,
+              "order": 62,
               "value": "turboism.file.write"
             },
             "TURBOISM_HOST_UNSAFE": {
               "annotation": "Final[str]",
               "has_default": false,
-              "order": 57,
+              "order": 64,
               "value": "turboism.host.unsafe"
             },
             "TURBOISM_MCP_CONNECTION_PUBLISH": {
               "annotation": "Final[str]",
               "has_default": false,
-              "order": 62,
+              "order": 69,
               "value": "turboism.mcp.connection.publish"
             },
             "TURBOISM_MCP_CONNECTION_READ": {
               "annotation": "Final[str]",
               "has_default": false,
-              "order": 61,
+              "order": 68,
               "value": "turboism.mcp.connection.read"
             },
             "TURBOISM_NETWORK": {
               "annotation": "Final[str]",
               "has_default": false,
-              "order": 58,
+              "order": 65,
               "value": "turboism.network.fetch"
             },
             "TURBOISM_PERFORMANCE_SAMPLE_OBSERVE": {
               "annotation": "Final[str]",
               "has_default": false,
-              "order": 45,
+              "order": 52,
               "value": "turboism.performance.sample.observe"
             },
             "TURBOISM_PERFORMANCE_STATS_READ": {
               "annotation": "Final[str]",
               "has_default": false,
-              "order": 56,
+              "order": 63,
               "value": "turboism.performance.stats.read"
             },
             "TURBOISM_PLUGIN_LIFECYCLE_OBSERVE": {
               "annotation": "Final[str]",
               "has_default": false,
-              "order": 48,
+              "order": 55,
               "value": "turboism.plugin.lifecycle.observe"
             },
             "TURBOISM_PROCESS": {
               "annotation": "Final[str]",
               "has_default": false,
-              "order": 60,
+              "order": 67,
               "value": "turboism.process.run"
             },
             "TURBOISM_UI_APPEARANCE_MODIFY": {
@@ -93522,19 +96265,19 @@
             "TURBOISM_UI_RECENT_PREVIEW_CONTRIBUTE": {
               "annotation": "Final[str]",
               "has_default": false,
-              "order": 50,
+              "order": 57,
               "value": "turboism.ui.recent-preview.contribute"
             },
             "TURBOISM_UI_RECENT_PREVIEW_MANAGE": {
               "annotation": "Final[str]",
               "has_default": false,
-              "order": 51,
+              "order": 58,
               "value": "turboism.ui.recent-preview.manage"
             },
             "TURBOISM_UI_SCENE_TABLE_OBSERVE": {
               "annotation": "Final[str]",
               "has_default": false,
-              "order": 43,
+              "order": 50,
               "value": "turboism.ui.scene-table.observe"
             },
             "TURBOISM_UI_SETTINGS_CONTRIBUTE": {

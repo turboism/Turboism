@@ -38,7 +38,6 @@ final class EditorTextureLibraryAccess {
     private static final String TEXTURE_ATLASES = "cubism.editor-model.texture-manager.texture-atlases";
     private static final String HANDLER = "cubism.editor-model.texture-manager.handler";
     private static final String WRAPPER_IMAGE = "cubism.editor-model.layered-image-wrapper.image";
-    private static final String LAYERED_IMAGE_GUID = "cubism.editor-model.layered-image.guid";
     private static final String GUID_VALUE = "cubism.editor-model.guid.value";
     private static final String ATLAS_LOCK_CACHED_IMAGE = "cubism.editor-model.texture-atlas.lock-cached-atlas-image";
     private static final String ATLAS_CACHED_IMAGE = "cubism.editor-model.texture-atlas.cached-atlas-image";

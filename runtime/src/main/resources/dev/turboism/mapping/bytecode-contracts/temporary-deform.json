@@ -47,6 +47,17 @@
         "safetyMargin": 0
       }
     },
+    "comboBoxSetOnSelected": {
+      "owner": "@targetTable:temporary-deform#comboBoxInternalName",
+      "method": "@targetTable:temporary-deform#comboBoxSetOnSelectedMethod",
+      "descriptor": "@targetTable:temporary-deform#comboBoxSetOnSelectedDescriptor",
+      "requiredAccess": [ "public", "final" ],
+      "forbiddenAccess": [ "static", "abstract", "native" ],
+      "scratchSlots": {
+        "budget": 0,
+        "safetyMargin": 0
+      }
+    },
     "materialSetColor": {
       "owner": "com/live2d/graphics3d/material/GMaterial",
       "method": "setColor",

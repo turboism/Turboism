@@ -490,15 +490,17 @@ a daily schedule and via `workflow_dispatch`):
 
 ### Framework update signing and publication
 
-When `FRAMEWORK_UPDATE_SIGNING_ENABLED=true`, Stable/Beta candidates bundle the reviewed public keyring and client
-policy before the agent is assembled. The protected signing job signs the exact numbered payload, packages the
-initial installation receipt in both the ZIP and EXE, and rechecks the final bytes. Nightly keeps the existing
-full-package path. The minimum updater version is the first compatible enabled release and must remain supported
-by earlier installed clients as subsequent targets advance.
+When `FRAMEWORK_UPDATE_SIGNING_ENABLED=true`, Stable, Beta, and Nightly candidates bundle the reviewed public keyring
+and client policy before the agent is assembled. The protected signing job signs the exact numbered payload, packages
+the initial installation receipt in both the ZIP and EXE, and rechecks the final bytes. The minimum updater version is
+the first compatible enabled release and must remain supported by earlier installed clients as subsequent targets
+advance.
 
-Promotion defaults to `framework_publish=admit`, which stages immutable objects, obtains a real GitHub OIDC identity,
-and verifies public reachability before completing the GitHub release. Use `framework_publish=initialize` for the first
-candidate of a channel, or `framework_publish=none` (`--framework-publish none`) to publish only the full packages.
+Stable and Beta promotion defaults to `framework_publish=admit`, which stages immutable objects, obtains a real GitHub
+OIDC identity, and verifies public reachability before completing the GitHub release. Use `framework_publish=initialize`
+for the first candidate of a channel, or `framework_publish=none` (`--framework-publish none`) to publish only the full
+packages. Nightly publication runs through `.github/workflows/framework-nightly-publish.yml` in `production-release`,
+where the Release API scopes `release.yml` OIDC tokens strictly to the `nightly` channel.
 The setup and package contract are documented in
 [BOOTSTRAP_RECEIPT.md](../packaging/windows-installer/BOOTSTRAP_RECEIPT.md).
 

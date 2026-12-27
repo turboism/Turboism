@@ -117,8 +117,6 @@ public final class RuntimeTextureAtlasEditorSession implements TextureAtlasEdito
     private static final long CLOSE_WAIT_TIMEOUT_MS = 30_000L;
     private static final Set<String> OK_LABELS = Set.of("ok", "确定", "確定", "확인");
     private static final Set<String> CANCEL_LABELS = Set.of("cancel", "取消", "キャンセル", "취소");
-    private static final Set<String> DISCARD_CONFIRM_LABELS =
-            Set.of("yes", "ok", "discard", "是", "确定", "確定", "はい", "예");
 
     private final Supplier<GenerationBinding> binding;
     private final Function<Consumer<Object>, Registration> viewBindRegistrar;

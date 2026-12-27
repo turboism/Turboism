@@ -44,7 +44,6 @@ public final class AutoMeshPresetStore {
     private static final String STORE_LABEL = "auto mesh preset store";
     private static final String LEGACY_STORE_LABEL = "legacy auto mesh preset store";
     private static final String VERSION_KEY = "version";
-    private static final String VERSION_VALUE = "1";
     private static final String ALGORITHM_PREFIX = "algorithm.";
     private static final String CUSTOMIZED_SUFFIX = ".customized";
     private static final String SELECTED_PRESET_SUFFIX = ".selectedPreset";

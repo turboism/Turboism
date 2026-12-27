@@ -65,8 +65,6 @@ public final class NativeExpressionPoseBridge {
             "Cubism Original Workflow Viewer (OWViewer) is not open. Open OWViewer with a loaded project first.";
     private static final String ERR_NO_PROJECT =
             "No Original Workflow project (OWData_Project) is currently loaded in OWViewer.";
-    private static final String ERR_NO_PROJECT_PATH =
-            "Active OW project has no backing .model3.json path. Use saveProjectAs instead.";
     private static final String ERR_EXPRESSION_NOT_FOUND = "Expression not found in active OW project: ";
     private static final String ERR_EXPRESSION_EXISTS = "Expression already exists in active OW project: ";
     private static final String ERR_POSE_NOT_LOADED = "No pose asset is currently loaded in the active OW project.";

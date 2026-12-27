@@ -355,9 +355,19 @@ public final class EditorTestFixtures {
 
     public static final class TexManager {
         public final List<TexImage> all = new java.util.ArrayList<>();
+        public final List<Object> groups = new java.util.ArrayList<>();
+        public final List<Object> modelImages = new java.util.ArrayList<>();
 
         public List<TexImage> allModelImages() {
             return java.util.List.copyOf(all);
+        }
+
+        public List<Object> modelImageGroups() {
+            return groups;
+        }
+
+        public List<Object> allModelImagesRaw() {
+            return modelImages;
         }
     }
 
@@ -1476,10 +1486,28 @@ public final class EditorTestFixtures {
     public static class ACDrawableSource extends ObjectSource {
         final ObjectList keyforms = new ObjectList();
         final List<EditableExtension> extensions = new ArrayList<>();
+        public Object texture;
+        public Object textureState;
+        public Object textureInputExtension;
 
         public void addExtension(final EditableExtension extension, final int index) {
             if (index < 0) extensions.add(extension);
             else extensions.add(index, extension);
+            if (extension != null && extension.getClass().getSimpleName().contains("TextureInput")) {
+                textureInputExtension = extension;
+            }
+        }
+
+        public Object textureInputExtension() {
+            return textureInputExtension;
+        }
+
+        public void setTexture(final Object value) {
+            texture = value;
+        }
+
+        public void setTextureState(final Object value) {
+            textureState = value;
         }
 
         float[] sourcePositions = new float[0];
@@ -1548,7 +1576,7 @@ public final class EditorTestFixtures {
         }
     }
 
-    public static final class EditableExtension {
+    public static class EditableExtension {
         final ACDrawableSource owner;
         final EditableMesh mesh = new EditableMesh();
 
@@ -2631,6 +2659,10 @@ public final class EditorTestFixtures {
 
         public int drawOrder() {
             return drawOrder;
+        }
+
+        public void setDrawOrder(final int value) {
+            drawOrder = value;
         }
     }
 

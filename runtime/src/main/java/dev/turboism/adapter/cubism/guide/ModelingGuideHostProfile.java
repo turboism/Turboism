@@ -55,7 +55,6 @@ public record ModelingGuideHostProfile(
     private static final String GUIDE_COLOR_GETTER = hostSymbol("modelingGuide.guideColorGetter");
     private static final String GUIDES_GETTER = hostSymbol("modelingGuide.guidesGetter");
     private static final String GUIDE_LIST_GETTER = hostSymbol("modelingGuide.guideListGetter");
-    private static final String MODEL_SOURCE_GETTER = hostSymbol("modelingGuide.modelSourceGetter");
     private static final String MODEL_GETTER = hostSymbol("modelingGuide.modelGetter");
     private static final String MODEL_SOURCE_GUID_GETTER = hostSymbol("modelingGuide.modelSourceGuidGetter");
     private static final String CANVAS_GETTER = hostSymbol("modelingGuide.canvasGetter");
