@@ -21,8 +21,9 @@ final class McpPixelDiagnostics {
     static final int DEFAULT_THRESHOLD = 1;
     static final int MAX_THRESHOLD = 255;
     static final int MAX_PASSES = 64;
-    static final long MAX_PASS_PIXELS = 64_000_000L;
+    static final long MAX_PASS_PIXELS = 4_000_000L;
     static final int MAX_VISIBLE_RUNS = 16_384;
+    static final int MAX_RESPONSE_BYTES = 240 * 1024;
 
     static final String ATTRIBUTION_SOURCE_OVER = "source_over";
     static final String ATTRIBUTION_UNSUPPORTED_COMPOSITING = "unsupported_compositing";
@@ -224,19 +225,22 @@ final class McpPixelDiagnostics {
         final List<ActiveLayer> intersecting = new ArrayList<>();
         boolean allNormalBlend = true;
         for (ActiveLayer layer : activeLayers) {
-            if (!layer.isNormalBlend()) {
-                allNormalBlend = false;
-            }
             if (layer.intersectsRegion(left, top, right, bottom)) {
                 intersecting.add(layer);
+                if (!layer.isNormalBlend()) {
+                    allNormalBlend = false;
+                }
             }
         }
 
-        final int passes = intersecting.size() + (request.withoutArtMeshId() != null ? 1 : 0);
+        final boolean hasAblation = request.withoutArtMeshId() != null;
+        final int passes = intersecting.size() + (hasAblation ? 1 : 0);
         if (passes > MAX_PASSES) {
             throw new McpDomainSupport.Budget("Pixel diagnostics pass budget exceeded: " + passes + " > " + MAX_PASSES);
         }
-        final long totalPassPixels = (long) passes * (long) regionPixels;
+        final int attributionRasterPasses = allNormalBlend || singlePixel ? intersecting.size() : 0;
+        final int ablationRasterPasses = hasAblation ? intersecting.size() : 0;
+        final long totalPassPixels = (long) (attributionRasterPasses + ablationRasterPasses) * (long) regionPixels;
         if (totalPassPixels > MAX_PASS_PIXELS) {
             throw new McpDomainSupport.Budget(
                     "Pixel diagnostics pixel budget exceeded: " + totalPassPixels + " > " + MAX_PASS_PIXELS);
@@ -398,7 +402,7 @@ final class McpPixelDiagnostics {
                     intersecting);
         }
 
-        return new Report(
+        final Report report = new Report(
                 List.of(left, top, right, bottom),
                 request.threshold(),
                 attribution,
@@ -406,6 +410,15 @@ final class McpPixelDiagnostics {
                 frontArtMeshId,
                 List.copyOf(layerReports),
                 withoutMeshReport);
+        final int responseBytes = McpDomainSupport.bytes(report.toMap());
+        if (responseBytes > MAX_RESPONSE_BYTES) {
+            throw new McpDomainSupport.Budget("Pixel diagnostics response size budget exceeded: "
+                    + responseBytes
+                    + " > "
+                    + MAX_RESPONSE_BYTES
+                    + " bytes");
+        }
+        return report;
     }
 
     private static WithoutMeshReport computeWithoutMeshAblation(

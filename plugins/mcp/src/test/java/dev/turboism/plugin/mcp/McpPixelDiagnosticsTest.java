@@ -576,6 +576,205 @@ final class McpPixelDiagnosticsTest {
                 "pixelDiagnostics",
                 Map.of("region", List.of(0, 0, 256, 256))));
         assertErrorCode(tooManyRuns, "RESOURCE_LIMIT");
+
+        // 7. RESOURCE_LIMIT when global visibleRuns across multiple layers exceeds 16_384
+        // Each layer has 160x160 checkerboard = 12_800 runs (< 16_384 individually, 25_600 combined)
+        final SceneFixture multiLayerRunsFixture = new SceneFixture();
+        final TexturePixels checker160 = checkerboardTexture(160, 160);
+        multiLayerRunsFixture.addQuad(
+                "checker_bottom",
+                "Checker Bottom",
+                100,
+                0.5F,
+                BlendMode.NORMAL,
+                List.of(),
+                false,
+                -1.0F,
+                -1.0F,
+                1.0F,
+                1.0F,
+                checker160);
+        multiLayerRunsFixture.addQuad(
+                "checker_top",
+                "Checker Top",
+                200,
+                0.5F,
+                BlendMode.NORMAL,
+                List.of(),
+                false,
+                -1.0F,
+                -1.0F,
+                1.0F,
+                1.0F,
+                checker160);
+        final Map<String, Object> multiLayerTooManyRuns = multiLayerRunsFixture.callInspect(Map.of(
+                "roi",
+                Map.of("minX", -1.0, "minY", -1.0, "maxX", 1.0, "maxY", 1.0),
+                "width",
+                160,
+                "height",
+                160,
+                "pixelDiagnostics",
+                Map.of("region", List.of(0, 0, 160, 160))));
+        assertErrorCode(multiLayerTooManyRuns, "RESOURCE_LIMIT");
+
+        // 8. RESOURCE_LIMIT when serialized pixelDiagnostics response exceeds 240 KiB even with few runs
+        final SceneFixture largeResponseFixture = new SceneFixture();
+        final String longName = "L".repeat(8_000);
+        for (int i = 0; i < 32; i++) {
+            largeResponseFixture.addQuad(
+                    "mesh_big_" + i,
+                    longName,
+                    100 + i,
+                    0.5F,
+                    BlendMode.NORMAL,
+                    List.of(),
+                    false,
+                    -1.0F,
+                    -1.0F,
+                    1.0F,
+                    1.0F,
+                    solidArgb(0xFFFF0000));
+        }
+        final Map<String, Object> tooLargeResponse = largeResponseFixture.callInspect(Map.of(
+                "roi",
+                Map.of("minX", -1.0, "minY", -1.0, "maxX", 1.0, "maxY", 1.0),
+                "width",
+                16,
+                "height",
+                16,
+                "pixelDiagnostics",
+                Map.of("region", List.of(0, 0, 16, 16))));
+        assertErrorCode(tooLargeResponse, "RESOURCE_LIMIT");
+
+        // 9. RESOURCE_LIMIT when synchronous pass-pixel budget (4_000_000) is exceeded
+        // 16 layers * 512 * 512 = 4_194_304 > 4_000_000
+        final SceneFixture manyPixelsFixture = new SceneFixture();
+        for (int i = 0; i < 16; i++) {
+            manyPixelsFixture.addQuad(
+                    "mesh_px_" + i,
+                    "Mesh " + i,
+                    100 + i,
+                    0.5F,
+                    BlendMode.NORMAL,
+                    List.of(),
+                    false,
+                    -1.0F,
+                    -1.0F,
+                    1.0F,
+                    1.0F,
+                    solidArgb(0xFFFF0000));
+        }
+        final Map<String, Object> tooManyPixels = manyPixelsFixture.callInspect(Map.of(
+                "roi",
+                Map.of("minX", -1.0, "minY", -1.0, "maxX", 1.0, "maxY", 1.0),
+                "width",
+                512,
+                "height",
+                512,
+                "pixelDiagnostics",
+                Map.of("region", List.of(0, 0, 512, 512))));
+        assertErrorCode(tooManyPixels, "RESOURCE_LIMIT");
+
+        // 10. RESOURCE_LIMIT when ablation rasterization pushes total pass pixels over 4_000_000
+        // (8 attribution + 8 ablation) * 512 * 512 = 4_194_304 > 4_000_000
+        final SceneFixture ablationPixelsFixture = new SceneFixture();
+        for (int i = 0; i < 8; i++) {
+            ablationPixelsFixture.addQuad(
+                    "mesh_ab_" + i,
+                    "Mesh " + i,
+                    100 + i,
+                    0.5F,
+                    BlendMode.NORMAL,
+                    List.of(),
+                    false,
+                    -1.0F,
+                    -1.0F,
+                    1.0F,
+                    1.0F,
+                    solidArgb(0xFFFF0000));
+        }
+        final Map<String, Object> tooManyAblationPixels = ablationPixelsFixture.callInspect(Map.of(
+                "roi",
+                Map.of("minX", -1.0, "minY", -1.0, "maxX", 1.0, "maxY", 1.0),
+                "width",
+                512,
+                "height",
+                512,
+                "pixelDiagnostics",
+                Map.of("region", List.of(0, 0, 512, 512), "withoutArtMeshId", "mesh_ab_0")));
+        assertErrorCode(tooManyAblationPixels, "RESOURCE_LIMIT");
+    }
+
+    @Test
+    void scopesNormalBlendCheckToIntersectingLayersOnly() {
+        final SceneFixture fixture = new SceneFixture();
+        // Left half: NORMAL quad covering model x in [-1.0, 0.0] -> pixel x in [0, 8)
+        fixture.addQuad(
+                "mesh_left_normal",
+                "Left Normal",
+                100,
+                1.0F,
+                BlendMode.NORMAL,
+                List.of(),
+                false,
+                -1.0F,
+                -1.0F,
+                0.0F,
+                1.0F,
+                solidArgb(0xFFFF0000));
+        // Right side: ADDITIVE quad covering model x in [0.25, 1.0] -> pixel x in [10, 16)
+        fixture.addQuad(
+                "mesh_right_additive",
+                "Right Additive",
+                200,
+                0.5F,
+                BlendMode.ADDITIVE,
+                List.of(),
+                false,
+                0.25F,
+                -1.0F,
+                1.0F,
+                1.0F,
+                solidArgb(0xFF00FF00));
+
+        // Inspecting the left region (unaffected by the ADDITIVE layer) must use source_over
+        final Map<String, Object> leftRes = fixture.callInspect(Map.of(
+                "roi",
+                Map.of("minX", -1.0, "minY", -1.0, "maxX", 1.0, "maxY", 1.0),
+                "width",
+                16,
+                "height",
+                16,
+                "pixelDiagnostics",
+                Map.of("region", List.of(0, 0, 8, 16))));
+        assertEquals(false, leftRes.get("isError"), leftRes.toString());
+        final Map<?, ?> leftPayload = (Map<?, ?>) leftRes.get("structuredContent");
+        assertOutputValidates(leftPayload);
+        final Map<?, ?> leftDiag = (Map<?, ?>) leftPayload.get("pixelDiagnostics");
+        assertEquals("source_over", leftDiag.get("attribution"));
+        final List<?> leftLayers = (List<?>) leftDiag.get("layers");
+        assertEquals(1, leftLayers.size());
+        final Map<?, ?> leftLayer = (Map<?, ?>) leftLayers.get(0);
+        assertEquals("mesh_left_normal", leftLayer.get("artMeshId"));
+        assertEquals(128, leftLayer.get("visiblePixels"));
+        assertEquals(List.of(0, 0, 8, 16), leftLayer.get("bounds"));
+
+        // Inspecting the right region (containing the ADDITIVE layer) must report unsupported_compositing
+        final Map<String, Object> rightRes = fixture.callInspect(Map.of(
+                "roi",
+                Map.of("minX", -1.0, "minY", -1.0, "maxX", 1.0, "maxY", 1.0),
+                "width",
+                16,
+                "height",
+                16,
+                "pixelDiagnostics",
+                Map.of("region", List.of(10, 0, 16, 16))));
+        assertEquals(false, rightRes.get("isError"), rightRes.toString());
+        final Map<?, ?> rightPayload = (Map<?, ?>) rightRes.get("structuredContent");
+        assertOutputValidates(rightPayload);
+        final Map<?, ?> rightDiag = (Map<?, ?>) rightPayload.get("pixelDiagnostics");
+        assertEquals("unsupported_compositing", rightDiag.get("attribution"));
     }
 
     private static void assertErrorCode(final Map<String, Object> result, final String expectedCode) {
