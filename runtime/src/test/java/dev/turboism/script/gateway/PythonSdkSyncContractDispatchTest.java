@@ -76,9 +76,10 @@ import org.junit.jupiter.api.Test;
 
 /**
  * Unit tests verifying that {@link PythonSdkGatewaySession} dispatches immutable {@code Before}
- * observation events and all 11 {@code void before*} hooks asynchronously, while keeping the 13
- * mutable object-state {@code Before} transforms, {@link PluginConfigChangedEvent.Before}, and the
- * 13 non-{@code void} transform {@code before*} hooks synchronous.
+ * observation events and the 46 observation {@code void} hooks asynchronously with telemetry
+ * metadata, while keeping the 13 mutable object-state {@code Before} transforms,
+ * {@link PluginConfigChangedEvent.Before}, the 13 synchronous {@code void} lifecycle/pre-operation
+ * hooks, and the 13 non-{@code void} transform {@code before*} hooks synchronous.
  */
 final class PythonSdkSyncContractDispatchTest {
 
@@ -148,35 +149,64 @@ final class PythonSdkSyncContractDispatchTest {
     }
 
     @Test
-    void allElevenVoidBeforeHooksDispatchAsynchronouslyAndAllThirteenTransformBeforeHooksDispatchSynchronously()
+    void allThirteenSyncVoidAndTransformHooksDispatchSynchronouslyAndFortySixObserveHooksDispatchAsyncWithTelemetry()
             throws Exception {
+        final RuntimeScheduler scheduler = RuntimeTestKit.scheduler();
         final DisposableScope scope = new DisposableScope();
         try {
+            final RuntimeEventBroker broker =
+                    new RuntimeEventBroker(scheduler, 64, ignored -> {}, ignored -> {}, Duration.ofMillis(75));
+            final var owner = broker.admit("test.sync.void.hooks");
+            owner.activate();
+            final PluginEventBus eventBus = new PluginEventBus(broker, owner.key(), PermissionChecker.allowAll());
+
             final List<AsyncCall> asyncCalls = new CopyOnWriteArrayList<>();
             final AtomicInteger syncCalls = new AtomicInteger();
-            final PythonSdkGatewaySession session = createSession(scope, null, asyncCalls, syncCalls);
+            final PythonSdkGatewaySession session = createSession(scope, eventBus, asyncCalls, syncCalls);
 
-            final List<Method> voidBeforeHooks = new ArrayList<>();
+            final List<Method> syncVoidHooks = new ArrayList<>();
+            final List<Method> asyncObserveHooks = new ArrayList<>();
             for (final Class<?> hookInterface : List.of(
                     SemanticOperationHooks.class,
                     ModelFileHooks.class,
                     AnimationFileHooks.class,
-                    EditorLifecycleHooks.class)) {
+                    EditorLifecycleHooks.class,
+                    ParameterHooks.class,
+                    PartHooks.class,
+                    DrawableHooks.class,
+                    DeformerHooks.class)) {
                 for (final Method m : hookInterface.getMethods()) {
-                    if (m.getName().startsWith("before")) {
-                        voidBeforeHooks.add(m);
+                    final CubismHookDispatchCatalog.DispatchMode mode = CubismHookDispatchCatalog.classify(m);
+                    if (mode == CubismHookDispatchCatalog.DispatchMode.SYNC_VOID) {
+                        syncVoidHooks.add(m);
+                    } else if (mode == CubismHookDispatchCatalog.DispatchMode.ASYNC_OBSERVE) {
+                        asyncObserveHooks.add(m);
                     }
                 }
             }
-            assertEquals(11, voidBeforeHooks.size());
+            assertEquals(13, syncVoidHooks.size());
+            assertEquals(46, asyncObserveHooks.size());
 
-            for (int i = 0; i < voidBeforeHooks.size(); i++) {
-                final Method hook = voidBeforeHooks.get(i);
-                final Object result = session.invokeHookCallback(hook, 600 + i, new Object[] {null});
+            for (int i = 0; i < syncVoidHooks.size(); i++) {
+                final Method hook = syncVoidHooks.get(i);
+                final Object result = session.invokeHookCallback(hook, 600 + i, new Object[hook.getParameterCount()]);
                 assertNull(result);
             }
-            assertEquals(0, syncCalls.get(), "All 11 void before* hooks must dispatch asynchronously");
-            assertEquals(11, asyncCalls.size());
+            assertEquals(13, syncCalls.get(), "All 13 synchronous void hooks must dispatch synchronously");
+            assertEquals(0, asyncCalls.size());
+
+            for (int i = 0; i < asyncObserveHooks.size(); i++) {
+                final Method hook = asyncObserveHooks.get(i);
+                final Object result = session.invokeHookCallback(hook, 650 + i, new Object[hook.getParameterCount()]);
+                assertNull(result);
+            }
+            assertEquals(13, syncCalls.get());
+            assertEquals(46, asyncCalls.size(), "All 46 async observation void hooks must dispatch asynchronously");
+            for (int i = 0; i < asyncObserveHooks.size(); i++) {
+                final AsyncCall call = asyncCalls.get(i);
+                assertEquals(CubismHookDispatchCatalog.diagnosticName(asyncObserveHooks.get(i)), call.eventTypeName());
+                assertEquals(Duration.ofMillis(75).toNanos(), call.slowThresholdNanos());
+            }
 
             // Collect all 13 non-void transform before* hooks across Parameter/Part/Drawable/Deformer hook interfaces.
             final List<Method> transformBeforeHooks = new ArrayList<>();
@@ -202,10 +232,14 @@ final class PythonSdkSyncContractDispatchTest {
                     assertEquals("renamed", returned);
                 }
             }
-            assertEquals(13, syncCalls.get(), "All 13 non-void transform before* hooks must dispatch synchronously");
-            assertEquals(11, asyncCalls.size());
+            assertEquals(
+                    26,
+                    syncCalls.get(),
+                    "All 13 sync void hooks and 13 non-void transform before* hooks must dispatch synchronously");
+            assertEquals(46, asyncCalls.size());
         } finally {
             scope.close();
+            scheduler.shutdown();
         }
     }
 

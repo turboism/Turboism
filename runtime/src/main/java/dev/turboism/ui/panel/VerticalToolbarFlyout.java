@@ -69,7 +69,7 @@ final class VerticalToolbarFlyout {
     private static final int STACK_TOP_RESERVE = 32;
     private static final int STACK_BOTTOM_RESERVE = 8;
     private static final String BORDER_COLOR_KEY = "Separator.foreground";
-    private static final String HOST_NAMES_TABLE = "optimization-host-names";
+    private static final String HOST_NAMES_TABLE = "optimization-model-host-names";
     private static final String COLOR_CHOOSER_OWNER = "colorChooserOwner";
     private static final String COLOR_CHOOSER_PREFIX =
             ReviewedResourceTable.baselineValue(HOST_NAMES_TABLE, COLOR_CHOOSER_OWNER)
