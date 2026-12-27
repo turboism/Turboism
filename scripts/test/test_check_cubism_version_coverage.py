@@ -686,6 +686,87 @@ class CubismVersionCoverageTests(unittest.TestCase):
                 f"expected missing companion JAR failure, got: {failures}",
             )
 
+    def test_sidecar_bindings_rejects_illegal_prefix_and_malformed_structured_kinds(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            _create_synthetic_repo(root, with_jars=False)
+
+            # Valid sidecar bindings with allowlisted prefix + class_suffix + descriptor_fragment pass
+            _write_json(
+                root / "scripts/verification-sources/host-table-member-bindings.json",
+                {
+                    "format": "turboism.host-table-member-bindings/v1",
+                    "schemaVersion": 1,
+                    "tables": {
+                        "off-canvas-background.json": {
+                            "appearanceSettingsPackage": {"kind": "prefix"},
+                        },
+                        "parameter-point-context-menu.json": {
+                            "contextSuffix": {"kind": "class_suffix", "base": "@value:owner"},
+                            "methodDescriptorSuffix": {
+                                "kind": "descriptor_fragment",
+                                "owner": "@value:owner",
+                                "memberKind": "method",
+                            },
+                        },
+                    },
+                },
+            )
+            failures, _ = check_cubism_version_coverage(root)
+            self.assertEqual(failures, [], f"unexpected failures for valid sidecar: {failures}")
+
+            # Illegal kind="prefix" on obfuscated fragment, missing base on class_suffix,
+            # and missing owner on descriptor_fragment fail closed
+            _write_json(
+                root / "scripts/verification-sources/host-table-member-bindings.json",
+                {
+                    "format": "turboism.host-table-member-bindings/v1",
+                    "schemaVersion": 1,
+                    "tables": {
+                        "parameter-point-context-menu.json": {
+                            "contextSuffix": {"kind": "prefix"},
+                            "badSuffix": {"kind": "class_suffix"},
+                            "badFrag": {"kind": "descriptor_fragment", "memberKind": "method"},
+                        },
+                    },
+                },
+            )
+            failures, _ = check_cubism_version_coverage(root)
+            self.assertTrue(
+                any(
+                    "parameter-point-context-menu.json#contextSuffix" in f
+                    and "forbidden kind='prefix'" in f
+                    for f in failures
+                ),
+                f"expected forbidden prefix failure, got: {failures}",
+            )
+            self.assertTrue(
+                any(
+                    "parameter-point-context-menu.json#badSuffix" in f
+                    and "requires a non-blank 'base'" in f
+                    for f in failures
+                ),
+                f"expected missing base failure, got: {failures}",
+            )
+            self.assertTrue(
+                any(
+                    "parameter-point-context-menu.json#badFrag" in f
+                    and "requires non-blank 'owner' or 'owners'" in f
+                    for f in failures
+                ),
+                f"expected missing owner failure, got: {failures}",
+            )
+
+            # CLI returns non-zero exit code when illegal kind="prefix" is present
+            cli = subprocess.run(
+                [sys.executable, str(SCRIPTS_DIR / "check_cubism_version_coverage.py"), str(root)],
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            self.assertNotEqual(cli.returncode, 0, f"expected non-zero CLI exit: {cli.stdout}")
+            self.assertIn("forbidden kind='prefix'", cli.stdout)
+
 
 if __name__ == "__main__":
     unittest.main()

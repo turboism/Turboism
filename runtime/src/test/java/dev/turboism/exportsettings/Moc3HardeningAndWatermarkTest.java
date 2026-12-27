@@ -949,6 +949,64 @@ final class Moc3HardeningAndWatermarkTest {
                 }));
     }
 
+    @Test
+    void cappedDistanceTransformPingPongDilateAndOwnedMoc3WriteMatchReference() throws Exception {
+        final int w = 48;
+        final int h = 36;
+        final int capSq =
+                ProtectedExportVisibleWatermark.SAFE_MARGIN_PX * ProtectedExportVisibleWatermark.SAFE_MARGIN_PX;
+        final boolean[] forbidden = new boolean[w * h];
+        final java.util.Random rng = new java.util.Random(0xD157A4CE);
+        for (int i = 0; i < forbidden.length; i++) {
+            forbidden[i] = rng.nextInt(37) == 0;
+        }
+        final byte[] actual = Moc3UvMaskUtils.cappedSquaredDistanceTransform(forbidden, w, h, capSq);
+        for (int y = 0; y < h; y++) {
+            for (int x = 0; x < w; x++) {
+                int best = capSq;
+                for (int fy = 0; fy < h; fy++) {
+                    final int dy = y - fy;
+                    if (dy * dy >= best) {
+                        continue;
+                    }
+                    final int fRow = fy * w;
+                    for (int fx = 0; fx < w; fx++) {
+                        if (forbidden[fRow + fx]) {
+                            final int dx = x - fx;
+                            final int d2 = dx * dx + dy * dy;
+                            if (d2 < best) {
+                                best = d2;
+                            }
+                        }
+                    }
+                }
+                assertEquals((byte) best, actual[y * w + x], "Mismatch at (" + x + "," + y + ")");
+            }
+        }
+
+        // Empty mask returns capSq everywhere; ping-pong dilation never mutates input mask.
+        final byte[] allClear = Moc3UvMaskUtils.cappedSquaredDistanceTransform(new boolean[16], 4, 4, capSq);
+        for (byte value : allClear) {
+            assertEquals((byte) capSq, value);
+        }
+        final boolean[] inputMask = new boolean[9 * 9];
+        inputMask[4 * 9 + 4] = true;
+        final boolean[] inputSnapshot = inputMask.clone();
+        final boolean[] dilated = Moc3UvMaskUtils.dilateMask(inputMask, 9, 9, 2);
+        org.junit.jupiter.api.Assertions.assertArrayEquals(inputSnapshot, inputMask);
+        assertTrue(dilated[2 * 9 + 4]);
+        assertTrue(dilated[4 * 9 + 6]);
+        assertFalse(dilated[2 * 9 + 2]);
+
+        // Moc3Binary.wrapOwned + writeTo reproduce Moc3Binary.parse + toBytes identically.
+        final byte[] raw = buildSyntheticMoc3(SyntheticSpec.standardForHardening());
+        final Moc3Binary parsed = Moc3Binary.parse(raw);
+        final Moc3Binary wrapped = Moc3Binary.wrapOwned(raw.clone());
+        final Path outFile = tempDir.resolve("owned-write.moc3");
+        wrapped.writeTo(outFile);
+        org.junit.jupiter.api.Assertions.assertArrayEquals(parsed.toBytes(), Files.readAllBytes(outFile));
+    }
+
     // ------------------------------------------------------------------
     // Compact spec-compliant synthetic MOC3 builder & helpers
     // ------------------------------------------------------------------

@@ -6,6 +6,8 @@ import dev.turboism.core.archive.ArchivePaths;
 import dev.turboism.core.archive.ArchiveStructureException;
 import dev.turboism.core.archive.StrictZipArchive;
 import dev.turboism.core.descriptor.CubismVersionSidecar;
+import dev.turboism.core.io.ConfinedPaths;
+import dev.turboism.core.io.DurableFile;
 import dev.turboism.core.io.Sha256;
 import dev.turboism.core.plugin.PluginJarContract;
 import dev.turboism.core.version.VersionRange;
@@ -25,6 +27,7 @@ import java.nio.file.Files;
 import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
+import java.nio.file.attribute.BasicFileAttributes;
 import java.security.MessageDigest;
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -37,6 +40,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.atomic.AtomicLong;
 
 /**
  * Safe ZIP validator, stager, installer, uninstaller, and metadata reader for full-lifecycle Python
@@ -77,8 +81,13 @@ final class PythonPluginZipInstaller {
     private static final String STAGING_PREFIX = ".py-staging-";
     private static final String ZIP_SUFFIX = ".zip";
     private static final List<String> README_CANDIDATES = List.of("README.md", "readme.md", "README.txt");
+    private static final AtomicLong INSPECT_ZIP_COUNT = new AtomicLong();
 
     private PythonPluginZipInstaller() {}
+
+    static long inspectZipCount() {
+        return INSPECT_ZIP_COUNT.get();
+    }
 
     static boolean isZipFile(final Path path) {
         return path != null
@@ -118,6 +127,7 @@ final class PythonPluginZipInstaller {
     }
 
     private static InspectionResult inspectZip(final Path normalizedZip, final Digest zipDigest) {
+        INSPECT_ZIP_COUNT.incrementAndGet();
         if (zipDigest.size <= 0L || zipDigest.size > MAX_ZIP_BYTES) {
             return InspectionResult.rejected(
                     "PLUGIN_ZIP_TOO_LARGE", "Python plugin ZIP must be between 1 byte and 32 MiB.");
@@ -235,6 +245,81 @@ final class PythonPluginZipInstaller {
                     // Best-effort cleanup
                 }
             }
+        }
+    }
+
+    /**
+     * Stages an already inspected and preflight-verified Python plugin ZIP by atomically moving it
+     * within {@code stagingDirectory}, avoiding a redundant copy, full-archive SHA-256 pass,
+     * {@link StrictZipArchive} re-scan, and duplicate {@link PythonInterpreterPreflight} check.
+     *
+     * <p>If {@code tempZip} is not a direct child of {@code stagingDirectory}, falls back to the
+     * full isolated copy path {@link #prepareZip(Path, Path, Path)} to preserve directory
+     * confinement. Symbolic links, non-regular files, and SHA-256 or size mismatches are rejected.</p>
+     */
+    static PreparationResult stageValidatedZip(
+            final Path tempZip,
+            final Path stagingDirectory,
+            final ValidatedPythonZip validated,
+            final String expectedSha256,
+            final Path turboismHome) {
+        Objects.requireNonNull(tempZip, "tempZip");
+        Objects.requireNonNull(stagingDirectory, "stagingDirectory");
+        Objects.requireNonNull(validated, "validated");
+        Objects.requireNonNull(expectedSha256, "expectedSha256");
+        Objects.requireNonNull(turboismHome, "turboismHome");
+        if (validated.zipSize() <= 0L || validated.zipSize() > MAX_ZIP_BYTES) {
+            return PreparationResult.rejected(
+                    "PLUGIN_ZIP_TOO_LARGE", "Python plugin ZIP must be between 1 byte and 32 MiB.");
+        }
+        if (!Sha256.isHex(expectedSha256)
+                || !Sha256.isHex(validated.zipSha256())
+                || !MessageDigest.isEqual(
+                        java.util.HexFormat.of().parseHex(expectedSha256),
+                        java.util.HexFormat.of().parseHex(validated.zipSha256()))) {
+            return PreparationResult.rejected("PLUGIN_STAGE_REJECTED", "Validated ZIP digest mismatch.");
+        }
+        final Path normalizedZip = ConfinedPaths.normalize(tempZip);
+        final Path normalizedStaging = ConfinedPaths.normalize(stagingDirectory);
+        final BasicFileAttributes attrs;
+        try {
+            attrs = Files.readAttributes(normalizedZip, BasicFileAttributes.class, LinkOption.NOFOLLOW_LINKS);
+        } catch (IOException failure) {
+            return PreparationResult.rejected("PLUGIN_ZIP_UNREADABLE", "Selected ZIP file is missing or unreadable.");
+        }
+        if (!attrs.isRegularFile() || attrs.isSymbolicLink() || attrs.isOther()) {
+            return PreparationResult.rejected("PLUGIN_ZIP_UNREADABLE", "Selected ZIP file is missing or unreadable.");
+        }
+        if (attrs.size() != validated.zipSize()) {
+            return PreparationResult.rejected("PLUGIN_STAGE_REJECTED", "Validated ZIP size changed before staging.");
+        }
+        if (!normalizedStaging.equals(normalizedZip.getParent())) {
+            return prepareZip(tempZip, stagingDirectory, turboismHome);
+        }
+        try {
+            Files.createDirectories(normalizedStaging);
+            final ConfinedPaths.ParentIdentity identity =
+                    ConfinedPaths.captureDirectory(normalizedStaging, ConfinedPaths.SYSTEM_PROBE);
+            final String fileName =
+                    sanitizeDirName(validated.descriptor().id()) + "-" + validated.zipSha256() + ZIP_SUFFIX;
+            final Path stagedPath = normalizedStaging.resolve(fileName).normalize();
+            if (!normalizedStaging.equals(stagedPath.getParent())) {
+                return PreparationResult.rejected("PLUGIN_STAGE_REJECTED", "Unsafe staged filename.");
+            }
+            DurableFile.at(stagedPath)
+                    .guardedBy(ConfinedPaths.publishGuard(identity))
+                    .adoptKeepingSource(normalizedZip);
+            return PreparationResult.prepared(new PreparedPluginJar(
+                    validated.descriptor(),
+                    validated.descriptorSha256(),
+                    stagedPath,
+                    validated.zipSha256(),
+                    validated.zipSize(),
+                    PreparedPluginJar.ArtifactType.PYTHON_ZIP));
+        } catch (IOException failure) {
+            return PreparationResult.rejected(
+                    "PLUGIN_STAGE_FAILED",
+                    failure.getMessage() != null ? failure.getMessage() : "Failed to stage Python plugin ZIP.");
         }
     }
 

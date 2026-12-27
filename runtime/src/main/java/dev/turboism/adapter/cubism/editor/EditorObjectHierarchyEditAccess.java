@@ -2,6 +2,7 @@ package dev.turboism.adapter.cubism.editor;
 
 import dev.turboism.adapter.cubism.editor.history.HierarchyRelationCapture;
 import dev.turboism.adapter.cubism.editor.host.EditorHostThread;
+import dev.turboism.adapter.cubism.editor.host.EditorModelGuard;
 import dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringTransactionCoordinator;
 import dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringWrite;
 import dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringWriter;
@@ -66,19 +67,18 @@ final class EditorObjectHierarchyEditAccess {
     private static final String EXPAND_PARTS_PALETTE_METHOD = "expandByObjectGuidPartsPalette";
 
     private final VerifiedMemberResolver resolver;
-    private final EditorParameterCombinedAccess.ModelGuard currentGuard;
+    private final EditorModelGuard currentGuard;
     private final EditorAuthoringTransactionCoordinator authoringCoordinator;
     private final Supplier<EditorAuthoringTransactionCoordinator.Binding> authoringBinding;
     private final EditorAuthoringWriter authoringWriter;
 
-    EditorObjectHierarchyEditAccess(
-            final VerifiedMemberResolver resolver, final EditorParameterCombinedAccess.ModelGuard currentGuard) {
+    EditorObjectHierarchyEditAccess(final VerifiedMemberResolver resolver, final EditorModelGuard currentGuard) {
         this(resolver, currentGuard, null, null);
     }
 
     EditorObjectHierarchyEditAccess(
             final VerifiedMemberResolver resolver,
-            final EditorParameterCombinedAccess.ModelGuard currentGuard,
+            final EditorModelGuard currentGuard,
             final EditorAuthoringTransactionCoordinator authoringCoordinator,
             final Supplier<EditorAuthoringTransactionCoordinator.Binding> authoringBinding) {
         this.resolver = Objects.requireNonNull(resolver, "resolver");

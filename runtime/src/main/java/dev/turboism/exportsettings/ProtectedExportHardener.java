@@ -216,6 +216,7 @@ final class ProtectedExportHardener {
                 exportedAt,
                 modelName,
                 preloadedTextures,
+                false,
                 ProtectedExportTextureEncoder.FAST_PNG_WRITER);
     }
 
@@ -235,6 +236,43 @@ final class ProtectedExportHardener {
             final List<ProtectedExportTexturePage> preloadedTextures,
             final ProtectedExportTextureEncoder.PngWriter pngWriter)
             throws IOException {
+        return harden(
+                policy,
+                stagedDir,
+                reportedPaths,
+                modelSeed,
+                expectedDrawableIds,
+                stagedParameters,
+                expectedPartIds,
+                expectedGlueIds,
+                allowSurvivingDeformers,
+                exportedAt,
+                modelName,
+                preloadedTextures,
+                false,
+                pngWriter);
+    }
+
+    /**
+     * Hardens staged artifacts and optionally releases preloaded texture buffers as each dirty page
+     * finishes PNG encoding.
+     */
+    static HardenedOutcome harden(
+            final ProtectedExportHardeningPolicy policy,
+            final Path stagedDir,
+            final List<String> reportedPaths,
+            final String modelSeed,
+            final Set<String> expectedDrawableIds,
+            final Map<String, ProtectedExportStaging.ParameterExpectation> stagedParameters,
+            final Set<String> expectedPartIds,
+            final Set<String> expectedGlueIds,
+            final boolean allowSurvivingDeformers,
+            final Instant exportedAt,
+            final String modelName,
+            final List<ProtectedExportTexturePage> preloadedTextures,
+            final boolean releasePagesAfterWrite,
+            final ProtectedExportTextureEncoder.PngWriter pngWriter)
+            throws IOException {
         Objects.requireNonNull(policy, "policy");
         Objects.requireNonNull(stagedDir, "stagedDir");
         Objects.requireNonNull(reportedPaths, "reportedPaths");
@@ -243,7 +281,11 @@ final class ProtectedExportHardener {
 
         if (!policy.requiresPostExportHardening()) {
             if (!preloaded.isEmpty()) {
-                ProtectedExportTextureEncoder.writeDirtyPages(preloaded, pngWriter);
+                if (releasePagesAfterWrite) {
+                    ProtectedExportTextureEncoder.writeAndReleaseDirtyPages(preloaded, pngWriter);
+                } else {
+                    ProtectedExportTextureEncoder.writeDirtyPages(preloaded, pngWriter);
+                }
             }
             return new HardenedOutcome(
                     List.copyOf(reportedPaths),
@@ -329,8 +371,8 @@ final class ProtectedExportHardener {
         if (!Moc3Binary.hasMoc3Magic(rawMoc)) {
             throw new IOException("staged moc3 lacks MOC3 header");
         }
-        Moc3Binary moc = Moc3Binary.parse(rawMoc);
         final String effectiveSeed = (modelSeed == null || modelSeed.isBlank()) ? Sha256.hex(rawMoc) : modelSeed;
+        Moc3Binary moc = Moc3Binary.wrapOwned(rawMoc);
 
         // Gather external JSON references so externally driven IDs stay intact.
         final Set<String> modelGroupParams = new LinkedHashSet<>();
@@ -482,7 +524,7 @@ final class ProtectedExportHardener {
         if (policy.mergeArtMeshes() && artMeshesBefore > 1) {
             final Moc3ArtMeshMerger.MergeResult mergeResult = Moc3ArtMeshMerger.merge(moc);
             if (mergeResult.merged()) {
-                moc = Moc3Binary.parse(mergeResult.mocBytes());
+                moc = Moc3Binary.wrapOwned(mergeResult.mocBytes());
                 artMeshesAfter = mergeResult.mergedArtMeshCount();
                 updatedDrawableIds = Set.copyOf(moc.artMeshIds());
                 mergeProvenance = mergeResult.provenanceByDrawableId();
@@ -579,9 +621,20 @@ final class ProtectedExportHardener {
                 pagesToFlush.putIfAbsent(page.path(), page);
             }
         }
-        ProtectedExportTextureEncoder.writeDirtyPages(new ArrayList<>(pagesToFlush.values()), pngWriter);
+        final List<ProtectedExportTexturePage> flushList = new ArrayList<>(pagesToFlush.values());
+        if (releasePagesAfterWrite) {
+            texturePages.clear();
+            preloadedByPath.clear();
+            pagesToFlush.clear();
+            if (preloadedTextures != null) {
+                preloadedTextures.clear();
+            }
+            ProtectedExportTextureEncoder.writeAndReleaseDirtyPages(flushList, pngWriter);
+        } else {
+            ProtectedExportTextureEncoder.writeDirtyPages(flushList, pngWriter);
+        }
 
-        Files.write(mocPath, moc.toBytes());
+        moc.writeTo(mocPath);
 
         // Assemble updated validation contracts reflecting every authorized rewrite.
         final Map<String, ProtectedExportStaging.ParameterExpectation> updatedParameters = new LinkedHashMap<>();

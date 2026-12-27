@@ -92,8 +92,9 @@ This preview plugin is published through **Plugin Market** and is not bundled wi
 |---|---|---|
 | `turboism.ui.appearance.modify` | `application` | Override parameter and parameter group palette entry leading actions with native lock icons. |
 | `turboism.cubism.model.read` | `application` | Read active model parameter IDs and native model GUID for locking. |
-| `turboism.cubism.model.observe` | `application` | Receive model open/create/close lifecycle callbacks to manage lock persistence. |
+| `turboism.cubism.model.observe` | `application` | Observe model open/create/close lifecycle events to manage lock persistence. |
 | `turboism.cubism.model.intercept` | `application` | Intercept parameter value writes before they reach the host to prevent modification of locked parameters. |
+| `turboism.event.subscribe` | `application` | Subscribe to parameter value interception and model file lifecycle events. |
 | `turboism.file.read` | `application` | Read persisted parameter lock states from plugin storage. |
 | `turboism.file.write` | `application` | Persist parameter lock states to plugin storage. |
 

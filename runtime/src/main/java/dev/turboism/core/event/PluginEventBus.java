@@ -63,6 +63,7 @@ public final class PluginEventBus implements EventBus {
         EventSubscriptionPermissionCatalog.check(type, permissionChecker);
         final EventPriority effectivePriority = Objects.requireNonNull(priority, "priority");
         final EventThreadAffinity effectiveAffinity = Objects.requireNonNull(threadAffinity, "threadAffinity");
+        RuntimeEventContractCatalog.requireThreadAffinityAllowed(type, effectiveAffinity);
         final Consumer<T> callback = Objects.requireNonNull(listener, "listener");
         if (pluginClassLoader == null) {
             return broker.subscribe(owner, type, effectivePriority, effectiveAffinity, callback);

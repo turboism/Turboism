@@ -4,6 +4,11 @@ import static dev.turboism.plugin.palettelabelstyle.PaletteLabelStyleTestFixture
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import dev.turboism.sdk.cubism.ProjectContentKind;
+import dev.turboism.sdk.cubism.ProjectContentSnapshot;
+import dev.turboism.sdk.cubism.ProjectFileOperation;
+import dev.turboism.sdk.cubism.ProjectFileOperationType;
+import dev.turboism.sdk.cubism.event.ProjectFileLifecycleEvent;
 import dev.turboism.sdk.ui.context.ContextMenuRegistry;
 import dev.turboism.sdk.ui.context.ContextMenuRegistry.ContextMenuContribution;
 import dev.turboism.sdk.ui.context.ContextMenuRegistry.ContextMenuEntry;
@@ -46,7 +51,9 @@ class PaletteLabelStylePluginTest {
                 "turboism.ui.dialog.contribute",
                 "turboism.cubism.model.read",
                 "turboism.cubism.model.write",
+                "turboism.cubism.model.observe",
                 "turboism.cubism.project.read",
+                "turboism.event.subscribe",
                 "turboism.file.read",
                 "turboism.file.write")) {
             assertTrue(json.contains("\"" + permission + "\""), "plugin.json must declare permission " + permission);
@@ -378,7 +385,7 @@ class PaletteLabelStylePluginTest {
         context.storage().awaitOperations(1);
         context.model().parameter("p1").entry.awaitTextEvents(1);
 
-        plugin.onModelOpened(null);
+        context.eventBus().publish(modelFileEvent(ProjectFileOperationType.OPEN));
         context.storage().awaitOperations(2);
         context.model().parameter("p1").entry.awaitEvents(3);
 
@@ -403,7 +410,7 @@ class PaletteLabelStylePluginTest {
                 List.of("text:#E53935", "text:closed", "text:#2196F3"),
                 context.model().parameter("p1").entry.events());
 
-        plugin.onModelOpened(null);
+        context.eventBus().publish(modelFileEvent(ProjectFileOperationType.OPEN));
         context.storage().awaitOperations(3);
         // The replay applies colors in the read's continuation, after the storage operation completes.
         final long deadline =
@@ -416,6 +423,13 @@ class PaletteLabelStylePluginTest {
         assertEquals(
                 List.of("text:#E53935", "text:closed", "text:#2196F3", "text:closed", "text:#2196F3"),
                 context.model().parameter("p1").entry.events());
+    }
+
+    private static ProjectFileLifecycleEvent.On modelFileEvent(final ProjectFileOperationType operation) {
+        return new ProjectFileLifecycleEvent.On(
+                new ProjectFileOperation(
+                        ProjectContentKind.MODEL, operation, Optional.of("model-1"), "Model", Optional.empty()),
+                new ProjectContentSnapshot("model-1", "Model", ProjectContentKind.MODEL, Optional.empty(), List.of()));
     }
 
     @Test

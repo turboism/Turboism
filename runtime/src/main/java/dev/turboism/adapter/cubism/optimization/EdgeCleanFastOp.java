@@ -2,9 +2,12 @@ package dev.turboism.adapter.cubism.optimization;
 
 import java.awt.Graphics2D;
 import java.awt.image.BufferedImage;
-import java.awt.image.DataBuffer;
 import java.awt.image.DataBufferInt;
+import java.lang.ref.SoftReference;
 import java.util.Arrays;
+import java.util.concurrent.ForkJoinPool;
+import java.util.concurrent.ForkJoinTask;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.stream.IntStream;
 
@@ -57,9 +60,9 @@ public final class EdgeCleanFastOp {
     private static final int SHIFT_GREEN = 8;
 
     private static final ThreadLocal<MedianScratch> MEDIAN_SCRATCH = ThreadLocal.withInitial(MedianScratch::new);
-    private static final ThreadLocal<SemiCompositeScratch> SEMI_COMPOSITE_SCRATCH =
-            ThreadLocal.withInitial(SemiCompositeScratch::new);
+    private static final ThreadLocal<SoftReference<SemiCompositeScratch>> SEMI_COMPOSITE_SCRATCH = new ThreadLocal<>();
     private static final AtomicLong PARALLEL_FANOUT_COUNT = new AtomicLong();
+    private static final AtomicLong WHITE_BAND_SCRATCH_ALLOCATION_COUNT = new AtomicLong();
 
     private EdgeCleanFastOp() {}
 
@@ -90,24 +93,15 @@ public final class EdgeCleanFastOp {
      */
     public static BufferedImage fastCleanEdges(
             final BufferedImage source, final int radius, final boolean greyFill, final boolean allowInnerParallel) {
-        if (source == null || source.getType() != BufferedImage.TYPE_INT_ARGB) {
+        if (radius <= 0) {
+            return null;
+        }
+        final int[] src = FastPngEncoder.extractIntArgbData(source);
+        if (src == null) {
             return null;
         }
         final int width = source.getWidth();
         final int height = source.getHeight();
-        if (width <= 0 || height <= 0 || radius <= 0) {
-            return null;
-        }
-        final DataBuffer buffer = source.getRaster().getDataBuffer();
-        if (!(buffer instanceof DataBufferInt dataBuffer)
-                || dataBuffer.getNumBanks() != 1
-                || dataBuffer.getOffset() != 0) {
-            return null;
-        }
-        final int[] src = dataBuffer.getData();
-        if ((long) width * height > src.length) {
-            return null;
-        }
         final BufferedImage result = new BufferedImage(width, height, BufferedImage.TYPE_INT_ARGB);
         final int[] out = ((DataBufferInt) result.getRaster().getDataBuffer()).getData();
         cleanPixels(src, width, height, radius, greyFill, out, allowInnerParallel);
@@ -261,22 +255,38 @@ public final class EdgeCleanFastOp {
         }
         final int rowCount = height - MIN_MEDIAN_DIMENSION;
         final int bandCount = (rowCount + PARALLEL_ROW_CHUNK - 1) / PARALLEL_ROW_CHUNK;
+        final int maxTmpRows = Math.min(height, PARALLEL_ROW_CHUNK + MIN_MEDIAN_DIMENSION);
         final boolean bandedReset = (long) width * height >= PARALLEL_PIXEL_THRESHOLD && height >= PARALLEL_ROW_CHUNK;
         if (allowInnerParallel && bandedReset) {
             PARALLEL_FANOUT_COUNT.incrementAndGet();
-            IntStream.range(0, bandCount).parallel().forEach(band -> {
+            final ForkJoinPool currentPool = ForkJoinTask.getPool();
+            final int poolParallelism =
+                    currentPool != null ? currentPool.getParallelism() : ForkJoinPool.getCommonPoolParallelism();
+            // Bound scratch allocations to active pool parallelism instead of total band count.
+            final int workerCount = Math.min(bandCount, Math.max(1, poolParallelism + 1));
+            final AtomicInteger nextBand = new AtomicInteger(0);
+            IntStream.range(0, workerCount).parallel().forEach(worker -> {
                 if (interruptTarget != null && interruptTarget.isInterrupted()) {
                     return;
                 }
-                final int y0 = 1 + band * PARALLEL_ROW_CHUNK;
-                final int y1 = Math.min(height - 1, y0 + PARALLEL_ROW_CHUNK);
-                final int tmpRows = (y1 - y0) + 2;
-                final WhiteBandScratch bandScratch = new WhiteBandScratch(width, tmpRows, maskExtent);
-                processWhiteBand(src, width, height, plan, maskExtent, y0, y1, out, true, bandScratch, interruptTarget);
+                int band = nextBand.getAndIncrement();
+                if (band >= bandCount) {
+                    return;
+                }
+                final WhiteBandScratch bandScratch = new WhiteBandScratch(width, maxTmpRows, maskExtent);
+                while (band < bandCount) {
+                    if (interruptTarget != null && interruptTarget.isInterrupted()) {
+                        return;
+                    }
+                    final int y0 = 1 + band * PARALLEL_ROW_CHUNK;
+                    final int y1 = Math.min(height - 1, y0 + PARALLEL_ROW_CHUNK);
+                    processWhiteBand(
+                            src, width, height, plan, maskExtent, y0, y1, out, true, bandScratch, interruptTarget);
+                    band = nextBand.getAndIncrement();
+                }
             });
             return;
         }
-        final int maxTmpRows = Math.min(height, PARALLEL_ROW_CHUNK + 2);
         final WhiteBandScratch bandScratch = new WhiteBandScratch(width, maxTmpRows, maskExtent);
         for (int band = 0; band < bandCount; band++) {
             if (interruptTarget != null && interruptTarget.isInterrupted()) {
@@ -473,18 +483,39 @@ public final class EdgeCleanFastOp {
         return PARALLEL_FANOUT_COUNT.get();
     }
 
+    static long whiteBandScratchAllocationCountForTest() {
+        return WHITE_BAND_SCRATCH_ALLOCATION_COUNT.get();
+    }
+
     static int cachedSemiStripHeightForTest() {
-        return SEMI_COMPOSITE_SCRATCH.get().stripHeight;
+        final SoftReference<SemiCompositeScratch> ref = SEMI_COMPOSITE_SCRATCH.get();
+        final SemiCompositeScratch scratch = ref != null ? ref.get() : null;
+        return scratch != null ? scratch.stripHeight : 0;
     }
 
     static int cachedSemiStripAllocationsForTest() {
-        return SEMI_COMPOSITE_SCRATCH.get().allocationCount;
+        final SoftReference<SemiCompositeScratch> ref = SEMI_COMPOSITE_SCRATCH.get();
+        final SemiCompositeScratch scratch = ref != null ? ref.get() : null;
+        return scratch != null ? scratch.allocationCount : 0;
     }
 
     static void clearSemiCompositeScratchForTest() {
-        final SemiCompositeScratch scratch = SEMI_COMPOSITE_SCRATCH.get();
-        scratch.release();
+        final SoftReference<SemiCompositeScratch> ref = SEMI_COMPOSITE_SCRATCH.get();
+        final SemiCompositeScratch scratch = ref != null ? ref.get() : null;
+        if (scratch != null) {
+            scratch.release();
+        }
         SEMI_COMPOSITE_SCRATCH.remove();
+    }
+
+    private static SemiCompositeScratch acquireSemiCompositeScratch() {
+        final SoftReference<SemiCompositeScratch> ref = SEMI_COMPOSITE_SCRATCH.get();
+        SemiCompositeScratch scratch = ref != null ? ref.get() : null;
+        if (scratch == null) {
+            scratch = new SemiCompositeScratch();
+            SEMI_COMPOSITE_SCRATCH.set(new SoftReference<>(scratch));
+        }
+        return scratch;
     }
 
     private static void applyGreyRamp(
@@ -1142,29 +1173,35 @@ public final class EdgeCleanFastOp {
         final int rangeCount = to - from;
         final int stripHeight = Math.max(1, (rangeCount + COMPACT_STRIP_WIDTH - 1) / COMPACT_STRIP_WIDTH);
         if (stripHeight <= MAX_CACHED_STRIP_HEIGHT) {
-            final SemiCompositeScratch scratch = SEMI_COMPOSITE_SCRATCH.get();
+            final SemiCompositeScratch scratch = acquireSemiCompositeScratch();
             scratch.ensureCapacity(stripHeight);
-            compositeSemiRangeWithBuffers(
-                    src,
-                    width,
-                    height,
-                    plan,
-                    tmp,
-                    tmpBaseOffset,
-                    semiIndices,
-                    semiStartLayer,
-                    from,
-                    to,
-                    scratch.blendBuf,
-                    scratch.layerImg,
-                    scratch.layerBuf,
-                    scratch.graphics,
-                    scratch.slotPixel,
-                    scratch.slotX,
-                    scratch.slotY,
-                    scratch.slotState,
-                    scratch.compactSlot,
-                    interruptTarget);
+            // Dispose Graphics2D on every call so idle common-pool threads never retain native surfaces.
+            final Graphics2D g = scratch.blendImg.createGraphics();
+            try {
+                compositeSemiRangeWithBuffers(
+                        src,
+                        width,
+                        height,
+                        plan,
+                        tmp,
+                        tmpBaseOffset,
+                        semiIndices,
+                        semiStartLayer,
+                        from,
+                        to,
+                        scratch.blendBuf,
+                        scratch.layerImg,
+                        scratch.layerBuf,
+                        g,
+                        scratch.slotPixel,
+                        scratch.slotX,
+                        scratch.slotY,
+                        scratch.slotState,
+                        scratch.compactSlot,
+                        interruptTarget);
+            } finally {
+                g.dispose();
+            }
             return;
         }
         // Oversized strip: allocate transient Java2D resources and release immediately to prevent memory retention.
@@ -1580,14 +1617,13 @@ public final class EdgeCleanFastOp {
     }
 
     /**
-     * Bounded thread-local Java2D strip scratch reused across {@link #compositeSemiRange} calls.
+     * Bounded soft-referenced thread-local Java2D strip scratch reused across {@link #compositeSemiRange} calls.
      */
     private static final class SemiCompositeScratch {
         private BufferedImage blendImg;
         private BufferedImage layerImg;
         private int[] blendBuf;
         private int[] layerBuf;
-        private Graphics2D graphics;
         private int[] slotPixel;
         private int[] slotX;
         private int[] slotY;
@@ -1608,12 +1644,10 @@ public final class EdgeCleanFastOp {
                     new BufferedImage(COMPACT_STRIP_WIDTH, targetHeight, BufferedImage.TYPE_INT_ARGB);
             final BufferedImage nextLayer =
                     new BufferedImage(COMPACT_STRIP_WIDTH, targetHeight, BufferedImage.TYPE_INT_ARGB);
-            final Graphics2D nextGraphics = nextBlend.createGraphics();
             this.blendImg = nextBlend;
             this.layerImg = nextLayer;
             this.blendBuf = ((DataBufferInt) nextBlend.getRaster().getDataBuffer()).getData();
             this.layerBuf = ((DataBufferInt) nextLayer.getRaster().getDataBuffer()).getData();
-            this.graphics = nextGraphics;
             this.slotPixel = new int[capacity];
             this.slotX = new int[capacity];
             this.slotY = new int[capacity];
@@ -1624,10 +1658,6 @@ public final class EdgeCleanFastOp {
         }
 
         void release() {
-            if (graphics != null) {
-                graphics.dispose();
-                graphics = null;
-            }
             if (layerImg != null) {
                 layerImg.flush();
                 layerImg = null;
@@ -1980,6 +2010,7 @@ public final class EdgeCleanFastOp {
         private final SemiPixelBuffer semi;
 
         WhiteBandScratch(final int width, final int maxTmpRows, final int maskExtent) {
+            WHITE_BAND_SCRATCH_ALLOCATION_COUNT.incrementAndGet();
             final int bandPixels = maxTmpRows * width;
             this.bandMask = new byte[bandPixels];
             this.bandTmp = new int[bandPixels];
