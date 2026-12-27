@@ -428,7 +428,9 @@ class MatrixTest(unittest.TestCase):
 
         self.assertIn("dev.turboism.sdk.cubism.TopRecord", by_api)
         self.assertEqual("type", by_api["dev.turboism.sdk.cubism.TopRecord"]["kind"])
-        self.assertEqual(["5.1.00", "5.2.00"], by_api["dev.turboism.sdk.cubism.TopRecord"]["versions"])
+        self.assertEqual(
+            ["5.1.00", "5.2.00"], by_api["dev.turboism.sdk.cubism.TopRecord"]["versions"]
+        )
         self.assertNotIn("dev.turboism.sdk.cubism.TopRecord#TopRecord()", by_api)
 
         self.assertIn("dev.turboism.sdk.cubism.TopRecord.Status", by_api)
@@ -439,16 +441,22 @@ class MatrixTest(unittest.TestCase):
         self.assertEqual(["5.2.00"], by_api["dev.turboism.sdk.cubism.TopRecord#id()"]["versions"])
 
         self.assertIn("dev.turboism.sdk.cubism.LifecycleEvent.Descriptor", by_api)
-        self.assertEqual("type", by_api["dev.turboism.sdk.cubism.LifecycleEvent.Descriptor"]["kind"])
+        self.assertEqual(
+            "type", by_api["dev.turboism.sdk.cubism.LifecycleEvent.Descriptor"]["kind"]
+        )
         self.assertNotIn("dev.turboism.sdk.cubism.LifecycleEvent#Descriptor()", by_api)
 
         self.assertIn("dev.turboism.sdk.cubism.LifecycleEvent.After", by_api)
         self.assertEqual("type", by_api["dev.turboism.sdk.cubism.LifecycleEvent.After"]["kind"])
-        self.assertEqual(["5.2.00"], by_api["dev.turboism.sdk.cubism.LifecycleEvent.After"]["versions"])
+        self.assertEqual(
+            ["5.2.00"], by_api["dev.turboism.sdk.cubism.LifecycleEvent.After"]["versions"]
+        )
 
         self.assertIn("dev.turboism.sdk.cubism.Callback", by_api)
         self.assertEqual("type", by_api["dev.turboism.sdk.cubism.Callback"]["kind"])
-        self.assertEqual(["5.1.00", "5.2.00"], by_api["dev.turboism.sdk.cubism.Callback"]["versions"])
+        self.assertEqual(
+            ["5.1.00", "5.2.00"], by_api["dev.turboism.sdk.cubism.Callback"]["versions"]
+        )
 
     def test_plugin_supported_and_deltas(self) -> None:
         plugin = self.plugin()

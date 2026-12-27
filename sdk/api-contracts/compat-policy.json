@@ -28,261 +28,109 @@
   "cubism_narrowing_exceptions": [ {
     "symbol": "dev.turboism.sdk.cubism.core.CoreCapabilities#parameterRepeat()Z",
     "kind": "method",
-    "removed_versions": [
-      "5.0.00",
-      "5.0.01",
-      "5.0.02",
-      "5.0.03",
-      "5.0.04",
-      "5.0.05",
-      "5.0.06",
-      "5.1.00",
-      "5.1.01",
-      "5.1.02",
-      "5.1.03",
-      "5.2.00",
-      "5.2.01",
-      "5.2.02",
-      "5.2.03"
-    ],
+    "removed_versions": [ "5.0.00", "5.0.01", "5.0.02", "5.0.03", "5.0.04", "5.0.05", "5.0.06", "5.1.00", "5.1.01", "5.1.02", "5.1.03", "5.2.00", "5.2.01", "5.2.02", "5.2.03" ],
     "allow_bound_narrowing": true,
     "rationale": "Cubism Core parameterRepeat support was introduced in Cubism Editor 5.3.00 (compatibility/cubism/version-boundaries.json); narrowing CoreCapabilities#parameterRepeat() from unrestricted to from=\"5.3.00\" corrects the overpromise on 5.0.00..5.2.03."
   }, {
     "symbol": "dev.turboism.sdk.cubism.template.ModelTemplateService",
     "kind": "type",
-    "removed_versions": [
-      "5.0.00",
-      "5.0.01",
-      "5.0.02",
-      "5.0.03",
-      "5.0.04",
-      "5.0.05",
-      "5.0.06"
-    ],
+    "removed_versions": [ "5.0.00", "5.0.01", "5.0.02", "5.0.03", "5.0.04", "5.0.05", "5.0.06" ],
     "allow_bound_narrowing": true,
     "rationale": "Native Model Template chooser and merge packages were introduced in Cubism Editor 5.1.00 (compatibility/cubism/version-boundaries.json); narrowing ModelTemplateService from unrestricted to from=\"5.1.00\" corrects the overpromise on 5.0.00..5.0.06."
   }, {
     "symbol": "dev.turboism.sdk.cubism.template.ModelTemplateService$ApplyRequest",
     "kind": "type",
-    "removed_versions": [
-      "5.0.00",
-      "5.0.01",
-      "5.0.02",
-      "5.0.03",
-      "5.0.04",
-      "5.0.05",
-      "5.0.06"
-    ],
+    "removed_versions": [ "5.0.00", "5.0.01", "5.0.02", "5.0.03", "5.0.04", "5.0.05", "5.0.06" ],
     "allow_bound_narrowing": true,
     "rationale": "Nested type of ModelTemplateService; inherits @CubismEditor(from = \"5.1.00\") narrowing matching Cubism Editor 5.1.00 introduction (compatibility/cubism/version-boundaries.json)."
   }, {
     "symbol": "dev.turboism.sdk.cubism.template.ModelTemplateService$ApplyResult",
     "kind": "type",
-    "removed_versions": [
-      "5.0.00",
-      "5.0.01",
-      "5.0.02",
-      "5.0.03",
-      "5.0.04",
-      "5.0.05",
-      "5.0.06"
-    ],
+    "removed_versions": [ "5.0.00", "5.0.01", "5.0.02", "5.0.03", "5.0.04", "5.0.05", "5.0.06" ],
     "allow_bound_narrowing": true,
     "rationale": "Nested type of ModelTemplateService; inherits @CubismEditor(from = \"5.1.00\") narrowing matching Cubism Editor 5.1.00 introduction (compatibility/cubism/version-boundaries.json)."
   }, {
     "symbol": "dev.turboism.sdk.cubism.template.ModelTemplateService$ArtMeshMapping",
     "kind": "type",
-    "removed_versions": [
-      "5.0.00",
-      "5.0.01",
-      "5.0.02",
-      "5.0.03",
-      "5.0.04",
-      "5.0.05",
-      "5.0.06"
-    ],
+    "removed_versions": [ "5.0.00", "5.0.01", "5.0.02", "5.0.03", "5.0.04", "5.0.05", "5.0.06" ],
     "allow_bound_narrowing": true,
     "rationale": "Nested type of ModelTemplateService; inherits @CubismEditor(from = \"5.1.00\") narrowing matching Cubism Editor 5.1.00 introduction (compatibility/cubism/version-boundaries.json)."
   }, {
     "symbol": "dev.turboism.sdk.cubism.template.ModelTemplateService$CreateRequest",
     "kind": "type",
-    "removed_versions": [
-      "5.0.00",
-      "5.0.01",
-      "5.0.02",
-      "5.0.03",
-      "5.0.04",
-      "5.0.05",
-      "5.0.06"
-    ],
+    "removed_versions": [ "5.0.00", "5.0.01", "5.0.02", "5.0.03", "5.0.04", "5.0.05", "5.0.06" ],
     "allow_bound_narrowing": true,
     "rationale": "Nested type of ModelTemplateService; inherits @CubismEditor(from = \"5.1.00\") narrowing matching Cubism Editor 5.1.00 introduction (compatibility/cubism/version-boundaries.json)."
   }, {
     "symbol": "dev.turboism.sdk.cubism.template.ModelTemplateService$IdMergeMode",
     "kind": "type",
-    "removed_versions": [
-      "5.0.00",
-      "5.0.01",
-      "5.0.02",
-      "5.0.03",
-      "5.0.04",
-      "5.0.05",
-      "5.0.06"
-    ],
+    "removed_versions": [ "5.0.00", "5.0.01", "5.0.02", "5.0.03", "5.0.04", "5.0.05", "5.0.06" ],
     "allow_bound_narrowing": true,
     "rationale": "Nested type of ModelTemplateService; inherits @CubismEditor(from = \"5.1.00\") narrowing matching Cubism Editor 5.1.00 introduction (compatibility/cubism/version-boundaries.json)."
   }, {
     "symbol": "dev.turboism.sdk.cubism.template.ModelTemplateService$ImportRequest",
     "kind": "type",
-    "removed_versions": [
-      "5.0.00",
-      "5.0.01",
-      "5.0.02",
-      "5.0.03",
-      "5.0.04",
-      "5.0.05",
-      "5.0.06"
-    ],
+    "removed_versions": [ "5.0.00", "5.0.01", "5.0.02", "5.0.03", "5.0.04", "5.0.05", "5.0.06" ],
     "allow_bound_narrowing": true,
     "rationale": "Nested type of ModelTemplateService; inherits @CubismEditor(from = \"5.1.00\") narrowing matching Cubism Editor 5.1.00 introduction (compatibility/cubism/version-boundaries.json)."
   }, {
     "symbol": "dev.turboism.sdk.cubism.template.ModelTemplateService$LabelColorMergeMode",
     "kind": "type",
-    "removed_versions": [
-      "5.0.00",
-      "5.0.01",
-      "5.0.02",
-      "5.0.03",
-      "5.0.04",
-      "5.0.05",
-      "5.0.06"
-    ],
+    "removed_versions": [ "5.0.00", "5.0.01", "5.0.02", "5.0.03", "5.0.04", "5.0.05", "5.0.06" ],
     "allow_bound_narrowing": true,
     "rationale": "Nested type of ModelTemplateService; inherits @CubismEditor(from = \"5.1.00\") narrowing matching Cubism Editor 5.1.00 introduction (compatibility/cubism/version-boundaries.json)."
   }, {
     "symbol": "dev.turboism.sdk.cubism.template.ModelTemplateService$LabelColorMergeSetting",
     "kind": "type",
-    "removed_versions": [
-      "5.0.00",
-      "5.0.01",
-      "5.0.02",
-      "5.0.03",
-      "5.0.04",
-      "5.0.05",
-      "5.0.06"
-    ],
+    "removed_versions": [ "5.0.00", "5.0.01", "5.0.02", "5.0.03", "5.0.04", "5.0.05", "5.0.06" ],
     "allow_bound_narrowing": true,
     "rationale": "Nested type of ModelTemplateService; inherits @CubismEditor(from = \"5.1.00\") narrowing matching Cubism Editor 5.1.00 introduction (compatibility/cubism/version-boundaries.json)."
   }, {
     "symbol": "dev.turboism.sdk.cubism.template.ModelTemplateService$MergeOptions",
     "kind": "type",
-    "removed_versions": [
-      "5.0.00",
-      "5.0.01",
-      "5.0.02",
-      "5.0.03",
-      "5.0.04",
-      "5.0.05",
-      "5.0.06"
-    ],
+    "removed_versions": [ "5.0.00", "5.0.01", "5.0.02", "5.0.03", "5.0.04", "5.0.05", "5.0.06" ],
     "allow_bound_narrowing": true,
     "rationale": "Nested type of ModelTemplateService; inherits @CubismEditor(from = \"5.1.00\") narrowing matching Cubism Editor 5.1.00 introduction (compatibility/cubism/version-boundaries.json)."
   }, {
     "symbol": "dev.turboism.sdk.cubism.template.ModelTemplateService$NameMergeMode",
     "kind": "type",
-    "removed_versions": [
-      "5.0.00",
-      "5.0.01",
-      "5.0.02",
-      "5.0.03",
-      "5.0.04",
-      "5.0.05",
-      "5.0.06"
-    ],
+    "removed_versions": [ "5.0.00", "5.0.01", "5.0.02", "5.0.03", "5.0.04", "5.0.05", "5.0.06" ],
     "allow_bound_narrowing": true,
     "rationale": "Nested type of ModelTemplateService; inherits @CubismEditor(from = \"5.1.00\") narrowing matching Cubism Editor 5.1.00 introduction (compatibility/cubism/version-boundaries.json)."
   }, {
     "symbol": "dev.turboism.sdk.cubism.template.ModelTemplateService$PreviewRequest",
     "kind": "type",
-    "removed_versions": [
-      "5.0.00",
-      "5.0.01",
-      "5.0.02",
-      "5.0.03",
-      "5.0.04",
-      "5.0.05",
-      "5.0.06"
-    ],
+    "removed_versions": [ "5.0.00", "5.0.01", "5.0.02", "5.0.03", "5.0.04", "5.0.05", "5.0.06" ],
     "allow_bound_narrowing": true,
     "rationale": "Nested type of ModelTemplateService; inherits @CubismEditor(from = \"5.1.00\") narrowing matching Cubism Editor 5.1.00 introduction (compatibility/cubism/version-boundaries.json)."
   }, {
     "symbol": "dev.turboism.sdk.cubism.template.ModelTemplateService$Scope",
     "kind": "type",
-    "removed_versions": [
-      "5.0.00",
-      "5.0.01",
-      "5.0.02",
-      "5.0.03",
-      "5.0.04",
-      "5.0.05",
-      "5.0.06"
-    ],
+    "removed_versions": [ "5.0.00", "5.0.01", "5.0.02", "5.0.03", "5.0.04", "5.0.05", "5.0.06" ],
     "allow_bound_narrowing": true,
     "rationale": "Nested type of ModelTemplateService; inherits @CubismEditor(from = \"5.1.00\") narrowing matching Cubism Editor 5.1.00 introduction (compatibility/cubism/version-boundaries.json)."
   }, {
     "symbol": "dev.turboism.sdk.cubism.template.ModelTemplateService$TemplateCatalog",
     "kind": "type",
-    "removed_versions": [
-      "5.0.00",
-      "5.0.01",
-      "5.0.02",
-      "5.0.03",
-      "5.0.04",
-      "5.0.05",
-      "5.0.06"
-    ],
+    "removed_versions": [ "5.0.00", "5.0.01", "5.0.02", "5.0.03", "5.0.04", "5.0.05", "5.0.06" ],
     "allow_bound_narrowing": true,
     "rationale": "Nested type of ModelTemplateService; inherits @CubismEditor(from = \"5.1.00\") narrowing matching Cubism Editor 5.1.00 introduction (compatibility/cubism/version-boundaries.json)."
   }, {
     "symbol": "dev.turboism.sdk.cubism.template.ModelTemplateService$TemplateEntry",
     "kind": "type",
-    "removed_versions": [
-      "5.0.00",
-      "5.0.01",
-      "5.0.02",
-      "5.0.03",
-      "5.0.04",
-      "5.0.05",
-      "5.0.06"
-    ],
+    "removed_versions": [ "5.0.00", "5.0.01", "5.0.02", "5.0.03", "5.0.04", "5.0.05", "5.0.06" ],
     "allow_bound_narrowing": true,
     "rationale": "Nested type of ModelTemplateService; inherits @CubismEditor(from = \"5.1.00\") narrowing matching Cubism Editor 5.1.00 introduction (compatibility/cubism/version-boundaries.json)."
   }, {
     "symbol": "dev.turboism.sdk.cubism.template.ModelTemplateService$TemplatePreview",
     "kind": "type",
-    "removed_versions": [
-      "5.0.00",
-      "5.0.01",
-      "5.0.02",
-      "5.0.03",
-      "5.0.04",
-      "5.0.05",
-      "5.0.06"
-    ],
+    "removed_versions": [ "5.0.00", "5.0.01", "5.0.02", "5.0.03", "5.0.04", "5.0.05", "5.0.06" ],
     "allow_bound_narrowing": true,
     "rationale": "Nested type of ModelTemplateService; inherits @CubismEditor(from = \"5.1.00\") narrowing matching Cubism Editor 5.1.00 introduction (compatibility/cubism/version-boundaries.json)."
   }, {
     "symbol": "dev.turboism.sdk.cubism.template.ModelTemplateService$Unavailable",
     "kind": "type",
-    "removed_versions": [
-      "5.0.00",
-      "5.0.01",
-      "5.0.02",
-      "5.0.03",
-      "5.0.04",
-      "5.0.05",
-      "5.0.06"
-    ],
+    "removed_versions": [ "5.0.00", "5.0.01", "5.0.02", "5.0.03", "5.0.04", "5.0.05", "5.0.06" ],
     "allow_bound_narrowing": true,
     "rationale": "Nested type of ModelTemplateService; inherits @CubismEditor(from = \"5.1.00\") narrowing matching Cubism Editor 5.1.00 introduction (compatibility/cubism/version-boundaries.json)."
   } ]
