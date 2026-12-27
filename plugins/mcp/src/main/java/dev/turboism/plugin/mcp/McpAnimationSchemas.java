@@ -419,7 +419,7 @@ final class McpAnimationSchemas {
                 "title",
                 "Read timeline EyeBlink and LipSync effects",
                 "description",
-                "Reads the native timeline EyeBlink and LipSync effect configurations attached to a Live2D model track.",
+                "Reads the native timeline EyeBlink and LipSync effect configurations attached to a Live2D model or MOC3 track.",
                 "inputSchema",
                 object(input, List.of("trackGuid")),
                 "outputSchema",
@@ -446,7 +446,7 @@ final class McpAnimationSchemas {
                 "title",
                 "Write timeline EyeBlink or LipSync effect",
                 "description",
-                "Updates the native timeline EyeBlink or LipSync effect configuration on a Live2D model track inside a single native Undo step.",
+                "Updates the native timeline EyeBlink or LipSync effect configuration on a Live2D model or MOC3 track inside a single native Undo step.",
                 "inputSchema",
                 object(
                         input,

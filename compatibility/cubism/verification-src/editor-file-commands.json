@@ -3504,6 +3504,36 @@
     },
     {
       "base": {
+        "alias": "cubism.editor-command.file.track.motion-exportable",
+        "kind": "class",
+        "ownerInternalName": "com/live2d/cubism/doc/animation/io/IMotion3Exportable",
+        "memberName": null,
+        "descriptor": null,
+        "requiredAccessFlags": 1,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-",
+      "mappingId": [
+        {
+          "versions": "5.0.00-",
+          "id": "cubism.mapping.editor_file_commands.track_motion_exportable"
+        }
+      ]
+    },
+    {
+      "base": {
         "alias": "cubism.editor-command.file.part-package.constants-instance",
         "kind": "field",
         "ownerInternalName": "com/live2d/cubism/g",
@@ -4684,9 +4714,9 @@
         114,
         115,
         116,
-        118,
-        121,
-        123,
+        117,
+        119,
+        122,
         124,
         125,
         126,
@@ -4714,7 +4744,8 @@
         148,
         149,
         150,
-        151
+        151,
+        152
       ]
     },
     {
@@ -4819,9 +4850,9 @@
         114,
         115,
         116,
-        118,
-        121,
-        123,
+        117,
+        119,
+        122,
         124,
         125,
         126,
@@ -4849,7 +4880,8 @@
         148,
         149,
         150,
-        151
+        151,
+        152
       ]
     },
     {
@@ -4956,9 +4988,9 @@
         113,
         114,
         115,
-        117,
-        119,
-        122,
+        116,
+        118,
+        120,
         123,
         124,
         125,
@@ -4987,7 +5019,8 @@
         148,
         149,
         150,
-        151
+        151,
+        152
       ]
     },
     {
@@ -5094,9 +5127,9 @@
         113,
         114,
         115,
-        117,
-        120,
-        122,
+        116,
+        118,
+        121,
         123,
         124,
         125,
@@ -5125,7 +5158,8 @@
         148,
         149,
         150,
-        151
+        151,
+        152
       ]
     },
     {
@@ -5234,9 +5268,9 @@
         113,
         114,
         115,
-        117,
-        120,
-        122,
+        116,
+        118,
+        121,
         123,
         124,
         125,
@@ -5265,7 +5299,8 @@
         148,
         149,
         150,
-        151
+        151,
+        152
       ]
     },
     {
@@ -5377,9 +5412,9 @@
         113,
         114,
         115,
-        117,
-        120,
-        122,
+        116,
+        118,
+        121,
         123,
         124,
         125,
@@ -5408,7 +5443,8 @@
         148,
         149,
         150,
-        151
+        151,
+        152
       ]
     }
   ],
