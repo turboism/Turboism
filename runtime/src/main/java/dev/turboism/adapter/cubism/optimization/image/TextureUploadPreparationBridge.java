@@ -65,13 +65,13 @@ public final class TextureUploadPreparationBridge implements AutoCloseable {
             if (properties.containsKey(CALLBACK_PROPERTY) || properties.containsKey(STATS_PROPERTY))
                 throw new IllegalStateException("texture preparation slots occupied");
             try {
-                properties.put(CALLBACK_PROPERTY, callback);
-                properties.put(STATS_PROPERTY, statistics);
+                HostSlotRegistry.put(properties, CALLBACK_PROPERTY, callback);
+                HostSlotRegistry.put(properties, STATS_PROPERTY, statistics);
                 installedProperties = properties;
                 active.set(true);
             } catch (RuntimeException | Error failure) {
-                properties.remove(CALLBACK_PROPERTY, callback);
-                properties.remove(STATS_PROPERTY, statistics);
+                HostSlotRegistry.remove(properties, CALLBACK_PROPERTY, callback);
+                HostSlotRegistry.remove(properties, STATS_PROPERTY, statistics);
                 throw failure;
             }
         }
@@ -150,8 +150,8 @@ public final class TextureUploadPreparationBridge implements AutoCloseable {
         installedProperties = null;
         if (properties != null)
             synchronized (properties) {
-                properties.remove(CALLBACK_PROPERTY, callback);
-                properties.remove(STATS_PROPERTY, statistics);
+                HostSlotRegistry.remove(properties, CALLBACK_PROPERTY, callback);
+                HostSlotRegistry.remove(properties, STATS_PROPERTY, statistics);
             }
     }
 

@@ -355,25 +355,25 @@ public final class IncrementalUpdateBridge implements AutoCloseable {
             try {
                 ExternalMutationVersion.acquire(properties);
                 mutationVersionAcquired = true;
-                properties.put(BEGIN_PROPERTY, beginCallback);
-                properties.put(END_PROPERTY, endCallback);
-                properties.put(MARK_PROPERTY, markCallback);
-                properties.put(DEFORM_PROPERTY, deformCallback);
-                properties.put(FORM_PROPERTY, formCallback);
-                properties.put(REINIT_PROPERTY, reinitCallback);
-                properties.put(STATS_PROPERTY, statistics);
+                HostSlotRegistry.put(properties, BEGIN_PROPERTY, beginCallback);
+                HostSlotRegistry.put(properties, END_PROPERTY, endCallback);
+                HostSlotRegistry.put(properties, MARK_PROPERTY, markCallback);
+                HostSlotRegistry.put(properties, DEFORM_PROPERTY, deformCallback);
+                HostSlotRegistry.put(properties, FORM_PROPERTY, formCallback);
+                HostSlotRegistry.put(properties, REINIT_PROPERTY, reinitCallback);
+                HostSlotRegistry.put(properties, STATS_PROPERTY, statistics);
                 installedProperties = properties;
                 active.set(true);
                 installed = true;
             } finally {
                 if (!installed) {
-                    properties.remove(BEGIN_PROPERTY, beginCallback);
-                    properties.remove(END_PROPERTY, endCallback);
-                    properties.remove(MARK_PROPERTY, markCallback);
-                    properties.remove(DEFORM_PROPERTY, deformCallback);
-                    properties.remove(FORM_PROPERTY, formCallback);
-                    properties.remove(REINIT_PROPERTY, reinitCallback);
-                    properties.remove(STATS_PROPERTY, statistics);
+                    HostSlotRegistry.remove(properties, BEGIN_PROPERTY, beginCallback);
+                    HostSlotRegistry.remove(properties, END_PROPERTY, endCallback);
+                    HostSlotRegistry.remove(properties, MARK_PROPERTY, markCallback);
+                    HostSlotRegistry.remove(properties, DEFORM_PROPERTY, deformCallback);
+                    HostSlotRegistry.remove(properties, FORM_PROPERTY, formCallback);
+                    HostSlotRegistry.remove(properties, REINIT_PROPERTY, reinitCallback);
+                    HostSlotRegistry.remove(properties, STATS_PROPERTY, statistics);
                     if (mutationVersionAcquired) {
                         mutationVersionAcquired = false;
                         ExternalMutationVersion.release(properties);
@@ -1140,13 +1140,13 @@ public final class IncrementalUpdateBridge implements AutoCloseable {
         installedProperties = null;
         if (properties != null)
             synchronized (properties) {
-                properties.remove(BEGIN_PROPERTY, beginCallback);
-                properties.remove(END_PROPERTY, endCallback);
-                properties.remove(MARK_PROPERTY, markCallback);
-                properties.remove(DEFORM_PROPERTY, deformCallback);
-                properties.remove(FORM_PROPERTY, formCallback);
-                properties.remove(REINIT_PROPERTY, reinitCallback);
-                properties.remove(STATS_PROPERTY, statistics);
+                HostSlotRegistry.remove(properties, BEGIN_PROPERTY, beginCallback);
+                HostSlotRegistry.remove(properties, END_PROPERTY, endCallback);
+                HostSlotRegistry.remove(properties, MARK_PROPERTY, markCallback);
+                HostSlotRegistry.remove(properties, DEFORM_PROPERTY, deformCallback);
+                HostSlotRegistry.remove(properties, FORM_PROPERTY, formCallback);
+                HostSlotRegistry.remove(properties, REINIT_PROPERTY, reinitCallback);
+                HostSlotRegistry.remove(properties, STATS_PROPERTY, statistics);
                 if (mutationVersionAcquired) {
                     mutationVersionAcquired = false;
                     ExternalMutationVersion.release(properties);

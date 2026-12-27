@@ -34,6 +34,7 @@ import dev.turboism.adapter.cubism.optimization.deferred.DeferredGlErrorCheckTar
 import dev.turboism.adapter.cubism.optimization.deferred.DeferredGlErrorCheckTransformer;
 import dev.turboism.adapter.cubism.optimization.uniform.UniformLocationHookBridge;
 import dev.turboism.adapter.cubism.optimization.uniform.UniformLocationLifecycleTransformer;
+import dev.turboism.core.reflect.HostSlotRegistry;
 import dev.turboism.mapping.verification.HostArtifactDigest;
 import java.lang.instrument.ClassFileTransformer;
 import java.lang.invoke.MethodHandles;
@@ -50,7 +51,6 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Properties;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Supplier;
 import java.util.jar.JarEntry;
@@ -85,21 +85,21 @@ final class CondySlotRetransformRollbackTest {
 
     @AfterEach
     void cleanupProperties() {
-        final Properties properties = System.getProperties();
-        properties.remove(TEST_SLOT_PROPERTY);
-        properties.remove(UniformLocationHookBridge.BEGIN_PROPERTY);
-        properties.remove(UniformLocationHookBridge.END_PROPERTY);
-        properties.remove(UniformLocationHookBridge.ERROR_PROPERTY);
-        properties.remove(UniformLocationHookBridge.SYNTHETIC_ERROR_PROPERTY);
-        properties.remove(UniformLocationHookBridge.INVALIDATE_PROPERTY);
-        properties.remove(UniformLocationHookBridge.MUTATION_BEGIN_PROPERTY);
-        properties.remove(UniformLocationHookBridge.MUTATION_END_PROPERTY);
-        properties.remove(UniformLocationHookBridge.DEFER_QUERY_PROPERTY);
-        properties.remove(UniformLocationHookBridge.DEFER_REPORT_PROPERTY);
-        properties.remove(UniformLocationHookBridge.DEFER_ACTIVE_PROPERTY);
-        properties.remove(UniformLocationHookBridge.STATS_PROPERTY);
-        properties.remove(UniformLocationHookBridge.ENABLE_PROPERTY);
-        properties.remove(DeferredGlErrorCheckTransformer.ENABLE_PROPERTY);
+        HostSlotRegistry.remove(TEST_SLOT_PROPERTY);
+        HostSlotRegistry.remove(OptimizationProperties.MODEL_UPDATE_SKIPPED_FRAME);
+        HostSlotRegistry.remove(UniformLocationHookBridge.BEGIN_PROPERTY);
+        HostSlotRegistry.remove(UniformLocationHookBridge.END_PROPERTY);
+        HostSlotRegistry.remove(UniformLocationHookBridge.ERROR_PROPERTY);
+        HostSlotRegistry.remove(UniformLocationHookBridge.SYNTHETIC_ERROR_PROPERTY);
+        HostSlotRegistry.remove(UniformLocationHookBridge.INVALIDATE_PROPERTY);
+        HostSlotRegistry.remove(UniformLocationHookBridge.MUTATION_BEGIN_PROPERTY);
+        HostSlotRegistry.remove(UniformLocationHookBridge.MUTATION_END_PROPERTY);
+        HostSlotRegistry.remove(UniformLocationHookBridge.DEFER_QUERY_PROPERTY);
+        HostSlotRegistry.remove(UniformLocationHookBridge.DEFER_REPORT_PROPERTY);
+        HostSlotRegistry.remove(UniformLocationHookBridge.DEFER_ACTIVE_PROPERTY);
+        HostSlotRegistry.remove(UniformLocationHookBridge.STATS_PROPERTY);
+        HostSlotRegistry.remove(UniformLocationHookBridge.ENABLE_PROPERTY);
+        HostSlotRegistry.remove(DeferredGlErrorCheckTransformer.ENABLE_PROPERTY);
     }
 
     @Test
@@ -235,7 +235,7 @@ final class CondySlotRetransformRollbackTest {
         for (int cycle = 1; cycle <= CYCLES; cycle++) {
             final int expectedCycle = cycle;
             final Supplier<String> callback = () -> "cycle-" + expectedCycle;
-            System.getProperties().put(TEST_SLOT_PROPERTY, callback);
+            final HostSlotRegistry.Lease lease = HostSlotRegistry.publish(TEST_SLOT_PROPERTY, callback);
 
             final ClassFileTransformer transformer = new ClassFileTransformer() {
                 @Override
@@ -310,11 +310,13 @@ final class CondySlotRetransformRollbackTest {
 
             harness.installAndRetransform(transformer);
             assertTrue(containsConstantDynamic(harness.currentBytes()));
-            assertEquals("cycle-" + cycle, harness.invokeCurrent());
-            System.getProperties().remove(TEST_SLOT_PROPERTY);
-            final String repeatResult = harness.invokeCurrent();
-            assertEquals("cycle-" + cycle, repeatResult);
-            cycleResults.add(repeatResult);
+            final String activeResult = harness.invokeCurrent();
+            assertEquals("cycle-" + cycle, activeResult);
+            cycleResults.add(activeResult);
+
+            // Closing the lease immediately disarms the woven Java 17 class WITHOUT retransforming.
+            lease.close();
+            assertEquals("native", harness.invokeCurrent());
 
             harness.removeAndRollback(transformer);
             assertArrayEquals(pristine, harness.currentBytes());
@@ -382,8 +384,172 @@ final class CondySlotRetransformRollbackTest {
         assertFalse(containsConstantDynamic(v8Transformed), "major version 52 (<55) must not emit ConstantDynamic");
         final Class<?> v8Type = new ByteArrayLoader().define(owner, v8Transformed);
         assertEquals("native", v8Type.getMethod("probe").invoke(null));
-        System.getProperties().put(TEST_SLOT_PROPERTY, (Supplier<String>) () -> "v8-updated");
-        assertEquals("v8-updated", v8Type.getMethod("probe").invoke(null));
+        try (HostSlotRegistry.Lease ignored =
+                HostSlotRegistry.publish(TEST_SLOT_PROPERTY, (Supplier<String>) () -> "v8-updated")) {
+            assertEquals("v8-updated", v8Type.getMethod("probe").invoke(null));
+        }
+        assertEquals("native", v8Type.getMethod("probe").invoke(null));
+    }
+
+    @Test
+    void java17AndJava8ShareIdenticalDelayedPublishLeaseGroupAndRemoveSemanticsWithoutRetransform() throws Exception {
+        final String v17Owner = "dev/turboism/adapter/cubism/optimization/UnifiedLifecycleV17";
+        final String v8Owner = "dev/turboism/adapter/cubism/optimization/UnifiedLifecycleV8";
+        final byte[] v17Woven = weaveSupplierProbe(buildCondyTargetClass(v17Owner, V17), TEST_SLOT_PROPERTY);
+        final byte[] v8Woven = weaveSupplierProbe(buildCondyTargetClass(v8Owner, V1_8), TEST_SLOT_PROPERTY);
+        assertTrue(containsConstantDynamic(v17Woven));
+        assertFalse(containsConstantDynamic(v8Woven));
+
+        final Class<?> v17Type = new ByteArrayLoader().define(v17Owner, v17Woven);
+        final Class<?> v8Type = new ByteArrayLoader().define(v8Owner, v8Woven);
+        final Method v17Probe = v17Type.getMethod("probe");
+        final Method v8Probe = v8Type.getMethod("probe");
+
+        // 1. Delayed publish: invoking before publish must NOT cache null permanently on Java 17.
+        assertEquals("native", v17Probe.invoke(null));
+        assertEquals("native", v8Probe.invoke(null));
+
+        // 2. Lease publish & close without retransform.
+        final Supplier<String> leaseCallback = () -> "via-lease";
+        final HostSlotRegistry.Lease lease = HostSlotRegistry.publish(TEST_SLOT_PROPERTY, leaseCallback);
+        assertEquals("via-lease", v17Probe.invoke(null));
+        assertEquals("via-lease", v8Probe.invoke(null));
+        lease.close();
+        assertEquals("native", v17Probe.invoke(null));
+        assertEquals("native", v8Probe.invoke(null));
+
+        // 3. Group publish & close without retransform.
+        final HostSlotRegistry.Group group = HostSlotRegistry.newGroup();
+        group.publish(TEST_SLOT_PROPERTY, (Supplier<String>) () -> "via-group");
+        assertEquals("via-group", v17Probe.invoke(null));
+        assertEquals("via-group", v8Probe.invoke(null));
+        group.close();
+        assertEquals("native", v17Probe.invoke(null));
+        assertEquals("native", v8Probe.invoke(null));
+
+        // 4. HostSlotRegistry.put + identity-safe remove(key, value) without retransform.
+        final Supplier<String> putCallback = () -> "via-put";
+        final Supplier<String> wrongCallback = () -> "wrong";
+        HostSlotRegistry.put(TEST_SLOT_PROPERTY, putCallback);
+        assertEquals("via-put", v17Probe.invoke(null));
+        assertEquals("via-put", v8Probe.invoke(null));
+        assertFalse(HostSlotRegistry.remove(TEST_SLOT_PROPERTY, wrongCallback));
+        assertEquals("via-put", v17Probe.invoke(null));
+        assertEquals("via-put", v8Probe.invoke(null));
+        assertTrue(HostSlotRegistry.remove(TEST_SLOT_PROPERTY, putCallback));
+        assertEquals("native", v17Probe.invoke(null));
+        assertEquals("native", v8Probe.invoke(null));
+    }
+
+    @Test
+    void crossHookSharedSkippedFrameSlotSynchronizesWithoutRetransformingConsumer() throws Exception {
+        final String owner = "dev/turboism/adapter/cubism/optimization/SharedSkippedFrameConsumer";
+        final ClassWriter cw = new ClassWriter(ClassWriter.COMPUTE_FRAMES | ClassWriter.COMPUTE_MAXS);
+        cw.visit(V17, ACC_PUBLIC | ACC_FINAL, owner, null, "java/lang/Object", null);
+        final MethodVisitor check = cw.visitMethod(ACC_PUBLIC | ACC_STATIC, "isSkippedFrame", "()Z", null, null);
+        check.visitCode();
+        final Label discard = new Label();
+        SlotBridgeEmitter.emitGetSlot(check, V17, OptimizationProperties.MODEL_UPDATE_SKIPPED_FRAME);
+        check.visitInsn(DUP);
+        check.visitTypeInsn(Opcodes.INSTANCEOF, "java/util/concurrent/atomic/AtomicBoolean");
+        check.visitJumpInsn(Opcodes.IFEQ, discard);
+        check.visitTypeInsn(Opcodes.CHECKCAST, "java/util/concurrent/atomic/AtomicBoolean");
+        check.visitMethodInsn(INVOKEVIRTUAL, "java/util/concurrent/atomic/AtomicBoolean", "get", "()Z", false);
+        check.visitInsn(IRETURN);
+        check.visitLabel(discard);
+        check.visitInsn(Opcodes.POP);
+        check.visitInsn(ICONST_0);
+        check.visitInsn(IRETURN);
+        check.visitMaxs(0, 0);
+        check.visitEnd();
+        cw.visitEnd();
+
+        final Class<?> consumer = new ByteArrayLoader().define(owner, cw.toByteArray());
+        final Method isSkippedFrame = consumer.getMethod("isSkippedFrame");
+
+        // Consumer runs before producer (ModelUpdateSkipBridge) is installed.
+        assertFalse((Boolean) isSkippedFrame.invoke(null));
+
+        // Producer installs and flips flag on/off, then closes independently without retransforming consumer.
+        final var firstFlag = new java.util.concurrent.atomic.AtomicBoolean(false);
+        try (HostSlotRegistry.Lease firstLease =
+                HostSlotRegistry.publish(OptimizationProperties.MODEL_UPDATE_SKIPPED_FRAME, firstFlag)) {
+            assertFalse((Boolean) isSkippedFrame.invoke(null));
+            firstFlag.set(true);
+            assertTrue((Boolean) isSkippedFrame.invoke(null));
+            firstLease.close();
+            // Even if old AtomicBoolean still holds true, closed lease must immediately disarm consumer.
+            assertFalse((Boolean) isSkippedFrame.invoke(null));
+        }
+
+        // Producer reinstalls with a brand-new AtomicBoolean instance; consumer immediately sees it.
+        final var secondFlag = new java.util.concurrent.atomic.AtomicBoolean(true);
+        try (HostSlotRegistry.Lease secondLease =
+                HostSlotRegistry.publish(OptimizationProperties.MODEL_UPDATE_SKIPPED_FRAME, secondFlag)) {
+            assertTrue((Boolean) isSkippedFrame.invoke(null));
+            secondFlag.set(false);
+            assertFalse((Boolean) isSkippedFrame.invoke(null));
+        }
+        assertFalse((Boolean) isSkippedFrame.invoke(null));
+    }
+
+    private static byte[] weaveSupplierProbe(final byte[] bytes, final String slotKey) {
+        final ClassReader reader = HostClassWriters.newClassReader(bytes);
+        final ClassWriter writer = HostClassWriters.newFrameWriter(reader, null);
+        reader.accept(
+                new ClassVisitor(Opcodes.ASM9, writer) {
+                    private int classVersion;
+
+                    @Override
+                    public void visit(
+                            final int version,
+                            final int access,
+                            final String name,
+                            final String signature,
+                            final String superName,
+                            final String[] interfaces) {
+                        this.classVersion = version;
+                        super.visit(version, access, name, signature, superName, interfaces);
+                    }
+
+                    @Override
+                    public MethodVisitor visitMethod(
+                            final int access,
+                            final String name,
+                            final String descriptor,
+                            final String signature,
+                            final String[] exceptions) {
+                        final MethodVisitor delegate =
+                                super.visitMethod(access, name, descriptor, signature, exceptions);
+                        if (!"probe".equals(name)) {
+                            return delegate;
+                        }
+                        return new MethodVisitor(Opcodes.ASM9, delegate) {
+                            @Override
+                            public void visitCode() {
+                                super.visitCode();
+                                final Label miss = new Label();
+                                SlotBridgeEmitter.emitGetSlot(this, classVersion, slotKey);
+                                super.visitInsn(DUP);
+                                super.visitTypeInsn(Opcodes.INSTANCEOF, "java/util/function/Supplier");
+                                super.visitJumpInsn(Opcodes.IFEQ, miss);
+                                super.visitTypeInsn(Opcodes.CHECKCAST, "java/util/function/Supplier");
+                                super.visitMethodInsn(
+                                        INVOKEINTERFACE,
+                                        "java/util/function/Supplier",
+                                        "get",
+                                        "()Ljava/lang/Object;",
+                                        true);
+                                super.visitTypeInsn(Opcodes.CHECKCAST, "java/lang/String");
+                                super.visitInsn(ARETURN);
+                                super.visitLabel(miss);
+                                super.visitInsn(Opcodes.POP);
+                            }
+                        };
+                    }
+                },
+                ClassReader.EXPAND_FRAMES);
+        return writer.toByteArray();
     }
 
     @Test

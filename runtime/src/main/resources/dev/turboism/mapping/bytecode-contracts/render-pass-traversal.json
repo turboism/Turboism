@@ -18,7 +18,48 @@
         "budget": 10,
         "safetyMargin": 0,
         "names": [ "preLabels", "postLabels", "tempInt", "loopIdx", "loopLimit", "stack", "entity", "renderer", "children", "childIdx" ]
-      }
+      },
+      "referencedCallees": [ {
+        "owner": "com/live2d/graphics3d/component/AGRenderer",
+        "method": "getEnabled",
+        "descriptor": "()Z"
+      }, {
+        "owner": "com/live2d/graphics3d/component/AGRenderer",
+        "method": "getSortingInfo",
+        "descriptor": "(Lcom/live2d/graphics3d/GCamera;)Lcom/live2d/graphics3d/component/a/b;"
+      }, {
+        "owner": "com/live2d/graphics3d/entity/Entities",
+        "method": "getList",
+        "descriptor": "()Ljava/util/List;"
+      }, {
+        "owner": "com/live2d/graphics3d/entity/GEntity",
+        "method": "getChildren",
+        "descriptor": "()Lcom/live2d/graphics3d/entity/Entities;"
+      }, {
+        "owner": "com/live2d/graphics3d/entity/GEntity",
+        "method": "getEnabled",
+        "descriptor": "()Z"
+      }, {
+        "owner": "com/live2d/graphics3d/entity/GEntity",
+        "method": "getRenderer",
+        "descriptor": "()Lcom/live2d/graphics3d/component/AGRenderer;"
+      }, {
+        "owner": "com/live2d/type/CArrayList",
+        "method": "add",
+        "descriptor": "(Ljava/lang/Object;)Z"
+      }, {
+        "owner": "com/live2d/type/CArrayList",
+        "method": "clear",
+        "descriptor": "()V"
+      }, {
+        "owner": "com/live2d/type/CArrayList",
+        "method": "get",
+        "descriptor": "(I)Ljava/lang/Object;"
+      }, {
+        "owner": "com/live2d/type/CArrayList",
+        "method": "size",
+        "descriptor": "()I"
+      } ]
     },
     "traverse": {
       "owner": "@graphics3d.rendering.renderSystem",
@@ -37,7 +78,12 @@
         "budget": 7,
         "safetyMargin": 0,
         "names": [ "ignored", "shouldDraw", "renderer", "nextInGroup", "children", "count", "index" ]
-      }
+      },
+      "referencedCallees": [ {
+        "owner": "com/live2d/graphics3d/entity/GEntity",
+        "method": "getIgnoreGroupRenderer",
+        "descriptor": "()Z"
+      } ]
     }
   },
   "metadata": {

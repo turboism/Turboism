@@ -85871,6 +85871,27 @@
           "fields": {},
           "is_dataclass": false,
           "methods": {
+            "call_on_ui_thread": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "Callable[[], Any]",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "work"
+                  },
+                  {
+                    "annotation": "float",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "timeout"
+                  }
+                ],
+                "return_annotation": "Any"
+              }
+            ],
             "run_on_ui_thread": [
               {
                 "is_async": false,

@@ -39,6 +39,9 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.Supplier;
+import javax.swing.SwingUtilities;
 import org.junit.jupiter.api.Test;
 
 class ParameterBatchTransferPluginTest {
@@ -215,6 +218,77 @@ class ParameterBatchTransferPluginTest {
         assertThrows(IllegalStateException.class, () -> fixture.scope.register(() -> {}));
     }
 
+    @Test
+    void actionPreparationRunsInlineWhenAlreadyOnEdt() throws Exception {
+        final Fixture fixture = new Fixture();
+        fixture.plugin.init(fixture.context);
+        fixture.plugin.enable();
+
+        SwingUtilities.invokeAndWait(() -> fixture.actions
+                .byId(ParameterBatchTransferPlugin.ACTION_ID)
+                .handler()
+                .accept(singleSelectionContext()));
+
+        assertEquals(0, fixture.uiScheduler.callCount.get(), "EDT reentrancy must run inline without re-queuing");
+        assertTrue(fixture.cubism.accessed);
+        assertEquals(
+                List.of(new StatusNotification(
+                        "parameter.batchTransfer.status.noBoundParameters", "INFO", "status.noBoundParameters")),
+                fixture.uiHost.notifications);
+    }
+
+    @Test
+    void actionPreparationHandlesUiDispatchTimeoutSafely() {
+        final Fixture fixture = new Fixture();
+        fixture.uiScheduler.callFailure = () -> new IllegalStateException("UI work was not accepted within 30000ms");
+        fixture.plugin.init(fixture.context);
+        fixture.plugin.enable();
+
+        fixture.actions.byId(ParameterBatchTransferPlugin.ACTION_ID).handler().accept(singleSelectionContext());
+
+        assertEquals(1, fixture.uiScheduler.callCount.get());
+        assertFalse(fixture.cubism.accessed);
+        assertTrue(fixture.uiHost.notifications.isEmpty());
+        assertFalse(Thread.currentThread().isInterrupted());
+    }
+
+    @Test
+    void actionPreparationPreservesInterruptStatusOnInterruptedDispatch() {
+        final Fixture fixture = new Fixture();
+        fixture.uiScheduler.callFailure = () -> {
+            Thread.currentThread().interrupt();
+            return new IllegalStateException("UI work was interrupted while queued");
+        };
+        fixture.plugin.init(fixture.context);
+        fixture.plugin.enable();
+
+        try {
+            fixture.actions
+                    .byId(ParameterBatchTransferPlugin.ACTION_ID)
+                    .handler()
+                    .accept(singleSelectionContext());
+
+            assertEquals(1, fixture.uiScheduler.callCount.get());
+            assertFalse(fixture.cubism.accessed);
+            assertTrue(Thread.currentThread().isInterrupted(), "interrupt status must be preserved");
+        } finally {
+            Thread.interrupted();
+        }
+    }
+
+    private static ActionRegistry.ActionContext singleSelectionContext() {
+        return new ActionRegistry.ActionContext() {
+            @Override
+            public Optional<ContextMenuSelection> contextMenuSelection() {
+                return Optional.of(new ContextMenuSelection(
+                        1L,
+                        "document-a",
+                        ContextMenuRegistry.Location.DEFORMER_TAB,
+                        List.of(new ContextMenuSelection.Item(ContextMenuRegistry.ObjectKind.ART_MESH, "mesh-1"))));
+            }
+        };
+    }
+
     private static final class Fixture {
         final RecordingActions actions = new RecordingActions();
         final RecordingContextMenus contextMenus = new RecordingContextMenus();
@@ -318,6 +392,8 @@ class ParameterBatchTransferPluginTest {
 
     private static final class RecordingUiScheduler implements UiScheduler {
         final List<Runnable> scheduled = new ArrayList<>();
+        final AtomicInteger callCount = new AtomicInteger();
+        Supplier<RuntimeException> callFailure;
 
         @Override
         public Registration runOnUiThread(final Runnable work) {
@@ -328,6 +404,15 @@ class ParameterBatchTransferPluginTest {
         @Override
         public Registration runOnUiThreadLater(final Runnable work, final Duration delay) {
             return runOnUiThread(work);
+        }
+
+        @Override
+        public <T> T callOnUiThread(final Supplier<T> work, final Duration timeout) {
+            callCount.incrementAndGet();
+            if (callFailure != null) {
+                throw callFailure.get();
+            }
+            return work.get();
         }
     }
 

@@ -217,20 +217,24 @@ public final class AnimationBakingBridge {
             refreshFlagsLocked();
         }
         final Properties properties = HostSlotRegistry.backingProperties();
-        properties.put(SLOT_ENTER_SESSION, (Function<Object, Object>) AnimationBakingBridge::enterFromSlot);
-        properties.put(SLOT_EXIT_SESSION, (Consumer<Object>) AnimationBakingBridge::exitBakeSession);
-        properties.put(SLOT_SUPPRESS_REPAINT, (Predicate<Object>) AnimationBakingBridge::shouldSuppressRepaint);
-        properties.put(SLOT_INVALIDATE_STRUCTURE, (Consumer<Object>) AnimationBakingBridge::invalidateFromSlot);
-        properties.put(SLOT_IS_BAKING_ACTIVE, (BooleanSupplier) AnimationBakingBridge::isBakingActive);
-        properties.put(SLOT_COMPUTE_DIRTY_PARAMETERS, MH_COMPUTE_DIRTY_PARAMETERS);
-        properties.put(SLOT_COMPUTE_DIRTY_FLOAT_PARAMETERS, MH_COMPUTE_DIRTY_FLOAT_PARAMETERS);
-        properties.put(SLOT_RESOLVE_PARAMETER_TRACK, MH_RESOLVE_PARAMETER_TRACK);
-        properties.put(SLOT_RESOLVE_CURVE_BUILDER, MH_RESOLVE_CURVE_BUILDER);
-        properties.put(SLOT_LOOKUP_PARAMETER_TRACK, MH_LOOKUP_PARAMETER_TRACK);
-        properties.put(SLOT_CACHE_PARAMETER_TRACK, MH_CACHE_PARAMETER_TRACK);
-        properties.put(SLOT_LOOKUP_CURVE_BUILDER, MH_LOOKUP_CURVE_BUILDER);
-        properties.put(SLOT_CACHE_CURVE_BUILDER, MH_CACHE_CURVE_BUILDER);
-        properties.put(ACTIVE_PROPERTY, Boolean.TRUE.toString());
+        HostSlotRegistry.put(
+                properties, SLOT_ENTER_SESSION, (Function<Object, Object>) AnimationBakingBridge::enterFromSlot);
+        HostSlotRegistry.put(properties, SLOT_EXIT_SESSION, (Consumer<Object>) AnimationBakingBridge::exitBakeSession);
+        HostSlotRegistry.put(
+                properties, SLOT_SUPPRESS_REPAINT, (Predicate<Object>) AnimationBakingBridge::shouldSuppressRepaint);
+        HostSlotRegistry.put(
+                properties, SLOT_INVALIDATE_STRUCTURE, (Consumer<Object>) AnimationBakingBridge::invalidateFromSlot);
+        HostSlotRegistry.put(
+                properties, SLOT_IS_BAKING_ACTIVE, (BooleanSupplier) AnimationBakingBridge::isBakingActive);
+        HostSlotRegistry.put(properties, SLOT_COMPUTE_DIRTY_PARAMETERS, MH_COMPUTE_DIRTY_PARAMETERS);
+        HostSlotRegistry.put(properties, SLOT_COMPUTE_DIRTY_FLOAT_PARAMETERS, MH_COMPUTE_DIRTY_FLOAT_PARAMETERS);
+        HostSlotRegistry.put(properties, SLOT_RESOLVE_PARAMETER_TRACK, MH_RESOLVE_PARAMETER_TRACK);
+        HostSlotRegistry.put(properties, SLOT_RESOLVE_CURVE_BUILDER, MH_RESOLVE_CURVE_BUILDER);
+        HostSlotRegistry.put(properties, SLOT_LOOKUP_PARAMETER_TRACK, MH_LOOKUP_PARAMETER_TRACK);
+        HostSlotRegistry.put(properties, SLOT_CACHE_PARAMETER_TRACK, MH_CACHE_PARAMETER_TRACK);
+        HostSlotRegistry.put(properties, SLOT_LOOKUP_CURVE_BUILDER, MH_LOOKUP_CURVE_BUILDER);
+        HostSlotRegistry.put(properties, SLOT_CACHE_CURVE_BUILDER, MH_CACHE_CURVE_BUILDER);
+        HostSlotRegistry.put(properties, ACTIVE_PROPERTY, Boolean.TRUE.toString());
         PUBLISHED.set(true);
     }
 
@@ -238,20 +242,20 @@ public final class AnimationBakingBridge {
     public static void unpublish() {
         PUBLISHED.set(false);
         final Properties properties = HostSlotRegistry.backingProperties();
-        properties.remove(SLOT_ENTER_SESSION);
-        properties.remove(SLOT_EXIT_SESSION);
-        properties.remove(SLOT_SUPPRESS_REPAINT);
-        properties.remove(SLOT_INVALIDATE_STRUCTURE);
-        properties.remove(SLOT_IS_BAKING_ACTIVE);
-        properties.remove(SLOT_COMPUTE_DIRTY_PARAMETERS);
-        properties.remove(SLOT_COMPUTE_DIRTY_FLOAT_PARAMETERS);
-        properties.remove(SLOT_RESOLVE_PARAMETER_TRACK);
-        properties.remove(SLOT_RESOLVE_CURVE_BUILDER);
-        properties.remove(SLOT_LOOKUP_PARAMETER_TRACK);
-        properties.remove(SLOT_CACHE_PARAMETER_TRACK);
-        properties.remove(SLOT_LOOKUP_CURVE_BUILDER);
-        properties.remove(SLOT_CACHE_CURVE_BUILDER);
-        properties.remove(ACTIVE_PROPERTY);
+        HostSlotRegistry.remove(properties, SLOT_ENTER_SESSION);
+        HostSlotRegistry.remove(properties, SLOT_EXIT_SESSION);
+        HostSlotRegistry.remove(properties, SLOT_SUPPRESS_REPAINT);
+        HostSlotRegistry.remove(properties, SLOT_INVALIDATE_STRUCTURE);
+        HostSlotRegistry.remove(properties, SLOT_IS_BAKING_ACTIVE);
+        HostSlotRegistry.remove(properties, SLOT_COMPUTE_DIRTY_PARAMETERS);
+        HostSlotRegistry.remove(properties, SLOT_COMPUTE_DIRTY_FLOAT_PARAMETERS);
+        HostSlotRegistry.remove(properties, SLOT_RESOLVE_PARAMETER_TRACK);
+        HostSlotRegistry.remove(properties, SLOT_RESOLVE_CURVE_BUILDER);
+        HostSlotRegistry.remove(properties, SLOT_LOOKUP_PARAMETER_TRACK);
+        HostSlotRegistry.remove(properties, SLOT_CACHE_PARAMETER_TRACK);
+        HostSlotRegistry.remove(properties, SLOT_LOOKUP_CURVE_BUILDER);
+        HostSlotRegistry.remove(properties, SLOT_CACHE_CURVE_BUILDER);
+        HostSlotRegistry.remove(properties, ACTIVE_PROPERTY);
         final BakeSessionState detached;
         synchronized (LIFECYCLE_LOCK) {
             ACTIVE_DEPTH.set(0);

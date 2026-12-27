@@ -105,10 +105,10 @@ public final class CursorValidationElisionBridge implements AutoCloseable {
                     || properties.containsKey(STATS_PROPERTY)) {
                 throw new IllegalStateException("cursor validation elision slots occupied");
             }
-            properties.put(VALIDATE_PROPERTY, validateConsult);
-            properties.put(OUTSIDE_PROPERTY, outsideConsult);
-            properties.put(DIRTY_PROPERTY, dirtyCallback);
-            properties.put(STATS_PROPERTY, statistics);
+            HostSlotRegistry.put(properties, VALIDATE_PROPERTY, validateConsult);
+            HostSlotRegistry.put(properties, OUTSIDE_PROPERTY, outsideConsult);
+            HostSlotRegistry.put(properties, DIRTY_PROPERTY, dirtyCallback);
+            HostSlotRegistry.put(properties, STATS_PROPERTY, statistics);
             installedProperties = properties;
             cursorDirty = true;
             explicitCursorDirty = true;
@@ -135,10 +135,10 @@ public final class CursorValidationElisionBridge implements AutoCloseable {
         installedProperties = null;
         if (properties != null) {
             synchronized (properties) {
-                properties.remove(VALIDATE_PROPERTY, validateConsult);
-                properties.remove(OUTSIDE_PROPERTY, outsideConsult);
-                properties.remove(DIRTY_PROPERTY, dirtyCallback);
-                properties.remove(STATS_PROPERTY, statistics);
+                HostSlotRegistry.remove(properties, VALIDATE_PROPERTY, validateConsult);
+                HostSlotRegistry.remove(properties, OUTSIDE_PROPERTY, outsideConsult);
+                HostSlotRegistry.remove(properties, DIRTY_PROPERTY, dirtyCallback);
+                HostSlotRegistry.remove(properties, STATS_PROPERTY, statistics);
             }
         }
     }

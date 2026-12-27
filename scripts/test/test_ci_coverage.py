@@ -14,6 +14,7 @@ import fnmatch
 import json
 import re
 import shlex
+import subprocess
 import sys
 import textwrap
 import unittest
@@ -1908,12 +1909,33 @@ def completed_commit_only_root_gates(manifest: Manifest) -> set[str]:
     }
 
 
+def _git_tracked_files(root: Path = ROOT) -> set[str]:
+    """Return normalized repo-relative POSIX paths tracked by git (fail closed)."""
+    result = subprocess.run(
+        ["git", "ls-files"],
+        cwd=root,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert result.returncode == 0, f"git ls-files failed in {root}: {result.stderr.strip()}"
+    tracked = {
+        line.strip().replace("\\", "/").removeprefix("./")
+        for line in result.stdout.splitlines()
+        if line.strip()
+    }
+    assert tracked, f"git ls-files returned no tracked files in {root}"
+    return tracked
+
+
 def check_affected_selector_root_gate_coverage(
     manifest: Manifest,
     rules: dict[str, object],
     exclusions: dict[str, str],
+    tracked_files: set[str] | None = None,
 ) -> None:
-    """Assert every `checkCompletedCommit`-only root `check*` gate is mapped or explicitly excluded."""
+    """Assert every `checkCompletedCommit`-only root `check*` gate is mapped or explicitly excluded,
+    and every `ROOT_GATE_RULES` path matcher hits at least one tracked file."""
     overlap = sorted(set(rules) & set(exclusions))
     assert not overlap, (
         f"select_affected_tests.py cannot both map and exclude the same root gate(s): {overlap}"
@@ -1952,6 +1974,29 @@ def check_affected_selector_root_gate_coverage(
         "scripts/select_affected_tests.py ROOT_GATE_RULES / ROOT_GATE_EXCLUSIONS lists "
         "stale gate(s) not exclusive to checkCompletedCommit in gradle/gates.txt: "
         f"{stale}"
+    )
+
+    if str(ROOT) not in sys.path:
+        sys.path.insert(0, str(ROOT))
+    from scripts import select_affected_tests
+
+    tracked = _git_tracked_files(ROOT) if tracked_files is None else tracked_files
+    dead_matchers: list[str] = []
+    for gate_name, rule in sorted(rules.items()):
+        for exact_path in sorted(getattr(rule, "exact", ())):
+            normalized = select_affected_tests._normalize_repo_path(exact_path)
+            if normalized not in tracked:
+                dead_matchers.append(f"{gate_name}: exact '{exact_path}'")
+        for prefix in getattr(rule, "prefixes", ()):
+            bare = select_affected_tests._normalize_repo_path(prefix)
+            if not any(path == bare or path.startswith(bare + "/") for path in tracked):
+                dead_matchers.append(f"{gate_name}: prefix '{prefix}'")
+        for pattern in getattr(rule, "globs", ()):
+            if not any(select_affected_tests._glob_matches(pattern, path) for path in tracked):
+                dead_matchers.append(f"{gate_name}: glob '{pattern}'")
+    assert not dead_matchers, (
+        "scripts/select_affected_tests.py ROOT_GATE_RULES contains stale path matcher(s) "
+        f"matching 0 tracked files (update ROOT_GATE_RULES): {dead_matchers}"
     )
 
 
@@ -2060,9 +2105,7 @@ def self_test_affected_selector() -> None:
         "checkBootstrapReceipt",
         "checkFrameworkUpdateTooling",
     ]
-    assert select(["docs/cubism-version-matrix/verification-table.md"]) == [
-        "checkHostToolingSelfTest"
-    ]
+    assert select(["compatibility/cubism/capabilities.md"]) == ["checkHostToolingSelfTest"]
     assert select(["scripts/test/test_host_validation_static_gates.py"]) == [
         "checkHostToolingSelfTest"
     ]
@@ -2313,6 +2356,53 @@ def self_test_affected_selector() -> None:
         assert "checkUnmappedExampleGate" in str(err), str(err)
     else:
         raise AssertionError("unmapped checkCompletedCommit root gate was silently accepted")
+
+    # Negative contract checks: stale exact, prefix, and glob matchers matching 0 tracked files must fail loudly.
+    real_manifest = parse_manifest(manifest_text, str(GATES_MANIFEST))
+    tracked = _git_tracked_files(ROOT)
+    base_rule = select_affected_tests.ROOT_GATE_RULES["checkHostToolingSelfTest"]
+    for label, stale_rule, expected_token in (
+        (
+            "exact",
+            select_affected_tests.RootGateRule(
+                exact=base_rule.exact | frozenset({"scripts/does-not-exist-selftest.py"}),
+                prefixes=base_rule.prefixes,
+                globs=base_rule.globs,
+            ),
+            "scripts/does-not-exist-selftest.py",
+        ),
+        (
+            "prefix",
+            select_affected_tests.RootGateRule(
+                exact=base_rule.exact,
+                prefixes=base_rule.prefixes + ("scripts/nonexistent-prefix/",),
+                globs=base_rule.globs,
+            ),
+            "scripts/nonexistent-prefix/",
+        ),
+        (
+            "glob",
+            select_affected_tests.RootGateRule(
+                exact=base_rule.exact,
+                prefixes=base_rule.prefixes,
+                globs=base_rule.globs + ("scripts/nonexistent_*.py",),
+            ),
+            "scripts/nonexistent_*.py",
+        ),
+    ):
+        mutated_rules = dict(select_affected_tests.ROOT_GATE_RULES)
+        mutated_rules["checkHostToolingSelfTest"] = stale_rule
+        try:
+            check_affected_selector_root_gate_coverage(
+                real_manifest,
+                mutated_rules,
+                select_affected_tests.ROOT_GATE_EXCLUSIONS,
+                tracked_files=tracked,
+            )
+        except AssertionError as err:
+            assert expected_token in str(err), f"{label} stale check missing token: {err}"
+        else:
+            raise AssertionError(f"stale {label} matcher in ROOT_GATE_RULES was silently accepted")
 
 
 def contract(root: Path) -> None:

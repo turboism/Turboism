@@ -49,6 +49,7 @@ Opens an Agent conversation window and a Settings window. Drives a user-installe
 - Attaches the Turboism MCP server as an ACP stdio MCP server so the agent can use the Cubism tools. The HTTP endpoint remains a read-only fallback for agents that only advertise HTTP MCP support.
 - Provides editable quick commands including **Create a plugin**, **Install and enable a plugin**, and **Submit a plugin** for Java plugins, Python plugins, and Python scripts, with links to official Turboism plugin documentation, the Python SDK, packaging, local enablement, and the Plugin Directory submission wizard.
 - Detects the agent executable on PATH and in common install locations, and persists a small amount of plugin-owned state (selected agent, custom command, durable session id, initial instructions).
+- Captures event-driven native Undo checkpoints per turn (including cancelled or failed turns with partial writes) so you can see how many model steps a turn added and undo/redo the whole turn in one click. Checkpoints cover only the primary document's native Undo stack (`CubismHistory.snapshot()`), not independent sub-editor `UndoManager` instances; persisted conversation logs store only read-only step summaries.
 
 ## Requirements and compatibility
 
@@ -112,6 +113,8 @@ OpenCode 1.15.13 can hide a provider authentication failure behind `end_turn` an
 | Capability | User effect |
 |---|---|
 | `automation.agent.acp` | Connects user-installed ACP-compatible agents over Agent Client Protocol v1. |
+| `cubism.editor-history.move` | Moves the active document's native Undo cursor to roll back or redo a turn checkpoint. |
+| `cubism.editor-history.read` | Reads the active document's native Undo history snapshots to capture and validate per-turn checkpoints. |
 | `mcp.client` | Attaches the local Turboism MCP server to agent sessions over a credential-free stdio bridge, with the HTTP endpoint as a read-only fallback. |
 | `ui.window` | Opens the Agent conversation window and the Agent Settings window. |
 
@@ -127,11 +130,11 @@ OpenCode 1.15.13 can hide a provider authentication failure behind `end_turn` an
 | `turboism.file.write` | `application` | Stores local session indexes and native Pi sessions, and creates temporary MCP configuration and extension files. |
 | `turboism.process.run` | `application` | Launches and supervises the selected agent executable. |
 | `turboism.mcp.connection.read` | `application` | Reads the current MCP connection snapshot, including the credential-free stdio launch descriptor, and subscribes to endpoint changes so attached sessions reconnect. |
-| `turboism.event.subscribe` | `application` | Subscribes to active project and document lifecycle events to keep the Agent window target project label current. |
+| `turboism.event.subscribe` | `application` | Subscribes to active project, document, and native Undo history lifecycle events to keep the Agent window target project label and per-turn checkpoints current. |
 | `turboism.cubism.project.read` | `application` | Reads the active Cubism project and document name to display the target project at the top of the Agent window. |
-| `turboism.cubism.model.observe` | `application` | Observes confirmed model-settings operation completion events so the ACP Target SDK selector refreshes without polling. |
-| `turboism.cubism.model.read` | `application` | Reads the active Cubism model's Target SDK version and host-supported target versions so the ACP Target SDK selector stays synced with Cubism Editor. |
-| `turboism.cubism.model.write` | `application` | Updates the active Cubism model's Target SDK version and refreshes the Editor toolbar when the user changes the Target SDK selector in ACP. |
+| `turboism.cubism.model.observe` | `application` | Observes confirmed model-settings and native Undo history lifecycle events so the ACP Target SDK selector and turn checkpoints refresh without polling. |
+| `turboism.cubism.model.read` | `application` | Reads the active Cubism model's Target SDK version, host-supported target versions, and native Undo history snapshots for per-turn checkpoints. |
+| `turboism.cubism.model.write` | `application` | Updates the active Cubism model's Target SDK version when changed in the ACP composer, and moves the native Undo cursor when rolling back or redoing a turn checkpoint. |
 
 ## Privacy and data
 

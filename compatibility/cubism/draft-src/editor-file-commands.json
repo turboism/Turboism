@@ -86,6 +86,42 @@
         "template": 0
       }
     ],
+    "cubism.editor-command.file.animation-content.add-scene": [
+      {
+        "versions": "5.0.03-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-command.file.animation-content.complete-pack": [
+      {
+        "versions": "5.0.03-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-command.file.animation-content.delete-scene": [
+      {
+        "versions": "5.0.03-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-command.file.animation-content.scene-docs": [
+      {
+        "versions": "5.0.03-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-command.file.animation-content.update-last-modified": [
+      {
+        "versions": "5.0.03-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-command.file.animation.class": [
+      {
+        "versions": "5.0.03-5.3.05",
+        "template": 0
+      }
+    ],
     "cubism.editor-command.file.animation.current-scene": [
       {
         "versions": "5.0.00-5.3.05",
@@ -116,9 +152,39 @@
         "template": 1
       }
     ],
+    "cubism.editor-command.file.animation.scenes": [
+      {
+        "versions": "5.0.03-5.3.05",
+        "template": 1
+      }
+    ],
     "cubism.editor-command.file.app-controller.instance": [
       {
         "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-command.file.complete-pack.update-manager": [
+      {
+        "versions": "5.0.03-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-command.file.copy-param.create": [
+      {
+        "versions": "5.0.03-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-command.file.copy-param.drive": [
+      {
+        "versions": "5.0.03-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-command.file.copy-param.mode-new-guid": [
+      {
+        "versions": "5.0.03-5.3.05",
         "template": 1
       }
     ],
@@ -152,13 +218,13 @@
         "template": 1
       }
     ],
-    "cubism.editor-command.file.import-scene.execute": [
+    "cubism.editor-command.file.import-scene.instance": [
       {
         "versions": "5.0.03-5.3.05",
         "template": 1
       }
     ],
-    "cubism.editor-command.file.import-scene.instance": [
+    "cubism.editor-command.file.import-scene.rebind-resources": [
       {
         "versions": "5.0.03-5.3.05",
         "template": 1
@@ -590,7 +656,25 @@
         "template": 1
       }
     ],
+    "cubism.editor-command.file.resource-group.add": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-command.file.resource-manager.get-resource-for": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
     "cubism.editor-command.file.resource-manager.ref-list": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-command.file.resource-manager.root-group": [
       {
         "versions": "5.0.00-5.3.05",
         "template": 1
@@ -632,6 +716,18 @@
         "template": 1
       }
     ],
+    "cubism.editor-command.file.resource.linked-sound": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 0
+      }
+    ],
+    "cubism.editor-command.file.resource.linked-sound-create": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
     "cubism.editor-command.file.resource.set-src-file": [
       {
         "versions": "5.0.00-5.3.05",
@@ -662,6 +758,12 @@
         "template": 0
       }
     ],
+    "cubism.editor-command.file.scene-source.deep-copy": [
+      {
+        "versions": "5.0.03-5.3.05",
+        "template": 1
+      }
+    ],
     "cubism.editor-command.file.scene.all-tracks": [
       {
         "versions": "5.0.00-5.3.05",
@@ -677,6 +779,12 @@
     "cubism.editor-command.file.scene.movie-info": [
       {
         "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-command.file.serialize.get-xml-from-file": [
+      {
+        "versions": "5.0.03-5.3.05",
         "template": 1
       }
     ],
@@ -719,6 +827,12 @@
     "cubism.editor-command.file.track.resource-ref": [
       {
         "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-command.file.update-manager.update-scene": [
+      {
+        "versions": "5.0.03-5.3.05",
         "template": 1
       }
     ]
