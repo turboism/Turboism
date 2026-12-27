@@ -10,6 +10,7 @@ import dev.turboism.core.io.Sha256;
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.runtime.exec.RuntimeThreads;
 import dev.turboism.runtime.json.RuntimeJson;
+import dev.turboism.runtime.log.RuntimeDiagnostics;
 import java.io.BufferedInputStream;
 import java.io.BufferedOutputStream;
 import java.io.IOException;
@@ -1210,6 +1211,9 @@ public final class ManagedGraalRuntimeService implements AutoCloseable {
         private final AtomicBoolean cancelRequested = new AtomicBoolean(false);
         private final AtomicBoolean committing = new AtomicBoolean(false);
         private final CompletableFuture<Status> result = new CompletableFuture<>();
+        // Intentionally exempt from RuntimeEventBroker: each Operation is a short-lived,
+        // per-invocation installation handle whose listeners are cleared immediately upon
+        // terminal completion rather than a long-lived session service.
         private final CopyOnWriteArrayList<Consumer<Status>> statusListeners = new CopyOnWriteArrayList<>();
         private volatile Status status;
         private volatile Thread thread;
@@ -1335,8 +1339,11 @@ public final class ManagedGraalRuntimeService implements AutoCloseable {
             for (final Consumer<Status> listener : statusListeners) {
                 try {
                     listener.accept(next);
-                } catch (RuntimeException ignored) {
+                } catch (Throwable failure) {
+                    FatalErrors.rethrowIfFatal(failure);
                     // Listener failures must never disrupt installation progress or completion.
+                    RuntimeDiagnostics.error(
+                            "graal-runtime", "Managed GraalVM operation status listener failed", failure);
                 }
             }
         }
