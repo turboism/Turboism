@@ -47,15 +47,33 @@ _SCRIPTS_DIR = str(Path(__file__).resolve().parent)
 if _SCRIPTS_DIR not in sys.path:
     sys.path.insert(0, _SCRIPTS_DIR)
 
-from materialize_verification_records import materialize_family, read_json  # noqa: E402
-from preview.reviewed_host_artifacts import SOURCE_RELATIVE, load_releases  # noqa: E402
-from turboism_dev.versions import cubism_version_key  # noqa: E402
+from derive_mcp_version_matrix import (
+    OUTPUT_RELATIVE as MCP_VERSION_MATRIX_RELATIVE,
+)
+from derive_mcp_version_matrix import (
+    check_mcp_version_matrix,
+)
+from derive_mcp_version_matrix import (
+    derive_matrix as derive_mcp_version_matrix,
+)
+from materialize_verification_records import materialize_family, read_json
+from preview.reviewed_host_artifacts import SOURCE_RELATIVE, load_releases
+from turboism_dev.versions import cubism_version_key
 
 RELEASES_RELATIVE = Path(SOURCE_RELATIVE)
 VERIFICATION_SRC_RELATIVE = Path("compatibility/cubism/verification-src")
 VERSION_BOUNDARIES_RELATIVE = Path("compatibility/cubism/version-boundaries.json")
 COVERAGE_BOUNDARIES_RELATIVE = Path("scripts/cubism-version-coverage-boundaries.json")
 FAMILIES_RELATIVE = Path("scripts/verification-sources/families")
+MCP_SDK_COVERAGE_RELATIVE = Path(
+    "plugins/mcp/src/main/resources/META-INF/turboism/mcp-sdk-coverage.json"
+)
+EDITOR_FILE_COMMAND_RELATIVE = Path(
+    "sdk/src/main/java/dev/turboism/sdk/cubism/command/EditorFileCommand.java"
+)
+MCP_REGISTERED_TOOL_RELATIVE = Path(
+    "plugins/mcp/src/main/java/dev/turboism/plugin/mcp/McpRegisteredTool.java"
+)
 RECORD_FILENAME_RE = re.compile(r"^cubism-(5\.\d+\.\d{2})-([a-z][a-z0-9-]*)\.json$")
 BOUNDARY_FORMAT = "turboism.cubism-version-coverage-boundaries/v1"
 
@@ -198,6 +216,156 @@ def _stale_capability_boundaries(
     return failures
 
 
+def _check_mcp_four_way_consistency(
+    root: Path,
+    ordered_versions: list[str],
+) -> list[str]:
+    """Enforce four-way consistency across the MCP matrix, SDK coverage ledger, SDK commands, and tool registration."""
+    if not (root / "plugins" / "mcp").is_dir():
+        return []
+
+    failures: list[str] = []
+    reviewed_set = set(ordered_versions)
+
+    # 1. Derived MCP version matrix must be present and up to date
+    matrix_failures = check_mcp_version_matrix(root)
+    failures.extend(matrix_failures)
+    try:
+        matrix = derive_mcp_version_matrix(root)
+    except (OSError, ValueError, KeyError, json.JSONDecodeError) as exc:
+        return failures + [f"{MCP_VERSION_MATRIX_RELATIVE.as_posix()}: derivation failed: {exc}"]
+
+    matrix_path = root / MCP_VERSION_MATRIX_RELATIVE
+    if matrix_path.is_file() and "com.live2d" in matrix_path.read_text(encoding="utf-8"):
+        failures.append(f"{MCP_VERSION_MATRIX_RELATIVE.as_posix()}: must not contain 'com.live2d'")
+
+    op_steps: dict[str, list[str]] = matrix["operationSteps"]  # type: ignore[assignment]
+    capabilities: dict[str, list[str]] = matrix["capabilities"]  # type: ignore[assignment]
+    template_14 = capabilities.get("cubism.editor-model.template.write", [])
+
+    # 2. Validate mcp-sdk-coverage.json against reviewed versions & matrix boundaries
+    ledger_path = root / MCP_SDK_COVERAGE_RELATIVE
+    if not ledger_path.is_file():
+        failures.append(f"missing {MCP_SDK_COVERAGE_RELATIVE.as_posix()}")
+    else:
+        raw_ledger = ledger_path.read_text(encoding="utf-8")
+        if "com.live2d" in raw_ledger:
+            failures.append(
+                f"{MCP_SDK_COVERAGE_RELATIVE.as_posix()}: must not contain 'com.live2d'"
+            )
+        try:
+            ledger = json.loads(raw_ledger)
+        except json.JSONDecodeError as exc:
+            failures.append(f"{MCP_SDK_COVERAGE_RELATIVE.as_posix()}: invalid JSON: {exc}")
+            ledger = None
+
+        if isinstance(ledger, dict):
+            entries = ledger.get("entries") or []
+            by_method: dict[str, dict] = {}
+            for row in entries:
+                if not isinstance(row, dict):
+                    continue
+                versions = row.get("supportedVersions") or []
+                unknown = sorted(set(versions) - reviewed_set, key=cubism_version_key)
+                if unknown:
+                    failures.append(
+                        f"{MCP_SDK_COVERAGE_RELATIVE.as_posix()}: {row.get('sdkMethod') or row.get('semanticCapability')} "
+                        f"declares unreviewed version(s): {', '.join(unknown)}"
+                    )
+                sm = row.get("sdkMethod")
+                if isinstance(sm, str):
+                    by_method[sm] = row
+
+            expected_method_versions: dict[str, list[str]] = {
+                "dev.turboism.sdk.cubism.command.EditorCommandService#available()Ljava/util/Set;": ordered_versions,
+                "dev.turboism.sdk.cubism.command.EditorCommandService#execute(Ldev/turboism/sdk/cubism/command/EditorCommand;)Ldev/turboism/sdk/cubism/command/EditorCommandResult;": ordered_versions,
+                "dev.turboism.sdk.cubism.command.EditorCommandService#execute(Ldev/turboism/sdk/cubism/command/EditorParameterizedRequest;)Ldev/turboism/sdk/cubism/command/EditorCommandResult;": ordered_versions,
+                "dev.turboism.sdk.cubism.command.EditorCommandService#execute(Ldev/turboism/sdk/cubism/command/EditorFileCommandRequest;)Ldev/turboism/sdk/cubism/command/EditorCommandResult;": ordered_versions,
+                "dev.turboism.sdk.cubism.owpreview.OwPreviewService#getCameraScale()Ldev/turboism/sdk/cubism/owpreview/OwPreviewService$CameraScaleReadResult;": op_steps[
+                    "ow.preview.camera_scale_read"
+                ],
+                "dev.turboism.sdk.cubism.owpreview.OwPreviewService#showFullModel()Ldev/turboism/sdk/cubism/owpreview/OwPreviewService$PreviewActionResult;": op_steps[
+                    "ow.preview.show_full_model"
+                ],
+                "dev.turboism.sdk.cubism.owpreview.OwPreviewService#setFps(I)Ldev/turboism/sdk/cubism/owpreview/OwPreviewService$PreviewActionResult;": op_steps[
+                    "ow.preview.set_fps"
+                ],
+                "dev.turboism.sdk.cubism.owdiagnostics.OwDiagnosticsService#readRenderOrder()Ldev/turboism/sdk/cubism/owdiagnostics/OwDiagnosticsService$RenderOrderSnapshot;": op_steps[
+                    "ow.diagnostics.render_order"
+                ],
+                "dev.turboism.sdk.cubism.owmodelsettings.OwModelSettingsService#readTextureSettings()Ldev/turboism/sdk/cubism/owmodelsettings/OwModelSettingsService$TextureSettingsSnapshot;": op_steps[
+                    "ow.model_settings.texture_settings"
+                ],
+                "dev.turboism.sdk.cubism.owmodelsettings.OwModelSettingsService#updateTextureSettings(Ldev/turboism/sdk/cubism/owmodelsettings/OwModelSettingsService$TextureSettingsUpdateRequest;)Ldev/turboism/sdk/cubism/owmodelsettings/OwModelSettingsService$TextureSettingsSnapshot;": op_steps[
+                    "ow.model_settings.texture_settings"
+                ],
+                "dev.turboism.sdk.cubism.physics.PhysicsSimulatorService#resetCalculationFps()I": op_steps[
+                    "physics.window.fps_apply"
+                ],
+                "dev.turboism.sdk.cubism.motionsync.MotionSyncService#owAnalyzedResult()Ljava/util/Optional;": op_steps[
+                    "motionsync.ow_analyzed_result"
+                ],
+            }
+            for sm, expected_vs in expected_method_versions.items():
+                row = by_method.get(sm)
+                if row is None:
+                    failures.append(
+                        f"{MCP_SDK_COVERAGE_RELATIVE.as_posix()}: missing tracked method {sm}"
+                    )
+                elif row.get("supportedVersions") != expected_vs:
+                    failures.append(
+                        f"{MCP_SDK_COVERAGE_RELATIVE.as_posix()}: {sm} supportedVersions mismatch "
+                        f"(got {len(row.get('supportedVersions') or [])}, expected {len(expected_vs)})"
+                    )
+
+            for sm, row in by_method.items():
+                if (
+                    sm.startswith("dev.turboism.sdk.cubism.template.ModelTemplateService#")
+                    and row.get("supportedVersions") != template_14
+                ):
+                    failures.append(
+                        f"{MCP_SDK_COVERAGE_RELATIVE.as_posix()}: {sm} must match "
+                        f"cubism.editor-model.template.write ({len(template_14)} versions)"
+                    )
+
+    # 3. Validate EditorFileCommand.MODELING_TEMPLATE declares ReviewedVersions.since("5.1.00")
+    efc_path = root / EDITOR_FILE_COMMAND_RELATIVE
+    if not efc_path.is_file():
+        failures.append(f"missing {EDITOR_FILE_COMMAND_RELATIVE.as_posix()}")
+    else:
+        efc_text = efc_path.read_text(encoding="utf-8")
+        mt_match = re.search(
+            r'MODELING_TEMPLATE\s*\([^;]*?ReviewedVersions\.since\("([^"]+)"\)',
+            efc_text,
+            re.DOTALL,
+        )
+        expected_since = template_14[0] if template_14 else "5.1.00"
+        if mt_match is None or mt_match.group(1) != expected_since:
+            got = mt_match.group(1) if mt_match else "<missing>"
+            failures.append(
+                f"{EDITOR_FILE_COMMAND_RELATIVE.as_posix()}: MODELING_TEMPLATE must declare "
+                f"ReviewedVersions.since({expected_since!r}), got {got!r}"
+            )
+
+    # 4. Validate McpRegisteredTool has no default-unscoped typed(...) overload
+    reg_path = root / MCP_REGISTERED_TOOL_RELATIVE
+    if not reg_path.is_file():
+        failures.append(f"missing {MCP_REGISTERED_TOOL_RELATIVE.as_posix()}")
+    else:
+        reg_text = reg_path.read_text(encoding="utf-8")
+        for match in re.finditer(
+            r"static\s+McpRegisteredTool\s+typed\s*\(([^)]*)\)", reg_text, re.DOTALL
+        ):
+            params = match.group(1)
+            if "McpVersionSupport" not in params:
+                failures.append(
+                    f"{MCP_REGISTERED_TOOL_RELATIVE.as_posix()}: McpRegisteredTool.typed(...) overload "
+                    "must require an explicit McpVersionSupport parameter"
+                )
+
+    return failures
+
+
 def verify_jars_against_records(
     cubism_ref: Path,
     releases: dict[str, dict],
@@ -222,15 +390,33 @@ def verify_jars_against_records(
                 failures.append(
                     f"missing host artifact JAR for reviewed release {version}: {jar_path}"
                 )
-                continue
-            sha256, size = _sha256_and_size(jar_path)
-            verified_jars[jar_path] = (sha256, size)
-            if size != artifact.get("size") or sha256 != artifact.get("sha256"):
-                failures.append(
-                    f"host artifact identity mismatch for {version}/{jar_name}: "
-                    f"got size={size} sha256={sha256}, expected size={artifact.get('size')} "
-                    f"sha256={artifact.get('sha256')}"
-                )
+            else:
+                sha256, size = _sha256_and_size(jar_path)
+                verified_jars[jar_path] = (sha256, size)
+                if size != artifact.get("size") or sha256 != artifact.get("sha256"):
+                    failures.append(
+                        f"host artifact identity mismatch for {version}/{jar_name}: "
+                        f"got size={size} sha256={sha256}, expected size={artifact.get('size')} "
+                        f"sha256={artifact.get('sha256')}"
+                    )
+
+            for companion in release.get("companionArtifacts") or ():
+                comp_name = companion.get("name")
+                comp_path = cubism_ref / version / comp_name
+                if not comp_path.is_file():
+                    failures.append(
+                        f"missing companion host artifact JAR for reviewed release {version}: "
+                        f"{comp_path}"
+                    )
+                    continue
+                comp_sha256, comp_size = _sha256_and_size(comp_path)
+                verified_jars[comp_path] = (comp_sha256, comp_size)
+                if comp_size != companion.get("size") or comp_sha256 != companion.get("sha256"):
+                    failures.append(
+                        f"companion host artifact identity mismatch for {version}/{comp_name}: "
+                        f"got size={comp_size} sha256={comp_sha256}, "
+                        f"expected size={companion.get('size')} sha256={companion.get('sha256')}"
+                    )
 
         for filename, raw in sorted(materialized_records.items()):
             document = json.loads(raw.decode("utf-8"))
@@ -495,6 +681,8 @@ def check_cubism_version_coverage(
                 f"{VERIFICATION_SRC_RELATIVE}/{sl}.json: verification-src slice is not bound by "
                 f"any family in {FAMILIES_RELATIVE}"
             )
+
+    failures.extend(_check_mcp_four_way_consistency(root, ordered_versions))
 
     jar_summary = {"jarsVerified": False, "recordsChecked": 0, "selectorsChecked": 0}
     if cubism_ref is not None:

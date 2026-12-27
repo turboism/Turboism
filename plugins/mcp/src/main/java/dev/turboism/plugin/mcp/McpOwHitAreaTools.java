@@ -56,6 +56,7 @@ final class McpOwHitAreaTools {
     }
 
     McpToolCatalog tools() {
+        final List<String> versions = McpVersionMatrix.capability("cubism.ow.hitarea");
         return McpToolCatalog.of(List.of(McpRegisteredTool.typed(
                 McpPhysicsDomain.toolDefinition(
                         TOOL,
@@ -68,6 +69,59 @@ final class McpOwHitAreaTools {
                 McpOperationEffect.EXTERNAL_SIDE_EFFECT,
                 McpExecutionAffinity.DIRECT,
                 false,
+                McpVersionSupport.exact(
+                        "cubism.ow.hitarea",
+                        versions,
+                        List.of(
+                                McpVersionSupport.OperationSupport.available(
+                                        ACTION_LIST,
+                                        McpOperationEffect.READ,
+                                        false,
+                                        McpVersionSupport.UndoVerification.NOT_APPLICABLE,
+                                        versions,
+                                        "Lists HitArea entries in Original Workflow Viewer."),
+                                McpVersionSupport.OperationSupport.available(
+                                        ACTION_GET,
+                                        McpOperationEffect.READ,
+                                        false,
+                                        McpVersionSupport.UndoVerification.NOT_APPLICABLE,
+                                        versions,
+                                        "Reads one HitArea entry in Original Workflow Viewer."),
+                                McpVersionSupport.OperationSupport.available(
+                                        ACTION_LIST_DRAWABLES,
+                                        McpOperationEffect.READ,
+                                        false,
+                                        McpVersionSupport.UndoVerification.NOT_APPLICABLE,
+                                        versions,
+                                        "Lists bindable Drawable IDs for Original Workflow HitAreas."),
+                                McpVersionSupport.OperationSupport.available(
+                                        ACTION_CREATE,
+                                        McpOperationEffect.EXTERNAL_SIDE_EFFECT,
+                                        false,
+                                        McpVersionSupport.UndoVerification.NOT_APPLICABLE,
+                                        versions,
+                                        "Creates a HitArea entry in Original Workflow Viewer."),
+                                McpVersionSupport.OperationSupport.available(
+                                        ACTION_RENAME,
+                                        McpOperationEffect.EXTERNAL_SIDE_EFFECT,
+                                        false,
+                                        McpVersionSupport.UndoVerification.NOT_APPLICABLE,
+                                        versions,
+                                        "Renames a HitArea entry in Original Workflow Viewer."),
+                                McpVersionSupport.OperationSupport.available(
+                                        ACTION_BIND_DRAWABLE,
+                                        McpOperationEffect.EXTERNAL_SIDE_EFFECT,
+                                        false,
+                                        McpVersionSupport.UndoVerification.NOT_APPLICABLE,
+                                        versions,
+                                        "Rebinds a HitArea entry to a Drawable ID."),
+                                McpVersionSupport.OperationSupport.available(
+                                        ACTION_DELETE,
+                                        McpOperationEffect.EXTERNAL_SIDE_EFFECT,
+                                        false,
+                                        McpVersionSupport.UndoVerification.NOT_APPLICABLE,
+                                        versions,
+                                        "Deletes a HitArea entry in Original Workflow Viewer."))),
                 execution,
                 this::dispatch)));
     }

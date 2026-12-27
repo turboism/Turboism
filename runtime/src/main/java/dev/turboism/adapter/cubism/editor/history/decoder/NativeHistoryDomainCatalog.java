@@ -248,6 +248,27 @@ public final class NativeHistoryDomainCatalog {
     /** One JSON-configured read-only field used to summarize a domain snapshot. */
     record SummaryField(String valueToken, String alias, Optional<String> valueAlias) {}
 
+    /**
+     * Returns whether {@code candidate} matches the given host class selector, using subtype
+     * matching when {@code matchSubtypes} is {@code true} and exact class matching otherwise.
+     */
+    static boolean matchesClass(
+            final VerifiedMemberResolver resolver,
+            final String classAlias,
+            final boolean matchSubtypes,
+            final Object candidate) {
+        if (candidate == null) {
+            return false;
+        }
+        try {
+            return matchSubtypes
+                    ? resolver.isInstance(classAlias, candidate)
+                    : resolver.isExactInstance(classAlias, candidate);
+        } catch (RuntimeException unavailable) {
+            return false;
+        }
+    }
+
     /** One JSON-configured target source projection rule. */
     record TargetRule(
             String targetType,
@@ -268,16 +289,7 @@ public final class NativeHistoryDomainCatalog {
          * matching when {@link #matchSubtypes()} is {@code true} and exact class matching otherwise.
          */
         boolean matches(final VerifiedMemberResolver resolver, final Object candidate) {
-            if (candidate == null) {
-                return false;
-            }
-            try {
-                return matchSubtypes
-                        ? resolver.isInstance(classAlias, candidate)
-                        : resolver.isExactInstance(classAlias, candidate);
-            } catch (RuntimeException unavailable) {
-                return false;
-            }
+            return matchesClass(resolver, classAlias, matchSubtypes, candidate);
         }
     }
 
@@ -298,7 +310,7 @@ public final class NativeHistoryDomainCatalog {
             List<SummaryField> summaryFields) {
 
         boolean matches(final VerifiedMemberResolver resolver, final Object candidate) {
-            return asTargetRule().matches(resolver, candidate);
+            return matchesClass(resolver, classAlias, matchSubtypes, candidate);
         }
 
         TargetRule asTargetRule() {

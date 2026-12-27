@@ -273,7 +273,7 @@ public final class AnimationAccelerationTransformer implements ClassFileTransfor
             final DynamicLocalAllocator locals =
                     scratchAllocator(reference, methodName, methodDescriptor, contractMethodKey);
             final ClassReader reader = HostClassWriters.newClassReader(reference);
-            final ClassWriter writer = HostClassWriters.newFrameWriter(reader, null);
+            final ClassWriter writer = HostClassWriters.newObjectFrameWriter(reader);
             final int[] applied = {0};
             final ClassVisitor visitor =
                     HostClassWriters.preservingClassVersion(reference, new ClassVisitor(Opcodes.ASM9, writer) {

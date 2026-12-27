@@ -3014,6 +3014,42 @@
         "template": 1
       }
     ],
+    "cubism.editor-swing-history.table-checkbox-editor.class": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-swing-history.table-checkbox-editor.commit-edit": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-swing-history.table-param-dialog-batch-check.class": [
+      {
+        "versions": "5.3.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-swing-history.table-param-dialog-batch-check.invoke": [
+      {
+        "versions": "5.3.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-swing-history.table-param-dialog-batch-uncheck.class": [
+      {
+        "versions": "5.3.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-swing-history.table-param-dialog-batch-uncheck.invoke": [
+      {
+        "versions": "5.3.00-5.3.05",
+        "template": 1
+      }
+    ],
     "cubism.editor-swing-history.table.class": [
       {
         "versions": "5.0.00-5.3.05",

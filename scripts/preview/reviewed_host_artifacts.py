@@ -71,14 +71,28 @@ def load_document(source: Path = DEFAULT_SOURCE) -> dict:
     digests = set()
     codes = set()
     for release in releases:
-        if not isinstance(release, dict) or set(release) != {
-            "version",
-            "build",
-            "artifact",
-            "core",
-            "fullRuntime",
-            "hostLabel",
-        }:
+        if (
+            not isinstance(release, dict)
+            or not {
+                "version",
+                "build",
+                "artifact",
+                "core",
+                "fullRuntime",
+                "hostLabel",
+            }
+            <= set(release)
+            or not set(release)
+            <= {
+                "version",
+                "build",
+                "artifact",
+                "companionArtifacts",
+                "core",
+                "fullRuntime",
+                "hostLabel",
+            }
+        ):
             raise ValueError("invalid release fields")
         version = release["version"]
         if not isinstance(version, str) or not re.fullmatch(
@@ -109,6 +123,31 @@ def load_document(source: Path = DEFAULT_SOURCE) -> dict:
         ):
             raise ValueError(f"invalid or duplicate artifact sha256: {version}")
         digests.add(digest)
+        if "companionArtifacts" in release:
+            companions = release["companionArtifacts"]
+            if not isinstance(companions, list) or not companions:
+                raise ValueError(f"invalid companionArtifacts: {version}")
+            seen_companion_names: set[str] = set()
+            for comp in companions:
+                if not isinstance(comp, dict) or set(comp) != {"name", "size", "sha256"}:
+                    raise ValueError(f"invalid companion artifact fields: {version}")
+                comp_name = comp["name"]
+                if (
+                    not isinstance(comp_name, str)
+                    or not comp_name.strip()
+                    or not comp_name.endswith(".jar")
+                    or any(c in comp_name for c in "/\\\r\n")
+                    or comp_name == "Live2D_Cubism.jar"
+                    or comp_name in seen_companion_names
+                ):
+                    raise ValueError(f"invalid or duplicate companion artifact name: {version}")
+                seen_companion_names.add(comp_name)
+                if type(comp["size"]) is not int or not 0 < comp["size"] <= 9223372036854775807:
+                    raise ValueError(f"invalid companion artifact size: {version}/{comp_name}")
+                if not isinstance(comp["sha256"], str) or not re.fullmatch(
+                    r"[0-9a-f]{64}", comp["sha256"]
+                ):
+                    raise ValueError(f"invalid companion artifact sha256: {version}/{comp_name}")
         core = release["core"]
         if (
             not isinstance(core, dict)
