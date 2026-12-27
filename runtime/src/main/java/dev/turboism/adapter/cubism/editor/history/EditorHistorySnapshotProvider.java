@@ -1030,23 +1030,31 @@ public final class EditorHistorySnapshotProvider implements CubismHistory {
                 return false;
             }
         }
-        @SuppressWarnings("unchecked")
-        final List<Object> mutableEntries = (List<Object>) entries;
-        final List<Object> mergedEntries = new ArrayList<>(mutableEntries.subList(start, position));
+        return replaceEntriesWithGroup(activeResolver, manager, entries, group, start, position);
+    }
+
+    private static <T> boolean replaceEntriesWithGroup(
+            final VerifiedMemberResolver activeResolver,
+            final Object manager,
+            final List<T> entries,
+            final Object group,
+            final int start,
+            final int position) {
+        final List<T> mergedEntries = new ArrayList<>(entries.subList(start, position));
         try {
             for (int index = position - 1; index >= start; index--) {
-                mutableEntries.remove(index);
+                entries.remove(index);
             }
             setManagerPosition(activeResolver, manager, start);
             final Object accepted = activeResolver.invoke("cubism.editor-history.manager.add-edit", manager, group);
             final int afterPosition = number(activeResolver.invoke("cubism.editor-history.manager.position", manager));
             if (!Boolean.TRUE.equals(accepted) || afterPosition != start + 1) {
-                restoreMergedEntries(activeResolver, manager, mutableEntries, mergedEntries, start, position);
+                restoreMergedEntries(activeResolver, manager, entries, mergedEntries, start, position);
                 return false;
             }
             return true;
         } catch (RuntimeException failure) {
-            restoreMergedEntries(activeResolver, manager, mutableEntries, mergedEntries, start, position);
+            restoreMergedEntries(activeResolver, manager, entries, mergedEntries, start, position);
             return false;
         }
     }
@@ -1105,11 +1113,11 @@ public final class EditorHistorySnapshotProvider implements CubismHistory {
         activeResolver.invoke("cubism.editor-history.manager.set-position", manager, Integer.valueOf(position));
     }
 
-    private static void restoreMergedEntries(
+    private static <T> void restoreMergedEntries(
             final VerifiedMemberResolver activeResolver,
             final Object manager,
-            final List<Object> entries,
-            final List<Object> mergedEntries,
+            final List<T> entries,
+            final List<T> mergedEntries,
             final int start,
             final int originalPosition) {
         try {
