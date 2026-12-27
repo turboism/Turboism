@@ -1,5 +1,6 @@
 package dev.turboism.adapter.cubism.editor;
 
+import dev.turboism.adapter.cubism.editor.host.EditorModelGuard;
 import dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringTransactionCoordinator;
 import dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringWriter;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
@@ -52,7 +53,7 @@ final class EditorTextureAccess {
             EditorTextureAtlasAppendAccess.APPEND_ATLAS_REQUIRED_ALIASES;
 
     private final VerifiedMemberResolver resolver;
-    private final EditorParameterCombinedAccess.ModelGuard modelGuard;
+    private final EditorModelGuard modelGuard;
     private final LongSupplier generationSupplier;
     private final EditorTextureRelationsAccess relationAccess;
     private final EditorTexturePsdCoordinator psdCoordinator;
@@ -60,28 +61,27 @@ final class EditorTextureAccess {
     private final EditorTextureRegistrationBindingAccess registrationBindingAccess;
     private final EditorTextureLibraryAccess libraryAccess;
 
-    EditorTextureAccess(
-            final VerifiedMemberResolver resolver, final EditorParameterCombinedAccess.ModelGuard modelGuard) {
+    EditorTextureAccess(final VerifiedMemberResolver resolver, final EditorModelGuard modelGuard) {
         this(resolver, modelGuard, () -> 0L, null);
     }
 
     EditorTextureAccess(
             final VerifiedMemberResolver resolver,
-            final EditorParameterCombinedAccess.ModelGuard modelGuard,
+            final EditorModelGuard modelGuard,
             final LongSupplier generationSupplier) {
         this(resolver, modelGuard, generationSupplier, null);
     }
 
     EditorTextureAccess(
             final VerifiedMemberResolver resolver,
-            final EditorParameterCombinedAccess.ModelGuard modelGuard,
+            final EditorModelGuard modelGuard,
             final EditorAuthoringTransactionCoordinator authoringCoordinator) {
         this(resolver, modelGuard, () -> 0L, authoringCoordinator);
     }
 
     EditorTextureAccess(
             final VerifiedMemberResolver resolver,
-            final EditorParameterCombinedAccess.ModelGuard modelGuard,
+            final EditorModelGuard modelGuard,
             final EditorAuthoringTransactionCoordinator authoringCoordinator,
             final Supplier<EditorAuthoringTransactionCoordinator.Binding> bindingSupplier) {
         this(resolver, modelGuard, () -> 0L, authoringCoordinator, bindingSupplier);
@@ -89,7 +89,7 @@ final class EditorTextureAccess {
 
     EditorTextureAccess(
             final VerifiedMemberResolver resolver,
-            final EditorParameterCombinedAccess.ModelGuard modelGuard,
+            final EditorModelGuard modelGuard,
             final LongSupplier generationSupplier,
             final EditorAuthoringTransactionCoordinator authoringCoordinator) {
         this(resolver, modelGuard, generationSupplier, authoringCoordinator, null);
@@ -97,7 +97,7 @@ final class EditorTextureAccess {
 
     EditorTextureAccess(
             final VerifiedMemberResolver resolver,
-            final EditorParameterCombinedAccess.ModelGuard modelGuard,
+            final EditorModelGuard modelGuard,
             final LongSupplier generationSupplier,
             final EditorAuthoringTransactionCoordinator authoringCoordinator,
             final Supplier<EditorAuthoringTransactionCoordinator.Binding> bindingSupplier) {

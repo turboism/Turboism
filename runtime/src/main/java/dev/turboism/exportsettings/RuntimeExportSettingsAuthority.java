@@ -1,6 +1,7 @@
 package dev.turboism.exportsettings;
 
 import dev.turboism.adapter.cubism.lifecycle.ExportLifecycleCoordinator;
+import dev.turboism.adapter.cubism.optimization.WeakIdentityMap;
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.internal.Requirements;
 import dev.turboism.sdk.cubism.export.ExportLifecycleEvent;
@@ -62,8 +63,8 @@ public final class RuntimeExportSettingsAuthority implements NativeExportSetting
     private final Map<String, Binding> bindings = new LinkedHashMap<>();
     private final Object dialogsLock = new Object();
     private final IdentityHashMap<Object, DialogState> dialogs = new IdentityHashMap<>();
-    /** Tombstones keyed by dialog owner, holding the invalidation reason for diagnostics. */
-    private final IdentityHashMap<Object, String> invalidDialogs = new IdentityHashMap<>();
+    /** Weak-keyed tombstones keyed by dialog owner identity so closed dialogs remain collectible. */
+    private final WeakIdentityMap<Object, String> invalidDialogs = new WeakIdentityMap<>();
 
     private final ThreadLocal<Boolean> inFlight = ThreadLocal.withInitial(() -> Boolean.FALSE);
     private final Supplier<Optional<ExportSettingsIdentity>> identitySource;
@@ -438,7 +439,7 @@ public final class RuntimeExportSettingsAuthority implements NativeExportSetting
             state = dialogs.remove(owner);
             if (state != null) {
                 if (state.invalidated()) {
-                    invalidDialogs.put(owner, state.failureKey());
+                    invalidDialogs.put(owner, state.failureKey() != null ? state.failureKey() : ATTACH_FAILED_KEY);
                 } else {
                     invalidDialogs.remove(owner);
                 }

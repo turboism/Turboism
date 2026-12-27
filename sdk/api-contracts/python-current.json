@@ -7,6 +7,7 @@
       "exports": [
         "DeferredAuthoringTransaction",
         "SdkEnum",
+        "SdkEnumValue",
         "SdkException",
         "SdkFuture",
         "SdkInputStream",
@@ -26659,6 +26660,27 @@
                     "has_default": false,
                     "kind": "pos_or_kw",
                     "name": "snapshot"
+                  }
+                ],
+                "return_annotation": "bool"
+              }
+            ],
+            "merge_entries_since": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "HistorySnapshot",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "since"
+                  },
+                  {
+                    "annotation": "str",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "label"
                   }
                 ],
                 "return_annotation": "bool"
@@ -73781,12 +73803,130 @@
           ],
           "fields": {},
           "is_dataclass": false,
-          "methods": {}
+          "methods": {
+            "allows_thread_affinity": [
+              {
+                "is_async": false,
+                "kind": "staticmethod",
+                "params": [
+                  {
+                    "annotation": "type[Any] | str",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "event_type"
+                  },
+                  {
+                    "annotation": "EventThreadAffinity",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "thread_affinity"
+                  }
+                ],
+                "return_annotation": "bool"
+              }
+            ],
+            "declared_delivery_mode": [
+              {
+                "is_async": false,
+                "kind": "staticmethod",
+                "params": [
+                  {
+                    "annotation": "type[Any] | str",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "event_type"
+                  }
+                ],
+                "return_annotation": "TurboismEvent.DeliveryMode | None"
+              }
+            ],
+            "includes_synchronous_subtypes": [
+              {
+                "is_async": false,
+                "kind": "staticmethod",
+                "params": [
+                  {
+                    "annotation": "type[Any] | str",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "event_type"
+                  }
+                ],
+                "return_annotation": "bool"
+              }
+            ],
+            "is_synchronous": [
+              {
+                "is_async": false,
+                "kind": "staticmethod",
+                "params": [
+                  {
+                    "annotation": "type[Any] | str",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "event_type"
+                  }
+                ],
+                "return_annotation": "bool"
+              }
+            ]
+          }
+        },
+        "TurboismEvent.DeliveryMode": {
+          "bases": [
+            "SdkEnum"
+          ],
+          "fields": {
+            "ASYNC": {
+              "annotation": "TurboismEvent.DeliveryMode",
+              "has_default": false,
+              "order": 0
+            },
+            "SYNCHRONOUS_INTERCEPT": {
+              "annotation": "TurboismEvent.DeliveryMode",
+              "has_default": false,
+              "order": 3
+            },
+            "SYNCHRONOUS_LIFECYCLE_BARRIER": {
+              "annotation": "TurboismEvent.DeliveryMode",
+              "has_default": false,
+              "order": 2
+            },
+            "SYNCHRONOUS_OBSERVATION": {
+              "annotation": "TurboismEvent.DeliveryMode",
+              "has_default": false,
+              "order": 1
+            }
+          },
+          "is_dataclass": false,
+          "methods": {
+            "is_python_synchronous": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "bool"
+              }
+            ],
+            "is_synchronous": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "bool"
+              }
+            ]
+          }
         }
       },
-      "constants": {},
+      "constants": {
+        "DeliveryMode": {
+          "annotation": null
+        }
+      },
       "exports": [
         "CancellableEvent",
+        "DeliveryMode",
         "EventBus",
         "EventPriority",
         "EventSubscriberHandler",
@@ -82432,6 +82572,39 @@
                 "return_annotation": "PanelView.Scroll"
               }
             ],
+            "search_input": [
+              {
+                "is_async": false,
+                "kind": "staticmethod",
+                "params": [
+                  {
+                    "annotation": "str",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "id"
+                  },
+                  {
+                    "annotation": "str",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "label"
+                  },
+                  {
+                    "annotation": "str",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "value"
+                  },
+                  {
+                    "annotation": "str",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "action_id"
+                  }
+                ],
+                "return_annotation": "PanelView.SearchInput"
+              }
+            ],
             "select": [
               {
                 "is_async": false,
@@ -83309,6 +83482,36 @@
               "annotation": "PanelView",
               "has_default": true,
               "order": 0
+            }
+          },
+          "is_dataclass": true,
+          "methods": {}
+        },
+        "PanelView.SearchInput": {
+          "bases": [
+            "SdkRecord",
+            "PanelView"
+          ],
+          "fields": {
+            "action_id": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 3
+            },
+            "id": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 0
+            },
+            "label": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 1
+            },
+            "value": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 2
             }
           },
           "is_dataclass": true,
@@ -86229,6 +86432,9 @@
         "Scroll": {
           "annotation": null
         },
+        "SearchInput": {
+          "annotation": null
+        },
         "Select": {
           "annotation": null
         },
@@ -86332,6 +86538,7 @@
         "SdkException",
         "SdkObject",
         "SdkRecord",
+        "SearchInput",
         "Select",
         "SelectionTableDialogRequest",
         "SelectionTableDialogResultListener",

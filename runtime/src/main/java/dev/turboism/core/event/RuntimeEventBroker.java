@@ -628,6 +628,7 @@ public final class RuntimeEventBroker {
             final java.util.function.Function<EventBus.TurboismEvent, T> candidate,
             final java.util.function.Predicate<T> validator) {
         Objects.requireNonNull(eventType, "eventType");
+        RuntimeEventContractCatalog.requireSyncInterceptDispatchAllowed(eventType);
         Objects.requireNonNull(initialValue, "initialValue");
         Objects.requireNonNull(eventFactory, "eventFactory");
         Objects.requireNonNull(candidate, "candidate");
@@ -766,6 +767,7 @@ public final class RuntimeEventBroker {
             final Class<? extends EventBus.TurboismEvent> eventType,
             final java.util.function.Supplier<? extends CancellableCallback> callbackFactory) {
         Objects.requireNonNull(eventType, "eventType");
+        RuntimeEventContractCatalog.requireSyncInterceptDispatchAllowed(eventType);
         Objects.requireNonNull(callbackFactory, "callbackFactory");
         final List<EventSubscription<? extends EventBus.TurboismEvent>> plan = registry.dispatchPlan(eventType);
         if (!hasActiveSubscription(plan)) {
@@ -1043,6 +1045,7 @@ public final class RuntimeEventBroker {
     /** Publishes a Runtime-owned event from a reviewed Runtime integration point. */
     public <T extends EventBus.TurboismEvent> void publishRuntime(final T event) {
         final T value = Objects.requireNonNull(event, "event");
+        RuntimeEventContractCatalog.requireAsyncDispatchAllowed(value.getClass());
         pipeline.publishRouted(value, null, EventDeliveryPipeline.UNRETAINED_SEQUENCE);
     }
 
@@ -1073,7 +1076,9 @@ public final class RuntimeEventBroker {
      * @param event Runtime-owned event to deliver synchronously, never {@code null}
      */
     public <T extends EventBus.TurboismEvent> void publishRuntimeSync(final T event) {
-        pipeline.publishSynchronous(Objects.requireNonNull(event, "event"));
+        final T value = Objects.requireNonNull(event, "event");
+        RuntimeEventContractCatalog.requireSyncObservationDispatchAllowed(value.getClass());
+        pipeline.publishSynchronous(value);
     }
 
     /**
@@ -1085,6 +1090,7 @@ public final class RuntimeEventBroker {
      */
     public <T extends EventBus.TurboismEvent> void publishRuntimeSyncRetained(final T event) {
         final T value = Objects.requireNonNull(event, "event");
+        RuntimeEventContractCatalog.requireSyncObservationDispatchAllowed(value.getClass());
         retainRuntimeEvent(RetainedEventKey.singleSlot(value.getClass()), value);
         pipeline.publishSynchronous(value);
     }
@@ -1092,6 +1098,7 @@ public final class RuntimeEventBroker {
     /** Publishes and retains the latest Runtime-owned observation for late subscriber replay. */
     public <T extends EventBus.TurboismEvent> void publishRuntimeRetained(final T event) {
         final T value = Objects.requireNonNull(event, "event");
+        RuntimeEventContractCatalog.requireAsyncDispatchAllowed(value.getClass());
         final RetainedEventKey key = RetainedEventKey.singleSlot(value.getClass());
         final RetainedRuntimeEvent retained = retainRuntimeEvent(key, value);
         pipeline.publishRouted(value, key, retained.sequence());
@@ -1111,6 +1118,7 @@ public final class RuntimeEventBroker {
      */
     public <T extends EventBus.TurboismEvent> void publishRuntimeRetained(final T event, final Object retentionKey) {
         final T value = Objects.requireNonNull(event, "event");
+        RuntimeEventContractCatalog.requireAsyncDispatchAllowed(value.getClass());
         final RetainedEventKey key = RetainedEventKey.of(value.getClass(), retentionKey);
         final RetainedRuntimeEvent retained = retainRuntimeEvent(key, value);
         pipeline.publishRouted(value, key, retained.sequence());
@@ -1131,6 +1139,7 @@ public final class RuntimeEventBroker {
     public <T extends EventBus.TurboismEvent> void publishRuntimeEvictingRetained(
             final T event, final Object retentionKey) {
         final T value = Objects.requireNonNull(event, "event");
+        RuntimeEventContractCatalog.requireAsyncDispatchAllowed(value.getClass());
         final RetainedEventKey key = RetainedEventKey.of(value.getClass(), retentionKey);
         final long[] sequenceHolder = new long[1];
         retainedRuntimeEvents.compute(key, (ignored, previous) -> {

@@ -92,7 +92,12 @@ public final class EditorFileCommandsVerificationManifest {
             "cubism.editor-command.file.media.frame-time-set",
             "cubism.editor-command.file.media.render-ctx-create",
             "cubism.editor-command.file.media.render-ctx-dispose",
-            "cubism.editor-command.file.media.export-frame-png",
+            "cubism.editor-command.file.media.render-ctx-render-frame",
+            "cubism.editor-command.file.media.writable-image.buffered-image",
+            "cubism.editor-command.file.media.image-unpremultiply.instance",
+            "cubism.editor-command.file.media.image-unpremultiply.apply",
+            "cubism.editor-command.file.media.writable-image.write-image",
+            "cubism.editor-command.file.media.progress-monitor.default",
             "cubism.editor-command.file.media.export-gif");
     /** Verified selector aliases required for audio-mixed scene video export across all reviewed versions. */
     public static final Set<String> EXPORT_MEDIA_AUDIO_ALIASES = Set.of(

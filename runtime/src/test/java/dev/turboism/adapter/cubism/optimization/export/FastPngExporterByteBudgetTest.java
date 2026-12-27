@@ -441,6 +441,47 @@ final class FastPngExporterByteBudgetTest {
     }
 
     @Test
+    void exclusivePermitTracksSingleInnerParallelSlotAndDirectEdgeExtendMatchesBufferedImage() throws Exception {
+        final long unit = 64L * 1024L;
+        final ExportByteBudget budget = new ExportByteBudget(unit * 4L, unit * 2L);
+        final ExportByteBudget.BudgetPhase phase = budget.newSpeculativePhase();
+
+        // Request exceeding half the active speculative budget receives exclusive inner-parallel admission.
+        final ExportByteBudget.Permit first = budget.acquireInterruptibly(unit + 1024L, phase);
+        assertTrue(first.isExclusive(), "Permit exceeding half active limit must be exclusive");
+
+        // Even after promoting to full budget, a second large concurrent page must not also become exclusive.
+        phase.promoteToFull();
+        final ExportByteBudget.Permit second = budget.acquireInterruptibly(unit * 2L + 1024L, phase);
+        assertFalse(second.isExclusive(), "At most one in-flight permit may claim inner-parallel exclusivity");
+        first.release();
+        second.release();
+
+        final ExportByteBudget.Permit third = budget.acquireInterruptibly(unit * 2L + 1024L, null);
+        assertTrue(third.isExclusive(), "Exclusivity must become available again once prior exclusive permit releases");
+        third.release();
+        assertEquals(0L, budget.inFlightBytes());
+
+        // Direct int[] edge extension must match BufferedImage path on both sparse and fully opaque buffers.
+        final BufferedImage sparse = createPatternImage(96, 80, new Random(TEST_SEED + 7));
+        final int[] directSparse =
+                ((DataBufferInt) sparse.getRaster().getDataBuffer()).getData().clone();
+        assertTrue(EdgeExtendFastOp.tryExtendEdgeColor(sparse, 8, null, false, false));
+        assertTrue(EdgeExtendFastOp.extendEdgeColorPixels(directSparse, 96, 80, 8, null, false, false));
+        assertArrayEquals(((DataBufferInt) sparse.getRaster().getDataBuffer()).getData(), directSparse);
+
+        final BufferedImage opaque = new BufferedImage(64, 64, BufferedImage.TYPE_INT_ARGB);
+        final int[] opaquePixels = ((DataBufferInt) opaque.getRaster().getDataBuffer()).getData();
+        for (int i = 0; i < opaquePixels.length; i++) {
+            opaquePixels[i] = 0xFF000000 | (i * 31 & 0x00FFFFFF);
+        }
+        final int[] directOpaque = opaquePixels.clone();
+        assertTrue(EdgeExtendFastOp.tryExtendEdgeColor(opaque, 8, null, false, false));
+        assertTrue(EdgeExtendFastOp.extendEdgeColorPixels(directOpaque, 64, 64, 8, null, false, false));
+        assertArrayEquals(opaquePixels, directOpaque);
+    }
+
+    @Test
     void interruptionAndExceptionsReturnAllPermitsCleanly() throws Exception {
         final long unit = 64L * 1024L;
         final ExportByteBudget budget = new ExportByteBudget(unit, unit);

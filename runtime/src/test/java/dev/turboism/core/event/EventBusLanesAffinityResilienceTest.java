@@ -19,11 +19,14 @@ import dev.turboism.sdk.cubism.ProjectFileOperation;
 import dev.turboism.sdk.cubism.ProjectFileOperationResult;
 import dev.turboism.sdk.cubism.ProjectFileOperationType;
 import dev.turboism.sdk.cubism.event.EditorExitEvent;
+import dev.turboism.sdk.cubism.event.EditorStartupEvent;
+import dev.turboism.sdk.cubism.event.HistoryLifecycleEvent;
 import dev.turboism.sdk.cubism.event.ParameterValueEvent;
 import dev.turboism.sdk.cubism.event.ProjectFileLifecycleEvent;
 import dev.turboism.sdk.cubism.event.SelectionChangedEvent;
 import dev.turboism.sdk.cubism.id.ParameterId;
 import dev.turboism.sdk.cubism.service.query.SelectionSummary;
+import dev.turboism.sdk.event.CancellableEvent;
 import dev.turboism.sdk.event.EventBus;
 import dev.turboism.sdk.event.EventPriority;
 import dev.turboism.sdk.event.EventThreadAffinity;
@@ -36,6 +39,7 @@ import dev.turboism.sdk.plugin.PluginDescriptor;
 import dev.turboism.sdk.plugin.Registration;
 import dev.turboism.sdk.runtime.CubismLogBatchEvent;
 import dev.turboism.sdk.runtime.CubismLogService;
+import dev.turboism.sdk.runtime.PluginLifecycleEvent;
 import dev.turboism.test.concurrent.Await;
 import dev.turboism.testkit.RuntimeTestKit;
 import java.time.Clock;
@@ -77,12 +81,12 @@ final class EventBusLanesAffinityResilienceTest {
             }
             deliveryOrder.add("log:" + msg);
         });
-        broker.subscribe(subscriber.key(), ProjectFileLifecycleEvent.After.class, event -> {
-            deliveryOrder.add("critical:project-save");
+        broker.subscribe(subscriber.key(), EditorStartupEvent.After.class, event -> {
+            deliveryOrder.add("critical:editor-startup");
             criticalDelivered.countDown();
         });
-        broker.subscribe(subscriber.key(), EditorExitEvent.After.class, event -> {
-            deliveryOrder.add("critical:editor-exit");
+        broker.subscribe(subscriber.key(), PluginLifecycleEvent.After.class, event -> {
+            deliveryOrder.add("critical:plugin-lifecycle");
             criticalDelivered.countDown();
         });
         subscriber.activate();
@@ -97,8 +101,8 @@ final class EventBusLanesAffinityResilienceTest {
         }
 
         // Publish critical lifecycle events while the normal lane is saturated.
-        broker.publishRuntime(projectFileAfter());
-        broker.publishRuntime(editorExitAfter());
+        broker.publishRuntime(editorStartupAfter());
+        broker.publishRuntime(pluginLifecycleAfter());
 
         releaseBlocker.countDown();
         assertTrue(criticalDelivered.await(2, TimeUnit.SECONDS), "both critical lifecycle events must deliver");
@@ -112,13 +116,13 @@ final class EventBusLanesAffinityResilienceTest {
         assertTrue(
                 diagnostics.stream()
                         .noneMatch(d -> d.code() == RuntimeEventBroker.DeliveryDiagnostic.Code.MAILBOX_SATURATED
-                                && (d.eventType().equals(ProjectFileLifecycleEvent.After.class.getName())
-                                        || d.eventType().equals(EditorExitEvent.After.class.getName()))),
+                                && (d.eventType().equals(EditorStartupEvent.After.class.getName())
+                                        || d.eventType().equals(PluginLifecycleEvent.After.class.getName()))),
                 "critical lifecycle events must never be dropped by normal lane saturation");
 
         // Critical events must dequeue immediately after the running blocker, ahead of the queued normal burst.
-        final int projectIndex = deliveryOrder.indexOf("critical:project-save");
-        final int exitIndex = deliveryOrder.indexOf("critical:editor-exit");
+        final int projectIndex = deliveryOrder.indexOf("critical:editor-startup");
+        final int exitIndex = deliveryOrder.indexOf("critical:plugin-lifecycle");
         final int firstQueuedNormalIndex = deliveryOrder.indexOf("log:burst-1");
         assertTrue(projectIndex > 0 && exitIndex > projectIndex, "order: " + deliveryOrder);
         assertTrue(
@@ -395,7 +399,7 @@ final class EventBusLanesAffinityResilienceTest {
                 recoveredDelivery.countDown();
             }
         });
-        broker.subscribe(subscriber.key(), ProjectFileLifecycleEvent.After.class, event -> {
+        broker.subscribe(subscriber.key(), EditorStartupEvent.After.class, event -> {
             criticalDelivered.countDown();
         });
         publisher.activate();
@@ -417,7 +421,7 @@ final class EventBusLanesAffinityResilienceTest {
         for (int i = 0; i < 5; i++) {
             broker.publish(publisher.key(), new TestEvent("dropped-while-quarantined-" + i));
         }
-        broker.publishRuntime(projectFileAfter());
+        broker.publishRuntime(editorStartupAfter());
         assertTrue(criticalDelivered.await(2, TimeUnit.SECONDS), "critical event must still deliver immediately");
         assertEquals(3, slowCalls.get(), "quarantined route must not execute further non-critical deliveries");
 
@@ -427,6 +431,90 @@ final class EventBusLanesAffinityResilienceTest {
         broker.publish(publisher.key(), new TestEvent("after-reset"));
         assertTrue(recoveredDelivery.await(2, TimeUnit.SECONDS), "route should resume after explicit recovery");
         scheduler.shutdown();
+    }
+
+    @Test
+    void rejectsUiThreadAffinityForAllSynchronousEventsAndFamilyRoots() {
+        final RuntimeScheduler scheduler = RuntimeTestKit.scheduler(CLOCK, 1, 8);
+        final RuntimeEventBroker broker = new RuntimeEventBroker(scheduler, 64, ignored -> {});
+        final RuntimeEventBroker.Owner owner = broker.admit("dev.example.affinity");
+        final PluginEventBus bus = new PluginEventBus(broker, owner.key(), PermissionChecker.allowAll());
+
+        final List<Class<? extends EventBus.TurboismEvent>> rejectedTypes = List.of(
+                ParameterValueEvent.Before.class,
+                EditorExitEvent.Before.class,
+                EditorExitEvent.After.class,
+                ProjectFileLifecycleEvent.After.class,
+                HistoryLifecycleEvent.Before.class,
+                ParameterValueEvent.class,
+                EditorExitEvent.class,
+                ProjectFileLifecycleEvent.class,
+                CancellableEvent.class,
+                TurboismEvent.class,
+                EventBus.TurboismEvent.class);
+
+        for (final Class<? extends EventBus.TurboismEvent> type : rejectedTypes) {
+            final IllegalArgumentException brokerEx = assertThrows(
+                    IllegalArgumentException.class,
+                    () -> broker.subscribe(owner.key(), type, EventPriority.NORMAL, EventThreadAffinity.UI, e -> {}),
+                    () -> "RuntimeEventBroker must reject UI affinity for " + type.getName());
+            assertTrue(brokerEx.getMessage().contains("EventThreadAffinity.UI"));
+        }
+
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> bus.subscribe(TurboismEvent.class, EventThreadAffinity.UI, e -> {}));
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> bus.subscribe(EditorExitEvent.After.class, EventThreadAffinity.UI, e -> {}));
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> bus.subscribe(ParameterValueEvent.class, EventThreadAffinity.UI, e -> {}));
+
+        final EntrypointSubscriberCatalog catalog = new EntrypointSubscriberCatalog();
+        assertThrows(IllegalArgumentException.class, () -> catalog.inspect(List.of(new InvalidUiRootSubscriber())));
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> catalog.inspect(List.of(new InvalidUiLifecycleBarrierSubscriber())));
+        scheduler.shutdown();
+    }
+
+    @Test
+    void rejectsPublishDispatchPathMismatches() {
+        final RuntimeScheduler scheduler = RuntimeTestKit.scheduler(CLOCK, 1, 8);
+        final RuntimeEventBroker broker = new RuntimeEventBroker(scheduler, 64, ignored -> {});
+        assertThrows(IllegalArgumentException.class, () -> broker.publishRuntime(projectFileAfter()));
+        assertThrows(IllegalArgumentException.class, () -> broker.publishRuntime(editorExitAfter()));
+        assertThrows(IllegalArgumentException.class, () -> broker.publishRuntimeSync(editorStartupAfter()));
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> broker.publishRuntimeSync(
+                        new PluginConfigChangedEvent.Before("dev.example.p", "config.toml", Optional.of("k"))));
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> broker.publishRuntimeCancellableScoped(EditorExitEvent.After.class, () -> {
+                    throw new AssertionError("factory must not be invoked");
+                }));
+        scheduler.shutdown();
+    }
+
+    public static final class InvalidUiRootSubscriber {
+        @SubscribeEvent(thread = EventThreadAffinity.UI)
+        public void onAny(final TurboismEvent event) {}
+    }
+
+    public static final class InvalidUiLifecycleBarrierSubscriber {
+        @SubscribeEvent(thread = EventThreadAffinity.UI)
+        public void onExit(final EditorExitEvent.After event) {}
+    }
+
+    private static EditorStartupEvent.After editorStartupAfter() {
+        return new EditorStartupEvent.After(new EditorLifecycleSnapshot("5.3.05", CLOCK.instant()));
+    }
+
+    private static PluginLifecycleEvent.After pluginLifecycleAfter() {
+        return new PluginLifecycleEvent.After(new PluginLifecycleEvent(
+                "dev.example.p", 1L, PluginLifecycleEvent.Phase.ENABLE, PluginLifecycleEvent.Outcome.SUCCEEDED));
     }
 
     private static CubismLogBatchEvent logBatch(final String message, final long nanos) {
