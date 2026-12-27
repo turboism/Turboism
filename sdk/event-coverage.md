@@ -65,6 +65,14 @@ them (`RuntimeEventContractCatalog` rejects plugin publication):
   automatic layout, layout apply and data-model capture; the observation phases
   require `turboism.cubism.model.observe` and the synchronous `BeforeVeto` state
   requires `turboism.cubism.texture-atlas.intercept`.
+- `sdk.cubism.event.ExternalAppLinkLifecycleEvent` — write operations on the
+  Cubism Editor external-application WebSocket link service (`BeforeVeto`,
+  `Before`, `On`, `After`, with redacted-only descriptors); the observation
+  phases require `turboism.network.fetch` and the synchronous `BeforeVeto` state
+  requires `turboism.cubism.external-app-link.intercept`.
+- `sdk.cubism.event.ExternalAppLinkStateChangedEvent` — external-application
+  WebSocket link connection state and active session snapshots; requires
+  `turboism.network.fetch`.
 - `sdk.cubism.event.SelectionChangedEvent` — selection transitions.
 - `sdk.cubism.event.CubismActivityChangedEvent` — process foreground-state and
   active-project transitions; requires `turboism.cubism.project.read`.
@@ -89,22 +97,23 @@ them (`RuntimeEventContractCatalog` rejects plugin publication):
 ## Synchronous delivery contracts vs asynchronous observations
 
 Every concrete SDK `TurboismEvent` declares its authoritative delivery mode via
-`@TurboismEvent.Delivery(TurboismEvent.DeliveryMode)` (44 synchronous types and
-77 asynchronous types). `EventThreadAffinity.UI` is strictly rejected — at
+`@TurboismEvent.Delivery(TurboismEvent.DeliveryMode)` (46 synchronous types and
+79 asynchronous types). `EventThreadAffinity.UI` is strictly rejected — at
 compile time and across all runtime subscription entrypoints — for every
 synchronous event and for any supertype or sealed family root containing
 synchronous subtypes.
 
-- **Synchronous intercept (`SYNCHRONOUS_INTERCEPT`, 24 types)**:
+- **Synchronous intercept (`SYNCHRONOUS_INTERCEPT`, 25 types)**:
   The thirteen object-state `Before` families (`ParameterValueEvent`,
   `PartOpacityEvent`, `PartNameEvent`, `DrawableOpacityEvent`,
   `DrawableVisibilityEvent`, `DrawableLockEvent`, `DrawableGeometryEvent`,
   `DeformerOpacityEvent`, `DeformerVisibilityEvent`, `DeformerLockEvent`,
   `WarpDeformerGridEvent`, `RotationDeformerBaseAngleEvent`, and
   `RotationDeformerFormEvent`), `PluginConfigChangedEvent.Before`, and the
-  ten pre-veto states (`ProjectFileLifecycleEvent.BeforeVeto`,
+  eleven pre-veto states (`ProjectFileLifecycleEvent.BeforeVeto`,
   `EditorExitEvent.BeforeVeto`, `ActionInvocationEvent.BeforeVeto`,
   `BackupLifecycleEvent.BeforeVeto`, `ExportLifecycleEvent.BeforeVeto`,
+  `ExternalAppLinkLifecycleEvent.BeforeVeto`,
   `HistoryLifecycleEvent.BeforeVeto`,
   `EditorClipboardLifecycleEvent.BeforeVeto`,
   `TextureAtlasLifecycleEvent.BeforeVeto`,
@@ -120,13 +129,14 @@ synchronous subtypes.
   via `publishRuntimeSync` so both Java and Python subscribers complete before
   editor exit or file operations settle, with bounded timeout and
   shutdown/unload deadlock protection for Python callbacks.
-- **Synchronous read-only observations (`SYNCHRONOUS_OBSERVATION`, 14 types)**:
+- **Synchronous read-only observations (`SYNCHRONOUS_OBSERVATION`, 15 types)**:
   Immutable observational `Before` records — `ActionInvocationEvent.Before`,
   `AppearanceChangedEvent.Before`, `BackupLifecycleEvent.Before`,
   `CubismOperationLifecycleEvent.Before`, `EditSessionLifecycleEvent.Before`,
   `EditorClipboardLifecycleEvent.Before`, `EditorStartupEvent.Before`,
-  `ExportLifecycleEvent.Before`, `HistoryLifecycleEvent.Before`,
-  `ModelUpdateEvent.Before`, `PluginLifecycleEvent.Before`,
+  `ExportLifecycleEvent.Before`, `ExternalAppLinkLifecycleEvent.Before`,
+  `HistoryLifecycleEvent.Before`, `ModelUpdateEvent.Before`,
+  `PluginLifecycleEvent.Before`,
   `ProjectDocumentLifecycleEvent.Before`,
   `TemporaryDeformLifecycleEvent.Before`, and
   `TextureAtlasLifecycleEvent.Before` — are dispatched synchronously on the
@@ -134,12 +144,12 @@ synchronous subtypes.
   delivered one-way asynchronously with slow-delivery telemetry for Python
   subscribers to avoid blocking the host UI. Subscribers cannot veto or mutate
   the operation through them.
-- **Asynchronous observations (`ASYNC`, 77 types)**:
+- **Asynchronous observations (`ASYNC`, 79 types)**:
   All remaining `On`, `After`, and single-point fact/telemetry events are
   queued through the per-owner asynchronous mailbox and support both
   `EventThreadAffinity.ASYNC` and `EventThreadAffinity.UI`.
 
-- For the ten `BeforeVeto` states: `HistoryLifecycleEvent.BeforeVeto` covers the
+- For the eleven `BeforeVeto` states: `HistoryLifecycleEvent.BeforeVeto` covers the
   programmatic history move and every verified `CUndoManager` entry (`addEdit`,
   `undo`, `redo`, `clear`, `revert`, `undoRedoTo`);
   `EditorClipboardLifecycleEvent.BeforeVeto` covers the programmatic

@@ -18,6 +18,7 @@ import dev.turboism.sdk.cubism.event.DrawableVisibilityEvent;
 import dev.turboism.sdk.cubism.event.EditSessionLifecycleEvent;
 import dev.turboism.sdk.cubism.event.EditorClipboardLifecycleEvent;
 import dev.turboism.sdk.cubism.event.EditorExitEvent;
+import dev.turboism.sdk.cubism.event.ExternalAppLinkLifecycleEvent;
 import dev.turboism.sdk.cubism.event.HistoryLifecycleEvent;
 import dev.turboism.sdk.cubism.event.ModelUpdateEvent;
 import dev.turboism.sdk.cubism.event.ParameterValueEvent;
@@ -109,6 +110,7 @@ final class SynchronousEventContractConsistencyTest {
         expectedInterceptEvents.add(HistoryLifecycleEvent.BeforeVeto.class);
         expectedInterceptEvents.add(EditorClipboardLifecycleEvent.BeforeVeto.class);
         expectedInterceptEvents.add(TextureAtlasLifecycleEvent.BeforeVeto.class);
+        expectedInterceptEvents.add(ExternalAppLinkLifecycleEvent.BeforeVeto.class);
         expectedInterceptEvents.add(EditSessionLifecycleEvent.BeforeVeto.class);
         expectedInterceptEvents.add(TemporaryDeformLifecycleEvent.BeforeVeto.class);
 
@@ -129,6 +131,7 @@ final class SynchronousEventContractConsistencyTest {
                 EditorClipboardLifecycleEvent.Before.class,
                 dev.turboism.sdk.cubism.event.EditorStartupEvent.Before.class,
                 ExportLifecycleEvent.Before.class,
+                ExternalAppLinkLifecycleEvent.Before.class,
                 HistoryLifecycleEvent.Before.class,
                 ModelUpdateEvent.Before.class,
                 PluginLifecycleEvent.Before.class,
@@ -146,9 +149,9 @@ final class SynchronousEventContractConsistencyTest {
         assertEquals(expectedLifecycleBarriers, discoveredLifecycleBarrierEvents);
         assertEquals(expectedSyncObservations, discoveredSyncObservationEvents);
         assertEquals(expectedAllSyncEvents, discoveredSyncEvents);
-        assertEquals(44, discoveredSyncEvents.size());
+        assertEquals(46, discoveredSyncEvents.size());
         assertEquals(expectedPythonSyncEvents, discoveredPythonSyncEvents);
-        assertEquals(30, discoveredPythonSyncEvents.size());
+        assertEquals(31, discoveredPythonSyncEvents.size());
 
         assertTrue(RuntimeEventContractCatalog.isSynchronousEventType(CancellableEvent.class));
         assertTrue(RuntimeEventContractCatalog.includesSynchronousSubtypes(dev.turboism.sdk.event.TurboismEvent.class));

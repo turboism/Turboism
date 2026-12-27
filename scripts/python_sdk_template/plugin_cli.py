@@ -190,6 +190,7 @@ _FALLBACK_PERMISSION_IDS = frozenset(
         "turboism.cubism.backup.intercept",
         "turboism.cubism.export.observe",
         "turboism.cubism.export.intercept",
+        "turboism.cubism.external-app-link.intercept",
         "turboism.cubism.selection.observe",
         "turboism.ui.scene-table.observe",
         "turboism.cubism.log.observe",

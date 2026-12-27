@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.mcp
-version: 0.68.40
+version: 0.68.41
 kind: feature
 status: preview
 delivery: store-candidate
@@ -20,7 +20,7 @@ interface: swing
 
 | 세부 정보 | 값 |
 |---|---|
-| 버전 | `0.68.40` |
+| 버전 | `0.68.41` |
 | 플러그인 ID | `dev.turboism.plugin.mcp` |
 | 공개 카탈로그 | 212 도구 · 24 리소스 · 2 템플릿 · 11 프롬프트 |
 | Cubism 필요 여부 | 예 |
@@ -502,6 +502,10 @@ Cubism이 그룹 ID를 할당합니다. 같은 배치 내 후속 작업에서 �
 | 리소스가 권한 거부를 반환함 | 플러그인 디스크립터 승인과 위에 명시된 특정 런타임 권한을 확인하십시오. |
 
 ## 변경 이력
+
+### 0.68.41
+
+- `ExternalAppLinkStateChangedEvent`와 함께 `ExternalAppLinkLifecycleEvent.After`를 구독하여 외부 애플리케이션 링크 수명 주기 변경 시 MCP 리소스 업데이트 알림을 푸시합니다.
 
 ### 0.68.40
 

@@ -27,7 +27,9 @@ public record ExternalAppOperationResult(Status status, String message, External
         /** Operation is not supported on the active Cubism version (e.g. {@code resetAuth} on 5.1.00–5.1.01). */
         UNSUPPORTED_VERSION,
         /** Operation failed during execution or rollback. */
-        FAILED
+        FAILED,
+        /** Operation was synchronously vetoed by a {@code BeforeVeto} subscriber before host execution. */
+        CANCELLED
     }
 
     /**
@@ -60,5 +62,16 @@ public record ExternalAppOperationResult(Status status, String message, External
      */
     public static ExternalAppOperationResult unavailable(final String message) {
         return new ExternalAppOperationResult(Status.UNAVAILABLE, message, ExternalAppLinkStatus.unavailable());
+    }
+
+    /**
+     * Creates a {@link Status#CANCELLED} result carrying the veto reason and pre-operation snapshot.
+     *
+     * @param reason cancellation reason supplied by the vetoing subscriber
+     * @param snapshot status snapshot captured before the vetoed operation
+     * @return cancelled operation result
+     */
+    public static ExternalAppOperationResult cancelled(final String reason, final ExternalAppLinkStatus snapshot) {
+        return new ExternalAppOperationResult(Status.CANCELLED, reason, snapshot);
     }
 }

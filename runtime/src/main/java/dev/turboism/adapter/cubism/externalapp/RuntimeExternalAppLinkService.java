@@ -1,9 +1,13 @@
 package dev.turboism.adapter.cubism.externalapp;
 
+import dev.turboism.core.event.RuntimeEventBroker;
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.mapping.verification.ExternalAppIntegrationVerificationManifest;
 import dev.turboism.mapping.verification.IntegrationExternalAppAliases;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
+import dev.turboism.sdk.cubism.event.ExternalAppLinkLifecycleEvent;
+import dev.turboism.sdk.cubism.event.ExternalAppLinkLifecycleEvent.Descriptor;
+import dev.turboism.sdk.cubism.event.ExternalAppLinkLifecycleEvent.Operation;
 import dev.turboism.sdk.cubism.event.ExternalAppLinkStateChangedEvent;
 import dev.turboism.sdk.cubism.externalapp.ExternalAppAuthState;
 import dev.turboism.sdk.cubism.externalapp.ExternalAppAuthorizedClient;
@@ -19,7 +23,9 @@ import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.function.Consumer;
+import java.util.function.Supplier;
 
 /**
  * Runtime implementation of {@link ExternalAppLinkService} gated on
@@ -28,7 +34,7 @@ import java.util.function.Consumer;
  * <p>All host class/member access goes strictly through {@link VerifiedMemberResolver} and
  * generated {@link IntegrationExternalAppAliases}. State-change notifications are strictly
  * event-driven via the host's {@code Function0} callback registration, preserving any pre-existing
- * host callback chain.</p>
+ * or subsequently registered host callback chain through {@link ExternalAppCallbackBridge}.</p>
  */
 public final class RuntimeExternalAppLinkService implements ExternalAppLinkService, AutoCloseable {
 
@@ -42,12 +48,15 @@ public final class RuntimeExternalAppLinkService implements ExternalAppLinkServi
     private final VerifiedMemberResolver externalResolver;
     private final VerifiedMemberResolver configResolver;
     private final Consumer<ExternalAppLinkStateChangedEvent> eventPublisher;
+    private final Supplier<RuntimeEventBroker> eventBrokerSupplier;
     private final Clock clock;
     private final Object lifecycleLock = new Object();
 
-    private Object installedCallbackInstance;
-    private Object installedCallbackProxy;
-    private Object previousHostCallback;
+    private volatile Object installedCallbackInstance;
+    private volatile Object installedCallbackProxy;
+    private volatile Object previousHostCallback;
+    private volatile boolean restoringCallback;
+    private ExternalAppCallbackBridge.Interceptor callbackInterceptor;
 
     /**
      * Creates a runtime external-application link service.
@@ -61,7 +70,7 @@ public final class RuntimeExternalAppLinkService implements ExternalAppLinkServi
             final VerifiedMemberResolver externalResolver,
             final VerifiedMemberResolver configResolver,
             final Consumer<ExternalAppLinkStateChangedEvent> eventPublisher) {
-        this(externalResolver, configResolver, eventPublisher, Clock.systemUTC());
+        this(externalResolver, configResolver, eventPublisher, null, Clock.systemUTC());
     }
 
     /**
@@ -77,15 +86,51 @@ public final class RuntimeExternalAppLinkService implements ExternalAppLinkServi
             final VerifiedMemberResolver configResolver,
             final Consumer<ExternalAppLinkStateChangedEvent> eventPublisher,
             final Clock clock) {
+        this(externalResolver, configResolver, eventPublisher, null, clock);
+    }
+
+    /**
+     * Creates a runtime external-application link service with lifecycle event publication.
+     *
+     * @param externalResolver verified resolver for the {@code integration-external-app} slice
+     * @param configResolver optional verified resolver for host config persistence
+     * @param eventPublisher optional consumer receiving {@link ExternalAppLinkStateChangedEvent}
+     * @param eventBrokerSupplier optional supplier returning the active {@link RuntimeEventBroker}
+     */
+    public RuntimeExternalAppLinkService(
+            final VerifiedMemberResolver externalResolver,
+            final VerifiedMemberResolver configResolver,
+            final Consumer<ExternalAppLinkStateChangedEvent> eventPublisher,
+            final Supplier<RuntimeEventBroker> eventBrokerSupplier) {
+        this(externalResolver, configResolver, eventPublisher, eventBrokerSupplier, Clock.systemUTC());
+    }
+
+    /**
+     * Creates a runtime external-application link service with lifecycle event publication and an
+     * explicit clock.
+     *
+     * @param externalResolver verified resolver for the {@code integration-external-app} slice
+     * @param configResolver optional verified resolver for host config persistence
+     * @param eventPublisher optional consumer receiving {@link ExternalAppLinkStateChangedEvent}
+     * @param eventBrokerSupplier optional supplier returning the active {@link RuntimeEventBroker}
+     * @param clock clock used to timestamp state-change events
+     */
+    public RuntimeExternalAppLinkService(
+            final VerifiedMemberResolver externalResolver,
+            final VerifiedMemberResolver configResolver,
+            final Consumer<ExternalAppLinkStateChangedEvent> eventPublisher,
+            final Supplier<RuntimeEventBroker> eventBrokerSupplier,
+            final Clock clock) {
         this.externalResolver = externalResolver;
         this.configResolver = configResolver;
         this.eventPublisher = eventPublisher;
+        this.eventBrokerSupplier = eventBrokerSupplier;
         this.clock = Objects.requireNonNull(clock, "clock");
     }
 
     /**
      * Installs the event-driven callback bridge on the host's WebSocket server instance while
-     * chaining any pre-existing host callback.
+     * chaining any pre-existing or subsequently registered host callback.
      *
      * @return {@code true} if the callback bridge is installed, {@code false} if unavailable
      */
@@ -99,22 +144,57 @@ public final class RuntimeExternalAppLinkService implements ExternalAppLinkServi
             }
             final Object instance = resolveServerInstance();
             final Object existing = externalResolver.readField(IntegrationExternalAppAliases.CALLBACK_FIELD, instance);
+            this.previousHostCallback = existing;
             final Object proxy = externalResolver.createFunctionalArgumentProxy(
                     IntegrationExternalAppAliases.SET_CALLBACK, 0, ignored -> {
+                        final Object delegate = this.previousHostCallback;
                         try {
-                            externalResolver.invokeFunctionalArgument(
-                                    IntegrationExternalAppAliases.SET_CALLBACK, 0, existing);
+                            if (delegate != null) {
+                                externalResolver.invokeFunctionalArgument(
+                                        IntegrationExternalAppAliases.SET_CALLBACK, 0, delegate);
+                            }
                         } finally {
                             dispatchStateChangedSafely();
                         }
                         return null;
                     });
-            externalResolver.invoke(IntegrationExternalAppAliases.SET_CALLBACK, instance, proxy);
             this.installedCallbackInstance = instance;
             this.installedCallbackProxy = proxy;
-            this.previousHostCallback = existing;
+            final ExternalAppCallbackBridge.Interceptor interceptor = this::interceptHostSetCallback;
+            this.callbackInterceptor = interceptor;
+            ExternalAppCallbackBridge.register(interceptor);
+            try {
+                externalResolver.invoke(IntegrationExternalAppAliases.SET_CALLBACK, instance, proxy);
+            } catch (RuntimeException | Error failure) {
+                ExternalAppCallbackBridge.unregister(interceptor);
+                this.callbackInterceptor = null;
+                this.installedCallbackInstance = null;
+                this.installedCallbackProxy = null;
+                this.previousHostCallback = null;
+                throw failure;
+            }
             return true;
         }
+    }
+
+    /**
+     * Intercepts a host {@code SET_CALLBACK} call routed through {@link ExternalAppCallbackBridge}
+     * so Turboism's single proxy remains installed while updating the chained host callback.
+     */
+    private Object interceptHostSetCallback(final Object serverInstance, final Object incomingCallback) {
+        if (restoringCallback || !isAuthorized()) {
+            return incomingCallback;
+        }
+        final Object proxy = installedCallbackProxy;
+        final Object boundInstance = installedCallbackInstance;
+        if (proxy == null || boundInstance == null || serverInstance != boundInstance) {
+            return incomingCallback;
+        }
+        if (incomingCallback == proxy) {
+            return proxy;
+        }
+        previousHostCallback = incomingCallback;
+        return proxy;
     }
 
     @Override
@@ -123,13 +203,17 @@ public final class RuntimeExternalAppLinkService implements ExternalAppLinkServi
             final Object proxy = installedCallbackProxy;
             final Object instance = installedCallbackInstance;
             final Object previous = previousHostCallback;
+            final ExternalAppCallbackBridge.Interceptor interceptor = callbackInterceptor;
+            restoringCallback = true;
+            ExternalAppCallbackBridge.unregister(interceptor);
+            callbackInterceptor = null;
             installedCallbackProxy = null;
             installedCallbackInstance = null;
             previousHostCallback = null;
-            if (proxy == null || instance == null || !isAuthorized()) {
-                return;
-            }
             try {
+                if (proxy == null || instance == null || !isAuthorized()) {
+                    return;
+                }
                 final Object current =
                         externalResolver.readField(IntegrationExternalAppAliases.CALLBACK_FIELD, instance);
                 if (current == proxy) {
@@ -137,6 +221,8 @@ public final class RuntimeExternalAppLinkService implements ExternalAppLinkServi
                 }
             } catch (RuntimeException ignored) {
                 // Best-effort restore during host disconnect or shutdown.
+            } finally {
+                restoringCallback = false;
             }
         }
     }
@@ -175,39 +261,8 @@ public final class RuntimeExternalAppLinkService implements ExternalAppLinkServi
             if (!isAuthorized()) {
                 return ExternalAppOperationResult.unavailable(UNAVAILABLE_REASON);
             }
-            final Object manager = externalResolver.readStaticField(IntegrationExternalAppAliases.MANAGER);
-            final Object instance = externalResolver.invoke(IntegrationExternalAppAliases.INSTANCE, manager);
-            final boolean connected =
-                    (Boolean) externalResolver.invoke(IntegrationExternalAppAliases.CONNECTED, instance);
-            if (connected) {
-                return new ExternalAppOperationResult(
-                        Status.ALREADY_CONNECTED,
-                        "External-application WebSocket server is already running.",
-                        statusOf(instance));
-            }
-            final int oldPort = (Integer) externalResolver.invoke(IntegrationExternalAppAliases.GET_PORT, instance);
-            final boolean oldRemote = (Boolean) externalResolver.invokeStatic(IntegrationExternalAppAliases.GET_REMOTE);
-            final Object companion = externalResolver.readStaticField(IntegrationExternalAppAliases.COMPANION);
-            final ConfigState configState = readRemoteConfigIfSupported();
-            try {
-                externalResolver.invoke(IntegrationExternalAppAliases.SET_PORT, instance, config.port());
-                externalResolver.invoke(
-                        IntegrationExternalAppAliases.SET_REMOTE, companion, config.allowRemoteConnections());
-                writeRemoteConfigIfSupported(configState, config.allowRemoteConnections());
-                externalResolver.invoke(IntegrationExternalAppAliases.START, instance);
-                return new ExternalAppOperationResult(
-                        Status.OK,
-                        "External-application WebSocket server started on port " + config.port() + ".",
-                        statusOf(instance));
-            } catch (RuntimeException | Error failure) {
-                // @containment-exempt: fatal errors are rethrown after rollback
-                rollback(manager, instance, companion, oldPort, oldRemote, configState, false);
-                FatalErrors.rethrowIfFatal(failure);
-                return new ExternalAppOperationResult(
-                        Status.FAILED,
-                        "Failed to start external-application WebSocket server: " + safeMessage(failure),
-                        statusOf(instance));
-            }
+            final Descriptor descriptor = serverDescriptor(Operation.START, config);
+            return executeLifecycle(descriptor, () -> executeStartHost(config));
         }
     }
 
@@ -217,26 +272,7 @@ public final class RuntimeExternalAppLinkService implements ExternalAppLinkServi
             if (!isAuthorized()) {
                 return ExternalAppOperationResult.unavailable(UNAVAILABLE_REASON);
             }
-            final Object manager = externalResolver.readStaticField(IntegrationExternalAppAliases.MANAGER);
-            final Object instance = externalResolver.invoke(IntegrationExternalAppAliases.INSTANCE, manager);
-            final boolean connected =
-                    (Boolean) externalResolver.invoke(IntegrationExternalAppAliases.CONNECTED, instance);
-            if (!connected) {
-                return new ExternalAppOperationResult(
-                        Status.NOT_CONNECTED,
-                        "External-application WebSocket server is not running.",
-                        statusOf(instance));
-            }
-            try {
-                externalResolver.invoke(IntegrationExternalAppAliases.STOP, manager);
-                return new ExternalAppOperationResult(
-                        Status.OK, "External-application WebSocket server stopped.", statusOf(instance));
-            } catch (RuntimeException failure) {
-                return new ExternalAppOperationResult(
-                        Status.FAILED,
-                        "Failed to stop external-application WebSocket server: " + safeMessage(failure),
-                        statusOf(instance));
-            }
+            return executeLifecycle(Descriptor.simple(Operation.STOP), this::executeStopHost);
         }
     }
 
@@ -247,36 +283,8 @@ public final class RuntimeExternalAppLinkService implements ExternalAppLinkServi
             if (!isAuthorized()) {
                 return ExternalAppOperationResult.unavailable(UNAVAILABLE_REASON);
             }
-            final Object manager = externalResolver.readStaticField(IntegrationExternalAppAliases.MANAGER);
-            final Object instance = externalResolver.invoke(IntegrationExternalAppAliases.INSTANCE, manager);
-            final boolean wasConnected =
-                    (Boolean) externalResolver.invoke(IntegrationExternalAppAliases.CONNECTED, instance);
-            final int oldPort = (Integer) externalResolver.invoke(IntegrationExternalAppAliases.GET_PORT, instance);
-            final boolean oldRemote = (Boolean) externalResolver.invokeStatic(IntegrationExternalAppAliases.GET_REMOTE);
-            final Object companion = externalResolver.readStaticField(IntegrationExternalAppAliases.COMPANION);
-            final ConfigState configState = readRemoteConfigIfSupported();
-            try {
-                if (wasConnected) {
-                    externalResolver.invoke(IntegrationExternalAppAliases.STOP, manager);
-                }
-                externalResolver.invoke(IntegrationExternalAppAliases.SET_PORT, instance, config.port());
-                externalResolver.invoke(
-                        IntegrationExternalAppAliases.SET_REMOTE, companion, config.allowRemoteConnections());
-                writeRemoteConfigIfSupported(configState, config.allowRemoteConnections());
-                externalResolver.invoke(IntegrationExternalAppAliases.START, instance);
-                return new ExternalAppOperationResult(
-                        Status.OK,
-                        "External-application WebSocket server restarted on port " + config.port() + ".",
-                        statusOf(instance));
-            } catch (RuntimeException | Error failure) {
-                // @containment-exempt: fatal errors are rethrown after rollback
-                rollback(manager, instance, companion, oldPort, oldRemote, configState, wasConnected);
-                FatalErrors.rethrowIfFatal(failure);
-                return new ExternalAppOperationResult(
-                        Status.FAILED,
-                        "Failed to restart external-application WebSocket server: " + safeMessage(failure),
-                        statusOf(instance));
-            }
+            final Descriptor descriptor = serverDescriptor(Operation.RESTART, config);
+            return executeLifecycle(descriptor, () -> executeRestartHost(config));
         }
     }
 
@@ -302,6 +310,149 @@ public final class RuntimeExternalAppLinkService implements ExternalAppLinkServi
         if (!isAuthorized()) {
             return ExternalAppOperationResult.unavailable(UNAVAILABLE_REASON);
         }
+        final Descriptor descriptor = authDescriptor(Operation.SET_AUTH, token, origin, authorized);
+        return executeLifecycle(descriptor, () -> executeSetAuthHost(token, origin, authorized));
+    }
+
+    @Override
+    public ExternalAppOperationResult revokeAuth(final String clientToken, final String origin) {
+        final String token = requireToken(clientToken);
+        if (!isAuthorized()) {
+            return ExternalAppOperationResult.unavailable(UNAVAILABLE_REASON);
+        }
+        final Descriptor descriptor = authDescriptor(Operation.REVOKE_AUTH, token, origin, false);
+        return executeLifecycle(descriptor, () -> {
+            final ExternalAppOperationResult denied = executeSetAuthHost(token, origin, false);
+            if (!denied.succeeded()) {
+                return denied;
+            }
+            final ExternalAppOperationResult saved = executeSaveAuthHost();
+            if (!saved.succeeded()) {
+                return saved;
+            }
+            return new ExternalAppOperationResult(
+                    Status.OK,
+                    "Revoked and persisted authorization for token "
+                            + ExternalAppAuthorizedClient.maskToken(token)
+                            + ".",
+                    status());
+        });
+    }
+
+    @Override
+    public ExternalAppOperationResult saveAuth() {
+        if (!isAuthorized()) {
+            return ExternalAppOperationResult.unavailable(UNAVAILABLE_REASON);
+        }
+        return executeLifecycle(Descriptor.simple(Operation.SAVE_AUTH), this::executeSaveAuthHost);
+    }
+
+    @Override
+    public ExternalAppOperationResult clearOldAuth() {
+        if (!isAuthorized()) {
+            return ExternalAppOperationResult.unavailable(UNAVAILABLE_REASON);
+        }
+        return executeLifecycle(Descriptor.simple(Operation.CLEAR_OLD_AUTH), this::executeClearOldAuthHost);
+    }
+
+    @Override
+    public ExternalAppOperationResult resetAuth() {
+        if (!isAuthorized()) {
+            return ExternalAppOperationResult.unavailable(UNAVAILABLE_REASON);
+        }
+        return executeLifecycle(Descriptor.simple(Operation.RESET_AUTH), this::executeResetAuthHost);
+    }
+
+    private ExternalAppOperationResult executeStartHost(final ExternalAppLinkConfig config) {
+        final Object manager = externalResolver.readStaticField(IntegrationExternalAppAliases.MANAGER);
+        final Object instance = externalResolver.invoke(IntegrationExternalAppAliases.INSTANCE, manager);
+        final boolean connected = (Boolean) externalResolver.invoke(IntegrationExternalAppAliases.CONNECTED, instance);
+        if (connected) {
+            return new ExternalAppOperationResult(
+                    Status.ALREADY_CONNECTED,
+                    "External-application WebSocket server is already running.",
+                    statusOf(instance));
+        }
+        final int oldPort = (Integer) externalResolver.invoke(IntegrationExternalAppAliases.GET_PORT, instance);
+        final boolean oldRemote = (Boolean) externalResolver.invokeStatic(IntegrationExternalAppAliases.GET_REMOTE);
+        final Object companion = externalResolver.readStaticField(IntegrationExternalAppAliases.COMPANION);
+        final ConfigState configState = readRemoteConfigIfSupported();
+        try {
+            externalResolver.invoke(IntegrationExternalAppAliases.SET_PORT, instance, config.port());
+            externalResolver.invoke(
+                    IntegrationExternalAppAliases.SET_REMOTE, companion, config.allowRemoteConnections());
+            writeRemoteConfigIfSupported(configState, config.allowRemoteConnections());
+            externalResolver.invoke(IntegrationExternalAppAliases.START, instance);
+            return new ExternalAppOperationResult(
+                    Status.OK,
+                    "External-application WebSocket server started on port " + config.port() + ".",
+                    statusOf(instance));
+        } catch (RuntimeException | Error failure) {
+            // @containment-exempt: fatal errors are rethrown after rollback
+            rollback(manager, instance, companion, oldPort, oldRemote, configState, false);
+            FatalErrors.rethrowIfFatal(failure);
+            return new ExternalAppOperationResult(
+                    Status.FAILED,
+                    "Failed to start external-application WebSocket server: " + safeMessage(failure),
+                    statusOf(instance));
+        }
+    }
+
+    private ExternalAppOperationResult executeStopHost() {
+        final Object manager = externalResolver.readStaticField(IntegrationExternalAppAliases.MANAGER);
+        final Object instance = externalResolver.invoke(IntegrationExternalAppAliases.INSTANCE, manager);
+        final boolean connected = (Boolean) externalResolver.invoke(IntegrationExternalAppAliases.CONNECTED, instance);
+        if (!connected) {
+            return new ExternalAppOperationResult(
+                    Status.NOT_CONNECTED, "External-application WebSocket server is not running.", statusOf(instance));
+        }
+        try {
+            externalResolver.invoke(IntegrationExternalAppAliases.STOP, manager);
+            return new ExternalAppOperationResult(
+                    Status.OK, "External-application WebSocket server stopped.", statusOf(instance));
+        } catch (RuntimeException failure) {
+            return new ExternalAppOperationResult(
+                    Status.FAILED,
+                    "Failed to stop external-application WebSocket server: " + safeMessage(failure),
+                    statusOf(instance));
+        }
+    }
+
+    private ExternalAppOperationResult executeRestartHost(final ExternalAppLinkConfig config) {
+        final Object manager = externalResolver.readStaticField(IntegrationExternalAppAliases.MANAGER);
+        final Object instance = externalResolver.invoke(IntegrationExternalAppAliases.INSTANCE, manager);
+        final boolean wasConnected =
+                (Boolean) externalResolver.invoke(IntegrationExternalAppAliases.CONNECTED, instance);
+        final int oldPort = (Integer) externalResolver.invoke(IntegrationExternalAppAliases.GET_PORT, instance);
+        final boolean oldRemote = (Boolean) externalResolver.invokeStatic(IntegrationExternalAppAliases.GET_REMOTE);
+        final Object companion = externalResolver.readStaticField(IntegrationExternalAppAliases.COMPANION);
+        final ConfigState configState = readRemoteConfigIfSupported();
+        try {
+            if (wasConnected) {
+                externalResolver.invoke(IntegrationExternalAppAliases.STOP, manager);
+            }
+            externalResolver.invoke(IntegrationExternalAppAliases.SET_PORT, instance, config.port());
+            externalResolver.invoke(
+                    IntegrationExternalAppAliases.SET_REMOTE, companion, config.allowRemoteConnections());
+            writeRemoteConfigIfSupported(configState, config.allowRemoteConnections());
+            externalResolver.invoke(IntegrationExternalAppAliases.START, instance);
+            return new ExternalAppOperationResult(
+                    Status.OK,
+                    "External-application WebSocket server restarted on port " + config.port() + ".",
+                    statusOf(instance));
+        } catch (RuntimeException | Error failure) {
+            // @containment-exempt: fatal errors are rethrown after rollback
+            rollback(manager, instance, companion, oldPort, oldRemote, configState, wasConnected);
+            FatalErrors.rethrowIfFatal(failure);
+            return new ExternalAppOperationResult(
+                    Status.FAILED,
+                    "Failed to restart external-application WebSocket server: " + safeMessage(failure),
+                    statusOf(instance));
+        }
+    }
+
+    private ExternalAppOperationResult executeSetAuthHost(
+            final String token, final String origin, final boolean authorized) {
         final Object authManager = externalResolver.readStaticField(IntegrationExternalAppAliases.AUTH_INSTANCE);
         try {
             if (isV2Auth()) {
@@ -329,31 +480,7 @@ public final class RuntimeExternalAppLinkService implements ExternalAppLinkServi
         }
     }
 
-    @Override
-    public ExternalAppOperationResult revokeAuth(final String clientToken, final String origin) {
-        final String token = requireToken(clientToken);
-        if (!isAuthorized()) {
-            return ExternalAppOperationResult.unavailable(UNAVAILABLE_REASON);
-        }
-        final ExternalAppOperationResult denied = setAuth(token, origin, false);
-        if (!denied.succeeded()) {
-            return denied;
-        }
-        final ExternalAppOperationResult saved = saveAuth();
-        if (!saved.succeeded()) {
-            return saved;
-        }
-        return new ExternalAppOperationResult(
-                Status.OK,
-                "Revoked and persisted authorization for token " + ExternalAppAuthorizedClient.maskToken(token) + ".",
-                status());
-    }
-
-    @Override
-    public ExternalAppOperationResult saveAuth() {
-        if (!isAuthorized()) {
-            return ExternalAppOperationResult.unavailable(UNAVAILABLE_REASON);
-        }
+    private ExternalAppOperationResult executeSaveAuthHost() {
         final Object authManager = externalResolver.readStaticField(IntegrationExternalAppAliases.AUTH_INSTANCE);
         try {
             externalResolver.invoke(IntegrationExternalAppAliases.AUTH_SAVE, authManager);
@@ -367,11 +494,7 @@ public final class RuntimeExternalAppLinkService implements ExternalAppLinkServi
         }
     }
 
-    @Override
-    public ExternalAppOperationResult clearOldAuth() {
-        if (!isAuthorized()) {
-            return ExternalAppOperationResult.unavailable(UNAVAILABLE_REASON);
-        }
+    private ExternalAppOperationResult executeClearOldAuthHost() {
         final Object authManager = externalResolver.readStaticField(IntegrationExternalAppAliases.AUTH_INSTANCE);
         try {
             externalResolver.invoke(IntegrationExternalAppAliases.AUTH_CLEAR_OLD, authManager);
@@ -383,11 +506,7 @@ public final class RuntimeExternalAppLinkService implements ExternalAppLinkServi
         }
     }
 
-    @Override
-    public ExternalAppOperationResult resetAuth() {
-        if (!isAuthorized()) {
-            return ExternalAppOperationResult.unavailable(UNAVAILABLE_REASON);
-        }
+    private ExternalAppOperationResult executeResetAuthHost() {
         if (!externalResolver.hasAlias(IntegrationExternalAppAliases.AUTH_RESET)) {
             return new ExternalAppOperationResult(
                     Status.UNSUPPORTED_VERSION,
@@ -404,6 +523,120 @@ public final class RuntimeExternalAppLinkService implements ExternalAppLinkServi
                     Status.FAILED,
                     "Failed to reset external-application authorization table: " + safeMessage(failure),
                     status());
+        }
+    }
+
+    private ExternalAppOperationResult executeLifecycle(
+            final Descriptor descriptor, final Supplier<ExternalAppOperationResult> action) {
+        final RuntimeEventBroker broker = currentEventBroker();
+        final ExternalAppLinkStatus beforeStatus = broker == null ? null : safeStatus();
+        if (broker != null) {
+            final Optional<String> veto =
+                    broker.publishRuntimeCancellableScoped(ExternalAppLinkLifecycleEvent.BeforeVeto.class, () -> {
+                        final ExternalAppLinkLifecycleEvent.BeforeVeto.Callback callback =
+                                ExternalAppLinkLifecycleEvent.BeforeVeto.openCallback(descriptor, beforeStatus);
+                        return new RuntimeEventBroker.CancellableCallback() {
+                            @Override
+                            public ExternalAppLinkLifecycleEvent.BeforeVeto event() {
+                                return callback.event();
+                            }
+
+                            @Override
+                            public void close() {
+                                callback.close();
+                            }
+                        };
+                    });
+            if (veto.isPresent()) {
+                return ExternalAppOperationResult.cancelled(veto.get(), beforeStatus);
+            }
+            publishBeforeSafely(broker, descriptor, beforeStatus);
+        }
+        ExternalAppOperationResult result = null;
+        try {
+            result = action.get();
+            return result;
+        } finally {
+            if (broker != null) {
+                if (result != null) {
+                    if (result.succeeded()) {
+                        publishOnSafely(broker, descriptor, result.snapshot());
+                    }
+                    publishAfterSafely(broker, descriptor, beforeStatus, result);
+                } else {
+                    publishAfterSafely(
+                            broker,
+                            descriptor,
+                            beforeStatus,
+                            new ExternalAppOperationResult(
+                                    Status.FAILED,
+                                    "External-application link operation aborted abnormally.",
+                                    safeStatus()));
+                }
+            }
+        }
+    }
+
+    private static Descriptor serverDescriptor(final Operation operation, final ExternalAppLinkConfig config) {
+        return new Descriptor(
+                operation,
+                Optional.of(config.port()),
+                Optional.of(config.allowRemoteConnections()),
+                Optional.empty(),
+                Optional.empty(),
+                Optional.empty());
+    }
+
+    private static Descriptor authDescriptor(
+            final Operation operation, final String rawToken, final String origin, final boolean authorized) {
+        final String masked = ExternalAppAuthorizedClient.maskToken(rawToken);
+        final Optional<String> maskedOpt = masked.isBlank() ? Optional.empty() : Optional.of(masked);
+        final Optional<String> originOpt =
+                origin == null || origin.isBlank() ? Optional.empty() : Optional.of(origin.trim());
+        return new Descriptor(
+                operation, Optional.empty(), Optional.empty(), maskedOpt, originOpt, Optional.of(authorized));
+    }
+
+    private RuntimeEventBroker currentEventBroker() {
+        return eventBrokerSupplier == null ? null : eventBrokerSupplier.get();
+    }
+
+    private ExternalAppLinkStatus safeStatus() {
+        try {
+            return status();
+        } catch (RuntimeException ignored) {
+            return ExternalAppLinkStatus.unavailable();
+        }
+    }
+
+    private static void publishBeforeSafely(
+            final RuntimeEventBroker broker, final Descriptor descriptor, final ExternalAppLinkStatus beforeStatus) {
+        try {
+            broker.publishRuntimeSync(new ExternalAppLinkLifecycleEvent.Before(descriptor, beforeStatus));
+        } catch (Throwable failure) {
+            FatalErrors.rethrowIfFatal(failure);
+            // Event publication failures must never alter the host operation.
+        }
+    }
+
+    private static void publishOnSafely(
+            final RuntimeEventBroker broker, final Descriptor descriptor, final ExternalAppLinkStatus status) {
+        try {
+            broker.publishRuntime(new ExternalAppLinkLifecycleEvent.On(descriptor, status));
+        } catch (Throwable failure) {
+            FatalErrors.rethrowIfFatal(failure);
+        }
+    }
+
+    private static void publishAfterSafely(
+            final RuntimeEventBroker broker,
+            final Descriptor descriptor,
+            final ExternalAppLinkStatus beforeStatus,
+            final ExternalAppOperationResult result) {
+        try {
+            broker.publishRuntime(new ExternalAppLinkLifecycleEvent.After(descriptor, beforeStatus, result));
+        } catch (Throwable failure) {
+            FatalErrors.rethrowIfFatal(failure);
         }
     }
 
